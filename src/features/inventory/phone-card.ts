@@ -72,7 +72,8 @@ export function usePhoneCard(available = true) {
       if (records.some(record => record.target !== sheet || record.type !== 'attributes' || record.attributeName !== 'style')) schedule();
     });
     mutations.observe(body ?? host, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
-    body?.addEventListener('scroll', schedule, { passive: true });
+    const scrollTarget = body ?? window;
+    scrollTarget.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     viewport?.addEventListener('resize', schedule);
     viewport?.addEventListener('scroll', schedule);
@@ -85,7 +86,7 @@ export function usePhoneCard(available = true) {
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       resize.disconnect(); mutations.disconnect();
-      body?.removeEventListener('scroll', schedule);
+      scrollTarget.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       viewport?.removeEventListener('resize', schedule);
       viewport?.removeEventListener('scroll', schedule);

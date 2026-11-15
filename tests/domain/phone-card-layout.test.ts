@@ -11,7 +11,7 @@ vi.mock('@/features/paging/useCompactLayout', () => ({ useCompactLayout: () => t
 
 describe('the open phone card follows layout', () => {
   afterEach(() => vi.unstubAllGlobals());
-  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number } = {}) {
+  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number; scrollingBody?: boolean } = {}) {
     let top = geometry.top ?? 180, bottom = geometry.bottom ?? 680;
     const pending = new Map<number, FrameRequestCallback>();
     let id = 0;
@@ -40,7 +40,7 @@ describe('the open phone card follows layout', () => {
     const body = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ top: 100, bottom }), parentElement: null });
     const sheet = { style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const card = usePhoneCard();
-    const host = { parentElement: body, getBoundingClientRect: () => ({ top }) };
+    const host = { parentElement: geometry.scrollingBody === false ? null : body, getBoundingClientRect: () => ({ top }) };
     const anchor = { getBoundingClientRect: () => ({ top }) };
     card.hostRef.current = host as never;
     card.anchorRef.current = anchor as never;
@@ -99,6 +99,27 @@ describe('the open phone card follows layout', () => {
     card.frame();
     expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-top', '40px');
     expect(card.pending.size).toBe(0);
+  });
+
+  it('follows window scroll when there is no scrolling body and removes that listener on close', () => {
+    const card = setup({ scrollingBody: false });
+    card.viewport.offsetTop = 220;
+    card.window.dispatchEvent(new Event('scroll'));
+    card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-top', '40px');
+    expect(card.pending.size).toBe(0);
+    card.sheet.style.setProperty.mockClear();
+    card.cleanup?.();
+    card.window.dispatchEvent(new Event('scroll'));
+    card.frame();
+    expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
+    expect(card.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the scrolling body for scroll notifications when one is present', () => {
+    const card = setup();
+    card.window.dispatchEvent(new Event('scroll'));
+    expect(card.request).not.toHaveBeenCalled();
   });
 
   it('tracks a position-only change with fixed ancestor sizes', () => {

@@ -292,6 +292,29 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect.poll(async () => Math.abs((await card.boundingBox())!.y - (await body.boundingBox())!.y)).toBeLessThanOrEqual(1);
   });
 
+  for (const section of ['Inventory', 'Shops']) test(`the ${section} phone card follows window scroll events without a scrolling ancestor`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await openCamp(page);
+    const menu = await openSection(await openMenu(page, 'Inventory and shops'), section);
+    const grid = section === 'Inventory' ? menu.getByTestId('inventory-grid') : menu.getByRole('group', { name: 'Shop items', exact: true });
+    // Exercise the fallback before opening, when the hook chooses its scroll event source.
+    await grid.evaluate(element => {
+      for (let box = element.parentElement; box; box = box.parentElement) box.style.overflow = 'visible';
+    });
+    await grid.getByRole('button').first().click();
+    const card = menu.getByRole('region', { name: section === 'Inventory' ? 'Item details' : 'Offer details', exact: true });
+    await expect(card).toBeVisible();
+    const anchor = section === 'Inventory' ? grid.locator('xpath=../..') : grid;
+    await card.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await anchor.evaluate(element => {
+      // A paused animation moves the anchor without an attribute mutation or a size change.
+      const animation = element.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(32px)' }], { duration: 1000, fill: 'both' });
+      animation.pause(); animation.currentTime = 1000;
+      window.dispatchEvent(new Event('scroll'));
+    });
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - (await anchor.boundingBox())!.y)).toBeLessThan(2);
+  });
+
   test('while a Worn equipment picker is open, ← and → leave the section alone (desktop)', async ({ page }, info) => {
     test.skip(info.project.name === 'mobile', 'A phone’s picker sheet hides the slots, so nothing outside the picker takes the focus.');
     await openCamp(page);

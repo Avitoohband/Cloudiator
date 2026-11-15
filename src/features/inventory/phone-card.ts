@@ -46,11 +46,10 @@ export function usePhoneCard(available = true) {
   useLayoutEffect(() => {
     const host = hostRef.current, anchor = anchorRef.current, sheet = sheetRef.current;
     if (!open || !host || !anchor || !sheet) return;
+    const body = scroller(host), viewport = window.visualViewport;
     let previousTop: number | undefined, previousHeight: number | undefined;
     const place = () => {
-      const body = scroller(host);
       const view = body ? body.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-      const viewport = window.visualViewport;
       const visibleTop = Math.max(view.top, viewport?.offsetTop ?? 0);
       const bottom = Math.max(visibleTop, Math.min(view.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight));
       const top = Math.min(Math.max(anchor.getBoundingClientRect().top, visibleTop), Math.max(visibleTop, bottom - 120));
@@ -59,17 +58,37 @@ export function usePhoneCard(available = true) {
       if (height !== previousHeight) { sheet.style.setProperty('--card-height', `${height}px`); previousHeight = height; }
     };
     place();
-    // Size observers miss position-only layout changes, scrolling and some soft-keyboard viewport changes. While open, measure each frame;
-    // unchanged geometry writes nothing. Tracking stops as soon as the card closes.
-    const follow = () => { place(); frame = requestAnimationFrame(follow); };
-    let frame = requestAnimationFrame(follow);
+    // Coalesce layout notifications into one pending frame. An unchanged open card requests no frames.
+    let frame: number | null = null;
+    const schedule = () => {
+      frame ??= requestAnimationFrame(() => { frame = null; place(); });
+    };
+    const resize = new ResizeObserver(schedule);
+    for (const box of [host, anchor, body, sheet]) if (box) resize.observe(box);
+    // A transform or a sibling's content can move the anchor without resizing it. Ignore our own placement styles.
+    const mutations = new MutationObserver(records => {
+      if (records.some(record => record.target !== sheet || record.type !== 'attributes' || record.attributeName !== 'style')) schedule();
+    });
+    mutations.observe(body ?? host, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    body?.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    viewport?.addEventListener('resize', schedule);
+    viewport?.addEventListener('scroll', schedule);
     // The card takes the focus only as it opens: a card that kept a tabindex would catch the focus a control in it leaves (a discarded
     // piece's Discard; `useFocusRescue`) before that command's outcome could take it (`useOutcomeFocus`).
     sheet.tabIndex = -1;
     sheet.focus({ preventScroll: true });
     const drop = () => sheet.removeAttribute('tabindex');
     sheet.addEventListener('blur', drop, { once: true });
-    return () => { cancelAnimationFrame(frame); sheet.removeEventListener('blur', drop); drop(); };
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      resize.disconnect(); mutations.disconnect();
+      body?.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      viewport?.removeEventListener('resize', schedule);
+      viewport?.removeEventListener('scroll', schedule);
+      sheet.removeEventListener('blur', drop); drop();
+    };
   }, [open]);
 
   // A press outside the card closes it (the press goes on to what it pressed).

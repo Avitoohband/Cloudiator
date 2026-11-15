@@ -15,25 +15,90 @@ describe('the open phone card follows layout', () => {
     let top = 180, bottom = 680;
     const pending = new Map<number, FrameRequestCallback>();
     let id = 0;
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { pending.set(++id, callback); return id; });
+    const request = vi.fn((callback: FrameRequestCallback) => { pending.set(++id, callback); return id; });
+    vi.stubGlobal('requestAnimationFrame', request);
     vi.stubGlobal('cancelAnimationFrame', (key: number) => pending.delete(key));
-    vi.stubGlobal('window', { innerHeight: 780, addEventListener: vi.fn(), removeEventListener: vi.fn() });
-    vi.stubGlobal('getComputedStyle', () => ({ overflowY: 'auto' }));
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const body = { getBoundingClientRect: () => ({ top: 100, bottom }), parentElement: null };
+    const viewport = Object.assign(new EventTarget(), { offsetTop: 0, height: 780 });
+    const window = Object.assign(new EventTarget(), { innerHeight: 780, visualViewport: viewport });
+    vi.stubGlobal('window', window);
+    const computedStyle = vi.fn(() => ({ overflowY: 'auto' }));
+    vi.stubGlobal('getComputedStyle', computedStyle);
+    let resize: ResizeObserverCallback;
+    const observer = { observe: vi.fn(), disconnect: vi.fn() };
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resize = callback; }
+      observe = observer.observe;
+      disconnect = observer.disconnect;
+    });
+    let mutate: MutationCallback;
+    const mutations = { observe: vi.fn(), disconnect: vi.fn() };
+    vi.stubGlobal('MutationObserver', class {
+      constructor(callback: MutationCallback) { mutate = callback; }
+      observe = mutations.observe;
+      disconnect = mutations.disconnect;
+    });
+    const body = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ top: 100, bottom }), parentElement: null });
     const sheet = { style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const card = usePhoneCard();
-    card.hostRef.current = { parentElement: body, getBoundingClientRect: () => ({ top }) } as never;
-    card.anchorRef.current = { getBoundingClientRect: () => ({ top }) } as never;
+    const host = { parentElement: body, getBoundingClientRect: () => ({ top }) };
+    const anchor = { getBoundingClientRect: () => ({ top }) };
+    card.hostRef.current = host as never;
+    card.anchorRef.current = anchor as never;
     card.sheetRef.current = sheet as never;
     const cleanup = hooks.layout!();
     sheet.style.setProperty.mockClear();
     return {
-      sheet, cleanup, pending,
-      move: () => { top += 70; }, shrink: () => { bottom -= 90; },
+      sheet, host, body, viewport, window, observer, mutations, computedStyle, request, cleanup, pending,
+      move: () => {
+        top += 70;
+        mutate?.([{ target: anchor, type: 'attributes', attributeName: 'style' }] as never, {} as MutationObserver);
+      },
+      shrink: () => { bottom -= 90; resize?.([], {} as ResizeObserver); },
+      placementWritten: () => mutate?.([{ target: sheet, type: 'attributes', attributeName: 'style' }] as never, {} as MutationObserver),
       frame: () => { const callbacks = [...pending.values()]; pending.clear(); callbacks.forEach(callback => callback(0)); },
     };
   }
+
+  it('requests no animation frames while the open card has no layout change', () => {
+    const card = setup();
+    card.frame(); card.frame();
+    expect(card.request).not.toHaveBeenCalled();
+    expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
+  });
+
+  it('observes the host, scrolling body and card and resolves the scroller once', () => {
+    const card = setup();
+    for (const box of [card.host, card.body, card.sheet]) expect(card.observer.observe).toHaveBeenCalledWith(box);
+    card.shrink(); card.frame(); card.shrink(); card.frame();
+    expect(card.computedStyle).toHaveBeenCalledTimes(1);
+  });
+
+  it('coalesces pending layout changes into one frame, then idles', () => {
+    const card = setup();
+    card.shrink(); card.shrink();
+    expect(card.pending.size).toBe(1);
+    card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '320px');
+    expect(card.pending.size).toBe(0);
+    expect(card.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not schedule another frame for its own placement styles', () => {
+    const card = setup();
+    card.placementWritten();
+    expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it.each(['body scroll', 'viewport resize', 'viewport scroll', 'window resize'])('re-places after %s and then idles', cause => {
+    const card = setup();
+    card.viewport.offsetTop = 220;
+    const [target, event] = cause.split(' ');
+    const source = target === 'body' ? card.body : target === 'viewport' ? card.viewport : card.window;
+    source.dispatchEvent(new Event(event));
+    card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-top', '40px');
+    expect(card.pending.size).toBe(0);
+  });
 
   it('tracks a position-only change with fixed ancestor sizes', () => {
     const card = setup(); card.move(); card.frame();
@@ -47,9 +112,15 @@ describe('the open phone card follows layout', () => {
   });
 
   it('cancels layout tracking when the card closes', () => {
-    const card = setup(); card.cleanup?.(); card.frame();
+    const card = setup(); card.shrink(); card.cleanup?.(); card.frame();
+    card.body.dispatchEvent(new Event('scroll'));
+    card.viewport.dispatchEvent(new Event('resize'));
+    card.viewport.dispatchEvent(new Event('scroll'));
+    card.window.dispatchEvent(new Event('resize'));
     expect(card.pending.size).toBe(0);
     expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
+    expect(card.observer.disconnect).toHaveBeenCalledOnce();
+    expect(card.mutations.disconnect).toHaveBeenCalledOnce();
   });
 });
 

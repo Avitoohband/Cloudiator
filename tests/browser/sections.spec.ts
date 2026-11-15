@@ -263,6 +263,21 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       return sheet.y + sheet.height - (view.y + view.height);
     }).toBeLessThanOrEqual(1);
     await expect(card.getByRole('button', { name: /Close .* card/ })).toBeVisible();
+    // Once the resize notifications settle, an unchanged open card stops reading layout each frame (2.0 fix round 1).
+    const idleReads = await card.evaluate(async element => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const host = element.closest<HTMLElement>('[data-card]')!;
+      const original = host.getBoundingClientRect;
+      let reads = 0;
+      host.getBoundingClientRect = function () { reads += 1; return original.call(this); };
+      try {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return reads;
+      } finally {
+        host.getBoundingClientRect = original;
+      }
+    });
+    expect(idleReads).toBe(0);
   });
 
   test('while a Worn equipment picker is open, ← and → leave the section alone (desktop)', async ({ page }, info) => {

@@ -64,4 +64,41 @@ describe('the titles seen on this device', () => {
     expect(JSON.parse(data[SEEN_KEY])).toEqual({ g1: ['founder'] });
     expect(readNewTitles('g1', ['founder', 'tiro'])).toEqual(new Set(['tiro']));
   });
+
+  it('merges pending page marks with another tab’s later marks after a failed write', () => {
+    const data: Record<string, string> = { [SEEN_KEY]: JSON.stringify({ g1: ['founder'] }) };
+    let blocked = true;
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (key: string) => data[key] ?? null,
+      setItem: (key: string, value: string) => { if (blocked) throw new Error('quota'); data[key] = value; },
+    };
+    markTitlesSeen('g1', ['tiro']);
+    // A second tab records Wanderer, without knowing this page's unpersisted Tiro mark.
+    data[SEEN_KEY] = JSON.stringify({ g1: ['founder', 'wanderer'], g2: ['victor'] });
+    expect(readNewTitles('g1', ['founder', 'tiro', 'wanderer', 'collector'])).toEqual(new Set(['collector']));
+    expect(readNewTitles('g2', ['victor', 'finalist'])).toEqual(new Set(['finalist']));
+    blocked = false;
+    markTitlesSeen('g1', ['collector']);
+    expect(JSON.parse(data[SEEN_KEY])).toEqual({ g1: ['collector', 'founder', 'tiro', 'wanderer'], g2: ['victor'] });
+    resetSeenMemory();
+    expect(readNewTitles('g1', ['founder', 'tiro', 'wanderer', 'collector'])).toEqual(new Set());
+  });
+
+  it('does not resurrect other stored marks that another tab removed', () => {
+    let stored = JSON.stringify({ g1: ['founder'], g2: ['old'] });
+    (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => stored, setItem: () => { throw new Error('quota'); } };
+    markTitlesSeen('g1', ['tiro']);
+    stored = JSON.stringify({ g1: ['founder'], g2: ['new'] });
+    expect(readNewTitles('g2', ['old', 'new'])).toEqual(new Set(['old']));
+  });
+
+  it('keeps the full last readable record if reads become blocked as well', () => {
+    let blocked = false;
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: () => { if (blocked) throw new Error('blocked'); return JSON.stringify({ g1: ['founder'] }); },
+      setItem: () => { throw new Error('quota'); },
+    };
+    markTitlesSeen('g1', ['tiro']); blocked = true;
+    expect(readNewTitles('g1', ['founder', 'tiro', 'wanderer'])).toEqual(new Set(['wanderer']));
+  });
 });

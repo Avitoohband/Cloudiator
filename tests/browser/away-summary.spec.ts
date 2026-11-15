@@ -641,7 +641,7 @@ test('shows only small-day gains and fits the approved phone sheet', async ({ pa
 });
 
 async function capture(page: Page, phone: boolean, day: 'big' | 'small' | 'week' | `week-${number}`) {
-  const shots = process.env.TASK35_SHOTS;
+  const shots = process.env.TASK_SHOTS;
   if (!shots) return;
   await expect(away(page).getByTestId('profile-look').locator('[data-layer]').first()).toBeVisible();
   await page.screenshot({ path: join(shots, 'task-35-' + (phone ? 'phone' : 'desktop') + '-' + day + '.png'), scale: 'css', animations: 'disabled' });

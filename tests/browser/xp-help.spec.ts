@@ -13,7 +13,7 @@ import { openSection } from './section-helpers';
 // with the v2 rules (expedition XP 30 / 75 / 150), the owner below: Aster, a Guardian with 2 points in each attribute and nothing worn.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const SLOT_MS = 4_800_000;
-const shotDir = process.env.XP_SHOT_DIR;
+const shotDir = process.env.TASK_SHOTS;
 
 /** Patch 1.9 Task 33: My gladiator's sections; the XP bar is in Level and stamina, the Attributes and Stats blocks in Attributes and stats. */
 async function openLive(page: Page, change: (owner: OwnerState) => void, where?: string, section = 'Level and stamina') {

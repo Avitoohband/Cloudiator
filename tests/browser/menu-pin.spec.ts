@@ -17,7 +17,7 @@ const notices = (page: Page) => page.locator('[data-notices]');
 /** The Gladiators panel by its element (a card that covers it takes it out of the accessibility tree). */
 const gladiatorsPanel = (page: Page) => page.locator('[data-menu-surface="gladiators"]');
 const settled = async (locator: Locator) => { await locator.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished))); return locator; };
-const shotDir = process.env.MENU_PIN_SHOT_DIR;
+const shotDir = process.env.TASK_SHOTS;
 
 // Production builds always refuse the fixture preview (next.config.ts), so these cases run in the development suite only.
 test.beforeEach(() => { test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The camp harness runs on the fixture preview only.'); });

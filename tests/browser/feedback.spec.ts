@@ -24,15 +24,15 @@ const REPLY: GameMessage = { id: 31, kind: 'team-reply', title: 'Answer to your 
 const ADMIN: GameMessage = { id: 30, kind: 'admin', title: 'A note from the game master', preview: 'Thanks for playing: tell us what you would like to see next.',
   body: [{ p: 'Thanks for playing: tell us what you would like to see next.' }], action: null, publishedAtMs: 0 };
 
-/** Saves a review screenshot as task-23-<name>-<project>.png into TASK23_SHOTS when it is set (and the test's own output folder). */
+/** Saves a review screenshot as task-23-<name>-<project>.png into TASK_SHOTS when it is set (and the test's own output folder). */
 async function shot(page: Page, info: TestInfo, name: string) {
   // The camp behind the panels, as the player sees it.
   await expect(page.getByText('Opening the camp…')).toHaveCount(0, { timeout: 45_000 });
   const file = `task-23-${name}-${info.project.name === 'mobile' ? 'phone' : 'desktop'}.png`;
   await page.screenshot({ path: info.outputPath(file) });
-  if (process.env.TASK23_SHOTS) {
-    mkdirSync(process.env.TASK23_SHOTS, { recursive: true });
-    await page.screenshot({ path: `${process.env.TASK23_SHOTS}/${file}` });
+  if (process.env.TASK_SHOTS) {
+    mkdirSync(process.env.TASK_SHOTS, { recursive: true });
+    await page.screenshot({ path: `${process.env.TASK_SHOTS}/${file}` });
   }
 }
 

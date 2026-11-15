@@ -192,12 +192,12 @@ export async function contrastIssues(scope: Locator, options: { focusRing?: bool
 
 /**
  * An evidence screenshot for the visual review of a visible accessibility change (`a11y-` prefix): in the test's output
- * folder, and also in A11Y_SHOTS when that is set (Playwright clears its output folder on every run).
+ * folder, and also in TASK_SHOTS when that is set (Playwright clears its output folder on every run).
  */
 export async function a11yShot(page: Page, testInfo: TestInfo, name: string) {
   const file = `a11y-${testInfo.project.name}-${name}.png`;
   await page.screenshot({ path: testInfo.outputPath(file) });
-  if (process.env.A11Y_SHOTS) await page.screenshot({ path: `${process.env.A11Y_SHOTS}/${file}` });
+  if (process.env.TASK_SHOTS) await page.screenshot({ path: `${process.env.TASK_SHOTS}/${file}` });
 }
 
 /** The page never scrolls sideways. */

@@ -824,7 +824,7 @@ for (const [rulesVersion, unit] of [['v1', 10], ['v2', 4]] as const) {
     if (rulesVersion === 'v2') {
       await stack.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath(`economy-salvage-${info.project.name}.png`) });
-      if (process.env.PERF_SHOTS) await page.screenshot({ path: `${process.env.PERF_SHOTS}/economy-${info.project.name}-salvage.png` });
+      if (process.env.TASK_SHOTS) await page.screenshot({ path: `${process.env.TASK_SHOTS}/economy-${info.project.name}-salvage.png` });
     }
   });
 }

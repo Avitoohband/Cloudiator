@@ -36,9 +36,9 @@ async function shot(page: Page, info: TestInfo, name: string, show?: Locator) {
   });
   const file = `task-23-${name}-${info.project.name === 'mobile' ? 'phone' : 'desktop'}.png`;
   await page.screenshot({ path: info.outputPath(file) });
-  if (process.env.TASK23_SHOTS) {
-    mkdirSync(process.env.TASK23_SHOTS, { recursive: true });
-    await page.screenshot({ path: `${process.env.TASK23_SHOTS}/${file}` });
+  if (process.env.TASK_SHOTS) {
+    mkdirSync(process.env.TASK_SHOTS, { recursive: true });
+    await page.screenshot({ path: `${process.env.TASK_SHOTS}/${file}` });
   }
 }
 

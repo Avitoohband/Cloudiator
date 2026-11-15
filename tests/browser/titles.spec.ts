@@ -13,7 +13,7 @@ import { cornerChip, expectOwnerShown, menuDialog, openMenu, quietArrivals } fro
 // Patch 1.7 Task 10 (spec "My gladiator: the Title button", "The picker"; the approved mockup, section 4): a Title button beside the name on
 // My gladiator opens "Choose your title", a modal dialog like Change look: a preview of how others see the choice, Earned or All by family,
 // No title first, and Wear title. Live mode uses the development-only intercepted transport; its command handler stands in for the Edge
-// function and the database (`wear-title` stores the title the owner read then carries). Set A11Y_SHOTS to keep the review screenshots.
+// function and the database (`wear-title` stores the title the owner read then carries). Set TASK_SHOTS to keep the review screenshots.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const CORS = { 'access-control-allow-origin': '*' };
 

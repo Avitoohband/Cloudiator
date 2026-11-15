@@ -1,7 +1,7 @@
 // Task 23.9: the idle rest seen in the camp (Task 23.8's contracts, the database budget design's "In the camp" and "Waking
 // up") and the owner's presence. The fixture preview shows a gladiator resting at home (Otho), and `?as=resting` the
 // owner's own gladiator resting until the next boundary; live mode (development transport) shows the presence a signed-in
-// player sends. 360 x 740 screenshots of the three resting states are for Avi's review (`reviewShot360`; PERF_SHOTS keeps a copy).
+// player sends. 360 x 740 screenshots of the three resting states are for Avi's review (`reviewShot360`; TASK_SHOTS keeps a copy).
 import { expect, test, type Locator, type Page } from './fixtures';
 import type { OwnerState, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { ownerFixture, worldFixture } from '../fixtures/domain';

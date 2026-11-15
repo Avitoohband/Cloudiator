@@ -11,14 +11,14 @@ vi.mock('@/features/paging/useCompactLayout', () => ({ useCompactLayout: () => t
 
 describe('the open phone card follows layout', () => {
   afterEach(() => vi.unstubAllGlobals());
-  function setup() {
-    let top = 180, bottom = 680;
+  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number } = {}) {
+    let top = geometry.top ?? 180, bottom = geometry.bottom ?? 680;
     const pending = new Map<number, FrameRequestCallback>();
     let id = 0;
     const request = vi.fn((callback: FrameRequestCallback) => { pending.set(++id, callback); return id; });
     vi.stubGlobal('requestAnimationFrame', request);
     vi.stubGlobal('cancelAnimationFrame', (key: number) => pending.delete(key));
-    const viewport = Object.assign(new EventTarget(), { offsetTop: 0, height: 780 });
+    const viewport = Object.assign(new EventTarget(), { offsetTop: geometry.viewportTop ?? 0, height: geometry.viewportHeight ?? 780 });
     const window = Object.assign(new EventTarget(), { innerHeight: 780, visualViewport: viewport });
     vi.stubGlobal('window', window);
     const computedStyle = vi.fn(() => ({ overflowY: 'auto' }));
@@ -46,9 +46,10 @@ describe('the open phone card follows layout', () => {
     card.anchorRef.current = anchor as never;
     card.sheetRef.current = sheet as never;
     const cleanup = hooks.layout!();
+    const placement = Object.fromEntries(sheet.style.setProperty.mock.calls);
     sheet.style.setProperty.mockClear();
     return {
-      sheet, host, body, viewport, window, observer, mutations, computedStyle, request, cleanup, pending,
+      sheet, host, body, viewport, window, observer, mutations, computedStyle, request, cleanup, pending, placement,
       move: () => {
         top += 70;
         mutate?.([{ target: anchor, type: 'attributes', attributeName: 'style' }] as never, {} as MutationObserver);
@@ -109,6 +110,16 @@ describe('the open phone card follows layout', () => {
   it('tracks body height changes without a window resize', () => {
     const card = setup(); card.shrink(); card.frame();
     expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '410px');
+  });
+
+  it.each([
+    { name: '140 px body', geometry: { top: 230, bottom: 240 }, height: 120 },
+    { name: 'exactly 120 px body', geometry: { top: 210, bottom: 220 }, height: 120 },
+    { name: '80 px body', geometry: { top: 170, bottom: 180 }, height: 80 },
+    { name: '80 px visual viewport', geometry: { viewportTop: 200, viewportHeight: 80 }, height: 80 },
+    { name: 'zero-height visual viewport', geometry: { viewportTop: 200, viewportHeight: 0 }, height: 0 },
+  ])('keeps the 120 px floor within the visible area ($name)', ({ geometry, height }) => {
+    expect(setup(geometry).placement['--card-height']).toBe(`${height}px`);
   });
 
   it('cancels layout tracking when the card closes', () => {

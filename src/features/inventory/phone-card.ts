@@ -52,7 +52,9 @@ export function usePhoneCard(available = true) {
       const view = body ? body.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
       const visibleTop = Math.max(view.top, viewport?.offsetTop ?? 0);
       const bottom = Math.max(visibleTop, Math.min(view.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight));
-      const top = Math.min(Math.max(anchor.getBoundingClientRect().top, visibleTop), Math.max(visibleTop, bottom - 120));
+      // Keep the 120 px floor unless the visible area is smaller, then use that whole area to keep the card inside it.
+      const minimumHeight = Math.min(120, bottom - visibleTop);
+      const top = Math.min(Math.max(anchor.getBoundingClientRect().top, visibleTop), bottom - minimumHeight);
       const offset = top - host.getBoundingClientRect().top, height = bottom - top;
       if (offset !== previousTop) { sheet.style.setProperty('--card-top', `${offset}px`); previousTop = offset; }
       if (height !== previousHeight) { sheet.style.setProperty('--card-height', `${height}px`); previousHeight = height; }

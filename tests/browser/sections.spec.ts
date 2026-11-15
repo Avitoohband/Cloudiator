@@ -286,6 +286,10 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       }
     });
     expect(idleReads).toBe(0);
+    // A visible area below 120 px is the deliberate exception to the card's height floor.
+    await body.evaluate(element => { (element as HTMLElement).style.height = '80px'; });
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.height - (await body.boundingBox())!.height)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - (await body.boundingBox())!.y)).toBeLessThanOrEqual(1);
   });
 
   test('while a Worn equipment picker is open, ← and → leave the section alone (desktop)', async ({ page }, info) => {

@@ -1,3 +1,4 @@
+import { captureTaskShot } from './task-shots';
 import { test, expect, type BrowserContext, type Locator, type Page } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { ownerFixture, itemFixture } from '../fixtures/domain';
@@ -721,14 +722,14 @@ test('buys through the live gateway, refreshes inventory, and confirms bound dis
   const DESCRIPTION = 'Cosmetic · Account-bound · Shown on your profile card · No inventory slot or combat bonus';
   await expect(offer.getByText(DESCRIPTION, { exact: true })).toBeVisible();
   await offer.scrollIntoViewIfNeeded();
-  await offer.screenshot({ path: `.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/shop-banner-${info.project.name}-unowned.png` });
+  await captureTaskShot(offer, `shop-banner-${info.project.name}-unowned.png`);
   await page.getByRole('button', { name: 'Buy Arena banner', exact: true }).click();
   await expect(offer.getByText('Arena banner · Owned · Shown on your profile card', { exact: true })).toBeVisible();
   await expect(offer.getByText(DESCRIPTION, { exact: true })).toBeVisible();
   await expect(page.getByText('Owned · Account-bound')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await menu.screenshot({ path: info.outputPath('inventory-shops.png') });
-  await offer.screenshot({ path: `.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/shop-banner-${info.project.name}-owned.png` });
+  await captureTaskShot(offer, `shop-banner-${info.project.name}-owned.png`);
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 360, height: 740 });
   // Task 33 fix round 1: at 360 px the card opens over the grid once its cell is chosen (the grid now pages 15 a page); a card already open
@@ -738,7 +739,7 @@ test('buys through the live gateway, refreshes inventory, and confirms bound dis
   await offerCell(shops, 'banner').click();
   await offer.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: `.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/shop-banner-${info.project.name}-owned-360.png` });
+  await captureTaskShot(page, `shop-banner-${info.project.name}-owned-360.png`);
   await page.setViewportSize(size);
 });
 

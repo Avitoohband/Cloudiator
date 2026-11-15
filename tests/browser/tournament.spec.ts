@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { captureTaskShot } from './task-shots';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from './fixtures';
 import type { BattleLog } from '../../supabase/functions/_shared/contracts/events';
 import type { PublicActor, TournamentView } from '../../supabase/functions/_shared/contracts/reads';
@@ -31,8 +32,6 @@ const V2_PRIZES = 'Gold prizes by league, for 1st · 2nd · semifinal: Bronze 40
   + 'Renown in every league: 50, 30, 15, and 5 for the others, plus 10 a won bout and 2 a lost one.';
 const V2_ENTRY = 'Tournament entry costs 0 stamina. Choose Arena and opt in before the cutoff; a bracket needs at least two entrants in your league. '
   + 'If no bracket forms, regular Arena still costs 25 stamina and needs enough stamina.';
-const SHOTS = '.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots';
-const TASK_28_SHOTS = '.superpowers/sdd/2026-11-12-1.9-additions/task-28-shots';
 test.describe('final review regressions', () => {
   test.skip(production, 'These regressions require the development fixture or routed transport.');
 for (const future of [false, true]) test(`final R1 refreshes live bracket publication for ${future ? 'addressed future bout with delayed publication' : 'playing quarterfinal without restarting it'}`, async ({ page, context }) => {
@@ -208,8 +207,7 @@ test.describe('tournament registration and brackets', () => {
     await expect(replay.locator('[data-bout-counter]')).toHaveCount(0);
     await page.waitForFunction(() => window.__cloudiatorReplay?.state().chapter === 6);
     await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true);
-    mkdirSync('.superpowers/sdd/2026-10-29-arena-replays/task-9-shots', { recursive: true });
-    await page.screenshot({ path: '.superpowers/sdd/2026-10-29-arena-replays/task-9-shots/bracket-' + test.info().project.name + '.png' });
+    await captureTaskShot(page, 'bracket-' + test.info().project.name + '.png');
     const before = await page.evaluate(() => history.length);
     await replay.getByRole('button', { name: 'Previous bout', exact: true }).click();
     await page.waitForFunction(() => window.__cloudiatorReplay?.state().chapter === 5);
@@ -233,9 +231,8 @@ test.describe('tournament registration and brackets', () => {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
       const d = (await page.evaluate(() => window.__cloudiatorBattle!.debug()))!;
       expect(d.positionMs).toBe(at);
-      mkdirSync(TASK_28_SHOTS, { recursive: true });
-      await replay.getByRole('img', { name: /^Close-up of / }).screenshot({ path: `${TASK_28_SHOTS}/${shot}-stage-${testInfo.project.name}.png` });
-      await page.screenshot({ path: `${TASK_28_SHOTS}/${shot}-page-${testInfo.project.name}.png` });
+      await captureTaskShot(replay.getByRole('img', { name: /^Close-up of / }), `${shot}-stage-${testInfo.project.name}.png`);
+      await captureTaskShot(page, `${shot}-page-${testInfo.project.name}.png`);
       return d;
     };
     await openTournaments(page);
@@ -386,14 +383,14 @@ test.describe('tournament registration and brackets', () => {
     // The pair final was settled under v1: Aster's credit is her own summary's 100 gold and 60 renown, not today's Bronze 40.
     await expect(card(page)).toContainText('Your placement: 1st. Credited: +100 gold, +60 renown.');
     await registration.evaluate(el => el.scrollIntoView({ block: 'start' }));
-    await page.screenshot({ path: `${SHOTS}/registration-${testInfo.project.name}-top.png` });
+    await captureTaskShot(page, `registration-${testInfo.project.name}-top.png`);
     await rules.last().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${SHOTS}/registration-${testInfo.project.name}.png` });
+    await captureTaskShot(page, `registration-${testInfo.project.name}.png`);
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 360, height: 740 });
     await rules.last().scrollIntoViewIfNeeded();
     expect(await noHorizontalScroll(page)).toBe(true);
-    await page.screenshot({ path: `${SHOTS}/registration-${testInfo.project.name}-360.png` });
+    await captureTaskShot(page, `registration-${testInfo.project.name}-360.png`);
     await page.setViewportSize(size);
     expect(remote).toEqual([]);
   });
@@ -614,8 +611,7 @@ test.describe('tournament registration and brackets', () => {
     }
     expect(await noHorizontalScroll(page)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('width360-bracket-replay.png') });
-    mkdirSync('.superpowers/sdd/2026-10-29-arena-replays/task-9-shots', { recursive: true });
-    await page.screenshot({ path: '.superpowers/sdd/2026-10-29-arena-replays/task-9-shots/bracket-360-' + testInfo.project.name + '.png' });
+    await captureTaskShot(page, 'bracket-360-' + testInfo.project.name + '.png');
   });
 });
 
@@ -1014,14 +1010,13 @@ test.describe('the live Tournaments panel', () => {
     await title.evaluate(el => { el.parentElement!.style.width = '70px'; el.parentElement!.style.display = 'inline-block'; });
     expect(await title.evaluate(el => ({ cut: el.scrollWidth > el.clientWidth, text: el.textContent, tip: el.getAttribute('title') }))).toEqual({ cut: true, text: 'Lion of the Arena', tip: 'Lion of the Arena' });
     await title.evaluate(el => { el.parentElement!.style.width = ''; el.parentElement!.style.display = ''; });
-    mkdirSync('.superpowers/design/2026-10-30-titles/shots', { recursive: true });
     const shot = testInfo.project.name.includes('mobile') ? '360' : 'desktop';
     await page.setViewportSize(shot === '360' ? { width: 360, height: 740 } : { width: 1280, height: 800 });
     expect(await noHorizontalScroll(page)).toBe(true);
     // At 360 px a half-cell (124 px) holds the longest title whole.
     if (shot === '360') expect(await bout.getByRole('group').evaluateAll(groups => groups.map(g => (g.children[1] as HTMLElement).scrollWidth <= (g.children[1] as HTMLElement).clientWidth))).toEqual([true, true]);
     await bout.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `.superpowers/design/2026-10-30-titles/shots/task12-bracket-${shot}.png` });
+    await captureTaskShot(page, `task12-bracket-${shot}.png`);
   });
 
   // Patch 1.7 final fix: names may be 20 characters; the name wraps in its half-cell (never cut with an ellipsis); only the title is cut.

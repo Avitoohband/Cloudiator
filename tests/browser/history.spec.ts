@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { captureTaskShot } from './task-shots';
 import { expect, test, type BrowserContext, type Locator, type Page, type TestInfo } from './fixtures';
 import { contrastIssues, expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { closeMenu, expectOwnerShown, menuDialog, openMenu, quietArrivals, touchLayout, pageTo } from './shell-helpers';
@@ -17,7 +17,6 @@ import { EXPEDITION_FIXTURES } from '../fixtures/expedition-ids';
 // band. The fixture preview's history is tests/fixtures/history.ts: Varro (every kind, 23 Arena rows), Corvina (the 7 Oct tournament, lost
 // in the Final; no expedition) and the viewer, Aster (her own rewards).
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
-const SHOTS = '.superpowers/sdd/2026-11-12-1.9-additions';
 const PRIVATE = /renown|gold\b|Rating [+−]|Light boots|Salvage/;
 const profileCard = (page: Page, name: string) => page.getByRole('dialog', { name: `Profile: ${name}`, exact: true });
 const historyRows = (card: Locator) => card.locator('[data-history-row]');
@@ -53,8 +52,7 @@ async function varroCard(page: Page): Promise<Locator> {
   return profileCard(page, 'Varro');
 }
 async function shot(page: Page, info: TestInfo, name: string) {
-  mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/task-27-${name}-${info.project.name === 'mobile' ? 'phone' : 'desktop'}.png` });
+  await captureTaskShot(page, `task-27-${name}-${info.project.name === 'mobile' ? 'phone' : 'desktop'}.png`);
 }
 
 test.describe('A gladiator’s history on the card (fixture)', () => {

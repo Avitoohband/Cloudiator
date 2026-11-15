@@ -323,10 +323,29 @@
     height: 12px;
   }
 
+  .back,
+  .next,
+  .stripMove {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .label {
+    flex-direction: column;
+  }
+
+  .show select {
+    height: 44px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 480px) {
   /* Task 33: the section strip is one line on a phone, as the approved drawing (`my-gladiator-sections-phone.png`) has it: the section's
-     name and quiet circles, no ‹ › (fix round 2 ruling, after the 44 px targets left the name one letter). The bottom bar carries Back and
-     Next with the neighbours' names, and ← → still move sections. Each circle is a 44 px target (its dot stays small inside), and the name
-     ellipsizes only when it does not fit (its full text stays for assistive technology). A pointer window keeps ‹ ›. */
+     name and quiet circles, no ‹ › (fix round 2 ruling, after the 44 px targets left the name one letter). Sections without their own list
+     bar have Back and Next with the neighbours' names; every section keeps its circles and ← →. Each circle is a 44 px target (its dot
+     stays small inside), and the name ellipsizes only when it does not fit (its full text stays for assistive technology). Wider screens,
+     including touch tablets, keep ‹ ›. */
   .strip {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'name dots';
@@ -370,21 +389,6 @@
     height: 7px;
   }
 
-  .back,
-  .next,
-  .stripMove {
-    min-height: 44px;
-    font-size: 14px;
-  }
-
-  .label {
-    flex-direction: column;
-  }
-
-  .show select {
-    height: 44px;
-    font-size: 14px;
-  }
 }
 
 /* Under 360 px: at most 7 circles (MAX_DOTS.narrow), a little narrower. */

@@ -281,7 +281,7 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
           {item.patch && <p>Patch {item.patch}</p>}
           <p>{item.body}</p>
         </li>)}</ul>
-        <PanelFooter><Pager list={futurePaged} show /></PanelFooter>
+        <PanelFooter><Pager list={futurePaged} show keepKeyFocus /></PanelFooter>
       </div>}
     </section>
     {canEdit && <section id={panelId('feedback')} role="tabpanel" aria-labelledby={tabId('feedback')} className={styles.body} hidden={currentTab.id !== 'feedback' || editing !== null}>

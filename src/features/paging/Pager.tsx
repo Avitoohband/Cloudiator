@@ -17,7 +17,7 @@ const FAILED = 'Could not load more. Try Next again.';
  * `label` names the bar's navigation landmark (final review M5): "Pages" by default; a panel with several bars names each for its list (Tournaments:
  * "Entrant pages", "Bout pages", "Placement pages").
  */
-export function Pager<T>({ list, show = false, label = 'Pages' }: { list: PagedList<T>; show?: boolean; label?: string }) {
+export function Pager<T>({ list, show = false, label = 'Pages', keepKeyFocus = false }: { list: PagedList<T>; show?: boolean; label?: string; keepKeyFocus?: boolean }) {
   const nav = useRef<HTMLElement>(null);
   const visible = list.total > list.fit || list.pages === null;
   const [status, setStatus] = useState('');
@@ -31,7 +31,11 @@ export function Pager<T>({ list, show = false, label = 'Pages' }: { list: PagedL
   useEffect(() => { if (list.failed) setStatus(previous => (previous === FAILED ? `${FAILED} ` : FAILED)); }, [list.failed]);
   const back = () => { if (list.canBack) list.back(); };
   const next = () => { if (list.canNext) list.next(); };
-  usePageKeys(nav, { PageDown: next, PageUp: back }, visible);
+  const fromBar = (event: KeyboardEvent) => keepKeyFocus && nav.current?.contains(event.target as Node) === true;
+  usePageKeys(nav, {
+    PageDown: event => { if (list.canNext) list.next(fromBar(event)); },
+    PageUp: event => { if (list.canBack) list.back(fromBar(event)); },
+  }, visible);
   if (!visible) return null;
   const { main, sub } = pagerLabel(list.page, list.pages);
   // More than 8 circles (24 px each) do not fit between the buttons on a desktop panel: they take their own row.

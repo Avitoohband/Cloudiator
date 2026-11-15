@@ -59,7 +59,7 @@ export const inOtherModal = (target: Element, panel: Element): boolean => {
   return dialog !== null && dialog !== panel && !dialog.contains(panel);
 };
 
-export function usePageKeys(anchor: RefObject<HTMLElement | null>, keys: Record<string, () => void>, enabled = true) {
+export function usePageKeys(anchor: RefObject<HTMLElement | null>, keys: Record<string, (event: KeyboardEvent) => void>, enabled = true) {
   const scope = usePanelScope();
   const latest = useRef(keys);
   useEffect(() => { latest.current = keys; });
@@ -73,7 +73,7 @@ export function usePageKeys(anchor: RefObject<HTMLElement | null>, keys: Record<
       if (!panel || !(event.target instanceof Element) || !panel.contains(event.target) || !keyInPanel(event.target, panel)
         || inOtherModal(event.target, panel)) return;
       event.preventDefault();
-      action();
+      action(event);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

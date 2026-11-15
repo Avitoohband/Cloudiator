@@ -473,6 +473,33 @@ test.describe('Game Info by the page', () => {
     await expect(label).toHaveText('Page 2 of 3');
   });
 
+  test('Future Updates keeps repeated PageDown and PageUp on its bar and leaves entry text scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await page.goto('/game/?mode=fixture&info=draft');
+    await cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Game Info' });
+    await panel.getByRole('tab', { name: 'Future Updates' }).click();
+    const bar = pagesBar(panel), label = bar.locator('b').first();
+    const next = bar.getByRole('button', { name: 'Next page', exact: true });
+    await next.focus();
+    for (const [key, number] of [['PageDown', 2], ['PageDown', 3], ['PageUp', 2], ['PageUp', 1]] as const) {
+      await page.keyboard.press(key);
+      await expect(label).toHaveText(`Page ${number} of 5`);
+      await expect(next).toBeFocused();
+    }
+    const text = panel.getByRole('tabpanel', { name: 'Future Updates' });
+    await text.locator('[data-page-row]').first().focus();
+    await text.evaluate(element => { element.scrollTop = 0; });
+    expect(await text.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(40);
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => text.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    await expect(label).toHaveText('Page 1 of 5');
+    // A pointer turn retains the usual first-entry landing.
+    await next.click();
+    await expect(label).toHaveText('Page 2 of 5');
+    await expect(text.locator('[data-page-row]').first()).toBeFocused();
+  });
+
   test('changing the Show size on page 2 keeps the focus on the select and the topic unchanged', async ({ page }) => {
     const wiki = draft('wiki');
     await page.goto('/game/?mode=fixture&info=draft');

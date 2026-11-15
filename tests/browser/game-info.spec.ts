@@ -500,6 +500,23 @@ test.describe('Game Info by the page', () => {
     await expect(text.locator('[data-page-row]').first()).toBeFocused();
   });
 
+  test('a Future Updates page dot lands on the first entry when the tapped dot leaves focus on the bar', async ({ page }) => {
+    await page.goto('/game/?mode=fixture&info=draft');
+    await cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Game Info' });
+    await panel.getByRole('tab', { name: 'Future Updates' }).click();
+    const bar = pagesBar(panel), label = bar.locator('b').first();
+    const next = bar.getByRole('button', { name: 'Next page', exact: true });
+    await next.focus();
+    await page.keyboard.press('PageDown');
+    await expect(label).toHaveText('Page 2 of 5');
+    await expect(next).toBeFocused();
+    // Safari does not focus a tapped button. Dispatch just the click to preserve that starting focus on every browser.
+    await bar.getByRole('button', { name: 'Go to page 4', exact: true }).dispatchEvent('click');
+    await expect(label).toHaveText('Page 4 of 5');
+    await expect(panel.getByRole('tabpanel', { name: 'Future Updates' }).locator('[data-page-row]').first()).toBeFocused();
+  });
+
   test('changing the Show size on page 2 keeps the focus on the select and the topic unchanged', async ({ page }) => {
     const wiki = draft('wiki');
     await page.goto('/game/?mode=fixture&info=draft');

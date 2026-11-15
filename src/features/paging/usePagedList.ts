@@ -110,6 +110,8 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions): P
     // Future Updates can keep a key turn on its bar, while an entry keeps PageDown for reading (M7).
     back: (keepFocus = false) => { retained.current = keepFocus ? document.activeElement : null; controller.back(); },
     next: (keepFocus = false) => { retained.current = keepFocus ? document.activeElement : null; controller.next(); },
-    go: controller.go, goToIndex: controller.goToIndex, setSize, listRef,
+    go: page => { retained.current = null; controller.go(page); },
+    goToIndex: index => { retained.current = null; controller.goToIndex(index); },
+    setSize, listRef,
   };
 }

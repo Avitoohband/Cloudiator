@@ -21,13 +21,13 @@ vi.mock('react', () => ({
 describe('page turn focus', () => {
   afterEach(() => { hooks.slots = []; vi.unstubAllGlobals(); });
 
-  function setup() {
+  function setup(total = 40, more?: { hasMore: boolean; load(): Promise<unknown> }) {
     const barButton = {};
     vi.stubGlobal('document', { activeElement: barButton });
     const row = { focus: vi.fn(), hasAttribute: () => true, scrollIntoView: vi.fn() };
-    const render = () => {
+    const render = (count = total) => {
       hooks.index = 0; hooks.effects = [];
-      const paged = usePagedList(Array.from({ length: 40 }), { size: 8 });
+      const paged = usePagedList(Array.from({ length: count }), { size: 8, more });
       paged.listRef.current = { querySelectorAll: () => [row] } as never;
       hooks.effects.forEach(effect => effect());
       return paged;
@@ -59,5 +59,25 @@ describe('page turn focus', () => {
     vi.stubGlobal('document', { activeElement: {} });
     render();
     expect(row.focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it.each(['go', 'goToIndex'] as const)('clears retained bar focus when %s is requested during a read', async method => {
+    let finish!: () => void;
+    const { render, row } = setup(8, { hasMore: true, load: () => new Promise<void>(resolve => { finish = resolve; }) });
+    const paged = render();
+    paged.next(true);
+    // The retained element is the hook's last ref. The read has not produced a turn for the focus effect to handle yet.
+    const retained = hooks.slots.at(-1) as { current: Element | null };
+    expect(retained.current).toBe(document.activeElement);
+    paged[method](method === 'go' ? 1 : 16);
+    expect(retained.current).toBeNull();
+    finish();
+    await Promise.resolve();
+    render(24);
+    if (method === 'go') expect(row.focus).toHaveBeenCalledWith({ preventScroll: true });
+    else {
+      expect(row.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(row.focus).not.toHaveBeenCalled();
+    }
   });
 });

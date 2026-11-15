@@ -9,9 +9,9 @@ vi.mock('react', () => ({
 describe('focus after changing section', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function change(open: boolean, from: 'inert' | 'panel' | 'hidden') {
+  function change(open: boolean, from: 'inert' | 'panel' | 'hidden' | 'picker') {
     const tile = { focus: vi.fn() };
-    const picker = { querySelector: () => tile, focus: vi.fn() };
+    const picker = { querySelector: () => tile, focus: vi.fn(), contains: (element: unknown) => from === 'picker' && element === active };
     const panel = { focus: vi.fn() };
     const shown = { parentElement: null, querySelector: () => open ? picker : null, closest: () => panel };
     const active = { closest: (selector: string) => from === 'hidden' && selector.includes('[hidden]') ? {} : null };
@@ -29,5 +29,11 @@ describe('focus after changing section', () => {
   it('keeps the normal panel rescue when there is no picker', () => {
     expect(change(false, 'hidden').panel.focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(change(false, 'panel').panel.focus).not.toHaveBeenCalled();
+  });
+
+  it('leaves an already focused picker action in place on a section request', () => {
+    const { tile, panel } = change(true, 'picker');
+    expect(tile.focus).not.toHaveBeenCalled();
+    expect(panel.focus).not.toHaveBeenCalled();
   });
 });

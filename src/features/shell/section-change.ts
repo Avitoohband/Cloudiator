@@ -22,7 +22,7 @@ export function useSectionChange(index: number, holder: RefObject<HTMLElement | 
     const panel = shown.closest<HTMLElement>('[data-menu-surface]');
     // A picker kept open in a hidden section owns the focus again on return, including when the navigation just became inert.
     const picker = shown.querySelector<HTMLElement>('[data-section-focus]');
-    if (picker) {
+    if (picker && !picker.contains(active)) {
       (picker.querySelector<HTMLElement>('[data-tile][tabindex="0"]') ?? picker).focus({ preventScroll: true });
       return;
     }

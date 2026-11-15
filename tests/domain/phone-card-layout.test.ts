@@ -31,31 +31,48 @@ describe('the open phone card follows layout', () => {
       disconnect = observer.disconnect;
     });
     let mutate: MutationCallback;
-    const mutations = { observe: vi.fn(), disconnect: vi.fn() };
+    const watched = new Map<object, MutationObserverInit>();
+    const mutations = { observe: vi.fn((target: object, options: MutationObserverInit) => watched.set(target, options)), disconnect: vi.fn(() => watched.clear()) };
     vi.stubGlobal('MutationObserver', class {
       constructor(callback: MutationCallback) { mutate = callback; }
       observe = mutations.observe;
       disconnect = mutations.disconnect;
     });
     const body = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ top: 100, bottom }), parentElement: null });
-    const sheet = { style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const card = usePhoneCard();
     const host = { parentElement: geometry.scrollingBody === false ? null : body, getBoundingClientRect: () => ({ top }) };
-    const anchor = { getBoundingClientRect: () => ({ top }) };
+    const wrapper = { parentElement: host };
+    const anchor = { parentElement: wrapper, getBoundingClientRect: () => ({ top }) };
+    const sheet = { parentElement: host, style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const countdown = { parentElement: sheet };
+    const sibling = { parentElement: body };
     card.hostRef.current = host as never;
     card.anchorRef.current = anchor as never;
     card.sheetRef.current = sheet as never;
     const cleanup = hooks.layout!();
     const placement = Object.fromEntries(sheet.style.setProperty.mock.calls);
     sheet.style.setProperty.mockClear();
+    // Deliver only mutations the hook actually subscribed to, including subtree/filter semantics.
+    const emitMutation = (target: object, type: MutationRecordType = 'attributes', attributeName: string | null = 'style') => {
+      for (const [observed, options] of watched) {
+        let node: object | null | undefined = target;
+        while (node && node !== observed && options.subtree) node = (node as { parentElement?: object | null }).parentElement;
+        if (node !== observed || !options[type]) continue;
+        if (type === 'attributes' && options.attributeFilter && !options.attributeFilter.includes(attributeName!)) continue;
+        mutate([{ target, type, attributeName }] as never, {} as MutationObserver);
+        return;
+      }
+    };
     return {
-      sheet, host, body, viewport, window, observer, mutations, computedStyle, request, cleanup, pending, placement,
-      move: () => {
+      sheet, host, anchor, wrapper, body, viewport, window, observer, mutations, computedStyle, request, cleanup, pending, placement,
+      move: (target: object = anchor) => {
         top += 70;
-        mutate?.([{ target: anchor, type: 'attributes', attributeName: 'style' }] as never, {} as MutationObserver);
+        emitMutation(target);
       },
       shrink: () => { bottom -= 90; resize?.([], {} as ResizeObserver); },
-      placementWritten: () => mutate?.([{ target: sheet, type: 'attributes', attributeName: 'style' }] as never, {} as MutationObserver),
+      placementWritten: () => emitMutation(sheet),
+      tick: (type: MutationRecordType) => emitMutation(type === 'characterData' ? { parentElement: countdown } : countdown, type),
+      siblingTick: () => emitMutation(sibling),
       frame: () => { const callbacks = [...pending.values()]; pending.clear(); callbacks.forEach(callback => callback(0)); },
     };
   }
@@ -88,6 +105,33 @@ describe('the open phone card follows layout', () => {
     const card = setup();
     card.placementWritten();
     expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it.each(['characterData', 'childList', 'attributes'] as const)('ignores a countdown %s update inside the card', type => {
+    const card = setup();
+    card.tick(type); card.frame(); card.tick(type); card.frame();
+    expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it('ignores a sibling countdown style update inside the panel', () => {
+    const card = setup();
+    card.siblingTick(); card.frame();
+    expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it('observes only layout ancestors and their attributes, with size observers for reflow', () => {
+    const card = setup();
+    const ancestors = [card.host, card.anchor, card.wrapper, card.body];
+    expect(card.mutations.observe).toHaveBeenCalledTimes(ancestors.length);
+    for (const box of ancestors) {
+      expect(card.mutations.observe).toHaveBeenCalledWith(box, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      expect(card.observer.observe).toHaveBeenCalledWith(box);
+    }
+  });
+
+  it('tracks a position-only change on an intermediate anchor ancestor', () => {
+    const card = setup(); card.move(card.wrapper); card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '430px');
   });
 
   it.each(['body scroll', 'viewport resize', 'viewport scroll', 'window resize'])('re-places after %s and then idles', cause => {

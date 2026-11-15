@@ -65,13 +65,13 @@ export function usePhoneCard(available = true) {
     const schedule = () => {
       frame ??= requestAnimationFrame(() => { frame = null; place(); });
     };
+    const anchors = new Set<HTMLElement>([host, anchor]);
+    for (let box = anchor.parentElement; box; box = box.parentElement) anchors.add(box);
     const resize = new ResizeObserver(schedule);
-    for (const box of [host, anchor, body, sheet]) if (box) resize.observe(box);
-    // A transform or a sibling's content can move the anchor without resizing it. Ignore our own placement styles.
-    const mutations = new MutationObserver(records => {
-      if (records.some(record => record.target !== sheet || record.type !== 'attributes' || record.attributeName !== 'style')) schedule();
-    });
-    mutations.observe(body ?? host, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    for (const box of [...anchors, sheet]) resize.observe(box);
+    // Ancestor transforms can move the grid without resizing it. Descendant text and progress updates need no placement unless they resize a box.
+    const mutations = new MutationObserver(schedule);
+    for (const box of anchors) mutations.observe(box, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     const scrollTarget = body ?? window;
     scrollTarget.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);

@@ -271,21 +271,34 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       return sheet.y + sheet.height - (view.y + view.height);
     }).toBeLessThanOrEqual(1);
     await expect(card.getByRole('button', { name: /Close .* card/ })).toBeVisible();
-    // Once the resize notifications settle, an unchanged open card stops reading layout each frame (2.0 fix round 1).
-    const idleReads = await card.evaluate(async element => {
+    // Fixed-size countdowns in the card and the panel keep ticking while the card's geometry stays idle (2.0 round 2).
+    const idle = await card.evaluate(async element => {
+      const tickers = [element, element.closest('[data-testid="menu-body"]')!].map(parent => {
+        const ticker = document.createElement('span');
+        ticker.style.cssText = 'position:absolute;top:0;left:0;width:40px;height:16px;overflow:hidden;pointer-events:none';
+        parent.append(ticker);
+        return ticker;
+      });
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const host = element.closest<HTMLElement>('[data-card]')!;
       const original = host.getBoundingClientRect;
-      let reads = 0;
+      let reads = 0, ticks = 0;
       host.getBoundingClientRect = function () { reads += 1; return original.call(this); };
+      const timer = window.setInterval(() => {
+        ticks += 1;
+        for (const ticker of tickers) { ticker.textContent = String(ticks); ticker.style.opacity = ticks % 2 ? '0.8' : '1'; }
+      }, 10);
       try {
         await new Promise(resolve => setTimeout(resolve, 100));
-        return reads;
+        return { reads, ticks };
       } finally {
+        window.clearInterval(timer);
         host.getBoundingClientRect = original;
+        tickers.forEach(ticker => ticker.remove());
       }
     });
-    expect(idleReads).toBe(0);
+    expect(idle.ticks).toBeGreaterThan(2);
+    expect(idle.reads).toBe(0);
     // A visible area below 120 px is the deliberate exception to the card's height floor.
     await body.evaluate(element => { (element as HTMLElement).style.height = '80px'; });
     await expect.poll(async () => Math.abs((await card.boundingBox())!.height - (await body.boundingBox())!.height)).toBeLessThanOrEqual(1);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { CreditedRewards, ItemReward } from '@contracts/events';
@@ -248,6 +249,25 @@ describe('away summary presentation', () => {
     summary, owner: ownerFixture, compact, onClose: () => {},
   }));
   const text = (html: string) => html.replace(/<[^>]*>/g, '');
+
+  it('keeps Bag full out of the eight-line dense threshold', () => {
+    const summary = buildAwaySummary(input({ results: [result('arena', 'arena')] }))!;
+    summary.titles = [];
+    summary.lines = Array.from({ length: 8 }, () => ({ kind: 'arena', label: 'Arena', main: 'won' }));
+    expect(render(summary)).not.toContain('data-dense');
+    summary.lines.push({ kind: 'overflow', label: 'Bag full', main: '1 item sold for 4 gold' });
+    const regular = render(summary);
+    expect(regular).toContain('Bag full: 1 item sold for 4 gold');
+    expect(regular).not.toContain('data-dense');
+    summary.lines.push({ kind: 'training', main: '+2 attribute points' });
+    expect(render(summary)).toContain('data-dense');
+  });
+
+  it('gives the desktop dense summary more width without shrinking result text', () => {
+    const css = readFileSync('src/features/away-summary/AwaySummaryDialog.module.css', 'utf8');
+    expect(css).toMatch(/\.dialog\[data-dense\]:not\(\[data-compact\]\)\s*\{[^}]*width:\s*min\(560px, calc\(100% - 24px\)\)/);
+    expect(css).toContain('font-size: 12px');
+  });
 
   it('keeps a six-item day with two dungeons and Arena in the regular layout', () => {
     const summary = buildAwaySummary(input({ results: [

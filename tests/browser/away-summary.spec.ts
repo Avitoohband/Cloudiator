@@ -223,8 +223,26 @@ test('a six-item day with two dungeons and Arena uses wrapped single-column resu
   await expectFits(page);
 });
 
-test('fits a week of tournament and dungeon results with the footer in view', async ({ page, context, hasTouch }) => {
+test('eight result lines plus Bag full keep the regular layout', async ({ page, context, hasTouch }) => {
   await page.setViewportSize(hasTouch ? { width: 360, height: 780 } : { width: 1280, height: 720 });
+  const user = await seedSession(context), since = now - 120 * minute;
+  const owner = structuredClone(ownerFixture);
+  owner.inbox.notificationsSeenMs = since;
+  const notes = [...Array.from({ length: 3 }, (_, index) => result('tournament', now - (index + 1) * minute)),
+    ...Array.from({ length: 3 }, (_, index) => result('dungeon', now - (index + 4) * minute)),
+    result('arena', now - 7 * minute), result('training', now - 8 * minute)];
+  notes[0].summary.rewards.overflowMoney = 4;
+  await routeLiveReads(context, { world: emptyWorld(now), owner, notifications: notes, ownerAccountId: user.id, serverNowMs: () => now });
+  await seedVisit(page, since);
+  await visit(page, '/game/');
+  await expect(away(page).getByRole('listitem')).toHaveCount(9);
+  await expect(away(page)).toContainText('Bag full');
+  await expect(away(page)).not.toHaveAttribute('data-dense');
+});
+
+for (const desktop of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }]) test(`fits a week of tournament and dungeon results with desktop slack (${desktop.width}x${desktop.height})`, async ({ page, context, hasTouch }) => {
+  test.skip(hasTouch && desktop.width !== 1280, 'One phone week case covers its scrolling layout.');
+  await page.setViewportSize(hasTouch ? { width: 360, height: 780 } : desktop);
   const user = await seedSession(context);
   const since = now - 7 * 24 * 60 * minute;
   const owner = structuredClone(ownerFixture);
@@ -262,7 +280,11 @@ test('fits a week of tournament and dungeon results with the footer in view', as
   expect(copy[tournamentMore - 1]).toContain('Silver Tournament: 1st place');
   expect(copy[dungeonMore - 1]).toContain('Wolf Den: your party won');
   await expectFits(page, hasTouch);
-  await capture(page, hasTouch, 'week');
+  if (!hasTouch) {
+    const slack = await dialog.evaluate(element => window.innerHeight - 40 - element.getBoundingClientRect().height);
+    expect(slack, 'space for at least one additional wrapped result line').toBeGreaterThanOrEqual(20);
+  }
+  await capture(page, hasTouch, `week-${desktop.width}`);
   for (const name of ['Open schedule', 'Read']) {
     const action = dialog.getByRole('button', { name, exact: true });
     await action.scrollIntoViewIfNeeded();
@@ -618,7 +640,7 @@ test('shows only small-day gains and fits the approved phone sheet', async ({ pa
   await capture(page, hasTouch, 'small');
 });
 
-async function capture(page: Page, phone: boolean, day: 'big' | 'small' | 'week') {
+async function capture(page: Page, phone: boolean, day: 'big' | 'small' | 'week' | `week-${number}`) {
   const shots = process.env.TASK35_SHOTS;
   if (!shots) return;
   await expect(away(page).getByTestId('profile-look').locator('[data-layer]').first()).toBeVisible();

@@ -77,8 +77,8 @@ export function AwaySummaryDialog({ summary, owner, actor, compact, onClose }: {
   const overflow = summary.lines.find(line => line.kind === 'overflow');
   // Only a long return is dense (N1): tighter spacing, two columns on a wide screen, the title names on one line without
   // their details. Every line still wraps in full, and each "N more" line stays after its own runs.
-  const dense = summary.lines.length + summary.titles.length > 8;
   const lines = summary.lines.filter(line => line.kind !== 'overflow');
+  const dense = lines.length + summary.titles.length > 8;
 
   useEffect(() => {
     const element = dialog.current;

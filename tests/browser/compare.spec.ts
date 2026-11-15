@@ -13,7 +13,7 @@ import { creationDialog, expectOwnerShown, openMenu, quietArrivals, touchLayout,
 // viewer is Aster (level 1 Guardian, balanced, 2 points in each attribute, nothing worn); Lucilla is level 6 (4/0/10/4/2); Ardea a level 1 Duelist (2/4/0/0/4).
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 /** The SDD workspace, when the run should save the review screenshots there. */
-const shotDir = process.env.COMPARE_SHOT_DIR;
+const shotDir = process.env.TASK_SHOTS;
 const MINUS = '−';
 
 const profileCard = (page: Page, name: string) => page.getByRole('dialog', { name: `Profile: ${name}`, exact: true });

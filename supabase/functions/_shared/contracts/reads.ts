@@ -33,6 +33,11 @@ export type OwnerState = {
   tournamentOptIn: boolean; processedSlotIndex: number;
   currentActivity: CurrentActivity | null;
   /**
+   * The browser owner read's count of completed, resolved Trainings before this processed slot, within floor(slot / 3)'s game day.
+   * Filled from the owner's activities and scoped to that read's slot. Absent when the history could not be read.
+   */
+  settledTrainings?: { beforeSlotIndex: number; count: number };
+  /**
    * Task 23.8, the idle rest (`RULES_V1.idle`). At each boundary a character rests at home, with no activity, when its owner's
    * last activity signal (any command, `presence` included; stored at most once an hour) is at least `idle.afterMs` before
    * that boundary's scheduled start. While it rests in its current slot (`processedSlotIndex`, so `currentActivity` is null),

@@ -183,8 +183,8 @@ test.describe('named sections and paged grids (fixture preview)', () => {
   // Task 33 fix round 2 (re-review I-1, the coordinator's rulings): on a phone the one-line strip is the section's name and its circles, each
   // circle a 44 px target (its dot may stay small) with its accessible name unchanged, and no ‹ ›. The name ellipsizes only when it does not
   // fit: at 360 px "Worn equipment" and "Level and stamina" show at least eight characters.
-  test('on a phone the strip’s five circles are 44 px targets beside the section’s name, on one line, and the name is not cut short (360 × 780)', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 780 });
+  for (const width of [320, 359, 360]) test(`on a phone the strip’s five circles are 44 px targets beside a readable section name (${width} × 780)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
     await openCamp(page);
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
     const strip = sectionStrip(menu);
@@ -208,19 +208,124 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     expect(await shownSection(menu).evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis');
     expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(52);
     expect(await noHorizontalScroll(page)).toBe(true);
-    // The name is not cut to a letter: the box it shows the text in holds at least its first eight characters and the ellipsis, and its full
-    // text stays for assistive technology.
+    // At 320 px the ellipsis must leave the first word readable. The Task 33 eight-character check remains at 359/360 px.
     for (const section of ['Worn equipment', 'Level and stamina']) {
       await strip.getByRole('button', { name: `Go to section: ${section}`, exact: true }).click();
       await expect(shownSection(menu)).toHaveText(section);
-      const room = await shownSection(menu).evaluate(element => {
+      const room = await shownSection(menu).evaluate((element, width) => {
         const style = getComputedStyle(element), context = document.createElement('canvas').getContext('2d')!;
         context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         const text = element.textContent ?? '';
-        return { shown: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), eight: context.measureText(`${text.slice(0, 8)}…`).width };
-      });
-      expect(room.shown, `${section}: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(room.eight);
+        const firstWord = text.trim().split(/\s+/)[0];
+        const prefix = width === 320 ? firstWord : text.slice(0, 8);
+        return { shown: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), needed: context.measureText(`${prefix}…`).width };
+      }, width);
+      expect(room.shown, `${section}: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(room.needed);
     }
+  });
+
+  test('a wide touch tablet keeps the section arrows; only phone widths hide them', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'Uses the touch project to cover the tablet hover query.');
+    await page.setViewportSize({ width: 768, height: 1024 });
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+    await openCamp(page);
+    const menu = await openMenu(page, 'My gladiator');
+    const strip = sectionStrip(menu), arrows = strip.getByRole('button', { name: /^(Previous|Next) section/ });
+    await expect(arrows).toHaveCount(2);
+    for (const arrow of await arrows.all()) await expect(arrow).toBeVisible();
+    await page.setViewportSize({ width: 480, height: 780 });
+    await expect(arrows).toHaveCount(0);
+    await page.setViewportSize({ width: 481, height: 780 });
+    await expect(arrows).toHaveCount(2);
+    for (const section of SECTIONS) {
+      await openSection(menu, section);
+      expect(await noHorizontalScroll(page)).toBe(true);
+      // paging.module.css .strip has a name row, one 44 px touch-control row, 6 px bottom padding and a 1 px border.
+      expect((await strip.boundingBox())!.height).toBeLessThanOrEqual((await shownSection(menu).boundingBox())!.height + 44 + 6 + 1);
+    }
+  });
+
+  for (const section of ['Inventory', 'Shops']) test(`the open ${section} phone card follows position-only and body-height changes`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await openCamp(page);
+    const menu = await openSection(await openMenu(page, 'Inventory and shops'), section);
+    const grid = section === 'Inventory' ? menu.getByTestId('inventory-grid') : menu.getByRole('group', { name: 'Shop items', exact: true });
+    await grid.getByRole('button').first().click();
+    const card = menu.getByRole('region', { name: section === 'Inventory' ? 'Item details' : 'Offer details', exact: true });
+    await expect(card).toBeVisible();
+    const anchor = section === 'Inventory' ? grid.locator('xpath=../..') : grid;
+    const body = menu.getByTestId('menu-body');
+    // Fix the ancestors' heights so moving just the anchor cannot notify the old ResizeObserver.
+    await card.evaluate(element => {
+      const host = element.closest<HTMLElement>('[data-card]')!, body = element.closest('[data-testid="menu-body"]')!;
+      for (let box: HTMLElement | null = host; box && box !== body; box = box.parentElement) box.style.height = `${box.getBoundingClientRect().height}px`;
+    });
+    await anchor.evaluate(element => { (element as HTMLElement).style.transform = 'translateY(32px)'; });
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - Math.max((await anchor.boundingBox())!.y, (await body.boundingBox())!.y))).toBeLessThan(2);
+    await body.evaluate(element => {
+      const box = element as HTMLElement;
+      box.style.flex = 'none'; box.style.height = `${box.getBoundingClientRect().height - 80}px`;
+    });
+    await expect.poll(async () => {
+      const sheet = (await card.boundingBox())!, view = (await body.boundingBox())!;
+      return sheet.y + sheet.height - (view.y + view.height);
+    }).toBeLessThanOrEqual(1);
+    await expect(card.getByRole('button', { name: /Close .* card/ })).toBeVisible();
+    // Fixed-size countdowns in the card and the panel keep ticking while the card's geometry stays idle (2.0 round 2).
+    const idle = await card.evaluate(async element => {
+      const tickers = [element, element.closest('[data-testid="menu-body"]')!].map(parent => {
+        const ticker = document.createElement('span');
+        ticker.style.cssText = 'position:absolute;top:0;left:0;width:40px;height:16px;overflow:hidden;pointer-events:none';
+        parent.append(ticker);
+        return ticker;
+      });
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const host = element.closest<HTMLElement>('[data-card]')!;
+      const original = host.getBoundingClientRect;
+      let reads = 0, ticks = 0;
+      host.getBoundingClientRect = function () { reads += 1; return original.call(this); };
+      const timer = window.setInterval(() => {
+        ticks += 1;
+        for (const ticker of tickers) { ticker.textContent = String(ticks); ticker.style.opacity = ticks % 2 ? '0.8' : '1'; }
+      }, 10);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return { reads, ticks };
+      } finally {
+        window.clearInterval(timer);
+        host.getBoundingClientRect = original;
+        tickers.forEach(ticker => ticker.remove());
+      }
+    });
+    expect(idle.ticks).toBeGreaterThan(2);
+    expect(idle.reads).toBe(0);
+    // A visible area below 120 px is the deliberate exception to the card's height floor.
+    await body.evaluate(element => { (element as HTMLElement).style.height = '80px'; });
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.height - (await body.boundingBox())!.height)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - (await body.boundingBox())!.y)).toBeLessThanOrEqual(1);
+  });
+
+  for (const section of ['Inventory', 'Shops']) test(`the ${section} phone card follows window scroll events without a scrolling ancestor`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await openCamp(page);
+    const menu = await openSection(await openMenu(page, 'Inventory and shops'), section);
+    const grid = section === 'Inventory' ? menu.getByTestId('inventory-grid') : menu.getByRole('group', { name: 'Shop items', exact: true });
+    // Exercise the fallback before opening, when the hook chooses its scroll event source.
+    await grid.evaluate(element => {
+      for (let box = element.parentElement; box; box = box.parentElement) box.style.overflow = 'visible';
+    });
+    await grid.getByRole('button').first().click();
+    const card = menu.getByRole('region', { name: section === 'Inventory' ? 'Item details' : 'Offer details', exact: true });
+    await expect(card).toBeVisible();
+    const anchor = section === 'Inventory' ? grid.locator('xpath=../..') : grid;
+    await card.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await anchor.evaluate(element => {
+      // A paused animation moves the anchor without an attribute mutation or a size change.
+      const animation = element.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(32px)' }], { duration: 1000, fill: 'both' });
+      animation.pause(); animation.currentTime = 1000;
+      window.dispatchEvent(new Event('scroll'));
+    });
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - (await anchor.boundingBox())!.y)).toBeLessThan(2);
   });
 
   test('while a Worn equipment picker is open, ← and → leave the section alone (desktop)', async ({ page }, info) => {
@@ -246,7 +351,7 @@ test.describe('named sections and paged grids (fixture preview)', () => {
   // Final review I1: Notifications' "Choose a title" moves My gladiator to the Overview while a Worn equipment picker is still open in the hidden
   // Worn section. Only the Worn section's own picker locks the section navigation, so the strip, ← → and the bottom bar move the section again,
   // and the picker is still open when the player comes back to Worn equipment.
-  test('a Worn equipment picker left open under "Choose a title" from Notifications does not lock the sections elsewhere', async ({ page }, info) => {
+  for (const returnBy of ['circle', 'bar', 'arrow'] as const) test(`a Worn equipment picker left open under "Choose a title" restores focus on return by ${returnBy}`, async ({ page }, info) => {
     const phone = info.project.name === 'mobile';
     if (phone) await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
@@ -273,10 +378,20 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await sectionBar(menu).getByRole('button', { name: 'Previous section: Level and stamina', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Level and stamina');
     // Back on Worn equipment the picker is still open, and the section navigation waits for it again.
-    await circles(menu).nth(3).click();
+    if (returnBy === 'circle') await circles(menu).nth(3).click();
+    else {
+      await circles(menu).nth(2).click();
+      if (returnBy === 'bar') await sectionBar(menu).getByRole('button', { name: 'Next section: Worn equipment', exact: true }).click();
+      else { await menu.focus(); await page.keyboard.press('ArrowRight'); }
+    }
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     await expect(feet).toBeVisible();
     await expect(sectionStrip(menu).locator('xpath=..')).toHaveAttribute('inert', '');
+    await expect.poll(() => feet.evaluate(element => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(feet).toBeHidden();
+    await expect(menu).toBeVisible();
+    await expect(sectionStrip(menu).locator('xpath=..')).not.toHaveAttribute('inert', '');
   });
 
   test('the Shops section: the shop grid pages whole rows, a currency goes back to page 1, and the arrow keys stay in the grid', async ({ page }, info) => {

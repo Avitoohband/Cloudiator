@@ -46,29 +46,52 @@ export function usePhoneCard(available = true) {
   useLayoutEffect(() => {
     const host = hostRef.current, anchor = anchorRef.current, sheet = sheetRef.current;
     if (!open || !host || !anchor || !sheet) return;
+    const body = scroller(host), viewport = window.visualViewport;
+    let previousTop: number | undefined, previousHeight: number | undefined;
     const place = () => {
-      const body = scroller(host);
       const view = body ? body.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-      const top = Math.max(anchor.getBoundingClientRect().top, view.top);
-      sheet.style.setProperty('--card-top', `${top - host.getBoundingClientRect().top}px`);
-      sheet.style.setProperty('--card-height', `${Math.max(120, Math.min(view.bottom, window.innerHeight) - top)}px`);
+      const visibleTop = Math.max(view.top, viewport?.offsetTop ?? 0);
+      const bottom = Math.max(visibleTop, Math.min(view.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight));
+      // Keep the 120 px floor unless the visible area is smaller, then use that whole area to keep the card inside it.
+      const minimumHeight = Math.min(120, bottom - visibleTop);
+      const top = Math.min(Math.max(anchor.getBoundingClientRect().top, visibleTop), bottom - minimumHeight);
+      const offset = top - host.getBoundingClientRect().top, height = bottom - top;
+      if (offset !== previousTop) { sheet.style.setProperty('--card-top', `${offset}px`); previousTop = offset; }
+      if (height !== previousHeight) { sheet.style.setProperty('--card-height', `${height}px`); previousHeight = height; }
     };
     place();
-    // A line that comes or goes above the grid (a purchase's, fix round 2, re-review M-1) moves the grid: the card follows it and stays
-    // wholly inside the menu. Every box from the card's host up to the menu's body grows or shrinks with such a line.
-    const body = scroller(host);
-    const boxes: Element[] = [];
-    for (let node: HTMLElement | null = host; node && node !== body; node = node.parentElement) boxes.push(node);
-    const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
-    for (const box of boxes) resized?.observe(box);
+    // Coalesce layout notifications into one pending frame. An unchanged open card requests no frames.
+    let frame: number | null = null;
+    const schedule = () => {
+      frame ??= requestAnimationFrame(() => { frame = null; place(); });
+    };
+    const anchors = new Set<HTMLElement>([host, anchor]);
+    for (let box = anchor.parentElement; box; box = box.parentElement) anchors.add(box);
+    const resize = new ResizeObserver(schedule);
+    for (const box of [...anchors, sheet]) resize.observe(box);
+    // Ancestor transforms can move the grid without resizing it. Descendant text and progress updates need no placement unless they resize a box.
+    const mutations = new MutationObserver(schedule);
+    for (const box of anchors) mutations.observe(box, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    const scrollTarget = body ?? window;
+    scrollTarget.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    viewport?.addEventListener('resize', schedule);
+    viewport?.addEventListener('scroll', schedule);
     // The card takes the focus only as it opens: a card that kept a tabindex would catch the focus a control in it leaves (a discarded
     // piece's Discard; `useFocusRescue`) before that command's outcome could take it (`useOutcomeFocus`).
     sheet.tabIndex = -1;
     sheet.focus({ preventScroll: true });
     const drop = () => sheet.removeAttribute('tabindex');
     sheet.addEventListener('blur', drop, { once: true });
-    window.addEventListener('resize', place);
-    return () => { window.removeEventListener('resize', place); resized?.disconnect(); sheet.removeEventListener('blur', drop); drop(); };
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      resize.disconnect(); mutations.disconnect();
+      scrollTarget.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      viewport?.removeEventListener('resize', schedule);
+      viewport?.removeEventListener('scroll', schedule);
+      sheet.removeEventListener('blur', drop); drop();
+    };
   }, [open]);
 
   // A press outside the card closes it (the press goes on to what it pressed).

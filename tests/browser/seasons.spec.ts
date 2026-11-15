@@ -1,3 +1,4 @@
+import { captureTaskShot } from './task-shots';
 import { expect, test, type Locator, type Page, type TestInfo } from './fixtures';
 import type { SeasonView, StandingRow, StandingsPage } from '../../supabase/functions/_shared/contracts/reads';
 import { ARENA_GLADIATORS } from '../fixtures/arena-ids';
@@ -105,7 +106,7 @@ test.describe('seasons in the fixture preview', () => {
     await expect(table(page, 'Bronze')).not.toContainText(/1st|2nd|3rd/);
     await expect(section).toContainText('✓ Eligible: has 5 or more human bouts and this is their highest qualifying league.');
     await shot(page, testInfo, 'current', { top: section });
-    await season.screenshot({ path: '.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/season-prizes-' + testInfo.project.name + '.png' });
+    await captureTaskShot(season, 'season-prizes-' + testInfo.project.name + '.png');
     await shot(page, testInfo, 'current-standing', { top: own });
     expect(remote).toEqual([]);
   });
@@ -118,7 +119,7 @@ test.describe('seasons in the fixture preview', () => {
     await expect(prizes.locator('tbody tr')).toHaveText([/^Bronze\s*200/, /^Silver\s*300/, /^Gold\s*400/, /^Champion\s*500/]);
     await expect(prizes).not.toContainText('yours');
     await expect(prizes.locator('[aria-current]')).toHaveCount(0);
-    await season.screenshot({ path: '.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/season-prizes-visitor-' + testInfo.project.name + '.png' });
+    await captureTaskShot(season, 'season-prizes-visitor-' + testInfo.project.name + '.png');
     expect(remote).toEqual([]);
   });
 
@@ -259,7 +260,7 @@ test.describe('seasons in the fixture preview', () => {
     await shot(page, testInfo, 'phone-current', { top: standings(page) });
     await expect(standings(page).getByRole('table', { name: 'Season prizes in gold' })).toBeVisible();
     await standings(page).getByRole('table', { name: 'Season prizes in gold' }).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: '.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/season-prizes-360-' + testInfo.project.name + '.png' });
+    await captureTaskShot(page, 'season-prizes-360-' + testInfo.project.name + '.png');
     await shot(page, testInfo, 'phone-standing', { top: standings(page).getByRole('region', { name: 'Your standing' }) });
     await picker(page).selectOption({ label: 'Season 1 · ended Sat 26 Sep' });
     await expect(rowOf(page, 'Bronze', 'Severus')).toContainText('🥇 1st · Champion');

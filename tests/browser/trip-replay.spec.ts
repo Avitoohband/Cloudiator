@@ -105,13 +105,13 @@ async function goToChapter(page: Page, label: string) {
   await expect.poll(async () => (await view.trip(page))!.index).toBe((await chapterLabels(page)).indexOf(label));
 }
 
-/** Saves an evidence screenshot in the test's output folder, and in TRIP_SHOTS when that is set (Task 9's review shots). */
+/** Saves an evidence screenshot in the test's output folder, and in TASK_SHOTS when that is set (Task 9's review shots). */
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   const file = `${name}-${testInfo.project.name}.png`;
   await page.screenshot({ path: testInfo.outputPath(file), fullPage: true });
-  if (process.env.TRIP_SHOTS) {
-    mkdirSync(process.env.TRIP_SHOTS, { recursive: true });
-    await page.screenshot({ path: `${process.env.TRIP_SHOTS}/${file}`, fullPage: true });
+  if (process.env.TASK_SHOTS) {
+    mkdirSync(process.env.TASK_SHOTS, { recursive: true });
+    await page.screenshot({ path: `${process.env.TASK_SHOTS}/${file}`, fullPage: true });
   }
 }
 

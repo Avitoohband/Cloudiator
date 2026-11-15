@@ -293,7 +293,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     }
     return <div className={styles.frame}>
       {/* The arrow keys inside the picker are its own (its grid moves with them): they never move My gladiator's section (Task 33). */}
-      <div ref={picker} id={pickerId} className={styles.picker} role="dialog" aria-label={`Change ${name}`} tabIndex={-1} data-arrow-keys="">
+      <div ref={picker} id={pickerId} className={styles.picker} role="dialog" aria-label={`Change ${name}`} tabIndex={-1} data-arrow-keys="" data-section-focus="">
         <div className={styles.head}>
           <button type="button" className={styles.back} data-back="" onClick={() => closePicker(slot)}><span className={styles.backMark} aria-hidden="true">‹</span>Back</button>
           <h4>{name}</h4>

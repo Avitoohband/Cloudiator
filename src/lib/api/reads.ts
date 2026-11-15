@@ -26,7 +26,22 @@ function checked<T>(result: { data: T | null; error: { code?: string } | null; s
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  return withBuyBack(withTitles(row.state));
+  const { settledTrainings: _unverified, ...state } = withBuyBack(withTitles(row.state));
+  const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
+  // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
+  if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
+  const dayStart = Math.floor(running / parts) * parts;
+  try {
+    const rows = checked(await client.from('activities').select('slot_index').eq('gladiator_id', state.gladiatorId)
+      .eq('status', 'completed').eq('resolved_kind', 'training').gte('slot_index', dayStart).lt('slot_index', running).limit(parts).retry(false));
+    const slots = Array.isArray(rows) ? rows.map(row => record(row) ? row.slot_index : null) : null;
+    if (!slots || slots.length > running - dayStart || slots.some(slot => !count(slot) || slot < dayStart || slot >= running)
+      || new Set(slots).size !== slots.length) return state;
+    return { ...state, settledTrainings: { beforeSlotIndex: running, count: slots.length } };
+  } catch {
+    // History is optional. Its failure keeps the Schedule's per-part limit verdict unknown.
+    return state;
+  }
 }
 /**
  * Patch 1.9 (M34): the owner's `buyBack` read defensively, as the titles are: a malformed list is `[]`, and a sale with a malformed id, item,

@@ -95,7 +95,7 @@ const clockNow = (page: Page) => page.evaluate(() => window.__cloudiatorShell!.c
 const effectiveTime = async (page: Page, processedSlotIndex: number) => slotTime(page, (processedSlotIndex + 1) * SLOT_MS, await clockNow(page));
 /** Waits for the phone sheet's rise (0.2 s) so boxes and screenshots read the settled layout. */
 const settled = async (locator: Locator) => { await locator.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished))); return locator; };
-const shotDir = process.env.EQUIP_SHOT_DIR;
+const shotDir = process.env.TASK_SHOTS;
 
 test.describe('equip from My gladiator (live)', () => {
   test.beforeEach(() => { test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Live UI uses development-only intercepted identity transport.'); });

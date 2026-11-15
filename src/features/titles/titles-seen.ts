@@ -30,43 +30,51 @@ export function recordSeen(store: SeenStore, gladiatorId: string, ids: readonly 
   return { ...store, [gladiatorId]: [...new Set([...(store[gladiatorId] ?? []), ...ids])].sort() };
 }
 
-/** What this page could not keep in the storage. */
-let remembered: SeenStore | null = null;
+/** Only this page's unpersisted additions; readable storage remains authoritative for everything else. */
+let pending: SeenStore = {};
+/** The last complete view, used only when storage cannot be read. */
+let remembered: SeenStore = {};
 
 function load(): SeenStore {
-  // The page's memory wins when a write failed (a full storage still reads, but holds the older record).
-  if (remembered) return remembered;
+  let store: SeenStore;
   try {
-    return parseSeen(localStorage.getItem(SEEN_KEY));
+    store = parseSeen(localStorage.getItem(SEEN_KEY));
   } catch {
-    return {};
+    return remembered;
   }
+  // Another tab can add marks after a quota failure here. Keep those and the additions this page has yet to persist.
+  for (const [id, ids] of Object.entries(pending)) store = recordSeen(store, id, ids);
+  remembered = store;
+  return store;
 }
 
-function save(store: SeenStore): void {
+function save(store: SeenStore, gladiatorId: string, ids: readonly string[]): void {
+  remembered = store;
   try {
     localStorage.setItem(SEEN_KEY, JSON.stringify(store));
-    remembered = null;
+    pending = {};
   } catch {
-    remembered = store;
+    pending = recordSeen(pending, gladiatorId, ids);
   }
 }
 
 /** The earned titles new to this gladiator now. With no record yet, records everything earned as seen and answers none. */
 export function readNewTitles(gladiatorId: string, earned: readonly string[]): Set<string> {
   const store = load();
-  if (!store[gladiatorId]) { save(recordSeen(store, gladiatorId, earned)); return new Set(); }
+  if (!store[gladiatorId]) { save(recordSeen(store, gladiatorId, earned), gladiatorId, earned); return new Set(); }
   return newTitleIds(store, gladiatorId, earned);
 }
 
 /** Records `ids` as seen by this gladiator. */
 export function markTitlesSeen(gladiatorId: string, ids: readonly string[]): void {
   const store = load();
-  if (ids.every(id => store[gladiatorId]?.includes(id))) return;
-  save(recordSeen(store, gladiatorId, ids));
+  const added = ids.filter(id => !store[gladiatorId]?.includes(id));
+  if (added.length === 0) return;
+  save(recordSeen(store, gladiatorId, added), gladiatorId, added);
 }
 
 /** Tests only: forget the page's own memory. */
 export function resetSeenMemory(): void {
-  remembered = null;
+  remembered = {};
+  pending = {};
 }

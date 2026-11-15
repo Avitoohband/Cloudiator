@@ -15,7 +15,7 @@ export type PagedList<T> = {
   /** All the rows loaded now (an addition to the Task 30 brief: the bar shows when there are more than `fit`). */
   total: number;
   canBack: boolean; canNext: boolean; busy: boolean; failed: boolean;
-  back(): void; next(): void; go(page: number): void; goToIndex(index: number): void; setSize(size: number): void;
+  back(keepFocus?: boolean): void; next(keepFocus?: boolean): void; go(page: number): void; goToIndex(index: number): void; setSize(size: number): void;
   /** The page's container: receives the focus after a turn. */
   listRef: RefObject<HTMLElement | null>;
 };
@@ -62,6 +62,7 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions): P
   // handled once its rows are here.
   const handled = useRef(view.turn);
   const reveal = useRef<number | null>(null);
+  const retained = useRef<Element | null>(null);
   useEffect(() => {
     const box = listRef.current;
     if (reveal.current !== null && box) {
@@ -74,12 +75,14 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions): P
     // into view, without moving the focus, once its page shows).
     if (view.page !== view.target && (more?.hasMore || view.jump !== null)) return;
     handled.current = view.turn;
+    const keepFocus = retained.current !== null && retained.current === document.activeElement;
+    retained.current = null;
     const rows = pageRowsOf(box);
     if (view.jump !== null) {
       rows[view.jump - (view.page - 1) * size]?.scrollIntoView?.({ block: 'nearest' });
       return;
     }
-    if (rows[0]) focusRow(rows[0]);
+    if (rows[0] && !keepFocus) focusRow(rows[0]);
   });
 
   const setSize = useCallback((next: number) => {
@@ -104,6 +107,11 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions): P
   return {
     rows: pageRows(all, view.page, size), page: view.page, pages: view.pages, knownPages: view.knownPages, size, fit, total: all.length,
     canBack: view.canBack, canNext: view.canNext, busy: view.busy, failed: view.failed,
-    back: controller.back, next: controller.next, go: controller.go, goToIndex: controller.goToIndex, setSize, listRef,
+    // Future Updates can keep a key turn on its bar, while an entry keeps PageDown for reading (M7).
+    back: (keepFocus = false) => { retained.current = keepFocus ? document.activeElement : null; controller.back(); },
+    next: (keepFocus = false) => { retained.current = keepFocus ? document.activeElement : null; controller.next(); },
+    go: page => { retained.current = null; controller.go(page); },
+    goToIndex: index => { retained.current = null; controller.goToIndex(index); },
+    setSize, listRef,
   };
 }

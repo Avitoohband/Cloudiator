@@ -1,5 +1,5 @@
+import { captureTaskShot } from './task-shots';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Locator, type Page, type TestInfo } from './fixtures';
 import type { OwnerState, ResultRow } from '../../supabase/functions/_shared/contracts/reads';
 import { ownerFixture } from '../fixtures/domain';
@@ -18,7 +18,6 @@ const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const MIN = 60_000;
 const MORNING_SLOT = 373_248, AFTERNOON_SLOT = MORNING_SLOT + 1;
 const MORNING = MORNING_SLOT * SLOT_MS + 25 * MIN, AFTERNOON = AFTERNOON_SLOT * SLOT_MS + 25 * MIN;
-const SHOTS = '.superpowers/sdd/2026-11-12-1.9-additions';
 
 /** Aster at `stamina` of 104 with `kind` running in `slot` (processed), the fixture's day (training, Woodland Path, rest) unless `more` changes it. */
 function aster(stamina: number, slot = MORNING_SLOT, more?: (state: OwnerState) => void): OwnerState {
@@ -82,10 +81,9 @@ async function serveSeenMarks(context: BrowserContext, live: LiveTransport, owne
   });
   return marks;
 }
-/** A review screenshot for the task's report, in the SDD folder: `task-29-<name>-<project>.png`. */
+/** A review screenshot in TASK_SHOTS when requested: `task-29-<name>-<project>.png`. */
 async function shot(page: Page, testInfo: TestInfo, name: string) {
-  mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/task-29-${name}-${testInfo.project.name}.png` });
+  await captureTaskShot(page, `task-29-${name}-${testInfo.project.name}.png`);
 }
 /** Whether `locator` lies inside the viewport's width (nothing cut off at a phone's edge). */
 const fitsWidth = (locator: Locator) => locator.evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 0.5; });
@@ -146,6 +144,30 @@ test.describe('stamina notices', () => {
     await expect(mark(page, 'afternoon')).toHaveText(/^Stamina after: \d+$/);
     await mark(page, 'evening').scrollIntoViewIfNeeded();
     await shot(page, testInfo, 'schedule-limit');
+  });
+
+  for (const morningKind of ['training', 'rest', 'unknown'] as const) test(`the evening Training warning follows a settled ${morningKind} morning`, async ({ page, context }) => {
+    const state = aster(100, AFTERNOON_SLOT, owner => {
+      owner.schedule = { morning: { kind: 'training' }, afternoon: { kind: 'training' }, evening: { kind: 'training' } };
+      owner.inbox.notificationsSeenMs = AFTERNOON;
+    });
+    const notifications: LiveData['notifications'] = morningKind === 'training' ? [{ summary: {
+      activityId: randomUUID(), resolvedKind: 'training', result: 'completed', success: true,
+      rewards: { money: 0, renown: 0, xp: 0, attributePoints: 1, items: [], overflowMoney: 0 },
+      receiptId: randomUUID(), settledAtMs: AFTERNOON_SLOT * SLOT_MS, replayExpiry: { state: 'expired' },
+    } }] : [];
+    const rests: LiveRest[] = morningKind === 'rest' ? [{ activityId: randomUUID(), slotIndex: MORNING_SLOT,
+      requested: { kind: 'training' }, fallback: true, settled: true, name: 'Aster' }] : [];
+    const transport = await live(context, { owner: state, notifications, rests, rulesVersion: 'v2', serverNowMs: () => AFTERNOON });
+    if (morningKind === 'unknown') transport.fail('activities');
+    await openCamp(page, AFTERNOON);
+    await openMenu(page, 'Schedule');
+    if (morningKind === 'training') await expect(mark(page, 'evening')).toContainText('Training limit: this becomes Rest (2 a game day)');
+    else if (morningKind === 'rest') await expect(mark(page, 'evening')).toHaveText('Stamina after: 80');
+    else await expect(mark(page, 'evening')).toHaveCount(0);
+    const history = transport.requests.find(request => request.table === 'activities' && request.query.get('select') === 'slot_index');
+    expect(history?.query.get('gladiator_id')).toBe(`eq.${state.gladiatorId}`);
+    expect(history?.query.getAll('slot_index')).toEqual([`gte.${MORNING_SLOT}`, `lt.${AFTERNOON_SLOT}`]);
   });
 
   test('says on screen when the next slot will not run, once per slot, with Open schedule', async ({ page, context }, testInfo) => {

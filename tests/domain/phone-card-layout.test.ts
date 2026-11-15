@@ -1,0 +1,227 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { usePhoneCard } from '@/features/inventory/phone-card';
+import { readFileSync } from 'node:fs';
+
+const hooks = vi.hoisted(() => ({ layout: null as (() => (() => void) | undefined) | null }));
+vi.mock('react', () => ({
+  useState: () => [true, () => {}], useRef: () => ({ current: null }), useCallback: (callback: unknown) => callback,
+  useEffect: () => {}, useLayoutEffect: (effect: typeof hooks.layout) => { hooks.layout = effect; },
+}));
+vi.mock('@/features/paging/useCompactLayout', () => ({ useCompactLayout: () => true, isCompactLayout: () => true }));
+
+describe('the open phone card follows layout', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number; scrollingBody?: boolean } = {}) {
+    let top = geometry.top ?? 180, bottom = geometry.bottom ?? 680;
+    const pending = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    const request = vi.fn((callback: FrameRequestCallback) => { pending.set(++id, callback); return id; });
+    vi.stubGlobal('requestAnimationFrame', request);
+    vi.stubGlobal('cancelAnimationFrame', (key: number) => pending.delete(key));
+    const viewport = Object.assign(new EventTarget(), { offsetTop: geometry.viewportTop ?? 0, height: geometry.viewportHeight ?? 780 });
+    const window = Object.assign(new EventTarget(), { innerHeight: 780, visualViewport: viewport });
+    vi.stubGlobal('window', window);
+    const computedStyle = vi.fn(() => ({ overflowY: 'auto' }));
+    vi.stubGlobal('getComputedStyle', computedStyle);
+    let resize: ResizeObserverCallback;
+    const observer = { observe: vi.fn(), disconnect: vi.fn() };
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resize = callback; }
+      observe = observer.observe;
+      disconnect = observer.disconnect;
+    });
+    let mutate: MutationCallback;
+    const watched = new Map<object, MutationObserverInit>();
+    const mutations = { observe: vi.fn((target: object, options: MutationObserverInit) => watched.set(target, options)), disconnect: vi.fn(() => watched.clear()) };
+    vi.stubGlobal('MutationObserver', class {
+      constructor(callback: MutationCallback) { mutate = callback; }
+      observe = mutations.observe;
+      disconnect = mutations.disconnect;
+    });
+    const body = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ top: 100, bottom }), parentElement: null });
+    const card = usePhoneCard();
+    const host = { parentElement: geometry.scrollingBody === false ? null : body, getBoundingClientRect: () => ({ top }) };
+    const wrapper = { parentElement: host };
+    const anchor = { parentElement: wrapper, getBoundingClientRect: () => ({ top }) };
+    const sheet = { parentElement: host, style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const countdown = { parentElement: sheet };
+    const sibling = { parentElement: body };
+    card.hostRef.current = host as never;
+    card.anchorRef.current = anchor as never;
+    card.sheetRef.current = sheet as never;
+    const cleanup = hooks.layout!();
+    const placement = Object.fromEntries(sheet.style.setProperty.mock.calls);
+    sheet.style.setProperty.mockClear();
+    // Deliver only mutations the hook actually subscribed to, including subtree/filter semantics.
+    const emitMutation = (target: object, type: MutationRecordType = 'attributes', attributeName: string | null = 'style') => {
+      for (const [observed, options] of watched) {
+        let node: object | null | undefined = target;
+        while (node && node !== observed && options.subtree) node = (node as { parentElement?: object | null }).parentElement;
+        if (node !== observed || !options[type]) continue;
+        if (type === 'attributes' && options.attributeFilter && !options.attributeFilter.includes(attributeName!)) continue;
+        mutate([{ target, type, attributeName }] as never, {} as MutationObserver);
+        return;
+      }
+    };
+    return {
+      sheet, host, anchor, wrapper, body, viewport, window, observer, mutations, computedStyle, request, cleanup, pending, placement,
+      move: (target: object = anchor) => {
+        top += 70;
+        emitMutation(target);
+      },
+      shrink: () => { bottom -= 90; resize?.([], {} as ResizeObserver); },
+      placementWritten: () => emitMutation(sheet),
+      tick: (type: MutationRecordType) => emitMutation(type === 'characterData' ? { parentElement: countdown } : countdown, type),
+      siblingTick: () => emitMutation(sibling),
+      frame: () => { const callbacks = [...pending.values()]; pending.clear(); callbacks.forEach(callback => callback(0)); },
+    };
+  }
+
+  it('requests no animation frames while the open card has no layout change', () => {
+    const card = setup();
+    card.frame(); card.frame();
+    expect(card.request).not.toHaveBeenCalled();
+    expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
+  });
+
+  it('observes the host, scrolling body and card and resolves the scroller once', () => {
+    const card = setup();
+    for (const box of [card.host, card.body, card.sheet]) expect(card.observer.observe).toHaveBeenCalledWith(box);
+    card.shrink(); card.frame(); card.shrink(); card.frame();
+    expect(card.computedStyle).toHaveBeenCalledTimes(1);
+  });
+
+  it('coalesces pending layout changes into one frame, then idles', () => {
+    const card = setup();
+    card.shrink(); card.shrink();
+    expect(card.pending.size).toBe(1);
+    card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '320px');
+    expect(card.pending.size).toBe(0);
+    expect(card.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not schedule another frame for its own placement styles', () => {
+    const card = setup();
+    card.placementWritten();
+    expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it.each(['characterData', 'childList', 'attributes'] as const)('ignores a countdown %s update inside the card', type => {
+    const card = setup();
+    card.tick(type); card.frame(); card.tick(type); card.frame();
+    expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it('ignores a sibling countdown style update inside the panel', () => {
+    const card = setup();
+    card.siblingTick(); card.frame();
+    expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it('observes only layout ancestors and their attributes, with size observers for reflow', () => {
+    const card = setup();
+    const ancestors = [card.host, card.anchor, card.wrapper, card.body];
+    expect(card.mutations.observe).toHaveBeenCalledTimes(ancestors.length);
+    for (const box of ancestors) {
+      expect(card.mutations.observe).toHaveBeenCalledWith(box, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      expect(card.observer.observe).toHaveBeenCalledWith(box);
+    }
+  });
+
+  it('tracks a position-only change on an intermediate anchor ancestor', () => {
+    const card = setup(); card.move(card.wrapper); card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '430px');
+  });
+
+  it.each(['body scroll', 'viewport resize', 'viewport scroll', 'window resize'])('re-places after %s and then idles', cause => {
+    const card = setup();
+    card.viewport.offsetTop = 220;
+    const [target, event] = cause.split(' ');
+    const source = target === 'body' ? card.body : target === 'viewport' ? card.viewport : card.window;
+    source.dispatchEvent(new Event(event));
+    card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-top', '40px');
+    expect(card.pending.size).toBe(0);
+  });
+
+  it('follows window scroll when there is no scrolling body and removes that listener on close', () => {
+    const card = setup({ scrollingBody: false });
+    card.viewport.offsetTop = 220;
+    card.window.dispatchEvent(new Event('scroll'));
+    card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-top', '40px');
+    expect(card.pending.size).toBe(0);
+    card.sheet.style.setProperty.mockClear();
+    card.cleanup?.();
+    card.window.dispatchEvent(new Event('scroll'));
+    card.frame();
+    expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
+    expect(card.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the scrolling body for scroll notifications when one is present', () => {
+    const card = setup();
+    card.window.dispatchEvent(new Event('scroll'));
+    expect(card.request).not.toHaveBeenCalled();
+  });
+
+  it('tracks a position-only change with fixed ancestor sizes', () => {
+    const card = setup(); card.move(); card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '430px');
+    expect(card.sheet.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('tracks body height changes without a window resize', () => {
+    const card = setup(); card.shrink(); card.frame();
+    expect(card.sheet.style.setProperty).toHaveBeenCalledWith('--card-height', '410px');
+  });
+
+  it.each([
+    { name: '140 px body', geometry: { top: 230, bottom: 240 }, height: 120 },
+    { name: 'exactly 120 px body', geometry: { top: 210, bottom: 220 }, height: 120 },
+    { name: '80 px body', geometry: { top: 170, bottom: 180 }, height: 80 },
+    { name: '80 px visual viewport', geometry: { viewportTop: 200, viewportHeight: 80 }, height: 80 },
+    { name: 'zero-height visual viewport', geometry: { viewportTop: 200, viewportHeight: 0 }, height: 0 },
+  ])('keeps the 120 px floor within the visible area ($name)', ({ geometry, height }) => {
+    expect(setup(geometry).placement['--card-height']).toBe(`${height}px`);
+  });
+
+  it('cancels layout tracking when the card closes', () => {
+    const card = setup(); card.shrink(); card.cleanup?.(); card.frame();
+    card.body.dispatchEvent(new Event('scroll'));
+    card.viewport.dispatchEvent(new Event('resize'));
+    card.viewport.dispatchEvent(new Event('scroll'));
+    card.window.dispatchEvent(new Event('resize'));
+    expect(card.pending.size).toBe(0);
+    expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
+    expect(card.observer.disconnect).toHaveBeenCalledOnce();
+    expect(card.mutations.disconnect).toHaveBeenCalledOnce();
+  });
+});
+
+it('uses width alone for the phone section strip while retaining touch sizing for pagers', () => {
+  const css = readFileSync('src/features/paging/paging.module.css', 'utf8');
+  const stripRule = css.indexOf('.stripMove {\n    display: none;');
+  const media = css.slice(0, stripRule).match(/@media[^\{]+/g)?.at(-1);
+  expect(media).toBe('@media (max-width: 480px) ');
+  expect(css).toContain('@media (hover: none), (max-width: 480px)');
+});
+
+describe('section strip browser coverage', () => {
+  const source = readFileSync('tests/browser/sections.spec.ts', 'utf8');
+  const tabletStart = source.indexOf("test('a wide touch tablet");
+
+  it('measures the first word at 320 px instead of an invented character count', () => {
+    const phone = source.slice(source.indexOf('for (const width of [320'), tabletStart);
+    expect(phone).toContain('text.trim().split(/\\s+/)[0]');
+    expect(phone).not.toContain('width === 320 ? 4 : 8');
+  });
+
+  it('checks horizontal overflow and strip height at the 481 px touch boundary', () => {
+    const tablet = source.slice(tabletStart, source.indexOf("for (const section of ['Inventory', 'Shops']) test(`the open"));
+    const boundary = tablet.slice(tablet.indexOf('width: 481'));
+    expect(boundary).toContain('expect(await noHorizontalScroll(page)).toBe(true)');
+    expect(boundary).toMatch(/expect\(\(await strip\.boundingBox\(\)\)!\.height\)\.toBeLessThanOrEqual/);
+  });
+});

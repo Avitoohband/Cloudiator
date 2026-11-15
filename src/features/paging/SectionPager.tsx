@@ -10,7 +10,8 @@
 //   it, in a `PanelFooter`, only in a section that has no paged list or grid of its own; in a section with one, the bottom bar is
 //   that list's `Pager`.
 // `index` is 0-based everywhere. Task 33: on a phone the strip is one line, the name and the circles (44 px targets); its ‹ › are not
-// shown there (fix round 2 ruling: the bottom bar has Back and Next, and ← → still work). On a pointer layout the neighbours' names sit in
+// shown there (fix round 2 ruling: sections without their own list bar have Back and Next; every section keeps its circles and ← →).
+// Wider windows keep the neighbours' names in
 // their own spans beside ‹ ›.
 import { useEffect, useRef, useState } from 'react';
 import { PageDots } from './PageDots';

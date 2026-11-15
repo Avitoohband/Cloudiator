@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
 import type { BattleAction, BattleLog, RevealedTimeline } from '../../supabase/functions/_shared/contracts/events';
 import type { PublicActor, StandingRow, StandingsPage } from '../../supabase/functions/_shared/contracts/reads';
@@ -12,6 +12,7 @@ import { reviewShot360 } from './review-shots';
 import { closeMenu, expectOwnerShown, menuDialog, openMenu, pageTo } from './shell-helpers';
 import { showChoice } from './show-choice';
 import { expectTimeOnOneLine, slotTime } from './slot-time';
+import { captureTaskShot } from './task-shots';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const MIN = 60_000;
@@ -592,8 +593,7 @@ test.describe('the Arena card and league standings', () => {
     await arenaFlow.openAtMinute(page, 60.1, 'ownerTieBreak');
     await expect(worn).toHaveText(['Founder', 'Moneyed']);
     await expect(card(page).getByRole('definition').first()).toHaveText('SeverusMoneyed');
-    mkdirSync('.superpowers/design/2026-10-30-titles/shots', { recursive: true });
-    await card(page).screenshot({ path: `.superpowers/design/2026-10-30-titles/shots/task12-arena-header-${testInfo.project.name.includes('mobile') ? '360' : 'desktop'}.png` });
+    await captureTaskShot(card(page), `task12-arena-header-${testInfo.project.name.includes('mobile') ? '360' : 'desktop'}.png`);
     // An NPC opponent has none.
     await arenaFlow.openAtMinute(page, 60.1, 'ownerNpcWin');
     await expect(worn).toHaveText(['Founder']);

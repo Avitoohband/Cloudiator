@@ -434,6 +434,8 @@
 .dialog[data-dense] .lines li[data-full-width] { grid-column: 1 / -1; }
 
 @media (min-width: 520px) {
+  /* More room for wrapped results and a spare line at laptop heights, without reducing the type size. */
+  .dialog[data-dense]:not([data-compact]) { width: min(560px, calc(100% - 24px)); }
   .dialog[data-dense]:not([data-compact]) .lines { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dialog[data-dense]:not([data-compact]) .lines li { gap: 5px; font-size: 12px; }
   .dialog[data-dense]:not([data-compact]) .lines em { font-size: 12.5px; }

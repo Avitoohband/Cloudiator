@@ -12,7 +12,7 @@ import { closeMenu, cornerChip, expectOwnerShown, menuDialog, openMenu, quietArr
 // chooses when names and titles show over the camp (Off, When zoomed in, Always), with "Tidy" overlaps.
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
-const shotDir = process.env.TASK11_SHOT_DIR;
+const shotDir = process.env.TASK_SHOTS;
 /** The device key the two choices are kept under (`LABEL_PREFS_KEY`). */
 const LABELS_KEY = 'cloudiator.labels.v1';
 type Prop = { id: string; frame: string; x: number; y: number; w: number; d: number };

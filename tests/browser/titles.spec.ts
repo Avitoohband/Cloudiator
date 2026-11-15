@@ -13,7 +13,7 @@ import { cornerChip, expectOwnerShown, menuDialog, openMenu, quietArrivals } fro
 // Patch 1.7 Task 10 (spec "My gladiator: the Title button", "The picker"; the approved mockup, section 4): a Title button beside the name on
 // My gladiator opens "Choose your title", a modal dialog like Change look: a preview of how others see the choice, Earned or All by family,
 // No title first, and Wear title. Live mode uses the development-only intercepted transport; its command handler stands in for the Edge
-// function and the database (`wear-title` stores the title the owner read then carries). Set A11Y_SHOTS to keep the review screenshots.
+// function and the database (`wear-title` stores the title the owner read then carries). Set TASK_SHOTS to keep the review screenshots.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const CORS = { 'access-control-allow-origin': '*' };
 
@@ -362,6 +362,35 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     await toLastPage(dialog);
     await expect(dialog.getByRole('radio', { name: 'Moneyed', exact: true })).toBeVisible();
     await expect(newMarks(dialog)).toHaveCount(0);
+  });
+
+  test('after a quota failure the picker keeps local marks and reads another tab’s later seen titles', async ({ page, context }) => {
+    const original = { [ownerFixture.gladiatorId]: ASTER_TITLES.map(title => title.id).filter(id => !['wanderer', 'moneyed'].includes(id)) };
+    await page.addInitScript(({ key, original }) => {
+      localStorage.setItem(key, JSON.stringify(original));
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) throw new DOMException('quota', 'QuotaExceededError');
+        return write.call(this, name, value);
+      };
+    }, { key: SEEN_KEY, original });
+    await player(page);
+    await openLive(page);
+    const { button, dialog } = await openPicker(page);
+    await expect(dialog.getByRole('radio', { name: /^Wanderer, new$/i })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    const other = await context.newPage();
+    try {
+      await other.goto('/');
+      await other.evaluate(({ key, original, id }) => localStorage.setItem(key, JSON.stringify({ ...original, [id]: [...original[id], 'moneyed'] })),
+        { key: SEEN_KEY, original, id: ownerFixture.gladiatorId });
+      await page.bringToFront();
+      await button.click();
+      await expect(dialog.getByRole('radio', { name: 'Wanderer', exact: true })).toBeVisible();
+      await toLastPage(dialog);
+      await expect(dialog.getByRole('radio', { name: 'Moneyed', exact: true })).toBeVisible();
+      await expect(newMarks(dialog)).toHaveCount(0);
+    } finally { await other.close(); }
   });
 
   test('a new title on page 1 stays New when the picker opened on the worn title page, until page 1 is viewed', async ({ page }) => {

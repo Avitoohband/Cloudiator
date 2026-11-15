@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
 import type { BattleAction, BattleLog, RevealedTimeline } from '../../supabase/functions/_shared/contracts/events';
 import type { PublicActor } from '../../supabase/functions/_shared/contracts/reads';
@@ -10,6 +10,7 @@ import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { worldFixture } from '../fixtures/domain';
 import { SUPABASE_URL, emptyWorld, routeLiveReads, type LiveTransport } from './live-routes';
 import { openMenu, touchLayout } from './shell-helpers';
+import { captureTaskShot } from './task-shots';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 test.describe('final review regressions', () => {
@@ -661,8 +662,7 @@ test.describe("fighters' titles in the replay header", () => {
     await page.waitForTimeout(500);
     expect(titleReads(live)).toHaveLength(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    mkdirSync('.superpowers/design/2026-10-30-titles/shots', { recursive: true });
-    await page.screenshot({ path: `.superpowers/design/2026-10-30-titles/shots/task12-replay-header-${testInfo.project.name.includes('mobile') ? '360' : 'desktop'}.png` });
+    await captureTaskShot(page, `task12-replay-header-${testInfo.project.name.includes('mobile') ? '360' : 'desktop'}.png`);
   });
 
   test('a failed read shows the replay without titles, and a fighter without one shows none', async ({ page, context }) => {

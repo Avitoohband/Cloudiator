@@ -19,7 +19,7 @@ import { openSection } from './section-helpers';
 // Task 19: ⚔ Spar a copy on any gladiator's card (your own too: a mirror) fights a copy of the build the card shows, at once, in the same viewer.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 /** The SDD workspace, when the run should save the review screenshots there. */
-const shotDir = process.env.PRACTICE_SHOT_DIR;
+const shotDir = process.env.TASK_SHOTS;
 
 const INTRO = 'Test your build against a training dummy you set up. Free: no stamina, no schedule slot, no rating. Nothing is saved.';
 const ENTRY = 'Test this build against a training dummy you set up. Free: no stamina, no schedule slot, no rating. Nothing is saved.';

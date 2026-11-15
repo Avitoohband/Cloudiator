@@ -1,3 +1,4 @@
+import { captureTaskShot } from './task-shots';
 import { expect, test, type Page, type TestInfo } from './fixtures';
 import { contrastIssues, expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { reviewShot } from './review-shots';
@@ -162,11 +163,11 @@ test.describe('the richer profile card', () => {
       return name.nextElementSibling === banner;
     }), 'the pill right after the name').toBe(true);
     await shot(page, testInfo, 'own');
-    await aster.screenshot({ path: `.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/profile-banner-${testInfo.project.name}.png` });
+    await captureTaskShot(aster, `profile-banner-${testInfo.project.name}.png`);
     await page.setViewportSize({ width: 360, height: 740 });
     await expect(pill).toBeVisible();
     expect(await noHorizontalScroll(page)).toBe(true);
-    await page.screenshot({ path: `.superpowers/sdd/2026-10-30-economy-1-6/task-9-shots/profile-banner-${testInfo.project.name}-360.png` });
+    await captureTaskShot(page, `profile-banner-${testInfo.project.name}-360.png`);
   });
 
   test('says Not available without a profile', async ({ page }, testInfo) => {

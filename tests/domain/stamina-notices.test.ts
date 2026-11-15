@@ -48,6 +48,41 @@ describe('partVerdicts', () => {
     expect(partVerdicts({ nowMs: morning, owner: owner(100), day: trainingDay, costs: BASE }).evening).toEqual({ kind: 'runs', after: 60 });
   });
 
+  it('marks the evening when the morning settled as Training and the afternoon is Training', () => {
+    const state = { ...owner(100, 'training', AFTERNOON_SLOT), settledTrainings: { beforeSlotIndex: AFTERNOON_SLOT, count: 1 } };
+    const verdict = partVerdicts({ nowMs: afternoon, owner: state, day: trainingDay, costs: BASE, rules: RULES_V2 }).evening;
+    expect(verdict).toEqual({ kind: 'limit' });
+    expect(slotMark(verdict, trainingDay.evening, RULES_V2)?.text).toContain('this becomes Rest');
+  });
+
+  it('lets the evening run when the morning resolved as Rest, even with Training in the draft', () => {
+    const state = { ...owner(100, 'training', AFTERNOON_SLOT), settledTrainings: { beforeSlotIndex: AFTERNOON_SLOT, count: 0 } };
+    const verdict = partVerdicts({ nowMs: afternoon, owner: state, day: trainingDay, costs: BASE, rules: RULES_V2 }).evening;
+    expect(verdict).toEqual({ kind: 'runs', after: 80 });
+    expect(slotMark(verdict, trainingDay.evening, RULES_V2)?.tone).toBe('quiet');
+  });
+
+  it.each([
+    undefined,
+    { beforeSlotIndex: AFTERNOON_SLOT - 3, count: 1 },
+    { beforeSlotIndex: AFTERNOON_SLOT - 1, count: 1 },
+    { beforeSlotIndex: AFTERNOON_SLOT, count: -1 },
+    { beforeSlotIndex: AFTERNOON_SLOT, count: 2 },
+    { beforeSlotIndex: AFTERNOON_SLOT, count: 0.5 },
+  ])('keeps the evening unmarked when settled history is missing, stale or invalid (%j)', settledTrainings => {
+    const state = { ...owner(100, 'training', AFTERNOON_SLOT), settledTrainings };
+    const verdict = partVerdicts({ nowMs: afternoon, owner: state, day: trainingDay, costs: BASE, rules: RULES_V2 }).evening;
+    expect(verdict).toBeNull();
+    expect(slotMark(verdict, trainingDay.evening, RULES_V2)).toBeNull();
+  });
+
+  it('starts a fresh count on the next game day after a settled afternoon Training', () => {
+    const state = { ...owner(100, 'training', AFTERNOON_SLOT), settledTrainings: { beforeSlotIndex: AFTERNOON_SLOT, count: 1 } };
+    const verdicts = partVerdicts({ nowMs: afternoon, owner: state, day: trainingDay, costs: BASE, rules: RULES_V2 });
+    expect(verdicts.morning).toEqual({ kind: 'runs', after: 84 });
+    expect(verdicts.afternoon).toEqual({ kind: 'runs', after: 64 });
+  });
+
   it('says nothing it cannot know', () => {
     const none = { morning: null, afternoon: null, evening: null };
     expect(partVerdicts({ nowMs: morning, owner: owner(74), day, costs: null })).toEqual(none);

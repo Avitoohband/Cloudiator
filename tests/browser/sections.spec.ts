@@ -208,16 +208,18 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     expect(await shownSection(menu).evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis');
     expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(52);
     expect(await noHorizontalScroll(page)).toBe(true);
-    // Four characters plus the ellipsis at 320 px, eight at 359/360 px; the full name stays for assistive technology.
+    // At 320 px the ellipsis must leave the first word readable. The Task 33 eight-character check remains at 359/360 px.
     for (const section of ['Worn equipment', 'Level and stamina']) {
       await strip.getByRole('button', { name: `Go to section: ${section}`, exact: true }).click();
       await expect(shownSection(menu)).toHaveText(section);
-      const room = await shownSection(menu).evaluate((element, characters) => {
+      const room = await shownSection(menu).evaluate((element, width) => {
         const style = getComputedStyle(element), context = document.createElement('canvas').getContext('2d')!;
         context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         const text = element.textContent ?? '';
-        return { shown: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), needed: context.measureText(`${text.slice(0, characters)}…`).width };
-      }, width === 320 ? 4 : 8);
+        const firstWord = text.trim().split(/\s+/)[0];
+        const prefix = width === 320 ? firstWord : text.slice(0, 8);
+        return { shown: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), needed: context.measureText(`${prefix}…`).width };
+      }, width);
       expect(room.shown, `${section}: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(room.needed);
     }
   });
@@ -228,13 +230,19 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
     await openCamp(page);
     const menu = await openMenu(page, 'My gladiator');
-    const arrows = sectionStrip(menu).getByRole('button', { name: /^(Previous|Next) section/ });
+    const strip = sectionStrip(menu), arrows = strip.getByRole('button', { name: /^(Previous|Next) section/ });
     await expect(arrows).toHaveCount(2);
     for (const arrow of await arrows.all()) await expect(arrow).toBeVisible();
     await page.setViewportSize({ width: 480, height: 780 });
     await expect(arrows).toHaveCount(0);
     await page.setViewportSize({ width: 481, height: 780 });
     await expect(arrows).toHaveCount(2);
+    for (const section of SECTIONS) {
+      await openSection(menu, section);
+      expect(await noHorizontalScroll(page)).toBe(true);
+      // paging.module.css .strip has a name row, one 44 px touch-control row, 6 px bottom padding and a 1 px border.
+      expect((await strip.boundingBox())!.height).toBeLessThanOrEqual((await shownSection(menu).boundingBox())!.height + 44 + 6 + 1);
+    }
   });
 
   for (const section of ['Inventory', 'Shops']) test(`the open ${section} phone card follows position-only and body-height changes`, async ({ page }) => {

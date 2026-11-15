@@ -131,3 +131,21 @@ it('uses width alone for the phone section strip while retaining touch sizing fo
   expect(media).toBe('@media (max-width: 480px) ');
   expect(css).toContain('@media (hover: none), (max-width: 480px)');
 });
+
+describe('section strip browser coverage', () => {
+  const source = readFileSync('tests/browser/sections.spec.ts', 'utf8');
+  const tabletStart = source.indexOf("test('a wide touch tablet");
+
+  it('measures the first word at 320 px instead of an invented character count', () => {
+    const phone = source.slice(source.indexOf('for (const width of [320'), tabletStart);
+    expect(phone).toContain('text.trim().split(/\\s+/)[0]');
+    expect(phone).not.toContain('width === 320 ? 4 : 8');
+  });
+
+  it('checks horizontal overflow and strip height at the 481 px touch boundary', () => {
+    const tablet = source.slice(tabletStart, source.indexOf("for (const section of ['Inventory', 'Shops']) test(`the open"));
+    const boundary = tablet.slice(tablet.indexOf('width: 481'));
+    expect(boundary).toContain('expect(await noHorizontalScroll(page)).toBe(true)');
+    expect(boundary).toMatch(/expect\(\(await strip\.boundingBox\(\)\)!\.height\)\.toBeLessThanOrEqual/);
+  });
+});

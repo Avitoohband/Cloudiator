@@ -246,7 +246,7 @@ test.describe('named sections and paged grids (fixture preview)', () => {
   // Final review I1: Notifications' "Choose a title" moves My gladiator to the Overview while a Worn equipment picker is still open in the hidden
   // Worn section. Only the Worn section's own picker locks the section navigation, so the strip, ← → and the bottom bar move the section again,
   // and the picker is still open when the player comes back to Worn equipment.
-  test('a Worn equipment picker left open under "Choose a title" from Notifications does not lock the sections elsewhere', async ({ page }, info) => {
+  for (const returnBy of ['circle', 'bar', 'arrow'] as const) test(`a Worn equipment picker left open under "Choose a title" restores focus on return by ${returnBy}`, async ({ page }, info) => {
     const phone = info.project.name === 'mobile';
     if (phone) await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
@@ -273,10 +273,20 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await sectionBar(menu).getByRole('button', { name: 'Previous section: Level and stamina', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Level and stamina');
     // Back on Worn equipment the picker is still open, and the section navigation waits for it again.
-    await circles(menu).nth(3).click();
+    if (returnBy === 'circle') await circles(menu).nth(3).click();
+    else {
+      await circles(menu).nth(2).click();
+      if (returnBy === 'bar') await sectionBar(menu).getByRole('button', { name: 'Next section: Worn equipment', exact: true }).click();
+      else { await menu.focus(); await page.keyboard.press('ArrowRight'); }
+    }
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     await expect(feet).toBeVisible();
     await expect(sectionStrip(menu).locator('xpath=..')).toHaveAttribute('inert', '');
+    await expect.poll(() => feet.evaluate(element => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(feet).toBeHidden();
+    await expect(menu).toBeVisible();
+    await expect(sectionStrip(menu).locator('xpath=..')).not.toHaveAttribute('inert', '');
   });
 
   test('the Shops section: the shop grid pages whole rows, a currency goes back to page 1, and the arrow keys stay in the grid', async ({ page }, info) => {

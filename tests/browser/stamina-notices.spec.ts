@@ -146,6 +146,30 @@ test.describe('stamina notices', () => {
     await shot(page, testInfo, 'schedule-limit');
   });
 
+  for (const morningKind of ['training', 'rest', 'unknown'] as const) test(`the evening Training warning follows a settled ${morningKind} morning`, async ({ page, context }) => {
+    const state = aster(100, AFTERNOON_SLOT, owner => {
+      owner.schedule = { morning: { kind: 'training' }, afternoon: { kind: 'training' }, evening: { kind: 'training' } };
+      owner.inbox.notificationsSeenMs = AFTERNOON;
+    });
+    const notifications: LiveData['notifications'] = morningKind === 'training' ? [{ summary: {
+      activityId: randomUUID(), resolvedKind: 'training', result: 'completed', success: true,
+      rewards: { money: 0, renown: 0, xp: 0, attributePoints: 1, items: [], overflowMoney: 0 },
+      receiptId: randomUUID(), settledAtMs: AFTERNOON_SLOT * SLOT_MS, replayExpiry: { state: 'expired' },
+    } }] : [];
+    const rests: LiveRest[] = morningKind === 'rest' ? [{ activityId: randomUUID(), slotIndex: MORNING_SLOT,
+      requested: { kind: 'training' }, fallback: true, settled: true, name: 'Aster' }] : [];
+    const transport = await live(context, { owner: state, notifications, rests, rulesVersion: 'v2', serverNowMs: () => AFTERNOON });
+    if (morningKind === 'unknown') transport.fail('activities');
+    await openCamp(page, AFTERNOON);
+    await openMenu(page, 'Schedule');
+    if (morningKind === 'training') await expect(mark(page, 'evening')).toContainText('Training limit: this becomes Rest (2 a game day)');
+    else if (morningKind === 'rest') await expect(mark(page, 'evening')).toHaveText('Stamina after: 80');
+    else await expect(mark(page, 'evening')).toHaveCount(0);
+    const history = transport.requests.find(request => request.table === 'activities' && request.query.get('select') === 'slot_index');
+    expect(history?.query.get('gladiator_id')).toBe(`eq.${state.gladiatorId}`);
+    expect(history?.query.getAll('slot_index')).toEqual([`gte.${MORNING_SLOT}`, `lt.${AFTERNOON_SLOT}`]);
+  });
+
   test('says on screen when the next slot will not run, once per slot, with Open schedule', async ({ page, context }, testInfo) => {
     await live(context, { owner: aster(12) });
     await openCamp(page, MORNING);

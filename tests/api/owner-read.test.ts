@@ -3,6 +3,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { itemFixture, ownerFixture, worldFixture } from '../fixtures/domain';
 import { readLooks, readOwner, readWorld } from '../../src/lib/api/reads';
+import { activityCosts, partVerdicts } from '../../src/features/schedule/rest-stamina';
+import { RULES_V2 } from '@domain/rules-v2';
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
 import { createLiveGateway } from '../../src/lib/api/gateway';
@@ -26,6 +28,60 @@ function api(answer: (table: string, query: URLSearchParams) => Response) {
 const ownerRow = (over: Record<string, unknown> = {}) => json({ state: { ...ownerFixture, ...over } });
 const { wornTitle: _w, titles: _t, titleProgress: _p, ...OLDER } = ownerFixture;
 const TIRO = { id: 'tiro', earnedAtMs: 5, activityId: null, source: 'history', detail: null };
+
+const AFTERNOON_SLOT = 373_249, SLOT_MS = 4_800_000;
+const paidOwnerRow = (slot = AFTERNOON_SLOT, over: Record<string, unknown> = {}) => ownerRow({ processedSlotIndex: slot,
+  currentActivity: { ...ownerFixture.currentActivity!, startsAtMs: slot * SLOT_MS, endsAtMs: (slot + 1) * SLOT_MS }, ...over });
+
+test.each([['training', 1], ['rest', 0]] as const)('counts a settled morning resolved as %s from the owner activities', async (resolvedKind, expected) => {
+  const morning = { slot_index: AFTERNOON_SLOT - 1, resolved_kind: resolvedKind, requested: { kind: 'training' } };
+  const { client, requests } = api((table, query) => table === 'owner_state' ? paidOwnerRow()
+    : json([morning].filter(row => query.get('resolved_kind') === `eq.${row.resolved_kind}`).map(row => ({ slot_index: row.slot_index }))));
+  const state = await readOwner(client);
+  expect(state.settledTrainings).toEqual({ beforeSlotIndex: AFTERNOON_SLOT, count: expected });
+  const read = requests.find(request => request.table === 'activities')!;
+  expect(read.query.get('select')).toBe('slot_index');
+  expect(read.query.get('gladiator_id')).toBe(`eq.${ownerFixture.gladiatorId}`);
+  expect(read.query.get('status')).toBe('eq.completed');
+  expect(read.query.get('resolved_kind')).toBe('eq.training');
+  expect(read.query.getAll('slot_index')).toEqual([`gte.${AFTERNOON_SLOT - 1}`, `lt.${AFTERNOON_SLOT}`]);
+  expect(read.query.get('limit')).toBe('3');
+  const day = { morning: { kind: 'training' }, afternoon: { kind: 'training' }, evening: { kind: 'training' } } as const;
+  const verdict = partVerdicts({ nowMs: AFTERNOON_SLOT * SLOT_MS, owner: state, day, costs: activityCosts(state, RULES_V2), rules: RULES_V2 }).evening;
+  expect(verdict).toEqual(expected === 1 ? { kind: 'limit' } : { kind: 'runs', after: 84 });
+});
+
+test.each([
+  [null, 503], [null, 200], [{}, 200], [[{}], 200],
+  [[{ slot_index: AFTERNOON_SLOT - 3 }], 200], [[{ slot_index: AFTERNOON_SLOT }], 200],
+  [[{ slot_index: AFTERNOON_SLOT - 1 }, { slot_index: AFTERNOON_SLOT - 1 }], 200],
+] as const)('keeps the owner readable and history unknown for an unavailable or malformed activities response (%j, %i)', async (rows, status) => {
+  const { client, requests } = api(table => table === 'owner_state' ? paidOwnerRow(AFTERNOON_SLOT, { settledTrainings: { beforeSlotIndex: AFTERNOON_SLOT, count: 1 } })
+    : json(rows, status));
+  const state = await readOwner(client);
+  expect(state.name).toBe(ownerFixture.name);
+  expect(state.settledTrainings).toBeUndefined();
+  expect(requests.filter(request => request.table === 'activities')).toHaveLength(1);
+});
+
+test('bounds the evening history read to the two earlier slots of its game day', async () => {
+  const evening = AFTERNOON_SLOT + 1;
+  const { client, requests } = api(table => table === 'owner_state' ? paidOwnerRow(evening)
+    : json([{ slot_index: evening - 2 }, { slot_index: evening - 1 }]));
+  expect((await readOwner(client)).settledTrainings).toEqual({ beforeSlotIndex: evening, count: 2 });
+  const query = requests.find(request => request.table === 'activities')!.query;
+  expect(query.getAll('slot_index')).toEqual([`gte.${evening - 2}`, `lt.${evening}`]);
+});
+
+test.each([
+  { processedSlotIndex: AFTERNOON_SLOT - 1 },
+  { currentActivity: null },
+  { processedSlotIndex: AFTERNOON_SLOT - 3 },
+])('needs no earlier-history query for a new morning or an unmatched current activity (%j)', async over => {
+  const { client, requests } = api(() => paidOwnerRow(AFTERNOON_SLOT, over));
+  expect((await readOwner(client)).settledTrainings).toBeUndefined();
+  expect(requests.map(request => request.table)).toEqual(['owner_state']);
+});
 
 test('reads an owner state without the three title keys (an older server) as no titles, no worn title and no progress', async () => {
   const { client } = api(() => json({ state: OLDER }));

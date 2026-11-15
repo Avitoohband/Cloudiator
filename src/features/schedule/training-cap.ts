@@ -47,7 +47,7 @@ const list = (items: readonly string[]) => (items.length < 2 ? items.join('') : 
 /**
  * The generic daily-limit warning the Schedule shows before Save (linked to it, Save stays enabled) for any draft day holding a Training
  * under rules with a daily limit (v2: two actual Trainings a game day; an excess request becomes an ordinary Rest). It names no count of
- * the day's Training so far: the Schedule does not read that history. Null under v1 and for a day without Training.
+ * the day's Training so far. Per-part verdicts use settled history when available. Null under v1 and for a day without Training.
  */
 export function trainingLimitWarning(day: Schedule, rules: Rules): string | null {
   const limit = trainingDailyLimit(rules);

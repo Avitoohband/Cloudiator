@@ -55,16 +55,18 @@ type Walk = { stamina: number; trainings: number };
 /**
  * The actual Trainings of the running slot's game day up to and including the running slot, as the ways they may have gone (Patch 1.6:
  * only v2's daily limit needs them). The running slot's own is the paid activity's (`currentActivity`, the resolved kind, when it is the
- * running slot's); the day's earlier slots are history this client does not read, so each may or may not have been a Training. A walk
- * that starts a new game day needs none.
+ * running slot's). The owner's activities read supplies the earlier settled count for this slot. When it is unavailable, each earlier
+ * slot may or may not have been a Training. A walk that starts a new game day needs none.
  */
-function trainingsSoFar(running: number, owner: Pick<OwnerState, 'currentActivity'>, limit: number): number[] {
+function trainingsSoFar(running: number, owner: Pick<OwnerState, 'currentActivity' | 'settledTrainings'>, limit: number): number[] {
   if ((running + 1) % PHASES.length === 0) return [0];
   const activity = owner.currentActivity;
   let own: number | null = null;
   try { if (activity && slotAt(Math.floor(activity.startsAtMs)).index === running) own = activity.kind === 'training' ? 1 : 0; } catch { own = null; }
   const earlier = running % PHASES.length;
-  const low = own ?? 0, high = (own ?? 1) + earlier;
+  const history = owner.settledTrainings;
+  const settled = history?.beforeSlotIndex === running && Number.isSafeInteger(history.count) && history.count >= 0 && history.count <= earlier ? history.count : null;
+  const low = (own ?? 0) + (settled ?? 0), high = (own ?? 1) + (settled ?? earlier);
   return Array.from({ length: Math.min(high, limit) - Math.min(low, limit) + 1 }, (_, i) => Math.min(low, limit) + i);
 }
 
@@ -103,7 +105,7 @@ function step(walk: Walk, choice: ActivityChoice, slot: number, input: { costs: 
 }
 
 type WalkInput = {
-  nowMs: number; owner: Pick<OwnerState, 'stamina' | 'currentActivity' | 'pendingBuild' | 'processedSlotIndex'> & Partial<Pick<OwnerState, 'restingUntilSlot'>>;
+  nowMs: number; owner: Pick<OwnerState, 'stamina' | 'currentActivity' | 'pendingBuild' | 'processedSlotIndex' | 'settledTrainings'> & Partial<Pick<OwnerState, 'restingUntilSlot'>>;
   day: Schedule; costs: ActivityCosts | null; rules?: Rules; tournamentOptIn?: boolean;
 };
 type Started = { running: number; walks: Walk[]; costs: ActivityCosts; maximum: number; limit: number | null };
@@ -151,9 +153,9 @@ function advance(walks: Walk[], index: number, input: WalkInput, started: Starte
  * - A Rest sets the maximum; any other part subtracts its cost (`costs[kind]`), or, when that is more than what is left, becomes a Rest
  *   (the boundary's "Resting (not enough stamina)") and refills to the maximum (`step`).
  * - Patch 1.6, v2: a Training request past the day's two actual Trainings is an ordinary Rest; a tournament evening's opted-in Arena
- *   (`tournamentOptIn` true, or not given: unknown) may be a free bracket or a paid Arena. The day's Training before the running slot is
- *   history this client does not read, and the draft's parts already played never stand for it: every way it may have gone is walked,
- *   and the number is told only when they all agree.
+ *   (`tournamentOptIn` true, or not given: unknown) may be a free bracket or a paid Arena. Earlier Trainings come from completed owner
+ *   activities of this game day. With unavailable history, every possible count is walked and a number is told only when they all agree.
+ *   The draft's parts already played never stand for settled Training.
  * - Null when `costs` is null, a time or stamina is not a usable number, the owner's pending build takes effect at or before the
  *   Rest's slot (the walk would cost the new build's parts, and the Rest would refill its maximum), the slot the clock is in is not
  *   processed yet (`owner.processedSlotIndex` is before it: the stamina read does not include its debit or refill) or the clock is behind

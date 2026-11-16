@@ -481,11 +481,12 @@ test.describe('Game Info by the page', () => {
     const panel = page.getByRole('dialog', { name: 'Game Info' });
     await panel.getByRole('tab', { name: 'Future Updates' }).click();
     const bar = pagesBar(panel), label = bar.locator('b').first();
+    const pages = Math.ceil(draft('future-updates').entries.length / 8);
     const next = bar.getByRole('button', { name: 'Next page', exact: true });
     await next.focus();
     for (const [key, number] of [['PageDown', 2], ['PageDown', 3], ['PageUp', 2], ['PageUp', 1]] as const) {
       await page.keyboard.press(key);
-      await expect(label).toHaveText(`Page ${number} of 5`);
+      await expect(label).toHaveText(`Page ${number} of ${pages}`);
       await expect(next).toBeFocused();
     }
     const text = panel.getByRole('tabpanel', { name: 'Future Updates' });
@@ -494,10 +495,10 @@ test.describe('Game Info by the page', () => {
     expect(await text.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(40);
     await page.keyboard.press('PageDown');
     await expect.poll(() => text.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-    await expect(label).toHaveText('Page 1 of 5');
+    await expect(label).toHaveText(`Page 1 of ${pages}`);
     // A pointer turn retains the usual first-entry landing.
     await next.click();
-    await expect(label).toHaveText('Page 2 of 5');
+    await expect(label).toHaveText(`Page 2 of ${pages}`);
     await expect(text.locator('[data-page-row]').first()).toBeFocused();
   });
 
@@ -507,14 +508,15 @@ test.describe('Game Info by the page', () => {
     const panel = page.getByRole('dialog', { name: 'Game Info' });
     await panel.getByRole('tab', { name: 'Future Updates' }).click();
     const bar = pagesBar(panel), label = bar.locator('b').first();
+    const pages = Math.ceil(draft('future-updates').entries.length / 8);
     const next = bar.getByRole('button', { name: 'Next page', exact: true });
     await next.focus();
     await page.keyboard.press('PageDown');
-    await expect(label).toHaveText('Page 2 of 5');
+    await expect(label).toHaveText(`Page 2 of ${pages}`);
     await expect(next).toBeFocused();
     // Safari does not focus a tapped button. Dispatch just the click to preserve that starting focus on every browser.
-    await bar.getByRole('button', { name: 'Go to page 4', exact: true }).dispatchEvent('click');
-    await expect(label).toHaveText('Page 4 of 5');
+    await bar.getByRole('button', { name: `Go to page ${pages}`, exact: true }).dispatchEvent('click');
+    await expect(label).toHaveText(`Page ${pages} of ${pages}`);
     await expect(panel.getByRole('tabpanel', { name: 'Future Updates' }).locator('[data-page-row]').first()).toBeFocused();
   });
 

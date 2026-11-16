@@ -282,7 +282,9 @@ for (const desktop of [{ width: 1280, height: 720 }, { width: 1366, height: 768 
   await expectFits(page, hasTouch);
   if (!hasTouch) {
     const slack = await dialog.evaluate(element => window.innerHeight - 40 - element.getBoundingClientRect().height);
-    expect(slack, 'space for at least one additional wrapped result line').toBeGreaterThanOrEqual(20);
+    // A dense 12px line at line-height 1.3 is 15.6px plus the 3px row gap, 18.6px. 19 proves that line fits and tolerates the quarter-pixel
+    // text-metric differences between machines (this one measures 19.75 at 1280x720; the unrounded height is 660.25).
+    expect(slack, 'space for at least one additional wrapped result line').toBeGreaterThanOrEqual(19);
   }
   await capture(page, hasTouch, `week-${desktop.width}`);
   for (const name of ['Open schedule', 'Read']) {

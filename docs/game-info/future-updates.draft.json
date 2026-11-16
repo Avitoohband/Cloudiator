@@ -34,7 +34,7 @@
     {
       "id": "gear-balance",
       "title": "Gear bonuses and combat balance",
-      "body": "Lower critical chance, add ways to raise critical damage, and give two-handed weapons a real edge over a one-handed weapon and shield. Renown weapons are checked against gold ones. Gear weight, stat bonuses, and matching-set effects are explored later.",
+      "body": "Critical hits come less often but hit harder. Two-handed weapons, Spear and Bow get a real edge over a one-handed weapon and shield, and each weapon plays differently in the Arena. Renown weapons get slightly better aim instead of extra damage. Because the new Arena health formula weakens Vitality-heavy builds, you can reset your attributes once for free when 2.0 arrives (optional). Gear weight, stat bonuses, and matching-set effects are explored later.",
       "patch": "2.0"
     },
     {
@@ -104,19 +104,19 @@
     {
       "id": "harder-bosses",
       "title": "Harder bosses and gear you cannot buy",
-      "body": "Dungeon bosses become a real challenge: a full party at the dungeon level should win only about one time in four. Gear above level 10 is never sold in shops: level 12 weapons and armor, including new kinds with their own looks, drop only from dungeon bosses. Higher levels follow with 2.1.",
+      "body": "Dungeon bosses become a real challenge: fights last about twice as long, no boss hit takes more than 30% of a gladiator's health, and a full party at the dungeon level wins about one time in four. Dungeon helpers get stronger, so a solo run with two helpers wins about one time in ten, and adding a player never makes a party's chances noticeably worse. Boss rewards go up so a run still pays about what it pays today. Troll Hall is hardest for light armor: bring medium or heavy armor. Gear above level 10 is never sold in shops: level 12 weapons and armor, including new kinds with their own looks, drop only from dungeon bosses. Higher levels follow with 2.1.",
       "patch": "2.0"
     },
     {
       "id": "arena-evenings",
       "title": "Three Arena bouts an evening",
-      "body": "Each Arena entry will get three bouts in an evening, never against the same opponent twice. You will meet fresh faces first, and NPC or bot fighters fill in when there are not enough players. Rewards are shared across the three bouts, so a full evening pays more than one bout does today.",
+      "body": "Each Arena entry will get three bouts in an evening, never against the same opponent twice. You will meet fresh faces first, and NPC or bot fighters fill in when there are not enough players. A full evening pays about 50% more renown than one bout does today, with smaller rating changes per bout.",
       "patch": "2.0"
     },
     {
       "id": "league-rework",
       "title": "More leagues, and falling back",
-      "body": "Platinum and Diamond join between Gold and Champion. Leagues can also be lost: at the end of each season the few gladiators with the lowest win rate in a league drop one league, if they fought enough bouts. A gladiator just promoted is safe for one season. New league badges and titles are coming too.",
+      "body": "Platinum and Diamond join between Gold and Champion; Silver, Gold and Champion keep their thresholds. The new leagues stay empty until higher levels arrive with 2.1. Leagues can also be lost: at the end of each season the few gladiators with the lowest win rate in a league drop one league, if they fought enough bouts. A gladiator just promoted is safe for one season. New league badges and titles are coming too.",
       "patch": "2.0"
     },
     {

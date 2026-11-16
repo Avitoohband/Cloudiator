@@ -46,7 +46,7 @@ Accepted or documented, with the reason:
 
 - **S-05, owner-only reads.** After a global sign-out, an owner-only Data API read with the copied access token still answers until the token expires. Local `jwt_expiry` is 3,600 seconds. The commands and Game Info refuse the token at once. This is the accepted residual. The hosted token lifetime and Auth version are a deployment check.
 - **S-01, partly fixed (free changes).** The fix covers the three free cosmetic commands only. Every other receipted command still writes one permanent receipt per accepted call. That includes refusals that are receipted, such as an edit-schedule with a stale version (conflict), a cancel-build with nothing pending, and each create-listing / cancel-listing cycle (two receipts). So one account's ceiling of about 86,400 receipts a day (60 a minute, the shared rate budget) is unchanged for those commands.
-- **Open item, durable-write budget.** A durable-write budget for all receipted commands: a decision for Avi (recommended: yes, a generous per-account cap per game day, so normal play never meets it).
+- **Open item, durable-write budget.** A durable-write budget for all receipted commands: **decided (Avi, 2026-11-17, "Yes, generous cap"):** about 1,000 commands per game day per account; over it the answer is "Too many actions today. Try again tomorrow." This closes the S-01 residual once built.
 - **S-02, enumeration.** Each history call is bounded to one gladiator and 20 rows, so enumerating costs one call per gladiator. Upstream limits are a deployment check.
 - **S-02, base projections.** The base views under the history (`result_details`, `recent_results`, `tournament_placements`, `tournament_bout_results`, `activity_stages`) stay open to visitors with no filter. S-02 closed the expensive joins. These reads are not free: an anonymous exact count on `activity_stages` scans the whole table on every request.
 - **S-03, before sign-in.** There is no budget before Auth and no body-read deadline, and malformed bodies are not counted.
@@ -54,7 +54,7 @@ Accepted or documented, with the reason:
 - **S-03, activity signal.** Every Game Info call now also records the owner's activity signal, because it goes through the shared rate budget. Presence already signals while the page is visible, and the database records the signal at most once an hour, so the Game Info budget changes nothing there. Closed.
 - **S-06, coverage.** `game_info_audit` does not record suggestions or refused attempts. It refuses UPDATE and DELETE, but the table owner can still TRUNCATE it, like the other frozen tables.
 - **S-07, privacy review.** Receipts written before M38 keep the whole feedback command (they are immutable). The receipt digest is unsalted, so it can confirm a guessed text. `textLength` is the untrimmed length. These go to the privacy review.
-- **Look disclaimer wording.** The Look disclaimer says "as often as you like", but a limit of 200 free changes a game day now applies. The words are Avi's, so this is left for his decision.
+- **Look disclaimer wording.** The Look disclaimer says "as often as you like", but a limit of 200 free changes a game day now applies. The words are Avi's. **Decided (2026-11-17, "Keep your words"):** the text keeps "as often as you like".
 
 Deployment checks still open: served response headers, hosted Auth settings (token lifetime, version), upstream throttling, and the hosted `statement_timeout` for the anon and authenticated roles (confirm it before the 2.0 release).
 

@@ -126,8 +126,14 @@
     },
     {
       "id": "payments",
-      "title": "Bag slots and real-money shop",
-      "body": "Buy extra bag slots with real money, coupons, or renown. Bag slots add space only, never combat power. Optional ads are being looked at too, such as watching a short ad for a small stamina refill; nothing is decided yet.",
+      "title": "Bag slots and a real-money shop",
+      "body": "A shop for real money, paid through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power, and bag slots can also be bought with renown or coupons. Optional ads are being looked at too, such as watching a short ad for a small stamina refill; nothing is decided yet.",
+      "patch": "2.0"
+    },
+    {
+      "id": "market-level",
+      "title": "Marketplace buying from level 3",
+      "body": "Buying from other players on the Marketplace will unlock when your gladiator reaches level 3. New gladiators still start with 100 gold for the shops, and anyone can sell. This keeps people from moving starting gold out of many new accounts.",
       "patch": "2.0"
     },
     {

@@ -7,7 +7,7 @@ import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
 import type { ClassId, Stance } from '../../supabase/functions/_shared/domain/types.ts';
 import { pointsAt, wilson } from './sims.ts';
 import { prepareDuel } from './proposal-combat.ts';
-import { BOSS_OVERRIDES, LEAGUE_THRESHOLDS, PARTY_CLASSES, leagueIndex, leagueProfiles, measureDuel, policyFor,
+import { LEAGUE_THRESHOLDS, PARTY_CLASSES, leagueIndex, leagueProfiles, measureDuel, policyFor,
   simItem, simulationFighter, type Candidate, type Measurement, type ProposalLeague, type Tier, type Weapon } from './proposal.ts';
 
 export function parseProposalOptions(args: readonly string[], root: string) {
@@ -184,17 +184,9 @@ export function weaponSweep(level: Tier, weapon: Weapon, candidate: Candidate, d
   }));
 }
 
-export const ONE_HUMAN_BOSS_HEALTH = { 'wolf-den': 860, 'raider-stronghold': 1115, 'troll-hall': 1570 };
-export function bossForHumans(dungeonId: keyof typeof BOSS_OVERRIDES, humans: number) {
-  if (!Number.isInteger(humans) || humans < 1 || humans > 3) throw new RangeError('Boss scaling needs one to three human players');
-  const full = BOSS_OVERRIDES[dungeonId], solo = ONE_HUMAN_BOSS_HEALTH[dungeonId];
-  // H is frozen on entry. Losing a player during the run never changes the boss snapshot.
-  return { maxHp: 5 * Math.round((solo + (humans - 1) * (full.maxHp - solo) / 2) / 5), damage: full.damage };
-}
-
 export function inspectLeagueSql(sources: Record<string, string>) {
   const constraints: { file: string; line: number; object: string; text: string }[] = [];
-  const workItems: { file: string; line: number; object: string; work: string; text: string }[] = [];
+  const workItems: { file: string; line: number; object: string; work: string; text: string; option?: 'B' }[] = [];
   for (const [file, source] of Object.entries(sources)) {
     let table = '', object = '';
     for (const [index, line] of source.split(/\r?\n/).entries()) {
@@ -204,14 +196,16 @@ export function inspectLeagueSql(sources: Record<string, string>) {
       if (objectMatch) object = objectMatch[1];
       const item = { file, line: index + 1, object, text: line.trim() };
       if (/league.*check.*league in/i.test(line)) constraints.push({ ...item, object: `${table}.league CHECK` });
-      if (/create.*function private\.league_rank/.test(line)) workItems.push({ ...item, work: 'Extend ordered league ranks to all six leagues' });
-      if (/create.*function private\.guard_league/.test(line)) workItems.push({ ...item, work: 'Authorize fenced season-close demotion while protecting other writes' });
+      if (objectMatch?.[1] === 'private.league_rank') workItems.push({ ...item, work: 'Extend ordered league ranks to all six leagues' });
+      if (objectMatch?.[1] === 'private.guard_league') workItems.push({ ...item, work: 'Authorize fenced season-close demotion while protecting other writes' });
+      if (objectMatch?.[1] === 'private.guard_arena_rating') workItems.push({ ...item, work: 'Allow fenced rating-row league changes; this guard currently rejects every league change' });
       if (/create trigger guard_league/.test(line)) workItems.push({ ...item, object: 'public.gladiators guard_league trigger', work: 'Install the updated demotion-aware guard' });
       if (/result->'league'.*not in/.test(line)) workItems.push({ ...item, work: 'Accept six leagues in every prepare-result validator source' });
       if (/placed:=case when private\.league_rank/.test(line)) workItems.push({ ...item, work: 'Use persisted demotion and promotion state in every recompute source' });
       if (/array_position\(array\['bronze'/.test(line) && !/select array_position/.test(line)) workItems.push({ ...item, work: 'Expand public projection ordering and promotion predicates' });
-      if (/create.*function private\.season_prizes/.test(line)) workItems.push({ ...item, work: 'Add v3 prize rows for Platinum and Diamond, retaining v1/v2 payouts' });
-      if (/create.*function private\.close_season/.test(line)) workItems.push({ ...item, work: 'Close awards and apply protected, population-gated demotions atomically' });
+      if (objectMatch?.[1] === 'private.season_prizes') workItems.push({ ...item, work: 'Add v3 prize rows for Platinum and Diamond, retaining v1/v2 payouts' });
+      if (objectMatch?.[1] === 'private.close_season') workItems.push({ ...item, work: 'Close awards and apply protected, population-gated demotions atomically' });
+      if (objectMatch?.[1] === 'private.bot_catalog') workItems.push({ ...item, option: 'B', work: 'Rescale bot league labels and leagueIndex together; migrate existing bot gladiators and update the DB oracle' });
     }
   }
   return { constraints, workItems };

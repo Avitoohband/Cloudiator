@@ -13,6 +13,7 @@ import { criticalMultiplier, prepareDuel, prepareParty, type AttackControl, type
 
 export type Tier = 1 | 5 | 10;
 export type Weapon = 'sword' | 'axe' | 'spear' | 'bow';
+export type WeaponRarity = 'common' | 'uncommon' | 'rare';
 export type WeaponStats = { damage: number; intervalMs: number; armor?: number };
 export type Candidate = {
   id: string;
@@ -37,15 +38,16 @@ export const CRITICAL: Candidate = {
 export const PROPOSED: Candidate = {
   ...CRITICAL, id: 'proposed',
   arenaWeapons: {
-    spear: { 1: { damage: 13, intervalMs: 1575, armor: 3 }, 5: { damage: 16, intervalMs: 1425, armor: 4.5 }, 10: { damage: 21, intervalMs: 1400, armor: 6 } },
-    bow: { 1: { damage: 13, intervalMs: 1575, armor: 3 }, 5: { damage: 16, intervalMs: 1425, armor: 4.5 }, 10: { damage: 22, intervalMs: 1450, armor: 6 } },
-    axe: { 1: { damage: 13, intervalMs: 1575 }, 5: { damage: 16, intervalMs: 1425 }, 10: { damage: 23, intervalMs: 1475 } },
+    sword: { 1: { damage: 19, intervalMs: 1950 }, 5: { damage: 25, intervalMs: 1950 }, 10: { damage: 34, intervalMs: 1950 } },
+    axe: { 1: { damage: 24, intervalMs: 2300 }, 5: { damage: 32, intervalMs: 2300 }, 10: { damage: 44, intervalMs: 2300 } },
+    spear: { 1: { damage: 19, intervalMs: 1900, armor: 3 }, 5: { damage: 25, intervalMs: 1900, armor: 4.5 }, 10: { damage: 34, intervalMs: 1900, armor: 6 } },
+    bow: { 1: { damage: 19, intervalMs: 1850, armor: 3 }, 5: { damage: 25, intervalMs: 1850, armor: 4.5 }, 10: { damage: 34, intervalMs: 1875, armor: 6 } },
   },
-  renownWeaponMultiplier: 1, renownHitBonus: 0.015,
+  renownWeaponMultiplier: 1, renownHitBonus: 0.0175,
 };
 export const BOSS_OVERRIDES = {
-  'wolf-den': { maxHp: 935, damage: 20 },
-  'raider-stronghold': { maxHp: 1240, damage: 28 },
+  'wolf-den': { maxHp: 925, damage: 20 },
+  'raider-stronghold': { maxHp: 1230, damage: 28 },
   'troll-hall': { maxHp: 1785, damage: 32 },
 };
 export const LEAGUE_THRESHOLDS = { bronze: 0, silver: 13, gold: 21, platinum: 26, diamond: 32, champion: 39 };
@@ -68,26 +70,42 @@ export function simItem(id: string, index = id): ItemInstance {
 }
 
 export function simulationBuild(level: number, weapon: Weapon = 'sword', renown = false, classId: ClassId = 'duelist',
-  allocations = balancedPoints(level)): BuildSnapshot {
+  allocations = balancedPoints(level), rarity: WeaponRarity = 'common'): BuildSnapshot {
+  if (renown && rarity !== 'common') throw new RangeError('Renown catalog weapons have common rarity');
   const tier = gearLevelAt(level);
-  const gear = kit(`${weapon}:${tier}:${renown ? 'renown' : 'common'}`, tier);
+  const gear = kit(`${weapon}:${tier}:${renown ? 'renown' : rarity}`, tier);
   const equipment = Object.fromEntries(Object.entries(gear).map(([slot, id]) => [slot,
     id === null || (slot === 'offHand' && CATALOG_V1.items[gear.weapon].hands === 2) ? null : simItem(id, `sim-${slot}`)])) as BuildSnapshot['equipment'];
   return { rulesVersion: 'v2', classId, stance: 'balanced', allocations, equipment };
 }
 
+/** Arena bases preserve catalog rarity and any instance damage/interval roll relative to its catalog row. */
+export function arenaWeaponProfile(item: ItemInstance, candidate: Candidate) {
+  const catalog = CATALOG_V1.items[item.catalogId];
+  if (!catalog || catalog.slot !== 'weapon') throw new RangeError('Expected a catalog weapon');
+  const base = candidate.arenaWeapons[catalog.templateId as Weapon]?.[catalog.tier as Tier];
+  if (!base) return { damage: item.stats.damage, intervalMs: item.stats.intervalMs, armor: 0 };
+  const rarity = RULES_V2.rarities[item.rarity].stats;
+  return {
+    damage: Math.round(base.damage * rarity * item.stats.damage / catalog.stats.damage * 100) / 100,
+    intervalMs: 25 * Math.round(base.intervalMs * item.stats.intervalMs / catalog.stats.intervalMs / 25),
+    // This built-in guard is flat for common and renown; actual renown armor items still receive x1.10.
+    armor: Math.round((base.armor ?? 0) * rarity * 100) / 100,
+  };
+}
+
 export function simulationFighter(level: number, candidate: Candidate, options: {
-  weapon?: Weapon; renown?: boolean; context?: 'arena' | 'expedition'; allocations?: Attrs; classId?: ClassId; stance?: Stance;
+  weapon?: Weapon; renown?: boolean; rarity?: WeaponRarity; context?: 'arena' | 'expedition'; allocations?: Attrs; classId?: ClassId; stance?: Stance;
 } = {}): SimulationFighter {
-  const { weapon = 'sword', renown = false, context = 'arena', allocations = balancedPoints(level), classId, stance = 'balanced' } = options;
-  const build = { ...simulationBuild(level, weapon, renown, classId, allocations), stance };
+  const { weapon = 'sword', renown = false, rarity = 'common', context = 'arena', allocations = balancedPoints(level), classId, stance = 'balanced' } = options;
+  const build = { ...simulationBuild(level, weapon, renown, classId, allocations, rarity), stance };
   // Neutral class matches the 1.9 method. An explicit class keeps the normal class multipliers.
   const rules = policyFor(candidate).rules;
   const fighterRules = classId ? rules : { ...rules, classes: { ...rules.classes,
     neutral: { strength: 1, agility: 1, vitality: 1, endurance: 1, precision: 1 } } } as unknown as Rules;
   const snapshot = makeFighter(classId ? build : { ...build, classId: 'neutral' } as unknown as BuildSnapshot, context, fighterRules);
-  const item = CATALOG_V1.items[build.equipment.weapon!.catalogId];
-  const override = context === 'arena' ? candidate.arenaWeapons[weapon]?.[gearLevelAt(level)] : undefined;
+  const item = build.equipment.weapon!;
+  const override = context === 'arena' ? arenaWeaponProfile(item, candidate) : undefined;
   const arenaMultiplier = context === 'arena' && renown ? candidate.renownWeaponMultiplier : 1;
   const weaponDamage = fractionValue([override?.damage ?? item.stats.damage, arenaMultiplier].map(decimal).reduce(multiply));
   const weaponFraction = decimal(weaponDamage);

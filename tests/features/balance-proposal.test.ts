@@ -11,13 +11,14 @@ import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
 import type { ActivitySnapshot, Dungeon } from '../../supabase/functions/_shared/domain/types.ts';
 import { estimateArenaStrength } from '../../supabase/functions/_shared/domain/arena.ts';
 import { balancedPoints, pointsAt, runScenario, wilson } from '../../scripts/balance/sims.ts';
-import { bossForHumans, classMatrix, expeditionChange, inspectLeagueSql, leaguePopulation, LEAGUE_OPTIONS, LEAGUE_PRIZES,
+import { classMatrix, expeditionChange, inspectLeagueSql, leaguePopulation, LEAGUE_OPTIONS, LEAGUE_PRIZES,
   matrixSummary, maximumLeagueScores, measureExpedition, optionLeague, parseProposalOptions, weaponSweep, withWeapon } from '../../scripts/balance/round-two.ts';
 import { attackProfile, criticalMultiplier, prepareDuel, prepareParty, type AttackTotals } from '../../scripts/balance/proposal-combat.ts';
+import { bossForParty, LIVE_WEAPONS, partyProgression, rarityMatchup, scaledDungeonParty, weaponIdentity } from '../../scripts/balance/round-three.ts';
 import { BOSS_OVERRIDES, CRITICAL, DEMOTION, EVENING, PARTY_CLASSES, PROPOSED, TODAY, boutRenown, demotionSimulation, demotions, dungeonEnemies, dungeonParty,
   eveningSimulation, simulationStrength,
   eveningArithmetic, leagueIndex, leagueProfiles, measureDuel, measureDungeon, policyFor, precisionSweep, proposedLeague,
-  simItem, simulationBuild, simulationFighter, weaponMatchup, type SeasonRecord } from '../../scripts/balance/proposal.ts';
+  arenaWeaponProfile, simItem, simulationBuild, simulationFighter, weaponMatchup, type SeasonRecord } from '../../scripts/balance/proposal.ts';
 
 function eventTotals(events: readonly { kind: string; attackerId?: string; hit?: boolean; critical?: boolean; damage?: number }[], id: string): AttackTotals {
   const attacks = events.filter(event => event.kind === 'attack' && event.attackerId === id);
@@ -334,7 +335,7 @@ describe('offline rules v3 proposal helpers', () => {
     expect(JSON.stringify(PROPOSED)).toBe(before);
     expect(() => withWeapon(PROPOSED, 'spear', 5, 17.5, 1450)).toThrow(RangeError);
     expect(() => withWeapon(PROPOSED, 'spear', 5, 17, 1451)).toThrow(RangeError);
-    for (const weapon of ['axe', 'spear', 'bow'] as const) for (const level of [1, 5, 10] as const) {
+    for (const weapon of LIVE_WEAPONS) for (const level of [1, 5, 10] as const) {
       const stats = PROPOSED.arenaWeapons[weapon]![level];
       expect(Number.isInteger(stats.damage)).toBe(true);
       expect(stats.intervalMs % 25).toBe(0);
@@ -398,12 +399,102 @@ describe('offline rules v3 proposal helpers', () => {
     }
   });
 
-  it('interpolates frozen human-count boss health and keeps boss damage explicit', () => {
-    expect(bossForHumans('wolf-den', 1)).toEqual({ maxHp: 860, damage: 20 });
-    expect(bossForHumans('wolf-den', 2)).toEqual({ maxHp: 900, damage: 20 });
-    expect(bossForHumans('wolf-den', 3)).toEqual(BOSS_OVERRIDES['wolf-den']);
-    expect(() => bossForHumans('wolf-den', 0)).toThrow(RangeError);
-    expect(() => bossForHumans('wolf-den', 2.5)).toThrow(RangeError);
+  it('scales from all three entry fighters, including helpers and their actual stances', () => {
+    const dungeon = CATALOG_V1.dungeons['wolf-den'];
+    const party = dungeonParty(dungeon, PROPOSED, ['duelist']);
+    const scaled = bossForParty(dungeon, party, PROPOSED);
+    expect(scaled.combinedStrength).toBe(3314.3);
+    expect(scaled.strengths).toEqual(party.map(unit => simulationStrength(unit.snapshot, PROPOSED)));
+    expect(scaled.boss).toEqual({ maxHp: 850, damage: 20 });
+    expect(scaled.defensive).toBe(1);
+    expect(scaled.offensive).toBe(1);
+    expect(scaled.formationMultiplier).toBeCloseTo(1.075);
+    expect(bossForParty(dungeon, party.map(unit => ({ ...unit, role: 'gladiator', gladiatorId: unit.id })), PROPOSED)).toEqual(scaled);
+    expect(scaledDungeonParty(dungeon, PROPOSED).boss).toEqual(BOSS_OVERRIDES['wolf-den']);
+    expect(scaledDungeonParty(dungeon, PROPOSED, ['berserker', 'guardian']).boss).toEqual({ maxHp: 970, damage: 20 });
+    expect(scaledDungeonParty(dungeon, PROPOSED, ['duelist'], 3, 'bot').boss).toEqual(scaled.boss);
+  });
+
+  it('responds to combined strength and freezes rounded boss values without mutating entry fighters', () => {
+    const dungeon = CATALOG_V1.dungeons['troll-hall'];
+    const party = dungeonParty(dungeon, PROPOSED);
+    const before = JSON.stringify(party);
+    const entry = bossForParty(dungeon, party, PROPOSED);
+    expect(entry.boss.maxHp).toBe(1785);
+    expect(entry.boss.damage).toBe(32);
+    const stronger = party.map(unit => ({ ...unit, snapshot: { ...unit.snapshot, maxHealth: unit.snapshot.maxHealth * 2 } }));
+    expect(bossForParty(dungeon, stronger, PROPOSED).boss.maxHp).toBe(3570);
+    expect(entry.boss.maxHp).toBe(1785);
+    expect(JSON.stringify(party)).toBe(before);
+    expect(scaledDungeonParty(dungeon, PROPOSED, PARTY_CLASSES, 13).combinedStrength).toBeGreaterThan(entry.combinedStrength);
+    expect(() => bossForParty(dungeon, party.slice(0, 2), PROPOSED)).toThrow(RangeError);
+    expect(() => bossForParty(dungeon, party.map(unit => ({ ...unit, side: 1 })), PROPOSED)).toThrow(RangeError);
+    expect(() => bossForParty(dungeon, party.map(unit => ({ ...unit, snapshot: { ...unit.snapshot, maxHealth: 0 } })), PROPOSED)).toThrow(RangeError);
+  });
+
+  it('finds nested human replacements, their win-rate regressions and uncertainty', () => {
+    const base = { id: 'wolf-den', level: 3, fights: 2000 };
+    const one = { ...base, humans: 1, classes: ['guardian'] as const, wins: 300, winRate: 0.15 };
+    const two = { ...base, humans: 2, classes: ['guardian', 'duelist'] as const, wins: 400, winRate: 0.2 };
+    const three = { ...base, humans: 3, classes: PARTY_CLASSES, wins: 500, winRate: 0.25 };
+    const rows = partyProgression([one, two, three, { ...one, classes: ['berserker'] as const }]);
+    expect(rows).toHaveLength(2);
+    expect(rows.every(row => row.nondecreasing)).toBe(true);
+    expect(rows[0].delta).toBeCloseTo(0.05);
+    expect(rows[0].low95).toBeLessThan(rows[0].delta);
+    expect(rows[0].high95).toBeGreaterThan(rows[0].delta);
+    expect(partyProgression([one, { ...two, wins: 200, winRate: 0.1 }])[0].nondecreasing).toBe(false);
+    expect(partyProgression([one, { ...two, id: 'troll-hall' }])).toEqual([]);
+    expect(partyProgression([one, { ...two, level: 4 }])).toEqual([]);
+  });
+
+  it('keeps every live weapon combat profile distinct across tiers, classes, stances and rarities', () => {
+    expect(new Set(LIVE_WEAPONS)).toEqual(new Set(['sword', 'axe', 'spear', 'bow']));
+    const rows = weaponIdentity(PROPOSED);
+    expect(rows).toHaveLength(72);
+    expect(rows.every(row => row.duplicates.length === 0 && row.profiles.length === LIVE_WEAPONS.length)).toBe(true);
+    const merged = { ...PROPOSED, arenaWeapons: { ...PROPOSED.arenaWeapons, bow: PROPOSED.arenaWeapons.spear } };
+    expect(weaponIdentity(merged).every(row => row.duplicates.some(pair => pair.includes('spear') && pair.includes('bow')))).toBe(true);
+  });
+
+  it('applies rarity and instance rolls on the Arena base instead of erasing them', () => {
+    expect(arenaWeaponProfile(simItem('spear:1:common'), PROPOSED)).toEqual({ damage: 19, intervalMs: 1900, armor: 3 });
+    expect(arenaWeaponProfile(simItem('spear:1:uncommon'), PROPOSED)).toEqual({ damage: 21.85, intervalMs: 1900, armor: 3.45 });
+    expect(arenaWeaponProfile(simItem('spear:1:rare'), PROPOSED)).toEqual({ damage: 24.7, intervalMs: 1900, armor: 3.9 });
+    const rolled = simItem('spear:1:rare');
+    rolled.stats.damage *= 1.1;
+    rolled.stats.intervalMs *= 0.9;
+    expect(arenaWeaponProfile(rolled, PROPOSED)).toEqual({ damage: 27.17, intervalMs: 1700, armor: 3.9 });
+    expect(arenaWeaponProfile(rolled, TODAY)).toEqual({ damage: rolled.stats.damage, intervalMs: 1080, armor: 0 });
+    expect(() => arenaWeaponProfile(simItem('round-shield:1:common'), PROPOSED)).toThrow(RangeError);
+    expect(() => simulationBuild(1, 'spear', true, 'duelist', balancedPoints(1), 'rare')).toThrow(RangeError);
+  });
+
+  it('retains catalog rarity in PvE and makes rarity controls deterministic and class-aware', () => {
+    for (const rarity of ['common', 'uncommon', 'rare'] as const) for (const weapon of LIVE_WEAPONS) {
+      const build = simulationBuild(5, weapon, false, 'duelist', balancedPoints(5), rarity);
+      expect(simulationFighter(5, PROPOSED, { weapon, rarity, classId: 'duelist', context: 'expedition' }))
+        .toEqual(makeFighter(build, 'expedition', RULES_V2));
+    }
+    const row = rarityMatchup(1, 'spear', 'rare', 'uncommon', PROPOSED, 8);
+    expect(rarityMatchup(1, 'spear', 'rare', 'uncommon', PROPOSED, 8)).toEqual(row);
+    expect(row.subject.classId).toBe('duelist');
+    expect(row.subject.weaponDamage).toBe(24.7);
+    expect(row.opponent.weaponDamage).toBe(21.85);
+    expect(row.subject.attackIntervalMs).toBe(row.opponent.attackIntervalMs);
+    expect(row.subject.armor).toBeGreaterThan(row.opponent.armor);
+    expect(row.subjectFirst).toBe(4);
+    expect(row.outcomes).toHaveLength(8);
+  });
+
+  it('keeps renown item armor x1.10 and the built-in two-handed bonus flat', () => {
+    expect(arenaWeaponProfile(simItem('spear:5:renown'), PROPOSED)).toEqual(arenaWeaponProfile(simItem('spear:5:common'), PROPOSED));
+    const build = simulationBuild(5, 'sword', false, 'duelist');
+    const ordinary = makeFighter(build, 'arena', RULES_V2);
+    const renownBuild = { ...build, equipment: { ...build.equipment, offHand: simItem('round-shield:5:renown') } };
+    expect(makeFighter(renownBuild, 'arena', RULES_V2).armor - ordinary.armor).toBeCloseTo(0.45);
+    expect(simulationFighter(5, PROPOSED, { weapon: 'spear', renown: true }).armor)
+      .toBe(simulationFighter(5, PROPOSED, { weapon: 'spear' }).armor);
   });
 
   it('reproduces expedition entry, carried health, recovery and stopping through the normal planner', () => {
@@ -478,5 +569,46 @@ describe('offline rules v3 proposal helpers', () => {
     expect(inspection.constraints.map(item => item.object)).toContain('public.gladiators.league CHECK');
     expect(inspection.workItems.some(item => item.object === 'public.gladiators guard_league trigger')).toBe(true);
     expect(inspection.workItems.some(item => item.file === 'supabase/sql/24-dungeons.sql' && item.line === 469)).toBe(true);
+    expect(inspection.workItems.filter(item => item.object === 'private.guard_arena_rating')).toMatchObject([
+      { file: 'supabase/sql/07-arena.sql', line: 104 },
+      { file: 'supabase/sql/13-seasons.sql', line: 143 },
+    ]);
+    expect(inspection.workItems.filter(item => item.object === 'private.guard_league')).toMatchObject([
+      { file: 'supabase/sql/07-arena.sql', line: 98 },
+    ]);
+    expect(inspection.workItems.find(item => item.object === 'public.gladiators guard_league trigger')?.line).toBe(112);
+    expect(inspection.workItems.find(item => item.file === 'supabase/sql/25-bot-label.sql' && item.line === 2))
+      .toMatchObject({ object: 'private.bot_catalog', option: 'B' });
+    expect(new Set(inspection.workItems.map(item => `${item.file}:${item.line}`)).size).toBe(inspection.workItems.length);
+  });
+
+  it('retains 2,000-fight evidence for every round-3 acceptance check in the saved proposal', () => {
+    const report = JSON.parse(readFileSync(resolve(process.cwd(), 'docs/balance/2026-11-16-2.0-proposal.json'), 'utf8'));
+    expect(report.round).toBe(3);
+    expect(report.provenance.baseCommit).toMatch(/^b3f2483/);
+    expect(report.provenance.roundTwoBaseCommit).toBe('b3f2483');
+    expect(report.candidates.proposed).toEqual(PROPOSED);
+    expect(report.targetChecks.every((check: { inside: boolean }) => check.inside)).toBe(true);
+    expect(report.axeSword.filter((row: { candidate: string }) => row.candidate === 'proposed')).toHaveLength(54);
+    for (const row of report.axeSword.filter((row: { candidate: string }) => row.candidate === 'proposed')) {
+      expect(row.fights).toBe(2000);
+      expect(row.winRate).toBeGreaterThanOrEqual(0.45);
+      expect(row.winRate).toBeLessThanOrEqual(0.55);
+    }
+    for (const row of report.perWeaponSummaries.filter((row: { weapon: string; stance: string }) => row.weapon === 'bow' && row.stance === 'balanced')) {
+      expect(row.median).toBeGreaterThanOrEqual(0.52);
+      expect(row.median).toBeLessThanOrEqual(0.62);
+    }
+    expect(report.progression).toHaveLength(27);
+    expect(report.progression.every((row: { nondecreasing: boolean }) => row.nondecreasing)).toBe(true);
+    expect(report.identities).toHaveLength(72);
+    expect(report.identities.every((row: { duplicates: unknown[] }) => row.duplicates.length === 0)).toBe(true);
+    expect(report.rarity).toHaveLength(36);
+    for (const row of report.rarity) {
+      expect(row.fights).toBe(2000);
+      expect(row.subject.weaponDamage).toBeGreaterThan(row.opponent.weaponDamage);
+      expect(row.subject.attackIntervalMs).toBe(row.opponent.attackIntervalMs);
+    }
+    expect(report.botLeagueChanges.map((bot: { B: string }) => bot.B)).toEqual(['champion', 'gold', 'gold', 'silver', 'bronze']);
   });
 });

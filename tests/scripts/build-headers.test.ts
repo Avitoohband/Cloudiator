@@ -4,15 +4,19 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { connectOrigin, contentSecurityPolicy, headersFile } from '../../scripts/build-headers.mjs';
 
 // Task 23.6, plan Decision 7: a generated `_headers` for Cloudflare Pages, built from the production Supabase URL, and plan
 // Decision 2: the hand-written art gallery is not part of a production export. The policy strings are pinned literally here,
 // so widening any directive is a visible test change.
 
-const POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; "
+const POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; "
   + "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
 const PROJECT = 'https://abcdefghijklmnop.supabase.co';
+const hash = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+const FRAMEWORK = '\nself.__next_f = self.__next_f || [];\nself.__next_f.push(["שלום", "&amp;"]);\n';
+const INLINE_HASHES = [hash(FRAMEWORK), hash('globalThis.ready = true;'), hash('globalThis.route = "nested";')].sort();
 
 const directories: string[] = [];
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
@@ -88,6 +92,44 @@ describe('the connect-src origin', () => {
 });
 
 describe('scripts/build-headers.mjs', () => {
+  it('collects a sorted, deduplicated site-wide hash list from every exported HTML file', () => {
+    const directory = exportedSite();
+    mkdirSync(join(directory, 'extra/deep'), { recursive: true });
+    writeFileSync(join(directory, 'index.html'), readFileSync('tests/fixtures/csp/inline.html'));
+    writeFileSync(join(directory, 'extra/deep/page.HTML'), readFileSync('tests/fixtures/csp/nested.html'));
+    writeFileSync(join(directory, 'extra/data.html'), readFileSync('tests/fixtures/csp/data.html'));
+    const result = finish(directory, { NEXT_PUBLIC_SUPABASE_URL: PROJECT });
+    expect(result.status, result.stderr).toBe(0);
+    const headers = readFileSync(join(directory, '_headers'), 'utf8');
+    const expected = POLICY.replace("script-src 'self'", `script-src 'self' ${INLINE_HASHES.join(' ')}`)
+      .replace("connect-src 'self'", `connect-src 'self' ${PROJECT}`);
+    expect(headers).toContain(`  Content-Security-Policy: ${expected}\n`);
+    expect(headers).not.toContain(hash('gallery()'));
+    expect(headers).not.toContain(hash('externalFallback()'));
+    expect(Buffer.byteLength(headers.split('\n').find(line => line.includes('Content-Security-Policy:'))!, 'utf8')).toBeLessThan(1200);
+    expect(existsSync(join(directory, 'assets/gallery.html'))).toBe(false);
+  });
+
+  it('fails before changing the export when any HTML file has an inline event handler', () => {
+    const directory = exportedSite();
+    writeFileSync(join(directory, 'extra.html'), readFileSync('tests/fixtures/csp/handler.html'));
+    const result = finish(directory, { NEXT_PUBLIC_SUPABASE_URL: PROJECT });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/extra\.html.*inline event handler.*onclick/i);
+    expect(existsSync(join(directory, '_headers'))).toBe(false);
+    expect(existsSync(join(directory, 'assets/gallery.html'))).toBe(true);
+  });
+
+  it('refuses an oversized policy before writing headers or removing the gallery', () => {
+    const directory = exportedSite();
+    writeFileSync(join(directory, 'index.html'), Array.from({ length: 40 }, (_, i) => `<script>globalThis.page = ${i};</script>`).join(''));
+    const result = finish(directory, { NEXT_PUBLIC_SUPABASE_URL: PROJECT });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/Content-Security-Policy.*2000.*(bytes|limit)/);
+    expect(existsSync(join(directory, '_headers'))).toBe(false);
+    expect(existsSync(join(directory, 'assets/gallery.html'))).toBe(true);
+  });
+
   it('writes _headers and removes the development-only art gallery from the export', () => {
     const directory = exportedSite();
     const result = finish(directory, { NEXT_PUBLIC_SUPABASE_URL: PROJECT });

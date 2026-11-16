@@ -100,8 +100,8 @@ export function consoleError(path: string, text: string, resourceUrl: string | u
 }
 
 /** The headers the generated `_headers` (scripts/build-headers.mjs, for a build connecting to `connect`) gives `pathname`. */
-export function expectedHeaders(connect: string | null, pathname: string): Headers {
-  return Object.fromEntries(Object.entries(headersFor(parseHeaders(headersFile(connect)), pathname)).map(([name, value]) => [name.toLowerCase(), value]));
+export function expectedHeaders(connect: string | null, pathname: string, hashes: string[] = []): Headers {
+  return Object.fromEntries(Object.entries(headersFor(parseHeaders(headersFile(connect, hashes)), pathname)).map(([name, value]) => [name.toLowerCase(), value]));
 }
 
 /**

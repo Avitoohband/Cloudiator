@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { headersFile } from '../scripts/build-headers.mjs';
+
+const hash = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+const FRAMEWORK = '\nself.__next_f = self.__next_f || [];\nself.__next_f.push(["שלום", "&amp;"]);\n';
+const INLINE_HASHES = [hash(FRAMEWORK), hash('globalThis.ready = true;'), hash('globalThis.route = "nested";')].sort();
 
 const directories: string[] = [];
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true }); });
@@ -163,7 +168,7 @@ describe('the security headers', () => {
   });
 
   test.each([
-    ['a widened script-src', headersFile(null).replace("script-src 'self' 'unsafe-inline'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")],
+    ['a widened script-src', headersFile(null).replace("script-src 'self'", "script-src 'self' 'unsafe-eval'")],
     ['an unexpected connect-src origin', headersFile(null).replace("connect-src 'self'", "connect-src 'self' https://evil.example")],
     ['a missing nosniff header', headersFile(null).replace('  X-Content-Type-Options: nosniff\n', '')],
     ['no immutable caching for /_next/static/*', headersFile(null).replace(/\/_next\/static\/\*\n.*\n/, '')],
@@ -172,6 +177,68 @@ describe('the security headers', () => {
     const result = scan(exportedSite(undefined, headers));
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('_headers');
+  });
+});
+
+describe('the inline script hash scan', () => {
+  function hashedSite(hashes = INLINE_HASHES) {
+    const directory = exportedSite(undefined, headersFile(null, hashes));
+    writeFileSync(join(directory, 'index.html'), readFileSync('tests/fixtures/csp/inline.html'));
+    mkdirSync(join(directory, 'extra/deep'), { recursive: true });
+    writeFileSync(join(directory, 'extra/deep/page.HTML'), readFileSync('tests/fixtures/csp/nested.html'));
+    writeFileSync(join(directory, 'extra/data.html'), readFileSync('tests/fixtures/csp/data.html'));
+    return directory;
+  }
+
+  test('accepts exactly the hashes used by all executable inline scripts across the export', () => {
+    const result = scan(hashedSite());
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  test('refuses unsafe-inline in script-src while allowing the existing style-src directive', () => {
+    expect(scan(exportedSite()).status).toBe(0);
+    const headers = headersFile(null).replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+    const result = scan(exportedSite(undefined, headers));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/script-src.*unsafe-inline/);
+  });
+
+  test('names a missing hash and the nested HTML file that uses it', () => {
+    const result = scan(hashedSite(INLINE_HASHES.filter(value => value !== hash('globalThis.route = "nested";'))));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/(Missing|missing).*hash.*extra[\\/]deep[\\/]page\.HTML/);
+    expect(result.stderr).toContain(hash('globalThis.route = "nested";'));
+  });
+
+  test.each(['unused()', '{"page":"camp"}', 'externalFallback()'])(
+    'refuses a stale hash even when its text is only data or an external script fallback: %s', text => {
+      const result = scan(hashedSite([...INLINE_HASHES, hash(text)]));
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/Unused.*hash/i);
+      expect(result.stderr).toContain(hash(text));
+    });
+
+  test('detects a changed inline script even when all other exported assets are clean', () => {
+    const directory = hashedSite();
+    writeFileSync(join(directory, 'index.html'), readFileSync('tests/fixtures/csp/inline.html', 'utf8').replace('ready = true', 'ready = false'));
+    const result = scan(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Missing inline script hash');
+    expect(result.stderr).toContain('Unused inline script hash');
+  });
+
+  test('rejects an inline event handler in a non-fixed route', () => {
+    const directory = exportedSite();
+    writeFileSync(join(directory, 'extra.html'), readFileSync('tests/fixtures/csp/handler.html'));
+    const result = scan(directory);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/extra\.html.*inline event handler.*onclick/i);
+  });
+
+  test('accepts CRLF HTML with hashes of the browser-normalized text', () => {
+    const directory = hashedSite();
+    writeFileSync(join(directory, 'index.html'), readFileSync('tests/fixtures/csp/inline.html', 'utf8').replace(/\n/g, '\r\n'));
+    expect(scan(directory).status).toBe(0);
   });
 });
 

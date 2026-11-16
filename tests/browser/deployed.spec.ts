@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from './fixtures';
+import { inlineScriptHashes, scriptPolicyHashes } from '../../scripts/csp-scripts.mjs';
 import {
   ANON_PROBES, ATTESTED, FOREIGN_ORIGIN, M30_PRIVATE_PROBES, ROUTES, attested, attestedProblems, authSettingsProblems, chunkReferences,
   compressionProblem, connectSrcProblems, consoleError, denialProblem, deployedOrigin, dungeonFightCount, dungeonFightProbes,
@@ -139,14 +140,28 @@ test.describe('deployedChecks (automatic)', () => {
     // The expected headers are those the generated `_headers` gives each path, for the origin the served policy names
     // (connectSrc checks that origin).
     let connect: string | null = null;
-    try { connect = policyOrigin((await request.get('/')).headers()['content-security-policy'] ?? ''); } catch (error) { problems.push(`/: ${(error as Error).message}`); }
+    let hashes: string[] = [];
+    try {
+      const policy = (await request.get('/')).headers()['content-security-policy'] ?? '';
+      connect = policyOrigin(policy);
+      hashes = scriptPolicyHashes(policy);
+    } catch (error) { problems.push(`/: ${(error as Error).message}`); }
     test.info().annotations.push({ type: 'connect-src', description: connect ?? "'self' only" });
     const paths = chunk ? [...ROUTES, chunk] : [...ROUTES];
     for (const path of paths) {
       const response = await request.get(path);
       const status = statusProblem(path, response.status());
       if (status) problems.push(status);
-      else problems.push(...headerMismatches(path, expectedHeaders(connect, path), response.headers()));
+      else {
+        problems.push(...headerMismatches(path, expectedHeaders(connect, path, hashes), response.headers()));
+        if (ROUTES.includes(path)) {
+          try {
+            for (const hash of inlineScriptHashes(await response.text(), path)) {
+              if (!hashes.includes(hash)) problems.push(`${path}: missing inline script hash ${hash}`);
+            }
+          } catch (error) { problems.push((error as Error).message); }
+        }
+      }
     }
     evidence(`connect-src origin ${connect ?? "none ('self' only)"}; ${paths.length} paths checked against _headers; ${problems.length} problems`);
     expect(problems).toEqual([]);

@@ -20,6 +20,36 @@ A Next.js build or export and a browser check must not use the same output direc
 
 Never start a build in a worktree whose development browser run or dev server is still active. Run the gate steps in that worktree one after another. Do not edit source files in a worktree while its browser suite runs (Task 23.5 lesson; approved by Avi on 2026-10-20).
 
+## Static script policy
+
+`scripts/build-headers.mjs` allows executable inline scripts by their build-time
+SHA-256 hashes in one site-wide `script-src` policy. It scans every exported HTML
+file after excluding the development gallery, hashes UTF-8 script text with HTML
+newline/null normalization, and deduplicates the sorted hash list. External scripts
+use the existing `'self'` source. Inert JSON/data scripts contribute no hash.
+Import maps and speculation rules receive hashes because CSP controls their inline
+processing. The existing style policy retains `'unsafe-inline'`.
+
+The builder fails on inline event handler attributes, malformed script markup and
+SVG/MathML script elements that require foreign-content parsing. These conditions
+are checked before writing `_headers` or removing the gallery. `verify-static`
+requires every executable inline script hash, rejects unused hashes and pins every
+other directive, header and path rule to the generated values.
+
+The size guard assumes Cloudflare Pages permits 2,000 bytes per `_headers` line.
+The repository contains no provider limit reference, and this value was assumed
+under the task's offline constraint. The guard counts indentation, header name,
+value and terminating newline. An oversized site-wide policy fails the build and
+requires a reviewed per-route policy. The export's actual line size must be checked
+with the production build.
+
+The production browser gate serves `_headers` and records CSP violations on every
+page. Its CSP cases check exported script coverage, rendering, and rejection of an
+injected script and event handler. Framework scripts created at runtime receive
+permission only when their exact text is already present in the build-time hash
+list. Check the installed Next.js CSP guide and client source when upgrading, and
+run the production browser gate to exercise hydration and navigation.
+
 ## Local browser setup preflight
 
 Avi approved this scoped Verification Before Completion / The Gate Function

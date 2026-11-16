@@ -663,7 +663,9 @@ test.describe('the live Tournaments panel', () => {
     await quietArrivals(context);
     await seedSession(context);
     const live = await routeLiveReads(context, { world: emptyWorld(at), owner, tournaments: [VIEWS.completed, VIEWS.pair], serverNowMs: () => at });
-    const reads = () => live.requests.filter(r => r.table === 'tournament_views').map(r => r.query.get('id'));
+    // The ids read, each once, in the order first read: the development server's React StrictMode replays the card's mount,
+    // so one shown tournament is read twice at the same instant (as the visitor case at the end of this describe allows).
+    const reads = () => [...new Set(live.requests.filter(r => r.table === 'tournament_views').map(r => r.query.get('id')))];
     await page.goto('/game/');
     await expectOwnerShown(page, 'Aster');
     const panel = await tournamentsPanel(page);

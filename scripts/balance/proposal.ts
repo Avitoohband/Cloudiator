@@ -10,11 +10,13 @@ import type { SkirmishUnit } from '../../supabase/functions/_shared/domain/party
 import type { BuildSnapshot, ClassId, Dungeon, FighterSnapshot, ItemInstance, Rules, Stance } from '../../supabase/functions/_shared/domain/types.ts';
 import { balancedPoints, gearLevelAt, kit, pointsAt, precisionPoints, wilson, type Attrs } from './sims.ts';
 import { criticalMultiplier, prepareDuel, prepareParty, type AttackControl, type AttackTotals, type CombatPolicy, type SimulationFighter } from './proposal-combat.ts';
+import { ROUND4_ARENA_RESOURCES, ROUND4_RENOWN_HIT_BONUS, ROUND4_WEAPONS } from './round-four-weapons.ts';
 
 export type Tier = 1 | 5 | 10;
 export type Weapon = 'sword' | 'axe' | 'spear' | 'bow';
 export type WeaponRarity = 'common' | 'uncommon' | 'rare';
-export type WeaponStats = { damage: number; intervalMs: number; armor?: number };
+export type ArmorKit = 'light' | 'medium' | 'heavy';
+export type WeaponStats = { damage: number; intervalMs: number; armor?: number; hitBonus?: number };
 export type Candidate = {
   id: string;
   combat: Partial<Record<keyof typeof RULES_V2.combat, number>>;
@@ -23,6 +25,8 @@ export type Candidate = {
   arenaWeapons: Partial<Record<Weapon, Record<Tier, WeaponStats>>>;
   renownWeaponMultiplier: number;
   renownHitBonus: number;
+  arenaResources?: Partial<Rules['resources']>;
+  arenaStrengthDamage?: Partial<Record<Weapon, number>>;
 };
 
 export const TODAY: Candidate = {
@@ -37,13 +41,8 @@ export const CRITICAL: Candidate = {
 };
 export const PROPOSED: Candidate = {
   ...CRITICAL, id: 'proposed',
-  arenaWeapons: {
-    sword: { 1: { damage: 19, intervalMs: 1950 }, 5: { damage: 25, intervalMs: 1950 }, 10: { damage: 34, intervalMs: 1950 } },
-    axe: { 1: { damage: 24, intervalMs: 2300 }, 5: { damage: 32, intervalMs: 2300 }, 10: { damage: 44, intervalMs: 2300 } },
-    spear: { 1: { damage: 19, intervalMs: 1900, armor: 3 }, 5: { damage: 25, intervalMs: 1900, armor: 4.5 }, 10: { damage: 34, intervalMs: 1900, armor: 6 } },
-    bow: { 1: { damage: 19, intervalMs: 1850, armor: 3 }, 5: { damage: 25, intervalMs: 1850, armor: 4.5 }, 10: { damage: 34, intervalMs: 1875, armor: 6 } },
-  },
-  renownWeaponMultiplier: 1, renownHitBonus: 0.0175,
+  arenaWeapons: ROUND4_WEAPONS, arenaResources: ROUND4_ARENA_RESOURCES,
+  renownWeaponMultiplier: 1, renownHitBonus: ROUND4_RENOWN_HIT_BONUS,
 };
 export const BOSS_OVERRIDES = {
   'wolf-den': { maxHp: 925, damage: 20 },
@@ -70,10 +69,16 @@ export function simItem(id: string, index = id): ItemInstance {
 }
 
 export function simulationBuild(level: number, weapon: Weapon = 'sword', renown = false, classId: ClassId = 'duelist',
-  allocations = balancedPoints(level), rarity: WeaponRarity = 'common'): BuildSnapshot {
+  allocations = balancedPoints(level), rarity: WeaponRarity = 'common', armor: ArmorKit = 'light'): BuildSnapshot {
   if (renown && rarity !== 'common') throw new RangeError('Renown catalog weapons have common rarity');
+  if (!['light', 'medium', 'heavy'].includes(armor)) throw new RangeError('Unknown shop armor kit');
   const tier = gearLevelAt(level);
   const gear = kit(`${weapon}:${tier}:${renown ? 'renown' : rarity}`, tier);
+  if (armor !== 'light') gear.head = `iron-helmet:${tier}:common`;
+  if (armor === 'heavy') {
+    gear.body = `heavy-armor:${tier}:common`;
+    gear.feet = `heavy-boots:${tier}:common`;
+  }
   const equipment = Object.fromEntries(Object.entries(gear).map(([slot, id]) => [slot,
     id === null || (slot === 'offHand' && CATALOG_V1.items[gear.weapon].hands === 2) ? null : simItem(id, `sim-${slot}`)])) as BuildSnapshot['equipment'];
   return { rulesVersion: 'v2', classId, stance: 'balanced', allocations, equipment };
@@ -91,17 +96,19 @@ export function arenaWeaponProfile(item: ItemInstance, candidate: Candidate) {
     intervalMs: 25 * Math.round(base.intervalMs * item.stats.intervalMs / catalog.stats.intervalMs / 25),
     // This built-in guard is flat for common and renown; actual renown armor items still receive x1.10.
     armor: Math.round((base.armor ?? 0) * rarity * 100) / 100,
+    ...(base.hitBonus ? { hitBonus: base.hitBonus } : {}),
   };
 }
 
 export function simulationFighter(level: number, candidate: Candidate, options: {
-  weapon?: Weapon; renown?: boolean; rarity?: WeaponRarity; context?: 'arena' | 'expedition'; allocations?: Attrs; classId?: ClassId; stance?: Stance;
+  weapon?: Weapon; renown?: boolean; rarity?: WeaponRarity; context?: 'arena' | 'expedition'; allocations?: Attrs; classId?: ClassId; stance?: Stance; armor?: ArmorKit;
 } = {}): SimulationFighter {
-  const { weapon = 'sword', renown = false, rarity = 'common', context = 'arena', allocations = balancedPoints(level), classId, stance = 'balanced' } = options;
-  const build = { ...simulationBuild(level, weapon, renown, classId, allocations, rarity), stance };
+  const { weapon = 'sword', renown = false, rarity = 'common', context = 'arena', allocations = balancedPoints(level), classId, stance = 'balanced', armor = 'light' } = options;
+  const build = { ...simulationBuild(level, weapon, renown, classId, allocations, rarity, armor), stance };
   // Neutral class matches the 1.9 method. An explicit class keeps the normal class multipliers.
   const rules = policyFor(candidate).rules;
-  const fighterRules = classId ? rules : { ...rules, classes: { ...rules.classes,
+  const contextRules = context === 'arena' && candidate.arenaResources ? { ...rules, resources: { ...rules.resources, ...candidate.arenaResources } } as Rules : rules;
+  const fighterRules = classId ? contextRules : { ...contextRules, classes: { ...contextRules.classes,
     neutral: { strength: 1, agility: 1, vitality: 1, endurance: 1, precision: 1 } } } as unknown as Rules;
   const snapshot = makeFighter(classId ? build : { ...build, classId: 'neutral' } as unknown as BuildSnapshot, context, fighterRules);
   const item = build.equipment.weapon!;
@@ -109,10 +116,11 @@ export function simulationFighter(level: number, candidate: Candidate, options: 
   const arenaMultiplier = context === 'arena' && renown ? candidate.renownWeaponMultiplier : 1;
   const weaponDamage = fractionValue([override?.damage ?? item.stats.damage, arenaMultiplier].map(decimal).reduce(multiply));
   const weaponFraction = decimal(weaponDamage);
-  const strengthFraction = multiply(decimal(snapshot.attributes.strength), decimal(rules.combat.strengthDamage));
+  const strengthDamage = context === 'arena' ? candidate.arenaStrengthDamage?.[weapon] ?? rules.combat.strengthDamage : rules.combat.strengthDamage;
+  const strengthFraction = multiply(decimal(snapshot.attributes.strength), decimal(strengthDamage));
   const baseDamage = fractionValue({ numerator: weaponFraction.numerator * strengthFraction.denominator
     + strengthFraction.numerator * weaponFraction.denominator, denominator: weaponFraction.denominator * strengthFraction.denominator });
-  const arenaHitBonus = context === 'arena' && renown ? candidate.renownHitBonus : 0;
+  const arenaHitBonus = context === 'arena' ? (override?.hitBonus ?? 0) + (renown ? candidate.renownHitBonus : 0) : 0;
   const interval = override?.intervalMs ?? item.stats.intervalMs;
   const attackIntervalMs = Math.round(Math.max(rules.combat.minimumIntervalMs,
     interval / ((1 + rules.combat.agilityRate * snapshot.attributes.agility) * snapshot.efficiency)));
@@ -125,7 +133,7 @@ export type Measurement = {
   meanDurationMs: number; subjectFirst: number; firstSeed: string; lastSeed: string; outcomes: string;
   hitRate: number; criticalRate: number; criticalDamageShare: number; criticalChance: number; criticalMultiplier: number;
   subject: FighterSnapshot; opponent: FighterSnapshot; control: AttackControl; timeouts: number;
-  attackTotals: AttackTotals; totalDurationMs: number;
+  attackTotals: AttackTotals; opponentAttackTotals: AttackTotals; attackCountSquares: [number, number]; totalDurationMs: number;
 };
 
 export function measureDuel(id: string, level: number, candidate: Candidate, subject: FighterSnapshot, opponent: FighterSnapshot,
@@ -135,6 +143,8 @@ export function measureDuel(id: string, level: number, candidate: Candidate, sub
   const run = prepareDuel([subject, opponent], policy, [control, {}]);
   let wins = 0, duration = 0, attacks = 0, hits = 0, criticals = 0, damage = 0, criticalDamage = 0, timeouts = 0;
   let outcomes = '';
+  const opponentAttackTotals: AttackTotals = { attacks: 0, hits: 0, criticals: 0, damage: 0, criticalDamage: 0 };
+  const attackCountSquares: [number, number] = [0, 0];
   for (let n = 0; n < fights; n++) {
     const result = run(`sim-${scenario}-${id}-${n}`, n % 2 === 1);
     const won = result.winner === 0;
@@ -145,6 +155,10 @@ export function measureDuel(id: string, level: number, candidate: Candidate, sub
     const totals = result.totals[0];
     attacks += totals.attacks; hits += totals.hits; criticals += totals.criticals;
     damage += totals.damage; criticalDamage += totals.criticalDamage;
+    const other = result.totals[1];
+    for (const key of ['attacks', 'hits', 'criticals', 'damage', 'criticalDamage'] as const) opponentAttackTotals[key] += other[key];
+    attackCountSquares[0] += totals.attacks ** 2;
+    attackCountSquares[1] += other.attacks ** 2;
   }
   const [low95, high95] = wilson(wins, fights);
   const precision = control.criticalPrecision ?? subject.attributes.precision;
@@ -155,7 +169,7 @@ export function measureDuel(id: string, level: number, candidate: Candidate, sub
     hitRate: hits / attacks, criticalRate: hits ? criticals / hits : 0, criticalDamageShare: damage ? criticalDamage / damage : 0,
     criticalChance: Math.max(combat.minimumCritical, Math.min(combat.maximumCritical, combat.criticalBase + combat.criticalPrecision * precision)),
     criticalMultiplier: criticalMultiplier(subject.attributes.precision, policy), subject, opponent, control, timeouts,
-    attackTotals: { attacks, hits, criticals, damage, criticalDamage }, totalDurationMs: duration };
+    attackTotals: { attacks, hits, criticals, damage, criticalDamage }, opponentAttackTotals, attackCountSquares, totalDurationMs: duration };
 }
 
 export type PrecisionRow = Measurement & { mode: 'fixed-budget' | 'extra-precision' | 'chance-only'; allocationPrecision: number; extra: number };
@@ -188,12 +202,15 @@ export function weaponMatchup(level: number, weapon: Weapon, candidate: Candidat
 }
 
 export const PARTY_CLASSES: readonly ClassId[] = ['berserker', 'guardian', 'duelist'];
-export type DungeonSetup = { level?: number; humans?: number; filler?: 'hireling' | 'bot' };
+export type DungeonSetup = { level?: number; humans?: number; filler?: 'hireling' | 'bot'; stances?: readonly Stance[]; armor?: ArmorKit | readonly ArmorKit[] };
 export function dungeonParty(dungeon: Dungeon, candidate: Candidate, classes = PARTY_CLASSES, weapon: Weapon = 'sword', setup: DungeonSetup = {}): SkirmishUnit[] {
   const humans = setup.humans ?? classes.length;
   if (!Number.isInteger(humans) || humans < 1 || humans > 3 || classes.length < humans) throw new RangeError('Expected one to three human classes');
+  if (setup.stances && setup.stances.length !== humans) throw new RangeError('Supply one stance per human');
+  if (typeof setup.armor !== 'string' && setup.armor && setup.armor.length !== humans) throw new RangeError('Supply one armor kit per human');
   const party: SkirmishUnit[] = classes.slice(0, humans).map((classId, seat) => ({ id: `party-${seat}`, gladiatorId: `party-${seat}`, name: classId,
-    side: 0, role: 'gladiator', seat, snapshot: simulationFighter(setup.level ?? dungeon.requiredLevel, candidate, { context: 'expedition', classId, weapon }) }));
+    side: 0, role: 'gladiator', seat, snapshot: simulationFighter(setup.level ?? dungeon.requiredLevel, candidate, { context: 'expedition', classId, weapon,
+      stance: setup.stances?.[seat] ?? 'balanced', armor: typeof setup.armor === 'string' ? setup.armor : setup.armor?.[seat] ?? 'light' }) }));
   const roles = hiredRolesFor(party.map(unit => unit.snapshot.stance));
   for (const [index, role] of roles.entries()) {
     const seat = humans + index, filler = setup.filler ?? 'hireling';

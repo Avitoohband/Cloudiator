@@ -41,12 +41,29 @@
 --      expression). The reader's own privileges and row security on the open projections beneath apply, as they did through the views;
 --      tests/db/history.test.ts pins the functions' rows and counts to the views'.
 --
--- The later sections (S-03 Game Info rate budgets, S-04 Marketplace buying from level 3, S-06 the Game Info audit trail, S-07 feedback
--- text kept out of receipts) are added here by their tasks, each named in this header.
+-- S-03. Game Info rate budgets (Task 6). Every syntactically valid game-info request reached Auth and the service-role store RPC
+--    (public.edit_game_info, public.review_feedback) before the editor allowlist refused it, with no rate budget. Now the game-info Edge
+--    function charges a budget after Auth and before the store:
+--    - A verified editor's request (a signed-in account, editor or not) is charged the account's shared command budget,
+--      public.consume_command_rate(actor_id, false) (24-dungeons.sql, unchanged): the same 60 a rolling minute as game-command, shared
+--      with it, and counted as the owner's activity as every command is. The Edge function maps -1 (a system identity) to forbidden.
+--    - The MCP credential (no account) has its own budget, 60 a rolling minute: private.mcp_attempts keeps one row per admitted request
+--      (backend only: row security on, a backend_only policy for service_role as private.command_attempts has; SELECT, INSERT and DELETE
+--      for service_role, nothing for any client role), and public.consume_mcp_rate() is consume_command_rate's algorithm for it: attempts
+--      a minute old are deleted, at 60 it answers the milliseconds until the oldest is a minute old (at least 1) and records nothing,
+--      otherwise it records the attempt and answers null. plpgsql, volatile, EXECUTE for service_role only.
+--    Over a budget the Edge function answers HTTP 429 {ok:false, code:'rate-limited', retryAfterMs} and calls no store; a budget it
+--    cannot read is unavailable (503). No other game number changes.
+--
+-- The later sections (S-04 Marketplace buying from level 3, S-06 the Game Info audit trail, S-07 feedback text kept out of receipts) are
+-- added here by their tasks, each named in this header.
 --
 -- Lock order (S-01): the three commands take the account lock (pg_advisory_xact_lock(hashtextextended(actor_id::text,0))) first, as before;
 -- charge_free_change then writes the account's one budget row under that lock, before the gladiator update and the receipt.
 -- S-02: the two history functions only read (no lock beyond their reads), as the views did.
+-- S-03: consume_mcp_rate takes one transaction lock of its own (pg_advisory_xact_lock(hashtextextended('game-info-mcp',1))) and touches
+-- only private.mcp_attempts; an editor's budget is consume_command_rate's own account lock (key 1). Each budget call is its own RPC
+-- transaction, committed before the store's, so no lock is held across them.
 begin;
 
 -- S-01. Free changes: no receipt for a change that changes nothing, and 200 changes a game day.
@@ -310,6 +327,36 @@ grant execute on function public.gladiator_history_tally(uuid) to anon,authentic
 
 -- The views stay as SQL31 defined them, for the backend (service_role keeps SELECT); clients read through the two functions.
 revoke select on public.gladiator_history_reads,public.gladiator_history_counts from anon,authenticated;
+
+-- S-03. Game Info rate budgets: the MCP credential's own 60 requests a rolling minute (an editor's requests are charged to the account's
+-- command budget, public.consume_command_rate, by the game-info Edge function; no SQL change for that).
+create table if not exists private.mcp_attempts (
+  id bigint generated always as identity primary key,
+  attempted_at timestamptz not null default clock_timestamp()
+);
+create index if not exists mcp_attempts_time_idx on private.mcp_attempts(attempted_at);
+alter table private.mcp_attempts enable row level security;
+revoke all on private.mcp_attempts from public, anon, authenticated, service_role;
+grant select, insert, delete on private.mcp_attempts to service_role;
+drop policy if exists backend_only on private.mcp_attempts;
+create policy backend_only on private.mcp_attempts to service_role using (true) with check (true);
+
+-- public.consume_mcp_rate(): consume_command_rate's algorithm (24-dungeons.sql) for the one MCP credential, under its own transaction
+-- lock. Null admits (the attempt is recorded); a positive result is the retry delay in milliseconds (nothing is recorded).
+create or replace function public.consume_mcp_rate() returns integer
+language plpgsql volatile security invoker set search_path='' as $$
+declare now_at timestamptz; oldest timestamptz; attempts integer;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('game-info-mcp',1));
+  now_at := clock_timestamp();
+  delete from private.mcp_attempts a where a.attempted_at <= now_at-interval '1 minute';
+  select count(*), min(a.attempted_at) into attempts, oldest from private.mcp_attempts a;
+  if attempts >= 60 then return greatest(1,ceil(extract(epoch from (oldest+interval '1 minute'-now_at))*1000)::integer); end if;
+  insert into private.mcp_attempts(attempted_at) values(now_at);
+  return null;
+end $$;
+revoke all on function public.consume_mcp_rate() from public,anon,authenticated;
+grant execute on function public.consume_mcp_rate() to service_role;
 
 notify pgrst, 'reload schema';
 commit;

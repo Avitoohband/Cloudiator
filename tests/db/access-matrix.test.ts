@@ -290,6 +290,8 @@ const SERVICE_ROLE = [
   'function public.commit_expedition_plan(uuid, uuid, jsonb): EXECUTE',
   'function public.complete_job(uuid, uuid, jsonb): EXECUTE',
   'function public.consume_command_rate(uuid, boolean): EXECUTE',
+  // S-03 (2.0): the Game Info MCP credential's own rate budget, charged by the game-info Edge function.
+  'function public.consume_mcp_rate(): EXECUTE',
   'function public.coordinate_work(): EXECUTE',
   'function public.create_gladiator(uuid, uuid, jsonb): EXECUTE',
   'function public.create_listing(uuid, uuid, jsonb): EXECUTE',
@@ -348,6 +350,8 @@ const SERVICE_ROLE = [
   'relation private.job_dependencies: DELETE,INSERT,SELECT',
   'relation private.jobs: DELETE,INSERT,SELECT,UPDATE',
   'relation private.market_listings: INSERT,SELECT,UPDATE',
+  // S-03 (2.0, M38): the MCP credential's attempts of the last minute, written and pruned by public.consume_mcp_rate.
+  'relation private.mcp_attempts: DELETE,INSERT,SELECT',
   'relation private.operations_events: SELECT',
   // Task 23.8 (M22): the owner's activity signal, written by consume_command_rate and read by boundary phase 3.
   'relation private.owner_signals: INSERT,SELECT,UPDATE',

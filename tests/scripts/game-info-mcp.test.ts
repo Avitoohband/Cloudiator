@@ -109,4 +109,52 @@ describe('Game Info MCP', () => {
     }
     expect(stderr).toBe('');
   });
+
+  // S-03 (2.0): the Edge function answers 429 { ok: false, code: 'rate-limited', retryAfterMs } when the MCP credential's own budget (60
+  // a rolling minute) is spent; the bridge passes the code on with its retry time (a whole number of milliseconds), and only those.
+  it('passes a rate-limited answer on with its retry time (S-03)', async () => {
+    const answers = [{ ok: false, code: 'rate-limited', retryAfterMs: 30_000 }, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 },
+      { ok: false, code: 'rate-limited' }, { ok: false, code: 'rate-limited', retryAfterMs: 1.5 }, { ok: false, code: 'rate-limited', retryAfterMs: '30000' }];
+    const server = createServer(async (request, response) => {
+      for await (const _chunk of request) { /* drain */ }
+      response.writeHead(429, { 'Content-Type': 'application/json' }).end(JSON.stringify(answers.shift()));
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw Error('Test HTTP address is missing');
+    const child = spawn(process.execPath, ['scripts/game-info-mcp.mjs'], { stdio: ['pipe', 'pipe', 'pipe'], env: {
+      NODE_ENV: 'test', PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP,
+      CLOUDIATOR_GAME_INFO_MCP_URL: `http://127.0.0.1:${address.port}/functions/v1/game-info`, CLOUDIATOR_GAME_INFO_MCP_TOKEN: token,
+    } });
+    const exit = once(child, 'close');
+    const lines = createInterface({ input: child.stdout });
+    const replies = lines[Symbol.asyncIterator]();
+    let nextId = 0;
+    async function call(method: string, params: Record<string, unknown> = {}) {
+      const id = ++nextId;
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+      const next = await replies.next();
+      if (next.done) throw Error(`MCP process closed before reply to ${method}`);
+      return JSON.parse(next.value);
+    }
+    try {
+      await call('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+      child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+      const run = async (name: string, args: Record<string, unknown>) => (await call('tools/call', { name, arguments: args })).result;
+      const save = { tab: 'wiki', expectedVersion: 1, document: { entries: [] } };
+      expect(await run('game_info_save_draft', save)).toEqual({ content: [{ type: 'text', text: JSON.stringify({ code: 'rate-limited', retryAfterMs: 30_000 }) }],
+        structuredContent: { code: 'rate-limited', retryAfterMs: 30_000 }, isError: true });
+      expect(await run('feedback_list', { filter: 'new' })).toMatchObject({ isError: true, structuredContent: { code: 'rate-limited', retryAfterMs: 30_000 } });
+      // Without a whole retry time the code alone is passed on.
+      for (const _ of [1, 2, 3]) {
+        expect((await run('game_info_read_draft', { tab: 'wiki' })).structuredContent).toEqual({ code: 'rate-limited' });
+      }
+    } finally {
+      child.stdin.end();
+      await exit;
+      lines.close();
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  });
 });

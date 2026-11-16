@@ -17,6 +17,8 @@
 // Only an item known to be answered closes its box. When the reloaded list cannot say why (the item left the list shown, or the reload
 // failed), the box and draft stay and the alert says so in neutral words (fix round 1); an alert for an item no longer listed shows above
 // the list.
+// S-03 (2.0): the owner's Game Info requests are charged the account's shared command budget (60 a rolling minute with game-command). A
+// rate-limited read, mark or send says to wait a minute; an open box keeps its draft, and the same send works after the wait.
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { OwnerFeedbackItem } from '@contracts/reads';
 import { useClockMode } from '../../lib/clock-setting';
@@ -36,6 +38,8 @@ const ANSWER_MAXIMUM = 1000;
 const SUGGESTION_MAXIMUM = 2000;
 /** A refused send whose reason the reloaded list cannot show (fix round 1). */
 const CHANGED = 'This feedback changed. It may have been answered, or Claude replaced the suggestion. Reload and check before sending.';
+/** S-03 (2.0): a refusal over the account's command budget. */
+const RATE_LIMITED = 'Too many requests. Wait a minute, then try again.';
 const statusText = (item: OwnerFeedbackItem) => item.status === 'answered' && item.answeredVia === 'claude-approved' ? 'Answered (approved suggestion)' : ownerStatus(item.status);
 
 export function FeedbackReview({ onCount }: {
@@ -46,7 +50,8 @@ export function FeedbackReview({ onCount }: {
   const clock = useClockMode();
   const [filter, setFilter] = useState<FeedbackFilter>('new');
   const [items, setItems] = useState<OwnerFeedbackItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Whether the latest read failed, and (S-03) whether it was refused over the budget. */
+  const [failed, setFailed] = useState<false | 'unavailable' | 'rate-limited'>(false);
   const [answering, setAnswering] = useState<number | null>(null);
   /** The item whose box is open now, for a send that finishes after the owner moved on (it closes only its own box). */
   const answeringNow = useRef<number | null>(null);
@@ -67,7 +72,7 @@ export function FeedbackReview({ onCount }: {
     const result = await listFeedback(which);
     if (mine !== ticket.current) return null;
     if (result.ok) { setItems(result.items); setFailed(false); onCount(result.newCount); return result.items; }
-    setFailed(true);
+    setFailed(result.code === 'rate-limited' ? 'rate-limited' : 'unavailable');
     return null;
   }, [onCount]);
   const openBox = (id: number | null) => { answeringNow.current = id; setAnswering(id); };
@@ -85,7 +90,7 @@ export function FeedbackReview({ onCount }: {
     setBusy(true); setProblem(null);
     const result = await markFeedbackRead(item.id);
     setBusy(false);
-    if (!result.ok) { setProblem({ id: item.id, text: 'Could not mark it read. Try again.' }); return; }
+    if (!result.ok) { setProblem({ id: item.id, text: result.code === 'rate-limited' ? RATE_LIMITED : 'Could not mark it read. Try again.' }); return; }
     await load(filter);
     filters.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   }
@@ -114,7 +119,8 @@ export function FeedbackReview({ onCount }: {
           : replaced ? 'Claude changed this suggestion after you opened it. Read the new one, then send again.' : CHANGED });
         return;
       }
-      setProblem({ id: item.id, text: approve ? 'Could not send the answer. Try again.' : 'Could not send the answer. Your text is still here. Try again.' });
+      setProblem({ id: item.id, text: result.code === 'rate-limited' ? RATE_LIMITED
+        : approve ? 'Could not send the answer. Try again.' : 'Could not send the answer. Your text is still here. Try again.' });
       return;
     }
     closeOwnBox();
@@ -131,10 +137,10 @@ export function FeedbackReview({ onCount }: {
       {items && <span className={styles.feedbackCount}>Newest first · {items.length} shown</span>}
     </div>
     {items === null ? (failed ? <div className={styles.feedbackState}>
-      <p role="alert">Feedback could not be loaded.</p>
+      <p role="alert">{failed === 'rate-limited' ? RATE_LIMITED : 'Feedback could not be loaded.'}</p>
       <button type="button" onClick={() => void load(filter)}>Try again</button>
     </div> : <p role="status" className={styles.feedbackState}>Loading feedback…</p>) : <>
-      {failed && <p role="alert" className={styles.feedbackState}>Feedback could not be loaded again. <button type="button" onClick={() => void load(filter)}>Try again</button></p>}
+      {failed && <p role="alert" className={styles.feedbackState}>{failed === 'rate-limited' ? RATE_LIMITED : 'Feedback could not be loaded again.'} <button type="button" onClick={() => void load(filter)}>Try again</button></p>}
       {problem && !items.some(item => item.id === problem.id) && <p role="alert" className={styles.feedbackProblem} data-feedback-problem="">{problem.text}</p>}
       {items.length === 0 ? <p className={styles.feedbackState}>Nothing here. New feedback from players shows up in this list.</p>
         : <><ul className={styles.feedbackList} aria-label="Feedback" ref={paged.listRef as RefObject<HTMLUListElement | null>}>

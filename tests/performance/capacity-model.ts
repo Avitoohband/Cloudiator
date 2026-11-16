@@ -137,6 +137,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.bot_arena_history': { retention: 'player' },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
+  // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).
+  'private.mcp_attempts': { retention: 'operational', windowSlots: 1 },
   'private.operations_events': { retention: 'operational', windowSlots: RETENTION.operationsEventSlots },
   // The operator registers at most five fixed bots, and their 630 routine cells are seeded once.
   'private.bots': { retention: 'singleton' }, 'private.bot_routines': { retention: 'singleton' },

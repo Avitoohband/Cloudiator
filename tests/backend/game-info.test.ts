@@ -7,21 +7,32 @@ const mcpToken = 'fixture-game-info-mcp-token-not-a-production-credential';
 const document = { entries: [{ id: 'party', title: 'Parties', body: 'Invite teammates.' }] };
 
 async function setup() {
+  /** S-03: the order of the handler's dependency calls (Auth, the two budgets and the two stores). */
+  const order: string[] = [];
   const verifyOwner = vi.fn(async (request: Request) => {
+    order.push('verifyOwner');
     if (request.headers.get('Authorization') !== 'Bearer owner-session') throw Error('unauthenticated');
     return { userId: ownerId };
   });
-  const edit = vi.fn(async () => ({ ok: true, version: 2, document }));
-  const feedback = vi.fn(async (_actorId: string | null, _mcp: boolean, input: { action: string }): Promise<unknown> => input.action === 'list'
-    ? { ok: true, items: [item], newCount: 1 } : input.action === 'mark-read' ? { ok: true, id: 7, status: 'read' }
-    : input.action === 'suggest' ? { ok: true, id: 7, status: 'new', suggestedAtMs: 1_791_590_460_000 } : { ok: true, id: 7, status: 'answered', messageId: 31 });
-  const handle = createGameInfoHandler({ allowedOrigins: [origin], verifyOwner, verifyMcp: await createMcpVerifier(mcpToken), edit, feedback });
+  const edit = vi.fn(async () => { order.push('edit'); return { ok: true, version: 2, document }; });
+  const feedback = vi.fn(async (_actorId: string | null, _mcp: boolean, input: { action: string }): Promise<unknown> => {
+    order.push('feedback');
+    return input.action === 'list'
+      ? { ok: true, items: [item], newCount: 1 } : input.action === 'mark-read' ? { ok: true, id: 7, status: 'read' }
+      : input.action === 'suggest' ? { ok: true, id: 7, status: 'new', suggestedAtMs: 1_791_590_460_000 } : { ok: true, id: 7, status: 'answered', messageId: 31 };
+  });
+  // S-03 (2.0): the account's shared command budget (consume_command_rate(actor, false)) and the MCP credential's own; null admits.
+  const consumeRate = vi.fn(async (_actorId: string): Promise<number | null> => { order.push('consumeRate'); return null; });
+  const consumeMcpRate = vi.fn(async (): Promise<number | null> => { order.push('consumeMcpRate'); return null; });
+  const handle = createGameInfoHandler({ allowedOrigins: [origin], verifyOwner, verifyMcp: await createMcpVerifier(mcpToken), edit, feedback,
+    consumeRate, consumeMcpRate });
   const send = (body: unknown, token?: string, from?: string) => handle(new Request('https://api.example/functions/v1/game-info', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(from ? { Origin: from } : {}) }, body: JSON.stringify(body),
   }));
-  return { edit, feedback, handle, send, verifyOwner };
+  return { edit, feedback, handle, send, verifyOwner, consumeRate, consumeMcpRate, order };
 }
+const answerOf = async (response: Response) => [response.status, await response.json()];
 /** One item of the owner's feedback list (M34, M36), as review_feedback returns it. */
 const item = { id: 7, category: 'bug', text: 'The Arena timer shows a wrong number.', details: null, status: 'new', createdAtMs: 1_791_590_400_000,
   gladiatorName: 'Aster', answer: null, answeredAtMs: null, answeredVia: null, suggestion: 'Thanks, we are on it.', suggestedAtMs: 1_791_590_460_000 };
@@ -161,5 +172,85 @@ describe('Game Info feedback actions', () => {
       expect((await send(bad, 'owner-session', origin)).status, JSON.stringify(bad)).toBe(400);
     }
     expect(feedback).toHaveBeenCalledTimes(5);
+  });
+});
+
+// S-03 (2.0, plan docs/superpowers/plans/2026-11-16-security-fixes-2.0.md, Task 6; Avi's decision of 2026-11-16): a verified editor's Game Info
+// request is charged the account's shared command budget (consume_command_rate(actor, false), 60 a rolling minute, shared with game-command)
+// after Auth and before the store; the MCP credential has its own budget of 60 a rolling minute, charged after its forbidden-action checks.
+// Over a budget: 429 { ok: false, code: 'rate-limited', retryAfterMs }; a system identity (-1) is forbidden; a budget that cannot be read
+// is unavailable. In all three the store is not called.
+describe('Game Info rate budgets (S-03)', () => {
+  const read = { action: 'read', tab: 'wiki' };
+  const list = { tab: 'feedback', action: 'list', filter: 'new' };
+  const save = { action: 'save', tab: 'future', expectedVersion: 1, document };
+
+  it('charges the verified editor the shared command budget after Auth and before the store, and answers 429 with retryAfterMs (S-03)', async () => {
+    const { edit, feedback, send, consumeRate, consumeMcpRate, order } = await setup();
+    expect((await send(read, 'owner-session', origin)).status).toBe(200);
+    expect((await send(list, 'owner-session', origin)).status).toBe(200);
+    expect(order).toEqual(['verifyOwner', 'consumeRate', 'edit', 'verifyOwner', 'consumeRate', 'feedback']);
+    expect(consumeRate.mock.calls).toEqual([[ownerId], [ownerId]]);
+    // Over the budget: 429 with the retry time, the caller's CORS grant, and no store call.
+    consumeRate.mockResolvedValueOnce(30_000).mockResolvedValueOnce(1);
+    const limited = await send(save, 'owner-session', origin);
+    expect(await answerOf(limited)).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 }]);
+    expect(limited.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    expect(limited.headers.get('Cache-Control')).toBe('no-store');
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 1 }]);
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(feedback).toHaveBeenCalledTimes(1);
+    // Nothing is charged before Auth accepts the caller: unsigned, a foreign origin, a malformed body, a session Auth refuses, or an
+    // editor's suggestion (refused before Auth). Only the refused session reached Auth.
+    order.length = 0;
+    consumeRate.mockClear();
+    expect((await send(read)).status).toBe(403);
+    expect((await send(read, 'owner-session', 'https://other.example')).status).toBe(403);
+    expect((await send({ ...read, extra: 1 }, 'owner-session', origin)).status).toBe(400);
+    expect((await send(read, 'stranger-session', origin)).status).toBe(403);
+    expect((await send({ tab: 'feedback', action: 'suggest', id: 7, text: 'Hi.' }, 'owner-session', origin)).status).toBe(403);
+    expect(order).toEqual(['verifyOwner']);
+    expect(consumeRate).not.toHaveBeenCalled();
+    expect(consumeMcpRate).not.toHaveBeenCalled();
+  });
+
+  it('charges the MCP credential its own budget after the forbidden-action checks, never the account budget (S-03)', async () => {
+    const { edit, feedback, send, consumeRate, consumeMcpRate, verifyOwner, order } = await setup();
+    expect((await send(save, mcpToken)).status).toBe(200);
+    expect((await send(list, mcpToken)).status).toBe(200);
+    expect(order).toEqual(['consumeMcpRate', 'edit', 'consumeMcpRate', 'feedback']);
+    // A forbidden MCP action (publishing, sending an answer, even from a suggestion) makes no budget call: no database work at all.
+    for (const body of [{ action: 'publish', tab: 'wiki', expectedVersion: 1 }, { tab: 'feedback', action: 'answer', id: 7, text: 'From the MCP.' },
+      { tab: 'feedback', action: 'answer', id: 7, text: 'From the MCP.', fromSuggestion: true, suggestedAtMs: 1 }]) {
+      expect(await answerOf(await send(body, mcpToken)), JSON.stringify(body)).toEqual([403, { ok: false, code: 'forbidden' }]);
+    }
+    expect(consumeMcpRate).toHaveBeenCalledTimes(2);
+    // Over its budget: 429 with the retry time, and no store call.
+    consumeMcpRate.mockResolvedValueOnce(30_000).mockResolvedValueOnce(59_999);
+    expect(await answerOf(await send(save, mcpToken))).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 }]);
+    expect(await answerOf(await send(list, mcpToken))).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 59_999 }]);
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(feedback).toHaveBeenCalledTimes(1);
+    expect(consumeRate).not.toHaveBeenCalled();
+    expect(verifyOwner).not.toHaveBeenCalled();
+  });
+
+  it('answers 403 for a system identity and 503 when the budget cannot be read, without calling the store (S-03)', async () => {
+    const { edit, feedback, send, consumeRate, consumeMcpRate } = await setup();
+    consumeRate.mockResolvedValueOnce(-1);
+    expect(await answerOf(await send(read, 'owner-session', origin))).toEqual([403, { ok: false, code: 'forbidden' }]);
+    consumeRate.mockRejectedValueOnce(Error('database detail'));
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([503, { ok: false, code: 'unavailable' }]);
+    consumeMcpRate.mockRejectedValueOnce(Error('database detail'));
+    expect(await answerOf(await send(save, mcpToken))).toEqual([503, { ok: false, code: 'unavailable' }]);
+    // A budget answer that is neither null, -1 nor a positive whole number of milliseconds is not trusted.
+    for (const bad of [0, -2, 1.5]) {
+      consumeRate.mockResolvedValueOnce(bad);
+      expect(await answerOf(await send(read, 'owner-session', origin)), String(bad)).toEqual([503, { ok: false, code: 'unavailable' }]);
+      consumeMcpRate.mockResolvedValueOnce(bad);
+      expect(await answerOf(await send(read, mcpToken)), String(bad)).toEqual([503, { ok: false, code: 'unavailable' }]);
+    }
+    expect(edit).not.toHaveBeenCalled();
+    expect(feedback).not.toHaveBeenCalled();
   });
 });

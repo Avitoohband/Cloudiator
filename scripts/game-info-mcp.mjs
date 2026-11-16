@@ -29,7 +29,7 @@ const tools = [
 ];
 
 const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
-const refusalCodes = new Set(['forbidden', 'conflict', 'invalid', 'unavailable', 'not-found']);
+const refusalCodes = new Set(['forbidden', 'conflict', 'invalid', 'unavailable', 'not-found', 'rate-limited']);
 const whole = (value, minimum = 0) => Number.isSafeInteger(value) && value >= minimum;
 /** Each Edge action's success, rebuilt from its expected keys only (null when the answer is not that success). */
 const successes = {
@@ -65,6 +65,8 @@ async function forward(config, command) {
     const data = await response.json();
     const success = response.ok && data?.ok === true ? successes[command.action](data, command) : null;
     if (success) return toolResult(success);
+    // S-03 (2.0): the credential's own budget is 60 requests a rolling minute; over it the refusal carries the wait in milliseconds.
+    if (data?.ok === false && data.code === 'rate-limited' && whole(data.retryAfterMs, 1)) return toolResult({ code: data.code, retryAfterMs: data.retryAfterMs }, true);
     if (data?.ok === false && refusalCodes.has(data.code)) return toolResult({ code: data.code }, true);
   } catch { /* Keep transport errors and credential values out of tool output. */ }
   return toolResult({ code: 'unavailable' }, true);

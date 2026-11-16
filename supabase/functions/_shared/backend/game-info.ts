@@ -25,6 +25,13 @@ type Dependencies = {
   edit(actorId: string | null, mcp: boolean, input: RequestBody): Promise<unknown>;
   /** The verified editor's account with mcp false, or no account with mcp true for the MCP credential. */
   feedback(actorId: string | null, mcp: boolean, input: FeedbackRequest): Promise<unknown>;
+  /**
+   * S-03 (2.0): the verified account's shared command budget, public.consume_command_rate(actorId, false): the same 60 a rolling minute as
+   * game-command, shared with it. Null admits, -1 is a system identity, and a positive result is the retry delay in milliseconds.
+   */
+  consumeRate(actorId: string): Promise<number | null>;
+  /** S-03 (2.0): the MCP credential's own budget, public.consume_mcp_rate() (60 a rolling minute): null admits, a positive result the retry delay. */
+  consumeMcpRate(): Promise<number | null>;
 };
 
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -72,7 +79,7 @@ export async function createMcpVerifier(token: string | undefined) {
   };
 }
 
-const errorStatus = { forbidden: 403, conflict: 409, invalid: 400, unavailable: 503, 'not-found': 404 } as const;
+const errorStatus = { forbidden: 403, conflict: 409, invalid: 400, unavailable: 503, 'not-found': 404, 'rate-limited': 429 } as const;
 type Refusal = keyof typeof errorStatus;
 
 /** The store's answer to a feedback action, rebuilt from its expected keys only; null when it is not a success of that action. */
@@ -111,6 +118,16 @@ export function createGameInfoHandler(deps: Dependencies) {
     let actorId: string | null = null;
     if (!mcp) {
       try { actorId = (await deps.verifyOwner(request)).userId; } catch { return fail('forbidden'); }
+    }
+    // S-03 (2.0): after Auth (and the MCP credential's action checks, which do no database work) and before the store, a budget is
+    // charged: the verified account's shared command budget, or the MCP credential's own (the only caller without an account). Over
+    // it 429 with the retry delay; a system identity is forbidden; a budget that cannot be read, or an answer that is none of these, is
+    // unavailable. None of them reaches the store.
+    let retry: number | null;
+    try { retry = actorId === null ? await deps.consumeMcpRate() : await deps.consumeRate(actorId); } catch { return fail('unavailable'); }
+    if (retry === -1) return fail('forbidden');
+    if (retry !== null) {
+      return whole(retry, 1) ? jsonResponse({ ok: false, code: 'rate-limited', retryAfterMs: retry }, errorStatus['rate-limited'], origin) : fail('unavailable');
     }
 
     try {

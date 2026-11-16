@@ -74,7 +74,10 @@ async function editor() {
   editors.push(owner.id);
   return owner;
 }
-/** The game-info handler as deployed, its feedback store the real RPC; an owner session is any locally signed token. */
+/**
+ * The game-info handler as deployed, its feedback store and both rate budgets (S-03, 2.0: the account's shared command budget and the
+ * MCP credential's own) the real RPCs; an owner session is any locally signed token.
+ */
 async function ownerEndpoint() {
   const token = randomBytes(32).toString('base64url');
   const calls: [string | null, boolean, FeedbackRequest][] = [];
@@ -83,7 +86,13 @@ async function ownerEndpoint() {
     edit: async () => { throw Error('Game Info documents are not part of this test'); },
     feedback: async (actorId, mcp, input) => { calls.push([actorId, mcp, input]);
       const { data, error } = await admin.rpc('review_feedback', { actor_id: actorId, mcp, input });
-      if (error) throw Error('Feedback store unavailable'); return data; } });
+      if (error) throw Error('Feedback store unavailable'); return data; },
+    consumeRate: async actorId => {
+      const { data, error } = await admin.rpc('consume_command_rate', { actor_id: actorId, is_creation: false });
+      if (error) throw Error('Rate budget unavailable'); return data as number | null; },
+    consumeMcpRate: async () => {
+      const { data, error } = await admin.rpc('consume_mcp_rate');
+      if (error) throw Error('Rate budget unavailable'); return data as number | null; } });
   const call = async (body: unknown, authorization: string, origin: string | null) => {
     const response = await handle(new Request('http://127.0.0.1/functions/v1/game-info', { method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: authorization, ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body) }));

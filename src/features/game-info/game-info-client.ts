@@ -5,7 +5,8 @@ export type GameInfoEntry = { id: string; title: string; body: string; patch?: s
 export type GameInfoDocument = { entries: GameInfoEntry[] };
 export type GameInfoSnapshot = { version: number; document: GameInfoDocument };
 export type GameInfoPages = Partial<Record<GameInfoTab, GameInfoSnapshot>>;
-type Code = 'forbidden' | 'invalid' | 'conflict' | 'unavailable';
+/** S-03 (2.0): `rate-limited` (HTTP 429) when the account's shared command budget (60 a rolling minute with game-command) is spent. */
+type Code = 'forbidden' | 'invalid' | 'conflict' | 'unavailable' | 'rate-limited';
 type EditResult = { ok: true } & GameInfoSnapshot | { ok: false; code: Code };
 type Command = { tab: GameInfoTab; action: 'read' } | { tab: GameInfoTab; action: 'publish'; expectedVersion: number } |
   { tab: GameInfoTab; action: 'save'; expectedVersion: number; document: GameInfoDocument };
@@ -97,6 +98,7 @@ export async function editGameInfo(command: Command): Promise<EditResult> {
       if (response.status === 403) return { ok: false, code: 'forbidden' };
       if (response.status === 409) return { ok: false, code: 'conflict' };
       if (response.status === 400) return { ok: false, code: 'invalid' };
+      if (response.status === 429) return { ok: false, code: 'rate-limited' };
       return unavailable;
     }
     const page = data?.ok === true ? parseGameInfo(data, command.tab) : null;

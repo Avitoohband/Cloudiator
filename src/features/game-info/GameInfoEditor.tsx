@@ -9,6 +9,8 @@ const errors = {
   forbidden: 'Your account can no longer edit this content.',
   invalid: 'Check the title, text, patch number, guide link and length before saving.',
   unavailable: 'The editor is unavailable. Your text is still here.',
+  // S-03 (2.0): over the account's shared command budget; the same Save (same expected version) works once the minute has passed.
+  'rate-limited': 'Too many requests. Wait a minute, then try again. Your text is still here.',
 };
 
 export function GameInfoEditor({ tab, initial, selectedId, publishedVersion, onClose, onPublished, onDirty }: {

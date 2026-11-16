@@ -31,4 +31,16 @@ Deno.serve(createGameInfoHandler({
     if (error) throw Error('Feedback store unavailable');
     return data;
   },
+  // S-03 (2.0): the verified account's shared command budget (60 a rolling minute with game-command) and the MCP credential's own (60 a
+  // rolling minute). An error throws: the handler answers unavailable and calls no store.
+  async consumeRate(actorId) {
+    const { data, error } = await database.rpc('consume_command_rate', { actor_id: actorId, is_creation: false });
+    if (error) throw Error('Rate budget unavailable');
+    return data as number | null;
+  },
+  async consumeMcpRate() {
+    const { data, error } = await database.rpc('consume_mcp_rate');
+    if (error) throw Error('Rate budget unavailable');
+    return data as number | null;
+  },
 }));

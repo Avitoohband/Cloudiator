@@ -495,6 +495,11 @@ async function owner(page: Page, editor: boolean, options: { suggestions?: boole
   const actions: Record<string, unknown>[] = [];
   /** Task 27 fix round 1: while set, the owner's list reads fail (a reload after a refused send that cannot say why). */
   const lists = { fail: false };
+  /**
+   * S-03 (2.0): while `next` is above 0, a feedback action other than a list is answered 429 rate-limited (one fewer each time); `lists`
+   * does the same for the list reads.
+   */
+  const limits = { next: 0, lists: 0 };
   /** Every game-info post, an editor's or not (the corner chip's count reads are among them). */
   const posts: Record<string, unknown>[] = [];
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
@@ -506,9 +511,11 @@ async function owner(page: Page, editor: boolean, options: { suggestions?: boole
     if (!editor) return answer(403, { ok: false, code: 'forbidden' });
     if (body.tab !== 'feedback') return answer(200, { ok: true, version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } });
     actions.push(body);
+    if (body.action !== 'list' && limits.next > 0) { limits.next--; return answer(429, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 }); }
     const newCount = () => items.filter(i => i.status === 'new').length;
     if (body.action === 'list') {
       if (lists.fail) return answer(500, { ok: false, code: 'unavailable' });
+      if (limits.lists > 0) { limits.lists--; return answer(429, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 }); }
       const list = items.filter(i => body.filter === 'all' || i.status === body.filter).map(({ who: _who, ...item }) => item);
       return answer(200, { ok: true, items: list, newCount: newCount() });
     }
@@ -529,14 +536,14 @@ async function owner(page: Page, editor: boolean, options: { suggestions?: boole
   await page.goto('/game/');
   await expectOwnerShown(page, ownerFixture.name);
   const info = cornerChip(page).getByRole('button', { name: /^Game Info/ });
-  if (remembered) return { panel: page.getByRole('dialog', { name: 'Game Info' }), actions, items, posts, info, user, lists };
+  if (remembered) return { panel: page.getByRole('dialog', { name: 'Game Info' }), actions, items, posts, info, user, lists, limits };
   // An account this browser has not seen as an editor: the chip asks the game-info function nothing at camp load.
   await expect(cornerChip(page).getByRole('button', { name: 'Game Info', exact: true })).toBeVisible();
   expect(posts).toEqual([]);
   await cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'Game Info' });
   await expect(panel).toBeVisible();
-  return { panel, actions, items, posts, info, user, lists };
+  return { panel, actions, items, posts, info, user, lists, limits };
 }
 
 test('the Feedback tab is hidden from a player who is not an editor', async ({ page }) => {
@@ -829,4 +836,38 @@ test('an edit refused while the list cannot be read again keeps the box and the 
   await expect(balance.getByRole('alert')).toHaveText(CHANGED);
   await expect(box).toBeVisible();
   await expect(box).toHaveValue(draft);
+});
+
+// S-03 (2.0): game-info charges the account's shared command budget (60 a rolling minute, with game-command). Over it a mark read, an
+// answer or a list read is 429 rate-limited: the item (or the list) says to wait, an open answer box keeps its draft, and the same answer
+// sends once the wait is over.
+test('a rate-limited mark read, answer or list says to wait and keeps the draft, which sends later (S-03)', async ({ page }) => {
+  const { panel, actions, limits } = await owner(page, true);
+  await panel.getByRole('tab', { name: /^Feedback/ }).click();
+  const items = panel.locator('[data-feedback-item]');
+  await expect(items).toHaveCount(2);
+  const idea = items.filter({ hasText: 'A way to rename the gladiator' });
+  limits.next = 2;
+  await idea.getByRole('button', { name: 'Mark read', exact: true }).click();
+  await expect(idea.getByRole('alert')).toHaveText('Too many requests. Wait a minute, then try again.');
+  await expect(idea).toContainText(/Idea\s*New/);
+  await idea.getByRole('button', { name: 'Answer', exact: true }).click();
+  const box = idea.getByRole('textbox', { name: 'Answer to gladiator Varro (they get a message)' });
+  await box.fill('Renaming is planned for a later patch.');
+  await idea.getByRole('button', { name: 'Send answer', exact: true }).click();
+  await expect(idea.getByRole('alert')).toHaveText('Too many requests. Wait a minute, then try again.');
+  await expect(box).toHaveValue('Renaming is planned for a later patch.');
+  await idea.getByRole('button', { name: 'Send answer', exact: true }).click();
+  await expect(items).toHaveCount(1);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  const answer = { tab: 'feedback', action: 'answer', id: 3, text: 'Renaming is planned for a later patch.' };
+  expect(actions.filter(a => a.action !== 'list')).toEqual([{ tab: 'feedback', action: 'mark-read', id: 3 }, answer, answer]);
+  // A rate-limited list read says to wait too; Try again reads it.
+  limits.lists = 1;
+  await panel.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'All', exact: true }).click();
+  const limited = panel.getByRole('alert');
+  await expect(limited).toContainText('Too many requests. Wait a minute, then try again.');
+  await limited.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(items).toHaveCount(4);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
 });

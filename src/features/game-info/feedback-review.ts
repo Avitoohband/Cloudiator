@@ -11,7 +11,8 @@ import { isFeedbackCategory, validFeedbackDetails } from '@domain/feedback';
 import { getBrowserClient } from '../../lib/api/client';
 
 export type FeedbackFilter = 'new' | 'answered' | 'all';
-export type ReviewCode = 'forbidden' | 'invalid' | 'not-found' | 'conflict' | 'unavailable';
+/** S-03 (2.0): `rate-limited` (HTTP 429) when the account's shared command budget (60 a rolling minute with game-command) is spent. */
+export type ReviewCode = 'forbidden' | 'invalid' | 'not-found' | 'conflict' | 'unavailable' | 'rate-limited';
 type Refusal = { ok: false; code: ReviewCode };
 
 const STATUSES: readonly string[] = ['new', 'read', 'answered'] satisfies FeedbackStatus[];
@@ -30,7 +31,7 @@ async function invoke(body: Record<string, unknown>): Promise<{ ok: true; data: 
       const response = 'context' in error ? error.context : null;
       if (!(response instanceof Response)) return unavailable;
       const code: ReviewCode = response.status === 403 ? 'forbidden' : response.status === 400 ? 'invalid' : response.status === 404 ? 'not-found'
-        : response.status === 409 ? 'conflict' : 'unavailable';
+        : response.status === 409 ? 'conflict' : response.status === 429 ? 'rate-limited' : 'unavailable';
       return { ok: false, code };
     }
     return record(data) && data.ok === true ? { ok: true, data } : unavailable;

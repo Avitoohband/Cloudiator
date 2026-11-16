@@ -16,6 +16,9 @@ async function setup(page: Page, editor = true, rejectSave = false) {
   const published = { wiki: { version: 0, document: wiki }, future: { version: 0, document: future } };
   const drafts = structuredClone(published);
   const writes: string[] = [];
+  /** S-03 (2.0): while `saves` is above 0, a Save is answered 429 rate-limited (one fewer each time); every Save's expectedVersion in order. */
+  const limit = { saves: 0 };
+  const saveVersions: (number | undefined)[] = [];
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
   await context.route(`${SUPABASE_URL}/rest/v1/game_info_reads?**`, route => route.fulfill({ json: Object.entries(published).map(([tab, value]) => ({ tab, ...value })), headers: cors }));
   await context.route(`${SUPABASE_URL}/functions/v1/game-info`, async route => {
@@ -29,6 +32,11 @@ async function setup(page: Page, editor = true, rejectSave = false) {
     if ((tab as string) === 'feedback') return answer(200, { ok: true, items: [], newCount: 0 });
     const draft = drafts[tab];
     if (rejectSave && action === 'save') return answer(400, { ok: false, code: 'invalid' });
+    if (action === 'save') saveVersions.push(expectedVersion);
+    if (action === 'save' && limit.saves > 0) {
+      limit.saves--;
+      return answer(429, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 });
+    }
     if (action !== 'read') {
       writes.push(`${tab}/${action}`);
       if (expectedVersion !== draft.version) return answer(409, { ok: false, code: 'conflict' });
@@ -43,7 +51,7 @@ async function setup(page: Page, editor = true, rejectSave = false) {
   const denied = editor ? null : page.waitForResponse(response => response.url().endsWith('/functions/v1/game-info') && response.status() === 403);
   await cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
   if (denied) await denied;
-  return { panel: page.getByRole('dialog', { name: 'Game Info' }), published, drafts, writes };
+  return { panel: page.getByRole('dialog', { name: 'Game Info' }), published, drafts, writes, limit, saveVersions };
 }
 
 test.describe('Game Info editor', () => {
@@ -154,5 +162,27 @@ test.describe('Game Info editor', () => {
     await panel.getByLabel('Text', { exact: true }).fill('Changed.');
     await panel.getByRole('button', { name: 'Save draft', exact: true }).click();
     await expect(panel.getByRole('alert')).toHaveText('Check the title, text, patch number, guide link and length before saving.');
+  });
+
+  // S-03 (2.0, Review Focus 5): game-info charges the account's shared command budget; over it the Save is 429 rate-limited. The editor
+  // keeps the edited text and says to wait, and a later Save with the same expected version saves it.
+  test('a rate-limited save keeps the text, says to wait, and saves after the wait (S-03)', async ({ page }) => {
+    const { panel, drafts, writes, limit, saveVersions } = await setup(page);
+    limit.saves = 1;
+    await panel.getByRole('button', { name: 'Edit Wiki', exact: true }).click();
+    await panel.getByLabel('Text', { exact: true }).fill('Edited while rate-limited.');
+    await panel.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(panel.getByRole('alert')).toHaveText('Too many requests. Wait a minute, then try again. Your text is still here.');
+    await expect(panel.getByLabel('Text', { exact: true })).toHaveValue('Edited while rate-limited.');
+    await expect(panel.getByRole('status')).toHaveCount(0);
+    expect(drafts.wiki).toEqual({ version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } });
+    await expect(panel.getByRole('button', { name: 'Save draft', exact: true })).toBeEnabled();
+    await panel.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(panel.getByRole('status')).toHaveText('Draft saved.');
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+    await expect(panel.getByLabel('Text', { exact: true })).toHaveValue('Edited while rate-limited.');
+    expect(saveVersions).toEqual([0, 0]);
+    expect(drafts.wiki).toEqual({ version: 1, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Edited while rate-limited.' }] } });
+    expect(writes).toEqual(['wiki/save']);
   });
 });

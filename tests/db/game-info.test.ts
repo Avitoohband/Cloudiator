@@ -91,9 +91,16 @@ async function published(tab: Tab) {
 
 async function saveThroughMcp(tab: Tab, expectedVersion: number, document: unknown) {
   const token = randomBytes(32).toString('base64url');
+  // S-03 (2.0): the MCP credential's own budget is the real RPC; no account is charged for it.
   const handle = createGameInfoHandler({ allowedOrigins: [], verifyMcp: await createMcpVerifier(token),
     verifyOwner: async () => { throw Error('This fixture uses the MCP credential'); }, edit,
-    feedback: async () => { throw Error('This fixture saves Game Info documents only'); } });
+    feedback: async () => { throw Error('This fixture saves Game Info documents only'); },
+    consumeRate: async () => { throw Error('This fixture uses the MCP credential'); },
+    consumeMcpRate: async () => {
+      const { data, error } = await admin.rpc('consume_mcp_rate');
+      if (error) throw Error('Rate budget unavailable');
+      return data as number | null;
+    } });
   const server = createServer(async (incoming, outgoing) => {
     const chunks = [];
     for await (const chunk of incoming) chunks.push(chunk);

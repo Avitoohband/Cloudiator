@@ -667,4 +667,20 @@ describe('feedback', () => {
     ].sort((x, y) => x.feedbackId - y.feedbackId));
     expect(JSON.stringify(rowsAdded)).not.toContain(marker);
   });
+
+  // S-07 (docs/security/2026-11-15-static-review.md; plan docs/superpowers/plans/2026-11-16-security-fixes-2.0.md, Tasks 13-14): the
+  // send-feedback receipt keeps the whole command, text and details included, and receipts are immutable and owner-readable, so
+  // deleting the feedback row leaves a copy. Avi's decision of 2026-11-16: the receipt stores lengths instead of the text and details
+  // (the digest stays in request_digest, so a reused operation id with another payload is still a conflict); existing receipts stay.
+  // S-07 RED (runtime check 2026-11-16): becomes it in Task 14.
+  it.fails('keeps no feedback text or details in the permanent receipt (S-07)', async () => {
+    const me = await player(), marker = 's07-' + randomBytes(6).toString('hex');
+    const command = feedback({ text: `Please remove my note ${marker} from the game.`, details: { ...DETAILS, screen: `Arena ${marker}` } });
+    expect((await send(me.token, command)).body).toMatchObject({ ok: true });
+    const stored = await sql`select request::text as request, result::text as result from public.operation_receipts
+      where owner_id=${me.id} and operation_id=${command.operationId}`;
+    expect(stored).toHaveLength(1);
+    expect(stored[0].request, 'the receipt request').not.toContain(marker);
+    expect(stored[0].result, 'the receipt result').not.toContain(marker);
+  });
 });

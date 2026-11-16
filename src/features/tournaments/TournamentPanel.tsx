@@ -556,7 +556,7 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
   const [selected, setSelected] = useState<string | null>(null);
   /** The league the viewer picked with the league buttons; null follows the player's own league (Bronze for a viewer without a gladiator). */
   const [picked, setPicked] = useState<LeagueId | null>(null);
-  /** Null follows Latest; an explicit date stays selected across league changes while its replays are kept. */
+  /** Latest stores no choice and follows the newest slot; only Earlier dates stay selected across league changes. */
   const [pickedSlot, setPickedSlot] = useState<number | null>(null);
   /** Fixture only: the opened sample's bracket is held at its projection time until the test hook sets the clock. */
   const [holding, setHolding] = useState(false);
@@ -673,7 +673,7 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
           <div className={styles.dates} role="group" aria-label="Earlier tournaments">
             {dates.map((date, index) => {
               const { lead, day } = dateButtonText(date, index, timeZone);
-              return <button key={date.slotIndex} type="button" aria-pressed={slot === date.slotIndex} onClick={() => setPickedSlot(date.slotIndex)}>
+              return <button key={date.slotIndex} type="button" aria-pressed={slot === date.slotIndex} onClick={() => setPickedSlot(index === 0 ? null : date.slotIndex)}>
                 <b>{lead}</b><span> · {day}</span></button>;
             })}
           </div>

@@ -4,6 +4,7 @@ import { legacyAppearance } from '../../src/game/actors';
 import {
   LOOK_REFUSED, attemptFor, currentLook, keepsAttempt, lookSavedLine, sameLook,
 } from '../../src/features/character/look-change';
+import { DAILY_CHANGES_TEXT } from '../../src/lib/api/command-attempt';
 
 // The pure rules behind the change-look dialog (spec "Game messages and a free look change", Goal 4 and Decisions): which look it opens
 // on, when Save is on, which operation id a send uses, and the words it says.
@@ -56,5 +57,10 @@ it('keeps one operation id for the same look and starts another for a different 
 
 it('retries the same command only after an answer that left the outcome open', () => {
   for (const code of ['processing', 'unavailable', 'rate-limited']) expect(keepsAttempt(code), code).toBe(true);
-  for (const code of ['invalid', 'conflict', 'not-found', 'unauthenticated']) expect(keepsAttempt(code), code).toBe(false);
+  // S-01 (2.0): over the day's 200 free changes is decided too (nothing was written): the next try is a new operation.
+  for (const code of ['invalid', 'conflict', 'not-found', 'unauthenticated', 'daily-limit']) expect(keepsAttempt(code), code).toBe(false);
+});
+
+it("says, word for word, that the day's free changes are used up (S-01)", () => {
+  expect(DAILY_CHANGES_TEXT).toBe('Too many changes today. Try again tomorrow.');
 });

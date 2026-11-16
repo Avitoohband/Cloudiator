@@ -1,6 +1,7 @@
 // The pure rules behind the change-look dialog (spec "Game messages and a free look change", Goal 4 and Decisions): the look it opens on,
-// when its command is the same one sent again, and the words it says. Changing a look is free and unlimited for now, for the player's own
-// gladiator only, and validated as at creation (the Edge parser and SQL decide; the dialog only offers valid looks).
+// when its command is the same one sent again, and the words it says. Changing a look is free for now (S-01, 2.0: up to 200 changes a game day,
+// shared with the worn title and the tournament entry), for the player's own gladiator only, and validated as at creation (the Edge parser
+// and SQL decide; the dialog only offers valid looks).
 import type { GameCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { validAppearance, type Appearance } from '@domain/appearance';

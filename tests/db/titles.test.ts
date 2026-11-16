@@ -874,11 +874,11 @@ describe('wear-title', () => {
     const none = wear(null), bare = await wearRpc(f.id, none.operationId, none);
     expect(bare).toEqual({ ok: true, receiptId: expect.any(String), value: { titleId: null, receivedAtMs: expect.any(Number) } });
     expect(await wornOf(f.gid)).toBeNull();
-    // No title again: answered with its own receipt, the row is not updated and the world revision does not move.
+    // No title again: answered ok with today's value and no receipt (S-01, 2.0), the row is not updated and the world revision does not move.
     const [version, before] = [await rowVersion(f.gid), await worldRevision()];
     const again = wear(null);
-    expect(await wearRpc(f.id, again.operationId, again)).toMatchObject({ ok: true, value: { titleId: null } });
-    expect([await rowVersion(f.gid), await worldRevision(), await wearReceipts(f.id)]).toEqual([version, before, 3]);
+    expect(await wearRpc(f.id, again.operationId, again)).toEqual({ ok: true, value: { titleId: null, receivedAtMs: expect.any(Number) } });
+    expect([await rowVersion(f.gid), await worldRevision(), await wearReceipts(f.id)]).toEqual([version, before, 2]);
     // And back to a held title.
     const back = wear('tiro');
     expect(await wearRpc(f.id, back.operationId, back)).toMatchObject({ ok: true, value: { titleId: 'tiro' } });

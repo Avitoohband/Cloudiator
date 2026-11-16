@@ -128,7 +128,7 @@ describe('wearing a title', () => {
   // Ruling R1: the look change's rule, shared, not a copy.
   it('retries the same command only after an answer that left the outcome open, as the look change does', () => {
     for (const code of ['processing', 'unavailable', 'rate-limited']) expect(keepsWearAttempt(code), code).toBe(true);
-    for (const code of ['invalid', 'conflict', 'not-found', 'unauthenticated']) expect(keepsWearAttempt(code), code).toBe(false);
+    for (const code of ['invalid', 'conflict', 'not-found', 'unauthenticated', 'daily-limit']) expect(keepsWearAttempt(code), code).toBe(false);
     expect(keepsWearAttempt).toBe(keepsAttempt);
   });
 });

@@ -18,11 +18,19 @@ export type Schedule = Record<Phase, ActivityChoice>;
 export type EquipmentSlot = 'weapon' | 'offHand' | 'head' | 'body' | 'feet';
 export type Equipment = Record<EquipmentSlot, string | null>;
 /**
- * `daily-limit` (patch 1.9, HTTP 409): the account has sent its 5 feedback of the current game day (send-feedback; the next game
- * day allows again). `expired` also answers a buy-back of a sale that can no longer be bought back.
+ * `daily-limit` (HTTP 409; nothing is written, so the same operation may be sent again on the next game day, which allows again):
+ * the account has sent its 5 feedback of the current game day (send-feedback, patch 1.9), or has made its 200 free changes of the
+ * current game day (wear-title, change-appearance and set-tournament-opt-in share them; S-01, 2.0). `expired` also answers a
+ * buy-back of a sale that can no longer be bought back.
  */
 export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'processing' | 'insufficient-funds' | 'inventory-full' | 'sold' | 'expired' | 'not-found' | 'rate-limited' | 'unavailable' | 'daily-limit';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
+/**
+ * The answer to a free change (wear-title, change-appearance, set-tournament-opt-in; S-01, 2.0): a command result, or, when the
+ * gladiator already has what was asked, `{ ok: true, value }` with no receipt id: nothing was written (no receipt, not counted in the
+ * day's 200) and the value is today's. A retry of such an operation is decided again (it holds no receipt).
+ */
+export type FreeChangeResult<T> = CommandResult<T> | { ok: true; value: T };
 
 type Operation = { operationId: OperationId };
 /**

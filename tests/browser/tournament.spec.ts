@@ -9,7 +9,7 @@ import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { recordMeasurement } from '../fixtures/measurements';
 import { TOURNAMENT_KEYS, TOURNAMENTS, tournamentAsOf, type TournamentKey } from '../fixtures/tournament-ids';
 import { largeTournament, tournamentCampActors } from '../fixtures/tournament-build';
-import { SLOT_MS, emptyWorld, routeLiveReads, seedSession } from './live-routes';
+import { SLOT_MS, SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
 import { forbidRemote } from './remote';
 import { closeMenu, expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
 import { noHorizontalScroll } from './a11y-helpers';
@@ -1085,6 +1085,42 @@ test.describe('the live Tournaments panel', () => {
     await expect(panel.locator('article[data-status]').getByRole('heading', { name: 'Bronze tournament' })).toBeVisible();
     await expect(panel.getByRole('heading', { name: 'Registration' })).toBeVisible();
     await expect(panel.locator('[data-viewing-league]')).toHaveCount(0);
+  });
+
+  // S-01 (2.0): the look, the worn title and the tournament entry share 200 changes a game day; over it the server answers daily-limit (409)
+  // and writes nothing. Registration says so word for word and the box keeps the saved setting; the next toggle is a new operation.
+  test('says when the day of free changes is used up, keeps the setting, and the next toggle is a new operation (S-01)', async ({ page, context }) => {
+    const at = startOf('opening') + 30 * MIN;
+    await seedSession(context);
+    const owner = { ...structuredClone(ownerFixture), processedSlotIndex: OPENING_SLOT, tournamentOptIn: false };
+    const live = await routeLiveReads(context, { world: emptyWorld(at), owner, tournaments: [VIEWS.opening], serverNowMs: () => at });
+    const sent: { operationId: string; enabled: unknown }[] = [];
+    const replies = ['daily-limit'];
+    await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
+      if (route.request().method() !== 'POST' || isPresence(route.request())) return route.fallback();
+      const command = route.request().postDataJSON() as { kind: string; operationId: string; enabled: unknown };
+      const answer = (status: number, body: unknown) => route.fulfill({ status, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(body) });
+      if (command.kind !== 'set-tournament-opt-in' || typeof command.enabled !== 'boolean') return answer(400, { ok: false, code: 'invalid' });
+      sent.push({ operationId: command.operationId, enabled: command.enabled });
+      if (replies.shift() === 'daily-limit') return answer(409, { ok: false, code: 'daily-limit' });
+      live.setOwner({ ...owner, tournamentOptIn: command.enabled });
+      return answer(200, { ok: true, receiptId: '00000000-0000-4000-9000-0000000000f1', value: { enabled: command.enabled, receivedAtMs: at } });
+    });
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    const panel = await tournamentsPanel(page);
+    const registration = panel.getByRole('region', { name: 'Registration' });
+    const box = registration.getByRole('checkbox', { name: 'Automatically enter tournaments' });
+    await expect(box).not.toBeChecked();
+    await box.click();
+    await expect(registration.getByRole('alert')).toHaveText('Too many changes today. Try again tomorrow.');
+    await expect(box).not.toBeChecked();
+    await expect(box).toBeEnabled();
+    await box.click();
+    await expect(registration.getByText(/^Saved\./)).toBeVisible();
+    await expect(box).toBeChecked();
+    expect(sent.map(command => command.enabled)).toEqual([true, true]);
+    expect(sent[1].operationId).not.toBe(sent[0].operationId);
   });
 
   test('another league shows its bracket as a visitor sees it, without the registration box, and the own league brings it back', async ({ page, context }, testInfo) => {

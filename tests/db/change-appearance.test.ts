@@ -8,8 +8,10 @@ import type { Appearance } from '../../supabase/functions/_shared/domain/appeara
 import { readOwner, readProfile, readWorld } from '../../src/lib/api/reads.ts';
 
 // Change look (2026-10-28, M25; spec Goal 4 and "Change look command"): `change-appearance` lets a player replace the look of
-// their own gladiator, free and without a limit. public.change_appearance is shaped like public.set_tournament_opt_in (account
-// lock, receipt replay and conflict, exact keys, private.valid_appearance, the caller's own gladiator `for update`, a receipt). A
+// their own gladiator, free (S-01, 2.0: up to 200 changes a game day, shared with wear-title and the tournament opt-in; a look it
+// already has is no change: no receipt, not counted, tests/db/free-changes.test.ts). public.change_appearance is shaped like
+// public.set_tournament_opt_in (account lock, receipt replay and conflict, exact keys, private.valid_appearance, the caller's own
+// gladiator `for update`, a receipt). A
 // legacy gladiator (appearance null) is not special: it changes to a chosen look like any other. Updating the column re-projects
 // the actor and raises the world revision (M24's project_changed_character trigger), so other players see it on their next read.
 const database = createDatabase(admin);
@@ -81,7 +83,7 @@ describe('change look', () => {
     expect(await projected(other.gid)).toBeNull();
   });
 
-  it('applies every change of a run: no count and no cooldown, each look stored and each raising the world revision', async () => {
+  it("applies every change of a run within the day's 200: no cooldown, each look stored and each raising the world revision", async () => {
     const owner = await legacy('Change Often');
     const looks = [LOOK, OTHER_LOOK, THIRD_LOOK, LOOK, OTHER_LOOK, { ...THIRD_LOOK, hair: 'short' as const }];
     let previous = await revision();
@@ -100,17 +102,18 @@ describe('change look', () => {
     expect(await stored(owner.gid)).toEqual(looks.at(-1));
   });
 
-  it('writes nothing for the look the gladiator already has: it answers ok with a receipt, never updating the row or the revision', async () => {
+  it('writes nothing for the look the gladiator already has: it answers ok with no receipt, never updating the row or the revision', async () => {
     const owner = await legacy('Change Same');
     expect(await send(owner.token, change(LOOK))).toMatchObject({ ok: true });
     const [version, before] = [await rowVersion(owner.gid), await revision()];
     // The same look with its keys in another order is the same look (jsonb compares values, not order).
     const reordered = { cloth: LOOK.cloth, hairColor: LOOK.hairColor, skin: LOOK.skin, hair: LOOK.hair, body: LOOK.body };
     const again = await send(owner.token, change(reordered));
-    expect(again).toEqual({ ok: true, receiptId: expect.any(String), value: { appearance: LOOK, receivedAtMs: expect.any(Number) } });
+    // S-01: nothing changed, so there is no receipt (and no receipt id); the answer is today's value.
+    expect(again).toEqual({ ok: true, value: { appearance: LOOK, receivedAtMs: expect.any(Number) } });
     expect(await rowVersion(owner.gid)).toBe(version);
     expect(await revision()).toBe(before);
-    expect(await receipts(owner.id)).toBe(2);
+    expect(await receipts(owner.id)).toBe(1);
   });
 
   it('replays the stored answer for the same operation and refuses another look under it, never changing anything again', async () => {

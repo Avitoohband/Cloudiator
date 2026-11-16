@@ -146,6 +146,11 @@ type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
 
 const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'conflict', 'processing', 'insufficient-funds', 'inventory-full', 'sold', 'expired',
   'not-found', 'rate-limited', 'unavailable', 'daily-limit'] satisfies readonly ApiErrorCode[];
+/**
+ * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
+ * day; over it they answer `daily-limit`.
+ */
+const FREE_CHANGE_KINDS: readonly GameCommand['kind'][] = ['wear-title', 'change-appearance', 'set-tournament-opt-in'];
 /** A typed business refusal from the command endpoint (`retryAfterMs` kept when the server sent one). */
 const isRefusal = (result: object): result is { ok: false; code: ApiErrorCode; retryAfterMs?: number } =>
   'ok' in result && result.ok === false && 'code' in result && typeof result.code === 'string' && API_ERROR_CODES.includes(result.code);
@@ -282,6 +287,12 @@ export function createLiveGateway(): GameGateway {
         if (input.kind === 'see-notifications' && result.ok === true && httpOk && !('receiptId' in result) && 'value' in result
           && typeof result.value === 'object' && result.value !== null && 'seenMs' in result.value
           && typeof result.value.seenMs === 'number' && Number.isSafeInteger(result.value.seenMs) && result.value.seenMs >= 0) {
+          return { ok: true, receiptId: '', value: result.value as T };
+        }
+        // S-01 (2.0): a free change to what the gladiator already has writes no receipt; its success is `{ ok: true, value }` with today's
+        // value (FreeChangeResult), reported with an empty receipt id like a read mark. Only for the free changes.
+        if (FREE_CHANGE_KINDS.includes(input.kind) && result.ok === true && httpOk && !('receiptId' in result) && 'value' in result
+          && typeof result.value === 'object' && result.value !== null) {
           return { ok: true, receiptId: '', value: result.value as T };
         }
         if (isRefusal(result)) return result;

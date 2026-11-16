@@ -3,8 +3,9 @@
 // The "Change your look" dialog (Task 7, spec "Game messages and a free look change", Goal 4): the look patch note's Change look button
 // opens it as a modal dialog over the running camp. It is the creation dialog's look picker (without its Random look and its "set at
 // creation" note) on the gladiator's current look: a legacy gladiator opens on male, short hair and the colours it shows today, so
-// opening it and saving nothing keeps its look. Changing a look is free and unlimited for now (Avi's disclaimer is said under the title),
-// for the player's own gladiator only; the Edge function and the database validate it as at creation.
+// opening it and saving nothing keeps its look. Changing a look is free for now (Avi's disclaimer is said under the title; S-01, 2.0: up to
+// 200 changes a game day with the worn title and the tournament entry, then DAILY_CHANGES_TEXT), for the player's own gladiator only; the
+// Edge function and the database validate it as at creation.
 // - Save look is off until a choice differs from the look the gladiator has. It sends one `change-appearance` command; the same command
 //   (and operation id) is sent again after an answer that left the outcome open, and any other look gets a new operation id.
 // - After the reply the owner and the camp's world are read again (`refresh`), then the dialog closes (`onClose(true)`), and the shell
@@ -18,6 +19,7 @@ import type { ChangeAppearanceValue } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import type { Appearance } from '@domain/appearance';
 import type { GameGateway } from '../../lib/api/gateway';
+import { DAILY_CHANGES_TEXT } from '../../lib/api/command-attempt';
 import { LookDisclaimer } from '../messages/LookDisclaimer';
 import { LookPicker } from './LookPicker';
 import { LOOK_PREVIEW, LOOK_REFUSED, attemptFor, currentLook, keepsAttempt, sameLook, type LookAttempt } from './look-change';
@@ -107,7 +109,7 @@ export function ChangeLookDialog({ owner, gateway, refresh, onClose, preview = f
       }
       if (!mounted.current) return;
       if (!keepsAttempt(result.code)) attempt.current = null;
-      setError(preview && result.code === 'unavailable' ? LOOK_PREVIEW : LOOK_REFUSED);
+      setError(result.code === 'daily-limit' ? DAILY_CHANGES_TEXT : preview && result.code === 'unavailable' ? LOOK_PREVIEW : LOOK_REFUSED);
     } catch {
       if (mounted.current) setError(LOOK_REFUSED);
     } finally {

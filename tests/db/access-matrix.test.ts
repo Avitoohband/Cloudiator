@@ -201,6 +201,8 @@ const SERVICE_ROLE = [
   'function private.boundary_settle_previous(bigint): EXECUTE',
   'function private.boundary_snapshot(bigint): EXECUTE',
   'function private.boundary_start(bigint): EXECUTE',
+  // S-01 (2.0, M38): the free changes' shared budget, charged by wear_title, change_appearance and set_tournament_opt_in.
+  'function private.charge_free_change(uuid): EXECUTE',
   'function private.close_season(bigint, bigint): EXECUTE',
   'function private.dependencies_ready(uuid): EXECUTE',
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
@@ -335,6 +337,8 @@ const SERVICE_ROLE = [
   'relation private.dungeon_run_members: DELETE,INSERT,SELECT',
   'relation private.dungeon_runs: DELETE,INSERT,SELECT',
   'relation private.expedition_plans: DELETE,INSERT,SELECT',
+  // S-01 (2.0, M38): each account's free-change budget (game day and count), upserted by private.charge_free_change.
+  'relation private.free_changes: INSERT,SELECT,UPDATE',
   'relation private.game_info_drafts: SELECT,UPDATE',
   'relation private.game_info_editors: SELECT',
   'relation private.job_attempts: DELETE,INSERT,SELECT,UPDATE',

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { GameCommand, CommandResult, ChangeAppearanceValue, DayScheduleValue, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
+import type { GameCommand, CommandResult, ChangeAppearanceValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { Actor } from './auth.ts';
 import { WorkerFailure } from './failure.ts';
@@ -228,34 +228,40 @@ export function createDatabase(client: SupabaseClient) {
       }
       return data as CommandResult<MarketValue>;
     },
-    /** Task 19: the automatic tournament entry flag. SQL replays receipts first and answers `processing` while the world is behind. */
-    async setTournamentOptIn(actor: Actor, original: OptInCommand): Promise<CommandResult<OptInValue>> {
+    /**
+     * Task 19: the automatic tournament entry flag. SQL replays receipts first and answers `processing` while the world is behind.
+     * S-01 (2.0): the flag it already has answers `{ ok: true, value }` with no receipt; a change over the day's 200 free changes
+     * (shared with the look and the worn title) is `daily-limit`.
+     */
+    async setTournamentOptIn(actor: Actor, original: OptInCommand): Promise<FreeChangeResult<OptInValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('set_tournament_opt_in', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
       if (error) throw new Error('opt-in-unavailable');
-      return data as CommandResult<OptInValue>;
+      return data as FreeChangeResult<OptInValue>;
     },
     /**
-     * Change look: the caller's own gladiator takes the look (free, no limit). SQL replays a committed receipt first, refuses an
-     * invalid look and answers `not-found` for an account without a gladiator; it is not tied to the world clock, so it never
-     * answers `processing`.
+     * Change look: the caller's own gladiator takes the look (free). SQL replays a committed receipt first, refuses an invalid look
+     * and answers `not-found` for an account without a gladiator; it is not tied to the world clock, so it never answers
+     * `processing`. S-01 (2.0): the look it already has answers `{ ok: true, value }` with no receipt; a change over the day's 200
+     * free changes (shared with the worn title and the opt-in) is `daily-limit`.
      */
-    async changeAppearance(actor: Actor, original: AppearanceCommand): Promise<CommandResult<ChangeAppearanceValue>> {
+    async changeAppearance(actor: Actor, original: AppearanceCommand): Promise<FreeChangeResult<ChangeAppearanceValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('change_appearance', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
       if (error) throw new Error('appearance-unavailable');
-      return data as CommandResult<ChangeAppearanceValue>;
+      return data as FreeChangeResult<ChangeAppearanceValue>;
     },
     /**
      * Wear title: the caller's own gladiator wears one of its earned titles, or none. SQL replays a committed receipt first, refuses an
      * unheld or malformed title as `invalid` and answers `not-found` for an account without a gladiator; it is not tied to the world
-     * clock, so it never answers `processing`.
+     * clock, so it never answers `processing`. S-01 (2.0): the title it already wears (none included) answers `{ ok: true, value }`
+     * with no receipt; a change over the day's 200 free changes (shared with the look and the opt-in) is `daily-limit`.
      */
-    async wearTitle(actor: Actor, original: WearTitleCommand): Promise<CommandResult<WearTitleValue>> {
+    async wearTitle(actor: Actor, original: WearTitleCommand): Promise<FreeChangeResult<WearTitleValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('wear_title', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
       if (error) throw new Error('title-unavailable');
-      return data as CommandResult<WearTitleValue>;
+      return data as FreeChangeResult<WearTitleValue>;
     },
     /**
      * Messages: marks a visible message read for the caller's own account (the verified actor; the command names no other). It is

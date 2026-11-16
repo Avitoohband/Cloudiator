@@ -17,7 +17,7 @@ import { cornerChip, expectOwnerShown, menuDialog, openMenu, quietArrivals } fro
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const CORS = { 'access-control-allow-origin': '*' };
 
-type WearReply = 'ok' | 'invalid';
+type WearReply = 'ok' | 'invalid' | 'daily-limit';
 type Setup = {
   /** How each `wear-title` is answered, in order ('ok' once they run out). */
   replies?: WearReply[];
@@ -54,7 +54,7 @@ async function player(page: Page, setup: Setup = {}) {
     if (command.kind !== 'wear-title') return answer(400, { ok: false, code: 'invalid' });
     const reply = setup.replies?.[wears++] ?? 'ok';
     if (held) await held;
-    if (reply !== 'ok') return answer(400, { ok: false, code: reply });
+    if (reply !== 'ok') return answer(reply === 'daily-limit' ? 409 : 400, { ok: false, code: reply });
     server.worn = command.titleId;
     live.setOwner(ownerOf());
     return answer(200, { ok: true, receiptId: randomUUID(), value: { titleId: command.titleId, receivedAtMs: live.serverNowMs() } });
@@ -657,6 +657,24 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
         reads?.stop();
       }
     });
+
+    // S-01 (2.0): a notice's Wear says the same as the picker when the day of free changes is used up, on its line.
+    test('says on its line when the day of free changes is used up, and the next press is a new operation (S-01)', async ({ page }) => {
+      const { commands, server } = await player(page, { ...setup, replies: ['daily-limit'] });
+      await openLive(page);
+      const { panel, wear } = await openNotices(page);
+      await wear.click();
+      const line = panel.locator('[data-title-line="pathfinder"]');
+      await expect(line.getByRole('alert')).toHaveText('Too many changes today. Try again tomorrow.');
+      await expect(wear).toHaveText('Wear');
+      await expect(wear).toHaveAttribute('aria-pressed', 'false');
+      expect(server.worn).toBe('founder');
+      await wear.click();
+      await expect(wear).toHaveText('Worn ✓');
+      const [refused, accepted] = wears(commands);
+      expect(accepted).toMatchObject({ titleId: 'pathfinder' });
+      expect(accepted.operationId).not.toBe(refused.operationId);
+    });
   });
 
   // Patch 1.7.1: a title the Game Master gave (source `award`) is listed only for its holder; All counts what is shown.
@@ -745,6 +763,29 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     expect(accepted.operationId).not.toBe(refused.operationId);
     await expect(button).toHaveAccessibleName('Title: Wanderer. Choose your title');
     await expect(status(page)).toHaveText('You now wear Wanderer.');
+    expect(await focusDrops(page)).toEqual([]);
+  });
+
+  // S-01 (2.0): the look, the worn title and the tournament entry share 200 changes a game day; over it the server answers daily-limit (409)
+  // and writes nothing. The picker says so word for word and keeps the worn title; the next try is a new operation.
+  test('says when the day of free changes is used up, keeps the title, and the next try is a new operation (S-01)', async ({ page }) => {
+    await watchFocus(page);
+    const { commands, server } = await player(page, { replies: ['daily-limit'] });
+    await openLive(page);
+    const { button, dialog } = await openPicker(page);
+    await dialog.getByRole('radio', { name: 'Wanderer', exact: true }).check();
+    await wearButton(dialog).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Too many changes today. Try again tomorrow.');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: 'Wanderer', exact: true })).toBeChecked();
+    expect(server.worn).toBe('founder');
+    await expect(page.locator('[data-title-button]')).toHaveAttribute('aria-label', 'Title: Founder. Choose your title');
+    await wearButton(dialog).click();
+    await expect(dialog).toBeHidden();
+    const [refused, accepted] = wears(commands);
+    expect(accepted).toMatchObject({ titleId: 'wanderer' });
+    expect(accepted.operationId).not.toBe(refused.operationId);
+    await expect(button).toHaveAccessibleName('Title: Wanderer. Choose your title');
     expect(await focusDrops(page)).toEqual([]);
   });
 

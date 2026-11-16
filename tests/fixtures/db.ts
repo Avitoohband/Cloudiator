@@ -83,6 +83,8 @@ export async function resetIdentity() {
   await sql`truncate private.title_backfills`;
   // Task 23.8: owners' activity signals are keyed by the account, outside the gladiators cascade.
   await sql`truncate private.owner_signals`;
+  // S-01 (2.0, M38): each account's free-change budget (its game day and count), also keyed by the account.
+  await sql`truncate private.free_changes`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.
   await sql`truncate public.seasons, public.season_standings, private.season_awards`;
   // Game messages (M25) and each account's read marks (keyed by the account, outside the gladiators cascade): both emptied together,

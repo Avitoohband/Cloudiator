@@ -26,6 +26,12 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 1.6.** The 5 Nov film covers all ten 1.6 bullets. Patches 1.7, 1.7.1 and 1.8 are new since.
 
+## 2.0 — Payments and balance (in progress, not yet released)
+
+### Built
+
+- Your look, worn title and tournament entry can change up to 200 times a game day in all. Choosing what you already have changes nothing and is not counted.
+
 ## 1.9.1 — Section names on phones (2026-11-15)
 
 - The section name that shows when you touch a circle in My gladiator or Inventory and shops is no longer cut off by the top of the menu.

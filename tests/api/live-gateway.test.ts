@@ -147,6 +147,43 @@ test('sends a wear-title command like any command, and answers its receipt or re
   expect(sent).toEqual(commands.map(body => ({ url: expect.stringMatching(/\/functions\/v1\/game-command$/), body })));
 });
 
+// S-01 (2.0): a free change that changes nothing answers today's value with no receipt (none is written). The gateway reports it with an
+// empty receipt id, as it reports a read mark, for the three free changes only; any other command's success still needs its receipt.
+test('takes a free change answered without a receipt (nothing changed) as a success with an empty receipt id, for the free changes only', async () => {
+  api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
+  const sent: unknown[] = [];
+  const operationId = 'd43f7844-52e0-4302-b8e4-740035047765';
+  const appearance = { body: 'female' as const, hair: 'ponytail' as const, skin: 3, hairColor: 5, cloth: 11 };
+  const titleValue = { titleId: null, receivedAtMs: 5 };
+  const rounds: { command: Parameters<ReturnType<typeof createLiveGateway>['command']>[0]; status: number; body: unknown; expected: unknown }[] = [
+    { command: { kind: 'wear-title', operationId, titleId: null }, status: 200, body: { ok: true, value: titleValue }, expected: { ok: true, receiptId: '', value: titleValue } },
+    { command: { kind: 'change-appearance', operationId, appearance }, status: 200, body: { ok: true, value: { appearance, receivedAtMs: 5 } },
+      expected: { ok: true, receiptId: '', value: { appearance, receivedAtMs: 5 } } },
+    { command: { kind: 'set-tournament-opt-in', operationId, enabled: false }, status: 200, body: { ok: true, value: { enabled: false, receivedAtMs: 5 } },
+      expected: { ok: true, receiptId: '', value: { enabled: false, receivedAtMs: 5 } } },
+    // Over the day's 200 changes: the refusal as sent.
+    { command: { kind: 'change-appearance', operationId, appearance }, status: 409, body: { ok: false, code: 'daily-limit' }, expected: { ok: false, code: 'daily-limit' } },
+    // Never taken: the same body for another command, a free change with no value or a null one, and a success body on an error status.
+    { command: { kind: 'buy-shop', operationId, catalogId: 'iron-helmet:5:uncommon', catalogVersion: 'v1', quantity: 1 }, status: 200, body: { ok: true, value: titleValue },
+      expected: { ok: false, code: 'unavailable' } },
+    { command: { kind: 'wear-title', operationId, titleId: null }, status: 200, body: { ok: true }, expected: { ok: false, code: 'unavailable' } },
+    { command: { kind: 'wear-title', operationId, titleId: null }, status: 200, body: { ok: true, value: null }, expected: { ok: false, code: 'unavailable' } },
+    { command: { kind: 'set-tournament-opt-in', operationId, enabled: true }, status: 500, body: { ok: true, value: { enabled: true, receivedAtMs: 5 } },
+      expected: { ok: false, code: 'unavailable' } },
+  ];
+  const answers = rounds.map(({ status, body }) => ({ status, body }));
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    sent.push({ url: String(url), body: JSON.parse(String(init.body)) });
+    const { status, body } = answers.shift()!;
+    return new Response(JSON.stringify(body), { status });
+  });
+  const gateway = createLiveGateway();
+  const results = [];
+  for (const { command } of rounds) results.push(await gateway.command(command));
+  expect(results).toEqual(rounds.map(round => round.expected));
+  expect(sent).toEqual(rounds.map(({ command }) => ({ url: expect.stringMatching(/\/functions\/v1\/game-command$/), body: command })));
+});
+
 // Task 21.3: seasons are public reads too.
 const SEASON_MS = 2_419_200_000;
 const seasonRows = [{ season_index: 1, starts_at_ms: SEASON_MS, ends_at_ms: 2 * SEASON_MS, closed_at_ms: null },

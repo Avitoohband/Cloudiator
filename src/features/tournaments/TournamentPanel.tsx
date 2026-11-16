@@ -43,6 +43,7 @@ import type { GameCommand, LeagueId } from '@contracts/commands';
 import type { ActivitySummary } from '@contracts/events';
 import type { OwnerState, TournamentView } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
+import { DAILY_CHANGES_TEXT } from '../../lib/api/command-attempt';
 import type { DisplayClock } from '../../game/display-clock';
 import type { Viewer } from '../character/useGameState';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -606,6 +607,7 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
       }
       if (!['processing', 'unavailable', 'rate-limited'].includes(result.code)) attempt.current = null;
       setMessage({ kind: fixture ? 'status' : 'alert', text: fixture && result.code === 'unavailable' ? 'Registration changes are unavailable in this preview. Your setting is unchanged.'
+        : result.code === 'daily-limit' ? DAILY_CHANGES_TEXT
         : result.code === 'processing' ? 'The world is processing the latest results. Your setting is unchanged; retry shortly.'
           : result.code === 'unauthenticated' ? 'Sign in again to change your registration. Your setting is unchanged.'
             : result.code === 'unavailable' || result.code === 'rate-limited' ? 'This change could not be confirmed. Your setting is unchanged; retry to confirm the same request.'

@@ -104,7 +104,7 @@ type Setup = { messages?: GameMessage[]; notifications?: LiveNotification[]; rea
    * How the Edge function answers each `change-appearance`, in order ('ok' once they run out): `drop` loses the response, as a network failure does,
    * and `applied-drop` loses it after the look was stored (the outcome is unknown to the page, and a later owner read shows the look).
    */
-  changeReplies?: ('ok' | 'invalid' | 'unavailable' | 'rate-limited' | 'drop' | 'applied-drop')[];
+  changeReplies?: ('ok' | 'invalid' | 'unavailable' | 'rate-limited' | 'daily-limit' | 'drop' | 'applied-drop')[];
   /** Holds the first `change-appearance`'s answer (after it was applied) until this resolves (the command is being sent). */
   holdChange?: Promise<void>;
   /** Patch 1.7: the titles the gladiator holds (none by default) and the one it wears (none). A `wear-title` stores the title it names. */
@@ -156,7 +156,7 @@ async function player(page: Page, setup: Setup = {}) {
       }
       if (index === 0 && setup.holdChange) await setup.holdChange;
       if (reply === 'drop' || reply === 'applied-drop') return route.abort('failed');
-      if (reply !== 'ok') return answer(reply === 'unavailable' ? 503 : reply === 'rate-limited' ? 429 : 400, { ok: false, code: reply });
+      if (reply !== 'ok') return answer(reply === 'unavailable' ? 503 : reply === 'rate-limited' ? 429 : reply === 'daily-limit' ? 409 : 400, { ok: false, code: reply });
       return answer(200, { ok: true, receiptId: randomUUID(), value: { appearance: command.appearance, receivedAtMs: live.serverNowMs() } });
     }
     if (command.kind === 'wear-title') {
@@ -1532,6 +1532,30 @@ test.describe('Watch from Notifications', () => {
       await saveButton(dialog).click();
       await expect(dialog).toBeHidden();
       expect(changes(commands)).toHaveLength(2);
+      const [refused, accepted] = changes(commands);
+      expect(accepted.appearance).toEqual(refused.appearance);
+      expect(accepted.operationId).not.toBe(refused.operationId);
+      expect(server.appearance).toEqual({ ...LEGACY, body: 'female' });
+      expect(await focusDrops(page)).toEqual([]);
+    });
+
+    // S-01 (2.0): the look, the worn title and the tournament entry share 200 changes a game day; over it the server answers daily-limit (409)
+    // and writes nothing. The dialog says so word for word and keeps the look; the answer decided the matter, so the next try is a new operation.
+    test('over the day of free changes it says so, keeps the look, and the next try is a new operation (S-01)', async ({ page }) => {
+      await watchFocus(page);
+      const { commands, server } = await player(page, { changeReplies: ['daily-limit'] });
+      await openLive(page);
+      const dialog = await openLookDialog(page);
+      await lookGroups(dialog).body.getByRole('button', { name: 'Female', exact: true }).click();
+      await saveButton(dialog).click();
+      await expect(dialog.getByRole('alert')).toHaveText('Too many changes today. Try again tomorrow.');
+      await expect(dialog).toBeVisible();
+      expect(server.appearance).toBeNull();
+      await expect(page.getByTestId('look-saved')).toHaveText('');
+      await expect(pressedName(lookGroups(dialog).body)).toHaveAccessibleName('Female');
+      await expect(saveButton(dialog)).toBeEnabled();
+      await saveButton(dialog).click();
+      await expect(dialog).toBeHidden();
       const [refused, accepted] = changes(commands);
       expect(accepted.appearance).toEqual(refused.appearance);
       expect(accepted.operationId).not.toBe(refused.operationId);

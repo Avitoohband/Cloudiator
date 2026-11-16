@@ -3,8 +3,17 @@
 // replays its stored answer instead of applying the choice twice; any other choice is a new operation (the server refuses another body
 // under a used id).
 
-/** Whether the next send of the same choice reuses the operation id: after an answer that decided nothing (the world busy, the answer lost, a rate limit). */
+/**
+ * Whether the next send of the same choice reuses the operation id: after an answer that decided nothing (the world busy, the answer lost, a
+ * rate limit). `daily-limit` decided (nothing was written), so the next try is a new operation.
+ */
 export const keepsAttempt = (code: string): boolean => code === 'processing' || code === 'unavailable' || code === 'rate-limited';
+
+/**
+ * S-01 (2.0): what a free change (the look, the worn title, the tournament entry) says when the account has made its 200 changes of the game
+ * day (`daily-limit`). The four places that send one show it word for word.
+ */
+export const DAILY_CHANGES_TEXT = 'Too many changes today. Try again tomorrow.';
 
 /**
  * The attempt to send a choice: `previous` when it carried the same choice (`same`), else `fresh`, made with a new operation id

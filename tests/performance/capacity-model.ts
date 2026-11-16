@@ -111,6 +111,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'public.world_actors': { retention: 'player' }, 'private.market_listings': { retention: 'player' }, 'public.market_offers': { retention: 'player' },
   // Task 23.8: one signal per owner and one rest row per character that has rested.
   'private.owner_signals': { retention: 'player' }, 'public.character_rests': { retention: 'player' },
+  // S-01 (2.0, M38): one free-change budget row per account that has changed its look, title or tournament entry (its game day and count).
+  'private.free_changes': { retention: 'player' },
   // M25: the operator's game messages (a handful of broadcasts, posted by hand and kept) and each account's read marks (at most one
   // per account and message, so bounded by the players and the messages: tiny, kept). Patch 1.9 (M34): the table also holds one
   // team reply per answered feedback, for its account only (an editor answers each by hand, at most one per feedback, and feedback

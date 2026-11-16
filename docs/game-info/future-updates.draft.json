@@ -28,7 +28,7 @@
     {
       "id": "forge",
       "title": "Salvage and the forge",
-      "body": "Turn unused gear into salvage, then use salvage and materials such as copper, iron, and gold to upgrade weapons at a forge. Recipes and material sources are still in design.",
+      "body": "Salvage unused gear from its card, even account-bound gear: you get 1, 2 or 3 salvage by item level, more for uncommon and rare. At the Forge, spend salvage to upgrade a weapon from +1 to +3. Materials such as copper and iron, and armor upgrades, come later.",
       "patch": "2.0"
     },
     {
@@ -75,13 +75,14 @@
     {
       "id": "cosmetics",
       "title": "Cosmetic companions and gear looks",
-      "body": "Real-money purchases arrive with card and Google Pay checkout. The first items are a Supporter Banner and a pet follower. Weapon and armor dyes and skins come with 2.0 too. These are appearance items with no combat or progression bonuses.",
+      "body": "The first paid looks are a Supporter Banner and a camp dog that follows your gladiator. Choose them under Looks in My gladiator. Weapon and armor dyes and skins come with 2.0 too. These are appearance items with no combat or progression bonuses.",
       "patch": "2.0"
     },
     {
       "id": "showoff-card",
       "title": "Showoff card",
-      "body": "A big, showy card you can open from a gladiator's card to show off gear, titles and achievements, and later skins and dyes. It shows nothing private, such as gold or loot."
+      "body": "A \"Showoff card\" button on every gladiator's card opens a big card: the gladiator drawn large in its gear, with its banner and pet, its title, and its titles and achievements. It shows nothing private, such as gold or loot. Skins and dyes will show too.",
+      "patch": "2.0"
     },
     {
       "id": "crossovers",
@@ -97,7 +98,7 @@
     {
       "id": "potions",
       "title": "Stamina and health potions",
-      "body": "Stamina potions restore 30 stamina, at most 2 per game day. A health potion is drunk automatically in a fight when health falls below a level you set, and you can drink one yourself between fights.",
+      "body": "The Healer sells potions for gold. A stamina potion restores 30 stamina, at most 2 per game day. A health potion is drunk by itself in a fight when health falls below a share you set next to Stance.",
       "patch": "2.0"
     },
     {
@@ -127,7 +128,7 @@
     {
       "id": "payments",
       "title": "Bag slots and a real-money shop",
-      "body": "A shop for real money, paid through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power, and bag slots can also be bought with renown or coupons. Optional ads are being looked at too, such as watching a short ad for a small stamina refill; nothing is decided yet.",
+      "body": "A Supporter shop in Inventory and shops, paid through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power. Bag slots (10 at a time, up to 3 times) can also be bought with renown, and coupon codes from giveaways add items too. Optional ads are being looked at too, such as a short ad for a small stamina refill; nothing is decided yet.",
       "patch": "2.0"
     },
     {

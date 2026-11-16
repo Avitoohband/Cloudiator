@@ -1218,7 +1218,6 @@ export function parseHistoryRead(gladiatorId: GladiatorId, kind: HistoryKind, cu
   if (!match || !Number.isSafeInteger(Number(match[1])) || !historyEntryId(match[2])) throw new GatewayReadError('unavailable');
   return { gladiatorId: gladiatorId.toLowerCase(), kind, after: { time: Number(match[1]), id: match[2] } };
 }
-const HISTORY_SELECT = 'entry_id,kind,activity_id,fought_at_ms,settled_at_ms,result,success,replay_expires_at_ms,arena_mode,league,tournament_id,round,place,expedition_id,opponent';
 type HistoryRow = Record<string, unknown>;
 const ROUND = /^(Final|Semifinal|Quarterfinal|Round [1-9]\d{0,2})$/;
 /** The opponent as the read names it: null when absent, undefined when not what it should be (a bot team only on an unranked Arena bout). */
@@ -1228,9 +1227,10 @@ function historyOpponent(value: unknown, unranked: boolean): HistoryEntry['oppon
   return { name: value.name, npc: value.npc, ...(unranked && !value.npc && value.botTeam === 'ludus-nimbus' ? { botTeam: 'ludus-nimbus' as const } : {}) };
 }
 /**
- * One row of `public.gladiator_history_reads` as a history entry, or null for a row this client cannot show faithfully (another kind,
- * an unknown result, league or mode, a time that is not whole, a key of another shape, a tournament row without its tournament or
- * round, an expedition without its destination, an opponent without a name). Task 27's fixture rows can be built through this too.
+ * One row of `public.gladiator_history_reads` (as `gladiator_history_page` returns it, S-02) as a history entry, or null for a row
+ * this client cannot show faithfully (another kind, an unknown result, league or mode, a time that is not whole, a key of another
+ * shape, a tournament row without its tournament or round, an expedition without its destination, an opponent without a name).
+ * Task 27's fixture rows can be built through this too.
  */
 export function historyEntryOf(row: HistoryRow, kind: HistoryKind): HistoryEntry | null {
   const foughtAtMs = wholeOf(row.fought_at_ms), settledAtMs = wholeOf(row.settled_at_ms), expires = row.replay_expires_at_ms ?? null;
@@ -1253,19 +1253,21 @@ export function historyEntryOf(row: HistoryRow, kind: HistoryKind): HistoryEntry
   };
 }
 /**
- * One page (20) of a gladiator's public history of one kind, newest first by `foughtAtMs` and then by `entryId`, from the public
- * `gladiator_history_reads` view (M37): visitors read it as `anon`, and every reader (the owner too) reads the same rows, with no
- * reward of any kind. Only settled activities are listed (the view joins each to its public result, under its due rule), and an
- * opponent is named only while the replay is kept at the database's time. The cursor is the last FETCHED row (`foughtAtMs:entryId`),
- * so a row this client leaves out never makes the next page repeat; a short page ends the list. A malformed id, kind or cursor is
- * `unavailable` before any request.
+ * One page (20) of a gladiator's public history of one kind, newest first by `foughtAtMs` and then by `entryId`, through the bounded
+ * function `gladiator_history_page` (S-02, 2.0; it restates the M37 `gladiator_history_reads` view for one gladiator and kind, 20 rows
+ * at most, and the view is closed to clients): visitors call it as `anon`, and every reader (the owner too) reads the same rows, with no
+ * reward of any kind. Only settled activities are listed (each is joined to its public result, under its due rule), and an opponent is
+ * named only while the replay is kept at the database's time. The cursor is the last FETCHED row (`foughtAtMs:entryId`), sent as the
+ * function's `after_ms` and `after_entry`, so a row this client leaves out never makes the next page repeat; a short page ends the
+ * list. A malformed id, kind or cursor is `unavailable` before any request, and so is a call the function refuses (22023, HTTP 400).
  */
 export async function readHistory(client: SupabaseClient, gladiatorId: GladiatorId, kind: HistoryKind, cursor?: string): Promise<HistoryPage> {
   const options = parseHistoryRead(gladiatorId, kind, cursor);
-  let query = client.from('gladiator_history_reads').select(HISTORY_SELECT).eq('gladiator_id', options.gladiatorId).eq('kind', options.kind);
-  // The entry id is quoted: a tournament bout id holds colons, which the Data API's logic trees reserve.
-  if (options.after) query = query.or(`fought_at_ms.lt.${options.after.time},and(fought_at_ms.eq.${options.after.time},entry_id.gt."${options.after.id}")`);
-  const fetched = (checked(await query.order('fought_at_ms', { ascending: false }).order('entry_id').limit(HISTORY_PAGE)) as unknown as HistoryRow[]).slice(0, HISTORY_PAGE);
+  const read = await client.rpc('gladiator_history_page', { gladiator_id: options.gladiatorId, history_kind: options.kind,
+    ...(options.after ? { after_ms: options.after.time, after_entry: options.after.id } : {}) }, { get: true });
+  const answered: unknown = checked(read);
+  if (!Array.isArray(answered)) throw new GatewayReadError('unavailable');
+  const fetched = (answered as HistoryRow[]).slice(0, HISTORY_PAGE);
   let nextCursor: string | null = null;
   if (fetched.length === HISTORY_PAGE) {
     const last = fetched[HISTORY_PAGE - 1], time = wholeOf(last.fought_at_ms);
@@ -1277,14 +1279,15 @@ export async function readHistory(client: SupabaseClient, gladiatorId: Gladiator
 /** The counts of a gladiator with no history yet. */
 export const NO_HISTORY: Readonly<HistoryCounts> = Object.freeze({ arena: { total: 0, won: 0 }, tournament: { total: 0, won: 0 }, expedition: { total: 0, won: 0 } });
 /**
- * The chips' counts of a gladiator's public history (`gladiator_history_counts`, M37): every row of each kind the history read lists,
- * and how many of them were won. A gladiator without history has no row: every count is 0. A malformed id is `unavailable` before
- * any request; a count that is not a whole number (or more won than listed) fails the read.
+ * The chips' counts of a gladiator's public history through the bounded function `gladiator_history_tally` (S-02, 2.0; it restates the
+ * M37 `gladiator_history_counts` view for one gladiator): every row of each kind the history read lists, and how many of them were won.
+ * A gladiator without history reads one row of zeros (no row reads the same). A malformed id is `unavailable` before any request; a
+ * count that is not a whole number (or more won than listed) fails the read.
  */
 export async function readHistoryCounts(client: SupabaseClient, gladiatorId: GladiatorId): Promise<HistoryCounts> {
   if (typeof gladiatorId !== 'string' || !GLADIATOR_ID.test(gladiatorId)) throw new GatewayReadError('unavailable');
-  const rows = checked(await client.from('gladiator_history_counts').select('arena,arena_won,tournament,tournament_won,expedition,expedition_won')
-    .eq('gladiator_id', gladiatorId.toLowerCase()).limit(1)) as unknown as Record<string, unknown>[];
+  const rows: unknown = checked(await client.rpc('gladiator_history_tally', { gladiator_id: gladiatorId.toLowerCase() }, { get: true }));
+  if (!Array.isArray(rows) || rows.some(row => !record(row))) throw new GatewayReadError('unavailable');
   if (rows.length === 0) return structuredClone(NO_HISTORY) as HistoryCounts;
   const counts = {} as HistoryCounts;
   for (const kind of ['arena', 'tournament', 'expedition'] as const) {

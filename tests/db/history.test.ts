@@ -3,12 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql, account, admin, anonymous, resetIdentity, creation } from '../fixtures/db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
-import { HISTORY_PAGE, readHistory, readHistoryCounts, readTimeline } from '../../src/lib/api/reads.ts';
+import { GatewayReadError, HISTORY_PAGE, NO_HISTORY, historyEntryOf, readHistory, readHistoryCounts, readTimeline } from '../../src/lib/api/reads.ts';
 import type { HistoryEntry, HistoryKind } from '../../supabase/functions/_shared/contracts/reads.ts';
 
 // Patch 1.9 (M37, supabase/sql/31-history-sellers.sql; .superpowers/design/2026-11-12-gladiator-history/notes.md "Server: what a new
-// public read must expose"). Any reader (a visitor, another player, the owner) reads one gladiator's settled history by kind through
-// public.gladiator_history_reads, 20 a page, newest first, and the chips' counts through public.gladiator_history_counts. An Arena bout
+// public read must expose"). Any reader (a visitor, another player, the owner) reads one gladiator's settled history by kind, 20 a page,
+// newest first, and the chips' counts: since S-02 (2.0, supabase/sql/32-security-fixes.sql) through public.gladiator_history_page and
+// public.gladiator_history_tally, which restate the M37 views public.gladiator_history_reads and public.gladiator_history_counts for
+// one gladiator (the views are the backend's alone now). An Arena bout
 // or expedition is one row (its league and destination kept in public.result_details when it settles); a tournament row is one fought
 // bout of a settled run. Never a reward, renown, rating change, gold, item, loot, receipt, schedule or plan; nothing of an unsettled
 // activity; no opponent once the replay is no longer kept. Rows here are written as settlement leaves them (the operator's SQL); the
@@ -125,6 +127,14 @@ async function allPages(client: typeof anonymous, gid: string, kind: HistoryKind
 }
 const VIEW_COLUMNS = ['activity_id', 'arena_mode', 'entry_id', 'expedition_id', 'fought_at_ms', 'gladiator_id', 'kind', 'league', 'opponent', 'place',
   'replay_expires_at_ms', 'result', 'round', 'settled_at_ms', 'success', 'tournament_id'];
+const KINDS = ['arena', 'tournament', 'expedition'] as const;
+/** One raw page of the S-02 history function as `client` reads it (GET, as readHistory sends it), after the cursor's row if any. */
+async function rawPage(client: typeof anonymous, gid: string, kind: HistoryKind, after?: { ms: number; entry: string }) {
+  const { data, error } = await client.rpc('gladiator_history_page', { gladiator_id: gid, history_kind: kind,
+    ...(after ? { after_ms: after.ms, after_entry: after.entry } : {}) }, { get: true });
+  if (error) throw Error(`gladiator_history_page ${error.code} ${error.message}`);
+  return data as Record<string, unknown>[];
+}
 
 describe('gladiator history (M37)', () => {
   it('shows a visitor, another player, an opponent and the owner the same public rows of each kind, and no reward of any kind', async () => {
@@ -180,14 +190,14 @@ describe('gladiator history (M37)', () => {
       .toEqual([[`${tid}:2:0`, 'Semifinal', 'defeat', 3, hero.name, rivalRun], [`${tid}:1:1`, 'Quarterfinal', 'victory', 3, 'Livius', rivalRun]]);
     // The other entrant has not settled (no run): its fought bouts are not its history yet.
     expect(await readHistory(anonymous, other.gid, 'tournament')).toEqual({ rows: [], nextCursor: null });
-    // The raw view row as a visitor reads it: exactly its sixteen public columns, and nothing of the owner's summary anywhere.
-    const raw = await anonymous.from('gladiator_history_reads').select('*').eq('gladiator_id', hero.gid);
-    expect(raw.error).toBeNull();
-    expect(raw.data).toHaveLength(7);
-    for (const row of raw.data!) expect(Object.keys(row).sort()).toEqual(VIEW_COLUMNS);
-    expect(JSON.stringify(raw.data)).not.toMatch(SECRET);
-    const counts = await anonymous.from('gladiator_history_counts').select('*').eq('gladiator_id', hero.gid);
-    expect(counts.data).toEqual([{ gladiator_id: hero.gid, arena: 3, arena_won: 2, tournament: 2, tournament_won: 1, expedition: 2, expedition_won: 1 }]);
+    // The raw function rows as a visitor reads them (S-02: the views are closed to clients): exactly the view's fifteen public columns
+    // (all but gladiator_id), and nothing of the owner's summary anywhere.
+    const raw = (await Promise.all(KINDS.map(kind => rawPage(anonymous, hero.gid, kind)))).flat();
+    expect(raw).toHaveLength(7);
+    for (const row of raw) expect(Object.keys(row).sort()).toEqual(VIEW_COLUMNS.filter(column => column !== 'gladiator_id'));
+    expect(JSON.stringify(raw)).not.toMatch(SECRET);
+    const counts = await anonymous.rpc('gladiator_history_tally', { gladiator_id: hero.gid }, { get: true });
+    expect([counts.error, counts.data]).toEqual([null, [{ arena: 3, arena_won: 2, tournament: 2, tournament_won: 1, expedition: 2, expedition_won: 1 }]]);
     const details = await anonymous.from('result_details').select('*').eq('gladiator_id', hero.gid).order('fought_at_ms', { ascending: false });
     expect(details.data).toEqual([[won, 'arena', 'silver', null], [trip, 'expedition', null, 'woodland'], [lost, 'arena', 'silver', null],
       [failed, 'expedition', null, 'outpost'], [bot, 'arena', 'gold', null]].map(([id, kind, league, destination], n) => ({ activity_id: id, gladiator_id: hero.gid,
@@ -285,7 +295,11 @@ describe('gladiator history (M37)', () => {
         entry({ entryId: `${tid}:1:0`, kind: 'tournament', activityId: heroRun, foughtAtMs: starts + 20 * MINUTE, settledAtMs: (T + 1) * SLOT, result: 'defeat',
           league: 'champion', tournamentId: tid, round: 'Semifinal', place: 3 })]);
     }
-    const raw = (await anonymous.from('gladiator_history_reads').select('opponent,replay_expires_at_ms').eq('gladiator_id', hero.gid)).data!;
+    const raw: unknown[] = [];
+    for (const kind of KINDS) {
+      raw.push(...(await anonymous.rpc('gladiator_history_page', { gladiator_id: hero.gid, history_kind: kind }, { get: true })
+        .select('opponent,replay_expires_at_ms')).data as unknown[]);
+    }
     expect(raw).toEqual(Array(4).fill({ opponent: null, replay_expires_at_ms: null }));
     expect(JSON.stringify(raw)).not.toContain(rival.name);
   });
@@ -373,8 +387,8 @@ describe('gladiator history (M37)', () => {
 // rows and an exact count. Avi's decision of 2026-11-16: the views lose SELECT for both client roles (service_role keeps it) and
 // clients read through two functions that require a gladiator id and cap a page at 20 rows.
 describe('bounded history reads (S-02)', () => {
-  // S-02 RED (runtime check 2026-11-16): becomes it in Task 4.
-  it.fails('refuses visitors and players an unfiltered read of the history views (S-02)', async () => {
+  // S-02 RED (runtime check 2026-11-16, ac7d0cd), green since Task 4.
+  it('refuses visitors and players an unfiltered read of the history views (S-02)', async () => {
     const hero = await player('Bounded'), rival = await player('Unbounded'), signedIn = await account();
     const base = Math.floor(await dbNow() / SLOT);
     await arena(hero, base - 3, { league: 'silver', opponent: { gladiatorId: rival.gid, name: rival.name } });
@@ -394,5 +408,119 @@ describe('bounded history reads (S-02)', () => {
     }
     expect(observed).toEqual(['visitor', 'player'].flatMap(who => ['gladiator_history_reads', 'gladiator_history_counts']
       .map(view => ({ who, view, code: '42501', rows: null, gladiators: 0, count: null }))));
+  });
+
+  // Review Focus 4: what the functions refuse (SQLSTATE 22023, HTTP 400, which the client reads as `unavailable`) and what a
+  // gladiator without history reads.
+  it('refuses a missing id, an unknown kind and a half or over-long cursor, and answers zeros and an empty page without history (S-02)', async () => {
+    const hero = await player('Refused'), quiet = await player('Quiet'), signedIn = await account();
+    const base = Math.floor(await dbNow() / SLOT);
+    const bout = await arena(hero, base - 2, { league: 'silver' });
+    const page = (args: Record<string, unknown>) => ({ gladiator_id: hero.gid, history_kind: 'arena', ...args });
+    // POST carries a null; GET (readHistory's method) every refusal it can express.
+    const refusals: [string, Record<string, unknown>, boolean][] = [
+      ['no gladiator', page({ gladiator_id: null }), false], ['no kind', page({ history_kind: null }), false],
+      ['unknown kind', page({ history_kind: 'dungeon' }), true], ['a time without an id', page({ after_ms: 1 }), true],
+      ['an id without a time', page({ after_entry: bout }), true], ['an 81-character id', page({ after_ms: 1, after_entry: 'a'.repeat(81) }), true],
+    ];
+    const observed: unknown[] = [], expected: unknown[] = [];
+    for (const [who, client] of [['visitor', anonymous], ['player', signedIn.client]] as const) {
+      for (const [label, args, get] of refusals) {
+        for (const method of get ? ['POST', 'GET'] : ['POST']) {
+          const answer = await client.rpc('gladiator_history_page', args, { get: method === 'GET' });
+          observed.push({ who, label, method, status: answer.status, code: answer.error?.code ?? null, data: answer.data });
+          expected.push({ who, label, method, status: 400, code: '22023', data: null });
+        }
+      }
+      const tally = await client.rpc('gladiator_history_tally', { gladiator_id: null });
+      observed.push({ who, label: 'tally without a gladiator', method: 'POST', status: tally.status, code: tally.error?.code ?? null, data: tally.data });
+      expected.push({ who, label: 'tally without a gladiator', method: 'POST', status: 400, code: '22023', data: null });
+      // The longest id a cursor may hold (80) is read: nothing is older than 1 ms.
+      const longest = await client.rpc('gladiator_history_page', page({ after_ms: 1, after_entry: 'a'.repeat(80) }), { get: true });
+      observed.push({ who, label: 'an 80-character id', method: 'GET', status: longest.status, code: longest.error?.code ?? null, data: longest.data });
+      expected.push({ who, label: 'an 80-character id', method: 'GET', status: 200, code: null, data: [] });
+    }
+    expect(observed).toEqual(expected);
+    // The client refuses the same inputs before any request: `unavailable`, which the card shows as its error line.
+    for (const [gid, kind, cursor] of [[null, 'arena', undefined], [hero.gid, 'dungeon', undefined], [hero.gid, 'arena', '1'],
+      [hero.gid, 'arena', `:${bout}`], [hero.gid, 'arena', `1:${'a'.repeat(81)}`]] as const) {
+      const read = readHistory(anonymous, gid as unknown as string, kind as HistoryKind, cursor);
+      await expect(read, `${gid} ${kind} ${cursor}`).rejects.toThrow(GatewayReadError);
+      await expect(read, `${gid} ${kind} ${cursor}`).rejects.toMatchObject({ code: 'unavailable' });
+    }
+    await expect(readHistoryCounts(anonymous, null as unknown as string)).rejects.toMatchObject({ code: 'unavailable' });
+    // The hero's bout is there to be read, so the refusals above are the inputs', not an empty history's.
+    expect((await readHistory(anonymous, hero.gid, 'arena')).rows.map(row => row.entryId)).toEqual([bout]);
+    // A gladiator without history, and an id no gladiator holds: an empty page of each kind and exactly one row of zeros.
+    for (const [who, client] of [['visitor', anonymous], ['player', signedIn.client]] as const) {
+      for (const gid of [quiet.gid, randomUUID()]) {
+        for (const kind of KINDS) expect(await readHistory(client, gid, kind), `${who} ${kind}`).toEqual({ rows: [], nextCursor: null });
+        expect(await readHistoryCounts(client, gid), who).toEqual(NO_HISTORY);
+        const tally = await client.rpc('gladiator_history_tally', { gladiator_id: gid }, { get: true });
+        expect([tally.error, tally.data], who).toEqual([null, [{ arena: 0, arena_won: 0, tournament: 0, tournament_won: 0, expedition: 0, expedition_won: 0 }]]);
+      }
+    }
+  });
+
+  // Kept last in this file: the rows it writes stay for the plan evidence (t04/explain.txt) until the next case's reset.
+  it('serves a gladiator its pages and counts through the two functions, equal to the views for that gladiator (S-02)', async () => {
+    const hero = await player('Paged'), rival = await player('Sparse'), spectator = await account();
+    const base = Math.floor(await dbNow() / SLOT);
+    // The hero: three Arena bouts (one over the rival, one unranked), two expeditions, and seven Bronze tournaments of three rounds
+    // won through, whose bouts of each round share one fought time: 21 tournament rows, the page boundary inside a tie of bout ids
+    // (colons in each) at the same time. The rival: an Arena bout, an expedition, and its first-round loss to the hero.
+    await arena(hero, base - 2, { league: 'silver', opponent: { gladiatorId: rival.gid, name: rival.name } });
+    await arena(hero, base - 3, { result: 'defeat', league: 'silver', opponent: { gladiatorId: null, name: 'Iron Warden' } });
+    await arena(hero, base - 4, { league: 'gold', unranked: true, opponent: { gladiatorId: randomUUID(), name: 'Nimbus Kael', botTeam: 'ludus-nimbus' } });
+    await expedition(hero, base - 5, { expeditionId: 'woodland' });
+    await expedition(hero, base - 6, { success: false, expeditionId: 'outpost', replay: 'expired' });
+    await arena(rival, base - 7, { result: 'defeat', league: 'bronze', opponent: { gladiatorId: null, name: 'Bronze Sentinel' } });
+    await expedition(rival, base - 8, { expeditionId: 'mountain' });
+    const at = (round: number) => (base - 30) * SLOT + round * 20 * MINUTE;
+    for (let k = 0; k < 7; k++) {
+      const tid = await tournament(base - 10 - k, 'bronze', 3, [1, 2, 3].map(round => ({ round, position: 0, winner: 0 as const, revealAt: at(round),
+        fighters: [{ gladiatorId: hero.gid, name: hero.name }, k === 0 && round === 1 ? { gladiatorId: rival.gid, name: rival.name }
+          : { gladiatorId: randomUUID(), name: `Foe ${k}${round}` }] as [Opponent, Opponent] })));
+      await run(hero, tid, 1, k === 6 ? { replay: 'expired' } : {});
+      if (k === 0) await run(rival, tid, 5);
+    }
+    const sizes: Record<string, number> = {};
+    for (const [name, me] of [['hero', hero], ['rival', rival]] as const) {
+      for (const kind of KINDS) {
+        // The view as the backend reads it (service_role keeps SELECT), filtered by this gladiator and kind, in the page's order.
+        const { data: view, error } = await admin.from('gladiator_history_reads').select('*').eq('gladiator_id', me.gid).eq('kind', kind)
+          .order('fought_at_ms', { ascending: false }).order('entry_id');
+        expect(error).toBeNull();
+        sizes[`${name} ${kind}`] = view!.length;
+        // The raw pages equal the view's rows without the gladiator id, cursor after cursor.
+        const raw: Record<string, unknown>[] = [];
+        for (let after: { ms: number; entry: string } | undefined, n = 0; n < 5; n++) {
+          const rows = await rawPage(anonymous, me.gid, kind, after);
+          expect(rows.length, `${name} ${kind} raw page ${n}`).toBeLessThanOrEqual(HISTORY_PAGE);
+          raw.push(...rows);
+          if (rows.length < HISTORY_PAGE) break;
+          after = { ms: Number(rows.at(-1)!.fought_at_ms), entry: String(rows.at(-1)!.entry_id) };
+        }
+        expect(raw, `${name} ${kind} raw`).toEqual(view!.map(({ gladiator_id: _id, ...row }) => row));
+        // Every page through readHistory, as a visitor and as a player, joined: the view's rows as the client reads them.
+        const entries = view!.map(row => historyEntryOf(row, kind));
+        expect(entries.every(Boolean), `${name} ${kind}`).toBe(true);
+        for (const [who, client] of [['visitor', anonymous], ['player', spectator.client]] as const) {
+          expect((await allPages(client, me.gid, kind)).flat(), `${who} ${name} ${kind}`).toEqual(entries);
+        }
+      }
+      const { data: counted } = await admin.from('gladiator_history_counts').select('*').eq('gladiator_id', me.gid);
+      expect(counted).toHaveLength(1);
+      const tally = Object.fromEntries(KINDS.map(kind => [kind, { total: counted![0][kind], won: counted![0][`${kind}_won`] }]));
+      for (const client of [anonymous, spectator.client]) expect(await readHistoryCounts(client, me.gid), name).toEqual(tally);
+    }
+    expect(sizes).toEqual({ 'hero arena': 3, 'hero tournament': 21, 'hero expedition': 2, 'rival arena': 1, 'rival tournament': 1, 'rival expedition': 1 });
+    // The first tournament page ends inside the round-1 tie: its cursor holds the bout id's colons, and the next page is the tie's last row.
+    const first = await readHistory(anonymous, hero.gid, 'tournament');
+    expect([first.rows.length, first.rows.at(-1)!.foughtAtMs]).toEqual([HISTORY_PAGE, at(1)]);
+    expect(first.nextCursor).toMatch(new RegExp(`^${at(1)}:tournament:\\d+:bronze:1:0$`));
+    const second = await readHistory(anonymous, hero.gid, 'tournament', first.nextCursor!);
+    expect(second.nextCursor).toBeNull();
+    expect(second.rows.map(row => [row.foughtAtMs, row.round, row.entryId > first.rows.at(-1)!.entryId])).toEqual([[at(1), 'Quarterfinal', true]]);
   });
 });

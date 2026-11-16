@@ -23,11 +23,30 @@
 --    The budget row is backend only (row security on, a backend_only policy for service_role as private.command_attempts has), deleted
 --    with its account (on delete cascade), one row per account (a player table, kept).
 --
--- The later sections (S-02 bounded history reads, S-03 Game Info rate budgets, S-04 Marketplace buying from level 3, S-06 the Game Info
--- audit trail, S-07 feedback text kept out of receipts) are added here by their tasks, each named in this header.
+-- S-02. Bounded history reads (Task 4). The history views public.gladiator_history_reads and public.gladiator_history_counts
+--    (31-history-sellers.sql) granted SELECT to anon and authenticated, so a client could leave out the gladiator filter and read the
+--    whole population's rows with an exact count. Now:
+--    - The two views lose SELECT for anon and authenticated (service_role keeps it); their definitions are unchanged.
+--    - Clients read one gladiator's history through two functions, the only functions a client role may execute:
+--      public.gladiator_history_page(gladiator_id, history_kind, after_ms, after_entry) returns that gladiator's rows of one kind with
+--      every view column but gladiator_id (same names and types), newest first by fought_at_ms and then by entry_id, after the
+--      cursor's row (fought_at_ms < after_ms, or equal with entry_id > after_entry), 20 at most (HISTORY_PAGE, src/lib/api/reads.ts);
+--      public.gladiator_history_tally(gladiator_id) returns exactly one row of that gladiator's counts of each kind and of wins (zeros
+--      without history). Both refuse with SQLSTATE 22023 (HTTP 400): a null gladiator id; for the page also a kind other than arena,
+--      tournament or expedition, exactly one of after_ms and after_entry, or an after_entry over 80 characters.
+--    - Both are plpgsql, stable (callable with GET), security invoker, search_path='', EXECUTE for anon, authenticated and service_role
+--      only (none for PUBLIC). Their bodies restate the two views' queries with the gladiator (and the kind) applied inside each union
+--      branch: an invoker function cannot read a view its caller has no SELECT on, and a SECURITY DEFINER function is an access-audit
+--      finding. The views' clock_timestamp() is read as statement_timestamp() (a STABLE function may not evaluate a volatile
+--      expression). The reader's own privileges and row security on the open projections beneath apply, as they did through the views;
+--      tests/db/history.test.ts pins the functions' rows and counts to the views'.
+--
+-- The later sections (S-03 Game Info rate budgets, S-04 Marketplace buying from level 3, S-06 the Game Info audit trail, S-07 feedback
+-- text kept out of receipts) are added here by their tasks, each named in this header.
 --
 -- Lock order (S-01): the three commands take the account lock (pg_advisory_xact_lock(hashtextextended(actor_id::text,0))) first, as before;
 -- charge_free_change then writes the account's one budget row under that lock, before the gladiator update and the receipt.
+-- S-02: the two history functions only read (no lock beyond their reads), as the views did.
 begin;
 
 -- S-01. Free changes: no receipt for a change that changes nothing, and 200 changes a game day.
@@ -169,6 +188,128 @@ begin
 end $$;
 revoke all on function public.wear_title(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.wear_title(uuid,uuid,jsonb) to service_role;
+
+-- S-02. Bounded history reads: one gladiator's page (20 rows at most) and its counts, through two functions; the views closed to clients.
+-- public.gladiator_history_page(gladiator_id, history_kind, after_ms, after_entry): the rows of public.gladiator_history_reads (SQL31) for
+-- one gladiator and one kind, every column but gladiator_id, newest first by fought_at_ms and then by entry_id, after the cursor's row,
+-- 20 at most. The view's query, restated with the gladiator and the kind applied inside each branch (an invoker function cannot read a
+-- view its caller has no SELECT on, and a definer is an audit finding). One change: the view's clock, clock_timestamp() (volatile), is
+-- read as statement_timestamp() (stable), because a STABLE function may not evaluate a volatile expression (db lint: "routine is
+-- marked as STABLE, but expression is VOLATILE") and STABLE is what lets the Data API serve the call by GET. A row that falls due, or
+-- a replay that lapses, within the request's own milliseconds shows on the next read; the reader's row security beneath still applies.
+-- Refused with 22023 (HTTP 400): no gladiator id, a kind other than arena, tournament or expedition, half a cursor, or a cursor id over
+-- 80 characters.
+create or replace function public.gladiator_history_page(gladiator_id uuid, history_kind text, after_ms bigint default null,
+  after_entry text default null)
+returns table(kind text, entry_id text, activity_id uuid, fought_at_ms bigint, settled_at_ms bigint, result text, success boolean,
+  replay_expires_at_ms bigint, arena_mode text, league text, tournament_id text, round text, place integer, expedition_id text,
+  opponent jsonb)
+language plpgsql stable security invoker set search_path='' as $$
+#variable_conflict use_column
+begin
+  if gladiator_history_page.gladiator_id is null then
+    raise exception using errcode='22023', message='history: a gladiator id is required';
+  end if;
+  if coalesce(history_kind not in ('arena','tournament','expedition'),true) then
+    raise exception using errcode='22023', message='history: the kind is arena, tournament or expedition';
+  end if;
+  if (after_ms is null)<>(after_entry is null) then
+    raise exception using errcode='22023', message='history: a cursor needs both after_ms and after_entry';
+  end if;
+  if char_length(after_entry)>80 then
+    raise exception using errcode='22023', message='history: a cursor id is at most 80 characters';
+  end if;
+  return query
+  select h.kind,h.entry_id,h.activity_id,h.fought_at_ms,h.settled_at_ms,h.result,h.success,h.replay_expires_at_ms,h.arena_mode,h.league,
+    h.tournament_id,h.round,h.place,h.expedition_id,h.opponent
+  from (
+    select d.gladiator_id,d.kind,d.activity_id::text as entry_id,d.activity_id,d.fought_at_ms,r.reveal_at_ms as settled_at_ms,
+      r.summary->>'result' as result,(r.summary->'success')='true'::jsonb as success,
+      case when k.kept then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric::bigint end as replay_expires_at_ms,
+      case when d.kind='arena' and r.summary->>'arenaMode'='unranked' then 'unranked' end as arena_mode,
+      d.league,null::text as tournament_id,null::text as round,null::integer as place,d.expedition_id,
+      -- The bout's other participant, while the replay is kept: exactly two, exactly one of them this gladiator (an NPC has no id).
+      case when k.kept and d.kind='arena' then (select case when jsonb_array_length(l.ps)=2
+          and (select count(*) from jsonb_array_elements(l.ps) q where q->>'gladiatorId'=d.gladiator_id::text)=1 then
+          (select jsonb_build_object('name',q->>'name','npc',q->>'gladiatorId' is null)
+            ||case when r.summary->>'arenaMode'='unranked' and q->>'gladiatorId' is not null and q->>'botTeam'='ludus-nimbus'
+              then jsonb_build_object('botTeam','ludus-nimbus') else '{}'::jsonb end
+            from jsonb_array_elements(l.ps) q where q->>'gladiatorId' is distinct from d.gladiator_id::text
+              and jsonb_typeof(q->'name')='string' and q->>'name'<>'' limit 1) end
+        from (select s.stage->'battleLog'->'participants' as ps from public.activity_stages s
+          where s.activity_id=d.activity_id and s.stage->>'kind'='bout' and jsonb_typeof(s.stage->'battleLog'->'participants')='array'
+            and s.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+          order by s.ordinal desc limit 1) l) end as opponent
+    from public.result_details d
+    join public.recent_results r on r.activity_id=d.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    cross join lateral (select coalesce(r.summary->'replayExpiry'->>'state'='available' and case when jsonb_typeof(r.summary->'replayExpiry'->'expiresAtMs')='number'
+      then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric>floor(extract(epoch from statement_timestamp())*1000) else false end,false) as kept) k
+    where d.gladiator_id=gladiator_history_page.gladiator_id and d.kind=history_kind
+    union all
+    select p.gladiator_id,'tournament',b.bout_id,p.activity_id,b.reveal_at_ms,r.reveal_at_ms,
+      case when b.result->>'winnerId'=p.gladiator_id::text then 'victory' else 'defeat' end,b.result->>'winnerId'=p.gladiator_id::text,
+      case when k.kept then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric::bigint end,
+      null::text,v.league,p.tournament_id,
+      case when jsonb_typeof(v.bracket->'rounds')<>'number' then 'Round '||b.round
+        when b.round=(v.bracket->>'rounds')::integer then 'Final' when b.round=(v.bracket->>'rounds')::integer-1 then 'Semifinal'
+        when b.round=(v.bracket->>'rounds')::integer-2 then 'Quarterfinal' else 'Round '||b.round end,
+      p.place,null::text,
+      case when k.kept then (select jsonb_build_object('name',q->>'name','npc',false) from jsonb_array_elements(b.result->'participants') q
+        where q->>'gladiatorId' is distinct from p.gladiator_id::text and jsonb_typeof(q->'name')='string' and q->>'name'<>'' limit 1) end
+    from public.tournament_placements p
+    join public.recent_results r on r.activity_id=p.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    join public.tournament_views v on v.id=p.tournament_id
+    join public.tournament_bout_results b on b.tournament_id=p.tournament_id and b.result->>'bye'='false'
+      and b.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+      and case when jsonb_typeof(b.result->'participants')='array' then jsonb_array_length(b.result->'participants')=2 else false end
+      and b.result->'participants' @> jsonb_build_array(jsonb_build_object('gladiatorId',p.gladiator_id))
+    cross join lateral (select coalesce(r.summary->'replayExpiry'->>'state'='available' and case when jsonb_typeof(r.summary->'replayExpiry'->'expiresAtMs')='number'
+      then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric>floor(extract(epoch from statement_timestamp())*1000) else false end,false) as kept) k
+    where p.gladiator_id=gladiator_history_page.gladiator_id and history_kind='tournament'
+  ) h
+  where after_ms is null or h.fought_at_ms<after_ms or (h.fought_at_ms=after_ms and h.entry_id>after_entry)
+  order by h.fought_at_ms desc,h.entry_id
+  limit 20;
+end $$;
+revoke all on function public.gladiator_history_page(uuid,text,bigint,text) from public,anon,authenticated,service_role;
+grant execute on function public.gladiator_history_page(uuid,text,bigint,text) to anon,authenticated,service_role;
+
+-- public.gladiator_history_tally(gladiator_id): one gladiator's row of public.gladiator_history_counts (SQL31) without the id, how many
+-- history rows of each kind and how many of them were won; exactly one row (zeros without history). The counts view's query, restated
+-- for that gladiator, its clock read as statement_timestamp() as in the page. Refused with 22023 (HTTP 400) without a gladiator id.
+create or replace function public.gladiator_history_tally(gladiator_id uuid)
+returns table(arena bigint, arena_won bigint, tournament bigint, tournament_won bigint, expedition bigint, expedition_won bigint)
+language plpgsql stable security invoker set search_path='' as $$
+#variable_conflict use_column
+begin
+  if gladiator_history_tally.gladiator_id is null then
+    raise exception using errcode='22023', message='history: a gladiator id is required';
+  end if;
+  return query
+  select count(*) filter (where x.kind='arena'),count(*) filter (where x.kind='arena' and x.won),
+    count(*) filter (where x.kind='tournament'),count(*) filter (where x.kind='tournament' and x.won),
+    count(*) filter (where x.kind='expedition'),count(*) filter (where x.kind='expedition' and x.won)
+  from (
+    select d.kind,r.summary->>'result'='victory' as won
+    from public.result_details d
+    join public.recent_results r on r.activity_id=d.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    where d.gladiator_id=gladiator_history_tally.gladiator_id
+    union all
+    select 'tournament',b.result->>'winnerId'=p.gladiator_id::text
+    from public.tournament_placements p
+    join public.recent_results r on r.activity_id=p.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    join public.tournament_bout_results b on b.tournament_id=p.tournament_id and b.result->>'bye'='false'
+      and b.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+      and case when jsonb_typeof(b.result->'participants')='array' then jsonb_array_length(b.result->'participants')=2 else false end
+      and b.result->'participants' @> jsonb_build_array(jsonb_build_object('gladiatorId',p.gladiator_id))
+    where p.gladiator_id=gladiator_history_tally.gladiator_id
+  ) x;
+end $$;
+revoke all on function public.gladiator_history_tally(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.gladiator_history_tally(uuid) to anon,authenticated,service_role;
+
+-- The views stay as SQL31 defined them, for the backend (service_role keeps SELECT); clients read through the two functions.
+revoke select on public.gladiator_history_reads,public.gladiator_history_counts from anon,authenticated;
 
 notify pgrst, 'reload schema';
 commit;

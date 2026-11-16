@@ -608,7 +608,7 @@ test('stops after three tournament history pages and keeps the run without a pla
   await seedVisit(page, since);
   await visit(page, '/game/');
   await expect(away(page)).toContainText('Tournament: finished');
-  expect(live.count('gladiator_history_reads')).toBe(3);
+  expect(live.count('gladiator_history_page')).toBe(3);
 });
 
 test('shows only small-day gains and fits the approved phone sheet', async ({ page, hasTouch }) => {

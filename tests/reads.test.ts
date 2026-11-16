@@ -186,63 +186,66 @@ describe('protected Data API adapters', () => {
     }
     expect(calls).toEqual([]);
   });
-  // Patch 1.9 (M37): any gladiator's public history, by kind, 20 a page, newest first, and its chip counts.
+  // Patch 1.9 (M37): any gladiator's public history, by kind, 20 a page, newest first, and its chip counts. Since S-02 (2.0) through
+  // the two bounded functions gladiator_history_page and gladiator_history_tally (GET), never the views.
   describe('a gladiator\'s history', () => {
     const GID = '6f1e0a52-3b4c-4d5e-8f90-a1b2c3d4e5f6', ACT = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
     const TID = 'tournament:4000:gold';
     const arenaRow = (n: number, over: Record<string, unknown> = {}) => ({ entry_id: ACT(n), kind: 'arena', activity_id: ACT(n), fought_at_ms: 9_000_000 - n * 1000,
       settled_at_ms: 9_500_000 - n * 1000, result: n % 2 ? 'defeat' : 'victory', success: n % 2 === 0, replay_expires_at_ms: 99_000_000, arena_mode: null, league: 'silver',
       tournament_id: null, round: null, place: null, expedition_id: null, opponent: { name: `Foe ${n}`, npc: false }, ...over });
-    function api(bodies: Record<string, unknown>, calls: string[]) {
-      return createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false }, global: { fetch: async (input) => {
-        const url = new URL(String(input)); calls.push(decodeURIComponent(url.pathname + url.search));
+    function api(bodies: Record<string, unknown>, calls: string[], methods: string[] = []) {
+      return createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false }, global: { fetch: async (input, init) => {
+        const url = new URL(String(input)); calls.push(decodeURIComponent(url.pathname + url.search)); methods.push(init?.method ?? 'GET');
         return new Response(JSON.stringify(bodies[url.pathname.split('/').at(-1)!] ?? []), { status: 200, headers: { 'Content-Type': 'application/json' } });
       } } });
     }
     it('reads one kind newest first, 20 at a time, with the last fetched row as the cursor', async () => {
-      const calls: string[] = [];
+      const calls: string[] = [], methods: string[] = [];
       const rows = Array.from({ length: 21 }, (_, n) => arenaRow(n));
-      const page = await readHistory(api({ gladiator_history_reads: rows }, calls), GID.toUpperCase(), 'arena');
+      const page = await readHistory(api({ gladiator_history_page: rows }, calls, methods), GID.toUpperCase(), 'arena');
       expect(page.rows).toHaveLength(HISTORY_PAGE);
       expect(page.rows[0]).toEqual({ entryId: ACT(0), kind: 'arena', activityId: ACT(0), foughtAtMs: 9_000_000, settledAtMs: 9_500_000, result: 'victory', success: true,
         replayExpiry: { state: 'available', expiresAtMs: 99_000_000 }, league: 'silver', tournamentId: null, round: null, place: null, expeditionId: null,
         opponent: { name: 'Foe 0', npc: false } });
       expect(page.nextCursor).toBe(`${9_000_000 - 19_000}:${ACT(19)}`);
+      // S-02: a GET of the bounded function with the gladiator id (lowercased) and the kind as its only arguments; the function
+      // orders and caps the page (20) itself.
       const query = new URL(`http://local${calls[0]}`);
-      expect(query.pathname).toBe('/rest/v1/gladiator_history_reads');
-      expect(query.searchParams.get('select')).toBe('entry_id,kind,activity_id,fought_at_ms,settled_at_ms,result,success,replay_expires_at_ms,arena_mode,league,tournament_id,round,place,expedition_id,opponent');
-      expect([query.searchParams.get('gladiator_id'), query.searchParams.get('kind')]).toEqual([`eq.${GID}`, 'eq.arena']);
-      expect([query.searchParams.get('order'), query.searchParams.get('limit'), query.searchParams.has('or')]).toEqual(['fought_at_ms.desc,entry_id.asc', '20', false]);
-      // The next page starts strictly after the cursor's row; a tournament bout id (colons) is quoted for the Data API.
-      await readHistory(api({}, calls), GID, 'tournament', `5000:${TID}:2:0`);
-      expect(calls[1]).toContain(`or=(fought_at_ms.lt.5000,and(fought_at_ms.eq.5000,entry_id.gt."${TID}:2:0"))`);
-      expect(calls[1]).toContain('kind=eq.tournament');
+      expect([methods[0], query.pathname]).toEqual(['GET', '/rest/v1/rpc/gladiator_history_page']);
+      expect([...query.searchParams]).toEqual([['gladiator_id', GID], ['history_kind', 'arena']]);
+      // The next page starts strictly after the cursor's row: its time and its id (a tournament bout id holds colons) as two arguments.
+      await readHistory(api({}, calls, methods), GID, 'tournament', `5000:${TID}:2:0`);
+      expect([methods[1], [...new URL(`http://local${calls[1]}`).searchParams]]).toEqual(['GET',
+        [['gladiator_id', GID], ['history_kind', 'tournament'], ['after_ms', '5000'], ['after_entry', `${TID}:2:0`]]]);
       // A short page ends the list; an empty cursor is no cursor.
-      expect(await readHistory(api({ gladiator_history_reads: rows.slice(0, 3) }, calls), GID, 'arena', '')).toMatchObject({ nextCursor: null });
-      expect(calls[2]).not.toContain('or=');
+      expect(await readHistory(api({ gladiator_history_page: rows.slice(0, 3) }, calls), GID, 'arena', '')).toMatchObject({ nextCursor: null });
+      expect([...new URL(`http://local${calls[2]}`).searchParams.keys()]).toEqual(['gladiator_id', 'history_kind']);
+      // A server that answered more than a page is still cut to 20, the cursor naming the 20th row.
+      expect(await readHistory(api({ gladiator_history_page: [...rows, arenaRow(21)] }, calls), GID, 'arena')).toMatchObject({ nextCursor: `${9_000_000 - 19_000}:${ACT(19)}` });
     });
     it('reads each kind\'s own fields, as of the read, and leaves out a row it cannot show without breaking the cursor', async () => {
       const calls: string[] = [];
       const tournament = { entry_id: `${TID}:3:0`, kind: 'tournament', activity_id: ACT(7), fought_at_ms: 8_000, settled_at_ms: 9_000, result: 'defeat', success: false,
         replay_expires_at_ms: null, arena_mode: null, league: 'gold', tournament_id: TID, round: 'Final', place: 2, expedition_id: null, opponent: null };
-      expect((await readHistory(api({ gladiator_history_reads: [tournament] }, calls), GID, 'tournament')).rows).toEqual([{ entryId: `${TID}:3:0`, kind: 'tournament',
+      expect((await readHistory(api({ gladiator_history_page: [tournament] }, calls), GID, 'tournament')).rows).toEqual([{ entryId: `${TID}:3:0`, kind: 'tournament',
         activityId: ACT(7), foughtAtMs: 8_000, settledAtMs: 9_000, result: 'defeat', success: false, replayExpiry: { state: 'expired' }, league: 'gold', tournamentId: TID,
         round: 'Final', place: 2, expeditionId: null, opponent: null }]);
       const trip = { ...arenaRow(1), kind: 'expedition', league: null, opponent: null, expedition_id: 'woodland', result: 'victory', success: true };
-      expect((await readHistory(api({ gladiator_history_reads: [trip] }, calls), GID, 'expedition')).rows).toEqual([expect.objectContaining({ kind: 'expedition',
+      expect((await readHistory(api({ gladiator_history_page: [trip] }, calls), GID, 'expedition')).rows).toEqual([expect.objectContaining({ kind: 'expedition',
         expeditionId: 'woodland', league: null, opponent: null })]);
       // An unranked bout names its bot; an NPC has no gladiator; a bot team elsewhere is dropped.
       const bouts = [arenaRow(2, { arena_mode: 'unranked', opponent: { name: 'Nimbus Kael', npc: false, botTeam: 'ludus-nimbus' } }),
         arenaRow(3, { opponent: { name: 'Iron Warden', npc: true } }), arenaRow(4, { opponent: { name: 'Varro', npc: false, botTeam: 'ludus-nimbus' } })];
-      expect((await readHistory(api({ gladiator_history_reads: bouts }, calls), GID, 'arena')).rows.map(r => [r.arenaMode, r.opponent])).toEqual([
+      expect((await readHistory(api({ gladiator_history_page: bouts }, calls), GID, 'arena')).rows.map(r => [r.arenaMode, r.opponent])).toEqual([
         ['unranked', { name: 'Nimbus Kael', npc: false, botTeam: 'ludus-nimbus' }], [undefined, { name: 'Iron Warden', npc: true }], [undefined, { name: 'Varro', npc: false }]]);
       // Rows this client cannot show are left out: another kind, an unknown result or league, a fractional time, a tournament row without its round.
       const bad = [arenaRow(5, { kind: 'tournament' }), arenaRow(6, { result: 'draw' }), arenaRow(7, { league: 'diamond' }), arenaRow(8, { fought_at_ms: 1.5 }),
         arenaRow(9, { opponent: { name: '', npc: false } }), arenaRow(10, { place: 1 }), arenaRow(11, { entry_id: 'x' }), arenaRow(12, { arena_mode: 'ranked' }), arenaRow(13)];
-      expect((await readHistory(api({ gladiator_history_reads: bad }, calls), GID, 'arena')).rows.map(r => r.entryId)).toEqual([ACT(13)]);
-      expect((await readHistory(api({ gladiator_history_reads: [{ ...tournament, round: 'Last' }] }, calls), GID, 'tournament')).rows).toEqual([]);
+      expect((await readHistory(api({ gladiator_history_page: bad }, calls), GID, 'arena')).rows.map(r => r.entryId)).toEqual([ACT(13)]);
+      expect((await readHistory(api({ gladiator_history_page: [{ ...tournament, round: 'Last' }] }, calls), GID, 'tournament')).rows).toEqual([]);
       // A full page whose last row cannot name a cursor fails the read rather than ending the list early.
-      await expect(readHistory(api({ gladiator_history_reads: Array.from({ length: 20 }, (_, n) => arenaRow(n, n === 19 ? { fought_at_ms: null } : {})) }, calls), GID, 'arena'))
+      await expect(readHistory(api({ gladiator_history_page: Array.from({ length: 20 }, (_, n) => arenaRow(n, n === 19 ? { fought_at_ms: null } : {})) }, calls), GID, 'arena'))
         .rejects.toMatchObject({ code: 'unavailable' });
     });
     it('refuses a malformed gladiator, kind or cursor before any request, and reads the counts', async () => {
@@ -253,14 +256,26 @@ describe('protected Data API adapters', () => {
       }
       await expect(readHistoryCounts(api({}, calls), 'g1')).rejects.toMatchObject({ code: 'unavailable' });
       expect(calls).toEqual([]);
-      const counts = { gladiator_history_counts: [{ arena: 24, arena_won: 21, tournament: 4, tournament_won: 3, expedition: 12, expedition_won: 9 }] };
-      expect(await readHistoryCounts(api(counts, calls), GID)).toEqual({ arena: { total: 24, won: 21 }, tournament: { total: 4, won: 3 }, expedition: { total: 12, won: 9 } });
-      expect(calls[0]).toBe(`/rest/v1/gladiator_history_counts?select=arena,arena_won,tournament,tournament_won,expedition,expedition_won&gladiator_id=eq.${GID}&limit=1`);
-      // No history yet: no row, every count 0. A count that is not whole (or more won than fought) fails the read.
-      expect(await readHistoryCounts(api({}, calls), GID)).toEqual({ arena: { total: 0, won: 0 }, tournament: { total: 0, won: 0 }, expedition: { total: 0, won: 0 } });
-      for (const broken of [{ ...counts.gladiator_history_counts[0], arena: 1.5 }, { ...counts.gladiator_history_counts[0], tournament_won: 5 }]) {
-        await expect(readHistoryCounts(api({ gladiator_history_counts: [broken] }, calls), GID)).rejects.toMatchObject({ code: 'unavailable' });
+      const counts = { gladiator_history_tally: [{ arena: 24, arena_won: 21, tournament: 4, tournament_won: 3, expedition: 12, expedition_won: 9 }] };
+      const methods: string[] = [];
+      expect(await readHistoryCounts(api(counts, calls, methods), GID.toUpperCase())).toEqual({ arena: { total: 24, won: 21 }, tournament: { total: 4, won: 3 }, expedition: { total: 12, won: 9 } });
+      expect([methods[0], calls[0]]).toEqual(['GET', `/rest/v1/rpc/gladiator_history_tally?gladiator_id=${GID}`]);
+      // No history yet: the function's one row of zeros (or no row at all), every count 0. A count that is not whole (or more won than
+      // fought) fails the read.
+      for (const none of [[{ arena: 0, arena_won: 0, tournament: 0, tournament_won: 0, expedition: 0, expedition_won: 0 }], []]) {
+        expect(await readHistoryCounts(api({ gladiator_history_tally: none }, calls), GID)).toEqual({ arena: { total: 0, won: 0 }, tournament: { total: 0, won: 0 }, expedition: { total: 0, won: 0 } });
       }
+      for (const broken of [{ ...counts.gladiator_history_tally[0], arena: 1.5 }, { ...counts.gladiator_history_tally[0], tournament_won: 5 }]) {
+        await expect(readHistoryCounts(api({ gladiator_history_tally: [broken] }, calls), GID)).rejects.toMatchObject({ code: 'unavailable' });
+      }
+    });
+    // Review Focus 4 (S-02): the functions refuse a malformed call with SQLSTATE 22023 (HTTP 400); the client shows it as `unavailable`.
+    it('reads a refused call (22023, HTTP 400) as unavailable', async () => {
+      const refusing = createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false }, global: { fetch: async () =>
+        new Response(JSON.stringify({ code: '22023', message: 'history: a cursor needs both after_ms and after_entry', details: null, hint: null }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }) } });
+      await expect(readHistory(refusing, GID, 'tournament', `5000:${TID}:2:0`)).rejects.toMatchObject({ code: 'unavailable' });
+      await expect(readHistoryCounts(refusing, GID)).rejects.toMatchObject({ code: 'unavailable' });
     });
     // Patch 1.9 Task 27: the owner's own card shows its own rewards beside its history rows, from its own `activities` (owner-only
     // under RLS): one read per page, for the page's activities only, never a receipt or anything but the summary's rewards.

@@ -2,15 +2,21 @@
  * The public projections a visitor may SELECT: eight base tables, the five invoker views over them, tournament_views, the
  * marketplace offers (Task 18.1, M14), the season rows and their frozen standings archive (Task 21.1), and the game messages
  * (M25: public text, visible rows only; since M34 a visitor sees only the broadcasts, see RECIPIENT_ROWS), the patch list and its features (M26: public text), due dungeon fights (M30), and published Game Info. Patch 1.9
- * (M37): the offers with their sellers' class, league and level (market_offer_reads), the details a settled Arena bout or expedition
- * keeps (result_details, due like recent_results), and every gladiator's history and its counts (gladiator_history_reads,
- * gladiator_history_counts; invoker views over open projections). Shared by the visitor read tests (Task 13.1) and the release access
- * matrix (Task 23.1), which hand-list no other relation.
+ * (M37): the offers with their sellers' class, league and level (market_offer_reads) and the details a settled Arena bout or expedition
+ * keeps (result_details, due like recent_results). Since S-02 (2.0) the history views (gladiator_history_reads,
+ * gladiator_history_counts) are no longer OPEN: clients read one gladiator's history through CLIENT_FUNCTIONS. Shared by the visitor
+ * read tests (Task 13.1) and the release access matrix (Task 23.1), which hand-list no other relation.
  */
 export const OPEN = ['world_revision_state', 'world_actors', 'public_profiles', 'recent_results', 'activity_stages', 'arena_standings',
   'tournament_bout_results', 'tournament_placements', 'visible_events', 'world_revision', 'world_actor_reads', 'public_profile_reads',
   'arena_standing_reads', 'tournament_views', 'market_offers', 'seasons', 'season_standings', 'game_messages', 'patches', 'patch_features',
-  'dungeon_fights', 'game_info_reads', 'market_offer_reads', 'result_details', 'gladiator_history_reads', 'gladiator_history_counts'];
+  'dungeon_fights', 'game_info_reads', 'market_offer_reads', 'result_details'];
+/**
+ * S-02 (2.0, supabase/sql/32-security-fixes.sql): the only functions a client role (anon, authenticated) may EXECUTE, one gladiator's
+ * history page (20 rows at most) and its counts, named as the access audit names a function (scripts/access-audit.sql: schema, name and
+ * `oidvectortypes`). Both are invoker with an empty search path; the backend may call them too. Nothing else is executable by a client.
+ */
+export const CLIENT_FUNCTIONS = ['public.gladiator_history_page(uuid, text, bigint, text)', 'public.gladiator_history_tally(uuid)'] as const;
 /**
  * Patch 1.9 (M34): the OPEN relations that also hold one account's own rows. `game_messages` shows visitors the broadcasts only;
  * a team reply (recipient_id set) is its recipient's alone, through the auth.uid() filter of its read policy. The release access

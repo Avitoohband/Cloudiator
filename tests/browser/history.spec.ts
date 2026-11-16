@@ -347,10 +347,11 @@ test.describe('A gladiator’s history on the card (fixture)', () => {
   });
 });
 
-// The live game (M37's public views through the live gateway; the development-only intercepted transport): another gladiator's history is
-// read from `gladiator_history_reads` and `gladiator_history_counts`, by a visitor too, and never asks the owner-only `activities`; only the
-// viewer's own card asks `activities` for its own rewards, for the rows it shows.
-test.describe('A gladiator’s history from the live views', () => {
+// The live game (the history through the live gateway; the development-only intercepted transport): another gladiator's history is read
+// through the two bounded functions (S-02, 2.0: `rpc/gladiator_history_page` and `rpc/gladiator_history_tally`, never the M37 views), by a
+// visitor too, and never asks the owner-only `activities`; only the viewer's own card asks `activities` for its own rewards, for the rows it
+// shows.
+test.describe('A gladiator’s history from the live functions', () => {
   test.skip(production, 'Live mode uses the development-only intercepted Supabase transport.');
   const NOW = worldFixture.serverNowMs, DAY = 86_400_000, lucilla = ARENA_GLADIATORS.lucilla, aster = ownerFixture.gladiatorId;
   const ACT = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -383,9 +384,9 @@ test.describe('A gladiator’s history from the live views', () => {
     await expect(chips(card).getByRole('button', { name: 'Arena 1–1', exact: true })).toBeVisible();
     await expect(historyRows(card).first()).toContainText(/vs Aster.*Arena · .* · Silver league/);
     await expect(historyRows(card).nth(1)).toContainText('replay no longer kept');
-    const reads = live.requests.filter(r => r.table === 'gladiator_history_reads');
-    expect(reads.map(r => [r.query.get('gladiator_id'), r.query.get('kind')])).toEqual([[`eq.${lucilla.id}`, 'eq.arena']]);
-    expect(live.count('gladiator_history_counts')).toBe(1);
+    const reads = live.requests.filter(r => r.table === 'gladiator_history_page');
+    expect(reads.map(r => [...r.query])).toEqual([[['gladiator_id', lucilla.id], ['history_kind', 'arena']]]);
+    expect(live.count('gladiator_history_tally')).toBe(1);
     expect(ownRewardReads(live.requests)).toEqual([]);
     await expect(card).not.toContainText(PRIVATE);
 
@@ -407,17 +408,17 @@ test.describe('A gladiator’s history from the live views', () => {
     await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
     const card = await fromList(page, 'Lucilla');
     // A failed first page says so; Try again reads it again and hands the focus to the chip shown (fix round 1), never to the page.
-    live.fail('gladiator_history_reads');
+    live.fail('gladiator_history_page');
     await card.getByRole('button', { name: 'History', exact: true }).click();
     await expect(card.getByRole('alert')).toContainText('This history could not be loaded right now.');
-    live.fail('gladiator_history_reads', false);
+    live.fail('gladiator_history_page', false);
     await card.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(historyRows(card)).toHaveCount(2);
     await expect(chips(card).getByRole('button', { name: /^Arena/ })).toBeFocused();
     await expect(historyRows(card).first().getByRole('button', { name: /^Watch: vs Aster/ })).toBeVisible();
     await expect(card.locator('[data-history-footer]')).toHaveText('Rewards stay private. Anyone can watch a kept replay; it shows the fights, never loot.');
     expect(live.requests.filter(r => r.table === 'activities')).toEqual([]);
-    expect(live.requests.filter(r => r.table === 'gladiator_history_reads').every(r => r.reader === null)).toBe(true);
+    expect(live.requests.filter(r => r.table === 'gladiator_history_page').every(r => r.reader === null)).toBe(true);
   });
 
   // Patch 1.9 Task 32: Back from a replay lands on the page and row the replay was opened from. The card closes under a scene and its store is
@@ -464,12 +465,12 @@ test.describe('A gladiator’s history from the live views', () => {
     const per = await perPage(page), known = Math.floor(20 / per);
     await expect(historyRows(card)).toHaveCount(per);
     await bar.getByRole('button', { name: `Go to page ${known}`, exact: true }).click();
-    live.fail('gladiator_history_reads');
+    live.fail('gladiator_history_page');
     await bar.getByRole('button', { name: 'Next page', exact: true }).click();
     await expect(bar).toContainText('Could not load more. Try Next again.');
     await expect(label).toHaveText(`Page ${known}`);
     await expect(historyRows(card)).toHaveCount(per);
-    live.fail('gladiator_history_reads', false);
+    live.fail('gladiator_history_page', false);
     await bar.getByRole('button', { name: 'Next page', exact: true }).click();
     await expect(label).toHaveText(`Page ${known + 1} of ${Math.ceil(30 / per)}`);
   });
@@ -478,9 +479,9 @@ test.describe('A gladiator’s history from the live views', () => {
     await quietArrivals(context);
     const many = Array.from({ length: 50 }, (_, i) => row(lucilla.id, i + 1, { opponent: { name: `Rival ${i + 1}`, npc: false } }));
     await routeLiveReads(context, { world, history: many });
-    // The reads that continue after the first twenty (they carry the cursor's `or` filter) fail once this is set.
+    // The reads that continue after the first twenty (they carry the cursor's `after_ms` and `after_entry`) fail once this is set.
     let failCursor = false;
-    await context.route('**/rest/v1/gladiator_history_reads*', route => (failCursor && new URL(route.request().url()).searchParams.has('or')
+    await context.route('**/rest/v1/rpc/gladiator_history_page*', route => (failCursor && new URL(route.request().url()).searchParams.has('after_ms')
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }) : route.fallback()));
     await page.goto('/game/');
     await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });

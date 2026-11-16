@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { sql, admin, account, anonymous, resetIdentity, creation } from '../fixtures/db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { OPEN, RECIPIENT_ROWS, PUBLIC_TOURNAMENT_COLUMNS, ECONOMY_OWNER_ONLY, TITLE_TABLES, TITLE_FUNCTIONS, TITLE_TRIGGER_FUNCTIONS,
-  TITLES_OWNER_ONLY, AWARDS_OWNER_ONLY } from '../fixtures/access.ts';
+  TITLES_OWNER_ONLY, AWARDS_OWNER_ONLY, CLIENT_FUNCTIONS } from '../fixtures/access.ts';
 
 // Task 23.1 (M17): the release access matrix. Every expectation is derived from the catalog through the exported operator
 // audit (scripts/access-audit.sql, one read-only SELECT), except the OPEN list of visitor projections
@@ -300,6 +300,9 @@ const SERVICE_ROLE = [
   'function public.edit_schedule(uuid, uuid, jsonb): EXECUTE',
   'function public.expedition_settlement_input(uuid, uuid): EXECUTE',
   'function public.fail_job(uuid, uuid, text): EXECUTE',
+  // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
+  'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
+  'function public.gladiator_history_tally(uuid): EXECUTE',
   'function public.queue_build(uuid, uuid, jsonb): EXECUTE',
   // Game messages (M25): marking a message read, backend only and without a receipt. post_message, hide_message and
   // valid_message_body (the table's CHECK, run as the owner) are operator-only: no client role and not service_role.
@@ -487,11 +490,12 @@ describe('release access matrix', () => {
   it('grants visitors SELECT on the open projections only and nothing else on any relation', async () => {
     const rows = await audit();
     // anon's whole effective set outside policies, defaults (both checked below) and the platform's settings: the open
-    // projections, the public tournament columns and USAGE on schema public. No sequence, function, role membership or private
-    // schema.
+    // projections, the public tournament columns, EXECUTE on the two history functions (S-02) and USAGE on schema public. No
+    // sequence, other function, role membership or private schema.
     expect(lines(rows.filter(r => r.grantee === 'anon' && !['policy', 'default', ...PLATFORM_SECTIONS].includes(r.section)))).toEqual([
       ...OPEN.filter(o => o !== 'tournament_views').map(o => `relation public.${o} anon SELECT`),
       ...PUBLIC_TOURNAMENT_COLUMNS.split(',').map(c => `column public.tournament_views.${c} anon SELECT`),
+      ...CLIENT_FUNCTIONS.map(f => `function ${f} anon EXECUTE`),
       'schema public anon USAGE',
     ].sort());
     // PUBLIC reaches every role, so it holds nothing on any relation, column or sequence. Its one privilege outside functions
@@ -511,15 +515,16 @@ describe('release access matrix', () => {
         'relation public.matrix_probe anon TRIGGER', 'sequence public.matrix_probe_seq anon USAGE']));
   });
 
-  it('grants authenticated users no write on any table and no execute on any function', async () => {
+  it('grants authenticated users no write on any table and execute only on the two history functions', async () => {
     const rows = await audit();
     const mine = rows.filter(r => r.grantee === 'authenticated');
     // Relations and columns: SELECT only, and only in public.
     expect(lines(mine.filter(r => ['relation', 'column'].includes(r.section) && r.privilege !== 'SELECT'))).toEqual([]);
     expect(lines(mine.filter(r => ['relation', 'column'].includes(r.section) && !r.object.startsWith('public.')))).toEqual([]);
-    // No sequence, function or role membership; USAGE on schema public only (private is not exposed).
+    // No sequence or role membership; EXECUTE on the two history functions only (S-02); USAGE on schema public only (private is
+    // not exposed).
     expect(lines(mine.filter(r => ['sequence', 'function', 'membership', 'schema'].includes(r.section))))
-      .toEqual(['schema public authenticated USAGE']);
+      .toEqual([...CLIENT_FUNCTIONS.map(f => `function ${f} authenticated EXECUTE`), 'schema public authenticated USAGE'].sort());
     // Every readable table is filtered by a SELECT policy for signed-in readers (row security is on everywhere: next case).
     const readable = new Set(mine.filter(r => ['relation', 'column'].includes(r.section)).map(r => relationOf(r.object)));
     for (const o of OPEN) expect(readable.has(`public.${o}`), o).toBe(true);
@@ -693,9 +698,11 @@ describe('release access matrix', () => {
   it('opens the history and the seller band to every reader, read-only, with the details written only by the settlement trigger (M37)', async () => {
     const rows = await audit();
     const M37 = ['public.gladiator_history_counts', 'public.gladiator_history_reads', 'public.market_offer_reads', 'public.result_details'];
-    // Visitors and players SELECT them and nothing else; the backend reads them and inserts details; PUBLIC holds nothing.
+    const HISTORY_VIEWS = ['public.gladiator_history_counts', 'public.gladiator_history_reads'];
+    // Visitors and players SELECT the seller band and the details and nothing else; the backend reads all four and inserts details;
+    // PUBLIC holds nothing. S-02 (2.0): the two history views keep the backend's SELECT only; clients call CLIENT_FUNCTIONS instead.
     expect(lines(rows.filter(r => ['relation', 'column'].includes(r.section) && M37.includes(relationOf(r.object))))).toEqual([
-      ...M37.flatMap(o => [`relation ${o} anon SELECT`, `relation ${o} authenticated SELECT`]),
+      ...M37.filter(o => !HISTORY_VIEWS.includes(o)).flatMap(o => [`relation ${o} anon SELECT`, `relation ${o} authenticated SELECT`]),
       ...M37.filter(o => o !== 'public.result_details').map(o => `relation ${o} service_role SELECT`),
       'relation public.result_details service_role INSERT', 'relation public.result_details service_role SELECT'].sort());
     // The details' one read policy: due like the public result, for visitors and players.
@@ -720,7 +727,16 @@ describe('release access matrix', () => {
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {
     const rows = await audit();
     expect(lines(rows.filter(r => ['security-definer', 'search-path'].includes(r.section)))).toEqual([]);
-    expect(lines(rows.filter(r => r.section === 'function' && CLIENT_ROLES.includes(r.grantee)))).toEqual([]);
+    // S-02 (2.0): a client role executes exactly the two history functions (anon and authenticated; PUBLIC none), and both are
+    // invoker, stable, with an empty search path.
+    expect(lines(rows.filter(r => r.section === 'function' && CLIENT_ROLES.includes(r.grantee))))
+      .toEqual(CLIENT_FUNCTIONS.flatMap(f => [`function ${f} anon EXECUTE`, `function ${f} authenticated EXECUTE`]).sort());
+    expect(await sql`select p.oid::regprocedure::text as fn, p.prosecdef as definer, p.proconfig as config, p.provolatile as volatility,
+      has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
+      has_function_privilege('service_role', p.oid, 'EXECUTE') as service from pg_proc p
+      where p.pronamespace='public'::regnamespace and p.proname in ('gladiator_history_page', 'gladiator_history_tally') order by 1`)
+      .toEqual(['gladiator_history_page(uuid,text,bigint,text)', 'gladiator_history_tally(uuid)'].map(fn => ({ fn, definer: false,
+        config: ['search_path=""'], volatility: 's', anon: true, authenticated: true, service: true })));
     // Every function in public and private outside extensions is audited: the backend's and the owner-only ones together.
     const [{ count }] = await sql`select count(*)::int as count from pg_proc p where p.pronamespace in ('public'::regnamespace,'private'::regnamespace)
       and not exists (select 1 from pg_depend d where d.classid='pg_proc'::regclass and d.objid=p.oid and d.deptype='e')`;
@@ -818,7 +834,8 @@ describe('release access matrix', () => {
       pg_relation_is_updatable(c.oid, true) as updatable
       from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname in ('public','private') and c.relkind in ('r','v','m','p','f') order by 1,2`;
-    const functions = await sql`select n.nspname as schema, p.proname as name, coalesce(p.proargnames, '{}') as args
+    // The input arguments' names only (a function returning a table names its columns after them: S-02's history page and tally).
+    const functions = await sql`select n.nspname as schema, p.proname as name, coalesce(p.proargnames[1:p.pronargs], '{}') as args
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private')
         and not exists (select 1 from pg_depend d where d.classid='pg_proc'::regclass and d.objid=p.oid and d.deptype='e') order by 1,2`;
     const before = await contents();
@@ -836,9 +853,12 @@ describe('release access matrix', () => {
         check(`${who} update ${r.name}`, (await client.from(r.name).update({ [r.col]: null }).is(r.col, null)).error, refusal(r.updatable, 4));
         check(`${who} delete ${r.name}`, (await client.from(r.name).delete().is(r.col, null)).error, refusal(r.updatable, 16));
       }
+      // S-02 (2.0): the two history functions are every client's (CLIENT_FUNCTIONS); called with a null gladiator id they refuse
+      // the call themselves (22023) before reading anything. Every other public function is refused for want of EXECUTE.
+      const clientCallable = CLIENT_FUNCTIONS.map(f => f.slice('public.'.length, f.indexOf('(')));
       for (const fn of functions.filter(fn => fn.schema === 'public')) {
         const args = Object.fromEntries((fn.args as string[]).map(name => [name, null]));
-        check(`${who} rpc ${fn.name}`, (await client.rpc(fn.name, args)).error, ['42501']);
+        check(`${who} rpc ${fn.name}`, (await client.rpc(fn.name, args)).error, clientCallable.includes(fn.name) ? ['22023'] : ['42501']);
       }
       // Real writes aimed at the owner's own rows, which a granted privilege would have reached.
       check(`${who} raises the owner's money`, (await client.from('wallets').update({ money: 1_000_000_000 }).eq('gladiator_id', f.gid)).error, ['42501']);

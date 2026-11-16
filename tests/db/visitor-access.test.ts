@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql, admin, account, anonymous, resetIdentity, creation } from '../fixtures/db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { readWorld, readProfile, readStandings, readTournament, readTimeline, readRecent } from '../../src/lib/api/reads.ts';
-import { OPEN, PUBLIC_TOURNAMENT_COLUMNS } from '../fixtures/access.ts';
+import { OPEN, PUBLIC_TOURNAMENT_COLUMNS, CLIENT_FUNCTIONS } from '../fixtures/access.ts';
 
 // Task 13.1 (M13): visitors (the `anon` role) read the sanitized public projections, and nothing else.
 const commands = createDatabase(admin);
@@ -111,9 +111,17 @@ describe('visitor read access', () => {
   it('lets visitors select exactly the public projections, read-only', async () => {
     expect(await anonSelectable()).toEqual([...OPEN].sort());
     expect(await anonWritable()).toEqual([]);
-    expect(await anonExecutable()).toEqual([]);
+    // S-02 (2.0): a visitor executes the two history functions and nothing else (as regprocedure names them: no schema, no spaces).
+    expect(await anonExecutable()).toEqual(CLIENT_FUNCTIONS.map(f => f.slice('public.'.length).replaceAll(', ', ',')).sort());
     // Through the Data API too: every opened object refuses a visitor's write.
     for (const object of OPEN) expect((await anonymous.from(object).insert({}).select()).error, object).not.toBeNull();
+    // S-02: the history views are closed to a visitor, filtered by a gladiator or not (the functions read one gladiator's rows).
+    for (const view of ['gladiator_history_reads', 'gladiator_history_counts']) {
+      for (const read of [anonymous.from(view).select('*'), anonymous.from(view).select('*').eq('gladiator_id', randomUUID())]) {
+        const { data, error } = await read;
+        expect([error?.code ?? null, data], view).toEqual(['42501', null]);
+      }
+    }
   });
 
   it('never exposes the tournament pairing job to any client', async () => {

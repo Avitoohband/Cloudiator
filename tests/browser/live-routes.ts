@@ -118,7 +118,8 @@ export type LiveData = {
   feedback?: readonly OwnFeedback[];
   /**
    * Patch 1.9 Task 27: the public history (the M37 `gladiator_history_reads` view rows, snake_case, each with its `gladiator_id`), readable by
-   * visitors too, and the `gladiator_history_counts` the transport counts from them; none by default.
+   * visitors too. Since S-02 (2.0) the transport serves them only through the two history functions (`historyCall`): one gladiator's page
+   * of one kind (`gladiator_history_page`) and its counts (`gladiator_history_tally`); none by default.
    */
   history?: readonly Row[];
   /** When set, only this account can see the fixture owner and its activities. Other signed-in readers receive no owner rows. */
@@ -285,8 +286,11 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       return readerOf(request) === null ? json(route, { ok: false, code: 'unauthenticated' }, 401) : json(route, { ok: true });
     }
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
-    const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
-    if (!table || request.method() !== 'GET') throw new Error(`Unexpected live transport request ${request.method()} ${url.pathname}`);
+    // A table or view, or (S-02) one of the two history functions, which the app calls with GET: `table` names either.
+    const path = /^\/rest\/v1\/(rpc\/)?([a-z_]+)$/.exec(url.pathname), table = path?.[2], rpc = path?.[1] !== undefined;
+    if (!table || request.method() !== 'GET' || rpc !== HISTORY_FUNCTIONS.includes(table)) {
+      throw new Error(`Unexpected live transport request ${request.method()} ${url.pathname}`);
+    }
     const reader = readerOf(request);
     requests.push({ table, reader, query: url.searchParams, at: Date.now() });
     const wait = delays.get(table);
@@ -296,6 +300,10 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     if (reader !== null && ((rejecting && !renewed.has(bearerOf(request) ?? '')) || reader === INVALID_READER)) return json(route, { code: 'PGRST301', message: 'JWT could not be verified' }, 401);
     if (refused.has(table)) return json(route, { code: '42501', message: `permission denied for table ${table}`, details: null, hint: null }, 401);
     if (failing.has(table)) return json(route, { code: 'XX000', message: 'internal error', details: null, hint: null }, 500);
+    if (rpc) {
+      const answer = historyCall(table, url.searchParams, data.history ?? []);
+      return answer === 'invalid' ? json(route, { code: '22023', message: `invalid ${table} call`, details: null, hint: null }, 400) : json(route, answer);
+    }
     const rows = liveRows(table, url.searchParams, { world, owner, now: now(), reader, data });
     if (rows === 'refused') return json(route, { code: '42501', message: `permission denied for table ${table}`, details: null, hint: null }, 401);
     if ((request.headers().accept ?? '').includes('application/vnd.pgrst.object+json')) {
@@ -503,9 +511,6 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     // asked for, and the gladiator it embeds with its level and XP now and the count of results that settled after the server's now:
     // none here, every result a spec lists has been revealed) and the owner's bouts as `readBouts` selects them.
     activities: { private: true, rows: ownsRows ? activityRows(timelines, owner, data) : [] },
-    // Patch 1.9 Task 27 (M37's public views): any gladiator's history rows, and per gladiator its counts and wins of each kind.
-    gladiator_history_reads: { rows: [...(data.history ?? [])] },
-    gladiator_history_counts: { rows: historyCounts(data.history ?? []) },
     // Patch 1.9 (M34): the account's own feedback, the six columns its grant serves (RLS: `owner_id = auth.uid()`).
     feedback: { private: true, rows: ownsRows ? (data.feedback ?? []).map(f => ({ id: f.id, category: f.category, text: f.text, status: f.status,
       created_at_ms: f.createdAtMs, answered_at_ms: f.answeredAtMs })) : [] },
@@ -546,17 +551,35 @@ function activityRows(timelines: readonly RevealedTimeline[], owner: OwnerState 
   return [...rows.values()];
 }
 
-/** The M37 counts view: per gladiator, how many history rows of each kind, and how many of them were won. */
-function historyCounts(rows: readonly Row[]): Row[] {
-  const counts = new Map<string, Row>();
-  for (const row of rows) {
-    const id = String(row.gladiator_id), kind = String(row.kind);
-    const counted = counts.get(id) ?? { gladiator_id: id, arena: 0, arena_won: 0, tournament: 0, tournament_won: 0, expedition: 0, expedition_won: 0 };
-    counted[kind] = Number(counted[kind]) + 1;
-    if (row.result === 'victory') counted[`${kind}_won`] = Number(counted[`${kind}_won`]) + 1;
-    counts.set(id, counted);
+/** S-02 (2.0): the two functions every reader calls for a gladiator's history; the M37 views behind them are closed to clients. */
+const HISTORY_FUNCTIONS: readonly string[] = ['gladiator_history_page', 'gladiator_history_tally'];
+/**
+ * S-02 (2.0): a GET of one of the two history functions, answered from the spec's `history` rows (the M37 view rows, each with its
+ * `gladiator_id`) as supabase/sql/32-security-fixes.sql answers it. `gladiator_history_page`: one gladiator's rows of one kind, newest
+ * first by `fought_at_ms`, then by `entry_id`, after the cursor's row (`after_ms` and `after_entry`), 20 at most, without the
+ * `gladiator_id`. `gladiator_history_tally`: one row of that gladiator's counts and wins of each kind (zeros without history). A call
+ * the functions refuse (no gladiator, an unknown kind, half a cursor, a cursor id over 80 characters) is `'invalid'` (22023, HTTP 400).
+ */
+export function historyCall(fn: string, params: URLSearchParams, history: readonly Row[]): Row[] | 'invalid' {
+  const gladiatorId = params.get('gladiator_id');
+  if (!gladiatorId) return 'invalid';
+  const mine = history.filter(row => row.gladiator_id === gladiatorId);
+  if (fn === 'gladiator_history_tally') {
+    const counted: Row = { arena: 0, arena_won: 0, tournament: 0, tournament_won: 0, expedition: 0, expedition_won: 0 };
+    for (const row of mine) {
+      const kind = String(row.kind);
+      counted[kind] = Number(counted[kind]) + 1;
+      if (row.result === 'victory') counted[`${kind}_won`] = Number(counted[`${kind}_won`]) + 1;
+    }
+    return [counted];
   }
-  return [...counts.values()];
+  const kind = params.get('history_kind'), afterMs = params.get('after_ms'), afterEntry = params.get('after_entry');
+  if (!['arena', 'tournament', 'expedition'].includes(kind ?? '') || (afterMs === null) !== (afterEntry === null) || (afterEntry ?? '').length > 80) return 'invalid';
+  const after = afterMs === null || afterEntry === null ? null : { ms: afterMs, entry: afterEntry };
+  return mine.filter(row => row.kind === kind && (after === null || compare(row.fought_at_ms, after.ms) < 0
+      || (compare(row.fought_at_ms, after.ms) === 0 && compare(row.entry_id, after.entry) > 0)))
+    .sort((a, b) => -compare(a.fought_at_ms, String(b.fought_at_ms)) || compare(a.entry_id, String(b.entry_id)))
+    .slice(0, 20).map(({ gladiator_id: _id, ...row }) => row);
 }
 
 /** Round r of R reveals `ceil(duration × r / (R + 1))` after the start (spec §8.4; written apart from the app's helper). */

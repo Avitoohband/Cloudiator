@@ -15,9 +15,10 @@ export function rewardWords(day: number): string {
   return reward.gold ? `${reward.gold} gold` : `${reward.salvage} salvage and ${reward.renown} renown`;
 }
 
+/** As the approved mockup draws it, today's tile reads Today in its gold frame before and after the claim (then dimmed with the ✓). */
 export function tileOf(n: number, day: number, claimed: boolean): { label: string; done: boolean; today: boolean; next: boolean; name: string } {
   const done = n < day || (claimed && n === day);
-  const today = !claimed && n === day;
+  const today = n === day;
   const next = claimed && day < 7 && n === day + 1;
   return { label: today ? 'Today' : next ? 'Next' : `Day ${n}`, done, today, next,
     name: `Day ${n}: ${rewardWords(n)}${done ? ', claimed' : today ? ', today' : next ? ', next' : ''}` };

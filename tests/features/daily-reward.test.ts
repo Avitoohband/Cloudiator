@@ -29,6 +29,8 @@ it('shows Day 3 ready: head, seven tiles, Claim 15 gold and the note (daily rewa
   expect(Array.from({ length: 7 }, (_, index) => tileOf(index + 1, 3, false).label)).toEqual(['Day 1', 'Day 2', 'Today', 'Day 4', 'Day 5', 'Day 6', 'Day 7']);
   expect(html).toContain('aria-label="Claim 15 gold"');
   expect(text(html)).toContain('Claim once a day. Miss a day and the streak starts again at Day 1.');
+  // The approved mockup draws the tiles' coin, cog and laurel at 20 px (the Claim button's at 18 px).
+  expect(html.slice(html.indexOf('<ol'), html.indexOf('</ol>')).match(/width:20px/g)).toHaveLength(8);
 });
 
 it('shows today’s claim and when the next day starts (daily reward)', () => {
@@ -38,6 +40,9 @@ it('shows today’s claim and when the next day starts (daily reward)', () => {
   expect(text(html)).toContain('Next: Day 4, 15 gold, at 2:00 AM (in 7 h 42 min).');
   expect(html).toContain('<b>Day 4, 15 gold</b>');
   expect(tileOf(4, 3, true)).toMatchObject({ label: 'Next', next: true, done: false });
+  // As drawn (daily-desktop-claimed.png): today's tile keeps "Today" and its gold frame, dimmed with the ✓; only the amount is bold.
+  expect(tileOf(3, 3, true)).toEqual({ label: 'Today', done: true, today: true, next: false, name: 'Day 3: 15 gold, claimed' });
+  expect(html).toContain('Claimed today: <b>+15 gold</b>');
   expect(html).not.toContain('aria-label="Claim ');
   expect(claimedNote(claim, nowMs, '24', 'Asia/Jerusalem').when).toBe('at 02:00 (in 7 h 42 min).');
 });
@@ -72,6 +77,18 @@ it('names the button by the dot and words each refusal (daily reward)', () => {
   expect(card(ready, null, PREVIEW_TEXT)).toContain('role="alert"');
   expect(untilText(59_999)).toBe('0 min');
   expect(untilText(3_600_000)).toBe('1 h 0 min');
+});
+
+it('drops a refusal line once the card shows today’s claim, and lets the claimed line take the focus (daily reward)', () => {
+  // A lost answer whose claim landed: the next owner read shows it, and "Retry to confirm the same claim" has nothing left to retry.
+  const lost = 'The claim could not be confirmed. Retry to confirm the same claim.';
+  expect(card(ready, null, lost)).toContain('role="alert"');
+  const claimed = card({ ...ready, claimed: claim }, claim, lost);
+  expect(claimed).not.toContain('role="alert"');
+  expect(text(claimed)).not.toContain(lost);
+  // When Claim leaves under the focus, the shell's focus rescue gives the focus to this marked line.
+  expect(claimed).toMatch(/<p[^>]*role="status"[^>]*>/);
+  expect(claimed.match(/<p[^>]*role="status"[^>]*>/)![0]).toMatch(/tabindex="-1".*data-focus-target=""|data-focus-target="".*tabindex="-1"/);
 });
 
 it('drops a claim answer of an earlier day once the owner read names a new day (daily reward)', () => {

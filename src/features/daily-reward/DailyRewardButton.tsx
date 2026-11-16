@@ -40,19 +40,22 @@ export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, tim
           return <li key={n} aria-label={tile.name} className={[styles.day, n === 7 ? styles.big : '', tile.done ? styles.done : '', tile.today ? styles.today : '', tile.next ? styles.next : ''].join(' ')}>
             <span className={styles.label}>{tile.label}</span>
             {n === 7 ? <span className={styles.two}>
-              <span><span className={styles.icon}><AtlasIcon frame="salvage" size={18} /></span><span className={styles.amount}>{reward.salvage}</span></span>
-              <span><span className={styles.icon}><AtlasIcon frame="renown" size={18} /></span><span className={styles.amount}>{reward.renown}</span></span>
-            </span> : <><span className={styles.icon}><AtlasIcon frame="money" size={18} /></span><span className={styles.amount}>{reward.gold}</span></>}
+              <span><span className={styles.icon}><AtlasIcon frame="salvage" size={20} /></span><span className={styles.amount}>{reward.salvage}</span></span>
+              <span><span className={styles.icon}><AtlasIcon frame="renown" size={20} /></span><span className={styles.amount}>{reward.renown}</span></span>
+            </span> : <><span className={styles.icon}><AtlasIcon frame="money" size={20} /></span><span className={styles.amount}>{reward.gold}</span></>}
             {tile.done && <span className={styles.check} aria-hidden="true">✓</span>}
           </li>;
         })}
       </ol>
-      {shown ? <div className={styles.claimed} role="status"><span aria-hidden="true">✓</span><b>Claimed today: {claimedWords(shown)}</b></div>
-        : <button type="button" className={styles.claim} aria-label={`Claim ${rewardWords(day)}`} disabled={busy} aria-busy={busy} onClick={onClaim} data-daily-claim="">
+      {/* When Claim leaves under the focus, the shell's focus rescue gives it to this marked line, which a screen reader then reads. */}
+      {shown ? <p className={styles.claimed} role="status" tabIndex={-1} data-focus-target=""><span aria-hidden="true">✓</span><span>Claimed today: <b>{claimedWords(shown)}</b></span></p>
+        // Busy, Claim stays focusable (aria-disabled; `claim` ignores a press then): Chrome drops the focus of a disabled button.
+        : <button type="button" className={styles.claim} aria-label={`Claim ${rewardWords(day)}`} aria-disabled={busy || undefined} aria-busy={busy} onClick={onClaim} data-daily-claim="">
           Claim {reward.gold ? <><AtlasIcon frame="money" size={18} />{reward.gold} gold</>
             : <><AtlasIcon frame="salvage" size={18} />{reward.salvage} salvage and <AtlasIcon frame="renown" size={18} />{reward.renown} renown</>}
         </button>}
-      {message && <p className={styles.error} role="alert">{message}</p>}
+      {/* A refusal line belongs to an unconfirmed claim: once the owner read shows today's claim, nothing is left to retry. */}
+      {message && !shown && <p className={styles.error} role="alert">{message}</p>}
       <p className={styles.note}>{note ? <>{note.lead}Next: <b>{note.next}</b>, {note.when}</> : readyNote(state)}</p>
     </div>
   </div>;

@@ -18,7 +18,7 @@ const card = (page: Page) => page.locator('[data-daily-reward-panel]');
 const claim = (page: Page) => card(page).getByRole('button', { name: /^Claim / });
 
 /** The owner read and command transport stand in for SQL33; no claim decision is made by the UI. */
-async function player(page: Page, options: { reward?: DailyRewardState; replies?: ('ok' | 'unavailable' | 'daily-limit')[]; away?: boolean } = {}) {
+async function player(page: Page, options: { reward?: DailyRewardState; replies?: ('ok' | 'unavailable' | 'daily-limit')[]; away?: boolean; delayMs?: number } = {}) {
   const user = await seedSession(page.context());
   let now = NOW;
   let owner: OwnerState = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(now / 4_800_000),
@@ -43,6 +43,7 @@ async function player(page: Page, options: { reward?: DailyRewardState; replies?
     }
     if (body.kind !== 'claim-daily-reward') return route.fallback();
     commands.push(body);
+    if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
     const reply = replies.shift() ?? 'ok';
     if (reply === 'unavailable') return answer(503, { ok: false, code: 'unavailable' });
     const day = owner.dailyReward!.day;
@@ -124,6 +125,24 @@ test.describe('Daily reward with the live transport', () => {
     await gift(page).click();
     await claim(page).click();
     await expect(card(page)).toContainText('Claimed today: +15 gold');
+    await expect(card(page).getByRole('alert')).toHaveCount(0);
+  });
+
+  test('a keyboard claim keeps the focus on Claim while it is sent and after a refusal, then gives it to the claimed line (daily reward)', async ({ page }) => {
+    await player(page, { replies: ['unavailable', 'ok'], delayMs: 500 });
+    await gift(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(claim(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    // A busy command button stays focusable (aria-disabled; useFocusRescue's rule): Chrome drops the focus of a disabled one.
+    await expect(claim(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(card(page).getByRole('alert')).toHaveText('The claim could not be confirmed. Retry to confirm the same claim.');
+    await expect(claim(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    const done = card(page).getByRole('status');
+    await expect(done).toContainText('Claimed today: +15 gold');
+    // Claim leaves the card: the claimed line takes the focus (a screen reader reads it), and the retry line goes with the claim.
+    await expect(done).toBeFocused();
     await expect(card(page).getByRole('alert')).toHaveCount(0);
   });
 

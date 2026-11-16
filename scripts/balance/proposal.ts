@@ -204,13 +204,14 @@ export function weaponMatchup(level: number, weapon: Weapon, candidate: Candidat
 
 export const PARTY_CLASSES: readonly ClassId[] = ['berserker', 'guardian', 'duelist'];
 export type DungeonSetup = { level?: number; humans?: number; filler?: 'hireling' | 'bot'; stances?: readonly Stance[];
-  armor?: ArmorKit | readonly ArmorKit[]; helperMultiplier?: number; helperBuild?: 'stock' | 'entry-balanced' };
+  armor?: ArmorKit | readonly ArmorKit[]; helperMultiplier?: number; helperHealthMultiplier?: number; helperArmor?: ArmorKit;
+  helperStance?: Stance; helperBuild?: 'stock' | 'entry-balanced' };
 
 /** Dungeon-only post-snapshot setting. The retained 0.9 hired factor is already present in stock. */
-export function dungeonHelper(stock: FighterSnapshot, factor = 1): FighterSnapshot {
-  if (!Number.isFinite(factor) || factor <= 0) throw new RangeError('Use a positive finite dungeon helper multiplier');
-  if (factor === 1) return stock;
-  const health = multiply(decimal(stock.maxHealth), decimal(factor));
+export function dungeonHelper(stock: FighterSnapshot, factor = 1, healthFactor = factor): FighterSnapshot {
+  if (![factor, healthFactor].every(value => Number.isFinite(value) && value > 0)) throw new RangeError('Use positive finite dungeon helper multipliers');
+  if (factor === 1 && healthFactor === 1) return stock;
+  const health = multiply(decimal(stock.maxHealth), decimal(healthFactor));
   return { ...stock, maxHealth: Math.max(1, Number(health.numerator / health.denominator)),
     baseDamage: fractionValue(multiply(decimal(stock.baseDamage), decimal(factor))) };
 }
@@ -228,10 +229,10 @@ export function dungeonParty(dungeon: Dungeon, candidate: Candidate, classes = P
     const template = dungeon.hired[role];
     const stock = setup.helperBuild === 'entry-balanced'
       ? dungeonHelper(simulationFighter(dungeon.requiredLevel, candidate, { weapon: 'sword', classId: template.classId,
-        stance: template.stance, context: 'expedition' }), RULES_V2.dungeon.hiredMultiplier)
+        stance: setup.helperStance ?? template.stance, armor: setup.helperArmor, context: 'expedition' }), RULES_V2.dungeon.hiredMultiplier)
       : hiredFighter(dungeon, role, RULES_V2);
     party.push({ id: `party-${seat}`, gladiatorId: filler === 'bot' ? `party-${seat}` : null,
-      name: role, side: 0, role: filler, seat, snapshot: dungeonHelper(stock, setup.helperMultiplier) });
+      name: role, side: 0, role: filler, seat, snapshot: dungeonHelper(stock, setup.helperMultiplier, setup.helperHealthMultiplier) });
   }
   return party;
 }
@@ -252,6 +253,7 @@ export type DungeonMeasurement = {
   bossTimeouts: number; freshBossTimeouts: number;
   party: SkirmishUnit[];
   stageFights: number[]; totalBossStartingHealth: number; totalBossDurationMs: number;
+  totalBossTurns: number; totalBossAttacks: number; totalPartyAttacks: number; meanBossTurns: number; meanCombinedAttackAttempts: number;
   humans: number; filler: string;
   firstSeed: string; lastSeed: string;
 };
@@ -268,6 +270,7 @@ export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?
   };
   let wins = 0, bossReached = 0, reachedWithThree = 0, roomsCleared = 0, startHealth = 0, duration = 0, freshBossWins = 0;
   let bossTimeouts = 0, freshBossTimeouts = 0;
+  let totalBossTurns = 0, totalBossAttacks = 0, totalPartyAttacks = 0;
   let outcomes = '', freshOutcomes = '';
   const roomWins = [0, 0, 0];
   const stageFights = [0, 0, 0, 0];
@@ -288,6 +291,9 @@ export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?
         [...hp, ...enemies.map(unit => unit.snapshot.maxHealth)]);
       if (ordinal === 4) {
         wonBoss = result.winner === 0; duration += result.durationMs;
+        totalBossTurns += Math.floor(result.durationMs / dungeon.major.intervalMs);
+        totalBossAttacks += result.totals[survivors.length].attacks;
+        totalPartyAttacks += result.totals.slice(0, survivors.length).reduce((sum, total) => sum + total.attacks, 0);
         if (result.durationMs === policy.rules.combat.maximumDurationMs) bossTimeouts++;
         break;
       }
@@ -315,6 +321,8 @@ export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?
     meanBossDurationMs: bossReached ? duration / bossReached : 0, freshBossWins, freshBossRate: freshBossWins / fights,
     freshLow95, freshHigh95, freshOutcomes, roomWins, bossTimeouts, freshBossTimeouts, party,
     stageFights, totalBossStartingHealth: startHealth, totalBossDurationMs: duration,
+    totalBossTurns, totalBossAttacks, totalPartyAttacks, meanBossTurns: bossReached ? totalBossTurns / bossReached : 0,
+    meanCombinedAttackAttempts: bossReached ? (totalBossAttacks + totalPartyAttacks) / bossReached : 0,
     firstSeed: `sim-${scenario}-${dungeon.id}-0`, lastSeed: `sim-${scenario}-${dungeon.id}-${fights - 1}` };
 }
 

@@ -15,7 +15,7 @@ import { classMatrix, expeditionChange, inspectLeagueSql, leaguePopulation, LEAG
   matrixSummary, maximumLeagueScores, measureExpedition, optionLeague, parseProposalOptions, weaponSweep, withWeapon } from '../../scripts/balance/round-two.ts';
 import { attackProfile, criticalMultiplier, prepareDuel, prepareParty, type AttackTotals } from '../../scripts/balance/proposal-combat.ts';
 import { bossForParty, LIVE_WEAPONS, partyProgression, rarityMatchup, scaledDungeonParty, weaponIdentity } from '../../scripts/balance/round-three.ts';
-import { FIXED_DUNGEONS } from '../../scripts/balance/round-five-dungeons.ts';
+import { SUSTAINED_DUNGEONS as FIXED_DUNGEONS } from '../../scripts/balance/round-six-dungeons.ts';
 import { BOSS_OVERRIDES, CRITICAL, DEMOTION, EVENING, PARTY_CLASSES, PROPOSED, TODAY, boutRenown, demotionSimulation, demotions, dungeonEnemies, dungeonParty,
   eveningSimulation, simulationStrength,
   eveningArithmetic, leagueIndex, leagueProfiles, measureDuel, measureDungeon, policyFor, precisionSweep, proposedLeague,
@@ -219,6 +219,7 @@ describe('offline rules v3 proposal helpers', () => {
       const row = measureDungeon(dungeon, TODAY, undefined, 12, 'run-parity');
       let outcomes = '';
       const roomWins = [0, 0, 0];
+      let bossReached = 0, bossTurns = 0, bossAttacks = 0, partyAttacks = 0;
       for (let n = 0; n < 12; n++) {
         const plan = planDungeonRun({ kind: 'dungeon', runId: 'test', slotIndex: 1, rulesVersion: 'v2', dungeonId: dungeon.id,
           startsAtMs: RULES_V2.clock.slotMs, seats: PARTY_CLASSES.map((classId, seat) => ({ seat: seat as 0 | 1 | 2,
@@ -226,10 +227,23 @@ describe('offline rules v3 proposal helpers', () => {
             level: dungeon.requiredLevel, build: simulationBuild(dungeon.requiredLevel, 'sword', false, classId) })) },
         `sim-run-parity-${dungeon.id}-${n}`, RULES_V2);
         outcomes += plan.fights[3]?.won ? '1' : '0';
+        const boss = plan.fights[3];
+        if (boss) {
+          bossReached++;
+          bossTurns += Math.floor(boss.log.durationMs / dungeon.major.intervalMs);
+          const attacks = boss.log.events.filter(event => event.kind === 'attack');
+          bossAttacks += attacks.filter(event => !event.attackerId.startsWith('party-')).length;
+          partyAttacks += attacks.filter(event => event.attackerId.startsWith('party-')).length;
+        }
         for (let ordinal = 0; ordinal < 3; ordinal++) if (plan.fights[ordinal]?.won) roomWins[ordinal]++;
       }
       expect(row.outcomes).toBe(outcomes);
       expect(row.roomWins).toEqual(roomWins);
+      expect(row.totalBossTurns).toBe(bossTurns);
+      expect(row.totalBossAttacks).toBe(bossAttacks);
+      expect(row.totalPartyAttacks).toBe(partyAttacks);
+      expect(row.meanBossTurns).toBe(bossReached ? bossTurns / bossReached : 0);
+      expect(row.meanCombinedAttackAttempts).toBe(bossReached ? (bossAttacks + partyAttacks) / bossReached : 0);
     }
   });
 
@@ -694,19 +708,34 @@ describe('offline rules v3 proposal helpers', () => {
     expect(new Set(inspection.workItems.map(item => `${item.file}:${item.line}`)).size).toBe(inspection.workItems.length);
   });
 
-  it('retains round-5 fixed-boss evidence and the stronger swing confidence requirement', () => {
+  it('retains round-6 sustained fixed-boss evidence and the stronger swing confidence requirement', () => {
     const report = JSON.parse(readFileSync(resolve(process.cwd(), 'docs/balance/2026-11-16-2.0-proposal.json'), 'utf8'));
-    expect(report.round).toBe(5);
+    expect(report.round).toBe(6);
     // A later reviewer commit must not invalidate otherwise identical saved evidence.
     expect(report.provenance.baseCommit).toMatch(/^[a-f0-9]{40}$/);
     expect(report.provenance.roundThreeBaseCommit).toBe('ad26b2f');
     expect(report.provenance.roundFourBaseCommit).toBe('3d61293');
     expect(report.provenance.roundTwoBaseCommit).toBe('b3f2483');
+    expect(report.provenance.roundFiveBaseCommit).toBe('aafadee584a37d8e7d3ca51ccb378e5216d4ee0d');
     expect(report.candidates.proposed).toEqual(PROPOSED);
     const failed = report.targetChecks.filter((check: { inside: boolean }) => !check.inside);
-    expect(failed).toEqual([]);
+    expect(failed.every((row: { category: string }) => ['boss one-human median', 'boss three-human cell'].includes(row.category))).toBe(true);
+    expect([...report.authorizedRelaxations, ...report.unresolvedSoftFailures].map((row: { id: string }) => row.id).sort())
+      .toEqual(failed.map((row: { id: string }) => row.id).sort());
     expect(report.numericalChecks.failedPointChecks).toBe(failed.length);
     expect(report.numericalChecks.nonBossCombatTargetsInside).toBe(true);
+    expect(report.numericalChecks.allEffectiveTargetsInside).toBe(report.unresolvedSoftFailures.length === 0);
+    expect(report.numericalChecks.passed).toBe(report.unresolvedSoftFailures.length === 0);
+    expect(report.numericalChecks.hardChecksPassed).toBe(true);
+    for (const row of report.authorizedRelaxations) {
+      expect(['boss one-human median', 'boss three-human cell']).toContain(row.category);
+      if (row.category === 'boss one-human median') expect(row.estimate >= .05 && row.estimate <= .20).toBe(true);
+    }
+    for (const row of report.unresolvedSoftFailures) {
+      expect(row.category).toBe('boss one-human median');
+      expect(row.estimate < .05 || row.estimate > .20).toBe(true);
+    }
+    expect(report.numericalChecks.hardBossShapePass).toBe(true);
     expect(report.axeSword.filter((row: { candidate: string }) => row.candidate === 'proposed')).toHaveLength(54);
     for (const row of report.axeSword.filter((row: { candidate: string }) => row.candidate === 'proposed')) {
       expect(row.fights).toBe(2000);
@@ -744,14 +773,39 @@ describe('offline rules v3 proposal helpers', () => {
         const recipe = FIXED_DUNGEONS[row.id as keyof typeof FIXED_DUNGEONS];
         expect(row.boss).toEqual({ maxHp: recipe.maxHp, damage: recipe.damage });
         expect(row.helperMultiplier).toBe(recipe.helperMultiplier);
+        expect(row.helperHealthMultiplier).toBe(recipe.helperHealthMultiplier ?? recipe.helperMultiplier);
+        expect(row.helperArmor).toBe(recipe.helperArmor ?? 'light');
+        expect(row.helperStance).toBe(recipe.helperStance ?? 'role-default');
         expect(row.helperBuild).toBe(recipe.helperBuild);
       }
     }
     expect(report.candidates.bosses.scaling).toBe('none');
     expect(report.candidates.bosses.fixed).toEqual(FIXED_DUNGEONS);
     expect(report.bossAcceptance).toHaveLength(3);
-    expect(report.bossAcceptance.every((row: { fullMedianPass: boolean; soloMedianPass: boolean; replacementPass: boolean; cellLimitsPass: boolean }) =>
-      row.fullMedianPass && row.soloMedianPass && row.replacementPass && row.cellLimitsPass)).toBe(true);
+    expect(report.bossAcceptance.every((row: { fullMedianPass: boolean; replacementPass: boolean }) =>
+      row.fullMedianPass && row.replacementPass)).toBe(true);
+    for (const row of report.bossAcceptance) {
+      expect(row.soloRelaxedPass).toBe(row.soloMedian >= .05 && row.soloMedian <= .20);
+      expect(row.soloRemainingMissPoints).toBeCloseTo(100 * Math.max(0, .05 - row.soloMedian, row.soloMedian - .20));
+      expect(row.cellLimitsPass).toBe(row.cellMinimum >= .05 && row.cellMaximum <= .60);
+      expect(row.cellLowerMissPoints).toBeCloseTo(100 * Math.max(0, .05 - row.cellMinimum));
+      expect(row.cellUpperMissPoints).toBeCloseTo(100 * Math.max(0, row.cellMaximum - .60));
+    }
+    expect(report.bossFightShapes).toHaveLength(3);
+    for (const shape of report.bossFightShapes) {
+      expect(shape.boss.maxHp).toBeGreaterThanOrEqual(shape.todayBoss.maxHp);
+      expect(shape.hit).toMatchObject({ noOneShotPass: true, healthFloorPass: true, intervalPass: true, intervalMs: 1300 });
+      expect(shape.hit.maximumFraction).toBeLessThanOrEqual(.30);
+      expect(shape.hit.minimumHitsToKillUnarmored).toBeGreaterThanOrEqual(4);
+      expect(shape.cellLengths).toHaveLength(108);
+      expect(shape.cellLengths.every((row: { timePass: boolean; turnsPass: boolean }) => row.timePass && row.turnsPass)).toBe(true);
+      expect(shape.noShorterCells).toBe(true);
+      expect(shape.noShorterCompositions).toBe(true);
+      for (const group of shape.byHumans) {
+        expect(group.proposed.meanDurationMs).toBeGreaterThanOrEqual(group.today.meanDurationMs);
+        expect(group.proposed.meanBossTurns).toBeGreaterThanOrEqual(group.today.meanBossTurns);
+      }
+    }
     expect(report.helperProfiles).toHaveLength(9);
     expect(report.botHelperIsolation).toHaveLength(5);
     expect(report.botHelperIsolation.every((row: { unchanged: boolean }) => row.unchanged)).toBe(true);

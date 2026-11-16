@@ -28,6 +28,7 @@ import { slotAt } from '@domain/clock';
 import { RULES_V1 } from '@domain/rules-v1';
 import { isTournamentSlot } from '@domain/tournament-slot';
 import { tournamentLookupId, tournamentSlotOf } from '../lib/tournament-id';
+import { tournamentReplayKept } from '../lib/replay-retention';
 
 /** One tournament lasts one 80-minute slot; its rewards settle at the end. */
 export const TOURNAMENT_DURATION_MS = RULES_V1.tournament.durationMs;
@@ -67,6 +68,23 @@ export function latestTournament(displayNowMs: number): TournamentWindow {
   let index = slotAt(time(displayNowMs)).index;
   for (let n = 0; n < SEARCH_SLOTS && index > 0 && !isTournamentSlot(slotAt(index * SLOT_MS)); n += 1) index -= 1;
   return windowOf(index);
+}
+
+/** The latest tournament, then every earlier tournament whose bout replays are still kept, newest first. */
+export function keptTournaments(displayNowMs: number): TournamentWindow[] {
+  const dates = [latestTournament(displayNowMs)];
+  for (let index = dates[0].slotIndex - 1; index >= 0; index -= 1) {
+    if (!isTournamentSlot(slotAt(index * SLOT_MS))) continue;
+    const date = windowOf(index);
+    if (!tournamentReplayKept(date.endsAtMs, displayNowMs)) break;
+    dates.push(date);
+  }
+  return dates;
+}
+
+/** Keep a listed date, or fall back to Latest when the choice has expired or no date was picked. */
+export function chosenSlot(dates: readonly TournamentWindow[], picked: number | null): number | null {
+  return dates.find(date => date.slotIndex === picked)?.slotIndex ?? dates[0]?.slotIndex ?? null;
 }
 
 /** Round r of R reveals `ceil(80 min × r / (R + 1))` after the start (never early). */

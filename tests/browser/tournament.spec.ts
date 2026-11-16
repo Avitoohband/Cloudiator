@@ -657,6 +657,153 @@ test.describe('the live Tournaments panel', () => {
   test.skip(production, 'Live mode uses development-only intercepted Supabase transport.');
   test.use({ timezoneId: 'UTC' });
 
+  test('opens on Latest, lists each tournament of the past seven days, and an earlier date opens its bracket with the player’s own lines (earlier tournaments)', async ({ page, context }) => {
+    const at = Date.UTC(2026, 8, 28, 12);
+    const owner = { ...structuredClone(ownerFixture), processedSlotIndex: Math.floor(at / SLOT_MS) };
+    await quietArrivals(context);
+    await seedSession(context);
+    const live = await routeLiveReads(context, { world: emptyWorld(at), owner, tournaments: [VIEWS.completed, VIEWS.pair], serverNowMs: () => at });
+    // The ids read, each once, in the order first read: the development server's React StrictMode replays the card's mount,
+    // so one shown tournament is read twice at the same instant (as the visitor case at the end of this describe allows).
+    const reads = () => [...new Set(live.requests.filter(r => r.table === 'tournament_views').map(r => r.query.get('id')))];
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    const panel = await tournamentsPanel(page);
+    const dates = panel.getByRole('group', { name: 'Earlier tournaments', exact: true });
+    const bracket = panel.locator('article[data-status]');
+    await expect(dates.getByRole('button')).toHaveText(['Latest · Sat 26 Sep', 'Earlier · Wed 23 Sep']);
+    await expect(dates.getByRole('button', { name: 'Latest · Sat 26 Sep', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(bracket.locator('header .eyebrow')).toHaveText('Bronze league · Sat 26 Sep, 18:40 UTC');
+    expect(reads()).toEqual([`eq.${VIEWS.completed.id}`]);
+    await dates.getByRole('button', { name: 'Earlier · Wed 23 Sep', exact: true }).click();
+    await expect(dates.getByRole('button', { name: 'Earlier · Wed 23 Sep', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(bracket.locator('header .eyebrow')).toHaveText('Bronze league · Wed 23 Sep, 18:40 UTC');
+    await expect(bracket).toContainText('Your placement:');
+    await expect(bracket).toContainText('Bout replays are kept until Wed 30 Sep, 20:00 UTC.');
+    expect(reads()).toEqual([`eq.${VIEWS.completed.id}`, `eq.${VIEWS.pair.id}`]);
+  });
+
+  for (const viewer of ['player', 'visitor'] as const) {
+    test(`another league keeps the chosen date, for a player and a visitor, and Latest returns to the latest (earlier tournaments) [${viewer}]`, async ({ page, context }) => {
+      const at = Date.UTC(2026, 8, 28, 12);
+      await quietArrivals(context);
+      if (viewer === 'player') await seedSession(context);
+      const owner = viewer === 'player' ? { ...structuredClone(ownerFixture), processedSlotIndex: Math.floor(at / SLOT_MS) } : null;
+      await routeLiveReads(context, { world: emptyWorld(at), owner,
+        tournaments: [VIEWS.completed, VIEWS.pair, inLeague(VIEWS.completed, 'gold'), inLeague(VIEWS.pair, 'gold')], serverNowMs: () => at });
+      await page.goto('/game/');
+      if (viewer === 'player') await expectOwnerShown(page, 'Aster');
+      const panel = await tournamentsPanel(page);
+      const dates = panel.getByRole('group', { name: 'Earlier tournaments', exact: true });
+      const bracket = panel.locator('article[data-status]');
+      await dates.getByRole('button', { name: 'Earlier · Wed 23 Sep', exact: true }).click();
+      await panel.getByRole('group', { name: 'League', exact: true }).getByRole('button', { name: 'Gold', exact: true }).click();
+      await expect(dates.getByRole('button', { name: 'Earlier · Wed 23 Sep', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(bracket.getByRole('heading', { name: 'Gold tournament', exact: true })).toBeVisible();
+      await expect(bracket.locator('header .eyebrow')).toHaveText('Gold league · Wed 23 Sep, 18:40 UTC');
+      if (viewer === 'player') await expect(panel.locator('[data-viewing-league]')).toHaveText('Viewing the Gold league');
+      await expect(panel.getByRole('heading', { name: 'Registration', exact: true })).toHaveCount(0);
+      await expect(bracket).not.toContainText(/You are|Your /);
+      await dates.getByRole('button', { name: 'Latest · Sat 26 Sep', exact: true }).click();
+      await expect(bracket.locator('header .eyebrow')).toHaveText('Gold league · Sat 26 Sep, 18:40 UTC');
+      await expect(dates.getByRole('button', { name: 'Latest · Sat 26 Sep', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    });
+  }
+
+  test('a tournament evening lists three dates, and a reopened menu starts on Latest and the own league (earlier tournaments)', async ({ page, context }) => {
+    const at = Date.UTC(2026, 8, 30, 19, 15);
+    await quietArrivals(context);
+    await seedSession(context);
+    const owner = { ...structuredClone(ownerFixture), processedSlotIndex: Math.floor(at / SLOT_MS) };
+    await routeLiveReads(context, { world: emptyWorld(at), owner,
+      tournaments: [VIEWS.late, VIEWS.completed, VIEWS.pair, inLeague(VIEWS.completed, 'gold')], serverNowMs: () => at });
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    const panel = await tournamentsPanel(page);
+    const dates = panel.getByRole('group', { name: 'Earlier tournaments', exact: true });
+    const leagues = panel.getByRole('group', { name: 'League', exact: true });
+    await expect(dates.getByRole('button')).toHaveText(['Latest · Wed 30 Sep', 'Earlier · Sat 26 Sep', 'Earlier · Wed 23 Sep']);
+    await dates.getByRole('button', { name: 'Earlier · Sat 26 Sep', exact: true }).click();
+    await leagues.getByRole('button', { name: 'Gold', exact: true }).click();
+    await expect(panel.locator('article[data-status]').getByRole('heading', { name: 'Gold tournament', exact: true })).toBeVisible();
+    await closeMenu(page);
+    await tournamentsPanel(page);
+    await expect(dates.getByRole('button', { name: 'Latest · Wed 30 Sep', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(leagues.getByRole('button', { name: 'Bronze (yours)', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.locator('article[data-status] header .eyebrow')).toHaveText('Bronze league · Wed 30 Sep, 18:40 UTC');
+  });
+
+  test('falls back to Latest when the chosen date leaves the seven days while the menu is open (earlier tournaments)', async ({ page, context }) => {
+    const at = Date.UTC(2026, 8, 30, 19, 59, 50), boundary = Date.UTC(2026, 8, 30, 20);
+    const began = Date.now();
+    let skipped = 0;
+    await routeLiveReads(context, { world: emptyWorld(at), tournaments: [VIEWS.late, VIEWS.completed, VIEWS.pair],
+      serverNowMs: () => at + skipped + Date.now() - began });
+    await page.clock.install();
+    await page.goto('/game/');
+    const panel = await tournamentsPanel(page);
+    // Hold just before expiry so slow browser setup cannot skip the third date.
+    await page.evaluate(t => window.__cloudiatorShell!.clock.freeze(t), at);
+    const dates = panel.getByRole('group', { name: 'Earlier tournaments', exact: true });
+    await dates.getByRole('button', { name: 'Earlier · Wed 23 Sep', exact: true }).click();
+    await expect(panel.locator('article[data-status] header .eyebrow')).toHaveText('Bronze league · Wed 23 Sep, 18:40 UTC');
+    const by = boundary - at;
+    skipped += by;
+    await page.evaluate(() => window.__cloudiatorShell!.clock.freeze(null));
+    await page.clock.fastForward(by);
+    await expect(dates.getByRole('button')).toHaveText(['Latest · Wed 30 Sep', 'Earlier · Sat 26 Sep']);
+    await expect(dates.getByRole('button', { name: 'Latest · Wed 30 Sep', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.locator('article[data-status] header .eyebrow')).toHaveText('Bronze league · Wed 30 Sep, 18:40 UTC');
+    await expect(panel).not.toContainText('no longer kept');
+  });
+
+  test('Watch replay of an earlier tournament’s bout plays, and Back lands on that date (earlier tournaments)', async ({ page, context }) => {
+    const at = Date.UTC(2026, 8, 28, 12), view = VIEWS.pair;
+    await quietArrivals(context);
+    await seedSession(context);
+    const owner = { ...structuredClone(ownerFixture), processedSlotIndex: Math.floor(at / SLOT_MS) };
+    const live = await routeLiveReads(context, { world: emptyWorld(at), owner, tournaments: [VIEWS.completed, view], serverNowMs: () => at });
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    const panel = await tournamentsPanel(page);
+    const dates = panel.getByRole('group', { name: 'Earlier tournaments', exact: true });
+    await dates.getByRole('button', { name: 'Earlier · Wed 23 Sep', exact: true }).click();
+    const bracket = panel.locator('article[data-status]');
+    await expect(bracket.locator('header .eyebrow')).toHaveText('Bronze league · Wed 23 Sep, 18:40 UTC');
+    await bracket.getByRole('button', { name: /^Watch replay of / }).first().click();
+    const replay = page.getByRole('dialog', { name: 'Replay', exact: true });
+    await expect(replay).toBeVisible();
+    await expect(replay).toContainText('TOURNAMENT · BRONZE');
+    await page.waitForFunction(id => window.__cloudiatorReplay?.state().battleId === id, view.bouts[0].id);
+    expect(live.requests.some(r => r.table === 'tournament_bout_results' && r.query.get('bout_id') === `eq.${view.bouts[0].id}`)).toBe(true);
+    await page.getByRole('button', { name: 'Back to Tournaments', exact: true }).click();
+    await expect(replay).toHaveCount(0);
+    await expect(dates.getByRole('button', { name: 'Earlier · Wed 23 Sep', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(bracket.locator('header .eyebrow')).toHaveText('Bronze league · Wed 23 Sep, 18:40 UTC');
+  });
+
+  test('the date row fits a 360 px phone with three dates and no sideways scroll (earlier tournaments)', async ({ page, context }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'The three-date phone layout is checked in the mobile project.');
+    const at = Date.UTC(2026, 8, 30, 19, 15);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await routeLiveReads(context, { world: emptyWorld(at), tournaments: [VIEWS.late, VIEWS.completed, VIEWS.pair], serverNowMs: () => at });
+    await page.goto('/game/');
+    const panel = await tournamentsPanel(page);
+    const dates = panel.getByRole('group', { name: 'Earlier tournaments', exact: true });
+    await expect(dates.getByRole('button')).toHaveText(['Latest · Wed 30 Sep', 'Earlier · Sat 26 Sep', 'Earlier · Wed 23 Sep']);
+    const buttons = await dates.getByRole('button').evaluateAll(elements => elements.map(element => {
+      const box = element.getBoundingClientRect();
+      return { height: box.height, left: box.left, right: box.right, whole: element.scrollWidth <= element.clientWidth };
+    }));
+    for (const button of buttons) {
+      expect(button.height).toBeGreaterThanOrEqual(44);
+      expect(button.left).toBeGreaterThanOrEqual(0);
+      expect(button.right).toBeLessThanOrEqual(360);
+      expect(button.whole).toBe(true);
+    }
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
   test('loads a bout’s log only when it is shown, and only once', async ({ page, context }) => {
     const view = VIEWS.completed, at = view.endsAtMs + 5 * MIN;
     const live = await routeLiveReads(context, { world: emptyWorld(at), tournaments: [view], serverNowMs: () => at });

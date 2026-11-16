@@ -91,7 +91,7 @@
     {
       "id": "daily-reward",
       "title": "Daily login reward",
-      "body": "Claim a reward once per game day. Seven days in a row ends with a bigger prize, and a missed day starts the streak again.",
+      "body": "A gift button by Messages shows a gold dot when your daily reward is ready. Claim it once a day; seven days in a row ends with a bigger prize, and a missed day starts the streak again.",
       "patch": "2.0"
     },
     {
@@ -121,7 +121,7 @@
     {
       "id": "earlier-tournaments",
       "title": "Earlier tournaments",
-      "body": "Open any league’s tournaments from the past seven days, while their replays are kept, and watch their bouts.",
+      "body": "Pick any league’s tournaments from the past seven days, see their brackets and placements, and watch their bouts while the replays are kept.",
       "patch": "2.0"
     },
     {

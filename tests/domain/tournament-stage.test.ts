@@ -2,13 +2,16 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TournamentView } from '@contracts/reads';
 import {
-  TOURNAMENT_DURATION_MS, bracketShape, latestTournament, nextTournament, processingRetryDelay, renderTournament, roundRevealTimes, tournamentIdFor,
+  TOURNAMENT_DURATION_MS, bracketShape, chosenSlot, keptTournaments, latestTournament, nextTournament, processingRetryDelay, renderTournament, roundRevealTimes, tournamentIdFor,
   tournamentRevealMarks, tournamentWindowAt, withTournamentLogs, withoutTournamentLogs, type TournamentStageState,
 } from '@/game/tournament-stage';
 import { countdownText, tournamentTimeText } from '@/features/tournaments/tournament-text';
 import type { ArenaEntrant } from '@domain/arena';
 import { makeFighter } from '@domain/combat';
 import { RULES_V1 } from '@domain/rules-v1';
+import { slotAt } from '@domain/clock';
+import { isTournamentSlot } from '@domain/tournament-slot';
+import { tournamentReplayKept } from '@/lib/replay-retention';
 import { buildBracket } from '@domain/tournament';
 import { ARENA_GLADIATORS } from '../fixtures/arena-ids';
 import { baseFiveBuild, worldFixture } from '../fixtures/domain';
@@ -27,6 +30,53 @@ const roleOf = (state: TournamentStageState, name: keyof typeof ARENA_GLADIATORS
 const logOf = (key: TournamentKey, boutId: string) => view(key).bouts.find(b => b.id === boutId)!.revealedResult!.battleLog!;
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('earlier tournaments', () => {
+  it('lists the latest tournament and each earlier one whose replays are kept, newest first (earlier tournaments)', () => {
+    expect(keptTournaments(Date.UTC(2026, 10, 16, 12)).map(date => date.startsAtMs)).toEqual([
+      Date.UTC(2026, 10, 14, 18, 40), Date.UTC(2026, 10, 11, 18, 40),
+    ]);
+    expect(keptTournaments(Date.UTC(2026, 10, 21, 19)).map(date => date.startsAtMs)).toEqual([
+      Date.UTC(2026, 10, 21, 18, 40), Date.UTC(2026, 10, 18, 18, 40), Date.UTC(2026, 10, 14, 18, 40),
+    ]);
+  });
+
+  it('drops a tournament exactly seven days after its end (earlier tournaments)', () => {
+    const expiry = Date.UTC(2026, 10, 18, 20);
+    expect(keptTournaments(expiry - 1).map(date => date.startsAtMs)).toEqual([
+      Date.UTC(2026, 10, 18, 18, 40), Date.UTC(2026, 10, 14, 18, 40), Date.UTC(2026, 10, 11, 18, 40),
+    ]);
+    expect(keptTournaments(expiry).map(date => date.startsAtMs)).toEqual([
+      Date.UTC(2026, 10, 18, 18, 40), Date.UTC(2026, 10, 14, 18, 40),
+    ]);
+  });
+
+  it('holds two or three dates at every moment of two weeks, the first the latest and each the tournament before the last (earlier tournaments)', () => {
+    const start = Date.UTC(2026, 10, 16);
+    for (let t = start; t < start + 14 * DAY; t += 10 * MIN) {
+      const dates = keptTournaments(t);
+      expect(dates, new Date(t).toISOString()).toHaveLength(tournamentWindowAt(t) ? 3 : 2);
+      expect(dates[0]).toEqual(latestTournament(t));
+      for (const [i, date] of dates.entries()) {
+        expect(tournamentReplayKept(date.endsAtMs, t)).toBe(true);
+        expect(isTournamentSlot(slotAt(date.startsAtMs))).toBe(true);
+        if (i === 0) continue;
+        expect(date.slotIndex).toBeLessThan(dates[i - 1].slotIndex);
+        for (let slot = date.slotIndex + 1; slot < dates[i - 1].slotIndex; slot += 1) {
+          expect(isTournamentSlot(slotAt(slot * RULES_V1.clock.slotMs))).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('keeps a listed choice and falls back to Latest when the choice is not listed (earlier tournaments)', () => {
+    const dates = keptTournaments(Date.UTC(2026, 10, 16, 12));
+    expect(chosenSlot(dates, null)).toBe(dates[0].slotIndex);
+    expect(chosenSlot(dates, dates[1].slotIndex)).toBe(dates[1].slotIndex);
+    expect(chosenSlot(dates, dates[1].slotIndex - 63)).toBe(dates[0].slotIndex);
+    expect(chosenSlot([], 5)).toBeNull();
+  });
+});
 
 describe('next tournament and countdown', () => {
   it('counts down to the next Wednesday or Saturday 18:40 UTC slot from the display time', () => {

@@ -8,16 +8,20 @@ import { fileURLToPath } from 'node:url';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
 import { RANDOM_VERSION } from '../../supabase/functions/_shared/domain/random.ts';
-import { BOT_CATALOG } from '../../supabase/functions/_shared/domain/bots.ts';
+import { BOT_CATALOG, botBuild, type BotKey } from '../../supabase/functions/_shared/domain/bots.ts';
+import { validateBuild } from '../../supabase/functions/_shared/domain/build.ts';
+import { makeFighter } from '../../supabase/functions/_shared/domain/combat.ts';
+import { hiredFighter } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import { precisionPoints, wilson, type Matchup } from './sims.ts';
-import { BOSS_OVERRIDES, CRITICAL, DEMOTION, EVENING, PARTY_CLASSES, PROPOSED, TODAY,
+import { CRITICAL, DEMOTION, EVENING, PARTY_CLASSES, PROPOSED, TODAY,
   demotionSimulation, dungeonParty, eveningArithmetic, eveningSimulation, leagueProfiles, measureDuel, measureDungeon,
-  precisionSweep, simulationFighter, weaponMatchup, type Measurement, type Weapon } from './proposal.ts';
+  precisionSweep, simulationFighter, simulationStrength, weaponMatchup, type Measurement, type Weapon } from './proposal.ts';
 import { classMatrix, expeditionChange, inspectLeagueSql, leaguePopulation, LEAGUE_OPTIONS, LEAGUE_PRIZES,
   matrixSummary, maximumLeagueScores, measureExpedition, optionLeague, parseProposalOptions, weaponSweep } from './round-two.ts';
 import { LIVE_WEAPONS, rarityMatchup, weaponIdentity } from './round-three.ts';
-import { BOSS_SCALING, bossForPhysicalParty, comparableProgressions, dungeonScenarios, measureDungeonScenario,
-  physicalPartyStrength } from './round-four-dungeons.ts';
+import { comparableProgressions, dungeonScenarios } from './round-four-dungeons.ts';
+import { FIXED_DUNGEONS, fixedBoss, measureFixedDungeonScenario } from './round-five-dungeons.ts';
+import { minimumSwingRetention } from './round-five-metrics.ts';
 import { attributeSweep } from './round-four-attributes.ts';
 import { medianEnvelope, swingComparison } from './round-four-metrics.ts';
 
@@ -40,9 +44,12 @@ const verificationPaths = ['.superpowers/balance-round2-npm-test.log', '.superpo
   '.superpowers/balance-round3-focused.log', '.superpowers/balance-round3-npm-test.log',
   '.superpowers/balance-round4-focused.log', '.superpowers/balance-round4-npm-test.log',
   '.superpowers/balance-round4-helpers.log', '.superpowers/balance-round4-tsc.log', '.superpowers/balance-round4-review.md',
-  '.superpowers/balance-round4-verification.json'].filter(file => existsSync(join(root, file)));
-const verificationFile = '.superpowers/balance-round4-verification.json';
-const roundFourVerification = existsSync(join(root, verificationFile)) ? JSON.parse(readFileSync(join(root, verificationFile), 'utf8')) : null;
+  '.superpowers/balance-round4-verification.json',
+  '.superpowers/balance-round5-focused.log', '.superpowers/balance-round5-npm-test.log',
+  '.superpowers/balance-round5-helpers.log', '.superpowers/balance-round5-tsc.log',
+  '.superpowers/balance-round5-verification.json'].filter(file => existsSync(join(root, file)));
+const verificationFile = '.superpowers/balance-round5-verification.json';
+const roundFiveVerification = existsSync(join(root, verificationFile)) ? JSON.parse(readFileSync(join(root, verificationFile), 'utf8')) : null;
 const reviewFiles = ['.superpowers/balance-review-1.md', '.superpowers/balance-review-2.md', '.superpowers/balance-review-3.md'].filter(file => existsSync(join(root, file)));
 const sourcePaths = [
   'docs/ROADMAP.md', 'docs/balance/2026-11-12-1.9-sims.md', 'docs/balance/2026-11-12-1.9-sims.json',
@@ -53,6 +60,9 @@ const sourcePaths = [
   'scripts/balance/round4-tune-bosses.ts', 'scripts/balance/round4-tune-weapons.ts',
   'tests/features/balance-round4-attributes.test.ts', 'tests/features/balance-round4-dungeons.test.ts',
   'tests/features/balance-round4-metrics.test.ts', 'tests/features/balance-round4-weapons.test.ts',
+  'scripts/balance/round-five-dungeons.ts', 'scripts/balance/round-five-metrics.ts', 'scripts/balance/round-five-weapons.ts',
+  'scripts/balance/round5-tune-dungeons.ts', 'scripts/balance/round5-tune-weapons.ts',
+  'tests/features/balance-round5-dungeons.test.ts', 'tests/features/balance-round5-metrics.test.ts',
   'tests/features/balance-proposal.test.ts', 'package.json', 'package-lock.json', 'vitest.config.ts', 'tsconfig.json', ...sqlPaths, ...appPaths, ...verificationPaths,
   'tests/fixtures/bots.ts', 'tests/db/bots.test.ts', ...reviewFiles,
   ...['domain', 'contracts'].flatMap(directory => readdirSync(join(root, 'supabase', 'functions', '_shared', directory))
@@ -121,6 +131,10 @@ const swingRows = arenaMatrix.filter(row => row.candidate === 'proposed').flatMa
     level: row.level, stance: row.stance, weapon: row.weapon, opponentWeapon: row.opponentWeapon,
     subjectClass: row.subjectClass, opponentClass: row.opponentClass }));
 });
+const minimumSwing = minimumSwingRetention(arenaMatrix.filter(row => row.candidate === 'proposed').map(proposed => ({
+  today: arenaMatrix.find(row => row.id === proposed.id && row.candidate === 'today')!, proposed,
+})));
+if (!minimumSwing.pointAtLeast78 || !minimumSwing.confidenceAtLeast75) throw new Error(`Insufficient pacing margin ${JSON.stringify(minimumSwing)}`);
 const attributes = attributeSweep(PROPOSED, FIGHTS);
 const strengthFailures = attributes.filter(row => row.attribute === 'strength' && row.delta < -0.15);
 const freeReset = { requiredByStrengthTarget: strengthFailures.length > 0,
@@ -152,25 +166,49 @@ console.log('Running three-human, hired-helper, bot and one-level-higher dungeon
 const humanPairs = [[PARTY_CLASSES[0], PARTY_CLASSES[1]], [PARTY_CLASSES[0], PARTY_CLASSES[2]], [PARTY_CLASSES[1], PARTY_CLASSES[2]]];
 const bossMatrix = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => dungeonScenarios().flatMap(scenario => [TODAY, PROPOSED].map(candidate => ({
   scenarioId: `${dungeon.id}-${scenario.classes.join('+')}-${scenario.stances.join('+')}-${scenario.armor.join('+')}`,
-  ...measureDungeonScenario(dungeon, candidate, scenario, FIGHTS, candidate === TODAY ? 'current' : 'tuned'),
+  ...measureFixedDungeonScenario(dungeon, candidate, scenario, FIGHTS, candidate === TODAY ? 'current' : 'tuned'),
 }))));
 const balancedLight = bossMatrix.filter(row => row.kit === 'light' && row.stances.every(stance => stance === 'balanced'));
 const dungeons = balancedLight.filter(row => row.humans === 3);
 const hired = balancedLight.filter(row => row.humans < 3);
 const fixedBossHired = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => PARTY_CLASSES.map(classId => ({ classes: [classId],
-  ...measureDungeon(dungeon, PROPOSED, bossForPhysicalParty(dungeon, dungeonParty(dungeon, PROPOSED)), FIGHTS, `r2-dungeon-h1-${classId}`, [classId], 'sword', { humans: 1 }) })));
+  ...measureDungeon(dungeon, PROPOSED, fixedBoss(dungeon), FIGHTS, `r4-${classId}-balanced-light`, [classId], 'sword', { humans: 1 }),
+  helperBuild: 'stock', helperMultiplier: 1 })));
 const bots = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [1, 2].flatMap(humans =>
   (humans === 1 ? PARTY_CLASSES.map(classId => [classId]) : humanPairs).map(classes => ({ classes,
-    ...measureDungeon(dungeon, PROPOSED, bossForPhysicalParty(dungeon, dungeonParty(dungeon, PROPOSED, classes, 'sword', { filler: 'bot' })), FIGHTS,
+    ...measureDungeon(dungeon, PROPOSED, fixedBoss(dungeon), FIGHTS,
       `r4-${classes.join('-')}-${classes.map(() => 'balanced').join('-')}-light`,
-      classes, 'sword', { humans, filler: 'bot' }) }))));
+      classes, 'sword', { humans, filler: 'bot', helperMultiplier: FIXED_DUNGEONS[dungeon.id].helperMultiplier,
+        helperBuild: FIXED_DUNGEONS[dungeon.id].helperBuild }) }))));
 for (const row of bots) {
   const matching = hired.find(other => other.id === row.id && other.humans === row.humans && other.classes.join() === row.classes.join() && other.candidate === 'proposed')!;
   if (row.outcomes !== matching.outcomes || row.freshOutcomes !== matching.freshOutcomes) throw new Error('Bot and hired templates differ');
 }
+const helperProfiles = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => {
+  const recipe = FIXED_DUNGEONS[dungeon.id];
+  const parties = (['balanced', 'offensive'] as const).flatMap(stance => dungeonParty(dungeon, PROPOSED, ['duelist'], 'sword',
+    { stances: [stance], helperBuild: recipe.helperBuild, helperMultiplier: recipe.helperMultiplier }));
+  return (['guard', 'striker', 'skirmisher'] as const).map(role => {
+    const stock = hiredFighter(dungeon, role, RULES_V2), proposed = parties.find(unit => unit.name === role)!.snapshot;
+    return { dungeon: dungeon.id, role, stock, proposed, healthRatio: proposed.maxHealth / stock.maxHealth,
+      damageRatio: proposed.baseDamage / stock.baseDamage,
+      strengthRatio: simulationStrength(proposed, PROPOSED) / simulationStrength(stock, PROPOSED) };
+  });
+});
+const botHelperIsolation = (Object.keys(BOT_CATALOG) as BotKey[]).map(key => {
+  const bot = BOT_CATALOG[key], kit = botBuild(key);
+  const build = validateBuild(kit.draft, kit.inventory, bot.earnedPoints, bot.level, RULES_V2);
+  if (!build.ok) throw new Error(`Invalid unchanged bot catalog ${key}`);
+  const before = makeFighter(build.snapshot, 'arena', RULES_V2);
+  for (const dungeon of Object.values(CATALOG_V1.dungeons)) dungeonParty(dungeon, PROPOSED, ['duelist'], 'sword',
+    { helperBuild: FIXED_DUNGEONS[dungeon.id].helperBuild, helperMultiplier: FIXED_DUNGEONS[dungeon.id].helperMultiplier });
+  const after = makeFighter(build.snapshot, 'arena', RULES_V2);
+  const unchanged = JSON.stringify(before) === JSON.stringify(after);
+  if (!unchanged) throw new Error(`Dungeon helper setting changed Arena bot ${key}`);
+  return { key, name: bot.name, level: bot.level, before, after, unchanged };
+});
 const oneLevelHigher = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [TODAY, PROPOSED].map(candidate =>
-  measureDungeon(dungeon, candidate, candidate === TODAY ? undefined : bossForPhysicalParty(dungeon,
-    dungeonParty(dungeon, candidate, PARTY_CLASSES, 'sword', { level: dungeon.requiredLevel + 1 })), FIGHTS, 'r2-dungeon-plus1',
+  measureDungeon(dungeon, candidate, candidate === TODAY ? undefined : fixedBoss(dungeon), FIGHTS, 'r2-dungeon-plus1',
     PARTY_CLASSES, 'sword', { level: dungeon.requiredLevel + 1 })));
 const bossSummaries = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [TODAY, PROPOSED].map(candidate => {
   const rows = bossMatrix.filter(row => row.id === dungeon.id && row.candidate === candidate.id);
@@ -204,10 +242,16 @@ const weaponCalibration = levels.flatMap(level => LIVE_WEAPONS.flatMap(weapon =>
 }));
 const bossCalibration = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [1, 2, 3].flatMap(humans => [-50, 0, 50].flatMap(healthDelta => [-2, 0, 2].map(damageDelta => {
   const classes = humans === 1 ? ['guardian'] as const : PARTY_CLASSES.slice(0, humans);
-  const base = bossForPhysicalParty(dungeon, dungeonParty(dungeon, PROPOSED, classes));
+  const base = fixedBoss(dungeon), recipe = FIXED_DUNGEONS[dungeon.id];
   return measureDungeon(dungeon, PROPOSED, { maxHp: base.maxHp + healthDelta, damage: base.damage + damageDelta }, FIGHTS,
-    `r2-tune-boss-h${humans}`, classes, 'sword', { humans });
+    `r2-tune-boss-h${humans}`, classes, 'sword', { humans, helperBuild: recipe.helperBuild, helperMultiplier: recipe.helperMultiplier });
 }))));
+const helperCalibration = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [1, 2].flatMap(humans => [-.05, 0, .05].map(delta => {
+  const recipe = FIXED_DUNGEONS[dungeon.id], classes = humans === 1 ? ['guardian'] as const : PARTY_CLASSES.slice(0, humans);
+  return { multiplier: Number((recipe.helperMultiplier + delta).toFixed(2)), ...measureDungeon(dungeon, PROPOSED, fixedBoss(dungeon), FIGHTS,
+    `r2-tune-boss-h${humans}`, classes, 'sword', { humans, helperBuild: recipe.helperBuild,
+      helperMultiplier: Number((recipe.helperMultiplier + delta).toFixed(2)) }) };
+})));
 const evenings = levels.map(level => eveningSimulation(level, FIGHTS));
 const arithmetic = eveningArithmetic(), demotion = [30, 60, 90].map(bouts => demotionSimulation(bouts, FIGHTS, bouts));
 const profiles = leagueProfiles(), population = leaguePopulation(), smallPopulations = [1, 5].map(perLevel => leaguePopulation(perLevel));
@@ -233,9 +277,11 @@ const targetChecks = [
   ...spearBow.filter(row => row.candidate === 'proposed').map(row =>
     target(row.id, row.winRate, row.low95, row.high95, [0.45, 0.55], 'Spear vs Bow pair')),
   ...swingRows.map(row => target(row.id, row.ratio, row.low95, row.high95, [0.75, Number.MAX_VALUE], 'attack retention')),
+  target('minimum-attack-retention', minimumSwing.estimate, minimumSwing.low95, minimumSwing.high95, [.75, Number.MAX_VALUE], 'attack minimum simultaneous'),
   ...attributes.filter(row => row.attribute === 'strength').map(row => target(row.id,
     row.delta, row.low95, row.high95, [-0.15, 1], 'Strength-heavy change')),
   ...renown.filter(row => row.candidate === 'proposed').map(row => target(row.id, row.winRate, row.low95, row.high95, [0.52, 0.56], 'renown')),
+  ...renownClasses.map(row => target(row.id, row.winRate, row.low95, row.high95, [.50, .56], 'renown live-class')),
   ...bossSummaries.filter(row => row.candidate === 'proposed').flatMap(row => [
     target(`${row.dungeon}-core-h3-median`, row.coreFull.median, row.coreFull.low95, row.coreFull.high95, [0.20, 0.30], 'boss required three-human median'),
     ...row.byHumans.filter(group => group.humans !== 2).map(group => target(`${row.dungeon}-h${group.humans}-median`,
@@ -253,7 +299,7 @@ if (blockingFailures.length) throw new Error(`Required non-boss point targets ou
 const intervalCrossings = targetChecks.filter(check => check.intervalCrossesEdge);
 const duelRows = [...baselineReplay, ...precision, ...arenaMatrix, ...attributes.flatMap(row => [row.today, row.proposed]),
   ...rarity, ...renown, ...renownClasses, ...renownCalibration, ...evenings.flatMap(row => [row.today, ...row.bouts])];
-const dungeonRows = [...bossMatrix, ...fixedBossHired, ...bots, ...oneLevelHigher, ...bossCalibration];
+const dungeonRows = [...bossMatrix, ...fixedBossHired, ...bots, ...oneLevelHigher, ...bossCalibration, ...helperCalibration];
 for (const row of duelRows) {
   const wins = [...row.outcomes].filter(value => value === '1').length;
   const [low, high] = wilson(wins, FIGHTS);
@@ -302,6 +348,15 @@ const bossProgressionStats = Object.values(CATALOG_V1.dungeons).map(dungeon => {
   return { dungeon: dungeon.id, failed: rows.filter(row => !row.withinTolerance).length, comparisons: rows.length,
     uniformFailed: uniform.filter(row => !row.withinTolerance).length, uniformComparisons: uniform.length, worst };
 });
+const bossAcceptance = bossSummaries.filter(row => row.candidate === 'proposed').map(row => {
+  const full = row.byHumans.find(group => group.humans === 3)!, solo = row.byHumans.find(group => group.humans === 1)!;
+  const changes = bossProgressionStats.find(group => group.dungeon === row.dungeon)!;
+  return { dungeon: row.dungeon, fullMedian: full.median, soloMedian: solo.median, worstReplacement: changes.worst.delta,
+    fullMedianPass: full.median >= .2 && full.median <= .3 && row.coreFull.median >= .2 && row.coreFull.median <= .3,
+    soloMedianPass: solo.median >= .1 && solo.median <= .2, replacementPass: changes.failed === 0,
+    cellMinimum: row.allFull.minimum, cellMaximum: row.allFull.maximum,
+    cellLimitsPass: row.allFull.minimum >= .05 && row.allFull.maximum <= .60 };
+});
 const mirrorPacing = levels.flatMap(level => LIVE_WEAPONS.map(weapon => {
   const changes = swingRows.filter(row => row.level === level && row.weapon === weapon && row.opponentWeapon === weapon);
   return { level, weapon, today: changes.reduce((sum, row) => sum + row.todayMean, 0) / changes.length,
@@ -318,14 +373,14 @@ const swingMinimum = Math.min(...swingRows.map(row => row.ratio));
 
 const md = `# Patch 2.0 balance proposal
 
-## Changes in round 4
+## Changes in round 5
 
-- Base: round-3 commit ad26b2f. Boss testing now covers every human stance assignment, all three shop armor kits and mixed-kit diagnostics: 243 parties per dungeon. The boss reads physical stats and armor from the entire frozen party, including helpers. It never reads stance or a stance multiplier.
-- Boss status: ${bossFailureCount === 0 ? 'all requested point targets pass' : `closest tested candidate; ${bossFailureCount} point checks still fail`}. The solo and three-human medians and every three-human cell are checked separately. Adding-human failures, their exact rates and their excess over the three-point tolerance are shown in section 4. The failed target is not treated as a pass.
-- Arena speeds return toward today's intervals. Every new matchup includes both fighters' actual attack counts. The minimum measured retention is ${pct(swingMinimum, 2)} of today, against the 75% target. Damage remains whole at common rarity, with base intervals on 25 ms steps.
-- Sword and Axe keep separate shield builds. Spear and Bow have their own damage, speed, armor and accuracy, shown in section 2 along with their Strength coefficients. The full class matrices, matched-class Spear/Bow checks, Bow's own median and all retained weapon bands are re-tested.
-- Arena health uses ${PROPOSED.arenaResources?.healthBase ?? RULES_V2.resources.healthBase} + ${PROPOSED.arenaResources?.healthPerVitality ?? RULES_V2.resources.healthPerVitality} × effective Vitality, floored. PvE keeps 50 + 10 × Vitality. The fixed-budget Strength, Agility and Vitality sweep shows who gains or loses. ${freeReset.recommendedForOwner ? 'Owner decision: recommend one free, optional attribute reset at release because Arena Vitality changes.' : 'The tested Strength builds meet the 15-point loss limit.'}
-- Faster weapons force the renown hit bonus from +1.75 to +${(100 * PROPOSED.renownHitBonus).toFixed(2)} points. All twelve classless controls retain the original 52–56% target; three of 36 supplemental live-class controls fall below 52%, detailed in section 3. Rarity, expedition protection, separate evening constants, tournament rewards and rating, and both league options are re-verified. Forge and tier-12 drops remain open work items. The hit-bonus work list now names both engine hit rolls, snapshot types and database checks and projections.
+- Base: round-4 commit 3d61293. Each dungeon has one fixed boss health/damage set. No boss calculation reads human count, stance, gear, levels or party strength. Section 4 shows the exact numbers and the dungeon-only helper setting.
+- Boss status: ${bossFailureCount === 0 ? 'all requested point targets pass' : `closest tested fixed-boss candidate; ${bossFailureCount} point checks still fail`}. The 243-build matrix per dungeon is retained. Solo and three-human medians, every three-human cell and every helper-to-human replacement are checked separately. Any remaining miss is quantified in section 4.
+- The level-5 Axe changes from 18 damage / 1,550 ms / no common accuracy bonus to 16 / 1,450 ms / +2 hit-chance points. Other weapon bases stay at round 4. All retained matchup, rarity and attribute checks are rerun.
+- Minimum swing retention is ${pct(minimumSwing.estimate, 2)}. Its simultaneous nominal 95% CLT envelope is ${pct(minimumSwing.low95, 2)}–${pct(minimumSwing.high95, 2)}, adjusted for selecting the minimum across all 1,080 fighter sides. Both the roughly 78% point target and the 75% lower-bound target pass.
+- Renown remains ×1.00 weapon damage and +${(100 * PROPOSED.renownHitBonus).toFixed(2)} hit-chance points. All twelve neutral controls meet 52–56%. ${renownClasses.filter(row => row.winRate < .52).length} of 36 live-class controls fall below 52%; every live-class row is at least ${pct(Math.min(...renownClasses.map(row => row.winRate)), 2)}, above the accepted 50% floor. These lower rows are acceptable under the round-5 ruling.
+- Critical hits, Arena health, renown armor ×1.10, expedition protection, separate evening rewards, tournament rewards/rating and both league options retain round-4 recommendations. Forge and tier-12 drops remain open work. Arena health stays floor(123 + 3.25 × effective Vitality); the optional free attribute-reset recommendation remains flagged for the owner.
 
 ## Confidence summary
 
@@ -354,19 +409,19 @@ ${table(['Case', 'Difference in percentage points', 'Conservative 95% difference
 
 ## Method
 
-Run \`node scripts/balance/run-proposal.ts\`. Add \`--out <dir>\` to reproduce elsewhere. Relative paths resolve from the worktree. The default is \`docs/balance\`. \`--help\` prints the command. The runner records the actual branch and commit, round-2 base b3f2483 and round-3 base ad26b2f. Tests validate the recorded commit's shape, so a later commit can reproduce the report without an obsolete HEAD assertion.
+Run \`node scripts/balance/run-proposal.ts\`. Add \`--out <dir>\` to reproduce elsewhere. Relative paths resolve from the worktree. The default is \`docs/balance\`. \`--help\` prints the command. The runner records the actual branch and commit, round-2 base b3f2483, round-3 base ad26b2f and round-4 base 3d61293. Tests validate the recorded commit's shape, so a later commit can reproduce the report without an obsolete HEAD assertion.
 
 Every matchup uses 2,000 seeded fights. Dungeon rows use 2,000 full runs plus 2,000 fresh boss fights. Expeditions use 2,000 complete three-encounter attempts, with carried health and 20% floored recovery. Evenings use 2,000 evenings and 2,000 fights per distinct opponent. Demotion uses 2,000 synthetic seasons. Calibration also uses 2,000 fights per class pair.
 
 The random generator is the game's FNV-1a / Mulberry32. Seeds have the 1.9 form \`sim-<scenario>-<matchup>-<n>\`. Duels alternate the listed side, 1,000 in each order. Dungeons keep party-first ordering. Expeditions keep the planner's human-first order. Before and after rows share seeds. Source and inspection-reader hashes are captured before sampling and checked before writing.
 
-Individual win rates have Wilson 95% intervals, z=1.959964. The weapon median envelope uses component Wilson z=3 with Bonferroni over at most 18 pairs. Boss median envelopes use z=4 with Bonferroni over at most 729 cells. Expedition, attribute and party-progression differences use component Wilson z=2.25. Attack counts are not Bernoulli trials: retention uses means per fighter and a conservative ratio envelope from CLT component intervals with z=2.25. Iterative model selection adds uncertainty beyond these intervals.
+Individual win rates have Wilson 95% intervals, z=1.959964. The weapon median envelope uses component Wilson z=3 with Bonferroni over at most 18 pairs. Boss median envelopes use z=4 with Bonferroni over at most 729 cells. Expedition, attribute and party-progression differences use component Wilson z=2.25. Attack counts are not Bernoulli trials: individual retention uses mean-count CLT component intervals with z=2.25. The selected minimum uses z=4.25 for up to 2,160 component means, then takes the minima of lower and upper ratio bounds. Bonferroni gives a nominal simultaneous 95% envelope under the CLT approximation. Iterative model selection adds uncertainty beyond these intervals.
 
 Points are the v2 Training cap, \`10 + 4 × level\`. Balanced splits them evenly, with leftovers to Strength, Agility, Vitality, Endurance, then Precision. The reference kit is common Sword, Round shield, Leather hood, Light armor and Light boots. Two-handed builds use the weapon and three light clothing pieces. Gear tier is the highest allowed, 1, 5 or 10. Classes use the live Berserker, Guardian and Duelist bonuses. Both fighters use the row's stance. Precision and same-weapon renown controls retain the classless 1.9 method.
 
 Dungeon humans use Balanced points. Three humans means one of each class; solo tests each class and pairs test every distinct class pair. Every human stance assignment is tested, including a Defensive human joining Offensive teammates. Uniform light, medium and heavy kits give 27 solo, 81 pair and 81 full-party cells per dungeon. Another 54 cells use mixed armor. Light is Leather hood / Light armor / Light boots; medium is Iron helmet / Light armor / Light boots; heavy is Iron helmet / Heavy armor / Heavy boots. The catalog has no Medium armor item, so the medium kit is a legal hybrid. A Sword and Round shield complete each human kit. Mixed pairs use light / heavy; mixed triples use light / medium / heavy in class order.
 
-The required three-human summary also shows the twelve cells from all-Balanced, all-Offensive, all-Defensive and Balanced/Offensive/Defensive parties across three uniform kits. The expanded summary uses all 27 stance assignments across those kits. All three-human cells, including mixed armor, receive the 5–60% check. Helpers use actual hiredFighter and hiredRolesFor, including their role stance and 0.9 factors. Fallen members leave and survivors recover 20% maximum health after rooms. Boss scaling reads frozen physical stats at entry; a later death never changes it. Full-run wins measure entry through the boss; fresh-boss controls remain in JSON.
+The required three-human summary also shows the twelve cells from all-Balanced, all-Offensive, all-Defensive and Balanced/Offensive/Defensive parties across three uniform kits. The expanded summary uses all 27 stance assignments across those kits. All three-human cells, including mixed armor, receive the 5–60% check. Today uses actual hiredFighter and hiredRolesFor. The proposal keeps role selection and applies the separately specified dungeon-only helper recipe. Fallen members leave and survivors recover 20% maximum health after rooms. Boss stats are fixed for the dungeon, including after deaths or level/gear changes. Full-run wins measure entry through the boss; fresh-boss controls remain in JSON.
 
 Adapters reuse exact damage rounding and RNG. Unit tests compare winners, health, attacks, sweeps and the normal expedition and dungeon planners. All 21 original 1.9 control rows replay exactly, including Precision 0 at 72.4% and Precision 10 at 49.3%. Rules copies stay in sim code, with an internal v2 tag for existing snapshot APIs.
 
@@ -462,7 +517,7 @@ ${pairTables(spearBow, 'offensive')}
 
 ### Swing count and feel
 
-Retain at least 75% of today's actual attacks for each fighter in the same matchup. The test covers all four weapon mirrors and every pair used above, across all live classes, levels 1/5/10 and both stances. There are ${swingRows.length} separate side checks. The minimum is ${pct(swingMinimum, 2)}. Both fighters' totals and count squares are saved; duration alone is not used as a substitute for attacks.
+Require the selected minimum's 95% lower bound to stay at or above 75%, with a point estimate around 78% or higher. The test covers all four weapon mirrors and every pair used above, across all live classes, levels 1/5/10 and both stances. There are ${swingRows.length} separate side checks. The minimum is ${pct(swingMinimum, 2)}; its simultaneous nominal 95% envelope is ${pct(minimumSwing.low95, 2)}–${pct(minimumSwing.high95, 2)}. Both targets pass. Both fighters' totals and count squares are saved; duration alone is not used as a substitute for attacks. The envelope adjusts for selecting a minimum rather than reporting only the selected row's ordinary interval.
 
 The mirror table averages both fighters over classes and both stances, and shows the lowest individual retention. All cross-weapon retention rows remain in JSON.
 
@@ -493,7 +548,7 @@ Owner action: ${freeReset.reason}
 
 ### Risks
 
-Whole damage and health create extra-hit breakpoints. New Arena health and weapon guard bonuses require implementation and display work. Some pair and retention intervals cross their edge while point estimates stay inside. These weapon bands use common light clothing and capped Balanced points; the new attribute sweep is a separate check. Heavier Arena armor can reach the 70% mitigation cap sooner with the built-in guard bonuses and needs further matchup validation. JSON retains neighboring whole-damage and ±25 ms calibration grids. Deterministic kill-distribution screening helps select candidates; tails below 1e-14 are truncated there, and all final evidence still uses 2,000 seeded fights. The overrides reach tournaments, bots and NPC fallbacks, with their existing rewards. All four combat profiles differ in every one of the 72 tested tier/class/stance/rarity groups.
+Whole damage and health create extra-hit breakpoints. New Arena health and weapon guard bonuses require implementation and display work. Some matchup intervals cross their target edge, while the minimum swing envelope clears 75%. These weapon bands use common light clothing and capped Balanced points; the attribute sweep is a separate check. Heavier Arena armor can reach the 70% mitigation cap sooner with built-in guard bonuses and needs further matchup validation. JSON retains neighboring whole-damage and ±25 ms calibration grids. Deterministic kill-distribution screening helps select candidates; tails below 1e-14 are truncated there, and all final evidence uses 2,000 seeded fights. The overrides reach tournaments, bots and NPC fallbacks, with their existing rewards. All four combat profiles differ in every one of the 72 tested tier/class/stance/rarity groups.
 
 ### Expedition protection
 
@@ -519,7 +574,7 @@ Same-tier, same-weapon classless controls retain the 1.9 method. Both sides use 
 ${table(['Level', 'Weapon', 'Today (95%)', 'Proposed (95%)'], renown.filter(row => row.candidate === 'proposed').map(row => [row.level, row.weapon,
   rate(renown.find(old => old.id === row.id && old.candidate === 'today')!), rate(row)]))}
 
-Those twelve rows retain the classless 1.9 control. The following supplemental rows use all three live classes, with the same class on both sides. ${renownClasses.filter(row => row.winRate >= 0.52 && row.winRate <= 0.56).length} of 36 fall inside 52–56%; this is a limited neutral-control pass, not a claim that every class achieves that band. Guardian Axe, Berserker Spear and Guardian Bow at level 5 fall below it. Their intervals cross 52%, so the observed misses do not establish a true-rate difference.
+Those twelve rows retain the classless 1.9 control and its 52–56% target. The following rows use all three live classes, with the same class on both sides. Round 5 accepts live-class values below 52% if they are at least 50%; the retained upper guard is 56%. ${renownClasses.filter(row => row.winRate >= .50 && row.winRate <= .56).length} of 36 pass that band. ${renownClasses.filter(row => row.winRate < .52).length} fall below 52%, with a minimum of ${pct(Math.min(...renownClasses.map(row => row.winRate)), 2)}. These rows are accepted, rather than left as unresolved target failures.
 
 ${table(['Level', 'Weapon', 'Berserker (95%)', 'Guardian (95%)', 'Duelist (95%)'], levels.flatMap(level => LIVE_WEAPONS.map(weapon => [
   level, weapon, ...PARTY_CLASSES.map(classId => rate(renownClasses.find(row => row.level === level && row.weapon === weapon && row.classId === classId)!)),
@@ -547,16 +602,31 @@ Some renown intervals cross the 52–56% band. High-Precision builds can reach t
 
 ## 4. Dungeon bosses
 
-Use the following physical-score set as the closest fully measured candidate. It meets the median and three-human cell targets, but fails the adding-human limit. The tested formula families did not produce a full solution. This is a bounded search result, rather than a proof that no solution exists.
+Use one fixed boss per dungeon, with the separate helper setting below. ${bossFailureCount === 0 ? 'All three requested boss targets and all three-human cell limits pass at the measured point estimates.' : 'This is the closest tested fixed setting; the exact failed targets remain listed below.'} Boss selection accepts only the dungeon ID. Human count, stance, level, gear and party strength never change its health or damage.
 
-For each entry fighter, use \`EHP = maxHealth / (1 − min(0.70, 0.02 × armor))\`. Let \`S = sum(EHP × baseDamage × efficiency × 1000 / attackIntervalMs)\` over all three fighters, including actual hired or bot templates. Use \`boss HP = max(5, 5 × round(H0[human count] × S / Sref / 5))\`. Damage uses the human-count table. Sref is the entry-level three-human light-kit party. Freeze the result at entry.
-
-${table(['Dungeon / level', 'H0 for 1 / 2 / 3 humans', 'Damage for 1 / 2 / 3 humans', 'Reference physical score Sref'], Object.values(CATALOG_V1.dungeons).map(dungeon => {
-  const config = BOSS_SCALING[dungeon.id];
-  return [`${dungeon.id} / ${dungeon.requiredLevel}`, config.hp.join(' / '), config.damage.join(' / '), physicalPartyStrength(dungeonParty(dungeon, PROPOSED)).toFixed(2)];
+${table(['Dungeon / entry level', 'Fixed boss HP', 'Fixed damage', 'Dungeon helper build', 'Extra helper multiplier'], Object.values(CATALOG_V1.dungeons).map(dungeon => {
+  const recipe = FIXED_DUNGEONS[dungeon.id];
+  return [`${dungeon.id} / ${dungeon.requiredLevel}`, recipe.maxHp, recipe.damage, recipe.helperBuild ?? 'stock', `${recipe.helperMultiplier.toFixed(2)}×`];
 }))}
 
-This physical score includes armor and the fillers' real 0.9 health and damage factors. It replaces round 3's matchmaking-strength and stance-count correction. It reads no stance, stance damage factor, stance incoming factor or target weight. Tests change every snapshot's stance while holding physical stats fixed and require identical boss numbers. Different hired gear can change the score because that gear is part of the frozen entry party.
+### Dungeon-only helper setting and isolation
+
+The entry-balanced helper recipe uses the dungeon entry level's Training budget (22 / 38 / 58 points), split by the same Balanced allocation rule as humans. Each role keeps its live class and stance: Guardian/Defensive, Berserker/Offensive and Duelist/Balanced. Every helper gets a legal common Sword, Round shield and light clothing at tier 1 / 5 / 10. Apply the current hired factor 0.9, then the extra dungeon factor in the table. Health is \`max(1, floor(floor(raw HP × 0.9) × extra factor))\`; base damage is \`raw base damage × 0.9 × extra factor\`. Armor, attributes and interval come from the new legal build, without multiplying them again. These values apply to rooms as well as the fixed boss. The numeric recipe is fixed by dungeon and helper role; the live role selector still responds to human stances.
+
+Today's helpers use specialist point budgets 14 / 25 / 38 and the fixed kits in catalog-v1.ts:62–96. hiredFighter at dungeon.ts:48–58 applies the 0.9 health/damage factor. Dungeon grouping uses hiredRolesFor at dungeon-grouping.ts:85; actual bot fillers retain their own catalog role at :88–89. Both dungeon bot and hired seats call hiredFighter at dungeon.ts:165 and :168. The candidate changes only their dungeon snapshot builder. The role-matched bot controls below do not assume every available bot has the missing hired role.
+
+Arena bots take their original kits through bots.ts:26–35 and botBuild at :56–59. The catalog remains unchanged. Arena bots receive the same Arena weapon proposal as players, including the changed level-5 Axe, but receive no dungeon-helper multiplier or replacement helper build. Tests and the following five-bot check rebuild the unchanged live Arena source snapshots before and after exercising every dungeon helper setting.
+
+${table(['Arena bot', 'Level', 'Source HP', 'Source base damage', 'Source armor', 'Unchanged by helper setting'], botHelperIsolation.map(row => [
+  row.name, row.level, row.before.maxHealth, row.before.baseDamage, row.before.armor, row.unchanged ? 'yes' : 'NO']))}
+
+The next table quantifies the helper change from today's actual hired snapshot. The strength ratio is the retained matchmaking HP × expected-DPS estimate under the same proposed critical formula on both sides. It is descriptive; the fixed boss never reads it. The stock-helper counterfactual with the same fixed boss is also retained in JSON.
+
+${table(['Dungeon', 'Role', 'HP today → proposed', 'Base damage today → proposed', 'Armor today → proposed', 'HP change', 'Damage change', 'Strength change'], helperProfiles.map(row => [
+  row.dungeon, row.role, `${row.stock.maxHealth} → ${row.proposed.maxHealth}`, `${row.stock.baseDamage.toFixed(3)} → ${row.proposed.baseDamage.toFixed(3)}`,
+  `${row.stock.armor} → ${row.proposed.armor}`, `${(100 * (row.healthRatio - 1)).toFixed(1)}%`, `${(100 * (row.damageRatio - 1)).toFixed(1)}%`, `${(100 * (row.strengthRatio - 1)).toFixed(1)}%`]))}
+
+Some helpers get stronger than today's specialist kit despite the extra factor being below one. The largest increase in the same-policy strength estimate is ${(100 * (Math.max(...helperProfiles.map(row => row.strengthRatio)) - 1)).toFixed(1)}%; the largest health increase is ${(100 * (Math.max(...helperProfiles.map(row => row.healthRatio)) - 1)).toFixed(1)}%. The table gives every role's gain or loss. Those gains stay confined to dungeon fillers.
 
 ### Today
 
@@ -565,6 +635,10 @@ Boss health / damage is 754 / 16, 880 / 20 and 1,230 / 19. Each attacks every 1,
 ### Median and cell evidence
 
 The twelve-cell required summary weights the three all-same stances and one Balanced/Offensive/Defensive party across three uniform armor kits. The expanded three-human median covers all 81 stance/armor cells. All 108 three-human cells, including mixed armor, receive the 5–60% limit.
+
+${table(['Dungeon', '3-human median / 20–30%', 'Solo + 2 helpers median / 10–20%', 'Worst replacement / at least −3 points', 'Every 3-human cell / 5–60%'], bossAcceptance.map(row => [
+  row.dungeon, `${pct(row.fullMedian)} ${row.fullMedianPass ? 'PASS' : 'FAIL'}`, `${pct(row.soloMedian)} ${row.soloMedianPass ? 'PASS' : 'FAIL'}`,
+  `${(100 * row.worstReplacement).toFixed(2)} pp ${row.replacementPass ? 'PASS' : 'FAIL'}`, `${pct(row.cellMinimum)}–${pct(row.cellMaximum)} ${row.cellLimitsPass ? 'PASS' : 'FAIL'}`]))}
 
 ${table(['Dungeon', 'Required 12-cell median (conservative 95%)', 'Expanded 81-cell median (conservative 95%)', 'All 3-human cell range'], bossSummaries.filter(row => row.candidate === 'proposed').map(row => {
   const expanded = row.byHumans.find(group => group.humans === 3)!;
@@ -576,9 +650,9 @@ ${table(['Dungeon', 'Humans', 'Today median', 'Proposed median (conservative 95%
   row.byHumans.map(group => { const old = bossSummaries.find(item => item.dungeon === row.dungeon && item.candidate === 'today')!.byHumans.find(item => item.humans === group.humans)!;
     return [row.dungeon, group.humans, pct(old.median), `${pct(group.median)} (${pct(group.low95)}–${pct(group.high95)})`, `${pct(group.minimum)}–${pct(group.maximum)}`]; })))}
 
-### Adding-human target: failed
+### Adding-human target: ${progression.every(row => row.withinTolerance) ? 'passed' : 'failed'}
 
-Every comparison preserves the existing humans' class, stance and armor and replaces a helper with another human. The limit is a drop of at most three points. The uniform-kit comparisons implement the required matrix; the larger count includes mixed-kit diagnostics. These failures remain material even though the median targets pass.
+Every comparison preserves the existing humans' class, stance and armor and replaces a helper with another human. The limit is a drop of at most three points. The uniform-kit comparisons implement the required matrix; the larger count includes mixed-kit diagnostics. Boss stats remain identical on both sides of every comparison. A point-estimate pass is not a guarantee of a true-rate bound; the intervals show the sampling uncertainty.
 
 ${table(['Dungeon', 'Uniform failures / comparisons', 'All failures / comparisons', 'Worst change', 'Excess beyond the allowed 3-point drop'], bossProgressionStats.map(row => [
   row.dungeon, `${row.uniformFailed} / ${row.uniformComparisons}`, `${row.failed} / ${row.comparisons}`,
@@ -594,7 +668,7 @@ ${table(['Dungeon', 'Before human class / stance / armor', 'After human class / 
     `${(100 * worst.delta).toFixed(2)} pp (${(100 * worst.low95).toFixed(2)} to ${(100 * worst.high95).toFixed(2)})`];
 }))}
 
-The searches compared human-count/armor scaling, physical effective-health scores, different health/damage tradeoffs, and mean, maximum and median effective-health bottlenecks. None tested met every target. A hired specialist's replacement changes survival and targeting in ways the permitted stance-free score does not fully capture. The JSON records the remaining failures; further helper or boss-mechanic design would be needed before calling this a complete balance solution.
+Round-5 calibration compared fixed health/damage pairs only. It screened current specialist helpers and entry-balanced Sword/shield helpers over extra multipliers 0.7–1.3, then confirmed the selected setting at 2,000 fights per cell. Low-damage fixed bosses leave a wide armor advantage; higher damage and lower health narrow that gap. The final set does not reuse any round-4 human-count or physical-score scaling.
 
 ### Complete entry-level matrix
 
@@ -610,7 +684,7 @@ ${Object.values(CATALOG_V1.dungeons).map(dungeon => {
     })) + '\n\n</details>';
 }).join('\n\n')}
 
-Bot-filled versions of all 18 one- and two-human proposed parties produce identical full-run and fresh-boss outcome strings to their hired counterparts. Both use the catalog's hired builds and 0.9 factor.
+Role-matched bot-filled versions of all 18 one- and two-human proposed controls produce identical full-run and fresh-boss outcomes to their hired counterparts. Both receive the same dungeon-only recipe. Actual grouping takes each available bot's own role, so these controls test snapshot parity rather than the full live bot-availability distribution.
 
 ### One level higher
 
@@ -621,7 +695,9 @@ ${table(['Dungeon', 'Party level', 'Today (95%)', 'Proposed (95%)'], oneLevelHig
 
 ### Risks
 
-The adding-human criterion remains failed by the amounts above. The median and cell estimates also have sampling uncertainty at their edges. JSON retains health ±50 and damage ±2 sensitivity grids for the reference party sizes, fresh-boss controls, all entry snapshots and every failed transition. Freeze the complete entry scaling result across all stages and retries, including after a death. The matrix keeps Balanced point allocations and Sword/shield shop gear; potions, other allocations, weapons, forge upgrades and tier-12 drops remain additional validation work.
+These fixed bosses use much lower health and much higher damage than today. Many ordinary boss hits kill a matched fighter in one hit, even in heavy armor; sweeps can finish the party quickly. This is a major change in feel, not a general health/damage buff. The short, high-damage fights are the price of the selected fixed-stat solution across the tested armor space. The team must review that behavior before implementation.
+
+The median and replacement estimates still have sampling uncertainty. JSON retains health ±50, damage ±2 and helper-factor ±0.05 sensitivity controls, fresh-boss controls, all entry snapshots and every replacement. Rooms' monster stats, recovery and targeting stay unchanged; the new helper build changes room performance naturally. The matrix keeps Balanced human point allocations and Sword/shield shop gear; potions, other allocations, weapons, forge upgrades and tier-12 drops need further validation. The live bot pool can supply roles different from the role-matched parity controls.
 
 ## 5. Arena evenings and tournaments
 
@@ -720,7 +796,7 @@ ${table(['Bot', 'Current index', 'Today', 'Option A', 'Option B'], botLeagueChan
 - Apply that field in the engine's duel hit roll at supabase/functions/_shared/domain/combat.ts:111 and party hit roll at party-combat.ts:92: add it before the 10–95% clamp. Update validFighter at combat.ts:68 and the explicit public snapshot whitelists at combat.ts:87 and party-combat.ts:28, with matching revealed-combatant types. Preserve the number through frozen Arena, tournament, bot and NPC snapshots; PvE builders set zero.
 - Extend database participant/frozen-snapshot comparisons in supabase/sql/08-arena-bouts.sql:199 and 10-tournament-results.sql:457, plus the latest Arena simulation validator restatement at 24-dungeons.sql:1459. Validate the v3 numeric bonus in private.valid_preparation at 07-arena.sql:149, 21-economy.sql:246 and 24-dungeons.sql:430. Extend the fractional numeric validation and public replay projection at 05-expeditions.sql:159–160 and :166 to retain the v3 field. Do not add it to the positive-integer whitelist at :156: the field permits zero and a fractional bonus. Also version private.safe_party_log's numeric validation and projection at 24-dungeons.sql:1111–1112, :1171–1173 and :1184, including zero-bonus PvE snapshots. Keep older rules' validation and replay bytes unchanged. Add malformed, missing, out-of-range, altered and valid-bonus fixtures when implementing v3.
 - Version any Arena-only health resources and per-weapon Strength coefficients in makeFighter and its expected-strength calculation. Show Arena health and each weapon's Strength contribution in character/practice/help text. Apply the same formula in tournaments; keep dungeon and expedition resources and damage coefficients at v2 values.
-- Implement and freeze the physical boss score at entry, including hired and bot snapshots and armor. Never read stance in scaling. The failed adding-human comparisons remain open balance work; the candidate is not a full target pass. Validate grouping transitions, retries and deaths when implementing a chosen formula.
+- Give each dungeon one fixed v3 boss health/damage pair. Remove the proposed round-4 human-count and physical-strength scaling entirely. Version the dungeon-only helper recipe in hiredFighter and its dungeon callers, without changing BOT_CATALOG, botBuild or Arena bot builds. Freeze the generated helpers at entry; apply the same rounded values in rooms, bosses, retries and replay validation. Keep grouping's available-bot role selection and hiredRolesFor unchanged. Update helper previews/help and test both bot and hired seats, deaths, recovery and transitions. Review the one-hit boss behavior explicitly before implementation.
 - Open: define forge upgrade limits, costs and stacking with Arena bases, rarity, instance rolls and renown accuracy. Test upgraded copies of the same catalog item. Existing damage and interval roll ratios are specified here; future forge semantics are not finalized.
 - Open: define the tier-12 drop catalog, its Arena bases and armor, unlocks, rarity and upgrade rules. Re-run weapon, renown, expedition and party targets for those drops before v3 includes them.
 - Update estimateArenaStrength at supabase/functions/_shared/domain/arena.ts:118–131 for per-attacker critical damage and renown hit chance. Matchmaking must use combat's expected damage.
@@ -742,12 +818,14 @@ Round 2 verification passed 34 focused tests. The first full \`npm test\` passed
 
 Round 3 passed all 41 focused tests and all 3,170 tests in 191 files in the full \`npm test\`. The full run used the same documented process-only locale preload and exact-checkout Git trust. No OS settings changed. \`node node_modules/typescript/bin/tsc --noEmit --incremental false\` also passed. Round-3 logs are retained under \`.superpowers/balance-round3-*\`. The report and JSON reproduce byte for byte through \`--out\` with the same saved inputs.
 
-Round 4 verification: ${roundFourVerification ? `${roundFourVerification.focusedPassed} focused tests and ${roundFourVerification.fullPassed} tests in ${roundFourVerification.fullFiles} files passed. TypeScript passed. The full suite used the same process-only locale and exact-checkout Git settings. Saved verification and log hashes are in JSON.` : 'pending; the previous round\'s test counts above do not establish this round\'s verification.'}
+Round 4 passed 48 focused tests and all 3,199 tests in 196 files, plus TypeScript and byte-for-byte output reproduction. Its retained logs establish that earlier round only.
+
+Round 5 verification: ${roundFiveVerification ? `${roundFiveVerification.focusedPassed} focused tests and ${roundFiveVerification.fullPassed} tests in ${roundFiveVerification.fullFiles} files passed. TypeScript passed. The full suite used the same process-only locale and exact-checkout Git settings. Saved verification and log hashes are in JSON.` : 'pending; the previous rounds\' test counts do not establish this round\'s verification.'}
 `;
 
 for (const [file, before] of Object.entries(sourceHashes)) if (hash(file) !== before) throw new Error(`Input changed during sampling ${file}`);
-const results = { title: 'Patch 2.0 offline balance proposal', date: '2026-11-16', round: 4, fightsPerMatchup: FIGHTS,
-  provenance: { branch, baseCommit, roundTwoBaseCommit: 'b3f2483', roundThreeBaseCommit: 'ad26b2f', node: process.versions.node, randomVersion: RANDOM_VERSION, sourceHashes, reviewFile, reviewHash,
+const results = { title: 'Patch 2.0 offline balance proposal', date: '2026-11-16', round: 5, fightsPerMatchup: FIGHTS,
+  provenance: { branch, baseCommit, roundTwoBaseCommit: 'b3f2483', roundThreeBaseCommit: 'ad26b2f', roundFourBaseCommit: '3d61293', node: process.versions.node, randomVersion: RANDOM_VERSION, sourceHashes, reviewFile, reviewHash,
     reviewHashes: Object.fromEntries(reviewFiles.map(file => [file, hash(file)])),
     command: 'node scripts/balance/run-proposal.ts [--out <dir>]', tests: ['npx --no-install vitest run tests/features/balance-proposal.test.ts', 'npm test'] },
   method: { duelOrder: 'subject first on even n, second on odd n', expeditionOrder: 'human first, as in planExpedition',
@@ -755,17 +833,17 @@ const results = { title: 'Patch 2.0 offline balance proposal', date: '2026-11-16
     bossMedianEnvelope: 'Bonferroni component Wilson z=4, up to729 cells',
     expeditionDifference: 'Bonferroni component Wilson z=2.25', partyProgressionDifference: 'Bonferroni component Wilson z=2.25',
     attackRatioInterval: 'CLT mean-count component intervals z=2.25, conservative ratio envelope; not Wilson counts', points: '10 + 4 * level',
+    minimumAttackInterval: 'Simultaneous CLT component intervals z=4.25 over <=2160 means; minima of ratio bounds for <=1080 sides',
     weaponTargetPopulation: '18 equally weighted live class/weapon pairs per level and stance',
-    dungeonHealth: 'full entry, 20% floored recovery, survivors carry health; boss reads physical stats and human count, never stance',
+    dungeonHealth: 'full entry,20% floored recovery,survivors carry health; one fixed HP/damage pair per dungeon, no party inputs',
     dungeonMatrix: 'Per dungeon189 uniform cells (27 solo,81 pairs,81 triples) plus54 mixed-kit diagnostics; all stance assignments',
     spearBowTarget: 'All nine class pairs and their medians45–55% at each level and stance',
     rarity: 'Catalog multipliers 1 / 1.15 / 1.30 on Arena base; preserve instance/catalog damage and interval ratios',
     renownArmor: 'Actual renown armor items x1.10 in Arena; built-in weapon bonus flat for common/renown',
     calibration: 'Deterministic kill-CDF screening truncates probability tails below1e-14; every final matchup still uses2000 seeded fights' },
-  candidates: { today: TODAY, critical: CRITICAL, proposed: PROPOSED, bosses: { scaling: BOSS_SCALING,
-    score: 'sum(maxHP/(1-min(.70,.02*armor))*baseDamage*efficiency*1000/intervalMs) over all3 frozen physical snapshots',
-    formula: 'max(5,5*round(H0[humanCount]*score/referenceScore/5)); damage[humanCount]; never read stance',
-    status: bossFailureCount ? 'closest fully measured candidate; adding-human target fails' : 'all point targets pass' },
+  candidates: { today: TODAY, critical: CRITICAL, proposed: PROPOSED, bosses: { fixed: FIXED_DUNGEONS, scaling: 'none',
+    helperFormula: 'entry-balanced role class/stance,common Sword/shield/light kit;floor(floor(rawHP*.9)*extra);damage raw*.9*extra;dungeon-only',
+    status: bossFailureCount ? 'closest fully measured fixed setting; see exact failed targets' : 'all point targets pass' },
     evening: EVENING, tournament: { arena: RULES_V2.arena, rating: RULES_V2.rating, placements: RULES_V2.tournament.placementsByLeague },
     leagues: LEAGUE_OPTIONS, prizes: LEAGUE_PRIZES, demotion: DEMOTION },
   numericalChecks: { passed: true, allPointTargetsInside: targetChecks.every(row => row.inside), duelRows: duelRows.length,
@@ -773,18 +851,20 @@ const results = { title: 'Patch 2.0 offline balance proposal', date: '2026-11-16
     dungeonRows: dungeonRows.length, sqlLeagueChecks: sqlWork.constraints.length, botHiredIdentical: true,
     weaponIdentityGroups: identities.length, duplicateWeaponProfiles: 0, rarityStatOrder: true,
     humanPartyComparisons: progression.length, humanPartyWithinThreePoints: progression.every(row => row.withinTolerance),
-    attackSideChecks: swingRows.length, minimumAttackRetention: swingMinimum, strengthFailures: strengthFailures.length },
-  verification: { recordedIn: 'Round 4 session', current: roundFourVerification,
+    attackSideChecks: swingRows.length, minimumAttackRetention: swingMinimum, minimumAttackLow95: minimumSwing.low95,
+    minimumAttackConfidencePass: minimumSwing.confidenceAtLeast75, arenaBotsUnchangedByHelper: botHelperIsolation.every(row => row.unchanged), strengthFailures: strengthFailures.length },
+  verification: { recordedIn: 'Round 5 session', current: roundFiveVerification,
     testEnvironment: { defaultDateLocale: 'en-US via process preload', timeZone: 'Asia/Jerusalem', gitTrust: 'process-only exact checkout' },
     priorRound3: { focusedPassed: 41, fullPassed: 3170, fullFiles: 191 },
+    priorRound4: { focusedPassed: 48, fullPassed: 3199, fullFiles: 196 },
     priorRound2: { focusedPassed: 34,
       defaultHostFull: { passed: 3159, failed: 4, defaultDateLocale: 'en-IL', causes: ['three US date/clock assumptions', 'Git checkout ownership'] },
       configuredFull: { passed: 3163, failed: 0 } },
     evidenceHashes: Object.fromEntries(verificationPaths.map(file => [file, hash(file)])) },
   targetChecks, intervalCrossings, pointFailures, baselineReplay, precision, arenaMatrix, twoHanded, weaponSummaries, perWeaponSummaries,
-  axe, axeSword, oneHandedSummaries, spearBow, spearBowSummaries, swingRows, mirrorPacing, attributes, strengthByLevel, freeReset, identities, rarity, renown, renownClasses,
-  bossMatrix, bossSummaries, bossProgressionStats, dungeons, hired, fixedBossHired, bots, progression, oneLevelHigher, expeditions,
-  calibration: { weapons: weaponCalibration, bosses: bossCalibration, renown: renownCalibration },
+  axe, axeSword, oneHandedSummaries, spearBow, spearBowSummaries, swingRows, minimumSwing, mirrorPacing, attributes, strengthByLevel, freeReset, identities, rarity, renown, renownClasses,
+  bossMatrix, bossSummaries, bossProgressionStats, bossAcceptance, helperProfiles, botHelperIsolation, dungeons, hired, fixedBossHired, bots, progression, oneLevelHigher, expeditions,
+  calibration: { weapons: weaponCalibration, bosses: bossCalibration, helpers: helperCalibration, renown: renownCalibration },
   evenings, eveningArithmetic: arithmetic, demotion, leagueProfiles: profiles, maximumScores, population, smallPopulations, sqlWork, botLeagueChanges,
 };
 mkdirSync(options.outputDirectory, { recursive: true });

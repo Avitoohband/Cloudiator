@@ -10,7 +10,8 @@ import type { SkirmishUnit } from '../../supabase/functions/_shared/domain/party
 import type { BuildSnapshot, ClassId, Dungeon, FighterSnapshot, ItemInstance, Rules, Stance } from '../../supabase/functions/_shared/domain/types.ts';
 import { balancedPoints, gearLevelAt, kit, pointsAt, precisionPoints, wilson, type Attrs } from './sims.ts';
 import { criticalMultiplier, prepareDuel, prepareParty, type AttackControl, type AttackTotals, type CombatPolicy, type SimulationFighter } from './proposal-combat.ts';
-import { ROUND4_ARENA_RESOURCES, ROUND4_RENOWN_HIT_BONUS, ROUND4_WEAPONS } from './round-four-weapons.ts';
+import { ROUND4_ARENA_RESOURCES, ROUND4_RENOWN_HIT_BONUS } from './round-four-weapons.ts';
+import { ROUND5_WEAPONS } from './round-five-weapons.ts';
 
 export type Tier = 1 | 5 | 10;
 export type Weapon = 'sword' | 'axe' | 'spear' | 'bow';
@@ -41,7 +42,7 @@ export const CRITICAL: Candidate = {
 };
 export const PROPOSED: Candidate = {
   ...CRITICAL, id: 'proposed',
-  arenaWeapons: ROUND4_WEAPONS, arenaResources: ROUND4_ARENA_RESOURCES,
+  arenaWeapons: ROUND5_WEAPONS, arenaResources: ROUND4_ARENA_RESOURCES,
   renownWeaponMultiplier: 1, renownHitBonus: ROUND4_RENOWN_HIT_BONUS,
 };
 export const BOSS_OVERRIDES = {
@@ -202,7 +203,17 @@ export function weaponMatchup(level: number, weapon: Weapon, candidate: Candidat
 }
 
 export const PARTY_CLASSES: readonly ClassId[] = ['berserker', 'guardian', 'duelist'];
-export type DungeonSetup = { level?: number; humans?: number; filler?: 'hireling' | 'bot'; stances?: readonly Stance[]; armor?: ArmorKit | readonly ArmorKit[] };
+export type DungeonSetup = { level?: number; humans?: number; filler?: 'hireling' | 'bot'; stances?: readonly Stance[];
+  armor?: ArmorKit | readonly ArmorKit[]; helperMultiplier?: number; helperBuild?: 'stock' | 'entry-balanced' };
+
+/** Dungeon-only post-snapshot setting. The retained 0.9 hired factor is already present in stock. */
+export function dungeonHelper(stock: FighterSnapshot, factor = 1): FighterSnapshot {
+  if (!Number.isFinite(factor) || factor <= 0) throw new RangeError('Use a positive finite dungeon helper multiplier');
+  if (factor === 1) return stock;
+  const health = multiply(decimal(stock.maxHealth), decimal(factor));
+  return { ...stock, maxHealth: Math.max(1, Number(health.numerator / health.denominator)),
+    baseDamage: fractionValue(multiply(decimal(stock.baseDamage), decimal(factor))) };
+}
 export function dungeonParty(dungeon: Dungeon, candidate: Candidate, classes = PARTY_CLASSES, weapon: Weapon = 'sword', setup: DungeonSetup = {}): SkirmishUnit[] {
   const humans = setup.humans ?? classes.length;
   if (!Number.isInteger(humans) || humans < 1 || humans > 3 || classes.length < humans) throw new RangeError('Expected one to three human classes');
@@ -214,8 +225,13 @@ export function dungeonParty(dungeon: Dungeon, candidate: Candidate, classes = P
   const roles = hiredRolesFor(party.map(unit => unit.snapshot.stance));
   for (const [index, role] of roles.entries()) {
     const seat = humans + index, filler = setup.filler ?? 'hireling';
+    const template = dungeon.hired[role];
+    const stock = setup.helperBuild === 'entry-balanced'
+      ? dungeonHelper(simulationFighter(dungeon.requiredLevel, candidate, { weapon: 'sword', classId: template.classId,
+        stance: template.stance, context: 'expedition' }), RULES_V2.dungeon.hiredMultiplier)
+      : hiredFighter(dungeon, role, RULES_V2);
     party.push({ id: `party-${seat}`, gladiatorId: filler === 'bot' ? `party-${seat}` : null,
-      name: role, side: 0, role: filler, seat, snapshot: hiredFighter(dungeon, role, RULES_V2) });
+      name: role, side: 0, role: filler, seat, snapshot: dungeonHelper(stock, setup.helperMultiplier) });
   }
   return party;
 }

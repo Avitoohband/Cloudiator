@@ -15,6 +15,7 @@ import { classMatrix, expeditionChange, inspectLeagueSql, leaguePopulation, LEAG
   matrixSummary, maximumLeagueScores, measureExpedition, optionLeague, parseProposalOptions, weaponSweep, withWeapon } from '../../scripts/balance/round-two.ts';
 import { attackProfile, criticalMultiplier, prepareDuel, prepareParty, type AttackTotals } from '../../scripts/balance/proposal-combat.ts';
 import { bossForParty, LIVE_WEAPONS, partyProgression, rarityMatchup, scaledDungeonParty, weaponIdentity } from '../../scripts/balance/round-three.ts';
+import { FIXED_DUNGEONS } from '../../scripts/balance/round-five-dungeons.ts';
 import { BOSS_OVERRIDES, CRITICAL, DEMOTION, EVENING, PARTY_CLASSES, PROPOSED, TODAY, boutRenown, demotionSimulation, demotions, dungeonEnemies, dungeonParty,
   eveningSimulation, simulationStrength,
   eveningArithmetic, leagueIndex, leagueProfiles, measureDuel, measureDungeon, policyFor, precisionSweep, proposedLeague,
@@ -693,17 +694,17 @@ describe('offline rules v3 proposal helpers', () => {
     expect(new Set(inspection.workItems.map(item => `${item.file}:${item.line}`)).size).toBe(inspection.workItems.length);
   });
 
-  it('retains round-4 evidence and explicitly records any closest-candidate boss failures', () => {
+  it('retains round-5 fixed-boss evidence and the stronger swing confidence requirement', () => {
     const report = JSON.parse(readFileSync(resolve(process.cwd(), 'docs/balance/2026-11-16-2.0-proposal.json'), 'utf8'));
-    expect(report.round).toBe(4);
+    expect(report.round).toBe(5);
     // A later reviewer commit must not invalidate otherwise identical saved evidence.
     expect(report.provenance.baseCommit).toMatch(/^[a-f0-9]{40}$/);
     expect(report.provenance.roundThreeBaseCommit).toBe('ad26b2f');
+    expect(report.provenance.roundFourBaseCommit).toBe('3d61293');
     expect(report.provenance.roundTwoBaseCommit).toBe('b3f2483');
     expect(report.candidates.proposed).toEqual(PROPOSED);
     const failed = report.targetChecks.filter((check: { inside: boolean }) => !check.inside);
-    expect(failed.every((check: { category: string }) => check.category.startsWith('boss ')
-      || check.category === 'Strength-heavy change' && report.freeReset.requiredByStrengthTarget)).toBe(true);
+    expect(failed).toEqual([]);
     expect(report.numericalChecks.failedPointChecks).toBe(failed.length);
     expect(report.numericalChecks.nonBossCombatTargetsInside).toBe(true);
     expect(report.axeSword.filter((row: { candidate: string }) => row.candidate === 'proposed')).toHaveLength(54);
@@ -726,7 +727,10 @@ describe('offline rules v3 proposal helpers', () => {
       expect(row.opponentAttackTotals.attacks).toBeGreaterThan(0);
     }
     expect(report.swingRows).toHaveLength(1080);
-    expect(report.swingRows.every((row: { ratio: number }) => row.ratio >= 0.75)).toBe(true);
+    expect(report.swingRows.every((row: { ratio: number; low95: number }) => row.ratio >= 0.78 && row.low95 >= 0.75)).toBe(true);
+    expect(report.minimumSwing).toMatchObject({ pointAtLeast78: true, confidenceAtLeast75: true, z: 4.25, sides: 1080 });
+    expect(report.minimumSwing.low95).toBeGreaterThanOrEqual(.75);
+    expect(report.renownClasses.every((row: { winRate: number }) => row.winRate >= .50 && row.winRate <= .56)).toBe(true);
     expect(report.attributes).toHaveLength(216);
     expect(report.attributes.every((row: { today: { fights: number }; proposed: { fights: number } }) =>
       row.today.fights === 2000 && row.proposed.fights === 2000)).toBe(true);
@@ -736,9 +740,24 @@ describe('offline rules v3 proposal helpers', () => {
       expect(row.stances).toHaveLength(row.humans);
       expect(row.armor).toHaveLength(row.humans);
       expect(row.outcomes).toHaveLength(2000);
+      if (row.candidate === 'proposed') {
+        const recipe = FIXED_DUNGEONS[row.id as keyof typeof FIXED_DUNGEONS];
+        expect(row.boss).toEqual({ maxHp: recipe.maxHp, damage: recipe.damage });
+        expect(row.helperMultiplier).toBe(recipe.helperMultiplier);
+        expect(row.helperBuild).toBe(recipe.helperBuild);
+      }
     }
+    expect(report.candidates.bosses.scaling).toBe('none');
+    expect(report.candidates.bosses.fixed).toEqual(FIXED_DUNGEONS);
+    expect(report.bossAcceptance).toHaveLength(3);
+    expect(report.bossAcceptance.every((row: { fullMedianPass: boolean; soloMedianPass: boolean; replacementPass: boolean; cellLimitsPass: boolean }) =>
+      row.fullMedianPass && row.soloMedianPass && row.replacementPass && row.cellLimitsPass)).toBe(true);
+    expect(report.helperProfiles).toHaveLength(9);
+    expect(report.botHelperIsolation).toHaveLength(5);
+    expect(report.botHelperIsolation.every((row: { unchanged: boolean }) => row.unchanged)).toBe(true);
     expect(report.progression).toHaveLength(1458);
     expect(report.numericalChecks.humanPartyWithinThreePoints).toBe(report.progression.every((row: { withinTolerance: boolean }) => row.withinTolerance));
+    expect(report.progression.every((row: { withinTolerance: boolean }) => row.withinTolerance)).toBe(true);
     expect(report.numericalChecks.closestBossCandidate).toBe(failed.some((check: { category: string }) => check.category.startsWith('boss ')));
     expect(report.identities).toHaveLength(72);
     expect(report.identities.every((row: { duplicates: unknown[] }) => row.duplicates.length === 0)).toBe(true);

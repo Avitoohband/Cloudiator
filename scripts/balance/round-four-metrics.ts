@@ -1,10 +1,11 @@
 import type { Measurement } from './proposal.ts';
 import { wilson } from './sims.ts';
 
-type SwingInput = Pick<Measurement, 'id' | 'fights' | 'attackTotals' | 'opponentAttackTotals' | 'attackCountSquares'>;
+export type SwingInput = Pick<Measurement, 'id' | 'fights' | 'attackTotals' | 'opponentAttackTotals' | 'attackCountSquares'>;
 
 /** Mean counts are not Bernoulli outcomes. Use CLT component intervals and a conservative ratio envelope. */
-export function swingComparison(today: SwingInput, proposed: SwingInput) {
+export function swingComparison(today: SwingInput, proposed: SwingInput, z = 2.25) {
+  if (!Number.isFinite(z) || z <= 0) throw new RangeError('Use a positive finite confidence multiplier');
   if (today.id !== proposed.id || today.fights !== proposed.fights || today.fights < 2) throw new RangeError('Compare matching fight samples');
   const n = today.fights;
   return ([0, 1] as const).map(side => {
@@ -15,9 +16,9 @@ export function swingComparison(today: SwingInput, proposed: SwingInput) {
     const oldSe = Math.sqrt(Math.max(0, today.attackCountSquares[side] - n * oldMean ** 2) / (n - 1) / n);
     const newSe = Math.sqrt(Math.max(0, proposed.attackCountSquares[side] - n * newMean ** 2) / (n - 1) / n);
     // z=2.25 for each component gives a nominal >=95% joint envelope by Bonferroni, under the CLT approximation.
-    if (oldMean - 2.25 * oldSe <= 0) throw new RangeError('Too little information for a finite attack ratio interval');
-    const low95 = Math.max(0, newMean - 2.25 * newSe) / (oldMean + 2.25 * oldSe);
-    const high95 = (newMean + 2.25 * newSe) / (oldMean - 2.25 * oldSe);
+    if (oldMean - z * oldSe <= 0) throw new RangeError('Too little information for a finite attack ratio interval');
+    const low95 = Math.max(0, newMean - z * newSe) / (oldMean + z * oldSe);
+    const high95 = (newMean + z * newSe) / (oldMean - z * oldSe);
     return { side, todayMean: oldMean, proposedMean: newMean, ratio: newMean / oldMean, low95, high95,
       inside: newMean / oldMean >= 0.75 };
   });

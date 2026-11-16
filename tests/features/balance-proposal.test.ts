@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { criticalProbability, makeFighter, simulateBattle } from '../../supabase/functions/_shared/domain/combat.ts';
-import { planDungeonRun } from '../../supabase/functions/_shared/domain/dungeon.ts';
+import { hiredFighter, planDungeonRun } from '../../supabase/functions/_shared/domain/dungeon.ts';
+import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
+import { deriveStats } from '../../supabase/functions/_shared/domain/stats.ts';
 import { simulateSkirmish, type SkirmishUnit } from '../../supabase/functions/_shared/domain/party-combat.ts';
 import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
-import type { Dungeon } from '../../supabase/functions/_shared/domain/types.ts';
+import type { ActivitySnapshot, Dungeon } from '../../supabase/functions/_shared/domain/types.ts';
 import { estimateArenaStrength } from '../../supabase/functions/_shared/domain/arena.ts';
-import { balancedPoints, runScenario } from '../../scripts/balance/sims.ts';
+import { balancedPoints, pointsAt, runScenario, wilson } from '../../scripts/balance/sims.ts';
+import { bossForHumans, classMatrix, expeditionChange, inspectLeagueSql, leaguePopulation, LEAGUE_OPTIONS, LEAGUE_PRIZES,
+  matrixSummary, maximumLeagueScores, measureExpedition, optionLeague, parseProposalOptions, weaponSweep, withWeapon } from '../../scripts/balance/round-two.ts';
 import { attackProfile, criticalMultiplier, prepareDuel, prepareParty, type AttackTotals } from '../../scripts/balance/proposal-combat.ts';
 import { BOSS_OVERRIDES, CRITICAL, DEMOTION, EVENING, PARTY_CLASSES, PROPOSED, TODAY, boutRenown, demotionSimulation, demotions, dungeonEnemies, dungeonParty,
   eveningSimulation, simulationStrength,
@@ -42,7 +48,8 @@ describe('offline rules v3 proposal helpers', () => {
   it('applies the weapon component and Arena-only renown bonus once', () => {
     const common = simulationFighter(10, PROPOSED, { weapon: 'spear' });
     const renown = simulationFighter(10, PROPOSED, { weapon: 'spear', renown: true });
-    expect(common.weaponDamage).toBe(14 * PROPOSED.twoHandedDamage.spear[10]);
+    expect(common.weaponDamage).toBe(PROPOSED.arenaWeapons.spear![10].damage);
+    expect(common.armor).toBe(8 + PROPOSED.arenaWeapons.spear![10].armor!);
     expect(renown.weaponDamage).toBe(common.weaponDamage * PROPOSED.renownWeaponMultiplier);
     expect(renown.attributes.precision).toBe(common.attributes.precision);
     expect(renown.arenaHitBonus).toBe(PROPOSED.renownHitBonus);
@@ -254,7 +261,7 @@ describe('offline rules v3 proposal helpers', () => {
   });
 
   it('protects Bronze, low-bout entrants and the promotion season plus one full season', () => {
-    const records = seasonRecords(20);
+    const records = seasonRecords(21);
     records[0] = { ...records[0], promotedInSeason: 4 };
     records[1] = { ...records[1], humanBouts: 59 };
     records[2] = { ...records[2], league: 'bronze' };
@@ -308,5 +315,168 @@ describe('offline rules v3 proposal helpers', () => {
     expect(result.meanDemoted).toBeLessThanOrEqual(10);
     expect(demotionSimulation(29, 20).meanDemoted).toBe(0);
     expect([...result.weakOutcomes].filter(value => value === '1')).toHaveLength(result.weakDemoted);
+  });
+
+  it('parses default output, alternate output, help and malformed options', () => {
+    const root = process.cwd();
+    expect(parseProposalOptions([], root)).toEqual({ outputDirectory: resolve(root, 'docs/balance'), help: false });
+    expect(parseProposalOptions(['--out', 'tmp/report', '--help'], root)).toEqual({ outputDirectory: resolve(root, 'tmp/report'), help: true });
+    expect(parseProposalOptions(['--out', resolve(root, 'tmp')], root).outputDirectory).toBe(resolve(root, 'tmp'));
+    expect(() => parseProposalOptions(['--out'], root)).toThrow(RangeError);
+    expect(() => parseProposalOptions(['--out', '--help'], root)).toThrow(RangeError);
+    expect(() => parseProposalOptions(['--unknown'], root)).toThrow(RangeError);
+  });
+
+  it('uses whole Arena damage and 25 ms base steps, with separate PvE catalog stats', () => {
+    const before = JSON.stringify(PROPOSED);
+    const changed = withWeapon(PROPOSED, 'spear', 5, 17, 1450);
+    expect(changed.arenaWeapons.spear![5]).toEqual({ damage: 17, intervalMs: 1450, armor: 4.5 });
+    expect(JSON.stringify(PROPOSED)).toBe(before);
+    expect(() => withWeapon(PROPOSED, 'spear', 5, 17.5, 1450)).toThrow(RangeError);
+    expect(() => withWeapon(PROPOSED, 'spear', 5, 17, 1451)).toThrow(RangeError);
+    for (const weapon of ['axe', 'spear', 'bow'] as const) for (const level of [1, 5, 10] as const) {
+      const stats = PROPOSED.arenaWeapons[weapon]![level];
+      expect(Number.isInteger(stats.damage)).toBe(true);
+      expect(stats.intervalMs % 25).toBe(0);
+      const pve = simulationFighter(level, PROPOSED, { weapon, classId: 'guardian', context: 'expedition' });
+      expect(pve).toEqual(simulationFighter(level, TODAY, { weapon, classId: 'guardian', context: 'expedition' }));
+    }
+  });
+
+  it('covers all nine live class pairs and both stances with deterministic weapon matrices', () => {
+    const balanced = classMatrix(5, 'spear', 'sword', PROPOSED, 4);
+    expect(classMatrix(5, 'spear', 'sword', PROPOSED, 4)).toEqual(balanced);
+    expect(balanced).toHaveLength(9);
+    expect(new Set(balanced.map(row => `${row.subjectClass}/${row.opponentClass}`)).size).toBe(9);
+    balanced.forEach(row => expect(row.subject.classId).toBe(row.subjectClass));
+    const offensive = classMatrix(5, 'spear', 'sword', PROPOSED, 4, 'offensive');
+    offensive.forEach(row => {
+      expect(row.subject.stance).toBe('offensive');
+      expect(row.opponent.stance).toBe('offensive');
+    });
+    const summary = matrixSummary(balanced);
+    expect(summary.medianLow95).toBeLessThanOrEqual(summary.median);
+    expect(summary.medianHigh95).toBeGreaterThanOrEqual(summary.median);
+    const combined = matrixSummary([...balanced, ...classMatrix(5, 'bow', 'sword', PROPOSED, 4)]);
+    expect(combined.median).toBeGreaterThanOrEqual(0);
+    expect(combined.weapon).toBe('spear+bow');
+    expect(() => matrixSummary([])).toThrow(RangeError);
+    expect(wilson(50, 100, 3)[0]).toBeCloseTo(0.3563, 3);
+    expect(weaponSweep(1, 'axe', PROPOSED, [13], [1575], ['spear'], 2)[0].groups).toHaveLength(2);
+  });
+
+  it('uses the real Guard and Striker templates, including their 0.9 factor, for fillers', () => {
+    const dungeon = CATALOG_V1.dungeons['wolf-den'];
+    const hired = dungeonParty(dungeon, PROPOSED, ['duelist'], 'sword', { humans: 1 });
+    const bots = dungeonParty(dungeon, PROPOSED, ['duelist'], 'sword', { humans: 1, filler: 'bot' });
+    expect(hired.map(unit => unit.role)).toEqual(['gladiator', 'hireling', 'hireling']);
+    expect(hired[1].snapshot).toEqual(hiredFighter(dungeon, 'guard', RULES_V2));
+    expect(hired[2].snapshot).toEqual(hiredFighter(dungeon, 'striker', RULES_V2));
+    expect(bots.map(unit => unit.snapshot)).toEqual(hired.map(unit => unit.snapshot));
+    expect(bots[1].gladiatorId).toBe(bots[1].id);
+    expect(() => dungeonParty(dungeon, TODAY, [], 'sword', { humans: 0 })).toThrow(RangeError);
+    expect(dungeonParty(dungeon, TODAY, PARTY_CLASSES, 'sword', { level: 4 })[0].snapshot)
+      .toEqual(simulationFighter(4, TODAY, { classId: 'berserker', context: 'expedition' }));
+  });
+
+  it('matches the normal full dungeon planner for one and two humans with hired helpers', () => {
+    const dungeon = CATALOG_V1.dungeons['wolf-den'];
+    for (const humans of [1, 2]) {
+      const classes = PARTY_CLASSES.slice(0, humans);
+      const measured = measureDungeon(dungeon, TODAY, undefined, 8, `hired-parity-${humans}`, classes, 'sword', { humans });
+      let outcomes = '';
+      for (let n = 0; n < 8; n++) {
+        const seats = [0, 1, 2].map(seat => seat < humans ? { seat: seat as 0 | 1 | 2, kind: 'human' as const,
+          gladiatorId: `party-${seat}`, activityId: `activity-${seat}`, name: classes[seat], level: dungeon.requiredLevel,
+          build: simulationBuild(dungeon.requiredLevel, 'sword', false, classes[seat]) }
+          : { seat: seat as 0 | 1 | 2, kind: 'hireling' as const, role: seat === humans ? 'guard' as const : 'striker' as const });
+        const plan = planDungeonRun({ kind: 'dungeon', runId: 'test', slotIndex: 1, rulesVersion: 'v2', dungeonId: dungeon.id,
+          startsAtMs: RULES_V2.clock.slotMs, seats }, `sim-hired-parity-${humans}-${dungeon.id}-${n}`, RULES_V2);
+        outcomes += plan.fights[3]?.won ? '1' : '0';
+      }
+      expect(measured.outcomes).toBe(outcomes);
+    }
+  });
+
+  it('interpolates frozen human-count boss health and keeps boss damage explicit', () => {
+    expect(bossForHumans('wolf-den', 1)).toEqual({ maxHp: 860, damage: 20 });
+    expect(bossForHumans('wolf-den', 2)).toEqual({ maxHp: 900, damage: 20 });
+    expect(bossForHumans('wolf-den', 3)).toEqual(BOSS_OVERRIDES['wolf-den']);
+    expect(() => bossForHumans('wolf-den', 0)).toThrow(RangeError);
+    expect(() => bossForHumans('wolf-den', 2.5)).toThrow(RangeError);
+  });
+
+  it('reproduces expedition entry, carried health, recovery and stopping through the normal planner', () => {
+    for (const id of ['woodland', 'outpost', 'mountain'] as const) for (const weapon of ['sword', 'axe', 'spear', 'bow'] as const) {
+      const level = CATALOG_V1.expeditions[id].requiredLevel;
+      const build = simulationBuild(level, weapon, false, 'guardian');
+      const snapshot: ActivitySnapshot = { activityId: 'expedition', gladiatorId: 'human', slotIndex: 0, rulesVersion: 'v2',
+        cutoffMs: 0, choice: { kind: 'expedition', expeditionId: id }, scheduleVersion: 1, build, derived: deriveStats(build, RULES_V2),
+        costs: RULES_V2.activityStamina, trainingPoints: 1, starting: { level, xp: 0, earnedPoints: pointsAt(level), unspentPoints: 0,
+          league: 'bronze', rating: 1000, peakStrength: 0, tournamentOptIn: false, stamina: { current: 100, maximum: 100 } } };
+      const result = measureExpedition(id, weapon, TODAY, 'guardian', 8, 'expedition-parity');
+      let outcomes = '';
+      const encountersReached = [0, 0, 0], encounterWins = [0, 0, 0];
+      for (let n = 0; n < 8; n++) {
+        const plan = planExpedition(snapshot, `sim-expedition-parity-${id}-${weapon}-guardian-${n}`, RULES_V2);
+        outcomes += plan.success ? '1' : '0';
+        plan.encounters.forEach(encounter => { encountersReached[encounter.index - 1]++; if (encounter.success) encounterWins[encounter.index - 1]++; });
+      }
+      expect(result.outcomes).toBe(outcomes);
+      expect(result.encountersReached).toEqual(encountersReached);
+      expect(result.encounterWins).toEqual(encounterWins);
+      const changed = expeditionChange(result, measureExpedition(id, weapon, PROPOSED, 'guardian', 8, 'expedition-parity'));
+      expect(changed.low95).toBeLessThanOrEqual(changed.delta);
+      expect(changed.high95).toBeGreaterThanOrEqual(changed.delta);
+      expect(() => expeditionChange(result, { ...result, fights: 10 })).toThrow(RangeError);
+    }
+  });
+
+  it('keeps tournament renown, rating and existing league prizes at their live values', () => {
+    const rules = policyFor(PROPOSED).rules;
+    expect(rules.arena.humanWinRenown).toBe(10);
+    expect(rules.arena.humanLossRenown).toBe(2);
+    expect(rules.rating.k).toBe(24);
+    expect(EVENING).toMatchObject({ humanWinRenown: 5, humanLossRenown: 1, k: 12 });
+    for (const league of ['bronze', 'silver', 'gold', 'champion'] as const) {
+      expect(LEAGUE_PRIZES[league].tournament).toEqual(RULES_V2.tournament.placementsByLeague[league]);
+      expect(LEAGUE_PRIZES[league].season).toEqual(RULES_V2.seasons.placementsByLeague[league]);
+    }
+    expect(LEAGUE_PRIZES.platinum).toEqual(LEAGUE_PRIZES.gold);
+    expect(LEAGUE_PRIZES.diamond).toEqual(LEAGUE_PRIZES.gold);
+  });
+
+  it('calculates both league options and prize gold under an explicit equal-level population', () => {
+    expect(optionLeague(80, LEAGUE_OPTIONS.A)).toBe('platinum');
+    expect(optionLeague(100, LEAGUE_OPTIONS.A)).toBe('diamond');
+    const population = leaguePopulation();
+    expect(population.players).toBe(120);
+    expect(population.options[0]).toMatchObject({ changed: 0, seasonGold: 1000, tournamentGold: 220 });
+    expect(population.options[1]).toMatchObject({ changed: 100, seasonGold: 4400, tournamentGold: 968 });
+    expect(Object.values(population.options[1].counts)).toEqual([20, 20, 20, 20, 20, 20]);
+    expect(() => leaguePopulation(0)).toThrow(RangeError);
+    const maximum = maximumLeagueScores();
+    expect(maximum.histories).toEqual({ gold: 104, renown: 114.4, allCatalog: 135.2 });
+    expect(maximum.atLevel12).toEqual({ gold: 45, renown: 46, allCatalog: 48 });
+    expect(maximum.literalRuleCaps.index).toBe(2_200_000_013);
+  });
+
+  it('requires twenty active league members in addition to ten eligible demotion peers', () => {
+    expect(DEMOTION.minimumLeagueSize).toBe(20);
+    expect(demotions(seasonRecords(19), 5)).toEqual([]);
+    expect(demotions(seasonRecords(20), 5)).toEqual(['p-0', 'p-1']);
+    const records = seasonRecords(20).map((record, index) => index < 11 ? { ...record, humanBouts: 1, humanWins: 0 } : record);
+    expect(demotions(records, 5)).toEqual([]);
+  });
+
+  it('finds all nine SQL league constraints and the demotion-blocking trigger from current sources', () => {
+    const directory = resolve(process.cwd(), 'supabase/sql');
+    const sources = Object.fromEntries(readdirSync(directory).filter(file => file.endsWith('.sql')).map(file =>
+      [`supabase/sql/${file}`, readFileSync(resolve(directory, file), 'utf8')]));
+    const inspection = inspectLeagueSql(sources);
+    expect(inspection.constraints).toHaveLength(9);
+    expect(inspection.constraints.map(item => item.object)).toContain('public.gladiators.league CHECK');
+    expect(inspection.workItems.some(item => item.object === 'public.gladiators guard_league trigger')).toBe(true);
+    expect(inspection.workItems.some(item => item.file === 'supabase/sql/24-dungeons.sql' && item.line === 469)).toBe(true);
   });
 });

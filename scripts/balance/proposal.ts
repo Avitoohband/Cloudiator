@@ -1,33 +1,32 @@
 // Patch 2.0 candidates are private to the offline harness. No retained rules or catalog entry is mutated.
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { criticalProbability, decimal, fractionValue, hitProbability, makeFighter, multiply } from '../../supabase/functions/_shared/domain/combat.ts';
-import { monsterFighter } from '../../supabase/functions/_shared/domain/dungeon.ts';
+import { hiredFighter, hiredRolesFor, monsterFighter } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import { historicalGearScore } from '../../supabase/functions/_shared/domain/inventory.ts';
 import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
 import { ratingDelta } from '../../supabase/functions/_shared/domain/arena.ts';
 import { seededRandom } from '../../supabase/functions/_shared/domain/random.ts';
 import type { SkirmishUnit } from '../../supabase/functions/_shared/domain/party-combat.ts';
-import type { BuildSnapshot, ClassId, Dungeon, FighterSnapshot, ItemInstance, Rules } from '../../supabase/functions/_shared/domain/types.ts';
+import type { BuildSnapshot, ClassId, Dungeon, FighterSnapshot, ItemInstance, Rules, Stance } from '../../supabase/functions/_shared/domain/types.ts';
 import { balancedPoints, gearLevelAt, kit, pointsAt, precisionPoints, wilson, type Attrs } from './sims.ts';
 import { criticalMultiplier, prepareDuel, prepareParty, type AttackControl, type AttackTotals, type CombatPolicy, type SimulationFighter } from './proposal-combat.ts';
 
-type Tier = 1 | 5 | 10;
+export type Tier = 1 | 5 | 10;
 export type Weapon = 'sword' | 'axe' | 'spear' | 'bow';
+export type WeaponStats = { damage: number; intervalMs: number; armor?: number };
 export type Candidate = {
   id: string;
   combat: Partial<Record<keyof typeof RULES_V2.combat, number>>;
   criticalDamagePerPrecision: number;
   maximumCriticalDamage: number;
-  twoHandedDamage: Record<'spear' | 'bow', Record<Tier, number>>;
-  twoHandedInterval: Record<'spear' | 'bow', Record<Tier, number>>;
+  arenaWeapons: Partial<Record<Weapon, Record<Tier, WeaponStats>>>;
   renownWeaponMultiplier: number;
   renownHitBonus: number;
 };
 
 export const TODAY: Candidate = {
   id: 'today', combat: {}, criticalDamagePerPrecision: 0, maximumCriticalDamage: 1.5,
-  twoHandedDamage: { spear: { 1: 1, 5: 1, 10: 1 }, bow: { 1: 1, 5: 1, 10: 1 } },
-  twoHandedInterval: { spear: { 1: 1200, 5: 1200, 10: 1200 }, bow: { 1: 1100, 5: 1100, 10: 1100 } },
+  arenaWeapons: {},
   renownWeaponMultiplier: RULES_V2.shops.renownArenaMultiplier, renownHitBonus: 0,
 };
 export const CRITICAL: Candidate = {
@@ -37,8 +36,11 @@ export const CRITICAL: Candidate = {
 };
 export const PROPOSED: Candidate = {
   ...CRITICAL, id: 'proposed',
-  twoHandedDamage: { spear: { 1: 1.25, 5: 1.25, 10: 1.25 }, bow: { 1: 1.3, 5: 1.3, 10: 1.45 } },
-  twoHandedInterval: { spear: { 1: 1178, 5: 1125, 10: 1055 }, bow: { 1: 1095, 5: 1059, 10: 1060 } },
+  arenaWeapons: {
+    spear: { 1: { damage: 13, intervalMs: 1575, armor: 3 }, 5: { damage: 16, intervalMs: 1425, armor: 4.5 }, 10: { damage: 21, intervalMs: 1400, armor: 6 } },
+    bow: { 1: { damage: 13, intervalMs: 1575, armor: 3 }, 5: { damage: 16, intervalMs: 1425, armor: 4.5 }, 10: { damage: 22, intervalMs: 1450, armor: 6 } },
+    axe: { 1: { damage: 13, intervalMs: 1575 }, 5: { damage: 16, intervalMs: 1425 }, 10: { damage: 23, intervalMs: 1475 } },
+  },
   renownWeaponMultiplier: 1, renownHitBonus: 0.015,
 };
 export const BOSS_OVERRIDES = {
@@ -50,7 +52,7 @@ export const LEAGUE_THRESHOLDS = { bronze: 0, silver: 13, gold: 21, platinum: 26
 export type ProposalLeague = keyof typeof LEAGUE_THRESHOLDS;
 export const EVENING = { bouts: 3, money: 0, humanWinRenown: 5, humanLossRenown: 1,
   npcWinRenown: 1.5, npcLossRenown: 0, botWinRenown: 1, botLossRenown: 0, k: 12 };
-export const DEMOTION = { bottomShare: 0.1, minimumBouts: 60, safeFullSeasons: 1, minimumPool: 10, returnWinRate: 0.5 };
+export const DEMOTION = { bottomShare: 0.1, minimumBouts: 60, safeFullSeasons: 1, minimumPool: 10, minimumLeagueSize: 20, returnWinRate: 0.5 };
 
 export function policyFor(candidate: Candidate): CombatPolicy {
   return { rules: { ...RULES_V2, combat: { ...RULES_V2.combat, ...candidate.combat } } as Rules,
@@ -75,28 +77,28 @@ export function simulationBuild(level: number, weapon: Weapon = 'sword', renown 
 }
 
 export function simulationFighter(level: number, candidate: Candidate, options: {
-  weapon?: Weapon; renown?: boolean; context?: 'arena' | 'expedition'; allocations?: Attrs; classId?: ClassId;
+  weapon?: Weapon; renown?: boolean; context?: 'arena' | 'expedition'; allocations?: Attrs; classId?: ClassId; stance?: Stance;
 } = {}): SimulationFighter {
-  const { weapon = 'sword', renown = false, context = 'arena', allocations = balancedPoints(level), classId } = options;
-  const build = simulationBuild(level, weapon, renown, classId, allocations);
+  const { weapon = 'sword', renown = false, context = 'arena', allocations = balancedPoints(level), classId, stance = 'balanced' } = options;
+  const build = { ...simulationBuild(level, weapon, renown, classId, allocations), stance };
   // Neutral class matches the 1.9 method. An explicit class keeps the normal class multipliers.
   const rules = policyFor(candidate).rules;
   const fighterRules = classId ? rules : { ...rules, classes: { ...rules.classes,
     neutral: { strength: 1, agility: 1, vitality: 1, endurance: 1, precision: 1 } } } as unknown as Rules;
   const snapshot = makeFighter(classId ? build : { ...build, classId: 'neutral' } as unknown as BuildSnapshot, context, fighterRules);
   const item = CATALOG_V1.items[build.equipment.weapon!.catalogId];
-  const twoHanded = item.hands === 2 ? candidate.twoHandedDamage[weapon as 'spear' | 'bow'][gearLevelAt(level)] : 1;
+  const override = context === 'arena' ? candidate.arenaWeapons[weapon]?.[gearLevelAt(level)] : undefined;
   const arenaMultiplier = context === 'arena' && renown ? candidate.renownWeaponMultiplier : 1;
-  const weaponDamage = fractionValue([item.stats.damage, twoHanded, arenaMultiplier].map(decimal).reduce(multiply));
+  const weaponDamage = fractionValue([override?.damage ?? item.stats.damage, arenaMultiplier].map(decimal).reduce(multiply));
   const weaponFraction = decimal(weaponDamage);
   const strengthFraction = multiply(decimal(snapshot.attributes.strength), decimal(rules.combat.strengthDamage));
   const baseDamage = fractionValue({ numerator: weaponFraction.numerator * strengthFraction.denominator
     + strengthFraction.numerator * weaponFraction.denominator, denominator: weaponFraction.denominator * strengthFraction.denominator });
   const arenaHitBonus = context === 'arena' && renown ? candidate.renownHitBonus : 0;
-  const interval = item.hands === 2 ? candidate.twoHandedInterval[weapon as 'spear' | 'bow'][gearLevelAt(level)] : item.stats.intervalMs;
+  const interval = override?.intervalMs ?? item.stats.intervalMs;
   const attackIntervalMs = Math.round(Math.max(rules.combat.minimumIntervalMs,
     interval / ((1 + rules.combat.agilityRate * snapshot.attributes.agility) * snapshot.efficiency)));
-  return { ...snapshot, classId: classId ?? null, weaponDamage, baseDamage, attackIntervalMs,
+  return { ...snapshot, classId: classId ?? null, weaponDamage, baseDamage, attackIntervalMs, armor: snapshot.armor + (override?.armor ?? 0),
     ...(arenaHitBonus > 0 ? { arenaHitBonus } : {}) };
 }
 
@@ -168,9 +170,19 @@ export function weaponMatchup(level: number, weapon: Weapon, candidate: Candidat
 }
 
 export const PARTY_CLASSES: readonly ClassId[] = ['berserker', 'guardian', 'duelist'];
-export function dungeonParty(dungeon: Dungeon, candidate: Candidate, classes = PARTY_CLASSES, weapon: Weapon = 'sword'): SkirmishUnit[] {
-  return classes.map((classId, seat) => ({ id: `party-${seat}`, gladiatorId: `party-${seat}`, name: classId,
-    side: 0, role: 'gladiator', seat, snapshot: simulationFighter(dungeon.requiredLevel, candidate, { context: 'expedition', classId, weapon }) }));
+export type DungeonSetup = { level?: number; humans?: number; filler?: 'hireling' | 'bot' };
+export function dungeonParty(dungeon: Dungeon, candidate: Candidate, classes = PARTY_CLASSES, weapon: Weapon = 'sword', setup: DungeonSetup = {}): SkirmishUnit[] {
+  const humans = setup.humans ?? classes.length;
+  if (!Number.isInteger(humans) || humans < 1 || humans > 3 || classes.length < humans) throw new RangeError('Expected one to three human classes');
+  const party: SkirmishUnit[] = classes.slice(0, humans).map((classId, seat) => ({ id: `party-${seat}`, gladiatorId: `party-${seat}`, name: classId,
+    side: 0, role: 'gladiator', seat, snapshot: simulationFighter(setup.level ?? dungeon.requiredLevel, candidate, { context: 'expedition', classId, weapon }) }));
+  const roles = hiredRolesFor(party.map(unit => unit.snapshot.stance));
+  for (const [index, role] of roles.entries()) {
+    const seat = humans + index, filler = setup.filler ?? 'hireling';
+    party.push({ id: `party-${seat}`, gladiatorId: filler === 'bot' ? `party-${seat}` : null,
+      name: role, side: 0, role: filler, seat, snapshot: hiredFighter(dungeon, role, RULES_V2) });
+  }
+  return party;
 }
 
 export function dungeonEnemies(dungeon: Dungeon, ordinal: number, candidate: Candidate, override?: { maxHp: number; damage: number }): SkirmishUnit[] {
@@ -189,13 +201,14 @@ export type DungeonMeasurement = {
   bossTimeouts: number; freshBossTimeouts: number;
   party: SkirmishUnit[];
   stageFights: number[]; totalBossStartingHealth: number; totalBossDurationMs: number;
+  humans: number; filler: string;
   firstSeed: string; lastSeed: string;
 };
 
 export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?: { maxHp: number; damage: number },
-  fights = 2000, scenario = 'dungeons', classes = PARTY_CLASSES, weapon: Weapon = 'sword'): DungeonMeasurement {
+  fights = 2000, scenario = 'dungeons', classes = PARTY_CLASSES, weapon: Weapon = 'sword', setup: DungeonSetup = {}): DungeonMeasurement {
   const policy = policyFor(candidate);
-  const party = dungeonParty(dungeon, candidate, classes, weapon);
+  const party = dungeonParty(dungeon, candidate, classes, weapon, setup);
   const cache = new Map<string, ReturnType<typeof prepareParty>>();
   const prepared = (ordinal: number, survivors: SkirmishUnit[]) => {
     const key = `${ordinal}:${survivors.map(unit => unit.id).join(',')}`;
@@ -244,7 +257,8 @@ export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?
     freshOutcomes += fresh.winner === 0 ? '1' : '0';
   }
   const [low95, high95] = wilson(wins, fights), [freshLow95, freshHigh95] = wilson(freshBossWins, fights);
-  return { id: dungeon.id, candidate: candidate.id, level: dungeon.requiredLevel, boss: { maxHp: dungeon.major.maxHp, damage: dungeon.major.damage, ...override },
+  return { id: dungeon.id, candidate: candidate.id, level: setup.level ?? dungeon.requiredLevel,
+    humans: setup.humans ?? classes.length, filler: setup.filler ?? 'hireling', boss: { maxHp: dungeon.major.maxHp, damage: dungeon.major.damage, ...override },
     fights, wins, winRate: wins / fights, low95, high95, outcomes, roomsCleared, bossReached, reachedWithThree,
     bossWinRateGivenReached: bossReached ? wins / bossReached : 0, meanBossStartingHealth: bossReached ? startHealth / bossReached : 0,
     meanBossDurationMs: bossReached ? duration / bossReached : 0, freshBossWins, freshBossRate: freshBossWins / fights,
@@ -298,6 +312,7 @@ export function demotions(records: readonly SeasonRecord[], season: number, mini
   const dropped: string[] = [];
   for (const league of Object.keys(LEAGUE_THRESHOLDS) as ProposalLeague[]) {
     if (league === 'bronze') continue;
+    if (records.filter(record => record.league === league && record.humanBouts > 0).length < DEMOTION.minimumLeagueSize) continue;
     const eligible = records.filter(record => record.league === league && record.humanBouts >= minimumBouts
       && (record.promotedInSeason === null || season > record.promotedInSeason + DEMOTION.safeFullSeasons));
     if (eligible.length < DEMOTION.minimumPool) continue;

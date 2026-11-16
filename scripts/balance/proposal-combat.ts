@@ -73,10 +73,10 @@ function victory(health: readonly number[], maxima: readonly number[], random: (
 export function prepareDuel(fighters: readonly [FighterSnapshot, FighterSnapshot], policy: CombatPolicy,
   controls: readonly [AttackControl, AttackControl] = [{}, {}]) {
   const profiles = fighters.map((fighter, index) => attackProfile(fighter, fighters[1 - index], policy, controls[index]));
-  return (seed: string, swap = false): FightResult => {
+  return (seed: string, swap = false, startingHealth = fighters.map(fighter => fighter.maxHealth)): FightResult => {
     const order = swap ? [1, 0] : [0, 1];
     const random = seededRandom(seed);
-    const hp = fighters.map(fighter => fighter.maxHealth);
+    const hp = startingHealth.slice();
     const next = fighters.map(fighter => fighter.attackIntervalMs);
     const totals = fighters.map(emptyTotals);
     const limit = policy.rules.combat.maximumDurationMs;

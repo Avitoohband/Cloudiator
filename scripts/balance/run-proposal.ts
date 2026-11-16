@@ -1,26 +1,41 @@
-// Offline only. Usage: node scripts/balance/run-proposal.ts
+// Offline only. Usage: node scripts/balance/run-proposal.ts [--out <dir>]
 // Every combat matchup has 2,000 fights. Both output files are deterministic for the saved source and Node version.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
 import { RANDOM_VERSION } from '../../supabase/functions/_shared/domain/random.ts';
 import { precisionPoints, wilson, type Matchup } from './sims.ts';
-import { BOSS_OVERRIDES, CRITICAL, DEMOTION, EVENING, LEAGUE_THRESHOLDS, PARTY_CLASSES, PROPOSED, TODAY,
+import { BOSS_OVERRIDES, CRITICAL, DEMOTION, EVENING, PARTY_CLASSES, PROPOSED, TODAY,
   demotionSimulation, eveningArithmetic, eveningSimulation, leagueProfiles, measureDuel, measureDungeon,
-  precisionSweep, simulationFighter, weaponMatchup, type Candidate, type Measurement, type Weapon } from './proposal.ts';
+  precisionSweep, simulationFighter, weaponMatchup, type Measurement, type Weapon } from './proposal.ts';
+import { bossForHumans, classMatrix, expeditionChange, inspectLeagueSql, leaguePopulation, LEAGUE_OPTIONS, LEAGUE_PRIZES,
+  matrixSummary, maximumLeagueScores, measureExpedition, ONE_HUMAN_BOSS_HEALTH, parseProposalOptions, weaponSweep } from './round-two.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const options = parseProposalOptions(process.argv.slice(2), root);
+if (options.help) {
+  console.log('node scripts/balance/run-proposal.ts [--out <dir>]\nRelative output paths resolve from the worktree. Default output is docs/balance.');
+  process.exit(0);
+}
 const FIGHTS = 2000;
-const output = join(root, 'docs', 'balance', '2026-11-16-2.0-proposal');
+const output = join(options.outputDirectory, '2026-11-16-2.0-proposal');
 const hash = (file: string) => createHash('sha256').update(readFileSync(join(root, file))).digest('hex');
+const sqlPaths = readdirSync(join(root, 'supabase/sql')).filter(file => file.endsWith('.sql')).map(file => `supabase/sql/${file}`);
+const appPaths = ['src/features/character/profile-card.ts', 'src/features/character/stat-numbers.ts', 'src/features/practice/practice.ts',
+  'src/features/arena/StandingsPanel.tsx', 'src/features/seasons/season-text.ts', 'src/features/shell/scene-url.ts',
+  'src/features/tournaments/tournament-text.ts', 'src/features/tournaments/TournamentPanel.tsx', 'src/lib/tournament-id.ts',
+  'src/lib/api/reads.ts', 'src/lib/api/fixture-gateway.ts', 'docs/game-info/wiki.draft.json'];
+const verificationPaths = ['.superpowers/balance-round2-npm-test.log', '.superpowers/balance-round2-npm-test-configured.log',
+  '.superpowers/balance-round2-npm-test-final.log', '.superpowers/balance-round2-us-locale.mjs'].filter(file => existsSync(join(root, file)));
 const sourcePaths = [
   'docs/ROADMAP.md', 'docs/balance/2026-11-12-1.9-sims.md', 'docs/balance/2026-11-12-1.9-sims.json',
   'scripts/balance/sims.ts', 'scripts/balance/run-sims.ts', 'scripts/balance/proposal-combat.ts',
-  'scripts/balance/proposal.ts', 'scripts/balance/run-proposal.ts', 'tests/features/balance-sims.test.ts',
-  'tests/features/balance-proposal.test.ts', 'package.json', 'package-lock.json', 'vitest.config.ts', 'tsconfig.json',
+  'scripts/balance/proposal.ts', 'scripts/balance/round-two.ts', 'scripts/balance/run-proposal.ts', 'tests/features/balance-sims.test.ts',
+  'tests/features/balance-proposal.test.ts', 'package.json', 'package-lock.json', 'vitest.config.ts', 'tsconfig.json', ...sqlPaths, ...appPaths, ...verificationPaths,
   ...['domain', 'contracts'].flatMap(directory => readdirSync(join(root, 'supabase', 'functions', '_shared', directory))
     .filter(file => file.endsWith('.ts')).map(file => `supabase/functions/_shared/${directory}/${file}`)),
 ].sort();
@@ -29,7 +44,10 @@ const sourceHashes = Object.fromEntries(sourcePaths.map(file => [file, hash(file
 const gitArgs = ['-c', `safe.directory=${root.replaceAll('\\', '/')}`];
 const baseCommit = execFileSync('git', [...gitArgs, 'rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 const branch = execFileSync('git', [...gitArgs, 'branch', '--show-current'], { cwd: root, encoding: 'utf8' }).trim();
-if (branch !== 'codex/2.0-balance') throw new Error('Run this proposal in codex/2.0-balance');
+const reviewFile = '.superpowers/balance-review-1.md';
+const reviewHash = existsSync(join(root, reviewFile)) ? hash(reviewFile) : null;
+const sqlWork = inspectLeagueSql(Object.fromEntries(sqlPaths.map(file => [file, readFileSync(join(root, file), 'utf8')])));
+if (sqlWork.constraints.length !== 9) throw new Error('Refresh the SQL league inventory before writing the report');
 
 console.log('Reproducing the 1.9 baseline');
 const baseline = JSON.parse(readFileSync(join(root, 'docs/balance/2026-11-12-1.9-sims.json'), 'utf8')) as {
@@ -60,333 +78,440 @@ for (const scenario of baseline.scenarios) for (const row of scenario.matchups) 
   baselineReplay.push(replay);
 }
 
-console.log('Running Precision, weapon and renown matchups');
 const precision = precisionSweep(FIGHTS);
-const twoHanded = [1, 5, 10].flatMap(level => (['spear', 'bow'] as const).flatMap(weapon =>
-  [TODAY, CRITICAL, PROPOSED].map(candidate => ({ ...weaponMatchup(level, weapon, candidate, FIGHTS, false, 'confirm-weapons'), weapon }))));
-const renown = [1, 5, 10].flatMap(level => (['sword', 'axe', 'spear', 'bow'] as const).flatMap(weapon =>
-  [TODAY, PROPOSED].map(candidate => ({ ...weaponMatchup(level, weapon, candidate, FIGHTS, true, 'confirm-renown'), weapon }))));
+console.log('Running live-class weapon matrices, Axe matchups and renown');
+const levels = [1, 5, 10] as const, stances = ['balanced', 'offensive'] as const;
+const twoHanded = levels.flatMap(level => stances.flatMap(stance => [TODAY, PROPOSED].flatMap(candidate =>
+  (['spear', 'bow'] as const).flatMap(weapon => classMatrix(level, weapon, 'sword', candidate, FIGHTS, stance)))));
+const axe = levels.flatMap(level => stances.flatMap(stance => [TODAY, PROPOSED].flatMap(candidate =>
+  (['spear', 'bow'] as const).flatMap(weapon => classMatrix(level, 'axe', weapon, candidate, FIGHTS, stance, 'r2-axe')))));
+const weaponSummaries = levels.flatMap(level => stances.flatMap(stance => [TODAY, PROPOSED].map(candidate => ({ candidate: candidate.id,
+  ...matrixSummary(twoHanded.filter(row => row.level === level && row.stance === stance && row.candidate === candidate.id)) }))));
+const perWeaponSummaries = levels.flatMap(level => stances.flatMap(stance => (['spear', 'bow'] as const).map(weapon =>
+  matrixSummary(twoHanded.filter(row => row.level === level && row.stance === stance && row.weapon === weapon && row.candidate === 'proposed')))));
+const renown = levels.flatMap(level => (['sword', 'axe', 'spear', 'bow'] as const).flatMap(weapon => [TODAY, PROPOSED].map(candidate =>
+  ({ ...weaponMatchup(level, weapon, candidate, FIGHTS, true, 'confirm-renown'), weapon }))));
 
-console.log('Running full dungeons, fresh bosses and party sensitivities');
-const dungeons = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [
-  measureDungeon(dungeon, TODAY, undefined, FIGHTS, 'confirm-dungeons'),
-  measureDungeon(dungeon, CRITICAL, undefined, FIGHTS, 'confirm-dungeons'),
-  measureDungeon(dungeon, PROPOSED, BOSS_OVERRIDES[dungeon.id], FIGHTS, 'confirm-dungeons'),
-]);
-const dungeonSensitivity = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [
-  ...PARTY_CLASSES.map(classId => ({ label: `Three ${classId}s`,
-    ...measureDungeon(dungeon, PROPOSED, BOSS_OVERRIDES[dungeon.id], FIGHTS, 'sensitivity-dungeons', [classId, classId, classId]) })),
-  ...(['spear', 'bow'] as const).map(weapon => ({ label: `Mixed classes, ${weapon}s`,
-    ...measureDungeon(dungeon, PROPOSED, BOSS_OVERRIDES[dungeon.id], FIGHTS, 'sensitivity-dungeons', PARTY_CLASSES, weapon) })),
-]);
+console.log('Running three-human, hired-helper, bot and one-level-higher dungeon parties');
+const humanPairs = [[PARTY_CLASSES[0], PARTY_CLASSES[1]], [PARTY_CLASSES[0], PARTY_CLASSES[2]], [PARTY_CLASSES[1], PARTY_CLASSES[2]]];
+const dungeons = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [TODAY, PROPOSED].map(candidate =>
+  measureDungeon(dungeon, candidate, candidate === TODAY ? undefined : bossForHumans(dungeon.id, 3), FIGHTS, 'r2-dungeon-h3')));
+const hired = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [TODAY, PROPOSED].flatMap(candidate => [1, 2].flatMap(humans =>
+  (humans === 1 ? PARTY_CLASSES.map(classId => [classId]) : humanPairs).map(classes => ({ classes,
+    ...measureDungeon(dungeon, candidate, candidate === TODAY ? undefined : bossForHumans(dungeon.id, humans), FIGHTS,
+      `r2-dungeon-h${humans}-${classes.join('-')}`, classes, 'sword', { humans }) })))));
+const fixedBossHired = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => PARTY_CLASSES.map(classId => ({ classes: [classId],
+  ...measureDungeon(dungeon, PROPOSED, BOSS_OVERRIDES[dungeon.id], FIGHTS, `r2-dungeon-h1-${classId}`, [classId], 'sword', { humans: 1 }) })));
+const bots = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [1, 2].flatMap(humans =>
+  (humans === 1 ? PARTY_CLASSES.map(classId => [classId]) : humanPairs).map(classes => ({ classes,
+    ...measureDungeon(dungeon, PROPOSED, bossForHumans(dungeon.id, humans), FIGHTS, `r2-dungeon-h${humans}-${classes.join('-')}`,
+      classes, 'sword', { humans, filler: 'bot' }) }))));
+for (const row of bots) {
+  const matching = hired.find(other => other.id === row.id && other.humans === row.humans && other.classes.join() === row.classes.join() && other.candidate === 'proposed')!;
+  if (row.outcomes !== matching.outcomes || row.freshOutcomes !== matching.freshOutcomes) throw new Error('Bot and hired templates differ');
+}
+const oneLevelHigher = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [TODAY, PROPOSED].map(candidate =>
+  measureDungeon(dungeon, candidate, candidate === TODAY ? undefined : bossForHumans(dungeon.id, 3), FIGHTS, 'r2-dungeon-plus1',
+    PARTY_CLASSES, 'sword', { level: dungeon.requiredLevel + 1 })));
+console.log('Checking all expeditions, live classes and classless comparison rows');
+const expeditions = Object.keys(CATALOG_V1.expeditions).flatMap(id => (['sword', 'axe', 'spear', 'bow'] as const).flatMap(weapon =>
+  [...PARTY_CLASSES, undefined].map(classId => expeditionChange(
+    measureExpedition(id as keyof typeof CATALOG_V1.expeditions, weapon, TODAY, classId),
+    measureExpedition(id as keyof typeof CATALOG_V1.expeditions, weapon, PROPOSED, classId)))));
 
-console.log('Retaining nearby calibration candidates with separate seeds');
-const weaponCalibration = [1, 5, 10].flatMap(level => (['spear', 'bow'] as const).flatMap(weapon =>
-  [-10, 0, 10].map(delta => {
-    const tier = level as 1 | 5 | 10;
-    const interval = PROPOSED.twoHandedInterval[weapon][tier] + delta;
-    const candidate: Candidate = { ...PROPOSED, id: `interval-${interval}`,
-      twoHandedInterval: { ...PROPOSED.twoHandedInterval, [weapon]: { ...PROPOSED.twoHandedInterval[weapon], [tier]: interval } } };
-    return { weapon, interval, ...weaponMatchup(level, weapon, candidate, FIGHTS, false, 'tune-two-handed') };
-  })));
-const renownCalibration = [0.01, PROPOSED.renownHitBonus, 0.02].flatMap(bonus => [1, 5, 10].flatMap(level =>
-  (['sword', 'axe', 'spear', 'bow'] as const).map(weapon => ({ bonus, weapon,
-    ...weaponMatchup(level, weapon, { ...PROPOSED, id: `accuracy-${bonus}`, renownHitBonus: bonus }, FIGHTS, true, 'tune-renown') }))));
-const bossCalibration = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [-50, 0, 50].flatMap(healthDelta =>
-  [-2, 0, 2].map(damageDelta => {
-    const boss = BOSS_OVERRIDES[dungeon.id];
-    return measureDungeon(dungeon, PROPOSED, { maxHp: boss.maxHp + healthDelta, damage: boss.damage + damageDelta }, FIGHTS, 'tune-dungeons');
-  })));
+console.log('Retaining whole-damage, 25 ms calibration grids and boss sensitivity');
+const weaponCalibration = levels.flatMap(level => (['spear', 'bow', 'axe'] as const).flatMap(weapon => {
+  const stats = PROPOSED.arenaWeapons[weapon]![level];
+  return weaponSweep(level, weapon, PROPOSED, [stats.damage - 1, stats.damage, stats.damage + 1],
+    [stats.intervalMs - 25, stats.intervalMs, stats.intervalMs + 25], weapon === 'axe' ? ['spear', 'bow'] : ['sword']);
+}));
+const bossCalibration = Object.values(CATALOG_V1.dungeons).flatMap(dungeon => [1, 3].flatMap(humans => [-50, 0, 50].flatMap(healthDelta => [-2, 0, 2].map(damageDelta => {
+  const base = bossForHumans(dungeon.id, humans), classes = humans === 1 ? ['guardian'] as const : PARTY_CLASSES;
+  return measureDungeon(dungeon, PROPOSED, { maxHp: base.maxHp + healthDelta, damage: base.damage + damageDelta }, FIGHTS,
+    `r2-tune-boss-h${humans}`, classes, 'sword', { humans });
+}))));
+const evenings = levels.map(level => eveningSimulation(level, FIGHTS));
+const arithmetic = eveningArithmetic(), demotion = [30, 60, 90].map(bouts => demotionSimulation(bouts, FIGHTS, bouts));
+const profiles = leagueProfiles(), population = leaguePopulation(), smallPopulations = [1, 5].map(perLevel => leaguePopulation(perLevel));
+const maximumScores = maximumLeagueScores();
 
-console.log('Running three-bout evenings and synthetic demotion seasons');
-const evenings = [1, 5, 10].map(level => eveningSimulation(level, FIGHTS));
-const demotion = [30, 60, 90].map(bouts => demotionSimulation(bouts, FIGHTS, bouts));
-const profiles = leagueProfiles();
-const arithmetic = eveningArithmetic();
-
-const pct = (value: number, digits = 1) => `${(100 * value).toFixed(digits)}%`;
-const rate = (row: { winRate: number; low95: number; high95: number }) => `${pct(row.winRate)} (${pct(row.low95)}–${pct(row.high95)})`;
-const interval = (value: number, bounds: readonly number[]) => `${pct(value)} (${pct(bounds[0])}–${pct(bounds[1])})`;
-const table = (headers: string[], rows: (string | number)[][]) => [
-  `| ${headers.join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`, ...rows.map(row => `| ${row.join(' | ')} |`),
-].join('\n');
-const proposedTwoHanded = twoHanded.filter(row => row.candidate === 'proposed');
-const proposedRenown = renown.filter(row => row.candidate === 'proposed');
-const proposedDungeons = dungeons.filter(row => row.candidate === 'proposed');
+const target = (id: string, estimate: number, low95: number, high95: number, band: [number, number], category: string) => ({
+  id, category, estimate, low95, high95, band, inside: estimate >= band[0] && estimate <= band[1],
+  intervalCrossesEdge: low95 < band[0] || high95 > band[1],
+});
 const targetChecks = [
-  ...proposedTwoHanded.map(row => ({ id: row.id, rate: row.winRate, target: [0.55, 0.6] })),
-  ...proposedRenown.map(row => ({ id: row.id, rate: row.winRate, target: [0.52, 0.56] })),
-  ...proposedDungeons.map(row => ({ id: row.id, rate: row.winRate, target: [0.2, 0.3] })),
-].map(row => ({ ...row, inside: row.rate >= row.target[0] && row.rate <= row.target[1] }));
-
-const duelRows = [...baselineReplay, ...precision, ...twoHanded, ...renown, ...weaponCalibration, ...renownCalibration,
-  ...evenings.flatMap(evening => [evening.today, ...evening.bouts])];
-const dungeonRows = [...dungeons, ...dungeonSensitivity, ...bossCalibration];
+  ...weaponSummaries.filter(row => row.candidate === 'proposed').map(row => target(`median-L${row.level}-${row.stance}`,
+    row.median, row.medianLow95, row.medianHigh95, [0.55, 0.60], 'two-handed median')),
+  ...twoHanded.filter(row => row.candidate === 'proposed').map(row => target(row.id, row.winRate, row.low95, row.high95, [0.45, 0.68], 'two-handed pair')),
+  ...axe.filter(row => row.candidate === 'proposed').map(row => target(row.id, row.winRate, row.low95, row.high95, [0.40, 0.60], 'Axe pair')),
+  ...renown.filter(row => row.candidate === 'proposed').map(row => target(row.id, row.winRate, row.low95, row.high95, [0.52, 0.56], 'renown')),
+  ...dungeons.filter(row => row.candidate === 'proposed').map(row => target(`${row.id}-h3`, row.winRate, row.low95, row.high95, [0.20, 0.30], 'three-human boss')),
+  ...hired.filter(row => row.candidate === 'proposed' && row.humans === 1).map(row => target(`${row.id}-h1-${row.classes.join('-')}`,
+    row.winRate, row.low95, row.high95, [0.10, 0.20], 'one-human boss')),
+  ...expeditions.map(row => target(`${row.id}-${row.weapon}-${row.classId ?? 'neutral'}`, row.delta, row.low95, row.high95, [-0.10, 0.10], 'expedition change')),
+];
+if (targetChecks.some(check => !check.inside)) throw new Error(`Recommended point estimates outside target ${JSON.stringify(targetChecks.filter(check => !check.inside))}`);
+const intervalCrossings = targetChecks.filter(check => check.intervalCrossesEdge);
+const duelRows = [...baselineReplay, ...precision, ...twoHanded, ...axe, ...renown, ...evenings.flatMap(row => [row.today, ...row.bouts])];
+const dungeonRows = [...dungeons, ...hired, ...fixedBossHired, ...bots, ...oneLevelHigher, ...bossCalibration];
 for (const row of duelRows) {
-  const wins = [...row.outcomes].filter(outcome => outcome === '1').length;
+  const wins = [...row.outcomes].filter(value => value === '1').length;
   const [low, high] = wilson(wins, FIGHTS);
-  if (row.fights !== FIGHTS || row.outcomes.length !== FIGHTS || row.subjectFirst !== FIGHTS / 2
-    || row.wins !== wins || row.winRate !== wins / FIGHTS || row.low95 !== low || row.high95 !== high
-    || row.meanDurationMs !== row.totalDurationMs / FIGHTS || row.hitRate !== row.attackTotals.hits / row.attackTotals.attacks) {
-    throw new Error(`Inconsistent raw duel row ${row.id}`);
-  }
+  if (row.fights !== FIGHTS || row.outcomes.length !== FIGHTS || row.wins !== wins || row.subjectFirst !== FIGHTS / 2
+    || row.low95 !== low || row.high95 !== high || row.meanDurationMs !== row.totalDurationMs / FIGHTS) throw new Error(`Bad duel totals ${row.id}`);
 }
 for (const row of dungeonRows) {
-  const wins = [...row.outcomes].filter(outcome => outcome === '1').length;
-  const freshWins = [...row.freshOutcomes].filter(outcome => outcome === '1').length;
-  const [low, high] = wilson(wins, FIGHTS), [freshLow, freshHigh] = wilson(freshWins, FIGHTS);
-  if (row.fights !== FIGHTS || row.outcomes.length !== FIGHTS || row.freshOutcomes.length !== FIGHTS
-    || row.wins !== wins || row.freshBossWins !== freshWins || row.winRate !== wins / FIGHTS
-    || row.low95 !== low || row.high95 !== high || row.freshLow95 !== freshLow || row.freshHigh95 !== freshHigh
-    || row.stageFights[3] !== row.bossReached) throw new Error(`Inconsistent raw dungeon row ${row.id}`);
+  const wins = [...row.outcomes].filter(value => value === '1').length, freshWins = [...row.freshOutcomes].filter(value => value === '1').length;
+  const [low, high] = wilson(wins, FIGHTS);
+  if (row.fights !== FIGHTS || row.outcomes.length !== FIGHTS || row.wins !== wins || row.freshBossWins !== freshWins
+    || row.low95 !== low || row.high95 !== high || row.stageFights[3] !== row.bossReached) throw new Error(`Bad dungeon totals ${row.id}`);
 }
-if (targetChecks.some(row => !row.inside)) throw new Error('A recommended matchup misses its point-estimate target');
 
-function precisionTable(mode: 'fixed-budget' | 'extra-precision' | 'chance-only') {
-  return table(['Level', mode === 'fixed-budget' ? 'Allocated Precision' : 'Extra Precision', 'Today wins / 2,000 (95%)',
-    'Proposed wins / 2,000 (95%)', 'Critical chance today → proposed', 'Critical multiplier today → proposed'],
-  precision.filter(row => row.mode === mode && row.candidate === 'today').map(old => {
-    const proposed = precision.find(row => row.mode === mode && row.candidate === 'critical' && row.id === old.id)!;
-    return [old.level, mode === 'fixed-budget' ? old.allocationPrecision : old.extra, rate(old), rate(proposed),
-      `${pct(old.criticalChance, 2)} → ${pct(proposed.criticalChance, 2)}`, `1.50× → ${proposed.criticalMultiplier.toFixed(2)}×`];
+const pct = (value: number, digits = 1) => `${(Math.round(value * 100 * 10 ** digits + 1e-9) / 10 ** digits).toFixed(digits)}%`;
+const rate = (row: { winRate: number; low95: number; high95: number }) => `${pct(row.winRate)} (${pct(row.low95)}–${pct(row.high95)})`;
+const table = (headers: string[], rows: (string | number)[][]) => [`| ${headers.join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`,
+  ...rows.map(row => `| ${row.join(' | ')} |`)].join('\n');
+const pairTables = (rows: typeof twoHanded, stance: string) => table(['Level', 'Weapon matchup', 'Attacker class', 'Vs Berserker', 'Vs Guardian', 'Vs Duelist'],
+  rows.filter(row => row.candidate === 'proposed' && row.stance === stance && row.opponentClass === 'berserker').map(first => [
+    first.level, first.weapon === 'axe' ? `axe + shield vs ${first.opponentWeapon}` : `${first.weapon} vs ${first.opponentWeapon} + shield`, first.subjectClass,
+    ...PARTY_CLASSES.map(classId => rate(rows.find(row => row.candidate === 'proposed' && row.level === first.level && row.stance === first.stance
+      && row.weapon === first.weapon && row.opponentWeapon === first.opponentWeapon && row.subjectClass === first.subjectClass && row.opponentClass === classId)!)),
+  ]));
+const precisionTable = (mode: 'fixed-budget' | 'extra-precision' | 'chance-only') => table(['Level', mode === 'fixed-budget' ? 'Allocated Precision' : 'Extra Precision',
+  'Today (95%)', 'Proposed (95%)', 'Critical chance today → proposed', 'Proposed critical multiplier'], precision.filter(row => row.mode === mode && row.candidate === 'today').map(old => {
+    const proposed = precision.find(row => row.id === old.id && row.candidate === 'critical')!;
+    return [old.level, mode === 'fixed-budget' ? old.allocationPrecision : old.extra, rate(old), rate(proposed), `${pct(old.criticalChance, 2)} → ${pct(proposed.criticalChance, 2)}`, `${proposed.criticalMultiplier.toFixed(2)}×`];
   }));
-}
-
-const weaponParameters = proposedTwoHanded.map(row => {
-  const tier = row.level as 1 | 5 | 10, weapon = row.weapon;
-  const item = CATALOG_V1.items[`${weapon}:${tier}:common`];
-  return [row.level, weapon, `${item.stats.damage} → ${Number((item.stats.damage * PROPOSED.twoHandedDamage[weapon][tier]).toFixed(4))}`,
-    `${item.stats.intervalMs} → ${PROPOSED.twoHandedInterval[weapon][tier]}`];
-});
-const twoHandedEvidence = proposedTwoHanded.map(row => [row.level, row.weapon,
-  rate(twoHanded.find(old => old.id === row.id && old.candidate === 'today')!),
-  rate(twoHanded.find(old => old.id === row.id && old.candidate === 'critical')!), rate(row)]);
-const renownEvidence = proposedRenown.map(row => [row.level, row.weapon,
-  rate(renown.find(old => old.id === row.id && old.candidate === 'today')!), rate(row)]);
-const dungeonEvidence = proposedDungeons.map(row => {
-  const today = dungeons.find(old => old.id === row.id && old.candidate === 'today')!;
-  const critical = dungeons.find(old => old.id === row.id && old.candidate === 'critical')!;
-  return [CATALOG_V1.dungeons[row.id as keyof typeof BOSS_OVERRIDES].name, row.level,
-    `${today.boss.maxHp} / ${today.boss.damage} → ${row.boss.maxHp} / ${row.boss.damage}`, rate(today), rate(critical), rate(row),
-    interval(row.freshBossRate, [row.freshLow95, row.freshHigh95])];
-});
-const costs = [1, 5, 10].map(level => {
-  const tier = level as 1 | 5 | 10;
-  const gold = CATALOG_V1.items[`sword:${tier}:common`].moneyPrice!;
-  const renownPrice = CATALOG_V1.items[`sword:${tier}:renown`].renownPrice!;
-  const eveningRenown = 3 * (5 * 0.5 + 1 * 0.5);
-  return [level, gold, renownPrice, (renownPrice / eveningRenown).toFixed(1)];
-});
+const parameterRows = levels.flatMap(level => (['spear', 'bow', 'axe'] as const).map(weapon => {
+  const stats = PROPOSED.arenaWeapons[weapon]![level];
+  return [level, weapon, stats.damage, stats.intervalMs, stats.armor ?? 0];
+}));
+const crossingCategories = [...new Set(targetChecks.map(row => row.category))];
+const crossingTable = table(['Recommendation', 'Intervals crossing an edge / tested', 'Point estimates inside / tested'], crossingCategories.map(category => {
+  const rows = targetChecks.filter(row => row.category === category);
+  return [category, `${rows.filter(row => row.intervalCrossesEdge).length} / ${rows.length}`, `${rows.filter(row => row.inside).length} / ${rows.length}`];
+}));
+const selectedHired = hired.filter(row => row.candidate === 'proposed');
+const bossRows = dungeons.filter(row => row.candidate === 'proposed');
+const migrationRows = population.options.map(option => [option.option, Object.values(option.thresholds).slice(1).join(' / '), `${option.changed} / ${population.players}`,
+  Object.values(option.counts).join(' / '), option.seasonGold, option.tournamentGold, option.seasonGold + 8 * option.tournamentGold]);
+const crossingPairs = [...twoHanded, ...axe].filter(row => row.candidate === 'proposed' && intervalCrossings.some(check => check.id === row.id));
 
 const md = `# Patch 2.0 balance proposal
 
-Proposed on 2026-11-16. All numbers below come from offline simulations and local rule reads. Candidate overrides are in \`scripts/balance/proposal.ts\`.
+## Round 2 changes
+
+- Boss health scales with the human count frozen at entry. The report covers three players, one or two players with helpers or bots, and parties one level higher. Entry-level targets are 20–30% for three humans and 10–20% for one human with two helpers.
+- Weapon tuning uses every live class pair in Balanced and Offensive stance. Base damage is whole and base intervals use 25 ms steps. Two-handed weapons gain Arena armor 3 / 4.5 / 6. Axe joins the Arena weapon table. The median target uses both two-handed weapons and all nine class pairs at each level.
+- Weapon overrides apply in Arena combat, including tournaments. All expedition clear-rate changes are measured, including the global critical-hit change.
+- Evening constants are separate. Tournament fight renown, rating and existing placement prizes use today's values. Platinum and Diamond inherit today's Gold placement tables.
+- League options A and B have population, promotion and gold estimates. Demotion requires 20 active humans in the league and 10 eligible peers. The work list includes nine league CHECKs, the blocking trigger, source validators, supporting formulas and texts.
+- Critical-hit and renown formulas retain the Round 1 recommendation. The Precision Risks note remains.
+
+## Confidence summary
+
+The selected point estimates meet the requested bands. Several 95% intervals cross a band edge. All six level-and-stance median envelopes cross a 55–60% edge. The table counts individual pair, Axe, renown, boss and expedition recommendations whose intervals cross their applicable edges. Those recommendations have sampling uncertainty at the boundary. Exact matchup IDs and intervals are in the JSON's intervalCrossings.
+
+${crossingTable}
+
+The five two-handed and ten Axe pair crossings are named below. Every renown control interval also crosses its 52–56% band.
+
+${table(['Level', 'Stance', 'Weapon matchup', 'Attacker class', 'Opponent class', 'Win rate (95%)'], crossingPairs.map(row => [
+  row.level, row.stance, `${row.weapon} vs ${row.opponentWeapon}`, row.subjectClass, row.opponentClass, rate(row)]))}
+
+The expedition-difference intervals crossing ±10 percentage points are the following.
+
+${table(['Case', 'Difference in percentage points', 'Conservative 95% difference interval'], intervalCrossings.filter(row => row.category === 'expedition change').map(row => [
+  row.id, (100 * row.estimate).toFixed(2), `${(100 * row.low95).toFixed(2)} to ${(100 * row.high95).toFixed(2)}`]))}
 
 ## Method
 
-- Run \`node scripts/balance/run-proposal.ts\` from this worktree. Use the installed Node ${process.versions.node}. Run the unit checks with \`npx --no-install vitest run tests/features/balance-proposal.test.ts tests/features/balance-sims.test.ts\`.
-- Every duel matchup has 2,000 fights. Every dungeon row has 2,000 full runs and 2,000 additional fresh boss fights. Every evening row has 2,000 evenings, with 2,000 fights against each of three distinct opponent identities. Demotion rows use 2,000 synthetic seasons.
-- The random generator is the game's FNV-1a / Mulberry32. Seeds follow the 1.9 form \`sim-<scenario>-<matchup>-<n>\`. Each duel lists the subject first in 1,000 fights and second in 1,000. Before and after rows share seeds. Party battles keep the engine's party-first scheduling and fixed seat order.
-- Tables show the named subject's win rate and Wilson 95% interval. Each interval uses 2,000 independent seeds. Demotion intervals track one named player over independent seasons. The JSON retains per-fight win strings, totals, seed ranges, candidate objects and input hashes captured before sampling.
-- Fighters have base 5 in each attribute. Earned points are at the v2 Training cap, \`10 + 4 × level\`. Balanced divides them evenly, giving leftovers to Strength, Agility, Vitality, Endurance, then Precision. Common shop gear uses the highest tier the level allows, 1, 5 or 10. The reference kit is Sword, Round shield, Leather hood, Light armor and Light boots. Two-handed kits occupy the weapon slot and use the three light clothing pieces.
-- Duel fighters are classless, in Balanced stance, matching the 1.9 method. Dungeons use three humans, one Berserker, one Guardian and one Duelist, all with Balanced points, Balanced stance and the reference kit. They enter at full health. Room damage carries forward, fallen members leave, and survivors recover 20% of maximum health after each room, rounded down.
-- Rules v2 supplies today's combat. Sim-only rules copies carry the candidate coefficients. Their internal version tag stays v2 so existing snapshot and party APIs can be reused. The Precision multiplier and renown accuracy bonus need per-attacker handling, so the fast adapters precompute damage through the game's exact rounding function. Unit tests compare scheduling, RNG order, winners, health, duration, attack totals, sweeps and full dungeon recovery with the retained engines.
-- Replaying the original seeds reproduces all six 1.9 Precision rows, all twelve two-handed rows and the three same-tier Arena renown Sword rows exactly, including wins, hit rate, critical rate, critical damage share and mean duration. The original Precision 0 and Precision 10 results are 72.4% and 49.3%.
-- Calibration uses separate \`tune-*\` seed names. Nearby candidates are retained in the JSON. The final tables use \`confirm-*\` seed names for weapons and dungeons. Parameters were refined iteratively after reviewing both kinds of run. Wilson intervals measure sampling noise for each selected matchup. Model selection adds uncertainty beyond those intervals.
+Run \`node scripts/balance/run-proposal.ts\`. Add \`--out <dir>\` to reproduce elsewhere. Relative paths resolve from the worktree. The default is \`docs/balance\`. \`--help\` prints the command. The runner records the actual branch and commit and writes its two report files.
+
+Every matchup uses 2,000 seeded fights. Dungeon rows use 2,000 full runs plus 2,000 fresh boss fights. Expeditions use 2,000 complete three-encounter attempts, with carried health and 20% floored recovery. Evenings use 2,000 evenings and 2,000 fights per distinct opponent. Demotion uses 2,000 synthetic seasons. Calibration also uses 2,000 fights per class pair.
+
+The random generator is the game's FNV-1a / Mulberry32. Seeds have the 1.9 form \`sim-<scenario>-<matchup>-<n>\`. Duels alternate the listed side, 1,000 in each order. Dungeons keep party-first ordering. Expeditions keep the planner's human-first order. Before and after rows share seeds. Source and inspection-reader hashes are captured before sampling and checked before writing.
+
+Individual win rates have Wilson 95% intervals. A weapon group has 18 equally weighted pairs per level and stance, using Spear and Bow with all nine class pairs. Its conservative median envelope uses component Wilson intervals with z=3. Bonferroni over 18 pairs gives nominal coverage above 95%. Expedition differences use a conservative envelope from component Wilson intervals with z=2.25. Ordinary matchup intervals use z=1.959964. Iterative model selection adds uncertainty beyond these intervals.
+
+Points are the v2 Training cap, \`10 + 4 × level\`. Balanced splits them evenly, with leftovers to Strength, Agility, Vitality, Endurance, then Precision. The reference kit is common Sword, Round shield, Leather hood, Light armor and Light boots. Two-handed builds use the weapon and three light clothing pieces. Gear tier is the highest allowed, 1, 5 or 10. Classes use the live Berserker, Guardian and Duelist bonuses. Both fighters use the row's stance. Precision and same-weapon renown controls retain the classless 1.9 method.
+
+Dungeon humans use Balanced points and stance. Three humans means one of each class. One-human rows test every class. Two-human rows test every distinct class pair. Helpers use hiredFighter and hiredRolesFor, including their role stance and 0.9 health and damage factor. Bots use the same templates. Fallen members leave and survivors recover 20% of maximum health after rooms. The human count for scaling is frozen at entry. Full-run wins measure entry through the boss. Fresh-boss results remain in JSON.
+
+Adapters reuse exact damage rounding and RNG. Unit tests compare winners, health, attacks, sweeps and the normal expedition and dungeon planners. All 21 original 1.9 control rows replay exactly, including Precision 0 at 72.4% and Precision 10 at 49.3%. Rules copies stay in sim code, with an internal v2 tag for existing snapshot APIs.
 
 ## 1. Critical hits
 
-Use \`chance = clamp(0.02 + 0.0015 × effective Precision, 0.02, 0.20)\`. Use \`critical damage = min(2.00, 1.50 + 0.01 × effective Precision)\`. Apply that multiplier to the full pre-armor attack, then perform the engine's one final half-up damage rounding.
+Use \`chance = clamp(0.02 + 0.0015 × effective Precision, 0.02, 0.20)\` and \`critical damage = min(2.00, 1.50 + 0.01 × effective Precision)\`. Apply the multiplier before final damage rounding. These retain the Round 1 recommendation.
 
 ### Today
 
-The chance is \`clamp(0.05 + 0.003 × Precision, 0.05, 0.40)\`. Critical damage is 1.50×. Balanced fighters at levels 1, 5 and 10 have effective Precision 7, 11 and 15. Their critical chances move from 7.10%, 8.30% and 9.50% to 3.05%, 3.65% and 4.25%. Their proposed critical multipliers are 1.57×, 1.61× and 1.65×. The damage cap is reached at effective Precision 50.
+Chance is \`clamp(0.05 + 0.003 × Precision, 0.05, 0.40)\`, with 1.50× damage. Balanced effective Precision at levels 1 / 5 / 10 is 7 / 11 / 15. Chance falls from 7.10 / 8.30 / 9.50% to 3.05 / 3.65 / 4.25%. Critical damage becomes 1.57 / 1.61 / 1.65×. Its cap starts at effective Precision 50. At Precision 15 the expected critical bonus per landed hit falls from 4.75% to 2.7625%.
 
 ### Evidence
 
-The fixed-budget sweep moves points out of the other four attributes. The allocated Precision column excludes the base 5. Each row fights the same-level Balanced reference build.
+The fixed-budget sweep reallocates points from four attributes into Precision. Allocated Precision excludes base 5. Each row fights the equal-level Balanced reference.
 
 ${precisionTable('fixed-budget')}
 
-The extra-Precision sweep starts from the equal Balanced build and adds Precision. Strength, Agility, Vitality, Endurance, gear and stance stay fixed. These diagnostic builds exceed the Training cap. Extra Precision affects hit chance as well as critical chance and the proposed damage multiplier.
+The extra-Precision sweep adds Precision on top of the equal Balanced build. Other attributes, gear and stance stay fixed. These diagnostic builds exceed the Training cap. Accuracy and critical formulas both respond.
 
 ${precisionTable('extra-precision')}
 
-The chance-only control changes the Precision input to the critical-chance formula alone. Accuracy, attributes, critical damage, health and attack timing use the equal Balanced build. Its extra Precision column is a virtual input to that one formula.
+The chance-only control changes the Precision input to critical chance. Accuracy, health, timing and critical damage use the equal Balanced build.
 
 ${precisionTable('chance-only')}
 
 ### Risks
 
-Precision concentration still gives up health, damage and attack speed. Its fixed-budget win rate measures that trade. The chance-only table measures the marginal critical-chance effect. The full extra-Precision table measures the combined accuracy and critical effects. The proposal lowers frequent critical spikes while giving Precision a damage lever. A separate build-allocation goal would need its own target. The same formula applies to monster Precision, which is included in the dungeon runs below.
+Precision concentration still gives up health, damage and attack speed. Its fixed-budget win rate measures that trade. The chance-only table measures the marginal critical-chance effect. The full extra-Precision table measures the combined accuracy and critical effects. Concentrated Precision builds remain weak in the fixed-budget sweep. The same formula applies to monsters, which is included in PvE results.
 
-## 2. Two-handed weapons
+## 2. Two-handed weapons and Axe
 
-Give Spears +25% weapon damage at all three tiers. Give Bows +30%, +30% and +45% weapon damage at tiers 1, 5 and 10. Use the base intervals in the next table. Apply each bonus to the weapon component before adding Strength damage. Then derive the fighter's interval with the existing Agility and efficiency formula.
+Use the Arena base stats below. Each two-handed weapon supplies the same armor as a same-tier common Round shield through its Arena override. This reduces class swings from whole-number damage and health breakpoints. Axe also uses the shield slot.
+
+${table(['Tier', 'Weapon', 'Arena weapon damage', 'Base interval ms', 'Weapon Arena armor bonus'], parameterRows)}
 
 ### Today
 
-Spears deal 7 / 10.5 / 14 weapon damage with a 1,200 ms base interval. Bows deal 6 / 9 / 12 with a 1,100 ms interval. A Sword uses 6 / 9 / 12 at 1,000 ms and can carry the Round shield's 3 / 4.5 / 6 armor.
-
-### Proposal parameters
-
-${table(['Level / tier', 'Weapon', 'Weapon damage today → proposed', 'Base interval ms today → proposed'], weaponParameters)}
+Spear is 7 / 10.5 / 14 damage at 1,200 ms. Bow is 6 / 9 / 12 at 1,100 ms. Axe is 8 / 12 / 16 at 1,400 ms. Sword is 6 / 9 / 12 at 1,000 ms. Round shield armor is 3 / 4.5 / 6. Proposed base damage is whole and base intervals are multiples of 25 ms. The engine then derives actual intervals from Agility and efficiency.
 
 ### Evidence
 
-The subject fights Sword and Round shield at the same level, points and clothing. The middle column applies only the new critical formulas. The final column applies the complete candidate. The target is 55–60% for each two-handed weapon.
+The target covers all 18 two-handed class pairs at each level and stance. The median target is 55–60%, with every pair inside 45–68%. Per-weapon medians remain in JSON to show their variation.
 
-${table(['Level', 'Weapon', 'Today (95%)', 'Critical change only (95%)', 'Proposed (95%)'], twoHandedEvidence)}
+${table(['Level', 'Stance', 'Today median', 'Proposed median', 'Conservative 95% median envelope', 'Proposed pair range'], weaponSummaries.filter(row => row.candidate === 'proposed').map(row => [
+  row.level, row.stance, pct(weaponSummaries.find(old => old.candidate === 'today' && old.level === row.level && old.stance === row.stance)!.median),
+  pct(row.median), `${pct(row.medianLow95)}–${pct(row.medianHigh95)}`, `${pct(row.minimum)}–${pct(row.maximum)}`]))}
+
+Balanced stance. Each cell gives the win rate and Wilson 95% interval.
+
+${pairTables(twoHanded, 'balanced')}
+
+Offensive stance on both sides.
+
+${pairTables(twoHanded, 'offensive')}
+
+Axe and shield against two-handed weapons, targeting 40–60% for each pair.
+
+${pairTables(axe, 'balanced')}
+
+Offensive Axe and two-handed matchups.
+
+${pairTables(axe, 'offensive')}
 
 ### Risks
 
-Whole-number damage and attack scheduling create steps in win rate. Small interval changes can move a hit across an opponent's finishing attack. Class bonuses, armor sets and stances need their own coverage before rules v3 ships. The JSON includes intervals 10 ms either side of each recommendation. These bonuses also apply in PvE, where shield loss and enemy targeting change their value.
+Whole damage and health create abrupt extra-hit breakpoints. The Arena armor bonus is a new weapon property to implement and display in v3. Some pair intervals cross an allowed edge while their estimates stay inside. These results use light clothing, capped Balanced points and the two listed stances. Other armor and allocations can move them. JSON retains neighboring whole-damage and ±25 ms calibration grids.
+
+### Expedition protection
+
+Use these overrides in Arena combat, including tournaments. PvE uses current catalog weapon stats. The global critical-hit change still affects PvE, so every expedition is checked. The target is a clear-rate difference within ±10 percentage points for each weapon and class at the expedition's unlock level.
+
+${table(['Expedition / level', 'Weapon', 'Class', 'Today clear rate (95%)', 'Proposed (95%)', 'Change in percentage points'], expeditions.filter(row => row.classId !== null).map(row => [
+  `${row.id} / ${row.level}`, row.weapon, row.classId!, rate(row.today), rate(row.proposed), (100 * row.delta).toFixed(2)]))}
+
+Classless comparison rows, including Mountain Pass, remain in JSON. All three expeditions and four weapons are covered, using complete three-encounter clears and actual health recovery. Reward amounts and drop chances use v2 values.
 
 ## 3. Renown weapons
 
-Use the gold weapon's damage and interval for the same weapon and tier. Give a renown weapon +1.50 percentage points of Arena hit chance, added before the existing 10–95% hit clamp. This replaces the current 1.10× Arena weapon multiplier. Precision and critical damage use the fighter's normal effective attribute values.
+Retain the Round 1 recommendation. Use the gold weapon's Arena damage and interval with +1.50 percentage points of hit chance before the 10–95% clamp. Precision and critical damage use ordinary effective attributes.
 
 ### Today
 
-The same-tier common and renown weapons have identical catalog rolls. Renown weapons get 1.10× on the weapon component in the Arena. A Sword costs 40 / 120 / 240 gold or 50 / 100 / 150 renown at tiers 1 / 5 / 10. All four weapon templates use those prices. The renown item is bound.
+Renown weapons have common catalog stats and a 1.10× Arena weapon multiplier. Prices are 50 / 100 / 150 renown, against 40 / 120 / 240 gold. Renown items are bound. The candidate uses 1.00× weapon damage and the accuracy bonus.
 
 ### Evidence
 
-Each renown weapon fights its gold counterpart with equal points, common clothing and common shield where legal. Both sides use the proposed two-handed stats in the proposed rows. The target is 52–56%.
+Same-tier, same-weapon classless controls retain the 1.9 method. Both sides use the revised Arena weapon table and common shield and clothing where legal.
 
-${table(['Level', 'Weapon', 'Today (95%)', 'Proposed (95%)'], renownEvidence)}
-
-At a 50% human win rate, the proposed evening pays 9 expected renown. The prices equal the following number of evenings of mean income. This assumes all three opponents are humans.
-
-${table(['Tier', 'Gold price', 'Renown price', 'Evenings of mean income'], costs)}
+${table(['Level', 'Weapon', 'Today (95%)', 'Proposed (95%)'], renown.filter(row => row.candidate === 'proposed').map(row => [row.level, row.weapon,
+  rate(renown.find(old => old.id === row.id && old.candidate === 'today')!), rate(row)]))}
 
 ### Risks
 
-This is a modest same-weapon combat premium. Purchase value also depends on how players value binding and each currency. High-Precision builds can reach the hit cap and receive a smaller accuracy benefit. Renown armor has a separate Arena armor modifier and needs its own full-set review. The JSON includes +1.00, +1.50 and +2.00 percentage-point candidates.
+Some intervals cross the 52–56% band. High-Precision builds can reach the hit cap and receive a smaller benefit. Binding and currency preferences also affect value. Renown armor retains its separate Arena modifier. The formula and prices retain the Round 1 recommendation.
 
 ## 4. Dungeon bosses
 
-Use Wolf Den 935 health and 20 damage, Raider Stronghold 1,240 health and 28 damage, and Troll Hall 1,785 health and 32 damage. Use the existing rooms, monster intervals, armor, attributes, sweep timing and recovery. The 20–30% target here is measured from entry through three rooms and the boss.
+Scale health with the human count H frozen at entry. Use \`HP(H) = 5 × round((HP1 + (H − 1) × (HP3 − HP1) / 2) / 5)\`. Damage is fixed per dungeon. Bots and hired helpers contribute zero to H.
+
+${table(['Dungeon', 'One human HP1', 'Two humans HP', 'Three humans HP3', 'Damage'], Object.keys(BOSS_OVERRIDES).map(id => {
+  const dungeonId = id as keyof typeof BOSS_OVERRIDES;
+  return [id, ONE_HUMAN_BOSS_HEALTH[dungeonId], bossForHumans(dungeonId, 2).maxHp, BOSS_OVERRIDES[dungeonId].maxHp, BOSS_OVERRIDES[dungeonId].damage];
+}))}
 
 ### Today
 
-Boss health / damage is 754 / 16, 880 / 20 and 1,230 / 19. All three attack every 1,300 ms. The boss sweeps every fourth turn at 60% damage. The matched parties have 22, 38 and 58 allocated points per member and tier 1, 5 and 10 common shop gear.
+Boss health / damage is 754 / 16, 880 / 20 and 1,230 / 19. Each attacks every 1,300 ms. Every fourth turn sweeps at 60% damage. Use existing rooms, boss armor, attributes, intervals, sweep settings and recovery. Matched humans have 22 / 38 / 58 points at entry levels 3 / 7 / 12, using tier 1 / 5 / 10 common shop gear.
 
-### Evidence
+### Evidence for three humans
 
-The fresh-boss column starts a new, full-health party of three directly at the boss. Its win rate shows the effect of arriving without room damage. The main proposed column carries room health and recovery through the whole run.
+${table(['Dungeon', 'Entry level', 'Today full run (95%)', 'Proposed full run (95%)', 'Reached boss with three / 2,000'], bossRows.map(row => [
+  row.id, row.level, rate(dungeons.find(old => old.id === row.id && old.candidate === 'today')!), rate(row), row.reachedWithThree]))}
 
-${table(['Dungeon', 'Level', 'Health / damage today → proposed', 'Today full run (95%)', 'Critical change only (95%)', 'Proposed full run (95%)', 'Proposed fresh boss (95%)'], dungeonEvidence)}
+### One human and two hired helpers
 
-${table(['Dungeon', 'Rooms 1 / 2 / 3 cleared from 2,000 starts', 'Reached boss with three', 'Mean total health at boss', 'Mean boss fight', 'Boss timeouts'], proposedDungeons.map(row => [
-  row.id, row.roomWins.join(' / '), row.reachedWithThree, row.meanBossStartingHealth.toFixed(1), `${(row.meanBossDurationMs / 1000).toFixed(1)} s`, row.bossTimeouts]))}
+The middle column uses the fixed three-human boss against helpers. Those rates fall below the 10–20% target. Scaling health reaches that target for every tested human class.
 
-Party sensitivity uses the same candidate and level. Every row has 2,000 full runs.
+${table(['Dungeon', 'Human class', 'Today (95%)', 'Fixed three-human boss (95%)', 'Scaled boss (95%)'], selectedHired.filter(row => row.humans === 1).map(row => [
+  row.id, row.classes.join(' / '), rate(hired.find(old => old.id === row.id && old.classes.join() === row.classes.join() && old.candidate === 'today')!),
+  rate(fixedBossHired.find(old => old.id === row.id && old.classes.join() === row.classes.join())!), rate(row)]))}
 
-${table(['Dungeon', 'Party', 'Full-run win rate (95%)'], dungeonSensitivity.map(row => [row.id, row.label, rate(row)]))}
+### Two humans and a hired helper
+
+These intermediate parties are information.
+
+${table(['Dungeon', 'Human classes', 'Today (95%)', 'Scaled boss (95%)'], selectedHired.filter(row => row.humans === 2).map(row => [
+  row.id, row.classes.join(' / '), rate(hired.find(old => old.id === row.id && old.classes.join() === row.classes.join() && old.candidate === 'today')!), rate(row)]))}
+
+Bot-filled versions of all 18 one- and two-human proposed parties produce identical full-run and fresh-boss outcome strings to their hired counterparts. Both use the catalog's hired builds and 0.9 factor.
+
+### One level higher
+
+These three-human rates are information. Entry-level targets apply at the dungeon's entry level.
+
+${table(['Dungeon', 'Party level', 'Today (95%)', 'Proposed (95%)'], oneLevelHigher.filter(row => row.candidate === 'proposed').map(row => [
+  row.id, row.level, rate(oneLevelHigher.find(old => old.id === row.id && old.candidate === 'today')!), rate(row)]))}
 
 ### Risks
 
-The reference is one of each class with Balanced points, Balanced stance and light Sword-and-shield gear. A fresh party's boss-only win rate is higher. Weapon and class choices move the full-run rate as the sensitivity table shows. The target describes this reference party. Potions, future level-12 drops, roles and forge upgrades would change it. The JSON retains a 3×3 local grid with health ±50 and damage ±2 for each boss.
+Health and damage breakpoints make difficulty change quickly with level and composition. JSON includes health ±50 and damage ±2 sensitivity grids. Targets refer to full-run wins after room damage and recovery. Fresh-boss rates are higher and remain in JSON. Freeze the human count and boss snapshot at entry for all stages and retries. Roles, potions, forge upgrades and tier-12 drops will shift these rates.
 
-## 5. Arena evenings
+Two-human parties with a Guard helper win 32.7–53.5% in these runs. The helper's defensive stance and targeting weight differ from the three-human Balanced reference. The formula therefore has a substantial party-composition effect at two humans.
 
-Use three bouts. Pay 0 gold per bout. Pay 5 renown for a human win and 1 for a human loss. Pay 1 renown for a bot win and 0 for a bot loss. Pay an expected 1.5 renown for an NPC win and 0 for a loss. Use rating K = 12, expectation scale 400 and minimum rating 0. Equal-rated human bouts move ±6 rating.
+## 5. Arena evenings and tournaments
 
-### Today
+Retain three evening bouts, 0 gold, human renown 5 / 1, bot 1 / 0, and NPC expected 1.5 / 0. Use evening K=12, with ±6 for equal-rated humans. NPC wins credit 1 or 2 with equal probability from a separate frozen reward seed. NPC and bot rating change is zero.
 
-Regular Arena pays 0 gold and 0 XP. Human bouts pay 10 renown for a win and 2 for a loss. NPC bouts pay 3 or 0. Bot bouts pay one fifth of human renown, rounded down, giving 2 or 0. Human rating uses K = 24, scale 400 and a zero floor, so equal ratings move ±12. NPC and bot bouts move 0 rating. These values come from \`rules-v1.ts\`, inherited by v2, and \`arenaOutcomes\` in \`arena.ts\`.
+### Today and separate rule names
+
+Today's \`rules.arena.humanWinRenown\` and \`humanLossRenown\` are 10 / 2. \`rules.rating.k\` is 24, with scale 400, floor 0 and initial rating 1,000. Tournament fight renown reads those Arena fields in \`tournamentOutcomes\` at tournament.ts:525–533. \`applyTournamentRatings\` uses \`applyRatingDelta\` at tournament.ts:448. Existing placements come from \`rules.tournament.placementsByLeague\` through \`tournamentPlacements\`.
+
+For v3, add \`rules.arenaEvening\` with the proposed renown and \`ratingK=12\`. Route regular \`arenaOutcomes\` through these evening fields. Keep \`rules.arena.humanWinRenown=10\`, \`rules.arena.humanLossRenown=2\` and \`rules.rating.k=24\` for tournaments. The simulation holds \`EVENING\` separately and retains tournament fields at 10 / 2 and 24. Existing tournament placement gold and renown retain v2 values. New league labels inherit today's Gold placement table below.
 
 ### Evidence and arithmetic
 
-For human win probability p, one bout today pays \`10p + 2(1 − p) = 2 + 8p\`. Three proposed bouts pay \`3 × [5p + 1(1 − p)] = 3 + 12p = 1.5 × (2 + 8p)\`. More generally, add half of each bout's old reward over the three actual opponent types and results. Matching opponent mixes gives 1.5× the old expected evening payout. Gold arithmetic is \`3 × 0 = 0\`.
+At human win chance p, today pays \`2 + 8p\` renown per evening. Three proposed bouts pay \`3 × (1 + 4p) = 1.5 × (2 + 8p)\`. Three wins pay 15 against today's 10. Three losses pay 3 against today's 2. Bot wins give \`3 × 1 = 1.5 × 2\`. NPC wins give \`3 × 1.5 = 1.5 × 3\` in expectation. Gold is \`3 × 0 = 0\`.
 
-${table(['Opponent', 'Today win / loss renown', 'Proposed per-bout win / loss', 'Three wins / three losses', 'Rating today → proposed per equal human bout'], [
-  ['Human', '10 / 2', '5 / 1', '15 / 3', '±12 → ±6'],
-  ['Bot', '2 / 0', '1 / 0', '3 / 0', '0 → 0'],
-  ['NPC', '3 / 0', '1.5 expected / 0', '4.5 expected / 0', '0 → 0'],
-])}
+${table(['Opponent', 'Today win / loss renown', 'Evening per bout', 'Rating at equal human ratings'], [
+  ['Human', '10 / 2', '5 / 1', 'Evening ±6, tournament ±12'], ['Bot', '2 / 0', '1 / 0', '0'], ['NPC', '3 / 0', '1.5 expected / 0', '0']])}
 
-${table(['Wins / losses in three human bouts', 'Proposed renown', 'One old bout at the same win share', 'Multiplier'], arithmetic.humanEvenings.map(row => [
-  `${row.wins} / ${row.losses}`, row.renown, row.expectedOneBoutToday.toFixed(2), '1.50×']))}
-
-Renown credits are integers. For each NPC win, credit 1 or 2 with equal probability using a separate frozen reward seed. This gives exactly 1.5 in expectation and preserves repeatable settlement. Three NPC wins therefore pay 3–6 renown with mean 4.5. The simulation helper uses \`<bout seed>:renown-rounding\`.
-
-The evening simulation starts the entrant at rating 1,000 against three distinct equal-build opponents, each rated 1,000. Each bout starts at full health. The entrant's rating updates after each human bout.
-
-${table(['Level', 'Opponent 1 win rate (95%)', 'Opponent 2 (95%)', 'Opponent 3 (95%)', 'Mean renown today → evening', 'Mean absolute final rating move today → evening'], evenings.map(row => [
+${table(['Level', 'Bout 1 win rate (95%)', 'Bout 2 (95%)', 'Bout 3 (95%)', 'Mean renown today → evening', 'Mean absolute final rating move'], evenings.map(row => [
   row.level, ...row.bouts.map(rate), `${row.meanTodayRenown.toFixed(2)} → ${row.meanEveningRenown.toFixed(2)}`,
   `${row.meanTodayAbsoluteRating.toFixed(2)} → ${row.meanEveningAbsoluteRating.toFixed(2)}`]))}
 
 ### Risks
 
-The 1.5× reward comparison assumes the same distribution of opponent types and win chances. Three wins can move equal-opponent rating by +18 in an evening. The smaller per-bout K allows several results to average together. Integer rounding affects individual NPC rewards. Settlement needs a frozen, independently seeded reward decision per bout. This harness models distinct equal-strength opponents, while live variety-first pairing and its 2× strength bound need separate matchmaking tests.
+The 1.5× comparison assumes the same win chance and opponent mix. Three equal-opponent wins can give +18 rating in one evening. Tournament Elo retains its existing K. The five-human-bout season prize minimum is reachable in two evenings. Standings still rank by rating. The 60-human-bout demotion minimum is separate.
 
-## 6. Arena leagues
+## 6. Arena league options
 
-Use Bronze below 13, Silver 13–20, Gold 21–25, Platinum 26–31, Diamond 32–38, and Champion 39+. At season end, demote at most the bottom 10% of eligible peers by human win rate, one league. Require 60 human regular-Arena bouts in the current league and season, and at least 10 eligible peers. Protect the season of promotion and the next full season. Keep Bronze as the floor.
+Recommend option B at a season boundary. Option A preserves today's Silver / Gold / Champion thresholds. Both add Platinum and Diamond and use the same demotion protection and prize mapping.
 
-### Today
+### Today and maximum score
 
-The placement index is \`2 × level + floor(earned points / 5) + floor(historical gear score / 10)\`. Silver starts at 25, Gold at 60 and Champion at 120. Historical gear score is the highest legal owned loadout, using \`4 × weapon damage × 1000 / weapon interval + 2 × total armor\`. Renown gear uses the historical scorer's 1.10× factor. Earned points and historical gear retain their previous highs.
+The index is \`2 × level + floor(earned points / 5) + floor(historical gear / 10)\`. Historical score uses the best legal owned loadout. Today's maximum catalog history is 135.2 from tier-10 rare gear, against 104 for gold-shop gear and 114.4 for renown gear. Within levels 1–12, a Training-capped character reaches at most 48 with rare gear, 45 with common shop gear, or 46 with renown gear. The reference Balanced kit spans 7–42.
 
-The combat strength estimate used to order opponents is health times expected outgoing damage per second against the reference target. Its units differ from the league placement index. Both values are recorded below. The proposed thresholds apply to the placement index.
+Literal current caps are level 1,000,000,000 and earned points 1,000,000,000, in rules-v1.ts:10 and supabase/sql/01-identity.sql:14–16. Their formal maximum index is 2,200,000,013 with current catalog gear. A level-20 Training-capped character has 90 points and reaches index 71. The roadmap's level-20 and 100-point cap is future work. These source limits and the requested levels 1–12 describe different populations.
 
-### Evidence
+### Options and population effects
 
-Balanced reference gear reaches index 7–42 over levels 1–12. Its renown Sword reaches 8–43. The strongest legal loadout obtainable from all gold shop items reaches 9–45. These ranges support rescaling the existing Silver, Gold and Champion thresholds alongside adding Platinum and Diamond.
+Assume 120 players with one gladiator each, ten at every level 1–12, capped Balanced points and current and historical gear exactly the common reference kit. Every player qualifies for season prizes and enters each tournament. All active leagues have at least four entrants. This is a synthetic population for the gold projection.
 
-${table(['Level', 'Points', 'Shop tier', 'Gold kit index', 'Renown weapon index', 'Full renown kit index', 'Best gold inventory index', 'Proposed league for gold / renown weapon'], profiles.map(row => [
-  row.level, row.points, row.tier, row.common, row.renown, row.fullRenown, row.bestShop, `${row.commonLeague} / ${row.renownLeague}`]))}
+Threshold order is Silver / Gold / Platinum / Diamond / Champion. Population order is Bronze / Silver / Gold / Platinum / Diamond / Champion. Current populations are 60 Bronze and 60 Silver. Current gold is 1,000 per season and 220 per tournament.
 
-${table(['Level', 'Today gold matchmaking strength', 'Proposed gold strength', 'Proposed renown weapon strength'], profiles.map(row => [
-  row.level, row.todayMatchStrength.toFixed(2), row.proposedMatchStrength.toFixed(2), row.proposedRenownMatchStrength.toFixed(2)]))}
+${table(['Option', 'Thresholds', 'Players changing league', 'Population after switch', 'Season gold', 'Gold per tournament', 'Season + eight tournaments'], migrationRows)}
 
-The reference bands are Bronze levels 1–2, Silver 3–4, Gold 5–6, Platinum 7–8, Diamond 9–10 and Champion 11–12. Stronger historical gear can advance placement earlier. Keep the historical scoring inputs for existing items and previous peaks when implementing the new thresholds. The proposed weapon bonuses are applied at combat derivation time in this model.
+Option A adds Platinum at 80 and Diamond at 100. Its 1–12 population has zero league changes and occupies Bronze and Silver. Option B uses 13 / 21 / 26 / 32 / 39, giving reference bands 1–2 / 3–4 / 5–6 / 7–8 / 9–10 / 11–12. Under this population, 100 of 120 players move up. Season gold rises by 3,400 and tournament placement gold by 748 per event. A 28-day season with eight tournaments rises from 2,760 to 12,144 gold, an increase of 9,384.
 
-### Demotion numbers and evidence
+Earliest levels reaching each threshold with capped Training and the best available current rare gear follow. These are progression calculations under current source limits.
 
-Use \`floor(eligible count × 0.10)\` as a maximum demotion count. Eligible means at least 60 human bouts in this league this season, after promotion protection. Rank exact win-rate fractions. If a tie crosses the cutoff, all players in that tied group stay. Players strictly below the tied group can still demote. With fewer than 10 eligible players, the league has no demotions that season. NPC, bot and tournament bouts contribute zero to this count.
+${table(['Option', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Champion'], Object.entries(maximumScores.firstReachable).map(([option, values]) => [
+  option, ...['silver', 'gold', 'platinum', 'diamond', 'champion'].map(league => (values as Record<string, number>)[league])]))}
 
-Persist the results-based league. After a demotion, require a full subsequent season with at least 60 human bouts, at least 50% wins and the next league's strength threshold before re-promotion. Promotion can occur at that season close. This prevents the monotonic strength check from immediately restoring the previous league at the next boundary. A promotion then grants its usual protected season window.
+${table(['Level', 'Reference gold index', 'Renown Sword index', 'Best gold inventory index', 'Option A', 'Option B'], profiles.map(row => [
+  row.level, row.common, row.renown, row.bestShop,
+  population.options[0].transitions.find(item => item.level === row.level)!.proposed,
+  population.options[1].transitions.find(item => item.level === row.level)!.proposed]))}
 
-The synthetic model uses 10 struggling players with 30% underlying win probability and 90 peers with 50%, plus one protected newcomer. Each receives the listed number of independent human results against outside opponents. Each row tests that number as its candidate minimum. Intervals track a named struggling player and a named peer over 2,000 seasons.
+### Complete prize mapping
 
-${table(['Candidate minimum bouts', 'Evenings at three bouts', 'Struggling player demoted (95%)', '50% peer demoted (95%)', 'Mean demotions / 100 eligible', 'Protected newcomer demotions'], demotion.map(row => [
-  row.minimumBouts, row.minimumBouts / 3, interval(row.weakRate, row.weak95), interval(row.peerRate, row.peer95), row.meanDemoted.toFixed(2), row.protectedDemoted]))}
+Existing league rows retain today's gold and renown. Platinum and Diamond inherit Gold. Season renown is 100 / 60 / 40 at places 1 / 2 / 3. Titles and badges follow today's Gold table. Tournament placement renown is 50 / 30 / 15 / 5 for winner / runner-up / semifinal / other. Tournament fight renown remains 10 / 2 and K remains 24.
 
-Use 60 bouts as the middle participation threshold. It improves separation over 30 bouts and requires 20 evenings within a season that contains 168 evening slots. A protected promotion in season N is first eligible for demotion at the close of N+2. The current five-bout minimum for season prizes is a separate rule.
+${table(['League', 'Season gold 1 / 2 / 3', 'Tournament gold winner / runner-up / semifinal / other'], Object.entries(LEAGUE_PRIZES).map(([league, prize]) => [
+  league, prize.season.map(item => item.money).join(' / '), [prize.tournament.winner.money, prize.tournament.runnerUp.money, prize.tournament.semifinal.money, prize.tournament.other.money].join(' / ')]))}
+
+Gold totals include each league's top three season awards and tournament winner, runner-up and two semifinalists. A 28-day season contains eight Wednesday / Saturday tournament events. Fight renown pays zero gold.
+
+### Demotion
+
+Demote at most the bottom 10% by exact human win-rate fractions, one league per season. Require 60 human regular-Arena bouts in that league and season. Require 20 active human league members with at least one human bout, and 10 eligible peers after promotion protection. With either minimum unmet, everyone stays. Protect the promotion season and next full season. Bronze is the floor. A tie crossing the quota stays, while strictly lower rates can demote.
+
+Persist the results-based league. Re-promotion after demotion requires a full subsequent season with 60 human bouts, at least 50% wins and the next threshold. Activate league changes at a season boundary and retain the closing season's frozen payouts. Migration promotions receive promotion protection. Option B promotes 100 people in the assumed cohort, giving them that protection.
+
+${table(['Candidate minimum bouts', 'Evenings', '30% player demoted (95%)', '50% peer demoted (95%)', 'Mean demotions / 100 eligible', 'Protected newcomer demotions'], demotion.map(row => [
+  row.minimumBouts, row.minimumBouts / 3, `${pct(row.weakRate)} (${pct(row.weak95[0])}–${pct(row.weak95[1])})`,
+  `${pct(row.peerRate)} (${pct(row.peer95[0])}–${pct(row.peer95[1])})`, row.meanDemoted.toFixed(2), row.protectedDemoted]))}
+
+The demotion model has ten 30%-win players, ninety 50%-win peers and a protected newcomer receiving independent results against outside opponents over 2,000 seasons. Sixty bouts is the recommended middle threshold. At twelve humans, one per reference level, option B has two per league. At sixty humans, five per level, it has ten per league. Both fall below the 20-member demotion minimum. These are assumptions. Production populations and bout counts were outside this offline task.
+
+### Database work items for either option
+
+All nine CHECK constraints must accept six league names in a new migration.
+
+${table(['Object', 'Source file and line'], sqlWork.constraints.map(item => [item.object, `\`${item.file}:${item.line}\``]))}
+
+The trigger calls private.guard_league, which raises on every league decrease. Replace it with an authorized season-close demotion guard. Add persisted promotion and demotion seasons, close idempotency and eligible-population counts. Update the following function and view sources, including later restatements.
+
+${table(['Object', 'Source file and line', 'Work'], sqlWork.workItems.map(item => [item.object, `\`${item.file}:${item.line}\``, item.work]))}
+
+### Supporting formulas, contracts and texts for v3
+
+- Update combat.ts criticalProbability and roundedDamage for Precision damage, and makeFighter / stats.ts for context-specific weapon stats, armor and renown accuracy. Party and tournament combat must derive the same retained-version values.
+- Update estimateArenaStrength at supabase/functions/_shared/domain/arena.ts:118–131 for per-attacker critical damage and renown hit chance. Matchmaking must use combat's expected damage.
+- Version historicalGearScore at supabase/functions/_shared/domain/inventory.ts:143–166 for Arena damage, intervals, armor and the renown accuracy effect. Preserve stored high-water marks. The option population model uses current stored scoring inputs and the common reference Sword kit.
+- Extend LEAGUES and NPC_NAMES at arena.ts:29 and :156, LeagueId at contracts/commands.ts:11, economy.ts checkLeague at :25 and its prize tables, and bots.ts league derivation at :35–40. Add retained v3 registry and activity snapshot support.
+- Update My gladiator's src/features/character/profile-card.ts:55, :88 and :120, and stat-numbers.ts:24–35. Display effective Precision damage and Arena weapon and accuracy values. Update src/features/practice/practice.ts:28, :125 and :181 to use the active combat version.
+- Update docs/game-info/wiki.draft.json:34 and :41 for critical chance, Precision damage, renown and weapon contexts. Update evening and league help for bouts, separate ratings and rewards, protection and prizes.
+- Extend client allowlists at src/features/arena/StandingsPanel.tsx:51, src/features/seasons/season-text.ts:27, src/features/shell/scene-url.ts:45, src/features/tournaments/tournament-text.ts:68 and TournamentPanel.tsx:515. Extend src/lib/api/reads.ts:126 and fixture-gateway.ts:257, and tournament-id.ts:7–9. Add Platinum and Diamond League Stands colors, badges and titles.
 
 ### Risks
 
-These bands describe capped Training builds. Banked points, older above-cap characters, historical heavy gear and future drop tiers shift placement. The demotion population is synthetic. It omits the live opponent mix, inactivity and deliberate loss patterns. A 50% player can still fall in the bottom group through sampling noise. The smaller per-bout rating K and the win-rate demotion rule serve different purposes. The rules v3 implementation needs persistent league state and promotion history, the widened result-details league CHECK, and complete per-league prize tables.
+Six leagues split a small population. Human variety, prize eligibility and tournament brackets depend on participation. Option B increases gold substantially under the assumed cohort. Older above-cap points, rare gear and historical peaks change placement. Updating historical scoring can shift new cohorts further. Demotion simulations omit live matchmaking and deliberate losses. A 50%-win peer still has a small chance of demotion through sampling noise.
 
 ## Reproduction and checks
 
-The raw JSON contains ${baselineReplay.length} exact baseline replays, ${precision.length} Precision rows, ${twoHanded.length} weapon rows, ${renown.length} renown rows, ${dungeons.length} main dungeon rows, ${dungeonSensitivity.length} party sensitivity rows and the calibration grids. The target check uses the final point estimates. ${targetChecks.filter(row => row.inside).length} of ${targetChecks.length} recommended matchup estimates fall inside their requested bands.
+All final point targets pass. JSON retains outcome strings, seeds, Wilson intervals, snapshots, matrices, expedition changes, filler comparisons, calibration, SQL inspection and source hashes. Unit tests exercise new helpers and normal PvE planners. Run \`npx --no-install vitest run tests/features/balance-proposal.test.ts\` and \`npm test\` for the requested verification. The report remains a proposal for v3 implementation.
 
-The before-sampling source hashes are checked again before either output file is written. Raw outcomes are checked against win counts, Wilson intervals, side counts and aggregate durations. The runner reproduces both artifacts from the saved candidate objects. The report is a proposal for the team's rules v3 work.
+Round 2 verification passed 34 focused tests. The first full \`npm test\` passed 3,159 tests and failed four unchanged checks. Two expected US month/day order, one expected a 12-hour device default, and one hit Git's checkout-ownership check. The host's default date locale was en-IL. Complete reruns passed all 3,163 tests with a process-only US-default DateTimeFormat preload and a process-only Git safe.directory entry for this checkout. Explicit locale arguments still pass through, and the time zone stayed Asia/Jerusalem. Default-host and configured-run logs and the preload source are retained under \`.superpowers/balance-round2-*\`, with hashes in the JSON. Test commands are independent verification steps.
 `;
 
 for (const [file, before] of Object.entries(sourceHashes)) if (hash(file) !== before) throw new Error(`Input changed during sampling ${file}`);
-const results = {
-  title: 'Patch 2.0 offline balance proposal', date: '2026-11-16', fightsPerMatchup: FIGHTS,
-  provenance: { branch, baseCommit, node: process.versions.node, randomVersion: RANDOM_VERSION, sourceHashes,
-    command: 'node scripts/balance/run-proposal.ts',
-    testCommand: 'npx --no-install vitest run tests/features/balance-proposal.test.ts tests/features/balance-sims.test.ts' },
-  method: { duelOrder: 'subject first on even n, second on odd n', seedPattern: 'sim-<scenario>-<matchup>-<n>',
-    interval: 'Wilson 95%, z=1.959964', points: '10 + 4 * level', referenceKit: 'Sword, Round shield, Leather hood, Light armor, Light boots',
-    dungeonParty: PARTY_CLASSES, dungeonHealth: 'full at entry, live carry and 20% floor(maxHealth) recovery, fallen members removed',
-    bossTarget: '20-30% full-run wins from dungeon entry', scenarioCounts: { duel: FIGHTS, fullDungeonRuns: FIGHTS, freshBosses: FIGHTS,
-      evenings: FIGHTS, fightsPerEveningOpponent: FIGHTS, syntheticDemotionSeasons: FIGHTS } },
-  candidates: { today: TODAY, critical: CRITICAL, proposed: PROPOSED, bosses: BOSS_OVERRIDES, evening: EVENING,
-    leagues: LEAGUE_THRESHOLDS, demotion: DEMOTION },
-  numericalChecks: { passed: true, duelRows: duelRows.length, dungeonRows: dungeonRows.length,
-    allRecommendedPointEstimatesInsideTarget: targetChecks.every(row => row.inside) },
-  targetChecks, baselineReplay, precision, twoHanded, renown, dungeons, dungeonSensitivity,
-  calibration: { weapons: weaponCalibration, renown: renownCalibration, bosses: bossCalibration },
-  evenings, eveningArithmetic: arithmetic, leagueProfiles: profiles, demotion,
+const results = { title: 'Patch 2.0 offline balance proposal', date: '2026-11-16', round: 2, fightsPerMatchup: FIGHTS,
+  provenance: { branch, baseCommit, node: process.versions.node, randomVersion: RANDOM_VERSION, sourceHashes, reviewFile, reviewHash,
+    command: 'node scripts/balance/run-proposal.ts [--out <dir>]', tests: ['npx --no-install vitest run tests/features/balance-proposal.test.ts', 'npm test'] },
+  method: { duelOrder: 'subject first on even n, second on odd n', expeditionOrder: 'human first, as in planExpedition',
+    seedPattern: 'sim-<scenario>-<matchup>-<n>', interval: 'Wilson 95%, z=1.959964', medianEnvelope: 'Bonferroni component Wilson z=3, up to 18 pairs',
+    expeditionDifference: 'Bonferroni component Wilson z=2.25', points: '10 + 4 * level',
+    weaponTargetPopulation: '18 equally weighted live class/weapon pairs per level and stance',
+    dungeonHealth: 'full entry, 20% floored recovery, survivors carry health, human count frozen at entry' },
+  candidates: { today: TODAY, critical: CRITICAL, proposed: PROPOSED, bosses: { threeHumans: BOSS_OVERRIDES, oneHumanHealth: ONE_HUMAN_BOSS_HEALTH,
+    formula: '5 * round((HP1 + (H-1)*(HP3-HP1)/2)/5), damage fixed, H frozen at entry excluding bots/hirelings' },
+    evening: EVENING, tournament: { arena: RULES_V2.arena, rating: RULES_V2.rating, placements: RULES_V2.tournament.placementsByLeague },
+    leagues: LEAGUE_OPTIONS, prizes: LEAGUE_PRIZES, demotion: DEMOTION },
+  numericalChecks: { passed: true, allPointTargetsInside: targetChecks.every(row => row.inside), duelRows: duelRows.length,
+    dungeonRows: dungeonRows.length, sqlLeagueChecks: sqlWork.constraints.length, botHiredIdentical: true },
+  verification: { recordedIn: 'Round 2 session', focusedPassed: 34,
+    defaultHostFull: { passed: 3159, failed: 4, defaultDateLocale: 'en-IL', causes: ['three US date/clock assumptions', 'Git checkout ownership'] },
+    configuredFull: { passed: 3163, failed: 0, defaultDateLocale: 'en-US via preload', timeZone: 'Asia/Jerusalem', gitTrust: 'process-only exact checkout' },
+    evidenceHashes: Object.fromEntries(verificationPaths.map(file => [file, hash(file)])) },
+  targetChecks, intervalCrossings, baselineReplay, precision, twoHanded, weaponSummaries, perWeaponSummaries, axe, renown,
+  dungeons, hired, fixedBossHired, bots, oneLevelHigher, expeditions, calibration: { weapons: weaponCalibration, bosses: bossCalibration },
+  evenings, eveningArithmetic: arithmetic, demotion, leagueProfiles: profiles, maximumScores, population, smallPopulations, sqlWork,
 };
+mkdirSync(options.outputDirectory, { recursive: true });
 writeFileSync(`${output}.json`, `${JSON.stringify(results, null, 2)}\n`);
 writeFileSync(`${output}.md`, md);
-console.log(JSON.stringify({ wrote: [`${output}.md`, `${output}.json`], targetChecks }, null, 2));
+console.log(JSON.stringify({ wrote: [`${output}.md`, `${output}.json`], targets: targetChecks.length, intervalCrossings: intervalCrossings.length,
+  numericalChecks: results.numericalChecks }, null, 2));

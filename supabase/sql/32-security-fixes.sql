@@ -63,8 +63,21 @@
 --    reaches level 3. A committed receipt still replays first. Selling, listing, cancelling, the shops, prices, fees, limits and the 100
 --    starting gold are unchanged; same signature, language, security invoker, search_path, revokes and grants.
 --
--- The later sections (S-06 the Game Info audit trail, S-07 feedback text kept out of receipts) are added here by their tasks, each named
--- in this header.
+-- S-06. The Game Info audit trail (Task 12). A save or publish (public.edit_game_info, 26-game-info.sql) kept only the current draft,
+--    and an answer (public.review_feedback, 31-history-sellers.sql) only answered_via: nothing recorded who changed what. Now
+--    private.game_info_audit keeps one append-only row per accepted save, publish and feedback answer, inserted by the function itself in
+--    the same transaction after its last write: at_ms (database time, clock_timestamp()), actor (the editor's account; null for the MCP
+--    credential), mcp, action ('save', 'publish' or 'answer'), tab ('wiki', 'future' or 'feedback'), version (the version after a save
+--    or publish), feedback_id (an answer's item) and digest (SHA-256 of the UTF-8 jsonb text of the saved or published document, or of
+--    the stored, trimmed answer). Never the content. A refusal (forbidden, invalid, conflict, not-found, unavailable), a read, a list, a
+--    mark-read and a suggestion write no row. Both functions are restated from those latest sources with only that insert (same
+--    signature, language, security invoker, search_path, revokes and grants). No foreign key (the trail outlives the accounts and the
+--    feedback it names); its checks tie the caller kind to the actor, an answer to the feedback tab and its item, and a version to a
+--    save or publish. Row security on with one policy, backend_insert (INSERT for service_role); INSERT for service_role only, nothing
+--    else for any API role, so not even the backend reads a row; guard_frozen refuses an update or a delete, the owner's too. Editors'
+--    actions by hand: a tiny table, kept.
+--
+-- The later section (S-07 feedback text kept out of receipts) is added here by its task, named in this header.
 --
 -- Lock order (S-01): the three commands take the account lock (pg_advisory_xact_lock(hashtextextended(actor_id::text,0))) first, as before;
 -- charge_free_change then writes the account's one budget row under that lock, before the gladiator update and the receipt.
@@ -74,6 +87,8 @@
 -- transaction, committed before the store's, so no lock is held across them.
 -- S-04: no new lock; the level is read from the buyer's gladiator row market_command already holds (both account locks in gladiator
 -- order, then both gladiator rows, as before).
+-- S-06: no new lock; the audit row is inserted last, while the function holds the draft row (edit_game_info) or the feedback row
+-- (review_feedback) it already locks, and the table has no foreign key or index beyond its primary key.
 begin;
 
 -- S-01. Free changes: no receipt for a change that changes nothing, and 200 changes a game day.
@@ -530,6 +545,175 @@ begin
 end $$;
 revoke all on function private.market_command(uuid,uuid,jsonb,text) from public,anon,authenticated,service_role;
 grant execute on function private.market_command(uuid,uuid,jsonb,text) to service_role;
+
+
+-- S-06. The Game Info audit trail: one row per accepted save, publish and feedback answer, in the same transaction; never the content.
+create table if not exists private.game_info_audit (
+  id bigint generated always as identity primary key,
+  at_ms bigint not null check (at_ms >= 0),
+  actor uuid,
+  mcp boolean not null,
+  action text not null check (action in ('save','publish','answer')),
+  tab text not null check (tab in ('wiki','future','feedback')),
+  version integer,
+  feedback_id bigint,
+  digest bytea not null check (octet_length(digest) = 32),
+  constraint game_info_audit_caller_check check ((actor is null) = mcp),
+  constraint game_info_audit_answer_tab_check check ((action = 'answer') = (tab = 'feedback')),
+  constraint game_info_audit_answer_item_check check ((action = 'answer') = (feedback_id is not null)),
+  constraint game_info_audit_answer_version_check check ((action = 'answer') = (version is null))
+);
+alter table private.game_info_audit enable row level security;
+revoke all on private.game_info_audit from public, anon, authenticated, service_role;
+grant insert on private.game_info_audit to service_role;
+drop policy if exists backend_insert on private.game_info_audit;
+create policy backend_insert on private.game_info_audit for insert to service_role with check (true);
+drop trigger if exists guard_frozen on private.game_info_audit;
+create trigger guard_frozen before update or delete on private.game_info_audit for each row execute function private.guard_frozen();
+
+-- public.edit_game_info (26-game-info.sql), unchanged except, after the draft is written: the accepted save's or publish's audit row
+-- (a publish's digest is the published document's). Every refusal returns before it; a read writes none.
+create or replace function public.edit_game_info(actor_id uuid, mcp boolean, input jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare
+  action text := input->>'action';
+  target_tab text := input->>'tab';
+  requested_version numeric;
+  current_version integer;
+  next_version integer;
+  current_document jsonb;
+begin
+  if mcp is true then
+    if actor_id is not null or action = 'publish' then return '{"ok":false,"code":"forbidden"}'::jsonb; end if;
+  elsif mcp is distinct from false or actor_id is null
+    or not exists (select 1 from private.game_info_editors e where e.user_id = actor_id) then
+    return '{"ok":false,"code":"forbidden"}'::jsonb;
+  end if;
+  if jsonb_typeof(input) is distinct from 'object' or coalesce(target_tab, '') not in ('wiki', 'future')
+    or coalesce(action, '') not in ('read', 'save', 'publish') then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+
+  if action = 'read' then
+    if input - array['action', 'tab'] <> '{}'::jsonb then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+    select d.version, d.document into current_version, current_document from private.game_info_drafts d where d.tab = target_tab;
+    if not found then return '{"ok":false,"code":"unavailable"}'::jsonb; end if;
+    return jsonb_build_object('ok', true, 'version', current_version, 'document', current_document);
+  end if;
+
+  if not private.safe_integer(input->'expectedVersion', 0) then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+  requested_version := (input->>'expectedVersion')::numeric;
+  if requested_version > 2147483647 then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+  if action = 'save' then
+    if input - array['action', 'tab', 'expectedVersion', 'document'] <> '{}'::jsonb
+      or not private.valid_game_info_document(target_tab, input->'document') then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+  elsif input - array['action', 'tab', 'expectedVersion'] <> '{}'::jsonb then
+    return '{"ok":false,"code":"invalid"}'::jsonb;
+  end if;
+
+  select d.version, d.document into current_version, current_document from private.game_info_drafts d where d.tab = target_tab for update;
+  if not found or current_version = 2147483647 then return '{"ok":false,"code":"unavailable"}'::jsonb; end if;
+  if current_version <> requested_version then return '{"ok":false,"code":"conflict"}'::jsonb; end if;
+  next_version := current_version + 1;
+
+  if action = 'save' then
+    current_document := input->'document';
+  else
+    update public.game_info_reads set version = next_version, document = current_document where tab = target_tab;
+    if not found then return '{"ok":false,"code":"unavailable"}'::jsonb; end if;
+  end if;
+  update private.game_info_drafts set version = next_version, document = current_document where tab = target_tab;
+  -- S-06: the accepted save or publish, in the same transaction: the caller, the tab, the version after it and the document's digest.
+  insert into private.game_info_audit(at_ms, actor, mcp, action, tab, version, digest)
+    values (floor(extract(epoch from clock_timestamp()) * 1000)::bigint, actor_id, mcp, action, target_tab, next_version,
+      sha256(convert_to(current_document::text, 'UTF8')));
+  return jsonb_build_object('ok', true, 'version', next_version, 'document', current_document);
+end $$;
+revoke all on function public.edit_game_info(uuid,boolean,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.edit_game_info(uuid,boolean,jsonb) to service_role;
+
+-- public.review_feedback (31-history-sellers.sql), unchanged except, after the item is marked answered: the answer's audit row (only an
+-- editor answers, so mcp is false). Every refusal returns before it; a list, a mark-read and a suggestion write none.
+create or replace function public.review_feedback(actor_id uuid, mcp boolean, input jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare act text:=input->>'action'; wanted text; f public.feedback%rowtype; items jsonb; reply text; heading text; teaser text;
+  blocks jsonb; posted bigint; now_ms bigint; approved boolean;
+begin
+  -- The caller first: the MCP credential (no account) never answers; an editor never suggests; anyone else nothing.
+  if mcp is true then
+    if actor_id is not null or act='answer' then return '{"ok":false,"code":"forbidden"}'::jsonb; end if;
+  elsif mcp is distinct from false or actor_id is null or not exists(select 1 from private.game_info_editors e where e.user_id=actor_id)
+    or act='suggest' then
+    return '{"ok":false,"code":"forbidden"}'::jsonb;
+  end if;
+  if jsonb_typeof(input) is distinct from 'object' or input->>'tab' is distinct from 'feedback' then
+    return '{"ok":false,"code":"invalid"}'::jsonb;
+  end if;
+  if act='list' then
+    wanted:=input->>'filter';
+    if input-array['tab','action','filter']<>'{}'::jsonb or jsonb_typeof(input->'filter') is distinct from 'string'
+      or wanted not in ('new','answered','all') then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+    select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'category',x.category,'text',x.text,'details',x.details,'status',x.status,
+        'createdAtMs',x.created_at_ms,'gladiatorName',x.name,'answer',x.answer,'answeredAtMs',x.answered_at_ms,'answeredVia',x.answered_via,
+        'suggestion',x.suggested_answer,'suggestedAtMs',x.suggested_at_ms) order by x.id desc),'[]'::jsonb)
+      into items
+      from (select b.id,b.category,b.text,b.details,b.status,b.created_at_ms,g.name,b.answer,b.answered_at_ms,b.answered_via,b.suggested_answer,
+          b.suggested_at_ms from public.feedback b
+        left join public.gladiators g on g.id=b.gladiator_id where wanted='all' or b.status=wanted order by b.id desc limit 100) x;
+    return jsonb_build_object('ok',true,'items',items,'newCount',(select count(*) from public.feedback b where b.status='new'));
+  end if;
+  -- M37: an approval names the suggestion it approves by its time (fromSuggestion and suggestedAtMs together, or neither).
+  if coalesce(act not in ('mark-read','answer','suggest'),true) or not private.safe_integer(input->'id',1)
+    or input-(case act when 'answer' then array['tab','action','id','text','fromSuggestion','suggestedAtMs'] when 'suggest' then array['tab','action','id','text']
+      else array['tab','action','id'] end)<>'{}'::jsonb
+    or (act='answer' and input ? 'fromSuggestion' and input->'fromSuggestion' is distinct from 'true'::jsonb)
+    or (act='answer' and (input ? 'fromSuggestion')<>(input ? 'suggestedAtMs'))
+    or (act='answer' and input ? 'suggestedAtMs' and not private.safe_integer(input->'suggestedAtMs')) then
+    return '{"ok":false,"code":"invalid"}'::jsonb;
+  end if;
+  approved:=(act='answer' and input ? 'fromSuggestion');
+  if act in ('answer','suggest') then
+    if jsonb_typeof(input->'text') is distinct from 'string' then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+    reply:=regexp_replace(input->>'text','^[[:space:]]+|[[:space:]]+$','','g');
+    if char_length(reply) not between 1 and 2000 then return '{"ok":false,"code":"invalid"}'::jsonb; end if;
+  end if;
+  select * into f from public.feedback b where b.id=(input->>'id')::bigint for update;
+  if not found then return '{"ok":false,"code":"not-found"}'::jsonb; end if;
+  if act='mark-read' then
+    update public.feedback b set status='read' where b.id=f.id and b.status='new';
+    return jsonb_build_object('ok',true,'id',f.id,'status',case when f.status='new' then 'read' else f.status end);
+  end if;
+  -- M37: the approved suggestion must still be the one the owner saw (Claude may have replaced it since the list was read).
+  if f.status='answered' or (approved and (f.suggested_answer is null
+    or f.suggested_at_ms is distinct from (input->>'suggestedAtMs')::bigint)) then return '{"ok":false,"code":"conflict"}'::jsonb; end if;
+  if act='suggest' then
+    now_ms:=private.planning_now_ms();
+    update public.feedback b set suggested_answer=reply,suggested_at_ms=now_ms where b.id=f.id;
+    return jsonb_build_object('ok',true,'id',f.id,'status',f.status,'suggestedAtMs',now_ms);
+  end if;
+  heading:=case f.category when 'bug' then 'Answer to your bug report' when 'idea' then 'Answer to your idea'
+    when 'balance' then 'Answer to your balance report' else 'Answer to your feedback' end;
+  teaser:=regexp_replace(reply,'[[:space:]]+',' ','g');
+  if char_length(teaser)>140 then teaser:=left(teaser,139)||'…'; end if;
+  with lines as (
+    select row_number() over (order by s.n) as n,s.line from (
+      select t.n,regexp_replace(t.line,'^[[:space:]]+|[[:space:]]+$','','g') as line
+      from regexp_split_to_table(reply,'\n') with ordinality t(line,n)) s
+    where s.line<>'')
+  select jsonb_agg(jsonb_build_object('p',p.line) order by p.n) into blocks from (
+    select l.n,l.line from lines l where l.n<20
+    union all
+    select 20,string_agg(l.line,' ' order by l.n) from lines l where l.n>=20 having count(*)>0) p;
+  now_ms:=private.planning_now_ms();
+  insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
+    values('team-reply',heading,teaser,blocks,now_ms,f.owner_id) returning id into posted;
+  update public.feedback b set status='answered',answer=reply,answered_at_ms=now_ms,answer_message_id=posted,
+    answered_via=case when approved then 'claude-approved' else 'owner' end,suggested_answer=null,suggested_at_ms=null where b.id=f.id;
+  -- S-06: the accepted answer, in the same transaction: the editor, the item and the stored (trimmed) answer's digest.
+  insert into private.game_info_audit(at_ms,actor,mcp,action,tab,feedback_id,digest)
+    values(floor(extract(epoch from clock_timestamp())*1000)::bigint,actor_id,false,'answer','feedback',f.id,sha256(convert_to(reply,'UTF8')));
+  return jsonb_build_object('ok',true,'id',f.id,'status','answered','messageId',posted);
+end $$;
+revoke all on function public.review_feedback(uuid,boolean,jsonb) from public,anon,authenticated;
+grant execute on function public.review_feedback(uuid,boolean,jsonb) to service_role;
 
 notify pgrst, 'reload schema';
 commit;

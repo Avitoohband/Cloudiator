@@ -647,8 +647,8 @@ describe('feedback', () => {
   // answer records only answered_via ('owner' or 'claude-approved'); nothing records who sent it. Avi's decision of 2026-11-16: one
   // row of the append-only private.game_info_audit per answer, in the same transaction (actor, MCP flag, action, tab, feedback id,
   // time, the SHA-256 digest of the stored answer text; never the text).
-  // S-06 RED (runtime check 2026-11-16): becomes it in Task 12.
-  it.fails('records one audit row for each answer, the owner\'s or an approved suggestion, with the answer digest and no text (S-06)', async () => {
+  // Task 11 reproduced it (RED); Task 12 adds private.game_info_audit (supabase/sql/32-security-fixes.sql, section S-06).
+  it('records one audit row for each answer, the owner\'s or an approved suggestion, with the answer digest and no text (S-06)', async () => {
     expect((await sql`select to_regclass('private.game_info_audit') as relation`)[0].relation).not.toBeNull();
     const approvedFor = await player(), ownFor = await player(), owner = await editor(), marker = 'audit-' + randomBytes(6).toString('hex');
     const id = async (who: { token: string }) => (await send(who.token, feedback())).body.value!.feedbackId;

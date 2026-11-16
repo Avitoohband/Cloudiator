@@ -344,6 +344,9 @@ const SERVICE_ROLE = [
   'relation private.expedition_plans: DELETE,INSERT,SELECT',
   // S-01 (2.0, M38): each account's free-change budget (game day and count), upserted by private.charge_free_change.
   'relation private.free_changes: INSERT,SELECT,UPDATE',
+  // S-06 (2.0, M38): the Game Info audit trail, inserted by edit_game_info and review_feedback in the same transaction; the backend
+  // never reads, changes or removes a row (guard_frozen refuses an update or a delete, even the owner's).
+  'relation private.game_info_audit: INSERT',
   'relation private.game_info_drafts: SELECT,UPDATE',
   'relation private.game_info_editors: SELECT',
   'relation private.job_attempts: DELETE,INSERT,SELECT,UPDATE',
@@ -726,6 +729,21 @@ describe('release access matrix', () => {
       { tgname: 'guard_frozen', enabled: 'O', definition: 'CREATE TRIGGER guard_frozen BEFORE UPDATE ON public.result_details FOR EACH ROW EXECUTE FUNCTION private.guard_frozen()' },
       { tgname: 'result_details_on_activity', enabled: 'O',
         definition: 'CREATE TRIGGER result_details_on_activity AFTER INSERT OR UPDATE OF status ON public.activities FOR EACH ROW EXECUTE FUNCTION private.result_details_on_activity()' }]);
+  });
+
+  it('keeps the Game Info audit trail the backend\'s to insert only, through one insert policy (S-06)', async () => {
+    const rows = await audit();
+    // Every audit row about the table, its columns and its identity sequence: the backend's INSERT and its policy, nothing else.
+    expect(lines(rows.filter(r => r.object.startsWith('private.game_info_audit'))).map(l => l.split(' md5:')[0])).toEqual([
+      'policy private.game_info_audit.backend_insert service_role INSERT permissive', 'relation private.game_info_audit service_role INSERT']);
+    expect(await sql`select p.polname as name, p.polcmd as command, p.polpermissive as permissive, p.polroles::regrole[]::text[] as roles,
+      pg_get_expr(p.polqual, p.polrelid) as using, pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid='private.game_info_audit'::regclass`).toEqual([{ name: 'backend_insert',
+      command: 'a', permissive: true, roles: ['service_role'], using: null, check: 'true', rls: true }]);
+    // Its two writers keep their M32 and M37 access: invoker, empty search path, the backend's alone.
+    expect(await sql`select p.oid::regprocedure::text as fn, p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
+      where p.proname in ('edit_game_info', 'review_feedback') order by 1`).toEqual(['edit_game_info(uuid,boolean,jsonb)',
+      'review_feedback(uuid,boolean,jsonb)'].map(fn => ({ fn, definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}' })));
   });
 
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {

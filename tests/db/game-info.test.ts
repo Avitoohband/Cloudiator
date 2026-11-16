@@ -336,8 +336,8 @@ const draftDigest = async (tab: Tab) => (await sql`select encode(sha256(convert_
   from private.game_info_drafts where tab=${tab}`)[0].digest as string;
 
 describe('Game Info audit trail (S-06)', () => {
-  // S-06 RED (runtime check 2026-11-16): becomes it in Task 12.
-  it.fails('records one audit row for each save and publish, by an editor or the MCP credential, with a digest and no content (S-06)', async () => {
+  // Task 11 reproduced it (RED); Task 12 adds private.game_info_audit (supabase/sql/32-security-fixes.sql, section S-06).
+  it('records one audit row for each save and publish, by an editor or the MCP credential, with a digest and no content (S-06)', async () => {
     expect((await sql`select to_regclass('private.game_info_audit') as relation`)[0].relation).not.toBeNull();
     const owner = await user(true), marker = 'audit-' + randomBytes(6).toString('hex');
     const v = (await edit(owner.id, false, read('wiki')) as { version: number }).version;
@@ -356,5 +356,92 @@ describe('Game Info audit trail (S-06)', () => {
       { actor: owner.id, mcp: false, action: 'publish', tab: 'wiki', version: v + 2, digest: wikiDigest },
     ]);
     expect(JSON.stringify(rows)).not.toContain(marker);
+  });
+
+  it('records nothing for a refused save, publish or answer: conflict, invalid or forbidden (S-06)', async () => {
+    const owner = await user(true), player = await user();
+    const v = (await edit(owner.id, false, read('wiki')) as { version: number }).version;
+    // An unanswered feedback item of the player's, inserted as the operator (this file makes no gladiator); it goes with the account.
+    const [{ id }] = await sql`insert into public.feedback(owner_id,category,text,created_at_ms) values(${player.id},'bug','An item to answer.',0)
+      returning id::int`;
+    const review = async (actorId: string | null, mcp: boolean | null, input: Record<string, unknown>) => {
+      const { data, error } = await admin.rpc('review_feedback', { actor_id: actorId, mcp, input });
+      expect(error).toBeNull();
+      return data as Record<string, unknown>;
+    };
+    const answer = (text: string, more: Record<string, unknown> = {}) => ({ tab: 'feedback', action: 'answer', id, text, ...more });
+    const before = await auditRows();
+    // Saves: a stale version, an invalid document, a player, an editor presented as the MCP credential.
+    expect(await edit(owner.id, false, save('wiki', v + 1, wiki('A stale save.')))).toEqual(conflict);
+    expect(await edit(owner.id, false, save('wiki', v, { entries: [false] }))).toEqual(invalid);
+    expect(await edit(player.id, false, save('wiki', v, wiki('A player save.')))).toEqual(forbidden);
+    expect(await edit(owner.id, true, save('wiki', v, wiki('An editor as MCP.')))).toEqual(forbidden);
+    // Publishes: a stale version, an extra key, the MCP credential, a player.
+    expect(await edit(owner.id, false, publish('wiki', v + 1))).toEqual(conflict);
+    expect(await edit(owner.id, false, { ...publish('wiki', v), document: wiki('Extra.') })).toEqual(invalid);
+    expect(await edit(null, true, publish('wiki', v))).toEqual(forbidden);
+    expect(await edit(player.id, false, publish('wiki', v))).toEqual(forbidden);
+    // Answers: an approval with no suggestion to approve, blank text, the MCP credential, a player, an unknown item.
+    expect(await review(owner.id, false, answer('Approved words.', { fromSuggestion: true, suggestedAtMs: 1 }))).toEqual(conflict);
+    expect(await review(owner.id, false, answer('   '))).toEqual(invalid);
+    expect(await review(null, true, answer('Claude may not send.'))).toEqual(forbidden);
+    expect(await review(player.id, false, answer('A player may not send.'))).toEqual(forbidden);
+    expect(await review(owner.id, false, { ...answer('Nobody.'), id: id + 1_000_000 })).toEqual({ ok: false, code: 'not-found' });
+    // Nor is a read, a list, a mark-read or a suggestion audited.
+    expect(await edit(owner.id, false, read('wiki'))).toMatchObject({ ok: true, version: v });
+    expect(await review(owner.id, false, { tab: 'feedback', action: 'list', filter: 'all' })).toMatchObject({ ok: true });
+    expect(await review(null, true, { tab: 'feedback', action: 'mark-read', id })).toMatchObject({ ok: true, status: 'read' });
+    expect(await review(null, true, { tab: 'feedback', action: 'suggest', id, text: 'A suggestion.' })).toMatchObject({ ok: true });
+    expect(added(before, await auditRows())).toEqual([]);
+    expect([...await sql`select status, answer from public.feedback where id=${id}`]).toEqual([{ status: 'read', answer: null }]);
+    // The trail is not simply empty: the save the refusals left open is audited, once.
+    expect(await edit(owner.id, false, save('wiki', v, wiki('The accepted save.')))).toMatchObject({ ok: true, version: v + 1 });
+    expect(added(before, await auditRows())).toEqual([expect.objectContaining({ actor: owner.id, mcp: false, action: 'save', tab: 'wiki', version: v + 1 })]);
+  });
+
+  it('keeps the audit append-only and out of every client\'s and the backend\'s reads (S-06)', async () => {
+    const owner = await user(true);
+    const v = (await edit(owner.id, false, read('future')) as { version: number }).version;
+    expect(await edit(owner.id, false, save('future', v, future('An audited draft.')))).toMatchObject({ ok: true, version: v + 1 });
+    const [{ last }] = await sql`select max(id)::int as last from private.game_info_audit`;
+    const change = [`update private.game_info_audit set mcp = mcp where id = ${last}`, `delete from private.game_info_audit where id = ${last}`];
+    // The backend (service_role) only inserts: it cannot read, change or remove a row; a visitor or a player cannot even insert one.
+    const insert = `insert into private.game_info_audit(at_ms, actor, mcp, action, tab, version, digest)
+      values (0, null, true, 'save', 'wiki', 1, sha256(''::bytea))`;
+    for (const [role, statements] of [['service_role', ['select * from private.game_info_audit', ...change]],
+      ['anon', ['select * from private.game_info_audit', insert, ...change]], ['authenticated', ['select * from private.game_info_audit', insert, ...change]]] as const) {
+      for (const statement of statements) {
+        await expect(sql.begin(async tx => { await tx.unsafe(`set local role ${role}`); await tx.unsafe(statement); }), `${role}: ${statement}`)
+          .rejects.toMatchObject({ code: '42501' });
+      }
+    }
+    for (const client of [anonymous, owner.client, admin]) {
+      expect((await client.schema('private').from('game_info_audit').select('*')).error?.code).toBe('PGRST106');
+    }
+    // Not even the operator (postgres, the owner) changes or removes a row: guard_frozen, before update or delete.
+    for (const statement of change) {
+      await expect(rolledBack(tx => tx.unsafe(statement)), statement).rejects.toThrow('immutable game_info_audit');
+    }
+    expect(await sql`select pg_get_triggerdef(t.oid) as definition from pg_trigger t where t.tgrelid='private.game_info_audit'::regclass
+      and not t.tgisinternal`).toEqual([{ definition:
+      'CREATE TRIGGER guard_frozen BEFORE DELETE OR UPDATE ON private.game_info_audit FOR EACH ROW EXECUTE FUNCTION private.guard_frozen()' }]);
+    // Its columns: who, how, what and when, and a 32-byte digest; no column can hold a document or an answer. No foreign key: the trail
+    // outlives the accounts and the feedback it names.
+    expect(await sql`select a.attname as name, format_type(a.atttypid, a.atttypmod) as type from pg_attribute a
+      where a.attrelid='private.game_info_audit'::regclass and a.attnum>0 and not a.attisdropped order by a.attnum`).toEqual([['id', 'bigint'],
+      ['at_ms', 'bigint'], ['actor', 'uuid'], ['mcp', 'boolean'], ['action', 'text'], ['tab', 'text'], ['version', 'integer'], ['feedback_id', 'bigint'],
+      ['digest', 'bytea']].map(([name, type]) => ({ name, type })));
+    expect(await sql`select conname from pg_constraint where conrelid='private.game_info_audit'::regclass and contype='f'`).toEqual([]);
+    // Its checks refuse a row that mixes the caller kinds, a save without its version, an answer without its item or on a document tab,
+    // and a digest that is not 32 bytes (as the operator, rolled back).
+    const digest = "sha256(''::bytea)";
+    for (const values of [`(0, '${owner.id}', true, 'save', 'wiki', 1, null, ${digest})`, `(0, null, false, 'save', 'wiki', 1, null, ${digest})`,
+      `(0, null, true, 'save', 'wiki', null, null, ${digest})`, `(0, '${owner.id}', false, 'answer', 'feedback', null, null, ${digest})`,
+      `(0, '${owner.id}', false, 'answer', 'wiki', null, 1, ${digest})`, `(0, '${owner.id}', false, 'publish', 'feedback', 1, null, ${digest})`,
+      `(0, '${owner.id}', false, 'answer', 'feedback', 1, 1, ${digest})`, `(-1, null, true, 'save', 'wiki', 1, null, ${digest})`,
+      `(0, null, true, 'save', 'wiki', 1, null, substring(${digest} from 1 for 31))`]) {
+      await expect(rolledBack(tx => tx.unsafe(`insert into private.game_info_audit(at_ms, actor, mcp, action, tab, version, feedback_id, digest)
+        values ${values}`)), values).rejects.toMatchObject({ code: '23514' });
+    }
   });
 });

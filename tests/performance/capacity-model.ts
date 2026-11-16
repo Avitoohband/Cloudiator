@@ -128,6 +128,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // The two published documents and drafts, and the operator allowlist, do not grow per game slot.
   'public.game_info_reads': { retention: 'singleton' }, 'private.game_info_drafts': { retention: 'singleton' },
   'private.game_info_editors': { retention: 'singleton' },
+  // S-06 (2.0, M38): one audit row per Game Info save, publish and feedback answer, each an editor's (or Claude's) action by hand;
+  // tiny and kept (append-only).
+  'private.game_info_audit': { retention: 'singleton' },
   // Titles, kept forever with the player: at most 37 titles (35 earned by play and two hand-given ones), 22 counters
   // and one ownership-history row per catalog id (132 today) per character. The release back-fill's one record.
   'public.gladiator_titles': { retention: 'player' }, 'public.title_counters': { retention: 'player' },

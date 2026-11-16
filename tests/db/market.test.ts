@@ -880,6 +880,26 @@ describe('marketplace listings in the database', () => {
     });
   });
 
+  // S-04 (docs/security/2026-11-15-static-review.md; plan docs/superpowers/plans/2026-11-16-security-fixes-2.0.md, Tasks 7-8): a fresh
+  // account's 100 starting gold buys the main account's item at 100 (the main receives 95), relists it at 2 and the main buys it
+  // back: the main gains 93 gold per fresh account. Avi's decision of 2026-11-16: buy-listing requires the buyer's gladiator at
+  // level 3 or higher, enforced in SQL, refusal `level-required` (HTTP 409, no receipt); selling, listing and the shops are unchanged.
+  // S-04 RED (runtime check 2026-11-16): becomes it in Task 8.
+  it.fails('refuses a fresh level 1 buyer, so starting gold cannot be passed to another account (S-04)', async () => {
+    const main = await fighter(), fresh = await fighter({ money: 100 });
+    expect((await sql`select level::int as level from public.gladiators where id=${fresh.gid}`)[0].level).toBe(1);
+    const sword = await main.add('sword:1:common');
+    expect(sword.binding).toBe('tradable');
+    const id = listingId(await list(main, sword.id, 100));
+    const mainBefore = await main.wallet(), command = buyCommand(id);
+    const bought = await purchase(fresh, id, command);
+    expect(bought).toEqual({ ok: false, code: 'level-required' });
+    expect(await fresh.wallet()).toBe(100);
+    expect(await main.wallet()).toBe(mainBefore);
+    expect(await itemRow(sword.id)).toMatchObject({ owner: main.gid, item: { ownerId: main.gid } });
+    expect(await receipts(command.operationId)).toBe(0);
+  });
+
   // Patch 1.9 (M37, supabase/sql/31-history-sellers.sql; market-grid notes "Revision 2026-11-13": the seller band). The listing read
   // (public.market_offer_reads) names the seller gladiator's class, league and level as of the read, joined from its public actor
   // projection; no copy is stored. Fees, limits, commands and the offers table are unchanged.

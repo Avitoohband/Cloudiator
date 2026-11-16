@@ -141,14 +141,16 @@
 }
 
 /* A visitor's league picker (no owner league to follow). */
-.leagues {
+.leagues,
+.dates {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin: 0 0 0.8rem;
 }
 
-.leagues button {
+.leagues button,
+.dates button {
   min-height: 44px;
   padding: 0 0.95rem;
   color: var(--ink);
@@ -158,10 +160,27 @@
   font-weight: 650;
 }
 
-.leagues button[aria-pressed='true'] {
+.leagues button[aria-pressed='true'],
+.dates button[aria-pressed='true'] {
   color: #1a1423;
   background: var(--gold);
   border-color: #ffe48f;
+}
+
+.dates {
+  margin: -0.25rem 0 0.25rem;
+}
+
+.dates button span {
+  font-weight: 400;
+}
+
+.dateNote {
+  margin: 0 0 0.8rem;
+}
+
+.kept {
+  margin: 0;
 }
 
 .card {

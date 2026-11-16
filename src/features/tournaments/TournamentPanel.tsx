@@ -49,7 +49,7 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { isRulesV2 } from '@domain/rules';
 import type { Rules } from '@domain/types';
 import {
-  TOURNAMENT_PREPARE_FAST_MS, latestTournament, nextTournament, preparingRetryDelay, processingRetryDelay, renderTournament, tournamentPreparing,
+  TOURNAMENT_PREPARE_FAST_MS, chosenSlot, keptTournaments, nextTournament, preparingRetryDelay, processingRetryDelay, renderTournament, tournamentPreparing,
   tournamentRevealMarks, tournamentWindowAt, type TournamentBoutState, type TournamentStageState,
 } from '../../game/tournament-stage';
 import { useClockMode } from '../../lib/clock-setting';
@@ -61,7 +61,7 @@ import { PagingScope, PanelFooter } from '../paging/PanelFooter';
 import { usePagedList } from '../paging/usePagedList';
 import type { TitleLookup } from '../titles/title-text';
 import {
-  countdownText, creditedText, cutoffUtc, entryRules, entryStamina, eveningText, leagueName, ordinal, registrationNote, roleText, roundNote,
+  DATES_NOTE, countdownText, creditedText, cutoffUtc, dateButtonText, entryRules, entryStamina, eveningText, keptUntilText, leagueName, ordinal, registrationNote, roleText, roundNote,
   roundStatus, shapeText, statusDetail, statusText, timeWithUtc, victoryText, viewerText,
 } from './tournament-text';
 import styles from './TournamentPanel.module.css';
@@ -249,6 +249,7 @@ export function TournamentBracketView({ model, onRound, onWatch }: {
       </header>
       <p className={styles.status} role="status">{statusText(state.status)}</p>
       <p className={styles.detail}>{statusDetail(state, clockMode, timeZone)}</p>
+      {state.status === 'completed' && kept && <p className={`muted ${styles.kept}`}>{keptUntilText(state.endsAtMs, clockMode, timeZone)}</p>}
       {own && <p className={styles.own}>{own}</p>}
       {state.viewer.placement && (
         <p className={styles.own}>Your placement: {ordinal(state.viewer.placement.place)}.{model.credited ? ` Credited: ${creditedText(model.credited)}.` : ''}</p>
@@ -369,8 +370,9 @@ export function TournamentCardNotice({ id, failure, now, processedSlotIndex, pub
  * prepared without a published slot on the revision, a re-read first awaits the owner refresh (R2); with one, a card read
  * before the publication reads again once the revision shows it (C5).
  */
-function TournamentCard({ id, reads, clock, now, viewerId, titles, processedSlotIndex, publishedSlotIndex, refreshOwner, onRead, onWatchBout, hook }: {
+function TournamentCard({ id, reads, clock, now, viewerId, titles, timeZone, processedSlotIndex, publishedSlotIndex, refreshOwner, onRead, onWatchBout, hook }: {
   id: string; reads: TournamentReads; clock: DisplayClock; now: number; viewerId: string | null; titles?: TitleLookup;
+  timeZone?: string;
   /** The viewer's own processed slot (owner state; null without an owner), published with the slot's tournaments. */
   processedSlotIndex: number | null;
   /** The revision's published slot (Task 23.2; null before the first coordination), from the shared sync. */
@@ -507,7 +509,7 @@ function TournamentCard({ id, reads, clock, now, viewerId, titles, processedSlot
 
   if (failure && !view) return <TournamentCardNotice id={id} failure={failure} now={now} processedSlotIndex={processedSlotIndex} publishedSlotIndex={failedPublished} />;
   if (!state) return <p role="status" className={styles.detail}>Loading the tournament…</p>;
-  return <TournamentBracketView model={{ state, round: shownRound, viewerId, titles,
+  return <TournamentBracketView model={{ state, round: shownRound, viewerId, titles, timeZone,
     credited: credited && credited.activityId === placed ? credited.summary : null }}
     onRound={setRound} onWatch={boutId => onWatchBout?.(id, boutId)} />;
 }
@@ -526,7 +528,7 @@ const readClock = (clock: DisplayClock) => ({ now: clock.now(), ready: clock.syn
  * or says brackets cannot be loaded while the sync fails to read the revision. Registration is a player's only: everyone
  * else sees the countdown and the brackets (spec "Menus", the Visitor column).
  */
-export function TournamentPanel({ reads, owner, clock, fixture, samples = [], refresh, syncError, viewer, publishedSlotIndex = null, onWatchBout, rules = RULES_V1, titles }: {
+export function TournamentPanel({ reads, owner, clock, fixture, samples = [], refresh, syncError, viewer, publishedSlotIndex = null, onWatchBout, rules = RULES_V1, titles, timeZone }: {
   reads: TournamentReads | null;
   /** Each entrant's worn title, from the camp's world actors (none shown without it). */
   titles?: TitleLookup;
@@ -545,6 +547,8 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
   publishedSlotIndex?: number | null;
   /** The active display rules (`GameUiState.rules`, Patch 1.6), for Registration's entry and prize rules. */
   rules?: Rules;
+  /** The viewer's time zone; tests and captures may override the device's zone. */
+  timeZone?: string;
 }) {
   /** The shared clock's time, and whether it has the server's time yet (or is held), read together at each tick. */
   const [time, setTime] = useState(() => readClock(clock));
@@ -552,6 +556,8 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
   const [selected, setSelected] = useState<string | null>(null);
   /** The league the viewer picked with the league buttons; null follows the player's own league (Bronze for a viewer without a gladiator). */
   const [picked, setPicked] = useState<LeagueId | null>(null);
+  /** Null follows Latest; an explicit date stays selected across league changes while its replays are kept. */
+  const [pickedSlot, setPickedSlot] = useState<number | null>(null);
   /** Fixture only: the opened sample's bracket is held at its projection time until the test hook sets the clock. */
   const [holding, setHolding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -618,7 +624,7 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
     }
   }
 
-  // Live mode: the owner's league, or the picked one, in the running or latest tournament slot (never an invalid id).
+  // Live mode: the owner's league, or the picked one, in the chosen kept tournament slot (never an invalid id).
   // Only once the shared clock has the server's time (or is held): the browser's own clock could name another slot.
   // Only a visitor or a viewer without a gladiator picks; a signed-in player whose owner is loading waits for its league.
   const picker = !fixture && !owner && (viewer === 'visitor' || viewer === 'no-gladiator');
@@ -631,7 +637,9 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
   const liveLeague = owner || picker ? league : null;
   /** Another league than the player's own is shown: the player's own parts (registration, role, rewards) stay with their own league. */
   const elsewhere = !!owner && ownLeague !== league;
-  const liveId = fixture || !time.ready || !liveLeague ? null : tournamentLookupIdOrNull(latestTournament(now).slotIndex, liveLeague);
+  const dates = !fixture && time.ready ? keptTournaments(now) : [];
+  const slot = chosenSlot(dates, pickedSlot);
+  const liveId = fixture || !time.ready || !liveLeague ? null : tournamentLookupIdOrNull(slot, liveLeague);
   const id = selected ?? liveId;
   // A fixture sample is one view projected at one server time (the preview has no server clock), so its bracket is
   // held there, where it shows what its label says; the schedule and registration keep the running clock.
@@ -642,9 +650,9 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
         <div><p className="eyebrow">TOURNAMENTS</p><h2 id={titleId}>Tournaments</h2></div>
         <span className="tag">Wed &amp; Sat · {cutoffUtc(clockMode)}</span>
       </div>
-      <TournamentScheduleView now={now} />
+      <TournamentScheduleView now={now} timeZone={timeZone} />
       {viewer === 'player' && !elsewhere && <RegistrationView model={{ optIn: owner ? owner.tournamentOptIn : null, busy, message, displayNowMs: now, rules,
-        owner: owner ? { evening: owner.schedule.evening, stamina: owner.stamina.current } : null }} onToggle={() => void toggle()} />}
+        timeZone, owner: owner ? { evening: owner.schedule.evening, stamina: owner.stamina.current } : null }} onToggle={() => void toggle()} />}
       <section className={styles.brackets} aria-labelledby={bracketsId}>
         <h3 id={bracketsId}>Brackets</h3>
         {fixture && samples.length > 0 && (
@@ -661,6 +669,16 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
               {leagueName(option)}{option === ownLeague ? ' (yours)' : ''}</button>)}
           </div>
         )}
+        {leagueButtons && dates.length > 0 && <>
+          <div className={styles.dates} role="group" aria-label="Earlier tournaments">
+            {dates.map((date, index) => {
+              const { lead, day } = dateButtonText(date, index, timeZone);
+              return <button key={date.slotIndex} type="button" aria-pressed={slot === date.slotIndex} onClick={() => setPickedSlot(date.slotIndex)}>
+                <b>{lead}</b><span> · {day}</span></button>;
+            })}
+          </div>
+          <p className={`muted ${styles.dateNote}`}>{DATES_NOTE}</p>
+        </>}
         {elsewhere && <p className="muted" role="status" data-viewing-league="">Viewing the {leagueName(league)} league</p>}
         {fixture && !id ? <p className="muted">Choose a sample tournament to follow its bracket.</p>
           : !reads ? <p className="panel-notice" role="status">Tournament brackets cannot be shown in this build yet.</p>
@@ -670,7 +688,7 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
               // No server time yet: a failed revision read is said at once, never an endless "Loading" (review M1).
               : syncError ? <TournamentNotice failure="unavailable" preparing={false} />
                 : <p role="status" className={styles.detail}>Loading the tournament…</p>)
-              : <TournamentCard key={id} id={id} reads={reads} clock={clock} now={sampleTime ?? now} viewerId={elsewhere ? null : owner?.gladiatorId ?? null} titles={titles}
+              : <TournamentCard key={id} id={id} reads={reads} clock={clock} now={sampleTime ?? now} viewerId={elsewhere ? null : owner?.gladiatorId ?? null} titles={titles} timeZone={timeZone}
                 processedSlotIndex={elsewhere ? null : owner?.processedSlotIndex ?? null} publishedSlotIndex={fixture ? null : publishedSlotIndex}
                 refreshOwner={elsewhere ? undefined : refresh} onRead={onRead} onWatchBout={onWatchBout} hook={cardState} />}
       </section>

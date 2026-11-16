@@ -49,11 +49,11 @@ function button(html: string, name: RegExp): string {
 }
 const disabled = (tag: string) => / disabled(="")?[ >]/.test(tag);
 
-describe('the gear view in a preview', () => {
-  // Patch A, item 7: the device's clock setting is pinned to 12-hour (the form these tests were written in).
-  beforeEach(() => { pinDeviceClock('12'); });
-  afterEach(() => { vi.restoreAllMocks(); });
+// Both preview and live groups expect the 12-hour form unless a case explicitly chooses 24-hour.
+beforeEach(() => { pinDeviceClock('12'); });
+afterEach(() => { vi.restoreAllMocks(); });
 
+describe('the gear view in a preview', () => {
   it('disables Wear, Undo and Cancel changes and says why in words', () => {
     const state = owner({ weapon: sword2 });
     for (const [selected, name] of [[sword, /^Wear Sword, level 1 common$/], [sword2, /^Undo wearing Sword, level 1 uncommon$/], [helmet, /^Wear Iron helmet/]] as const) {

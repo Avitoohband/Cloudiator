@@ -17,7 +17,7 @@ import { tournamentEntryText } from '../schedule/schedule-text';
 import { dayText, timeOfDay, utcClockText } from '../../lib/time-format';
 import {
   nextTournament, tournamentWindowAt, type BracketShape, type TournamentBoutState, type TournamentEntrantState, type TournamentRoundState,
-  type TournamentStageState, type TournamentStatus,
+  type TournamentStageState, type TournamentStatus, type TournamentWindow,
 } from '../../game/tournament-stage';
 
 /** The zone's short name at `ms` (`GMT+1`, `GMT-4`, `GMT+5:30`) from Intl's offset; a zone at UTC+0 reads "UTC" (ICU writes "GMT" or "GMT+0"). */
@@ -40,6 +40,18 @@ export function tournamentTimeText(ms: number, clock: ClockMode, timeZone?: stri
 export function timeWithUtc(ms: number, clock: ClockMode, timeZone?: string): string {
   const { local, utc } = tournamentTimeText(ms, clock, timeZone);
   return local === utc ? utc : `${local} (${utc})`;
+}
+
+/** The date row's lead and the tournament's start day in the viewer's zone. */
+export function dateButtonText(window: TournamentWindow, index: number, timeZone?: string): { lead: 'Latest' | 'Earlier'; day: string } {
+  return { lead: index === 0 ? 'Latest' : 'Earlier', day: dayText(window.startsAtMs, timeZone) };
+}
+
+export const DATES_NOTE = 'Each tournament stays here for seven days.';
+
+/** The end of a finished tournament's bout retention, in the viewer's clock format and zone with UTC beside it. */
+export function keptUntilText(endsAtMs: number, clock: ClockMode, timeZone?: string): string {
+  return `Bout replays are kept until ${timeWithUtc(endsAtMs + RULES_V1.retention.replayMs, clock, timeZone)}.`;
 }
 
 /** Time left: days, hours and minutes (rounded down); within the last hour, minutes and seconds (rounded up). */
@@ -204,7 +216,11 @@ export function viewerText(state: TournamentStageState, hasViewer: boolean, cloc
   const label = (round: number) => state.rounds.find(r => r.round === round)?.label ?? `Round ${round}`;
   switch (me.role) {
     case 'fighting': return 'Your bout is being fought now.';
-    case 'spectating': return `You were eliminated in the ${label(me.eliminatedInRound!)}. You stay in the tournament as a spectator until it ends at ${timeWithUtc(state.endsAtMs, clock, timeZone)}; this slot has no other activity for you.`;
+    case 'spectating': {
+      const eliminated = `You were eliminated in the ${label(me.eliminatedInRound!)}.`;
+      return state.displayNowMs >= state.endsAtMs ? eliminated
+        : `${eliminated} You stay in the tournament as a spectator until it ends at ${timeWithUtc(state.endsAtMs, clock, timeZone)}; this slot has no other activity for you.`;
+    }
     case 'champion': return 'You are the champion of this tournament!';
     default: {
       const due = state.rounds.filter(r => r.due);

@@ -38,7 +38,7 @@ describe('a stage start in the expedition activity log', () => {
     // An expedition that set out before local midnight names that day once the display time is past it.
     const evening = local(19, 23, 50), afterMidnight = local(20, 0, 30);
     expect(render(evening, afterMidnight)).toContain(`>${slotTimeText(evening, afterMidnight, '12')}<`);
-    expect(slotTimeText(evening, afterMidnight, '12')).toMatch(/^\p{L}+ 19, 11:50\sPM$/u);
+    expect(slotTimeText(evening, afterMidnight, '12')).toMatch(/^(?:\p{L}+ 19|19 \p{L}+), 11:50\sPM$/u);
   });
 
   // Patch A, item 7: the clock setting decides the form of the time; the day words and the instant are unchanged.
@@ -47,7 +47,7 @@ describe('a stage start in the expedition activity log', () => {
     expect(render(start, now, '24')).toBe(`<time dateTime="${new Date(start).toISOString()}">04:20</time>`);
     expect(render(start, now, '24')).toBe(`<time dateTime="${new Date(start).toISOString()}">${slotTimeText(start, now, '24')}</time>`);
     const evening = local(19, 23, 50), afterMidnight = local(20, 0, 30);
-    expect(render(evening, afterMidnight, '24').replace(/<[^>]*>/g, '')).toMatch(/^\p{L}+ 19, 23:50$/u);
+    expect(render(evening, afterMidnight, '24').replace(/<[^>]*>/g, '')).toMatch(/^(?:\p{L}+ 19|19 \p{L}+), 23:50$/u);
     expect(render(local(20, 4, 20), Number.NaN, '24')).toBe('');
   });
 

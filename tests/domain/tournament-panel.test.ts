@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { TournamentView } from '@contracts/reads';
-import { TOURNAMENT_PREPARE_GRACE_MS, renderTournament, tournamentPreparing, withoutTournamentLogs } from '@/game/tournament-stage';
+import { TOURNAMENT_PREPARE_GRACE_MS, latestTournament, renderTournament, tournamentPreparing, withoutTournamentLogs } from '@/game/tournament-stage';
 import { createDisplayClock } from '@/game/display-clock';
 import {
   RegistrationView, TournamentBracketView, TournamentCardNotice, TournamentNotice, TournamentPanel, TournamentScheduleView, readTournamentCard,
   type BracketModel, type RegistrationModel,
 } from '@/features/tournaments/TournamentPanel';
 import {
-  creditedText, cutoffUtc, entryRules, entryStamina, prizeRule, registrationNote, roundNote, statusDetail, timeWithUtc, tournamentTimeText, viewerText,
+  creditedText, cutoffUtc, dateButtonText, entryRules, entryStamina, keptUntilText, prizeRule, registrationNote, roundNote, statusDetail, timeWithUtc, tournamentTimeText, viewerText,
 } from '@/features/tournaments/tournament-text';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { makeFighter } from '@domain/combat';
@@ -56,6 +56,66 @@ function registration(now: number, overrides: Partial<RegistrationModel> = {}): 
     owner: { evening: ownerFixture.schedule.evening, stamina: ownerFixture.stamina.current }, ...overrides };
   return renderToStaticMarkup(createElement(RegistrationView, { model, onToggle: noop }));
 }
+
+describe('earlier tournaments words', () => {
+  it('names each date Latest or Earlier with the day in the viewer’s zone (earlier tournaments)', () => {
+    const date = latestTournament(Date.UTC(2026, 10, 16, 12));
+    expect(dateButtonText(date, 0, 'UTC')).toEqual({ lead: 'Latest', day: 'Sat 14 Nov' });
+    expect(dateButtonText(date, 0, 'Asia/Tokyo')).toEqual({ lead: 'Latest', day: 'Sun 15 Nov' });
+    expect(dateButtonText(date, 1, 'UTC')).toEqual({ lead: 'Earlier', day: 'Sat 14 Nov' });
+  });
+
+  it('says until when a finished tournament keeps its bout replays, in local time with UTC (earlier tournaments)', () => {
+    // The shared 12-hour formatter keeps AM/PM with its time using a no-break space.
+    expect(keptUntilText(Date.UTC(2026, 10, 14, 20), '12', 'Asia/Jerusalem').replace(/\xA0/g, ' '))
+      .toBe('Bout replays are kept until Sat 21 Nov, 10:00 PM GMT+2 (Sat 21 Nov, 8:00 PM UTC).');
+  });
+
+  it('shortens the own spectator line once the tournament has ended (earlier tournaments)', () => {
+    const ended = text(bracket('completed', 85));
+    expect(ended).toContain('You were eliminated in the Quarterfinals.');
+    expect(ended).not.toContain('You stay in the tournament');
+    expect(text(bracket('completed', 30))).toContain('You were eliminated in the Quarterfinals. You stay in the tournament as a spectator until it ends at Sat 26 Sep, 20:00 UTC; this slot has no other activity for you.');
+  });
+});
+
+describe('earlier tournaments in the panel', () => {
+  it('shows the replays-kept line only on a finished bracket whose replays are kept (earlier tournaments)', () => {
+    expect(text(bracket('completed', 85))).toContain('Placements and rewards were credited at minute 80. Bout replays are kept until Sat 3 Oct, 20:00 UTC.');
+    const aged = bracket('aged', (tournamentAsOf('aged') - TOURNAMENTS.aged.startsAtMs) / MIN);
+    for (const html of [bracket('completed', 30), bracket('insufficient', 85), aged]) {
+      expect(text(html)).not.toContain('Bout replays are kept until');
+    }
+    expect(text(aged)).toContain('These bout replays are no longer kept.');
+  });
+
+  it('renders the date row under the league buttons with Latest pressed and the seven-day note, for a visitor (earlier tournaments)', () => {
+    const clock = createDisplayClock();
+    clock.freeze(Date.UTC(2026, 8, 28, 12));
+    const render = (fixture: boolean) => renderToStaticMarkup(createElement(TournamentPanel, {
+      reads: { tournament: async () => TOURNAMENT_VIEWS.completed }, viewer: 'visitor', owner: null,
+      fixture, clock, timeZone: 'UTC', syncError: null,
+    }));
+    const html = render(false);
+    const dates = /<div[^>]*role="group" aria-label="Earlier tournaments"[^>]*>(.*?)<\/div>/.exec(html)?.[1];
+    expect(dates).toBeDefined();
+    expect(html.indexOf('aria-label="Earlier tournaments"')).toBeGreaterThan(html.indexOf('aria-label="League"'));
+    expect(dates).toMatch(/aria-pressed="true"[^>]*><b>Latest<\/b><span> · Sat 26 Sep<\/span>/);
+    expect(dates).toMatch(/aria-pressed="false"[^>]*><b>Earlier<\/b><span> · Wed 23 Sep<\/span>/);
+    expect(text(html)).toContain('Latest · Sat 26 Sep Earlier · Wed 23 Sep Each tournament stays here for seven days.');
+    expect(render(true)).not.toContain('aria-label="Earlier tournaments"');
+  });
+
+  it('says an earlier date without a tournament is missing, never being prepared (earlier tournaments)', () => {
+    const words = text(renderToStaticMarkup(createElement(TournamentCardNotice, {
+      id: `tournament:${tournamentSlotIndex('pair')}:gold`, failure: 'not-found',
+      now: Date.UTC(2026, 8, 28, 12), processedSlotIndex: null,
+    })));
+    expect(words).toContain('No tournament matches this selection.');
+    expect(words).not.toContain('being prepared');
+    expect(words).not.toContain('no longer kept');
+  });
+});
 
 it('Watch replay asks for the full-screen bout, never an inline replay', () => {
   const html = bracket('completed', 85, { round: 1 });

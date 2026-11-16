@@ -7,6 +7,7 @@ import type {
 } from '@contracts/reads';
 import { validAppearance, type Appearance } from '@domain/appearance';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { DAY_MS } from '@domain/daily-reward';
 import { isFeedbackCategory } from '@domain/feedback';
 import { applyXp } from '@domain/inventory';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -26,7 +27,7 @@ function checked<T>(result: { data: T | null; error: { code?: string } | null; s
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  const { settledTrainings: _unverified, ...state } = withBuyBack(withTitles(row.state));
+  const { settledTrainings: _unverified, ...state } = withDailyReward(withBuyBack(withTitles(row.state)));
   const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
   // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
   if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
@@ -43,6 +44,17 @@ export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
     return state;
   }
 }
+/** An older or malformed daily-reward read keeps the gift button hidden. */
+function withDailyReward(state: OwnerState): OwnerState {
+  const { dailyReward: raw, ...without } = state;
+  if (!record(raw) || !count(raw.day) || raw.day < 1 || raw.day > 7 || typeof raw.missed !== 'boolean'
+    || !count(raw.nextDayAtMs) || raw.nextDayAtMs % DAY_MS !== 0) return without;
+  const claim = raw.claimed;
+  if (claim !== null && (!record(claim) || claim.day !== raw.day
+    || !(['gold', 'renown', 'salvage', 'salvageSoldFor', 'nextDayAtMs'] as const).every(key => count(claim[key])))) return without;
+  return { ...without, dailyReward: raw as OwnerState['dailyReward'] };
+}
+
 /**
  * Patch 1.9 (M34): the owner's `buyBack` read defensively, as the titles are: a malformed list is `[]`, and a sale with a malformed id, item,
  * price or time is dropped (Buy back never sends what it cannot show). A read without the key (an older server, before M34) keeps it absent

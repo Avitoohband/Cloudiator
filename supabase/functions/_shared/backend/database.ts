@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { GameCommand, CommandResult, ChangeAppearanceValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
+import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { Actor } from './auth.ts';
 import { WorkerFailure } from './failure.ts';
@@ -310,6 +310,16 @@ export function createDatabase(client: SupabaseClient) {
         throw new Error('buy-back-unavailable');
       }
       return data as CommandResult<BuyBackValue>;
+    },
+    /** The server decides the UTC day, streak and payout under the account lock. */
+    async claimDailyReward(actor: Actor, original: ClaimDailyRewardCommand): Promise<CommandResult<DailyRewardValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('claim_daily_reward', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('daily-reward-unavailable');
+      }
+      return data as CommandResult<DailyRewardValue>;
     },
     /** Future build commands must use this actor-scoped inventory, never a player-supplied owned list. */
     async loadOwnedInventory(actor: Actor): Promise<ItemInstance[]> {

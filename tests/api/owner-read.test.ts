@@ -26,6 +26,25 @@ function api(answer: (table: string, query: URLSearchParams) => Response) {
   return { client, requests };
 }
 const ownerRow = (over: Record<string, unknown> = {}) => json({ state: { ...ownerFixture, ...over } });
+
+test('reads dailyReward when well formed, and leaves it out when absent or malformed (daily reward)', async () => {
+  const nextDayAtMs = Date.UTC(2026, 10, 17);
+  const state = { day: 3, missed: false, nextDayAtMs, claimed: null };
+  const value = { day: 3, gold: 15, renown: 0, salvage: 0, salvageSoldFor: 0, nextDayAtMs };
+  for (const dailyReward of [state, { ...state, claimed: value }, { ...state, day: 7, claimed: { ...value, day: 7, gold: 0, renown: 2, salvageSoldFor: 4 } }])
+    expect((await readOwner(api(() => ownerRow({ dailyReward })).client)).dailyReward).toEqual(dailyReward);
+  const malformed = [undefined, null, [], {}, { ...state, day: 0 }, { ...state, day: 8 }, { ...state, day: 1.5 },
+    { ...state, missed: 0 }, { ...state, nextDayAtMs: nextDayAtMs + 1 }, { ...state, nextDayAtMs: -86_400_000 },
+    { ...state, nextDayAtMs: 2 ** 53 }, { ...state, claimed: undefined }, { ...state, claimed: {} },
+    { ...state, claimed: { ...value, day: 2 } }, { ...state, claimed: { ...value, gold: -1 } },
+    { ...state, claimed: { ...value, salvage: 0.5 } }, { ...state, claimed: { ...value, renown: '2' } },
+    { ...state, claimed: { ...value, salvageSoldFor: 2 ** 53 } }, { ...state, claimed: { ...value, nextDayAtMs: -1 } }];
+  for (const dailyReward of malformed) {
+    const owner = await readOwner(api(() => ownerRow({ dailyReward })).client);
+    expect(Object.hasOwn(owner, 'dailyReward'), JSON.stringify(dailyReward)).toBe(false);
+  }
+  expect(Object.hasOwn(await readOwner(api(() => ownerRow()).client), 'dailyReward')).toBe(false);
+});
 const { wornTitle: _w, titles: _t, titleProgress: _p, ...OLDER } = ownerFixture;
 const TIRO = { id: 'tiro', earnedAtMs: 5, activityId: null, source: 'history', detail: null };
 

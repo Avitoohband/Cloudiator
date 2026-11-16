@@ -20,6 +20,23 @@ test('without a configured backend, every live read and command fails explicitly
 
 // Task 18.2: the marketplace's live read and commands.
 const SELLER = '0d5f8471-d919-428f-9ab7-058c95821757', LISTING = '1f205d8f-cd7b-4631-9b4d-a22ef6614e70';
+
+test('sends claim-daily-reward to the authenticated command endpoint and keeps its value and daily-limit', async () => {
+  api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
+  const sent: unknown[] = [];
+  const value = { day: 7, gold: 0, renown: 2, salvage: 0, salvageSoldFor: 4, nextDayAtMs: Date.UTC(2026, 10, 17) };
+  const answers = [{ status: 200, body: { ok: true, receiptId: 'r1', value } }, { status: 409, body: { ok: false, code: 'daily-limit' } }];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    sent.push({ url: String(url), body: JSON.parse(String(init.body)), authorization: new Headers(init.headers).get('Authorization') });
+    const { status, body } = answers.shift()!;
+    return new Response(JSON.stringify(body), { status });
+  });
+  const command = { kind: 'claim-daily-reward' as const, operationId: 'd43f7844-52e0-4302-b8e4-740035047765' };
+  const gateway = createLiveGateway();
+  expect(await gateway.command(command)).toEqual({ ok: true, receiptId: 'r1', value });
+  expect(await gateway.command(command)).toEqual({ ok: false, code: 'daily-limit' });
+  expect(sent).toEqual(Array(2).fill({ url: expect.stringMatching(/\/functions\/v1\/game-command$/), body: command, authorization: 'Bearer first' }));
+});
 const offer = { id: LISTING, seller_gladiator_id: SELLER, seller_name: 'Aster', price: 95, listed_at_ms: 1_791_591_300_000, expires_at_ms: 1_792_196_100_000,
   item: { catalogId: 'iron-helmet:5:uncommon', catalogVersion: 'v1', tier: 5, rarity: 'uncommon', quantity: 1,
     stats: { damage: 0, armor: 5.18, weight: 4, intervalMs: 0, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } } },

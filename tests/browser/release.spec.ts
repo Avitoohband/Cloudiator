@@ -151,7 +151,7 @@ test.describe('release accessibility in the fixture preview', () => {
       if (i < NAV_LABELS.length - 1) await press('Tab');
     }
 
-    // The camera buttons, then the corner chip: the messages button first (Enter opens its panel, Escape closes it back to the button),
+    // The camera buttons, then the corner chip: the daily gift, then the messages button (Enter opens its panel, Escape closes it back to the button),
     // then the account button: Enter opens its small menu, Escape closes it back to the chip.
     for (const name of ['Zoom in', 'Zoom out', 'Reset zoom']) {
       await press('Tab');
@@ -167,6 +167,16 @@ test.describe('release accessibility in the fixture preview', () => {
     await press('Escape');
     await expect(settingsPanel).toBeHidden();
     await expect(icon('Settings')).toBeFocused();
+    // Patch 2.0: the Daily reward gift, left of Messages: Enter opens its card on Claim, Escape closes it back to the gift.
+    await press('Tab');
+    const gift = cornerChip(page).getByRole('button', { name: 'Daily reward, ready to claim', exact: true });
+    await expect(gift).toBeFocused();
+    await press('Enter');
+    const daily = page.getByRole('dialog', { name: 'Day 3 of 7', exact: true });
+    await expect(daily.getByRole('button', { name: 'Claim 15 gold', exact: true })).toBeFocused();
+    await press('Escape');
+    await expect(daily).toHaveCount(0);
+    await expect(gift).toBeFocused();
     await press('Tab');
     const messages = cornerChip(page).getByRole('button', { name: /^Messages(, \d+ new)?$/ });
     await expect(messages).toBeFocused();

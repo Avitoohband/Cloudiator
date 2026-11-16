@@ -17,7 +17,8 @@ const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], v
     market: async () => ({ ok: false, code: 'unavailable' }), setTournamentOptIn: async () => ({ ok: false, code: 'unavailable' }),
     changeAppearance: async () => ({ ok: false, code: 'unavailable' }), wearTitle: async () => ({ ok: false, code: 'unavailable' }), readMessage: async () => ({ ok: false, code: 'unavailable' }),
     seeNotifications: async () => ({ ok: false, code: 'unavailable' }),
-    sendFeedback: async () => ({ ok: false, code: 'unavailable' }), buyBack: async () => ({ ok: false, code: 'unavailable' }) } };
+    sendFeedback: async () => ({ ok: false, code: 'unavailable' }), buyBack: async () => ({ ok: false, code: 'unavailable' }),
+    claimDailyReward: async () => ({ ok: false, code: 'unavailable' }) } };
 function req(body: unknown, origin = 'http://127.0.0.1:3000') { return new Request('http://local', { method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }); }
 
@@ -29,7 +30,8 @@ it('rejects missing identity before any command executes', async () => {
       market: async () => { throw new Error('must not execute'); }, setTournamentOptIn: async () => { throw new Error('must not execute'); },
       changeAppearance: async () => { throw new Error('must not execute'); }, wearTitle: async () => { throw new Error('must not execute'); }, readMessage: async () => { throw new Error('must not execute'); },
       seeNotifications: async () => { throw new Error('must not execute'); },
-      sendFeedback: async () => { throw new Error('must not execute'); }, buyBack: async () => { throw new Error('must not execute'); } },
+      sendFeedback: async () => { throw new Error('must not execute'); }, buyBack: async () => { throw new Error('must not execute'); },
+      claimDailyReward: async () => { throw new Error('must not execute'); } },
   });
   expect(response.status).toBe(401);
   expect(await response.json()).toEqual({ ok: false, code: 'unauthenticated' });
@@ -834,6 +836,52 @@ it('sends no preparation to the build command when the change is locked', async 
 const DETAILS = { patch: '1.9', screen: 'Arena', device: 'Chrome 131, Windows, desktop', window: '1920 x 1080', sentAtMs: 1_791_590_400_000 };
 const feedbackCommand = { kind: 'send-feedback' as const, operationId, category: 'bug' as const, text: 'The Arena timer shows a wrong number.', details: DETAILS };
 const buyBackCommand = { kind: 'buy-back' as const, operationId, saleId: 12 };
+
+const dailyCommand = { kind: 'claim-daily-reward' as const, operationId };
+
+it('accepts claim-daily-reward with the operation id and nothing else (daily reward)', () => {
+  expect(parseCommand(dailyCommand)).toEqual(dailyCommand);
+  for (const extra of [{ day: 3 }, { gladiatorId: operationId }, { reward: { gold: 15 } }, { gold: 15 }])
+    expect(parseCommand({ ...dailyCommand, ...extra })).toBeNull();
+  expect(parseCommand({ ...dailyCommand, operationId: 'bad' })).toBeNull();
+});
+
+it('charges the command budget, then routes claim-daily-reward to its own database call with the verified actor (daily reward)', async () => {
+  const calls: unknown[] = [];
+  let limited = true;
+  const value = { day: 3, gold: 15, renown: 0, salvage: 0, salvageSoldFor: 0, nextDayAtMs: Date.UTC(2026, 10, 17) };
+  const answers = [{ ok: true as const, receiptId: operationId, value }, { ok: false as const, code: 'daily-limit' as const }];
+  const routed = { ...deps, database: { ...deps.database,
+    consumeRateLimit: async (actor: unknown, creation: boolean) => { calls.push({ rate: { actor, creation } }); return limited ? 900 : null; },
+    claimDailyReward: async (actor: unknown, command: unknown) => { calls.push({ actor, command }); return answers.shift()!; },
+  } };
+  const denied = await handleCommand(req(dailyCommand), routed);
+  expect([denied.status, await denied.json()]).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 900 }]);
+  expect(calls).toEqual([{ rate: { actor: { userId: operationId }, creation: false } }]);
+  limited = false;
+  const success = await handleCommand(req(dailyCommand), routed);
+  expect([success.status, await success.json()]).toEqual([200, { ok: true, receiptId: operationId, value }]);
+  const duplicate = await handleCommand(req(dailyCommand), routed);
+  expect([duplicate.status, await duplicate.json()]).toEqual([409, { ok: false, code: 'daily-limit' }]);
+  expect(calls.slice(1)).toEqual(Array.from({ length: 2 }, () => [
+    { rate: { actor: { userId: operationId }, creation: false } }, { actor: { userId: operationId }, command: dailyCommand },
+  ]).flat());
+});
+
+it('sends only the canonical claim to claim_daily_reward and maps transaction aborts to processing (daily reward)', async () => {
+  const sent: Sent[] = [];
+  const stored = { ok: true, receiptId: operationId, value: { day: 1, gold: 10, renown: 0, salvage: 0, salvageSoldFor: 0, nextDayAtMs: 86_400_000 } };
+  let error: string | null = null;
+  const database = createDatabase(backend(() => error ? json({ code: error, message: 'private detail' }, 500) : json(stored), sent));
+  expect(await database.claimDailyReward({ userId: ACTOR }, { ...dailyCommand, operationId: OPERATION })).toEqual(stored);
+  const command = { ...dailyCommand, operationId: OPERATION.toLowerCase() };
+  expect(sent).toEqual([{ method: 'POST', path: '/rest/v1/rpc/claim_daily_reward', search: '',
+    body: { actor_id: ACTOR, operation_id: command.operationId, input: { command } } }]);
+  for (error of ['40P01', '40001'])
+    expect(await database.claimDailyReward({ userId: ACTOR }, dailyCommand)).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+  error = 'XX000';
+  await expect(database.claimDailyReward({ userId: ACTOR }, dailyCommand)).rejects.toThrow('daily-reward-unavailable');
+});
 
 it('accepts send-feedback with a category, 10 to 1,000 characters after trimming and exactly the five game details or none', () => {
   expect(parseCommand(feedbackCommand)).toEqual(feedbackCommand);

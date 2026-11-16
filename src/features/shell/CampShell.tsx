@@ -46,7 +46,8 @@
 // as it was). Nothing is sent or saved. Like a scene, a practice fight holds back the arrival banner and the away button until the camp is back
 // (Task 19). Task 19: a player's profile cards offer ⚔ Spar a copy, which starts a spar at once.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import type { Phase, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
+import type { DailyRewardValue, Phase, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
+import type { DailyRewardActions } from '../daily-reward/DailyRewardButton';
 import type { PublicActivitySummary } from '@contracts/events';
 import type { OwnerState } from '@contracts/reads';
 import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
@@ -489,6 +490,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // command is refused (the fixture preview takes none) or the read fails; the panel never shows that, and asks again when the player
   // opens the same message or tab again.
   const { refreshOwner } = game;
+  const daily = useMemo<DailyRewardActions | undefined>(() => game.viewer === 'player' ? {
+    claim: command => gateway.command<DailyRewardValue>(command), refresh: refreshOwner, preview: fixture,
+  } : undefined, [game.viewer, gateway, refreshOwner, fixture]);
   // Patch 1.9: Feedback, for a signed-in account of the live game only (a visitor and the fixture preview show no feedback entry): the
   // account's own feedback and one `send-feedback` through the live gateway, on the shared clock (the game day is server time).
   const feedbackOn = !fixture && game.session.status === 'signed-in';
@@ -769,7 +773,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       <h1 className={styles.sr}>Cloudiator — Hearthstone Camp</h1>
       <MenuRail menus={menus} state={{ revealed: railShown, open }} place={prefs.place} send={send} onToggle={id => send({ toggle: id })}
         zoom={sceneUnavailable ? null : direction => bridge.emit('camera-zoom', { direction })} />
-      <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={messaging} messagesRequest={currentMessagesRequest}
+      <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={messaging} daily={daily} messagesRequest={currentMessagesRequest}
         latestPatch={game.latestPatch} onChangeLook={openLook} onOpenMenu={show} onCreate={joining.offer} titles={noticeTitles} rules={game.rules} location={ownLocation} />
       {fixture && <p className={styles.pill} role="status">Fixture mode — progress is not saved online</p>}
       {fixtureRefused && <p className={styles.pill} role="status">Fixture preview is unavailable in this build.</p>}

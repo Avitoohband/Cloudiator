@@ -7,7 +7,7 @@
 // changelog") and "Sign out". A visitor's chip starts
 // Google sign-in: the "G" mark and "Sign in with Google to join" ("Sign in to join" on touch). Signed in without a
 // gladiator, it offers "Create your gladiator" beside the account button (Task 13.6). Names render as React text. A player also has the
-// messages button left of the pill (Task 6): the chip shows one popover at a time, the account menu or the messages panel.
+// messages button left of the pill (Task 6) and the daily gift left of Messages (2.0): the chip shows one popover at a time.
 import { useEffect, useId, useRef, useState } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -24,6 +24,7 @@ import { GameInfoPanel } from '../game-info/GameInfoPanel';
 import { useNewFeedback } from '../game-info/new-feedback';
 import { CurrencyIcon } from '../shops/ShopArt';
 import { MessagesButton } from '../messages/MessagesButton';
+import { DailyRewardButton, type DailyRewardActions } from '../daily-reward/DailyRewardButton';
 import { badgeText, type MessagesRequest, type MessagingActions } from '../messages/messages';
 import type { NoticeTitles } from '../messages/TitleNotices';
 import { ClockSwitch } from './ClockSwitch';
@@ -72,7 +73,7 @@ function Countdown({ seconds, testId = 'chip-countdown' }: { seconds: number; te
   </span>;
 }
 
-export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, messaging, messagesRequest, latestPatch = null, onChangeLook, onOpenMenu, onCreate, titles, rules = RULES_V2, location = null }: {
+export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, messaging, daily, messagesRequest, latestPatch = null, onChangeLook, onOpenMenu, onCreate, titles, rules = RULES_V2, location = null }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -81,6 +82,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   clock: DisplayClock;
   /** The messages button's lists and marks (the shell's); a player without it, or a visitor, has no messages button. */
   messaging?: MessagingActions;
+  daily?: DailyRewardActions;
   /** Opens the messages panel on Notifications, or (patch 1.9) on My feedback. */
   messagesRequest?: Pick<MessagesRequest, 'tab' | 'n' | 'row'> | null;
   /** The server's newest patch (the sync's): ahead of this build, the menu offers Reload. */
@@ -98,7 +100,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   location?: string | null;
 }) {
   // One popover at a time under the corner controls.
-  const [popover, setPopover] = useState<'account' | 'messages' | 'game-info' | null>(null);
+  const [popover, setPopover] = useState<'account' | 'messages' | 'game-info' | 'daily' | null>(null);
   const [infoDirty, setInfoDirty] = useState(false);
   // The messages panel opened from the account menu's "Patch history ›" opens on the history, and gives the focus back to the account
   // button when it closes; opened from its own button, it opens on the lists and gives it back there.
@@ -111,9 +113,11 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const chip = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const messagesButton = useRef<HTMLButtonElement>(null);
+  const dailyButton = useRef<HTMLButtonElement>(null);
   const infoButton = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const messagesId = useId();
+  const dailyId = useId();
   const infoId = useId();
   const staminaLineId = useId();
   const clockMode = useClockMode();
@@ -134,6 +138,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   // a modal dialog is open (the creation dialog can open over this menu), Escape is the dialog's (13.6 review I1). Escape and
   // the panel's own Close give the focus back to the button that opened it; a press elsewhere takes it where it went.
   const closeMessages = () => { setPopover(null); (history ? toggle : messagesButton).current?.focus(); };
+  const closeDaily = () => { setPopover(null); dailyButton.current?.focus(); };
   const allowDiscard = () => !infoDirty || window.confirm('Discard unsaved Game Info edits?');
   const closeInfo = () => { if (allowDiscard()) { setPopover(null); infoButton.current?.focus(); } };
   useEffect(() => {
@@ -149,7 +154,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
       event.preventDefault();
       if (infoDirty) return;
       setPopover(null);
-      const trigger = popover === 'game-info' ? infoButton : popover === 'messages' && !history ? messagesButton : toggle;
+      const trigger = popover === 'daily' ? dailyButton : popover === 'game-info' ? infoButton : popover === 'messages' && !history ? messagesButton : toggle;
       trigger.current?.focus();
     };
     const onPress = (event: PointerEvent) => { if (!infoDirty && !chip.current?.contains(event.target as Node)) setPopover(null); };
@@ -160,9 +165,10 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   // The messages button belongs to a player with a gladiator whose owner read carries an inbox.
   const inbox = owner?.inbox;
   const showMessages = !!(messaging && inbox);
+  const showDaily = viewer === 'player' && !!daily && !!owner?.dailyReward;
   useEffect(() => {
-    if ((popover === 'account' && !account) || (popover === 'messages' && (!account || !showMessages))) setPopover(null);
-  }, [account, popover, showMessages]);
+    if ((popover === 'account' && !account) || (popover === 'messages' && (!account || !showMessages)) || (popover === 'daily' && !showDaily)) setPopover(null);
+  }, [account, popover, showMessages, showDaily]);
 
   // Do not consume Back while the owner's inbox is still loading. The shell scopes requests to its owner lifecycle.
   useEffect(() => {
@@ -205,6 +211,9 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
     <div ref={chip} className={styles.chip} data-testid="corner-chip" data-popover={popover ?? undefined}>
       <div className={styles.chipRow}>
         {viewer === 'no-gladiator' && <button type="button" className={styles.create} data-create-offer="" onClick={() => { if (allowDiscard()) { setPopover(null); onCreate(); } }}>Create your gladiator</button>}
+        {showDaily && daily && owner?.dailyReward && <DailyRewardButton key={owner.gladiatorId} reward={owner.dailyReward} actions={daily}
+          displayClock={clock} open={popover === 'daily'} panelId={dailyId} buttonRef={dailyButton} onClose={closeDaily}
+          onToggle={() => { if (allowDiscard()) setPopover(value => value === 'daily' ? null : 'daily'); }} />}
         {messaging && inbox && <MessagesButton key={requestedTab?.n ?? 'ordinary'} initialTab={requestedTab?.tab} initialRow={requestedTab?.row} inbox={inbox} {...messaging}
           watch={messaging.watch ? { kept: messaging.watch.kept, open: note => { setPopover(null); messaging.watch!.open(note); } } : undefined} changeLook={onChangeLook} open={popover === 'messages'} panelId={messagesId}
           onToggle={() => { if (allowDiscard()) { setRequestedTab(null); setHistory(undefined); setPopover(value => (value === 'messages' ? null : 'messages')); } }} onClose={closeMessages} buttonRef={messagesButton}

@@ -1,4 +1,4 @@
-import type { ActivityId, Attributes, ClassId, DungeonId, Equipment, GladiatorId, LeagueId, Phase, Schedule, Stance } from './commands.ts';
+import type { ActivityId, Attributes, ClassId, DailyRewardValue, DungeonId, Equipment, GladiatorId, LeagueId, Phase, Schedule, Stance } from './commands.ts';
 import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, RevealedStage, BattleLog } from './events.ts';
 import type { Appearance } from '../domain/appearance.ts';
 
@@ -16,6 +16,8 @@ export type CurrentActivity = {
   status: 'queued' | 'active' | 'processing' | 'completed';
   startsAtMs: number; endsAtMs: number; label: string;
 };
+/** Today's claim's day, or the day a claim now pays; the server decides the UTC day and streak. */
+export type DailyRewardState = { day: number; missed: boolean; nextDayAtMs: number; claimed: DailyRewardValue | null };
 /** Authenticated owner-only management DTO. No private activity planning inputs. */
 export type OwnerState = {
   gladiatorId: GladiatorId; name: string;
@@ -61,6 +63,8 @@ export type OwnerState = {
    * among the 10). Salvage is never listed. Absent from an older server's owner read.
    */
   buyBack: BuyBackEntry[];
+  /** Patch 2.0 (M39): absent from an older server's owner read. */
+  dailyReward?: DailyRewardState;
 };
 /**
  * One sale that can be bought back (patch 1.9): `item` exactly as it was sold (same id, level, rarity and stats), `price` the gold it

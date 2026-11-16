@@ -32,6 +32,10 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 - Your look, worn title and tournament entry can change up to 200 times a game day in all. Choosing what you already have changes nothing and is not counted.
 - Buying from other players on the Marketplace unlocks when your gladiator reaches level 3. Selling, listing and the shops are open from the start, and new gladiators still get 100 gold.
+- Tournaments: a row of dates under the league buttons opens each league's tournaments of the past seven days (Latest and Earlier), with their brackets, placements and bout replays.
+- A finished tournament says until when its bout replays are kept, and your own line now simply says the round you were eliminated in.
+- Daily reward: the gift button by Messages shows a gold dot when your reward is ready. Claim it once a day (a new day starts at 00:00 UTC): Days 1 to 6 give 10 to 20 gold, Day 7 gives 1 salvage and 2 renown.
+- Miss a day and the daily streak starts again at Day 1. With a full bag, Day 7's salvage is sold for 4 gold, as loot is.
 
 ## 1.9.1 — Section names on phones (2026-11-15)
 

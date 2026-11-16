@@ -367,3 +367,32 @@ describe('gladiator history (M37)', () => {
     }
   });
 });
+
+// S-02 (docs/security/2026-11-15-static-review.md; plan docs/superpowers/plans/2026-11-16-security-fixes-2.0.md, Tasks 3-4): the
+// history views grant SELECT to anon and authenticated, so a caller may omit the gladiator filter and ask for population-wide
+// rows and an exact count. Avi's decision of 2026-11-16: the views lose SELECT for both client roles (service_role keeps it) and
+// clients read through two functions that require a gladiator id and cap a page at 20 rows.
+describe('bounded history reads (S-02)', () => {
+  // S-02 RED (runtime check 2026-11-16): becomes it in Task 4.
+  it.fails('refuses visitors and players an unfiltered read of the history views (S-02)', async () => {
+    const hero = await player('Bounded'), rival = await player('Unbounded'), signedIn = await account();
+    const base = Math.floor(await dbNow() / SLOT);
+    await arena(hero, base - 3, { league: 'silver', opponent: { gladiatorId: rival.gid, name: rival.name } });
+    await expedition(hero, base - 4, { expeditionId: 'woodland' });
+    await arena(rival, base - 5, { result: 'defeat', league: 'silver', opponent: { gladiatorId: null, name: 'Iron Warden' } });
+    await expedition(rival, base - 6, { success: false, expeditionId: 'outpost' });
+    const observed = [];
+    for (const [who, client] of [['visitor', anonymous], ['player', signedIn.client]] as const) {
+      // No gladiator filter: the caller controls the query, an exact count included.
+      const reads = await client.from('gladiator_history_reads').select('*', { count: 'exact' });
+      const counts = await client.from('gladiator_history_counts').select('*');
+      for (const [view, answer] of [['gladiator_history_reads', reads], ['gladiator_history_counts', counts]] as const) {
+        const rows = answer.data as { gladiator_id: string }[] | null;
+        observed.push({ who, view, code: answer.error?.code ?? null, rows: rows === null ? null : rows.length,
+          gladiators: rows === null ? 0 : new Set(rows.map(row => row.gladiator_id)).size, count: answer.count ?? null });
+      }
+    }
+    expect(observed).toEqual(['visitor', 'player'].flatMap(who => ['gladiator_history_reads', 'gladiator_history_counts']
+      .map(view => ({ who, view, code: '42501', rows: null, gladiators: 0, count: null }))));
+  });
+});

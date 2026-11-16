@@ -884,6 +884,8 @@ describe('Task 22.1: retention in the database', () => {
     await stableRealSlot(60_000);
     const [{ split }] = await sql`select floor(extract(epoch from clock_timestamp())*1000)::float8 as split`;
     const seller = await realFighter('Seller'), buyer = await realFighter('Buyer');
+    // The operator raises the buyer to level 3, the first level that may buy on the Marketplace (S-04, 2.0).
+    await sql`update public.gladiators set level=3 where id=${buyer.gid}`;
     await sql`insert into public.seasons(season_index,starts_at_ms,ends_at_ms) values(9,${9 * 504 * SLOT},${9 * 504 * SLOT + 2_419_200_000})`;
     await sql`insert into private.arena_ratings(gladiator_id,league,season_index,rating,human_wins,human_losses) values(${seller.gid},'bronze',9,1100,5,0)`;
     expect(await sql`select private.close_season(9,${await dbNow()}) as awards`).toEqual([{ awards: 1 }]);

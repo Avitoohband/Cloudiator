@@ -55,8 +55,16 @@
 --    Over a budget the Edge function answers HTTP 429 {ok:false, code:'rate-limited', retryAfterMs} and calls no store; a budget it
 --    cannot read is unavailable (503). No other game number changes.
 --
--- The later sections (S-04 Marketplace buying from level 3, S-06 the Game Info audit trail, S-07 feedback text kept out of receipts) are
--- added here by their tasks, each named in this header.
+-- S-04. Marketplace buying from level 3 (Task 8). A fresh account could spend its 100 starting gold on another account's item listed at
+--    100 and relist it at 2 for that account to buy back: the main account kept 93 gold per fresh account. Now buy-listing requires
+--    the buyer's gladiator at level 3 or higher: private.market_command (16-launch-feedback.sql, its latest source) is restated with one
+--    change, for buy-listing, right after the processing check (either party's world behind answers processing first), a buyer below level 3
+--    answers {ok:false, code:'level-required'} (HTTP 409) before any receipt is written, so the same operation buys once the gladiator
+--    reaches level 3. A committed receipt still replays first. Selling, listing, cancelling, the shops, prices, fees, limits and the 100
+--    starting gold are unchanged; same signature, language, security invoker, search_path, revokes and grants.
+--
+-- The later sections (S-06 the Game Info audit trail, S-07 feedback text kept out of receipts) are added here by their tasks, each named
+-- in this header.
 --
 -- Lock order (S-01): the three commands take the account lock (pg_advisory_xact_lock(hashtextextended(actor_id::text,0))) first, as before;
 -- charge_free_change then writes the account's one budget row under that lock, before the gladiator update and the receipt.
@@ -64,6 +72,8 @@
 -- S-03: consume_mcp_rate takes one transaction lock of its own (pg_advisory_xact_lock(hashtextextended('game-info-mcp',1))) and touches
 -- only private.mcp_attempts; an editor's budget is consume_command_rate's own account lock (key 1). Each budget call is its own RPC
 -- transaction, committed before the store's, so no lock is held across them.
+-- S-04: no new lock; the level is read from the buyer's gladiator row market_command already holds (both account locks in gladiator
+-- order, then both gladiator rows, as before).
 begin;
 
 -- S-01. Free changes: no receipt for a change that changes nothing, and 200 changes a game day.
@@ -357,6 +367,169 @@ begin
 end $$;
 revoke all on function public.consume_mcp_rate() from public,anon,authenticated;
 grant execute on function public.consume_mcp_rate() to service_role;
+
+-- S-04. Marketplace buying from level 3: private.market_command restated from 16-launch-feedback.sql with the level check only.
+create or replace function private.market_command(actor_id uuid,operation_id uuid,input jsonb,kind text) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
+  g public.gladiators%rowtype; s public.gladiators%rowtype; w public.wallets%rowtype; sw public.wallets%rowtype;
+  l private.market_listings%rowtype; offered jsonb; result jsonb; err text; receipt uuid:=gen_random_uuid(); sale_receipt uuid:=gen_random_uuid();
+  sale_request jsonb; target uuid; listing uuid; price bigint; fee bigint; now_ms bigint; buyer_gid uuid; seller_gid uuid; seller_owner uuid;
+  listed_item uuid; account record; available numeric; baseline numeric; next_peak numeric;
+  uuid_shape constant text:='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' or kind is null
+    or kind not in ('create-listing','cancel-listing','buy-listing') then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if kind='buy-listing' then
+    -- Unlocked reads choose the lock set only (a listing's seller and item never change); all else is read under the locks.
+    select x.id into buyer_gid from public.gladiators x where x.owner_id=actor_id;
+    if jsonb_typeof(c->'listingId')='string' and c->>'listingId' ~ uuid_shape then
+      select m.seller_gladiator_id,x.owner_id,m.item_id into seller_gid,seller_owner,listed_item
+        from private.market_listings m join public.gladiators x on x.id=m.seller_gladiator_id where m.id=(c->>'listingId')::uuid;
+    end if;
+  end if;
+  if buyer_gid is not null and seller_gid is not null then
+    -- Both account locks in gladiator order, as boundary_start takes every member's: a purchase cannot deadlock a boundary.
+    for account in select x.owner from (values (buyer_gid,actor_id),(seller_gid,seller_owner)) x(gid,owner) order by x.gid loop
+      perform pg_advisory_xact_lock(hashtextextended(account.owner::text,0));
+    end loop;
+  else
+    perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  end if;
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=market_command.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+
+  -- Shape: invalid, never recorded. Whole prices from 2 to 1,000,000,000 (Decision 2; the lowest price 2 is launch feedback's).
+  if c->>'kind' is distinct from kind or c->>'operationId' is distinct from operation_id::text then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if kind='create-listing' then
+    if (select count(*) from jsonb_object_keys(c))<>4 or not(c ?& array['kind','operationId','itemId','price'])
+      or jsonb_typeof(c->'itemId') is distinct from 'string' or c->>'itemId' !~ uuid_shape
+      or jsonb_typeof(c->'price') is distinct from 'number' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if (c->>'price')::numeric not between 2 and 1000000000 or trunc((c->>'price')::numeric)<>(c->>'price')::numeric then
+      return jsonb_build_object('ok',false,'code','invalid'); end if;
+    target:=(c->>'itemId')::uuid; price:=(c->>'price')::bigint;
+  else
+    if (select count(*) from jsonb_object_keys(c))<>3 or not(c ?& array['kind','operationId','listingId'])
+      or jsonb_typeof(c->'listingId') is distinct from 'string' or c->>'listingId' !~ uuid_shape then
+      return jsonb_build_object('ok',false,'code','invalid'); end if;
+    listing:=(c->>'listingId')::uuid;
+  end if;
+  if kind='buy-listing' then
+    -- Decision 8: the backend's historical-strength preparation for the buyer, checked against the baseline below.
+    if jsonb_typeof(prep) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if (select count(*) from jsonb_object_keys(prep))<>2 or jsonb_typeof(prep->'baselinePeakStrength') is distinct from 'number'
+      or jsonb_typeof(prep->'nextPeakStrength') is distinct from 'number' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    baseline:=(prep->>'baselinePeakStrength')::numeric; next_peak:=(prep->>'nextPeakStrength')::numeric;
+    if baseline<0 or next_peak<baseline or next_peak>9007199254740991 or trunc(next_peak*100)<>next_peak*100 then
+      return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if buyer_gid is null then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  end if;
+
+  if kind='buy-listing' and seller_gid is not null then
+    for account in select x.gid from (values (buyer_gid),(seller_gid)) x(gid) group by x.gid order by x.gid loop
+      perform 1 from public.gladiators where id=account.gid for update;
+    end loop;
+    for account in select x.gid from (values (buyer_gid),(seller_gid)) x(gid) group by x.gid order by x.gid loop
+      perform 1 from public.wallets where gladiator_id=account.gid for update;
+    end loop;
+    select * into g from public.gladiators where id=buyer_gid;
+    select * into s from public.gladiators where id=seller_gid;
+    select * into w from public.wallets where gladiator_id=buyer_gid;
+    select * into sw from public.wallets where gladiator_id=seller_gid;
+    -- The listed item only while the seller still owns it: a sold item belongs to an account whose lock is not held here.
+    perform 1 from public.item_instances where gladiator_id=buyer_gid or (id=listed_item and gladiator_id=seller_gid) order by id for update;
+    perform 1 from private.market_listings where id=listing for update;
+  else
+    select * into g from public.gladiators where owner_id=actor_id for update;
+    if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+    select * into w from public.wallets where gladiator_id=g.id for update;
+    perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  end if;
+  now_ms:=private.planning_now_ms();
+  -- A transient processing result is not retained: this exact operation may succeed after catch-up (either party, for a buy).
+  if g.processed_slot_index<now_ms/4800000 or (s.id is not null and s.processed_slot_index<now_ms/4800000) then
+    return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000);
+  end if;
+  -- S-04 (2.0): buying from another player needs the buyer's gladiator at level 3 or higher. Decided after the processing check and
+  -- before any receipt: the refusal is not retained, so the same operation buys once the gladiator reaches level 3.
+  if kind='buy-listing' and g.level<3 then return jsonb_build_object('ok',false,'code','level-required'); end if;
+  if kind<>'buy-listing' then perform private.expire_seller_listings(g.id,now_ms);
+  elsif s.id is not null then perform private.expire_seller_listings(s.id,now_ms); end if;
+
+  if kind='create-listing' then
+    select i.item into offered from public.item_instances i where i.id=target and i.gladiator_id=g.id;
+    if not found then err:='not-found';
+    elsif offered->'reservation' is distinct from 'null'::jsonb or exists(select 1 from public.pending_build_items p where p.item_id=target)
+      or offered->>'binding' is distinct from 'tradable' or offered->>'origin' is not distinct from 'renown' then err:='invalid';
+    elsif (select count(*) from private.market_listings m where m.seller_gladiator_id=g.id and m.status='open')>=5 then err:='invalid';
+    else
+      listing:=gen_random_uuid();
+      result:=jsonb_build_object('listingId',listing,'expiresAtMs',now_ms+604800000);
+    end if;
+  else
+    -- Only the seller's own listing row is locked by a cancel; a buy already holds its listing row.
+    if kind='cancel-listing' then select * into l from private.market_listings m where m.id=listing and m.seller_gladiator_id=g.id for update;
+    elsif s.id is not null then select * into l from private.market_listings m where m.id=listing; end if;
+    if l.id is null then err:='not-found';
+    elsif l.status='sold' then err:='sold';
+    elsif l.status='expired' then err:='expired';
+    elsif l.status<>'open' then err:='not-found';
+    elsif kind='cancel-listing' then result:=jsonb_build_object('listingId',l.id,'itemId',l.item_id);
+    elsif l.seller_gladiator_id=g.id then err:='invalid';
+    elsif (select count(*) from public.item_instances where gladiator_id=g.id)>=60 then err:='inventory-full';
+    else
+      -- 5 % floored, at least 1 gold (launch feedback): no sale moves money for free.
+      fee:=greatest(1,l.price*5/100);
+      select w.money-coalesce(sum(r.money),0) into available from public.reservations r where r.gladiator_id=g.id and r.status='held';
+      if l.price>available then err:='insufficient-funds';
+      elsif sw.money::numeric+(l.price-fee)>9007199254740991 then err:='invalid';
+      elsif baseline<>g.peak_strength then err:='conflict';
+      else result:=jsonb_build_object('listingId',l.id,'itemId',l.item_id,'price',l.price,'fee',fee);
+      end if;
+    end if;
+  end if;
+
+  result:=case when err is null then jsonb_build_object('ok',true,'receiptId',receipt,'value',result) else jsonb_build_object('ok',false,'code',err) end;
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  if err is not null then return result; end if;
+  if kind='create-listing' then
+    insert into private.market_listings(id,seller_gladiator_id,item_id,price,listed_at_ms,expires_at_ms,status)
+      values(listing,g.id,target,price,now_ms,now_ms+604800000,'open');
+    update public.item_instances set item=jsonb_set(item,'{reservation}',jsonb_build_object('kind','listing','referenceId',listing)) where id=target;
+    insert into public.market_offers(id,seller_gladiator_id,seller_name,item,price,listed_at_ms,expires_at_ms)
+      values(listing,g.id,g.name,jsonb_build_object('catalogId',offered->'catalogId','catalogVersion',offered->'catalogVersion','tier',offered->'tier',
+        'rarity',offered->'rarity','stats',offered->'stats','quantity',offered->'quantity'),price,now_ms,now_ms+604800000);
+  elsif kind='cancel-listing' then
+    perform private.market_close_listing(l.id,'cancelled',receipt);
+  else
+    sale_request:=jsonb_build_object('kind','market-sale','listingId',l.id);
+    insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+      values(s.owner_id,gen_random_uuid(),sale_receipt,s.id,sale_request,sha256(convert_to(sale_request::text,'UTF8')),
+        jsonb_build_object('ok',true,'receiptId',sale_receipt,'value',jsonb_build_object('listingId',l.id,'itemId',l.item_id,'price',l.price,'fee',fee,
+          'moneyCredit',l.price-fee)));
+    update public.wallets set money=money-l.price where gladiator_id=g.id;
+    update public.wallets set money=money+(l.price-fee) where gladiator_id=s.id;
+    insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason)
+      values(g.id,receipt,-l.price,0,'market-purchase'),(s.id,sale_receipt,l.price-fee,0,'market-sale');
+    -- Two UPDATEs (guard_reserved_item): release the listing reservation, then move the owner and item.ownerId together.
+    update public.item_instances set item=jsonb_set(item,'{reservation}','null')
+      where id=l.item_id and gladiator_id=s.id and item->'reservation'=jsonb_build_object('kind','listing','referenceId',l.id)
+        and item->>'binding'='tradable' and item->>'origin' is distinct from 'renown';
+    if not found then raise exception 'listed item unavailable'; end if;
+    update public.item_instances set gladiator_id=g.id,item=jsonb_set(item,'{ownerId}',to_jsonb(g.id::text)) where id=l.item_id;
+    update private.market_listings set status='sold',terminal_receipt_id=receipt,buyer_gladiator_id=g.id where id=l.id;
+    delete from public.market_offers where id=l.id;
+    update public.gladiators set peak_strength=next_peak where id=g.id and peak_strength<>next_peak;
+  end if;
+  return result;
+end $$;
+revoke all on function private.market_command(uuid,uuid,jsonb,text) from public,anon,authenticated,service_role;
+grant execute on function private.market_command(uuid,uuid,jsonb,text) to service_role;
 
 notify pgrst, 'reload schema';
 commit;

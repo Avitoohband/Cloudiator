@@ -23,6 +23,13 @@ export const MINIMUM_PRICE = RULES_V1.marketplace.minimumPrice;
 export const MAXIMUM_PRICE = RULES_V1.marketplace.maximumPrice;
 /** Active listings per seller (spec §9). */
 export const MAXIMUM_LISTINGS = RULES_V1.marketplace.maximumListings;
+/**
+ * S-04 (Avi, 2026-11-16): buying from other players unlocks when the buyer's gladiator reaches this level; the database refuses a
+ * purchase below it (`level-required`). Selling, listing and the shops are open from the start.
+ */
+export const BUYING_LEVEL = 3;
+/** Why a Buy is disabled below `BUYING_LEVEL`, in the line a blocked Buy uses (the approved mockup). */
+export const BUYING_LOCKED = `Buying unlocks at level ${BUYING_LEVEL}`;
 
 export type MarketKind = Extract<GameCommand['kind'], 'create-listing' | 'cancel-listing' | 'buy-listing'>;
 
@@ -197,6 +204,8 @@ export function marketErrorText(code: ApiErrorCode, kind: MarketKind): string {
     case 'rate-limited': return 'Too many requests right now. Wait a moment, then retry the same request.';
     case 'unauthenticated': return 'Your session has ended. Sign in again to trade.';
     case 'insufficient-funds': return 'Not enough available gold for this purchase. Held fees cannot be spent.';
+    // S-04: a page whose owner read is older than the server (the panel disables Buy below level 3 itself).
+    case 'level-required': return `${BUYING_LOCKED}.`;
     case 'inventory-full': return 'Your inventory is full. Clear a slot, then try again.';
     case 'sold': return 'This listing was already sold. The listings have been refreshed.';
     case 'expired': return 'This listing has expired. The listings have been refreshed.';

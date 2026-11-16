@@ -664,6 +664,8 @@ describe('counting', () => {
     expect(await countersOf(f.gid)).toMatchObject({ 'items-owned': 5, 'rare-items': 1, 'tiers-of-one': 3, 'rarities-of-one': 1 });
     // A market purchase that makes a gladiator's tenth distinct item grants Collector, with source market.
     const buyer = await fighter();
+    // The operator raises the buyer to level 3, the first level that may buy on the Marketplace (S-04, 2.0).
+    await sql`update public.gladiators set level=3 where id=${buyer.gid}`;
     for (const catalogId of NINE) await giveItem(buyer.gid, catalogId, 'shop');
     expect(await countersOf(buyer.gid)).toMatchObject({ 'items-owned': 9 });
     expect(await titlesOf(buyer.gid)).toEqual([]);
@@ -1440,6 +1442,8 @@ describe('the history back-fill', () => {
     await credit(f, 'market-sale', 30);
     const bow = await buy(seller, 'bow:1:common'), bowId = (bow.value!.itemIds as string[])[0];
     const offer = await list(seller, bowId, 40);
+    // The operator raises the buyer to level 3, the first level that may buy on the Marketplace (S-04, 2.0).
+    await sql`update public.gladiators set level=3 where id=${f.gid}`;
     expect(await buyListing(f, offer.value!.listingId as string)).toMatchObject({ ok: true });
     expect(await sell(f, bowId)).toMatchObject({ ok: true });
     // The switch to v2, recorded as 1.6 records it, then v2 gold: a result, salvage sold, a season first place (a real close).

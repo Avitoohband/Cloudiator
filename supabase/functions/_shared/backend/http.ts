@@ -21,8 +21,9 @@ export function preflightResponse(origin: string | null): Response {
 }
 /**
  * The HTTP status of a command refusal. Every business refusal not named here is 409: conflict, processing, insufficient-funds,
- * inventory-full, sold, expired, and daily-limit (patch 1.9: the day's 5 feedback are sent; S-01, 2.0: the day's 200 free changes
- * of the look, the worn title and the tournament opt-in are made).
+ * inventory-full, sold, expired, daily-limit (patch 1.9: the day's 5 feedback are sent; S-01, 2.0: the day's 200 free changes
+ * of the look, the worn title and the tournament opt-in are made), and level-required (S-04, 2.0: a Marketplace purchase by a
+ * gladiator below level 3).
  */
 export function statusFor(code: ApiErrorCode): number {
   if (code === 'unauthenticated') return 401;

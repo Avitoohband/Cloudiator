@@ -610,6 +610,8 @@ describe('the economy switch', () => {
   it.each(['lower sells', 'higher sells'] as const)('orders both market directions with switch: %s', async direction => {
     const [low, high] = await orderedFighters(1000);
     const [seller, buyer] = direction === 'lower sells' ? [low, high] : [high, low];
+    // The operator raises the buyer to level 3, the first level that may buy on the Marketplace (S-04, 2.0).
+    await sql`update public.gladiators set level=3 where id=${buyer.gid}`;
     const item = await extraSword(seller), sale = await npcSale(high);
     const listing = await database.market({ userId: seller.id }, { kind: 'create-listing', operationId: randomUUID(), itemId: item.id, price: 30 });
     expect(listing).toMatchObject({ ok: true });

@@ -156,6 +156,8 @@ describe('the read-only hosted SQL kits', () => {
 
   it('reports a two-account trade, one character per account and the Vault secrets by name, never a secret, id or email', { timeout: 60_000 }, async () => {
     const seller = await fighter(1000), buyer = await fighter(1000);
+    // The operator raises the buyer to level 3, the first level that may buy on the Marketplace (S-04, 2.0).
+    await sql`update public.gladiators set level=3 where id=${buyer.gid}`;
     const entry = CATALOG_V1.items['sword:1:common'];
     const itemId = randomUUID();
     await sql`insert into public.item_instances(id,gladiator_id,item) values(${itemId},${seller.gid},${sql.json({ id: itemId, ownerId: seller.gid,
@@ -222,6 +224,8 @@ describe('the read-only hosted SQL kits', () => {
   // a sale under the new minimum and an earlier sale under the floored 5 % both read right.
   it('judges each sale by the fee stored in its receipt, before and after the 1-gold minimum', { timeout: 60_000 }, async () => {
     const seller = await fighter(1000), buyer = await fighter(1000);
+    // The operator raises the buyer to level 3, the first level that may buy on the Marketplace (S-04, 2.0).
+    await sql`update public.gladiators set level=3 where id=${buyer.gid}`;
     const entry = CATALOG_V1.items['sword:1:common'];
     const sword = (owner: string, id: string = randomUUID()) => ({ id, ownerId: owner, catalogId: entry.id, catalogVersion: 'v1', tier: entry.tier,
       rarity: entry.rarity, stats: entry.stats, quantity: 1, origin: 'shop', binding: 'tradable', reservation: null });

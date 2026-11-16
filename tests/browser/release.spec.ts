@@ -61,6 +61,8 @@ async function livePlayer(page: Page, owner: OwnerState = structuredClone(ARENA_
 function poorPlayer(): OwnerState {
   const state = structuredClone(ARENA_OWNER);
   state.wallets.money = 30;
+  // Level 3, the first level that may buy on the Marketplace (S-04, 2.0), so a Buy says the gold is short.
+  state.progression.level = 3;
   const axe: ItemInstance = { ...itemFixture(CATALOG_V1.items['axe:5:common']), id: randomUUID() };
   state.inventory.push(axe);
   return state;

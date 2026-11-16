@@ -46,7 +46,7 @@ import { Pager } from '../paging/Pager';
 import { PanelFooter } from '../paging/PanelFooter';
 import { CurrencyIcon } from '../shops/ShopArt';
 import {
-  ITEM_FILTERS, LOWEST_PRICE_TEXT, MARKET_FEE_PERCENT, MARKET_FEE_TERMS, MARKET_MINIMUM_FEE, MARKET_SORTS, MAXIMUM_LISTINGS, MAXIMUM_PRICE, MINIMUM_PRICE,
+  BUYING_LEVEL, BUYING_LOCKED, ITEM_FILTERS, LOWEST_PRICE_TEXT, MARKET_FEE_PERCENT, MARKET_FEE_TERMS, MARKET_MINIMUM_FEE, MARKET_SORTS, MAXIMUM_LISTINGS, MAXIMUM_PRICE, MINIMUM_PRICE,
   NOT_OFFERED_TEXT, PRICE_HINT, RETRY_CODES, SELL_SORTS, WHOLE_PRICE_TEXT, activeListings, amount, capital, itemGrade, itemName, listableItems, listedAgo,
   marketCountLine, marketErrorText, marketFee, matchesItemFilter, money, npcValueText, offerName, offerView, priceProblem, sellerInitial, sellerLine,
   sellerReceives, sellView, timeLeft, validPrice, type ItemFilter, type MarketKind,
@@ -147,7 +147,7 @@ function SellerBand({ listing, own, onProfile }: { listing: MarketListing; own: 
  * or none. `mine` is My listings (the seller's own read).
  */
 export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCancel, onProfile, onMore, onRetry, onRefresh, onSell, onClearQuery,
-  query = '', sort = 'newest', filter = 'All', mine = false, available = null, full = false, rules = RULES_V1 }: {
+  query = '', sort = 'newest', filter = 'All', mine = false, available = null, full = false, level = null, rules = RULES_V1 }: {
   model: OffersModel;
   access: MarketAccess;
   /** The viewer's gladiator, whose own offers say "Your listing" and offer Cancel listing, never Buy; null for a visitor. */
@@ -174,6 +174,11 @@ export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCance
   available?: number | null;
   /** A buyer's inventory has no free slot. */
   full?: boolean;
+  /**
+   * The buyer's gladiator level (its `progression.level`), or null for a visitor: below `BUYING_LEVEL` (3) every other seller's Buy is
+   * disabled with `BUYING_LOCKED`, the first reason given (S-04, 2.0).
+   */
+  level?: number | null;
   /** The active rules (Patch 1.6): a salvage offer's NPC value is theirs. */
   rules?: Rules;
 }) {
@@ -211,7 +216,9 @@ export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCance
               const name = offerName(row.item), { tier, rarity, quantity } = row.item;
               const own = ownerId !== null && row.seller.gladiatorId === ownerId, expired = row.expiresAtMs <= now, trade = access === 'trade';
               const poor = trade && !own && !expired && available !== null && row.price > available;
-              const blocked = trade && !own && !expired ? (poor ? 'Not enough available gold' : full ? 'Your inventory is full' : null) : null;
+              // S-04: below level 3 the level is the reason, before the gold and the bag (the approved mockup).
+              const locked = level !== null && level < BUYING_LEVEL;
+              const blocked = trade && !own && !expired ? (locked ? BUYING_LOCKED : poor ? 'Not enough available gold' : full ? 'Your inventory is full' : null) : null;
               // A disabled Buy says why: the reason describes it (Task 23.5, C18).
               const blockedId = `${ids}-${row.listingId}`;
               const label = [name, `level ${tier}`, rarity, `sold by ${row.seller.name}`, money(row.price), own && 'your listing', expired && 'expired'].filter(Boolean).join(', ');
@@ -589,7 +596,7 @@ export function MarketPanel({ reads, gateway, owner, viewer, clock, refreshOwner
         <OfferList key={mine ? 'mine' : 'all'} reads={reads} seller={mine && owner ? owner.gladiatorId : null} version={version} access={access} ownerId={owner?.gladiatorId ?? null}
           now={now} busy={busy} onBuy={buy} onCancel={cancel} onProfile={onProfile ? listing => onProfile(listing.seller.gladiatorId, listing.seller.name) : undefined}
           onSell={() => setTab('sell')} onClearQuery={() => setQuery('')} query={query} sort={sort} filter={chip === 'Mine' ? 'All' : chip} mine={mine}
-          available={trader ? available : null} full={trader && full} onRefresh={refreshTrader} rules={rules} />
+          available={trader ? available : null} full={trader && full} level={trader && owner ? owner.progression.level : null} onRefresh={refreshTrader} rules={rules} />
       </>}
       {shown === 'sell' && owner && <SellForm owner={owner} busy={busy} rules={rules} onList={(item, price) => void send({ kind: 'create-listing', itemId: item.id, price }, itemName(item), price)} />}
     </div>

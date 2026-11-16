@@ -7,7 +7,7 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { createDisplayClock } from '@/game/display-clock';
 import {
-  LOWEST_PRICE_TEXT, MARKET_FEE_PERCENT, MARKET_FEE_TERMS, MARKET_SORTS, MINIMUM_PRICE, PRICE_HINT, SELL_SORTS, listableItems, listedAgo, marketCountLine, marketErrorText,
+  BUYING_LEVEL, BUYING_LOCKED, LOWEST_PRICE_TEXT, MARKET_FEE_PERCENT, MARKET_FEE_TERMS, MARKET_SORTS, MINIMUM_PRICE, PRICE_HINT, SELL_SORTS, listableItems, listedAgo, marketCountLine, marketErrorText,
   marketFee, npcValue, npcValueText, priceProblem, sellerLine, sellerReceives, timeLeft, validPrice, WHOLE_PRICE_TEXT,
 } from '@/features/market/market-text';
 import { MarketOffers, MarketPanel, ownerReads, type OffersModel } from '@/features/market/MarketPanel';
@@ -333,6 +333,28 @@ describe('the Marketplace panel', () => {
       expect(full).not.toMatch(/<li[^>]*data-poor=""/);
       // An enabled Buy is described by nothing.
       expect(offers({ model: { ...model, rows: [spear] }, access: 'trade', ownerId: helmet.seller.gladiatorId, available: 1000 })).not.toContain('aria-describedby');
+    });
+
+    it('disables every other seller’s Buy below level 3 with "Buying unlocks at level 3", before the gold and bag reasons (S-04)', () => {
+      expect([BUYING_LEVEL, BUYING_LOCKED]).toEqual([3, 'Buying unlocks at level 3']);
+      expect(marketErrorText('level-required', 'buy-listing')).toBe('Buying unlocks at level 3.');
+      const rows = { ...model, rows: [spear, helmet] }, owner = helmet.seller.gladiatorId;
+      for (const level of [1, 2]) {
+        const html = offers({ model: rows, access: 'trade', ownerId: owner, available: 100, full: true, level });
+        const reason = /<p id="([^"]+)"[^>]*>Buying unlocks at level 3<\/p>/.exec(html);
+        expect(reason, `level ${level}`).not.toBeNull();
+        expect(html).toMatch(new RegExp(`<button[^>]*disabled=""[^>]*aria-describedby="${reason![1]}"[^>]*>Buy for`));
+        expect(text(html)).not.toMatch(/Not enough available gold|Your inventory is full/);
+        // The player's own listing keeps Cancel listing.
+        expect(html).toContain('aria-label="Cancel listing: Iron helmet for 95 gold"');
+      }
+      // Level 3, or a viewer whose level is not known (null, the default), buys as before.
+      for (const level of [3, null, undefined]) {
+        const html = offers({ model: rows, access: 'trade', ownerId: owner, available: 1000, level });
+        expect(html, String(level)).not.toContain('aria-describedby');
+        expect(text(html)).not.toContain('Buying unlocks');
+      }
+      expect(text(offers({ model: rows, access: 'trade', ownerId: owner, available: 100, level: 3 }))).toContain('Not enough available gold');
     });
 
     it('offers Cancel listing on the seller’s own listings, with what the sale would pay at any price', () => {

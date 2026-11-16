@@ -31,6 +31,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 ### Built
 
 - Your look, worn title and tournament entry can change up to 200 times a game day in all. Choosing what you already have changes nothing and is not counted.
+- Buying from other players on the Marketplace unlocks when your gladiator reaches level 3. Selling, listing and the shops are open from the start, and new gladiators still get 100 gold.
 
 ## 1.9.1 — Section names on phones (2026-11-15)
 

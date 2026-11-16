@@ -145,7 +145,7 @@ export interface GameGateway {
 type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
 
 const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'conflict', 'processing', 'insufficient-funds', 'inventory-full', 'sold', 'expired',
-  'not-found', 'rate-limited', 'unavailable', 'daily-limit'] satisfies readonly ApiErrorCode[];
+  'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required'] satisfies readonly ApiErrorCode[];
 /**
  * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
  * day; over it they answer `daily-limit`.

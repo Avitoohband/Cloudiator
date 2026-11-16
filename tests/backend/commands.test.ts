@@ -877,6 +877,13 @@ it('answers the feedback daily limit as 409, like every other business refusal',
   expect(statusFor('not-found')).toBe(404);
 });
 
+it('answers a Marketplace purchase below level 3 as 409 level-required, passed on from SQL (S-04)', async () => {
+  expect(statusFor('level-required')).toBe(409);
+  const refused = { ...deps, database: { ...deps.database, market: async () => ({ ok: false as const, code: 'level-required' as const }) } };
+  const response = await handleCommand(req({ kind: 'buy-listing', operationId, listingId: operationId }), refused);
+  expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'level-required' }]);
+});
+
 it('routes send-feedback and buy-back to their own database calls with the verified actor and the parsed command only', async () => {
   const calls: unknown[] = [];
   const never = (what: string) => async () => { throw new Error(`feedback and buy back must not reach ${what}`); };

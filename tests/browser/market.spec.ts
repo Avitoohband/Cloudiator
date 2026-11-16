@@ -61,6 +61,8 @@ type Flow = {
   answerNext(code: ApiErrorCode): void;
   /** The listing is gone on the server (bought, expired or cancelled elsewhere) and its purchase answers `code`. */
   close(listing: MarketListing, code: 'sold' | 'expired' | 'not-found'): void;
+  /** The server refuses every purchase of `listing` with `code` and changes nothing: the listing stays open. */
+  refuse(listing: MarketListing, code: ApiErrorCode): void;
   /** The next response is lost after the server committed it (a retry replays the stored receipt). */
   loseNext(): void;
   /** A listing the player made before the page loaded: its item is in her inventory, reserved by its open offer. */
@@ -74,11 +76,13 @@ type Flow = {
 
 /**
  * A signed-in Aster with 2,000 gold and the fixture market. Her inventory holds the helmet she listed, one listable axe,
- * and items that cannot be listed: bound renown gear, an equipped (reserved) armor and a salvage stack.
+ * and items that cannot be listed: bound renown gear, an equipped (reserved) armor and a salvage stack. She is at `level`,
+ * 3 by default: buying from other players unlocks at level 3 (S-04, 2.0); the fixture's Aster is level 1.
  */
-async function marketFlow(context: BrowserContext): Promise<Flow> {
+async function marketFlow(context: BrowserContext, { level = 3 }: { level?: number } = {}): Promise<Flow> {
   const state: OwnerState = structuredClone(ARENA_OWNER);
   state.wallets.money = 2_000;
+  state.progression.level = level;
   const listable = { ...itemFixture(CATALOG_V1.items['axe:5:common']), id: randomUUID() };
   const armor: ItemInstance = { ...itemFixture(CATALOG_V1.items['light-armor:1:common']), id: randomUUID(), reservation: { kind: 'equipment', referenceId: state.gladiatorId } };
   const salvage: ItemInstance = { id: randomUUID(), ownerId: state.gladiatorId, catalogId: 'salvage', catalogVersion: CATALOG_V1.version, tier: 1, rarity: 'common',
@@ -152,6 +156,7 @@ async function marketFlow(context: BrowserContext): Promise<Flow> {
     live, state, offers, commands, bought, listable,
     answerNext: code => { next.push(code); },
     close: (listing, code) => { refusals.set(listing.listingId, code); take(listing.listingId); publish(); },
+    refuse: (listing, code) => { refusals.set(listing.listingId, code); },
     loseNext: () => { lose = true; },
     listed: (catalogId, price) => {
       const listingId = randomUUID(), listedAtMs = live.serverNowMs() - 60_000;
@@ -993,6 +998,63 @@ test('disables Buy with its reason when the gold is short or the inventory full'
   expect(flow.commands).toEqual([]);
 });
 
+// S-04 (Avi's decision of 2026-11-16; the approved mockup design/2026-11-16-2.0-batch-1, "Marketplace from level 3"): below level 3 every
+// Buy of another player's offer is disabled and keeps its text, and the line a blocked Buy uses (its description) says "Buying unlocks at
+// level 3", before the gold and bag reasons. Cancel listing is unchanged. The server refuses too: its `level-required` is told in the
+// panel's error line.
+test('below level 3 every Buy is disabled with "Buying unlocks at level 3" and sends nothing (S-04)', async ({ page, context }) => {
+  const flow = await marketFlow(context, { level: 2 });
+  // 100 gold: the Spear (450) is too dear, but the level is the reason given.
+  flow.state.wallets.money = 100;
+  const market = await openMarket(page);
+  const others = MARKET_ROWS.filter(listing => listing.seller.gladiatorId !== ARENA_OWNER.gladiatorId);
+  expect(others).toHaveLength(MARKET_ROWS.length - 1);
+  const buyOf = (listing: MarketListing) => row(market, listing).getByRole('button', { name: `Buy ${itemName(listing)} for ${listing.price.toLocaleString('en-US')} gold`, exact: true });
+  for (const listing of others) {
+    await expect(buyOf(listing)).toBeDisabled();
+    await expect(buyOf(listing)).toHaveText(`Buy for ${listing.price.toLocaleString('en-US')} gold`);
+    await expect(buyOf(listing)).toHaveAccessibleDescription('Buying unlocks at level 3');
+    await expect(row(market, listing)).toContainText('Buying unlocks at level 3');
+  }
+  await expect(market).not.toContainText(/Not enough available gold|Your inventory is full/);
+  // The player's own listing keeps Cancel listing.
+  await expect(row(market, HELMET).getByRole('button', { name: 'Cancel listing: Iron helmet for 95 gold', exact: true })).toBeEnabled();
+  // A disabled Buy opens nothing.
+  await buyOf(SHIELD).click({ force: true });
+  await expect(page.getByRole('dialog', { name: 'Confirm purchase' })).toBeHidden();
+  // The gladiator reaches level 3 (no new world revision): Refresh reads the owner, and Buy follows the level.
+  flow.state.progression.level = 3;
+  flow.live.setOwner(flow.state);
+  await market.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(buyOf(SHIELD)).toBeEnabled();
+  await expect(buyOf(SHIELD)).toHaveAccessibleDescription('');
+  await expect(buyOf(SPEAR)).toHaveAccessibleDescription('Not enough available gold');
+  await expect(market).not.toContainText('Buying unlocks at level 3');
+  await buyOf(SHIELD).click();
+  const confirm = page.getByRole('dialog', { name: 'Confirm purchase' });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Keep browsing', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(flow.commands).toEqual([]);
+});
+
+test('a level-required refusal says "Buying unlocks at level 3." (S-04)', async ({ page, context }) => {
+  // A page whose owner read is older than the server's answer: the purchase is refused below level 3, nothing is bought, and the panel's
+  // error line says why. A final answer: no Retry request, and the listings and the owner are read again.
+  const flow = await marketFlow(context);
+  flow.refuse(SHIELD, 'level-required');
+  const market = await openMarket(page);
+  const owners = flow.live.count('owner_state');
+  await buy(page, market, SHIELD);
+  await expect(market.getByRole('alert')).toHaveText('Buying unlocks at level 3.');
+  await expect(market.getByRole('button', { name: 'Retry request', exact: true })).toHaveCount(0);
+  expect(flow.commands).toEqual([{ kind: 'buy-listing', operationId: expect.stringMatching(/^[0-9a-f-]{36}$/), listingId: SHIELD.listingId }]);
+  expect(flow.bought).toEqual([]);
+  await expect(row(market, SHIELD)).toHaveCount(1);
+  await expect(market.getByText('Available gold: 2,000')).toBeVisible();
+  await expect.poll(() => flow.live.count('owner_state')).toBeGreaterThan(owners);
+});
+
 test('refuses fractional, over-cap and under-2 prices, and List for sale at the listing limit', async ({ page, context }) => {
   const flow = await marketFlow(context);
   // Four more open listings than the helmet: five, the most allowed.
@@ -1046,6 +1108,7 @@ test('refreshes My listings and the owner with its Refresh', async ({ page, cont
 });
 
 test('browses the fixture preview Marketplace, whose actions say they are unavailable', async ({ page, baseURL }) => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The camp harness runs on the fixture preview only.');
   const commands = watchCommands(page);
   const remote = forbidRemote(page, baseURL);
   await page.goto('/game/?mode=fixture');
@@ -1053,12 +1116,14 @@ test('browses the fixture preview Marketplace, whose actions say they are unavai
   const market = await openMenu(page, 'Marketplace');
   await expect(market.getByRole('list', { name: 'Open listings' }).getByRole('listitem')).toHaveCount(MARKET_ROWS.length);
   await expect(market.getByText('Available gold: 100')).toBeVisible();
-  await row(market, SHIELD).getByRole('button', { name: /^Buy/ }).click();
-  const preview = market.getByRole('status').filter({ hasText: 'Actions are unavailable in this preview.' });
-  await expect(preview).toBeVisible();
+  // The preview's Aster is level 1: every Buy says that buying unlocks at level 3 (S-04, the approved mockup's level 1 state).
+  const shield = row(market, SHIELD).getByRole('button', { name: /^Buy/ });
+  await expect(shield).toBeDisabled();
+  await expect(shield).toHaveAccessibleDescription('Buying unlocks at level 3');
   await expect(page.getByRole('dialog', { name: 'Confirm purchase' })).toHaveCount(0);
   await myListings(market).click();
   await market.getByRole('button', { name: /^Cancel listing: Iron helmet/ }).click();
+  const preview = market.getByRole('status').filter({ hasText: 'Actions are unavailable in this preview.' });
   await expect(preview).toBeVisible();
   await expect(ownList(market).getByRole('listitem')).toHaveCount(1);
   expect(commands).toEqual([]);

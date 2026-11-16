@@ -38,13 +38,17 @@ function equip(state: OwnerState, weapon: string): Extract<GameCommand, { kind: 
     stance: state.currentBuild.stance, allocation: state.currentBuild.allocations, equipment: { ...state.currentBuild.equipment, weapon } };
 }
 
-/** Real creation through the handler; the trusted local operator then funds the wallet. */
-async function fighter(options: { money?: number } = {}) {
+/**
+ * Real creation through the handler; the trusted local operator then funds the wallet and sets the level: 3 by default, the
+ * first level that may buy on the Marketplace (S-04, 2.0).
+ */
+async function fighter(options: { money?: number; level?: number } = {}) {
   const owner = await account();
   const created = await send(owner.token, creation('Mkt ' + randomUUID().slice(0, 8)));
   expect(created.ok).toBe(true);
   const gid = created.value!.gladiatorId as string;
   await sql`update public.wallets set money=${String(options.money ?? 1000)} where gladiator_id=${gid}`;
+  await sql`update public.gladiators set level=${options.level ?? 3} where id=${gid}`;
   const state = async (): Promise<OwnerState> => {
     const { data, error } = await owner.client.from('owner_state').select('state').single();
     expect(error).toBeNull();
@@ -693,7 +697,8 @@ describe('marketplace listings in the database', () => {
   });
 
   it('buys a listing through the real authenticated Edge runtime', async () => {
-    const seller = await fighter(), buyer = await fighter(), late = await fighter();
+    // The seller at a new gladiator's level 1 (the fixture's default is 3, the buying level, S-04); a level 2 buyer is refused.
+    const seller = await fighter({ level: 1 }), buyer = await fighter(), late = await fighter(), early = await fighter({ level: 2 });
     const armor = await seller.add('heavy-armor:10:rare'), bow = await seller.add('bow:1:common');
     // Listing through the runtime; the adapter canonicalizes ids in any letter case.
     const created = directEdge(seller.token, { kind: 'create-listing', operationId: randomUUID().toUpperCase(), itemId: armor.id.toUpperCase(), price: 200 });
@@ -714,6 +719,10 @@ describe('marketplace listings in the database', () => {
     // (tier 10 rare heavy armor, 2 x 15.6 = 31.2, replaces light armor's 4 beside the starter sword's 24).
     const command = { kind: 'buy-listing', operationId: randomUUID(), listingId: id.toUpperCase() };
     expect(directEdge(buyer.token, command, 'https://evil.example').status).toBe(403);
+    // S-04: below level 3 the runtime answers HTTP 409 level-required, with no receipt.
+    const tooEarly = { kind: 'buy-listing', operationId: randomUUID(), listingId: id };
+    expect(directEdge(early.token, tooEarly)).toMatchObject({ status: 409, body: { ok: false, code: 'level-required' } });
+    expect(await receipts(tooEarly.operationId)).toBe(0);
     const bought = directEdge(buyer.token, command);
     expect(bought).toMatchObject({ status: 200, origin: 'http://127.0.0.1:3000', body: { ok: true, receiptId: expect.any(String),
       value: { listingId: id, itemId: armor.id, price: 200, fee: 10 } } });
@@ -884,9 +893,9 @@ describe('marketplace listings in the database', () => {
   // account's 100 starting gold buys the main account's item at 100 (the main receives 95), relists it at 2 and the main buys it
   // back: the main gains 93 gold per fresh account. Avi's decision of 2026-11-16: buy-listing requires the buyer's gladiator at
   // level 3 or higher, enforced in SQL, refusal `level-required` (HTTP 409, no receipt); selling, listing and the shops are unchanged.
-  // S-04 RED (runtime check 2026-11-16): becomes it in Task 8.
-  it.fails('refuses a fresh level 1 buyer, so starting gold cannot be passed to another account (S-04)', async () => {
-    const main = await fighter(), fresh = await fighter({ money: 100 });
+  // Task 7 reproduced it (RED); Task 8 adds the check to private.market_command (supabase/sql/32-security-fixes.sql, section S-04).
+  it('refuses a fresh level 1 buyer, so starting gold cannot be passed to another account (S-04)', async () => {
+    const main = await fighter(), fresh = await fighter({ money: 100, level: 1 });
     expect((await sql`select level::int as level from public.gladiators where id=${fresh.gid}`)[0].level).toBe(1);
     const sword = await main.add('sword:1:common');
     expect(sword.binding).toBe('tradable');
@@ -900,11 +909,58 @@ describe('marketplace listings in the database', () => {
     expect(await receipts(command.operationId)).toBe(0);
   });
 
+  // S-04 at the boundary (plan Review Focus 1): level 3 buys; level 2 is refused with nothing written (no receipt, gold, item or
+  // listing change), so the same operation buys once the gladiator reaches level 3.
+  it('lets a level 3 buyer buy; a level 2 buyer is level-required with no receipt and buys with the same operation at level 3 (S-04)', async () => {
+    const seller = await fighter(), veteran = await fighter({ level: 3 }), buyer = await fighter({ level: 2 });
+    const sword = await seller.add('sword:1:common'), axe = await seller.add('axe:1:common');
+    const first = listingId(await list(seller, sword.id, 40)), second = listingId(await list(seller, axe.id, 40));
+    expect(await purchase(veteran, first)).toMatchObject({ ok: true, receiptId: expect.any(String), value: { listingId: first, itemId: sword.id, price: 40, fee: 2 } });
+    expect(await itemRow(sword.id)).toMatchObject({ owner: veteran.gid, item: { ownerId: veteran.gid } });
+    const command = buyCommand(second), sellerBefore = await seller.wallet();
+    expect(await purchase(buyer, second, command)).toEqual({ ok: false, code: 'level-required' });
+    expect(await receipts(command.operationId)).toBe(0);
+    expect(await buyer.wallet()).toBe(1000);
+    expect(await buyer.ledger()).toEqual([]);
+    expect(await seller.wallet()).toBe(sellerBefore);
+    expect(await itemRow(axe.id)).toMatchObject({ owner: seller.gid, item: { ownerId: seller.gid, reservation: { kind: 'listing', referenceId: second } } });
+    expect(await listingRow(second)).toMatchObject({ status: 'open', buyer: null, receipt: null });
+    expect(await offerRow(second)).toMatchObject({ id: second, price: 40 });
+    // The gladiator reaches level 3: the same operation id buys, and replays its receipt.
+    await sql`update public.gladiators set level=3 where id=${buyer.gid}`;
+    const bought = await purchase(buyer, second, command);
+    expect(bought).toMatchObject({ ok: true, receiptId: expect.any(String), value: { listingId: second, itemId: axe.id, price: 40, fee: 2 } });
+    expect(await purchase(buyer, second, command)).toEqual(bought);
+    expect(await receipts(command.operationId)).toBe(1);
+    expect(await buyer.wallet()).toBe(960);
+    expect(await seller.wallet()).toBe(sellerBefore + 38);
+    expect(await itemRow(axe.id)).toMatchObject({ owner: buyer.gid, item: { ownerId: buyer.gid, reservation: null } });
+    expect(await listingRow(second)).toMatchObject({ status: 'sold', buyer: buyer.gid, receipt: bought.receiptId });
+  });
+
+  // S-04 (plan Review Focus 1): the world-behind check comes first, so a level 2 buyer whose world is behind is told to retry
+  // (`processing`), not `level-required`; caught up, the same operation is level-required. Neither writes a receipt.
+  it('answers processing before level-required while the buyer\'s world is behind (S-04)', async () => {
+    const seller = await fighter(), buyer = await fighter({ level: 2 });
+    const bow = await seller.add('bow:1:common');
+    const id = listingId(await list(seller, bow.id, 30));
+    await sql`update public.gladiators set processed_slot_index=processed_slot_index-2 where id=${buyer.gid}`;
+    const command = buyCommand(id);
+    expect(await purchase(buyer, id, command)).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+    expect(await receipts(command.operationId)).toBe(0);
+    await sql`update public.gladiators set processed_slot_index=floor(extract(epoch from clock_timestamp())*1000/4800000) where id=${buyer.gid}`;
+    expect(await purchase(buyer, id, command)).toEqual({ ok: false, code: 'level-required' });
+    expect(await receipts(command.operationId)).toBe(0);
+    expect(await buyer.wallet()).toBe(1000);
+    expect(await listingRow(id)).toMatchObject({ status: 'open', buyer: null });
+  });
+
   // Patch 1.9 (M37, supabase/sql/31-history-sellers.sql; market-grid notes "Revision 2026-11-13": the seller band). The listing read
   // (public.market_offer_reads) names the seller gladiator's class, league and level as of the read, joined from its public actor
   // projection; no copy is stored. Fees, limits, commands and the offers table are unchanged.
   it("names each offer's seller class, league and level as of the read, for visitors and players alike (M37)", async () => {
-    const seller = await fighter(), reader = await fighter();
+    // A seller at a new gladiator's level 1 (the fixture's default is 3, the buying level, S-04).
+    const seller = await fighter({ level: 1 }), reader = await fighter();
     const sword = await seller.add('sword:5:uncommon');
     const id = listingId(await list(seller, sword.id, 88));
     const [{ name }] = await sql`select name from public.gladiators where id=${seller.gid}`;

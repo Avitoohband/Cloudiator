@@ -34,7 +34,7 @@ describe('inline script hashes', () => {
   it('normalizes HTML input newlines and nulls as the browser does before hashing text content', () => {
     expect(inlineScriptHashes(fixture('inline').replace(/\n/g, '\r\n')))
       .toEqual([hash(FRAMEWORK), hash('globalThis.ready = true;')]);
-    expect(inlineScriptHashes('<script>\rfirst()\r\nsecond()\0</script>'))).toEqual([hash('\nfirst()\nsecond()\uFFFD')]);
+    expect(inlineScriptHashes('<script>\rfirst()\r\nsecond()\0</script>')).toEqual([hash('\nfirst()\nsecond()\uFFFD')]);
   });
 
   it('ignores markup in comments, attributes and raw text elements, and preserves script strings', () => {

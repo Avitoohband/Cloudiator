@@ -123,6 +123,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // Patch 1.9 (M34): each account's feedback (at most 5 a game day, sent by hand: tiny, kept with the account), and each
   // gladiator's gear sales that can be bought back (only the latest game day it sold on: its next sale removes the older ones).
   'public.feedback': { retention: 'player' }, 'public.npc_sales': { retention: 'player' },
+  // Patch 2.0 (M39): one daily-reward streak row per gladiator that has claimed (its last UTC day, streak day and receipt), updated
+  // in place by each claim: one row per player, kept with the gladiator.
+  'public.daily_rewards': { retention: 'player' },
   // M26: the patch list and its features (a row per release, recorded by hand and kept; at most 20 features each): tiny, kept.
   'public.patches': { retention: 'singleton' }, 'public.patch_features': { retention: 'singleton' },
   // The two published documents and drafts, and the operator allowlist, do not grow per game slot.

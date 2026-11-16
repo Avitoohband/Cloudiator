@@ -678,11 +678,11 @@ describe('feedback', () => {
   });
 
   // S-07 (docs/security/2026-11-15-static-review.md; plan docs/superpowers/plans/2026-11-16-security-fixes-2.0.md, Tasks 13-14): the
-  // send-feedback receipt keeps the whole command, text and details included, and receipts are immutable and owner-readable, so
-  // deleting the feedback row leaves a copy. Avi's decision of 2026-11-16: the receipt stores lengths instead of the text and details
+  // send-feedback receipt kept the whole command, text and details included, and receipts are immutable and owner-readable, so
+  // deleting the feedback row left a copy. Avi's decision of 2026-11-16: the receipt stores lengths instead of the text and details
   // (the digest stays in request_digest, so a reused operation id with another payload is still a conflict); existing receipts stay.
-  // S-07 RED (runtime check 2026-11-16): becomes it in Task 14.
-  it.fails('keeps no feedback text or details in the permanent receipt (S-07)', async () => {
+  // Task 13 reproduced it (RED); Task 14 restates public.send_feedback (supabase/sql/32-security-fixes.sql, section S-07).
+  it('keeps no feedback text or details in the permanent receipt (S-07)', async () => {
     const me = await player(), marker = 's07-' + randomBytes(6).toString('hex');
     const command = feedback({ text: `Please remove my note ${marker} from the game.`, details: { ...DETAILS, screen: `Arena ${marker}` } });
     expect((await send(me.token, command)).body).toMatchObject({ ok: true });
@@ -691,5 +691,63 @@ describe('feedback', () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].request, 'the receipt request').not.toContain(marker);
     expect(stored[0].result, 'the receipt result').not.toContain(marker);
+  });
+
+  it('replays a redacted receipt and still refuses a reused operation id with another text or other details (S-07)', async () => {
+    const me = await player(), marker = 's07-' + randomBytes(6).toString('hex');
+    // The text as sent (white space kept, a character outside the BMP): textLength counts its characters (char_length).
+    const text = `  The Arena timer \u{1F600} shows ${marker} wrongly.\n`, details = { ...DETAILS, screen: `Arena é ${marker}` };
+    const command = feedback({ text, details });
+    const before = await receipts(me.id);
+    const first = await send(me.token, command);
+    expect(first).toEqual({ status: 200, body: { ok: true, receiptId: expect.any(String), value: { feedbackId: expect.any(Number), leftToday: 4 } } });
+    // The stored request: the kind, the operation, the category and the two lengths, no text and no details; request_digest is the
+    // SHA-256 of the whole command's jsonb text, as before. detailsLength is the octets of the details' jsonb text.
+    const stored = async () => (await sql`select r.request, r.result, encode(r.request_digest,'hex') as digest,
+        encode(sha256(convert_to(x.c::text,'UTF8')),'hex') as command_digest, octet_length((x.c->'details')::text) as details_octets
+      from public.operation_receipts r, (select ${sql.json(command)}::jsonb as c) x
+      where r.owner_id=${me.id} and r.operation_id=${command.operationId}`);
+    const [receipt] = await stored();
+    expect(receipt.request).toEqual({ kind: 'send-feedback', operationId: command.operationId, category: 'bug',
+      textLength: Array.from(text).length, detailsLength: receipt.details_octets });
+    expect(receipt.details_octets).toBeGreaterThan(JSON.stringify(details).length);
+    expect(receipt.digest).toBe(receipt.command_digest);
+    expect(receipt.result).toEqual(first.body);
+    // The same operation and body replays the stored result and stores nothing more.
+    expect(await send(me.token, command)).toEqual(first);
+    // Under the same operation, another text or other details of the same lengths, or no details, is a conflict that stores nothing:
+    // the digest decides, not the lengths.
+    const others = [{ ...command, text: text.replace('wrongly.', 'wrongly!') }, { ...command, details: { ...details, window: '1920 x 1081' } },
+      { ...command, details: null }];
+    for (const other of others) expect(await send(me.token, other)).toEqual({ status: 409, body: { ok: false, code: 'conflict' } });
+    expect(await rows(me.id)).toEqual([expect.objectContaining({ id: first.body.value!.feedbackId, text: text.trim(), details })]);
+    expect(await receipts(me.id)).toBe(before + 1);
+    expect(await stored()).toEqual([receipt]);
+  });
+
+  // Receipts are immutable (private.guard_receipt), so a receipt M37's send_feedback wrote keeps the whole command: that residual goes
+  // to the privacy review. Its request_digest was computed as it is now, so its replay and its conflict answer as before.
+  it('replays and guards a receipt written before M38, which keeps its text (S-07, residual)', async () => {
+    const me = await player(), marker = 's07-' + randomBytes(6).toString('hex');
+    const text = `An old note ${marker} sent before M38.`, details = { ...DETAILS, screen: `Arena ${marker}` };
+    const command = feedback({ text, details });
+    // Operator SQL: the feedback row and its receipt as M37's send_feedback wrote them (the whole command as the request).
+    const [{ id }] = await sql`insert into public.feedback(owner_id,gladiator_id,category,text,details,created_at_ms)
+      values(${me.id},${me.gid},'bug',${text},${sql.json(details)},private.planning_now_ms()) returning id::int`;
+    const result = { ok: true, receiptId: randomUUID(), value: { feedbackId: id as number, leftToday: 4 } };
+    await sql`insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+      select ${me.id},${command.operationId},${result.receiptId},${me.gid},x.c,sha256(convert_to(x.c::text,'UTF8')),${sql.json(result)}
+      from (select ${sql.json(command)}::jsonb as c) x`;
+    const receipt = async () => (await sql`select request::text as request, encode(request_digest,'hex') as digest, result::text as result,
+        created_at::text as created_at from public.operation_receipts where owner_id=${me.id} and operation_id=${command.operationId}`);
+    const kept = await receipt();
+    expect(kept).toHaveLength(1);
+    expect(kept[0].request).toContain(marker);
+    // Its replay answers its result; another text or other details under its operation is a conflict; nothing is stored or changed.
+    expect(await send(me.token, command)).toEqual({ status: 200, body: result });
+    for (const other of [{ ...command, text: text.replace('M38.', 'M38!') }, { ...command, details: { ...details, window: '1920 x 1081' } }])
+      expect(await send(me.token, other)).toEqual({ status: 409, body: { ok: false, code: 'conflict' } });
+    expect(await rows(me.id)).toEqual([expect.objectContaining({ id, text, details })]);
+    expect(await receipt()).toEqual(kept);
   });
 });

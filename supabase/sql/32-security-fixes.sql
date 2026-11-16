@@ -77,7 +77,18 @@
 --    else for any API role, so not even the backend reads a row; guard_frozen refuses an update or a delete, the owner's too. Editors'
 --    actions by hand: a tiny table, kept.
 --
--- The later section (S-07 feedback text kept out of receipts) is added here by its task, named in this header.
+-- S-07. Feedback text kept out of receipts (Task 14). The send-feedback receipt (public.send_feedback, 28-feedback-buyback.sql) kept the
+--    whole command as its request, the text and the game details included, and receipts are immutable and owner-readable, so the text
+--    outlived its feedback row. Now send_feedback is restated from that latest source with two changes (same signature, language,
+--    security invoker, search_path, revokes and grants):
+--    - The receipt's request is {kind:'send-feedback', operationId, category, textLength (char_length of the text as sent),
+--      detailsLength (octet_length of the details' jsonb text, null without details)}; request_digest stays the SHA-256 of the UTF-8
+--      jsonb text of the whole command.
+--    - A replay compares that digest of the incoming command with the receipt's request_digest (another payload under the same
+--      operation is conflict, the lengths play no part) instead of comparing the requests.
+--    Receipts written before M38 stay as they are (immutable, private.guard_receipt): they keep the whole command, and their digest was
+--    computed the same way, so they replay and conflict as before. That residual, and an unsalted digest that confirms a guessed text,
+--    go to the privacy review. The result, the checks, the daily limit and the feedback row are unchanged.
 --
 -- Lock order (S-01): the three commands take the account lock (pg_advisory_xact_lock(hashtextextended(actor_id::text,0))) first, as before;
 -- charge_free_change then writes the account's one budget row under that lock, before the gladiator update and the receipt.
@@ -89,6 +100,7 @@
 -- order, then both gladiator rows, as before).
 -- S-06: no new lock; the audit row is inserted last, while the function holds the draft row (edit_game_info) or the feedback row
 -- (review_feedback) it already locks, and the table has no foreign key or index beyond its primary key.
+-- S-07: no new lock; send_feedback takes the account lock first, as before, and writes a smaller request.
 begin;
 
 -- S-01. Free changes: no receipt for a change that changes nothing, and 200 changes a game day.
@@ -714,6 +726,51 @@ begin
 end $$;
 revoke all on function public.review_feedback(uuid,boolean,jsonb) from public,anon,authenticated;
 grant execute on function public.review_feedback(uuid,boolean,jsonb) to service_role;
+
+-- S-07. Feedback text kept out of receipts: public.send_feedback restated from 28-feedback-buyback.sql with the two changes only.
+create or replace function public.send_feedback(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prior public.operation_receipts%rowtype; gid uuid; now_ms bigint; day_start bigint; sent bigint;
+  trimmed text; attached jsonb; posted bigint; receipt uuid:=gen_random_uuid(); result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=send_feedback.operation_id;
+  if found then
+    -- S-07: the digest decides (since M38 the request holds lengths, not the text; a receipt written before keeps the whole command,
+    -- and its digest was computed as below).
+    if prior.request_digest<>sha256(convert_to(c::text,'UTF8')) then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  -- Each term is true or false, never null (a null term would let the OR chain fall through).
+  if (select array_agg(k order by k collate "C") from jsonb_object_keys(c) k) is distinct from array['category','details','kind','operationId','text']
+    or c->>'kind' is distinct from 'send-feedback' or c->>'operationId' is distinct from operation_id::text
+    or coalesce(c->>'category' not in ('bug','idea','balance','other'),true) or jsonb_typeof(c->'text') is distinct from 'string'
+    or coalesce(jsonb_typeof(c->'details') not in ('null','object'),true) then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  trimmed:=regexp_replace(c->>'text','^[[:space:]]+|[[:space:]]+$','','g');
+  attached:=case when c->'details'='null'::jsonb then null else c->'details' end;
+  if char_length(trimmed) not between 10 and 1000 or (attached is not null and not private.valid_feedback_details(attached)) then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  select g.id into gid from public.gladiators g where g.owner_id=actor_id;
+  now_ms:=private.planning_now_ms();
+  day_start:=now_ms-now_ms%14400000;
+  select count(*) into sent from public.feedback f where f.owner_id=actor_id and f.created_at_ms>=day_start and f.created_at_ms<day_start+14400000;
+  if sent>=5 then return jsonb_build_object('ok',false,'code','daily-limit'); end if;
+  insert into public.feedback(owner_id,gladiator_id,category,text,details,created_at_ms)
+    values(actor_id,gid,c->>'category',trimmed,attached,now_ms) returning id into posted;
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,'value',jsonb_build_object('feedbackId',posted,'leftToday',4-sent));
+  -- S-07: the request keeps the kind, the operation, the category and two lengths, never the text or the details (detailsLength is
+  -- null without details); the digest is the whole command's, as before.
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,gid,jsonb_build_object('kind','send-feedback','operationId',c->'operationId','category',
+      c->'category','textLength',char_length(c->>'text'),'detailsLength',octet_length(attached::text)),sha256(convert_to(c::text,'UTF8')),
+      result);
+  return result;
+end $$;
+revoke all on function public.send_feedback(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.send_feedback(uuid,uuid,jsonb) to service_role;
 
 notify pgrst, 'reload schema';
 commit;

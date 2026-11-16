@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
+import { createHash } from 'node:crypto';
 import { contentSecurityPolicy, headersFile } from '../../scripts/build-headers.mjs';
 
 // Task 23.6 (plan Decision 7): the local export host applies the export's own `_headers`, as Cloudflare Pages does, so the
@@ -46,6 +47,14 @@ async function serve(root: string) {
 }
 
 describe('scripts/serve-static.mjs', () => {
+  it('serves the generated inline script hashes unchanged on pages, chunks and missing paths', async () => {
+    const hashes = [`'sha256-${createHash('sha256').update('run()').digest('base64')}'`];
+    const origin = await serve(exportedSite(headersFile(null, hashes)));
+    for (const path of ['/', '/game/', '/_next/static/chunks/app.js', '/missing/']) {
+      expect((await fetch(`${origin}${path}`)).headers.get('content-security-policy')).toBe(contentSecurityPolicy(null, hashes));
+    }
+  });
+
   it('sends the export\'s security headers on every route and immutable caching on /_next/static/*', async () => {
     const origin = await serve(exportedSite());
     for (const path of ['/', '/game/', '/_next/static/chunks/app.js']) {

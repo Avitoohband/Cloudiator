@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { GALLERY, connectOrigin, headersFile } from './build-headers.mjs';
+import { inlineScriptHashes, scriptPolicyHashes } from './csp-scripts.mjs';
 import { FIXED_ROUTES, forbiddenMaterial } from './release-scan.mjs';
 
 const failures = [];
@@ -26,16 +27,25 @@ for (const route of FIXED_ROUTES) {
   if (!existsSync(join(root, route))) failures.push(`Missing fixed route: ${route}`);
 }
 // Task 23.6 (plan Decision 7): the export carries exactly the `_headers` scripts/build-headers.mjs generates for one allowed
-// connect-src origin (or none). Any other content (a widened directive, a missing header or rule, a report-only policy, an
-// unexpected origin) fails.
+// connect-src origin (or none), with only SHA-256 hashes besides 'self' in script-src. The asset scan below checks that the
+// hash list exactly covers all executable inline scripts. Other directives, headers and rules remain pinned to the generator.
 let connect = 'none';
+let policyHashes = [];
 const headersPath = join(root, '_headers');
 if (!existsSync(headersPath)) failures.push('Missing _headers: build with npm run build (scripts/build-headers.mjs).');
 else {
   const text = readFileSync(headersPath, 'utf8');
   const origin = /^ {2}Content-Security-Policy: .*\bconnect-src 'self'(?: (\S+?))?;/m.exec(text)?.[1] ?? null;
   let expected = null;
-  try { expected = headersFile(connectOrigin(origin ?? undefined)); } catch { failures.push(`Unexpected connect-src origin in _headers: ${origin}`); }
+  let allowedOrigin;
+  try { allowedOrigin = connectOrigin(origin ?? undefined); } catch { failures.push(`Unexpected connect-src origin in _headers: ${origin}`); }
+  if (allowedOrigin !== undefined) {
+    try {
+      const policy = /^ {2}Content-Security-Policy: (.*)$/m.exec(text)?.[1] ?? '';
+      policyHashes = scriptPolicyHashes(policy);
+      expected = headersFile(allowedOrigin, policyHashes);
+    } catch (error) { failures.push(`Unexpected _headers content: ${error.message}`); }
+  }
   if (expected !== null && text !== expected) failures.push('Unexpected _headers content: it must be exactly what scripts/build-headers.mjs writes.');
   if (origin) connect = origin;
   if (required && origin !== required) failures.push(`_headers' connect-src names ${origin ?? 'no origin'}, not the required ${required} (--origin).`);
@@ -44,6 +54,7 @@ else {
 if (existsSync(join(root, GALLERY))) failures.push(`Development-only art gallery in the export: ${GALLERY}`);
 // The forbidden-material patterns and the fixture preview markers: scripts/release-scan.mjs (shared with the deployed checks).
 let scanned = 0;
+const usedHashes = new Map();
 function scan(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const file = join(directory, entry.name);
@@ -52,12 +63,24 @@ function scan(directory) {
     scanned++;
     // Search every asset, including sourcemaps, JSON, and binary files with embedded strings.
     const content = readFileSync(file).toString('utf8');
+    if (/\.html?$/i.test(entry.name)) {
+      try {
+        for (const hash of inlineScriptHashes(content, relative(root, file))) usedHashes.set(hash, relative(root, file));
+      } catch (error) { failures.push(error.message); }
+    }
     const found = forbiddenMaterial(content);
     if (found.includes('backend')) failures.push(`Forbidden backend material in ${relative(root, file)}`);
     if (found.includes('fixture')) failures.push(`Fixture preview data in ${relative(root, file)}`);
   }
 }
 if (existsSync(root)) scan(root);
+const allowedHashes = new Set(policyHashes);
+for (const [hash, file] of usedHashes) {
+  if (!allowedHashes.has(hash)) failures.push(`Missing inline script hash in _headers for ${file}: ${hash}`);
+}
+for (const hash of allowedHashes) {
+  if (!usedHashes.has(hash)) failures.push(`Unused inline script hash in _headers: ${hash}`);
+}
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exitCode = 1;

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { IMMUTABLE, PERMISSIONS_POLICY, contentSecurityPolicy } from '../scripts/build-headers.mjs';
@@ -100,6 +101,13 @@ describe('securityHeaders', () => {
     expect(expectedHeaders(PROJECT, '/game/')).toEqual(page);
     expect(expectedHeaders(PROJECT, '/_next/static/chunks/app.js')).toEqual({ ...page, 'cache-control': IMMUTABLE });
     expect(expectedHeaders(null, '/')['content-security-policy']).toBe(contentSecurityPolicy(null));
+  });
+
+  it('carries the validated build-time script hashes into the deployed header expectations', () => {
+    const hashes = [`'sha256-${createHash('sha256').update('run()').digest('base64')}'`];
+    expect(expectedHeaders(PROJECT, '/game/', hashes)).toEqual({ ...page, 'content-security-policy': contentSecurityPolicy(PROJECT, hashes) });
+    expect(expectedHeaders(PROJECT, '/_next/static/chunks/app.js', hashes))
+      .toEqual({ ...page, 'content-security-policy': contentSecurityPolicy(PROJECT, hashes), 'cache-control': IMMUTABLE });
   });
 
   it('accepts a response with those headers and any others', () => {

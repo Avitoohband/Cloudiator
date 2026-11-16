@@ -9,7 +9,8 @@ const source = ts.transpileModule(readFileSync('src/lib/api/sync.ts','utf8'), {
 test('real browser revision polling honors visibility, skew, outage and focus recovery', async ({ page }) => {
   // A route that mounts no camp, reads and polls nothing of its own (the site root is the live camp since Task 13.5).
   await page.goto('/replay/'); await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
-  await page.addScriptTag({ content: `${source}\nwindow.createTestSync = createSync;` });
+  // Evaluated through the protocol, not an injected inline <script>, which the production CSP (script hashes) rightly blocks.
+  await page.evaluate(`${source}\nwindow.createTestSync = createSync;`);
   await page.evaluate(() => {
     const scope = window as unknown as { createTestSync: Function; sync: {start():Promise<void>}; states: unknown[]; revisionReads:number; worldReads:number; revision:string; down:boolean; hidden:boolean };
     scope.states=[]; scope.revisionReads=0;scope.worldReads=0;scope.revision='1';scope.down=false;scope.hidden=false;

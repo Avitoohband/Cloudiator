@@ -18,8 +18,8 @@ export type Schedule = Record<Phase, ActivityChoice>;
 export type EquipmentSlot = 'weapon' | 'offHand' | 'head' | 'body' | 'feet';
 export type Equipment = Record<EquipmentSlot, string | null>;
 /**
- * `daily-limit` (patch 1.9, HTTP 409): the account has sent its 5 feedback of the current game day (send-feedback; the next game
- * day allows again). `expired` also answers a buy-back of a sale that can no longer be bought back.
+ * `daily-limit` (HTTP 409): the account has sent its 5 feedback of the current game day, or already claimed its daily reward
+ * in the current UTC day. `expired` also answers a buy-back of a sale that can no longer be bought back.
  */
 export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'processing' | 'insufficient-funds' | 'inventory-full' | 'sold' | 'expired' | 'not-found' | 'rate-limited' | 'unavailable' | 'daily-limit';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
@@ -74,6 +74,8 @@ export type SendFeedbackValue = { feedbackId: number; leftToday: number };
  * gladiator's sales of earlier game days).
  */
 export type BuyBackValue = { itemId: string; moneyDebit: number };
+/** The wallet gains gold + salvageSoldFor; salvage counts the units placed in the bag. */
+export type DailyRewardValue = { day: number; gold: number; renown: number; salvage: number; salvageSoldFor: number; nextDayAtMs: number };
 /** Actor identity is supplied by a verified session, never by any command field. */
 export type GameCommand = Operation & (
   // `appearance` is the look chosen at creation (supabase/functions/_shared/domain/appearance.ts). Absent (an older open tab): the
@@ -104,4 +106,7 @@ export type GameCommand = Operation & (
   | { kind: 'send-feedback'; category: FeedbackCategory; text: string; details: FeedbackDetails | null }
   // Patch 1.9: buy back one of the caller's own gladiator's gear sales (an `OwnerState.buyBack` entry's `saleId`).
   | { kind: 'buy-back'; saleId: number }
+  // No other field: the server decides the day and the reward.
+  | { kind: 'claim-daily-reward' }
 );
+export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;

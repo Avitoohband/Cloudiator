@@ -80,6 +80,7 @@ export function parseCommand(value: unknown): GameCommand | null {
       && (value.details === null || validFeedbackDetails(value.details)); break;
     // Patch 1.9: one of the caller's own sales by its id; SQL decides whether it is still there to buy back.
     case 'buy-back': valid = shape('saleId') && integer(value.saleId, 1); break;
+    case 'claim-daily-reward': valid = shape(); break;
   }
   return valid ? value as GameCommand : null;
 }
@@ -89,7 +90,7 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward'>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -115,7 +116,7 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     }
     const command = parseCommand(body);
     if (!command) return jsonResponse({ ok: false, code: 'invalid' }, 400, origin);
-    if (![...PLANNING_KINDS, ...INVENTORY_KINDS, ...MARKET_KINDS, 'create-character', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'presence', 'send-feedback', 'buy-back'].includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+    if (![...PLANNING_KINDS, ...INVENTORY_KINDS, ...MARKET_KINDS, 'create-character', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'presence', 'send-feedback', 'buy-back', 'claim-daily-reward'].includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     // Task 23.8: the rate check above recorded the owner's activity signal (consume_command_rate). Presence writes nothing
     // else: no operation receipt, which would be permanent.
     if (command.kind === 'presence') return jsonResponse({ ok: true }, 200, origin);
@@ -128,6 +129,7 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
             : command.kind === 'see-notifications' ? await deps.database.seeNotifications(actor, command as SeeNotificationsCommand)
             : command.kind === 'send-feedback' ? await deps.database.sendFeedback(actor, command as SendFeedbackCommand)
             : command.kind === 'buy-back' ? await deps.database.buyBack(actor, command as BuyBackCommand)
+            : command.kind === 'claim-daily-reward' ? await deps.database.claimDailyReward(actor, command)
               : INVENTORY_KINDS.includes(command.kind) ? await deps.database.inventory(actor, command as InventoryCommand)
                 : MARKET_KINDS.includes(command.kind) ? await deps.database.market(actor, command as MarketCommand)
                   : await deps.database.plan(actor, command as PlanningCommand);

@@ -4,6 +4,7 @@ import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState
 import { validAppearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
+import { DAY_MS } from '@domain/daily-reward';
 import type { GameGateway } from './gateway';
 import {
   AWAY_RESULTS_LIMIT, BOUTS_PAGE, GatewayReadError, HISTORY_PAGE, boutOf, historyEntryOf, nextBoutsCursor, ownRewardsOf, parseBoutsRead, parseDungeonFightRef, parseHistoryRead, parseMarketRead,
@@ -194,7 +195,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         ...(away === 'small' ? { unread: 0, readIds: sampleMessages.map(message => message.id).sort((a, b) => a - b) } : {}),
         ...(away === 'big' ? { readIds: [] } : {}),
         newNotifications: notifications.filter(note => note.settledAtMs > seenMs).length + titleNoticeCount(sampleTitles, seenMs), notificationsSeenMs: seenMs },
-        ownedCosmetics: structuredClone(OWNER_COSMETICS) });
+        ownedCosmetics: structuredClone(OWNER_COSMETICS),
+        dailyReward: { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / DAY_MS) + 1) * DAY_MS, claimed: null } });
       return away ? { ...owner, wornTitle: null, titles: structuredClone([...sampleTitles]), progression: { ...summaryProgression } } : owner;
     },
     // The sample messages, newest first (a copy each time), each patch note with the number of the patch that links it; no network.

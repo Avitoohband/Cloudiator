@@ -2,6 +2,15 @@ import { readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 import { createFixtureGateway, FIXTURE_ARENA } from '../../src/lib/api/fixture-gateway';
 import { PATCH } from '../../src/lib/patch';
+import { worldFixture } from '../fixtures/domain';
+
+test('the fixture owner has Day 3 ready until the next 00:00 UTC (daily reward)', async () => {
+  const gateway = createFixtureGateway();
+  const dailyReward = { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / 86_400_000) + 1) * 86_400_000, claimed: null };
+  expect((await gateway.owner()).dailyReward).toEqual(dailyReward);
+  expect(await gateway.command({ kind: 'claim-daily-reward', operationId: 'd43f7844-52e0-4302-b8e4-740035047765' })).toEqual({ ok: false, code: 'unavailable' });
+  expect((await gateway.owner()).dailyReward).toEqual(dailyReward);
+});
 
 test('fixture commands cannot mutate even the local owner preview', async () => {
   const gateway = createFixtureGateway();

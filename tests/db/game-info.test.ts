@@ -268,7 +268,7 @@ describe('Game Info database boundary', () => {
     expect(await definition()).toEqual(installed);
   });
 
-  it('accepts both local drafts in docs/game-info (a read-only check), the Wiki with its fourteen filmed guides', async () => {
+  it('accepts both local drafts in docs/game-info (a read-only check), the Wiki with its sixteen filmed guides', async () => {
     const draft = (name: string) => JSON.parse(readFileSync(new URL(`../../docs/game-info/${name}.draft.json`, import.meta.url), 'utf8'));
     const wikiDraft = draft('wiki') as { entries: Entry[] }, futureDraft = draft('future-updates') as { entries: Entry[] };
     expect(wikiDraft).not.toHaveProperty('videos');
@@ -283,6 +283,7 @@ describe('Game Info database boundary', () => {
       dungeons: ['https://youtu.be/EA9JzlguHwI', '0:56'], arena: ['https://youtu.be/x6nEEiJNgck', '0:58'],
       tournaments: ['https://youtu.be/E7oSV5-J2oA', '0:39'], economy: ['https://youtu.be/4bONZX-vm-o', '0:44'],
       titles: ['https://youtu.be/055M38AScrM', '0:42'], results: ['https://youtu.be/YHoyi8G6dTI', '0:45'],
+      interface: ['https://youtu.be/tQf9CcKcAQc', '1:07'], camp: ['https://youtu.be/r2QIZOsPlAw', '0:47'],
     });
     const checked = await sql.begin('read only', tx => tx`select
       private.valid_game_info_document('wiki', ${tx.json(wikiDraft)}::jsonb) as wiki,

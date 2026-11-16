@@ -21,7 +21,8 @@ export function tokenFor(id: string, expired = false) {
 export async function account(provider = 'google') {
   // Use real Auth account creation so GoTrue's internal defaults stay valid.
   // Only the trusted local operator installs a Google identity in this isolated test project.
-  const { data, error } = await admin.auth.admin.createUser({ email: randomUUID() + '@example.test', email_confirm: true,
+  const email = randomUUID() + '@example.test';
+  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true,
     app_metadata: { provider, providers: [provider] } });
   if (error || !data.user) throw new Error(`Local account setup failed: ${error?.message}`);
   const id = data.user.id;
@@ -29,7 +30,7 @@ export async function account(provider = 'google') {
     values (${randomUUID()}, ${id}, ${id}, ${provider}, ${sql.json({ sub: id, email: id + '@example.test' })}, now(), now())`;
   const token = tokenFor(id);
   const client = createClient(url, process.env.LOCAL_ANON_KEY!, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } });
-  return { id, token, client };
+  return { id, token, client, email };
 }
 /**
  * A test-only stand-in for the server time a read samples (Task 22 final fix wave). `public.world_revision` computes

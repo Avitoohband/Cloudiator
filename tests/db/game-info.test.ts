@@ -309,3 +309,45 @@ describe('Game Info database boundary', () => {
     }
   });
 });
+
+// S-06 (docs/security/2026-11-15-static-review.md; plan docs/superpowers/plans/2026-11-16-security-fixes-2.0.md, Tasks 11-12): a
+// save or publish by an editor or the MCP credential keeps only the current draft; nothing records who changed what. Avi's decision
+// of 2026-11-16: an append-only private audit table, private.game_info_audit, gets one row per save, publish and feedback answer in
+// the same transaction (actor, MCP flag, action, tab, version or feedback id, time, SHA-256 digest of the content; never the
+// content), with no client access.
+/** Every row of private.game_info_audit as its jsonb text (a bytea digest reads as \x and hex), to tell the rows a step added. */
+const auditRows = async () => (await sql`select to_jsonb(a)::text as row from private.game_info_audit a`).map(r => r.row as string);
+/** The rows in `after` that `before` does not hold (a multiset difference), parsed. */
+function added(before: string[], after: string[]) {
+  const left = new Map<string, number>();
+  for (const row of before) left.set(row, (left.get(row) ?? 0) + 1);
+  return after.filter(row => { const n = left.get(row) ?? 0; if (n > 0) { left.set(row, n - 1); return false; } return true; })
+    .map(row => JSON.parse(row) as Record<string, unknown>);
+}
+const hex = (digest: unknown) => String(digest).replace(/^\\x/, '');
+const draftDigest = async (tab: Tab) => (await sql`select encode(sha256(convert_to(document::text,'UTF8')),'hex') as digest
+  from private.game_info_drafts where tab=${tab}`)[0].digest as string;
+
+describe('Game Info audit trail (S-06)', () => {
+  // S-06 RED (runtime check 2026-11-16): becomes it in Task 12.
+  it.fails('records one audit row for each save and publish, by an editor or the MCP credential, with a digest and no content (S-06)', async () => {
+    expect((await sql`select to_regclass('private.game_info_audit') as relation`)[0].relation).not.toBeNull();
+    const owner = await user(true), marker = 'audit-' + randomBytes(6).toString('hex');
+    const v = (await edit(owner.id, false, read('wiki')) as { version: number }).version;
+    const w = (await edit(null, true, read('future')) as { version: number }).version;
+    const before = await auditRows();
+    expect(await edit(owner.id, false, save('wiki', v, wiki(`An audited Wiki draft ${marker}.`)))).toMatchObject({ ok: true, version: v + 1 });
+    const wikiDigest = await draftDigest('wiki');
+    expect(await edit(owner.id, false, publish('wiki', v + 1))).toMatchObject({ ok: true, version: v + 2 });
+    expect(await edit(null, true, save('future', w, future(`An audited Future draft ${marker}.`)))).toMatchObject({ ok: true, version: w + 1 });
+    const futureDigest = await draftDigest('future');
+    const rows = added(before, await auditRows());
+    expect(rows.map(row => ({ actor: row.actor, mcp: row.mcp, action: row.action, tab: row.tab, version: row.version, digest: hex(row.digest) }))
+      .sort((a, b) => String(a.tab).localeCompare(String(b.tab)) || Number(a.version) - Number(b.version))).toEqual([
+      { actor: null, mcp: true, action: 'save', tab: 'future', version: w + 1, digest: futureDigest },
+      { actor: owner.id, mcp: false, action: 'save', tab: 'wiki', version: v + 1, digest: wikiDigest },
+      { actor: owner.id, mcp: false, action: 'publish', tab: 'wiki', version: v + 2, digest: wikiDigest },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(marker);
+  });
+});

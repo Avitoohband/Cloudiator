@@ -633,4 +633,38 @@ describe('feedback', () => {
     expect(directEdge(me.token, feedback({ text: 'short' })).status).toBe(400);
     expect(await rows(me.id)).toEqual([expect.objectContaining({ category: 'balance', text: 'The troll hall feels too hard at level 10.' })]);
   });
+
+  // S-06 (docs/security/2026-11-15-static-review.md; plan docs/superpowers/plans/2026-11-16-security-fixes-2.0.md, Tasks 11-12): an
+  // answer records only answered_via ('owner' or 'claude-approved'); nothing records who sent it. Avi's decision of 2026-11-16: one
+  // row of the append-only private.game_info_audit per answer, in the same transaction (actor, MCP flag, action, tab, feedback id,
+  // time, the SHA-256 digest of the stored answer text; never the text).
+  // S-06 RED (runtime check 2026-11-16): becomes it in Task 12.
+  it.fails('records one audit row for each answer, the owner\'s or an approved suggestion, with the answer digest and no text (S-06)', async () => {
+    expect((await sql`select to_regclass('private.game_info_audit') as relation`)[0].relation).not.toBeNull();
+    const approvedFor = await player(), ownFor = await player(), owner = await editor(), marker = 'audit-' + randomBytes(6).toString('hex');
+    const id = async (who: { token: string }) => (await send(who.token, feedback())).body.value!.feedbackId;
+    const [a, c] = [await id(approvedFor), await id(ownFor)];
+    const suggestion = `Thanks, ${marker} is fixed in the next patch.`;
+    const suggested = await asMcp({ tab: 'feedback', action: 'suggest', id: a, text: suggestion });
+    expect(suggested).toMatchObject({ ok: true });
+    const auditRows = async () => (await sql`select to_jsonb(x)::text as row from private.game_info_audit x`).map(r => r.row as string);
+    const before = await auditRows();
+    expect(await review(owner.id, { tab: 'feedback', action: 'answer', id: a, text: suggestion, fromSuggestion: true, suggestedAtMs: suggested.suggestedAtMs }))
+      .toMatchObject({ ok: true, id: a, status: 'answered' });
+    expect(await review(owner.id, { tab: 'feedback', action: 'answer', id: c, text: `  My own words about ${marker}.  ` }))
+      .toMatchObject({ ok: true, id: c, status: 'answered' });
+    // The rows the two answers added: a multiset difference of the rows' jsonb text (a bytea digest reads as \x and hex).
+    const left = new Map<string, number>();
+    for (const row of before) left.set(row, (left.get(row) ?? 0) + 1);
+    const rowsAdded = (await auditRows()).filter(row => { const n = left.get(row) ?? 0; if (n > 0) { left.set(row, n - 1); return false; } return true; })
+      .map(row => JSON.parse(row) as Record<string, unknown>);
+    const digests = new Map((await sql`select id::int as id, encode(sha256(convert_to(answer,'UTF8')),'hex') as digest from public.feedback
+      where id in ${sql([a, c])}`).map(r => [r.id as number, r.digest as string]));
+    expect(rowsAdded.map(row => ({ actor: row.actor, mcp: row.mcp, action: row.action, tab: row.tab, feedbackId: row.feedback_id,
+      digest: String(row.digest).replace(/^\\x/, '') })).sort((x, y) => Number(x.feedbackId) - Number(y.feedbackId))).toEqual([
+      { actor: owner.id, mcp: false, action: 'answer', tab: 'feedback', feedbackId: a, digest: digests.get(a) },
+      { actor: owner.id, mcp: false, action: 'answer', tab: 'feedback', feedbackId: c, digest: digests.get(c) },
+    ].sort((x, y) => x.feedbackId - y.feedbackId));
+    expect(JSON.stringify(rowsAdded)).not.toContain(marker);
+  });
 });

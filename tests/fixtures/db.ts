@@ -122,10 +122,13 @@ export async function makeLegacyPending(q: Sql, gladiatorId: string, operationId
 export const request = (token: string, body: unknown) => new Request('http://local/game-command', {
   method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' }, body: JSON.stringify(body),
 });
-/** HTTP transport directly to the running Edge container; bypasses only local Kong's CORS rewrite. */
-export function directEdge(token: string, body: unknown, origin = 'http://127.0.0.1:3000') {
+/**
+ * HTTP transport directly to the running Edge container; bypasses only local Kong's CORS rewrite. `fn` is the function's path:
+ * `game-command` (the default) or `game-info`.
+ */
+export function directEdge(token: string, body: unknown, origin = 'http://127.0.0.1:3000', fn: 'game-command' | 'game-info' = 'game-command') {
   const config = [
-    'url = "http://supabase_edge_runtime_Cloudiator:8081/game-command"', 'request = "POST"', 'dump-header = "-"', 'silent', 'show-error',
+    `url = "http://supabase_edge_runtime_Cloudiator:8081/${fn}"`, 'request = "POST"', 'dump-header = "-"', 'silent', 'show-error',
     `header = ${JSON.stringify(`Authorization: Bearer ${token}`)}`, 'header = "Content-Type: application/json"',
     `header = ${JSON.stringify(`Origin: ${origin}`)}`, `data-binary = ${JSON.stringify(JSON.stringify(body))}`,
   ].join('\n');

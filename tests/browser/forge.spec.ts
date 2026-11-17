@@ -28,7 +28,8 @@ test.describe('salvage and Forge through the live client transport', () => {
     expect(flow.state.inventory.some(item => item.id === bow.id)).toBe(false);
   });
 
-  test("Salvage and the Forge's Upgrade follow the chosen item when two swords differ, as hover and focus move (salvage, forge)", async ({ page, context }, info) => {
+  // R14: needs RULES_V3 + items Task 8 forge key
+  test.fixme("Salvage and the Forge's Upgrade follow the chosen item when two swords differ, as hover and focus move (salvage, forge)", async ({ page, context }, info) => {
     const flow = await itemsFlow(context, forgeOwner(), 'v3'), [upgraded, plain] = flow.state.inventory;
     await page.goto('/game/'); const menu = await openMenu(page, 'Inventory and shops');
     const card = await selectItem(menu, plain.id);
@@ -61,7 +62,8 @@ test.describe('salvage and Forge through the live client transport', () => {
     await expect(sectionStrip(menu).getByRole('button', { name: 'Go to section: Forge', exact: true })).toHaveAttribute('aria-current', 'step');
   });
 
-  test('upgrades to +2: the posted body, the outcome and the new tag (forge)', async ({ page, context }) => {
+  // R14: needs RULES_V3 + items Task 8 forge key
+  test.fixme('upgrades to +2: the posted body, the outcome and the new tag (forge)', async ({ page, context }) => {
     const flow = await itemsFlow(context, forgeOwner(), 'v3'), weapon = flow.state.inventory[0];
     await page.goto('/game/'); const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Forge');
     const card = await selectItem(menu, weapon.id, true);

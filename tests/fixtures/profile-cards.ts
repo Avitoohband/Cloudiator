@@ -39,7 +39,7 @@ export function ownerBuild(owner: OwnerState): PublicBuild {
   for (const slot of Object.keys(equipment) as EquipmentSlot[]) {
     const id = owner.currentBuild.equipment[slot];
     const item = id === null ? undefined : owner.inventory.find(candidate => candidate.id === id);
-    equipment[slot] = item ? { catalogId: item.catalogId, catalogVersion: item.catalogVersion, tier: item.tier, rarity: item.rarity, stats: structuredClone(item.stats) } : null;
+    equipment[slot] = item ? { catalogId: item.catalogId, catalogVersion: item.catalogVersion, tier: item.tier, rarity: item.rarity, stats: structuredClone(item.stats), ...(item.upgrade === undefined ? {} : { upgrade: item.upgrade }) } : null;
   }
   return { stance: owner.currentBuild.stance, allocations: { ...owner.currentBuild.allocations }, equipment };
 }
@@ -59,6 +59,6 @@ export function profileCards(profiles: Readonly<Record<string, PublicProfile>>, 
       equipment: silhouetteGear(actor.equipmentSilhouettes),
     };
     return [id, { ...profile, build, joinedAtMs: nowMs - actor.level * DAY_MS, arenaRecord: records.get(id) ?? { wins: 0, losses: 0 }, banner: banners.has(id),
-      titlesEarned: 0 }];
+      titlesEarned: 0, titles: [], achievements: null }];
   }));
 }

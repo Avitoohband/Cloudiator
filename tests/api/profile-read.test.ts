@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { TITLES_V1 } from '@domain/titles';
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
 import { createLiveGateway } from '../../src/lib/api/gateway';
@@ -31,10 +32,35 @@ const BUILD = { stance: 'defensive', allocations: { strength: 5, agility: 1, vit
 const profile = (over: Record<string, unknown> = {}) => ({ profile: { actor: ACTOR, combatStrength: null, rating: 1040, prestige: [],
   build: BUILD, joinedAtMs: 1_791_000_000_000, arenaRecord: { wins: 9, losses: 5 }, ...over } });
 
+test('parses catalog-ordered public titles, achievements and upgraded gear (showoff)', async () => {
+  const titles = ['collector', 'pathfinder', 'wanderer', 'pathfinder'];
+  const achievements = { arenaWins: 31, bestTournament: 2, dungeonClears: 2, expeditionsWon: 58, private: 'omit' };
+  const build = { ...BUILD, equipment: { ...BUILD.equipment, weapon: { ...BUILD.equipment.weapon, upgrade: 2 } } };
+  const value = await readProfile(api(profile({ titles, achievements, build })).client, ACTOR.gladiatorId);
+  expect(value.titles).toEqual(TITLES_V1.filter(title => titles.includes(title.id)).map(title => title.id));
+  expect(value.achievements).toEqual({ arenaWins: 31, bestTournament: 2, dungeonClears: 2, expeditionsWon: 58 });
+  expect(value.build?.equipment.weapon?.upgrade).toBe(2);
+});
+
+test('malformed public titles and achievements become [] and null; bad upgrades cannot reach the card (showoff)', async () => {
+  for (const titles of [undefined, null, 'pathfinder', {}, [1], ['pathfinder', null], ['unknown-title']]) {
+    expect((await readProfile(api(profile({ titles })).client, ACTOR.gladiatorId)).titles).toEqual([]);
+  }
+  const good = { arenaWins: 31, bestTournament: null, dungeonClears: 2, expeditionsWon: 58 };
+  expect((await readProfile(api(profile({ achievements: good })).client, ACTOR.gladiatorId)).achievements).toEqual(good);
+  for (const achievements of [undefined, null, [], {}, { ...good, arenaWins: -1 }, { ...good, dungeonClears: 1.5 }, { ...good, bestTournament: 3 }, { ...good, expeditionsWon: '58' }]) {
+    expect((await readProfile(api(profile({ achievements })).client, ACTOR.gladiatorId)).achievements).toBeNull();
+  }
+  for (const upgrade of [0, -1, 4, 1.5, '2', null]) {
+    const build = { ...BUILD, equipment: { ...BUILD.equipment, weapon: { ...BUILD.equipment.weapon, upgrade } } };
+    expect((await readProfile(api(profile({ build })).client, ACTOR.gladiatorId)).build).toBeNull();
+  }
+});
+
 test('maps the build, the creation time and the Arena record', async () => {
   const { client, requests } = api(profile());
   expect(await readProfile(client, ACTOR.gladiatorId)).toEqual({ actor: { ...ACTOR, title: null }, combatStrength: null, rating: 1040, prestige: [], build: BUILD,
-    joinedAtMs: 1_791_000_000_000, arenaRecord: { wins: 9, losses: 5 }, banner: false, titlesEarned: 0 });
+    joinedAtMs: 1_791_000_000_000, arenaRecord: { wins: 9, losses: 5 }, banner: false, titlesEarned: 0, titles: [], achievements: null });
   expect(requests[0].get('select')).toBe('profile');
   // The live gateway's profile is the same read, for a visitor.
   expect((await createLiveGateway().profile(ACTOR.gladiatorId)).build).toEqual(BUILD);
@@ -59,7 +85,7 @@ test('reads a malformed build as null, whatever part of it is wrong', async () =
 test('reads a profile from before M26 (without the three keys) with all three null', async () => {
   const { build: _b, joinedAtMs: _j, arenaRecord: _a, ...older } = profile().profile;
   expect(await readProfile(api({ profile: older }).client, ACTOR.gladiatorId)).toEqual({ actor: { ...ACTOR, title: null }, combatStrength: null, rating: 1040, prestige: [],
-    build: null, joinedAtMs: null, arenaRecord: null, banner: false, titlesEarned: 0 });
+    build: null, joinedAtMs: null, arenaRecord: null, banner: false, titlesEarned: 0, titles: [], achievements: null });
 });
 
 // Patch 1.6 (spec "The Arena banner", M27): the profile read publishes whether the gladiator owns the Arena banner. Only `true` is a banner; a

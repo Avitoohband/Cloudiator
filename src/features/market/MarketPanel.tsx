@@ -234,7 +234,7 @@ export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCance
                   <h3 className={styles.name}>{name}<span className={styles.rarity}>{capital(rarity)}</span>{own && <span className={styles.yours}>Your listing</span>}</h3>
                   <p className={styles.grade}>{`Level ${tier} · ${rarity} · Tradable`}</p>
                   {/* The stat chips are the Inventory card's lines, as terms and values (not list items, so a row's items are only the rows). */}
-                  <dl className={styles.stats}>{itemStatLines(row.item).filter(([label, value]) => label !== 'Attribute bonuses' || value !== 'None')
+                  <dl className={styles.stats}>{itemStatLines(row.item, rules).filter(([label, value]) => label !== 'Attribute bonuses' || value !== 'None')
                     .map(([label, value]) => <div key={label} className={label === 'Weight' ? styles.weight : undefined}><dt>{label}</dt> <dd>{value}</dd></div>)}</dl>
                   <p className={styles.time}>{`Listed ${listedAgo(row.listedAtMs, now)} · `}<span className={expired ? styles.expiredText : undefined}>{timeLeft(row.expiresAtMs, now)}</span>
                     {` · ${npcValueText(row.item, rules)}`}</p>
@@ -423,7 +423,7 @@ function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boo
           <ItemIcon catalogId={item.catalogId} size={48} />
           <div><h3>{itemName(item)}</h3><p>{`Level ${item.tier} · ${item.rarity} · Tradable`}</p></div>
         </div>
-        <ItemStats item={item} />
+        <ItemStats item={item} rules={rules} />
         <div className={styles.listBox}>
           <h4>List on the Marketplace</h4>
           <label className={styles.priceLabel} htmlFor={priceId}>Price in gold</label>

@@ -9,13 +9,13 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { deriveStats } from '@domain/stats';
 import { fixedClassAndPoints } from '../build/fixed-build';
 import { GEAR_SLOTS, blockedText, nextEquipment, removeCommand, wearCommand, wearState, wornNow, type GearCommand, type WearState } from '../inventory/gear';
-import { itemStatLines } from '../inventory/item-presentation';
+import { itemName, itemStatLines } from '../inventory/item-presentation';
 import { groupStacks, isStackable, type StackTile } from '../inventory/stacks';
 
 /** A slot's name on My gladiator (the Worn equipment row's words). */
 export const SLOT_NAMES: Record<EquipmentSlot, string> = { weapon: 'Weapon', offHand: 'Off hand', head: 'Head', body: 'Body', feet: 'Feet' };
 
-export const itemName = (item: ItemInstance) => CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId;
+export { itemName };
 /** "Sword, level 1 common": the Inventory's label, which tells two same-name pieces apart. */
 export const itemLabel = (item: ItemInstance) => `${itemName(item)}, level ${item.tier} ${item.rarity}`;
 /** "Sword, level 1 · common": the Inventory's "Next:" words. */

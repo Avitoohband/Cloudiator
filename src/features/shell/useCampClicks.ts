@@ -82,7 +82,7 @@ export function useCampClicks({ bridge, open, viewer, world, show, focusCamp }: 
   }), [bridge, openCard]);
   useEffect(() => bridge.on('open-merchant', ({ merchant }) => {
     if (viewerRef.current !== 'player') { show('gladiator'); return; }
-    setShop(current => ({ merchant: merchant === 'weapons' ? 'weaponsmith' : 'armorer', request: (current?.request ?? 0) + 1 }));
+    setShop(current => ({ merchant: merchant === 'weapons' ? 'weaponsmith' : merchant === 'healer' ? 'healer' : 'armorer', request: (current?.request ?? 0) + 1 }));
     show('inventory');
   }), [bridge, show]);
 

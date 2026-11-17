@@ -1,13 +1,15 @@
 'use client';
 
 // The Inventory and shops menu: the bag (search, sort and the chips over an icon grid, the chosen piece's card, what is worn now) and the
-// Shops (`ShopPanel`). Patch 1.9 Task 33 (menus with Back and Next, the approved paged-menus mockup): two named sections, Inventory and
-// Shops, under the strip; a merchant's stall and "Open Buy back" open the Shops. The grid shows one page of whole rows (`useGridPage`).
+// Shops (`ShopPanel`) and the Forge. The strip names each section; a merchant's stall and "Open Buy back" open the Shops. The grids show
+// one page of whole rows (`useGridPage`). The Supporter shop can append its fourth section to the same list.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import type { EquipmentSlot, GameCommand } from '@contracts/commands';
+import type { DrinkStaminaValue, EquipmentSlot, ForgeValue, GameCommand, SalvageValue } from '@contracts/commands';
 import type { BuyBackEntry, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { npcSaleValue, type Merchant } from '@domain/inventory';
+import { healthPotionBelowOf, isPotion } from '@domain/potions';
+import { forgedDamage, salvageYield, upgradeSuffix } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -31,46 +33,51 @@ import { ItemSearch, MatchCount, NoMatch } from './ItemSearch';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
 import { INVENTORY_SORTS, queryItems, type Queryable, type SortKey } from './item-query';
 import { refusalText, saleRunRefusal } from './refusal-text';
+import { drankText, drinkRefusal, inFightText } from './potion-text';
+import { StaminaPotionControl } from './StaminaPotionControl';
+import { itemName } from './item-presentation';
+import { ForgePanel } from '../forge/ForgePanel';
+import { forgeDone, forgeRefusal, salvageBody, salvageButton, salvageDone, salvageLine } from '../forge/forge-text';
+import { AtlasIcon } from '../shops/ShopArt';
 import {
   GEAR_SLOTS, SLOT_LABELS, blockedText, cancelGearCommand, changedSlots, isWearable, keepsOtherChanges, nextEquipment, pendingNote,
   undoCommand, wearBadge, wearBadgeText, wearCommand, wearState, wornNow, type GearCommand,
 } from './gear';
 import styles from './InventoryPanel.module.css';
 
-type InventoryCommand = Extract<GameCommand, { kind: 'buy-shop' | 'sell-item' | 'discard-item' | 'buy-back' }>;
+type InventoryCommand = Extract<GameCommand, { kind: 'buy-shop' | 'sell-item' | 'discard-item' | 'buy-back' | 'drink-stamina-potion' | 'salvage-item' | 'forge-upgrade' }>;
 type Intent = Omit<Extract<InventoryCommand, { kind: 'buy-shop' }>, 'operationId'> | Omit<Extract<InventoryCommand, { kind: 'sell-item' | 'discard-item' }>, 'operationId'>
-  | Omit<Extract<InventoryCommand, { kind: 'buy-back' }>, 'operationId'>;
-const filters = ['All', 'Weapons', 'Armor', 'Materials'] as const;
+  | Omit<Extract<InventoryCommand, { kind: 'buy-back' | 'drink-stamina-potion' | 'salvage-item' | 'forge-upgrade' }>, 'operationId'>;
+const filters = ['All', 'Weapons', 'Armor', 'Materials', 'Potions'] as const;
 type Filter = typeof filters[number];
-const itemName = (item: ItemInstance) => item.catalogId === 'salvage' ? 'Salvage' : CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId;
 /** A piece's level and rarity: two pieces of one kind share a name, and this tells them apart. */
 const itemDetail = (item: ItemInstance) => `Level ${item.tier} · ${item.rarity}`;
 const itemBinding = (item: ItemInstance) => item.binding === 'bound' ? 'Account-bound' : 'Tradable';
-/** A material (salvage) is one piece with its own quantity; every other piece is one item. */
-const isMaterial = (item: ItemInstance) => item.catalogId === CATALOG_V1.salvage.id || item.quantity > 1;
+/** Salvage and potion stacks carry a quantity on one bag row. */
+const isMaterial = (item: ItemInstance) => item.catalogId === CATALOG_V1.salvage.id || isPotion(item.catalogId) || item.quantity > 1;
 /** What `send` tells a caller that waits for it: whether the server took the command, or why not; null when it was not sent. */
 type Sent = { ok: true } | { ok: false; code: string } | null;
 const itemLabel = (item: ItemInstance) => `${itemName(item)}, level ${item.tier} ${item.rarity}`;
-const isReserved = (owner: OwnerState, item: ItemInstance) => item.reservation !== null || !!owner.pendingBuild?.reservedItemIds.includes(item.id);
+const isReserved = (owner: OwnerState, item: ItemInstance) => item.reservation !== null || Object.values(owner.currentBuild.equipment).includes(item.id) || !!owner.pendingBuild?.reservedItemIds.includes(item.id);
 
 /** What search and sort read from a piece in the bag: its name, level, stats and what an NPC pays for it. */
-function itemView(item: ItemInstance): Queryable {
-  return { name: itemName(item), level: item.tier, damage: item.stats.damage, armor: item.stats.armor, weight: item.stats.weight, sell: npcSaleValue(item, CATALOG_V1) };
+function itemView(item: ItemInstance, rules: Rules): Queryable {
+  return { name: itemName(item), level: item.tier, damage: forgedDamage(item, rules), armor: item.stats.armor, weight: item.stats.weight, sell: npcSaleValue(item, CATALOG_V1, rules) };
 }
 
 function matchesFilter(item: ItemInstance, filter: Filter) {
   const slot = CATALOG_V1.items[item.catalogId]?.slot;
   return filter === 'All' || (filter === 'Weapons' && slot === 'weapon')
-    || (filter === 'Armor' && slot !== undefined && slot !== 'weapon') || (filter === 'Materials' && item.catalogId === 'salvage');
+    || (filter === 'Armor' && slot !== undefined && slot !== 'weapon') || (filter === 'Materials' && item.catalogId === 'salvage') || (filter === 'Potions' && isPotion(item.catalogId));
 }
 
-/** Patch 1.9 Task 33: the menu's two named sections (the approved paged-menus mockup). */
-export const INVENTORY_SECTIONS: readonly Section[] = [{ id: 'inventory', name: 'Inventory' }, { id: 'shops', name: 'Shops' }];
-const SHOPS = 1;
+/** 2.0: the approved three-section strip; the payments plan appends Supporter shop. */
+export const INVENTORY_SECTIONS: readonly Section[] = [{ id: 'inventory', name: 'Inventory' }, { id: 'shops', name: 'Shops' }, { id: 'forge', name: 'Forge' }];
+const SHOPS = 1, FORGE = 2;
 /** An outcome line held in its place while the next command is on its way (Task 33 fix round 1): nothing moves until the new line comes. */
 type HeldOutcome = { place: string; message: string; error: string; retry: boolean; sold: boolean };
 
-export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1 }: {
+export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1, openBattlePlan }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; preview?: boolean;
   /** The active rules (Patch 1.6): what an NPC merchant pays for salvage (10 gold a unit under v1, 4 under v2); gear values stay. */
   rules?: Rules;
@@ -78,11 +85,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   initialMerchant?: Merchant;
   /** Counts merchant clicks: each one opens the shops at `initialMerchant` again, even the same merchant's. */
   merchantRequest?: number;
+  openBattlePlan?(): void;
 }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
   /** Patch 1.9: the last outcome was a gear sale, so it offers "Open Buy back"; and how many times that was pressed (the Shops open on Buy back). */
   const [sold, setSold] = useState(false), [buyBackRequest, setBuyBackRequest] = useState(0);
   const [confirmation, setConfirmation] = useState<{ itemId: string; quantity: number } | 'stale' | null>(null);
+  const [salvageConfirmation, setSalvageConfirmation] = useState<{ itemId: string } | 'stale' | null>(null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState<Filter>('All');
   const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest');
@@ -103,16 +112,18 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const attempt = useRef<InventoryCommand | GearCommand | null>(null), sending = useRef(false), mounted = useRef(false);
   /** What the command in `attempt` says when it succeeds: kept with it, so a retry says the same. */
   const success = useRef('');
+  const itemAttempt = useRef<{ item: ItemInstance; rules: Rules } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const salvageDialog = useRef<HTMLDialogElement>(null), staleSalvageNotice = useRef<HTMLParagraphElement>(null);
   const staleDiscardNotice = useRef<HTMLParagraphElement>(null);
   const panelId = useId(), gearHeading = `${panelId}-gear`, previewNote = `${panelId}-preview`;
   const detailsId = `${panelId}-details`;
   // Identical pieces share a tile (`groupStacks`); search, the filters and every sort read a tile by its first piece, and "Newest" is the bag's order.
   const tiles = groupStacks(owner.inventory, item => isStackable(owner, item));
-  const visibleTiles = queryItems(tiles.filter(tile => matchesFilter(tile.items[0], filter)), tile => itemView(tile.items[0]), query, sort);
+  const visibleTiles = queryItems(tiles.filter(tile => matchesFilter(tile.items[0], filter)), tile => itemView(tile.items[0], rules), query, sort);
   const visibleCount = visibleTiles.reduce((total, tile) => total + tile.items.length, 0);
   // A search with no match under a chip that hides matches All would show says so ("No match for “sword” in Armor").
-  const hiddenBy = !visibleTiles.length && query.trim() && filter !== 'All' && queryItems(tiles, tile => itemView(tile.items[0]), query, sort).length ? filter : undefined;
+  const hiddenBy = !visibleTiles.length && query.trim() && filter !== 'All' && queryItems(tiles, tile => itemView(tile.items[0], rules), query, sort).length ? filter : undefined;
   const selected = visibleTiles.find(tile => tile.items.some(item => item.id === selectedId)) ?? visibleTiles[0];
   // Remember the displayed fallback so a refresh cannot replace a still-visible selection. With nothing shown (a search or a chip
   // with no match) the choice is kept, so clearing the search brings it back, as the Shops do (Task 21).
@@ -156,6 +167,11 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const confirmingItem = discardRequest && owner.inventory.find(item => item.id === discardRequest.itemId);
   const canConfirmDiscard = !!(discardRequest && confirmingItem && !isReserved(owner, confirmingItem) && discardRequest.quantity <= confirmingItem.quantity);
   if (discardRequest && !canConfirmDiscard) setConfirmation('stale');
+  const salvageRequest = salvageConfirmation === 'stale' ? null : salvageConfirmation;
+  const salvagingItem = salvageRequest && owner.inventory.find(item => item.id === salvageRequest.itemId);
+  const yieldAmount = salvagingItem ? salvageYield(salvagingItem) : null;
+  const canConfirmSalvage = !!(salvagingItem && yieldAmount !== null && !isReserved(owner, salvagingItem));
+  if (salvageRequest && !canConfirmSalvage) setSalvageConfirmation('stale');
   /** The shared clock's time to the minute: the queued gear's effective time is shown against it, as the build panel does (Task 23.10). */
   const nowMs = useMinuteNow(clock);
   const clockMode = useClockMode();
@@ -172,15 +188,23 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       dialog.current?.showModal();
     }
   }, [confirmation]);
+  useLayoutEffect(() => {
+    if (salvageConfirmation === 'stale') { salvageDialog.current?.close(); staleSalvageNotice.current?.focus(); }
+    else if (salvageConfirmation && !salvageDialog.current?.open) salvageDialog.current?.showModal();
+  }, [salvageConfirmation]);
   /** `done` is what a gear change says once it is queued or canceled, and `place` where its outcome shows; the trades and the retry say their own. */
   async function send(intent: Intent | InventoryCommand | GearCommand, done?: string, place?: string, quiet = false): Promise<Sent> {
     if (sending.current || (sellLock.current && !quiet)) return null;
-    if (preview) { setMessage('Actions are unavailable in this preview.'); return null; }
+    if (preview) { if (place) setWhere(place); setError(''); setRetry(false); setSold(false); setMessage('Actions are unavailable in this preview.'); return null; }
     if (confirmation === 'stale') setConfirmation(null);
     const comparable = (value: InventoryCommand | GearCommand | Intent) => { const { operationId: _id, ...rest } = value as InventoryCommand; return JSON.stringify(rest); };
     const again = attempt.current !== null && comparable(attempt.current) === comparable(intent);
     const command = again && attempt.current ? attempt.current : { ...intent, operationId: crypto.randomUUID() } as InventoryCommand | GearCommand;
     if (done !== undefined) success.current = done; else if (!again) success.current = '';
+    if (!again && (command.kind === 'salvage-item' || command.kind === 'forge-upgrade')) {
+      const item = owner.inventory.find(item => item.id === command.itemId);
+      itemAttempt.current = item ? { item: structuredClone(item), rules } : null;
+    }
     const gear = command.kind === 'queue-build' || command.kind === 'cancel-build';
     if (!quiet) begin();
     // Fix round 1 (review Important 4): the last outcome keeps its room, unseen, until the new one comes, so nothing moves while this is on its way.
@@ -196,16 +220,27 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
           attempt.current = null;
           // A gear sale (it has its line: salvage says "Sale confirmed.") offers "Open Buy back", also after a Retry.
           if (!quiet && command.kind === 'sell-item' && success.current) setSold(true);
-          if (!quiet) setMessage(success.current || (command.kind === 'buy-shop' ? 'Purchase confirmed.' : command.kind === 'sell-item' ? 'Sale confirmed.'
-            : command.kind === 'buy-back' ? 'Bought back.' : 'Item discarded. No gold or renown awarded.'));
+          let itemMessage = '';
+          const basis = itemAttempt.current;
+          if (basis && command.kind === 'salvage-item') {
+            const value = result.value as SalvageValue;
+            itemMessage = salvageDone(itemName(basis.item), value.salvage, value.salvageOwned);
+          } else if (basis && command.kind === 'forge-upgrade') {
+            const value = result.value as ForgeValue;
+            itemMessage = forgeDone(CATALOG_V1.items[basis.item.catalogId]?.name ?? basis.item.catalogId, value.upgrade, forgedDamage(basis.item, basis.rules), forgedDamage({ ...basis.item, upgrade: value.upgrade }, basis.rules), value.salvageLeft);
+          }
+          if (!quiet) setMessage(itemMessage || (command.kind === 'drink-stamina-potion' ? (() => { const value = result.value as DrinkStaminaValue; return drankText(value.staminaAfter - value.staminaBefore, value.staminaAfter, owner.stamina.maximum); })()
+            : success.current || (command.kind === 'buy-shop' ? 'Purchase confirmed.' : command.kind === 'sell-item' ? 'Sale confirmed.'
+            : command.kind === 'buy-back' ? 'Bought back.' : 'Item discarded. No gold or renown awarded.')));
         }
         return { ok: true };
       } else {
         const transient = ['processing', 'unavailable', 'rate-limited'].includes(result.code);
         if (!quiet) setRetry(transient);
-        if (!quiet) setError(refusalText(gear, result.code, command.kind));
+        const refused = command.kind === 'drink-stamina-potion' ? drinkRefusal(result.code) ?? '' : command.kind === 'forge-upgrade' ? forgeRefusal(result.code) ?? '' : refusalText(gear, result.code, command.kind);
+        if (!quiet) setError(refused);
         // A gear change the server finds `invalid` no longer fits the build or the bag (`gearRefusal`): reload them.
-        const reload = ['conflict', 'not-found', 'inventory-full', 'sold', 'expired'].includes(result.code) || result.code === 'invalid' || (quiet && result.code === 'unavailable');
+        const reload = ['conflict', 'not-found', 'inventory-full', 'sold', 'expired'].includes(result.code) || result.code === 'invalid' || (command.kind === 'forge-upgrade' && result.code === 'insufficient-funds') || (command.kind === 'drink-stamina-potion' && result.code === 'daily-limit') || (quiet && result.code === 'unavailable');
         if (!transient && (quiet || !reload)) attempt.current = null;
         if (reload) {
           try { await refresh(); } catch (failure) {
@@ -215,7 +250,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
             // The command is kept, so Retry resends this very operation (the server answers it again) and reads the bag again; once
             // that read works the refusal stays, with nothing more to retry. Before, the command was dropped here and the "could not
             // be confirmed" Retry that followed sent nothing.
-            if (mounted.current) { setError(`${refusalText(gear, result.code, command.kind)} Your latest items could not be loaded. Retry sends it again and reloads your items.`); setRetry(true); }
+            if (mounted.current) { setError(`${refused} Your latest items could not be loaded. Retry sends it again and reloads your items.`.trim()); setRetry(true); }
             return { ok: false, code: result.code };
           }
         }
@@ -252,7 +287,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const locked = busy || selling !== null;
   const busyProps = locked ? { 'aria-disabled': true as const } : {};
   /** Keep a gear outcome reachable if the item is no longer shown in the detail card. */
-  const place = where === 'trade' || where === 'sale' || where === 'buyback' || selected?.items.some(item => item.id === where) ? where : 'gear';
+  const place = where === 'trade' || where === 'sale' || where === 'buyback' || where === 'forge' || selected?.items.some(item => item.id === where) ? where : 'gear';
   shownPlace.current = place;
   /** "Open Buy back" after a sale: the Shops section opens on Buy back, with the focus on its chip. */
   const openBuyBack = () => { setSection(SHOPS); setBuyBackRequest(n => n + 1); };
@@ -338,12 +373,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const discardable = tile.items[count - 1];
     const reserved = isReserved(owner, discardable);
     const loose = isStackable(owner, item);
-    const quantity = material ? (item.quantity > 1 ? quantities[item.id] ?? 1 : 1) : count > 1 && loose ? quantities[tile.key] ?? 1 : 1;
+    const quantity = material ? (item.quantity > 1 || isPotion(item.catalogId) ? quantities[item.id] ?? 1 : 1) : count > 1 && loose ? quantities[tile.key] ?? 1 : 1;
     const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= (material ? item.quantity : count);
     const value = npcSaleValue(item, CATALOG_V1, rules);
     const state = isWearable(item) ? wearState(owner, item) : null, badge = wearBadge(owner, item);
     const blocked = state ? blockedText(state, item) : null, blockedId = `${panelId}-${item.id}-blocked`, listingId = `${blockedId}-listing`;
     const wearName = itemLabel(item), slot = CATALOG_V1.items[item.catalogId]?.slot;
+    const salvage = salvageYield(discardable);
+    const removalReason = reserved ? discardable.reservation?.kind === 'listing' ? 'Listed for sale' : Object.values(worn).includes(discardable.id) ? 'Worn: change it first to discard or salvage it' : `Reserved: ${discardable.reservation?.kind ?? 'pending-build'}` : null;
+    const removalId = `${panelId}-${item.id}-removal`;
     const here = selling?.key === tile.key ? selling : null;
     /** While a run is going the stack shrinks under the quantity asked for: the run, not the stack, decides then. */
     const askable = valid || here !== null;
@@ -357,22 +395,35 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     return <article key={item.id} className={styles.card} data-testid={`item-${item.id}`} data-rarity={item.rarity}>
       <div className={styles.cardHead}>
         <ItemIcon catalogId={item.catalogId} size={48} />
-        <div><h3>{itemName(item)}</h3><p>{itemDetail(item)} · {itemBinding(item)}</p></div>
+        <div><h3>{itemName(item)}</h3><p>{isPotion(item.catalogId) ? 'Potion' : itemDetail(item)} · {itemBinding(item)}</p></div>
         {badge && <span className="gear-badge" data-badge={badge}>{wearBadgeText(badge, effective)}</span>}
       </div>
-      <ItemStats item={item} />
+      <ItemStats item={item} rules={rules} />
       <p>{owned} owned · {item.reservation?.kind === 'listing' ? <span id={state === 'listed' ? blockedId : listingId}>Listed for sale</span> : reserved ? `Reserved: ${item.reservation?.kind ?? 'pending-build'}` : 'Available'}</p>
       <p>{value === null ? 'Cannot sell to NPCs' : `NPC sell value: ${value} gold each`}</p>
-      {material && item.quantity > 1 && <label>Quantity for {itemName(item)}<input type="number" min="1" max={item.quantity} step="1" value={quantity || ''} onChange={event => setQuantities(values => ({ ...values, [item.id]: Number(event.target.value) }))} /></label>}
+      {item.catalogId === 'stamina-potion' && <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clockMode} busy={locked} drink={() => void send({ kind: 'drink-stamina-potion' }, undefined, item.id)} />}
+      {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
+        <button type="button" className={styles.linkButton} onClick={openBattlePlan}>Change it in the battle plan ›</button>
+        <p className={styles.hint}>Set in My gladiator › Worn equipment, next to your stance.</p></div>}
+      {item.catalogId === 'salvage' && <div className={styles.sellBox}><h4>The forge</h4><p>Salvage upgrades weapons at the Forge.</p>
+        <button type="button" className={styles.sellButton} onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}
+      {material && (item.quantity > 1 || isPotion(item.catalogId)) && <label>Quantity for {itemName(item)}<input type="number" min="1" max={item.quantity} step="1" value={quantity || ''} onChange={event => setQuantities(values => ({ ...values, [item.id]: Number(event.target.value) }))} /></label>}
       {blocked && state !== 'listed' && <p id={blockedId} className="gear-note">{blocked}</p>}
-      {count > 1 && <p className={styles.hint}>Wear and Discard use one item at a time.</p>}
+      {salvage !== null && <p className={styles.hint}>{salvageLine(salvage)}</p>}
+      {count > 1 && <p className={styles.hint}>Wear, Salvage and Discard use one item at a time.</p>}
+      {removalReason && <p id={removalId} className="gear-note">{removalReason}</p>}
       <div className={`item-actions ${styles.actions}`}>
         {state === 'queued' && slot ? <button type="button" className="gear-undo" disabled={preview} {...busyProps} aria-label={`Undo wearing ${wearName}`} aria-describedby={preview ? previewNote : undefined} onClick={() => undoItem(item, slot)}>Undo</button>
           : state === 'wearing' ? <button type="button" disabled aria-label={`Wearing ${wearName}`}>Wearing</button>
             : state ? <button type="button" className="gear-wear" disabled={preview || blocked !== null} {...busyProps} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
               aria-describedby={[blocked ? blockedId : '', preview ? previewNote : ''].filter(Boolean).join(' ') || undefined} onClick={() => wearItem(item, count - 1)}>Wear</button> : null}
         {material && <button type="button" disabled={reserved || value === null || !valid} {...busyProps} onClick={() => void send({ kind: 'sell-item', itemId: item.id, quantity })}>Sell</button>}
-        <button type="button" disabled={reserved || (material && !valid)} {...busyProps} onClick={() => {
+        {salvage !== null && <button type="button" disabled={reserved} {...busyProps} aria-describedby={removalReason ? removalId : undefined} onClick={() => {
+          if (sending.current || sellLock.current) return;
+          if (preview) { setWhere('trade'); setMessage('Actions are unavailable in this preview.'); }
+          else setSalvageConfirmation({ itemId: discardable.id });
+        }}>{salvageButton(salvage)} <AtlasIcon frame="salvage" size={18} /></button>}
+        <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalReason ? removalId : undefined} onClick={() => {
           if (sending.current || sellLock.current) return;
           if (preview) setMessage('Actions are unavailable in this preview.');
           else setConfirmation({ itemId: discardable.id, quantity: material ? quantity : 1 });
@@ -429,6 +480,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
                 <ItemIcon catalogId={item.catalogId} />
                 <span className={styles.level} aria-hidden="true">L{item.tier}</span>
                 {word && <span className={styles.mark} data-mark={word.toLowerCase()} aria-hidden="true">{word}</span>}
+                {upgradeSuffix(item) && <span className={styles.upgrade} aria-hidden="true">{upgradeSuffix(item).trim()}</span>}
                 {badge && <span className={styles.visuallyHidden} data-gear-badge={badge}>{status}</span>}
                 {count > 1 && <span className={styles.count} aria-hidden="true">×{count}</span>}
               </button>;
@@ -443,6 +495,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         onKeyDown={phoneCard.onKeyDown}>
         {phoneCard.phone && visibleTiles.length > 0 && <button type="button" className={styles.closeCard} aria-label="Close item card" onClick={() => phoneCard.close()}>×</button>}
         {confirmation === 'stale' && <p ref={staleDiscardNotice} role="alert" tabIndex={-1}>Your inventory changed. Review the updated inventory before discarding.</p>}
+        {salvageConfirmation === 'stale' && <p ref={staleSalvageNotice} role="alert" tabIndex={-1}>Your inventory changed. Review the updated inventory before salvaging.</p>}
         {/* A discard's or a material sale's line shows in the card while it lies over the grid (a phone), else at the section's end. */}
         {place === 'trade' && phoneCard.open && outcomes}
         {held?.place === 'trade' && phoneCard.open && heldAt('trade')}
@@ -486,7 +539,11 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {place === 'trade' && section === SHOPS && outcomes}
     {section === SHOPS && heldAt('trade')}
     <ShopPanel key={merchantRequest} initialMerchant={initialMerchant} owner={owner} busy={busy || selling !== null} preview={preview} buy={(catalogId, quantity) => void send({ kind: 'buy-shop', catalogId, catalogVersion: CATALOG_V1.version, quantity })}
-      clock={clock} buyBack={buyBack} buyBackOutcome={place === 'buyback' ? <>{outcomes}{heldAt('buyback')}</> : heldAt('buyback') || null} buyBackRequest={buyBackRequest} gridPage={gridPage} active={section === SHOPS} />
+      clock={clock} rules={rules} buyBack={buyBack} buyBackOutcome={place === 'buyback' ? <>{outcomes}{heldAt('buyback')}</> : heldAt('buyback') || null} buyBackRequest={buyBackRequest} gridPage={gridPage} active={section === SHOPS} />
+    </div>
+    <div className={styles.section} data-section="forge" hidden={section !== FORGE}>
+      <ForgePanel owner={owner} rules={rules} busy={locked} preview={preview} outcome={place === 'forge' ? <>{outcomes}{heldAt('forge')}</> : heldAt('forge') || null}
+        upgrade={itemId => void send({ kind: 'forge-upgrade', itemId }, undefined, 'forge')} goToInventory={() => setSection(0)} active={section === FORGE} />
     </div>
     </div>
     <dialog ref={dialog} aria-labelledby="discard-heading" onCancel={() => setConfirmation(null)} onClose={() => {
@@ -500,6 +557,18 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         setConfirmation(null);
         void send({ kind: 'discard-item', itemId: discardRequest.itemId, quantity: discardRequest.quantity });
       }}>Confirm discard</button>
+    </dialog>
+    <dialog ref={salvageDialog} aria-labelledby={`${panelId}-salvage-heading`} onCancel={() => setSalvageConfirmation(null)} onClose={() => {
+      if (!salvageDialog.current?.open) setSalvageConfirmation(current => current === 'stale' ? current : null);
+    }}>
+      <h2 id={`${panelId}-salvage-heading`}>Salvage the {salvagingItem ? itemName(salvagingItem) : ''}?</h2>
+      <p>{salvagingItem && yieldAmount !== null ? salvageBody(itemName(salvagingItem), yieldAmount, salvagingItem.tier) : ''}</p>
+      <button type="button" autoFocus onClick={() => { salvageDialog.current?.close(); setSalvageConfirmation(null); }}>Keep item</button>
+      <button type="button" className={styles.drinkButton} {...busyProps} disabled={!canConfirmSalvage} onClick={() => {
+        if (sending.current || !salvageRequest || !canConfirmSalvage) return;
+        salvageDialog.current?.close(); setSalvageConfirmation(null);
+        void send({ kind: 'salvage-item', itemId: salvageRequest.itemId }, undefined, 'trade');
+      }}>{salvageButton(yieldAmount ?? 0)} <AtlasIcon frame="salvage" size={18} /></button>
     </dialog>
   </div></>;
 }

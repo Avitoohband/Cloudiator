@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import type { Attributes, GameCommand, Stance } from '@contracts/commands';
 import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
-import type { BuildInput } from '@domain/types';
+import type { BuildInput, Rules } from '@domain/types';
+import { itemName } from '../inventory/item-presentation';
 import { validateBuild } from '@domain/build';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -49,10 +50,10 @@ const wholePoints = (value: number) => Number.isSafeInteger(value) && value >= 0
 type BuildCommand = Extract<GameCommand, { kind: 'queue-build' | 'cancel-build' }>;
 function BuildSummary({ build, inventory }: { build: BuildView; inventory: ItemInstance[] }) {
   return <><p>{build.classId} · {build.stance}</p><dl>{attributes.map(key => <div key={key}><dt>{key}</dt><dd>{build.allocations[key]}</dd></div>)}
-    {equipmentSlots.map(slot => { const item = inventory.find(item => item.id === build.equipment[slot]); return <div key={slot}><dt>{slot}</dt><dd>{item ? CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId : 'None'}</dd></div>; })}</dl></>;
+    {equipmentSlots.map(slot => { const item = inventory.find(item => item.id === build.equipment[slot]); return <div key={slot}><dt>{slot}</dt><dd>{item ? itemName(item) : 'None'}</dd></div>; })}</dl></>;
 }
 
-export function BuildPanel({ owner, gateway, refresh, clock }: { owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock }) {
+export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; rules?: Rules }) {
   /** The shared display clock's time to the minute: the pending build's effective time is shown against it (Task 23.10). */
   const nowMs = useMinuteNow(clock);
   const clockMode = useClockMode();
@@ -196,7 +197,7 @@ export function BuildPanel({ owner, gateway, refresh, clock }: { owner: OwnerSta
         {/* Respec, a paid option to come (Avi, change round 1): shown gray and aria-disabled with the line that says so; it does nothing. */}
         <div className="build-respec"><button type="button" aria-disabled="true" aria-describedby={respecId}>Respec</button><span id={respecId}>Coming later as a paid option</span></div>
       </fieldset>
-      <BuildEquipment draft={draft} owner={owner} busy={busy} reviewId={equipmentInvalid ? reviewId : undefined} onChange={update} />
+      <BuildEquipment draft={draft} owner={owner} busy={busy} reviewId={equipmentInvalid ? reviewId : undefined} onChange={update} rules={rules} />
       {stats && <div className="creation-preview"><p>Maximum stamina: {stats.maxStamina} · Stamina after change: {preserveStamina(owner.stamina.current, stats.maxStamina)}</p>
         <p>Load: {stats.load} / {stats.loadCapacity} · Combat efficiency: {Math.round(stats.efficiency * 100)}%</p><p>Raising Endurance increases capacity without restoring current stamina.</p></div>}
       {!valid.ok && <p id={reviewId} role="status">Review your build: {valid.reason}.</p>}

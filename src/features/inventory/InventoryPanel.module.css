@@ -94,6 +94,7 @@
 .mark[data-mark="next"] { color: var(--gold); background: #5b4322; }
 .mark[data-mark="listed"] { color: #dccdf2; background: #3a3342; }
 .count { inset: auto 3px 2px auto; color: #f3e2b3; background: #14120f; font-size: 11px; font-variant-numeric: tabular-nums; }
+.upgrade { position: absolute; inset: auto auto 2px 2px; padding: 0 3px; border-radius: 3px; color: var(--gold); background: #5b4322; font: 700 10px/14px system-ui, sans-serif; }
 /* A stack is drawn as layers behind its tile. */
 .grid .tile[data-stack] { box-shadow: 3px 3px 0 -0.5px #4a4036, 6px 6px 0 -1px #2c2620; }
 .grid .tile[data-stack][aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--gold), 3px 3px 0 -0.5px #4a4036, 6px 6px 0 -1px #2c2620; }
@@ -132,6 +133,12 @@
 .actions > :first-child:is(:global(.gear-wear), :global(.gear-undo)) { flex-basis: 100%; }
 
 .hint { color: var(--muted); font-size: .78rem !important; }
+.potionRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; }
+.potionSummary { flex: 1 1 9rem; min-width: 0; }
+.potionSummary p { margin: 0; font-size: .85rem; }
+.drinkButton { min-height: 44px; padding: 8px 16px; color: #101625; background: var(--gold); border: 1px solid #ffdf97; border-radius: 6px; font-weight: 700; }
+.drinkButton:disabled { background: #292526; color: #cbbfae; border-color: #655847; }
+.sellBox .linkButton { min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--gold); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 
 .sellBox { margin-top: 10px; padding: 9px 10px 10px; border: 1px solid #4a4030; border-radius: 8px; background: #1a1914; }
 .sellBox h4 { margin: 0 0 6px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }

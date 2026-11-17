@@ -2,6 +2,8 @@
 // and the My gladiator equip picker group the same way.
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { isPotion } from '@domain/potions';
+import { upgradeOf } from '@domain/forge';
 import { wearBadge } from './gear';
 
 /** One tile: its pieces in the bag's order. `key` is the first piece's id, the id the tile and its card are known by. */
@@ -13,7 +15,7 @@ export type StackTile = { key: string; items: ItemInstance[] };
  * and the card say what is true of exactly that piece.
  */
 export function isStackable(owner: OwnerState, item: ItemInstance): boolean {
-  return item.catalogId !== CATALOG_V1.salvage.id && item.quantity === 1 && item.reservation === null
+  return item.catalogId !== CATALOG_V1.salvage.id && !isPotion(item.catalogId) && item.quantity === 1 && item.reservation === null
     && !owner.pendingBuild?.reservedItemIds.includes(item.id) && wearBadge(owner, item) === null;
 }
 
@@ -21,7 +23,7 @@ export function isStackable(owner: OwnerState, item: ItemInstance): boolean {
  * The kind pieces stack by: the catalog id (which holds the level and the rarity) and its catalog version (pieces of two versions may
  * differ), the level and rarity themselves, and the binding.
  */
-const stackKind = (item: ItemInstance) => `${item.catalogId}|${item.catalogVersion}|${item.tier}|${item.rarity}|${item.binding}`;
+const stackKind = (item: ItemInstance) => `${item.catalogId}|${item.catalogVersion}|${item.tier}|${item.rarity}|${item.binding}|${upgradeOf(item)}`;
 
 /**
  * The tiles of `items`: stackable pieces of one kind (the catalog id and version, which hold the level and the rarity, and the binding)

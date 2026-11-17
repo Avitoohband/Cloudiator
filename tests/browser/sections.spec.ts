@@ -4,9 +4,9 @@ import { closeMenu, cornerChip, openMenu, quietArrivals } from './shell-helpers'
 import { openSection, sectionBar, sectionStrip, shownSection } from './section-helpers';
 
 // Patch 1.9 Task 33 (menus with Back and Next, the approved paged-menus mockup): My gladiator opens as five named sections and Inventory and
-// shops as two; the strip under the title is the section navigation (its name, the circles, previous and next, ← and →), and a section with
+// shops as three; the strip under the title is the section navigation (its name, the circles, previous and next, ← and →), and a section with
 // no paged list of its own also has the bottom bar "‹ Level and stamina · 3 of 5 · Worn equipment ›". The inventory grid and the shop grid
-// page whole rows: 24 tiles on a desktop panel (six columns), 15 on a phone (five). The fixture preview's demo bag holds 14 tiles.
+// page whole rows: 24 tiles on a desktop panel (six columns), 15 on a phone (five). The fixture preview's demo bag holds 16 tiles.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const SECTIONS = ['Overview', 'Level and stamina', 'Attributes and stats', 'Worn equipment', 'History'];
 
@@ -128,12 +128,12 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(shownSection(menu)).toHaveText('Worn equipment');
   });
 
-  test('Inventory and shops opens on Inventory; one page of tiles pads its last row with free slots and has no bar; the arrow keys stay in the grid', async ({ page }, info) => {
+  test('Inventory and shops opens on Inventory; tiles page in whole rows, padding the last row; the arrow keys stay in the grid', async ({ page }, info) => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
     const menu = await openMenu(page, 'Inventory and shops');
     await expect(shownSection(menu)).toHaveText('Inventory');
-    await expect(circles(menu)).toHaveCount(2);
+    await expect(circles(menu)).toHaveCount(3);
     // ‹ › are the pointer layout's; a phone's strip has its circles only (fix round 2 ruling).
     if (info.project.name === 'mobile') await expect(sectionStrip(menu).getByRole('button', { name: 'Next section: Shops', exact: true })).toHaveCount(0);
     else await expect(sectionStrip(menu).getByRole('button', { name: 'Next section: Shops', exact: true })).toBeVisible();
@@ -141,12 +141,17 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(sectionBar(menu)).toHaveCount(0);
     const size = await pageSize(page);
     const grid = menu.getByTestId('inventory-grid');
-    // Fix round 1: the tiles page, and only the last page is padded with free slots to whole rows. 14 tiles fit one page (24 in six columns,
-    // 15 in five): no bar, and the row is filled: 14 + 4 = 18 cells in six columns, 14 + 1 = 15 in five. The slot count still says the bag.
-    await expect(grid.getByRole('button')).toHaveCount(14);
+    // The two potion stacks add two tiles: one desktop page, two phone pages. Only the last row is padded with free slots.
+    await expect(grid.getByRole('button')).toHaveCount(Math.min(size, 16));
     await expect(gridCells(grid)).toHaveCount(size === 24 ? 18 : 15);
-    await expect(pages(menu)).toHaveCount(0);
-    await expect(menu.getByText('19 / 60 slots', { exact: true })).toBeVisible();
+    await expect(pages(menu)).toHaveCount(size === 24 ? 0 : 1);
+    if (size === 15) {
+      await pages(menu).getByRole('button', { name: 'Next page', exact: true }).click();
+      await expect(grid.getByRole('button')).toHaveCount(1);
+      await expect(gridCells(grid)).toHaveCount(5);
+      await pages(menu).getByRole('button', { name: 'Go to page 1', exact: true }).click();
+    }
+    await expect(menu.getByText('21 / 60 slots', { exact: true })).toBeVisible();
     const columns = await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
     expect(columns).toBe(size === 24 ? 6 : 5);
     // ← and → on a tile stay with the grid; on a filter chip they move the section.

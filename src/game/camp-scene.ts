@@ -582,7 +582,11 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const id = `npc:${routine.npcId}`;
         const container = this.makeContainer([sprite], id, true);
         // A click talks, for players and visitors alike; Brutus and Livia too (their stalls open the shops, Task 11).
-        container.on('pointerup', (pointer: PhaserNS.Input.Pointer) => { if (!dragged(pointer)) this.talkTo(id); });
+        container.on('pointerup', (pointer: PhaserNS.Input.Pointer) => {
+          if (dragged(pointer)) return;
+          this.talkTo(id);
+          if (routine.npcId === 'healer') deps.bridge.emit('open-merchant', { merchant: 'healer' });
+        });
         views.set(id, {
           id, kind: 'npc', name, container, layers: [{ id: 'npc', sprite }], look: '', label: this.makeLabel(name).setColor('#ffe48f'),
           x: 0, y: 0, action: 'idle', facing: 'se', offsetMs: 0, walk: null, placement: null, location: null,

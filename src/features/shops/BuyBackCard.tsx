@@ -7,6 +7,7 @@
 // aria-disabled.
 import { useId } from 'react';
 import type { BuyBackEntry, OwnerState } from '@contracts/reads';
+import type { Rules } from '@domain/types';
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
 import { ItemIcon, ItemStats } from '../inventory/ItemPresentation';
@@ -16,8 +17,9 @@ import { CurrencyIcon } from './ShopArt';
 import { BUY_BACK_SAME_PRICE, availableLine, buyBackBlock, buyBackName, soldWhen } from './buy-back';
 import styles from './ShopPanel.module.css';
 
-export function BuyBackCard({ entry, owner, clock, busy, preview, buyBack }: {
+export function BuyBackCard({ entry, owner, clock, busy, preview, buyBack, rules }: {
   entry: BuyBackEntry; owner: OwnerState; clock: DisplayClock; busy: boolean; preview: boolean; buyBack(entry: BuyBackEntry): void;
+  rules?: Rules;
 }) {
   const ids = useId();
   const nowMs = useMinuteNow(clock);
@@ -30,7 +32,7 @@ export function BuyBackCard({ entry, owner, clock, busy, preview, buyBack }: {
       <ItemIcon catalogId={item.catalogId} size={48} />
       <div><h3>{buyBackName(entry)}</h3><p id={factsId}>Level {item.tier} · {item.rarity} · {item.binding === 'bound' ? 'Account-bound' : 'Tradable'}</p></div>
     </div>
-    <ItemStats item={item} />
+    <ItemStats item={item} rules={rules} />
     <p id={soldId} className={styles.soldLine}>Sold for <b>{price} gold</b> · {soldWhen(entry.soldAtMs, nowMs, mode)}</p>
     <p className={styles.soft}>{availableLine(entry.expiresAtMs, nowMs)}</p>
     <div className={`item-actions ${inventory.actions}`}>

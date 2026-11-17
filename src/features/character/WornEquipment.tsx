@@ -19,6 +19,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, t
 import type { EquipmentSlot } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { RULES_V1 } from '@domain/rules-v1';
+import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
@@ -58,8 +59,9 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 
 type Outcome = { role: 'status' | 'alert'; text: string };
 
-export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp }: {
+export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules }: {
   owner: OwnerState;
+  rules?: Rules;
   /** The live gateway: gear commands always go online. */
   gateway: GameGateway;
   refresh(): Promise<void>;
@@ -398,7 +400,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
         and what follows is inert meanwhile, so neither Tab nor a click reaches a control under it. */}
     {open && renderPicker(open)}
     <div className={styles.details} data-covered={open ? '' : undefined}>
-      <EquipmentDetails label="Worn equipment details" item={inspectedItem} detailsRef={detail}
+      <EquipmentDetails label="Worn equipment details" item={inspectedItem} detailsRef={detail} rules={rules}
         empty={inspected ? (worn[inspected] ? 'This equipment is unavailable.' : 'No equipment worn in this slot.')
           : wearing ? 'Choose a slot to see its stats and weight, or to change it.' : 'No equipment worn. Choose a slot to wear something from your inventory.'} />
     </div>

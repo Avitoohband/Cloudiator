@@ -4,6 +4,10 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode,
 import type { BuyBackEntry, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import type { Merchant } from '@domain/inventory';
+import { isPotion } from '@domain/potions';
+import type { Rules } from '@domain/types';
+import { RULES_V1 } from '@domain/rules-v1';
+import { potionShopFoot } from '../inventory/potion-text';
 import type { DisplayClock } from '../../game/display-clock';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { MatchCount, ItemSearch, NoMatch } from '../inventory/ItemSearch';
@@ -52,13 +56,14 @@ type ShopView = ShopFilter | 'Buy back';
  * on the page shown. The bar is the section's bottom bar while the section shows (`active`). On a phone the chosen cell's card opens over
  * the grid (fix round 1, `usePhoneCard`).
  */
-export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, buyBack, buyBackOutcome, buyBackRequest = 0, gridPage = GRID_PAGE.desktop, active = true }: {
+export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, buyBack, buyBackOutcome, buyBackRequest = 0, gridPage = GRID_PAGE.desktop, active = true, rules = RULES_V1 }: {
   owner: OwnerState; busy: boolean; preview: boolean; buy(catalogId: string, quantity: number): void; initialMerchant?: Merchant;
   clock: DisplayClock; buyBack(entry: BuyBackEntry): void; buyBackOutcome?: ReactNode; buyBackRequest?: number;
   /** Tiles a grid page holds (the inventory's `useGridPage`). */
   gridPage?: number;
   /** The Shops section shows: its bar is the menu's bottom bar. */
   active?: boolean;
+  rules?: Rules;
 }) {
   const section = useRef<HTMLElement>(null), grid = useRef<HTMLDivElement>(null);
   const backChip = useRef<HTMLButtonElement>(null);
@@ -88,7 +93,8 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
     setFilter('Buy back');
     backChip.current?.focus({ preventScroll: true });
   }, [buyBackRequest]);
-  const choices = back ? [] : queryItems(shopChoices(view, currency), choiceView, query, sort);
+  const shownCurrency = view === 'Potions' ? 'money' : currency;
+  const choices = back ? [] : queryItems(shopChoices(view, shownCurrency), choiceView, query, sort);
   const backCells = back ? queryItems(sales, buyBackView, query, backSort) : [];
   const cellId = (entry: BuyBackEntry) => `sale-${entry.saleId}`;
   const ids = back ? backCells.map(cellId) : choices.map(choice => choice.id);
@@ -128,7 +134,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
     if (at >= 0 && pageOfIndex(at, size) > 1) pagedRef.current.goToIndex(at);
   }, [filter, currency, query, sort, backSort]);
   const panelIds = useId(), detailsId = `${panelIds}-details`;
-  const word = currencyWord(currency);
+  const word = currencyWord(shownCurrency);
 
   /** A currency switch keeps the chosen piece when the other currency sells it (the same kind and level). */
   function switchCurrency(next: ShopCurrency) {
@@ -152,12 +158,13 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
   /** A cell pressed: chosen, and on a phone its card opens over the grid (the cell takes the focus back when it closes). */
   const choose = (id: string, cell: HTMLElement) => { (back ? setSaleId : setChosenId)(id); phoneCard.show(cell); };
   function cell(choice: ShopChoice) {
-    const offer = choice.kind === 'offer' ? choice.offer : null, entry = offer ? CATALOG_V1.items[offer.catalogId] : null;
+    const offer = choice.kind === 'offer' ? choice.offer : null, potion = !!offer && isPotion(offer.catalogId);
+    const entry = offer ? isPotion(offer.catalogId) ? CATALOG_V1.potions[offer.catalogId] : CATALOG_V1.items[offer.catalogId] : null;
     const price = offer ? offer.unitPrice : BANNER.renownPrice;
     const owned = !offer && owner.ownedCosmetics.some(item => item.catalogId === BANNER.id);
     const locked = !!offer && owner.progression.level < offer.requiredLevel;
-    const poor = !locked && !owned && price > spendable(owner, currency);
-    const name = entry ? [`${entry.name}, level ${entry.tier}`, entry.binding === 'bound' && 'account-bound', `${price} ${word}`]
+    const poor = !locked && !owned && price > spendable(owner, shownCurrency);
+    const name = entry ? [potion ? entry.name : `${entry.name}, level ${entry.tier}`, entry.binding === 'bound' && 'account-bound', `${price} ${word}`]
       : [BANNER.name, 'cosmetic', `${price} ${word}`, owned && 'owned'];
     const description = locked && offer ? `Requires level ${offer.requiredLevel}` : poor ? `Not enough available ${word}` : undefined;
     return <button key={choice.id} type="button" className={`${inventory.tile} ${styles.cell}`} data-shop-cell="" data-cell-id={choice.id} data-testid={`offer-${choice.id}`} data-page-row=""
@@ -165,12 +172,12 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
       aria-label={name.filter(Boolean).join(', ')} aria-description={description} aria-controls={detailsId} aria-pressed={choice.id === chosenKey}
       tabIndex={choice.id === tabStop ? 0 : -1} onFocus={() => setStopId(choice.id)} onClick={event => choose(choice.id, event.currentTarget)}>
       {offer ? <ItemIcon catalogId={offer.catalogId} /> : <BannerArt />}
-      {offer ? <span className={styles.level} data-shop-level="" aria-hidden="true">L{offer.requiredLevel}</span>
+      {offer && !potion ? <span className={styles.level} data-shop-level="" aria-hidden="true">L{offer.requiredLevel}</span>
         : owned && <span className={styles.owned} aria-hidden="true">✓</span>}
       {locked && <span className={styles.lock} data-shop-lock="" aria-hidden="true">
         <svg width="10" height="11" viewBox="0 0 10 11"><rect x=".5" y="4.5" width="9" height="6" rx="1" fill="currentColor" /><path d="M2.5 4.5V3a2.5 2.5 0 0 1 5 0v1.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
       </span>}
-      <span className={styles.price} data-shop-price="" aria-hidden="true"><CurrencyIcon currency={currency} size={10} />{price}</span>
+      <span className={styles.price} data-shop-price="" aria-hidden="true"><CurrencyIcon currency={shownCurrency} size={10} />{price}</span>
     </button>;
   }
   /** A sale in the Buy back grid: its icon, level, rarity border and the price it was sold for (red when the gold to spend is short). */
@@ -184,7 +191,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
       <span className={styles.price} aria-hidden="true"><CurrencyIcon currency="money" size={10} />{entry.price}</span>
     </button>;
   }
-  const purchase = { owner, busy, preview, buy };
+  const purchase = { owner, busy, preview, buy, rules };
   return <section ref={section} aria-labelledby="shops-heading" className={`shops-panel ${styles.panel}`}>
     <div className={styles.top}>
       {/* The section strip names the Shops (Task 33); the heading stays for the outline and screen readers. */}
@@ -207,7 +214,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
               Buy back{sales.length > 0 && <><span className={styles.chipCount} aria-hidden="true">{sales.length}</span><span className={inventory.visuallyHidden}> ({sales.length})</span></>}
             </button>}
           </div>
-          {!back && <div className={inventory.filters} role="group" aria-label="Shop currency">
+          {!back && view !== 'Potions' && <div className={inventory.filters} role="group" aria-label="Shop currency">
             {CURRENCIES.map(([value, label]) => <button key={value} type="button" aria-pressed={value === currency} onClick={() => switchCurrency(value)}>{label}</button>)}
           </div>}
         </div>
@@ -224,7 +231,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
         </div>
         <MatchCount count={count} query={query} filter={hiddenBy} />
         <p className={`muted ${styles.foot}`}>{back ? buyBackCount(sales.length, owner.inventory.length, owner.inventoryCapacity)
-          : `${EXPLAINERS[currency]} L = level needed; pieces with a lock are above your level. ${choices.length} items.`}</p>
+          : view === 'Potions' ? potionShopFoot(choices.length) : `${EXPLAINERS[currency]} L = level needed; pieces with a lock are above your level. ${choices.length} items.`}</p>
         </div>
       </div>
       <section ref={phoneCard.sheetRef} id={detailsId} aria-label="Offer details" className={inventory.details}
@@ -233,7 +240,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
         {back ? <>
           {inCard && buyBackOutcome && <div className={styles.outcome}>{buyBackOutcome}</div>}
           {sales.length === 0 ? <div className={styles.emptyCard}><p>{BUY_BACK_EMPTY_CARD}</p></div>
-            : chosenSale ? <BuyBackCard key={chosenSale.saleId} entry={chosenSale} owner={owner} clock={clock} busy={busy} preview={preview} buyBack={buyBack} />
+            : chosenSale ? <BuyBackCard key={chosenSale.saleId} entry={chosenSale} owner={owner} clock={clock} busy={busy} preview={preview} buyBack={buyBack} rules={rules} />
               : <p>Nothing to show. Clear the search to see every item.</p>}
         </> : !chosen ? <p>{query.trim() ? 'Nothing to show. Clear the search to see every item.' : 'Nothing here.'}</p>
           : chosen.kind === 'offer' ? <OfferCard offer={chosen.offer} quantity={quantity} setQuantity={setQuantity} {...purchase} /> : <BannerCard {...purchase} />}

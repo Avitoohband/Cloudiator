@@ -3,12 +3,14 @@ import { counterpartId, SHOP_FILTERS, shopChoices, type ShopCurrency } from '../
 
 const CURRENCIES: ShopCurrency[] = ['money', 'renown'];
 
-test('every filter and currency pair lists something', () => {
-  for (const filter of SHOP_FILTERS) for (const currency of CURRENCIES) expect(shopChoices(filter, currency).length, `${filter} ${currency}`).toBeGreaterThan(0);
+test('every gear filter and currency pair lists something; potions are sold only for gold', () => {
+  for (const filter of SHOP_FILTERS.filter(filter => filter !== 'Potions')) for (const currency of CURRENCIES) expect(shopChoices(filter, currency).length, `${filter} ${currency}`).toBeGreaterThan(0);
+  expect(shopChoices('Potions', 'money')).toHaveLength(2);
+  expect(shopChoices('Potions', 'renown')).toEqual([]);
 });
 
-test('gold offers: 33 in All, 12 weapons and 21 armor; renown has the same offers plus the Arena banner', () => {
-  expect(shopChoices('All', 'money')).toHaveLength(33);
+test('gold offers: 35 in All including two potions, 12 weapons and 21 armor; renown has gear and the Arena banner', () => {
+  expect(shopChoices('All', 'money')).toHaveLength(35);
   expect(shopChoices('Weapons', 'money')).toHaveLength(12);
   expect(shopChoices('Armor', 'money')).toHaveLength(21);
   expect(shopChoices('All', 'renown')).toHaveLength(34);
@@ -19,7 +21,10 @@ test('gold offers: 33 in All, 12 weapons and 21 armor; renown has the same offer
 test('every offer has a counterpart in the other currency', () => {
   for (const currency of CURRENCIES) {
     const other: ShopCurrency = currency === 'money' ? 'renown' : 'money';
-    for (const choice of shopChoices('All', currency)) if (choice.kind === 'offer') expect(counterpartId(choice.id, other), choice.id).not.toBeNull();
+    for (const choice of shopChoices('All', currency)) if (choice.kind === 'offer') {
+      if (choice.offer.merchant === 'healer') expect(counterpartId(choice.id, other)).toBeNull();
+      else expect(counterpartId(choice.id, other), choice.id).not.toBeNull();
+    }
   }
 });
 

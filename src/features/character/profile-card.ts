@@ -12,6 +12,7 @@ import { deriveStats } from '@domain/stats';
 import type { ArenaRecord, PublicBuild } from '../../lib/api/reads';
 import { calendarDays, dateText } from '../../lib/time-format';
 import { GEAR_SLOTS, SLOT_LABELS } from '../inventory/gear';
+import { itemName } from '../inventory/item-presentation';
 import { classBonuses } from './class-bonus';
 import { ATTRIBUTE_KEYS } from './creation-points';
 
@@ -164,7 +165,7 @@ export function gearRows(build: PublicBuild): GearRow[] | null {
   return GEAR_SLOTS.map(slot => {
     const item = build.equipment[slot];
     if (!item) return { slot, label: SLOT_LABELS[slot], name: null, detail: null, rarity: null, note: slot === 'offHand' && twoHanded ? 'Two-handed weapon' : 'Empty' };
-    return { slot, label: SLOT_LABELS[slot], name: CATALOG_V1.items[item.catalogId]?.name ?? 'Unknown item', detail: ` · Level ${item.tier} · ${item.rarity}`,
+    return { slot, label: SLOT_LABELS[slot], name: CATALOG_V1.items[item.catalogId] ? itemName(item) : 'Unknown item', detail: ` · Level ${item.tier} · ${item.rarity}`,
       rarity: item.rarity, note: null };
   });
 }

@@ -1,0 +1,108 @@
+import { expect, test } from './fixtures';
+import { itemsFlow, potionOwner, selectItem, withinPhone, closeItemCard } from './items-flow';
+import { closeMenu, cornerChip, expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
+import { openSection } from './section-helpers';
+
+test.describe('potions through the live client transport', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Routed owner reads and the camp harness need development transport.');
+
+  test('buys a stamina potion at the Healer: the posted body, the gold and the stack (potions)', async ({ page, context }) => {
+    const flow = await itemsFlow(context), stack = flow.state.inventory[0];
+    await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Shops');
+    await menu.getByRole('group', { name: 'Shop filters' }).getByRole('button', { name: 'Potions', exact: true }).click();
+    await menu.getByTestId('offer-stamina-potion').click();
+    await menu.getByRole('button', { name: 'Buy Stamina potion', exact: true }).click();
+    await expect(menu.getByRole('status').filter({ hasText: 'Purchase confirmed.' })).toBeVisible();
+    expect(flow.commands).toEqual([{ kind: 'buy-shop', catalogId: 'stamina-potion', catalogVersion: 'v1', quantity: 1, operationId: expect.any(String) }]);
+    await expect(menu.getByText('Available gold 80', { exact: true })).toBeVisible();
+    await openSection(menu, 'Inventory');
+    await expect(await selectItem(menu, stack.id)).toContainText('4 owned · Available');
+  });
+
+  test('drinks from the card: the posted body, the outcome line, the count and the corner stamina (potions)', async ({ page, context }) => {
+    const flow = await itemsFlow(context), [first, second] = flow.state.inventory;
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    const card = await selectItem(menu, second.id);
+    await expect(card).toContainText('7 owned · Available');
+    // Hover and keyboard focus alone keep the chosen stack and the action together.
+    if (test.info().project.name === 'desktop') await menu.getByTestId(`tile-${first.id}`).hover();
+    await expect(card).toContainText('7 owned · Available');
+    const drink = card.getByRole('button', { name: 'Drink · +30 stamina', exact: true });
+    await drink.focus();
+    if (test.info().project.name === 'desktop') await menu.getByTestId(`tile-${first.id}`).hover();
+    await expect(drink).toBeFocused(); await drink.press('Enter');
+    await expect(card).toContainText('You drank a stamina potion: +30 stamina. Stamina 94 / 104.');
+    await expect(card).toContainText('1 of 2 drunk this game day');
+    await expect(card).toContainText('7 owned · Available');
+    expect(flow.commands).toEqual([{ kind: 'drink-stamina-potion', operationId: expect.any(String) }]);
+    await expect(cornerChip(page)).toContainText('94');
+    await closeItemCard(menu);
+    await expect(menu.getByTestId(`tile-${second.id}`)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the limit and full stamina turn Drink off with their lines (potions)', async ({ page, context }) => {
+    const owner = potionOwner(); owner.staminaPotions!.drunkToday = 2;
+    const flow = await itemsFlow(context, owner);
+    await page.goto('/game/'); let menu = await openMenu(page, 'Inventory and shops');
+    let card = await selectItem(menu, owner.inventory[0].id);
+    await expect(card.getByRole('button', { name: /^Drink ·/ })).toBeDisabled();
+    await expect(card).toContainText('2 of 2 drunk this game day. More from the next game day, at');
+    owner.staminaPotions!.drunkToday = 0; owner.stamina.current = 104; flow.live.setOwner(owner);
+    await page.reload(); menu = await openMenu(page, 'Inventory and shops'); card = await selectItem(menu, owner.inventory[0].id);
+    await expect(card.getByRole('button', { name: /^Drink ·/ })).toBeDisabled();
+    await expect(card).toContainText('Your stamina is full.'); expect(flow.commands).toEqual([]);
+  });
+
+  test('drinks beside the stamina bar in My gladiator (potions)', async ({ page, context }) => {
+    const flow = await itemsFlow(context); await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Level and stamina');
+    await expect(menu).toContainText('Stamina potion ×10');
+    await menu.getByRole('button', { name: 'Drink · +30', exact: true }).click();
+    await expect(menu).toContainText('You drank a stamina potion: +30 stamina. Stamina 94 / 104.');
+    await expect(menu).toContainText('1 of 2 drunk this game day');
+    expect(flow.commands).toEqual([{ kind: 'drink-stamina-potion', operationId: expect.any(String) }]);
+  });
+
+  test('a Healer click opens Shops on Potions (potions)', async ({ page, context }) => {
+    await itemsFlow(context); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true);
+    await page.evaluate(() => {
+      const camp = window.__cloudiatorCamp!, healer = camp.state()!.actors.find(actor => actor.id === 'npc:healer')!;
+      camp.freezeClock(window.__cloudiatorShell!.clock.now()); camp.centerOn(healer.x, healer.y, 2);
+    });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const at = (await page.evaluate(() => window.__cloudiatorCamp!.screenOf('npc:healer')))!;
+    const canvas = (await page.locator('canvas').boundingBox())!;
+    await page.mouse.click(canvas.x + at.x, canvas.y + at.y - 6);
+    const menu = menuDialog(page, 'Inventory and shops');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('group', { name: 'Shop filters' }).getByRole('button', { name: 'Potions', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await closeMenu(page); await expect(page.getByTestId('npc-talk-live')).not.toBeEmpty();
+  });
+
+  test('fits a 360 px phone with no sideways scroll (potions)', async ({ page, context }) => {
+    await itemsFlow(context); await page.setViewportSize({ width: 360, height: 780 }); await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await menu.getByRole('group', { name: 'Inventory filters' }).getByRole('button', { name: 'Potions', exact: true }).click();
+    await menu.getByTestId('inventory-grid').getByRole('button').first().click();
+    await withinPhone(page, menu.getByRole('region', { name: 'Item details' }));
+  });
+});
+
+test.describe('potion fixture preview', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Fixture preview is unavailable in the production build.');
+  test('the fixture preview shows potion tiles and sends no drink (potions)', async ({ page, context }) => {
+    await quietArrivals(context);
+    const commands: unknown[] = []; page.on('request', request => { if (request.url().includes('/functions/v1/game-command')) commands.push(request.postDataJSON()); });
+    await page.goto('/game/?mode=fixture&bag=demo');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await menu.getByRole('group', { name: 'Inventory filters' }).getByRole('button', { name: 'Potions', exact: true }).click();
+    await expect(menu.getByTestId('inventory-grid').getByRole('button')).toHaveCount(2);
+    await menu.getByTestId('inventory-grid').getByRole('button', { name: /^Stamina potion/ }).click();
+    // The sample owner is full: no command can be sent, even by direct activation of its disabled control.
+    await expect(menu.getByRole('button', { name: /^Drink ·/ })).toBeDisabled(); expect(commands).toEqual([]);
+  });
+});

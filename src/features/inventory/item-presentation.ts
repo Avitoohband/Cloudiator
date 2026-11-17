@@ -1,6 +1,13 @@
 import type { ItemInstance } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import atlas from '../../../public/assets/ui/icons.json';
+import { HEALTH_POTION_HEAL_SHARE, isPotion, STAMINA_POTION } from '@domain/potions';
+import { forgedDamage, upgradeSuffix } from '@domain/forge';
+import type { Rules } from '@domain/types';
+import atlas from '../../../public/assets/ui/icons.json' with { type: 'json' };
+
+/** One name on every item surface, including a weapon's permanent forge upgrade. */
+export const itemName = (item: Pick<ItemInstance, 'catalogId' | 'upgrade'>) => (item.catalogId === 'salvage' ? CATALOG_V1.salvage.name
+  : isPotion(item.catalogId) ? CATALOG_V1.potions[item.catalogId].name : CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId) + upgradeSuffix(item);
 
 const itemFrames: Readonly<Record<string, keyof typeof atlas.frames>> = {
   sword: 'sword',
@@ -33,10 +40,14 @@ const attributeNames = {
 } as const;
 const attributes = Object.keys(attributeNames) as (keyof typeof attributeNames)[];
 
-export function itemStatLines({ catalogId, stats }: Pick<ItemInstance, 'catalogId' | 'stats'>): [string, string][] {
+export type PresentedItem = Pick<ItemInstance, 'catalogId' | 'stats'> & Partial<Pick<ItemInstance, 'tier' | 'upgrade'>>;
+export function itemStatLines(item: PresentedItem, rules?: Rules): [string, string][] {
+  const { catalogId, stats } = item;
+  if (catalogId === 'stamina-potion') return [['Restores', `+${STAMINA_POTION.restore} stamina`], ['Limit', `${STAMINA_POTION.perGameDay} a game day`]];
+  if (isPotion(catalogId)) return [['Restores', `${Math.round(((rules as { potions?: { healthHealShare: number } })?.potions?.healthHealShare ?? HEALTH_POTION_HEAL_SHARE) * 100)}% of health`], ['Drunk', 'By itself in a fight']];
   const entry = CATALOG_V1.items[catalogId];
   const lines: [string, string][] = [];
-  if (entry?.slot === 'weapon' || stats.damage !== 0) lines.push(['Damage', String(stats.damage)]);
+  if (entry?.slot === 'weapon' || stats.damage !== 0) lines.push(['Damage', String(rules ? forgedDamage({ ...item, tier: item.tier ?? entry?.tier ?? 1 }, rules) : stats.damage)]);
   if ((entry && entry.slot !== 'weapon') || stats.armor !== 0) lines.push(['Armor', String(stats.armor)]);
   if (stats.intervalMs > 0) lines.push(['Attack interval', `${(stats.intervalMs / 1000).toFixed(3).replace(/0$/, '')} s`]);
   if (entry?.hands) lines.push(['Hands', String(entry.hands)]);

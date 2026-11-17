@@ -874,25 +874,24 @@ test('shows the shop offers as an icon grid by level, locks pieces above the lev
   const shops = shopsRegion(menu);
   const filters = shops.getByRole('group', { name: 'Shop filters', exact: true });
   const currencies = shops.getByRole('group', { name: 'Shop currency', exact: true });
-  // Patch 1.9 (Task 23): a fourth chip, Buy back (no sales here, so no count).
-  await expect(filters.getByRole('button')).toHaveText(['All', 'Weapons', 'Armor', 'Buy back']);
+  // 2.0: the Healer's Potions chip comes before Buy back (no sales here, so no count).
+  await expect(filters.getByRole('button')).toHaveText(['All', 'Weapons', 'Armor', 'Potions', 'Buy back']);
   await expect(filters.getByRole('button', { pressed: true })).toHaveText(['All']);
   await expect(currencies.getByRole('button')).toHaveText(['Gold', 'Renown']);
   await expect(currencies.getByRole('button', { pressed: true })).toHaveText(['Gold']);
   // The heading's balances are what can be spent, worded as the Inventory words them (final review Minor 7).
   await expect(shops.locator('p').filter({ hasText: 'Available gold' })).toHaveText(/Available gold\s*100\s*Available renown\s*100/);
 
-  // 2.0 items: the Healer's two potions are gold offers too, but this grid shows gear; Task 11 adds the Healer's potion shop.
-  const gold = shopOffers(CATALOG_V1).filter(offer => offer.currency === 'money' && offer.merchant !== 'healer');
-  expect(gold).toHaveLength(33);
+  const gold = shopOffers(CATALOG_V1).filter(offer => offer.currency === 'money');
+  expect(gold).toHaveLength(35);
   const cells = shops.locator('[data-testid^="offer-"]');
   // Task 33: the grid shows one page of whole rows; every page is read, from page 1.
-  await expectOffers(menu, shops, 33);
+  await expectOffers(menu, shops, 35);
   const shown = await acrossPages(menu, () => cells.evaluateAll(nodes => nodes.map(node => {
     const { width, height } = node.getBoundingClientRect();
     const art = Array.from(node.querySelectorAll('[data-item-icon]')).find(element => {
       const style = getComputedStyle(element);
-      return style.imageRendering === 'pixelated' && style.backgroundImage !== 'none';
+      return style.imageRendering === 'pixelated' && (style.backgroundImage !== 'none' || element instanceof SVGElement);
     });
     return { id: node.getAttribute('data-testid')!.slice('offer-'.length), text: node.textContent ?? '', square: Math.abs(width - height) <= 1,
       icon: art?.getAttribute('data-item-icon') ?? null, iconOpacity: art ? Number(getComputedStyle(art).opacity) : null,
@@ -905,7 +904,7 @@ test('shows the shop offers as an icon grid by level, locks pieces above the lev
   for (const cell of shown) {
     const offer = gold.find(entry => entry.catalogId === cell.id)!;
     expect(cell.square, cell.id).toBe(true);
-    expect(cell.tag, cell.id).toBe(`L${offer.requiredLevel}`);
+    expect(cell.tag, cell.id).toBe(offer.merchant === 'healer' ? '' : `L${offer.requiredLevel}`);
     expect(cell.text, cell.id).toContain(String(offer.unitPrice));
     expect(cell.icon, cell.id).not.toBeNull();
     const locked = offer.requiredLevel > 5;

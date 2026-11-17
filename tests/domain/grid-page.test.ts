@@ -42,9 +42,9 @@ describe('the grid page', () => {
 });
 
 describe('the named sections', () => {
-  it('names My gladiator\'s five sections and the Inventory\'s two, in the approved order', () => {
+  it('names My gladiator\'s five sections and the Inventory\'s three, in the approved order', () => {
     expect(GLADIATOR_SECTIONS.map(section => section.name)).toEqual(['Overview', 'Level and stamina', 'Attributes and stats', 'Worn equipment', 'History']);
-    expect(INVENTORY_SECTIONS.map(section => section.name)).toEqual(['Inventory', 'Shops']);
-    expect(new Set([...GLADIATOR_SECTIONS, ...INVENTORY_SECTIONS].map(section => section.id)).size).toBe(7);
+    expect(INVENTORY_SECTIONS.map(section => section.name)).toEqual(['Inventory', 'Shops', 'Forge']);
+    expect(new Set([...GLADIATOR_SECTIONS, ...INVENTORY_SECTIONS].map(section => section.id)).size).toBe(8);
   });
 });

@@ -22,7 +22,8 @@ function deepFrozen(value: unknown): boolean {
 
 describe('RULES_V2', () => {
   it('keeps every v1 rule and catalog value', () => {
-    const { dungeons: _dungeons, ...catalog } = CATALOG_V1;
+    // Additive sections have their own pins; preserve the original catalog hash.
+    const { dungeons: _dungeons, potions: _potions, ...catalog } = CATALOG_V1;
     expect(hash(RULES_V1)).toBe(V1_RULES_HASH);
     expect(hash(catalog)).toBe(V1_CATALOG_HASH);
   });

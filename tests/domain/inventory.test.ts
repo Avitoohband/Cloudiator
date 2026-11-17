@@ -4,6 +4,7 @@ import { RULES_V1 } from '@domain/rules-v1.ts';
 import { RULES_V2 } from '@domain/rules-v2.ts';
 import { applyXp, historicalGearScore, npcSaleValue, planInventoryGrant, shopOffer, shopOffers, type LootGrant } from '@domain/inventory.ts';
 import type { ItemInstance } from '@domain/types.ts';
+import type { PotionId } from '@domain/potions.ts';
 import { itemFixture, ownerFixture } from '../fixtures/domain.ts';
 
 let serial = 0;
@@ -14,6 +15,8 @@ const gear = (catalogId: string, overrides: Partial<ItemInstance> = {}): ItemIns
 const salvage = (quantity: number, id = nextId()): ItemInstance => ({ id, ownerId: ownerFixture.gladiatorId, catalogId: 'salvage', catalogVersion: 'v1',
   tier: 1, rarity: 'common', stats: { damage: 0, armor: 0, weight: 0, intervalMs: 0, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } },
   quantity, origin: 'expedition', binding: 'tradable', reservation: null });
+const potion = (catalogId: PotionId, quantity: number, overrides: Partial<ItemInstance> = {}): ItemInstance =>
+  ({ ...salvage(quantity), catalogId, origin: 'shop', ...overrides });
 const swords = (count: number) => Array.from({ length: count }, () => gear('sword:1:common'));
 const loot = (catalogId: string, quantity = 1, origin: LootGrant['origin'] = 'expedition'): LootGrant => ({ catalogId, catalogVersion: 'v1', quantity, origin });
 
@@ -97,6 +100,56 @@ describe('inventory grants', () => {
     const plan = planInventoryGrant(swords(58), [loot('salvage', 3), loot('salvage', 4)], CATALOG_V1);
     expect(plan.retained).toEqual([expect.objectContaining({ catalogId: 'salvage', quantity: 7 })]);
     expect(plan).toMatchObject({ stacked: [], overflowMoney: 0, slotsUsed: 59 });
+  });
+
+  it('stacks potions up to 10 a slot, tops up the open stack first, and rejects shop units that do not fit (potions)', () => {
+    const early = potion('health-potion', 8, { id: '00000000-0000-4000-8000-a00000000001' });
+    const late = potion('health-potion', 6, { id: '00000000-0000-4000-8000-a00000000002' });
+    const listed = potion('health-potion', 1, { reservation: { kind: 'listing', referenceId: nextId() } });
+    const pending = potion('health-potion', 3, { reservation: { kind: 'pending-build', referenceId: nextId() } });
+    const inventory = [late, ...swords(53), listed, pending, potion('stamina-potion', 5), early];
+    const before = structuredClone(inventory);
+    const plan = planInventoryGrant(inventory, [loot('health-potion', 30, 'shop')], CATALOG_V1);
+    expect(plan.stacked).toEqual([{ itemId: early.id, quantity: 2 }, { itemId: late.id, quantity: 4 }]);
+    expect(plan.retained).toEqual([
+      { catalogId: 'health-potion', catalogVersion: 'v1', tier: 1, rarity: 'common', binding: 'tradable',
+        stats: CATALOG_V1.potions['health-potion'].stats, quantity: 10, origin: 'shop' },
+      { catalogId: 'health-potion', catalogVersion: 'v1', tier: 1, rarity: 'common', binding: 'tradable',
+        stats: CATALOG_V1.potions['health-potion'].stats, quantity: 10, origin: 'shop' },
+    ]);
+    expect(plan).toMatchObject({ slotsUsed: 60, overflow: [], overflowMoney: 0, rejected: [loot('health-potion', 4, 'shop')] });
+    expect(inventory).toEqual(before);
+    plan.retained[0].stats.attributes.strength = 99;
+    expect(plan.retained[1].stats.attributes.strength).toBe(0);
+    expect(CATALOG_V1.potions['health-potion'].stats.attributes.strength).toBe(0);
+
+    const fullStack = potion('health-potion', 9);
+    expect(planInventoryGrant([...swords(59), fullStack], [loot('health-potion', 1, 'shop')], CATALOG_V1))
+      .toEqual({ retained: [], stacked: [{ itemId: fullStack.id, quantity: 1 }], overflow: [], overflowMoney: 0, rejected: [], slotsUsed: 60 });
+    const repeated = planInventoryGrant(swords(58), [loot('health-potion', 3, 'shop'), loot('stamina-potion', 4, 'shop'),
+      loot('health-potion', 12, 'shop'), loot('stamina-potion', 3, 'shop')], CATALOG_V1);
+    expect(repeated.retained.map(item => [item.catalogId, item.quantity])).toEqual([['health-potion', 10], ['stamina-potion', 7]]);
+    expect(repeated).toMatchObject({ stacked: [], slotsUsed: 60, overflowMoney: 0, rejected: [loot('health-potion', 5, 'shop')] });
+    for (const id of ['stamina-potion', 'health-potion'] as const) {
+      for (const quantity of [0, -1, 1.5, 11, Number.NaN]) {
+        expect(() => planInventoryGrant([potion(id, quantity)], [], CATALOG_V1)).toThrow(RangeError);
+      }
+      for (const origin of ['expedition', 'renown'] as const) {
+        expect(() => planInventoryGrant([], [loot(id, 1, origin)], CATALOG_V1)).toThrow(RangeError);
+      }
+    }
+  });
+
+  it('plans expedition loot for a bag holding potion stacks and upgraded weapons (Review Focus 1)', () => {
+    const material = salvage(998);
+    const inventory = [...swords(56), potion('health-potion', 7), potion('stamina-potion', 10), gear('sword:1:common', { upgrade: 2 }), material];
+    const before = structuredClone(inventory);
+    expect(planInventoryGrant(inventory, [loot('salvage', 2), loot('axe:1:common')], CATALOG_V1, RULES_V2)).toEqual({
+      retained: [], stacked: [{ itemId: material.id, quantity: 1 }],
+      overflow: [{ catalogId: 'salvage', quantity: 1, unitValue: 4, money: 4 }, { catalogId: 'axe:1:common', quantity: 1, unitValue: 10, money: 10 }],
+      overflowMoney: 14, rejected: [], slotsUsed: 60,
+    });
+    expect(inventory).toEqual(before);
   });
 
   it('sells overflow at the rarity- and tier-adjusted NPC value', () => {
@@ -205,8 +258,26 @@ describe('NPC shops', () => {
     expect(shopOffer('salvage', CATALOG_V1)).toBeNull();
     expect(shopOffer('missing', CATALOG_V1)).toBeNull();
     const offers = shopOffers(CATALOG_V1);
-    expect(offers).toHaveLength(66);
+    expect(offers).toHaveLength(68);
     expect(offers.filter(offer => offer.merchant === 'weaponsmith')).toHaveLength(24);
+  });
+
+  it('offers potions at the Healer for 20 and 15 gold and buys them back at 8 and 6 (potions)', () => {
+    const offers = [
+      { catalogId: 'stamina-potion', catalogVersion: 'v1', requiredLevel: 1, merchant: 'healer', currency: 'money', unitPrice: 20 },
+      { catalogId: 'health-potion', catalogVersion: 'v1', requiredLevel: 1, merchant: 'healer', currency: 'money', unitPrice: 15 },
+    ];
+    expect(shopOffer('stamina-potion', CATALOG_V1)).toEqual(offers[0]);
+    expect(shopOffer('health-potion', CATALOG_V1)).toEqual(offers[1]);
+    expect(shopOffers(CATALOG_V1).slice(-2)).toEqual(offers);
+    for (const rules of [RULES_V1, RULES_V2]) {
+      expect(npcSaleValue(potion('stamina-potion', 10), CATALOG_V1, rules)).toBe(8);
+      expect(npcSaleValue(potion('health-potion', 3), CATALOG_V1, rules)).toBe(6);
+      expect(npcSaleValue(potion('health-potion', 1, { binding: 'bound' }), CATALOG_V1, rules)).toBeNull();
+      expect(npcSaleValue(potion('stamina-potion', 1, { catalogVersion: 'v9' }), CATALOG_V1, rules)).toBeNull();
+      expect(npcSaleValue(potion('health-potion', 1, { tier: 5 }), CATALOG_V1, rules)).toBeNull();
+      expect(npcSaleValue(potion('health-potion', 1, { rarity: 'rare' }), CATALOG_V1, rules)).toBeNull();
+    }
   });
 
   it('values NPC sales from the catalog and refuses bound or renown-origin gear', () => {

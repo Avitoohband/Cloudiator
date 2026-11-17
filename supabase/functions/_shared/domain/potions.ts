@@ -1,0 +1,23 @@
+import { freezeDomain } from './types.ts';
+
+export const POTION_IDS = ['stamina-potion', 'health-potion'] as const;
+export type PotionId = typeof POTION_IDS[number];
+export const POTION_STACK = 10;
+export const STAMINA_POTION = freezeDomain({ restore: 30, perGameDay: 2, gameDayMs: 14_400_000 });
+export type HealthPotionBelow = 0 | 25 | 40 | 60;
+export const HEALTH_POTION_SHARES: readonly HealthPotionBelow[] = [0, 25, 40, 60];
+export const DEFAULT_HEALTH_POTION_BELOW = 40;
+export const HEALTH_POTION_HEAL_SHARE = 0.4;
+
+export function isPotion(catalogId: unknown): catalogId is PotionId {
+  return typeof catalogId === 'string' && (POTION_IDS as readonly string[]).includes(catalogId);
+}
+
+/** Older builds and unrecognized shares use the default. Zero explicitly means never. */
+export function healthPotionBelowOf(build: { healthPotionBelow?: unknown } | null | undefined): HealthPotionBelow {
+  return HEALTH_POTION_SHARES.find(share => share === build?.healthPotionBelow) ?? DEFAULT_HEALTH_POTION_BELOW;
+}
+
+export function staminaGain(current: number, maximum: number): number {
+  return Math.min(STAMINA_POTION.restore, Math.max(0, maximum - current));
+}

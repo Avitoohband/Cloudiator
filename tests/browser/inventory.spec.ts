@@ -882,7 +882,8 @@ test('shows the shop offers as an icon grid by level, locks pieces above the lev
   // The heading's balances are what can be spent, worded as the Inventory words them (final review Minor 7).
   await expect(shops.locator('p').filter({ hasText: 'Available gold' })).toHaveText(/Available gold\s*100\s*Available renown\s*100/);
 
-  const gold = shopOffers(CATALOG_V1).filter(offer => offer.currency === 'money');
+  // 2.0 items: the Healer's two potions are gold offers too, but this grid shows gear; Task 11 adds the Healer's potion shop.
+  const gold = shopOffers(CATALOG_V1).filter(offer => offer.currency === 'money' && offer.merchant !== 'healer');
   expect(gold).toHaveLength(33);
   const cells = shops.locator('[data-testid^="offer-"]');
   // Task 33: the grid shows one page of whole rows; every page is read, from page 1.

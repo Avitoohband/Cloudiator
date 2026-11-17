@@ -15,6 +15,10 @@
   font-size: 1.25rem;
 }
 
+/* Shared with the inventory detail card and the Worn equipment comparison heading. */
+.rarity[data-rarity="uncommon"] { color: #a3dfb5; }
+.rarity[data-rarity="rare"] { color: #b7cef2; }
+
 .stats {
   display: grid;
   gap: 0;

@@ -1120,6 +1120,8 @@ test('shows what is worn and swaps a second sword with its badges, Undo and Canc
   await expect(wearing(page, sword)).toBeDisabled();
   await selectItem(page, sword2);
   await expect(badge(page, sword2)).toHaveCount(0);
+  // The card's facts line keeps the rarity's colour (2.0 My gladiator review: the shared presentation must not change this card).
+  await expect(card(page, sword2).getByText('Level 1 · uncommon · Tradable', { exact: true })).toHaveCSS('color', 'rgb(163, 223, 181)');
   await expect(wear(page, sword2)).toHaveAccessibleName('Wear Sword, level 1 uncommon');
   await expect(wear(page, sword2)).toBeEnabled();
   // Wear queues the whole build with only the weapon changed, from the next slot.

@@ -203,11 +203,13 @@
 }
 
 .pick[data-rarity='uncommon'] {
-  background: linear-gradient(155deg, #2a3a31, #1c2622 74%);
+  border-color: #4f7560;
+  background: linear-gradient(150deg, #344238, #1c2825 75%);
 }
 
 .pick[data-rarity='rare'] {
-  background: linear-gradient(155deg, #2b3550, #1b2133 74%);
+  border-color: #617da9;
+  background: linear-gradient(150deg, #38445b, #222838 75%);
 }
 
 @media (hover: hover) {
@@ -643,8 +645,14 @@
   }
 
   .legend,
-  .cardHead {
+  .cardHead > [data-item-icon],
+  .cardHead > .removeIcon,
+  .cardHead p {
     display: none;
+  }
+
+  .cardHead h5 {
+    font-size: .82rem;
   }
 
   .card {

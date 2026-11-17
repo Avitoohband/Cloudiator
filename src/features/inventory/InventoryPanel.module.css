@@ -125,6 +125,8 @@
 .cardHead h3 { margin: 0; font: 700 1.18rem/1.2 Georgia, 'Palatino Linotype', serif; }
 .card p { margin: 6px 0; font-size: .85rem; }
 .cardHead p { margin: 3px 0 0; color: var(--muted); font-size: .78rem; }
+/* The shop, Buy back and Marketplace cards share this card and colour their facts line by rarity here (the Inventory's own card also
+   carries ItemPresentation's shared .rarity, in the same colours). */
 .card[data-rarity="uncommon"] .cardHead p { color: #a3dfb5; }
 .card[data-rarity="rare"] .cardHead p { color: #b7cef2; }
 .card label { margin-bottom: 8px; }

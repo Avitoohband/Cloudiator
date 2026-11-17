@@ -195,6 +195,8 @@ test('the chip counts the sales; the card shows the sold time, the price and the
   const details = card(shops);
   await expect(details.getByRole('heading', { name: 'Sword', exact: true })).toBeVisible();
   await expect(details).toContainText('Level 5 · rare · Tradable');
+  // The facts line wears the rarity's colour, as the Inventory's card does (the shared card style; 2.0 My gladiator review).
+  await expect(details.getByText('Level 5 · rare · Tradable', { exact: true })).toHaveCSS('color', 'rgb(183, 206, 242)');
   await expect(details).toContainText(/Damage\s*11\.7/);
   await expect(details).toContainText(/Sold for 39 gold · today (3:20\sPM|15:20)/);
   await expect(details).toContainText(/Available until the next game day \(in (\d+\s*h(?: \d+\s*min)?|\d+\s*min|under a minute)\)\./);

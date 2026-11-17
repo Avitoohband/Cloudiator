@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Equipment } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { compareChoice, equipmentLoad, nextBuildDiffers, slotTiles, tileMark } from '../../src/features/character/equip-picker';
+import { compareChoice, equipmentLoad, nextBuildDiffers, pickerDisplayKey, slotTiles, tileMark } from '../../src/features/character/equip-picker';
 import { wearState } from '../../src/features/inventory/gear';
 import { itemFixture, ownerFixture } from '../fixtures/domain';
 
@@ -26,6 +26,36 @@ function owner(inventory: ItemInstance[], worn: Partial<Equipment>, level = 1, p
 const sword = piece('sword:1:common'), spare1 = piece('sword:1:common'), spare2 = piece('sword:1:common'), high = piece('sword:5:common');
 const spear = piece('spear:1:common'), shield = piece('round-shield:1:common'), armor = piece('light-armor:1:common'), hood = piece('leather-hood:1:common');
 const heavy = piece('heavy-armor:5:common'), listedBow = piece('bow:1:common', { reservation: { kind: 'listing', referenceId: 'l1' } });
+
+describe('pickerDisplayKey: the item named above Worn/New', () => {
+  const keys = [spare1.id, spare2.id, high.id, 'remove'];
+
+  it('names the chosen instance even when two pieces share a name', () => {
+    expect(pickerDisplayKey(keys, spare2.id, null)).toBe(spare2.id);
+  });
+
+  it('names the hovered or keyboard-focused tile, then restores the choice when that preview ends', () => {
+    expect(pickerDisplayKey(keys, spare2.id, high.id)).toBe(high.id);
+    expect(pickerDisplayKey(keys, spare2.id, null)).toBe(spare2.id);
+  });
+
+  it('can inspect a tile before choosing anything without selecting it', () => {
+    expect(pickerDisplayKey(keys, null, high.id)).toBe(high.id);
+    expect(pickerDisplayKey(keys, null, null)).toBeNull();
+  });
+
+  it('falls back from a vanished preview and never names an absent choice', () => {
+    expect(pickerDisplayKey(keys, spare2.id, 'gone')).toBe(spare2.id);
+    expect(pickerDisplayKey(keys, 'gone', null)).toBeNull();
+    expect(pickerDisplayKey([], spare2.id, high.id)).toBeNull();
+  });
+
+  it('previews Remove as an empty slot and restores the chosen item afterwards', () => {
+    expect(pickerDisplayKey(keys, spare2.id, 'remove')).toBe('remove');
+    expect(pickerDisplayKey(keys, 'remove', high.id)).toBe(high.id);
+    expect(pickerDisplayKey(keys, 'remove', null)).toBe('remove');
+  });
+});
 
 describe('slotTiles and tileMark', () => {
   it('offers only the pieces of the slot, one tile per stack of free identical pieces, worn and queued pieces on their own', () => {

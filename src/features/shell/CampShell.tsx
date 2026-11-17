@@ -734,6 +734,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}
+        onWatchLive={openScene}
         history={owner && reads ? { reads, nowMs, onWatch: (view, kind) => {
           // ▶ Watch in My gladiator's History: the scene's origin is the owner's own History, and Back comes back to this section.
           historyNames.current.set(owner.gladiatorId, owner.name);

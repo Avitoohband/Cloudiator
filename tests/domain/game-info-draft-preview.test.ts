@@ -24,7 +24,7 @@ describe('the fixture preview of the Game Info drafts (?mode=fixture&info=draft)
     const pages = await loadDraftGameInfo();
     const wiki = draft('wiki');
     const guides = wiki.entries.filter(entry => entry.video);
-    expect(guides.length).toBe(14);
+    expect(guides.length).toBe(16);
     expect(pages.wiki?.document.entries).toEqual(wiki.entries);
     expect(pages.wiki?.document).not.toHaveProperty('videos');
   });

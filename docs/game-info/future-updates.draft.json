@@ -28,13 +28,13 @@
     {
       "id": "forge",
       "title": "Salvage and the forge",
-      "body": "Turn unused gear into salvage, then use salvage and materials such as copper, iron, and gold to upgrade weapons at a forge. Recipes and material sources are still in design.",
+      "body": "Salvage unused gear from its card, even account-bound gear: you get 1, 2 or 3 salvage by item level, more for uncommon and rare. At the Forge, spend salvage to upgrade a weapon from +1 to +3. Materials such as copper and iron, and armor upgrades, come later.",
       "patch": "2.0"
     },
     {
       "id": "gear-balance",
       "title": "Gear bonuses and combat balance",
-      "body": "Lower critical chance, add ways to raise critical damage, and give two-handed weapons a real edge over a one-handed weapon and shield. Renown weapons are checked against gold ones. Gear weight, stat bonuses, and matching-set effects are explored later.",
+      "body": "Critical hits come less often but hit harder. Two-handed weapons, Spear and Bow get a real edge over a one-handed weapon and shield, and each weapon plays differently in the Arena. Renown weapons get slightly better aim instead of extra damage. Because the new Arena health formula weakens Vitality-heavy builds, you can reset your attributes once for free when 2.0 arrives (optional). Gear weight, stat bonuses, and matching-set effects are explored later.",
       "patch": "2.0"
     },
     {
@@ -75,13 +75,14 @@
     {
       "id": "cosmetics",
       "title": "Cosmetic companions and gear looks",
-      "body": "Real-money purchases arrive with card and Google Pay checkout. The first items are a Supporter Banner and a pet follower. Weapon and armor dyes and skins come with 2.0 too. These are appearance items with no combat or progression bonuses.",
+      "body": "The first paid looks are a Supporter Banner and a camp dog that follows your gladiator. Choose them under Looks in My gladiator. Weapon and armor dyes and skins come with 2.0 too. These are appearance items with no combat or progression bonuses.",
       "patch": "2.0"
     },
     {
       "id": "showoff-card",
       "title": "Showoff card",
-      "body": "A big, showy card you can open from a gladiator's card to show off gear, titles and achievements, and later skins and dyes. It shows nothing private, such as gold or loot."
+      "body": "A \"Showoff card\" button on every gladiator's card opens a big card: the gladiator drawn large in its gear, with its banner and pet, its title, and its titles and achievements. It shows nothing private, such as gold or loot. Skins and dyes will show too.",
+      "patch": "2.0"
     },
     {
       "id": "crossovers",
@@ -97,25 +98,25 @@
     {
       "id": "potions",
       "title": "Stamina and health potions",
-      "body": "Stamina potions restore 30 stamina, at most 2 per game day. A health potion is drunk automatically in a fight when health falls below a level you set, and you can drink one yourself between fights.",
+      "body": "The Healer sells potions for gold. A stamina potion restores 30 stamina, at most 2 per game day. A health potion is drunk by itself in a fight when health falls below a share you set next to Stance.",
       "patch": "2.0"
     },
     {
       "id": "harder-bosses",
       "title": "Harder bosses and gear you cannot buy",
-      "body": "Dungeon bosses become a real challenge: a full party at the dungeon level should win only about one time in four. Gear above level 10 is never sold in shops: level 12 weapons and armor, including new kinds with their own looks, drop only from dungeon bosses. Higher levels follow with 2.1.",
+      "body": "Dungeon bosses become a real challenge: fights last about twice as long, no boss hit takes more than 30% of a gladiator's health, and a full party at the dungeon level wins about one time in four. Dungeon helpers get stronger, so a solo run with two helpers wins about one time in ten, and adding a player never makes a party's chances noticeably worse. Boss rewards go up so a run still pays about what it pays today. Troll Hall is hardest for light armor: bring medium or heavy armor. Gear above level 10 is never sold in shops: level 12 weapons and armor, including new kinds with their own looks, drop only from dungeon bosses. Higher levels follow with 2.1.",
       "patch": "2.0"
     },
     {
       "id": "arena-evenings",
       "title": "Three Arena bouts an evening",
-      "body": "Each Arena entry will get three bouts in an evening, never against the same opponent twice. You will meet fresh faces first, and NPC or bot fighters fill in when there are not enough players. Rewards are shared across the three bouts, so a full evening pays more than one bout does today.",
+      "body": "Each Arena entry will get three bouts in an evening, never against the same opponent twice. You will meet fresh faces first, and NPC or bot fighters fill in when there are not enough players. A full evening pays about 50% more renown than one bout does today, with smaller rating changes per bout.",
       "patch": "2.0"
     },
     {
       "id": "league-rework",
       "title": "More leagues, and falling back",
-      "body": "Platinum and Diamond join between Gold and Champion. Leagues can also be lost: at the end of each season the few gladiators with the lowest win rate in a league drop one league, if they fought enough bouts. A gladiator just promoted is safe for one season. New league badges and titles are coming too.",
+      "body": "Platinum and Diamond join between Gold and Champion; Silver, Gold and Champion keep their thresholds. The new leagues stay empty until higher levels arrive with 2.1. Leagues can also be lost: at the end of each season the few gladiators with the lowest win rate in a league drop one league, if they fought enough bouts. A gladiator just promoted is safe for one season. New league badges and titles are coming too.",
       "patch": "2.0"
     },
     {
@@ -127,7 +128,7 @@
     {
       "id": "payments",
       "title": "Bag slots and a real-money shop",
-      "body": "A shop for real money, paid through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power, and bag slots can also be bought with renown or coupons. Optional ads are being looked at too, such as watching a short ad for a small stamina refill; nothing is decided yet.",
+      "body": "A Supporter shop in Inventory and shops, paid through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power. Bag slots (10 at a time, up to 3 times) can also be bought with renown, and coupon codes from giveaways add items too. Optional ads are being looked at too, such as a short ad for a small stamina refill; nothing is decided yet.",
       "patch": "2.0"
     },
     {

@@ -395,7 +395,7 @@ test('serves the fixture seasons, archive and Aster prestige', async () => {
     await expect(read, `${cursor} ${seasonId}`).rejects.toBeInstanceOf(GatewayReadError);
     await expect(read, `${cursor} ${seasonId}`).rejects.toMatchObject({ code: 'unavailable' });
   }
-  await expect(gateway.standings('platinum' as never)).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(gateway.standings('mithril' as never)).rejects.toMatchObject({ code: 'unavailable' });
   expect(await gateway.standings('bronze', '9:50')).toEqual({ league: 'bronze', seasonId: '9', archived: false, rows: [], nextCursor: null });
   expect(await gateway.standings('silver', '1:50')).toEqual({ league: 'silver', seasonId: '1', archived: false, rows: [], nextCursor: null });
 });
@@ -417,7 +417,7 @@ test('serves a gladiator’s own current-season row, or none, with the live read
   expect(await gateway.standingOf('bronze', '00000000-0000-4000-8000-000000000000')).toBeNull();
   // A malformed league or gladiator id is unavailable, as the live read refuses it.
   for (const bad of ['', 'aster', `${aster},rating.lt.0`]) await expect(gateway.standingOf('bronze', bad), bad).rejects.toMatchObject({ code: 'unavailable' });
-  await expect(gateway.standingOf('platinum' as never, aster)).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(gateway.standingOf('mithril' as never, aster)).rejects.toMatchObject({ code: 'unavailable' });
   // Callers get copies.
   row!.rank = -1;
   expect((await gateway.standingOf('bronze', aster))!.rank).not.toBe(-1);

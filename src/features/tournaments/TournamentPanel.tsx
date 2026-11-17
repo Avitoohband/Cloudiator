@@ -46,6 +46,7 @@ import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import type { Viewer } from '../character/useGameState';
 import { RULES_V1 } from '@domain/rules-v1';
+import { leaguesFor } from '@domain/leagues';
 import { hasV2Economy } from '@domain/rules';
 import type { Rules } from '@domain/types';
 import {
@@ -514,7 +515,6 @@ function TournamentCard({ id, reads, clock, now, viewerId, titles, timeZone, pro
     onRound={setRound} onWatch={boutId => onWatchBout?.(id, boutId)} />;
 }
 
-const LEAGUES: readonly LeagueId[] = ['bronze', 'silver', 'gold', 'champion'];
 /** The display time, and whether it is the server's (synced from a revision read, or held by a test or capture). */
 const readClock = (clock: DisplayClock) => ({ now: clock.now(), ready: clock.synced() || clock.frozen() !== null });
 
@@ -661,7 +661,7 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
         )}
         {leagueButtons && (
           <div className={styles.leagues} role="group" aria-label="League">
-            {LEAGUES.map(option => <button key={option} type="button" aria-pressed={league === option} onClick={() => setPicked(option)}>
+            {leaguesFor(rules).map(option => <button key={option} type="button" aria-pressed={league === option} onClick={() => setPicked(option)}>
               {leagueName(option)}{option === ownLeague ? ' (yours)' : ''}</button>)}
           </div>
         )}

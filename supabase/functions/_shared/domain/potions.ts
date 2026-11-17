@@ -1,5 +1,7 @@
-import { freezeDomain, type ParticipantPotion } from './types.ts';
+import { freezeDomain, type FighterSnapshot, type FrozenHealthPotion, type ParticipantPotion, type Rules } from './types.ts';
 import { decimal, multiply } from './combat-math.ts';
+import { isRulesV3 } from './rules.ts';
+export type { FrozenHealthPotion } from './types.ts';
 
 export const POTION_IDS = ['stamina-potion', 'health-potion'] as const;
 export type PotionId = typeof POTION_IDS[number];
@@ -29,4 +31,15 @@ export function potionFor(maxHealth: number, belowPercent: HealthPotionBelow, he
   const total = multiply(decimal(maxHealth), decimal(healShare));
   const heal = Math.max(1, Number((2n * total.numerator + total.denominator) / (2n * total.denominator)));
   return freezeDomain({ belowPercent, heal });
+}
+
+/** Human-only callers supply a frozen count and an allowance (R2: one if count >= evening round, else zero). */
+export function participantPotion(snapshot: FighterSnapshot, frozen: FrozenHealthPotion | undefined, left: number,
+  rules: Rules): ParticipantPotion | undefined {
+  if (!isRulesV3(rules) || frozen === undefined) return undefined;
+  if (!frozen || typeof frozen !== 'object' || Array.isArray(frozen) || ![25, 40, 60].includes(frozen.belowPercent)
+    || !Number.isSafeInteger(frozen.count) || frozen.count < 0 || !Number.isSafeInteger(left) || left < 0 || left > frozen.count) {
+    throw new RangeError('Invalid frozen health potion');
+  }
+  return left < 1 ? undefined : potionFor(snapshot.maxHealth, frozen.belowPercent, rules.potions.healthHealShare);
 }

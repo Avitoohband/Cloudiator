@@ -914,7 +914,7 @@ describe('tournament participant counts and debit invariants', () => {
     }
   }
   it('runs separate brackets for every qualifying league in one slot', () => {
-    const counts: Record<LeagueId, number> = { bronze: 50, silver: 5, gold: 1, champion: 3 };
+    const counts: Record<LeagueId, number> = { bronze: 50, silver: 5, gold: 1, platinum: 0, diamond: 0, champion: 3 };
     const candidates = LEAGUES.flatMap(league => roster(counts[league]).map(e => {
       const id = `${league}-${e.gladiatorId}`;
       return candidate(id, {}, { ...e, gladiatorId: id, activityId: `activity-${id}`, league });

@@ -4,9 +4,9 @@
 import type { LeagueId } from '@contracts/commands';
 
 /** A league tournament's id; the slot is a nonnegative integer of at most 15 digits. */
-export const TOURNAMENT_ID = /^tournament:(\d{1,15}):(bronze|silver|gold|champion)$/;
+export const TOURNAMENT_ID = /^tournament:(\d{1,15}):(bronze|silver|gold|platinum|diamond|champion)$/;
 /** One bout of a league tournament (round 1 and up, position 0 and up). */
-export const TOURNAMENT_BOUT_ID = /^tournament:\d{1,15}:(?:bronze|silver|gold|champion):\d{1,3}:\d{1,5}$/;
+export const TOURNAMENT_BOUT_ID = /^tournament:\d{1,15}:(?:bronze|silver|gold|platinum|diamond|champion):\d{1,3}:\d{1,5}$/;
 
 /** The lookup id of a league's tournament in a slot, or null when the slot or league cannot name one. Never throws. */
 export function tournamentLookupIdOrNull(slotIndex: unknown, league: unknown): string | null {

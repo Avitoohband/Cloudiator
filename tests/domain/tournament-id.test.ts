@@ -15,7 +15,7 @@ describe('tournament lookup ids (a pure module)', () => {
   it('builds Task 19’s graph id and refuses an invalid slot or league', () => {
     expect(tournamentLookupId(301, 'gold')).toBe('tournament:301:gold');
     expect(TOURNAMENT_ID.test('tournament:301:gold')).toBe(true);
-    for (const [slot, league] of [[-1, 'gold'], [1.5, 'gold'], [Number.NaN, 'gold'], [1e16, 'gold'], [301, 'platinum'], [301, '']] as const) {
+    for (const [slot, league] of [[-1, 'gold'], [1.5, 'gold'], [Number.NaN, 'gold'], [1e16, 'gold'], [301, 'mithril'], [301, '']] as const) {
       expect(() => tournamentLookupId(slot, league as never), `${slot} ${league}`).toThrow(RangeError);
       expect(tournamentLookupIdOrNull(slot, league), `${slot} ${league}`).toBeNull();
     }
@@ -25,7 +25,7 @@ describe('tournament lookup ids (a pure module)', () => {
 
   it('reads the slot of a tournament id and recognises bout ids', () => {
     expect(tournamentSlotOf('tournament:373387:bronze')).toBe(373387);
-    for (const id of ['tournament:x:bronze', 'tournament:301:platinum', 'tournament:301:bronze:1:0', '']) expect(tournamentSlotOf(id), id).toBeNull();
+    for (const id of ['tournament:x:bronze', 'tournament:301:mithril', 'tournament:301:bronze:1:0', '']) expect(tournamentSlotOf(id), id).toBeNull();
     expect(TOURNAMENT_BOUT_ID.test('tournament:301:bronze:1:0')).toBe(true);
     for (const id of ['tournament:301:bronze', 'tournament:301:bronze:1:0,id.neq.x', 'tournament:301:bronze:x:0', 'tournament:301:bronze:1']) {
       expect(TOURNAMENT_BOUT_ID.test(id), id).toBe(false);

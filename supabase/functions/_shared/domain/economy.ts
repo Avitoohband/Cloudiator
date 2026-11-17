@@ -2,7 +2,7 @@ import type { DungeonId, LeagueId } from '../contracts/commands.ts';
 import type { ItemRarity } from '../contracts/events.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
 import { RULES_V2 } from './rules-v2.ts';
-import { hasV2Economy } from './rules.ts';
+import { hasV2Economy, isRulesV3 } from './rules.ts';
 import type { Rules } from './types.ts';
 import { freezeDomain } from './types.ts';
 
@@ -14,7 +14,7 @@ import { freezeDomain } from './types.ts';
 export type ExpeditionId = 'woodland' | 'outpost' | 'mountain';
 export type ExpeditionReward = { xp: number; money: number; salvageQuantity: number; gearChance: number; gearTier: 1 | 5 | 10 };
 export type DungeonReward = {
-  room: { xp: number; money: number }; major: { xp: number; money: number };
+  room: { xp: number; money: number; gearChance?: number }; major: { xp: number; money: number };
   chest: { salvageQuantity: number; gearChance: number; gearTier: 1 | 5 | 10; rarity: Record<ItemRarity, number> };
 };
 export type PrizeAmount = { money: number; renown: number };
@@ -22,8 +22,9 @@ export type TournamentPrizes = { winner: PrizeAmount; runnerUp: PrizeAmount; sem
 export type SeasonPrize = { money: number; renown: number; title: 'champion' | null; badge: 'gold' | 'silver' | 'bronze' };
 
 /** A league of the game: RULES_V2's prize tables have one row per league (pinned equal to arena.ts's LEAGUES by test). */
-function checkLeague(league: unknown): asserts league is LeagueId {
-  if (typeof league !== 'string' || !Object.hasOwn(RULES_V2.tournament.placementsByLeague, league)) throw new RangeError('Unknown league');
+function checkLeague(league: unknown, rules: Rules): asserts league is LeagueId {
+  const table = hasV2Economy(rules) ? rules.tournament.placementsByLeague : RULES_V2.tournament.placementsByLeague;
+  if (typeof league !== 'string' || !Object.hasOwn(table, league)) throw new RangeError('Unknown league');
 }
 
 function checkCount(value: unknown, minimum: number, name: string): asserts value is number {
@@ -75,15 +76,17 @@ export function trainingPoints(rules: Rules, level: number, earnedPoints: number
 
 /** A tournament's placement prizes for a bracket of `league`: the same in every league in v1, by league in v2. */
 export function tournamentPlacements(rules: Rules, league: LeagueId): TournamentPrizes {
-  checkLeague(league);
-  return hasV2Economy(rules) ? rules.tournament.placementsByLeague[league] : rules.tournament.placements;
+  checkLeague(league, rules);
+  if (isRulesV3(rules)) return rules.tournament.placementsByLeague[league];
+  return hasV2Economy(rules) ? rules.tournament.placementsByLeague[league as keyof typeof rules.tournament.placementsByLeague] : rules.tournament.placements;
 }
 
 /** A season's prizes for 1st, 2nd and 3rd in `league`: the same in every league in v1, by league in v2. */
 export function seasonPrizes(rules: Rules, league: LeagueId): readonly SeasonPrize[] {
-  checkLeague(league);
+  checkLeague(league, rules);
   // The rules type a title and a badge as text; their values are exactly SeasonPrize's (pinned by test).
-  return (hasV2Economy(rules) ? rules.seasons.placementsByLeague[league] : rules.seasons.placements) as readonly SeasonPrize[];
+  if (isRulesV3(rules)) return rules.seasons.placementsByLeague[league] as readonly SeasonPrize[];
+  return (hasV2Economy(rules) ? rules.seasons.placementsByLeague[league as keyof typeof rules.seasons.placementsByLeague] : rules.seasons.placements) as readonly SeasonPrize[];
 }
 
 /** What a merchant pays for one unit of salvage, and what an overflowing unit converts to. */

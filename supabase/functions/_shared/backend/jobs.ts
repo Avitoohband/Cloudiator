@@ -1,7 +1,7 @@
 import { RULES_V1 } from '../domain/rules-v1.ts';
 import { RULES_V2 } from '../domain/rules-v2.ts';
 import { RULES_V3 } from '../domain/rules-v3.ts';
-import { hasV2Economy, requireRetained } from '../domain/rules.ts';
+import { hasV2Economy, isRulesV3, requireRetained } from '../domain/rules.ts';
 import { trainingDailyLimit, trainingPoints } from '../domain/economy.ts';
 import { validateBuild } from '../domain/build.ts';
 import { activityCost, deriveStats } from '../domain/stats.ts';
@@ -10,8 +10,9 @@ import { planExpedition } from '../domain/expedition.ts';
 import { planDungeonRun, type DungeonRunInput, type DungeonRunPlan } from '../domain/dungeon.ts';
 import { groupDungeon, type DungeonGroupingInput, type DungeonGroupingResult } from '../domain/dungeon-grouping.ts';
 import { makeFighter, simulateBattle } from '../domain/combat.ts';
-import { arenaNpcName, arenaOutcomes, estimateArenaStrength, leagueFor, makeFallback, matchArena, nonEmpty } from '../domain/arena.ts';
-import type { ArenaAssignment, ArenaEntrant, ArenaOutcome, ArenaPairingAssignment, PairingHistory } from '../domain/arena.ts';
+import { arenaNpcName, arenaOutcomes, estimateArenaStrength, leagueFor, makeFallback, matchArena, matchArenaEvening, nonEmpty } from '../domain/arena.ts';
+import { participantPotion } from '../domain/potions.ts';
+import type { ArenaAssignment, ArenaEntrant, ArenaOutcome, ArenaPairingAssignment, ArenaRound, PairingHistory } from '../domain/arena.ts';
 import { buildBracket, isTournamentSlot, partitionTournament, readyBouts, recordBout, runBout, tournamentOutcomes } from '../domain/tournament.ts';
 import type { OptInRevision, TournamentCandidate, TournamentGraph, TournamentOutcome, TournamentRoute } from '../domain/tournament.ts';
 import { slotAt } from '../domain/clock.ts';
@@ -135,7 +136,7 @@ export function pairArena(input: PairingInput, seed: Seed, rules: Rules): Pairin
   if (tournament === undefined) {
     // A pre-M11 input pairs as before, but on a tournament slot that would silently turn a bracket into regular Arena.
     if (isTournamentSlot(slot, rules)) throw new WorkerFailure('invalid-input');
-    return { assignments: matchArena(input.entrants, input.recent, seed) };
+    return { assignments: isRulesV3(rules) ? matchArenaEvening(input.entrants, input.recent, seed) : matchArena(input.entrants, input.recent, seed) };
   }
   if (!tournament || typeof tournament !== 'object' || !nonEmpty(tournament.bracketSeed) || tournament.bracketSeed === seed
     || !Array.isArray(tournament.rested) || !Array.isArray(tournament.candidates) || !tournament.rested.every(inScope)) {
@@ -162,7 +163,8 @@ export function pairArena(input: PairingInput, seed: Seed, rules: Rules): Pairin
     const bracket = own ? buildBracket(own.entrants, tournament.bracketSeed) : null;
     // `readyBouts` runs `checkGraph`: the graph is validated before completion, as every later bout executor will again.
     if (bracket) readyBouts(bracket);
-    return { assignments: matchArena(partition.arena, input.recent, seed), tournament: { routes: [...partition.routes], bracket } };
+    return { assignments: isRulesV3(rules) ? matchArenaEvening(partition.arena, input.recent, seed) : matchArena(partition.arena, input.recent, seed),
+      tournament: { routes: [...partition.routes], bracket } };
   } catch {
     throw new WorkerFailure('invalid-input');
   }
@@ -181,6 +183,7 @@ export function pairArenaV1(input: PairingInput, seed: Seed): PairingResult {
 export type ArenaSimulationInput = DeepReadonly<{
   kind: 'arena'; battleId: string; slotIndex: number; rulesVersion: string; startsAtMs: number; revealAtMs: number;
   assignment: ArenaAssignment; names: string[];
+  round?: ArenaRound;
 }>;
 /** The bout's log and each side's outcome in assignment order, validated and frozen once by `private.accept_arena_result`. */
 export type ArenaSimulationResult = { battleId: string; log: BattleLog; outcomes: ArenaOutcome[] };
@@ -199,9 +202,14 @@ export function simulateArena(input: ArenaSimulationInput, seed: Seed, rules: Ru
     || assignment.battleId !== input.battleId || assignment.slotIndex !== input.slotIndex || !Number.isSafeInteger(input.slotIndex)
     || input.startsAtMs !== input.slotIndex * rules.clock.slotMs || input.revealAtMs !== input.startsAtMs + rules.arena.revealAfterMs
     || names.length !== assignment.sides.length || !names.every(nonEmpty)) throw new WorkerFailure('invalid-input');
+  if (isRulesV3(rules) && (!Number.isSafeInteger(input.round) || input.round! < 1 || input.round! > rules.arenaEvening.bouts
+    || assignment.round !== input.round)) throw new WorkerFailure('invalid-input');
   const human = (index: number): BattleParticipant => {
     const side = assignment.sides[index];
-    return { id: side.gladiatorId, gladiatorId: side.gladiatorId, name: names[index], snapshot: side.fighter };
+    const potion = isRulesV3(rules) ? participantPotion(side.fighter, side.healthPotion,
+      (side.healthPotion?.count ?? 0) >= input.round! ? 1 : 0, rules) : undefined;
+    return { id: side.gladiatorId, gladiatorId: side.gladiatorId, name: names[index], snapshot: side.fighter,
+      ...(potion ? { potion } : {}) };
   };
   try {
     let fighters: [BattleParticipant, BattleParticipant];
@@ -214,7 +222,7 @@ export function simulateArena(input: ArenaSimulationInput, seed: Seed, rules: Ru
       fighters = [human(0), { id, gladiatorId: id, name, snapshot }];
     } else throw new RangeError('Unknown arena assignment');
     const log = simulateBattle({ battleId: assignment.battleId, rulesVersion: rules.version, rules, fighters }, seed);
-    return { battleId: assignment.battleId, log, outcomes: arenaOutcomes(assignment, log) };
+    return { battleId: assignment.battleId, log, outcomes: arenaOutcomes(assignment, log, seed) };
   } catch {
     throw new WorkerFailure('invalid-input');
   }

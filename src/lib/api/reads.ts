@@ -143,7 +143,7 @@ export async function readWorld(client: SupabaseClient): Promise<WorldSnapshot> 
   }
   throw new GatewayReadError('unavailable');
 }
-const LEAGUES: readonly string[] = ['bronze', 'silver', 'gold', 'champion'];
+const LEAGUES: readonly string[] = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'champion'];
 const BADGES: readonly string[] = ['gold', 'silver', 'bronze'];
 /** One award from the profile projection (`seasonIndex` a number) as a PrestigeAward (`seasonId` text); anything else is `unavailable`. */
 function prestigeAward(entry: unknown): PrestigeAward {

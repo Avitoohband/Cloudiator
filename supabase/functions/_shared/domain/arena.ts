@@ -1,12 +1,15 @@
 import type { LeagueId } from '../contracts/commands.ts';
 import type { BattleLog, CreditedRewards } from '../contracts/events.ts';
-import type { DeepReadonly, FighterSnapshot, Rules, Seed } from './types.ts';
+import type { DeepReadonly, FighterSnapshot, FrozenHealthPotion, Rules, RulesV3, Seed } from './types.ts';
 import { freezeDomain } from './types.ts';
 import { attackHitProbability, criticalMultiplier, criticalProbability, decimal, type Fraction, fractionValue,
   hitProbability, multiply, validFighter } from './combat.ts';
 import { RULES_V1 } from './rules-v1.ts';
 import { hasV2Economy, isRulesV3, RETAINED_RULES } from './rules.ts';
 import { seededRandom } from './random.ts';
+import { participantPotion } from './potions.ts';
+import { leaguesFor } from './leagues.ts';
+export { LEAGUES, leaguesFor } from './leagues.ts';
 
 /** Retained rules by version (rules.ts; also the tournament's registry). A fighter frozen under an unknown version fails closed. */
 export { RETAINED_RULES } from './rules.ts';
@@ -26,9 +29,6 @@ function sharedRules(fighters: readonly FighterSnapshot[]): Rules {
   return fighters.map(rulesFor)[0];
 }
 
-/** Spec §8.1 league order, lowest first. */
-export const LEAGUES: readonly LeagueId[] = Object.freeze(['bronze', 'silver', 'gold', 'champion']);
-
 /**
  * Spec §8.1 placement: `2 × level + floor(earned points / 5) + floor(historical gear / 10)`, then the thresholds
  * (v1: below 25 Bronze, 25–59 Silver, 60–119 Gold, 120 and above Champion). `earnedPoints` is every allocatable point the
@@ -44,7 +44,12 @@ export function leagueFor(level: number, earnedPoints: number, gearHistory: numb
     || !Number.isFinite(gearHistory) || gearHistory < 0) throw new RangeError('Invalid league progression input');
   const index = leagues.levelWeight * level + Math.floor(earnedPoints / leagues.earnedPointsDivisor)
     + Math.floor(gearHistory / leagues.historicalGearDivisor);
-  return index >= leagues.champion ? 'champion' : index >= leagues.gold ? 'gold' : index >= leagues.silver ? 'silver' : 'bronze';
+  if (index >= leagues.champion) return 'champion';
+  if (isRulesV3(rules)) {
+    if (index >= rules.leagues.diamond) return 'diamond';
+    if (index >= rules.leagues.platinum) return 'platinum';
+  }
+  return index >= leagues.gold ? 'gold' : index >= leagues.silver ? 'silver' : 'bronze';
 }
 
 /** Nominal Elo changes for one human bout: the winner gains `winner`, the loser receives `loser` (its negative). */
@@ -160,7 +165,8 @@ function fallbackOf(fighter: FighterSnapshot, rules: Rules): FighterSnapshot {
 }
 
 const NPC_NAMES: Readonly<Record<LeagueId, string>> = Object.freeze({
-  bronze: 'Bronze Sentinel', silver: 'Silver Sentinel', gold: 'Gold Sentinel', champion: 'Champion Sentinel' });
+  bronze: 'Bronze Sentinel', silver: 'Silver Sentinel', gold: 'Gold Sentinel',
+  platinum: 'Platinum Sentinel', diamond: 'Diamond Sentinel', champion: 'Champion Sentinel' });
 /**
  * The server-controlled display name of a league's NPC fallback opponent in its battle log. Presentation only: views
  * identify the NPC by its null `gladiatorId`, never by this name or by parsing its participant id.
@@ -180,12 +186,15 @@ export type ArenaEntrant = DeepReadonly<{
   rating: number;
   /** `makeFighter(snapshot.build, 'arena', rules)` of the frozen activity build. */
   fighter: FighterSnapshot;
+  healthPotion?: FrozenHealthPotion;
 }>;
 /** One earlier human regular-Arena bout between two characters (any league or season), identified by its slot. */
 export type PairingHistory = DeepReadonly<{ slotIndex: number; gladiatorIds: [string, string] }>;
 /** One entrant's side of an assignment. In the bout's battle log a human side's participant id is its `gladiatorId`. */
-export type ArenaSide = DeepReadonly<{ gladiatorId: string; activityId: string; rating: number; strength: number; fighter: FighterSnapshot }>;
-type AssignmentScope = { battleId: string; seasonId: string; league: LeagueId; slotIndex: number };
+export type ArenaSide = DeepReadonly<{ gladiatorId: string; activityId: string; rating: number; strength: number;
+  fighter: FighterSnapshot; healthPotion?: FrozenHealthPotion }>;
+export type ArenaRound = 1 | 2 | 3;
+type AssignmentScope = { battleId: string; seasonId: string; league: LeagueId; slotIndex: number; round?: ArenaRound };
 /**
  * One regular bout for one season, league and slot, referencing each entrant's activity and frozen arena fighter.
  * Both sides of a human bout share its `battleId`. An NPC bout's opponent is the entrant's fallback template, generated
@@ -230,7 +239,7 @@ export function matchArena(entrants: readonly ArenaEntrant[], recent: readonly P
   const ids = new Set<string>(), activities = new Set<string>();
   const pool = entrants.map(entrant => {
     if (!entrant || !nonEmpty(entrant.gladiatorId) || !nonEmpty(entrant.activityId) || !nonEmpty(entrant.seasonId)
-      || !LEAGUES.includes(entrant.league) || !Number.isSafeInteger(entrant.slotIndex) || entrant.slotIndex < 0
+      || !leaguesFor(rules).includes(entrant.league) || !Number.isSafeInteger(entrant.slotIndex) || entrant.slotIndex < 0
       || entrant.slotIndex !== slot || entrant.seasonId !== season || ids.has(entrant.gladiatorId) || activities.has(entrant.activityId)) {
       throw new RangeError('Invalid arena entrant');
     }
@@ -265,7 +274,7 @@ export function matchArena(entrants: readonly ArenaEntrant[], recent: readonly P
   const side = (c: Candidate): ArenaSide => ({ gladiatorId: c.entrant.gladiatorId, activityId: c.entrant.activityId,
     rating: c.entrant.rating, strength: c.strength, fighter: copyFighter(c.entrant.fighter) });
   const assignments: ArenaPairingAssignment[] = [];
-  for (const league of LEAGUES) {
+  for (const league of leaguesFor(rules)) {
     const open = pool.filter(c => c.entrant.league === league).sort(order);
     const scope = { seasonId: season!, league, slotIndex: slot! };
     while (open.length > 0) {
@@ -286,6 +295,133 @@ export function matchArena(entrants: readonly ArenaEntrant[], recent: readonly P
   return assignments;
 }
 
+/** Deterministic maximum-cardinality matching. Blossom contraction handles odd cycles in the eligibility graph.
+ * Ordered neighbors preserve the bout preferences unless an augmenting path avoids an unnecessary sentinel.
+ */
+function maximumMatching(neighbors: readonly (readonly number[])[]): number[] {
+  const n = neighbors.length, match = Array<number>(n).fill(-1);
+  let parent: number[] = [], base: number[] = [], used: boolean[] = [], blossom: boolean[] = [];
+  const ancestor = (a: number, b: number) => {
+    const path = Array<boolean>(n).fill(false);
+    for (;;) { a = base[a]; path[a] = true; if (match[a] === -1) break; a = parent[match[a]]; }
+    for (;;) { b = base[b]; if (path[b]) return b; b = parent[match[b]]; }
+  };
+  const mark = (v: number, root: number, child: number) => {
+    while (base[v] !== root) {
+      blossom[base[v]] = blossom[base[match[v]]] = true;
+      parent[v] = child;
+      child = match[v];
+      v = parent[match[v]];
+    }
+  };
+  const augment = (root: number): number => {
+    parent = Array<number>(n).fill(-1); base = Array.from({ length: n }, (_, i) => i); used = Array<boolean>(n).fill(false);
+    const queue = [root]; used[root] = true;
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const v = queue[cursor];
+      for (const other of neighbors[v]) {
+        if (base[v] === base[other] || match[v] === other) continue;
+        if (other === root || match[other] !== -1 && parent[match[other]] !== -1) {
+          const common = ancestor(v, other); blossom = Array<boolean>(n).fill(false);
+          mark(v, common, other); mark(other, common, v);
+          for (let i = 0; i < n; i++) if (blossom[base[i]]) {
+            base[i] = common;
+            if (!used[i]) { used[i] = true; queue.push(i); }
+          }
+        } else if (parent[other] === -1) {
+          parent[other] = v;
+          if (match[other] === -1) return other;
+          const next = match[other]; used[next] = true; queue.push(next);
+        }
+      }
+    }
+    return -1;
+  };
+  for (let root = 0; root < n; root++) if (match[root] === -1) {
+    let end = augment(root);
+    while (end !== -1) {
+      const previous = parent[end], next = previous === -1 ? -1 : match[previous];
+      match[end] = previous;
+      if (previous !== -1) match[previous] = end;
+      end = next;
+    }
+  }
+  return match;
+}
+
+/** v3: three rounds, no repeated human opponent, history before strength, and fallback sentinels for unmatched seats. */
+export function matchArenaEvening(entrants: readonly ArenaEntrant[], recent: readonly PairingHistory[], seed: Seed): ArenaPairingAssignment[] {
+  if (!Array.isArray(entrants) || !Array.isArray(recent) || !nonEmpty(seed)) throw new RangeError('Invalid arena pairing input');
+  if (entrants.length === 0) { matchArena(entrants, recent, seed); return []; }
+  const rules = sharedRules(entrants.map(e => e?.fighter));
+  if (!isRulesV3(rules)) throw new RangeError('Arena evenings require v3');
+  const slot = entrants[0].slotIndex, season = entrants[0].seasonId;
+  const ids = new Set<string>(), activities = new Set<string>();
+  const pool = entrants.map(entrant => {
+    if (!entrant || !nonEmpty(entrant.gladiatorId) || !nonEmpty(entrant.activityId) || !nonEmpty(entrant.seasonId)
+      || !leaguesFor(rules).includes(entrant.league) || !Number.isSafeInteger(entrant.slotIndex) || entrant.slotIndex < 0
+      || entrant.slotIndex !== slot || entrant.seasonId !== season || ids.has(entrant.gladiatorId) || activities.has(entrant.activityId)) {
+      throw new RangeError('Invalid arena entrant');
+    }
+    validRating(entrant.rating, rules);
+    participantPotion(entrant.fighter, entrant.healthPotion, 0, rules); // validate without reserving or drinking
+    ids.add(entrant.gladiatorId); activities.add(entrant.activityId);
+    const strength = strengthOf(entrant.fighter, rules);
+    return { entrant, strength, cents: Math.round(strength * 100), tie: seededRandom(`${seed}:arena:${entrant.gladiatorId}`)() };
+  });
+  const counts = new Map<string, number>(), met = new Set<string>();
+  for (const h of recent) {
+    const pair = h?.gladiatorIds;
+    if (!Array.isArray(pair) || pair.length !== 2 || !nonEmpty(pair[0]) || !nonEmpty(pair[1]) || pair[0] === pair[1]
+      || !Number.isSafeInteger(h.slotIndex) || h.slotIndex < 0 || h.slotIndex >= slot) throw new RangeError('Invalid arena pairing history');
+    if (h.slotIndex >= slot - rules.matchmaking.recentPairingSlots) {
+      const key = pairKey(pair[0], pair[1]); counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  type Candidate = typeof pool[number];
+  const seeded = (a: Candidate, b: Candidate) => a.tie - b.tie || compareIds(a.entrant.gladiatorId, b.entrant.gladiatorId);
+  const order = (a: Candidate, b: Candidate) => b.cents - a.cents || b.entrant.rating - a.entrant.rating || seeded(a, b);
+  const key = (a: Candidate, b: Candidate) => pairKey(a.entrant.gladiatorId, b.entrant.gladiatorId);
+  const prefer = (first: Candidate, a: Candidate, b: Candidate) => (counts.get(key(first, a)) ?? 0) - (counts.get(key(first, b)) ?? 0)
+    || Math.abs(first.cents - a.cents) - Math.abs(first.cents - b.cents)
+    || Math.abs(first.entrant.rating - a.entrant.rating) - Math.abs(first.entrant.rating - b.entrant.rating) || seeded(a, b);
+  const side = (c: Candidate): ArenaSide => ({ gladiatorId: c.entrant.gladiatorId, activityId: c.entrant.activityId,
+    rating: c.entrant.rating, strength: c.strength, fighter: copyFighter(c.entrant.fighter),
+    ...(c.entrant.healthPotion === undefined ? {} : { healthPotion: { belowPercent: c.entrant.healthPotion.belowPercent, count: c.entrant.healthPotion.count } }) });
+  const assignments: ArenaPairingAssignment[] = [];
+  for (const round of [1, 2, 3] as const) for (const league of leaguesFor(rules)) {
+    const open = pool.filter(c => c.entrant.league === league).sort(order);
+    const neighbors = open.map((first, i) => open.map((other, j) => j).filter(j => j !== i && !met.has(key(first, open[j]))
+      && Math.max(first.cents, open[j].cents) <= rules.matchmaking.maximumStrengthRatio * Math.min(first.cents, open[j].cents))
+      .sort((a, b) => prefer(first, open[a], open[b])));
+    const matching = maximumMatching(neighbors);
+    for (let i = 0; i < open.length; i++) {
+      const j = matching[i];
+      if (j >= 0 && j < i) continue;
+      const first = open[i], id = first.entrant.gladiatorId, scope = { seasonId: season, league, slotIndex: slot, round };
+      if (j < 0) assignments.push(freezeDomain({ kind: 'npc' as const, battleId: `arena:${slot}:r${round}:${id}:npc`, ...scope,
+        sides: [side(first)] as [ArenaSide], opponent: { id: `npc:${id}`, snapshot: fallbackOf(first.entrant.fighter, rules) } }));
+      else {
+        const other = open[j], pair = key(first, other);
+        assignments.push(freezeDomain({ kind: 'human' as const, battleId: `arena:${slot}:r${round}:${id}:${other.entrant.gladiatorId}`, ...scope,
+          sides: [side(first), side(other)] as [ArenaSide, ArenaSide] }));
+        met.add(pair); counts.set(pair, (counts.get(pair) ?? 0) + 1);
+      }
+    }
+  }
+  return assignments;
+}
+
+/** Nominal frozen-rating changes add across an evening; apply the floor once at settlement. */
+export function eveningRating(before: number, deltas: readonly number[], rules: RulesV3): number {
+  validRating(before, rules);
+  if (!Array.isArray(deltas) || !deltas.every(Number.isSafeInteger)) throw new RangeError('Invalid evening rating deltas');
+  let result = BigInt(before);
+  for (const delta of deltas) result += BigInt(delta);
+  if (result > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('Arena rating exceeds the safe integer range');
+  return Number(result < BigInt(rules.rating.minimum) ? BigInt(rules.rating.minimum) : result);
+}
+
 /** One entrant's regular-Arena result: renown only (no XP, money, points or items); Elo for human bouts only. */
 export type ArenaOutcome = DeepReadonly<{
   gladiatorId: string; activityId: string; result: 'victory' | 'defeat'; success: boolean; rewards: CreditedRewards;
@@ -300,7 +436,7 @@ export type ArenaOutcome = DeepReadonly<{
  * rating change. All these bouts award zero XP and money. Both frozen fighters and their logged identities must match
  * the assignment's rules and participants.
  */
-export function arenaOutcomes(assignment: ArenaAssignment, log: BattleLog): ArenaOutcome[] {
+export function arenaOutcomes(assignment: ArenaAssignment, log: BattleLog, rewardSeed?: Seed): ArenaOutcome[] {
   const sides = assignment?.sides;
   const npc = assignment?.kind === 'npc' && sides?.length === 1 ? assignment.opponent : null;
   const bot = assignment?.kind === 'bot' && sides?.length === 1 ? assignment.opponent : null;
@@ -321,10 +457,35 @@ export function arenaOutcomes(assignment: ArenaAssignment, log: BattleLog): Aren
   if (log.rulesVersion !== rules.version || (bot && !hasV2Economy(rules))) throw new RangeError('Battle log does not belong to the arena assignment');
   sides.forEach(side => validRating(side.rating, rules));
   const { humanWinRenown, humanLossRenown, npcWinRenown, npcLossRenown } = rules.arena;
-  const outcome = (side: ArenaSide, won: boolean, renown: number, ratingAfter: number): ArenaOutcome => freezeDomain({
+  const outcome = (side: ArenaSide, won: boolean, renown: number, ratingAfter: number, nominalDelta = ratingAfter - side.rating): ArenaOutcome => freezeDomain({
     gladiatorId: side.gladiatorId, activityId: side.activityId, result: won ? 'victory' as const : 'defeat' as const, success: won,
     rewards: { money: 0, renown, xp: 0, attributePoints: 0, items: [], overflowMoney: 0 },
-    ratingBefore: side.rating, ratingAfter, ratingDelta: ratingAfter - side.rating });
+    ratingBefore: side.rating, ratingAfter, ratingDelta: nominalDelta });
+  if (isRulesV3(rules)) {
+    if (!Number.isSafeInteger(assignment.round) || assignment.round! < 1 || assignment.round! > rules.arenaEvening.bouts) {
+      throw new RangeError('Invalid evening round');
+    }
+    const r = rules.arenaEvening;
+    if (assignment.kind !== 'human') {
+      const won = log.winnerId === sides[0].gladiatorId;
+      let renown: number;
+      if (assignment.kind === 'bot') renown = won ? r.botWinRenown : r.botLossRenown;
+      else {
+        if (!nonEmpty(rewardSeed)) throw new RangeError('An evening NPC reward requires its frozen seed');
+        const whole = Math.floor(r.npcWinRenown);
+        renown = won ? whole + Number(seededRandom(`${rewardSeed}:renown-rounding`)() < r.npcWinRenown - whole) : r.npcLossRenown;
+      }
+      return [outcome(sides[0], won, renown, sides[0].rating)];
+    }
+    const [first, second] = assignment.sides;
+    const [winner, loser] = log.winnerId === first.gladiatorId ? [first, second] : [second, first];
+    const expectation = 1 / (1 + 10 ** ((loser.rating - winner.rating) / rules.rating.expectationScale));
+    const gain = Math.round(r.ratingK * (1 - expectation));
+    return assignment.sides.map(side => {
+      const won = side === winner, delta = won ? gain : 0 - gain;
+      return outcome(side, won, won ? r.humanWinRenown : r.humanLossRenown, eveningRating(side.rating, [delta], rules), delta);
+    });
+  }
   if (assignment.kind !== 'human') {
     const won = log.winnerId === sides[0].gladiatorId;
     const renown = assignment.kind === 'bot' ? Math.floor((won ? humanWinRenown : humanLossRenown) / 5) : won ? npcWinRenown : npcLossRenown;

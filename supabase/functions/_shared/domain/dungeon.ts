@@ -9,7 +9,8 @@ import { simulateSkirmish, type SkirmishUnit } from './party-combat.ts';
 import { seededRandom } from './random.ts';
 import { hasV2Economy, isRulesV3, requireRetained } from './rules.ts';
 import { freezeDomain, type BuildSnapshot, type Catalog, type DeepReadonly, type Dungeon, type DungeonMonster,
-  type EquipmentSlot, type FighterSnapshot, type HiredRole, type ItemInstance, type Rules, type Seed, type Stance } from './types.ts';
+  type Attributes, type EquipmentSlot, type FighterSnapshot, type HiredRole, type ItemInstance, type Rules,
+  type RulesV3, type Seed, type Stance } from './types.ts';
 
 type Seat = 0 | 1 | 2;
 type Ordinal = 1 | 2 | 3 | 4;
@@ -26,7 +27,9 @@ export type DungeonFight = DeepReadonly<{ ordinal: Ordinal; kind: 'room' | 'majo
 export type DungeonMemberOutcome = DeepReadonly<{ gladiatorId: string; activityId: string; result: 'victory' | 'defeat';
   success: boolean; entered: number[]; won: number[]; overLevel: boolean; rewards: { xp: number; money: number; loot: LootGrant[] } }>;
 export type DungeonRunPlan = DeepReadonly<{ runId: string; rulesVersion: string; catalogVersion: string; dungeonId: DungeonId;
-  fights: DungeonFight[]; stages: RevealedStage[]; outcomes: DungeonMemberOutcome[] }>;
+  fights: DungeonFight[]; stages: RevealedStage[]; outcomes: DungeonMemberOutcome[];
+  /** Entry snapshots, frozen before room one. Present exactly for v3 runs. */
+  boss?: { entryArmor: number[]; averageArmor: number; maxHp: number; damage: number } }>;
 
 const HIRED_ROLES = ['guard', 'striker', 'skirmisher'] as const;
 const HIRED_STANCE: Readonly<Record<HiredRole, Stance>> = { guard: 'defensive', striker: 'offensive', skirmisher: 'balanced' };
@@ -45,17 +48,82 @@ function catalogItem(id: string): ItemInstance {
     rarity: item.rarity, stats: item.stats, quantity: 1, origin: 'shop', binding: item.binding, reservation: null };
 }
 
-export function hiredFighter(dungeon: Dungeon, role: HiredRole, rules: Rules): FighterSnapshot {
+type ArmorKit = 'light' | 'medium' | 'heavy';
+
+/** Entry-level Balanced allocations, including the creation points. */
+export function helperAllocations(level: number): Attributes {
+  const total = 10 + 4 * level;
+  if (!Number.isSafeInteger(level) || level < 1 || !Number.isSafeInteger(total)) throw new RangeError('Invalid helper level');
+  return Object.fromEntries(['strength', 'agility', 'vitality', 'endurance', 'precision']
+    .map((key, index) => [key, Math.floor(total / 5) + Number(index < total % 5)])) as Attributes;
+}
+
+/** The heaviest equipped armor family determines weight; weapons and shields do not. */
+function humanArmorKit(build: BuildSnapshot): ArmorKit {
+  const templates = [build.equipment.head, build.equipment.body, build.equipment.feet]
+    .map(item => item && CATALOG_V1.items[item.catalogId]?.templateId);
+  if (templates.includes('heavy-armor') || templates.includes('heavy-boots')) return 'heavy';
+  return templates.includes('iron-helmet') ? 'medium' : 'light';
+}
+
+function medianHumanKit(builds: readonly BuildSnapshot[]): ArmorKit {
+  // Standalone previews without a party use a light human; the run planner always supplies its entry humans.
+  const kits: readonly ArmorKit[] = ['light', 'medium', 'heavy'];
+  const ranks = builds.length ? builds.map(build => kits.indexOf(humanArmorKit(build))).sort((a, b) => a - b) : [0];
+  const middle = Math.floor(ranks.length / 2);
+  return kits[Math.round(ranks.length % 2 ? ranks[middle] : (ranks[middle - 1] + ranks[middle]) / 2)];
+}
+
+/** v3 may use the human entry builds to adapt M1 armor. Bot seats use the same dungeon-only helper recipe. */
+export function hiredFighter(dungeon: Dungeon, role: HiredRole, rules: Rules, humans: readonly BuildSnapshot[] = []): FighterSnapshot {
   const retained = dungeonRules(rules);
   if (!Object.hasOwn(dungeon.hired, role)) throw new RangeError('Unknown hired fighter role');
-  const { classId, stance, allocations, equipment } = dungeon.hired[role];
+  let { classId, stance, allocations, equipment } = dungeon.hired[role];
+  if (isRulesV3(retained)) {
+    const recipe = retained.dungeon.helpers[dungeon.id];
+    const armor = recipe.kit === 'human-median' ? medianHumanKit(humans) : recipe.kit;
+    const tier = retained.dungeon.rewardsById[dungeon.id].chest.gearTier;
+    stance = recipe.stance === 'role' ? stance : recipe.stance as Stance;
+    allocations = helperAllocations(dungeon.requiredLevel);
+    equipment = { weapon: `sword:${tier}:common`, offHand: `round-shield:${tier}:common`,
+      head: `${armor === 'light' ? 'leather-hood' : 'iron-helmet'}:${tier}:common`,
+      body: `${armor === 'heavy' ? 'heavy-armor' : 'light-armor'}:${tier}:common`,
+      feet: `${armor === 'heavy' ? 'heavy-boots' : 'light-boots'}:${tier}:common` };
+  }
   const kit = Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, id === null ? null : catalogItem(id)])) as
     Record<EquipmentSlot, ItemInstance | null>;
   const fighter = makeFighter({ rulesVersion: retained.version, classId, stance, allocations, equipment: kit }, 'expedition', retained);
   const factor = decimal(retained.dungeon.hiredMultiplier);
   const health = multiply(decimal(fighter.maxHealth), factor);
-  return freezeDomain({ ...fighter, maxHealth: Math.max(1, Number(health.numerator / health.denominator)),
-    baseDamage: fractionValue(multiply(decimal(fighter.baseDamage), factor)) });
+  const stockHealth = Math.max(1, Number(health.numerator / health.denominator));
+  const stockDamage = fractionValue(multiply(decimal(fighter.baseDamage), factor));
+  if (!isRulesV3(retained)) return freezeDomain({ ...fighter, maxHealth: stockHealth, baseDamage: stockDamage });
+  const recipe = retained.dungeon.helpers[dungeon.id];
+  const adjustedHealth = multiply(decimal(stockHealth), decimal(recipe.healthFactor));
+  return freezeDomain({ ...fighter, maxHealth: Math.max(1, Number(adjustedHealth.numerator / adjustedHealth.denominator)),
+    baseDamage: fractionValue(multiply(decimal(stockDamage), decimal(recipe.damageFactor))) });
+}
+
+/** One to three counted entry seats: all seats for M1, humans only for M2. */
+export function entryArmor(armors: readonly number[], rules: RulesV3): number {
+  if (armors.length < 1 || armors.length > rules.dungeon.seats || armors.some(a => !Number.isFinite(a) || a < 0)) {
+    throw new RangeError('Invalid entry armor');
+  }
+  return armors.reduce((sum, armor) => sum + Math.min(rules.dungeon.armorCap, armor), 0) / armors.length;
+}
+
+/** Piecewise-linear armor health with extended end segments and the retained boss-health floor. */
+export function armorBoss(dungeon: Dungeon, averageArmor: number, rules: RulesV3): { maxHp: number; damage: number } {
+  if (!Number.isFinite(averageArmor) || averageArmor < 0) throw new RangeError('Invalid boss entry armor');
+  const recipe = rules.dungeon.bosses[dungeon.id], knots = recipe.armorHealth;
+  const armor = Math.min(rules.dungeon.armorCap, averageArmor);
+  let upper = knots.findIndex(([at]) => armor <= at);
+  if (upper < 0) upper = knots.length - 1;
+  if (upper === 0) upper = 1;
+  const [a0, h0] = knots[upper - 1], [a1, h1] = knots[upper];
+  const raw = h0 + (h1 - h0) * (armor - a0) / (a1 - a0), step = recipe.healthStep;
+  return { maxHp: Math.max(Math.ceil(dungeon.major.maxHp / step) * step,
+    step * Math.round(raw / step + 1e-9)), damage: recipe.damage };
 }
 
 export function hiredRolesFor(humanStances: readonly Stance[]): HiredRole[] {
@@ -86,6 +154,12 @@ export function dungeonChestLoot(reward: DungeonReward, catalog: Catalog, random
   if (!gear) throw new RangeError('Invalid dungeon loot roll');
   loot.push({ catalogId: gear.id, catalogVersion: catalog.version, quantity: 1, origin: 'expedition' });
   return loot;
+}
+
+/** Current rooms have no separate gear pool: use the dungeon chest's existing level/rarity pool, without salvage. */
+export function dungeonRoomLoot(reward: DungeonReward, catalog: Catalog, random: () => number, salvageOnly: boolean): LootGrant[] {
+  return dungeonChestLoot({ ...reward, chest: { ...reward.chest, gearChance: reward.room.gearChance ?? 0 } }, catalog, random, salvageOnly)
+    .filter(item => item.catalogId !== catalog.salvage.id);
 }
 
 export function dungeonPartyLabel(dungeon: Dungeon, seats: readonly DungeonSeat[]): string {
@@ -163,13 +237,21 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
       ids.add(seat.gladiatorId);
       activities.add(seat.activityId);
       party.push({ id: seat.gladiatorId, gladiatorId: seat.gladiatorId, name: seat.name, side: 0, role: 'bot',
-        seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained) });
+        seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained, humans.map(h => h.build)) });
     } else if (seat.kind === 'hireling' && typeof seat.role === 'string' && Object.hasOwn(HIRED_NAME, seat.role)) {
       party.push({ id: `hired:${seat.seat}`, gladiatorId: null, name: `Hired ${HIRED_NAME[seat.role]}`, side: 0,
-        role: 'hireling', seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained) });
+        role: 'hireling', seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained, humans.map(h => h.build)) });
     } else throw new RangeError('Invalid dungeon seat');
   }
   if (humans.length === 0) throw new RangeError('A dungeon party requires a human member');
+
+  const boss = isRulesV3(retained) ? (() => {
+    const entry = party.map(unit => unit.snapshot.armor);
+    const source = retained.dungeon.bosses[dungeonId].armorSource === 'human-entry-seats'
+      ? party.filter(unit => unit.role === 'gladiator').map(unit => unit.snapshot.armor) : entry;
+    const averageArmor = entryArmor(source, retained);
+    return { entryArmor: entry, averageArmor, ...armorBoss(dungeon, averageArmor, retained) };
+  })() : undefined;
 
   const fights: DungeonFight[] = [], stages: RevealedStage[] = [];
   const stage = (kind: RevealedStage['kind'], offset: number, end: number, label: string, ordinal?: Ordinal) => {
@@ -180,7 +262,9 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
   for (const ordinal of [1, 2, 3, 4] as const) {
     const kind = ordinal === 4 ? 'major' : 'room';
     const offsetMs = ordinal * fightIntervalMs;
-    const monsters = ordinal === 4 ? [dungeon.major] : dungeon.rooms[ordinal - 1];
+    const major = boss && isRulesV3(retained)
+      ? { ...dungeon.major, maxHp: boss.maxHp, damage: boss.damage, intervalMs: retained.dungeon.bosses[dungeonId].intervalMs } : dungeon.major;
+    const monsters = ordinal === 4 ? [major] : dungeon.rooms[ordinal - 1];
     const enemies = monsters.map((monster, index): SkirmishUnit => ({ id: `creature:${monster.creature}:${ordinal}:${index + 1}`,
       gladiatorId: null, name: monster.name, side: 1, role: kind === 'major' ? 'major' : 'monster', seat: null,
       snapshot: monsterFighter(monster, retained) }));
@@ -218,9 +302,14 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
       money += reward[fight.kind].money;
     }
     const loot = success ? dungeonChestLoot(reward, CATALOG_V1, seededRandom(`${seed}:loot:${member.gladiatorId}`), overLevel) : [];
+    if (isRulesV3(retained)) for (const fight of won.filter(fight => fight.kind === 'room')) {
+      loot.push(...dungeonRoomLoot(reward, CATALOG_V1,
+        seededRandom(`${seed}:loot:${member.gladiatorId}:room:${fight.ordinal}`), overLevel));
+    }
     return { gladiatorId: member.gladiatorId, activityId: member.activityId, entered: entered.map(fight => fight.ordinal),
       won: won.map(fight => fight.ordinal), overLevel, result: success ? 'victory' : 'defeat', success,
       rewards: { xp: overLevel ? Math.floor(overLevelFactor * xp) : xp, money: overLevel ? Math.floor(overLevelFactor * money) : money, loot } };
   });
-  return freezeDomain({ runId, dungeonId, rulesVersion: retained.version, catalogVersion: CATALOG_V1.version, fights, stages, outcomes });
+  return freezeDomain({ runId, dungeonId, rulesVersion: retained.version, catalogVersion: CATALOG_V1.version, fights, stages, outcomes,
+    ...(boss ? { boss } : {}) });
 }

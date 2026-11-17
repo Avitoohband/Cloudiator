@@ -28,7 +28,7 @@ describe('replay retention by server time', () => {
   it('reads when a tournament ends from its id or one of its bout ids: the end of its slot', () => {
     expect(tournamentEndsAtMs('tournament:372829:silver')).toBe(372_830 * SLOT_MS);
     expect(tournamentEndsAtMs('tournament:372829:silver:2:0')).toBe(372_830 * SLOT_MS);
-    for (const bad of ['tournament:x:silver', 'tournament:1:platinum', 'tournament:1:silver:1', 'tournament:1:silver,id.neq.x', '', null]) {
+    for (const bad of ['tournament:x:silver', 'tournament:1:mithril', 'tournament:1:silver:1', 'tournament:1:silver,id.neq.x', '', null]) {
       expect(tournamentEndsAtMs(bad as string), String(bad)).toBeNull();
     }
   });

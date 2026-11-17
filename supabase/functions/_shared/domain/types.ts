@@ -112,6 +112,8 @@ export type FighterSnapshot = DeepReadonly<{
   arenaHitBonus?: number;
 }>;
 export type ParticipantPotion = DeepReadonly<{ belowPercent: 25 | 40 | 60; heal: number }>;
+/** Frozen held units and battle-plan share; each executor supplies its activity/bout allowance. */
+export type FrozenHealthPotion = DeepReadonly<{ belowPercent: 25 | 40 | 60; count: number }>;
 export type BattleParticipant = DeepReadonly<{
   id: string; gladiatorId: string | null; name: string; snapshot: FighterSnapshot;
   /** Omit for full-health arena/tournament bouts; expeditions carry encounter health. */

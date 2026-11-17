@@ -3,6 +3,8 @@
 import type { ActivitySummary } from '@contracts/events';
 import type { ClassId, LeagueId } from '@contracts/commands';
 import { RULES_V1 } from '@domain/rules-v1';
+import { isRulesV3 } from '@domain/rules';
+import type { Rules } from '@domain/types';
 import { ARENA_REVEAL_MS, ARENA_SLOT_MS, type ArenaResult, type ArenaStageState } from '../../game/arena-stage';
 
 /** The slot's reveal and settlement minutes (60 and 80 in rules v1). */
@@ -85,8 +87,14 @@ export function replayHref(replay: { activityId: string; stageId: string }, fixt
 }
 
 /** League thresholds and rules from the spec (§8.1, §8.3), for the standings explanation. */
-export function leagueRules(): { league: LeagueId; range: string }[] {
-  const { silver, gold, champion } = RULES_V1.leagues;
+export function leagueRules(rules: Rules = RULES_V1): { league: LeagueId; range: string }[] {
+  const { silver, gold, champion } = rules.leagues;
+  if (isRulesV3(rules)) {
+    const { platinum, diamond } = rules.leagues;
+    return [{ league: 'bronze', range: `below ${silver}` }, { league: 'silver', range: `${silver}–${gold - 1}` },
+      { league: 'gold', range: `${gold}–${platinum - 1}` }, { league: 'platinum', range: `${platinum}–${diamond - 1}` },
+      { league: 'diamond', range: `${diamond}–${champion - 1}` }, { league: 'champion', range: `${champion} and above` }];
+  }
   return [
     { league: 'bronze', range: `below ${silver}` },
     { league: 'silver', range: `${silver}–${gold - 1}` },

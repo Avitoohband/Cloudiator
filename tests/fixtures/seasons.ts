@@ -94,7 +94,7 @@ function archiveOf(entries: Entry[]): Record<LeagueId, StandingRow[]> {
   const bouts = (e: Entry) => e.humanWins + e.humanLosses;
   const level = (e: Entry) => LEAGUE_ORDER.indexOf(e.league);
   const ofCharacter = (e: Entry) => entries.filter(x => x.gladiatorId === e.gladiatorId);
-  const archive: Record<LeagueId, StandingRow[]> = { bronze: [], silver: [], gold: [], champion: [] };
+  const archive: Record<LeagueId, StandingRow[]> = { bronze: [], silver: [], gold: [], platinum: [], diamond: [], champion: [] };
   for (const league of LEAGUE_ORDER) {
     let placed = 0;
     archive[league] = entries.filter(e => e.league === league)

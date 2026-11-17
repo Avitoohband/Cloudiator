@@ -307,7 +307,7 @@ describe('a scene opened from a gladiator’s History', () => {
     // The gladiator id is read as the server writes it (lowercase).
     expect(sceneOf(params(`view=replay&activity=${A}&from=history&who=${G.toUpperCase()}&chip=arena`))).toEqual({ kind: 'replay', activityId: A, from: 'history',
       card: { gladiatorId: G, kind: 'arena' } });
-    for (const league of ['', 'Bronze', 'diamond', 'bronze,silver', '__proto__']) {
+    for (const league of ['', 'Bronze', 'mithril', 'bronze,silver', '__proto__']) {
       expect(sceneOf(params(`view=replay&activity=${A}&league=${encodeURIComponent(league)}`)), league).toEqual({ kind: 'replay', activityId: A });
     }
     expect(sceneOf(params(`view=replay&activity=${A}&league=champion`))).toEqual({ kind: 'replay', activityId: A, league: 'champion' });

@@ -9,6 +9,7 @@ import type { ActivityChoice, LeagueId } from '@contracts/commands';
 import type { ActivitySummary } from '@contracts/events';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { tournamentPlacements } from '@domain/economy';
+import { leaguesFor } from '@domain/leagues';
 import { hasV2Economy } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
@@ -92,7 +93,6 @@ export function entryStamina(rules: Rules): number {
   return hasV2Economy(rules) ? tournament : Math.max(arena, tournament);
 }
 const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
-const LEAGUES: readonly LeagueId[] = ['bronze', 'silver', 'gold', 'champion'];
 
 /**
  * The prize rule, the last entry rule (spec "Tournament prizes", word for word): the gold for 1st, 2nd and a semifinal place, by league
@@ -108,7 +108,7 @@ export function prizeRule(rules: Rules): string {
   const renown = `${winner.renown}, ${runnerUp.renown}, ${semifinal.renown}, and ${other.renown} for the others, plus ${rules.arena.humanWinRenown} a won bout `
     + `and ${rules.arena.humanLossRenown} a lost one.`;
   if (!hasV2Economy(rules)) return `Gold prizes for 1st · 2nd · semifinal: ${gold('bronze')} in every league. Renown: ${renown}`;
-  return `Gold prizes by league, for 1st · 2nd · semifinal: ${LEAGUES.map(league => `${leagueName(league)} ${gold(league)}`).join(', ')}. Renown in every league: ${renown}`;
+  return `Gold prizes by league, for 1st · 2nd · semifinal: ${leaguesFor(rules).map(league => `${leagueName(league)} ${gold(league)}`).join(', ')}. Renown in every league: ${renown}`;
 }
 
 /**

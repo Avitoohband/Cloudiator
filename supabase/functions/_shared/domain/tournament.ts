@@ -1,13 +1,14 @@
 import type { ActivityChoice, LeagueId } from '../contracts/commands.ts';
 import type { BattleLog, CreditedRewards } from '../contracts/events.ts';
-import { applyRatingDelta, copyFighter, LEAGUES, nonEmpty, RETAINED_RULES, type ArenaEntrant } from './arena.ts';
+import { applyRatingDelta, copyFighter, leaguesFor, nonEmpty, RETAINED_RULES, type ArenaEntrant } from './arena.ts';
 import type { DeepReadonly, FighterSnapshot, Rules, Seed, SlotWindow } from './types.ts';
 import { freezeDomain } from './types.ts';
 import { slotAt } from './clock.ts';
 import { tournamentPlacements } from './economy.ts';
 import { simulateBattle, validFighter } from './combat.ts';
 import { RULES_V1 } from './rules-v1.ts';
-import { hasV2Economy } from './rules.ts';
+import { hasV2Economy, isRulesV3 } from './rules.ts';
+import { participantPotion } from './potions.ts';
 import { isTournamentSlot } from './tournament-slot.ts';
 import { seededRandom } from './random.ts';
 
@@ -41,12 +42,15 @@ function sharedRules(fighters: readonly (FighterSnapshot | null | undefined)[]):
 /** A validated whitelisted copy of one frozen league entrant of `slotIndex` and `seasonId`, under the shared `rules`. */
 function copyEntrant(e: ArenaEntrant, slotIndex: number, seasonId: unknown, rules: Rules): ArenaEntrant {
   if (!e || typeof e !== 'object' || !nonEmpty(e.gladiatorId) || !nonEmpty(e.activityId) || !nonEmpty(e.seasonId)
-    || e.seasonId !== seasonId || !LEAGUES.includes(e.league) || e.slotIndex !== slotIndex
+    || e.seasonId !== seasonId || !leaguesFor(rules).includes(e.league) || e.slotIndex !== slotIndex
     || !count(e.rating) || e.rating < rules.rating.minimum || e.fighter?.rulesVersion !== rules.version) {
     throw new RangeError('Invalid tournament entrant');
   }
+  if (isRulesV3(rules)) participantPotion(e.fighter, e.healthPotion, 0, rules);
   return { gladiatorId: e.gladiatorId, activityId: e.activityId, seasonId: e.seasonId, league: e.league,
-    slotIndex: e.slotIndex, rating: e.rating, fighter: validCopy(e.fighter) };
+    slotIndex: e.slotIndex, rating: e.rating, fighter: validCopy(e.fighter),
+    ...(isRulesV3(rules) && e.healthPotion !== undefined
+      ? { healthPotion: { belowPercent: e.healthPotion.belowPercent, count: e.healthPotion.count } } : {}) };
 }
 
 /** One committed `set-tournament-opt-in` toggle and its server receipt time (UTC epoch milliseconds). */
@@ -129,7 +133,7 @@ export function partitionTournament(slot: SlotWindow, candidates: readonly Tourn
     const eligible = tournamentSlot && arena && (freeTournament || affordsArena) && optedIn && c.stamina >= c.costs.tournament;
     return { entrant, arena, affordsArena, optedIn, eligible, costs: { arena: c.costs.arena, tournament: c.costs.tournament } };
   });
-  const bracketLeagues = new Set(LEAGUES.filter(league =>
+  const bracketLeagues = new Set(leaguesFor(rules).filter(league =>
     decided.filter(d => d.eligible && d.entrant.league === league).length >= rules.tournament.minimumEntrants));
   const routes: TournamentRoute[] = decided.map(d => {
     const base = { gladiatorId: d.entrant.gladiatorId, activityId: d.entrant.activityId, league: d.entrant.league };
@@ -143,7 +147,7 @@ export function partitionTournament(slot: SlotWindow, candidates: readonly Tourn
     return { ...base, route: 'arena', reason, staminaDebit: d.costs.arena };
   });
   return freezeDomain({ slotIndex: slot.index, tournamentSlot,
-    brackets: LEAGUES.filter(league => bracketLeagues.has(league)).map(league => ({ league,
+    brackets: leaguesFor(rules).filter(league => bracketLeagues.has(league)).map(league => ({ league,
       entrants: decided.filter((d, i) => d.entrant.league === league && routes[i].route === 'tournament').map(d => d.entrant) })),
     arena: decided.filter((_, i) => routes[i].route === 'arena').map(d => d.entrant),
     routes });
@@ -277,7 +281,7 @@ function checkGraph(graph: TournamentGraph): void {
   if (!graph || typeof graph !== 'object' || !Array.isArray(graph.entries) || !Array.isArray(graph.bouts)) fail();
   let rules: Rules;
   try { rules = rulesFor(graph.rulesVersion); } catch { return fail(); }
-  if (graph.entries.length < rules.tournament.minimumEntrants || !count(graph.slotIndex) || !LEAGUES.includes(graph.league)
+  if (graph.entries.length < rules.tournament.minimumEntrants || !count(graph.slotIndex) || !leaguesFor(rules).includes(graph.league)
     || !nonEmpty(graph.seasonId)) fail();
   const ids = new Set<string>(), activities = new Set<string>();
   graph.entries.forEach((entry, i) => {

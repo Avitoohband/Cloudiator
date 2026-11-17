@@ -169,7 +169,7 @@ describe('one malformed camp actor (2b review M3)', () => {
   // Server projections constrain the league and the start, but the camp must never throw for one actor: an entrant
   // whose slot or league cannot name a tournament simply has none, and every other entrant keeps its tournament.
   const broken: PublicActor[] = [
-    { ...ACTORS[0], gladiatorId: 'bad-league', name: 'Bad league', league: 'platinum' as never },
+    { ...ACTORS[0], gladiatorId: 'bad-league', name: 'Bad league', league: 'mithril' as never },
     { ...ACTORS[1], gladiatorId: 'bad-slot', name: 'Bad slot', startsAtMs: Number.NaN },
     { ...ACTORS[2], gladiatorId: 'negative-slot', name: 'Negative slot', startsAtMs: -4_800_000 },
   ];

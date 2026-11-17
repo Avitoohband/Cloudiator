@@ -256,7 +256,7 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     // the current season; a closed season serves its archive. A malformed league, cursor or season id, or a named season the
     // fixtures lack, is `unavailable`; a well-formed cursor of another season ends the list with an empty page.
     standings: async (league, cursor, seasonId) => {
-      if (!['bronze', 'silver', 'gold', 'champion'].includes(league)) throw new GatewayReadError('unavailable');
+      if (!['bronze', 'silver', 'gold', 'platinum', 'diamond', 'champion'].includes(league)) throw new GatewayReadError('unavailable');
       const read = parseStandingsRead(cursor, seasonId);
       if (read.cursor === null && read.seasonId !== null && !FIXTURE_SEASONS.some(s => s.seasonId === String(read.seasonId))) throw new GatewayReadError('unavailable');
       return arenaStandingsPage(league, read.cursor ? String(read.cursor.season) : read.seasonId !== null ? String(read.seasonId) : FIXTURE_SEASONS[0].seasonId,

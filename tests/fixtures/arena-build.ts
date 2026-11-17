@@ -153,8 +153,8 @@ export function buildArenaFixtures(logs: Readonly<Record<ArenaBoutKey, BattleLog
 const FIRST = ['Al', 'Bel', 'Cor', 'Dru', 'Fel', 'Gra', 'Hor', 'Ius', 'Lae', 'Mar', 'Nov', 'Pol'];
 const LAST = ['ix', 'us', 'ana', 'ion', 'ora', 'en'];
 const fillerName = (i: number) => `${FIRST[i % FIRST.length]}${LAST[Math.floor(i / FIRST.length) % LAST.length]}`;
-const FILLERS: Record<LeagueId, number> = { bronze: 44, silver: 10, gold: 2, champion: 0 };
-const OFFSET: Record<LeagueId, number> = { bronze: 0, silver: 44, gold: 54, champion: 56 };
+const FILLERS: Record<LeagueId, number> = { bronze: 44, silver: 10, gold: 2, platinum: 0, diamond: 0, champion: 0 };
+const OFFSET: Record<LeagueId, number> = { bronze: 0, silver: 44, gold: 54, platinum: 56, diamond: 56, champion: 56 };
 
 function hash(text: string): number {
   let h = 2166136261;
@@ -191,7 +191,7 @@ function leagueRows(league: LeagueId): StandingRow[] {
 
 /** Current-season (open, season '1') standings of every league, already ranked. */
 export const ARENA_STANDINGS: Record<LeagueId, StandingRow[]> = {
-  bronze: leagueRows('bronze'), silver: leagueRows('silver'), gold: leagueRows('gold'), champion: leagueRows('champion'),
+  bronze: leagueRows('bronze'), silver: leagueRows('silver'), gold: leagueRows('gold'), platinum: [], diamond: [], champion: leagueRows('champion'),
 };
 
 const PAGE = 50;

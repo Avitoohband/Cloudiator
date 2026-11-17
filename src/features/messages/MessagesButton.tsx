@@ -13,7 +13,7 @@ import { MessagesPanel } from './MessagesPanel';
 import type { NoticeTitles } from './TitleNotices';
 import styles from './messages.module.css';
 
-export function MessagesButton({ inbox, load, loadNotifications, loadPatches, read, seeNotifications, changeLook, open, panelId, onToggle, onClose, buttonRef, history, initialTab, initialRow, watch,
+export function MessagesButton({ inbox, load, loadReceipts, loadNotifications, loadPatches, read, seeNotifications, changeLook, open, panelId, onToggle, onClose, buttonRef, history, initialTab, initialRow, watch,
   latestPatch = null, titles, feedback, rules }: MessagingActions & {
   inbox: Inbox;
   /** The owner's titles and the Wear and "Choose a title" actions for the Notifications tab (patch 1.7). */
@@ -54,7 +54,7 @@ export function MessagesButton({ inbox, load, loadNotifications, loadPatches, re
       {shown && <span className={styles.badge} data-testid="messages-badge" aria-hidden="true">{shown}</span>}
     </button>
     <span role="status" className={styles.sr} data-testid="messages-live">{announcement}</span>
-    {open && <MessagesPanel id={panelId} inbox={inbox} load={load} loadNotifications={loadNotifications} loadPatches={loadPatches} read={read}
+    {open && <MessagesPanel id={panelId} inbox={inbox} load={load} loadReceipts={loadReceipts} loadNotifications={loadNotifications} loadPatches={loadPatches} read={read}
       seeNotifications={seeNotifications} initialTab={initialTab} initialRow={initialRow} watch={watch} changeLook={changeLook} onClose={onClose} history={history} latestPatch={latestPatch}
       titles={titles} feedback={feedback} rules={rules} />}
   </>;

@@ -1,9 +1,9 @@
 'use client';
 
 // The Inventory and shops menu: the bag (search, sort and the chips over an icon grid, the chosen piece's card, what is worn now) and the
-// Shops (`ShopPanel`). Patch 1.9 Task 33 (menus with Back and Next, the approved paged-menus mockup): two named sections, Inventory and
-// Shops, under the strip; a merchant's stall and "Open Buy back" open the Shops. The grid shows one page of whole rows (`useGridPage`).
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+// Shops (`ShopPanel`), followed by Supporter shop (after Forge when supplied by the items UI). A merchant's stall and "Open Buy back"
+// open the Shops. The grid shows one page of whole rows (`useGridPage`).
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type ReactNode } from 'react';
 import type { EquipmentSlot, GameCommand } from '@contracts/commands';
 import type { BuyBackEntry, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
@@ -21,7 +21,10 @@ import { useOutcomeFocus } from '../shell/focus-lost';
 import { useSectionChange } from '../shell/section-change';
 import { Pager } from '../paging/Pager';
 import { PanelFooter } from '../paging/PanelFooter';
-import { SectionStrip, type Section } from '../paging/SectionPager';
+import { SectionPager, SectionStrip, type Section } from '../paging/SectionPager';
+import { SupporterShop } from '../supporter/SupporterShop';
+import { supporterSections } from '../supporter/supporter-text';
+import type { PayPalReturn } from '../supporter/useCheckout';
 import { pageOfIndex } from '../paging/paging';
 import { usePagedList } from '../paging/usePagedList';
 import { gridColumns, rowFill, useGridPage } from './grid-page';
@@ -64,13 +67,14 @@ function matchesFilter(item: ItemInstance, filter: Filter) {
     || (filter === 'Armor' && slot !== undefined && slot !== 'weapon') || (filter === 'Materials' && item.catalogId === 'salvage');
 }
 
-/** Patch 1.9 Task 33: the menu's two named sections (the approved paged-menus mockup). */
-export const INVENTORY_SECTIONS: readonly Section[] = [{ id: 'inventory', name: 'Inventory' }, { id: 'shops', name: 'Shops' }];
+/** Supporter shop always ends the strip; this checkout has no Forge yet. */
+export const INVENTORY_SECTIONS: readonly Section[] = supporterSections([{ id: 'inventory', name: 'Inventory' }, { id: 'shops', name: 'Shops' }]);
 const SHOPS = 1;
 /** An outcome line held in its place while the next command is on its way (Task 33 fix round 1): nothing moves until the new line comes. */
 type HeldOutcome = { place: string; message: string; error: string; retry: boolean; sold: boolean };
 
-export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1 }: {
+export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1,
+  initialSection, sectionRequest = 0, paymentReturn, openLooks = () => {}, forge }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; preview?: boolean;
   /** The active rules (Patch 1.6): what an NPC merchant pays for salvage (10 gold a unit under v1, 4 under v2); gear values stay. */
   rules?: Rules;
@@ -78,7 +82,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   initialMerchant?: Merchant;
   /** Counts merchant clicks: each one opens the shops at `initialMerchant` again, even the same merchant's. */
   merchantRequest?: number;
+  initialSection?: 'inventory' | 'shops' | 'forge' | 'supporter'; sectionRequest?: number;
+  paymentReturn?: PayPalReturn | null; openLooks?(): void;
+  /** The items UI's Forge goes before Supporter; without it there are three sections and no placeholder. */
+  forge?: ReactNode;
 }) {
+  const sections = forge ? supporterSections([...INVENTORY_SECTIONS.filter(section => section.id !== 'forge'), { id: 'forge', name: 'Forge' }]) : INVENTORY_SECTIONS;
+  const SUPPORTER = sections.findIndex(section => section.id === 'supporter'), FORGE = sections.findIndex(section => section.id === 'forge');
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
   /** Patch 1.9: the last outcome was a gear sale, so it offers "Open Buy back"; and how many times that was pressed (the Shops open on Buy back). */
   const [sold, setSold] = useState(false), [buyBackRequest, setBuyBackRequest] = useState(0);
@@ -118,7 +128,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   // with no match) the choice is kept, so clearing the search brings it back, as the Shops do (Task 21).
   if (selected && selectedId !== selected.key) setSelectedId(selected.key);
   // Patch 1.9 Task 33: the menu's sections (Inventory, Shops); a merchant's click opens on Shops, and so does "Open Buy back".
-  const [section, setSection] = useState(initialMerchant ? SHOPS : 0);
+  const [section, setSection] = useState(initialSection ? Math.max(0, sections.findIndex(section => section.id === initialSection)) : initialMerchant ? SHOPS : 0);
+  const sectionAsked = useRef(sectionRequest);
+  if (sectionAsked.current !== sectionRequest) { sectionAsked.current = sectionRequest; if (initialSection) setSection(Math.max(0, sections.findIndex(entry => entry.id === initialSection))); }
   const shownMerchant = useRef(merchantRequest);
   if (shownMerchant.current !== merchantRequest) { shownMerchant.current = merchantRequest; if (initialMerchant && section !== SHOPS) setSection(SHOPS); }
   const sectionsRef = useRef<HTMLDivElement>(null);
@@ -398,12 +410,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     </article>;
   }
   // The strip sits outside the panel's own box, so the panel's large button style (`.inventory-panel button`) leaves its circles alone.
-  return <><SectionStrip sections={INVENTORY_SECTIONS} index={section} onGo={setSection} />
+  return <><SectionStrip sections={sections} index={section} onGo={setSection} />
   <div ref={panelRef} className={`inventory-panel ${styles.panel}`}>
     <div ref={sectionsRef} className={styles.sections}>
     <div className={styles.section} data-section="inventory" hidden={section !== 0}>
     {/* The strip names the section; the heading stays for the outline and screen readers. */}
-    <div className="section-title"><h2 className={styles.visuallyHidden}>Inventory</h2><span>{owner.inventory.length} / {owner.inventoryCapacity} slots</span></div>
+    <div className="section-title"><h2 className={styles.visuallyHidden}>Inventory</h2><span>{owner.inventory.length} / {owner.inventoryCapacity} slots</span>
+      <button type="button" onClick={() => setSection(SUPPORTER)}>More bag slots ›</button></div>
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
     <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && visibleTiles.length > 0 ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
@@ -487,6 +500,11 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {section === SHOPS && heldAt('trade')}
     <ShopPanel key={merchantRequest} initialMerchant={initialMerchant} owner={owner} busy={busy || selling !== null} preview={preview} buy={(catalogId, quantity) => void send({ kind: 'buy-shop', catalogId, catalogVersion: CATALOG_V1.version, quantity })}
       clock={clock} buyBack={buyBack} buyBackOutcome={place === 'buyback' ? <>{outcomes}{heldAt('buyback')}</> : heldAt('buyback') || null} buyBackRequest={buyBackRequest} gridPage={gridPage} active={section === SHOPS} />
+    </div>
+    {forge && <div className={styles.section} data-section="forge" hidden={section !== FORGE}>{forge}</div>}
+    <div className={styles.section} data-section="supporter" hidden={section !== SUPPORTER}>
+      {section === SUPPORTER && <SupporterShop key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refresh} preview={preview} openLooks={openLooks} reference={paymentReturn} />}
+      {section === SUPPORTER && <PanelFooter><SectionPager sections={sections} index={section} onGo={setSection} /></PanelFooter>}
     </div>
     </div>
     <dialog ref={dialog} aria-labelledby="discard-heading" onCancel={() => setConfirmation(null)} onClose={() => {

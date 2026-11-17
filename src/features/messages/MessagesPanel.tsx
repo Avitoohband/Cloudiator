@@ -41,10 +41,14 @@ import { Pager } from '../paging/Pager';
 import { PagingScope, PanelFooter } from '../paging/PanelFooter';
 import { usePagedList } from '../paging/usePagedList';
 import styles from './messages.module.css';
+import { mergeReceiptRows, RECEIPT_TAG, type MessageRow, type ReceiptRow } from './receipts';
 
 type Tab = 'messages' | 'notifications';
 /** The tag's colour class: gold patch notes, violet Admin, green Team reply (patch 1.9). */
-const TAG_CLASS: Record<GameMessage['kind'], string> = { 'patch-notes': styles.patch, admin: styles.admin, 'team-reply': styles.team };
+const TAG_CLASS: Record<MessageRow['kind'], string> = { 'patch-notes': styles.patch, admin: styles.admin, 'team-reply': styles.team, receipt: styles.team };
+const rowTag = (kind: MessageRow['kind']) => kind === 'receipt' ? RECEIPT_TAG : tagName(kind);
+const NO_RECEIPTS: readonly ReceiptRow[] = [];
+const loadNoReceipts = async (): Promise<ReceiptRow[]> => [];
 const NO_FEEDBACK = (): Promise<OwnFeedback[]> => Promise.resolve([]);
 /** A footer that is not there (no feedback actions) keeps the panel's clock still. */
 const STILL_CLOCK = { now: () => 0, subscribe: () => () => undefined } as unknown as FeedbackActions['clock'];
@@ -92,7 +96,7 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
   rests.flatMap(rest => (rest.settledAtMs === null ? [] : [{ ...rest, settledAtMs: rest.settledAtMs, rested: true as const }]));
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
-export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
+export function MessagesPanel({ id, inbox, load, loadReceipts, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
   titles, feedback, rules = RULES_V2 }: MessagingActions & {
   id: string;
   inbox: Inbox;
@@ -132,7 +136,7 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
     return () => window.clearInterval(timer);
   }, [watch]);
   const [visitedNotifications, setVisitedNotifications] = useState(tab === 'notifications');
-  const [current, setCurrent] = useState<number | null>(null);
+  const [current, setCurrent] = useState<number | string | null>(null);
   // Patch history over the list: the patch it opens at, and the note whose number opened it (Back to messages returns to its row).
   const [patches, setPatches] = useState<{ patch: string | null; from: number | null } | null>(history ? { patch: history.patch, from: null } : null);
   // The time the account had seen results up to when the panel opened: the rows after it are marked new for as long as the panel is open.
@@ -140,6 +144,14 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
   const [seenAtOpen, setSeenAtOpen] = useState(inbox.notificationsSeenMs);
 
   const messages = useLoadedList<ShownMessage>(load, true);
+  const receipts = useLoadedList<ReceiptRow>(loadReceipts ?? loadNoReceipts, !!loadReceipts);
+  const receiptLoader = useRef(loadReceipts);
+  useEffect(() => {
+    if (receiptLoader.current === loadReceipts) return;
+    receiptLoader.current = loadReceipts;
+    if (loadReceipts) receipts.reload();
+  }, [loadReceipts, receipts.reload]);
+  const merged = useMemo(() => mergeReceiptRows(messages.items ?? NO_MESSAGES, receipts.items ?? NO_RECEIPTS), [messages.items, receipts.items]);
   // The account's own feedback: read when My feedback is shown (and again after a send), never just because the panel opened.
   const own = useLoaded<OwnFeedback[]>(feedback ? feedback.load : NO_FEEDBACK, !!feedback && mine);
   const feedbackNow = useMinuteNow(feedback?.clock ?? STILL_CLOCK);
@@ -158,7 +170,7 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
   const wear = useNoticeWear(titles);
   // Patch 1.9 Task 31: Messages and Notifications, 7 rows a page each. The hooks live here, so Back from a message or Patch history returns to the
   // page it left; a tab change goes back to page 1 (and only the shown tab's list and bar are mounted).
-  const messagesPaged = usePagedList(messages.items ?? NO_MESSAGES, { list: 'messages', resetKey: tab });
+  const messagesPaged = usePagedList(merged, { list: 'messages', resetKey: tab });
   const notesPaged = usePagedList(entries, { list: 'notifications', resetKey: tab });
   // A Watch's return lands on the page that holds the result it left from, once the list is read (once).
   const rowWanted = useRef(initialRow ?? null);
@@ -189,12 +201,12 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
 
   // A read mark goes out when a message is opened, once for each message (a failed one is asked again the next time it is opened).
   const readAsked = useRef(new Set<number>());
-  const rowToFocus = useRef<number | null>(null);
+  const rowToFocus = useRef<number | string | null>(null);
   const back = useRef<HTMLButtonElement>(null);
-  const open = (message: ShownMessage) => {
+  const open = (message: MessageRow) => {
     rowToFocus.current = message.id;
     setCurrent(message.id);
-    if (isUnread(message, inbox) && !readAsked.current.has(message.id)) {
+    if (message.kind !== 'receipt' && isUnread(message, inbox) && !readAsked.current.has(message.id)) {
       readAsked.current.add(message.id);
       read(message.id).catch(() => { readAsked.current.delete(message.id); });
     }
@@ -271,17 +283,17 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
     if (found) { found.focus(); return; }
     // The list changed while the message was open (one arrived, or one was hidden): find the opener by its id, turn to its page and focus it once it
     // mounts; if it is gone, the tab is where the focus goes.
-    const at = messages.items?.findIndex(message => message.id === row) ?? -1;
+    const at = merged.findIndex(message => message.id === row);
     if (at >= 0) { pendingRow.current = row; messagesPaged.goToIndex(at); }
     else root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [current]);
-  const pendingRow = useRef<number | null>(null);
+  const pendingRow = useRef<number | string | null>(null);
   useEffect(() => {
     if (pendingRow.current === null) return;
     const found = root.current?.querySelector<HTMLElement>(`[data-message-row="${pendingRow.current}"]`);
     if (found) { pendingRow.current = null; found.focus(); }
   });
-  const detail = current === null ? null : messages.items?.find(message => message.id === current) ?? null;
+  const detail = current === null ? null : merged.find(message => message.id === current) ?? null;
   // My feedback: opened from the footer (or a request), closed by "Back to messages", which gives the focus back to My feedback.
   const mineBack = useRef(false);
   const openMine = () => { rowToFocus.current = null; setCurrent(null); setPatches(null); setMine(true); };
@@ -323,7 +335,7 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
     if (!message) return;
     setPatches(null);
     setTab('messages');
-    messagesPaged.goToIndex(messages.items?.indexOf(message) ?? 0);
+    messagesPaged.goToIndex(merged.indexOf(message));
     open(message);
   };
   const noteIds = (messages.items ?? []).filter(m => m.kind === 'patch-notes').map(m => m.id);
@@ -397,7 +409,7 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
   };
 
   const tabId = (t: Tab) => `${ids}-tab-${t}`;
-  const messageCount = messages.items?.length ?? 0;
+  const messageCount = merged.length;
   const freshNotes = freshNotifications(noteItems ?? [], listedNotices, seenAtOpen) + listedRests.filter(rest => rest.settledAtMs > seenAtOpen).length;
   // "Choose a title": the panel closes (the focus back on the Messages button) and the picker opens on My gladiator, with the focus in it.
   const chooseTitle = () => { onClose(); titles?.choose(); };
@@ -424,8 +436,8 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
         {detail ? (
           <article className={styles.detail} aria-labelledby={`${ids}-title`}>
             <span className={styles.rowTop} data-row-top="">
-              <span className={`${styles.tag} ${TAG_CLASS[detail.kind]}`}>{tagName(detail.kind)}</span>
-              {detail.patch !== null && <PatchNumber patch={detail.patch} onOpen={() => showHistory(detail.patch!, detail.id)} />}
+              <span className={`${styles.tag} ${TAG_CLASS[detail.kind]}`}>{rowTag(detail.kind)}</span>
+              {detail.kind !== 'receipt' && detail.patch !== null && <PatchNumber patch={detail.patch} onOpen={() => showHistory(detail.patch!, detail.id)} />}
               <span className={styles.date}>{messageDate(detail.publishedAtMs)}</span>
             </span>
             <h3 id={`${ids}-title`} className={styles.detailTitle}>{detail.title}</h3>
@@ -444,6 +456,8 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
             {messages.items === null ? (messages.failed ? <Failed what="Messages" retry={messages.reload} /> : <p role="status" className={styles.state}>Loading messages…</p>)
               : <>
                 {messages.failed && <Failed what="Messages" retry={messages.reload} />}
+                {/* // new: show Avi — Receipts could not be loaded. (The other messages remain available.) */}
+                {receipts.failed && <Failed what="Receipts" retry={receipts.reload} />}
                 {messageCount === 0 ? <p className={styles.state}>No messages yet.</p> : <>
                   <div className={styles.summary}>
                     <span className={styles.summaryText}>{messageCount} message{messageCount === 1 ? '' : 's'} · {inbox.unread > 0 ? `${inbox.unread} new` : 'all read'}</span>
@@ -459,11 +473,12 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
                   </p>}
                   <ul className={styles.list} ref={element => { list.current = element; (messagesPaged.listRef as MutableRefObject<HTMLElement | null>).current = element; }} tabIndex={-1} aria-label="Messages">
                     {messagesPaged.rows.map(message => {
-                      const unread = isUnread(message, inbox);
+                      const server = message.kind === 'receipt' ? null : message;
+                      const unread = !!server && isUnread(server, inbox);
                       return <li key={message.id} className={styles.item} data-page-row="" tabIndex={-1}>
                         <button type="button" className={styles.row} data-message-row={message.id} data-unread={unread ? '' : undefined} onClick={() => open(message)}>
                           <span className={styles.rowTop}>
-                            <span className={`${styles.tag} ${TAG_CLASS[message.kind]}`} data-message-tag>{tagName(message.kind)}</span>
+                            <span className={`${styles.tag} ${TAG_CLASS[message.kind]}`} data-message-tag>{rowTag(message.kind)}</span>
                             {message.patch !== null && <span className={`${styles.patchNumber} ${styles.room}`} aria-hidden="true">Patch {message.patch}</span>}
                             <span className={styles.date}>{messageDate(message.publishedAtMs)}</span>
                           </span>
@@ -473,14 +488,14 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
                             <span className={unread ? styles.titleNew : styles.title} data-message-title>{message.title}</span>
                           </span>
                           <span className={styles.preview} title={message.preview}>{message.preview}</span>
-                          {unread && failedIds.has(message.id) && <span className={styles.rowError} data-mark-error>Could not mark. Try again.</span>}
+                          {unread && server && failedIds.has(server.id) && <span className={styles.rowError} data-mark-error>Could not mark. Try again.</span>}
                         </button>
-                        {unread && <button type="button" className={styles.mark} data-mark-button={message.id} title="Mark as read" aria-label={`Mark ${message.title} as read`}
-                          data-state={marking.has(message.id) ? 'busy' : failedIds.has(message.id) ? 'failed' : undefined} aria-disabled={marking.has(message.id) || bulk ? true : undefined}
-                          aria-busy={marking.has(message.id) ? true : undefined} onClick={() => markRow(message.id)}>
-                          {marking.has(message.id) ? <span className={styles.spin} aria-hidden="true" /> : <Tick />}
+                        {unread && server && <button type="button" className={styles.mark} data-mark-button={server.id} title="Mark as read" aria-label={`Mark ${message.title} as read`}
+                          data-state={marking.has(server.id) ? 'busy' : failedIds.has(server.id) ? 'failed' : undefined} aria-disabled={marking.has(server.id) || bulk ? true : undefined}
+                          aria-busy={marking.has(server.id) ? true : undefined} onClick={() => markRow(server.id)}>
+                          {marking.has(server.id) ? <span className={styles.spin} aria-hidden="true" /> : <Tick />}
                         </button>}
-                        {message.patch !== null && <span className={styles.numberLine}>
+                        {message.kind !== 'receipt' && message.patch !== null && <span className={styles.numberLine}>
                           <span className={`${styles.tag} ${styles.patch} ${styles.room}`} aria-hidden="true">{tagName(message.kind)}</span>
                           <PatchNumber patch={message.patch} onOpen={() => showHistory(message.patch!, message.id)} />
                         </span>}

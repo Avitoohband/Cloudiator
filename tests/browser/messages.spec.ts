@@ -17,6 +17,27 @@ import { a11yShot, contrastIssues, expectNamedControls, focusDrops, focusedEleme
 import { SUPABASE_URL, isPresence, routeLiveReads, seedSession, testUser, type LiveNotification } from './live-routes';
 import { chipToggle, cornerChip, expectOwnerShown, openMenu } from './shell-helpers';
 import { watchSyncPoll } from './sync-poll';
+import { supporterFlow } from './supporter-helpers';
+
+test.describe('payment receipts in Messages', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses development-only owner payment reads.');
+  test('merges receipt and refund rows, opens their text and sends no read-message or badge', async ({ page, context }) => {
+    const flow = await supporterFlow(context, { sku: 'camp-dog', status: 'paid' });
+    const paid = flow.payments().orders[0].paidAtMs!, reference = `CL-${flow.orderId.replaceAll('-', '').slice(0, 8).toUpperCase()}`;
+    flow.live.setMessages([{ id: 8, kind: 'admin', title: 'An older message', preview: 'Hello', body: [{ p: 'Hello' }], publishedAtMs: paid - 1000, action: null }]);
+    flow.owner.inbox!.readIds = [8]; flow.publish();
+    await page.clock.install(); const sync = await watchSyncPoll(page); await page.goto('/game/');
+    const button = page.locator('[data-messages-button]'); await expect(button).toHaveAccessibleName('Messages'); await button.click();
+    const panel = page.getByRole('region', { name: 'Messages', exact: true }), receipt = panel.locator('[data-message-row]').filter({ hasText: 'Receipt: Camp dog' });
+    await expect(receipt).toBeVisible(); await expect(panel.locator('[data-message-row]').first()).toContainText('Receipt: Camp dog');
+    await expect(receipt.locator('[data-message-tag]')).toHaveText('Receipt'); await expect(receipt.locator('[data-unread-dot]')).toHaveCount(0);
+    await receipt.click(); await expect(panel).toContainText('You paid $3.99 through PayPal on 17 Nov for the Camp dog.'); await expect(panel).toContainText(`Order ${reference}.`);
+    await panel.getByRole('button', { name: 'Back to messages', exact: true }).click(); await expect(receipt).toBeFocused();
+    flow.setOrder('refunded'); await sync.nextSyncPoll(); const refund = panel.locator('[data-message-row]').filter({ hasText: 'Refund: Camp dog' });
+    await expect(refund).toBeVisible(); await refund.click(); await expect(panel).toContainText('$3.99 for the Camp dog was refunded on 17 Nov, so it is no longer yours.');
+    expect(flow.commands.filter(command => command.kind === 'read-message')).toEqual([]); await expect(button).toHaveAccessibleName('Messages');
+  });
+});
 
 // Task 6: the messages button and panel (spec "Game messages and a free look change", Layout and Accessibility; Avi approved the
 // mockup). A signed-in player sees a button left of the HUD pill with a badge of their unread messages and new results; it opens a panel with

@@ -174,6 +174,11 @@ export function loadAssetManifest(): AssetManifest {
   return cached;
 }
 
+/** All textures the camp can draw, including the optional cosmetic companions. */
+export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
+  return [...new Set([manifest.actors.gladiator.atlas, 'npcs', 'effects', map.tilesAtlas, map.propsAtlas, ...manifest.pets.map(pet => pet.atlas)])];
+}
+
 // ------------------------------------------------------------------ validators
 
 /** Every frame and anchor lies inside its image; actor frames are 64x64, tiles 64x32; frames never overlap. */

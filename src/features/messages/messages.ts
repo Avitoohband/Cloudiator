@@ -6,6 +6,7 @@ import type { NotificationsRead, ShownMessage } from '../../lib/api/reads';
 import type { PatchEntry } from '../../lib/patch';
 import type { FeedbackActions } from './feedback';
 import type { Rules } from '@domain/types';
+import type { ReceiptRow } from './receipts';
 export type { ShownMessage } from '../../lib/api/reads';
 
 /** Undefined while identity loads, null for a known visitor or missing gladiator. */
@@ -36,6 +37,8 @@ export type MessagingActions = {
   watch?: { kept(note: GameNotification): boolean; open(note: GameNotification): void };
   /** The messages, each patch note with its patch number (null when it has none, or the numbers read failed). */
   load(): Promise<ShownMessage[]>;
+  /** The owner's payment receipts; display only, excluded from unread counts and read-message. */
+  loadReceipts?(): Promise<ReceiptRow[]>;
   /** One page of Patch history: 20 patches, newest first, older than `beforeSortKey` when given; `more` when there are older ones. */
   loadPatches(beforeSortKey?: number): Promise<{ items: PatchEntry[]; more: boolean }>;
   /** The results to show, and the newest settled time of every row read (the mark `seeNotifications` is sent up to). */

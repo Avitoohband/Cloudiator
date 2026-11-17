@@ -16,6 +16,7 @@ import { titleById } from '@domain/titles';
 import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournament-id';
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
 import { patchSortKey, type PatchEntry } from '../patch';
+import { ownerLooksOf, publicLooksOf } from './looks';
 
 export class GatewayReadError extends Error {
   constructor(public readonly code: 'unavailable' | 'not-found' | 'unauthenticated') { super(code); }
@@ -28,7 +29,7 @@ function checked<T>(result: { data: T | null; error: { code?: string } | null; s
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  const { settledTrainings: _unverified, ...state } = withStaminaPotions(withDailyReward(withBuyBack(withTitles(row.state))));
+  const { settledTrainings: _unverified, ...state } = withStaminaPotions(withDailyReward(withBuyBack(withTitles({ ...row.state, looks: ownerLooksOf(row.state.looks) }))));
   const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
   // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
   if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
@@ -104,7 +105,9 @@ function withTitles(state: OwnerState): OwnerState {
 }
 /** A public actor with its worn title read defensively: the id when this client knows it, else null. */
 function withTitle(actor: PublicActor): PublicActor {
-  return { ...actor, title: knownTitleId((actor as { title?: unknown }).title) };
+  const { looks, ...publicActor } = actor;
+  const known = publicLooksOf(looks);
+  return { ...publicActor, ...(known ? { looks: known } : {}), title: knownTitleId((actor as { title?: unknown }).title) };
 }
 /**
  * The revision read as this client reads it: the shared contract's `RevisionState` and the server's newest patch (`latest_patch`, M26;

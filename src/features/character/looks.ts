@@ -1,0 +1,26 @@
+import type { SetLooksCommand } from '@contracts/commands';
+import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
+
+export function looksFor(owner: OwnerState) {
+  const arena = owner.ownedCosmetics.some(item => item.catalogId === 'banner');
+  const supporter = owner.looks?.owned.includes('supporter-banner') ?? false, dog = owner.looks?.owned.includes('camp-dog') ?? false;
+  const chosen = owner.looks?.banner;
+  const banner: SetLooksCommand['banner'] = chosen === undefined || chosen === null ? arena ? 'arena' : 'none'
+    : chosen === 'arena' && arena ? 'arena' : chosen === 'supporter' && supporter ? 'supporter' : 'none';
+  return { arena, supporter, dog, banner, pet: (owner.looks?.pet === 'camp-dog' && dog ? 'camp-dog' : 'none') as SetLooksCommand['pet'] };
+}
+/** A no-op or unowned choice never spends a command. SQL still enforces ownership and the action cap. */
+export function looksCommand(owner: OwnerState, choice: Partial<Pick<SetLooksCommand, 'banner' | 'pet'>>, operationId: string): SetLooksCommand | null {
+  const current = looksFor(owner), banner = choice.banner ?? current.banner, pet = choice.pet ?? current.pet;
+  if ((banner === current.banner && pet === current.pet) || (banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter) || (pet === 'camp-dog' && !current.dog)) return null;
+  return { kind: 'set-looks', operationId, banner, pet };
+}
+export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): PaidLooks['banner'] => looks === undefined ? legacy ? 'arena' : null : looks.banner;
+
+/** The next owner read can revoke a look before the public world catches up. Only the two equipped public fields cross. */
+export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | null): WorldSnapshot | null {
+  if (!world || !owner?.looks) return world;
+  const equipped = looksFor(owner);
+  return { ...world, actors: world.actors.map(actor => actor.gladiatorId !== owner.gladiatorId ? actor : { ...actor,
+    looks: { banner: equipped.banner === 'none' ? null : equipped.banner, pet: equipped.pet === 'none' ? null : equipped.pet } }) };
+}

@@ -1,0 +1,144 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SUPPORTER_TEXT, SUPPORTER_ITEMS, bagSlotsLine, checkoutError, couponError, couponSuccess, pendingText, renownConfirm, supporterSections } from '../../src/features/supporter/supporter-text';
+import { cardState, createCheckoutFlow } from '../../src/features/supporter/useCheckout';
+import type { CheckoutRequest, CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
+import type { SupporterShopRead } from '../../src/lib/api/payments';
+import { ownerFixture } from '../fixtures/domain';
+import { ACTION_LIMIT_TEXT } from '../../src/lib/api/command-attempt';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SupporterShop } from '../../src/features/supporter/SupporterShop';
+import type { GameGateway } from '../../src/lib/api/gateway';
+
+const orderId = '22222222-2222-4222-8222-222222222222';
+const order = (status: SupporterShopRead['orders'][number]['status']): SupporterShopRead['orders'][number] => ({ id: orderId, sku: 'supporter-banner',
+  amountMinor: 299, currency: 'USD', status, createdAtMs: 100, paidAtMs: status === 'paid' ? 200 : null, closedAtMs: null });
+const shop = (status: SupporterShopRead['orders'][number]['status']): SupporterShopRead => ({ catalog: [], checkoutOpen: true, orders: [order(status)] });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe('approved Supporter shop words', () => {
+  it('renders server-catalog prices, named controls and the coupon form without a browser', () => {
+    const data: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [{ sku: 'supporter-banner', amountMinor: 349, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+      { sku: 'camp-dog', amountMinor: 399, currency: 'USD', renownPrice: null, maxPerAccount: 1 }, { sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 }] };
+    const html = renderToStaticMarkup(createElement(SupporterShop, { owner: { ...ownerFixture, wallets: { money: 0, renown: 25 }, reservedFees: { money: 0, renown: 0 } },
+      gateway: {} as GameGateway, refresh: async () => {}, initialShop: data, openLooks: () => {} })).replace(/<!--.*?-->/g, '');
+    expect(html).toContain('Buy for $3.49'); expect(html).not.toContain('$2.99'); expect(html).toContain('Buy for $3.99'); expect(html).toContain('Buy for $1.99');
+    expect(html).toContain('Coupon code'); expect(html).toContain('Not enough available renown (25)');
+    for (const icon of ['supporter-banner', 'camp-dog', 'inventory']) expect(html).toContain(`data-item-icon="${icon}"`);
+  });
+  it('keeps the approved head, cards, coupon and foot exactly', () => {
+    expect(SUPPORTER_TEXT.head(25)).toBe('Available renown 25 · Paid through PayPal: a card works without a PayPal account');
+    expect(SUPPORTER_TEXT.intro).toBe('Looks and bag slots that support the game, never combat power. Paid items stay with your account and cannot be traded.');
+    expect(SUPPORTER_ITEMS['supporter-banner']).toEqual({ name: 'Supporter Banner', type: 'Cosmetic · Account-bound', description: 'Shows on your gladiator card and Showoff card. A thank-you for supporting the game. No combat bonus.' });
+    expect(SUPPORTER_ITEMS['camp-dog']).toEqual({ name: 'Camp dog', type: 'Pet · Cosmetic · Account-bound', description: 'Follows your gladiator around the camp and sits beside it on your Showoff card. No combat bonus.' });
+    expect(SUPPORTER_ITEMS['bag-slots'].description).toBe('Your bag grows from 60 to 70 slots. Up to 3 times (90 slots). No combat bonus.');
+    expect(SUPPORTER_TEXT.couponHeading).toBe('REDEEM A COUPON'); expect(SUPPORTER_TEXT.couponPlaceholder).toBe('For example CAMP-2026-GIFT');
+    expect(SUPPORTER_TEXT.couponHelp).toBe('Codes come from giveaways and gifts. Each code works once per account.');
+    expect(SUPPORTER_TEXT.foot).toBe('Prices are in US dollars; PayPal may show them in your own currency. Each purchase sends a receipt to your Messages. For help with a payment, use Send feedback in Messages.');
+  });
+  it('keeps every approved checkout state and dialog sentence', () => {
+    expect(SUPPORTER_TEXT.confirm('Supporter Banner', '$2.99')).toBe('$2.99, one time. It stays with your account.');
+    expect(SUPPORTER_TEXT.checkoutHelp).toBe("You pay on PayPal's own page. A card works without a PayPal account. When you are done, PayPal brings you back here.");
+    expect(SUPPORTER_TEXT.opening).toBe('Opening PayPal…'); expect(SUPPORTER_TEXT.openingHelp).toBe("Taking you to PayPal's page. Keep this tab open.");
+    expect(SUPPORTER_TEXT.confirming).toBe('Confirming your payment with PayPal…');
+    expect(SUPPORTER_TEXT.confirmingHelp).toBe('This takes a few seconds. You can close the menu: the item arrives anyway, with a receipt in your Messages.');
+    expect(SUPPORTER_TEXT.confirmed).toBe('✓ Payment confirmed: it is yours. A receipt is in your Messages.');
+    expect(SUPPORTER_TEXT.choose).toBe('Choose it in My gladiator ›');
+    expect(SUPPORTER_TEXT.cancelled).toBe('Payment cancelled on PayPal. Nothing was charged.');
+    expect(SUPPORTER_TEXT.pending).toBe('PayPal is still checking this payment. The banner arrives when PayPal confirms it; a message will tell you.');
+    expect(SUPPORTER_TEXT.failed).toBe("The payment did not go through, and nothing was charged. Try again, or pay another way on PayPal's page.");
+  });
+  it('keeps the proposed new copy and action-cap refusal in one place', () => {
+    expect(SUPPORTER_TEXT.paused).toBe('PayPal checkout is paused for now. Renown and coupons still work.');
+    expect(SUPPORTER_TEXT.unreachable).toBe('PayPal could not be reached. Nothing was charged. Try again.');
+    expect(SUPPORTER_TEXT.preview).toBe('Paying is unavailable in this preview.');
+    expect(renownConfirm(500, 60)).toBe('300 renown from your available renown (500). Your bag grows from 60 to 70 slots.');
+    expect(bagSlotsLine(1, 70)).toBe('Bought 1 of 3: your bag has 70 slots.'); expect(bagSlotsLine(3, 90)).toBe('Bought 3 of 3: your bag has 90 slots.');
+    expect(couponSuccess('bag-slots', 70)).toBe('Coupon redeemed: +10 bag slots. Your bag now has 70 slots.');
+    expect(couponSuccess('camp-dog', 60)).toBe('Coupon redeemed: Camp dog. Choose it in My gladiator ›');
+    expect(couponError('not-found')).toBe('That code is not valid. Check it and try again.');
+    expect(couponError('redeemed')).toBe('You already used this code.'); expect(couponError('owned')).toBe('You already have this, so the code was not used.');
+    expect(couponError('daily-limit')).toBe('Too many tries today. Try again tomorrow.'); expect(couponError('action-limit')).toBe(ACTION_LIMIT_TEXT);
+    expect(checkoutError('not-found')).toBe(SUPPORTER_TEXT.unknownReturn);
+    expect(pendingText('supporter-banner')).toBe(SUPPORTER_TEXT.pending);
+    expect(pendingText('camp-dog')).toBe('PayPal is still checking this payment. The camp dog arrives when PayPal confirms it; a message will tell you.');
+    expect(pendingText('bag-slots')).toBe('PayPal is still checking this payment. The bag slots arrive when PayPal confirms it; a message will tell you.');
+  });
+  it('disables both bag-slot purchases at the account maximum', () => {
+    const data: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [{ sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 }] };
+    const owner = { ...ownerFixture, inventoryCapacity: 90, wallets: { money: 100, renown: 500 }, looks: { banner: null, pet: null, owned: [], bagSlotsBought: 3 } };
+    const html = renderToStaticMarkup(createElement(SupporterShop, { owner, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data })).replace(/<!--.*?-->/g, '');
+    expect(html).toContain('Bought 3 of 3: your bag has 90 slots.');
+    const buttons = [...html.slice(0, html.indexOf('<dialog')).matchAll(/<button([^>]*)>(Buy for (?:\$1\.99|300 renown))<\/button>/g)];
+    expect(buttons).toHaveLength(2); for (const match of buttons) expect(match[1]).toContain('disabled');
+  });
+  it('appends Supporter shop after Forge when present and leaves three sections without it', () => {
+    const base = [{ id: 'inventory', name: 'Inventory' }, { id: 'shops', name: 'Shops' }];
+    expect(supporterSections(base).map(section => section.name)).toEqual(['Inventory', 'Shops', 'Supporter shop']);
+    expect(supporterSections([...base, { id: 'forge', name: 'Forge' }]).map(section => section.name)).toEqual(['Inventory', 'Shops', 'Forge', 'Supporter shop']);
+  });
+});
+
+describe('checkout card state and lifecycle', () => {
+  it('derives ownership from active entitlements and does not revive a refunded cosmetic', () => {
+    const owner = { ...ownerFixture, looks: { banner: null, pet: null, owned: ['camp-dog'] as const, bagSlotsBought: 0 } };
+    expect(cardState('camp-dog', owner, [])).toBe('owned');
+    expect(cardState('supporter-banner', owner, [order('refunded')])).toBe('idle');
+    expect(cardState('supporter-banner', ownerFixture, [order('paid')])).toBe('owned');
+    expect(cardState('supporter-banner', owner, [order('pending')])).toBe('pending');
+    expect(cardState('supporter-banner', owner, [order('failed')])).toBe('idle');
+  });
+  function flow() {
+    const checkout = vi.fn(async (_request: CheckoutRequest): Promise<CheckoutResult> => ({ ok: true, orderId, status: 'open', approvalUrl: 'https://www.paypal.com/checkoutnow' }));
+    const read = vi.fn(async () => shop('capturing')), refresh = vi.fn(async () => {}), navigate = vi.fn(() => true);
+    const controller = createCheckoutFlow('supporter-banner', { checkout, read, refresh, navigate });
+    return { controller, checkout, read, refresh, navigate };
+  }
+  it('creates only on confirmation, sends a SKU only and navigates with the validated helper', async () => {
+    const s = flow(); s.controller.confirm(); expect(s.controller.snapshot().state).toBe('confirm'); expect(s.checkout).not.toHaveBeenCalled();
+    await s.controller.create(); expect(s.checkout).toHaveBeenCalledWith({ action: 'create', sku: 'supporter-banner' });
+    expect(s.controller.snapshot().state).toBe('opening'); expect(s.navigate).toHaveBeenCalledWith('https://www.paypal.com/checkoutnow');
+  });
+  it('turns a refused create into its stable error and never opens an unaccepted redirect', async () => {
+    const s = flow(); s.checkout.mockResolvedValueOnce({ ok: false, code: 'paused' }); await s.controller.create();
+    expect(s.controller.snapshot()).toMatchObject({ state: 'error', code: 'paused' }); expect(s.navigate).not.toHaveBeenCalled();
+    s.navigate.mockReturnValueOnce(false); await s.controller.create(); expect(s.controller.snapshot().state).toBe('error');
+  });
+  it('captures one return reference, polls every 3 seconds and refreshes once paid', async () => {
+    vi.useFakeTimers(); const s = flow(); s.checkout.mockResolvedValue({ ok: true, orderId, status: 'capturing' });
+    s.read.mockResolvedValueOnce(shop('capturing')).mockResolvedValueOnce(shop('paid'));
+    await s.controller.returned({ kind: 'return', orderId }); await s.controller.returned({ kind: 'return', orderId });
+    expect(s.checkout).toHaveBeenCalledTimes(1); expect(s.controller.snapshot().state).toBe('confirming');
+    await vi.advanceTimersByTimeAsync(3000); expect(s.read).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3000); expect(s.controller.snapshot().state).toBe('owned'); expect(s.refresh).toHaveBeenCalledTimes(1);
+  });
+  it('keeps confirming after an uncertain capture and stops polling at 60 seconds', async () => {
+    vi.useFakeTimers(); const s = flow(); s.checkout.mockRejectedValueOnce(Error('network'));
+    await s.controller.returned({ kind: 'return', orderId }); await vi.advanceTimersByTimeAsync(63_000);
+    expect(s.controller.snapshot().state).toBe('confirming'); const count = s.read.mock.calls.length;
+    expect(count).toBe(20); await vi.advanceTimersByTimeAsync(90_000); expect(s.read).toHaveBeenCalledTimes(count);
+  });
+  it.each([['cancelled', 'cancelled'], ['pending', 'pending'], ['failed', 'failed']] as const)('shows %s after a return', async (status, state) => {
+    const s = flow(); s.checkout.mockResolvedValueOnce({ ok: true, orderId, status });
+    await s.controller.returned({ kind: status === 'cancelled' ? 'cancel' : 'return', orderId }); expect(s.controller.snapshot().state).toBe(state);
+  });
+  it('discards an answer after disposal instead of redirecting a different account', async () => {
+    const s = flow(); let finish!: (result: CheckoutResult) => void;
+    s.checkout.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })); const pending = s.controller.create();
+    s.controller.dispose(); finish({ ok: true, orderId, status: 'open', approvalUrl: 'https://www.paypal.com/checkoutnow' });
+    await pending; expect(s.navigate).not.toHaveBeenCalled();
+  });
+  it('resumes read-only confirmation after a Strict Mode cleanup without capturing twice', async () => {
+    vi.useFakeTimers(); const s = flow(); let finish!: (result: CheckoutResult) => void;
+    s.checkout.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = s.controller.returned({ kind: 'return', orderId }); s.controller.dispose(); s.controller.activate();
+    finish({ ok: true, orderId, status: 'capturing' }); await pending;
+    s.read.mockResolvedValueOnce(shop('paid')); await vi.advanceTimersByTimeAsync(3000);
+    expect(s.controller.snapshot().state).toBe('owned'); expect(s.checkout).toHaveBeenCalledTimes(1);
+  });
+  it('polls an already-capturing order discovered when the shop opens', async () => {
+    vi.useFakeTimers(); const s = flow(); s.read.mockResolvedValueOnce(shop('paid'));
+    s.controller.sync('confirming', orderId); await vi.advanceTimersByTimeAsync(3000);
+    expect(s.controller.snapshot().state).toBe('owned'); expect(s.checkout).not.toHaveBeenCalled();
+  });
+});

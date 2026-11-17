@@ -2,6 +2,10 @@ import type { ActivityId, Attributes, ClassId, DailyRewardValue, DungeonId, Equi
 import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, RevealedStage, BattleLog } from './events.ts';
 import type { Appearance } from '../domain/appearance.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
+import type { Sku } from './payments.ts';
+
+export type PaidLooks = { banner: 'arena' | 'supporter' | null; pet: 'camp-dog' | null };
+export type OwnerLooks = { banner: 'none' | 'arena' | 'supporter' | null; pet: 'camp-dog' | null; owned: Sku[]; bagSlotsBought: number };
 
 export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment;
   /** Absent on an older build; defaults to 40. Zero means never. */
@@ -34,6 +38,8 @@ export type OwnerState = {
   schedule: Schedule; scheduleVersion: number;
   wallets: { money: number; renown: number }; reservedFees: { money: number; renown: number };
   inventory: ItemInstance[]; inventoryCapacity: number;
+  /** Paid Looks (2.0). Absent on an older server; active entitlement names only, never payment/provider records. */
+  looks?: OwnerLooks;
   ownedCosmetics: { catalogId: string; catalogVersion: string; binding: 'bound' }[];
   progression: { level: number; xp: number; earnedAttributePoints: number; unspentAttributePoints: number; league: LeagueId; peakStrength: number; rating: number };
   stamina: { current: number; maximum: number };
@@ -159,6 +165,8 @@ export type PublicActor = {
   title?: string | null;
   /** The look chosen at creation (M24), as OwnerState.appearance; null is the legacy look. Cosmetic only, public like the gear. */
   appearance: Appearance | null;
+  /** Public equipped banner/pet only. No ownership or payment metadata. */
+  looks?: PaidLooks;
   league: LeagueId; level: number; phase: Phase; location: CampLocation;
   activityId: ActivityId | null; activityStatus: CurrentActivity['status'] | 'idle';
   startsAtMs: number | null; endsAtMs: number | null; visibleStage: RevealedStage | null;

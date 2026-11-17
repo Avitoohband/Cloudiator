@@ -6,12 +6,25 @@ const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
 import { createLiveGateway } from '../../src/lib/api/gateway';
 import { createFixtureGateway } from '../../src/lib/api/fixture-gateway';
-import { GatewayReadError, readLooks } from '../../src/lib/api/reads';
+import { GatewayReadError, readLooks, readOwner, readWorld, readProfile } from '../../src/lib/api/reads';
+import { ownerFixture, worldFixture } from '../fixtures/domain';
 afterEach(() => { holder.client = null; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const ASTER = '0d5f8471-d919-428f-9ab7-058c95821757', VARRO = '5b0c3f8e-2d4a-4e61-9a7b-6c5d4e3f2a10', CASSIA = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
 const FEMALE: Appearance = { body: 'female', hair: 'ponytail', skin: 1, hairColor: 2, cloth: 4 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+test('paid Looks are bounded on owner, world and profile reads while older projections stay compatible', async () => {
+  const actor = { ...worldFixture.actors[0], looks: { banner: 'supporter', pet: 'camp-dog', ignored: 'extra' } };
+  const { client } = api(table => table === 'owner_state' ? json({ state: { ...ownerFixture,
+    looks: { banner: 'supporter', pet: 'camp-dog', owned: ['camp-dog', 'unknown'], bagSlotsBought: 9 } } })
+    : table === 'game_revision' ? json({ revision: '1', server_now_ms: 1, slot_index: 0 })
+      : table === 'world_actor_reads' ? json([{ gladiator_id: ASTER, actor }])
+        : table === 'public_profile_reads' ? json({ profile: { actor, combatStrength: null, rating: null, prestige: [], banner: true } }) : json([]));
+  expect((await readOwner(client)).looks).toEqual({ banner: 'none', pet: 'camp-dog', owned: ['camp-dog'], bagSlotsBought: 0 });
+  expect((await readWorld(client)).actors[0].looks).toEqual({ banner: 'supporter', pet: 'camp-dog' });
+  expect((await readProfile(client, ASTER)).actor.looks).toEqual({ banner: 'supporter', pet: 'camp-dog' });
+});
 
 /** A browser client over a fake Data API for a visitor (no session); `answer` gets each request's table and query. */
 function api(answer: (table: string, query: URLSearchParams) => Response) {

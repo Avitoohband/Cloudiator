@@ -189,7 +189,7 @@ export type CursorPage<T> = { rows: T[]; nextCursor: string | null };
 /** One open fixed-price offer from the public projection: never the item's id, owner, origin, binding or reservation. */
 export type MarketListing = {
   listingId: string; seller: Pick<PublicActor, 'gladiatorId' | 'name'>;
-  item: Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'tier' | 'rarity' | 'stats' | 'quantity'>;
+  item: Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'tier' | 'rarity' | 'stats' | 'quantity' | 'upgrade'>;
   price: number;
   /** Database time the listing was created; pages run newest first by it, then by listing id. */
   listedAtMs: number;

@@ -107,10 +107,13 @@ export type FighterSnapshot = DeepReadonly<{
   baseDamage: number;
   attackIntervalMs: number; efficiency: number; equipmentSilhouettes: string[];
 }>;
+export type ParticipantPotion = DeepReadonly<{ belowPercent: 25 | 40 | 60; heal: number }>;
 export type BattleParticipant = DeepReadonly<{
   id: string; gladiatorId: string | null; name: string; snapshot: FighterSnapshot;
   /** Omit for full-health arena/tournament bouts; expeditions carry encounter health. */
   startingHealth?: number;
+  /** Private frozen fight input beside the fighter snapshot; absent for legacy fights. */
+  potion?: ParticipantPotion;
 }>;
 export type BattleInput = DeepReadonly<{
   battleId: string; rulesVersion: string; rules: Rules;

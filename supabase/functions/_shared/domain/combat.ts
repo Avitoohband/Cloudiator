@@ -1,8 +1,12 @@
-import type { BattleAction, BattleLog, BattleVictory, RevealedCombatant } from '../contracts/events.ts';
-import type { Attributes, BattleInput, BattleParticipant, BuildSnapshot, FighterSnapshot, Rules, Seed } from './types.ts';
+import type { BattleAction, BattleLog, BattlePotion, BattleVictory, RevealedCombatant } from '../contracts/events.ts';
+import type { Attributes, BattleInput, BattleParticipant, BuildSnapshot, FighterSnapshot, ParticipantPotion, Rules, Seed } from './types.ts';
 import { freezeDomain } from './types.ts';
 import { deriveStats } from './stats.ts';
 import { seededRandom } from './random.ts';
+import { decimal, fractionValue, multiply } from './combat-math.ts';
+
+export { decimal, fractionValue, multiply } from './combat-math.ts';
+export type { Fraction } from './combat-math.ts';
 
 const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(maximum, value));
 const numeric = (value: number) => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
@@ -10,22 +14,6 @@ const positiveInteger = (value: number) => Number.isSafeInteger(value) && value 
 function copyAttributes(a: Readonly<Attributes>): Attributes {
   return { strength: a.strength, agility: a.agility, vitality: a.vitality, endurance: a.endurance, precision: a.precision };
 }
-/** Exact rational arithmetic for decimal factors; shared with Arena estimates and NPC templates (Task 16). */
-export type Fraction = { numerator: bigint; denominator: bigint };
-/** Exact decimal factors prevent e.g. 50 × 1.15 rounding 57.499999… down. */
-export function decimal(value: number): Fraction {
-  if (!numeric(value)) throw new RangeError('Invalid combat coefficient');
-  const [significand, exponent = '0'] = value.toString().split('e');
-  const decimalPlaces = significand.split('.')[1]?.length ?? 0;
-  const scale = decimalPlaces - Number(exponent);
-  const numerator = BigInt(significand.replace('.', ''));
-  return scale >= 0 ? { numerator, denominator: 10n ** BigInt(scale) }
-    : { numerator: numerator * 10n ** BigInt(-scale), denominator: 1n };
-}
-export function multiply(a: Fraction, b: Fraction): Fraction {
-  return { numerator: a.numerator * b.numerator, denominator: a.denominator * b.denominator };
-}
-export const fractionValue = (fraction: Fraction) => Number(fraction.numerator) / Number(fraction.denominator);
 function baseDamage(weapon: number, strength: number, coefficient: number): number {
   const a = decimal(weapon), b = multiply(decimal(strength), decimal(coefficient));
   return Number(a.numerator * b.denominator + b.numerator * a.denominator) / Number(a.denominator * b.denominator);
@@ -75,11 +63,19 @@ export function validFighter(s: FighterSnapshot, rules: Rules): boolean {
     && Array.isArray(s.equipmentSilhouettes) && s.equipmentSilhouettes.every(value => typeof value === 'string');
 }
 
+/** Shared with party combat; validating here avoids a runtime import back into potions.ts. */
+export function validParticipantPotion(potion: unknown, maxHealth: number): boolean {
+  if (potion === undefined) return true;
+  if (!potion || typeof potion !== 'object' || Array.isArray(potion)) return false;
+  const p = potion as ParticipantPotion;
+  return [25, 40, 60].includes(p.belowPercent) && positiveInteger(p.heal) && p.heal <= maxHealth;
+}
+
 function validateParticipant(p: BattleParticipant, rules: Rules): void {
   const s = p.snapshot;
   if (!p.id || typeof p.id !== 'string' || typeof p.name !== 'string'
     || (p.gladiatorId !== null && typeof p.gladiatorId !== 'string')
-    || !validFighter(s, rules)
+    || !validFighter(s, rules) || !validParticipantPotion(p.potion, s.maxHealth)
     || (p.startingHealth !== undefined && (!positiveInteger(p.startingHealth) || p.startingHealth > s.maxHealth))) {
     throw new RangeError('Invalid private combat snapshot');
   }
@@ -127,7 +123,8 @@ export function simulateBattle(input: BattleInput, seed: Seed): BattleLog {
   const random = seededRandom(seed);
   const participants: [RevealedCombatant, RevealedCombatant] = [publicParticipant(fighters[0]), publicParticipant(fighters[1])];
   const hp: [number, number] = [participants[0].initialHealth, participants[1].initialHealth];
-  const events: (BattleAction | BattleVictory)[] = [];
+  const events: (BattleAction | BattlePotion | BattleVictory)[] = [];
+  const drunk = fighters.map(() => false);
   // Two-entry timestamp priority queue. First attacks occur after their full intervals.
   const next = fighters.map(p => p.snapshot.attackIntervalMs);
   const limit = rules.combat.maximumDurationMs;
@@ -143,6 +140,14 @@ export function simulateBattle(input: BattleInput, seed: Seed): BattleLog {
       hp[target] = Math.max(0, healthBefore - result.damage);
       events.push({ kind: 'attack', sequence: events.length, elapsedMs,
         attackerId: fighters[i].id, defenderId: fighters[target].id, ...result, healthBefore, healthAfter: hp[target] });
+      const potion = fighters[target].potion, maximum = fighters[target].snapshot.maxHealth;
+      if (potion && !drunk[target] && hp[target] > 0 && BigInt(hp[target]) * 100n < BigInt(potion.belowPercent) * BigInt(maximum)) {
+        const before = hp[target];
+        hp[target] = Math.min(maximum, before + potion.heal);
+        events.push({ kind: 'potion', sequence: events.length, elapsedMs, drinkerId: fighters[target].id,
+          belowPercent: potion.belowPercent, healthBefore: before, healthAfter: hp[target] });
+        drunk[target] = true;
+      }
       const interval = fighters[i].snapshot.attackIntervalMs;
       next[i] = interval > limit - elapsedMs ? limit + 1 : elapsedMs + interval;
     }

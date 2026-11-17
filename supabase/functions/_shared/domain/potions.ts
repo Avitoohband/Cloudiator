@@ -1,4 +1,5 @@
-import { freezeDomain } from './types.ts';
+import { freezeDomain, type ParticipantPotion } from './types.ts';
+import { decimal, multiply } from './combat-math.ts';
 
 export const POTION_IDS = ['stamina-potion', 'health-potion'] as const;
 export type PotionId = typeof POTION_IDS[number];
@@ -20,4 +21,12 @@ export function healthPotionBelowOf(build: { healthPotionBelow?: unknown } | nul
 
 export function staminaGain(current: number, maximum: number): number {
   return Math.min(STAMINA_POTION.restore, Math.max(0, maximum - current));
+}
+
+/** A frozen one-fight allowance; the caller supplies the retained rules' heal share. */
+export function potionFor(maxHealth: number, belowPercent: HealthPotionBelow, healShare: number): ParticipantPotion | undefined {
+  if (belowPercent === 0) return undefined;
+  const total = multiply(decimal(maxHealth), decimal(healShare));
+  const heal = Math.max(1, Number((2n * total.numerator + total.denominator) / (2n * total.denominator)));
+  return freezeDomain({ belowPercent, heal });
 }

@@ -200,6 +200,7 @@ function renamedLog(template: BattleLog, battleId: string, winner: TournamentEnt
   const rename = (combatant: string) => to.get(combatant)!.gladiatorId;
   const participants = template.participants.map(p => ({ ...structuredClone(p), id: rename(p.id), gladiatorId: rename(p.id), name: to.get(p.id)!.name })) as unknown as BattleLog['participants'];
   const events = template.events.map(e => (e.kind === 'attack' ? { ...e, attackerId: rename(e.attackerId), defenderId: rename(e.defenderId) }
-    : { ...e, winnerId: rename(e.winnerId), loserId: rename(e.loserId) }));
+    : e.kind === 'potion' ? { ...e, drinkerId: rename(e.drinkerId) }
+      : { ...e, winnerId: rename(e.winnerId), loserId: rename(e.loserId) }));
   return { ...structuredClone(template), battleId, participants, events, winnerId: winner.gladiatorId };
 }

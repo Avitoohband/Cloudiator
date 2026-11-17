@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { Actor } from './auth.ts';
@@ -320,6 +321,33 @@ export function createDatabase(client: SupabaseClient) {
         throw new Error('daily-reward-unavailable');
       }
       return data as CommandResult<DailyRewardValue>;
+    },
+    async drinkStaminaPotion(actor: Actor, original: DrinkStaminaCommand): Promise<CommandResult<DrinkStaminaValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('drink_stamina_potion', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('potion-unavailable');
+      }
+      return data as CommandResult<DrinkStaminaValue>;
+    },
+    async salvageItem(actor: Actor, original: SalvageItemCommand): Promise<CommandResult<SalvageValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase(), itemId: original.itemId.toLowerCase() };
+      const { data, error } = await client.rpc('salvage_item', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('salvage-unavailable');
+      }
+      return data as CommandResult<SalvageValue>;
+    },
+    async forgeUpgrade(actor: Actor, original: ForgeUpgradeCommand): Promise<CommandResult<ForgeValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase(), itemId: original.itemId.toLowerCase() };
+      const { data, error } = await client.rpc('forge_upgrade', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('forge-unavailable');
+      }
+      return data as CommandResult<ForgeValue>;
     },
     /** Future build commands must use this actor-scoped inventory, never a player-supplied owned list. */
     async loadOwnedInventory(actor: Actor): Promise<ItemInstance[]> {

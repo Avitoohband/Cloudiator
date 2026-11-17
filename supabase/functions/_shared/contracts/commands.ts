@@ -1,5 +1,6 @@
 import type { Appearance } from '../domain/appearance.ts';
 import type { FeedbackCategory, FeedbackDetails } from './reads.ts';
+import type { HealthPotionBelow } from '../domain/potions.ts';
 
 /** Wire values are plain JSON. Boundary validators enforce safe integer ranges and UUIDs. */
 export type GladiatorId = string;
@@ -87,6 +88,9 @@ export type SendFeedbackValue = { feedbackId: number; leftToday: number };
 export type BuyBackValue = { itemId: string; moneyDebit: number };
 /** The wallet gains gold + salvageSoldFor; salvage counts the units placed in the bag. */
 export type DailyRewardValue = { day: number; gold: number; renown: number; salvage: number; salvageSoldFor: number; nextDayAtMs: number };
+export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; drunkToday: number; nextGameDayAtMs: number };
+export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
+export type ForgeValue = { itemId: string; upgrade: number; salvageSpent: number; salvageLeft: number };
 /** Actor identity is supplied by a verified session, never by any command field. */
 export type GameCommand = Operation & (
   // `appearance` is the look chosen at creation (supabase/functions/_shared/domain/appearance.ts). Absent (an older open tab): the
@@ -94,7 +98,7 @@ export type GameCommand = Operation & (
   | { kind: 'create-character'; name: string; classId: ClassId; allocation: Attributes; appearance?: Appearance }
   | { kind: 'edit-schedule'; expectedVersion: number; phase: Phase; choice: ActivityChoice }
   | { kind: 'edit-day-schedule'; expectedVersion: number; day: Schedule }
-  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment }
+  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment; healthPotionBelow?: HealthPotionBelow }
   | { kind: 'cancel-build'; expectedVersion: number }
   | { kind: 'buy-shop'; catalogId: string; catalogVersion: string; quantity: number }
   | { kind: 'sell-item'; itemId: string; quantity: number }
@@ -119,5 +123,11 @@ export type GameCommand = Operation & (
   | { kind: 'buy-back'; saleId: number }
   // No other field: the server decides the day and the reward.
   | { kind: 'claim-daily-reward' }
+  | { kind: 'drink-stamina-potion' }
+  | { kind: 'salvage-item'; itemId: string }
+  | { kind: 'forge-upgrade'; itemId: string }
 );
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
+export type DrinkStaminaCommand = Extract<GameCommand, { kind: 'drink-stamina-potion' }>;
+export type SalvageItemCommand = Extract<GameCommand, { kind: 'salvage-item' }>;
+export type ForgeUpgradeCommand = Extract<GameCommand, { kind: 'forge-upgrade' }>;

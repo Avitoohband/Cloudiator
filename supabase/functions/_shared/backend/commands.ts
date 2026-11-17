@@ -6,6 +6,7 @@ import { RULES_V1 } from '../domain/rules-v1.ts';
 import { RULES_V2 } from '../domain/rules-v2.ts';
 import { validAppearance } from '../domain/appearance.ts';
 import { titleById } from '../domain/titles.ts';
+import { HEALTH_POTION_SHARES, POTION_STACK, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
 import { choiceAllowedInPhase } from '../domain/schedule-choice.ts';
 import { isFeedbackCategory, validFeedbackDetails, validFeedbackText } from '../domain/feedback.ts';
@@ -50,13 +51,15 @@ export function parseCommand(value: unknown): GameCommand | null {
         && RULES_V1.clock.phases.every(phase => { const choice = day[phase]; return choiceShape(choice) && choiceAllowedInPhase(phase, choice, RULES_V2); }); break;
     }
     case 'queue-build':
-      valid = shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment') && integer(value.expectedVersion, 1)
+      valid = (shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment')
+        || (shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment', 'healthPotionBelow')
+          && HEALTH_POTION_SHARES.some(share => share === value.healthPotionBelow))) && integer(value.expectedVersion, 1)
         && oneOf(value.classId, Object.keys(RULES_V1.classes)) && oneOf(value.stance, Object.keys(RULES_V1.stances)) && allocation(value.allocation)
         && exact(value.equipment, ['weapon', 'offHand', 'head', 'body', 'feet']) && Object.values(value.equipment).every(id => id === null || uuid(id)); break;
     case 'cancel-build': valid = shape('expectedVersion') && integer(value.expectedVersion, 1); break;
     case 'buy-shop': valid = shape('catalogId', 'catalogVersion', 'quantity') && typeof value.catalogId === 'string'
-      && (Object.hasOwn(CATALOG_V1.items, value.catalogId) || Object.hasOwn(CATALOG_V1.cosmetics, value.catalogId))
-      && value.catalogVersion === CATALOG_V1.version && integer(value.quantity, 1, 999); break;
+      && (Object.hasOwn(CATALOG_V1.items, value.catalogId) || Object.hasOwn(CATALOG_V1.cosmetics, value.catalogId) || isPotion(value.catalogId))
+      && value.catalogVersion === CATALOG_V1.version && integer(value.quantity, 1, isPotion(value.catalogId) ? POTION_STACK : 999); break;
     case 'sell-item': case 'discard-item': valid = shape('itemId', 'quantity') && uuid(value.itemId) && integer(value.quantity, 1, 999); break;
     // Whole prices from 2 (launch feedback: the lowest price, so a seller always receives something after the fee) to 1,000,000,000
     // (Task 18 Decision 2); SQL enforces the same range.
@@ -81,16 +84,24 @@ export function parseCommand(value: unknown): GameCommand | null {
     // Patch 1.9: one of the caller's own sales by its id; SQL decides whether it is still there to buy back.
     case 'buy-back': valid = shape('saleId') && integer(value.saleId, 1); break;
     case 'claim-daily-reward': valid = shape(); break;
+    case 'drink-stamina-potion': valid = shape(); break;
+    case 'salvage-item': case 'forge-upgrade': valid = shape('itemId') && uuid(value.itemId); break;
   }
   return valid ? value as GameCommand : null;
 }
 
-const PLANNING_KINDS: readonly string[] = ['edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build'];
 const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-item'];
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
+/** Every served command; the SQL action cap mirrors the receipt-writing subset. */
+export const COMMAND_KINDS: readonly GameCommand['kind'][] = [
+  'create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item',
+  'create-listing', 'cancel-listing', 'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message',
+  'see-notifications', 'presence', 'send-feedback', 'buy-back', 'claim-daily-reward', 'drink-stamina-potion', 'salvage-item', 'forge-upgrade',
+];
+export const RECEIPTED_KINDS = COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind));
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade'>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -116,7 +127,7 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     }
     const command = parseCommand(body);
     if (!command) return jsonResponse({ ok: false, code: 'invalid' }, 400, origin);
-    if (![...PLANNING_KINDS, ...INVENTORY_KINDS, ...MARKET_KINDS, 'create-character', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'presence', 'send-feedback', 'buy-back', 'claim-daily-reward'].includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+    if (!COMMAND_KINDS.includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     // Task 23.8: the rate check above recorded the owner's activity signal (consume_command_rate). Presence writes nothing
     // else: no operation receipt, which would be permanent.
     if (command.kind === 'presence') return jsonResponse({ ok: true }, 200, origin);
@@ -130,6 +141,9 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
             : command.kind === 'send-feedback' ? await deps.database.sendFeedback(actor, command as SendFeedbackCommand)
             : command.kind === 'buy-back' ? await deps.database.buyBack(actor, command as BuyBackCommand)
             : command.kind === 'claim-daily-reward' ? await deps.database.claimDailyReward(actor, command)
+            : command.kind === 'drink-stamina-potion' ? await deps.database.drinkStaminaPotion(actor, command)
+            : command.kind === 'salvage-item' ? await deps.database.salvageItem(actor, command)
+            : command.kind === 'forge-upgrade' ? await deps.database.forgeUpgrade(actor, command)
               : INVENTORY_KINDS.includes(command.kind) ? await deps.database.inventory(actor, command as InventoryCommand)
                 : MARKET_KINDS.includes(command.kind) ? await deps.database.market(actor, command as MarketCommand)
                   : await deps.database.plan(actor, command as PlanningCommand);

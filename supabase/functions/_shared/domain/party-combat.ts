@@ -1,12 +1,12 @@
-import type { PartyAttack, PartyBattleLog, PartyCombatant, PartyRole, PartyVictory } from '../contracts/events.ts';
-import { criticalProbability, hitProbability, roundedDamage, validFighter } from './combat.ts';
+import type { BattlePotion, PartyAttack, PartyBattleLog, PartyCombatant, PartyRole, PartyVictory } from '../contracts/events.ts';
+import { criticalProbability, hitProbability, roundedDamage, validFighter, validParticipantPotion } from './combat.ts';
 import { seededRandom } from './random.ts';
 import { isRulesV2 } from './rules.ts';
-import { freezeDomain, type DeepReadonly, type FighterSnapshot, type Rules, type Seed } from './types.ts';
+import { freezeDomain, type DeepReadonly, type FighterSnapshot, type ParticipantPotion, type Rules, type Seed } from './types.ts';
 
 export type SkirmishUnit = DeepReadonly<{
   id: string; gladiatorId: string | null; name: string; side: 0 | 1; role: PartyRole; seat: number | null;
-  snapshot: FighterSnapshot; startingHealth?: number;
+  snapshot: FighterSnapshot; startingHealth?: number; potion?: ParticipantPotion;
 }>;
 export type SkirmishInput = DeepReadonly<{ battleId: string; rulesVersion: string; rules: Rules; units: SkirmishUnit[] }>;
 
@@ -21,7 +21,7 @@ function validUnit(unit: SkirmishUnit, rules: Rules): boolean {
     if (role === 'bot' && (seat === null || unit.gladiatorId !== unit.id)) return false;
     if (seat !== null && (!Number.isSafeInteger(seat) || seat < 0)) return false;
   } else if (side !== 1 || (role !== 'monster' && role !== 'major') || seat !== null) return false;
-  return !!snapshot?.attributes && validFighter(snapshot, rules)
+  return !!snapshot?.attributes && validFighter(snapshot, rules) && validParticipantPotion(unit.potion, snapshot.maxHealth)
     && (startingHealth === undefined || (positiveInteger(startingHealth) && startingHealth <= snapshot.maxHealth));
 }
 
@@ -59,7 +59,8 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleL
   const random = seededRandom(seed);
   const participants = units.map(publicParticipant);
   const hp = participants.map(unit => unit.initialHealth);
-  const events: (PartyAttack | PartyVictory)[] = [];
+  const events: (PartyAttack | BattlePotion | PartyVictory)[] = [];
+  const drunk = units.map(() => false);
   const next = units.map(unit => unit.snapshot.attackIntervalMs);
   const turns = units.map(() => 0);
   const limit = rules.combat.maximumDurationMs;
@@ -99,6 +100,14 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleL
           hp[target] = healthAfter;
           events.push({ kind: 'attack', sequence: events.length, elapsedMs, attackerId: unit.id, defenderId: units[target].id,
             hit, critical, defend: hit && defender.stance === 'defensive', evade: !hit, damage, healthBefore, healthAfter, sweep });
+          const potion = units[target].potion, maximum = defender.maxHealth;
+          if (potion && !drunk[target] && hp[target] > 0 && BigInt(hp[target]) * 100n < BigInt(potion.belowPercent) * BigInt(maximum)) {
+            const before = hp[target];
+            hp[target] = Math.min(maximum, before + potion.heal);
+            events.push({ kind: 'potion', sequence: events.length, elapsedMs, drinkerId: units[target].id,
+              belowPercent: potion.belowPercent, healthBefore: before, healthAfter: hp[target] });
+            drunk[target] = true;
+          }
         }
         const interval = attacker.attackIntervalMs;
         next[index] = interval > limit - elapsedMs ? limit + 1 : elapsedMs + interval;

@@ -37,7 +37,7 @@ export function statusFor(code: ApiErrorCode): number {
  * Count streamed bytes as well as Content-Length; a caller cannot bypass the bound by omitting the header. game-command reads up to
  * 16,384 bytes (the default); game-info passes its own GAME_INFO_BODY_LIMIT (M40: 32,768, a 24,000-byte document and its envelope).
  */
-export async function readJsonBody(request: Request, maximum: number): Promise<unknown> {
+export async function readTextBody(request: Request, maximum: number): Promise<string> {
   if (Number(request.headers.get('Content-Length')) > maximum) throw new RangeError('body-size');
   const reader = request.body?.getReader();
   if (!reader) throw new SyntaxError('body');
@@ -55,7 +55,11 @@ export async function readJsonBody(request: Request, maximum: number): Promise<u
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+}
+/** JSON parsing is separate so signature verification can use the bounded, unchanged UTF-8 request text. */
+export async function readJsonBody(request: Request, maximum: number): Promise<unknown> {
+  return JSON.parse(await readTextBody(request, maximum));
 }
 
 /** R5: retain the caller's limit (Game Info uses 32,768); ordinary commands keep their 16,384-byte default. */

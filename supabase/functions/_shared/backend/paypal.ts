@@ -10,7 +10,7 @@ export type PayPalClient = {
   getOrder(id: string): Promise<{ status: string; captures: CaptureFacts[] }>;
   captureOrder(id: string, captureKey: string): Promise<CaptureFacts | 'not-approved' | 'declined'>;
   getCapture(id: string): Promise<CaptureFacts>;
-  verifyWebhook(headers: Headers, event: unknown): Promise<boolean>;
+  verifyWebhook(headers: Headers, rawEvent: string): Promise<boolean>;
 };
 const loopback = ['127.0.0.1', 'localhost', 'host.docker.internal'];
 function exactOrigin(value: string): URL {
@@ -25,6 +25,9 @@ export function paypalConfig(get: (name: string) => string | undefined, allowedO
   if (env !== 'fake' && env !== 'sandbox' && env !== 'live') throw Error('payment-configuration');
   let apiBase: string, checkoutOrigin: string;
   if (env === 'fake') {
+    const backend = new URL(required('SUPABASE_URL'));
+    if (backend.protocol !== 'http:' || !loopback.includes(backend.hostname) || backend.username || backend.password
+      || backend.pathname !== '/' || backend.search || backend.hash) throw Error('payment-configuration');
     apiBase = required('PAYPAL_API_BASE'); checkoutOrigin = required('PAYPAL_CHECKOUT_ORIGIN');
     for (const value of [apiBase, checkoutOrigin]) {
       const url = exactOrigin(value);
@@ -102,12 +105,22 @@ export function makePayPalClient(config: PayPalConfig, fetchFn: typeof fetch): P
     })();
     try { return await refreshing; } finally { refreshing = undefined; }
   }
-  async function api(path: string, method = 'GET', body?: unknown, key?: string) {
-    const bearer = await token();
-    const response = await fetchFn(config.apiBase + path, { method, redirect: 'error', signal: AbortSignal.timeout(15_000),
-      headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', ...(key ? { 'PayPal-Request-Id': key, Prefer: 'return=representation' } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    return { response, body: object(await response.json()) };
+  async function api(path: string, method = 'GET', body?: unknown, key?: string, rawJson?: string) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const bearer = await token();
+      const response = await fetchFn(config.apiBase + path, { method, redirect: 'error', signal: AbortSignal.timeout(15_000),
+        headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', ...(key ? { 'PayPal-Request-Id': key, Prefer: 'return=representation' } : {}) },
+        ...(rawJson !== undefined ? { body: rawJson } : body === undefined ? {} : { body: JSON.stringify(body) }) });
+      if (response.status === 401) {
+        // Do not invalidate a newer token installed by a concurrent request that already retried this rejection.
+        if (cached?.token === bearer) cached = undefined;
+        await response.body?.cancel();
+        if (attempt === 0) continue;
+        throw Error('paypal-unavailable');
+      }
+      return { response, body: object(await response.json()) };
+    }
+    throw Error('paypal-unavailable');
   }
   const safe = <A extends unknown[], R>(run: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
     try { return await run(...args); } catch { throw Error('paypal-unavailable'); }
@@ -130,6 +143,11 @@ export function makePayPalClient(config: PayPalConfig, fetchFn: typeof fetch): P
           return_url: `${config.returnOrigin}/game/?supporter=return&order=${encodeURIComponent(order.id)}`,
           cancel_url: `${config.returnOrigin}/game/?supporter=cancel&order=${encodeURIComponent(order.id)}` } } } }, order.createKey);
       if (!result.response.ok) throw Error('paypal-unavailable');
+      const units = result.body.purchase_units;
+      const unit = Array.isArray(units) && units.length === 1 ? object(units[0]) : null;
+      if (!unit || !record(unit.payee) || unit.payee.merchant_id !== config.merchantId || !record(unit.amount)
+        || typeof unit.amount.value !== 'string' || toMinor(unit.amount.value) !== order.amountMinor || unit.amount.currency_code !== order.currency
+        || unit.custom_id !== order.id || unit.invoice_id !== order.id) throw Error('paypal-unavailable');
       const links = result.body.links;
       const link = Array.isArray(links) ? links.find(link => record(link) && link.rel === 'payer-action') : null;
       const url = text(link?.href);
@@ -171,14 +189,18 @@ export function makePayPalClient(config: PayPalConfig, fetchFn: typeof fetch): P
       }
       return captureFacts(raw);
     }),
-    verifyWebhook: safe(async (headers: Headers, event: unknown) => {
+    verifyWebhook: safe(async (headers: Headers, rawEvent: string) => {
       // PayPal Webhooks v1 verify-webhook-signature: pass every documented field to the fixed API, including the full event.
       // https://developer.paypal.com/docs/api/webhooks/v1/#verify-webhook-signature_post
-      const result = await api('/v1/notifications/verify-webhook-signature', 'POST', {
+      // Validate one complete object before embedding it. Its whitespace, escapes and number spelling are signed data.
+      object(JSON.parse(rawEvent));
+      const metadata = {
         transmission_id: headers.get('paypal-transmission-id'), transmission_time: headers.get('paypal-transmission-time'),
         cert_url: headers.get('paypal-cert-url'), auth_algo: headers.get('paypal-auth-algo'), transmission_sig: headers.get('paypal-transmission-sig'),
-        webhook_id: config.webhookId, webhook_event: event,
-      });
+        webhook_id: config.webhookId,
+      };
+      const rawJson = JSON.stringify(metadata).slice(0, -1) + ',"webhook_event":' + rawEvent + '}';
+      const result = await api('/v1/notifications/verify-webhook-signature', 'POST', undefined, undefined, rawJson);
       if (!result.response.ok) throw Error('paypal-unavailable');
       return result.body.verification_status === 'SUCCESS';
     }),

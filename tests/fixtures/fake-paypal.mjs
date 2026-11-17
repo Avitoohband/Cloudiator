@@ -34,8 +34,8 @@ export function createFakePayPal({ publicOrigin = 'http://127.0.0.1:54399', webh
   /** @type {{method: string, path: string, requestId: string | null}[]} */
   const log = [];
   let next = 'completed', orderSequence = 0, captureSequence = 0, eventSequence = 0;
-  function signature(id, time, webhook, event) {
-    return createHmac('sha256', signatureKey).update(`${id}|${time}|${webhook}|${crc32(JSON.stringify(event))}`).digest('base64');
+  function signature(id, time, webhook, rawEvent) {
+    return createHmac('sha256', signatureKey).update(`${id}|${time}|${webhook}|${crc32(rawEvent)}`).digest('base64');
   }
   function snapshot(order) {
     return { id: order.id, status: order.status, purchase_units: [{ ...order.unit, payee: { merchant_id: config.merchantId },
@@ -70,11 +70,15 @@ export function createFakePayPal({ publicOrigin = 'http://127.0.0.1:54399', webh
     }
     if (!same(request.headers.get('Authorization') ?? '', `Bearer ${token}`)) return json({ code: 'unauthenticated' }, 401);
     if (path === '/v1/notifications/verify-webhook-signature' && request.method === 'POST') {
-      const body = await request.json();
+      const rawVerification = await request.text(), body = JSON.parse(rawVerification);
+      // The client appends this member last. Extract that literal slice, including its original event whitespace;
+      // parsing webhook_event and stringifying it again would change the signed CRC for escapes and decimal spelling.
+      const marker = ',"webhook_event":', start = rawVerification.indexOf(marker);
+      const rawEvent = start < 0 ? null : rawVerification.slice(start + marker.length, -1);
       const valid = body.webhook_id === config.webhookId && body.auth_algo === 'SHA256withRSA'
         && body.cert_url === `${publicOrigin}/cert/fake` && typeof body.transmission_id === 'string' && typeof body.transmission_time === 'string'
-        && typeof body.transmission_sig === 'string' && body.webhook_event && same(body.transmission_sig,
-          signature(body.transmission_id, body.transmission_time, body.webhook_id, body.webhook_event));
+        && typeof body.transmission_sig === 'string' && body.webhook_event && rawEvent !== null && same(body.transmission_sig,
+          signature(body.transmission_id, body.transmission_time, body.webhook_id, rawEvent));
       return json({ verification_status: valid ? 'SUCCESS' : 'FAILURE' });
     }
     const key = request.headers.get('PayPal-Request-Id');
@@ -119,14 +123,16 @@ export function createFakePayPal({ publicOrigin = 'http://127.0.0.1:54399', webh
     if (capturePath && request.method === 'GET') return captures.has(capturePath[1]) ? json(captures.get(capturePath[1])) : json({ code: 'not-found' }, 404);
     return json({ code: 'not-found' }, 404);
   };
-  async function send(eventType, resource, { badSignature = false } = {}) {
-    const event = { id: `EVENT${++eventSequence}`, event_type: eventType, create_time: new Date().toISOString(), resource };
+  /** @param {string} eventType @param {Record<string, unknown>} resource @param {{badSignature?: boolean, rawBody?: string}} options */
+  async function send(eventType, resource, { badSignature = false, rawBody } = {}) {
+    const generated = { id: `EVENT${++eventSequence}`, event_type: eventType, create_time: new Date().toISOString(), resource };
+    const eventText = rawBody ?? JSON.stringify(generated), event = JSON.parse(eventText);
     const id = randomUUID(), time = new Date().toISOString();
     const headers = new Headers({ 'Content-Type': 'application/json', 'paypal-transmission-id': id, 'paypal-transmission-time': time,
-      'paypal-transmission-sig': badSignature ? randomBytes(32).toString('base64') : signature(id, time, config.webhookId, event),
+      'paypal-transmission-sig': badSignature ? randomBytes(32).toString('base64') : signature(id, time, config.webhookId, eventText),
       'paypal-cert-url': `${publicOrigin}/cert/fake`, 'paypal-auth-algo': 'SHA256withRSA' });
-    const response = webhookUrl && deliver ? await deliver(webhookUrl, { method: 'POST', headers, body: JSON.stringify(event), redirect: 'error' }) : undefined;
-    return { event, headers, response };
+    const response = webhookUrl && deliver ? await deliver(webhookUrl, { method: 'POST', headers, body: eventText, redirect: 'error' }) : undefined;
+    return { event, rawBody: eventText, headers, response };
   }
   function knownCapture(id) { const capture = captures.get(id); if (!capture) throw Error('fake-capture-not-found'); return capture; }
   return { config, fetch: transport, requests: () => structuredClone(log),

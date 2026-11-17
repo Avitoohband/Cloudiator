@@ -1,11 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Actor } from './auth.ts';
 import type { ApiErrorCode } from '../contracts/commands.ts';
-import type { CheckoutResult, LocalOrder, OrderFacts, OrderStatus, PayEnv, PaymentOutcome, Sku } from '../contracts/payments.ts';
+import type { CaptureFacts, CheckoutResult, LocalOrder, OrderFacts, OrderStatus, PayEnv, PaymentOutcome, Sku } from '../contracts/payments.ts';
 import { isPaymentUuid, parseCheckoutRequest, ORDER_STATUSES } from '../contracts/payments.ts';
 import type { PayPalClient } from './paypal.ts';
 import { approvedPayPalUrl, captureMatchesOrder, outcomeOf } from './paypal.ts';
-import { bearerMatches, jsonResponse, preflightResponse, readJsonBody, statusFor } from './http.ts';
+import { bearerMatches, jsonResponse, preflightResponse, readJsonBody, readTextBody, statusFor } from './http.ts';
 
 type Refusal = { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 export type ReservedPayment = LocalOrder & { status: OrderStatus; environment: PayEnv; providerOrderId: string | null; approvalUrl: string | null };
@@ -21,7 +21,8 @@ export type PaymentStore = {
   apply(outcome: PaymentOutcome): Promise<CheckoutResult>;
   due(batch: number): Promise<PaymentRecord[]>;
   cleanup(): Promise<unknown>;
-  consumeWebhookRate(): Promise<number | null>;
+  /** Independent database lanes. Only this handler's successful signature verification can charge verified. */
+  consumeWebhookRate(lane: 'invalid' | 'verified'): Promise<number | null>;
 };
 type Dependencies = { paypal: PayPalClient; store: PaymentStore; env: PayEnv };
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -41,19 +42,33 @@ function transition(order: OrderFacts, kind: PaymentOutcome['kind'], event?: { i
   return { environment: order.environment, orderId: order.orderId, providerOrderId: order.providerOrderId, captureId: order.captureId,
     ...eventFields(event), kind, amountMinor: null, currency: null };
 }
+/** A captured payment with bad merchant/price/references needs operator review, never an entitlement grant.
+ * Bind the review to the stored provider order; do not assign another order's capture identity to it. */
+function mismatchOutcome(order: OrderFacts, facts: CaptureFacts, event?: { id: string; event_type: string }): PaymentOutcome {
+  return { ...transition(order, 'mismatch', event), amountMinor: facts.amountMinor, currency: facts.currency,
+    captureId: facts.providerOrderId === order.providerOrderId && (order.captureId === null || order.captureId === facts.captureId) ? facts.captureId : null };
+}
+async function settleCapture(deps: Dependencies, order: PaymentRecord, facts: CaptureFacts, event?: { id: string; event_type: string }): Promise<CheckoutResult> {
+  const outcome = outcomeOf(facts, order, deps.paypal.config, event?.event_type);
+  if (outcome) return deps.store.apply({ ...outcome, ...eventFields(event) });
+  return captureMatchesOrder(facts, order, deps.paypal.config) ? refused('conflict') : deps.store.apply(mismatchOutcome(order, facts, event));
+}
 /** Only the provider call is caught as an uncertain capture. A failed database transition must be retried. */
 async function capture(deps: Dependencies, order: PaymentRecord, actorId: string | null, event?: { id: string; event_type: string }): Promise<CheckoutResult> {
   const started = await deps.store.beginCapture(order.orderId, actorId);
   if ('ok' in started) return started;
   if (started.status !== 'capturing') return { ok: true, orderId: order.orderId, status: started.status };
   const providerOrderId = started.providerOrderId ?? order.providerOrderId, key = started.captureKey ?? order.captureKey;
-  if (!providerOrderId || providerOrderId !== order.providerOrderId || !key || order.environment !== deps.env) throw Error('payment-capture-state');
+  if (!providerOrderId || providerOrderId !== order.providerOrderId || order.environment !== deps.env) throw Error('payment-capture-state');
+  // A status-only answer means another request already started capture. The buyer can safely wait; only the
+  // server reconciler may resume using the persisted key supplied by its due source.
+  if (actorId !== null && !started.captureKey) return { ok: true, orderId: order.orderId, status: 'capturing' };
+  if (!key) throw Error('payment-capture-state');
   let facts;
   try { facts = await deps.paypal.captureOrder(providerOrderId, key); }
   catch { return { ok: true, orderId: order.orderId, status: 'capturing' }; }
   if (typeof facts === 'string') return deps.store.apply(transition(order, facts, event));
-  const outcome = outcomeOf(facts, order, deps.paypal.config, event?.event_type);
-  return outcome ? deps.store.apply({ ...outcome, ...eventFields(event) }) : refused('conflict');
+  return settleCapture(deps, order, facts, event);
 }
 export function createCheckoutHandler(deps: Dependencies & {
   allowedOrigins: readonly string[]; verifyActor(request: Request): Promise<Actor>; consumeRate(actorId: string): Promise<number | null>;
@@ -73,7 +88,7 @@ export function createCheckoutHandler(deps: Dependencies & {
       try {
         if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return jsonResponse(refused('invalid'), 415, origin);
         body = parseCheckoutRequest(await readJsonBody(request, 2048));
-      } catch { return reply(refused('invalid'), origin); }
+      } catch (error) { return jsonResponse(refused('invalid'), error instanceof RangeError ? 413 : 400, origin); }
       if (!body) return reply(refused('invalid'), origin);
       const settings = await ready(deps);
       if (body.action === 'create') {
@@ -128,23 +143,32 @@ function linkedCapture(resource: Record<string, unknown>): string | null {
     return match?.[1] ?? null;
   } catch { return null; }
 }
+async function invalidWebhook(deps: Dependencies): Promise<Response> {
+  try {
+    const retry = await deps.store.consumeWebhookRate('invalid');
+    return retry === null ? reply(refused('invalid')) : reply({ ok: false, code: 'rate-limited', retryAfterMs: retry });
+  } catch { return unavailable(); }
+}
 export function createWebhookHandler(deps: Dependencies): (request: Request) => Promise<Response> {
   return async request => {
     if (request.method !== 'POST') return jsonResponse(refused('invalid'), 405, null);
     let event: { id: string; event_type: string; resource: Record<string, unknown> };
+    let rawEvent: string;
     try {
-      const value = await readJsonBody(request, 65_536);
+      rawEvent = await readTextBody(request, 65_536);
+      const value: unknown = JSON.parse(rawEvent);
       if (!record(value) || !identifier(value.id) || typeof value.event_type !== 'string' || !value.event_type || value.event_type.length > 128 || !record(value.resource)) throw Error('event');
-      // Preserve the complete event for PayPal's verification call; never reconstruct or prune the signed payload.
       event = value as typeof event;
-    } catch { return reply(refused('invalid')); }
+    } catch { return invalidWebhook(deps); }
     if (!EVENTS.has(event.event_type)) return ignored();
-    if (!validWebhookHeaders(request.headers, deps)) return reply(refused('invalid'));
+    if (!validWebhookHeaders(request.headers, deps)) return invalidWebhook(deps);
     try {
-      await ready(deps);
-      const retry = await deps.store.consumeWebhookRate();
+      if (deps.paypal.config.env !== deps.env) return unavailable();
+      // Invalid signatures cannot consume the verified lane or suppress PayPal's refund/reversal deliveries.
+      if (!await deps.paypal.verifyWebhook(request.headers, rawEvent)) return reply(refused('unauthenticated'));
+      const retry = await deps.store.consumeWebhookRate('verified');
       if (retry !== null) return reply({ ok: false, code: 'rate-limited', retryAfterMs: retry });
-      if (!await deps.paypal.verifyWebhook(request.headers, event)) return reply(refused('unauthenticated'));
+      await ready(deps);
       if (event.event_type === 'CHECKOUT.ORDER.APPROVED') {
         const units = event.resource.purchase_units;
         const id = Array.isArray(units) && units.length === 1 && record(units[0]) ? units[0].custom_id : null;
@@ -161,15 +185,21 @@ export function createWebhookHandler(deps: Dependencies): (request: Request) => 
         const transactions = event.resource.disputed_transactions;
         captureId = Array.isArray(transactions) && record(transactions[0]) ? transactions[0].seller_transaction_id : null;
       } else captureId = event.resource.id;
-      if (!identifier(captureId)) return ignored();
+      const revocation = ['PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED'].includes(event.event_type);
+      if (!identifier(captureId)) return revocation ? unavailable() : ignored();
       const facts = await deps.paypal.getCapture(captureId);
-      if (facts.captureId !== captureId || !isPaymentUuid(facts.customId)) return ignored();
+      if (facts.captureId !== captureId) return revocation ? unavailable() : ignored();
+      if (!isPaymentUuid(facts.customId)) return ignored();
       const order = await deps.store.facts(facts.customId);
       if (!order) return ignored();
-      if (!captureMatchesOrder(facts, order, deps.paypal.config)) return ignored();
+      if (!captureMatchesOrder(facts, order, deps.paypal.config)) {
+        if (order.environment !== deps.env || facts.providerOrderId !== order.providerOrderId || (order.captureId !== null && facts.captureId !== order.captureId)) return ignored();
+        const result = await deps.store.apply(mismatchOutcome(order, facts, event));
+        return result.ok ? jsonResponse({ ok: true }, 200, null) : unavailable();
+      }
       const outcome = outcomeOf(facts, order, deps.paypal.config, event.event_type);
-      // A signed refund for our paid order is not processed while GET still reports COMPLETED. Invite PayPal redelivery;
-      // paid orders are outside automatic due selection, so acknowledging here would otherwise lose revocation forever.
+      // A signed refund is not processed while GET still reports COMPLETED. Invite prompt PayPal redelivery;
+      // the independent paid-capture sweep is a fallback, not a reason to acknowledge an unsettled event.
       if (!outcome) return unavailable();
       const result = await deps.store.apply({ ...outcome, ...eventFields(event) });
       return result.ok ? jsonResponse({ ok: true }, 200, null) : unavailable();
@@ -181,8 +211,7 @@ async function recheckOrder(deps: Dependencies, order: PaymentRecord): Promise<C
   if (order.environment !== deps.env) throw Error('payment-environment');
   const age = order.createdAtMs === undefined ? null : Date.now() - order.createdAtMs;
   if (order.captureId) {
-    const facts = await deps.paypal.getCapture(order.captureId), outcome = outcomeOf(facts, order, deps.paypal.config);
-    return outcome ? deps.store.apply(outcome) : refused('conflict');
+    return settleCapture(deps, order, await deps.paypal.getCapture(order.captureId));
   }
   if (order.status === 'created') {
     if (age === null) throw Error('payment-order-age');
@@ -192,8 +221,7 @@ async function recheckOrder(deps: Dependencies, order: PaymentRecord): Promise<C
   const remote = await deps.paypal.getOrder(order.providerOrderId);
   // Re-read the capture from Payments v2 when Orders v2 gives its id; no return URL or event payload supplies facts.
   if (remote.captures.length === 1) {
-    const facts = await deps.paypal.getCapture(remote.captures[0].captureId), outcome = outcomeOf(facts, order, deps.paypal.config);
-    return outcome ? deps.store.apply(outcome) : refused('conflict');
+    return settleCapture(deps, order, await deps.paypal.getCapture(remote.captures[0].captureId));
   }
   if (remote.captures.length > 1) return refused('conflict');
   if (remote.status === 'COMPLETED') return refused('unavailable');
@@ -212,9 +240,11 @@ async function recheckOrder(deps: Dependencies, order: PaymentRecord): Promise<C
   }
   return success(order);
 }
-export function createReconcileHandler(deps: Dependencies & { secret: string }): (request: Request) => Promise<Response> {
+export function createReconcileHandler(deps: Dependencies & { secret: string; nextSecret?: string }): (request: Request) => Promise<Response> {
   return async request => {
-    if (!await bearerMatches(deps.secret, request.headers.get('Authorization'))) return reply(refused('unauthenticated'));
+    const [current, next] = await Promise.all([bearerMatches(deps.secret, request.headers.get('Authorization')),
+      bearerMatches(deps.nextSecret ?? '', request.headers.get('Authorization'))]);
+    if (!current && !next) return reply(refused('unauthenticated'));
     if (request.method !== 'POST') return jsonResponse(refused('invalid'), 405, null);
     let orderId: string | undefined;
     try {
@@ -222,21 +252,28 @@ export function createReconcileHandler(deps: Dependencies & { secret: string }):
       if (!record(body) || (Object.keys(body).length !== 0 && (Object.keys(body).length !== 1 || !isPaymentUuid(body.orderId)))) throw Error('body');
       orderId = body.orderId as string | undefined;
     } catch { return reply(refused('invalid')); }
+    const deadline = performance.now() + 60_000;
     try {
       await ready(deps);
-      const order = orderId ? await deps.store.facts(orderId) : null;
-      const orders = orderId ? (order ? [order] : []) : (await deps.store.due(20)).slice(0, 20);
       const counts = { checked: 0, changed: 0, failed: 0 };
-      for (const current of orders) {
-        counts.checked++;
-        try {
-          const result = await recheckOrder(deps, current);
-          if (!result.ok || result.status === 'capturing') counts.failed++;
-          else if (result.status !== current.status) counts.changed++;
-        } catch { counts.failed++; }
+      let cleanupOk = true;
+      try {
+        const order = orderId ? await deps.store.facts(orderId) : null;
+        // due includes the independent, slowly rotated paid-capture sweep as well as unfinished orders.
+        const orders = orderId ? (order ? [order] : []) : (await deps.store.due(20)).slice(0, 20);
+        for (const current of orders) {
+          if (performance.now() >= deadline) break;
+          counts.checked++;
+          try {
+            const result = await recheckOrder(deps, current);
+            if (!result.ok || result.status === 'capturing') counts.failed++;
+            else if (result.status !== current.status) counts.changed++;
+          } catch { counts.failed++; }
+        }
+      } finally {
+        try { await deps.store.cleanup(); } catch { cleanupOk = false; }
       }
-      await deps.store.cleanup();
-      return jsonResponse(counts, 200, null);
+      return jsonResponse({ ...counts, cleanupOk }, 200, null);
     } catch { return unavailable(); }
   };
 }
@@ -276,6 +313,6 @@ export function createPaymentStore(client: SupabaseClient): PaymentStore {
     },
     due: batch => rpc('payment_orders_due', { batch: Math.min(20, Math.max(1, batch)) }),
     cleanup: () => rpc('cleanup_payment_records'),
-    consumeWebhookRate: () => rpc('consume_webhook_rate'),
+    consumeWebhookRate: lane => rpc('consume_webhook_rate', { verified: lane === 'verified' }),
   };
 }

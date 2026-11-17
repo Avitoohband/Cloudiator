@@ -8,12 +8,17 @@ import type { PayPalClient } from '../../supabase/functions/_shared/backend/payp
 // Executed by the pinned Deno runtime as a mandatory part of `npm run typecheck`.
 // Database/Auth authority is separately verified by the real local integration suite.
 Deno.test('Edge runtime loads payment handlers and refuses unauthenticated work without dependencies', async () => {
-  const deps = { env: 'fake' as const, store: {} as PaymentStore, paypal: {} as PayPalClient };
+  let invalidAttempts = 0;
+  const deps = { env: 'fake' as const, store: { consumeWebhookRate: async (lane: 'invalid' | 'verified') => {
+    if (lane !== 'invalid') throw Error('Unverified webhook reached verified budget');
+    invalidAttempts++; return null;
+  } } as PaymentStore, paypal: {} as PayPalClient };
   const checkout = createCheckoutHandler({ ...deps, allowedOrigins: [], verifyActor: async () => { throw Error('unauthenticated'); }, consumeRate: async () => { throw Error('Unexpected rate access'); } });
   const webhook = createWebhookHandler(deps);
   const reconcile = createReconcileHandler({ ...deps, secret: crypto.randomUUID() + crypto.randomUUID() });
   const request = () => new Request('http://local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  if ((await checkout(request())).status !== 401 || (await webhook(request())).status !== 400 || (await reconcile(request())).status !== 401) throw Error('Payment authorization boundary failed');
+  if ((await checkout(request())).status !== 401 || (await webhook(request())).status !== 400 || (await reconcile(request())).status !== 401
+    || invalidAttempts !== 1) throw Error('Payment authorization boundary failed');
 });
 
 Deno.test('Edge runtime loads canonical domain modules and enforces the command boundary', async () => {

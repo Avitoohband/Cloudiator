@@ -9,7 +9,7 @@ const order: OrderFacts = { orderId, ownerId: orderId, sku: 'supporter-banner', 
 function configuration(overrides: Record<string, string | undefined> = {}) {
   const values: Record<string, string | undefined> = { PAYPAL_ENV: 'sandbox', PAYPAL_CLIENT_ID: crypto.randomUUID(),
     PAYPAL_CLIENT_SECRET: crypto.randomUUID(), PAYPAL_WEBHOOK_ID: crypto.randomUUID(), PAYPAL_MERCHANT_ID: crypto.randomUUID(),
-    PAYMENT_RETURN_ORIGIN: origin, ...overrides };
+    PAYMENT_RETURN_ORIGIN: origin, SUPABASE_URL: 'http://127.0.0.1:54321', ...overrides };
   return paypalConfig(name => values[name], [origin]);
 }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
@@ -34,6 +34,62 @@ describe('PayPal configuration and money', () => {
   });
 });
 
+describe('PayPal security review regressions', () => {
+  it.each([{ payee: { merchant_id: 'OTHER' } }, { amount: { value: '0.01', currency_code: 'USD' } },
+    { amount: { value: '2.99', currency_code: 'EUR' } }, { payee: null }])('refuses a mismatched create representation before returning an approval URL %j (4)', async mismatch => {
+    const config = configuration();
+    const paypal = makePayPalClient(config, async input => String(input).endsWith('/token') ? json({ access_token: crypto.randomUUID(), expires_in: 3600 })
+      : json({ id: 'ORDER1', purchase_units: [{ custom_id: orderId, invoice_id: orderId, amount: { value: '2.99', currency_code: 'USD' },
+        payee: { merchant_id: config.merchantId }, ...mismatch }], links: [{ rel: 'payer-action', href: config.checkoutOrigin + '/checkoutnow' }] }));
+    await expect(paypal.createOrder({ id: orderId, sku: 'supporter-banner', amountMinor: 299, currency: 'USD', createKey: crypto.randomUUID() })).rejects.toThrow('paypal-unavailable');
+  });
+  it('splices raw webhook JSON into the verification body without normalizing signed bytes (L1)', async () => {
+    const raw = ' { "id": "EVENT1", "resource": { "note": "caf\\u00e9 \\/ ok", "value": 1.10 } }\n';
+    const headers = new Headers({ 'paypal-transmission-id': crypto.randomUUID(), 'paypal-transmission-time': new Date().toISOString(),
+      'paypal-transmission-sig': crypto.randomUUID(), 'paypal-cert-url': 'https://api.sandbox.paypal.com/cert/test', 'paypal-auth-algo': 'SHA256withRSA' });
+    const paypal = makePayPalClient(configuration(), async (input, init) => {
+      if (String(input).endsWith('/token')) return json({ access_token: crypto.randomUUID(), expires_in: 3600 });
+      expect(String(init?.body).endsWith(',"webhook_event":' + raw + '}')).toBe(true);
+      expect(JSON.parse(String(init?.body)).webhook_event).toEqual(JSON.parse(raw));
+      return json({ verification_status: 'SUCCESS' });
+    });
+    expect(await paypal.verifyWebhook(headers, raw)).toBe(true);
+  });
+  it('rejects raw JSON fragments that could escape the event slot before contacting PayPal (L1)', async () => {
+    const fetchFn = vi.fn(); const paypal = makePayPalClient(configuration(), fetchFn);
+    for (const raw of ['{},"injected":true', 'null', '[]']) await expect(paypal.verifyWebhook(new Headers(), raw)).rejects.toThrow('paypal-unavailable');
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it.each(['https://project.supabase.co', 'http://localhost.evil.example:54321', 'http://user@localhost:54321', 'https://127.0.0.1:54321', undefined])('refuses fake mode with a non-local Supabase URL %s at boot (L3)', supabase => {
+    expect(() => configuration({ PAYPAL_ENV: 'fake', PAYPAL_API_BASE: 'http://localhost:54399', PAYPAL_CHECKOUT_ORIGIN: 'http://localhost:54399', SUPABASE_URL: supabase })).toThrow();
+  });
+  it.each(['127.0.0.1', 'localhost', 'host.docker.internal'])('allows fake mode only on the configured local-stack host %s (L3)', host => {
+    expect(configuration({ PAYPAL_ENV: 'fake', PAYPAL_API_BASE: 'http://localhost:54399', PAYPAL_CHECKOUT_ORIGIN: 'http://localhost:54399', SUPABASE_URL: `http://${host}:54321` }).env).toBe('fake');
+  });
+  it('invalidates a rejected cached OAuth token and retries exactly once with unchanged request identity (L4)', async () => {
+    const config = configuration(), keys: (string | null)[] = []; let tokens = 0, attempts = 0;
+    const paypal = makePayPalClient(config, async (input, init) => {
+      if (String(input).endsWith('/token')) { tokens++; return json({ access_token: crypto.randomUUID(), expires_in: 3600 }); }
+      attempts++; keys.push(new Headers(init?.headers).get('PayPal-Request-Id'));
+      return attempts === 1 ? new Response(null, { status: 401 }) : json({ id: 'ORDER1', status: 'COMPLETED', purchase_units: [{
+        custom_id: orderId, invoice_id: orderId, payee: { merchant_id: config.merchantId }, payments: { captures: [{ id: 'CAPTURE1', status: 'COMPLETED', amount: { value: '2.99', currency_code: 'USD' } }] },
+      }] });
+    });
+    const key = crypto.randomUUID(); const result = await paypal.captureOrder('ORDER1', key);
+    expect(typeof result === 'object' && result.captureId === 'CAPTURE1').toBe(true);
+    expect(tokens).toBe(2); expect(attempts).toBe(2); expect(keys).toEqual([key, key]);
+  });
+  it('stops after the second provider 401 and leaves no rejected token cached (L4)', async () => {
+    let tokens = 0, attempts = 0;
+    const paypal = makePayPalClient(configuration(), async input => {
+      if (String(input).endsWith('/token')) { tokens++; return json({ access_token: crypto.randomUUID(), expires_in: 3600 }); }
+      attempts++; return json({}, 401);
+    });
+    await expect(paypal.getOrder('ORDER1')).rejects.toThrow('paypal-unavailable'); expect(attempts).toBe(2); expect(tokens).toBe(2);
+    await expect(paypal.getOrder('ORDER1')).rejects.toThrow('paypal-unavailable'); expect(attempts).toBe(4); expect(tokens).toBe(4);
+  });
+});
+
 describe('fetch-only PayPal client', () => {
   it('creates the exact server-owned order, reuses OAuth and request ids, and rejects a foreign approval link', async () => {
     const config = configuration();
@@ -49,7 +105,8 @@ describe('fetch-only PayPal client', () => {
       }
       expect(new Headers(init?.headers).get('Authorization') === `Bearer ${token}`).toBe(true);
       expect(init?.redirect).toBe('error');
-      return json({ id: 'ORDER1', links: [{ rel: 'payer-action', href: foreign ? 'https://www.sandbox.paypal.com.evil.example/checkout' : config.checkoutOrigin + '/checkoutnow?token=ORDER1' }] });
+      return json({ id: 'ORDER1', purchase_units: [{ custom_id: orderId, invoice_id: orderId, payee: { merchant_id: config.merchantId },
+        amount: { value: '2.99', currency_code: 'USD' } }], links: [{ rel: 'payer-action', href: foreign ? 'https://www.sandbox.paypal.com.evil.example/checkout' : config.checkoutOrigin + '/checkoutnow?token=ORDER1' }] });
     });
     const paypal = makePayPalClient(config, fetchFn);
     const local = { id: orderId, sku: 'supporter-banner' as const, amountMinor: 299, currency: 'USD' as const, createKey: crypto.randomUUID() };
@@ -93,7 +150,7 @@ describe('fetch-only PayPal client', () => {
         webhook_id: config.webhookId, webhook_event: event })).toBe(true);
       return json({ verification_status: 'SUCCESS' });
     });
-    expect(await paypal.verifyWebhook(headers, event)).toBe(true);
+    expect(await paypal.verifyWebhook(headers, JSON.stringify(event))).toBe(true);
     expect(calls).toEqual([config.apiBase + '/v1/oauth2/token', config.apiBase + '/v1/notifications/verify-webhook-signature']);
   });
   it('sanitizes provider, fetch and parsing failures and emits no logs', async () => {

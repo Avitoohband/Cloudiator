@@ -10,6 +10,13 @@ function setup() {
   return { fake, paypal };
 }
 describe('in-process fake PayPal (no sockets)', () => {
+  it('checks the CRC of raw event text rather than the equivalent re-serialized object (L1)', async () => {
+    const { fake, paypal } = setup();
+    const rawBody = '{ "id": "EVENTRAW", "event_type": "PAYMENT.CAPTURE.COMPLETED", "resource": { "note": "caf\\u00e9 \\/ ok", "value": 1.10 } }\n';
+    const delivery = await fake.send('PAYMENT.CAPTURE.COMPLETED', {}, { rawBody });
+    expect(await paypal.verifyWebhook(delivery.headers, rawBody)).toBe(true);
+    expect(await paypal.verifyWebhook(delivery.headers, JSON.stringify(JSON.parse(rawBody)))).toBe(false);
+  });
   it('enforces Basic and bearer authentication without retaining credentials in its request log', async () => {
     const { fake } = setup();
     expect((await fake.fetch(fake.config.apiBase + '/v1/oauth2/token', { method: 'POST' })).status).toBe(401);
@@ -47,10 +54,10 @@ describe('in-process fake PayPal (no sockets)', () => {
   it('verifies only its own HMAC over transmission id, time, webhook id and the body CRC32', async () => {
     const { fake, paypal } = setup();
     const delivery = await fake.send('PAYMENT.CAPTURE.COMPLETED', { id: 'CAPTURE1' });
-    expect(await paypal.verifyWebhook(delivery.headers, delivery.event)).toBe(true);
-    expect(await paypal.verifyWebhook(delivery.headers, { ...delivery.event, resource: { id: 'CHANGED' } })).toBe(false);
+    expect(await paypal.verifyWebhook(delivery.headers, delivery.rawBody)).toBe(true);
+    expect(await paypal.verifyWebhook(delivery.headers, JSON.stringify({ ...delivery.event, resource: { id: 'CHANGED' } }))).toBe(false);
     const bad = await fake.send('PAYMENT.CAPTURE.COMPLETED', { id: 'CAPTURE1' }, { badSignature: true });
-    expect(await paypal.verifyWebhook(bad.headers, bad.event)).toBe(false);
+    expect(await paypal.verifyWebhook(bad.headers, bad.rawBody)).toBe(false);
   });
   it('makes full refunds, partial refunds and reversals available as authoritative capture state', async () => {
     for (const kind of ['full', 'partial', 'reverse']) {

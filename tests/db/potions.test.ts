@@ -180,11 +180,14 @@ describe('potions', () => {
     expect(await owner.wallet()).toEqual({ money: 450, renown: 0 });
     expect((await owner.ledger()).map(row => [row.money, row.reason])).toEqual([[-60, 'shop-purchase'], [-180, 'shop-purchase'],
       [-150, 'shop-purchase'], [-160, 'shop-purchase']]);
-    // A potion row holds a whole 1 to 10, even for the operator.
+    // A potion row holds a whole 1 to 10, even for the operator. (Each value goes as text, cast in SQL: a parameter typed jsonb would
+    // be sent JSON-encoded, so every one would arrive as a string.)
     for (const quantity of ['11', '0', '2.5', '"3"']) {
-      await expect(sql`update public.item_instances set item=jsonb_set(item,'{quantity}',${quantity}::jsonb) where id=${stack}`, quantity)
+      await expect(sql`update public.item_instances set item=jsonb_set(item,'{quantity}',${quantity}::text::jsonb) where id=${stack}`, quantity)
         .rejects.toMatchObject({ message: 'immutable item' });
     }
+    for (const quantity of ['9', '10']) await sql`update public.item_instances set item=jsonb_set(item,'{quantity}',${quantity}::text::jsonb) where id=${stack}`;
+    expect((await owner.potions('stamina-potion')).find(item => item.id === stack)).toMatchObject({ quantity: 10 });
 
     // At most 10 in one purchase: the Edge parser answers 400, and SQL refuses a prepared 11 too.
     expect(directEdge(owner.token, buy('stamina-potion', POTION_STACK + 1))).toMatchObject({ status: 400, body: { ok: false, code: 'invalid' } });
@@ -336,6 +339,55 @@ describe('potions', () => {
       expect(after.items.filter((item: ItemInstance) => item.catalogId === 'stamina-potion').map((item: ItemInstance) => [item.id, item.quantity])).toEqual([[high, 3]]);
       expect(after).toMatchObject({ receipts: before.receipts + 1, ledger: before.ledger, money: before.money });
     });
+  });
+
+  it('counts a day row dated after today as today, so a clock step backwards gives no extra drink (potions)', { timeout: 60_000 }, async () => {
+    const me = await fighter();
+    const boundary = Date.UTC(2027, 0, 4, 16), day = boundary / GAME_DAY;
+    const dayRow = (tx: TransactionSql, gameDay: number, drunk: number) => tx`insert into public.stamina_potion_days(gladiator_id,game_day,drunk)
+      values(${me.gid},${gameDay},${drunk}) on conflict (gladiator_id) do update set game_day=excluded.game_day,drunk=excluded.drunk`;
+    await rolledBack(async tx => {
+      await addPotion(tx, me.gid, 'stamina-potion', 5);
+      await tx`update public.gladiators set stamina_current=10 where id=${me.gid}`;
+      // Two drinks recorded on the next game day (the clock then stepped back): today allows none.
+      await dayRow(tx, day, 2);
+      await setClock(tx, boundary - 1, me.gid);
+      const before = await written(tx, me);
+      expect(await drinkAt(tx, boundary - 1, me)).toEqual({ ok: false, code: 'daily-limit' });
+      expect(await written(tx, me)).toEqual(before);
+      // One recorded on the next game day: one more, and the row keeps the later day, so that day allows no third.
+      await dayRow(tx, day, 1);
+      expect(await drinkAt(tx, boundary - 1, me)).toMatchObject({ ok: true, value: { staminaBefore: 10, staminaAfter: 40, drunkToday: 2 } });
+      expect((await written(tx, me)).day).toEqual({ gladiator_id: me.gid, game_day: day, drunk: 2 });
+      expect(await drinkAt(tx, boundary - 1, me)).toEqual({ ok: false, code: 'daily-limit' });
+      expect(await drinkAt(tx, boundary, me)).toEqual({ ok: false, code: 'daily-limit' });
+      // The game day after it starts again at 1.
+      expect(await drinkAt(tx, boundary + GAME_DAY, me)).toMatchObject({ ok: true, value: { drunkToday: 1, nextGameDayAtMs: boundary + 2 * GAME_DAY } });
+      expect((await written(tx, me)).day).toEqual({ gladiator_id: me.gid, game_day: day + 1, drunk: 1 });
+    });
+    // The owner read agrees: a row dated after the read's game day counts as today's.
+    await awayFromBoundary(30_000);
+    const today = Math.floor((await dbNow()) / GAME_DAY);
+    await sql`insert into public.stamina_potion_days(gladiator_id,game_day,drunk) values(${me.gid},${today + 1},2)`;
+    expect((await me.state()).staminaPotions).toEqual({ drunkToday: 2, nextGameDayAtMs: (today + 1) * GAME_DAY });
+    await sql`update public.stamina_potion_days set game_day=${today - 1} where gladiator_id=${me.gid}`;
+    expect((await me.state()).staminaPotions).toEqual({ drunkToday: 0, nextGameDayAtMs: (today + 1) * GAME_DAY });
+  });
+
+  it('lets at most two of three concurrent drinks through and refuses the third with daily-limit (potions)', { timeout: 60_000 }, async () => {
+    await awayFromBoundary(30_000);
+    const owner = await fighter({ money: 1000 });
+    const stack = ((await send(owner.token, buy('stamina-potion', 3))).value!.itemIds as string[])[0];
+    await sql`update public.gladiators set stamina_current=10 where id=${owner.gid}`;
+    const results = await Promise.all([send(owner.token, drink()), send(owner.token, drink()), send(owner.token, drink())]);
+    expect(results.filter(r => r.ok)).toHaveLength(2);
+    expect(results.filter(r => !r.ok)).toEqual([{ ok: false, code: 'daily-limit' }]);
+    expect(results.filter(r => r.ok).map(r => r.value!.drunkToday).sort()).toEqual([1, 2]);
+    expect((await owner.state()).stamina.current).toBe(70);
+    expect((await owner.potions('stamina-potion')).map(item => [item.id, item.quantity])).toEqual([[stack, 1]]);
+    expect(await sql`select drunk from public.stamina_potion_days where gladiator_id=${owner.gid}`).toEqual([{ drunk: 2 }]);
+    expect(await sql`select count(*)::int as n from public.operation_receipts where owner_id=${owner.id} and request->>'kind'='drink-stamina-potion'`)
+      .toEqual([{ n: 2 }]);
   });
 
   it('replays a drink, refuses another body under it, and answers processing while the world is behind (potions)', async () => {

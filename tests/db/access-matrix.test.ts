@@ -311,6 +311,8 @@ const SERVICE_ROLE = [
   'function public.edit_schedule(uuid, uuid, jsonb): EXECUTE',
   'function public.expedition_settlement_input(uuid, uuid): EXECUTE',
   'function public.fail_job(uuid, uuid, text): EXECUTE',
+  // Patch 2.0 (M40): the command forge-upgrade, backend only like drink_stamina_potion.
+  'function public.forge_upgrade(uuid, uuid, jsonb): EXECUTE',
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
@@ -323,6 +325,8 @@ const SERVICE_ROLE = [
   // Patch 1.9 (M34, M36): the feedback actions behind the game-info Edge function: an editor's (the allowlist is SQL's check) or the
   // MCP credential's (list, mark read, suggest; never answer). M36 replaced M34's (uuid, jsonb) with the caller kind, as edit_game_info.
   'function public.review_feedback(uuid, boolean, jsonb): EXECUTE',
+  // Patch 2.0 (M40): the command salvage-item, backend only like drink_stamina_potion.
+  'function public.salvage_item(uuid, uuid, jsonb): EXECUTE',
   // Notifications (M25): marking the player's own results seen, backend only and without a receipt, like read_message.
   'function public.see_notifications(uuid, bigint): EXECUTE',
   'function public.sell_item(uuid, uuid, jsonb): EXECUTE',
@@ -828,6 +832,29 @@ describe('release access matrix', () => {
       from pg_proc p where p.oid=to_regprocedure('public.drink_stamina_potion(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
       config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
     expect(lines(rows.filter(r => r.object === 'public.drink_stamina_potion(uuid, uuid, jsonb)'))).toEqual(['function public.drink_stamina_potion(uuid, uuid, jsonb) service_role EXECUTE']);
+  });
+
+  it('keeps salvage and the forge backend-only (M40)', async () => {
+    const rows = await audit();
+    // The two commands: invoker functions with an empty search path, executable by the backend alone (no client role, no PUBLIC).
+    for (const fn of ['public.salvage_item(uuid, uuid, jsonb)', 'public.forge_upgrade(uuid, uuid, jsonb)']) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn.replace(/ /g, '')})`, fn).toEqual([{ definer: false, volatility: 'v',
+        config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+      expect(lines(rows.filter(r => r.object === fn))).toEqual([`function ${fn} service_role EXECUTE`]);
+    }
+    // The guards they rely on (SQL34 B5 restates guard_reserved_item; B1's guard_inventory_item gains the upgrade rule) stay invoker
+    // trigger functions with an empty search path, the backend's alone, each bound to its one trigger on public.item_instances.
+    for (const [fn, trigger] of [['private.guard_inventory_item()', 'CREATE TRIGGER guard_inventory_item BEFORE INSERT OR UPDATE ON public.item_instances '
+      + 'FOR EACH ROW EXECUTE FUNCTION private.guard_inventory_item()'], ['private.guard_reserved_item()', 'CREATE TRIGGER guard_reserved_item '
+      + 'BEFORE DELETE OR UPDATE ON public.item_instances FOR EACH ROW EXECUTE FUNCTION private.guard_reserved_item()']]) {
+      expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}' }]);
+      expect(await sql`select t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+        where t.tgfoid=to_regprocedure(${fn})`, fn).toEqual([{ enabled: 'O', definition: trigger }]);
+    }
   });
 
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {

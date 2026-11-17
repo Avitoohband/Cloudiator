@@ -290,9 +290,10 @@ describe('notifications', () => {
     const { data } = await owner.client.from('owner_state').select('state').single();
     const state = data!.state as Record<string, unknown>;
     // Patch 1.7 (M28) adds the owner's titles: wornTitle, titles and titleProgress. Patch 1.9 (M34) adds buyBack, the gear sales the
-    // gladiator can still buy back. Patch 2.0 (M39) adds dailyReward, the daily reward's day, missed day and today's claim.
+    // gladiator can still buy back. Patch 2.0 (M39) adds dailyReward, the daily reward's day, missed day and today's claim; M40 adds
+    // staminaPotions, the stamina potions drunk this game day and when the next game day starts.
     expect(Object.keys(state).sort()).toEqual(['appearance', 'buildVersion', 'buyBack', 'currentActivity', 'currentBuild', 'dailyReward', 'gladiatorId', 'inbox', 'inventory', 'inventoryCapacity', 'name',
-      'ownedCosmetics', 'pendingBuild', 'processedSlotIndex', 'progression', 'reservedFees', 'restingUntilSlot', 'schedule', 'scheduleVersion', 'stamina', 'titleProgress',
+      'ownedCosmetics', 'pendingBuild', 'processedSlotIndex', 'progression', 'reservedFees', 'restingUntilSlot', 'schedule', 'scheduleVersion', 'stamina', 'staminaPotions', 'titleProgress',
       'titles', 'tournamentOptIn', 'wallets', 'wornTitle']);
     expect(Object.keys(state.inbox as object).sort()).toEqual(['newNotifications', 'notificationsSeenMs', 'readIds', 'sinceMs', 'unread']);
     // And the view is still an invoker view: the owner sees only its own row.

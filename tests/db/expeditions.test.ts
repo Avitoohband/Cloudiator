@@ -7,6 +7,7 @@ import { prepareActivityV1, runWorker } from '../../supabase/functions/_shared/b
 import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
 import { applyXp } from '../../supabase/functions/_shared/domain/inventory.ts';
+import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import type { ActivitySnapshot, JobLease } from '../../supabase/functions/_shared/domain/types.ts';
 import type { OwnerState } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { readHistory, readHistoryCounts } from '../../src/lib/api/reads.ts';
@@ -137,6 +138,23 @@ describe('private expedition integration',()=>{
     expect((await f.state()).wallets).toEqual(f.initial.wallets);
     expect(await createWorkerDatabase(admin).settle(f.aid,job.token)).toMatchObject({ok:true,newGrants:1});
     expect((await sql`select plan->'rewards' as rewards from private.expedition_plans where activity_id=${f.aid}`)[0].rewards).toEqual(proposal.rewards);
+  });
+  it('settles an expedition for a gladiator holding potion stacks (Review Focus 1)',async()=>{
+    // Patch 2.0 (SQL34 B1): potions stack 10 to a slot. The worker's grant plan and private.apply_inventory_plan read a bag holding
+    // potion stacks (quantity above 1, not salvage) and leave them untouched; the loot is granted as before.
+    const f=await fixture(), {proposal}=await plan(f);
+    expect(proposal.success).toBe(true);
+    const potion=(catalogId:'stamina-potion'|'health-potion',quantity:number)=>({id:randomUUID(),ownerId:f.gid,catalogId,catalogVersion:'v1',tier:1,
+      rarity:'common',stats:CATALOG_V1.potions[catalogId].stats,quantity,origin:'shop',binding:'tradable',reservation:null});
+    const stacks=[potion('stamina-potion',10),potion('health-potion',3)];
+    for(const item of stacks) await sql`insert into public.item_instances(id,gladiator_id,item) values(${item.id},${f.gid},${sql.json(item)})`;
+    await revealAll();const [job]=await claim('settlement');
+    expect(await createWorkerDatabase(admin).settle(f.aid,job.token)).toMatchObject({ok:true,newGrants:1,summary:{success:true}});
+    const after=await f.state();
+    expect(after.wallets.money).toBe(f.initial.wallets.money+proposal.rewards.money);
+    for(const item of [...f.initial.inventory,...stacks]) expect(after.inventory.find(owned=>owned.id===item.id)).toEqual(item);
+    expect(after.inventory.length).toBeGreaterThanOrEqual(f.initial.inventory.length+stacks.length);
+    expect(await sql`select * from private.settled_slots where activity_id=${f.aid}`).toHaveLength(1);
   });
   it('converts full-inventory rewards atomically, preserves held fees and reports every conversion',async()=>{
     const f=await fixture(), {proposal}=await plan(f);

@@ -303,6 +303,8 @@ const SERVICE_ROLE = [
   'function public.create_gladiator(uuid, uuid, jsonb): EXECUTE',
   'function public.create_listing(uuid, uuid, jsonb): EXECUTE',
   'function public.discard_item(uuid, uuid, jsonb): EXECUTE',
+  // Patch 2.0 (M40): the command drink-stamina-potion, backend only like claim_daily_reward.
+  'function public.drink_stamina_potion(uuid, uuid, jsonb): EXECUTE',
   // Launch feedback (M23): the whole day saved in one command, backend only like edit_schedule.
   'function public.edit_day_schedule(uuid, uuid, jsonb): EXECUTE',
   'function public.edit_game_info(uuid, boolean, jsonb): EXECUTE',
@@ -434,6 +436,9 @@ const SERVICE_ROLE = [
   'relation public.schedules: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   'relation public.season_standings: INSERT,SELECT',
   'relation public.seasons: INSERT,SELECT,UPDATE',
+  // Patch 2.0 (M40): each gladiator's stamina potions of its game day, inserted by its first drink and updated by each later one
+  // (drink_stamina_potion), read by the drink and the owner read.
+  'relation public.stamina_potion_days: INSERT,SELECT,UPDATE',
   'relation public.title_counters: INSERT,SELECT,UPDATE',
   'relation public.tournament_bout_results: DELETE,INSERT,SELECT',
   'relation public.tournament_placements: DELETE,INSERT,SELECT',
@@ -803,6 +808,28 @@ describe('release access matrix', () => {
         + 'FOR EACH ROW EXECUTE FUNCTION private.cap_receipted_commands()' }]);
   });
 
+  it('keeps stamina potion days owner-read and the drink backend-only (M40)', async () => {
+    const rows = await audit();
+    // A signed-in player reads its own gladiator's day row through the owner_read recipe (as public.daily_rewards); visitors and
+    // PUBLIC nothing, and no client role writes it (the backend's INSERT, SELECT and UPDATE are pinned in SERVICE_ROLE).
+    expect(lines(rows.filter(r => relationOf(r.object) === 'public.stamina_potion_days' && r.grantee !== 'service_role')).map(l => l.replace(/ md5:[0-9a-f]{32}$/, '')))
+      .toEqual(['policy public.stamina_potion_days.owner_read authenticated SELECT permissive', 'relation public.stamina_potion_days authenticated SELECT']);
+    expect(await sql`select p.polname as name, p.polcmd as command, p.polpermissive as permissive, p.polroles::regrole[]::text[] as roles,
+      pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid='public.stamina_potion_days'::regclass`).toEqual([{ name: 'owner_read',
+      command: 'r', permissive: true, roles: ['authenticated'], using: expect.stringContaining('auth.uid()'), rls: true }]);
+    // The same policy text as the daily reward's.
+    const [{ same }] = await sql`select (select pg_get_expr(polqual, polrelid) from pg_policy where polrelid='public.stamina_potion_days'::regclass)
+      = (select pg_get_expr(polqual, polrelid) from pg_policy where polrelid='public.daily_rewards'::regclass) as same`;
+    expect(same).toBe(true);
+    // The drink: an invoker function with an empty search path, executable by the backend alone (no client role, no PUBLIC).
+    expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+      has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+      from pg_proc p where p.oid=to_regprocedure('public.drink_stamina_potion(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
+      config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    expect(lines(rows.filter(r => r.object === 'public.drink_stamina_potion(uuid, uuid, jsonb)'))).toEqual(['function public.drink_stamina_potion(uuid, uuid, jsonb) service_role EXECUTE']);
+  });
+
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {
     const rows = await audit();
     expect(lines(rows.filter(r => ['security-definer', 'search-path'].includes(r.section)))).toEqual([]);
@@ -1039,6 +1066,8 @@ describe('release access matrix', () => {
       await sql`insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
         values(${ownerId},${randomUUID()},${claimed},${gid},'{"kind":"claim-daily-reward"}',${Buffer.from('matrix')},'{"ok":true}')`;
       await sql`insert into public.daily_rewards(gladiator_id,claim_day,streak_day,receipt_id) values(${gid},0,1,${claimed})`;
+      // Patch 2.0 (M40): a stamina potion day row (owner-only by gladiator).
+      await sql`insert into public.stamina_potion_days(gladiator_id,game_day,drunk) values(${gid},0,1)`;
       // And a team reply to that account, as review_feedback posts one (the operator writes it here): its recipient's alone.
       await sql`insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
         values('team-reply','Answer to your idea','Thanks.','[{"p":"Thanks."}]',0,${ownerId})`;

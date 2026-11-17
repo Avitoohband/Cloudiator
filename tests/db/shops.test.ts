@@ -213,12 +213,16 @@ describe('inventory and NPC shops', () => {
     const money = { sword: 40, axe: 40, spear: 40, bow: 40, 'round-shield': 30, 'leather-hood': 20, 'iron-helmet': 40, 'light-armor': 40, 'heavy-armor': 80, 'light-boots': 20, 'heavy-boots': 40 };
     const renown = { sword: 50, axe: 50, spear: 50, bow: 50, 'round-shield': 40, 'leather-hood': 30, 'iron-helmet': 30, 'light-armor': 50, 'heavy-armor': 50, 'light-boots': 30, 'heavy-boots': 30 };
     const multiplier = { money: { 1: 1, 5: 3, 10: 6 }, renown: { 1: 1, 5: 2, 10: 3 } } as const;
+    // Patch 2.0 (SQL34 B1): the Healer's two potions follow the gear, for gold, from level 1.
+    const potions: Record<string, number> = { 'stamina-potion': 20, 'health-potion': 15 };
     const buyers = { money: await fighter({ money: 100_000, level: 10 }), renown: await fighter({ renown: 100_000, level: 10 }) };
     const offers = shopOffers(CATALOG_V1);
-    expect(offers).toHaveLength(66);
+    expect(offers).toHaveLength(68);
+    expect(offers.slice(66).map(offer => [offer.catalogId, offer.merchant, offer.currency, offer.unitPrice, offer.requiredLevel]))
+      .toEqual([['stamina-potion', 'healer', 'money', 20, 1], ['health-potion', 'healer', 'money', 15, 1]]);
     for (const offer of offers) {
       const [template, tier] = offer.catalogId.split(':') as [keyof typeof money, string];
-      const price = (offer.currency === 'money' ? money : renown)[template] * multiplier[offer.currency][Number(tier) as 1 | 5 | 10];
+      const price = potions[offer.catalogId] ?? (offer.currency === 'money' ? money : renown)[template] * multiplier[offer.currency][Number(tier) as 1 | 5 | 10];
       const owner = buyers[offer.currency];
       const before = await owner.wallet();
       // The adapter path is the handler's own transaction without the per-minute HTTP rate limit.
@@ -228,10 +232,10 @@ describe('inventory and NPC shops', () => {
         bound: offer.currency === 'renown' });
       expect(await owner.wallet(), offer.catalogId).toEqual({ money: before.money - (offer.currency === 'money' ? price : 0), renown: before.renown - (offer.currency === 'renown' ? price : 0) });
       const item = (await owner.items()).find(row => row.id === (result.value!.itemIds as string[])[0])!;
-      expect(item.stats, offer.catalogId).toEqual(CATALOG_V1.items[offer.catalogId].stats);
+      expect(item.stats, offer.catalogId).toEqual((CATALOG_V1.items[offer.catalogId] ?? CATALOG_V1.potions[offer.catalogId as 'stamina-potion' | 'health-potion']).stats);
       expect(item, offer.catalogId).toMatchObject({ origin: offer.currency === 'renown' ? 'renown' : 'shop', binding: offer.currency === 'renown' ? 'bound' : 'tradable' });
     }
-    expect((await buyers.money.state()).inventory).toHaveLength(35);
+    expect((await buyers.money.state()).inventory).toHaveLength(37);
   }, 120_000);
 
   it('rejects insufficient spendable money or renown, including funds held for a pending build', async () => {

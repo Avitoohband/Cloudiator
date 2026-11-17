@@ -5,6 +5,13 @@ import { slotTimeText } from '../schedule/slot-time';
 
 export type ActivityStatus = 'scheduled' | 'in-progress' | 'processing' | 'preparing' | 'completed' | 'resting';
 
+/** The existing camp live viewer, only while this owner's expedition or dungeon is active. End is exclusive. */
+export function liveActivityScene(activity: OwnerState['currentActivity'], nowMs: number): { kind: 'expedition' | 'dungeon'; activityId: string } | null {
+  if (!activity || activity.status !== 'active' || (activity.kind !== 'expedition' && activity.kind !== 'dungeon')
+    || !(activity.startsAtMs <= nowMs && nowMs < activity.endsAtMs)) return null;
+  return { kind: activity.kind, activityId: activity.id };
+}
+
 /**
  * The owner's own words for its gladiator resting at home (Task 23.9 and its fix round 1): the slot whose boundary returns
  * it (`OwnerState.restingUntilSlot`), its start in the viewer's local time as every slot time is shown (`slotTimeText` against

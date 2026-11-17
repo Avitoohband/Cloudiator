@@ -35,7 +35,7 @@ import { SectionPager, SectionStrip, type Section } from '../paging/SectionPager
 import { useSectionChange } from '../shell/section-change';
 import type { SceneView } from '../shell/scene-url';
 import { CurrencyIcon } from '../shops/ShopArt';
-import { activityStatus, settledActivity } from './activity-status';
+import { activityStatus, liveActivityScene, settledActivity } from './activity-status';
 import { ClassCard } from './ClassCard';
 import { GladiatorHistory } from './GladiatorHistory';
 import { createHistoryStore, type HistoryReads } from './history-store';
@@ -151,7 +151,7 @@ function SectionBox({ id, at, children }: { id: string; at: string; children: Re
 }
 
 function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, picking, setPicking, rules, location, hints, onPractice, gateway,
-  refreshOwner, section, onSection, history }: {
+  refreshOwner, section, onSection, history, onWatchLive }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
   titles?: TitleControls;
   rules: Rules;
@@ -169,6 +169,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   section: number;
   onSection(index: number): void;
   history?: OwnHistory;
+  onWatchLive?(view: NonNullable<ReturnType<typeof liveActivityScene>>): void;
 }) {
   const now = useNow(clock);
   const clockMode = useClockMode();
@@ -193,6 +194,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   const store = useMemo(() => (reads?.history ? createHistoryStore(reads, owner.gladiatorId, true) : null), [reads, owner.gladiatorId]);
   const activity = owner.currentActivity;
   const status = activityStatus(owner, slotIndex ?? 0, now, { resting, clock: clockMode });
+  const live = status.status === 'in-progress' ? liveActivityScene(activity, now) : null;
   // The end is shown as every slot time is (Task 24.0b); one that cannot be shown (`slotTimeText` gives '') is left out.
   const ends = status.endsAtMs === null ? '' : slotTimeText(status.endsAtMs, now, clockMode);
   // While a Rest runs (also the one a skipped activity became, "Resting (not enough stamina)") the box says what it will give back when
@@ -226,6 +228,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
             {/* Patch 1.9 Task 29 (A3): the next slot's activity is named once its slot is processed, never while the server prepares it. */}
             {settledActivity(owner) && <p>{activity!.label}</p>}
             <p className={styles.status} role="status">{status.label}{ends ? ` · ends ${ends}` : ''}</p>
+            {live && onWatchLive && <button type="button" className={styles.watchLive} onClick={() => onWatchLive(live)}>Watch live <span aria-hidden="true">›</span></button>}
             {gain && <p className={styles.gain} data-testid="rest-gain"><RestGainText text={gain} /></p>}
           </div>
           {/* Renown wears the gold laurel, as in the shops, the cards and the corner chip (the 1.9 changelog). */}
@@ -267,7 +270,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
 }
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
-  resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history }: {
+  resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -298,6 +301,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   onSection?(index: number): void;
   /** The History section's reads (the shell's); without them the section says the history is loading. */
   history?: OwnHistory;
+  /** Reopens the same live trip scene as the camp's away button, for the live owner's Overview only. */
+  onWatchLive?(view: NonNullable<ReturnType<typeof liveActivityScene>>): void;
 }) {
   const retry = () => { void refreshOwner().catch(() => undefined); };
   // Patch 1.9: a Worn equipment slot opens the equip picker. The build planner is inert while it is open (the desktop popover lies over its
@@ -309,7 +314,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   if (owner) {
     return <OwnerSections owner={owner} slotIndex={slotIndex} clock={clock} fixture={fixture} stale={ownerError !== null} resting={resting} onRetry={retry}
       titles={titles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
-      refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history} />;
+      refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
+      onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} />;
   }
   let joining: ReactNode;
   if (fixture) {

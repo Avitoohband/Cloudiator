@@ -27,6 +27,8 @@ import { usePagedList } from '../paging/usePagedList';
 import { gridColumns, rowFill, useGridPage } from './grid-page';
 import { useCloseOnTurn, usePhoneCard } from './phone-card';
 import { ItemIcon, ItemStats } from './ItemPresentation';
+import { itemDetail, itemName } from './item-presentation';
+import presentation from './ItemPresentation.module.css';
 import { ItemSearch, MatchCount, NoMatch } from './ItemSearch';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
 import { INVENTORY_SORTS, queryItems, type Queryable, type SortKey } from './item-query';
@@ -42,9 +44,6 @@ type Intent = Omit<Extract<InventoryCommand, { kind: 'buy-shop' }>, 'operationId
   | Omit<Extract<InventoryCommand, { kind: 'buy-back' }>, 'operationId'>;
 const filters = ['All', 'Weapons', 'Armor', 'Materials'] as const;
 type Filter = typeof filters[number];
-const itemName = (item: ItemInstance) => item.catalogId === 'salvage' ? 'Salvage' : CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId;
-/** A piece's level and rarity: two pieces of one kind share a name, and this tells them apart. */
-const itemDetail = (item: ItemInstance) => `Level ${item.tier} · ${item.rarity}`;
 const itemBinding = (item: ItemInstance) => item.binding === 'bound' ? 'Account-bound' : 'Tradable';
 /** A material (salvage) is one piece with its own quantity; every other piece is one item. */
 const isMaterial = (item: ItemInstance) => item.catalogId === CATALOG_V1.salvage.id || item.quantity > 1;
@@ -357,7 +356,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     return <article key={item.id} className={styles.card} data-testid={`item-${item.id}`} data-rarity={item.rarity}>
       <div className={styles.cardHead}>
         <ItemIcon catalogId={item.catalogId} size={48} />
-        <div><h3>{itemName(item)}</h3><p>{itemDetail(item)} · {itemBinding(item)}</p></div>
+        <div><h3>{itemName(item)}</h3><p className={presentation.rarity} data-rarity={item.rarity}>{itemDetail(item)} · {itemBinding(item)}</p></div>
         {badge && <span className="gear-badge" data-badge={badge}>{wearBadgeText(badge, effective)}</span>}
       </div>
       <ItemStats item={item} />

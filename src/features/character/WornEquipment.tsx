@@ -28,13 +28,14 @@ import {
   cancelGearCommand, changedSlots, gearRefusal, keepsOtherChanges, nextEquipment, pendingNote, removeCommand, undoCommand, wearCommand, wearState,
   wornNow, type GearCommand,
 } from '../inventory/gear';
-import { ItemIcon } from '../inventory/ItemPresentation';
+import { ItemHeading, ItemIcon } from '../inventory/ItemPresentation';
+import { itemDetail } from '../inventory/item-presentation';
 import { joinsStack, type StackTile } from '../inventory/stacks';
 import { slotTimeText } from '../schedule/slot-time';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { useOutcomeFocus } from '../shell/focus-lost';
 import {
-  SLOT_NAMES, compareChoice, equipmentLoad, isTwoHanded, itemLabel, itemName, lockText, nextBuildDiffers, nextLabel, slotTiles, statText, tileMark,
+  SLOT_NAMES, compareChoice, equipmentLoad, isTwoHanded, itemLabel, itemName, lockText, nextBuildDiffers, nextLabel, pickerDisplayKey, slotTiles, statText, tileMark,
 } from './equip-picker';
 import type { HintRowProps } from './stat-hints';
 import styles from './WornEquipment.module.css';
@@ -262,7 +263,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     const tile = tileOf(chosen);
     const removing = chosen === REMOVE && removable;
     const chosenKey = tile?.key ?? (removing ? REMOVE : null);
-    const shownKey = peek !== null && keys.includes(peek) ? peek : chosenKey;
+    const shownKey = pickerDisplayKey(keys, chosenKey, peek);
     const shownTile = shownKey === REMOVE ? null : tileOf(shownKey), showingRemove = shownKey === REMOVE;
     /** Another tile's card shows: the chosen tile's action waits, out of sight and out of reach, until its own card shows again. */
     const waiting = chosenKey !== null && shownKey !== chosenKey;
@@ -332,8 +333,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
               <div className={styles.cardHead}>
                 {item ? <ItemIcon catalogId={item.catalogId} size={40} /> : <span className={styles.removeIcon} aria-hidden="true">✕</span>}
                 <div>
-                  <h5>{item ? itemName(item) : `Remove ${now ? itemName(now) : 'the piece'}`}</h5>
-                  <p>{item ? `Level ${item.tier} · ${item.rarity} · ${binding(item)}${count > 1 ? ` · ${count} owned` : ''}` : `${name} left empty`}</p>
+                  <h5 data-picker-item="">{item ? <ItemHeading item={item} /> : `Remove ${now ? itemName(now) : 'the piece'}`}</h5>
+                  <p>{item ? `${itemDetail(item)} · ${binding(item)}${count > 1 ? ` · ${count} owned` : ''}` : `${name} left empty`}</p>
                 </div>
               </div>
               <table className={styles.compare}>

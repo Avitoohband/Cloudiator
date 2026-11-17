@@ -7,7 +7,7 @@ import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { SLOT_MS, emptyWorld, isPresence, routeLiveReads } from './live-routes';
 import { openMenuSection } from './section-helpers';
 import { slotTime } from './slot-time';
-import { contrastIssues, focusDrops, watchFocus } from './a11y-helpers';
+import { contrastIssues, focusDrops, noHorizontalScroll, watchFocus } from './a11y-helpers';
 
 // Patch 1.9 Task 6: equip and swap gear straight from My gladiator's Worn equipment slots (the approved equip-from-gladiator and
 // stacks mockups). A slot opens a picker of the pieces that fit it, one tile per stack; choosing a tile compares it with what is worn
@@ -99,6 +99,71 @@ const shotDir = process.env.TASK_SHOTS;
 
 test.describe('equip from My gladiator (live)', () => {
   test.beforeEach(() => { test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Live UI uses development-only intercepted identity transport.'); });
+
+  test('names the chosen or inspected item above Worn/New, with inventory rarity colours and frames, including on a phone', async ({ page, context, hasTouch }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    const common = piece('sword:10:common'), uncommon = piece('sword:10:uncommon', { stats: { ...CATALOG_V1.items['sword:10:uncommon'].stats, damage: 17 } });
+    const rare = piece('sword:10:rare'), renown = piece('sword:10:renown');
+    const flow = await gearFlow(context, state => { state.progression.level = 10; state.inventory = [common, uncommon, rare, renown]; });
+    await page.goto('/game/');
+    const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    await slotButton(menu, 'Weapon').click();
+    if (hasTouch) await page.mouse.move(0, 0);
+    const dialog = await settled(picker(menu, 'Weapon')), heading = dialog.locator('[data-picker-item]');
+    const choose = async (item: ItemInstance) => { if (hasTouch) await pick(dialog, item).tap(); else await pick(dialog, item).click(); };
+    await choose(common);
+    await expect(pick(dialog, uncommon)).toHaveCSS('border-color', 'rgb(79, 117, 96)');
+    await expect(pick(dialog, rare)).toHaveCSS('border-color', 'rgb(97, 125, 169)');
+    for (const [item, name] of [
+      [common, 'Common Sword · L10'], [uncommon, 'Uncommon Sword · L10'], [rare, 'Rare Sword · L10'], [renown, 'Common Sword · L10 · Account-bound'],
+    ] as const) {
+      await choose(item);
+      await expect(heading).toBeVisible();
+      await expect(heading).toHaveText(name);
+      await expect(pick(dialog, item)).toHaveAttribute('aria-pressed', 'true');
+      if (item === uncommon) await expect(heading.locator('[data-rarity]')).toHaveCSS('color', 'rgb(163, 223, 181)');
+      if (item === rare) await expect(heading.locator('[data-rarity]')).toHaveCSS('color', 'rgb(183, 206, 242)');
+      const titleBox = (await heading.boundingBox())!, tableBox = (await dialog.getByRole('table').boundingBox())!;
+      expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(tableBox.y);
+      expect(await heading.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    expect(await noHorizontalScroll(page)).toBe(true);
+    expect(await contrastIssues(heading)).toEqual([]);
+    await expect(dialog.locator('[aria-live]:not([data-chosen-status])')).toHaveCount(0);
+    await choose(common);
+    if (!hasTouch) {
+      await pick(dialog, rare).hover();
+      await expect(heading).toHaveText('Rare Sword · L10');
+      await expect(pick(dialog, common)).toBeFocused(); // Hover leaves keyboard focus where it was.
+      await expect(pick(dialog, common)).toHaveAttribute('aria-pressed', 'true');
+      await expectWearWaiting(dialog, 'Wear Sword, level 10 common');
+      await dialog.getByRole('heading', { name: 'Weapon', exact: true }).hover();
+      await expect(heading).toHaveText('Common Sword · L10');
+    }
+    // Keyboard preview does not choose: Tab off that tile restores the chosen item's heading and action.
+    await pick(dialog, common).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(pick(dialog, uncommon)).toBeFocused();
+    await expect(heading).toHaveText('Uncommon Sword · L10');
+    await expect(row(dialog, 'Damage').locator('td').nth(1)).toHaveText('17');
+    await expect(pick(dialog, common)).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Tab');
+    await expect(wearButton(dialog)).toBeFocused();
+    await expect(heading).toHaveText('Common Sword · L10');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(wearButton(dialog)).toBeFocused();
+    await expect(heading).toHaveText('Uncommon Sword · L10');
+    if (!hasTouch) {
+      await pick(dialog, rare).hover();
+      await expect(wearButton(dialog)).toBeFocused();
+      await expect(heading).toHaveText('Uncommon Sword · L10'); // Preserve the existing keyboard-action safeguard.
+    }
+    await page.keyboard.press('Enter');
+    await expect(slotButton(menu, 'Weapon')).toBeFocused();
+    expect(flow.commands[0]).toMatchObject({ kind: 'queue-build', equipment: { weapon: uncommon.id } });
+  });
 
   test('a worn slot opens a picker of the pieces that fit, one tile per stack, and Wear, Undo, Remove and Cancel changes queue the Inventory\'s commands', async ({ page, context, hasTouch }, info) => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });

@@ -10,6 +10,7 @@ import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { contrastIssues, expectNamedControls, focusDrops, noHorizontalScroll, watchFocus } from './a11y-helpers';
 import { SLOT_MS, SUPABASE_URL, emptyWorld, routeLiveReads, seedSession, type LiveTransport } from './live-routes';
 import { campReady, closeMenu, cornerChip, expectOwnerShown, openChipMenu, openMenu, quietArrivals, railMenus, revealRail, touchLayout } from './shell-helpers';
+import { openMenuSection } from './section-helpers';
 
 // Patch A Task 11 (spec "Item 3 + Task 10", "The button on the camp", the approved mockup; plan Review Focus 2 and 4): while a player's
 // gladiator is away on an expedition, a button on the camp says where it is and opens the live view; once it is back, the same button
@@ -118,6 +119,62 @@ async function openCamp(page: Page, at: number, url = '/game/') {
 
 test.describe('the away button on the camp', () => {
   test.skip(production, 'The away button checks use the development-only intercepted Supabase transport and fixture timelines.');
+
+  test('My gladiator Overview reopens the same expedition live view after closing it, only while running', async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    const start = startOf('woodland'), at = start + 30 * MIN;
+    const other: PublicActor = { ...asterActor('woodland', 'trip'), gladiatorId: 'a0000000-0000-4000-8000-0000000000c1', name: 'Corvina' };
+    await live(context, { key: 'woodland', state: 'running', at, extra: [other] });
+    await watchFocus(page);
+    await openCamp(page, at);
+    await awayMain(page).click();
+    await expect(expeditionDialog(page)).toBeVisible();
+    const arrivalTarget = search(page);
+    await backToCamp(page).click();
+    const menu = await openMenuSection(page, 'My gladiator', 'Overview');
+    const watch = menu.getByRole('button', { name: 'Watch live', exact: true });
+    await expect(watch).toBeVisible();
+    await expect(watch).toHaveText('Watch live ›');
+    await expectNamedControls(watch, 'Overview live action');
+    expect(await contrastIssues(watch)).toEqual([]);
+    expect(await noHorizontalScroll(page)).toBe(true);
+    expect((await watch.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await watch.focus();
+    await page.keyboard.press('Enter');
+    await expect(expeditionDialog(page)).toBeVisible();
+    await expect(expeditionDialog(page).getByTestId('live-badge')).toContainText('LIVE');
+    expect(search(page)).toEqual(arrivalTarget);
+    expect(search(page)).toEqual({ view: 'expedition', activity: idOf('woodland') });
+    await page.keyboard.press('Escape');
+    await expect(expeditionDialog(page)).toHaveCount(0);
+    await expect(watch).toBeFocused();
+    // Scheduled and the exact end boundary never offer a live trip, even before a fresh owner read.
+    await hold(page, start - 1);
+    await expect(watch).toHaveCount(0);
+    await hold(page, start + SLOT_MS);
+    await expect(watch).toHaveCount(0);
+    await hold(page, at);
+    await expect(watch).toBeVisible();
+    const roster = await openMenu(page, 'Gladiators');
+    await roster.getByRole('button', { name: 'Profile: Corvina', exact: true }).click();
+    const card = page.getByRole('dialog', { name: 'Profile: Corvina', exact: true });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Watch live', exact: true })).toHaveCount(0);
+  });
+
+  for (const state of ['no activity', 'training', 'queued expedition'] as const) {
+    test(`Overview has no Watch live action for ${state}`, async ({ page, context }, info) => {
+      if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+      const at = startOf('woodland') + 30 * MIN, current = ownerOf('woodland', 'running').currentActivity!;
+      const currentActivity = state === 'no activity' ? null : state === 'training' ? { ...current, kind: 'training' as const }
+        : { ...current, status: 'queued' as const };
+      await live(context, { key: 'woodland', state: 'running', at, over: { currentActivity } });
+      await openCamp(page, at);
+      const menu = await openMenuSection(page, 'My gladiator', 'Overview');
+      await expect(menu.getByRole('button', { name: 'Watch live', exact: true })).toHaveCount(0);
+      expect(await noHorizontalScroll(page)).toBe(true);
+    });
+  }
 
   test('shows where my gladiator is and opens the live view', async ({ page, context }) => {
     const start = startOf('woodland');

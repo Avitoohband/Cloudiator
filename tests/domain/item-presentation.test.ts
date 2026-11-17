@@ -1,8 +1,23 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { itemIconFrame, itemStatLines } from '../../src/features/inventory/item-presentation';
+import { itemHeading, itemIconFrame, itemStatLines } from '../../src/features/inventory/item-presentation';
+import { itemFixture } from '../fixtures/domain';
 
 describe('inventory item presentation', () => {
+  test.each([
+    ['sword:10:common', { rarity: 'Common', name: 'Sword', level: 'L10', binding: null }],
+    ['sword:10:uncommon', { rarity: 'Uncommon', name: 'Sword', level: 'L10', binding: null }],
+    ['sword:10:rare', { rarity: 'Rare', name: 'Sword', level: 'L10', binding: null }],
+    ['sword:10:renown', { rarity: 'Common', name: 'Sword', level: 'L10', binding: 'Account-bound' }],
+  ])('identifies %s by its inventory name, real rarity, tier and binding', (catalogId, expected) => {
+    expect(itemHeading(itemFixture(CATALOG_V1.items[catalogId]))).toEqual(expected);
+  });
+
+  test('keeps the instance rarity and tier and an unavailable catalog name readable', () => {
+    const item = { ...itemFixture(CATALOG_V1.items['sword:1:common']), catalogId: 'legacy-blade', tier: 5 as const, rarity: 'rare' as const };
+    expect(itemHeading(item)).toEqual({ rarity: 'Rare', name: 'legacy-blade', level: 'L5', binding: null });
+  });
+
   test('finds shipped art for every catalog item, including tier and renown variants', () => {
     expect(Object.keys(CATALOG_V1.items).every(id => itemIconFrame(id) !== null)).toBe(true);
     expect(itemIconFrame('spear:5:uncommon')).toMatchObject({ name: 'spear', x: 144, y: 16, w: 16, h: 16 });

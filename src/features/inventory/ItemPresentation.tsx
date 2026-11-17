@@ -1,6 +1,11 @@
 import type { ItemInstance } from '@contracts/reads';
-import { itemAtlas, itemIconFrame, itemStatLines } from './item-presentation';
+import { itemAtlas, itemHeading, itemIconFrame, itemStatLines } from './item-presentation';
 import styles from './ItemPresentation.module.css';
+
+export function ItemHeading({ item }: { item: ItemInstance }) {
+  const heading = itemHeading(item);
+  return <><span className={styles.rarity} data-rarity={item.rarity}>{heading.rarity}</span> {heading.name} · {heading.level}{heading.binding ? ` · ${heading.binding}` : ''}</>;
+}
 
 export function ItemIcon({ catalogId, size = 32 }: { catalogId: string; size?: number }) {
   const frame = itemIconFrame(catalogId);

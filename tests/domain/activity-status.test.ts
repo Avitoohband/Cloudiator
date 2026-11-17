@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CurrentActivity, OwnerState } from '../../supabase/functions/_shared/contracts/reads';
-import { activityStatus, ownRestingText } from '../../src/features/character/activity-status';
+import { activityStatus, liveActivityScene, ownRestingText } from '../../src/features/character/activity-status';
 import { slotTimeText } from '../../src/features/schedule/slot-time';
 import { timeOfDay } from '../../src/lib/time-format';
 
@@ -13,6 +13,35 @@ const activity = (status: CurrentActivity['status'], startsAtMs = start, endsAtM
 const owner = (status: CurrentActivity['status'], processedSlotIndex = slot, startsAtMs = start): Owner =>
   ({ processedSlotIndex, currentActivity: activity(status, startsAtMs) });
 const labels = (value: Owner, slotIndex: number) => [end - 1, end, end + 1].map(now => activityStatus(value, slotIndex, now, { clock: '12' }).label);
+
+describe('Watch live in My gladiator', () => {
+  const trip = (kind: 'expedition' | 'dungeon'): CurrentActivity => ({ ...activity('active'), kind });
+
+  it.each(['expedition', 'dungeon'] as const)('opens the existing %s live view only within its running interval', kind => {
+    const current = trip(kind);
+    const target = { kind, activityId: '9fce3cd5-e831-4a66-8ca1-16b4576b1499' };
+    expect(liveActivityScene(current, start - 1)).toBeNull();
+    expect(liveActivityScene(current, start)).toEqual(target);
+    expect(liveActivityScene(current, end - 1)).toEqual(target);
+    expect(liveActivityScene(current, end)).toBeNull();
+    expect(liveActivityScene(current, end + 1)).toBeNull();
+  });
+
+  it.each(['queued', 'processing', 'completed'] as const)('hides a %s expedition or dungeon even if its times overlap now', status => {
+    for (const kind of ['expedition', 'dungeon'] as const) {
+      expect(liveActivityScene({ ...trip(kind), status }, start + 1)).toBeNull();
+    }
+  });
+
+  it.each(['orientation', 'training', 'rest', 'arena', 'tournament'] as const)('hides other activity kind %s', kind => {
+    expect(liveActivityScene({ ...activity('active'), kind }, start + 1)).toBeNull();
+  });
+
+  it('hides between activities and without a usable display time', () => {
+    expect(liveActivityScene(null, start + 1)).toBeNull();
+    expect(liveActivityScene(trip('expedition'), NaN)).toBeNull();
+  });
+});
 
 describe('activity status', () => {
   it('shows an ended, unsettled activity as Processing results while its slot is not yet processed', () => {

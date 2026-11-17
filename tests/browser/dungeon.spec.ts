@@ -4,6 +4,7 @@ import { ownerFixture } from '../fixtures/domain';
 import { dungeonLiveData, routeLiveReads, seedSession } from './live-routes';
 import { expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { openMenu, quietArrivals } from './shell-helpers';
+import { openMenuSection } from './section-helpers';
 import { reviewShot } from './review-shots';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
@@ -33,6 +34,33 @@ test('the fixed dungeon and replay addresses handle invalid links on direct load
 
 test.describe('the routed dungeon player flow', () => {
   test.beforeEach(() => { test.skip(production, 'Routed dungeons use development-only fixture transport.'); });
+
+  test('My gladiator Overview reopens the same live dungeon after closing it and returns keyboard focus', async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+    await routeDungeon(context, 'full-victory', { minute: 33, owner: true });
+    await page.goto('/game/');
+    await page.getByTestId('away-button').locator('[data-away-main]').click();
+    const run = runDialog(page);
+    await expect(run.getByText('● LIVE')).toBeVisible();
+    const arrivalTarget = Object.fromEntries(new URL(page.url()).searchParams);
+    await run.getByRole('button', { name: 'Back to Camp', exact: false }).first().click();
+    const menu = await openMenuSection(page, 'My gladiator', 'Overview');
+    const watch = menu.getByRole('button', { name: 'Watch live', exact: true });
+    await expect(watch).toBeVisible();
+    await expect(watch).toHaveText('Watch live ›');
+    await expectNamedControls(watch, 'Overview dungeon live action');
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await watch.focus();
+    await page.keyboard.press('Enter');
+    await expect(run).toBeVisible();
+    await expect(run.getByRole('heading', { name: 'Wolf Den' })).toBeVisible();
+    await expect(run.getByText('● LIVE')).toBeVisible();
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(arrivalTarget);
+    expect(arrivalTarget).toEqual({ view: 'dungeon', activity: DUNGEON_FIXTURES['full-victory'].activityId });
+    await page.goBack();
+    await expect(run).toHaveCount(0);
+    await expect(watch).toBeFocused();
+  });
 
   test('opens a running dungeon from camp and plays only due chapters', async ({ page, context }, testInfo) => {
     await routeDungeon(context, 'full-victory', { minute: 33, owner: true });

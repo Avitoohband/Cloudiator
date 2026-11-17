@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "my-gladiator-ui",
+      "title": "Equipment names and Watch live",
+      "body": "My gladiator shows the chosen or inspected equipment's name, rarity and level above Worn/New, including on phones. From Overview, Watch live reopens your running expedition or dungeon after you close its live view.",
+      "patch": "2.0"
+    },
+    {
       "id": "parties",
       "title": "Choose your dungeon party",
       "body": "Invite the teammates you want for a specific dungeon run. Eligible players who accept can enter together. Automatic grouping will still be available."

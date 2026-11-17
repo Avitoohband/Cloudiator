@@ -96,6 +96,22 @@
   color: #b9e6d4;
 }
 
+.watchLive {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 44px;
+  max-width: 100%;
+  margin-top: .45rem;
+  padding: .35rem .7rem;
+  border: 1px solid #7daaa0;
+  border-radius: 8px;
+  background: #20392f;
+  color: #d5f3e6;
+  font: inherit;
+  font-size: .85rem;
+}
+
 /* What the running Rest will give back (Patch A item 6); the gain itself is bold. */
 .gain {
   color: #9fe0c3;

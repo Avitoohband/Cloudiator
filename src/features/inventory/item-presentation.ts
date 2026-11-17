@@ -2,6 +2,16 @@ import type { ItemInstance } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import atlas from '../../../public/assets/ui/icons.json';
 
+/** The inventory detail card's catalog name, including its fallback for an unknown piece. */
+export const itemName = (item: Pick<ItemInstance, 'catalogId'>) => item.catalogId === 'salvage' ? 'Salvage' : CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId;
+export const itemDetail = (item: Pick<ItemInstance, 'tier' | 'rarity'>) => `Level ${item.tier} · ${item.rarity}`;
+
+/** A compact identity above Worn/New. Renown gear keeps its real rarity and the inventory's Account-bound wording. */
+export function itemHeading(item: Pick<ItemInstance, 'catalogId' | 'rarity' | 'tier' | 'binding'>) {
+  return { name: itemName(item), rarity: item.rarity[0].toUpperCase() + item.rarity.slice(1), level: `L${item.tier}`,
+    binding: item.binding === 'bound' ? 'Account-bound' : null };
+}
+
 const itemFrames: Readonly<Record<string, keyof typeof atlas.frames>> = {
   sword: 'sword',
   axe: 'axe',

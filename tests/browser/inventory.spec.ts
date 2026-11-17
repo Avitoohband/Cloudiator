@@ -987,7 +987,8 @@ test('keeps the shop card, the keyboard choice and Buy on the same one of two sa
   await expect(first).not.toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(first).toBeFocused();
-  for (let step = 0; step < 11; step++) await page.keyboard.press('ArrowRight');
+  // 2.0: the Healer's two potions sit between the level 1 weapons and the level 1 armor, two cells more to cross.
+  for (let step = 0; step < 13; step++) await page.keyboard.press('ArrowRight');
   await expect(fifth).toBeFocused();
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   // (A phone shows no card while it is closed.)
@@ -1070,7 +1071,8 @@ test('chooses the first visible offer when a filter hides the choice, and sells 
   await shopButton(shops, 'Shop filters', 'All').click();
   await expectOffers(menu, shops, 34);
   await shopButton(shops, 'Shop currency', 'Gold').click();
-  await expectOffers(menu, shops, 33);
+  // 2.0: the 33 gear offers and the Healer's two potions.
+  await expectOffers(menu, shops, 35);
   await expect(offerCell(shops, 'sword:1:common')).toHaveAttribute('aria-pressed', 'true');
   expect(flow.commands).toEqual([]);
 });
@@ -1643,7 +1645,9 @@ const matchLine = (scope: Locator, text: RegExp | string) => scope.getByText(tex
 const shopIds = (shops: Locator) => acrossPages(menuDialog(shops.page(), 'Inventory and shops'),
   () => shops.locator('[data-testid^="offer-"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')!.slice('offer-'.length))));
 const tileIds = (inv: Locator) => inv.getByTestId('inventory-grid').locator('[data-testid^="tile-"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')!.slice('tile-'.length)));
-const entryName = (catalogId: string) => CATALOG_V1.items[catalogId].name;
+/** A shop offer's catalog entry: a piece of gear or (2.0) one of the Healer's potions. */
+const shopEntry = (catalogId: string) => CATALOG_V1.items[catalogId] ?? CATALOG_V1.potions[catalogId as keyof typeof CATALOG_V1.potions];
+const entryName = (catalogId: string) => shopEntry(catalogId).name;
 const BANNER_ID = CATALOG_V1.cosmetics.banner.id;
 
 test('searches the shop by part of a name, with the filters and the currency, and says how many match', async ({ page, context }, info) => {
@@ -1702,16 +1706,16 @@ test('clears the shop search with the x button, Escape or Clear search, and a se
   await expect(offerDetails(shops)).toContainText('Clear the search');
   await shops.getByRole('button', { name: 'Clear search', exact: true }).last().click();
   await expect(field).toHaveValue('');
-  await expectOffers(menu, shops, 33);
+  await expectOffers(menu, shops, 35);
   await field.fill('axe');
   await shops.getByRole('button', { name: 'Clear search', exact: true }).click();
   await expect(field).toHaveValue('');
   await expect(field).toBeFocused();
-  await expectOffers(menu, shops, 33);
+  await expectOffers(menu, shops, 35);
   await field.fill('bow');
   await field.press('Escape');
   await expect(field).toHaveValue('');
-  await expectOffers(menu, shops, 33);
+  await expectOffers(menu, shops, 35);
   await field.focus();
   // Escape in an empty field leaves the menu to close as it always did.
   await expect(menu).toBeVisible();
@@ -1733,7 +1737,7 @@ test('sorts the shop: Level, Price and Name ascend, Damage, Armor and Weight des
   await sort.selectOption('price');
   await expect(sort).toHaveAttribute('data-changed', '');
   let ids = await shopIds(shops);
-  expect(ids).toHaveLength(33);
+  expect(ids).toHaveLength(35);
   for (let i = 1; i < ids.length; i++) {
     expect(priceOf(ids[i]), `price ${ids[i - 1]} then ${ids[i]}`).toBeGreaterThanOrEqual(priceOf(ids[i - 1]));
     if (priceOf(ids[i]) === priceOf(ids[i - 1])) expect(baseline.indexOf(ids[i])).toBeGreaterThan(baseline.indexOf(ids[i - 1]));
@@ -1746,7 +1750,7 @@ test('sorts the shop: Level, Price and Name ascend, Damage, Armor and Weight des
     await sort.selectOption(stat);
     ids = await shopIds(shops);
     for (let i = 1; i < ids.length; i++) {
-      const [before, after] = [CATALOG_V1.items[ids[i - 1]].stats[stat], CATALOG_V1.items[ids[i]].stats[stat]];
+      const [before, after] = [shopEntry(ids[i - 1]).stats[stat], shopEntry(ids[i]).stats[stat]];
       expect(after, `${stat} ${ids[i - 1]} then ${ids[i]}`).toBeLessThanOrEqual(before);
       if (after === before) expect(baseline.indexOf(ids[i])).toBeGreaterThan(baseline.indexOf(ids[i - 1]));
     }
@@ -1795,6 +1799,9 @@ test('keeps the shop card, the chosen cell and Buy on the same offer as search a
   await expect(shops.locator('[data-testid^="offer-"][aria-pressed="true"]')).toHaveCount(1);
   await searchField(shops).fill('');
   await expect(offerCell(shops, 'sword:5:common')).toHaveAttribute('aria-pressed', 'true');
+  // 2.0: the Healer's two cheap potions put the level 5 sword on the price order's second phone page. The grid turns to the chosen cell,
+  // and a turn closes a phone's card (as every turn does), so the card is opened again on that cell.
+  await openCard(menu);
   await expect(details).toContainText('Level 5');
 });
 
@@ -1855,12 +1862,14 @@ test('searches and sorts the inventory; a chosen piece that stops matching gives
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
   const menu = await demoBag(page);
   const inv = inventoryRegion(menu), field = searchField(inv, ITEM_SEARCH), sort = sortSelect(inv, ITEM_SORT);
-  await expect(page.getByText('19 / 60 slots')).toBeVisible();
+  // 2.0: the demo bag also holds a stamina and a health potion stack (21 slots, 16 tiles: one desktop page, 15 on a phone's first).
+  await expect(page.getByText('21 / 60 slots')).toBeVisible();
+  const pageTiles = info.project.name === 'mobile' ? 15 : 16;
   await expect(sort.locator('option')).toHaveText(['Newest', 'Level', 'Name', 'Damage', 'Armor', 'Weight', 'Sell value']);
   await expect(sort).toHaveValue('newest');
   await expect(matchLine(inv, /items? match/)).toHaveCount(0);
   const all = await tileIds(inv);
-  expect(all).toHaveLength(14);
+  expect(all).toHaveLength(pageTiles);
   const name = (id: string) => inv.getByTestId(`tile-${id}`).getAttribute('aria-label').then(label => label!.split(',')[0]);
   // Choose a sword, then search for boots: the chosen sword stops matching and the first boots take its place.
   const sword = (await Promise.all(all.map(async id => [id, await name(id)] as const))).find(([, n]) => n === 'Sword')![0];
@@ -1887,7 +1896,7 @@ test('searches and sorts the inventory; a chosen piece that stops matching gives
   await expect(matchStatus(inv)).toHaveText(['0 items match “dagger”']);
   await inv.getByRole('button', { name: 'Clear search', exact: true }).last().click();
   await expect(field).toHaveValue('');
-  expect(await tileIds(inv)).toHaveLength(14);
+  expect(await tileIds(inv)).toHaveLength(pageTiles);
   // Swords are in the bag, but not under Armor: the box says so.
   await inv.getByRole('group', { name: 'Inventory filters', exact: true }).getByRole('button', { name: 'Armor', exact: true }).click();
   await field.fill('sword');
@@ -1907,17 +1916,22 @@ test('sorts the inventory by level, name, damage, armor, weight and sell value, 
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
   const menu = await demoBag(page);
   const inv = inventoryRegion(menu), sort = sortSelect(inv, ITEM_SORT);
-  const newest = await tileIds(inv);
+  // 2.0: with the two potion stacks the demo bag's 16 tiles take two phone pages: every page is read.
+  const allTileIds = () => acrossPages(menu, () => tileIds(inv));
+  const newest = await allTileIds();
   type Entry = (typeof CATALOG_V1.items)[string] & { bound: boolean };
   const catalogOf = async (id: string): Promise<Entry | undefined> => {
     const label = (await inv.getByTestId(`tile-${id}`).getAttribute('aria-label'))!;
     const match = /^(.+?), level (\d+) (\w+)/.exec(label)!;
-    const found = Object.values(CATALOG_V1.items).find(entry => entry.name === match[1] && entry.tier === Number(match[2]) && entry.rarity === match[3]);
+    // 2.0: the demo bag's potions are catalog entries too.
+    const found = [...Object.values(CATALOG_V1.items), ...Object.values(CATALOG_V1.potions)].find(entry => entry.name === match[1] && entry.tier === Number(match[2]) && entry.rarity === match[3]) as Entry | undefined;
     return found && { ...found, bound: label.includes('Account-bound') };
   };
   const read = async (key: string, value: (entry: Entry) => number | string, direction: 1 | -1) => {
     await sort.selectOption(key);
-    const ids = await tileIds(inv), entries = (await Promise.all(ids.map(catalogOf))) as Entry[];
+    const ids = await allTileIds(), entries: Entry[] = [];
+    // A tile is read on the page that shows it.
+    await acrossPages(menu, async () => { for (const id of await tileIds(inv)) entries[ids.indexOf(id)] = (await catalogOf(id))!; return []; });
     for (let i = 1; i < ids.length; i++) {
       const [a, b] = [value(entries[i - 1]), value(entries[i])];
       const order = typeof a === 'string' ? a.localeCompare(String(b), 'en') : (a as number) - (b as number);
@@ -1982,11 +1996,12 @@ test('shows identical pieces as one tile with a layered edge and a count, every 
   const menu = await demoBag(page);
   const inv = inventoryRegion(menu);
   await settled(menu);
-  await expect(page.getByText('19 / 60 slots')).toBeVisible();
-  // 19 pieces: 3 Light boots, 2 Swords, 2 Round shields and 2 Light armor are one tile each.
+  await expect(page.getByText('21 / 60 slots')).toBeVisible();
+  // 19 pieces: 3 Light boots, 2 Swords, 2 Round shields and 2 Light armor are one tile each; 2.0 adds two potion stacks (a slot each). A
+  // phone's first page holds 15 of the 16 tiles.
   const tiles = inv.getByTestId('inventory-grid').locator('[data-testid^="tile-"]');
-  await expect(tiles).toHaveCount(14);
-  await expect(inv.getByText('14 tiles · 19 items · each item still uses a slot', { exact: true })).toBeVisible();
+  await expect(tiles).toHaveCount(info.project.name === 'mobile' ? 15 : 16);
+  await expect(inv.getByText('16 tiles · 21 items · each item still uses a slot', { exact: true })).toBeVisible();
   const boots = gridTile(inv, /^Light boots/);
   await expect(boots).toHaveCount(1);
   await expect(boots).toHaveAttribute('data-stack', '3');
@@ -2000,8 +2015,11 @@ test('shows identical pieces as one tile with a layered edge and a count, every 
   await expect(gridTile(inv, /^Sword, level 1 uncommon/)).not.toContainText('×');
   await expect(gridTile(inv, /^Sword, level 5 common/)).not.toContainText('×');
   await expect(gridTile(inv, /^Heavy boots/)).not.toHaveAttribute('data-stack', /.*/);
-  // Every tile names its level; the old copy numbers are gone.
-  for (const tile of await tiles.all()) await expect(tile.getByText(/^L\d+$/)).toHaveCount(1);
+  // Every gear tile names its level; a potion tile (2.0, as drawn) shows its count only. The old copy numbers are gone.
+  for (const tile of await tiles.all()) {
+    const potion = /^(Stamina|Health) potion/.test((await tile.getAttribute('aria-label'))!);
+    await expect(tile.getByText(/^L\d+$/)).toHaveCount(potion ? 0 : 1);
+  }
   await expect(inv.getByText(/^#\d$/)).toHaveCount(0);
   await expect(gridTile(inv, /^Sword, level 5 common/).getByText('L5', { exact: true })).toBeVisible();
   // The card of the stack: its count, one-at-a-time Wear and Discard, and the Sell box with its quantity.
@@ -2009,7 +2027,7 @@ test('shows identical pieces as one tile with a layered edge and a count, every 
   const card = details(inv);
   await expect(card).toContainText('3 owned');
   await expect(card).not.toContainText('Item 1');
-  await expect(card).toContainText('Wear and Discard use one item at a time.');
+  await expect(card).toContainText('Wear, Salvage and Discard use one item at a time.');
   await expect(card.getByText('Sell to the NPC', { exact: true })).toBeVisible();
   await expect(card.getByText('of 3', { exact: true })).toBeVisible();
   await expect(quantityField(inv)).toHaveValue('1');
@@ -2051,7 +2069,8 @@ test('stacks work with search and every sort: a stack sorts by its pieces\' shar
   await searchField(inv, ITEM_SEARCH).fill('');
   await sort.selectOption('weight');
   expect((await tileNames(inv))[0]).toBe('Heavy armor, level 5 common');
-  expect(await tileNames(inv)).toHaveLength(14);
+  // 2.0: 16 tiles with the two potion stacks; a phone's first page holds 15.
+  expect(await tileNames(inv)).toHaveLength(info.project.name === 'mobile' ? 15 : 16);
   // "Newest" keeps the bag's order: a stack sits where its first piece does.
   await sort.selectOption('newest');
   expect((await tileNames(inv))[0]).toBe('Iron helmet, level 5 uncommon');

@@ -93,6 +93,38 @@ test.describe('salvage and Forge through the live client transport', () => {
     expect(flow.commands).toEqual([]);
   });
 
+  test('an upgrade says its outcome once, in the Forge; the Inventory shows none (forge)', async ({ page, context }) => {
+    // Review fix (2026-11-17): on a phone, with the Inventory card closed, the Forge's line also sat at the Inventory's end.
+    const flow = await itemsFlow(context, forgeOwner()), plain = flow.state.inventory[1];
+    await page.goto('/game/'); const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Forge');
+    const card = await selectItem(menu, plain.id, true);
+    await expect(card.getByRole('heading', { name: 'Sword', exact: true })).toBeVisible();
+    await card.getByRole('button', { name: 'Upgrade to +1', exact: true }).click();
+    await expect(menu.getByText(/^Upgraded to Sword \+1:/)).toBeVisible();
+    await expect(menu.getByText(/^Upgraded to Sword \+1:/)).toHaveCount(1);
+    await closeItemCard(menu); await openSection(menu, 'Inventory');
+    await expect(menu.locator('[data-section="inventory"]')).not.toContainText('Upgraded to');
+  });
+
+  test('a listed or worn piece says why Salvage and Discard are off, once (salvage)', async ({ page, context }) => {
+    const state = forgeOwner(), [worn] = state.inventory;
+    const listed = item('spear:1:rare', 1, { reservation: { kind: 'listing', referenceId: 'listing' } });
+    worn.reservation = { kind: 'equipment', referenceId: state.gladiatorId }; state.currentBuild.equipment.weapon = worn.id;
+    state.inventory.push(listed);
+    const flow = await itemsFlow(context, state);
+    await page.goto('/game/'); const menu = await openMenu(page, 'Inventory and shops');
+    let card = await selectItem(menu, listed.id);
+    // The availability line says it (and the Sell box repeats it for the eye); no third line.
+    await expect(card.getByText('Listed for sale', { exact: true })).toHaveCount(2);
+    for (const name of ['Salvage for 3', 'Discard']) {
+      const button = card.getByRole('button', { name, exact: true });
+      await expect(button).toBeDisabled(); await expect(button).toHaveAccessibleDescription('Listed for sale');
+    }
+    card = await selectItem(menu, worn.id);
+    for (const name of ['Salvage for 2', 'Discard']) await expect(card.getByRole('button', { name, exact: true })).toBeDisabled();
+    expect(flow.commands).toEqual([]);
+  });
+
   test('the strip names Inventory, Shops and Forge whole on a 360 px phone, the card inside the screen, no sideways scroll (forge)', async ({ page, context }) => {
     const flow = await itemsFlow(context, forgeOwner(), 'v3');
     await page.setViewportSize({ width: 360, height: 780 }); await page.goto('/game/');

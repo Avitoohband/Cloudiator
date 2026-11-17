@@ -20,11 +20,13 @@ const render = (state: OwnerState) => renderToStaticMarkup(createElement(ForgePa
 it('draws an uncommon Sword +1 with 7 salvage: 7.9 → 8.9, 4 salvage, 3 left (forge)', () => {
   const state = owner('sword:1:uncommon', 7, 1); state.inventory[0].stats.damage = 6.9;
   const card = render(state);
-  for (const text of ['Salvage 7', 'The Weaponsmith runs the forge.', 'Upgrade a weapon with salvage. Each upgrade adds damage, up to +3.', '1 weapons · upgrades stay with the weapon', 'Sword +1', 'Level 1 · uncommon · Tradable', '7.9 → 8.9', '▲ 1', '1.00 s', '+1 → +2', '4 salvage · you have 7', 'Upgrade to +2', '3 salvage left after this.', 'An upgrade stays with the weapon when you wear, sell or list it. A worn weapon fights with it from your next fight.']) expect(card.replace(/<[^>]+>/g, '')).toContain(text);
+  for (const text of ['Salvage 7', 'The Weaponsmith runs the forge.', 'Upgrade a weapon with salvage. Each upgrade adds damage, up to +3.', '1 weapon · upgrades stay with the weapon', 'Sword +1', 'Level 1 · uncommon · Tradable', '7.9 → 8.9', '▲ 1', '1.00 s', '+1 → +2', '4 salvage · you have 7', 'Upgrade to +2', '3 salvage left after this.', 'An upgrade stays with the weapon when you wear, sell or list it. A worn weapon fights with it from your next fight.']) expect(card.replace(/<[^>]+>/g, '')).toContain(text);
 });
 it('draws a rare Spear +0 with 1 salvage as short (forge)', () => {
   const card = render(owner('spear:1:rare', 1));
-  for (const text of ['Spear +0', 'You need 2 salvage and have 1.', 'Salvage unused gear in your Inventory.', 'Go to Inventory ›']) expect(card).toContain(text);
+  // The approved mockup names an unupgraded weapon plainly ("Spear"), as every other card does; only an upgrade adds "+n".
+  expect(card).toContain('<h3>Spear</h3>'); expect(card).not.toContain('Spear +0');
+  for (const text of ['You need 2 salvage and have 1.', 'Salvage unused gear in your Inventory.', 'Go to Inventory ›']) expect(card).toContain(text);
   expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Upgrade to \+1<\/button>/);
 });
 it('draws a level 5 Sword +3 as fully upgraded (forge)', () => {
@@ -43,8 +45,14 @@ it('allows worn and bound weapons but disables listed and reserved weapons; skip
   const state = owner('bow:5:renown', 7, 1), weapon = state.inventory[0];
   state.currentBuild.equipment.weapon = weapon.id; weapon.reservation = { kind: 'equipment', referenceId: state.gladiatorId };
   expect(render(state)).not.toMatch(/<button[^>]*disabled=""[^>]*>Upgrade to/);
+  // A tile's mark is the Inventory's short word; the full status is in its name.
+  expect(render(state)).toMatch(/aria-label="Bow \+1, level 5 common, Account-bound, Wearing"/);
+  expect(render(state)).toMatch(/data-mark="worn"[^>]*>Worn</);
   weapon.reservation = { kind: 'listing', referenceId: 'offer' };
+  state.currentBuild.equipment.weapon = null;
   expect(render(state)).toContain('Listed for sale');
+  expect(render(state)).toMatch(/aria-label="Bow \+1, level 5 common, Account-bound, Listed for sale"/);
+  expect(render(state)).toMatch(/data-mark="listed"[^>]*>Listed</);
   expect(render(state)).toMatch(/<button[^>]*disabled=""[^>]*>Upgrade to/);
   const spare = { ...state.inventory[1], id: 'held', quantity: 99, reservation: { kind: 'listing' as const, referenceId: 'offer' } };
   const pending = { ...state.inventory[1], id: 'pending', quantity: 15 };

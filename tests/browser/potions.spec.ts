@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { itemsFlow, potionOwner, selectItem, withinPhone, closeItemCard } from './items-flow';
 import { closeMenu, cornerChip, expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
-import { openSection } from './section-helpers';
+import { openSection, shownSection } from './section-helpers';
 
 test.describe('potions through the live client transport', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Routed owner reads and the camp harness need development transport.');
@@ -65,6 +65,20 @@ test.describe('potions through the live client transport', () => {
     expect(flow.commands).toEqual([{ kind: 'drink-stamina-potion', operationId: expect.any(String) }]);
   });
 
+  test("the health card's battle-plan link opens My gladiator at the build form, the focus on Stance (potions)", async ({ page, context }) => {
+    // Review fix (2026-11-17): the link made the whole planner focusable, which also caught the focus a busy build form hands back.
+    const flow = await itemsFlow(context); await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    const card = await selectItem(menu, flow.state.inventory[2].id);
+    await expect(card).toContainText('Your gladiator drinks one by itself when its health falls below 40%.');
+    await card.getByRole('button', { name: 'Change it in the battle plan ›', exact: true }).click();
+    const gladiator = menuDialog(page, 'My gladiator');
+    await expect(gladiator).toBeVisible();
+    await expect(shownSection(gladiator)).toHaveText('Worn equipment');
+    await expect(gladiator.getByRole('combobox', { name: 'Stance', exact: true })).toBeFocused();
+    await expect(gladiator.getByRole('combobox', { name: 'Stance', exact: true })).toBeInViewport();
+  });
+
   test('a Healer click opens Shops on Potions (potions)', async ({ page, context }) => {
     await itemsFlow(context); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/game/');
     await expectOwnerShown(page, 'Aster');
@@ -101,6 +115,8 @@ test.describe('potion fixture preview', () => {
     const menu = await openMenu(page, 'Inventory and shops');
     await menu.getByRole('group', { name: 'Inventory filters' }).getByRole('button', { name: 'Potions', exact: true }).click();
     await expect(menu.getByTestId('inventory-grid').getByRole('button')).toHaveCount(2);
+    // As drawn (approved mockup), a potion tile has its count but no level tag; the shop's potion cells have none either.
+    await expect(menu.getByTestId('inventory-grid').getByRole('button', { name: /^Stamina potion/ })).toHaveText('×3');
     await menu.getByTestId('inventory-grid').getByRole('button', { name: /^Stamina potion/ }).click();
     // The sample owner is full: no command can be sent, even by direct activation of its disabled control.
     await expect(menu.getByRole('button', { name: /^Drink ·/ })).toBeDisabled(); expect(commands).toEqual([]);

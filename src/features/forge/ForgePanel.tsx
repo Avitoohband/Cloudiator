@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { OwnerState } from '@contracts/reads';
-import { CATALOG_V1 } from '@domain/catalog-v1';
 import { FORGE, forgedDamage, isWeapon, upgradeCost, upgradeOf } from '@domain/forge';
 import type { Rules } from '@domain/types';
 import { ItemIcon } from '../inventory/ItemPresentation';
@@ -39,7 +38,8 @@ export function ForgePanel({ owner, rules, busy, preview, outcome, upgrade, goTo
   const now = chosen ? forgedDamage(chosen, rules) : 0;
   const next = chosen && !full ? forgedDamage({ ...chosen, upgrade: rank + 1 }, rules) : now;
   const step = Math.round((next - now) * 100) / 100;
-  const name = chosen ? `${CATALOG_V1.items[chosen.catalogId]?.name ?? chosen.catalogId} +${rank}` : '';
+  // As on every card (and the approved mockup's "Spear"), only an upgrade adds "+n" to the name.
+  const name = chosen ? itemName(chosen) : '';
   return <section ref={panel} className={styles.panel} aria-label="Forge">
     <p className={styles.head}><span><AtlasIcon frame="salvage" size={14} /> Salvage <b>{have}</b></span><span>The Weaponsmith runs the forge.</span></p>
     <p className={`muted ${styles.intro}`}>Upgrade a weapon with salvage. Each upgrade adds damage, up to +3.</p>
@@ -49,19 +49,22 @@ export function ForgePanel({ owner, rules, busy, preview, outcome, upgrade, goTo
         <div ref={phoneCard.anchorRef} className={`${inventory.gridScroll} ${inventory.paged}`}>
           <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div className={`${inventory.grid} ${inventory.paged}`} role="group" aria-label="Your weapons" data-arrow-keys="">
             {paged.rows.map(item => {
-              const badge = wearBadge(owner, item), status = item.reservation?.kind === 'listing' ? 'Listed' : badge ? wearBadgeText(badge, '') : '';
+              // The Inventory's tile words: a short mark for the eye ("Worn", "Next", "Listed"), the full status in the tile's name.
+              const badge = wearBadge(owner, item), listed = item.reservation?.kind === 'listing';
+              const status = listed ? 'Listed for sale' : badge ? wearBadgeText(badge, '') : '';
+              const word = listed ? 'Listed' : badge ? (badge === 'wears-from' ? 'Next' : 'Worn') : '';
               return <button key={item.id} type="button" className={inventory.tile} data-testid={`forge-tile-${item.id}`} data-page-row="" data-rarity={item.rarity}
-                aria-label={`${itemName(item)}, level ${item.tier} ${item.rarity}, ${item.binding === 'bound' ? 'Account-bound' : 'Tradable'}`}
+                aria-label={[itemName(item), `level ${item.tier} ${item.rarity}`, item.binding === 'bound' ? 'Account-bound' : 'Tradable', status].filter(Boolean).join(', ')}
                 aria-pressed={chosen?.id === item.id} aria-controls={detailsId} onClick={event => { setSelectedId(item.id); phoneCard.show(event.currentTarget); }}>
                 <ItemIcon catalogId={item.catalogId} /><span className={inventory.level} aria-hidden="true">L{item.tier}</span>
-                {status && <span className={inventory.mark} aria-hidden="true">{status}</span>}
+                {word && <span className={inventory.mark} data-mark={word.toLowerCase()} aria-hidden="true">{word}</span>}
                 {upgradeOf(item) > 0 && <span className={styles.upgrade} data-upgrade={upgradeOf(item)} aria-hidden="true">+{upgradeOf(item)}</span>}
               </button>;
             })}
             {Array.from({ length: rowFill(paged.rows.length, gridColumns(size)) }, (_, n) => <span key={n} className={inventory.emptyCell} aria-hidden="true" />)}
           </div></div>
         </div>
-        <p className={inventory.matchCount}>{weapons.length} weapons · upgrades stay with the weapon</p>
+        <p className={inventory.matchCount}>{weapons.length} weapon{weapons.length === 1 ? '' : 's'} · upgrades stay with the weapon</p>
       </div>
       <section ref={phoneCard.sheetRef} id={detailsId} aria-label="Forge card" className={inventory.details} onKeyDown={phoneCard.onKeyDown}>
         {phoneCard.phone && weapons.length > 0 && <button type="button" className={inventory.closeCard} aria-label="Close item card" onClick={() => phoneCard.close()}>×</button>}

@@ -380,8 +380,12 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const blocked = state ? blockedText(state, item) : null, blockedId = `${panelId}-${item.id}-blocked`, listingId = `${blockedId}-listing`;
     const wearName = itemLabel(item), slot = CATALOG_V1.items[item.catalogId]?.slot;
     const salvage = salvageYield(discardable);
-    const removalReason = reserved ? discardable.reservation?.kind === 'listing' ? 'Listed for sale' : Object.values(worn).includes(discardable.id) ? 'Worn: change it first to discard or salvage it' : `Reserved: ${discardable.reservation?.kind ?? 'pending-build'}` : null;
+    // Why Salvage and Discard are off. The availability line already says "Listed for sale" or "Reserved: …" (review fix: no second
+    // copy of it), so those buttons are described by that line; only a worn piece gets a line of its own.
+    const listedPiece = discardable.reservation?.kind === 'listing', wornPiece = Object.values(worn).includes(discardable.id);
+    const removalReason = reserved && !listedPiece && wornPiece ? 'Worn: change it first to discard or salvage it' : null;
     const removalId = `${panelId}-${item.id}-removal`;
+    const removalDescribedBy = !reserved ? undefined : listedPiece ? (state === 'listed' ? blockedId : listingId) : removalId;
     const here = selling?.key === tile.key ? selling : null;
     /** While a run is going the stack shrinks under the quantity asked for: the run, not the stack, decides then. */
     const askable = valid || here !== null;
@@ -399,7 +403,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         {badge && <span className="gear-badge" data-badge={badge}>{wearBadgeText(badge, effective)}</span>}
       </div>
       <ItemStats item={item} rules={rules} />
-      <p>{owned} owned · {item.reservation?.kind === 'listing' ? <span id={state === 'listed' ? blockedId : listingId}>Listed for sale</span> : reserved ? `Reserved: ${item.reservation?.kind ?? 'pending-build'}` : 'Available'}</p>
+      <p>{owned} owned · {item.reservation?.kind === 'listing' ? <span id={state === 'listed' ? blockedId : listingId}>Listed for sale</span>
+        : reserved ? <span id={removalReason ? undefined : removalId}>{`Reserved: ${item.reservation?.kind ?? 'pending-build'}`}</span> : 'Available'}</p>
       <p>{value === null ? 'Cannot sell to NPCs' : `NPC sell value: ${value} gold each`}</p>
       {item.catalogId === 'stamina-potion' && <StaminaPotionControl owner={owner} nowMs={nowMs} clock={clockMode} busy={locked} drink={() => void send({ kind: 'drink-stamina-potion' }, undefined, item.id)} />}
       {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
@@ -418,12 +423,12 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
             : state ? <button type="button" className="gear-wear" disabled={preview || blocked !== null} {...busyProps} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
               aria-describedby={[blocked ? blockedId : '', preview ? previewNote : ''].filter(Boolean).join(' ') || undefined} onClick={() => wearItem(item, count - 1)}>Wear</button> : null}
         {material && <button type="button" disabled={reserved || value === null || !valid} {...busyProps} onClick={() => void send({ kind: 'sell-item', itemId: item.id, quantity })}>Sell</button>}
-        {salvage !== null && <button type="button" disabled={reserved} {...busyProps} aria-describedby={removalReason ? removalId : undefined} onClick={() => {
+        {salvage !== null && <button type="button" disabled={reserved} {...busyProps} aria-describedby={removalDescribedBy} onClick={() => {
           if (sending.current || sellLock.current) return;
           if (preview) { setWhere('trade'); setMessage('Actions are unavailable in this preview.'); }
           else setSalvageConfirmation({ itemId: discardable.id });
         }}>{salvageButton(salvage)} <AtlasIcon frame="salvage" size={18} /></button>}
-        <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalReason ? removalId : undefined} onClick={() => {
+        <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalDescribedBy} onClick={() => {
           if (sending.current || sellLock.current) return;
           if (preview) setMessage('Actions are unavailable in this preview.');
           else setConfirmation({ itemId: discardable.id, quantity: material ? quantity : 1 });
@@ -478,7 +483,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
                 aria-label={[itemLabel(item), itemBinding(item), count > 1 && `${count} owned`, status].filter(Boolean).join(', ')}
                 aria-description={`Weight ${item.stats.weight}`} aria-controls={detailsId} aria-pressed={tile.key === selected?.key} onClick={event => { setSelectedId(tile.key); phoneCard.show(event.currentTarget); }}>
                 <ItemIcon catalogId={item.catalogId} />
-                <span className={styles.level} aria-hidden="true">L{item.tier}</span>
+                {/* As drawn: a potion tile has its count, no level tag (the shop's potion cells have none either). */}
+                {!isPotion(item.catalogId) && <span className={styles.level} aria-hidden="true">L{item.tier}</span>}
                 {word && <span className={styles.mark} data-mark={word.toLowerCase()} aria-hidden="true">{word}</span>}
                 {upgradeSuffix(item) && <span className={styles.upgrade} aria-hidden="true">{upgradeSuffix(item).trim()}</span>}
                 {badge && <span className={styles.visuallyHidden} data-gear-badge={badge}>{status}</span>}
@@ -529,8 +535,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {place === 'trade' && section !== SHOPS && !phoneCard.open && outcomes}
     {section !== SHOPS && !phoneCard.open && heldAt('trade')}
     {/* A sale's or a piece's line while a phone's card is closed (see `inCard`). */}
-    {!inCard && section !== SHOPS && place !== 'trade' && place !== 'gear' && place !== 'buyback' && outcomes}
-    {!inCard && section !== SHOPS && held && held.place !== 'trade' && held.place !== 'gear' && held.place !== 'buyback' && heldAt(held.place)}
+    {/* The Forge says its own outcome in its section (review fix: on a phone it also showed here). */}
+    {!inCard && section !== SHOPS && place !== 'trade' && place !== 'gear' && place !== 'buyback' && place !== 'forge' && outcomes}
+    {!inCard && section !== SHOPS && held && held.place !== 'trade' && held.place !== 'gear' && held.place !== 'buyback' && held.place !== 'forge' && heldAt(held.place)}
     </div>
     {section === 0 && !(visibleTiles.length === 0 && query.trim()) && <PanelFooter><Pager list={paged} /></PanelFooter>}
     </div>

@@ -184,9 +184,15 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   const drinking = useStaminaDrink(owner, gateway, refreshOwner, fixture);
   useEffect(() => {
     if (!battlePlanRequest) return;
-    const planner = holder.current?.querySelector<HTMLElement>('[data-build-planner]');
-    planner?.focus({ preventScroll: true });
-    planner?.scrollIntoView({ block: 'start' });
+    // The health card's "Change it in the battle plan ›": the build form's own control takes the focus (the health-potion share once the
+    // battle plan has it, else Stance, which it sits beside), after the menu has given the focus to its panel. The planner itself stays
+    // unfocusable: a focusable planner would also catch the focus a busy build form hands back to the panel (review fix, 2026-11-17).
+    const frame = requestAnimationFrame(() => {
+      const planner = holder.current?.querySelector<HTMLElement>('[data-build-planner]');
+      planner?.querySelector<HTMLElement>('#build-potion, #build-stance')?.focus({ preventScroll: true });
+      planner?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [battlePlanRequest]);
   /**
    * The section navigation waits only while the Worn equipment section shows its open picker. A picker left open there while the shell moved
@@ -262,7 +268,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       <SectionBox id="worn" at={at}>
         <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking} rules={rules}
           loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadHelp, statNumbers.Load), className: styles.loadRow }} />
-        <div className={styles.planner} data-build-planner="" tabIndex={-1} aria-label="Battle plan" data-covered={picking || undefined} inert={picking}>
+        <div className={styles.planner} data-build-planner="" data-covered={picking || undefined} inert={picking}>
           {fixture ? <p className="panel-notice">This preview cannot change the build.</p>
             : <BuildPanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} rules={rules} />}
         </div>

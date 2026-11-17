@@ -7,7 +7,7 @@ import { slotAt } from './clock.ts';
 import { tournamentPlacements } from './economy.ts';
 import { simulateBattle, validFighter } from './combat.ts';
 import { RULES_V1 } from './rules-v1.ts';
-import { isRulesV2 } from './rules.ts';
+import { hasV2Economy } from './rules.ts';
 import { isTournamentSlot } from './tournament-slot.ts';
 import { seededRandom } from './random.ts';
 
@@ -110,7 +110,7 @@ function optedInAt(revisions: readonly OptInRevision[], cutoffMs: number): boole
 export function partitionTournament(slot: SlotWindow, candidates: readonly TournamentCandidate[]): TournamentPartition {
   if (!Array.isArray(candidates)) throw new RangeError('Invalid tournament candidates');
   const rules = candidates.length > 0 ? sharedRules(candidates.map(c => c?.entrant?.fighter)) : RULES_V1;
-  const freeTournament = isRulesV2(rules);
+  const freeTournament = hasV2Economy(rules);
   const tournamentSlot = isTournamentSlot(slot, rules);
   const season = candidates[0]?.entrant?.seasonId;
   const ids = new Set<string>(), activities = new Set<string>();

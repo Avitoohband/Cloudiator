@@ -9,7 +9,7 @@ import type { ActivityChoice, LeagueId } from '@contracts/commands';
 import type { ActivitySummary } from '@contracts/events';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { tournamentPlacements } from '@domain/economy';
-import { isRulesV2 } from '@domain/rules';
+import { hasV2Economy } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import type { ClockMode } from '../../lib/clock-setting';
@@ -89,7 +89,7 @@ export const cutoffUtc = (clock: ClockMode): string => utcClockText(RULES_V1.tou
  */
 export function entryStamina(rules: Rules): number {
   const { arena, tournament } = rules.activityStamina;
-  return isRulesV2(rules) ? tournament : Math.max(arena, tournament);
+  return hasV2Economy(rules) ? tournament : Math.max(arena, tournament);
 }
 const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 const LEAGUES: readonly LeagueId[] = ['bronze', 'silver', 'gold', 'champion'];
@@ -107,7 +107,7 @@ export function prizeRule(rules: Rules): string {
   const { winner, runnerUp, semifinal, other } = tournamentPlacements(rules, 'bronze');
   const renown = `${winner.renown}, ${runnerUp.renown}, ${semifinal.renown}, and ${other.renown} for the others, plus ${rules.arena.humanWinRenown} a won bout `
     + `and ${rules.arena.humanLossRenown} a lost one.`;
-  if (!isRulesV2(rules)) return `Gold prizes for 1st · 2nd · semifinal: ${gold('bronze')} in every league. Renown: ${renown}`;
+  if (!hasV2Economy(rules)) return `Gold prizes for 1st · 2nd · semifinal: ${gold('bronze')} in every league. Renown: ${renown}`;
   return `Gold prizes by league, for 1st · 2nd · semifinal: ${LEAGUES.map(league => `${leagueName(league)} ${gold(league)}`).join(', ')}. Renown in every league: ${renown}`;
 }
 
@@ -122,7 +122,7 @@ export const entryRules = (clock: ClockMode, rules: Rules = RULES_V1): readonly 
   'With automatic entry off, an Arena evening stays a normal Arena bout.',
   'A change made after a tournament’s cutoff applies from the next tournament.',
   `Each league holds its own bracket when at least ${rules.tournament.minimumEntrants} gladiators qualify; otherwise they fight regular Arena that slot.`,
-  `${isRulesV2(rules) ? `Tournament entry costs ${entryStamina(rules)} stamina.` : 'The whole tournament costs stamina once.'} Every bout starts at full health, and an eliminated gladiator stays to spectate until the tournament ends.`,
+  `${hasV2Economy(rules) ? `Tournament entry costs ${entryStamina(rules)} stamina.` : 'The whole tournament costs stamina once.'} Every bout starts at full health, and an eliminated gladiator stays to spectate until the tournament ends.`,
   prizeRule(rules),
 ];
 

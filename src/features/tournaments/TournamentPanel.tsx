@@ -46,7 +46,7 @@ import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import type { Viewer } from '../character/useGameState';
 import { RULES_V1 } from '@domain/rules-v1';
-import { isRulesV2 } from '@domain/rules';
+import { hasV2Economy } from '@domain/rules';
 import type { Rules } from '@domain/types';
 import {
   TOURNAMENT_PREPARE_FAST_MS, chosenSlot, keptTournaments, nextTournament, preparingRetryDelay, processingRetryDelay, renderTournament, tournamentPreparing,
@@ -127,7 +127,7 @@ export type RegistrationModel = {
 
 /** The checklist's stamina line: v1 the stamina needed at the cutoff, v2 that tournament entry needs none (the approved mockup). */
 function staminaLine(stamina: number, rules: Rules): string {
-  return isRulesV2(rules) ? `${stamina} · ${entryStamina(rules)} stamina for tournament entry` : `${stamina} (${entryStamina(rules)} needed at the cutoff)`;
+  return hasV2Economy(rules) ? `${stamina} · ${entryStamina(rules)} stamina for tournament entry` : `${stamina} (${entryStamina(rules)} needed at the cutoff)`;
 }
 
 /** The automatic-entry checkbox, the rules and the owner's own checklist. The box always shows the saved setting. */

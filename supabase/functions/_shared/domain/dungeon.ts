@@ -7,7 +7,7 @@ import { dungeonReward, type DungeonReward } from './economy.ts';
 import type { LootGrant } from './inventory.ts';
 import { simulateSkirmish, type SkirmishUnit } from './party-combat.ts';
 import { seededRandom } from './random.ts';
-import { isRulesV2, requireRetained } from './rules.ts';
+import { hasV2Economy, isRulesV3, requireRetained } from './rules.ts';
 import { freezeDomain, type BuildSnapshot, type Catalog, type DeepReadonly, type Dungeon, type DungeonMonster,
   type EquipmentSlot, type FighterSnapshot, type HiredRole, type ItemInstance, type Rules, type Seed, type Stance } from './types.ts';
 
@@ -34,7 +34,7 @@ const HIRED_NAME: Readonly<Record<HiredRole, string>> = { guard: 'Guard', strike
 
 function dungeonRules(rules: Rules) {
   const retained = requireRetained(rules);
-  if (!isRulesV2(retained)) throw new RangeError('Dungeons require retained v2 rules');
+  if (!hasV2Economy(retained)) throw new RangeError('Dungeons require retained v2 rules');
   return retained;
 }
 
@@ -68,7 +68,8 @@ export function hiredRolesFor(humanStances: readonly Stance[]): HiredRole[] {
 export function monsterFighter(monster: DungeonMonster, rules: Rules): FighterSnapshot {
   return freezeDomain({ rulesVersion: rules.version, classId: null, stance: monster.stance, attributes: { ...monster.attributes },
     maxHealth: monster.maxHp, armor: monster.armor, weaponDamage: monster.damage, baseDamage: monster.damage,
-    attackIntervalMs: monster.intervalMs, efficiency: 1, equipmentSilhouettes: [] });
+    attackIntervalMs: monster.intervalMs, efficiency: 1, equipmentSilhouettes: [],
+    ...(isRulesV3(rules) ? { arenaHitBonus: 0 } : {}) });
 }
 
 export function dungeonChestLoot(reward: DungeonReward, catalog: Catalog, random: () => number, salvageOnly: boolean): LootGrant[] {

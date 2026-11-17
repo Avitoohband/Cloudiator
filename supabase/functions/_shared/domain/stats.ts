@@ -1,4 +1,5 @@
 import type { BuildSnapshot, DerivedStats, Rules } from './types.ts';
+import { isRulesV3 } from './rules.ts';
 
 function safeResource(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Resource must be a nonnegative safe integer');
@@ -34,7 +35,8 @@ export function deriveStats(build: BuildSnapshot, rules: Rules): DerivedStats {
   return { attributes, maxHp, maxStamina, loadCapacity, load, overload, efficiency, armor,
     weaponDamage: weapon?.stats.damage ?? rules.combat.unarmedDamage,
     weaponIntervalMs: weapon?.stats.intervalMs ?? rules.combat.unarmedIntervalMs,
-    arenaWeaponMultiplier: weapon?.origin === 'renown' ? rules.shops.renownArenaMultiplier : 1, arenaArmor };
+    arenaWeaponMultiplier: weapon?.origin === 'renown'
+      ? isRulesV3(rules) ? rules.shops.renownWeaponArenaMultiplier : rules.shops.renownArenaMultiplier : 1, arenaArmor };
 }
 
 export function activityCost(base: number, overload: number): number {

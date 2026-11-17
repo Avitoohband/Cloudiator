@@ -106,7 +106,7 @@ describe('season prizes by league (Patch 1.6)', () => {
     expect(seasonPrizeTable('v2')).toEqual({ byLeague: true, rows: [
       { league: 'bronze', gold: [200, 120, 80] }, { league: 'silver', gold: [300, 180, 120] },
       { league: 'gold', gold: [400, 240, 160] }, { league: 'champion', gold: [500, 300, 200] }] });
-    for (const version of ['v1', undefined, 'v3', '', 'V2']) expect(seasonPrizeTable(version), String(version)).toEqual({ byLeague: false });
+    for (const version of ['v1', undefined, 'v4', '', 'V2']) expect(seasonPrizeTable(version), String(version)).toEqual({ byLeague: false });
     expect(seasonPrizeNote('v2')).toBe(NOTE);
     expect(seasonPrizeNote('v1')).toBeNull();
     expect(seasonPrizeNote(undefined)).toBeNull();
@@ -151,7 +151,7 @@ describe('season prizes by league (Patch 1.6)', () => {
   });
 
   it('keeps today’s list and no table for a v1 season, or one whose version is not known', () => {
-    for (const version of ['v1', undefined, 'v3']) {
+    for (const version of ['v1', undefined, 'v4']) {
       const html = card(season(version), OWN);
       expect(html, String(version)).not.toContain('<table');
       expect(html).not.toContain('Season prizes in gold');

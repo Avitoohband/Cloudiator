@@ -8,7 +8,7 @@
 import type { LeagueId } from '@contracts/commands';
 import type { PrestigeAward, SeasonView, StandingRow } from '@contracts/reads';
 import { seasonPrizes } from '@domain/economy';
-import { isRulesV2 } from '@domain/rules';
+import { hasV2Economy } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { ClockMode } from '../../lib/clock-setting';
 import { displayRules } from '../../lib/rules-version';
@@ -32,7 +32,7 @@ export type SeasonPrizeTable = { byLeague: false } | { byLeague: true; rows: { l
 /** The gold table of a season opened under `rulesVersion`: by league for 'v2'; for 'v1', an absent or an unknown version, none. */
 export function seasonPrizeTable(rulesVersion: string | undefined): SeasonPrizeTable {
   const rules = displayRules(rulesVersion);
-  if (!isRulesV2(rules)) return { byLeague: false };
+  if (!hasV2Economy(rules)) return { byLeague: false };
   return { byLeague: true, rows: LEAGUES.map(league => ({ league, gold: seasonPrizes(rules, league).map(prize => prize.money) })) };
 }
 
@@ -43,7 +43,7 @@ const list = (items: readonly string[]) => (items.length < 2 ? items.join('') : 
  */
 export function seasonPrizeNote(rulesVersion: string | undefined): string | null {
   const rules = displayRules(rulesVersion);
-  if (!isRulesV2(rules)) return null;
+  if (!hasV2Economy(rules)) return null;
   const places = seasonPrizes(rules, 'bronze');
   const titled = places.findIndex(place => place.title !== null);
   const title = titled < 0 ? '' : ` the ${capital(places[titled].title!)} title for ${ORDINALS[titled]},`;

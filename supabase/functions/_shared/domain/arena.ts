@@ -2,9 +2,10 @@ import type { LeagueId } from '../contracts/commands.ts';
 import type { BattleLog, CreditedRewards } from '../contracts/events.ts';
 import type { DeepReadonly, FighterSnapshot, Rules, Seed } from './types.ts';
 import { freezeDomain } from './types.ts';
-import { criticalProbability, decimal, type Fraction, fractionValue, hitProbability, multiply, validFighter } from './combat.ts';
+import { attackHitProbability, criticalMultiplier, criticalProbability, decimal, type Fraction, fractionValue,
+  hitProbability, multiply, validFighter } from './combat.ts';
 import { RULES_V1 } from './rules-v1.ts';
-import { RETAINED_RULES } from './rules.ts';
+import { hasV2Economy, isRulesV3, RETAINED_RULES } from './rules.ts';
 import { seededRandom } from './random.ts';
 
 /** Retained rules by version (rules.ts; also the tournament's registry). A fighter frozen under an unknown version fails closed. */
@@ -120,9 +121,13 @@ function strengthCentsOf(fighter: FighterSnapshot, rules: Rules): number {
   const criticalBonus = decimal(rules.combat.criticalDamage);
   const extra = multiply({ numerator: criticalBonus.numerator - criticalBonus.denominator, denominator: criticalBonus.denominator },
     exactProbability(criticalProbability(precision, rules)));
-  const expectedCritical: Fraction = { numerator: extra.denominator + extra.numerator, denominator: extra.denominator };
+  const expectedCritical: Fraction = isRulesV3(rules)
+    ? exactProbability(1 + (criticalMultiplier(precision, rules) - 1) * criticalProbability(precision, rules))
+    : { numerator: extra.denominator + extra.numerator, denominator: extra.denominator };
   const perSecond: Fraction = { numerator: 1000n, denominator: BigInt(fighter.attackIntervalMs) };
-  const hit = exactProbability(hitProbability(precision, rules.leagues.referenceAgility, rules));
+  const hit = exactProbability(isRulesV3(rules)
+    ? attackHitProbability(fighter, { ...fighter, attributes: { ...fighter.attributes, agility: rules.leagues.referenceAgility } }, rules)
+    : hitProbability(precision, rules.leagues.referenceAgility, rules));
   const total = [fighter.maxHealth, fighter.baseDamage, fighter.efficiency, rules.stances[fighter.stance].outgoing].map(decimal)
     .reduce(multiply, multiply(multiply(expectedCritical, perSecond), hit));
   const cents = (200n * total.numerator + total.denominator) / (2n * total.denominator);
@@ -150,7 +155,8 @@ function fallbackOf(fighter: FighterSnapshot, rules: Rules): FighterSnapshot {
     attributes: { strength: a.strength, agility: a.agility, vitality: a.vitality, endurance: a.endurance, precision: a.precision },
     maxHealth: Math.max(1, Number(health.numerator / health.denominator)), armor: fighter.armor, weaponDamage: fighter.weaponDamage,
     baseDamage: fractionValue(multiply(decimal(fighter.baseDamage), factor)), attackIntervalMs: fighter.attackIntervalMs,
-    efficiency: fighter.efficiency, equipmentSilhouettes: [...fighter.equipmentSilhouettes] });
+    efficiency: fighter.efficiency, equipmentSilhouettes: [...fighter.equipmentSilhouettes],
+    ...(Object.hasOwn(fighter, 'arenaHitBonus') ? { arenaHitBonus: fighter.arenaHitBonus } : {}) });
 }
 
 const NPC_NAMES: Readonly<Record<LeagueId, string>> = Object.freeze({
@@ -203,7 +209,8 @@ export function copyFighter(f: FighterSnapshot): FighterSnapshot {
   return { rulesVersion: f.rulesVersion, classId: f.classId, stance: f.stance,
     attributes: { strength: a.strength, agility: a.agility, vitality: a.vitality, endurance: a.endurance, precision: a.precision },
     maxHealth: f.maxHealth, armor: f.armor, weaponDamage: f.weaponDamage, baseDamage: f.baseDamage,
-    attackIntervalMs: f.attackIntervalMs, efficiency: f.efficiency, equipmentSilhouettes: [...f.equipmentSilhouettes] };
+    attackIntervalMs: f.attackIntervalMs, efficiency: f.efficiency, equipmentSilhouettes: [...f.equipmentSilhouettes],
+    ...(Object.hasOwn(f, 'arenaHitBonus') ? { arenaHitBonus: f.arenaHitBonus } : {}) };
 }
 
 /**
@@ -311,7 +318,7 @@ export function arenaOutcomes(assignment: ArenaAssignment, log: BattleLog): Aren
     || !ids.includes(log.winnerId)) throw new RangeError('Battle log does not belong to the arena assignment');
   const opponent = bot ?? npc;
   const rules = sharedRules([...sides.map(side => side.fighter), ...(opponent ? [opponent.snapshot] : [])]);
-  if (log.rulesVersion !== rules.version || (bot && rules.version !== 'v2')) throw new RangeError('Battle log does not belong to the arena assignment');
+  if (log.rulesVersion !== rules.version || (bot && !hasV2Economy(rules))) throw new RangeError('Battle log does not belong to the arena assignment');
   sides.forEach(side => validRating(side.rating, rules));
   const { humanWinRenown, humanLossRenown, npcWinRenown, npcLossRenown } = rules.arena;
   const outcome = (side: ArenaSide, won: boolean, renown: number, ratingAfter: number): ArenaOutcome => freezeDomain({

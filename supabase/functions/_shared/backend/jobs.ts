@@ -1,6 +1,7 @@
 import { RULES_V1 } from '../domain/rules-v1.ts';
 import { RULES_V2 } from '../domain/rules-v2.ts';
-import { isRulesV2, requireRetained } from '../domain/rules.ts';
+import { RULES_V3 } from '../domain/rules-v3.ts';
+import { hasV2Economy, requireRetained } from '../domain/rules.ts';
 import { trainingDailyLimit, trainingPoints } from '../domain/economy.ts';
 import { validateBuild } from '../domain/build.ts';
 import { activityCost, deriveStats } from '../domain/stats.ts';
@@ -69,7 +70,7 @@ export function prepareActivity(input: PreparationInput, rules: Rules): Preparat
   if (!validation.ok) throw new WorkerFailure('invalid-build');
   const derived = deriveStats(validation.snapshot, rules);
   const costs = Object.fromEntries(ACTIVITY_KINDS.map(kind => [kind, activityCost(rules.activityStamina[kind], derived.overload)])) as ActivityCosts;
-  if (isRulesV2(rules)) costs.dungeon = activityCost(rules.activityStamina.dungeon, derived.overload);
+  if (hasV2Economy(rules)) costs.dungeon = activityCost(rules.activityStamina.dungeon, derived.overload);
   const arenaFighter = makeFighter(validation.snapshot, 'arena', rules);
   return { rulesVersion: rules.version, snapshot: structuredClone(validation.snapshot) as PreparationResult['snapshot'], derived,
     // The level and earned points were validated above (safe integers, level ≥ 1, earned ≥ the creation points).
@@ -208,7 +209,7 @@ export function simulateArena(input: ArenaSimulationInput, seed: Seed, rules: Ru
     else if (assignment.kind === 'npc' && assignment.sides.length === 1) {
       const { id, snapshot } = assignment.opponent;
       fighters = [human(0), { id, gladiatorId: null, name: arenaNpcName(assignment.league), snapshot }];
-    } else if (assignment.kind === 'bot' && assignment.sides.length === 1 && rules.version === 'v2') {
+    } else if (assignment.kind === 'bot' && assignment.sides.length === 1 && hasV2Economy(rules)) {
       const { id, name, snapshot } = assignment.opponent;
       fighters = [human(0), { id, gladiatorId: id, name, snapshot }];
     } else throw new RangeError('Unknown arena assignment');
@@ -269,23 +270,23 @@ export function simulateTournamentBoutV1(input: TournamentBoutInput, read: Tourn
   return simulateTournamentBout(input, read, seed, RULES_V1);
 }
 
-function requireDungeonJobScope(input: { rulesVersion: string; slotIndex: number }, job: JobLease): void {
-  if (input.rulesVersion !== RULES_V2.version || job.rulesVersion !== RULES_V2.version) throw new WorkerFailure('unsupported-rules');
+function requireDungeonJobScope(input: { rulesVersion: string; slotIndex: number }, job: JobLease, rules: Rules): void {
+  if (!hasV2Economy(rules) || input.rulesVersion !== rules.version || job.rulesVersion !== rules.version) throw new WorkerFailure('unsupported-rules');
   if (input.slotIndex !== job.slotIndex) throw new WorkerFailure('invalid-input');
 }
 
-function groupDungeonV2(input: DungeonGroupingInput, job: JobLease): DungeonGroupingResult {
-  requireDungeonJobScope(input, job);
-  try { return groupDungeon(input, job.seed, RULES_V2); } catch (error) {
+function groupDungeonJob(input: DungeonGroupingInput, job: JobLease, rules: Rules): DungeonGroupingResult {
+  requireDungeonJobScope(input, job, rules);
+  try { return groupDungeon(input, job.seed, rules); } catch (error) {
     if (error instanceof RangeError) throw new WorkerFailure('invalid-input');
     throw error;
   }
 }
 
-function simulateDungeonV2(input: DungeonRunInput, job: JobLease): DungeonRunPlan {
-  requireDungeonJobScope(input, job);
-  if (input.startsAtMs !== input.slotIndex * RULES_V2.clock.slotMs) throw new WorkerFailure('invalid-input');
-  try { return planDungeonRun(input, job.seed, RULES_V2); } catch (error) {
+function simulateDungeonJob(input: DungeonRunInput, job: JobLease, rules: Rules): DungeonRunPlan {
+  requireDungeonJobScope(input, job, rules);
+  if (input.startsAtMs !== input.slotIndex * rules.clock.slotMs) throw new WorkerFailure('invalid-input');
+  try { return planDungeonRun(input, job.seed, rules); } catch (error) {
     if (error instanceof RangeError) throw new WorkerFailure('invalid-input');
     throw error;
   }
@@ -296,8 +297,7 @@ function pair(rules: Rules): JobExecutor {
     const input: unknown = job.snapshot;
     if (input && typeof input === 'object' && !Array.isArray(input) && Object.hasOwn(input, 'kind')
       && (input as { kind?: unknown }).kind === 'dungeon-grouping') {
-      if (rules !== RULES_V2) throw new WorkerFailure('unsupported-rules');
-      return groupDungeonV2(input as DungeonGroupingInput, job);
+      return groupDungeonJob(input as DungeonGroupingInput, job, rules);
     }
     return pairArena(job.snapshot as PairingInput, job.seed, rules);
   };
@@ -316,8 +316,7 @@ function simulate(rules: Rules): JobExecutor {
         const kind = (input as { kind?: unknown }).kind;
         if (kind === 'arena') return simulateArena(input as ArenaSimulationInput, job.seed, rules);
         if (kind === 'dungeon') {
-          if (rules !== RULES_V2) throw new WorkerFailure('unsupported-rules');
-          return simulateDungeonV2(input as DungeonRunInput, job);
+          return simulateDungeonJob(input as DungeonRunInput, job, rules);
         }
         if (kind === 'tournament-bout') {
           if (!io) throw new WorkerFailure('invalid-input');
@@ -354,7 +353,7 @@ export function executorsFor(rules: Rules): Readonly<Partial<Record<Exclude<JobK
  * under v1 settles on v1 after the switch to v2 (spec "Rules versioning"). Both stay until a later patch proves no v1 job is
  * left (runbook, "Retained-rule deployments").
  */
-export const DEFAULT_EXECUTORS: ExecutorRegistry = Object.freeze({ v1: executorsFor(RULES_V1), v2: executorsFor(RULES_V2) });
+export const DEFAULT_EXECUTORS: ExecutorRegistry = Object.freeze({ v1: executorsFor(RULES_V1), v2: executorsFor(RULES_V2), v3: executorsFor(RULES_V3) });
 
 /**
  * One bounded invocation: settle, then prepare, then pair, then reveal (≤20 simple), then any pairing its own coordination

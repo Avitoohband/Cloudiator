@@ -742128,5 +742128,2111 @@
       "A": "bronze",
       "B": "bronze"
     }
-  ]
+  ],
+  "round8": {
+    "title": "Patch2.0 round8: helper search stopped at failed replacement gate",
+    "round": 8,
+    "date": "2026-11-17",
+    "baseCommit": "9973b5c3d748205f78216f31fe9ac3d05835fce7",
+    "baseReportHash": "921b0e1a515c5bfc885bf2e724157190c69d66a0a0b3bae97964eaa19b132960",
+    "helperAcceptancePass": false,
+    "helpers": {
+      "wolf-den": {
+        "kit": "medium",
+        "stance": "offensive",
+        "damageFactor": 1.12,
+        "healthFactor": 0.99
+      },
+      "raider-stronghold": null,
+      "troll-hall": null
+    },
+    "rewards": {
+      "status": "blocked",
+      "reason": "Task1 replacement target fails in Raider and Troll. Stop rule: no Task2 tuning or release reward numbers.",
+      "recommended": null,
+      "expectedPay": null,
+      "today": {
+        "wolf-den": {
+          "room": {
+            "xp": 6,
+            "money": 1
+          },
+          "major": {
+            "xp": 30,
+            "money": 5
+          },
+          "chest": {
+            "salvageQuantity": 1,
+            "gearChance": 0.3,
+            "gearTier": 1,
+            "rarity": {
+              "common": 0.4,
+              "uncommon": 0.45,
+              "rare": 0.15
+            }
+          }
+        },
+        "raider-stronghold": {
+          "room": {
+            "xp": 15,
+            "money": 2
+          },
+          "major": {
+            "xp": 75,
+            "money": 10
+          },
+          "chest": {
+            "salvageQuantity": 2,
+            "gearChance": 0.3,
+            "gearTier": 5,
+            "rarity": {
+              "common": 0.4,
+              "uncommon": 0.45,
+              "rare": 0.15
+            }
+          }
+        },
+        "troll-hall": {
+          "room": {
+            "xp": 30,
+            "money": 4
+          },
+          "major": {
+            "xp": 150,
+            "money": 18
+          },
+          "chest": {
+            "salvageQuantity": 3,
+            "gearChance": 0.3,
+            "gearTier": 10,
+            "rarity": {
+              "common": 0.4,
+              "uncommon": 0.45,
+              "rare": 0.15
+            }
+          }
+        }
+      },
+      "methodWhenUnblocked": "Per-human-seat average over243 builds and2000 runs: each seat receives rewards for rooms/boss entered and won, including death in a won fight. Do not count later fights for an earlier casualty. Target90-110% of today for each XP/gold/salvage/gear; smallest integer rewards and cents gearChance<=1."
+    },
+    "method": {
+      "fights": 2000,
+      "cellsPerDungeon": 243,
+      "soloCells": 27,
+      "pairUniformCells": 81,
+      "fullUniformCells": 81,
+      "fullRequiredCells": 12,
+      "replacementComparisons": 1458,
+      "humanSeatsPerDungeon": 567,
+      "seed": "sim-r4-<classes>-<stances>-<kit>-<dungeon>-<n>",
+      "rateInterval": "Wilson95%,z=1.959964",
+      "medianEnvelope": "Median of component Wilson z=4 bounds; Bonferroni covers up to729 cells at greater than95%.",
+      "replacementInterval": "Difference of component Wilson z=2.25 bounds; conservative nominal95% per comparison, not a simultaneous family bound.",
+      "helperRecipe": "Entry level, Balanced points, common Sword+Roundshield, live hired-role class; HP=floor(floor(rawHP*0.9)*healthFactor),damage=rawDamage*0.9*damageFactor. Recipe armor enters the frozen boss input.",
+      "grid": "9 kit/stance pairs at Round6 factors; best2 closest to10% solo, ties lower damage then health;260 factor settings at200; five closest to10% on243 cells at400. Three-human controls shared once per dungeon.",
+      "closestFallback": "No400 finalist passed. Confirm one closest per dungeon at2000: lowest timeout count, smallest replacement-band violation, smallest solo-band violation, nearest10%, weakest damage then health.",
+      "scopeLimit": "Replacement was checked on five finalists per dungeon, not every grid row. This search is not a proof that no other helper recipe could work.",
+      "safetyReplay": "After confirmation, rejected defaults were replaced with null. Repeated all243x2000 cells per dungeon with explicit recipes; outcomes and all totals byte-match the first confirmation.",
+      "retention": "Original round7 JSON fields and non-dungeon recommendations are historical unchanged evidence. This round8 field/addendum supersedes only helper/reward status."
+    },
+    "bossArmorRecipes": {
+      "wolf-den": {
+        "damage": 16,
+        "helperMultiplier": 1.12,
+        "helperHealthMultiplier": 0.93,
+        "helperBuild": "entry-balanced",
+        "helperArmor": "medium",
+        "helperStance": "offensive",
+        "armorHealth": [
+          [
+            7,
+            1190
+          ],
+          [
+            9,
+            1270
+          ],
+          [
+            10,
+            1295
+          ],
+          [
+            14,
+            1400
+          ]
+        ]
+      },
+      "raider-stronghold": {
+        "damage": 20,
+        "helperMultiplier": 1.12,
+        "helperHealthMultiplier": 0.93,
+        "helperBuild": "entry-balanced",
+        "helperArmor": "medium",
+        "helperStance": "offensive",
+        "armorHealth": [
+          [
+            10.5,
+            1800
+          ],
+          [
+            13.5,
+            1910
+          ],
+          [
+            15,
+            2000
+          ],
+          [
+            21,
+            2415
+          ]
+        ]
+      },
+      "troll-hall": {
+        "damage": 35,
+        "helperMultiplier": 1.2,
+        "helperHealthMultiplier": 0.93,
+        "helperBuild": "entry-balanced",
+        "helperArmor": "light",
+        "armorHealth": [
+          [
+            14,
+            1975
+          ],
+          [
+            18,
+            1975
+          ],
+          [
+            18.666666666666668,
+            2350
+          ],
+          [
+            20,
+            2350
+          ],
+          [
+            23.333333333333332,
+            2800
+          ],
+          [
+            28,
+            2945
+          ]
+        ]
+      }
+    },
+    "totalReplacementComparisons": 1458,
+    "failedReplacementComparisons": 130,
+    "totalBossTimeouts": 0,
+    "rawEvidenceHashes": {
+      ".superpowers/balance-round8/t01/final/wolf-den-confirm.json": "ea53552e24012a5c325f659773499ff4fc563ed2864763141295c8ff3d425168",
+      ".superpowers/balance-round8/t01/final/raider-stronghold-confirm.json": "e782625f87bd8274754409b3bb7a800e2a4bb1ad93b712ae0c21d513e5242c40",
+      ".superpowers/balance-round8/t01/final/troll-hall-confirm.json": "4eb94913f406f42b1ec278894bcccd6c3c9b9fd7ef6bb3bf639ff3969983ea40",
+      ".superpowers/balance-round8/t01/wolf-den-kits.json": "791f9fda2a83fb5db97e97abd47b2639377c87d6b5bc3f93f0c7fd7e194c4db3",
+      ".superpowers/balance-round8/t01/wolf-den-grid.json": "4fcf31586ad3c250a9018139ee621436eaa32beea63213f36f9616e57a0b5b35",
+      ".superpowers/balance-round8/t01/wolf-den-screen.json": "e637151c849471a0746e2b487cd248ebd0377e4289665521e4c3950719c18d51",
+      ".superpowers/balance-round8/t01/raider-stronghold-kits.json": "b04d09a6263744925f696bcb234b4792ae060e156f6e56fb06b2aa3e19ff74d0",
+      ".superpowers/balance-round8/t01/raider-stronghold-grid.json": "32fff86e0554894b492b45426e9b2f0156e55ae64527879405e76a81edea6b27",
+      ".superpowers/balance-round8/t01/raider-stronghold-screen.json": "54bf30ed6865145ccd15c23777cb3cc1bb33bb07ad20218eb014be8c3725f483",
+      ".superpowers/balance-round8/t01/troll-hall-kits.json": "f5e8586eb038716dc825e619bd98ea093b63fc9939d43df71496e51e29c344cd",
+      ".superpowers/balance-round8/t01/troll-hall-grid.json": "6e19a8b6f393fe9e8ec165f322f2ccc1144ddc141d87f7c278056f9043b4b2c9",
+      ".superpowers/balance-round8/t01/troll-hall-screen.json": "2833e449fdaf713d0851a97a5aed1add75b4ab3ef465ebee1590691651e72170"
+    },
+    "retained": "No critical/weapon/rarity/renown/expedition/evening/tournament/league or live rule changes. Three-human boss cells exactly match round7, including full outcomes and length totals.",
+    "verification": {
+      "baseline": "48/48 prior focused tests; see t01/baseline.log",
+      "results": {
+        "focused": {
+          "command": "npx --no-install vitest run tests/features/balance-proposal.test.ts tests/features/balance-round8.test.ts",
+          "exitCode": 0,
+          "files": 2,
+          "passed": 56,
+          "log": ".superpowers/balance-round8/focused.log"
+        },
+        "full": {
+          "command": "npm test",
+          "exitCode": 0,
+          "files": 201,
+          "passed": 3226,
+          "log": ".superpowers/balance-round8/full.log",
+          "environment": "npm_config_offline=true; process-scoped safe.directory for this exact checkout; existing US-date locale preload .superpowers/balance-round2-us-locale.mjs. No system/global configuration changes."
+        },
+        "typecheck": {
+          "command": "node node_modules/typescript/bin/tsc --noEmit --incremental false",
+          "exitCode": 0,
+          "log": ".superpowers/balance-round8/typecheck.log"
+        },
+        "numericGate": "FAILED: 130 of1458 replacement comparisons; unit test passes do not override the simulation gate. Task2 blocked."
+      },
+      "tests": "tests/features/balance-round8.test.ts and tests/features/balance-proposal.test.ts; full npm test; see .superpowers/balance-round8/",
+      "testsAreSeparateFromNumericGate": "Unit tests can pass while the simulation acceptance gate fails. Task1 remains failed; Task2 remains blocked."
+    },
+    "resultSummaries": [
+      {
+        "dungeon": "wolf-den",
+        "recipe": {
+          "kit": "medium",
+          "stance": "offensive",
+          "damageFactor": 1.12,
+          "healthFactor": 0.99
+        },
+        "accepted": true,
+        "summary": {
+          "recipe": {
+            "kit": "medium",
+            "stance": "offensive",
+            "damageFactor": 1.12,
+            "healthFactor": 0.99
+          },
+          "soloMedian": 0.0945,
+          "pairMedian": 0.1525,
+          "fullMedian": 0.233,
+          "requiredMedian": 0.26575000000000004,
+          "groups": [
+            {
+              "name": "solo",
+              "count": 27,
+              "median": 0.0945,
+              "low95": 0.0714602616877276,
+              "high95": 0.12397624624878034,
+              "minimum": 0.0485,
+              "maximum": 0.1615
+            },
+            {
+              "name": "pair",
+              "count": 81,
+              "median": 0.1525,
+              "low95": 0.12311217066854707,
+              "high95": 0.18740370234732595,
+              "minimum": 0.0775,
+              "maximum": 0.316
+            },
+            {
+              "name": "full-expanded",
+              "count": 81,
+              "median": 0.233,
+              "low95": 0.19739860710394946,
+              "high95": 0.2728394881341458,
+              "minimum": 0.1305,
+              "maximum": 0.3995
+            },
+            {
+              "name": "full-required",
+              "count": 12,
+              "median": 0.26575000000000004,
+              "low95": 0.22821616558651603,
+              "high95": 0.30700208838173804,
+              "minimum": 0.1375,
+              "maximum": 0.341
+            }
+          ],
+          "replacementComparisons": 486,
+          "worstReplacement": -0.022499999999999964,
+          "failedReplacements": 0,
+          "worstExamples": [
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.3025
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "balanced",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.28
+              },
+              "delta": -0.022499999999999964
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "light",
+                  "heavy"
+                ],
+                "rate": 0.2165
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "balanced",
+                  "defensive"
+                ],
+                "armor": [
+                  "light",
+                  "medium",
+                  "heavy"
+                ],
+                "rate": 0.198
+              },
+              "delta": -0.01849999999999999
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "guardian"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.316
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive",
+                  "balanced"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.302
+              },
+              "delta": -0.014000000000000012
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "guardian"
+                ],
+                "stances": [
+                  "balanced",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.2335
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "balanced",
+                  "defensive",
+                  "balanced"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.2205
+              },
+              "delta": -0.013000000000000012
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "medium",
+                  "medium"
+                ],
+                "rate": 0.2445
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "balanced",
+                  "defensive"
+                ],
+                "armor": [
+                  "medium",
+                  "medium",
+                  "medium"
+                ],
+                "rate": 0.2325
+              },
+              "delta": -0.011999999999999983
+            }
+          ],
+          "bossTimeouts": 0
+        },
+        "fullCellsUnchanged": 108,
+        "fullMinimum": 0.1185,
+        "fullMaximum": 0.3995,
+        "acceptedTrollCellExceptions": 0,
+        "shape": {
+          "minimumEntryHealth": 140,
+          "normalBalancedUnarmored": 16,
+          "criticalBalancedUnarmored": 26,
+          "maximumUnarmoredHit": 28,
+          "maximumFraction": 0.2,
+          "minimumHitsToKillUnarmored": 5,
+          "minimumHitsToKillLight": 6,
+          "noOneShotPass": true,
+          "healthFloorPass": true,
+          "intervalMs": 1300,
+          "intervalPass": true,
+          "rows": [
+            {
+              "classId": "berserker",
+              "stance": "balanced",
+              "health": 140,
+              "normal": 16,
+              "critical": 26,
+              "fraction": 0.18571428571428572,
+              "lightCritical": 22
+            },
+            {
+              "classId": "berserker",
+              "stance": "offensive",
+              "health": 140,
+              "normal": 18,
+              "critical": 28,
+              "fraction": 0.2,
+              "lightCritical": 24
+            },
+            {
+              "classId": "berserker",
+              "stance": "defensive",
+              "health": 140,
+              "normal": 14,
+              "critical": 22,
+              "fraction": 0.15714285714285714,
+              "lightCritical": 19
+            },
+            {
+              "classId": "guardian",
+              "stance": "balanced",
+              "health": 144,
+              "normal": 16,
+              "critical": 26,
+              "fraction": 0.18055555555555555,
+              "lightCritical": 22
+            },
+            {
+              "classId": "guardian",
+              "stance": "offensive",
+              "health": 144,
+              "normal": 18,
+              "critical": 28,
+              "fraction": 0.19444444444444445,
+              "lightCritical": 24
+            },
+            {
+              "classId": "guardian",
+              "stance": "defensive",
+              "health": 144,
+              "normal": 14,
+              "critical": 22,
+              "fraction": 0.1527777777777778,
+              "lightCritical": 19
+            },
+            {
+              "classId": "duelist",
+              "stance": "balanced",
+              "health": 140,
+              "normal": 16,
+              "critical": 26,
+              "fraction": 0.18571428571428572,
+              "lightCritical": 22
+            },
+            {
+              "classId": "duelist",
+              "stance": "offensive",
+              "health": 140,
+              "normal": 18,
+              "critical": 28,
+              "fraction": 0.2,
+              "lightCritical": 24
+            },
+            {
+              "classId": "duelist",
+              "stance": "defensive",
+              "health": 140,
+              "normal": 14,
+              "critical": 22,
+              "fraction": 0.15714285714285714,
+              "lightCritical": 19
+            }
+          ]
+        },
+        "length": [
+          {
+            "humans": 1,
+            "today": {
+              "reached": 54000,
+              "meanDurationMs": 36613.78677777778,
+              "meanBossTurns": 27.825092592592593,
+              "meanAttackAttempts": 134.34085185185185
+            },
+            "proposed": {
+              "reached": 54000,
+              "meanDurationMs": 44251.277944444446,
+              "meanBossTurns": 33.991,
+              "meanAttackAttempts": 172.8250185185185
+            }
+          },
+          {
+            "humans": 2,
+            "today": {
+              "reached": 162000,
+              "meanDurationMs": 32616.017092592592,
+              "meanBossTurns": 24.61845061728395,
+              "meanAttackAttempts": 132.89698148148148
+            },
+            "proposed": {
+              "reached": 162000,
+              "meanDurationMs": 47954.720962962965,
+              "meanBossTurns": 36.80421604938272,
+              "meanAttackAttempts": 188.3392098765432
+            }
+          },
+          {
+            "humans": 3,
+            "today": {
+              "reached": 162000,
+              "meanDurationMs": 29514.41874691358,
+              "meanBossTurns": 22.174283950617284,
+              "meanAttackAttempts": 128.25112962962962
+            },
+            "proposed": {
+              "reached": 162000,
+              "meanDurationMs": 51662.827296296295,
+              "meanBossTurns": 39.61524691358024,
+              "meanAttackAttempts": 204.42981481481482
+            }
+          }
+        ],
+        "allFullLengthsPass": true,
+        "allLengthsPass": true,
+        "worstIntervals": [
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.3025
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "balanced",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.28
+            },
+            "delta": -0.022499999999999964,
+            "low95": -0.06809763110822459,
+            "high95": 0.0232112497610098
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "light",
+                "heavy"
+              ],
+              "rate": 0.2165
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "balanced",
+                "defensive"
+              ],
+              "armor": [
+                "light",
+                "medium",
+                "heavy"
+              ],
+              "rate": 0.198
+            },
+            "delta": -0.01849999999999999,
+            "low95": -0.05919867768277742,
+            "high95": 0.022292097463956384
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "guardian"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.316
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive",
+                "balanced"
+              ],
+              "armor": [
+                "heavy",
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.302
+            },
+            "delta": -0.014000000000000012,
+            "low95": -0.06040573240363872,
+            "high95": 0.03247642845426063
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "guardian"
+              ],
+              "stances": [
+                "balanced",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.2335
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "balanced",
+                "defensive",
+                "balanced"
+              ],
+              "armor": [
+                "heavy",
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.2205
+            },
+            "delta": -0.013000000000000012,
+            "low95": -0.05507955921046198,
+            "high95": 0.029145205543182312
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "medium",
+                "medium"
+              ],
+              "rate": 0.2445
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "balanced",
+                "defensive"
+              ],
+              "armor": [
+                "medium",
+                "medium",
+                "medium"
+              ],
+              "rate": 0.2325
+            },
+            "delta": -0.011999999999999983,
+            "low95": -0.05481222446292319,
+            "high95": 0.03087282107774192
+          }
+        ],
+        "sourceHashes": {
+          "scripts/balance/proposal-combat.ts": "5f0aca9503dc2b9a344e1c2474d7428d34301ad45e47a3e787f5864d935ba795",
+          "scripts/balance/proposal.ts": "c3bd4b3a2d0d592f4a394911032cdec51fc68823622e80e8d877a201e597cc26",
+          "scripts/balance/round-eight-dungeons.ts": "bfc7568baa81ee162597aea32c64ae6c0b9ff06166b95811268430f093bf6619",
+          "scripts/balance/round-five-dungeons.ts": "043e5b195a57cd54ee4155769cb0a5e6fb79ed42a2586ea66dcfb7dfde5a0d2e",
+          "scripts/balance/round-five-metrics.ts": "450c432a17d8005f9032f4901a0fcb61aa9be62b7166138f8732635313535b43",
+          "scripts/balance/round-five-weapons.ts": "68d4e09010c34ab78ca0946101df853663d51902c63b852979085737a3f451b0",
+          "scripts/balance/round-four-attributes.ts": "e1589f0563857b1b2223f3afe53cc6047bd8a77e8ce9201625431087d2843938",
+          "scripts/balance/round-four-duel-expectation.ts": "a78d7c43807f04a96977616fe4e8b76182594e1f600fb83084af440cc62ecc95",
+          "scripts/balance/round-four-dungeons.ts": "d9aa728c140ac431ec95005bf164b4ff1f7cba5bc558c0bef86d9b08e9c719e5",
+          "scripts/balance/round-four-metrics.ts": "82723f24b5247361a6628de42d3b875bae95a82bb769fa28156c4babfa362830",
+          "scripts/balance/round-four-weapons.ts": "9184947062def8b7c20cf223f4a98b6204d051abcefad011444a932235e35a32",
+          "scripts/balance/round-seven-dungeons.ts": "af2750f518a2850aa8a3ee8a06d0b5cb9e038924e5ca1860fdf3a5b47797a759",
+          "scripts/balance/round-six-dungeons.ts": "f46b0d5a843cf305e13ec198641ebbaf5af8d4e996923b6aec44c7d7a4dc9ef6",
+          "scripts/balance/round-three.ts": "adaef5b174eff35920c05ffaf1c550df1ac3c65df8b1eb78726ebde68be4e0af",
+          "scripts/balance/round-two.ts": "b18bb8ab4ded6a0c691d91ded723c3d07332df0cba1f2bcc2609a5b2ee23d185",
+          "scripts/balance/round4-tune-bosses.ts": "de8307d9c3a8d85d7a6eac3d05b3e5e442a50514f2b952913ce482c1c54a6031",
+          "scripts/balance/round4-tune-weapons.ts": "3959c7a2510495bb520cb3788d3ea8f4561d266298d4d12f67240469f0f20df5",
+          "scripts/balance/round5-tune-dungeons.ts": "5a8b6239160cb57353322c4c727e999ce47fcb1d1edcbcd4abd77ac9e66f8eb4",
+          "scripts/balance/round5-tune-weapons.ts": "8b1c2fe695f6da9f0017ef9559365d20a284e0af55b4be61fbe029fd8a53ce74",
+          "scripts/balance/round6-tune-dungeons.ts": "2a38fb592f63a2bd0109a7f0e766af9fabe70021729404fdb14fc093ab1f5d65",
+          "scripts/balance/round7-tune-dungeons.ts": "df8eabe6e72197734b746c887e6a86e5f91123ced4e0fa8d23465a90957852a5",
+          "scripts/balance/round8-tune-helpers.ts": "9cabff9be1f824e73c1428caae0023824ff156495119809461349dfe6cc49e8f",
+          "scripts/balance/run-proposal.ts": "ea1e8788cd77643866d8577107654c6b121de27e490046ddcbf8be2a07ce5b57",
+          "scripts/balance/run-sims.ts": "54b9dca218bfb778298f29b645a6f64bfa1a5dd505aaf547ddf952c381018a46",
+          "scripts/balance/sims.ts": "51054be6df6257576faeec5c15231ebed8d94353e460727e61323d4f878aba62",
+          "supabase/functions/_shared/domain/appearance.ts": "8b4409445c323a41d71902041b27d95b27411ea290c4bcfc26aec213fe643e00",
+          "supabase/functions/_shared/domain/arena.ts": "6cc1292c25666eaedea51040e451ad5fdddbf3e10560480c52f4d9b0b8dca2bb",
+          "supabase/functions/_shared/domain/bots.ts": "23c9c18bed1a23a40e12bcfd583bd8bb2fdabbd51cd9914c584b9af09ea1f3cd",
+          "supabase/functions/_shared/domain/build.ts": "6096ebbd135e5a753f6827b04fb0734bb3be961fbc351d6140cfb57ec9766025",
+          "supabase/functions/_shared/domain/catalog-v1.ts": "5b11259350fabb3ad9e349870b8802adac4af0aa1527614b010d949d3621d3d4",
+          "supabase/functions/_shared/domain/clock.ts": "6a749a9b83b5f82dca367245254276178d271f7b3bcdae837bd516c6d9868f2e",
+          "supabase/functions/_shared/domain/combat.ts": "290157aefe0965fd2694a685d3ccab40ce8b65d6dcfc0a0f9b5b006e233470a2",
+          "supabase/functions/_shared/domain/dungeon-grouping.ts": "e6855b5e93642eb71b578eadfabc4567b73f785c271a4a5457bc6aa2bd7bfc24",
+          "supabase/functions/_shared/domain/dungeon.ts": "9cb3f328255098318de532b6843412f0e745543603caac4fd33ad10a260de653",
+          "supabase/functions/_shared/domain/economy.ts": "b5ba731bc4facfeb544b595c2c16e31325c31de5519c7f3b8baa06f184149d1d",
+          "supabase/functions/_shared/domain/expedition.ts": "379c8dde54163408a311586ace8a3ddfb259858b48c02c3aca278c112ed91581",
+          "supabase/functions/_shared/domain/feedback.ts": "7b548265d38aac0402452901b68b7faff83b9038a46764ae98d036b3b4b6621b",
+          "supabase/functions/_shared/domain/inventory.ts": "968637545845aac8792de354c6822d48733bfbe05bd2230959d7a2a9cd4db89e",
+          "supabase/functions/_shared/domain/party-combat.ts": "2ef98a387cffed3ac7c11f3b97a1e03edbe9e135ad9ffc065081e4b1baf26248",
+          "supabase/functions/_shared/domain/random.ts": "7eae8f756e1860cce6d3a201c269a1bb45267f5f167c5c6a606effc53996fb7c",
+          "supabase/functions/_shared/domain/rules-v1.ts": "c8cf202d6fdec615a4277625b661e605017b95076c77369f07e5d4c4f9b7b2a0",
+          "supabase/functions/_shared/domain/rules-v2.ts": "d7454a5edb02b988fd4923f26c665129989c01c1eae33a357522afd749495b2f",
+          "supabase/functions/_shared/domain/rules.ts": "bd25e1c285e8f137ef8931892f3adb1a46f62a84e2370cca120029c58354e551",
+          "supabase/functions/_shared/domain/schedule-choice.ts": "6d5c762304ae0a3e8bc2683340b828cf5c99990439f6fdf54a8c40e330bfcfee",
+          "supabase/functions/_shared/domain/season.ts": "edb14e50e64213ae5237bd5f897a5bfa461192763d0f59a657d15c4da65d94cc",
+          "supabase/functions/_shared/domain/stats.ts": "ca08173c891cb2767491716c8d0e5fd220a889e6cf4d901a363c1e1fa8825608",
+          "supabase/functions/_shared/domain/titles.ts": "c32b1f32d5f4b188ecd87268b2c3e0c983d67c1bf861dd38f47c31e65f18c070",
+          "supabase/functions/_shared/domain/tournament-slot.ts": "4dc83d4d3cc8d7a0bb878a554d79cc0e16e5859c1429e05ea31d86bcc0e59855",
+          "supabase/functions/_shared/domain/tournament.ts": "08791b63cf95e3f9ba6af5e70caf37c3beb10a27eda16a70fe167854cf302a0a",
+          "supabase/functions/_shared/domain/types.ts": "f745de25a4f629cff45be64da4ab3be8a3f8c221e97efebb1637cd41b1c235ab",
+          "C:\\Avi\\Studies\\Projects\\Cloudiator\\design-d\\.superpowers\\balance-round8\\t01\\final\\wolf-den-screen.json": "e637151c849471a0746e2b487cd248ebd0377e4289665521e4c3950719c18d51"
+        }
+      },
+      {
+        "dungeon": "raider-stronghold",
+        "recipe": {
+          "kit": "light",
+          "stance": "offensive",
+          "damageFactor": 1.12,
+          "healthFactor": 0.96
+        },
+        "accepted": false,
+        "summary": {
+          "recipe": {
+            "kit": "light",
+            "stance": "offensive",
+            "damageFactor": 1.12,
+            "healthFactor": 0.96
+          },
+          "soloMedian": 0.0805,
+          "pairMedian": 0.1665,
+          "fullMedian": 0.2495,
+          "requiredMedian": 0.25275000000000003,
+          "groups": [
+            {
+              "name": "solo",
+              "count": 27,
+              "median": 0.0805,
+              "low95": 0.05936422651108739,
+              "high95": 0.10829450364764279,
+              "minimum": 0.04,
+              "maximum": 0.3005
+            },
+            {
+              "name": "pair",
+              "count": 81,
+              "median": 0.1665,
+              "low95": 0.1358539372828904,
+              "high95": 0.2024397135107604,
+              "minimum": 0.084,
+              "maximum": 0.381
+            },
+            {
+              "name": "full-expanded",
+              "count": 81,
+              "median": 0.2495,
+              "low95": 0.21288677855511323,
+              "high95": 0.29008941192107723,
+              "minimum": 0.109,
+              "maximum": 0.531
+            },
+            {
+              "name": "full-required",
+              "count": 12,
+              "median": 0.25275000000000003,
+              "low95": 0.21598179278084356,
+              "high95": 0.29344281039375963,
+              "minimum": 0.109,
+              "maximum": 0.531
+            }
+          ],
+          "replacementComparisons": 486,
+          "worstReplacement": -0.10550000000000001,
+          "failedReplacements": 20,
+          "worstExamples": [
+            {
+              "before": {
+                "classes": [
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.3305
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "balanced",
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.225
+              },
+              "delta": -0.10550000000000001
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.363
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "balanced",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.2895
+              },
+              "delta": -0.07350000000000001
+            },
+            {
+              "before": {
+                "classes": [
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy"
+                ],
+                "rate": 0.2565
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "duelist"
+                ],
+                "stances": [
+                  "balanced",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.189
+              },
+              "delta": -0.0675
+            },
+            {
+              "before": {
+                "classes": [
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "balanced"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.2555
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "balanced",
+                  "defensive",
+                  "balanced"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.1925
+              },
+              "delta": -0.063
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "guardian"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.3745
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "heavy",
+                  "heavy",
+                  "heavy"
+                ],
+                "rate": 0.312
+              },
+              "delta": -0.0625
+            }
+          ],
+          "bossTimeouts": 0
+        },
+        "fullCellsUnchanged": 108,
+        "fullMinimum": 0.1065,
+        "fullMaximum": 0.542,
+        "acceptedTrollCellExceptions": 0,
+        "shape": {
+          "minimumEntryHealth": 180,
+          "normalBalancedUnarmored": 20,
+          "criticalBalancedUnarmored": 33,
+          "maximumUnarmoredHit": 37,
+          "maximumFraction": 0.20555555555555555,
+          "minimumHitsToKillUnarmored": 5,
+          "minimumHitsToKillLight": 7,
+          "noOneShotPass": true,
+          "healthFloorPass": true,
+          "intervalMs": 1300,
+          "intervalPass": true,
+          "rows": [
+            {
+              "classId": "berserker",
+              "stance": "balanced",
+              "health": 180,
+              "normal": 20,
+              "critical": 33,
+              "fraction": 0.18333333333333332,
+              "lightCritical": 26
+            },
+            {
+              "classId": "berserker",
+              "stance": "offensive",
+              "health": 180,
+              "normal": 22,
+              "critical": 37,
+              "fraction": 0.20555555555555555,
+              "lightCritical": 29
+            },
+            {
+              "classId": "berserker",
+              "stance": "defensive",
+              "health": 180,
+              "normal": 17,
+              "critical": 28,
+              "fraction": 0.15555555555555556,
+              "lightCritical": 22
+            },
+            {
+              "classId": "guardian",
+              "stance": "balanced",
+              "health": 186,
+              "normal": 20,
+              "critical": 33,
+              "fraction": 0.1774193548387097,
+              "lightCritical": 26
+            },
+            {
+              "classId": "guardian",
+              "stance": "offensive",
+              "health": 186,
+              "normal": 22,
+              "critical": 37,
+              "fraction": 0.1989247311827957,
+              "lightCritical": 29
+            },
+            {
+              "classId": "guardian",
+              "stance": "defensive",
+              "health": 186,
+              "normal": 17,
+              "critical": 28,
+              "fraction": 0.15053763440860216,
+              "lightCritical": 22
+            },
+            {
+              "classId": "duelist",
+              "stance": "balanced",
+              "health": 180,
+              "normal": 20,
+              "critical": 33,
+              "fraction": 0.18333333333333332,
+              "lightCritical": 26
+            },
+            {
+              "classId": "duelist",
+              "stance": "offensive",
+              "health": 180,
+              "normal": 22,
+              "critical": 37,
+              "fraction": 0.20555555555555555,
+              "lightCritical": 29
+            },
+            {
+              "classId": "duelist",
+              "stance": "defensive",
+              "health": 180,
+              "normal": 17,
+              "critical": 28,
+              "fraction": 0.15555555555555556,
+              "lightCritical": 22
+            }
+          ]
+        },
+        "length": [
+          {
+            "humans": 1,
+            "today": {
+              "reached": 53999,
+              "meanDurationMs": 32774.12126150484,
+              "meanBossTurns": 24.865978999611105,
+              "meanAttackAttempts": 117.0556491786885
+            },
+            "proposed": {
+              "reached": 54000,
+              "meanDurationMs": 47025.43037037037,
+              "meanBossTurns": 36.11679629629629,
+              "meanAttackAttempts": 187.7087962962963
+            }
+          },
+          {
+            "humans": 2,
+            "today": {
+              "reached": 162000,
+              "meanDurationMs": 27691.98198148148,
+              "meanBossTurns": 20.864216049382716,
+              "meanAttackAttempts": 114.5692901234568
+            },
+            "proposed": {
+              "reached": 162000,
+              "meanDurationMs": 53226.57950617284,
+              "meanBossTurns": 40.85083950617284,
+              "meanAttackAttempts": 214.30843209876542
+            }
+          },
+          {
+            "humans": 3,
+            "today": {
+              "reached": 162000,
+              "meanDurationMs": 24711.884938271603,
+              "meanBossTurns": 18.539746913580245,
+              "meanAttackAttempts": 110.14062345679012
+            },
+            "proposed": {
+              "reached": 162000,
+              "meanDurationMs": 59234.932839506175,
+              "meanBossTurns": 45.43279012345679,
+              "meanAttackAttempts": 241.38884567901235
+            }
+          }
+        ],
+        "allFullLengthsPass": true,
+        "allLengthsPass": true,
+        "worstIntervals": [
+          {
+            "before": {
+              "classes": [
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.3305
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "balanced",
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.225
+            },
+            "delta": -0.10550000000000001,
+            "low95": -0.14986795749457638,
+            "high95": -0.06059929726680885
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.363
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "balanced",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.2895
+            },
+            "delta": -0.07350000000000001,
+            "low95": -0.12027455995032954,
+            "high95": -0.02635428578390564
+          },
+          {
+            "before": {
+              "classes": [
+                "duelist"
+              ],
+              "stances": [
+                "defensive"
+              ],
+              "armor": [
+                "heavy"
+              ],
+              "rate": 0.2565
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "duelist"
+              ],
+              "stances": [
+                "balanced",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.189
+            },
+            "delta": -0.0675,
+            "low95": -0.10896970330381422,
+            "high95": -0.025689440737830416
+          },
+          {
+            "before": {
+              "classes": [
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "balanced"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.2555
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "balanced",
+                "defensive",
+                "balanced"
+              ],
+              "armor": [
+                "heavy",
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.1925
+            },
+            "delta": -0.063,
+            "low95": -0.10459102630546549,
+            "high95": -0.021090841466736093
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "guardian"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.3745
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "heavy",
+                "heavy",
+                "heavy"
+              ],
+              "rate": 0.312
+            },
+            "delta": -0.0625,
+            "low95": -0.10994917510126978,
+            "high95": -0.014735217529882605
+          }
+        ],
+        "sourceHashes": {
+          "scripts/balance/proposal-combat.ts": "5f0aca9503dc2b9a344e1c2474d7428d34301ad45e47a3e787f5864d935ba795",
+          "scripts/balance/proposal.ts": "c3bd4b3a2d0d592f4a394911032cdec51fc68823622e80e8d877a201e597cc26",
+          "scripts/balance/round-eight-dungeons.ts": "bfc7568baa81ee162597aea32c64ae6c0b9ff06166b95811268430f093bf6619",
+          "scripts/balance/round-five-dungeons.ts": "043e5b195a57cd54ee4155769cb0a5e6fb79ed42a2586ea66dcfb7dfde5a0d2e",
+          "scripts/balance/round-five-metrics.ts": "450c432a17d8005f9032f4901a0fcb61aa9be62b7166138f8732635313535b43",
+          "scripts/balance/round-five-weapons.ts": "68d4e09010c34ab78ca0946101df853663d51902c63b852979085737a3f451b0",
+          "scripts/balance/round-four-attributes.ts": "e1589f0563857b1b2223f3afe53cc6047bd8a77e8ce9201625431087d2843938",
+          "scripts/balance/round-four-duel-expectation.ts": "a78d7c43807f04a96977616fe4e8b76182594e1f600fb83084af440cc62ecc95",
+          "scripts/balance/round-four-dungeons.ts": "d9aa728c140ac431ec95005bf164b4ff1f7cba5bc558c0bef86d9b08e9c719e5",
+          "scripts/balance/round-four-metrics.ts": "82723f24b5247361a6628de42d3b875bae95a82bb769fa28156c4babfa362830",
+          "scripts/balance/round-four-weapons.ts": "9184947062def8b7c20cf223f4a98b6204d051abcefad011444a932235e35a32",
+          "scripts/balance/round-seven-dungeons.ts": "af2750f518a2850aa8a3ee8a06d0b5cb9e038924e5ca1860fdf3a5b47797a759",
+          "scripts/balance/round-six-dungeons.ts": "f46b0d5a843cf305e13ec198641ebbaf5af8d4e996923b6aec44c7d7a4dc9ef6",
+          "scripts/balance/round-three.ts": "adaef5b174eff35920c05ffaf1c550df1ac3c65df8b1eb78726ebde68be4e0af",
+          "scripts/balance/round-two.ts": "b18bb8ab4ded6a0c691d91ded723c3d07332df0cba1f2bcc2609a5b2ee23d185",
+          "scripts/balance/round4-tune-bosses.ts": "de8307d9c3a8d85d7a6eac3d05b3e5e442a50514f2b952913ce482c1c54a6031",
+          "scripts/balance/round4-tune-weapons.ts": "3959c7a2510495bb520cb3788d3ea8f4561d266298d4d12f67240469f0f20df5",
+          "scripts/balance/round5-tune-dungeons.ts": "5a8b6239160cb57353322c4c727e999ce47fcb1d1edcbcd4abd77ac9e66f8eb4",
+          "scripts/balance/round5-tune-weapons.ts": "8b1c2fe695f6da9f0017ef9559365d20a284e0af55b4be61fbe029fd8a53ce74",
+          "scripts/balance/round6-tune-dungeons.ts": "2a38fb592f63a2bd0109a7f0e766af9fabe70021729404fdb14fc093ab1f5d65",
+          "scripts/balance/round7-tune-dungeons.ts": "df8eabe6e72197734b746c887e6a86e5f91123ced4e0fa8d23465a90957852a5",
+          "scripts/balance/round8-tune-helpers.ts": "9cabff9be1f824e73c1428caae0023824ff156495119809461349dfe6cc49e8f",
+          "scripts/balance/run-proposal.ts": "ea1e8788cd77643866d8577107654c6b121de27e490046ddcbf8be2a07ce5b57",
+          "scripts/balance/run-sims.ts": "54b9dca218bfb778298f29b645a6f64bfa1a5dd505aaf547ddf952c381018a46",
+          "scripts/balance/sims.ts": "51054be6df6257576faeec5c15231ebed8d94353e460727e61323d4f878aba62",
+          "supabase/functions/_shared/domain/appearance.ts": "8b4409445c323a41d71902041b27d95b27411ea290c4bcfc26aec213fe643e00",
+          "supabase/functions/_shared/domain/arena.ts": "6cc1292c25666eaedea51040e451ad5fdddbf3e10560480c52f4d9b0b8dca2bb",
+          "supabase/functions/_shared/domain/bots.ts": "23c9c18bed1a23a40e12bcfd583bd8bb2fdabbd51cd9914c584b9af09ea1f3cd",
+          "supabase/functions/_shared/domain/build.ts": "6096ebbd135e5a753f6827b04fb0734bb3be961fbc351d6140cfb57ec9766025",
+          "supabase/functions/_shared/domain/catalog-v1.ts": "5b11259350fabb3ad9e349870b8802adac4af0aa1527614b010d949d3621d3d4",
+          "supabase/functions/_shared/domain/clock.ts": "6a749a9b83b5f82dca367245254276178d271f7b3bcdae837bd516c6d9868f2e",
+          "supabase/functions/_shared/domain/combat.ts": "290157aefe0965fd2694a685d3ccab40ce8b65d6dcfc0a0f9b5b006e233470a2",
+          "supabase/functions/_shared/domain/dungeon-grouping.ts": "e6855b5e93642eb71b578eadfabc4567b73f785c271a4a5457bc6aa2bd7bfc24",
+          "supabase/functions/_shared/domain/dungeon.ts": "9cb3f328255098318de532b6843412f0e745543603caac4fd33ad10a260de653",
+          "supabase/functions/_shared/domain/economy.ts": "b5ba731bc4facfeb544b595c2c16e31325c31de5519c7f3b8baa06f184149d1d",
+          "supabase/functions/_shared/domain/expedition.ts": "379c8dde54163408a311586ace8a3ddfb259858b48c02c3aca278c112ed91581",
+          "supabase/functions/_shared/domain/feedback.ts": "7b548265d38aac0402452901b68b7faff83b9038a46764ae98d036b3b4b6621b",
+          "supabase/functions/_shared/domain/inventory.ts": "968637545845aac8792de354c6822d48733bfbe05bd2230959d7a2a9cd4db89e",
+          "supabase/functions/_shared/domain/party-combat.ts": "2ef98a387cffed3ac7c11f3b97a1e03edbe9e135ad9ffc065081e4b1baf26248",
+          "supabase/functions/_shared/domain/random.ts": "7eae8f756e1860cce6d3a201c269a1bb45267f5f167c5c6a606effc53996fb7c",
+          "supabase/functions/_shared/domain/rules-v1.ts": "c8cf202d6fdec615a4277625b661e605017b95076c77369f07e5d4c4f9b7b2a0",
+          "supabase/functions/_shared/domain/rules-v2.ts": "d7454a5edb02b988fd4923f26c665129989c01c1eae33a357522afd749495b2f",
+          "supabase/functions/_shared/domain/rules.ts": "bd25e1c285e8f137ef8931892f3adb1a46f62a84e2370cca120029c58354e551",
+          "supabase/functions/_shared/domain/schedule-choice.ts": "6d5c762304ae0a3e8bc2683340b828cf5c99990439f6fdf54a8c40e330bfcfee",
+          "supabase/functions/_shared/domain/season.ts": "edb14e50e64213ae5237bd5f897a5bfa461192763d0f59a657d15c4da65d94cc",
+          "supabase/functions/_shared/domain/stats.ts": "ca08173c891cb2767491716c8d0e5fd220a889e6cf4d901a363c1e1fa8825608",
+          "supabase/functions/_shared/domain/titles.ts": "c32b1f32d5f4b188ecd87268b2c3e0c983d67c1bf861dd38f47c31e65f18c070",
+          "supabase/functions/_shared/domain/tournament-slot.ts": "4dc83d4d3cc8d7a0bb878a554d79cc0e16e5859c1429e05ea31d86bcc0e59855",
+          "supabase/functions/_shared/domain/tournament.ts": "08791b63cf95e3f9ba6af5e70caf37c3beb10a27eda16a70fe167854cf302a0a",
+          "supabase/functions/_shared/domain/types.ts": "f745de25a4f629cff45be64da4ab3be8a3f8c221e97efebb1637cd41b1c235ab",
+          "C:\\Avi\\Studies\\Projects\\Cloudiator\\design-d\\.superpowers\\balance-round8\\t01\\final\\raider-stronghold-screen.json": "54bf30ed6865145ccd15c23777cb3cc1bb33bb07ad20218eb014be8c3725f483"
+        }
+      },
+      {
+        "dungeon": "troll-hall",
+        "recipe": {
+          "kit": "medium",
+          "stance": "role",
+          "damageFactor": 1.12,
+          "healthFactor": 1.05
+        },
+        "accepted": false,
+        "summary": {
+          "recipe": {
+            "kit": "medium",
+            "stance": "role",
+            "damageFactor": 1.12,
+            "healthFactor": 1.05
+          },
+          "soloMedian": 0.1065,
+          "pairMedian": 0.0815,
+          "fullMedian": 0.2195,
+          "requiredMedian": 0.2005,
+          "groups": [
+            {
+              "name": "solo",
+              "count": 27,
+              "median": 0.1065,
+              "low95": 0.08196486217038512,
+              "high95": 0.13728116957564662,
+              "minimum": 0.006,
+              "maximum": 0.227
+            },
+            {
+              "name": "pair",
+              "count": 81,
+              "median": 0.0815,
+              "low95": 0.060221814453739066,
+              "high95": 0.10942104268911809,
+              "minimum": 0.015,
+              "maximum": 0.3435
+            },
+            {
+              "name": "full-expanded",
+              "count": 81,
+              "median": 0.2195,
+              "low95": 0.1847852040303491,
+              "high95": 0.25866717692203184,
+              "minimum": 0.02,
+              "maximum": 0.3675
+            },
+            {
+              "name": "full-required",
+              "count": 12,
+              "median": 0.2005,
+              "low95": 0.16718517865348936,
+              "high95": 0.2385687896004789,
+              "minimum": 0.021,
+              "maximum": 0.3365
+            }
+          ],
+          "replacementComparisons": 486,
+          "worstReplacement": -0.09300000000000003,
+          "failedReplacements": 110,
+          "worstExamples": [
+            {
+              "before": {
+                "classes": [
+                  "berserker",
+                  "guardian"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive"
+                ],
+                "armor": [
+                  "medium",
+                  "medium"
+                ],
+                "rate": 0.3435
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "defensive",
+                  "defensive",
+                  "balanced"
+                ],
+                "armor": [
+                  "medium",
+                  "medium",
+                  "medium"
+                ],
+                "rate": 0.2505
+              },
+              "delta": -0.09300000000000003
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker"
+                ],
+                "stances": [
+                  "offensive"
+                ],
+                "armor": [
+                  "light"
+                ],
+                "rate": 0.129
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "duelist"
+                ],
+                "stances": [
+                  "offensive",
+                  "offensive"
+                ],
+                "armor": [
+                  "light",
+                  "heavy"
+                ],
+                "rate": 0.036
+              },
+              "delta": -0.093
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker"
+                ],
+                "stances": [
+                  "balanced"
+                ],
+                "armor": [
+                  "light"
+                ],
+                "rate": 0.112
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "duelist"
+                ],
+                "stances": [
+                  "balanced",
+                  "offensive"
+                ],
+                "armor": [
+                  "light",
+                  "heavy"
+                ],
+                "rate": 0.024
+              },
+              "delta": -0.088
+            },
+            {
+              "before": {
+                "classes": [
+                  "berserker"
+                ],
+                "stances": [
+                  "balanced"
+                ],
+                "armor": [
+                  "light"
+                ],
+                "rate": 0.112
+              },
+              "after": {
+                "classes": [
+                  "berserker",
+                  "guardian"
+                ],
+                "stances": [
+                  "balanced",
+                  "offensive"
+                ],
+                "armor": [
+                  "light",
+                  "heavy"
+                ],
+                "rate": 0.027
+              },
+              "delta": -0.085
+            },
+            {
+              "before": {
+                "classes": [
+                  "guardian"
+                ],
+                "stances": [
+                  "balanced"
+                ],
+                "armor": [
+                  "light"
+                ],
+                "rate": 0.1085
+              },
+              "after": {
+                "classes": [
+                  "guardian",
+                  "duelist"
+                ],
+                "stances": [
+                  "balanced",
+                  "offensive"
+                ],
+                "armor": [
+                  "light",
+                  "heavy"
+                ],
+                "rate": 0.024
+              },
+              "delta": -0.08449999999999999
+            }
+          ],
+          "bossTimeouts": 0
+        },
+        "fullCellsUnchanged": 108,
+        "fullMinimum": 0.02,
+        "fullMaximum": 0.3675,
+        "acceptedTrollCellExceptions": 48,
+        "shape": {
+          "minimumEntryHealth": 220,
+          "normalBalancedUnarmored": 35,
+          "criticalBalancedUnarmored": 60,
+          "maximumUnarmoredHit": 66,
+          "maximumFraction": 0.3,
+          "minimumHitsToKillUnarmored": 4,
+          "minimumHitsToKillLight": 5,
+          "noOneShotPass": true,
+          "healthFloorPass": true,
+          "intervalMs": 1300,
+          "intervalPass": true,
+          "rows": [
+            {
+              "classId": "berserker",
+              "stance": "balanced",
+              "health": 220,
+              "normal": 35,
+              "critical": 60,
+              "fraction": 0.2727272727272727,
+              "lightCritical": 43
+            },
+            {
+              "classId": "berserker",
+              "stance": "offensive",
+              "health": 220,
+              "normal": 39,
+              "critical": 66,
+              "fraction": 0.3,
+              "lightCritical": 48
+            },
+            {
+              "classId": "berserker",
+              "stance": "defensive",
+              "health": 220,
+              "normal": 30,
+              "critical": 51,
+              "fraction": 0.2318181818181818,
+              "lightCritical": 37
+            },
+            {
+              "classId": "guardian",
+              "stance": "balanced",
+              "health": 228,
+              "normal": 35,
+              "critical": 60,
+              "fraction": 0.2631578947368421,
+              "lightCritical": 43
+            },
+            {
+              "classId": "guardian",
+              "stance": "offensive",
+              "health": 228,
+              "normal": 39,
+              "critical": 66,
+              "fraction": 0.2894736842105263,
+              "lightCritical": 48
+            },
+            {
+              "classId": "guardian",
+              "stance": "defensive",
+              "health": 228,
+              "normal": 30,
+              "critical": 51,
+              "fraction": 0.2236842105263158,
+              "lightCritical": 37
+            },
+            {
+              "classId": "duelist",
+              "stance": "balanced",
+              "health": 220,
+              "normal": 35,
+              "critical": 60,
+              "fraction": 0.2727272727272727,
+              "lightCritical": 43
+            },
+            {
+              "classId": "duelist",
+              "stance": "offensive",
+              "health": 220,
+              "normal": 39,
+              "critical": 66,
+              "fraction": 0.3,
+              "lightCritical": 48
+            },
+            {
+              "classId": "duelist",
+              "stance": "defensive",
+              "health": 220,
+              "normal": 30,
+              "critical": 51,
+              "fraction": 0.2318181818181818,
+              "lightCritical": 37
+            }
+          ]
+        },
+        "length": [
+          {
+            "humans": 1,
+            "today": {
+              "reached": 53906,
+              "meanDurationMs": 36555.301432122586,
+              "meanBossTurns": 27.603587726783662,
+              "meanAttackAttempts": 125.02081400957222
+            },
+            "proposed": {
+              "reached": 54000,
+              "meanDurationMs": 44809.46442592593,
+              "meanBossTurns": 34.41118518518518,
+              "meanAttackAttempts": 179.37885185185186
+            }
+          },
+          {
+            "humans": 2,
+            "today": {
+              "reached": 162000,
+              "meanDurationMs": 29854.92870987654,
+              "meanBossTurns": 22.446925925925925,
+              "meanAttackAttempts": 123.83593827160495
+            },
+            "proposed": {
+              "reached": 162000,
+              "meanDurationMs": 47629.332851851854,
+              "meanBossTurns": 36.57651234567901,
+              "meanAttackAttempts": 191.82518518518518
+            }
+          },
+          {
+            "humans": 3,
+            "today": {
+              "reached": 162000,
+              "meanDurationMs": 26093.818351851853,
+              "meanBossTurns": 19.614956790123458,
+              "meanAttackAttempts": 119.69662345679012
+            },
+            "proposed": {
+              "reached": 162000,
+              "meanDurationMs": 49305.36688271605,
+              "meanBossTurns": 37.82871604938271,
+              "meanAttackAttempts": 203.8175740740741
+            }
+          }
+        ],
+        "allFullLengthsPass": true,
+        "allLengthsPass": true,
+        "worstIntervals": [
+          {
+            "before": {
+              "classes": [
+                "berserker",
+                "guardian"
+              ],
+              "stances": [
+                "defensive",
+                "defensive"
+              ],
+              "armor": [
+                "medium",
+                "medium"
+              ],
+              "rate": 0.3435
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "defensive",
+                "defensive",
+                "balanced"
+              ],
+              "armor": [
+                "medium",
+                "medium",
+                "medium"
+              ],
+              "rate": 0.2505
+            },
+            "delta": -0.09300000000000003,
+            "low95": -0.1384116537431355,
+            "high95": -0.04711872249201926
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker"
+              ],
+              "stances": [
+                "offensive"
+              ],
+              "armor": [
+                "light"
+              ],
+              "rate": 0.129
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "duelist"
+              ],
+              "stances": [
+                "offensive",
+                "offensive"
+              ],
+              "armor": [
+                "light",
+                "heavy"
+              ],
+              "rate": 0.036
+            },
+            "delta": -0.093,
+            "low95": -0.11906806044038093,
+            "high95": -0.0664623157947738
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker"
+              ],
+              "stances": [
+                "balanced"
+              ],
+              "armor": [
+                "light"
+              ],
+              "rate": 0.112
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "duelist"
+              ],
+              "stances": [
+                "balanced",
+                "offensive"
+              ],
+              "armor": [
+                "light",
+                "heavy"
+              ],
+              "rate": 0.024
+            },
+            "delta": -0.088,
+            "low95": -0.1114383360929871,
+            "high95": -0.06411728873167548
+          },
+          {
+            "before": {
+              "classes": [
+                "berserker"
+              ],
+              "stances": [
+                "balanced"
+              ],
+              "armor": [
+                "light"
+              ],
+              "rate": 0.112
+            },
+            "after": {
+              "classes": [
+                "berserker",
+                "guardian"
+              ],
+              "stances": [
+                "balanced",
+                "offensive"
+              ],
+              "armor": [
+                "light",
+                "heavy"
+              ],
+              "rate": 0.027
+            },
+            "delta": -0.085,
+            "low95": -0.10889361812900777,
+            "high95": -0.060677155849359496
+          },
+          {
+            "before": {
+              "classes": [
+                "guardian"
+              ],
+              "stances": [
+                "balanced"
+              ],
+              "armor": [
+                "light"
+              ],
+              "rate": 0.1085
+            },
+            "after": {
+              "classes": [
+                "guardian",
+                "duelist"
+              ],
+              "stances": [
+                "balanced",
+                "offensive"
+              ],
+              "armor": [
+                "light",
+                "heavy"
+              ],
+              "rate": 0.024
+            },
+            "delta": -0.08449999999999999,
+            "low95": -0.10772929115055012,
+            "high95": -0.06084400768676791
+          }
+        ],
+        "sourceHashes": {
+          "scripts/balance/proposal-combat.ts": "5f0aca9503dc2b9a344e1c2474d7428d34301ad45e47a3e787f5864d935ba795",
+          "scripts/balance/proposal.ts": "c3bd4b3a2d0d592f4a394911032cdec51fc68823622e80e8d877a201e597cc26",
+          "scripts/balance/round-eight-dungeons.ts": "bfc7568baa81ee162597aea32c64ae6c0b9ff06166b95811268430f093bf6619",
+          "scripts/balance/round-five-dungeons.ts": "043e5b195a57cd54ee4155769cb0a5e6fb79ed42a2586ea66dcfb7dfde5a0d2e",
+          "scripts/balance/round-five-metrics.ts": "450c432a17d8005f9032f4901a0fcb61aa9be62b7166138f8732635313535b43",
+          "scripts/balance/round-five-weapons.ts": "68d4e09010c34ab78ca0946101df853663d51902c63b852979085737a3f451b0",
+          "scripts/balance/round-four-attributes.ts": "e1589f0563857b1b2223f3afe53cc6047bd8a77e8ce9201625431087d2843938",
+          "scripts/balance/round-four-duel-expectation.ts": "a78d7c43807f04a96977616fe4e8b76182594e1f600fb83084af440cc62ecc95",
+          "scripts/balance/round-four-dungeons.ts": "d9aa728c140ac431ec95005bf164b4ff1f7cba5bc558c0bef86d9b08e9c719e5",
+          "scripts/balance/round-four-metrics.ts": "82723f24b5247361a6628de42d3b875bae95a82bb769fa28156c4babfa362830",
+          "scripts/balance/round-four-weapons.ts": "9184947062def8b7c20cf223f4a98b6204d051abcefad011444a932235e35a32",
+          "scripts/balance/round-seven-dungeons.ts": "af2750f518a2850aa8a3ee8a06d0b5cb9e038924e5ca1860fdf3a5b47797a759",
+          "scripts/balance/round-six-dungeons.ts": "f46b0d5a843cf305e13ec198641ebbaf5af8d4e996923b6aec44c7d7a4dc9ef6",
+          "scripts/balance/round-three.ts": "adaef5b174eff35920c05ffaf1c550df1ac3c65df8b1eb78726ebde68be4e0af",
+          "scripts/balance/round-two.ts": "b18bb8ab4ded6a0c691d91ded723c3d07332df0cba1f2bcc2609a5b2ee23d185",
+          "scripts/balance/round4-tune-bosses.ts": "de8307d9c3a8d85d7a6eac3d05b3e5e442a50514f2b952913ce482c1c54a6031",
+          "scripts/balance/round4-tune-weapons.ts": "3959c7a2510495bb520cb3788d3ea8f4561d266298d4d12f67240469f0f20df5",
+          "scripts/balance/round5-tune-dungeons.ts": "5a8b6239160cb57353322c4c727e999ce47fcb1d1edcbcd4abd77ac9e66f8eb4",
+          "scripts/balance/round5-tune-weapons.ts": "8b1c2fe695f6da9f0017ef9559365d20a284e0af55b4be61fbe029fd8a53ce74",
+          "scripts/balance/round6-tune-dungeons.ts": "2a38fb592f63a2bd0109a7f0e766af9fabe70021729404fdb14fc093ab1f5d65",
+          "scripts/balance/round7-tune-dungeons.ts": "df8eabe6e72197734b746c887e6a86e5f91123ced4e0fa8d23465a90957852a5",
+          "scripts/balance/round8-tune-helpers.ts": "9cabff9be1f824e73c1428caae0023824ff156495119809461349dfe6cc49e8f",
+          "scripts/balance/run-proposal.ts": "ea1e8788cd77643866d8577107654c6b121de27e490046ddcbf8be2a07ce5b57",
+          "scripts/balance/run-sims.ts": "54b9dca218bfb778298f29b645a6f64bfa1a5dd505aaf547ddf952c381018a46",
+          "scripts/balance/sims.ts": "51054be6df6257576faeec5c15231ebed8d94353e460727e61323d4f878aba62",
+          "supabase/functions/_shared/domain/appearance.ts": "8b4409445c323a41d71902041b27d95b27411ea290c4bcfc26aec213fe643e00",
+          "supabase/functions/_shared/domain/arena.ts": "6cc1292c25666eaedea51040e451ad5fdddbf3e10560480c52f4d9b0b8dca2bb",
+          "supabase/functions/_shared/domain/bots.ts": "23c9c18bed1a23a40e12bcfd583bd8bb2fdabbd51cd9914c584b9af09ea1f3cd",
+          "supabase/functions/_shared/domain/build.ts": "6096ebbd135e5a753f6827b04fb0734bb3be961fbc351d6140cfb57ec9766025",
+          "supabase/functions/_shared/domain/catalog-v1.ts": "5b11259350fabb3ad9e349870b8802adac4af0aa1527614b010d949d3621d3d4",
+          "supabase/functions/_shared/domain/clock.ts": "6a749a9b83b5f82dca367245254276178d271f7b3bcdae837bd516c6d9868f2e",
+          "supabase/functions/_shared/domain/combat.ts": "290157aefe0965fd2694a685d3ccab40ce8b65d6dcfc0a0f9b5b006e233470a2",
+          "supabase/functions/_shared/domain/dungeon-grouping.ts": "e6855b5e93642eb71b578eadfabc4567b73f785c271a4a5457bc6aa2bd7bfc24",
+          "supabase/functions/_shared/domain/dungeon.ts": "9cb3f328255098318de532b6843412f0e745543603caac4fd33ad10a260de653",
+          "supabase/functions/_shared/domain/economy.ts": "b5ba731bc4facfeb544b595c2c16e31325c31de5519c7f3b8baa06f184149d1d",
+          "supabase/functions/_shared/domain/expedition.ts": "379c8dde54163408a311586ace8a3ddfb259858b48c02c3aca278c112ed91581",
+          "supabase/functions/_shared/domain/feedback.ts": "7b548265d38aac0402452901b68b7faff83b9038a46764ae98d036b3b4b6621b",
+          "supabase/functions/_shared/domain/inventory.ts": "968637545845aac8792de354c6822d48733bfbe05bd2230959d7a2a9cd4db89e",
+          "supabase/functions/_shared/domain/party-combat.ts": "2ef98a387cffed3ac7c11f3b97a1e03edbe9e135ad9ffc065081e4b1baf26248",
+          "supabase/functions/_shared/domain/random.ts": "7eae8f756e1860cce6d3a201c269a1bb45267f5f167c5c6a606effc53996fb7c",
+          "supabase/functions/_shared/domain/rules-v1.ts": "c8cf202d6fdec615a4277625b661e605017b95076c77369f07e5d4c4f9b7b2a0",
+          "supabase/functions/_shared/domain/rules-v2.ts": "d7454a5edb02b988fd4923f26c665129989c01c1eae33a357522afd749495b2f",
+          "supabase/functions/_shared/domain/rules.ts": "bd25e1c285e8f137ef8931892f3adb1a46f62a84e2370cca120029c58354e551",
+          "supabase/functions/_shared/domain/schedule-choice.ts": "6d5c762304ae0a3e8bc2683340b828cf5c99990439f6fdf54a8c40e330bfcfee",
+          "supabase/functions/_shared/domain/season.ts": "edb14e50e64213ae5237bd5f897a5bfa461192763d0f59a657d15c4da65d94cc",
+          "supabase/functions/_shared/domain/stats.ts": "ca08173c891cb2767491716c8d0e5fd220a889e6cf4d901a363c1e1fa8825608",
+          "supabase/functions/_shared/domain/titles.ts": "c32b1f32d5f4b188ecd87268b2c3e0c983d67c1bf861dd38f47c31e65f18c070",
+          "supabase/functions/_shared/domain/tournament-slot.ts": "4dc83d4d3cc8d7a0bb878a554d79cc0e16e5859c1429e05ea31d86bcc0e59855",
+          "supabase/functions/_shared/domain/tournament.ts": "08791b63cf95e3f9ba6af5e70caf37c3beb10a27eda16a70fe167854cf302a0a",
+          "supabase/functions/_shared/domain/types.ts": "f745de25a4f629cff45be64da4ab3be8a3f8c221e97efebb1637cd41b1c235ab",
+          "C:\\Avi\\Studies\\Projects\\Cloudiator\\design-d\\.superpowers\\balance-round8\\t01\\final\\troll-hall-screen.json": "2833e449fdaf713d0851a97a5aed1add75b4ab3ef465ebee1590691651e72170"
+        }
+      }
+    ],
+    "rawResults": {
+      "path": "docs/balance/2026-11-17-round-8.json",
+      "sha256": "4297f916b3fd0020dbc56cf333b6e28d0de30157e4e75ff157d6b1eae0d94bf4"
+    }
+  }
 }

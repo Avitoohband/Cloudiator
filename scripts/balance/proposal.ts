@@ -205,7 +205,7 @@ export function weaponMatchup(level: number, weapon: Weapon, candidate: Candidat
 export const PARTY_CLASSES: readonly ClassId[] = ['berserker', 'guardian', 'duelist'];
 export type DungeonSetup = { level?: number; humans?: number; filler?: 'hireling' | 'bot'; stances?: readonly Stance[];
   armor?: ArmorKit | readonly ArmorKit[]; helperMultiplier?: number; helperHealthMultiplier?: number; helperArmor?: ArmorKit;
-  helperStance?: Stance; helperBuild?: 'stock' | 'entry-balanced' };
+  helperStance?: Stance; helperBuild?: 'stock' | 'entry-balanced'; allocations?: readonly Attrs[] };
 
 /** Dungeon-only post-snapshot setting. The retained 0.9 hired factor is already present in stock. */
 export function dungeonHelper(stock: FighterSnapshot, factor = 1, healthFactor = factor): FighterSnapshot {
@@ -219,10 +219,12 @@ export function dungeonParty(dungeon: Dungeon, candidate: Candidate, classes = P
   const humans = setup.humans ?? classes.length;
   if (!Number.isInteger(humans) || humans < 1 || humans > 3 || classes.length < humans) throw new RangeError('Expected one to three human classes');
   if (setup.stances && setup.stances.length !== humans) throw new RangeError('Supply one stance per human');
+  if (setup.allocations && setup.allocations.length !== humans) throw new RangeError('Supply one allocation per human');
   if (typeof setup.armor !== 'string' && setup.armor && setup.armor.length !== humans) throw new RangeError('Supply one armor kit per human');
   const party: SkirmishUnit[] = classes.slice(0, humans).map((classId, seat) => ({ id: `party-${seat}`, gladiatorId: `party-${seat}`, name: classId,
     side: 0, role: 'gladiator', seat, snapshot: simulationFighter(setup.level ?? dungeon.requiredLevel, candidate, { context: 'expedition', classId, weapon,
-      stance: setup.stances?.[seat] ?? 'balanced', armor: typeof setup.armor === 'string' ? setup.armor : setup.armor?.[seat] ?? 'light' }) }));
+      stance: setup.stances?.[seat] ?? 'balanced', armor: typeof setup.armor === 'string' ? setup.armor : setup.armor?.[seat] ?? 'light',
+      allocations: setup.allocations?.[seat] }) }));
   const roles = hiredRolesFor(party.map(unit => unit.snapshot.stance));
   for (const [index, role] of roles.entries()) {
     const seat = humans + index, filler = setup.filler ?? 'hireling';
@@ -255,6 +257,7 @@ export type DungeonMeasurement = {
   stageFights: number[]; totalBossStartingHealth: number; totalBossDurationMs: number;
   totalBossTurns: number; totalBossAttacks: number; totalPartyAttacks: number; meanBossTurns: number; meanCombinedAttackAttempts: number;
   humans: number; filler: string;
+  memberWins: { seat: number; entered: number[]; won: number[] }[];
   firstSeed: string; lastSeed: string;
 };
 
@@ -274,6 +277,7 @@ export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?
   let outcomes = '', freshOutcomes = '';
   const roomWins = [0, 0, 0];
   const stageFights = [0, 0, 0, 0];
+  const memberWins = party.filter(unit => unit.role === 'gladiator').map(unit => ({ seat: unit.seat!, entered: [0, 0, 0, 0], won: [0, 0, 0, 0] }));
   for (let n = 0; n < fights; n++) {
     const seed = `sim-${scenario}-${dungeon.id}-${n}`;
     let survivors = party.slice();
@@ -289,6 +293,12 @@ export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?
       const enemies = dungeonEnemies(dungeon, ordinal, candidate, override);
       const result = prepared(ordinal, survivors)(`${seed}:fight:${ordinal}`,
         [...hp, ...enemies.map(unit => unit.snapshot.maxHealth)]);
+      // The planner rewards every human who entered a won fight, including one who died in it.
+      for (const unit of survivors) if (unit.role === 'gladiator') {
+        const member = memberWins.find(row => row.seat === unit.seat)!;
+        member.entered[ordinal - 1]++;
+        if (result.winner === 0) member.won[ordinal - 1]++;
+      }
       if (ordinal === 4) {
         wonBoss = result.winner === 0; duration += result.durationMs;
         totalBossTurns += Math.floor(result.durationMs / dungeon.major.intervalMs);
@@ -319,7 +329,7 @@ export function measureDungeon(dungeon: Dungeon, candidate: Candidate, override?
     fights, wins, winRate: wins / fights, low95, high95, outcomes, roomsCleared, bossReached, reachedWithThree,
     bossWinRateGivenReached: bossReached ? wins / bossReached : 0, meanBossStartingHealth: bossReached ? startHealth / bossReached : 0,
     meanBossDurationMs: bossReached ? duration / bossReached : 0, freshBossWins, freshBossRate: freshBossWins / fights,
-    freshLow95, freshHigh95, freshOutcomes, roomWins, bossTimeouts, freshBossTimeouts, party,
+    freshLow95, freshHigh95, freshOutcomes, roomWins, bossTimeouts, freshBossTimeouts, party, memberWins,
     stageFights, totalBossStartingHealth: startHealth, totalBossDurationMs: duration,
     totalBossTurns, totalBossAttacks, totalPartyAttacks, meanBossTurns: bossReached ? totalBossTurns / bossReached : 0,
     meanCombinedAttackAttempts: bossReached ? (totalBossAttacks + totalPartyAttacks) / bossReached : 0,

@@ -1106,10 +1106,12 @@ test.describe('the Schedule under the active rules', () => {
     + 'If no bracket forms, regular Arena still costs 25 stamina and needs enough stamina.';
   const warning = (page: Page) => page.locator('.planning-form [role="note"]').filter({ hasText: WARNING });
   const savedLine = (page: Page) => page.locator('.schedule-saved');
-  /** Opens the Schedule with the clock held at `at`, the server having processed that slot. */
-  async function openHeld(page: Page, context: BrowserContext, at: number, setup: (state: OwnerState) => void, rulesVersion: string) {
+  /** Opens the Schedule with the clock held at `at`, the server having processed that slot; `before` adjusts the transport before the page loads. */
+  async function openHeld(page: Page, context: BrowserContext, at: number, setup: (state: OwnerState) => void, rulesVersion: string,
+    before?: (flow: Awaited<ReturnType<typeof planningFlow>>) => void) {
     const flow = await planningFlow(context, setup, { rulesVersion });
     flow.state().processedSlotIndex = Math.floor(at / SLOT_MS);
+    before?.(flow);
     await page.goto('/game/');
     await page.waitForFunction(() => window.__cloudiatorShell?.clock.synced() === true);
     const schedule = await openMenu(page, 'Schedule');
@@ -1282,12 +1284,13 @@ test.describe('the Schedule under the active rules', () => {
 
   test("gives no number for a Rest that depends on the day's earlier Training, which the Schedule cannot know", async ({ page, context }, testInfo) => {
     // The afternoon's Training runs (60 of 104 left); the player plans the morning and the afternoon as Rests and the evening as Training.
-    // Under v1 the next morning's Rest finds 60 - 20; under v2 the evening may be the day's third Training (a Rest that refills) or not.
+    // The owner's activities read, which tells how the day's morning settled (Patch 2.0), fails, so the morning is unknown. Under v1 the
+    // next morning's Rest finds 60 - 20; under v2 the evening may be the day's third Training (a Rest that refills) or not.
     const { flow } = await openHeld(page, context, AFTERNOON, state => {
       state.stamina = { current: 60, maximum: 104 };
       state.schedule = { morning: { kind: 'rest' }, afternoon: { kind: 'rest' }, evening: { kind: 'training' } };
       state.currentActivity = { ...state.currentActivity!, kind: 'training', startsAtMs: AFTERNOON_SLOT * SLOT_MS, endsAtMs: (AFTERNOON_SLOT + 1) * SLOT_MS };
-    }, 'v2');
+    }, 'v2', flow => flow.publicReads.fail('activities'));
     await expect(hintOf(page, 'morning')).toHaveText(NO_NUMBER);
     await expect(hintOf(page, 'morning').locator('b')).toHaveCount(0);
     // The next afternoon's Rest comes after the next morning's, which refills either way: its number is known.
@@ -1300,6 +1303,24 @@ test.describe('the Schedule under the active rules', () => {
     flow.publicReads.setRulesVersion('v1');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(hintOf(page, 'morning')).toHaveText('Refills stamina to full: +64 (40 → 104). Costs nothing.');
+    // Back on v2 the number goes again while the morning is unknown.
+    flow.publicReads.setRulesVersion('v2');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(hintOf(page, 'morning')).toHaveText(NO_NUMBER);
+    // Once the read answers, the morning is known and the number comes back. A morning settled without Training leaves the evening the
+    // day's second Training: 60 - 20 before the next morning's Rest.
+    flow.publicReads.fail('activities', false);
+    flow.publish();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(hintOf(page, 'morning')).toHaveText('Refills stamina to full: +64 (40 → 104). Costs nothing.');
+    // A morning settled as Training makes the evening's the day's third, a Rest that refills: the next morning's Rest adds nothing.
+    flow.publicReads.setOwner(flow.state());
+    flow.publicReads.setNotifications([{ summary: { activityId: randomUUID(), resolvedKind: 'training', result: 'completed', success: true,
+      rewards: { money: 0, renown: 0, xp: 0, attributePoints: 1, items: [], overflowMoney: 0 }, receiptId: randomUUID(),
+      settledAtMs: AFTERNOON_SLOT * SLOT_MS, replayExpiry: { state: 'expired' } } }]);
+    flow.publish();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(hintOf(page, 'morning')).toHaveText('Stamina will already be full (104): this rest adds nothing. Costs nothing.');
     expect(flow.commands).toEqual([]);
   });
 

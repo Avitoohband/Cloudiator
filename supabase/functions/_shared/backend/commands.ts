@@ -86,6 +86,9 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'claim-daily-reward': valid = shape(); break;
     case 'drink-stamina-potion': valid = shape(); break;
     case 'salvage-item': case 'forge-upgrade': valid = shape('itemId') && uuid(value.itemId); break;
+    case 'buy-bag-slots': valid = shape(); break;
+    case 'redeem-coupon': valid = shape('code') && typeof value.code === 'string' && /^[A-Za-z0-9 -]{4,40}$/.test(value.code); break;
+    case 'set-looks': valid = shape('banner', 'pet') && oneOf(value.banner, ['none', 'arena', 'supporter']) && oneOf(value.pet, ['none', 'camp-dog']); break;
   }
   return valid ? value as GameCommand : null;
 }
@@ -99,6 +102,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true,
   'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
   'buy-back': true, 'claim-daily-reward': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
+  'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
@@ -111,7 +115,7 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks'>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -154,6 +158,9 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
             : command.kind === 'drink-stamina-potion' ? await deps.database.drinkStaminaPotion(actor, command)
             : command.kind === 'salvage-item' ? await deps.database.salvageItem(actor, command)
             : command.kind === 'forge-upgrade' ? await deps.database.forgeUpgrade(actor, command)
+            : command.kind === 'buy-bag-slots' ? await deps.database.buyBagSlots(actor, command)
+            : command.kind === 'redeem-coupon' ? await deps.database.redeemCoupon(actor, command)
+            : command.kind === 'set-looks' ? await deps.database.setLooks(actor, command)
               : INVENTORY_KINDS.includes(command.kind) ? await deps.database.inventory(actor, command as InventoryCommand)
                 : MARKET_KINDS.includes(command.kind) ? await deps.database.market(actor, command as MarketCommand)
                   : await deps.database.plan(actor, command as PlanningCommand);

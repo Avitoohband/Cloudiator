@@ -49,6 +49,9 @@
     "supabase/functions/game-command/index.ts",
     "supabase/functions/game-worker/index.ts",
     "supabase/functions/game-info/index.ts",
+    "supabase/functions/payment-checkout/index.ts",
+    "supabase/functions/payment-webhook/index.ts",
+    "supabase/functions/payment-reconcile/index.ts",
     "tests/backend/edge.deno.ts"
   ]
 }

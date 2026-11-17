@@ -37,7 +37,7 @@ export function statusFor(code: ApiErrorCode): number {
  * Count streamed bytes as well as Content-Length; a caller cannot bypass the bound by omitting the header. game-command reads up to
  * 16,384 bytes (the default); game-info passes its own GAME_INFO_BODY_LIMIT (M40: 32,768, a 24,000-byte document and its envelope).
  */
-export async function readCommandBody(request: Request, maximum = 16_384): Promise<unknown> {
+export async function readJsonBody(request: Request, maximum: number): Promise<unknown> {
   if (Number(request.headers.get('Content-Length')) > maximum) throw new RangeError('body-size');
   const reader = request.body?.getReader();
   if (!reader) throw new SyntaxError('body');
@@ -56,4 +56,18 @@ export async function readCommandBody(request: Request, maximum = 16_384): Promi
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+}
+
+/** R5: retain the caller's limit (Game Info uses 32,768); ordinary commands keep their 16,384-byte default. */
+export function readCommandBody(request: Request, maximum = 16_384): Promise<unknown> {
+  return readJsonBody(request, maximum);
+}
+
+/** Same fixed-length digest comparison as handleWorker, without changing the balance plan's jobs.ts. */
+export async function bearerMatches(secret: string, header: string | null): Promise<boolean> {
+  const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+  const [expected, supplied] = await Promise.all([digest(`Bearer ${secret}`), digest(header ?? '')]);
+  let difference = 0;
+  for (let index = 0; index < expected.length; index++) difference |= expected[index] ^ supplied[index];
+  return !!secret && difference === 0;
 }

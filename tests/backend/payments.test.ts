@@ -1,0 +1,350 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createCheckoutHandler, createWebhookHandler, createReconcileHandler, createPaymentStore } from '../../supabase/functions/_shared/backend/payments.ts';
+import type { PaymentStore, PaymentRecord } from '../../supabase/functions/_shared/backend/payments.ts';
+import type { CaptureFacts, CheckoutResult, PaymentOutcome } from '../../supabase/functions/_shared/contracts/payments.ts';
+import { makePayPalClient, paypalConfig } from '../../supabase/functions/_shared/backend/paypal.ts';
+import { createFakePayPal } from '../fixtures/fake-paypal.mjs';
+import { bearerMatches, readCommandBody, readJsonBody } from '../../supabase/functions/_shared/backend/http.ts';
+import { createClient } from '@supabase/supabase-js';
+import { readFileSync } from 'node:fs';
+import { marketErrorText } from '../../src/features/market/market-text';
+
+const origin = 'https://cloudiator.example', actorId = '11111111-1111-4111-8111-111111111111';
+const orderId = '22222222-2222-4222-8222-222222222222';
+function setup() {
+  const values: Record<string, string> = { PAYPAL_ENV: 'sandbox', PAYPAL_CLIENT_ID: crypto.randomUUID(), PAYPAL_CLIENT_SECRET: crypto.randomUUID(),
+    PAYPAL_WEBHOOK_ID: crypto.randomUUID(), PAYPAL_MERCHANT_ID: crypto.randomUUID(), PAYMENT_RETURN_ORIGIN: origin };
+  const config = paypalConfig(name => values[name], [origin]);
+  const captureKey = crypto.randomUUID(), createKey = crypto.randomUUID();
+  const order: PaymentRecord = { orderId, ownerId: actorId, sku: 'supporter-banner', amountMinor: 299, currency: 'USD', environment: 'sandbox',
+    providerOrderId: 'ORDER1', captureId: null, status: 'open', createdAtMs: Date.now(), captureKey };
+  const capture: CaptureFacts = { captureId: 'CAPTURE1', providerOrderId: 'ORDER1', status: 'COMPLETED', customId: orderId,
+    invoiceId: orderId, amountMinor: 299, currency: 'USD', payeeMerchantId: config.merchantId };
+  const reserved = { id: orderId, sku: 'supporter-banner' as const, amountMinor: 299, currency: 'USD' as const, environment: 'sandbox' as const,
+    status: 'created' as const, createKey, providerOrderId: null as string | null, approvalUrl: null as string | null };
+  const store = {
+    settings: vi.fn(async () => ({ checkoutEnabled: true, environment: 'sandbox' as const })),
+    reserve: vi.fn(async () => ({ ok: true as const, order: { ...reserved } })),
+    attach: vi.fn(async () => ({ ok: true as const, orderId, status: 'open' as const })),
+    beginCapture: vi.fn(async () => ({ status: 'capturing' as const, providerOrderId: 'ORDER1', captureKey })),
+    facts: vi.fn(async (_id: string): Promise<PaymentRecord | null> => ({ ...order })),
+    apply: vi.fn(async (outcome: PaymentOutcome): Promise<CheckoutResult> => ({ ok: true, orderId: outcome.orderId,
+      status: outcome.kind === 'completed' ? 'paid' : outcome.kind === 'full-refund' ? 'refunded' : outcome.kind === 'not-approved' ? 'open'
+        : outcome.kind === 'declined' ? 'failed' : outcome.kind === 'cancelled' ? 'cancelled' : outcome.kind === 'pending' ? 'pending' : 'review' })),
+    due: vi.fn(async (_batch: number): Promise<PaymentRecord[]> => []), cleanup: vi.fn(async () => undefined), consumeWebhookRate: vi.fn(async (): Promise<number | null> => null),
+  } satisfies PaymentStore;
+  const paypal = { config, createOrder: vi.fn(async () => ({ providerOrderId: 'ORDER1', approvalUrl: config.checkoutOrigin + '/checkoutnow?token=ORDER1' })),
+    getOrder: vi.fn(async () => ({ status: 'APPROVED', captures: [] as CaptureFacts[] })),
+    captureOrder: vi.fn(async (): Promise<CaptureFacts | 'not-approved' | 'declined'> => ({ ...capture })),
+    getCapture: vi.fn(async () => ({ ...capture })), verifyWebhook: vi.fn(async () => true) };
+  const consumeRate = vi.fn(async (): Promise<number | null> => null);
+  const verifyActor = vi.fn(async () => ({ userId: actorId }));
+  const deps = { allowedOrigins: [origin], verifyActor, consumeRate, paypal, store, env: 'sandbox' as const };
+  const checkout = createCheckoutHandler(deps), webhook = createWebhookHandler(deps);
+  const secret = crypto.randomUUID() + crypto.randomUUID();
+  const reconcile = createReconcileHandler({ ...deps, secret });
+  const send = (body: unknown, from = origin) => checkout(new Request('https://api.example/checkout?token=FORGED', {
+    method: 'POST', headers: { Origin: from, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+  const event = (type = 'PAYMENT.CAPTURE.COMPLETED', resource: unknown = { id: 'CAPTURE1' }) => ({ id: 'EVENT1', event_type: type, resource });
+  const headers = () => new Headers({ 'Content-Type': 'application/json', 'paypal-transmission-id': crypto.randomUUID(), 'paypal-transmission-time': new Date().toISOString(),
+    'paypal-transmission-sig': crypto.randomUUID(), 'paypal-cert-url': 'https://api.sandbox.paypal.com/v1/notifications/certs/CERT1', 'paypal-auth-algo': 'SHA256withRSA' });
+  const deliver = (body = event(), extra = headers()) => webhook(new Request('https://api.example/webhook', { method: 'POST', headers: extra, body: JSON.stringify(body) }));
+  const recheck = (body: unknown = {}) => reconcile(new Request('https://api.example/reconcile', { method: 'POST', headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+  return { ...deps, order, capture, reserved, checkout, webhook, reconcile, secret, send, deliver, event, headers, recheck, captureKey };
+}
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+const bodyOf = async (response: Response) => ({ status: response.status, body: await response.json() });
+
+describe('checkout boundary', () => {
+  it('rejects foreign origins, absent identity and rate limits before store or provider access', async () => {
+    const s = setup();
+    expect((await s.send({ action: 'create', sku: 'camp-dog' }, 'https://foreign.example')).status).toBe(403);
+    expect(s.verifyActor).not.toHaveBeenCalled();
+    s.verifyActor.mockRejectedValueOnce(Error('unauthenticated'));
+    expect((await s.send({ action: 'create', sku: 'camp-dog' })).status).toBe(401);
+    s.consumeRate.mockResolvedValueOnce(1234);
+    expect(await bodyOf(await s.send({ action: 'create', sku: 'camp-dog' }))).toEqual({ status: 429, body: { ok: false, code: 'rate-limited', retryAfterMs: 1234 } });
+    expect(s.store.settings).not.toHaveBeenCalled(); expect(s.paypal.createOrder).not.toHaveBeenCalled();
+  });
+  it('preserves exact-origin preflights and rejects non-POST methods', async () => {
+    const s = setup(); const response = await s.checkout(new Request('https://api.example', { method: 'OPTIONS', headers: { Origin: origin } }));
+    expect(response.status).toBe(204); expect(response.headers.get('Access-Control-Allow-Origin')).toBe(origin); expect(response.headers.get('Access-Control-Max-Age')).toBe('7200');
+    expect((await s.checkout(new Request('https://api.example'))).status).toBe(405); expect(s.verifyActor).not.toHaveBeenCalled();
+  });
+  it.each(['price', 'amountMinor', 'currency', 'ownerId', 'providerOrderId', 'token'])('rejects extra %s authority before store or PayPal access', async key => {
+    const s = setup(); expect((await s.send({ action: 'create', sku: 'camp-dog', [key]: 'forged' })).status).toBe(400);
+    expect(s.store.settings).not.toHaveBeenCalled(); expect(s.paypal.createOrder).not.toHaveBeenCalled();
+  });
+  it('bounds streamed bytes and refuses malformed JSON, invalid UUIDs and unknown actions', async () => {
+    const s = setup();
+    for (const value of [{ action: 'create', sku: 'unknown' }, { action: 'capture', orderId: 'unknown' }, { action: 'approve', orderId }, [], null,
+      { action: 'create', sku: 'camp-dog', extra: 'x'.repeat(2048) }]) expect((await s.send(value)).status).toBe(400);
+    expect((await s.checkout(new Request('https://api.example', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' }))).status).toBe(400);
+    expect(s.store.settings).not.toHaveBeenCalled();
+  });
+  it('reuses the stored approval URL and the same create key after an uncertain provider response', async () => {
+    const s = setup(); s.paypal.createOrder.mockRejectedValueOnce(Error('provider failure'));
+    expect((await s.send({ action: 'create', sku: 'supporter-banner' })).status).toBe(503);
+    expect(s.store.attach).not.toHaveBeenCalled();
+    expect((await s.send({ action: 'create', sku: 'supporter-banner' })).status).toBe(200);
+    expect(s.paypal.createOrder.mock.calls.map(call => (call as unknown as [{ createKey: string }])[0].createKey)).toEqual([s.reserved.createKey, s.reserved.createKey]);
+    s.store.reserve.mockResolvedValueOnce({ ok: true, order: { ...s.reserved, status: 'open' as 'created', providerOrderId: 'ORDER1', approvalUrl: s.paypal.config.checkoutOrigin + '/checkoutnow?token=ORDER1' } });
+    expect((await s.send({ action: 'create', sku: 'supporter-banner' })).status).toBe(200); expect(s.paypal.createOrder).toHaveBeenCalledTimes(2);
+  });
+  it('pauses only creation and refuses every handler when runtime and database environments differ', async () => {
+    const s = setup(); s.store.settings.mockResolvedValue({ checkoutEnabled: false, environment: 'sandbox' });
+    expect(await bodyOf(await s.send({ action: 'create', sku: 'camp-dog' }))).toEqual({ status: 409, body: { ok: false, code: 'paused' } });
+    expect(s.store.reserve).not.toHaveBeenCalled();
+    expect((await s.send({ action: 'capture', orderId })).status).toBe(200);
+    expect((await s.send({ action: 'cancel', orderId })).status).toBe(200);
+    expect((await s.deliver()).status).toBe(200); expect((await s.recheck()).status).toBe(200);
+    s.store.settings.mockResolvedValue({ checkoutEnabled: true, environment: 'live' as 'sandbox' });
+    s.paypal.captureOrder.mockClear(); s.paypal.verifyWebhook.mockClear(); s.store.due.mockClear();
+    expect((await s.send({ action: 'capture', orderId })).status).toBe(503); expect((await s.deliver()).status).toBe(503); expect((await s.recheck()).status).toBe(503);
+    expect(s.paypal.captureOrder).not.toHaveBeenCalled(); expect(s.paypal.verifyWebhook).not.toHaveBeenCalled(); expect(s.store.due).not.toHaveBeenCalled();
+  });
+  it('returns its own public order fields when attach answers only ok, as the SQL contract permits', async () => {
+    const s = setup(); s.store.attach.mockResolvedValueOnce({ ok: true } as Awaited<ReturnType<typeof s.store.attach>>);
+    expect(await bodyOf(await s.send({ action: 'create', sku: 'supporter-banner' }))).toEqual({ status: 200, body: { ok: true, orderId, status: 'open',
+      approvalUrl: s.paypal.config.checkoutOrigin + '/checkoutnow?token=ORDER1' } });
+  });
+  it('uses the stored provider order and actor, returns terminal state on replay, and keeps an uncertain capture recoverable', async () => {
+    const s = setup(); expect((await s.send({ action: 'capture', orderId })).status).toBe(200);
+    expect(s.store.beginCapture).toHaveBeenCalledWith(orderId, actorId);
+    expect(s.paypal.captureOrder).toHaveBeenCalledWith('ORDER1', s.captureKey);
+    expect(s.store.apply.mock.calls[0][0]).toMatchObject({ orderId, providerOrderId: 'ORDER1', captureId: 'CAPTURE1', kind: 'completed' });
+    s.store.beginCapture.mockResolvedValueOnce({ status: 'paid' as 'capturing' } as Awaited<ReturnType<typeof s.store.beginCapture>>);
+    expect((await s.send({ action: 'capture', orderId })).status).toBe(200); expect(s.paypal.captureOrder).toHaveBeenCalledTimes(1);
+    s.paypal.captureOrder.mockRejectedValueOnce(Error('timeout'));
+    expect(await bodyOf(await s.send({ action: 'capture', orderId }))).toEqual({ status: 200, body: { ok: true, orderId, status: 'capturing' } });
+  });
+  it('maps not-approved and declined through the single transition', async () => {
+    const s = setup();
+    for (const kind of ['not-approved', 'declined'] as const) {
+      s.paypal.captureOrder.mockResolvedValueOnce(kind); await s.send({ action: 'capture', orderId }); expect(s.store.apply.mock.lastCall?.[0].kind).toBe(kind);
+    }
+  });
+  it('does not turn a store failure after capture into a successful response', async () => {
+    const s = setup(); s.store.apply.mockRejectedValueOnce(Error('store failure'));
+    expect((await s.send({ action: 'capture', orderId })).status).toBe(503);
+  });
+  it('hides another owner on capture and cancel before any provider call', async () => {
+    const s = setup(); s.store.facts.mockResolvedValue({ ...s.order, ownerId: crypto.randomUUID() });
+    for (const action of ['capture', 'cancel']) expect(await bodyOf(await s.send({ action, orderId }))).toEqual({ status: 404, body: { ok: false, code: 'not-found' } });
+    expect(s.paypal.getOrder).not.toHaveBeenCalled(); expect(s.paypal.captureOrder).not.toHaveBeenCalled(); expect(s.store.apply).not.toHaveBeenCalled();
+  });
+  it.each([{ amountMinor: 1 }, { currency: 'EUR' }, { payeeMerchantId: 'foreign' }, { customId: 'foreign' }, { invoiceId: 'foreign' }, { providerOrderId: 'OTHER' }])('applies nothing for mismatching facts %j', async mismatch => {
+    const s = setup(); s.paypal.captureOrder.mockResolvedValueOnce({ ...s.capture, ...mismatch });
+    expect((await s.send({ action: 'capture', orderId })).status).toBe(409); expect(s.store.apply).not.toHaveBeenCalled();
+  });
+  it('checks approval before cancellation and never cancels an approved payment', async () => {
+    const s = setup(); await s.send({ action: 'cancel', orderId }); expect(s.paypal.captureOrder).toHaveBeenCalledTimes(1);
+    s.paypal.getOrder.mockResolvedValueOnce({ status: 'CREATED', captures: [] });
+    await s.send({ action: 'cancel', orderId }); expect(s.store.apply.mock.lastCall?.[0].kind).toBe('cancelled');
+  });
+});
+
+describe('signature-verified webhook', () => {
+  it('runs checkout, approval, capture, verified refund and tamper refusal through the real REST client and in-process fake', async () => {
+    const s = setup(), fake = createFakePayPal({ get: name => name === 'PAYMENT_RETURN_ORIGIN' ? origin : undefined });
+    const paypal = makePayPalClient(fake.config, fake.fetch);
+    s.store.settings.mockResolvedValue({ checkoutEnabled: true, environment: 'fake' as 'sandbox' });
+    s.store.reserve.mockResolvedValue({ ok: true, order: { ...s.reserved, environment: 'fake' as 'sandbox' } });
+    s.store.facts.mockResolvedValue({ ...s.order, environment: 'fake' });
+    const deps = { ...s, env: 'fake' as const, paypal };
+    const checkout = createCheckoutHandler(deps), webhook = createWebhookHandler(deps);
+    const send = (body: unknown) => checkout(new Request('https://api.example', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+    const created = await (await send({ action: 'create', sku: 'supporter-banner' })).json();
+    await fake.fetch(created.approvalUrl + '&action=approve');
+    expect((await send({ action: 'capture', orderId })).status).toBe(200); expect(s.store.apply.mock.lastCall?.[0].kind).toBe('completed');
+    const refund = await fake.refund('CAPTURE1');
+    expect((await webhook(new Request('https://api.example', { method: 'POST', headers: refund.headers, body: JSON.stringify(refund.event) }))).status).toBe(200);
+    expect(s.store.apply.mock.lastCall?.[0].kind).toBe('full-refund');
+    const writes = s.store.apply.mock.calls.length;
+    expect((await webhook(new Request('https://api.example', { method: 'POST', headers: refund.headers,
+      body: JSON.stringify({ ...refund.event, resource: { ...refund.event.resource, id: 'CHANGED' } }) }))).status).toBe(401);
+    expect(s.store.apply.mock.calls).toHaveLength(writes);
+  });
+  it('ignores unknown event types without verification, rate consumption or store writes', async () => {
+    const s = setup(); expect(await bodyOf(await s.deliver(s.event('UNKNOWN')))).toEqual({ status: 200, body: { ok: true, ignored: true } });
+    expect(s.store.consumeWebhookRate).not.toHaveBeenCalled(); expect(s.paypal.verifyWebhook).not.toHaveBeenCalled(); expect(s.store.apply).not.toHaveBeenCalled();
+  });
+  it('rejects missing fields, stale and future times, wrong algorithms, credentials and foreign certificate hosts before API calls', async () => {
+    for (const change of [ { remove: 'paypal-transmission-id' }, { remove: 'paypal-transmission-sig' }, { remove: 'paypal-cert-url' },
+      { key: 'paypal-transmission-time', value: new Date(Date.now() - 4 * 86400_000 - 1000).toISOString() },
+      { key: 'paypal-transmission-time', value: new Date(Date.now() + 301_000).toISOString() }, { key: 'paypal-transmission-time', value: 'invalid' },
+      { key: 'paypal-auth-algo', value: 'none' }, { key: 'paypal-cert-url', value: 'https://api.sandbox.paypal.com.evil.example/cert' },
+      { key: 'paypal-cert-url', value: 'http://api.sandbox.paypal.com/cert' }, { key: 'paypal-cert-url', value: 'https://user@api.sandbox.paypal.com/cert' },
+      { key: 'paypal-cert-url', value: 'https://api.sandbox.paypal.com:444/cert' }, { key: 'paypal-cert-url', value: 'https://api.paypal.com/cert' }]) {
+      const s = setup(), headers = s.headers(); if (change.remove) headers.delete(change.remove); else headers.set(change.key!, change.value!);
+      expect((await s.deliver(s.event(), headers)).status).toBe(400); expect(s.paypal.verifyWebhook).not.toHaveBeenCalled(); expect(s.store.consumeWebhookRate).not.toHaveBeenCalled();
+    }
+  });
+  it('refuses bad signatures before reading an order or applying an event, and limits verification attempts', async () => {
+    const s = setup(); s.paypal.verifyWebhook.mockResolvedValueOnce(false);
+    expect((await s.deliver()).status).toBe(401); expect(s.store.facts).not.toHaveBeenCalled(); expect(s.store.apply).not.toHaveBeenCalled();
+    s.store.consumeWebhookRate.mockResolvedValueOnce(1000);
+    expect((await s.deliver()).status).toBe(429); expect(s.paypal.verifyWebhook).toHaveBeenCalledTimes(1);
+  });
+  it('accepts the configured fake checkout certificate origin when Edge reaches the API through host.docker.internal', async () => {
+    const s = setup();
+    s.paypal.config = { ...s.paypal.config, env: 'fake', apiBase: 'http://host.docker.internal:54399', checkoutOrigin: 'http://127.0.0.1:54399' };
+    s.store.settings.mockResolvedValueOnce({ checkoutEnabled: true, environment: 'fake' as 'sandbox' });
+    s.store.facts.mockResolvedValueOnce({ ...s.order, environment: 'fake' });
+    const webhook = createWebhookHandler({ ...s, env: 'fake' });
+    const headers = s.headers(); headers.set('paypal-cert-url', 'http://127.0.0.1:54399/cert/fake');
+    expect((await webhook(new Request('https://api.example', { method: 'POST', headers, body: JSON.stringify(s.event()) }))).status).toBe(200);
+    expect(s.paypal.verifyWebhook).toHaveBeenCalledTimes(1);
+  });
+  it('bounds webhook bodies and validates their envelope', async () => {
+    const s = setup();
+    for (const event of [{ id: 1, event_type: 'PAYMENT.CAPTURE.COMPLETED', resource: {} }, { id: 'EVENT', event_type: 'PAYMENT.CAPTURE.COMPLETED', resource: [] },
+      s.event('PAYMENT.CAPTURE.COMPLETED', { id: 'CAPTURE1', extra: 'x'.repeat(65_536) })]) expect((await s.deliver(event as ReturnType<typeof s.event>)).status).toBe(400);
+    expect(s.paypal.verifyWebhook).not.toHaveBeenCalled();
+  });
+  it('fetches authoritative capture facts then applies the provider event identity without buyer metadata', async () => {
+    const s = setup(); const delivered = s.event('PAYMENT.CAPTURE.COMPLETED', { id: 'CAPTURE1', amount: { value: '0.01' }, custom_id: 'forged' });
+    const response = await s.deliver(delivered); expect(response.status).toBe(200); expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    expect(s.paypal.getCapture).toHaveBeenCalledWith('CAPTURE1'); expect(s.store.facts).toHaveBeenCalledWith(orderId);
+    expect(s.store.apply.mock.lastCall?.[0]).toEqual({ environment: 'sandbox', orderId, providerOrderId: 'ORDER1', captureId: 'CAPTURE1',
+      eventId: 'EVENT1', eventType: 'PAYMENT.CAPTURE.COMPLETED', kind: 'completed', amountMinor: 299, currency: 'USD' });
+  });
+  it('parses a refund up link but fetches only the known capture API', async () => {
+    const s = setup(); s.paypal.getCapture.mockResolvedValueOnce({ ...s.capture, status: 'REFUNDED' });
+    const response = await s.deliver(s.event('PAYMENT.CAPTURE.REFUNDED', { id: 'REFUND1', links: [{ rel: 'up', href: 'https://never-fetch.example/v2/payments/captures/CAPTURE1' }] }));
+    expect(response.status).toBe(200);
+    expect(s.paypal.getCapture).toHaveBeenCalledWith('CAPTURE1'); expect(s.store.apply.mock.lastCall?.[0].kind).toBe('full-refund');
+  });
+  it('resolves reversals and disputes to their capture, and approved events to their stored provider order', async () => {
+    const s = setup();
+    await s.deliver(s.event('PAYMENT.CAPTURE.REVERSED', { links: [{ rel: 'up', href: 'https://api.sandbox.paypal.com/v2/payments/captures/CAPTURE1' }] }));
+    expect(s.store.apply.mock.lastCall?.[0].kind).toBe('reversal');
+    await s.deliver(s.event('CUSTOMER.DISPUTE.CREATED', { disputed_transactions: [{ seller_transaction_id: 'CAPTURE1' }] }));
+    expect(s.store.apply.mock.lastCall?.[0].kind).toBe('dispute');
+    await s.deliver(s.event('CHECKOUT.ORDER.APPROVED', { id: 'ORDER1', purchase_units: [{ custom_id: orderId }] }));
+    expect(s.store.beginCapture).toHaveBeenCalledWith(orderId, null); expect(s.store.apply.mock.lastCall?.[0].eventId).toBe('EVENT1');
+    s.store.beginCapture.mockClear(); await s.deliver(s.event('CHECKOUT.ORDER.APPROVED', { id: 'OTHER', purchase_units: [{ custom_id: orderId }] }));
+    expect(s.store.beginCapture).not.toHaveBeenCalled();
+  });
+  it('ignores unowned captures and mismatches, but returns 503 for a failed transition so PayPal retries', async () => {
+    const s = setup(); s.paypal.getCapture.mockResolvedValueOnce({ ...s.capture, amountMinor: 1 });
+    expect((await s.deliver()).status).toBe(200); expect(s.store.apply).not.toHaveBeenCalled();
+    s.store.facts.mockResolvedValueOnce(null); expect((await s.deliver()).status).toBe(200); expect(s.store.apply).not.toHaveBeenCalled();
+    s.store.apply.mockRejectedValueOnce(Error('store failure')); expect((await s.deliver()).status).toBe(503);
+  });
+  it('retries a verified refund while capture state is inconclusive, then records the confirmed refund event', async () => {
+    const s = setup();
+    s.store.facts.mockResolvedValue({ ...s.order, status: 'paid', captureId: 'CAPTURE1' });
+    const event = s.event('PAYMENT.CAPTURE.REFUNDED', { id: 'REFUND1', links: [{ rel: 'up', href: 'https://api.sandbox.paypal.com/v2/payments/captures/CAPTURE1' }] });
+    expect((await s.deliver(event)).status).toBe(503);
+    expect(s.store.apply).not.toHaveBeenCalled();
+    s.paypal.getCapture.mockResolvedValueOnce({ ...s.capture, status: 'REFUNDED' });
+    expect((await s.deliver(event)).status).toBe(200);
+    expect(s.store.apply.mock.lastCall?.[0]).toMatchObject({ eventId: 'EVENT1', kind: 'full-refund', captureId: 'CAPTURE1' });
+    expect(s.store.apply).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('bounded secret-authenticated reconciler', () => {
+  it('authenticates before store access and rejects extra input authority', async () => {
+    const s = setup();
+    expect((await s.reconcile(new Request('https://api.example', { method: 'POST', body: '{}' }))).status).toBe(401);
+    expect(s.store.settings).not.toHaveBeenCalled();
+    for (const body of [{ orderId: 'invalid' }, { orderId, providerOrderId: 'OTHER' }, [], null]) expect((await s.recheck(body)).status).toBe(400);
+    expect(s.store.due).not.toHaveBeenCalled();
+    expect(await bearerMatches(s.secret, `Bearer ${s.secret}`)).toBe(true); expect(await bearerMatches(s.secret, `Bearer ${s.secret}x`)).toBe(false);
+    expect(await bearerMatches('', 'Bearer ')).toBe(false);
+  });
+  it('reconciles created, open, capturing and pending states and returns counts only', async () => {
+    const s = setup();
+    const orders: PaymentRecord[] = [
+      { ...s.order, orderId: 'created', status: 'created', providerOrderId: null, createdAtMs: Date.now() - 3600_001 },
+      { ...s.order, orderId: 'fresh', status: 'created' },
+      { ...s.order, status: 'open' },
+      { ...s.order, orderId: 'stale', status: 'open', createdAtMs: Date.now() - 3 * 3600_000 - 1 },
+      { ...s.order, status: 'capturing' }, { ...s.order, status: 'pending', captureId: 'CAPTURE1' },
+    ];
+    s.store.due.mockResolvedValueOnce(orders);
+    s.store.facts.mockImplementation(async id => orders.find(order => order.orderId === id) ?? null);
+    s.paypal.getOrder.mockResolvedValueOnce({ status: 'APPROVED', captures: [] }).mockResolvedValueOnce({ status: 'CREATED', captures: [] })
+      .mockResolvedValueOnce({ status: 'COMPLETED', captures: [s.capture] });
+    const response = await s.recheck(); expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ checked: 6, changed: 5, failed: 0 });
+    expect(s.store.due).toHaveBeenCalledWith(20); expect(s.store.cleanup).toHaveBeenCalledTimes(1);
+  });
+  it('recaptures an approved capturing order with its persisted capture key', async () => {
+    const s = setup(); s.store.due.mockResolvedValueOnce([{ ...s.order, status: 'capturing' }]);
+    await s.recheck(); expect(s.paypal.captureOrder).toHaveBeenCalledWith('ORDER1', s.captureKey);
+  });
+  it('does not cancel a completed provider order whose capture facts are temporarily unavailable', async () => {
+    const s = setup(); s.store.due.mockResolvedValueOnce([{ ...s.order, createdAtMs: Date.now() - 4 * 3600_000 }]);
+    s.paypal.getOrder.mockResolvedValueOnce({ status: 'COMPLETED', captures: [] });
+    expect(await (await s.recheck()).json()).toEqual({ checked: 1, changed: 0, failed: 1 });
+    expect(s.store.apply).not.toHaveBeenCalled();
+  });
+  it('rechecks a paid order for a refund and counts failures independently', async () => {
+    const s = setup(); s.store.facts.mockResolvedValueOnce({ ...s.order, status: 'paid', captureId: 'CAPTURE1' });
+    s.paypal.getCapture.mockResolvedValueOnce({ ...s.capture, status: 'REFUNDED' });
+    expect(await (await s.recheck({ orderId })).json()).toEqual({ checked: 1, changed: 1, failed: 0 });
+    expect(s.store.due).not.toHaveBeenCalled(); expect(s.store.apply.mock.lastCall?.[0].kind).toBe('full-refund');
+    s.store.due.mockResolvedValueOnce([{ ...s.order, status: 'pending', captureId: 'CAPTURE1' }]); s.paypal.getCapture.mockRejectedValueOnce(Error('timeout'));
+    expect(await (await s.recheck()).json()).toEqual({ checked: 1, changed: 0, failed: 1 }); expect(s.store.cleanup).toHaveBeenCalledTimes(2);
+  });
+  it.each(['CREATED', 'PAYER_ACTION_REQUIRED', 'VOIDED'])('recovers a lost not-approved response with provider state %s and eventually closes the unpaid order', async status => {
+    const s = setup();
+    s.store.due.mockResolvedValueOnce([{ ...s.order, status: 'capturing', createdAtMs: Date.now() - 4 * 3600_000 }]);
+    s.paypal.getOrder.mockResolvedValueOnce({ status, captures: [] });
+    const response = await s.recheck();
+    expect(await response.json()).toEqual({ checked: 1, changed: 1, failed: 0 });
+    expect(s.store.apply.mock.calls.map(call => call[0].kind)).toEqual(['not-approved', 'cancelled']);
+    expect(s.paypal.captureOrder).not.toHaveBeenCalled();
+    expect(s.paypal.getCapture).not.toHaveBeenCalled();
+  });
+  it('preserves a concurrently paid order while recovering an unapproved capture', async () => {
+    const s = setup(); s.store.due.mockResolvedValueOnce([{ ...s.order, status: 'capturing' }]);
+    s.paypal.getOrder.mockResolvedValueOnce({ status: 'CREATED', captures: [] });
+    s.store.apply.mockResolvedValueOnce({ ok: true, orderId, status: 'paid' });
+    expect(await (await s.recheck()).json()).toEqual({ checked: 1, changed: 1, failed: 0 });
+    expect(s.store.apply.mock.calls.map(call => call[0].kind)).toEqual(['not-approved']);
+  });
+});
+
+describe('shared body reader and payment RPC adapter', () => {
+  it('keeps payment-only refusals on the existing generic fallback in the exhaustive Marketplace formatter', () => {
+    for (const code of ['owned', 'redeemed', 'paused'] as const) expect(marketErrorText(code, 'buy-listing')).toBe(marketErrorText('unavailable', 'buy-listing'));
+  });
+  it('preserves readCommandBody(request, maximum) for larger Game Info saves', async () => {
+    const body = JSON.stringify({ text: 'x'.repeat(25_000) });
+    const request = () => new Request('https://api.example', { method: 'POST', body });
+    await expect(readJsonBody(request(), 32_768)).resolves.toEqual(JSON.parse(body));
+    await expect(readCommandBody(request(), 32_768)).resolves.toEqual(JSON.parse(body));
+    await expect(readCommandBody(request())).rejects.toThrow('body-size');
+  });
+  it('uses only the defined service-role RPCs and sanitizes database exceptions', async () => {
+    const calls: { path: string; body: unknown }[] = [];
+    const client = createClient('http://127.0.0.1:54321', crypto.randomUUID(), { auth: { persistSession: false }, global: { fetch: async (input, init) => {
+      const path = new URL(String(input)).pathname; calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null });
+      return new Response(JSON.stringify(path.endsWith('/payment_settings') ? { checkout_enabled: false, environment: 'sandbox' }
+        : path.endsWith('/consume_webhook_rate') ? null : { ok: true }), { headers: { 'Content-Type': 'application/json' } });
+    } } });
+    const store = createPaymentStore(client);
+    expect(await store.settings()).toEqual({ checkoutEnabled: false, environment: 'sandbox' });
+    await store.reserve(actorId, 'camp-dog'); await store.attach(orderId, 'ORDER1', 'https://www.sandbox.paypal.com/checkoutnow');
+    await store.cleanup(); await store.consumeWebhookRate();
+    expect(calls.map(call => call.path.split('/').at(-1))).toEqual(['payment_settings', 'reserve_payment_order', 'attach_payment_order', 'cleanup_payment_records', 'consume_webhook_rate']);
+    expect(calls[1].body).toEqual({ actor_id: actorId, sku: 'camp-dog' });
+    expect(calls[2].body).toEqual({ order_id: orderId, provider_order_id: 'ORDER1', approval_url: 'https://www.sandbox.paypal.com/checkoutnow' });
+  });
+
+  it('wires all three entry points with explicit handler authorization and offline Deno checks', () => {
+    const config = readFileSync('supabase/config.toml', 'utf8');
+    const script = JSON.parse(readFileSync('package.json', 'utf8')).scripts.typecheck;
+    for (const name of ['payment-checkout', 'payment-webhook', 'payment-reconcile']) {
+      const path = `supabase/functions/${name}/index.ts`;
+      expect(readFileSync(path, 'utf8')).toContain('Deno.serve(');
+      expect(readFileSync(path, 'utf8')).toContain('paypalConfig(name => Deno.env.get(name), allowedOrigins)');
+      expect(config).toContain(`[functions.${name}]\nverify_jwt = false`);
+      expect(script).toContain(path);
+    }
+  });
+});

@@ -4,6 +4,10 @@ import type { Appearance } from '@domain/appearance';
 import type { HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
+import type { CheckoutRequest, CheckoutResult } from '@contracts/payments';
+import { isPaymentUuid, ORDER_STATUSES, parseCheckoutRequest } from '@contracts/payments';
+import { isApprovalUrl, readSupporterShop, type SupporterShopRead } from './payments';
+export type { SupporterShopRead } from './payments';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
   readRecent, readRestAfter, readRested, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
@@ -27,6 +31,8 @@ export interface GameGateway {
    */
   sendPresence(): Promise<PresenceResult>;
   owner(): Promise<OwnerState>;
+  supporterShop(): Promise<SupporterShopRead>;
+  checkout(request: CheckoutRequest): Promise<CheckoutResult>;
   world(): Promise<WorldSnapshot>;
   /** The world's revision and the server's time, and the server's newest patch (`latestPatch`, null when missing or malformed). */
   revision(): Promise<RevisionRead>;
@@ -145,12 +151,12 @@ export interface GameGateway {
 type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
 
 const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'conflict', 'processing', 'insufficient-funds', 'inventory-full', 'sold', 'expired',
-  'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required', 'action-limit'] satisfies readonly ApiErrorCode[];
+  'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required', 'action-limit', 'owned', 'redeemed', 'paused'] satisfies readonly ApiErrorCode[];
 /**
  * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
  * day; over it they answer `daily-limit`.
  */
-const FREE_CHANGE_KINDS: readonly GameCommand['kind'][] = ['wear-title', 'change-appearance', 'set-tournament-opt-in'];
+const FREE_CHANGE_KINDS: readonly GameCommand['kind'][] = ['wear-title', 'change-appearance', 'set-tournament-opt-in', 'set-looks'];
 /** A typed business refusal from the command endpoint (`retryAfterMs` kept when the server sent one). */
 const isRefusal = (result: object): result is { ok: false; code: ApiErrorCode; retryAfterMs?: number } =>
   'ok' in result && result.ok === false && 'code' in result && typeof result.code === 'string' && API_ERROR_CODES.includes(result.code);
@@ -268,7 +274,7 @@ export function createLiveGateway(): GameGateway {
       // A presence has no receipt: it goes through `sendPresence`.
       if (!['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
-        'drink-stamina-potion', 'salvage-item', 'forge-upgrade'].includes(input.kind)) {
+        'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
       }
       const answer = await post(input);
@@ -312,6 +318,37 @@ export function createLiveGateway(): GameGateway {
       return { ok: false, code: 'unavailable' };
     },
     owner: () => read(readOwner),
+    supporterShop: () => read(readSupporterShop),
+    async checkout(input) {
+      const request = parseCheckoutRequest(input);
+      if (!request) return { ok: false, code: 'invalid' };
+      const client = getBrowserClient();
+      if (!client) return { ok: false, code: 'unavailable' };
+      const ticket = epoch;
+      try {
+        const before = await client.auth.getSession(), session = before.data.session;
+        if (before.error || !session || (session.expires_at ?? 0) * 1000 <= Date.now()) return { ok: false, code: 'unauthenticated' };
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+        const response = await fetch(`${url}/functions/v1/payment-checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json',
+          apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(request) });
+        const result: unknown = await response.json();
+        const after = await client.auth.getSession();
+        if (ticket !== epoch || after.error || !after.data.session || session.user.id !== after.data.session.user.id
+          || (after.data.session.expires_at ?? 0) * 1000 <= Date.now()) return { ok: false, code: 'unavailable' };
+        if (result && typeof result === 'object') {
+          if (isRefusal(result)) return { ok: false, code: result.code,
+            ...(typeof result.retryAfterMs === 'number' && Number.isSafeInteger(result.retryAfterMs) && result.retryAfterMs >= 0 ? { retryAfterMs: result.retryAfterMs } : {}) };
+          if (response.ok && 'ok' in result && result.ok === true && 'orderId' in result && isPaymentUuid(result.orderId)
+            && (request.action === 'create' || request.orderId.toLowerCase() === result.orderId.toLowerCase())
+            && 'status' in result && ORDER_STATUSES.includes(result.status as typeof ORDER_STATUSES[number])) {
+            if ('approvalUrl' in result && (typeof result.approvalUrl !== 'string' || !isApprovalUrl(result.approvalUrl, url))) return { ok: false, code: 'unavailable' };
+            return { ok: true, orderId: result.orderId, status: result.status as typeof ORDER_STATUSES[number],
+              ...('approvalUrl' in result ? { approvalUrl: result.approvalUrl as string } : {}) };
+          }
+        }
+      } catch { /* Provider bodies, credentials and raw exceptions never reach a log or UI. */ }
+      return { ok: false, code: 'unavailable' };
+    },
     notifications: () => read(readNotifications),
     resultsSince: (gladiatorId, sinceMs) => read(client => readResultsSince(client, gladiatorId, sinceMs)),
     feedback: () => read(readOwnFeedback),

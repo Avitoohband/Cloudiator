@@ -1,9 +1,21 @@
 import { handleCommand } from '../../supabase/functions/_shared/backend/commands.ts';
 import { prepareCreation } from '../../supabase/functions/_shared/backend/database.ts';
 import { handleWorker, prepareActivityV1 } from '../../supabase/functions/_shared/backend/jobs.ts';
+import { createCheckoutHandler, createWebhookHandler, createReconcileHandler } from '../../supabase/functions/_shared/backend/payments.ts';
+import type { PaymentStore } from '../../supabase/functions/_shared/backend/payments.ts';
+import type { PayPalClient } from '../../supabase/functions/_shared/backend/paypal.ts';
 
 // Executed by the pinned Deno runtime as a mandatory part of `npm run typecheck`.
 // Database/Auth authority is separately verified by the real local integration suite.
+Deno.test('Edge runtime loads payment handlers and refuses unauthenticated work without dependencies', async () => {
+  const deps = { env: 'fake' as const, store: {} as PaymentStore, paypal: {} as PayPalClient };
+  const checkout = createCheckoutHandler({ ...deps, allowedOrigins: [], verifyActor: async () => { throw Error('unauthenticated'); }, consumeRate: async () => { throw Error('Unexpected rate access'); } });
+  const webhook = createWebhookHandler(deps);
+  const reconcile = createReconcileHandler({ ...deps, secret: crypto.randomUUID() + crypto.randomUUID() });
+  const request = () => new Request('http://local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if ((await checkout(request())).status !== 401 || (await webhook(request())).status !== 400 || (await reconcile(request())).status !== 401) throw Error('Payment authorization boundary failed');
+});
+
 Deno.test('Edge runtime loads canonical domain modules and enforces the command boundary', async () => {
   const id = '8d2f0216-c41a-4056-89aa-8f0c1da612e0';
   const command = { kind: 'create-character' as const, operationId: id, name: 'Runtime Fighter', classId: 'guardian' as const,
@@ -21,7 +33,8 @@ Deno.test('Edge runtime loads canonical domain modules and enforces the command 
       sendFeedback: async () => { throw new Error('Untrusted command reached mutation'); }, buyBack: async () => { throw new Error('Untrusted command reached mutation'); },
       claimDailyReward: async () => { throw new Error('Untrusted command reached mutation'); },
       drinkStaminaPotion: async () => { throw new Error('Untrusted command reached mutation'); }, salvageItem: async () => { throw new Error('Untrusted command reached mutation'); },
-      forgeUpgrade: async () => { throw new Error('Untrusted command reached mutation'); } },
+      forgeUpgrade: async () => { throw new Error('Untrusted command reached mutation'); }, buyBagSlots: async () => { throw Error('Untrusted payment command'); },
+      redeemCoupon: async () => { throw Error('Untrusted payment command'); }, setLooks: async () => { throw Error('Untrusted payment command'); } },
   });
   if (response.status !== 400 || (await response.json()).code !== 'invalid') throw new Error('Authority rejection failed');
 });
@@ -58,7 +71,7 @@ Deno.test('Edge runtime routes wear-title to its own transaction and refuses an 
   const deps = { allowedOrigins: [], verifyActor: async () => ({ userId: id }),
     database: { plan: refuse, inventory: refuse, market: refuse, consumeRateLimit: async () => null, createGladiator: refuse, setTournamentOptIn: refuse,
       changeAppearance: refuse, readMessage: refuse, seeNotifications: refuse, sendFeedback: refuse, buyBack: refuse, claimDailyReward: refuse,
-      drinkStaminaPotion: refuse, salvageItem: refuse, forgeUpgrade: refuse,
+      drinkStaminaPotion: refuse, salvageItem: refuse, forgeUpgrade: refuse, buyBagSlots: refuse, redeemCoupon: refuse, setLooks: refuse,
       wearTitle: async (actor: unknown, command: unknown) => { calls.push({ actor, command }); return { ok: true as const, receiptId: id, value: { titleId: 'pathfinder', receivedAtMs: 1 } }; } } };
   const send = (body: unknown) => handleCommand(new Request('http://local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), deps);
   const command = { kind: 'wear-title', operationId: id, titleId: 'pathfinder' };

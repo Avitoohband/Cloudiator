@@ -11,6 +11,8 @@ export const FIXED_ROUTES = ['index.html', 'game/index.html', 'auth/callback/ind
 export const FORBIDDEN = [
   /(?:SUPABASE_)?SERVICE_ROLE(?:_KEY)?/i,
   /SUPABASE_SECRET_KEY/i,
+  /PAYPAL_(?:CLIENT_SECRET|WEBHOOK_ID|MERCHANT_ID)/i,
+  /PAYMENT_RECONCILE_SECRET/i,
   /(?:GAME_)?WORKER_(?:SECRET|TOKEN|KEY|AUTH)/i,
   /sb_secret_[a-zA-Z0-9_-]+/,
   // Next's router uses seed:null/seed:identifier. Private game seeds are string inputs.

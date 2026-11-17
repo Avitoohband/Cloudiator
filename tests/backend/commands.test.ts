@@ -12,13 +12,81 @@ import { ownerFixture } from '../fixtures/domain.ts';
 const operationId = '8d2f0216-c41a-4056-89aa-8f0c1da612e0';
 const create = { kind: 'create-character', operationId, name: 'Avi Fighter', classId: 'guardian',
   allocation: { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 } };
+
+const itemCommands = [
+  { kind: 'drink-stamina-potion' as const, operationId },
+  { kind: 'salvage-item' as const, operationId, itemId: operationId },
+  { kind: 'forge-upgrade' as const, operationId, itemId: operationId },
+];
+const potionBuildCommand = { kind: 'queue-build' as const, operationId, expectedVersion: 1,
+  classId: ownerFixture.currentBuild.classId, stance: ownerFixture.currentBuild.stance,
+  allocation: ownerFixture.currentBuild.allocations, equipment: ownerFixture.currentBuild.equipment };
+
+it('accepts the three item commands with exactly their fields (2.0 items)', () => {
+  for (const command of itemCommands) {
+    expect(parseCommand(command)).toEqual(command);
+    for (const extra of [{ quantity: 1 }, { gladiatorId: operationId }, { upgrade: 1 }]) expect(parseCommand({ ...command, ...extra })).toBeNull();
+    expect(parseCommand({ ...command, operationId: 'bad' })).toBeNull();
+  }
+  expect(parseCommand({ ...itemCommands[0], itemId: operationId })).toBeNull();
+  for (const command of itemCommands.slice(1)) {
+    for (const itemId of [undefined, null, 1, 'not-a-uuid']) expect(parseCommand({ ...command, itemId })).toBeNull();
+    expect(parseCommand({ ...command, itemId: operationId.toUpperCase() })).not.toBeNull();
+  }
+});
+
+it('accepts queue-build with or without a health-potion share of 0, 25, 40 or 60 (battle plan)', () => {
+  expect(parseCommand(potionBuildCommand)).toEqual(potionBuildCommand);
+  for (const healthPotionBelow of [0, 25, 40, 60]) {
+    const command = { ...potionBuildCommand, healthPotionBelow };
+    expect(parseCommand(command)).toEqual(command);
+    expect(parseCommand({ ...command, gladiatorId: operationId })).toBeNull();
+  }
+  for (const healthPotionBelow of [50, -1, 25.5, '40', null, undefined, true]) expect(parseCommand({ ...potionBuildCommand, healthPotionBelow })).toBeNull();
+});
+
+it('accepts buy-shop of a potion for 1 to 10 (potions)', () => {
+  for (const catalogId of ['stamina-potion', 'health-potion']) {
+    for (const quantity of [1, 10]) {
+      const command = { kind: 'buy-shop', operationId, catalogId, catalogVersion: 'v1', quantity };
+      expect(parseCommand(command)).toEqual(command);
+    }
+    for (const quantity of [0, 11, 999, 1.5, '1']) expect(parseCommand({ kind: 'buy-shop', operationId, catalogId, catalogVersion: 'v1', quantity })).toBeNull();
+    expect(parseCommand({ kind: 'buy-shop', operationId, catalogId, catalogVersion: 'v2', quantity: 1 })).toBeNull();
+  }
+});
+
+it('routes each item command to its own database call with the verified actor after the rate charge (2.0 items)', async () => {
+  const calls: unknown[] = [];
+  const values = [{ staminaBefore: 64, staminaAfter: 94, drunkToday: 1, nextGameDayAtMs: 14_400_000 },
+    { itemId: operationId, salvage: 2, salvageOwned: 5 }, { itemId: operationId, upgrade: 2, salvageSpent: 4, salvageLeft: 1 }];
+  let limited = false;
+  const recordCall = (method: string, value: unknown) => async (actor: unknown, command: unknown) => {
+    calls.push({ method, actor, command }); return { ok: true as const, receiptId: operationId, value };
+  };
+  const routed = { ...deps, database: { ...deps.database,
+    consumeRateLimit: async (actor: unknown, creation: boolean) => { calls.push({ rate: actor, creation }); return limited ? 500 : null; },
+    drinkStaminaPotion: recordCall('drinkStaminaPotion', values[0]), salvageItem: recordCall('salvageItem', values[1]), forgeUpgrade: recordCall('forgeUpgrade', values[2]),
+  } };
+  for (const [i, command] of itemCommands.entries()) {
+    const response = await handleCommand(req(command), routed as CommandDependencies);
+    expect([response.status, await response.json()]).toEqual([200, { ok: true, receiptId: operationId, value: values[i] }]);
+  }
+  expect(calls).toEqual(itemCommands.flatMap((command, i) => [{ rate: { userId: operationId }, creation: false },
+    { method: ['drinkStaminaPotion', 'salvageItem', 'forgeUpgrade'][i], actor: { userId: operationId }, command }]));
+  calls.length = 0; limited = true;
+  for (const command of itemCommands) expect((await handleCommand(req(command), routed as CommandDependencies)).status).toBe(429);
+  expect(calls).toEqual(Array(3).fill({ rate: { userId: operationId }, creation: false }));
+});
 const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], verifyActor: async () => ({ userId: operationId }),
   database: { plan: async () => ({ ok: false, code: 'unavailable' }), inventory: async () => ({ ok: false, code: 'unavailable' }), consumeRateLimit: async () => null, createGladiator: async () => ({ ok: true, receiptId: operationId, value: { gladiatorId: operationId } }),
     market: async () => ({ ok: false, code: 'unavailable' }), setTournamentOptIn: async () => ({ ok: false, code: 'unavailable' }),
     changeAppearance: async () => ({ ok: false, code: 'unavailable' }), wearTitle: async () => ({ ok: false, code: 'unavailable' }), readMessage: async () => ({ ok: false, code: 'unavailable' }),
     seeNotifications: async () => ({ ok: false, code: 'unavailable' }),
     sendFeedback: async () => ({ ok: false, code: 'unavailable' }), buyBack: async () => ({ ok: false, code: 'unavailable' }),
-    claimDailyReward: async () => ({ ok: false, code: 'unavailable' }) } };
+    claimDailyReward: async () => ({ ok: false, code: 'unavailable' }),
+    drinkStaminaPotion: async () => ({ ok: false, code: 'unavailable' }), salvageItem: async () => ({ ok: false, code: 'unavailable' }),
+    forgeUpgrade: async () => ({ ok: false, code: 'unavailable' }) } };
 function req(body: unknown, origin = 'http://127.0.0.1:3000') { return new Request('http://local', { method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }); }
 
@@ -31,7 +99,9 @@ it('rejects missing identity before any command executes', async () => {
       changeAppearance: async () => { throw new Error('must not execute'); }, wearTitle: async () => { throw new Error('must not execute'); }, readMessage: async () => { throw new Error('must not execute'); },
       seeNotifications: async () => { throw new Error('must not execute'); },
       sendFeedback: async () => { throw new Error('must not execute'); }, buyBack: async () => { throw new Error('must not execute'); },
-      claimDailyReward: async () => { throw new Error('must not execute'); } },
+      claimDailyReward: async () => { throw new Error('must not execute'); },
+      drinkStaminaPotion: async () => { throw new Error('must not execute'); }, salvageItem: async () => { throw new Error('must not execute'); },
+      forgeUpgrade: async () => { throw new Error('must not execute'); } },
   });
   expect(response.status).toBe(401);
   expect(await response.json()).toEqual({ ok: false, code: 'unauthenticated' });
@@ -529,6 +599,42 @@ function backend(answer: (name: string, url: URL) => Response, sent: Sent[]) {
 }
 const ACTOR = 'b8a0c7d4-1f2e-4a3b-9c8d-7e6f5a4b3c2d';
 const LISTING = 'C3D4E5F6-A7B8-4C9D-8E0F-1A2B3C4D5E6F', ITEM = 'F1E2D3C4-B5A6-4978-8695-A4B3C2D1E0F9', OPERATION = 'D43F7844-52E0-4302-B8E4-740035047765';
+
+it('sends canonical item commands to their RPCs and maps transaction aborts to processing (2.0 items)', async () => {
+  const cases = [
+    { method: 'drinkStaminaPotion', rpc: 'drink_stamina_potion', failure: 'potion-unavailable', command: { kind: 'drink-stamina-potion', operationId: OPERATION },
+      value: { staminaBefore: 64, staminaAfter: 94, drunkToday: 1, nextGameDayAtMs: 14_400_000 } },
+    { method: 'salvageItem', rpc: 'salvage_item', failure: 'salvage-unavailable', command: { kind: 'salvage-item', operationId: OPERATION, itemId: ITEM },
+      value: { itemId: ITEM.toLowerCase(), salvage: 3, salvageOwned: 5 } },
+    { method: 'forgeUpgrade', rpc: 'forge_upgrade', failure: 'forge-unavailable', command: { kind: 'forge-upgrade', operationId: OPERATION, itemId: ITEM },
+      value: { itemId: ITEM.toLowerCase(), upgrade: 1, salvageSpent: 2, salvageLeft: 3 } },
+  ] as const;
+  for (const c of cases) {
+    const sent: Sent[] = [];
+    let error: string | null = null;
+    const stored = { ok: true, receiptId: operationId, value: c.value };
+    const database = createDatabase(backend(() => error ? json({ code: error, message: 'private database detail' }, 500) : json(stored), sent));
+    const send = () => database[c.method]({ userId: ACTOR }, c.command as never);
+    expect(await send()).toEqual(stored);
+    const command = { ...c.command, operationId: OPERATION.toLowerCase(), ...('itemId' in c.command ? { itemId: ITEM.toLowerCase() } : {}) };
+    expect(sent).toEqual([{ method: 'POST', path: `/rest/v1/rpc/${c.rpc}`, search: '',
+      body: { actor_id: ACTOR, operation_id: command.operationId, input: { command } } }]);
+    for (error of ['40P01', '40001']) expect(await send()).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+    error = 'XX000';
+    await expect(send()).rejects.toThrow(c.failure);
+  }
+});
+
+it('passes the optional health-potion share to queue_build unchanged (battle plan)', async () => {
+  for (const below of [undefined, 0, 25, 40, 60] as const) {
+    const sent: Sent[] = [];
+    const database = createDatabase(backend(name => name === 'owner_state' ? json([]) : json({ ok: false, code: 'not-found' }), sent));
+    const command = { ...potionBuildCommand, operationId: OPERATION, ...(below === undefined ? {} : { healthPotionBelow: below }) };
+    await database.plan({ userId: ACTOR }, command);
+    expect(sent.at(-1)).toMatchObject({ path: '/rest/v1/rpc/queue_build', body: { actor_id: ACTOR, operation_id: OPERATION.toLowerCase(),
+      input: { command: { ...command, operationId: OPERATION.toLowerCase() }, prepared: null } } });
+  }
+});
 const itemOf = (catalogId: string, id: string): ItemInstance => {
   const entry = CATALOG_V1.items[catalogId];
   return { id, ownerId: ownerFixture.gladiatorId, catalogId, catalogVersion: 'v1', tier: entry.tier, rarity: entry.rarity, stats: structuredClone(entry.stats),
@@ -1044,6 +1150,9 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     sendFeedback: () => database.sendFeedback(actor, { kind: 'send-feedback', operationId: OPERATION, category: 'idea', text: 'A good idea here.', details: null }),
     buyBack: () => database.buyBack(actor, { kind: 'buy-back', operationId: OPERATION, saleId: 1 }),
     claimDailyReward: () => database.claimDailyReward(actor, { kind: 'claim-daily-reward', operationId: OPERATION }),
+    drinkStaminaPotion: () => database.drinkStaminaPotion(actor, { kind: 'drink-stamina-potion', operationId: OPERATION }),
+    salvageItem: () => database.salvageItem(actor, { kind: 'salvage-item', operationId: OPERATION, itemId: ITEM }),
+    forgeUpgrade: () => database.forgeUpgrade(actor, { kind: 'forge-upgrade', operationId: OPERATION, itemId: ITEM }),
   };
   // Every database method sends a receipted command except the rate charge, the two read marks and the inventory read: a new
   // receipted method fails here until it maps the cap too.
@@ -1057,9 +1166,12 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: every served kind but presence and the two read marks (action cap)', () => {
+it('lists the receipted kinds: 23 served, 20 receipted (every served kind but presence and the two read marks; action cap)', () => {
+  const receipted = ['buy-back', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-listing', 'change-appearance', 'claim-daily-reward',
+    'create-character', 'create-listing', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-schedule', 'forge-upgrade', 'queue-build',
+    'salvage-item', 'sell-item', 'send-feedback', 'set-tournament-opt-in', 'wear-title'];
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
-  expect([...COMMAND_KINDS].sort()).toEqual(['buy-back', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-listing', 'change-appearance', 'claim-daily-reward',
-    'create-character', 'create-listing', 'discard-item', 'edit-day-schedule', 'edit-schedule', 'presence', 'queue-build', 'read-message', 'see-notifications',
-    'sell-item', 'send-feedback', 'set-tournament-opt-in', 'wear-title']);
+  expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
+  expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
+  expect(new Set(COMMAND_KINDS).size).toBe(23);
 });

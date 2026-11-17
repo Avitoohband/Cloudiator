@@ -50,6 +50,8 @@ export function groupReplay(log: BattleLog): readonly ReplayGroup[] {
   const groups: ReplayGroup[] = [];
   let current: ReplayEvent[] | null = null;
   for (const event of log.events) {
+    // Task 13 adds potion replay support; this legacy adapter handles attacks and victories.
+    if (event.kind !== 'attack' && event.kind !== 'victory') continue;
     if (!current || groups[groups.length - 1].elapsedMs !== event.elapsedMs) {
       current = [];
       groups.push({ index: groups.length, elapsedMs: event.elapsedMs, events: current });

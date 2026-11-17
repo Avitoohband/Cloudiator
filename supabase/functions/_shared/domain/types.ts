@@ -4,12 +4,13 @@ import type { ItemRarity, ItemStats } from '../contracts/events.ts';
 import type { RULES_V1 } from './rules-v1.ts';
 import type { RULES_V2 } from './rules-v2.ts';
 import type { CATALOG_V1 } from './catalog-v1.ts';
+import type { PotionId } from './potions.ts';
 
 export type { Attributes, ClassId, EquipmentSlot, Phase, Stance, ItemInstance };
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 /** Every retained rules version (rules.ts). The versions' economies differ: read those keys through economy.ts. */
 export type Rules = typeof RULES_V1 | typeof RULES_V2;
-/** Typed versioned catalog: equipment variants, expeditions, dungeons and the stackable salvage material. */
+/** Typed versioned catalog: equipment variants, expeditions, dungeons, salvage and potions. */
 export type Catalog = typeof CATALOG_V1;
 /** Private domain inputs reuse the canonical queue command's fields. */
 export type BuildInput = Pick<Extract<GameCommand, { kind: 'queue-build' }>, 'classId' | 'stance' | 'allocation' | 'equipment'>;
@@ -106,10 +107,13 @@ export type FighterSnapshot = DeepReadonly<{
   baseDamage: number;
   attackIntervalMs: number; efficiency: number; equipmentSilhouettes: string[];
 }>;
+export type ParticipantPotion = DeepReadonly<{ belowPercent: 25 | 40 | 60; heal: number }>;
 export type BattleParticipant = DeepReadonly<{
   id: string; gladiatorId: string | null; name: string; snapshot: FighterSnapshot;
   /** Omit for full-health arena/tournament bouts; expeditions carry encounter health. */
   startingHealth?: number;
+  /** Private frozen fight input beside the fighter snapshot; absent for legacy fights. */
+  potion?: ParticipantPotion;
 }>;
 export type BattleInput = DeepReadonly<{
   battleId: string; rulesVersion: string; rules: Rules;
@@ -123,6 +127,10 @@ export type CatalogItem = DeepReadonly<{
 export type SalvageEntry = DeepReadonly<{
   id: 'salvage'; name: string; tier: 1; rarity: 'common'; binding: 'tradable'; stats: ItemStats;
   stackLimit: number; npcSellValue: number;
+}>;
+export type PotionEntry = DeepReadonly<{
+  id: PotionId; name: string; tier: 1; rarity: 'common'; binding: 'tradable'; stats: ItemStats;
+  stackLimit: number; moneyPrice: number; npcSellValue: number;
 }>;
 export type Expedition = DeepReadonly<{
   id: string; name: string; requiredLevel: 1 | 5 | 10; encounters: number;

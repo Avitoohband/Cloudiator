@@ -10,6 +10,7 @@ import { CATALOG_V1 } from '@domain/catalog-v1';
 import { DAY_MS } from '@domain/daily-reward';
 import { isFeedbackCategory } from '@domain/feedback';
 import { applyXp } from '@domain/inventory';
+import { STAMINA_POTION } from '@domain/potions';
 import { RULES_V1 } from '@domain/rules-v1';
 import { titleById } from '@domain/titles';
 import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournament-id';
@@ -27,7 +28,7 @@ function checked<T>(result: { data: T | null; error: { code?: string } | null; s
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  const { settledTrainings: _unverified, ...state } = withDailyReward(withBuyBack(withTitles(row.state)));
+  const { settledTrainings: _unverified, ...state } = withStaminaPotions(withDailyReward(withBuyBack(withTitles(row.state))));
   const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
   // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
   if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
@@ -43,6 +44,13 @@ export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
     // History is optional. Its failure keeps the Schedule's per-part limit verdict unknown.
     return state;
   }
+}
+/** An older or malformed potion counter keeps the drink action hidden. */
+function withStaminaPotions(state: OwnerState): OwnerState {
+  const { staminaPotions: raw, ...without } = state;
+  if (!record(raw) || !count(raw.drunkToday) || raw.drunkToday > STAMINA_POTION.perGameDay
+    || !count(raw.nextGameDayAtMs) || raw.nextGameDayAtMs % STAMINA_POTION.gameDayMs !== 0) return without;
+  return { ...without, staminaPotions: { drunkToday: raw.drunkToday, nextGameDayAtMs: raw.nextGameDayAtMs } };
 }
 /** An older or malformed daily-reward read keeps the gift button hidden. */
 function withDailyReward(state: OwnerState): OwnerState {
@@ -397,9 +405,11 @@ export async function readMarket(client: SupabaseClient, cursor?: string, seller
   const last = rows.at(-1);
   return {
     rows: rows.map(row => {
-      const { catalogId, catalogVersion, tier, rarity, stats, quantity } = row.item;
+      const { catalogId, catalogVersion, tier, rarity, stats, quantity, upgrade } = row.item;
       return { listingId: row.id, seller: { gladiatorId: row.seller_gladiator_id, name: row.seller_name },
-        item: { catalogId, catalogVersion, tier, rarity, stats, quantity }, price: Number(row.price), listedAtMs: Number(row.listed_at_ms), expiresAtMs: Number(row.expires_at_ms),
+        item: { catalogId, catalogVersion, tier, rarity, stats, quantity,
+          ...(typeof upgrade === 'number' && Number.isInteger(upgrade) && upgrade >= 1 && upgrade <= 3 ? { upgrade } : {}) },
+        price: Number(row.price), listedAtMs: Number(row.listed_at_ms), expiresAtMs: Number(row.expires_at_ms),
         sellerClassId: SELLER_CLASSES.includes(row.seller_class_id) ? row.seller_class_id as ClassId : null,
         sellerLeague: LEAGUES.includes(row.seller_league as string) ? row.seller_league as LeagueId : null,
         sellerLevel: typeof row.seller_level === 'number' && Number.isSafeInteger(row.seller_level) && row.seller_level >= 1 ? row.seller_level : null };

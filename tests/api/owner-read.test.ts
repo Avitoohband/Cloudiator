@@ -27,6 +27,21 @@ function api(answer: (table: string, query: URLSearchParams) => Response) {
 }
 const ownerRow = (over: Record<string, unknown> = {}) => json({ state: { ...ownerFixture, ...over } });
 
+test('reads staminaPotions when well formed and leaves it out otherwise (potions)', async () => {
+  const state = { drunkToday: 1, nextGameDayAtMs: 14_400_000 };
+  for (const staminaPotions of [state, { ...state, drunkToday: 0 }, { ...state, drunkToday: 2 }, { ...state, nextGameDayAtMs: 0 }]) {
+    expect((await readOwner(api(() => ownerRow({ staminaPotions })).client)).staminaPotions).toEqual(staminaPotions);
+  }
+  for (const staminaPotions of [undefined, null, [], {}, { ...state, drunkToday: -1 }, { ...state, drunkToday: 3 },
+    { ...state, drunkToday: 1.5 }, { ...state, drunkToday: '1' }, { ...state, nextGameDayAtMs: 1 },
+    { ...state, nextGameDayAtMs: -14_400_000 }, { ...state, nextGameDayAtMs: 14_400_000.5 },
+    { ...state, nextGameDayAtMs: '14400000' }, { ...state, nextGameDayAtMs: 2 ** 53 }, { ...state, nextGameDayAtMs: Infinity }]) {
+    const owner = await readOwner(api(() => ownerRow({ staminaPotions })).client);
+    expect(Object.hasOwn(owner, 'staminaPotions'), JSON.stringify(staminaPotions)).toBe(false);
+  }
+  expect(Object.hasOwn(await readOwner(api(() => ownerRow()).client), 'staminaPotions')).toBe(false);
+});
+
 test('reads dailyReward when well formed, and leaves it out when absent or malformed (daily reward)', async () => {
   const nextDayAtMs = Date.UTC(2026, 10, 17);
   const state = { day: 3, missed: false, nextDayAtMs, claimed: null };

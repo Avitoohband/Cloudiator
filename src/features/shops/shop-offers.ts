@@ -11,7 +11,7 @@ export type ShopCurrency = ShopOffer['currency'];
 export type ShopChoice = { kind: 'offer'; id: string; offer: ShopOffer } | { kind: 'banner'; id: string };
 
 export const BANNER = CATALOG_V1.cosmetics.banner;
-export const MERCHANT_NAMES: Record<Merchant, string> = { weaponsmith: 'Weaponsmith', armorer: 'Armorer' };
+export const MERCHANT_NAMES: Record<Merchant, string> = { weaponsmith: 'Weaponsmith', armorer: 'Armorer', healer: 'Healer' };
 
 /** The currency as a player reads it: the data keeps `money`, the word is gold (Task 7b). */
 export const currencyWord = (currency: ShopCurrency) => currency === 'money' ? 'gold' : 'renown';
@@ -21,6 +21,8 @@ export const merchantFilter = (merchant?: Merchant): ShopFilter => merchant === 
 
 /** Every offer by required level, the Weaponsmith's before the Armorer's within a level, catalog order within a merchant. */
 const SORTED: readonly ShopOffer[] = shopOffers(CATALOG_V1)
+  // This grid renders gear; Task 11 adds the Healer's potion shop and cards.
+  .filter(offer => offer.merchant !== 'healer')
   .sort((a, b) => a.requiredLevel - b.requiredLevel || Number(a.merchant === 'armorer') - Number(b.merchant === 'armorer'));
 
 /** The cells a filter and a currency show, in grid order; the banner ends the Renown list wherever the Armorer's pieces show. */

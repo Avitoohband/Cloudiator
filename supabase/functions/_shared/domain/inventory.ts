@@ -1,22 +1,23 @@
 import type { ItemInstance } from '../contracts/reads.ts';
 import type { ItemStats } from '../contracts/events.ts';
-import type { Catalog, CatalogItem, Rules } from './types.ts';
+import type { Catalog, CatalogItem, PotionEntry, Rules, SalvageEntry } from './types.ts';
 import { RULES_V1 } from './rules-v1.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
 import { salvageSellValue } from './economy.ts';
+import { isPotion } from './potions.ts';
 
 /** Where a granted item comes from. Starter items are created only by character creation. */
 export type GrantOrigin = 'shop' | 'expedition' | 'renown';
-/** One reward or purchase to place in an inventory: an equipment variant (one slot per unit) or salvage units. */
+/** One reward or purchase: equipment (one slot per unit), salvage or potion units. */
 export type LootGrant = { catalogId: string; catalogVersion: string; quantity: number; origin: GrantOrigin };
 /** A new inventory slot. The database assigns its ID and owner; stats are copied immutable catalog rolls. */
 export type PlannedItem = Omit<ItemInstance, 'id' | 'ownerId' | 'reservation'>;
-/** Units added to an existing, owned salvage stack. */
+/** Units added to an existing, owned salvage or potion stack. */
 export type SalvageStackAddition = { itemId: string; quantity: number };
 /** Expedition units that did not fit, converted at NPC sell value and reported. */
 export type OverflowConversion = { catalogId: string; quantity: number; unitValue: number; money: number };
 /**
- * Retained slots, stacked salvage and overflow money are distinct. `rejected` holds shop and renown units that do not fit:
+ * Retained slots, stacked units and overflow money are distinct. `rejected` holds shop and renown units that do not fit:
  * they never convert to money, so a purchase with any rejected unit must be refused as a whole.
  */
 export type InventoryGrantPlan = {
@@ -24,7 +25,7 @@ export type InventoryGrantPlan = {
   overflowMoney: number; rejected: LootGrant[]; slotsUsed: number;
 };
 export type Progression = { level: number; xp: number };
-export type Merchant = 'weaponsmith' | 'armorer';
+export type Merchant = 'weaponsmith' | 'armorer' | 'healer';
 export type ShopOffer = { catalogId: string; catalogVersion: string; currency: 'money' | 'renown'; unitPrice: number; requiredLevel: 1 | 5 | 10; merchant: Merchant };
 /** The immutable fields the historical score reads; any ItemInstance satisfies it. */
 export type ScoredItem = Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'stats' | 'origin'>;
@@ -38,12 +39,16 @@ const safeProduct = (a: number, b: number) => {
 const entryFor = (catalog: Catalog, catalogId: string): CatalogItem | null =>
   typeof catalogId === 'string' && Object.hasOwn(catalog.items, catalogId) ? catalog.items[catalogId] : null;
 
-function validGrant(grant: LootGrant, catalog: Catalog): CatalogItem | 'salvage' {
+function validGrant(grant: LootGrant, catalog: Catalog): CatalogItem | SalvageEntry | PotionEntry {
   if (!grant || typeof grant !== 'object' || grant.catalogVersion !== catalog.version || !ORIGINS.includes(grant.origin)
     || !Number.isSafeInteger(grant.quantity) || grant.quantity < 1) throw new RangeError('Invalid inventory grant');
   if (grant.catalogId === catalog.salvage.id) {
     if (grant.origin !== 'expedition') throw new RangeError('Salvage comes only from expeditions');
-    return 'salvage';
+    return catalog.salvage;
+  }
+  if (isPotion(grant.catalogId)) {
+    if (grant.origin !== 'shop') throw new RangeError('Potions come only from the shop');
+    return catalog.potions[grant.catalogId];
   }
   const entry = entryFor(catalog, grant.catalogId);
   if (!entry) throw new RangeError('Unknown catalog item');
@@ -55,21 +60,22 @@ function validGrant(grant: LootGrant, catalog: Catalog): CatalogItem | 'salvage'
 
 /**
  * Plans placing rewards or purchases into an inventory of `capacity` slots, every owned item (equipped, reserved, listed,
- * salvage stack) occupying one. Salvage first tops up partial stacks in item-ID order, then opens slots of at most the
+ * stack) occupying one. Stackable units first top up unreserved same-ID partial stacks in item-ID order, then open slots of at most the
  * stack limit. Expedition units that do not fit convert to money at NPC sell value; shop and renown units are rejected.
  * `rules` (default RULES_V1) give the capacity and the value of an overflowing salvage unit (`salvageSellValue`: the rules
  * version of the trip that earned it); gear overflow converts at the catalog's value in every version.
  */
 export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: readonly LootGrant[], catalog: Catalog, rules: Rules = RULES_V1): InventoryGrantPlan {
   if (!Array.isArray(inventory) || !Array.isArray(rewards)) throw new RangeError('Invalid inventory grant input');
-  const stackLimit = catalog.salvage.stackLimit;
+  const stackLimitFor = (id: string) => id === catalog.salvage.id ? catalog.salvage.stackLimit : isPotion(id) ? catalog.potions[id].stackLimit : 1;
   for (const item of inventory) {
     if (!Number.isSafeInteger(item.quantity) || item.quantity < 1
-      || item.quantity > (item.catalogId === catalog.salvage.id ? stackLimit : 1)) throw new RangeError('Invalid inventory quantity');
+      || item.quantity > stackLimitFor(item.catalogId)) throw new RangeError('Invalid inventory quantity');
   }
   let free = Math.max(0, rules.inventory.capacity - inventory.length);
-  const partial = inventory.filter(item => item.catalogId === catalog.salvage.id && item.catalogVersion === catalog.version && item.quantity < stackLimit && item.reservation === null)
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(item => ({ itemId: item.id, room: stackLimit - item.quantity }));
+  const partial = inventory.filter(item => item.catalogVersion === catalog.version && item.quantity < stackLimitFor(item.catalogId) && item.reservation === null)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(item => ({ itemId: item.id, catalogId: item.catalogId, room: stackLimitFor(item.catalogId) - item.quantity }));
   const added = new Map<string, number>();
   const plan: InventoryGrantPlan = { retained: [], stacked: [], overflow: [], overflowMoney: 0, rejected: [], slotsUsed: 0 };
   const convert = (catalogId: string, quantity: number, unitValue: number) => {
@@ -80,26 +86,31 @@ export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: 
   };
   for (const grant of rewards) {
     const entry = validGrant(grant, catalog);
-    if (entry === 'salvage') {
+    if ('stackLimit' in entry) {
+      const stackLimit = entry.stackLimit;
       let remaining = grant.quantity;
       for (const stack of partial) {
+        if (stack.catalogId !== entry.id) continue;
         const take = Math.min(stack.room, remaining);
         if (take === 0) continue;
         stack.room -= take; remaining -= take;
         added.set(stack.itemId, (added.get(stack.itemId) ?? 0) + take);
       }
       for (const stack of plan.retained) {
-        if (stack.catalogId !== catalog.salvage.id || remaining === 0) continue;
+        if (stack.catalogId !== entry.id || remaining === 0) continue;
         const take = Math.min(stackLimit - stack.quantity, remaining);
         stack.quantity += take; remaining -= take;
       }
       while (remaining > 0 && free > 0) {
-        const quantity = Math.min(stackLimit, remaining), material = catalog.salvage;
-        plan.retained.push({ catalogId: material.id, catalogVersion: catalog.version, tier: material.tier, rarity: material.rarity,
-          stats: structuredClone(material.stats) as ItemStats, quantity, origin: 'expedition', binding: material.binding });
+        const quantity = Math.min(stackLimit, remaining);
+        plan.retained.push({ catalogId: entry.id, catalogVersion: catalog.version, tier: entry.tier, rarity: entry.rarity,
+          stats: structuredClone(entry.stats) as ItemStats, quantity, origin: grant.origin, binding: entry.binding });
         free -= 1; remaining -= quantity;
       }
-      if (remaining > 0) convert(catalog.salvage.id, remaining, salvageSellValue(rules));
+      if (remaining > 0) {
+        if (grant.origin === 'expedition') convert(entry.id, remaining, salvageSellValue(rules));
+        else plan.rejected.push({ ...grant, quantity: remaining });
+      }
       continue;
     }
     const fit = Math.min(free, grant.quantity);
@@ -165,8 +176,12 @@ export function historicalGearScore(items: readonly ScoredItem[], previousMax: n
   return Math.max(previousMax, Math.floor(score * 100 + 1e-7) / 100);
 }
 
-/** The NPC merchant offer for a catalog variant: Common variants for money, renown variants for renown, else none. */
+/** NPC offers: Common gear and potions for money, renown variants for renown, else none. */
 export function shopOffer(catalogId: string, catalog: Catalog): ShopOffer | null {
+  if (isPotion(catalogId)) {
+    const entry = catalog.potions[catalogId];
+    return { catalogId: entry.id, catalogVersion: catalog.version, requiredLevel: entry.tier, merchant: 'healer', currency: 'money', unitPrice: entry.moneyPrice };
+  }
   const entry = entryFor(catalog, catalogId);
   if (!entry) return null;
   const merchant: Merchant = entry.slot === 'weapon' ? 'weaponsmith' : 'armorer';
@@ -178,17 +193,17 @@ export function shopOffer(catalogId: string, catalog: Catalog): ShopOffer | null
 
 /** Every merchant offer in catalog order. */
 export function shopOffers(catalog: Catalog): ShopOffer[] {
-  return Object.keys(catalog.items).map(id => shopOffer(id, catalog)).filter((offer): offer is ShopOffer => offer !== null);
+  return [...Object.keys(catalog.items), ...Object.keys(catalog.potions)].map(id => shopOffer(id, catalog)).filter((offer): offer is ShopOffer => offer !== null);
 }
 
 /**
  * Money an NPC pays per unit, or null: NPCs never buy bound or renown-origin gear, or anything outside this catalog. Salvage
- * sells at `rules`' value (default RULES_V1; the active version for a sale at command time); gear at the catalog's.
+ * sells at `rules`' value (default RULES_V1; the active version for a sale at command time); gear and potions at the catalog's.
  */
 export function npcSaleValue(item: Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'tier' | 'rarity' | 'origin' | 'binding'>, catalog: Catalog, rules: Rules = RULES_V1): number | null {
   if (item.catalogVersion !== catalog.version || item.binding !== 'tradable' || item.origin === 'renown') return null;
   if (item.catalogId === catalog.salvage.id) return salvageSellValue(rules);
-  const entry = entryFor(catalog, item.catalogId);
+  const entry = isPotion(item.catalogId) ? catalog.potions[item.catalogId] : entryFor(catalog, item.catalogId);
   if (!entry || entry.tier !== item.tier || entry.rarity !== item.rarity) return null;
   return entry.npcSellValue;
 }

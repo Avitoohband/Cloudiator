@@ -25,7 +25,8 @@ describe('the dungeon capability', () => {
     const { dungeon: _dungeon, ...v2 } = RULES_V2;
     const { dungeonPhases: _phases, ...schedule } = RULES_V2.schedule;
     const { dungeon: _cost, ...activityStamina } = RULES_V2.activityStamina;
-    const { dungeons: _dungeons, ...catalog } = CATALOG_V1;
+    // Additive sections have their own pins; preserve the original catalog hash.
+    const { dungeons: _dungeons, potions: _potions, ...catalog } = CATALOG_V1;
     expect(hash(RULES_V1)).toBe(V1_RULES);
     expect(hash({ ...v2, schedule, activityStamina })).toBe(V2_RULES);
     expect(hash(catalog)).toBe(V1_CATALOG);

@@ -151,6 +151,8 @@ test.describe('battle-log replay', () => {
       const texts = await items.allTextContents();
       for (const [k, e] of log.events.entries()) {
         if (e.kind === 'victory') { expect(texts[k]).toContain(winner.name); continue; }
+        expect(e.kind).toBe('attack');
+        if (e.kind !== 'attack') throw new Error('This legacy replay fixture must contain only attacks and victory');
         const [attacker, defender] = [e.attackerId, e.defenderId].map(id => log.participants.find(p => p.id === id)!.name);
         expect(texts[k], `seq ${e.sequence}`).toContain(attacker);
         expect(texts[k]).toContain(defender);

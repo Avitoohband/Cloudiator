@@ -21,6 +21,36 @@ test('without a configured backend, every live read and command fails explicitly
 // Task 18.2: the marketplace's live read and commands.
 const SELLER = '0d5f8471-d919-428f-9ab7-058c95821757', LISTING = '1f205d8f-cd7b-4631-9b4d-a22ef6614e70';
 
+test('sends the three item commands to the command endpoint', async () => {
+  api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
+  const sent: unknown[] = [];
+  const values = [{ staminaBefore: 64, staminaAfter: 94, drunkToday: 1, nextGameDayAtMs: 14_400_000 },
+    { itemId: LISTING, salvage: 3, salvageOwned: 5 }, { itemId: LISTING, upgrade: 1, salvageSpent: 2, salvageLeft: 3 }];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const index = sent.length;
+    sent.push({ url: String(url), body: JSON.parse(String(init.body)), authorization: new Headers(init.headers).get('Authorization') });
+    return new Response(JSON.stringify({ ok: true, receiptId: `r${index}`, value: values[index] }), { status: 200 });
+  });
+  const operationId = 'd43f7844-52e0-4302-b8e4-740035047765';
+  const commands = [{ kind: 'drink-stamina-potion' as const, operationId }, { kind: 'salvage-item' as const, operationId, itemId: LISTING },
+    { kind: 'forge-upgrade' as const, operationId, itemId: LISTING }];
+  const gateway = createLiveGateway();
+  for (const [i, command] of commands.entries()) expect(await gateway.command(command)).toEqual({ ok: true, receiptId: `r${i}`, value: values[i] });
+  expect(sent).toEqual(commands.map(body => ({ url: expect.stringMatching(/\/functions\/v1\/game-command$/), body, authorization: 'Bearer first' })));
+});
+
+test('keeps a whole upgrade of 1 to 3 in a market offer and drops another upgrade (forge)', async () => {
+  for (const upgrade of [1, 2, 3, 7, 0, -1, 1.5, '2', null, undefined]) {
+    const client = createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false },
+      global: { fetch: async () => new Response(JSON.stringify([{ ...offer, item: { ...offer.item, upgrade } }])) } });
+    vi.spyOn(client.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
+    holder.client = client;
+    const item = (await createLiveGateway().market()).rows[0].item;
+    if (typeof upgrade === 'number' && [1, 2, 3].includes(upgrade)) expect(item.upgrade).toBe(upgrade);
+    else expect(Object.hasOwn(item, 'upgrade')).toBe(false);
+  }
+});
+
 test('sends claim-daily-reward to the authenticated command endpoint and keeps its value and daily-limit', async () => {
   api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
   const sent: unknown[] = [];

@@ -1,14 +1,19 @@
 import type { ActivityId, Attributes, ClassId, DailyRewardValue, DungeonId, Equipment, GladiatorId, LeagueId, Phase, Schedule, Stance } from './commands.ts';
 import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, RevealedStage, BattleLog } from './events.ts';
 import type { Appearance } from '../domain/appearance.ts';
+import type { HealthPotionBelow } from '../domain/potions.ts';
 
-export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment };
+export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment;
+  /** Absent on an older build; defaults to 40. Zero means never. */
+  healthPotionBelow?: HealthPotionBelow };
 export type PendingBuildView = { build: BuildView; effectiveSlotIndex: number; reservedMoney: number; reservedItemIds: string[]; operationId: string };
 export type ItemInstance = {
   id: string; ownerId: GladiatorId; catalogId: string; catalogVersion: string;
   tier: 1 | 5 | 10; rarity: ItemRarity; stats: ItemStats; quantity: number;
   origin: 'starter' | 'shop' | 'expedition' | 'renown';
   binding: 'bound' | 'tradable';
+  /** Weapon upgrade 1..3; absent means 0. The rolled stats stay unchanged. */
+  upgrade?: number;
   reservation: { kind: 'equipment' | 'pending-build' | 'listing'; referenceId: string } | null;
 };
 export type CurrentActivity = {
@@ -32,6 +37,8 @@ export type OwnerState = {
   ownedCosmetics: { catalogId: string; catalogVersion: string; binding: 'bound' }[];
   progression: { level: number; xp: number; earnedAttributePoints: number; unspentAttributePoints: number; league: LeagueId; peakStrength: number; rating: number };
   stamina: { current: number; maximum: number };
+  /** Patch 2.0: absent from an older server's owner read. */
+  staminaPotions?: { drunkToday: number; nextGameDayAtMs: number };
   tournamentOptIn: boolean; processedSlotIndex: number;
   currentActivity: CurrentActivity | null;
   /**
@@ -182,7 +189,7 @@ export type CursorPage<T> = { rows: T[]; nextCursor: string | null };
 /** One open fixed-price offer from the public projection: never the item's id, owner, origin, binding or reservation. */
 export type MarketListing = {
   listingId: string; seller: Pick<PublicActor, 'gladiatorId' | 'name'>;
-  item: Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'tier' | 'rarity' | 'stats' | 'quantity'>;
+  item: Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'tier' | 'rarity' | 'stats' | 'quantity' | 'upgrade'>;
   price: number;
   /** Database time the listing was created; pages run newest first by it, then by listing id. */
   listedAtMs: number;

@@ -1,7 +1,8 @@
 import type { DungeonId } from '../contracts/commands.ts';
 import { freezeDomain, type Attributes, type CatalogItem, type Dungeon, type DungeonMonster, type Expedition,
-  type EquipmentSlot, type HiredBuild, type HiredRole, type SalvageEntry } from './types.ts';
+  type EquipmentSlot, type HiredBuild, type HiredRole, type PotionEntry, type SalvageEntry } from './types.ts';
 import { RULES_V1 } from './rules-v1.ts';
+import { POTION_STACK, type PotionId } from './potions.ts';
 
 const templates: { id: string; name: string; slot: EquipmentSlot; hands: 0 | 1 | 2;
   damage: number; armor: number; weight: number; intervalMs: number; money: number; renown: number }[] = [
@@ -100,7 +101,13 @@ const dungeons: Record<DungeonId, Dungeon> = {
 const salvage: SalvageEntry = { id: 'salvage', name: 'Salvage', tier: 1, rarity: 'common', binding: 'tradable',
   stats: { damage: 0, armor: 0, weight: 0, intervalMs: 0, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } },
   stackLimit: RULES_V1.inventory.salvageStack, npcSellValue: RULES_V1.inventory.salvageSellValue };
+const potions: Record<PotionId, PotionEntry> = {
+  'stamina-potion': { id: 'stamina-potion', name: 'Stamina potion', tier: 1, rarity: 'common', binding: 'tradable',
+    stats: salvage.stats, stackLimit: POTION_STACK, moneyPrice: 20, npcSellValue: 8 },
+  'health-potion': { id: 'health-potion', name: 'Health potion', tier: 1, rarity: 'common', binding: 'tradable',
+    stats: salvage.stats, stackLimit: POTION_STACK, moneyPrice: 15, npcSellValue: 6 },
+};
 /** Variant IDs: template:tier:rarity, or template:tier:renown. Salvage is separate from equipment items. */
 export const CATALOG_V1 = freezeDomain({ version: 'v1', items, expeditions, salvage,
   cosmetics: { banner: { id: 'banner', name: 'Arena banner', binding: 'bound' as const, renownPrice: RULES_V1.shops.bannerRenownPrice } },
-  dungeons });
+  dungeons, potions });

@@ -81,8 +81,8 @@ grant execute on function private.charge_command_day(uuid) to service_role;
 create or replace function private.receipted_command_kinds() returns text[]
 language sql immutable security invoker set search_path='' as $$
   select array['buy-back','buy-listing','buy-shop','cancel-build','cancel-listing','change-appearance','claim-daily-reward',
-    'create-character','create-listing','discard-item','edit-day-schedule','edit-schedule','queue-build','sell-item','send-feedback',
-    'set-tournament-opt-in','wear-title']::text[]
+    'create-character','create-listing','discard-item','drink-stamina-potion','edit-day-schedule','edit-schedule','forge-upgrade',
+    'queue-build','salvage-item','sell-item','send-feedback','set-tournament-opt-in','wear-title']::text[]
 $$;
 revoke all on function private.receipted_command_kinds() from public,anon,authenticated;
 grant execute on function private.receipted_command_kinds() to service_role;

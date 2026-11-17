@@ -51,10 +51,14 @@ export type BattleVictory = {
   kind: 'victory'; sequence: number; elapsedMs: number; winnerId: string; loserId: string;
   reason: 'defeat' | 'health-fraction' | 'tie-break';
 };
+export type BattlePotion = {
+  kind: 'potion'; sequence: number; elapsedMs: number; drinkerId: string; belowPercent: 25 | 40 | 60;
+  healthBefore: number; healthAfter: number;
+};
 export type BattleLog = {
   battleId: string; rulesVersion: string;
   participants: readonly [Readonly<RevealedCombatant>, Readonly<RevealedCombatant>];
-  events: readonly (Readonly<BattleAction> | Readonly<BattleVictory>)[];
+  events: readonly (Readonly<BattleAction> | Readonly<BattlePotion> | Readonly<BattleVictory>)[];
   durationMs: number; winnerId: string;
   victoryReason: BattleVictory['reason'];
   /** Health values use the same order as participants. */
@@ -69,7 +73,7 @@ export type PartyVictory = {
 };
 export type PartyBattleLog = {
   battleId: string; rulesVersion: string; participants: readonly PartyCombatant[];
-  events: readonly (PartyAttack | PartyVictory)[]; durationMs: number;
+  events: readonly (PartyAttack | BattlePotion | PartyVictory)[]; durationMs: number;
   winnerSide: 0 | 1; victoryReason: BattleVictory['reason']; finalHp: readonly number[];
   tieBreakReason: BattleLog['tieBreakReason'];
 };

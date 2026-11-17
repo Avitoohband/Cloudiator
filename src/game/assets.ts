@@ -4,6 +4,7 @@ import rawManifest from '../../public/assets/manifest.json';
 import gladiatorsAtlas from '../../public/assets/actors/gladiators.json';
 import npcsAtlas from '../../public/assets/actors/npcs.json';
 import creaturesAtlas from '../../public/assets/actors/creatures.json';
+import petsAtlas from '../../public/assets/actors/pets.json';
 import campTilesAtlas from '../../public/assets/camp/tiles.json';
 import campPropsAtlas from '../../public/assets/camp/props.json';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
@@ -96,6 +97,10 @@ export type AssetManifest = {
     encounterCreatures: Record<Exclude<MapId, 'camp'>, [string, string, string]>;
   };
   effects: Record<EffectId, string>;
+  pets: {
+    id: string; name: string; atlas: string; anchor: { x: number; y: number };
+    animations: ActorAnimations<'idle' | 'walk' | 'sit'>; walk: { tilesPerSecond: number };
+  }[];
   /** Side-on close-up fight view: backdrops (in art pixels) drawn at an integer scale behind two fighters. */
   closeups: {
     atlas: string; width: number; height: number; scale: number;
@@ -125,6 +130,7 @@ type RawManifest = Omit<AssetManifest, 'atlases' | 'maps' | 'mapFiles'> & {
 /** Raw Phaser JSON-hash atlas tables keyed by their manifest data path (passed to the loader to avoid refetching). */
 export const ATLAS_DATA: Record<string, unknown> = {
   'actors/gladiators.json': gladiatorsAtlas, 'actors/npcs.json': npcsAtlas, 'actors/creatures.json': creaturesAtlas,
+  'actors/pets.json': petsAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
   'expeditions/woodland.json': woodlandAtlas, 'expeditions/outpost.json': outpostAtlas, 'expeditions/mountain.json': mountainAtlas,
   'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'battle/closeups.json': closeupsAtlas,

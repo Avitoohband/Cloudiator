@@ -59,6 +59,7 @@ import { PagingScope } from '../paging/PanelFooter';
 import { createHistoryStore, type HistoryReads, type HistoryStore } from './history-store';
 import { withHistoryOrigin, type SceneView } from '../shell/scene-url';
 import { copySide, type PracticeSide } from '../practice/practice';
+import { ShowoffCard } from '../showoff/ShowoffCard';
 import styles from './ProfileCard.module.css';
 
 /**
@@ -123,6 +124,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   initialHistory?: HistoryKind;
 }) {
   const reasonId = useId();
+  const [showoffOpen, setShowoffOpen] = useState(false);
   // The History view (Task 27): open or not, and the chip chosen (kept while the card is open). The focus goes to ← when it opens and
   // back to what opened it (📜 History or See all) when it closes.
   const [shown, setShown] = useState<{ open: boolean; kind: HistoryKind }>({ open: initialHistory !== undefined, kind: initialHistory ?? 'arena' });
@@ -195,6 +197,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
           {profile?.banner && <p className={styles.banner}><span aria-hidden="true">🚩</span> Arena banner</p>}
           {title && <p className={styles.title}>{title}</p>}
           <p className={styles.class}>{classLine(actor)}</p>
+          <button type="button" className={styles.showoff} onClick={() => setShowoffOpen(true)}>✦ Showoff card</button>
           {bot && <p className={styles.class}>Unranked · Fixed build</p>}
           {duty && <p className={styles.class}>{duty}</p>}
           <ClassChips classId={actor.classId} />
@@ -268,6 +271,8 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
       </button>}
       {bout && onWatch && <button type="button" onClick={() => onWatch(bout)}>Watch bout</button>}
     </div>
+    {showoffOpen && <ShowoffCard profile={profile ? { ...profile, actor } : { actor, combatStrength: null, rating: 0, prestige: [], build: null,
+      joinedAtMs: null, arenaRecord: null, banner: false, titlesEarned: 0, titles: [], achievements: null }} looks={{ banner: profile?.banner ? 'arena' : null, pet: null }} onClose={() => setShowoffOpen(false)} />}
   </>;
 }
 

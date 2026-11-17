@@ -4,6 +4,8 @@ import { useId } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import type { ShopOffer } from '@domain/inventory';
+import { isPotion, POTION_STACK } from '@domain/potions';
+import type { Rules } from '@domain/types';
 import { SLOT_LABELS } from '../inventory/gear';
 import { ItemIcon, ItemStats } from '../inventory/ItemPresentation';
 import inventory from '../inventory/InventoryPanel.module.css';
@@ -12,7 +14,7 @@ import { BANNER, MERCHANT_NAMES, currencyWord, type ShopCurrency } from './shop-
 import styles from './ShopPanel.module.css';
 
 /** What a shop card needs to sell: the owner's wallet and bag, and the panel's command state. */
-export type ShopPurchase = { owner: OwnerState; busy: boolean; preview: boolean; buy(catalogId: string, quantity: number): void };
+export type ShopPurchase = { owner: OwnerState; busy: boolean; preview: boolean; buy(catalogId: string, quantity: number): void; rules?: Rules };
 
 /** What the owner can spend: the wallet minus the fees held for queued commands. */
 export const spendable = (owner: OwnerState, currency: ShopCurrency) => owner.wallets[currency] - owner.reservedFees[currency];
@@ -22,12 +24,16 @@ export const spendable = (owner: OwnerState, currency: ShopCurrency) => owner.wa
  * today's rules: a whole quantity from 1 to 60, room in the inventory, the level and the spendable currency (a preview
  * enables it and says so when pressed); while a command is sent it stays focusable, aria-disabled.
  */
-export function OfferCard({ offer, quantity, setQuantity, owner, busy, preview, buy }: ShopPurchase & {
+export function OfferCard({ offer, quantity, setQuantity, owner, busy, preview, buy, rules }: ShopPurchase & {
   offer: ShopOffer; quantity: number; setQuantity(value: number): void;
 }) {
-  const entry = CATALOG_V1.items[offer.catalogId], word = currencyWord(offer.currency);
-  const validQuantity = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= 60;
-  const full = owner.inventory.length + quantity > owner.inventoryCapacity;
+  const potion = isPotion(offer.catalogId);
+  const entry = isPotion(offer.catalogId) ? CATALOG_V1.potions[offer.catalogId] : CATALOG_V1.items[offer.catalogId], word = currencyWord(offer.currency);
+  const maximum = potion ? POTION_STACK : 60;
+  const validQuantity = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= maximum;
+  const stackRoom = potion ? owner.inventory.filter(item => item.catalogId === offer.catalogId && item.catalogVersion === offer.catalogVersion && item.reservation === null && !owner.pendingBuild?.reservedItemIds.includes(item.id)).reduce((n, item) => n + Math.max(0, POTION_STACK - item.quantity), 0) : 0;
+  const newRows = potion ? Math.ceil(Math.max(0, quantity - stackRoom) / POTION_STACK) : quantity;
+  const full = newRows > 0 && owner.inventory.length + newRows > owner.inventoryCapacity;
   const total = offer.unitPrice * quantity;
   const levelLocked = owner.progression.level < offer.requiredLevel;
   const poor = total > spendable(owner, offer.currency);
@@ -39,17 +45,17 @@ export function OfferCard({ offer, quantity, setQuantity, owner, busy, preview, 
   return <article className={inventory.card} data-rarity={entry.rarity}>
     <div className={inventory.cardHead}>
       <ItemIcon catalogId={offer.catalogId} size={48} />
-      <div><h3>{entry.name}</h3><p id={factsId}>Level {entry.tier} · {entry.rarity} · {entry.binding === 'bound' ? 'Account-bound' : 'Tradable'}</p></div>
+      <div><h3>{entry.name}</h3><p id={factsId}>{potion ? 'Potion' : `Level ${entry.tier} · ${entry.rarity}`} · {entry.binding === 'bound' ? 'Account-bound' : 'Tradable'}</p></div>
     </div>
-    <ItemStats item={{ catalogId: offer.catalogId, stats: entry.stats }} />
-    <p>{SLOT_LABELS[entry.slot]} · sold by the {MERCHANT_NAMES[offer.merchant]}</p>
+    <ItemStats item={{ catalogId: offer.catalogId, stats: entry.stats }} rules={rules} />
+    <p>{'slot' in entry ? SLOT_LABELS[entry.slot] : 'Potion'} · sold by the {MERCHANT_NAMES[offer.merchant]}</p>
     <p id={priceId} className={styles.priceLine}><CurrencyIcon currency={offer.currency} size={16} />{offer.unitPrice} {word} each{quantity > 1 && ` · ${total} total`}</p>
     <p>{entry.npcSellValue === null ? 'Account-bound · Cannot sell' : `NPC sell value: ${entry.npcSellValue} gold each`}</p>
     {levelLocked && <p id={levelId} className={styles.warn}>Requires level {entry.tier}</p>}
     {poor && <p id={moneyId} className={styles.warn}>Not enough available {word}</p>}
-    <label>Purchase quantity<input type="number" min="1" max="60" step="1" value={quantity || ''} onChange={event => setQuantity(Number(event.target.value))}
+    <label>Purchase quantity<input type="number" min="1" max={maximum} step="1" value={quantity || ''} onChange={event => setQuantity(Number(event.target.value))}
       aria-invalid={!validQuantity || full ? true : undefined} aria-describedby={shared || undefined} /></label>
-    {!validQuantity && <p id={quantityId} role="status">Choose a whole quantity from 1 to 60.</p>}
+    {!validQuantity && <p id={quantityId} role="status">Choose a whole quantity from 1 to {maximum}.</p>}
     {full && <p id={fullId} role="status">Inventory full for this purchase. Clear enough slots first.</p>}
     <div className={`item-actions ${inventory.actions}`}>
       <button type="button" className={styles.buy} disabled={!validQuantity || (!preview && (levelLocked || full || poor))} aria-disabled={busy || undefined}

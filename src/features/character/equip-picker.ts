@@ -15,7 +15,7 @@ import { groupStacks, isStackable, type StackTile } from '../inventory/stacks';
 /** A slot's name on My gladiator (the Worn equipment row's words). */
 export const SLOT_NAMES: Record<EquipmentSlot, string> = { weapon: 'Weapon', offHand: 'Off hand', head: 'Head', body: 'Body', feet: 'Feet' };
 
-export { itemName } from '../inventory/item-presentation';
+export { itemName };
 /** "Sword, level 1 common": the Inventory's label, which tells two same-name pieces apart. */
 export const itemLabel = (item: ItemInstance) => `${itemName(item)}, level ${item.tier} ${item.rarity}`;
 /** "Sword, level 1 · common": the Inventory's "Next:" words. */

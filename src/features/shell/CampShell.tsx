@@ -574,6 +574,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // Patch 1.9 Task 33: My gladiator's section, kept while the page lives, so the menu reopens on the last section seen in this visit (a reload
   // starts at the Overview, as does another gladiator). The Title button is on the Overview: the picker opens over it, and its close focuses it.
   const [gladiatorSection, setGladiatorSection] = useState(0);
+  const [battlePlanRequest, setBattlePlanRequest] = useState(0);
+  const openBattlePlan = () => { setGladiatorSection(3); setBattlePlanRequest(n => n + 1); show('gladiator'); };
   const openTitlePicker = useCallback(() => { setTitleStatus(null); setGladiatorSection(0); show('gladiator'); setTitleOpen(true); }, [show]);
   // An accepted wear, from the picker or a notice's Wear (each names the gladiator it wore for), told the moment it arrives, also after
   // the picker or the messages panel has closed.
@@ -734,7 +736,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}
-        onWatchLive={openScene}
+        onWatchLive={openScene} battlePlanRequest={battlePlanRequest}
         history={owner && reads ? { reads, nowMs, onWatch: (view, kind) => {
           // ▶ Watch in My gladiator's History: the scene's origin is the owner's own History, and Back comes back to this section.
           historyNames.current.set(owner.gladiatorId, owner.name);
@@ -744,7 +746,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
-        initialMerchant={shop?.merchant} merchantRequest={shop?.request} /> : null;
+        initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan} /> : null;
       // Anyone browses; the command gateway is a player's only, so a visitor's or a new account's panel cannot send one.
       case 'market': return reads ? <MarketPanel key={ownerId ?? viewer} reads={reads} gateway={viewer === 'player' ? gateway : null} owner={owner} viewer={viewer}
         clock={clock} refreshOwner={game.refreshOwner} fixture={fixture} rules={game.rules} onProfile={(gladiatorId, name) => openRow(gladiatorId, null, name)} />

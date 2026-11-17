@@ -1,0 +1,11 @@
+.panel { container-type: inline-size; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 8px; color: var(--muted); font-size: .85rem; }
+.head span { display: inline-flex; align-items: center; gap: 4px; }
+.head b { color: var(--ink); }
+.intro { margin: 0 0 8px; font-size: .85rem; }
+.gain { color: #7fe0a3; }
+.upgrade { position: absolute; inset: auto auto 2px 2px; padding: 0 3px; border-radius: 3px; color: var(--gold); background: #5b4322; font: 700 10px/14px system-ui, sans-serif; }
+.upgradeButton { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #ffdf97; border-radius: 6px; color: #101625; background: var(--gold); font-weight: 700; }
+.upgradeButton:disabled { color: #cbbfae; background: #292526; border-color: #655847; }
+.warn { color: #ffd9a0; }
+.panel .link { min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--gold); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }

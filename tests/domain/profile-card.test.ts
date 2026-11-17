@@ -18,7 +18,7 @@ const ACTOR: PublicActor = {
   ...worldFixture.actors[0], name: 'Aster', classId: 'duelist', league: 'bronze', level: 4, location: 'training',
   equipmentSilhouettes: ['weapon-sword', 'offhand-shield', 'head-helmet'],
 };
-const PROFILE: ProfileRead = { actor: ACTOR, combatStrength: 41, rating: 1042, prestige: [], build: null, joinedAtMs: null, arenaRecord: null, banner: false, titlesEarned: 0 };
+const PROFILE: ProfileRead = { actor: ACTOR, combatStrength: 41, rating: 1042, prestige: [], build: null, joinedAtMs: null, arenaRecord: null, banner: false, titlesEarned: 0, titles: [], achievements: null };
 /** The card's clock: 10 Oct 2026, noon UTC. */
 const NOW = Date.UTC(2026, 9, 10, 12);
 type Props = Parameters<typeof ProfileCard>[0];
@@ -35,13 +35,21 @@ const LUCILLA_BUILD: PublicBuild = { stance: 'defensive', allocations: { strengt
 const LUCILLA: PublicActor = { ...worldFixture.actors[0], name: 'Lucilla', classId: 'guardian', league: 'silver', level: 6, location: 'arena', activityId: 'arena-activity',
   equipmentSilhouettes: ['weapon-spear', 'head-helmet', 'armor-heavy'] };
 const LUCILLA_PROFILE: ProfileRead = { actor: LUCILLA, combatStrength: null, rating: 1040, prestige: [], build: LUCILLA_BUILD,
-  joinedAtMs: Date.UTC(2026, 9, 2, 12), arenaRecord: { wins: 9, losses: 5 }, banner: false, titlesEarned: 9 };
+  joinedAtMs: Date.UTC(2026, 9, 2, 12), arenaRecord: { wins: 9, losses: 5 }, banner: false, titlesEarned: 9, titles: [], achievements: null };
 /** The card's text items in document order: each eyebrow, chip, row (term and value) and line. */
 const items = (html: string) => [...html.matchAll(/<(p|li|div|dt)\b[^>]*>((?:(?!<\/?(?:p|li|div|ul|dl|section)\b)[\s\S])*?)<\/\1>/g)]
   .map(m => text(m[2]).trim()).filter(Boolean);
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1]);
 
 describe('profile card', () => {
+  it("the Showoff button follows the class line on own and others' cards (showoff)", () => {
+    for (const own of [true, false]) {
+      const html = card({ profile: { ...PROFILE, banner: true }, own });
+      expect(buttons(html)).toContain('✦ Showoff card');
+      expect(html.indexOf('Duelist · Level 4 · Bronze league')).toBeLessThan(html.indexOf('✦ Showoff card'));
+      expect(html.indexOf('Arena banner')).toBeLessThan(html.indexOf('✦ Showoff card'));
+    }
+  });
   it('names a Ludus Nimbus bot and discloses its fixed build and off-duty state', () => {
     const html = text(card({ actor: { ...LUCILLA, botTeam: 'ludus-nimbus', botDuty: 'off-duty', botReturnsAtMs: null } }));
     expect(html).toContain('Ludus Nimbus');

@@ -12,6 +12,12 @@ const piece = (catalogId: string, over: Partial<ItemInstance> = {}): ItemInstanc
 const owner = (inventory: ItemInstance[], over: Partial<OwnerState> = {}): OwnerState => ({ ...structuredClone(ownerFixture), inventory, ...over });
 const shape = (state: OwnerState) => groupStacks(state.inventory, item => isStackable(state, item)).map(tile => tile.items.map(item => item.id).join('+'));
 
+it('keeps a +1 and a +0 sword in separate tiles (forge)', () => {
+  const [base, upgraded, sameUpgrade] = [piece('sword:1:common'), piece('sword:1:common', { upgrade: 1 }), piece('sword:1:common', { upgrade: 1 })];
+  expect(shape(owner([base, upgraded, sameUpgrade]))).toEqual([base.id, `${upgraded.id}+${sameUpgrade.id}`]);
+  expect(joinsStack(owner([base, upgraded]), upgraded)).toBe(false);
+});
+
 it('puts identical free pieces in one tile at the place of the first, keyed by its id', () => {
   const [a, b, c, d] = [piece('light-boots:1:common'), piece('sword:1:common'), piece('light-boots:1:common'), piece('light-boots:1:common')];
   const state = owner([a, b, c, d]);

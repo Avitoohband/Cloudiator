@@ -3,18 +3,18 @@
 import { useId, useRef, useState, type ComponentPropsWithRef, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import type { Equipment, EquipmentSlot } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
-import type { BuildInput } from '@domain/types';
+import type { BuildInput, Rules } from '@domain/types';
 import { validateBuild } from '@domain/build';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { RULES_V1 } from '@domain/rules-v1';
 import { deriveStats } from '@domain/stats';
 import { ItemIcon, ItemStats } from '../inventory/ItemPresentation';
+import { itemName } from '../inventory/item-presentation';
 import styles from './EquipmentInspection.module.css';
 
 const slotNames = { weapon: 'Weapon', offHand: 'Off hand', head: 'Head', body: 'Body', feet: 'Feet' } satisfies Record<EquipmentSlot, string>;
 export const equipmentSlots = Object.keys(slotNames) as EquipmentSlot[];
 
-const itemName = (item: ItemInstance) => CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId;
 const itemMeta = (item: ItemInstance) => `Level ${item.tier} · ${item.rarity}`;
 const twoHanded = (item: ItemInstance | undefined) => !!item && CATALOG_V1.items[item.catalogId]?.hands === 2;
 const slotItem = (equipment: Equipment, inventory: ItemInstance[], slot: EquipmentSlot) => inventory.find(item => item.id === equipment[slot]);
@@ -44,9 +44,10 @@ function EquipmentTile({ item, missing, title, subtitle, ...props }: ComponentPr
 }
 
 /** A piece's details box (My gladiator's Worn equipment uses it too, `character/WornEquipment.tsx`). */
-export function EquipmentDetails({ label, item, instance, empty, note, detailsRef, children }: {
+export function EquipmentDetails({ label, item, instance, empty, note, detailsRef, children, rules }: {
   label: string; item?: ItemInstance; instance?: string; empty: string; note?: string;
   detailsRef: Ref<HTMLDivElement>; children?: ReactNode;
+  rules?: Rules;
 }) {
   return <div ref={detailsRef} role="group" aria-label={label} className={styles.details}>
     <div aria-live="polite" aria-atomic="true">
@@ -55,7 +56,7 @@ export function EquipmentDetails({ label, item, instance, empty, note, detailsRe
           <ItemIcon catalogId={item.catalogId} />
           <div><strong>{itemName(item)}</strong><p>{itemMeta(item)}{instance && ` · ${instance}`}</p></div>
         </div>
-        <ItemStats item={item} />
+        <ItemStats item={item} rules={rules} />
       </> : <p className={styles.empty}>{empty}</p>}
       {note && <p className={styles.note}>{note}</p>}
     </div>
@@ -83,8 +84,9 @@ function choiceProblem(item: ItemInstance | undefined, level: number) {
 
 type Inspection = { slot: EquipmentSlot; optionId?: string | null };
 
-export function BuildEquipment({ draft, owner, busy, reviewId, onChange }: {
+export function BuildEquipment({ draft, owner, busy, reviewId, onChange, rules }: {
   draft: BuildInput; owner: OwnerState; busy: boolean; reviewId?: string; onChange(next: BuildInput): void;
+  rules?: Rules;
 }) {
   const { inventory, progression } = owner;
   const [activeSlot, setActiveSlot] = useState<EquipmentSlot>();
@@ -177,7 +179,7 @@ export function BuildEquipment({ draft, owner, busy, reviewId, onChange }: {
           })}
         </div> : <p className={styles.empty}>No replacement equipment for this slot.</p>}
       </div>}
-      <EquipmentDetails label="Build equipment details" item={inspected} instance={instanceLabel(inspected, inventory)} detailsRef={detail} note={notes.join(' ')}
+      <EquipmentDetails label="Build equipment details" item={inspected} instance={instanceLabel(inspected, inventory)} detailsRef={detail} note={notes.join(' ')} rules={rules}
         empty={inspectingOption ? (inspection.optionId === null ? 'Leave this slot empty.' : 'This equipment is unavailable.')
           : inspectedSlot && draft.equipment[inspectedSlot] ? 'This equipment is unavailable.' : 'Choose a slot to inspect or change equipment.'}>
         {hasChoice && <div className={styles.choiceAction}>

@@ -28,7 +28,7 @@ import { FIXTURE_INBOX, FIXTURE_MESSAGES, FIXTURE_NOTIFICATIONS } from '../../..
 import { myBoutTimelines } from '../../../tests/fixtures/my-bouts';
 import { PATCH_1_4, SEED_PATCHES, linkNotes } from '../../../tests/fixtures/patches';
 import { profileCards } from '../../../tests/fixtures/profile-cards';
-import { ASTER_TITLES, titleNoticeCount, withAsterTitles } from '../../../tests/fixtures/titles';
+import { ASTER_TITLES, ASTER_TITLE_PROGRESS, titleNoticeCount, withAsterTitles } from '../../../tests/fixtures/titles';
 import { PATCH } from '../patch';
 import { withoutTournamentLogs } from '../../game/tournament-stage';
 import { FIXTURE_TITLES } from '../../game/demo-world';
@@ -88,7 +88,9 @@ const BASE_PROFILES = profileCards({ ...ARENA_PROFILES, [RESTING_ACTOR.gladiator
  */
 const FIXTURE_PROFILES: typeof BASE_PROFILES = Object.fromEntries(Object.entries(BASE_PROFILES).map(([id, profile]) => {
   const actor = titled(profile.actor);
-  return [id, { ...profile, actor, titlesEarned: id === OWNER_ID ? 8 : actor.name === 'Lucilla' ? 9 : actor.title ? 1 : 0 }];
+  return [id, { ...profile, actor, titlesEarned: id === OWNER_ID ? 8 : actor.name === 'Lucilla' ? 9 : actor.title ? 1 : 0,
+    titles: id === OWNER_ID ? ASTER_TITLES.map(title => title.id) : actor.title ? [actor.title] : [],
+    achievements: id === OWNER_ID ? { arenaWins: ASTER_TITLE_PROGRESS['arena-wins'], bestTournament: 2 as const, dungeonClears: 0, expeditionsWon: ASTER_TITLE_PROGRESS['expeditions-won'] } : null }];
 }));
 /** The owner's cosmetics: the Arena banner, bound to her account as a bought one is. */
 const OWNER_COSMETICS: OwnerState['ownedCosmetics'] = [{ catalogId: 'banner', catalogVersion: 'v1', binding: 'bound' }];
@@ -103,7 +105,12 @@ function withDemoBag(owner: OwnerState): OwnerState {
     return entry ? [{ id: fixtureUuid(`demo-bag-${index}`), ownerId: owner.inventory[0]?.ownerId ?? 'aster', catalogId, catalogVersion: CATALOG_V1.version,
       tier: entry.tier, rarity: entry.rarity, stats: structuredClone(entry.stats), quantity: 1, origin: 'shop' as const, binding: entry.binding, reservation: null }] : [];
   });
-  return { ...owner, inventory: [...owner.inventory, ...items] as OwnerState['inventory'], buyBack: demoSales(owner.inventory[0]?.ownerId ?? 'aster') };
+  const potions: OwnerState['inventory'] = (['stamina-potion', 'health-potion'] as const).map((catalogId, index) => {
+    const entry = CATALOG_V1.potions[catalogId];
+    return { id: fixtureUuid(`demo-${catalogId}`), ownerId: owner.inventory[0]?.ownerId ?? 'aster', catalogId, catalogVersion: CATALOG_V1.version,
+      tier: entry.tier, rarity: entry.rarity, stats: structuredClone(entry.stats), quantity: index === 0 ? 3 : 2, origin: 'shop', binding: entry.binding, reservation: null };
+  });
+  return { ...owner, inventory: [...owner.inventory, ...items, ...potions] as OwnerState['inventory'], buyBack: demoSales(owner.inventory[0]?.ownerId ?? 'aster') };
 }
 /**
  * Patch 1.9: the demo bag's Buy back list, the mockup's five sales of this game day (the fixture's server time), newest first: a rare
@@ -196,7 +203,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         ...(away === 'big' ? { readIds: [] } : {}),
         newNotifications: notifications.filter(note => note.settledAtMs > seenMs).length + titleNoticeCount(sampleTitles, seenMs), notificationsSeenMs: seenMs },
         ownedCosmetics: structuredClone(OWNER_COSMETICS),
-        dailyReward: { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / DAY_MS) + 1) * DAY_MS, claimed: null } });
+        dailyReward: { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / DAY_MS) + 1) * DAY_MS, claimed: null },
+        staminaPotions: { drunkToday: 0, nextGameDayAtMs: (Math.floor(worldFixture.serverNowMs / 14_400_000) + 1) * 14_400_000 } });
       return away ? { ...owner, wornTitle: null, titles: structuredClone([...sampleTitles]), progression: { ...summaryProgression } } : owner;
     },
     // The sample messages, newest first (a copy each time), each patch note with the number of the patch that links it; no network.

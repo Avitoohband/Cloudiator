@@ -44,6 +44,8 @@ import { useStatHints } from './stat-hints';
 import { attributeNumbers, loadHelp, staminaHelp, statNumbers } from './stat-numbers';
 import { xpView } from './xp-progress';
 import { WornEquipment } from './WornEquipment';
+import { StaminaPotionControl } from '../inventory/StaminaPotionControl';
+import { useStaminaDrink } from '../inventory/useStaminaDrink';
 import type { Viewer } from './useGameState';
 import styles from './CharacterPanel.module.css';
 
@@ -151,7 +153,7 @@ function SectionBox({ id, at, children }: { id: string; at: string; children: Re
 }
 
 function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, picking, setPicking, rules, location, hints, onPractice, gateway,
-  refreshOwner, section, onSection, history, onWatchLive }: {
+  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
   titles?: TitleControls;
   rules: Rules;
@@ -170,6 +172,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   onSection(index: number): void;
   history?: OwnHistory;
   onWatchLive?(view: NonNullable<ReturnType<typeof liveActivityScene>>): void;
+  battlePlanRequest: number;
 }) {
   const now = useNow(clock);
   const clockMode = useClockMode();
@@ -179,6 +182,19 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   const index = GLADIATOR_SECTIONS.findIndex(entry => entry.id === at);
   const holder = useRef<HTMLDivElement>(null);
   useSectionChange(index, holder);
+  const drinking = useStaminaDrink(owner, gateway, refreshOwner, fixture);
+  useEffect(() => {
+    if (!battlePlanRequest) return;
+    // The health card's "Change it in the battle plan ›": the build form's own control takes the focus (the health-potion share once the
+    // battle plan has it, else Stance, which it sits beside), after the menu has given the focus to its panel. The planner itself stays
+    // unfocusable: a focusable planner would also catch the focus a busy build form hands back to the panel (review fix, 2026-11-17).
+    const frame = requestAnimationFrame(() => {
+      const planner = holder.current?.querySelector<HTMLElement>('[data-build-planner]');
+      planner?.querySelector<HTMLElement>('#build-potion, #build-stance')?.focus({ preventScroll: true });
+      planner?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [battlePlanRequest]);
   /**
    * The section navigation waits only while the Worn equipment section shows its open picker. A picker left open there while the shell moved
    * to another section (Notifications' "Choose a title" shows the Overview) stays open, hidden, until the player comes back (final review I1).
@@ -242,17 +258,22 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
           <span id={staminaId}>{owner.stamina.current} / {owner.stamina.maximum}</span>
         </div>
         <progress className={styles.bar} aria-label="Stamina" aria-describedby={staminaId} value={owner.stamina.current} max={owner.stamina.maximum} />
+        {owner.staminaPotions && owner.inventory.some(item => item.catalogId === 'stamina-potion') &&
+          <StaminaPotionControl owner={owner} nowMs={now} clock={clockMode} busy={drinking.busy} drink={() => void drinking.drink()} compact />
+        }
+        {drinking.message && <p role="status">{drinking.message}</p>}{drinking.error && <p role="alert">{drinking.error}</p>}
+        {drinking.retry && <button type="button" aria-disabled={drinking.busy || undefined} onClick={() => void drinking.drink()}>Retry request</button>}
         <XpBar owner={owner} rules={rules} nowMs={now} location={location} />
       </SectionBox>
       <SectionBox id="attributes" at={at}>
         <BuildFacts owner={owner} hints={hints} onPractice={onPractice} />
       </SectionBox>
       <SectionBox id="worn" at={at}>
-        <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking}
+        <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking} rules={rules}
           loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadHelp, statNumbers.Load), className: styles.loadRow }} />
-        <div className={styles.planner} data-covered={picking || undefined} inert={picking}>
+        <div className={styles.planner} data-build-planner="" data-covered={picking || undefined} inert={picking}>
           {fixture ? <p className="panel-notice">This preview cannot change the build.</p>
-            : <BuildPanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} />}
+            : <BuildPanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} rules={rules} />}
         </div>
       </SectionBox>
       <SectionBox id="history" at={at}>
@@ -270,7 +291,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
 }
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
-  resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive }: {
+  resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive, battlePlanRequest = 0 }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -303,6 +324,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   history?: OwnHistory;
   /** Reopens the same live trip scene as the camp's away button, for the live owner's Overview only. */
   onWatchLive?(view: NonNullable<ReturnType<typeof liveActivityScene>>): void;
+  battlePlanRequest?: number;
 }) {
   const retry = () => { void refreshOwner().catch(() => undefined); };
   // Patch 1.9: a Worn equipment slot opens the equip picker. The build planner is inert while it is open (the desktop popover lies over its
@@ -315,7 +337,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
     return <OwnerSections owner={owner} slotIndex={slotIndex} clock={clock} fixture={fixture} stale={ownerError !== null} resting={resting} onRetry={retry}
       titles={titles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
       refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
-      onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} />;
+      onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} battlePlanRequest={battlePlanRequest} />;
   }
   let joining: ReactNode;
   if (fixture) {

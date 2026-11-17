@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { itemHeading, itemIconFrame, itemStatLines } from '../../src/features/inventory/item-presentation';
+import { RULES_V2 } from '@domain/rules-v2';
+import { itemHeading, itemIconFrame, itemName, itemStatLines } from '../../src/features/inventory/item-presentation';
 import { itemFixture } from '../fixtures/domain';
 
 describe('inventory item presentation', () => {
@@ -16,6 +17,20 @@ describe('inventory item presentation', () => {
   test('keeps the instance rarity and tier and an unavailable catalog name readable', () => {
     const item = { ...itemFixture(CATALOG_V1.items['sword:1:common']), catalogId: 'legacy-blade', tier: 5 as const, rarity: 'rare' as const };
     expect(itemHeading(item)).toEqual({ rarity: 'Rare', name: 'legacy-blade', level: 'L5', binding: null });
+  });
+
+  test('the picker heading names a forged weapon with its upgrade (merge of My gladiator and the Forge)', () => {
+    const item = { ...itemFixture(CATALOG_V1.items['sword:1:uncommon']), upgrade: 2 };
+    expect(itemHeading(item)).toEqual({ rarity: 'Uncommon', name: 'Sword +2', level: 'L1', binding: null });
+  });
+
+  test('names Sword +2 and displays forged damage with the active rules (forge)', () => {
+    const entry = CATALOG_V1.items['sword:1:uncommon'];
+    const item = { catalogId: entry.id, tier: entry.tier, stats: { ...entry.stats, damage: 6.9 }, upgrade: 2 };
+    expect(itemName(item)).toBe('Sword +2');
+    const rules = { ...RULES_V2, forge: { damagePerUpgrade: { 1: 1, 5: 2, 10: 3 } } };
+    expect(itemStatLines(item, rules)).toContainEqual(['Damage', '8.9']);
+    expect(itemStatLines(item, RULES_V2)).toContainEqual(['Damage', '6.9']);
   });
 
   test('finds shipped art for every catalog item, including tier and renown variants', () => {

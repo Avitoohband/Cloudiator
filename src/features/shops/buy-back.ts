@@ -3,11 +3,11 @@
 // client never removes a sale by its own clock. The price is what the sale paid, so the card shows it as stored.
 import type { BuyBackEntry, OwnerState } from '@contracts/reads';
 import { BUY_BACK } from '@domain/feedback';
-import { CATALOG_V1 } from '@domain/catalog-v1';
 import type { ClockMode } from '../../lib/clock-setting';
 import { waitText } from '../../lib/game-day';
 import { timeOfDay } from '../../lib/time-format';
 import type { Queryable, SortKey } from '../inventory/item-query';
+import { itemName } from '../inventory/item-presentation';
 
 /**
  * The sales Buy back offers, or undefined when the owner read has no list (final fix wave): an older server, before M34, keeps no sales and
@@ -22,7 +22,7 @@ export type OwnerView = Omit<OwnerState, 'buyBack'> & { buyBack?: BuyBackEntry[]
 export const BUY_BACK_SORTS: readonly [SortKey, string][] = [['newest', 'Newest'], ['level', 'Level'], ['price', 'Price'], ['name', 'Name'], ['damage', 'Damage'],
   ['armor', 'Armor'], ['weight', 'Weight']];
 
-export const buyBackName = (entry: BuyBackEntry): string => CATALOG_V1.items[entry.item.catalogId]?.name ?? entry.item.catalogId;
+export const buyBackName = (entry: BuyBackEntry): string => itemName(entry.item);
 
 /** What search and sort read from a sale: the item's name, level and stats, and its price. */
 export const buyBackView = (entry: BuyBackEntry): Queryable => ({ name: buyBackName(entry), level: entry.item.tier, price: entry.price,

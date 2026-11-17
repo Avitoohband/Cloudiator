@@ -4,6 +4,16 @@ import { createFixtureGateway, FIXTURE_ARENA } from '../../src/lib/api/fixture-g
 import { PATCH } from '../../src/lib/patch';
 import { worldFixture } from '../fixtures/domain';
 
+test('the demo bag holds three stamina and two health potions and a game-day allowance (potions)', async () => {
+  const gateway = createFixtureGateway({ bag: 'demo' });
+  const owner = await gateway.owner();
+  expect(owner.inventory.filter(item => item.catalogId === 'stamina-potion').map(item => item.quantity)).toEqual([3]);
+  expect(owner.inventory.filter(item => item.catalogId === 'health-potion').map(item => item.quantity)).toEqual([2]);
+  expect(owner.staminaPotions).toEqual({ drunkToday: 0, nextGameDayAtMs: (Math.floor(worldFixture.serverNowMs / 14_400_000) + 1) * 14_400_000 });
+  expect(await gateway.command({ kind: 'drink-stamina-potion', operationId: 'd43f7844-52e0-4302-b8e4-740035047765' })).toEqual({ ok: false, code: 'unavailable' });
+  expect(await gateway.owner()).toEqual(owner);
+});
+
 test('the fixture owner has Day 3 ready until the next 00:00 UTC (daily reward)', async () => {
   const gateway = createFixtureGateway();
   const dailyReward = { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / 86_400_000) + 1) * 86_400_000, claimed: null };
@@ -764,13 +774,13 @@ test('fixture preview: the owner’s bouts are the fixtures’ own timelines, ea
   }
 });
 
-test('fixture demo bag: bag=demo gives Aster 18 extra catalog items and five sales to buy back; the default fixture is unchanged', async () => {
+test('fixture demo bag: bag=demo gives Aster 18 extra gear items, two potion stacks and five sales to buy back; the default bag is unchanged', async () => {
   const plain = await createFixtureGateway().owner();
   const demo = await createFixtureGateway({ bag: 'demo' }).owner();
-  expect(demo.inventory).toHaveLength(plain.inventory.length + 18);
+  expect(demo.inventory).toHaveLength(plain.inventory.length + 20);
   expect(demo.inventory.slice(0, plain.inventory.length)).toEqual(plain.inventory);
   const added = demo.inventory.slice(plain.inventory.length);
-  expect(new Set(added.map(i => i.id)).size).toBe(18);
+  expect(new Set(added.map(i => i.id)).size).toBe(20);
   expect(added.filter(i => i.catalogId === 'light-boots:1:common')).toHaveLength(3);
   // Patch 1.9: the mockup's five sales of this game day, newest first, at the prices they were sold for; the plain fixture has none.
   expect(plain.buyBack).toEqual([]);

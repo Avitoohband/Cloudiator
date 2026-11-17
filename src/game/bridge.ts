@@ -13,7 +13,7 @@ export type SceneEvents = {
    * Scene to UI: a click on a merchant's stall (Task 13.7 opens that merchant's shop tab). A click on the merchant talks
    * instead, since Patch 1.9 (Task 11).
    */
-  'open-merchant': { merchant: 'weapons' | 'armor' };
+  'open-merchant': { merchant: 'weapons' | 'armor' | 'healer' };
   /**
    * Scene or UI to the shell (Task 13.8): open an expedition, or a battle replay (at one stage, or the first), as a
    * full-screen scene over the camp; `return-camp` closes it (the scene's Back button). `from` names the menu that opened it

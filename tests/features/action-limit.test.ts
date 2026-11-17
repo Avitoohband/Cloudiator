@@ -11,6 +11,8 @@ import { feedbackRefusal } from '../../src/features/messages/feedback';
 import { scheduleRefusal } from '../../src/features/schedule/schedule-text';
 import { wearRefusal } from '../../src/features/titles/title-wear';
 import { optInRefusal } from '../../src/features/tournaments/tournament-text';
+import { drinkRefusal } from '../../src/features/inventory/potion-text';
+import { forgeRefusal } from '../../src/features/forge/forge-text';
 
 // The daily action cap (2.0, SQL34 A1; Avi, 2026-11-17): over the account's 1,000 receipted commands of the game day every receipted
 // command answers `action-limit`, and every panel that sends one says exactly "Too many actions today. Try again tomorrow." Nothing
@@ -36,6 +38,9 @@ it('says "Too many actions today. Try again tomorrow." for action-limit in every
     'wear-title': wearRefusal('action-limit', false),
     'send-feedback': feedbackRefusal('action-limit'),
     'claim-daily-reward': claimRefusalText('action-limit'),
+    'drink-stamina-potion': drinkRefusal('action-limit'),
+    'salvage-item': refusalText(false, 'action-limit', 'salvage-item'),
+    'forge-upgrade': forgeRefusal('action-limit'),
   };
   for (const [panel, text] of Object.entries(panels)) expect(text, panel).toBe(ACTION_LIMIT_TEXT);
   // A sale of several pieces says what was sold, then the sentence.

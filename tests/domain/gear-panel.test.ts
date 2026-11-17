@@ -78,6 +78,24 @@ describe('the gear view in a preview', () => {
 });
 
 describe('the gear view', () => {
+  it('offers Salvage for 2 on a level 5 Bow between Wear and Discard, off for worn and listed gear (salvage)', () => {
+    const bow = piece('bow:5:renown', 'bow-bound');
+    const state = owner(); state.progression.level = 5; state.inventory.unshift(bow);
+    const html = render(state);
+    expect(html).toContain('Salvage gives 2 salvage for the forge, account-bound gear too.');
+    expect(html.indexOf('>Wear</button>')).toBeLessThan(html.indexOf('>Salvage for 2'));
+    expect(html.indexOf('>Salvage for 2')).toBeLessThan(html.indexOf('>Discard</button>'));
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Salvage for 2/);
+    for (const listed of [false, true]) {
+      const blocked = structuredClone(state);
+      if (listed) blocked.inventory[0].reservation = { kind: 'listing', referenceId: 'offer' };
+      else blocked.currentBuild.equipment.weapon = bow.id;
+      const card = render(blocked);
+      expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Salvage for 2/);
+      expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Discard<\/button>/);
+      expect(card).toContain(listed ? 'Listed for sale' : 'Worn');
+    }
+  });
   it('shows no Cancel changes and no note while nothing is queued', () => {
     const html = render(owner());
     expect(html).not.toContain('Cancel changes');

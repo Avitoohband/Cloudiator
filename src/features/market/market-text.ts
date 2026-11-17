@@ -137,15 +137,15 @@ type OfferItem = MarketListing['item'];
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The item's catalog name ("Iron helmet"), or its id for an entry this build does not know. */
-export const itemName = (item: Pick<OfferItem, 'catalogId'>): string =>
-  item.catalogId === CATALOG_V1.salvage.id ? CATALOG_V1.salvage.name : CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId;
+export { itemName } from '../inventory/item-presentation';
+import { itemName } from '../inventory/item-presentation';
 /** Tier and rarity: "Level 5 · Uncommon". */
 export const itemGrade = (item: Pick<OfferItem, 'tier' | 'rarity'>): string => `Level ${item.tier} · ${capital(item.rarity)}`;
 /**
  * An offer's item with its quantity when it is a stack ("12 × Salvage", as Inventory counts one), or its name alone. The
  * database accepts a salvage stack, though the Sell tab offers equipment only, so Browse can show one.
  */
-export const offerName = (item: Pick<OfferItem, 'catalogId' | 'quantity'>): string =>
+export const offerName = (item: Pick<OfferItem, 'catalogId' | 'quantity' | 'upgrade'>): string =>
   item.quantity > 1 ? `${amount(item.quantity)} × ${itemName(item)}` : itemName(item);
 /**
  * What an NPC merchant pays for one unit of this catalog variant, or null when NPCs do not buy it. Salvage's value is `rules`'s (the

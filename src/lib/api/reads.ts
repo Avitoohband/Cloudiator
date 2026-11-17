@@ -12,7 +12,7 @@ import { isFeedbackCategory } from '@domain/feedback';
 import { applyXp } from '@domain/inventory';
 import { STAMINA_POTION } from '@domain/potions';
 import { RULES_V1 } from '@domain/rules-v1';
-import { titleById } from '@domain/titles';
+import { TITLES_V1, titleById } from '@domain/titles';
 import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournament-id';
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
 import { patchSortKey, type PatchEntry } from '../patch';
@@ -157,7 +157,7 @@ function prestigeAward(entry: unknown): PrestigeAward {
 }
 /** A public profile; its prestige is the character's season awards, oldest season first (Task 21), mapped to `PrestigeAward`s. */
 /** One equipped item as the public profile shows it (Task 11c): the fields a market listing shows, never its id, owner or origin. */
-export type PublicGear = Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'tier' | 'rarity' | 'stats'>;
+export type PublicGear = Pick<ItemInstance, 'catalogId' | 'catalogVersion' | 'tier' | 'rarity' | 'stats' | 'upgrade'>;
 /** A gladiator's current build as the public profile shows it (Task 11c): never a queued one. */
 export type PublicBuild = { stance: Stance; allocations: Attributes; equipment: Record<EquipmentSlot, PublicGear | null> };
 /** Bouts against players, summed over every season and league as the standings count them. */
@@ -169,7 +169,9 @@ export type ArenaRecord = { wins: number; losses: number };
  * true only for a published `true`, so a missing (before M27) or malformed value is false. `titlesEarned` (Patch 1.7, M28) is how many titles the
  * gladiator has earned: a whole number from 0, else 0 (Patch 1.7 spec, "Client"; ruling S5: on this client type, not on the shared `PublicProfile`).
  */
-export type ProfileRead = PublicProfile & { build: PublicBuild | null; joinedAtMs: number | null; arenaRecord: ArenaRecord | null; banner: boolean; titlesEarned: number };
+export type Achievements = { arenaWins: number; bestTournament: 1 | 2 | null; dungeonClears: number; expeditionsWon: number };
+export type ProfileRead = PublicProfile & { build: PublicBuild | null; joinedAtMs: number | null; arenaRecord: ArenaRecord | null; banner: boolean; titlesEarned: number;
+  titles: string[]; achievements: Achievements | null };
 const STANCES: readonly string[] = ['offensive', 'balanced', 'defensive'];
 const SLOTS: readonly EquipmentSlot[] = ['weapon', 'offHand', 'head', 'body', 'feet'];
 const ATTRIBUTE_NAMES = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
@@ -203,7 +205,9 @@ function gearOf(value: unknown): PublicGear | null {
   if (!record(value) || typeof value.catalogId !== 'string' || typeof value.catalogVersion !== 'string' || (value.tier !== 1 && value.tier !== 5 && value.tier !== 10)
     || typeof value.rarity !== 'string' || !RARITIES.includes(value.rarity)) return null;
   const stats = statsOf(value.stats);
-  return stats ? { catalogId: value.catalogId, catalogVersion: value.catalogVersion, tier: value.tier, rarity: value.rarity as ItemRarity, stats } : null;
+  if (value.upgrade !== undefined && (value.upgrade !== 1 && value.upgrade !== 2 && value.upgrade !== 3)) return null;
+  return stats ? { catalogId: value.catalogId, catalogVersion: value.catalogVersion, tier: value.tier, rarity: value.rarity as ItemRarity, stats,
+    ...(value.upgrade === undefined ? {} : { upgrade: value.upgrade as 1 | 2 | 3 }) } : null;
 }
 /** The published build, or null when any part of it is malformed (an unknown stance, a bad point, a missing or bad slot). */
 export function publicBuildOf(value: unknown): PublicBuild | null {
@@ -221,13 +225,23 @@ export function publicBuildOf(value: unknown): PublicBuild | null {
   }
   return { stance: value.stance as Stance, allocations, equipment };
 }
+/** Earned ids only, never source or timestamp metadata; malformed/unknown lists have no known titles. */
+export function publicTitlesOf(value: unknown): string[] {
+  if (!Array.isArray(value) || value.some(id => titleById(id) === null)) return [];
+  return TITLES_V1.filter(title => value.includes(title.id)).map(title => title.id);
+}
+function achievementsOf(value: unknown): Achievements | null {
+  if (!record(value) || !count(value.arenaWins) || !count(value.dungeonClears) || !count(value.expeditionsWon)
+    || (value.bestTournament !== null && value.bestTournament !== 1 && value.bestTournament !== 2)) return null;
+  return { arenaWins: value.arenaWins, bestTournament: value.bestTournament, dungeonClears: value.dungeonClears, expeditionsWon: value.expeditionsWon };
+}
 export async function readProfile(client: SupabaseClient, id: GladiatorId): Promise<ProfileRead> {
-  const { prestige, build, joinedAtMs, arenaRecord, banner, titlesEarned, ...profile } = checked<{ profile: Omit<PublicProfile, 'prestige'> & { prestige: unknown; build?: unknown;
-    joinedAtMs?: unknown; arenaRecord?: unknown; banner?: unknown; titlesEarned?: unknown } }>(await client.from('public_profile_reads').select('profile').eq('gladiator_id', id).maybeSingle()).profile;
+  const { prestige, build, joinedAtMs, arenaRecord, banner, titlesEarned, titles, achievements, ...profile } = checked<{ profile: Omit<PublicProfile, 'prestige'> & { prestige: unknown; build?: unknown;
+    joinedAtMs?: unknown; arenaRecord?: unknown; banner?: unknown; titlesEarned?: unknown; titles?: unknown; achievements?: unknown } }>(await client.from('public_profile_reads').select('profile').eq('gladiator_id', id).maybeSingle()).profile;
   if (!Array.isArray(prestige)) throw new GatewayReadError('unavailable');
   const wins = record(arenaRecord) ? arenaRecord.wins : undefined, losses = record(arenaRecord) ? arenaRecord.losses : undefined;
   return { ...profile, actor: withTitle(profile.actor), titlesEarned: count(titlesEarned) ? titlesEarned : 0, prestige: prestige.map(prestigeAward), build: publicBuildOf(build), joinedAtMs: count(joinedAtMs) ? joinedAtMs : null,
-    arenaRecord: count(wins) && count(losses) ? { wins, losses } : null, banner: banner === true };
+    arenaRecord: count(wins) && count(losses) ? { wins, losses } : null, banner: banner === true, titles: publicTitlesOf(titles), achievements: achievementsOf(achievements) };
 }
 
 type DungeonFightRef = NonNullable<RevealedStage['fight']>;

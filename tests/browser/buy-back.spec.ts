@@ -513,7 +513,8 @@ test('an older server without Buy back: no Buy back chip, and a sale says only w
   await expectOwnerShown(page, ownerFixture.name);
   const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Shops');
   const shops = shopsOf(menu);
-  await expect(filters(shops).getByRole('button')).toHaveText(['All', 'Weapons', 'Armor']);
+  // 2.0: the Healer's Potions chip stays; only Buy back is missing.
+  await expect(filters(shops).getByRole('button')).toHaveText(['All', 'Weapons', 'Armor', 'Potions']);
   await expect(chip(shops)).toHaveCount(0);
   const axe = flow.state.inventory[0];
   await openSection(menu, 'Inventory');
@@ -524,7 +525,8 @@ test('an older server without Buy back: no Buy back chip, and a sale says only w
   await expect(menu).not.toContainText('buy it back');
   await expect(menu.getByRole('button', { name: 'Open Buy back' })).toHaveCount(0);
   await openSection(menu, 'Shops');
-  await expect(filters(shops).getByRole('button')).toHaveText(['All', 'Weapons', 'Armor']);
+  // 2.0: the Healer's Potions chip stays; only Buy back is missing.
+  await expect(filters(shops).getByRole('button')).toHaveText(['All', 'Weapons', 'Armor', 'Potions']);
   await expect(chip(shops)).toHaveCount(0);
   expect(flow.commands.map(command => command.kind)).toEqual(['sell-item']);
 });

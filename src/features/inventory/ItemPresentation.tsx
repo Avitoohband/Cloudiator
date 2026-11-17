@@ -1,5 +1,8 @@
 import type { ItemInstance } from '@contracts/reads';
-import { itemAtlas, itemHeading, itemIconFrame, itemStatLines } from './item-presentation';
+import { isPotion } from '@domain/potions';
+import type { Rules } from '@domain/types';
+import { PotionArt } from './PotionArt';
+import { itemAtlas, itemHeading, itemIconFrame, itemStatLines, type PresentedItem } from './item-presentation';
 import styles from './ItemPresentation.module.css';
 
 export function ItemHeading({ item }: { item: ItemInstance }) {
@@ -8,6 +11,7 @@ export function ItemHeading({ item }: { item: ItemInstance }) {
 }
 
 export function ItemIcon({ catalogId, size = 32 }: { catalogId: string; size?: number }) {
+  if (isPotion(catalogId)) return <PotionArt potion={catalogId} size={size} />;
   const frame = itemIconFrame(catalogId);
   if (!frame) {
     return <span aria-hidden="true" data-item-icon="unknown" className={styles.fallback} style={{ width: size, height: size }}>◇</span>;
@@ -22,9 +26,9 @@ export function ItemIcon({ catalogId, size = 32 }: { catalogId: string; size?: n
   }} />;
 }
 
-export function ItemStats({ item }: { item: Pick<ItemInstance, 'catalogId' | 'stats'> }) {
+export function ItemStats({ item, rules }: { item: PresentedItem; rules?: Rules }) {
   return <dl className={styles.stats} data-item-stats="">
-    {itemStatLines(item).map(([label, value]) => <div key={label} className={label === 'Weight' ? styles.weight : undefined}>
+    {itemStatLines(item, rules).map(([label, value]) => <div key={label} className={label === 'Weight' ? styles.weight : undefined}>
       <dt>{label}</dt><dd>{value}</dd>
     </div>)}
   </dl>;

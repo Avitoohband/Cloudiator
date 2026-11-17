@@ -34,6 +34,12 @@ type Dependencies = {
   consumeMcpRate(): Promise<number | null>;
 };
 
+/**
+ * M40 (SQL34 A2): the largest request body game-info reads, in bytes. A document may hold 24,000 bytes of jsonb text
+ * (private.valid_game_info_document decides); this leaves room for its envelope and JSON escapes. game-command keeps 16,384.
+ */
+export const GAME_INFO_BODY_LIMIT = 32_768;
+
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const whole = (value: unknown, minimum = 0): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
 
@@ -104,7 +110,7 @@ export function createGameInfoHandler(deps: Dependencies) {
     if (request.method !== 'POST') return jsonResponse({ ok: false, code: 'invalid' }, 405, origin);
 
     let input: RequestBody | FeedbackRequest | null;
-    try { input = parse(await readCommandBody(request)); } catch { return fail('invalid'); }
+    try { input = parse(await readCommandBody(request, GAME_INFO_BODY_LIMIT)); } catch { return fail('invalid'); }
     if (!input) return fail('invalid');
     const authorization = request.headers.get('Authorization');
     if (!authorization) return fail('forbidden');

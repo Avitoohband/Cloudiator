@@ -33,9 +33,11 @@ export function statusFor(code: ApiErrorCode): number {
   if (code === 'not-found') return 404;
   return 409;
 }
-/** Count streamed bytes as well as Content-Length; a caller cannot bypass the bound by omitting the header. */
-export async function readCommandBody(request: Request): Promise<unknown> {
-  const maximum = 16_384;
+/**
+ * Count streamed bytes as well as Content-Length; a caller cannot bypass the bound by omitting the header. game-command reads up to
+ * 16,384 bytes (the default); game-info passes its own GAME_INFO_BODY_LIMIT (M40: 32,768, a 24,000-byte document and its envelope).
+ */
+export async function readCommandBody(request: Request, maximum = 16_384): Promise<unknown> {
   if (Number(request.headers.get('Content-Length')) > maximum) throw new RangeError('body-size');
   const reader = request.body?.getReader();
   if (!reader) throw new SyntaxError('body');

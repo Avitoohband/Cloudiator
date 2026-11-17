@@ -174,7 +174,8 @@ describe('Game Info database boundary', () => {
       ['wiki', { ...wiki('text'), entries: [entry, entry] }], ['wiki', { ...wiki('text'), entries: [{ ...entry, title: '   ' }] }],
       ['wiki', { ...wiki('text'), entries: [{ ...entry, patch: '1.9' }] }], ['wiki', { ...wiki('text'), entries: [false] }],
       ['wiki', { ...wiki('text'), entries: [{ ...entry, id: 'Invalid ID' }] }],
-      ['wiki', { ...wiki('text'), entries: Array.from({ length: 10 }, (_, i) => ({ ...entry, id: `entry-${i}`, body: '漢'.repeat(600) })) }],
+      // M40 (SQL34 A2): over 24,000 bytes of jsonb text (14 bodies of 1,800 UTF-8 bytes each).
+      ['wiki', { ...wiki('text'), entries: Array.from({ length: 14 }, (_, i) => ({ ...entry, id: `entry-${i}`, body: '漢'.repeat(600) })) }],
       ['wiki', { ...wiki('text'), entries: [{ ...entry, secret: 'private field' }] }],
       ['future', { entries: [{ ...entry, patch: '1.00' }] }],
       // M33: the document-level video slots are gone on both tabs.
@@ -204,6 +205,51 @@ describe('Game Info database boundary', () => {
     // A Wiki without any guide (an absent key means no guide) is valid.
     const document = { entries: [entry] };
     expect(await edit(null, true, save('wiki', versions.wiki, document))).toEqual({ ok: true, version: versions.wiki + 1, document });
+  });
+
+  // M40 (SQL34 A2, Avi's decision of 2026-11-17): a document may hold 24,000 bytes of jsonb text on both tabs (from 14,000); the
+  // 40-entry limit, 80-character titles and 4,000-character bodies stay.
+  /** A valid ASCII document for `tab` of exactly `bytes` bytes of jsonb text: eight entries, the last body padded; the database measures it. */
+  async function sized(tab: Tab, bytes: number) {
+    const entries: Entry[] = Array.from({ length: 8 }, (_, i) => ({ id: `entry-${i}`, title: `Entry ${i}`, body: 'a'.repeat(3_000),
+      ...(tab === 'future' ? { patch: '2.0' } : {}) }));
+    const size = async (document: { entries: Entry[] }) =>
+      (await sql`select octet_length(${sql.json(document)}::jsonb::text) as size`)[0].size as number;
+    const last = entries[entries.length - 1];
+    last.body = 'a'.repeat(last.body.length + bytes - await size({ entries }));
+    const document = { entries };
+    expect(last.body.length).toBeLessThanOrEqual(4_000);
+    expect(await size(document)).toBe(bytes);
+    return document;
+  }
+
+  it('accepts a document of exactly 24,000 bytes of jsonb text and refuses 24,001, on both tabs (M40)', async () => {
+    const owner = await user(true);
+    for (const tab of ['wiki', 'future'] as const) {
+      const { version } = await edit(owner.id, false, read(tab)) as { version: number };
+      const over = await sized(tab, 24_001), fits = await sized(tab, 24_000);
+      expect(await edit(null, true, save(tab, version, over)), tab).toEqual(invalid);
+      // Compared in two steps so that a refusal prints its code, not the whole document.
+      const saved = await edit(null, true, save(tab, version, fits));
+      expect(saved, tab).toMatchObject({ ok: true, version: version + 1 });
+      expect(saved).toEqual({ ok: true, version: version + 1, document: fits });
+      // The published row's check accepts it as well.
+      const shown = await edit(owner.id, false, publish(tab, version + 1));
+      expect(shown, tab).toMatchObject({ ok: true, version: version + 2 });
+      expect(shown).toEqual({ ok: true, version: version + 2, document: fits });
+      expect(await published(tab)).toEqual({ tab, version: version + 2, document: fits });
+    }
+  });
+
+  it('still refuses a 41st entry on both tabs (M40)', async () => {
+    for (const tab of ['wiki', 'future'] as const) {
+      const { version } = await edit(null, true, read(tab)) as { version: number };
+      const entries: Entry[] = Array.from({ length: 41 }, (_, i) => ({ id: `entry-${i}`, title: `Entry ${i}`, body: 'A short entry.',
+        ...(tab === 'future' ? { patch: '2.0' } : {}) }));
+      expect(await edit(null, true, save(tab, version, { entries })), tab).toEqual(invalid);
+      const forty = { entries: entries.slice(0, 40) };
+      expect(await edit(null, true, save(tab, version, forty)), tab).toEqual({ ok: true, version: version + 1, document: forty });
+    }
   });
 
   it('saves and publishes one optional YouTube guide per Wiki entry, with an optional m:ss length', async () => {

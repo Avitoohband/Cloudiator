@@ -66,10 +66,10 @@ export function fighter(allocations: Attrs, gear: Gear, context: 'arena' | 'expe
   return { ...makeFighter(build, context, RULES), classId: null } as FighterSnapshot;
 }
 
-/** The Wilson 95% interval of `wins` in `n`. */
-export function wilson(wins: number, n: number): [low: number, high: number] {
+/** Wilson interval, 95% by default. An explicit z supports conservative simultaneous envelopes. */
+export function wilson(wins: number, n: number, z = 1.959964): [low: number, high: number] {
   if (n === 0) return [0, 1];
-  const z = 1.959964, p = wins / n, d = 1 + z * z / n;
+  const p = wins / n, d = 1 + z * z / n;
   const centre = (p + z * z / (2 * n)) / d, half = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
   return [Math.max(0, centre - half), Math.min(1, centre + half)];
 }

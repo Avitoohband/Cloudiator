@@ -1,0 +1,13 @@
+{
+  "sourceHashes": {
+    "scripts/balance/write-round11-report.ts": "42f69622160518ecf0559cc262d4df6a52de24145adc3b51f3f2f838a72265e3",
+    "scripts/balance/round-eleven-rewards.ts": "fe0ec9bf9ae212a67da34eda336a5a5dcb29cf17aeed68acc3d46c11aad45a90",
+    "scripts/balance/round8-boss-rewards.ts": "c286c9d8c175673f8f6599759e62b97eaa0d1de82f2642893b9c3ed76ec31380",
+    "supabase/functions/_shared/domain/dungeon.ts": "9cb3f328255098318de532b6843412f0e745543603caac4fd33ad10a260de653",
+    "supabase/functions/_shared/domain/economy.ts": "b5ba731bc4facfeb544b595c2c16e31325c31de5519c7f3b8baa06f184149d1d",
+    "supabase/functions/_shared/domain/catalog-v1.ts": "5b11259350fabb3ad9e349870b8802adac4af0aa1527614b010d949d3621d3d4",
+    "supabase/functions/_shared/domain/rules-v2.ts": "d7454a5edb02b988fd4923f26c665129989c01c1eae33a357522afd749495b2f",
+    "supabase/functions/_shared/domain/random.ts": "7eae8f756e1860cce6d3a201c269a1bb45267f5f167c5c6a606effc53996fb7c"
+  },
+  "inputReportHash": "4d1125c02316cb1be813c45d1d0763f67e5c0fcb8fea38065d3705fd7ed534ca"
+}

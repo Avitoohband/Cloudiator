@@ -744235,7 +744235,7 @@
       "sha256": "4297f916b3fd0020dbc56cf333b6e28d0de30157e4e75ff157d6b1eae0d94bf4"
     }
   },
-  "currentRound": 10,
+  "currentRound": 11,
   "round9": {
     "round": 9,
     "date": "2026-11-17",
@@ -972737,6 +972737,375 @@
         "log": ".superpowers/balance-round10/typecheck.log"
       },
       "numericAcceptance": "Owner-approved helpers; full medians and fight shape pass; XP/gold/salvage within90-110%; gear capped at1 with explicit shortfalls. Replacement informational, no pass/fail."
+    }
+  },
+  "round11": {
+    "round": 11,
+    "final": true,
+    "date": "2026-11-17",
+    "baseCommit": "b9dab6a806f783d7394298529b45cec9dbc3848d",
+    "policy": {
+      "gearBand": [
+        0.9,
+        1.1
+      ],
+      "roomChanceCap": 1,
+      "selection": "closest to today on whole-percent grid inside band; ties lower",
+      "participation": "one independent gear roll for each human who entered a won room, including death during that win; no later rolls for earlier casualties",
+      "bossGearChance": 1,
+      "replacement": "informational, unchanged",
+      "fights": "approved Round10 M1/M1/M2, unchanged"
+    },
+    "copyNumbers": {
+      "roomGearChance": {
+        "wolf-den": 0.03,
+        "raider-stronghold": 0.03,
+        "troll-hall": 0.06
+      },
+      "bossRewards": {
+        "wolf-den": {
+          "major": {
+            "xp": 124,
+            "money": 21
+          },
+          "chest": {
+            "salvageQuantity": 5,
+            "gearChance": 1
+          }
+        },
+        "raider-stronghold": {
+          "major": {
+            "xp": 291,
+            "money": 39
+          },
+          "chest": {
+            "salvageQuantity": 9,
+            "gearChance": 1
+          }
+        },
+        "troll-hall": {
+          "major": {
+            "xp": 980,
+            "money": 117
+          },
+          "chest": {
+            "salvageQuantity": 22,
+            "gearChance": 1
+          }
+        }
+      },
+      "helperBossReference": "round10.copyNumbers.dungeons",
+      "roomPool": "existing room gear pool if defined; otherwise frozen dungeon chest pool at its entry level",
+      "eligibility": "retain existing dungeon chest overlevel/salvage-only eligibility; no new room salvage or other currencies",
+      "seed": "<frozen run seed>:room-loot:<room ordinal>:<human id>; separate from combat and boss loot"
+    },
+    "results": [
+      {
+        "dungeon": "wolf-den",
+        "fit": {
+          "roomGearChance": 0.03,
+          "today": {
+            "xp": 46.96462962962963,
+            "money": 7.827438271604938,
+            "salvage": 0.9654876543209877,
+            "gear": 0.2896462962962963
+          },
+          "before": {
+            "xp": 42.435982363315695,
+            "money": 7.138351851851851,
+            "salvage": 0.9853218694885362,
+            "gear": 0.19706437389770723
+          },
+          "after": {
+            "xp": 42.435982363315695,
+            "money": 7.138351851851851,
+            "salvage": 0.9853218694885362,
+            "gear": 0.2870643738977072
+          },
+          "checks": {
+            "xp": {
+              "ratio": 0.9035732358153881,
+              "inside": true
+            },
+            "money": {
+              "ratio": 0.911965269371355,
+              "inside": true
+            },
+            "salvage": {
+              "ratio": 1.020543209515711,
+              "inside": true
+            },
+            "gear": {
+              "ratio": 0.991085947130676,
+              "inside": true
+            }
+          },
+          "capInsufficient": false,
+          "rates": {
+            "today": {
+              "id": "wolf-den",
+              "humanRuns": 1134000,
+              "roomWins": 3402000,
+              "bossWins": 1094863,
+              "roomsPerRun": 3,
+              "bossWinRate": 0.9654876543209877
+            },
+            "proposed": {
+              "id": "wolf-den",
+              "humanRuns": 1134000,
+              "roomWins": 3402000,
+              "bossWins": 223471,
+              "roomsPerRun": 3,
+              "bossWinRate": 0.19706437389770723
+            }
+          },
+          "bossExpectedGear": 0.19706437389770723,
+          "roomExpectedGear": 0.09,
+          "gearShortfall": {
+            "toLowerBound": 0,
+            "toToday": 0.002581922398589065
+          }
+        },
+        "pool": {
+          "source": "chest-fallback",
+          "entryLevel": 3,
+          "gearTier": 1,
+          "rarity": {
+            "common": 0.4,
+            "uncommon": 0.45,
+            "rare": 0.15
+          },
+          "renownGear": false
+        },
+        "poolCounts": {
+          "common": 11,
+          "uncommon": 11,
+          "rare": 11
+        }
+      },
+      {
+        "dungeon": "raider-stronghold",
+        "fit": {
+          "roomGearChance": 0.03,
+          "today": {
+            "xp": 119.07723544973545,
+            "money": 15.876964726631392,
+            "salvage": 1.9753932980599647,
+            "gear": 0.2963089947089947
+          },
+          "before": {
+            "xp": 107.35765608465609,
+            "money": 14.35721164021164,
+            "salvage": 1.9285873015873016,
+            "gear": 0.21428747795414463
+          },
+          "after": {
+            "xp": 107.35765608465609,
+            "money": 14.35721164021164,
+            "salvage": 1.9285873015873016,
+            "gear": 0.3042874779541446
+          },
+          "checks": {
+            "xp": {
+              "ratio": 0.9015800180377348,
+              "inside": true
+            },
+            "money": {
+              "ratio": 0.9042793687214925,
+              "inside": true
+            },
+            "salvage": {
+              "ratio": 0.976305479765153,
+              "inside": true
+            },
+            "gear": {
+              "ratio": 1.0269262269712252,
+              "inside": true
+            }
+          },
+          "capInsufficient": false,
+          "rates": {
+            "today": {
+              "id": "raider-stronghold",
+              "humanRuns": 1134000,
+              "roomWins": 3401999,
+              "bossWins": 1120048,
+              "roomsPerRun": 2.999999118165785,
+              "bossWinRate": 0.9876966490299823
+            },
+            "proposed": {
+              "id": "raider-stronghold",
+              "humanRuns": 1134000,
+              "roomWins": 3402000,
+              "bossWins": 243002,
+              "roomsPerRun": 3,
+              "bossWinRate": 0.21428747795414463
+            }
+          },
+          "bossExpectedGear": 0.21428747795414463,
+          "roomExpectedGear": 0.09,
+          "gearShortfall": {
+            "toLowerBound": 0,
+            "toToday": 0
+          }
+        },
+        "pool": {
+          "source": "chest-fallback",
+          "entryLevel": 7,
+          "gearTier": 5,
+          "rarity": {
+            "common": 0.4,
+            "uncommon": 0.45,
+            "rare": 0.15
+          },
+          "renownGear": false
+        },
+        "poolCounts": {
+          "common": 11,
+          "uncommon": 11,
+          "rare": 11
+        }
+      },
+      {
+        "dungeon": "troll-hall",
+        "fit": {
+          "roomGearChance": 0.06,
+          "today": {
+            "xp": 238.09148148148148,
+            "money": 29.770943562610228,
+            "salvage": 2.9618809523809526,
+            "gear": 0.29618809523809525
+          },
+          "before": {
+            "xp": 214.30444444444444,
+            "money": 26.84042857142857,
+            "salvage": 2.7905079365079364,
+            "gear": 0.12684126984126984
+          },
+          "after": {
+            "xp": 214.30444444444444,
+            "money": 26.84042857142857,
+            "salvage": 2.7905079365079364,
+            "gear": 0.3068412698412698
+          },
+          "checks": {
+            "xp": {
+              "ratio": 0.9000928681319194,
+              "inside": true
+            },
+            "money": {
+              "ratio": 0.901564591494435,
+              "inside": true
+            },
+            "salvage": {
+              "ratio": 0.9421404780853007,
+              "inside": true
+            },
+            "gear": {
+              "ratio": 1.0359675988820916,
+              "inside": true
+            }
+          },
+          "capInsufficient": false,
+          "rates": {
+            "today": {
+              "id": "troll-hall",
+              "humanRuns": 1134000,
+              "roomWins": 3401903,
+              "bossWins": 1119591,
+              "roomsPerRun": 2.999914462081129,
+              "bossWinRate": 0.9872936507936508
+            },
+            "proposed": {
+              "id": "troll-hall",
+              "humanRuns": 1134000,
+              "roomWins": 3402000,
+              "bossWins": 143838,
+              "roomsPerRun": 3,
+              "bossWinRate": 0.12684126984126984
+            }
+          },
+          "bossExpectedGear": 0.12684126984126984,
+          "roomExpectedGear": 0.18,
+          "gearShortfall": {
+            "toLowerBound": 0,
+            "toToday": 0
+          }
+        },
+        "pool": {
+          "source": "chest-fallback",
+          "entryLevel": 12,
+          "gearTier": 10,
+          "rarity": {
+            "common": 0.4,
+            "uncommon": 0.45,
+            "rare": 0.15
+          },
+          "renownGear": false
+        },
+        "poolCounts": {
+          "common": 11,
+          "uncommon": 11,
+          "rare": 11
+        }
+      }
+    ],
+    "acceptance": {
+      "xp": true,
+      "gold": true,
+      "salvage": true,
+      "gear": true,
+      "capShortfalls": []
+    },
+    "method": {
+      "reusedRound10DataHash": "7806673cfa5f3e08bc11cd6b295b6c2e8f4e9f9f8575d22b5c4c1e88db36575f",
+      "inputReference": "round10.results: baseline and proposed rows",
+      "fightsPerBuild": 2000,
+      "buildsPerDungeonPerPhase": 243,
+      "humanRunsPerDungeonPerPhase": 1134000,
+      "newCombatSamples": 0,
+      "equation": "expectedGear=(paidBossWins*1+paidRoomWins*roomChance)/humanRuns; XP/gold/salvage unchanged",
+      "exactSelection": "BigInt: target=oldBossWins*30*proposedN;value(c)=oldN*(100*newBossWins+newPaidRooms*c);eligible9*target<=10*value<=11*target;min abs(value-target) over c=0..100",
+      "poolResolution": "v2 has no room gear pool; dungeon chest tiers1/5/10 resolve at entry levels3/7/12. Do not invent tier3/7 items. Follow the existing level-resolved chest pool if a later catalog changes it.",
+      "lootTest": "2000 deterministic seeds per dungeon match dungeonChestLoot gear exactly, with salvage removed; no renown items; chance0/1 and salvage-only eligibility tested",
+      "confidence": "original2000-fight Wilson intervals remain in Round10; pay is an analytic conditional expectation over the same correlated human-seat mix, not an IID estimate of millions of independent players"
+    },
+    "provenance": {
+      "sourceHashes": {
+        "scripts/balance/write-round11-report.ts": "15f8a2871b405e4699b8748fc69a02e6c44b1cc971dfc0006675b80b89a24684",
+        "scripts/balance/round-eleven-rewards.ts": "fe0ec9bf9ae212a67da34eda336a5a5dcb29cf17aeed68acc3d46c11aad45a90",
+        "scripts/balance/round8-boss-rewards.ts": "c286c9d8c175673f8f6599759e62b97eaa0d1de82f2642893b9c3ed76ec31380",
+        "supabase/functions/_shared/domain/dungeon.ts": "9cb3f328255098318de532b6843412f0e745543603caac4fd33ad10a260de653",
+        "supabase/functions/_shared/domain/economy.ts": "b5ba731bc4facfeb544b595c2c16e31325c31de5519c7f3b8baa06f184149d1d",
+        "supabase/functions/_shared/domain/catalog-v1.ts": "5b11259350fabb3ad9e349870b8802adac4af0aa1527614b010d949d3621d3d4",
+        "supabase/functions/_shared/domain/rules-v2.ts": "d7454a5edb02b988fd4923f26c665129989c01c1eae33a357522afd749495b2f",
+        "supabase/functions/_shared/domain/random.ts": "7eae8f756e1860cce6d3a201c269a1bb45267f5f167c5c6a606effc53996fb7c"
+      },
+      "historicalRound10Preserved": true,
+      "evidence": "scripts/balance/round11-evidence"
+    },
+    "verification": {
+      "focused": {
+        "command": "npx --no-install vitest run tests/features/balance-proposal.test.ts tests/features/balance-round8.test.ts tests/features/balance-round9.test.ts tests/features/balance-round10.test.ts tests/features/balance-round11.test.ts",
+        "exitCode": 0,
+        "files": 5,
+        "passed": 78,
+        "log": "scripts/balance/round11-evidence/focused.log"
+      },
+      "full": {
+        "command": "npm test",
+        "exitCode": 0,
+        "files": 204,
+        "passed": 3248,
+        "log": "scripts/balance/round11-evidence/full.log",
+        "environment": "npm_config_offline=true; existing process-only exact-checkout safe.directory and US-date locale preload (read-only). No global changes."
+      },
+      "typecheck": {
+        "command": "node node_modules/typescript/bin/tsc --noEmit --incremental false",
+        "exitCode": 0,
+        "log": "scripts/balance/round11-evidence/typecheck.log"
+      },
+      "numericAcceptance": "All four rewards within90-110% of today. Reuse committed Round10 fight evidence; no fight/helper/boss/XP/gold/salvage changes. Room chances3/3/6%; boss chance100%."
     }
   }
 }

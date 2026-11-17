@@ -1,0 +1,6 @@
+{
+  "focused": { "command": "npx --no-install vitest run tests/features/balance-proposal.test.ts tests/features/balance-round8.test.ts tests/features/balance-round9.test.ts tests/features/balance-round10.test.ts tests/features/balance-round11.test.ts", "exitCode": 0, "files": 5, "passed": 78, "log": "scripts/balance/round11-evidence/focused.log" },
+  "full": { "command": "npm test", "exitCode": 0, "files": 204, "passed": 3248, "log": "scripts/balance/round11-evidence/full.log", "environment": "npm_config_offline=true; existing process-only exact-checkout safe.directory and US-date locale preload (read-only). No global changes." },
+  "typecheck": { "command": "node node_modules/typescript/bin/tsc --noEmit --incremental false", "exitCode": 0, "log": "scripts/balance/round11-evidence/typecheck.log" },
+  "numericAcceptance": "All four rewards within90-110% of today. Reuse committed Round10 fight evidence; no fight/helper/boss/XP/gold/salvage changes. Room chances3/3/6%; boss chance100%."
+}

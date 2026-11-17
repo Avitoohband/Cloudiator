@@ -37,6 +37,19 @@ test('sends claim-daily-reward to the authenticated command endpoint and keeps i
   expect(await gateway.command(command)).toEqual({ ok: false, code: 'daily-limit' });
   expect(sent).toEqual(Array(2).fill({ url: expect.stringMatching(/\/functions\/v1\/game-command$/), body: command, authorization: 'Bearer first' }));
 });
+
+// The daily action cap (2.0, SQL34 A1): over the account's 1,000 receipted commands of the game day, any receipted command answers 409
+// `action-limit`, and the gateway hands that refusal to the panel that sent it (not a generic unavailable).
+test('keeps a 409 action-limit as that refusal for any receipted command (action cap)', async () => {
+  api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, code: 'action-limit' }), { status: 409 }));
+  const operationId = 'd43f7844-52e0-4302-b8e4-740035047765';
+  const gateway = createLiveGateway();
+  const commands = [{ kind: 'buy-shop' as const, operationId, catalogId: 'sword:1:common', catalogVersion: 'v1', quantity: 1 },
+    { kind: 'claim-daily-reward' as const, operationId }, { kind: 'wear-title' as const, operationId, titleId: null },
+    { kind: 'edit-day-schedule' as const, operationId, expectedVersion: 1, day: { morning: { kind: 'rest' as const }, afternoon: { kind: 'rest' as const }, evening: { kind: 'arena' as const } } }];
+  for (const command of commands) expect(await gateway.command(command), command.kind).toEqual({ ok: false, code: 'action-limit' });
+});
 const offer = { id: LISTING, seller_gladiator_id: SELLER, seller_name: 'Aster', price: 95, listed_at_ms: 1_791_591_300_000, expires_at_ms: 1_792_196_100_000,
   item: { catalogId: 'iron-helmet:5:uncommon', catalogVersion: 'v1', tier: 5, rarity: 'uncommon', quantity: 1,
     stats: { damage: 0, armor: 5.18, weight: 4, intervalMs: 0, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } } },

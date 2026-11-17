@@ -19,6 +19,21 @@ import {
   nextTournament, tournamentWindowAt, type BracketShape, type TournamentBoutState, type TournamentEntrantState, type TournamentRoundState,
   type TournamentStageState, type TournamentStatus, type TournamentWindow,
 } from '../../game/tournament-stage';
+import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT } from '../../lib/api/command-attempt';
+
+/**
+ * What the automatic-entry switch says for a refused change (`fixture`: the preview, which takes no commands): the day's 200 free changes
+ * (`daily-limit`, S-01), the day's 1,000 receipted commands (`action-limit`, 2.0), and the others in the switch's own words.
+ */
+export function optInRefusal(code: string, fixture: boolean): string {
+  return fixture && code === 'unavailable' ? 'Registration changes are unavailable in this preview. Your setting is unchanged.'
+    : code === 'daily-limit' ? DAILY_CHANGES_TEXT
+      : code === 'action-limit' ? ACTION_LIMIT_TEXT
+        : code === 'processing' ? 'The world is processing the latest results. Your setting is unchanged; retry shortly.'
+          : code === 'unauthenticated' ? 'Sign in again to change your registration. Your setting is unchanged.'
+            : code === 'unavailable' || code === 'rate-limited' ? 'This change could not be confirmed. Your setting is unchanged; retry to confirm the same request.'
+              : `Registration change rejected: ${code}. Your setting is unchanged.`;
+}
 
 /** The zone's short name at `ms` (`GMT+1`, `GMT-4`, `GMT+5:30`) from Intl's offset; a zone at UTC+0 reads "UTC" (ICU writes "GMT" or "GMT+0"). */
 function zoneLabel(ms: number, timeZone?: string): string {

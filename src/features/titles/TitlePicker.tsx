@@ -17,8 +17,7 @@ import { titleById } from '@domain/titles';
 import type { GameGateway } from '../../lib/api/gateway';
 import { NO_TITLE, titleName, wornTitleText } from './title-text';
 import { LATER_TITLES, NO_TITLE_LINE, pickerCounts, pickerGroups, wornStatus, type PickerRow } from './title-picker';
-import { WEAR_PREVIEW, WEAR_REFUSED, answeredTitle, keepsWearAttempt, wearAttemptFor, type WearAttempt } from './title-wear';
-import { DAILY_CHANGES_TEXT } from '../../lib/api/command-attempt';
+import { WEAR_REFUSED, answeredTitle, keepsWearAttempt, wearAttemptFor, wearRefusal, type WearAttempt } from './title-wear';
 import { readNewTitles, markTitlesSeen } from './titles-seen';
 import { Pager } from '../paging/Pager';
 import { PagingScope, PanelFooter } from '../paging/PanelFooter';
@@ -189,7 +188,7 @@ export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview 
       }
       if (!mounted.current) return;
       if (!keepsWearAttempt(result.code)) attempt.current = null;
-      setError(result.code === 'daily-limit' ? DAILY_CHANGES_TEXT : preview && result.code === 'unavailable' ? WEAR_PREVIEW : WEAR_REFUSED);
+      setError(wearRefusal(result.code, preview));
     } catch {
       if (mounted.current) setError(WEAR_REFUSED);
     } finally {

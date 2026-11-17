@@ -6,7 +6,8 @@
 // the five details only, which "What is sent?" shows). The limit line says what is left of 5 a game day (the account's own feedback, read when
 // the dialog opens); at 0 it says when the next game day starts and Send stays off. Send sends one `send-feedback`; the same command (and
 // operation id) goes again after an answer that left the outcome open, a changed one gets a new id. Sent, it turns into "Feedback sent" with
-// "See my feedback" (where the Messages panel exists) and Close. A `daily-limit` answer shows the limit state with the text kept; any other
+// "See my feedback" (where the Messages panel exists) and Close. A `daily-limit` answer shows the limit state with the text kept; an
+// `action-limit` (2.0: the account's 1,000 receipted commands of the game day) says "Too many actions today. Try again tomorrow."; any other
 // refusal says "Could not send. Your text is still here. Try again." Cancel, Close and Escape close it; while a send is out they do nothing.
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import type { FeedbackCategory } from '@contracts/reads';
@@ -18,7 +19,7 @@ import { timeOfDay } from '../../lib/time-format';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
 import {
-  CATEGORIES, FEEDBACK_ANSWER_LATER, canSendFeedback, deviceText, feedbackDetails, leftToday, limitLine, limitLineParts, placeholderFor, textProblem, type FeedbackActions, type SendFeedbackCommand,
+  CATEGORIES, FEEDBACK_ANSWER_LATER, canSendFeedback, deviceText, feedbackDetails, feedbackRefusal, leftToday, limitLine, limitLineParts, placeholderFor, textProblem, type FeedbackActions, type SendFeedbackCommand,
 } from './feedback';
 import styles from './feedback.module.css';
 
@@ -55,7 +56,8 @@ export function FeedbackDialog({ actions, screen, canSeeMine, noGladiator = fals
   const [counted, setCounted] = useState<{ day: number; left: number } | null>(null);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** The refused or failed send's line (the text stays), or null. */
+  const [failed, setFailed] = useState<string | null>(null);
   const attempt = useRef<{ key: string; command: SendFeedbackCommand } | null>(null);
   const sending = useRef(false), mounted = useRef(true), finished = useRef(false), accepted = useRef(false);
   const nowMs = useMinuteNow(actions.clock);
@@ -102,7 +104,7 @@ export function FeedbackDialog({ actions, screen, canSeeMine, noGladiator = fals
       details: include ? feedbackDetails({ screen, userAgent: navigator.userAgent, phone: layout === 'phone', width: Number(width), height: Number(height), sentAtMs: Date.now() }) : null,
     };
     attempt.current = { key, command };
-    sending.current = true; setBusy(true); setFailed(false);
+    sending.current = true; setBusy(true); setFailed(null);
     try {
       const result = await actions.send(command);
       if (!mounted.current) return;
@@ -116,9 +118,9 @@ export function FeedbackDialog({ actions, screen, canSeeMine, noGladiator = fals
       }
       if (result.code === 'daily-limit') { attempt.current = null; setCounted({ day: gameDayOf(actions.clock.now()), left: 0 }); return; }
       if (!OPEN_ANSWERS.includes(result.code)) attempt.current = null;
-      setFailed(true);
+      setFailed(feedbackRefusal(result.code));
     } catch {
-      if (mounted.current) setFailed(true);
+      if (mounted.current) setFailed(feedbackRefusal('unavailable'));
     } finally {
       sending.current = false;
       if (mounted.current) setBusy(false);
@@ -156,7 +158,7 @@ export function FeedbackDialog({ actions, screen, canSeeMine, noGladiator = fals
       <p id={`${ids}-hint`} className={styles.categoryHint}>{hint}</p>
       <label className={styles.label} htmlFor={`${ids}-text`}>Your message</label>
       <textarea id={`${ids}-text`} className={styles.text} maxLength={FEEDBACK.textMaximum} rows={5} placeholder={placeholderFor(category)} value={text}
-        aria-describedby={`${ids}-note ${ids}-count`} aria-invalid={problem ? true : undefined} onChange={event => { setText(event.target.value); setFailed(false); }} />
+        aria-describedby={`${ids}-note ${ids}-count`} aria-invalid={problem ? true : undefined} onChange={event => { setText(event.target.value); setFailed(null); }} />
       <div className={styles.row}>
         <span id={`${ids}-note`} className={problem ? styles.error : undefined}>{problem ?? 'Please do not include passwords or personal details.'}</span>
         <span id={`${ids}-count`}>{[...text].length} / 1,000</span>
@@ -180,7 +182,7 @@ export function FeedbackDialog({ actions, screen, canSeeMine, noGladiator = fals
       {/* A polite status (fix round 1): a daily-limit answer is said where the player is, and the focus stays on Send. Only the static words
           are in it (final fix wave); the minute countdown follows outside it, so it is not announced every minute. */}
       <p className={left === 0 ? styles.limitZero : styles.limit}><span role="status">{limit.said}</span>{limit.wait}</p>
-      {failed && <p className={styles.alert} role="alert">Could not send. Your text is still here. Try again.</p>}
+      {failed && <p className={styles.alert} role="alert">{failed}</p>}
       <div className={styles.actions}>
         <button type="button" className={styles.ghost} onClick={() => { if (!sending.current) finish(null); }}>Cancel</button>
         {/* At 0 left Send stays focusable (aria-disabled), so a refused send keeps the focus; `submit` refuses it. */}

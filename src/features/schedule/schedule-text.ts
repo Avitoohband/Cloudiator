@@ -13,6 +13,15 @@ import type { ClockMode } from '../../lib/clock-setting';
 import { utcClockText } from '../../lib/time-format';
 import { slotTimeText } from './slot-time';
 import { countWord, trainingHint, type TrainingRoom } from './training-cap';
+import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
+
+/** What a refused day save says: the world busy, a stale plan, an unconfirmed send, the day's 1,000 receipted commands (`action-limit`, 2.0). */
+export function scheduleRefusal(code: string): string {
+  return code === 'processing' ? 'The world is processing previous results. Retry shortly.'
+    : code === 'conflict' ? 'Your schedule changed. The latest plan has been loaded; review and save again.'
+      : code === 'unavailable' ? 'This change could not be confirmed. Retry to confirm the same request.'
+        : code === 'action-limit' ? ACTION_LIMIT_TEXT : `Schedule change rejected: ${code}.`;
+}
 
 /** The parts of the day, in order. */
 export const PHASES: readonly Phase[] = RULES_V1.clock.phases;

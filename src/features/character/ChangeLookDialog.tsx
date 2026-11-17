@@ -19,10 +19,9 @@ import type { ChangeAppearanceValue } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import type { Appearance } from '@domain/appearance';
 import type { GameGateway } from '../../lib/api/gateway';
-import { DAILY_CHANGES_TEXT } from '../../lib/api/command-attempt';
 import { LookDisclaimer } from '../messages/LookDisclaimer';
 import { LookPicker } from './LookPicker';
-import { LOOK_PREVIEW, LOOK_REFUSED, attemptFor, currentLook, keepsAttempt, sameLook, type LookAttempt } from './look-change';
+import { LOOK_REFUSED, attemptFor, currentLook, keepsAttempt, lookRefusal, sameLook, type LookAttempt } from './look-change';
 import styles from './ChangeLookDialog.module.css';
 
 export function ChangeLookDialog({ owner, gateway, refresh, onClose, preview = false }: {
@@ -109,7 +108,7 @@ export function ChangeLookDialog({ owner, gateway, refresh, onClose, preview = f
       }
       if (!mounted.current) return;
       if (!keepsAttempt(result.code)) attempt.current = null;
-      setError(result.code === 'daily-limit' ? DAILY_CHANGES_TEXT : preview && result.code === 'unavailable' ? LOOK_PREVIEW : LOOK_REFUSED);
+      setError(lookRefusal(result.code, preview));
     } catch {
       if (mounted.current) setError(LOOK_REFUSED);
     } finally {

@@ -21,6 +21,7 @@ import { useSession } from '../../lib/api/session';
 import {
   ATTRIBUTE_HINTS, ATTRIBUTE_KEYS, CLASS_SUGGESTIONS, EMPTY_ALLOCATION, cappedNote, pointsLeft, pointsSpent, setPoints,
 } from './creation-points';
+import { NAME_OR_POINTS, NAME_TAKEN, creationRefusal } from './creation-refusal';
 import { LookPicker } from './LookPicker';
 import { lookFromDraft, lookRandom } from './look-picker';
 import { PointsStepper, usePressHold, type PointsSource } from './PointsStepper';
@@ -39,8 +40,6 @@ const freshDraft = (): Draft => ({ ...structuredClone(initialDraft), appearance:
 const sameLook = (a: Appearance, b: Appearance) => a.body === b.body && a.hair === b.hair && a.skin === b.skin && a.hairColor === b.hairColor && a.cloth === b.cloth;
 /** The refusals that are about the name: the name field is marked invalid and described by them (Task 23.5). */
 const NAME_RULE = 'Use 3–20 English letters, digits, spaces, underscores or hyphens.';
-const NAME_TAKEN = 'This name may already be taken, or this account already has a gladiator. Choose another name and try again.';
-const NAME_OR_POINTS = 'Check your name and allocate exactly 10 whole points.';
 const NAME_ERRORS: readonly string[] = [NAME_RULE, NAME_TAKEN, NAME_OR_POINTS];
 /** The refusals that are about the points. Create is off until all are spent, so only a refusal by the server reaches this. */
 const POINTS_RULE = `Allocate exactly ${RULES_V1.attributes.creationPoints} whole points.`;
@@ -196,11 +195,7 @@ export function CreateCharacter({ gateway, onCreated, onDismiss, onFocusLost }: 
         }
       }
       if (!mounted.current) return;
-      if (!result.ok && result.code === 'conflict') setError(NAME_TAKEN);
-      else if (!result.ok && result.code === 'invalid') setError(NAME_OR_POINTS);
-      else if (!result.ok && result.code === 'unauthenticated') setError('Your session has expired. Sign in with Google again; your draft is safe.');
-      else if (!result.ok && result.code === 'rate-limited') setError(`Too many attempts. Wait ${Math.ceil(Math.max(1000, Number.isFinite(result.retryAfterMs) ? result.retryAfterMs! : 60_000) / 1000)} seconds before retrying.`);
-      else setError('Creation could not be confirmed. Retry with this draft to safely check the same request.');
+      setError(result.ok ? creationRefusal('unavailable') : creationRefusal(result.code, result.retryAfterMs));
     } catch { if (mounted.current) setError('Creation could not be confirmed. Retry with this draft to safely check the same request.'); }
     finally { sending.current = false; if (mounted.current) setBusy(false); }
   }

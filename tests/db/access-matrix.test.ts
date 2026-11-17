@@ -201,6 +201,10 @@ const SERVICE_ROLE = [
   'function private.boundary_settle_previous(bigint): EXECUTE',
   'function private.boundary_snapshot(bigint): EXECUTE',
   'function private.boundary_start(bigint): EXECUTE',
+  // The action cap (2.0, SQL34 A1, M40): the receipt trigger's function, which charges a player command's receipt to its account's
+  // game day (private.charge_command_day) when its kind is a receipted command's (private.receipted_command_kinds).
+  'function private.cap_receipted_commands(): EXECUTE',
+  'function private.charge_command_day(uuid): EXECUTE',
   // S-01 (2.0, M38): the free changes' shared budget, charged by wear_title, change_appearance and set_tournament_opt_in.
   'function private.charge_free_change(uuid): EXECUTE',
   'function private.close_season(bigint, bigint): EXECUTE',
@@ -242,6 +246,7 @@ const SERVICE_ROLE = [
   'function private.project_character(uuid): EXECUTE',
   'function private.projection_changed(): EXECUTE',
   'function private.publish_tournaments(bigint): EXECUTE',
+  'function private.receipted_command_kinds(): EXECUTE',
   // Titles (M28): the ownership measures, recomputed by the item triggers inside the backend's writes.
   'function private.refresh_item_counters(uuid): EXECUTE',
   // Task 23.3 latency fix (M19): public.claim_jobs, which runs as service_role, asks whether a settlement waits only on due reveals.
@@ -338,6 +343,9 @@ const SERVICE_ROLE = [
   'relation private.boundary_members: DELETE,INSERT,SELECT,UPDATE',
   'relation private.boundary_work: DELETE,INSERT,SELECT,UPDATE',
   'relation private.command_attempts: DELETE,INSERT,SELECT',
+  // The action cap (2.0, SQL34 A1, M40): each account's game day and how many receipted commands it used, upserted by
+  // private.charge_command_day.
+  'relation private.command_days: INSERT,SELECT,UPDATE',
   'relation private.coordinator: DELETE,INSERT,SELECT,UPDATE',
   'relation private.dispatch_log: SELECT',
   'relation private.dungeon_results: DELETE,INSERT,SELECT',
@@ -767,6 +775,32 @@ describe('release access matrix', () => {
       from pg_proc p where p.oid=to_regprocedure('public.claim_daily_reward(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
       config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
     expect(lines(rows.filter(r => r.object === 'public.claim_daily_reward(uuid, uuid, jsonb)'))).toEqual(['function public.claim_daily_reward(uuid, uuid, jsonb) service_role EXECUTE']);
+  });
+
+  it('keeps the action budget backend-only, charged by one receipt trigger (M40)', async () => {
+    const rows = await audit();
+    const FUNCTIONS = ['private.cap_receipted_commands()', 'private.charge_command_day(uuid)', 'private.receipted_command_kinds()'];
+    // The budget table: the backend's INSERT, SELECT and UPDATE through one backend_only policy; no client role and no PUBLIC hold
+    // anything on it or on its three functions (EXECUTE for the backend only).
+    expect(lines(rows.filter(r => r.object.startsWith('private.command_days') || FUNCTIONS.includes(r.object))).map(l => l.split(' md5:')[0])).toEqual([
+      ...FUNCTIONS.map(fn => `function ${fn} service_role EXECUTE`), 'policy private.command_days.backend_only service_role ALL permissive',
+      'relation private.command_days service_role INSERT', 'relation private.command_days service_role SELECT', 'relation private.command_days service_role UPDATE']);
+    expect(await sql`select p.polname as name, p.polcmd as command, p.polpermissive as permissive, p.polroles::regrole[]::text[] as roles,
+      pg_get_expr(p.polqual, p.polrelid) as using, pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid='private.command_days'::regclass`).toEqual([{ name: 'backend_only',
+      command: '*', permissive: true, roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
+    // The three functions: invoker, an empty search path, the backend's alone.
+    for (const fn of FUNCTIONS) {
+      expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    }
+    // One trigger charges the budget: before each insert of a receipt, on public.operation_receipts only.
+    expect(await sql`select t.tgrelid='public.operation_receipts'::regclass as receipts, t.tgname, t.tgenabled::text as enabled,
+      pg_get_triggerdef(t.oid) as definition from pg_trigger t where t.tgfoid='private.cap_receipted_commands()'::regprocedure`).toEqual([{ receipts: true,
+      tgname: 'cap_receipted_commands', enabled: 'O', definition: 'CREATE TRIGGER cap_receipted_commands BEFORE INSERT ON public.operation_receipts '
+        + 'FOR EACH ROW EXECUTE FUNCTION private.cap_receipted_commands()' }]);
   });
 
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {

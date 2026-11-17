@@ -766,6 +766,22 @@ test('retries the same operation after a lost response and explains processing w
   await slots('4 / 60 slots');
 });
 
+// The daily action cap (2.0, SQL34 A1): over the account's 1,000 receipted commands of the game day the server answers `action-limit`
+// and writes nothing; the panel says the approved sentence, offers no retry (the answer decided) and changes nothing.
+test('a buy refused with action-limit says "Too many actions today. Try again tomorrow." (action cap)', async ({ page, context }) => {
+  const flow = await inventoryFlow(context);
+  await page.goto('/game/');
+  const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Shops');
+  flow.reject('action-limit');
+  await openCard(menu);
+  await page.getByRole('button', { name: 'Buy Sword', exact: true }).click();
+  await expect(page.locator('.inventory-panel').getByRole('alert')).toHaveText('Too many actions today. Try again tomorrow.');
+  await expect(page.getByRole('button', { name: 'Retry request' })).toHaveCount(0);
+  expect(flow.commands.map(command => command.kind)).toEqual(['buy-shop']);
+  await openSection(menu, 'Inventory');
+  await expect(page.getByText('3 / 60 slots')).toBeVisible();
+});
+
 test('shows level locks and reservation restrictions with both currencies', async ({ page, context }, info) => {
   const flow = await inventoryFlow(context);
   await page.goto('/game/');

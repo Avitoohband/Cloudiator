@@ -15,8 +15,7 @@ import type { EarnedTitle } from '@contracts/reads';
 import { HISTORY_INTRO, historyChips, type TitleNotice, type TitleRow } from '../titles/title-notices';
 import { wornStatus } from '../titles/title-picker';
 import { titleName } from '../titles/title-text';
-import { WEAR_PREVIEW, WEAR_REFUSED, answeredTitle, keepsWearAttempt, wearAttemptFor, type WearAttempt, type WearCommand } from '../titles/title-wear';
-import { DAILY_CHANGES_TEXT } from '../../lib/api/command-attempt';
+import { WEAR_REFUSED, answeredTitle, keepsWearAttempt, wearAttemptFor, wearRefusal, type WearAttempt, type WearCommand } from '../titles/title-wear';
 import { messageDate } from './messages';
 import styles from './messages.module.css';
 
@@ -68,7 +67,7 @@ export function useNoticeWear(titles: NoticeTitles | undefined): NoticeWear {
         return;
       }
       if (!keepsWearAttempt(result.code)) attempt.current = null;
-      if (mounted.current) setError({ titleId, text: result.code === 'daily-limit' ? DAILY_CHANGES_TEXT : preview && result.code === 'unavailable' ? WEAR_PREVIEW : WEAR_REFUSED });
+      if (mounted.current) setError({ titleId, text: wearRefusal(result.code, preview) });
     } catch {
       if (mounted.current) setError({ titleId, text: WEAR_REFUSED });
     } finally {

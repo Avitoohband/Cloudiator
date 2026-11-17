@@ -85,6 +85,23 @@ export function parseCommand(value: unknown): GameCommand | null {
   return valid ? value as GameCommand : null;
 }
 
+/**
+ * Every kind `handleCommand` serves. A record of every `GameCommand` kind, so a new kind does not compile until it is listed here, and
+ * so joins RECEIPTED_KINDS below unless it writes no receipt.
+ */
+const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
+  'create-character': true, 'edit-schedule': true, 'edit-day-schedule': true, 'queue-build': true, 'cancel-build': true, 'buy-shop': true,
+  'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true,
+  'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
+  'buy-back': true, 'claim-daily-reward': true,
+};
+export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
+/**
+ * The daily action cap (2.0, SQL34 A1): the kinds whose command writes a receipt, every served kind but presence and the two read
+ * marks. The receipt trigger charges exactly these (`private.receipted_command_kinds()`, which tests/db/action-cap.test.ts keeps
+ * equal to this list), at most 1,000 an account and game day; over it the command answers `action-limit`.
+ */
+export const RECEIPTED_KINDS: readonly GameCommand['kind'][] = COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind));
 const PLANNING_KINDS: readonly string[] = ['edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build'];
 const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-item'];
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
@@ -116,7 +133,7 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     }
     const command = parseCommand(body);
     if (!command) return jsonResponse({ ok: false, code: 'invalid' }, 400, origin);
-    if (![...PLANNING_KINDS, ...INVENTORY_KINDS, ...MARKET_KINDS, 'create-character', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'presence', 'send-feedback', 'buy-back', 'claim-daily-reward'].includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+    if (!COMMAND_KINDS.includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     // Task 23.8: the rate check above recorded the owner's activity signal (consume_command_rate). Presence writes nothing
     // else: no operation receipt, which would be permanent.
     if (command.kind === 'presence') return jsonResponse({ ok: true }, 200, origin);

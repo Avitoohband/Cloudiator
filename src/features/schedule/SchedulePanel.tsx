@@ -14,7 +14,7 @@ import { RestGainText } from './RestGainText';
 import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
 import { useRunningRest } from './use-running-rest';
-import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, dungeonNote, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary } from './schedule-text';
+import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, dungeonNote, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
 import { useMinuteNow } from './use-minute-now';
@@ -24,8 +24,11 @@ type Edit = Extract<GameCommand, { kind: 'edit-day-schedule' }>;
 const SLOT_MS = RULES_V1.clock.slotMs;
 /** How often the panel checks the shared clock for a slot boundary while the tab is visible. */
 const TICK_MS = 1000;
-/** Refusals that say nothing about the choice itself (a retry or a reload answers them): its field is not invalid. */
-const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited'];
+/**
+ * Refusals that say nothing about the choice itself (a retry or a reload answers them, or the day's 1,000 receipted commands are sent): its
+ * field is not invalid.
+ */
+const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited', 'action-limit'];
 
 /**
  * The repeating schedule: the whole day is one draft (a choice for each part), saved with one button as one command that the
@@ -120,9 +123,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         if (result.code === 'conflict') { conflictRefresh.current = draftVersion.current === command.expectedVersion; await refresh(); }
         if (!mounted.current) return;
         setRefused(!NOT_THE_CHOICE.includes(result.code));
-        setError(result.code === 'processing' ? 'The world is processing previous results. Retry shortly.'
-          : result.code === 'conflict' ? 'Your schedule changed. The latest plan has been loaded; review and save again.'
-            : result.code === 'unavailable' ? 'This change could not be confirmed. Retry to confirm the same request.' : `Schedule change rejected: ${result.code}.`);
+        setError(scheduleRefusal(result.code));
       }
     } catch { conflictRefresh.current = false; if (mounted.current) { setRefused(false); setError('This change could not be confirmed. Retry to confirm the same request.'); } }
     finally { sending.current = false; end(); if (mounted.current) setBusy(false); }

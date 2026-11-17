@@ -6,7 +6,7 @@ import type { GameCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { validAppearance, type Appearance } from '@domain/appearance';
 import { legacyAppearance } from '../../game/actors';
-import { attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
+import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT, attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
 
 export type ChangeLookCommand = Extract<GameCommand, { kind: 'change-appearance' }>;
 
@@ -14,6 +14,12 @@ export type ChangeLookCommand = Extract<GameCommand, { kind: 'change-appearance'
 export const LOOK_REFUSED = 'Your look could not be saved. Try again.';
 /** What the fixture preview says: it takes no commands (like its other panels). */
 export const LOOK_PREVIEW = 'Look changes are unavailable in this preview. Your look is unchanged.';
+/**
+ * What the dialog says for a refused look: the day's 200 free changes (`daily-limit`), the day's 1,000 receipted commands (`action-limit`,
+ * 2.0), the preview's own line (it takes no commands), else LOOK_REFUSED.
+ */
+export const lookRefusal = (code: string, preview: boolean): string => code === 'daily-limit' ? DAILY_CHANGES_TEXT
+  : code === 'action-limit' ? ACTION_LIMIT_TEXT : preview && code === 'unavailable' ? LOOK_PREVIEW : LOOK_REFUSED;
 /** The status line the camp shows once the look is saved. */
 export const lookSavedLine = (name: string): string => `Look saved. ${name} wears it in camp now.`;
 

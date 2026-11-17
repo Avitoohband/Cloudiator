@@ -5,7 +5,7 @@
 import type { GameCommand, WearTitleValue } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { titleById } from '@domain/titles';
-import { attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
+import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT, attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
 
 export type WearCommand = Extract<GameCommand, { kind: 'wear-title' }>;
 /** One send of a title (null: no title) and the immutable command that carries it. */
@@ -27,6 +27,12 @@ export const keepsWearAttempt: (code: string) => boolean = keepsAttempt;
 export const WEAR_REFUSED = 'That title could not be worn. Try again.';
 /** What the fixture preview says: it takes no commands (as its look dialog says). */
 export const WEAR_PREVIEW = 'Title changes are unavailable in this preview. Your title is unchanged.';
+/**
+ * What the picker and a title notice say for a refused wear: the day's 200 free changes (`daily-limit`), the day's 1,000 receipted commands
+ * (`action-limit`, 2.0), the preview's own line, else WEAR_REFUSED.
+ */
+export const wearRefusal = (code: string, preview: boolean): string => code === 'daily-limit' ? DAILY_CHANGES_TEXT
+  : code === 'action-limit' ? ACTION_LIMIT_TEXT : preview && code === 'unavailable' ? WEAR_PREVIEW : WEAR_REFUSED;
 
 /** The title an accepted wear answered: its `titleId` when it is none or a title this client knows, else the one that was sent. */
 export function answeredTitle(value: Partial<WearTitleValue> | null | undefined, sent: string | null): string | null {

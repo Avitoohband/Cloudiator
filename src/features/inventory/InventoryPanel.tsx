@@ -30,8 +30,9 @@ import { ItemIcon, ItemStats } from './ItemPresentation';
 import { ItemSearch, MatchCount, NoMatch } from './ItemSearch';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
 import { INVENTORY_SORTS, queryItems, type Queryable, type SortKey } from './item-query';
+import { refusalText, saleRunRefusal } from './refusal-text';
 import {
-  GEAR_SLOTS, SLOT_LABELS, blockedText, cancelGearCommand, changedSlots, gearRefusal, isWearable, keepsOtherChanges, nextEquipment, pendingNote,
+  GEAR_SLOTS, SLOT_LABELS, blockedText, cancelGearCommand, changedSlots, isWearable, keepsOtherChanges, nextEquipment, pendingNote,
   undoCommand, wearBadge, wearBadgeText, wearCommand, wearState, wornNow, type GearCommand,
 } from './gear';
 import styles from './InventoryPanel.module.css';
@@ -47,29 +48,6 @@ const itemDetail = (item: ItemInstance) => `Level ${item.tier} · ${item.rarity}
 const itemBinding = (item: ItemInstance) => item.binding === 'bound' ? 'Account-bound' : 'Tradable';
 /** A material (salvage) is one piece with its own quantity; every other piece is one item. */
 const isMaterial = (item: ItemInstance) => item.catalogId === CATALOG_V1.salvage.id || item.quantity > 1;
-/** Why a refused sale was refused, as one clause of the partial result ("Sale 2 was refused: <reason>"). */
-const saleReason = (code: string) => code === 'invalid' ? 'that piece is reserved' : code === 'conflict' ? 'your inventory changed' : code === 'not-found' ? 'that item is no longer in your inventory'
-  : code === 'processing' ? 'the world is processing previous results' : code === 'unavailable' ? 'the request could not be confirmed'
-    : code === 'rate-limited' ? 'too many requests, try again shortly' : code === 'sold' ? 'it was sold on the Marketplace'
-      : code === 'expired' ? 'its Marketplace listing expired' : `the server answered ${code}`;
-/**
- * What a refused buy back says (patch 1.9): a sale the server no longer lists (an earlier game day, outside the last 10, bought back) and a
- * stale preparation both read the list again; gold and the bag in the card's own words. Null: the trade's words.
- */
-const buyBackRefusal = (code: string) => code === 'expired' || code === 'not-found' ? 'This sale can no longer be bought back. The list is up to date.'
-  : code === 'conflict' ? 'Your items changed. Review the updated list and try again.'
-    : code === 'insufficient-funds' ? 'Not enough available gold. Held fees cannot be spent.'
-      : code === 'inventory-full' ? 'Your bag is full. Free a slot and try again.' : null;
-/** What a refused command says: a gear change in the gear's words (`gearRefusal`), a buy back in its own, a trade in its own. */
-const refusalText = (gear: boolean, code: string, kind?: string) => gear ? gearRefusal(code) : (kind === 'buy-back' && buyBackRefusal(code))
-  || (code === 'processing' ? 'The world is processing previous results. Retry shortly.'
-  : code === 'unavailable' ? 'This request could not be confirmed. Retry the same request.'
-    : code === 'inventory-full' ? 'Your inventory is full. Clear enough slots and try again.'
-      : code === 'insufficient-funds' ? 'Not enough available currency. Held fees cannot be spent.'
-        : code === 'conflict' ? 'Your inventory changed or this cosmetic is already owned. Review the refreshed state.'
-          : code === 'sold' ? 'This item was sold on the Marketplace. Review the refreshed inventory.'
-            : code === 'expired' ? 'Its Marketplace listing has expired and the item is back. Review the refreshed inventory.'
-              : `Request rejected: ${code}.`);
 /** What `send` tells a caller that waits for it: whether the server took the command, or why not; null when it was not sent. */
 type Sent = { ok: true } | { ok: false; code: string } | null;
 const itemLabel = (item: ItemInstance) => `${itemName(item)}, level ${item.tier} ${item.rarity}`;
@@ -332,15 +310,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     }
     sellLock.current = true; begin();
     setSelling({ key: tile.key, name, done: 0, total: list.length }); setMessage(''); setError(''); setRetry(false); setSold(false); setWhere('sale');
-    let done = 0, refusal = '', unknown = false;
+    let done = 0, refused = '', unknown = false;
     try {
       for (const piece of list) {
         const current = ownerNow.current.inventory.find(other => other.id === piece.id);
-        if (!current || !isStackable(ownerNow.current, current)) { refusal = saleReason('conflict'); break; }
+        if (!current || !isStackable(ownerNow.current, current)) { refused = 'conflict'; break; }
         const before = ownerNow.current;
         const result = await send({ kind: 'sell-item', itemId: piece.id, quantity: 1 }, undefined, 'sale', true);
         if (!mounted.current) return;
-        if (!result || !result.ok) { refusal = saleReason(result ? result.code : 'unavailable'); unknown = !result || result.code === 'unavailable'; break; }
+        if (!result || !result.ok) { refused = result ? result.code : 'unavailable'; unknown = !result || result.code === 'unavailable'; break; }
         done++;
         setSelling(progress => progress && { ...progress, done });
         if (done < list.length) { await bagUpdated(before); if (!mounted.current) return; }
@@ -348,7 +326,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       const gold = done * value;
       const soldPart = done ? `Sold ${done} of ${list.length} ${name} for ${gold} gold. ` : '';
       if (unknown) setError(`${soldPart}The result of sale ${done + 1} is unknown; check your gold. Review the updated items and sell the rest again.`);
-      else if (refusal) setError(`${soldPart || 'Nothing was sold. '}Sale ${done + 1} was refused: ${refusal}. Review the updated items and sell the rest again.`);
+      else if (refused) setError(saleRunRefusal(soldPart, done + 1, refused));
       else { setMessage(saleLine(gold, list.length)); setSold(true); }
       reset();
     } finally { sellLock.current = false; end(); if (mounted.current) setSelling(null); }

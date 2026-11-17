@@ -114,6 +114,15 @@ export function prepareListingPurchase(state: OwnerState, listed: Pick<ItemInsta
  * review), so a residual deadlock is answered as a retryable `processing`.
  */
 const RETRYABLE_ABORTS: readonly string[] = ['40P01', '40001'];
+/**
+ * 2.0 (SQL34 A1, M40): the SQLSTATE of the daily action cap. The receipt trigger (private.cap_receipted_commands) raises it when a
+ * player command's receipt would be the account's 1,001st of the game day: the whole command rolled back, so nothing was written and
+ * the same operation may be sent again on the next game day. Every receipted call answers it as `action-limit` (409) before its other
+ * error handling; a receipt-less call (the rate charge, the read marks, the inventory read) never meets it.
+ */
+export const ACTION_CAP_SQLSTATE = 'CLCAP';
+const ACTION_LIMIT = { ok: false, code: 'action-limit' } as const;
+const capped = (error: { code?: string }) => error.code === ACTION_CAP_SQLSTATE;
 export type OptInCommand = Extract<GameCommand, { kind: 'set-tournament-opt-in' }>;
 export type AppearanceCommand = Extract<GameCommand, { kind: 'change-appearance' }>;
 export type WearTitleCommand = Extract<GameCommand, { kind: 'wear-title' }>;
@@ -163,7 +172,10 @@ export function createDatabase(client: SupabaseClient) {
     },
     async createGladiator(actor: Actor, command: Creation): Promise<CommandResult<CreationValue>> {
       const { data, error } = await client.rpc('create_gladiator', { actor_id: actor.userId, operation_id: command.operationId, input: prepareCreation(command) });
-      if (error) throw new Error('creation-unavailable');
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('creation-unavailable');
+      }
       return data as CommandResult<CreationValue>;
     },
     async plan(actor: Actor, original: PlanningCommand): Promise<CommandResult<PlanningValue>> {
@@ -176,7 +188,10 @@ export function createDatabase(client: SupabaseClient) {
       }
       // Even invalid/stale preparation reaches SQL: a committed operation must replay first.
       const { data, error } = await client.rpc(PLANNING_RPC[command.kind], { actor_id: actor.userId, operation_id: command.operationId, input: { command, prepared } });
-      if (error) throw new Error('planning-unavailable');
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('planning-unavailable');
+      }
       return data as CommandResult<PlanningValue>;
     },
     async inventory(actor: Actor, original: InventoryCommand): Promise<CommandResult<InventoryValue>> {
@@ -199,7 +214,10 @@ export function createDatabase(client: SupabaseClient) {
       }
       const rpc = command.kind === 'buy-shop' ? 'buy_shop' : command.kind === 'sell-item' ? 'sell_item' : 'discard_item';
       const { data, error } = await client.rpc(rpc, { actor_id: actor.userId, operation_id: command.operationId, input: { command, prepared } });
-      if (error) throw new Error('inventory-unavailable');
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('inventory-unavailable');
+      }
       return data as CommandResult<InventoryValue>;
     },
     /**
@@ -223,6 +241,7 @@ export function createDatabase(client: SupabaseClient) {
       const rpc = command.kind === 'create-listing' ? 'create_listing' : command.kind === 'cancel-listing' ? 'cancel_listing' : 'buy_listing';
       const { data, error } = await client.rpc(rpc, { actor_id: actor.userId, operation_id: command.operationId, input: { command, prepared } });
       if (error) {
+        if (capped(error)) return ACTION_LIMIT;
         if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
         throw new Error('market-unavailable');
       }
@@ -236,7 +255,10 @@ export function createDatabase(client: SupabaseClient) {
     async setTournamentOptIn(actor: Actor, original: OptInCommand): Promise<FreeChangeResult<OptInValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('set_tournament_opt_in', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
-      if (error) throw new Error('opt-in-unavailable');
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('opt-in-unavailable');
+      }
       return data as FreeChangeResult<OptInValue>;
     },
     /**
@@ -248,7 +270,10 @@ export function createDatabase(client: SupabaseClient) {
     async changeAppearance(actor: Actor, original: AppearanceCommand): Promise<FreeChangeResult<ChangeAppearanceValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('change_appearance', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
-      if (error) throw new Error('appearance-unavailable');
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('appearance-unavailable');
+      }
       return data as FreeChangeResult<ChangeAppearanceValue>;
     },
     /**
@@ -260,7 +285,10 @@ export function createDatabase(client: SupabaseClient) {
     async wearTitle(actor: Actor, original: WearTitleCommand): Promise<FreeChangeResult<WearTitleValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('wear_title', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
-      if (error) throw new Error('title-unavailable');
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('title-unavailable');
+      }
       return data as FreeChangeResult<WearTitleValue>;
     },
     /**
@@ -290,7 +318,10 @@ export function createDatabase(client: SupabaseClient) {
     async sendFeedback(actor: Actor, original: SendFeedbackCommand): Promise<CommandResult<SendFeedbackValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('send_feedback', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
-      if (error) throw new Error('feedback-unavailable');
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('feedback-unavailable');
+      }
       return data as CommandResult<SendFeedbackValue>;
     },
     /**
@@ -306,6 +337,7 @@ export function createDatabase(client: SupabaseClient) {
       try { if (owner.data) prepared = prepareBuyBack(command, owner.data.state as OwnerState); } catch { prepared = null; }
       const { data, error } = await client.rpc('buy_back', { actor_id: actor.userId, operation_id: command.operationId, input: { command, prepared } });
       if (error) {
+        if (capped(error)) return ACTION_LIMIT;
         if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
         throw new Error('buy-back-unavailable');
       }
@@ -316,6 +348,7 @@ export function createDatabase(client: SupabaseClient) {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('claim_daily_reward', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
       if (error) {
+        if (capped(error)) return ACTION_LIMIT;
         if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
         throw new Error('daily-reward-unavailable');
       }

@@ -5,7 +5,7 @@
 
 /**
  * Whether the next send of the same choice reuses the operation id: after an answer that decided nothing (the world busy, the answer lost, a
- * rate limit). `daily-limit` decided (nothing was written), so the next try is a new operation.
+ * rate limit). `daily-limit` and `action-limit` decided (nothing was written), so the next try is a new operation.
  */
 export const keepsAttempt = (code: string): boolean => code === 'processing' || code === 'unavailable' || code === 'rate-limited';
 
@@ -14,6 +14,12 @@ export const keepsAttempt = (code: string): boolean => code === 'processing' || 
  * day (`daily-limit`). The four places that send one show it word for word.
  */
 export const DAILY_CHANGES_TEXT = 'Too many changes today. Try again tomorrow.';
+
+/**
+ * 2.0 (SQL34 A1; Avi, 2026-11-17): what every panel that sends a receipted command says when the account has sent its 1,000 of the game
+ * day (`action-limit`). Word for word everywhere.
+ */
+export const ACTION_LIMIT_TEXT = 'Too many actions today. Try again tomorrow.';
 
 /**
  * The attempt to send a choice: `previous` when it carried the same choice (`same`), else `fresh`, made with a new operation id

@@ -11,6 +11,7 @@ import { gameDayOf, nextGameDayMs, waitText } from '../../lib/game-day';
 import { PATCH } from '../../lib/patch';
 import { timeOfDay } from '../../lib/time-format';
 import { isUnread, messageDate } from './messages';
+import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 export type SendFeedbackCommand = Extract<GameCommand, { kind: 'send-feedback' }>;
 /**
@@ -70,6 +71,11 @@ export const textProblem = (text: string): string | null => {
 };
 /** Whether Send may go: a text the server takes, and something left today (null: not known yet, the server decides). */
 export const canSendFeedback = (text: string, left: number | null): boolean => validFeedbackText(text) && left !== 0;
+/**
+ * What the dialog says when a send was refused (the text stays): the day's 1,000 receipted commands (`action-limit`, 2.0) in the approved
+ * sentence, any other refusal "Could not send. Your text is still here. Try again." (`daily-limit` shows the limit state instead).
+ */
+export const feedbackRefusal = (code: string): string => code === 'action-limit' ? ACTION_LIMIT_TEXT : 'Could not send. Your text is still here. Try again.';
 
 /** At most `max` characters (code points, as the server counts). */
 const cut = (text: string, max: number = FEEDBACK.detailMaximum) => [...text].slice(0, max).join('');

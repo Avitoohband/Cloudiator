@@ -3,6 +3,7 @@ import type { DailyRewardState } from '@contracts/reads';
 import { dailyRewardOf, nextStreakDay } from '@domain/daily-reward';
 import type { ClockMode } from '../../lib/clock-setting';
 import { timeOfDay } from '../../lib/time-format';
+import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 export const PREVIEW_TEXT = 'Claiming is unavailable in this preview.';
 
@@ -51,6 +52,8 @@ export function claimedNote(value: DailyRewardValue, nowMs: number, clock: Clock
 
 export function claimRefusalText(code: string): string | null {
   if (code === 'daily-limit') return null;
+  // 2.0 (SQL34 A1): the account's 1,000 receipted commands of the game day are sent; no claim was made.
+  if (code === 'action-limit') return ACTION_LIMIT_TEXT;
   if (code === 'processing') return 'The world is processing the latest results. Retry shortly.';
   if (code === 'unavailable' || code === 'rate-limited') return 'The claim could not be confirmed. Retry to confirm the same claim.';
   if (code === 'unauthenticated') return 'Sign in again to claim your reward.';

@@ -8,6 +8,7 @@ import { salvageSellValue } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import { INVENTORY_SORTS, type Queryable, type SortKey } from '../inventory/item-query';
+import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 /**
  * The sale fee, a whole percent of the price kept from the seller's credit (spec §9: 5%, rounded down), from the rules'
@@ -199,6 +200,8 @@ export const RETRY_CODES: readonly ApiErrorCode[] = ['processing', 'unavailable'
 export function marketErrorText(code: ApiErrorCode, kind: MarketKind): string {
   switch (code) {
     case 'processing': return 'The world is processing previous results. Retry shortly.';
+    // 2.0 (SQL34 A1): the account's 1,000 receipted commands of the game day are sent; nothing was written.
+    case 'action-limit': return ACTION_LIMIT_TEXT;
     // Patch 1.9: `daily-limit` is feedback's refusal; a market command never answers it, so it reads as unconfirmed.
     case 'unavailable': case 'daily-limit': return 'This request could not be confirmed. Retry the same request.';
     case 'rate-limited': return 'Too many requests right now. Wait a moment, then retry the same request.';

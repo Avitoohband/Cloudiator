@@ -9,6 +9,7 @@ import type { Attributes, Equipment, EquipmentSlot, GameCommand } from '@contrac
 import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { fixedClassAndPoints } from '../build/fixed-build';
+import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 /** The five slots, in the order the "Wearing now" row shows them. */
 export const GEAR_SLOTS: readonly EquipmentSlot[] = ['weapon', 'offHand', 'head', 'body', 'feet'];
@@ -115,7 +116,8 @@ export function pendingNote(time: string): string {
  * out of reach since the view was loaded, so the panel reloads the gear and says so (final review fix).
  */
 export function gearRefusal(code: string): string {
-  return code === 'processing' ? 'The world is processing previous results. Retry shortly.'
+  return code === 'action-limit' ? ACTION_LIMIT_TEXT
+    : code === 'processing' ? 'The world is processing previous results. Retry shortly.'
     : code === 'conflict' ? 'Your build changed. The latest state has been loaded; review and try again.'
       : code === 'invalid' ? 'That gear change is no longer possible. Your gear has been reloaded.'
         : code === 'unavailable' ? 'This change could not be confirmed. Retry to confirm the same request.'

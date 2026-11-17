@@ -85,6 +85,8 @@ export async function resetIdentity() {
   await sql`truncate private.owner_signals`;
   // S-01 (2.0, M38): each account's free-change budget (its game day and count), also keyed by the account.
   await sql`truncate private.free_changes`;
+  // The action cap (2.0, SQL34 A1, M40): each account's receipted commands of its game day, also keyed by the account.
+  await sql`truncate private.command_days`;
   // S-03 (2.0, M38): the Game Info MCP credential's own rate budget (its attempts of the last minute; no account).
   await sql`truncate private.mcp_attempts`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.

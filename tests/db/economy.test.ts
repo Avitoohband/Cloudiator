@@ -65,12 +65,15 @@ async function reapply(source: string) {
  * SQL32 (M38, the pre-2.0 security fixes) follows: it restates SQL22's wear_title (S-01), and its later sections restate SQL28's
  * send_feedback and SQL31's review_feedback (it is reapplicable throughout). SQL33 (M39, the 2.0 daily reward) closes the chain:
  * re-committing SQL28 restores the older public.owner_state (without dailyReward), so SQL33 restates it again (its table, policy,
- * grants and claim function are reapplicable too).
+ * grants and claim function are reapplicable too). SQL34 (M40, the 2.0 items) closes the chain from its Task 4 on: it is reapplicable
+ * throughout (its action-cap table, policy, functions and trigger, and its Game Info validator, so far), and the plan's later sections
+ * restate definitions from SQL22, 24, 28, 32 and 33 (inventory, owner_state, market and settlement functions) that re-committing those
+ * sources would otherwise roll back; the plan's only data statement in it (Task 10's projection refresh) is idempotent.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
-    '32-security-fixes.sql', '33-daily-reward.sql'];
+    '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
 }
 

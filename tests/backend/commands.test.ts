@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { handleCommand, parseCommand, type CommandDependencies } from '../../supabase/functions/_shared/backend/commands.ts';
-import { createDatabase, prepareBuild, prepareBuyBack, prepareItemSale } from '../../supabase/functions/_shared/backend/database.ts';
+import { COMMAND_KINDS, RECEIPTED_KINDS, handleCommand, parseCommand, type CommandDependencies } from '../../supabase/functions/_shared/backend/commands.ts';
+import { ACTION_CAP_SQLSTATE, createDatabase, prepareBuild, prepareBuyBack, prepareItemSale } from '../../supabase/functions/_shared/backend/database.ts';
 import { statusFor } from '../../supabase/functions/_shared/backend/http.ts';
 import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
@@ -1022,4 +1022,44 @@ it('sends a buy back to the buy_back RPC after reading the owner state, with the
   expect(await database.buyBack({ userId: ACTOR }, command)).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
   answer = () => json({ code: 'XX000', message: 'secret database detail', details: null, hint: null }, 500);
   await expect(database.buyBack({ userId: ACTOR }, command)).rejects.toThrow('buy-back-unavailable');
+});
+
+// The daily action cap (2.0, SQL34 A1; S-01 residual): over the account's 1,000 receipted commands of the game day the receipt trigger
+// raises SQLSTATE CLCAP, the whole command rolls back, and every receipted database call answers `action-limit` (409) instead of its
+// generic unavailable error.
+it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (action cap)', async () => {
+  const sent: Sent[] = [];
+  const database = createDatabase(backend(name => name === 'owner_state' ? json([{ state: ownerFixture }]) : name === 'market_offers' ? json([])
+    : json({ code: ACTION_CAP_SQLSTATE, message: 'action-limit', details: null, hint: null }, 400), sent));
+  const actor = { userId: ACTOR };
+  const look: Appearance = { body: 'female', hair: 'ponytail', skin: 3, hairColor: 5, cloth: 11 };
+  const calls: Record<string, () => Promise<unknown>> = {
+    createGladiator: () => database.createGladiator(actor, create as Parameters<typeof database.createGladiator>[1]),
+    plan: () => database.plan(actor, { kind: 'edit-schedule', operationId: OPERATION, expectedVersion: 1, phase: 'morning', choice: { kind: 'rest' } }),
+    inventory: () => database.inventory(actor, { kind: 'buy-shop', operationId: OPERATION, catalogId: 'sword:1:common', catalogVersion: 'v1', quantity: 1 }),
+    market: () => database.market(actor, { kind: 'buy-listing', operationId: OPERATION, listingId: LISTING }),
+    setTournamentOptIn: () => database.setTournamentOptIn(actor, { kind: 'set-tournament-opt-in', operationId: OPERATION, enabled: true }),
+    changeAppearance: () => database.changeAppearance(actor, { kind: 'change-appearance', operationId: OPERATION, appearance: look }),
+    wearTitle: () => database.wearTitle(actor, { kind: 'wear-title', operationId: OPERATION, titleId: null }),
+    sendFeedback: () => database.sendFeedback(actor, { kind: 'send-feedback', operationId: OPERATION, category: 'idea', text: 'A good idea here.', details: null }),
+    buyBack: () => database.buyBack(actor, { kind: 'buy-back', operationId: OPERATION, saleId: 1 }),
+    claimDailyReward: () => database.claimDailyReward(actor, { kind: 'claim-daily-reward', operationId: OPERATION }),
+  };
+  // Every database method sends a receipted command except the rate charge, the two read marks and the inventory read: a new
+  // receipted method fails here until it maps the cap too.
+  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory'];
+  expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
+  for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
+  expect(statusFor('action-limit')).toBe(409);
+  // Over HTTP: the refusal goes out as 409 with nothing else.
+  const capped: CommandDependencies = { ...deps, database: { ...deps.database, changeAppearance: async () => ({ ok: false, code: 'action-limit' }) } };
+  const response = await handleCommand(req({ kind: 'change-appearance', operationId, appearance: look }), capped);
+  expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
+});
+
+it('lists the receipted kinds: every served kind but presence and the two read marks (action cap)', () => {
+  expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
+  expect([...COMMAND_KINDS].sort()).toEqual(['buy-back', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-listing', 'change-appearance', 'claim-daily-reward',
+    'create-character', 'create-listing', 'discard-item', 'edit-day-schedule', 'edit-schedule', 'presence', 'queue-build', 'read-message', 'see-notifications',
+    'sell-item', 'send-feedback', 'set-tournament-opt-in', 'wear-title']);
 });

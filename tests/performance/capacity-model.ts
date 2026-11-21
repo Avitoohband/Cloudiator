@@ -160,6 +160,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.rules_versions': { retention: 'singleton' }, 'private.season_epoch': { retention: 'singleton' }, 'public.world_revision_state': { retention: 'singleton' },
   // One retained audit per economy activation, independent of player count and elapsed slots.
   'private.economy_switches': { retention: 'singleton' },
+  // 2.0 balance (SQL35 section 1, M41): one record per rules switch (today only v3), likewise.
+  'private.rules_switches': { retention: 'singleton' },
 });
 
 /** Average JSON payload bytes for one shared run and one member's retained rows. */

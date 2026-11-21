@@ -69,11 +69,14 @@ async function reapply(source: string) {
  * throughout (its action-cap table, policy, functions and trigger, and its Game Info validator, so far), and the plan's later sections
  * restate definitions from SQL22, 24, 28, 32 and 33 (inventory, owner_state, market and settlement functions) that re-committing those
  * sources would otherwise roll back; the plan's only data statement in it (Task 10's projection refresh) is idempotent.
+ * SQL35 (M41, the 2.0 balance) closes the chain: it restates SQL21's, SQL24's and SQL34's functions that test a version against
+ * 'v2' (v3 counts as v2 or later), which re-committing those sources would roll back; it is reapplicable (its v3 row is inserted
+ * inactive if absent, its table created if absent) and never activates v3.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
-    '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql'];
+    '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
 }
 
@@ -846,7 +849,8 @@ describe('selling salvage', () => {
     // Casting first would round 4.1 to the canonical v2 price.
     ['stamped v2 with a fractional price that rounds to four', 'v2', { ...prepared(4.1), rulesVersion: 'v2' }],
     ['stamped v2 with a string price', 'v2', { ...prepared(4), unitValue: '4', rulesVersion: 'v2' }],
-    ['unsupported rules stamp at the canonical v2 price', 'v2', { ...prepared(4), rulesVersion: 'v3' }],
+    // SQL35 (M41) retains v3, so a v3 stamp is a known version (a stale one under v2 answers unavailable, tests/db/rules-v3.test.ts).
+    ['unsupported rules stamp at the canonical v2 price', 'v2', { ...prepared(4), rulesVersion: 'v9' }],
     ['explicit null stamp under v1', 'v1', { ...prepared(10), rulesVersion: null }],
   ] as const)('rejects a new sale with %s without changing inventory or gold', async (_, version, preparation) => {
     const owner = await fighter(), stack = await addSalvage(owner, 3), command = sell(stack.id);
@@ -1195,8 +1199,9 @@ describe('the Arena banner', () => {
       await reapplyEconomy();
       expect(await profile(owner.gid)).toEqual(filled);
       expect(await sql`select gladiator_id,money::text,renown::text from public.wallets order by gladiator_id`).toEqual(balances);
+      // The chain ends with SQL35 (M41), which retains v3 inactive: reapplying activates neither v2 nor v3.
       expect(await sql`select version,active from private.rules_versions order by version`)
-        .toEqual([{ version: 'v1', active: true }, { version: 'v2', active: false }]);
+        .toEqual([{ version: 'v1', active: true }, { version: 'v2', active: false }, { version: 'v3', active: false }]);
       // Reapplying is equally inert when the operator has already selected v2.
       await sql.begin(async tx => {
         await tx`update private.rules_versions set active=false where version='v1'`;

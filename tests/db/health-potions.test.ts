@@ -7,7 +7,7 @@ import { advance, claim, completePreparations, coordinatorLease, fighter as boun
 import { makeVerifier } from '../../supabase/functions/_shared/backend/auth.ts';
 import { createDatabase, createWorkerDatabase, prepareBuild } from '../../supabase/functions/_shared/backend/database.ts';
 import { handleCommand } from '../../supabase/functions/_shared/backend/commands.ts';
-import { DEFAULT_EXECUTORS, prepareActivityV1, runWorker } from '../../supabase/functions/_shared/backend/jobs.ts';
+import { DEFAULT_EXECUTORS, prepareActivity, prepareActivityV1, runWorker } from '../../supabase/functions/_shared/backend/jobs.ts';
 import type { PairingInput, PairingResult } from '../../supabase/functions/_shared/backend/jobs.ts';
 import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
 import { planDungeonRun, type DungeonRunInput } from '../../supabase/functions/_shared/domain/dungeon.ts';
@@ -17,8 +17,9 @@ import { simulateSkirmish } from '../../supabase/functions/_shared/domain/party-
 import { potionFor } from '../../supabase/functions/_shared/domain/potions.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
 import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
+import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
-import type { ActivitySnapshot, BattleParticipant, FighterSnapshot, JobLease, Rules } from '../../supabase/functions/_shared/domain/types.ts';
+import type { ActivitySnapshot, BattleParticipant, FighterSnapshot, JobLease, PreparationInput, Rules } from '../../supabase/functions/_shared/domain/types.ts';
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands.ts';
 import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads.ts';
 import type { BattleLog, PartyBattleLog } from '../../supabase/functions/_shared/contracts/events.ts';
@@ -198,8 +199,7 @@ describe('the share in the build and its freeze', () => {
     expect(await advance(300, token)).toMatchObject({ phase: 4, status: 'waiting', wait: 'preparation' });
     await completePreparations();
     await rollback(async tx => {
-      await tx`insert into private.rules_versions(version,active) values('v3',false)`;
-      await tx`update private.boundaries set rules_version='v3' where slot_index=300`;
+      await asV3(tx, 300);
       await tx`select private.boundary_snapshot(300)`;
       const [{ snapshot }] = await tx`select s.snapshot from private.activity_snapshots s join public.activities a on a.id=s.activity_id
         where a.gladiator_id=${owner.gid} and a.slot_index=300`;
@@ -597,10 +597,22 @@ const setAsides = async (q: Sql = sql): Promise<SetAside[]> => (await q`select p
   from public.potion_set_asides p join public.activities a on a.id=p.activity_id and a.gladiator_id=p.gladiator_id
   order by p.gladiator_id`).map(row => ({ gid: row.gid as string, units: row.units as number }));
 const sortedBy = <R extends { gid: string }>(rows: R[]) => [...rows].sort((a, b) => a.gid.localeCompare(b.gid));
-/** In a rollback-only transaction: the boundary of `slot` relabelled v3 (inactive), as if its rules were v3 from the cutoff. */
+/**
+ * In a rollback-only transaction: the boundary of `slot` relabelled v3 (inactive), as if its rules were v3 from the cutoff. SQL35
+ * (balance, section 1) fences a v3 boundary's preparations as v2's (same version, a valid v2-or-later result), so each completed
+ * preparation of the slot becomes the v3 executor's own for its input relabelled v3, with no Training earlier in the day (these
+ * gladiators start at the slot). The v3 row is SQL35's (on conflict do nothing, ruling R11).
+ */
 async function asV3(tx: TransactionSql, slot: number) {
-  await tx`insert into private.rules_versions(version,active) values('v3',false)`;
+  await tx`insert into private.rules_versions(version,active) values('v3',false) on conflict do nothing`;
   await tx`update private.boundaries set rules_version='v3' where slot_index=${slot}`;
+  await tx`alter table private.jobs disable trigger guard_job`;
+  for (const job of await tx`select id,input from private.jobs where kind='prepare' and slot_index=${slot} and status='completed'`) {
+    const input = { ...(job.input as PreparationInput), rulesVersion: 'v3', trainingActivitiesEarlierInDay: 0 };
+    await tx`update private.jobs set rules_version='v3',input=${tx.json(input as never)},
+      result=${tx.json(prepareActivity(input, RULES_V3) as never)} where id=${job.id}`;
+  }
+  await tx`alter table private.jobs enable trigger guard_job`;
 }
 function potionOf(rows: { gid: string; snapshot: Record<string, unknown> }[], gid: string): unknown {
   const row = rows.find(entry => entry.gid === gid)!;

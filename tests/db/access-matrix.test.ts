@@ -262,6 +262,8 @@ const SERVICE_ROLE = [
   // Task 23.3 latency fix (M19): public.claim_jobs, which runs as service_role, asks whether a settlement waits only on due reveals.
   'function private.released_by_due_reveals(uuid, bigint): EXECUTE',
   'function private.resume_operator_job(uuid): EXECUTE',
+  // 2.0 balance (SQL35 section 1, M41): the v2-or-later capabilities test the restated boundary, pairing and command functions call.
+  'function private.rules_at_least_v2(text): EXECUTE',
   'function private.safe_battle_log(jsonb): EXECUTE',
   'function private.safe_integer(jsonb, numeric): EXECUTE',
   'function private.safe_party_log(jsonb): EXECUTE',
@@ -624,6 +626,29 @@ describe('release access matrix', () => {
       'function private.switch_to_economy_v2() authenticated EXECUTE',
       'function private.switch_to_economy_v2() service_role EXECUTE',
       'relation private.economy_switches service_role SELECT',
+    ].sort());
+  });
+
+  it('keeps the rules switch and its record owner-only, including backend and inherited grants (2.0, M41)', async () => {
+    const RULES_OWNER_ONLY = { relation: 'private.rules_switches', function: 'private.switch_to_rules_v3()' };
+    expect(await sql`select to_regclass(${RULES_OWNER_ONLY.relation}) is not null as relation,
+      to_regprocedure(${RULES_OWNER_ONLY.function}) is not null as function`).toEqual([{ relation: true, function: true }]);
+    const isRulesSwitch = (row: Row) => row.object === RULES_OWNER_ONLY.function
+      || row.object === RULES_OWNER_ONLY.relation || row.object.startsWith(RULES_OWNER_ONLY.relation + '.');
+    expect((await audit()).filter(isRulesSwitch)).toEqual([]);
+    expect(await sql`select c.relrowsecurity as rls,(select count(*)::int from pg_policy p where p.polrelid=c.oid) as policies
+      from pg_class c where c.oid=${RULES_OWNER_ONLY.relation}::regclass`).toEqual([{ rls: true, policies: 0 }]);
+    expect(await sql`select p.prosecdef as definer,p.proconfig as config from pg_proc p where p.oid=${RULES_OWNER_ONLY.function}::regprocedure`)
+      .toEqual([{ definer: false, config: ['search_path=""'] }]);
+    // A future accidental grant must be visible in the same exported audit.
+    const probe = await auditAfter('grant select on private.rules_switches to service_role',
+      'grant execute on function private.switch_to_rules_v3() to public');
+    expect(lines(probe.filter(isRulesSwitch))).toEqual([
+      'function private.switch_to_rules_v3() PUBLIC EXECUTE',
+      'function private.switch_to_rules_v3() anon EXECUTE',
+      'function private.switch_to_rules_v3() authenticated EXECUTE',
+      'function private.switch_to_rules_v3() service_role EXECUTE',
+      'relation private.rules_switches service_role SELECT',
     ].sort());
   });
 

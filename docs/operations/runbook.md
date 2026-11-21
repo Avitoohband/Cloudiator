@@ -214,7 +214,8 @@ client live before requesting the separate activation go.
 ## Retained-rule deployments
 
 Every boundary, snapshot and job records its rules version (`private.rules_versions`, today `v1` and `v2`; the economy
-source retains `v2` inactive until the separately approved switch). A job always
+source retains `v2` inactive until the separately approved switch, and from M41 the balance source retains `v3` inactive
+until [the rules switch](#the-rules-switch-20)). A job always
 runs with the executors of its own version (`DEFAULT_EXECUTORS` in `supabase/functions/_shared/backend/jobs.ts`); a worker
 without that version fails it with `unsupported-rules`, and after three attempts it waits for an operator.
 
@@ -225,11 +226,49 @@ To ship changed rules:
    through its reviewed migration.
 3. For 1.6, use [The economy switch](#the-economy-switch-16), including its separate activation go. Do not manually flip the
    active flags: that bypasses the population fence, gold cut and audit. Boundaries opened afterwards use `v2`; jobs already
-   created keep `v1`. Later version transitions need their own reviewed procedure.
+   created keep `v1`. Later version transitions need their own reviewed procedure: for 2.0, [The rules switch
+   (2.0)](#the-rules-switch-20) below.
 4. Never delete a `rules_versions` row: boundaries, snapshots and jobs reference it. Remove `v1`'s executors only when
    `select count(*) from private.jobs where rules_version = 'v1' and status <> 'completed';` is `0` and no boundary is open.
 
 M25 (game messages, 2026-10-29) changed no rules version (no executor change), so there was nothing to retain.
+
+### The rules switch (2.0)
+
+M41 (`supabase/sql/35-balance.sql`, section 1) retains `v3` **inactive** beside `v2` and adds the owner-only
+`private.switch_to_rules_v3()`. Applying M41 changes no rule: every boundary stays `v2` until the switch. The switch changes
+no wallet, build or gladiator (v2 and v3 share the economy); it changes the rules that every boundary opened afterwards
+freezes, the items plan's v3 data included (health potions are frozen and the forge adds damage only in v3 fights). There
+is no undo function.
+
+Conditions, all required (batch-2 ruling R1, balance plan decision D9):
+1. M40 and M41 applied; then `game-command` and `game-worker` deployed from code whose `DEFAULT_EXECUTORS` holds `v3` beside
+   `v1` and `v2` (a worker without the v3 executors fails the first v3 boundary's jobs with `unsupported-rules`); then the
+   2.0 client live.
+2. Avi's explicit go naming the rules switch.
+3. A quiet window with no open boundary: `select count(*) from private.boundaries where status <> 'complete';` is `0`.
+
+As the database owner, in a **READ COMMITTED** transaction (an autocommit statement is enough), run exactly once:
+
+```sql
+select private.switch_to_rules_v3();
+```
+
+Retain the returned JSON, `{"ok":true,"version":"v3","switchedAtMs":…,"replayed":false}`. The function locks the coordinator
+(no boundary step runs meanwhile), sets `v2` inactive and `v3` active, advances the world revision once (the public copy of
+the version follows at commit) and stores its result in `private.rules_switches`. A second call answers that stored result
+with `"replayed":true` and changes nothing. SQLSTATE `55000` refuses an `open boundary`, an `unexpected rules version` (the
+active version is not `v2`), a `missing v3` (M41 not applied) and an `unsupported transaction isolation`; a refusal changes
+nothing. Diagnose it; never flip `private.rules_versions` by hand.
+
+Readback (read-only): `select version, active from private.rules_versions order by version;` shows `v3` alone active;
+`select rules_version from public.world_revision;` shows `v3`; `private.rules_switches` holds one row. The next boundary records
+`v3`, while the jobs, snapshots and tournaments of earlier boundaries keep `v2` and complete with the v2 executors, so keep
+`v1` and `v2` deployed (step 4 above).
+
+Players notice nothing at the switch itself: a dungeon choice and a salvage sale answer the same under `v2` and `v3` (a
+salvage sale prepared under `v2` that waits across the switch answers `unavailable` once and is prepared again). An open
+older tab words the rules by its version until it is reloaded.
 
 ### Exception: the launch feedback rules changed in place (M23)
 

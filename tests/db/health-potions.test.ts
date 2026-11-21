@@ -587,7 +587,7 @@ describe('settlement spends the drunk potions', () => {
 
 // Task 9b (Avi, 2026-11-21, "Set aside at cutoff"; closes the Task 9 review's list-and-cancel loophole): at the freeze an activity sets
 // aside min(held, the most its fights can drink) health potions in public.potion_set_asides (an Expedition 3, a dungeon run 4, an Arena
-// bout 1, a bracket's rounds, 30 at most before the bracket is known; Training and Rest none), and the frozen count is that same number.
+// evening 3, one a bout since SQL35 section 3, a bracket's rounds, 30 at most before the bracket is known; Training and Rest none), and the frozen count is that same number.
 // When the slot starts (phase 8) the activity keeps only what its fights may drink, none after a fallback to Rest. Until its settlement
 // takes the drinks and releases it, listing, selling or discarding below the set-aside total answers conflict. A v3 slot cannot run in
 // SQL34, so the freeze runs in rollback-only transactions relabelled v3 (as above), and operator SQL stands in for it where a command
@@ -667,7 +667,7 @@ describe('potions set aside for a fight', () => {
     }
   }, 60_000);
 
-  it('sets aside for an Arena evening its one bout or a bracket\'s most rounds, and keeps only the started bracket\'s rounds (health potion)', async () => {
+  it('sets aside for an Arena evening its three bouts or a bracket\'s most rounds, and keeps only the started bracket\'s rounds (health potion)', async () => {
     await resetWorld(T - 1);
     const big = await eveningEntrant(true), small = await eveningEntrant(true), third = await eveningEntrant(true);
     const out = await eveningEntrant(false), rival = await eveningEntrant(false);
@@ -681,16 +681,17 @@ describe('potions set aside for a fight', () => {
       await asV3(tx, T);
       await tx`select private.boundary_snapshot(${T})`;
       // T is a tournament evening: an opted-in Arena choice may enter a bracket, so until the bracket is known its most is the most rounds
-      // a bracket can have (30); an opted-out one fights one Arena bout. Holding none freezes nothing.
+      // a bracket can have (30); an opted-out one fights an Arena evening of three bouts, one potion a bout (SQL35 section 3, balance
+      // Task 12). Holding none freezes nothing.
       const rows = await snapshotsAt(T, tx);
       expect([potionOf(rows, big.gid), potionOf(rows, small.gid), potionOf(rows, out.gid), potionOf(rows, third.gid)])
-        .toEqual([{ belowPercent: 40, count: 30 }, { belowPercent: 40, count: 2 }, { belowPercent: 40, count: 1 }, 'absent']);
-      expect(await setAsides(tx)).toEqual(sortedBy([{ gid: big.gid, units: 30 }, { gid: small.gid, units: 2 }, { gid: out.gid, units: 1 }]));
+        .toEqual([{ belowPercent: 40, count: 30 }, { belowPercent: 40, count: 2 }, { belowPercent: 40, count: 3 }, 'absent']);
+      expect(await setAsides(tx)).toEqual(sortedBy([{ gid: big.gid, units: 30 }, { gid: small.gid, units: 2 }, { gid: out.gid, units: 3 }]));
     });
     // The real v1 slot, with operator SQL writing what that v3 freeze wrote, after its phase 5. Phase 8 then keeps only what each started
-    // activity may drink: the three-entrant bracket's 2 rounds, the opted-out entrant's one bout.
+    // activity may drink: the three-entrant bracket's 2 rounds, the opted-out entrant's three bouts.
     expect(await advance(T, token)).toMatchObject({ phase: 7, status: 'waiting', wait: 'pairing' });
-    for (const [owner, count] of [[big, 30], [small, 2], [out, 1]] as const) {
+    for (const [owner, count] of [[big, 30], [small, 2], [out, 3]] as const) {
       await freezePotion(owner.gid, T, { belowPercent: 40, count });
       await setAsideAt(owner.gid, T, count);
     }
@@ -700,7 +701,7 @@ describe('potions set aside for a fight', () => {
     expect(sortedBy([...await sql`select gladiator_id::text as gid, resolved_kind as kind from public.activities
       where gladiator_id in (${out.gid},${rival.gid})`] as unknown as { gid: string; kind: string }[]))
       .toEqual(sortedBy([{ gid: out.gid, kind: 'arena' }, { gid: rival.gid, kind: 'arena' }]));
-    expect(await setAsides()).toEqual(sortedBy([{ gid: big.gid, units: 2 }, { gid: small.gid, units: 2 }, { gid: out.gid, units: 1 }]));
+    expect(await setAsides()).toEqual(sortedBy([{ gid: big.gid, units: 2 }, { gid: small.gid, units: 2 }, { gid: out.gid, units: 3 }]));
     // The frozen counts stay as frozen: the fights never drink more than their rounds or bouts allow.
     expect(potionOf(await snapshotsAt(T), big.gid)).toEqual({ belowPercent: 40, count: 30 });
   }, 120_000);

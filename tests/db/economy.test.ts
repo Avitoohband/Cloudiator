@@ -71,7 +71,8 @@ async function reapply(source: string) {
  * sources would otherwise roll back; the plan's only data statement in it (Task 10's projection refresh) is idempotent.
  * SQL35 (M41, the 2.0 balance) closes the chain: it restates SQL21's, SQL24's and SQL34's functions that test a version against
  * 'v2' (v3 counts as v2 or later), which re-committing those sources would roll back; it is reapplicable (its v3 row is inserted
- * inactive if absent, its table created if absent) and never activates v3.
+ * inactive if absent, its table created if absent; section 3's Arena round column is added if absent, its check and bot index dropped
+ * and added, and the side key replaced only when it differs, after SQL24's re-committed arena_one_bot_per_slot) and never activates v3.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);

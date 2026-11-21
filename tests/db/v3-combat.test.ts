@@ -25,9 +25,8 @@ import type { BattleLog, PartyBattleLog } from '../../supabase/functions/_shared
 // arenaHitBonus, its weapon's Arena aim (RULES_V3.combat.maximumArenaHitBonus: a number from 0 to 0.05; PvE fighters 0), and v1 and
 // v2 snapshots and logs never have the key (plan decision D8): private.valid_preparation, the frozen Arena and tournament
 // comparisons, both log validators and their public projections. A v3 dungeon result carries the entry boss it froze before room 1,
-// and private.accept_dungeon_result checks it against the run's own fights. The v3 boundaries here use the real v3 executors, except
-// two stand-ins until SQL35 sections 3-4 (Tasks 12-13): the regular Arena pairing is built in the v2 shape (one bout, no round) from
-// the frozen preparations, and each bout's v3 simulation is given round 1 (the v3 worker refuses an input without one).
+// and private.accept_dungeon_result checks it against the run's own fights. The v3 boundaries here use the real v3 executors on the
+// jobs' own inputs: since SQL35 section 3 (Task 12) a regular Arena entry is an evening of three bouts, each simulated with its round.
 
 type Loose = Record<string, any>;
 const ABSENT = Symbol('absent');
@@ -134,45 +133,54 @@ describe('v3 fighters carry Arena aim (arenaHitBonus)', () => {
     await completePreparations();
     expect(await advance(300, token)).toMatchObject({ phase: 7, status: 'waiting', wait: 'pairing' });
 
-    // The pairing, in the v2 shape the section-1 acceptance takes, from the frozen preparations: a against b, c against its NPC fallback.
+    // The real v3 pairing (SQL35 section 3) of the frozen preparations: three rounds, each with one human bout and one NPC sentinel,
+    // every pair meeting once. Its sides and NPC templates carry the frozen aim; a missing or altered one is refused.
     const [pair] = await claim('pair');
     expect(pair.rulesVersion).toBe('v3');
     const input = pair.snapshot as PairingInput;
-    const frozen = async (gid: string) => {
-      const entry = input.entrants.find(e => e.gladiatorId === gid)!, prep = await preparationOf(300, gid);
-      return { side: { activityId: entry.activityId, fighter: prep.arenaFighter, gladiatorId: gid, rating: entry.rating, strength: prep.arenaStrength },
-        npc: prep.npcTemplate };
-    };
-    const [sa, sb, sc] = [await frozen(a.gid), await frozen(b.gid), await frozen(c.gid)];
-    expect([sa.side.fighter.arenaHitBonus, sb.side.fighter.arenaHitBonus, sc.npc.arenaHitBonus]).toEqual([0.0165, 0, 0.0165]);
-    const scope = { league: input.league, seasonId: input.seasonId, slotIndex: 300 };
-    const pairing = (human: Loose[], npc: Loose) => ({ assignments: [
-      { ...scope, kind: 'human', battleId: `arena:300:${a.gid}:${b.gid}`, sides: human },
-      { ...scope, kind: 'npc', battleId: `arena:300:${c.gid}:npc`, sides: [sc.side], opponent: { id: `npc:${c.gid}`, snapshot: npc } }],
-    tournament: { bracket: null, routes: input.tournament!.candidates.map(candidate => ({
-      activityId: input.entrants.find(e => e.gladiatorId === candidate.gladiatorId)!.activityId, gladiatorId: candidate.gladiatorId,
-      league: input.league, reason: 'not-tournament-slot', route: 'arena', staminaDebit: candidate.costs.arena })) } });
-    const fighterWith = (side: typeof sa.side, value: unknown) => ({ ...side, fighter: withKey(side.fighter, 'arenaHitBonus', value) });
-    for (const [label, value] of [['missing', ABSENT], ['altered', 0.02]] as const) {
-      expect(await complete(pair, pairing([fighterWith(sa.side, value), sb.side], sc.npc)), `side: ${label}`).toMatchObject(invalid);
-      expect(await complete(pair, pairing([sa.side, sb.side], withKey(sc.npc, 'arenaHitBonus', value))), `NPC: ${label}`).toMatchObject(invalid);
+    expect(input.historyFromSlot).toBe(300 - RULES_V3.matchmaking.recentPairingSlots);
+    const aim: Record<string, number> = {};
+    for (const gid of [a.gid, b.gid, c.gid]) {
+      const prep = await preparationOf(300, gid);
+      aim[gid] = prep.arenaFighter.arenaHitBonus!;
+      aim[`npc:${gid}`] = prep.npcTemplate.arenaHitBonus!;
     }
-    expect(await complete(pair, pairing([sa.side, sb.side], sc.npc))).toMatchObject({ ok: true });
+    expect([aim[a.gid], aim[b.gid], aim[c.gid], aim[`npc:${c.gid}`]]).toEqual([0.0165, 0, 0.0165, 0.0165]);
+    const paired = pairArena(input, pair.seed, RULES_V3);
+    for (const round of [1, 2, 3]) expect(paired.assignments.filter(bout => bout.round === round).map(bout => bout.kind).sort()).toEqual(['human', 'npc']);
+    const humanAt = paired.assignments.findIndex(bout => bout.kind === 'human' && bout.sides.some(side => side.gladiatorId === a.gid));
+    const npcAt = paired.assignments.findIndex(bout => bout.kind === 'npc' && bout.sides[0].gladiatorId === c.gid);
+    const changed = (index: number, change: (bout: Loose) => Loose) => ({ ...paired,
+      assignments: paired.assignments.map((bout, i) => i === index ? change(structuredClone(bout) as Loose) : bout) });
+    for (const [label, value] of [['missing', ABSENT], ['altered', 0.02]] as const) {
+      expect(await complete(pair, changed(humanAt, bout => ({ ...bout, sides: bout.sides.map((side: Loose) => side.gladiatorId === a.gid
+        ? { ...side, fighter: withKey(side.fighter, 'arenaHitBonus', value) } : side) }))), `side: ${label}`).toMatchObject(invalid);
+      expect(await complete(pair, changed(npcAt, bout => ({ ...bout, opponent: { ...bout.opponent, snapshot: withKey(bout.opponent.snapshot, 'arenaHitBonus', value) } }))),
+        `NPC: ${label}`).toMatchObject(invalid);
+    }
+    expect(await complete(pair, paired)).toMatchObject({ ok: true });
     expect(await advance(300, token)).toMatchObject({ phase: 9, status: 'complete' });
 
-    const sims = await claim('simulation', 10);
-    expect(sims.map(job => (job.snapshot as Loose).kind ?? 'expedition').sort()).toEqual(['arena', 'arena', 'expedition']);
-    for (const job of sims.filter(job => (job.snapshot as Loose).kind === 'arena')) {
+    // Every bout's simulation, as phase 8 wrote it (with its round), under the real v3 executor: the full set of malformed and altered
+    // values for one human bout and one sentinel bout, the clean result for every bout.
+    const sims: JobLease[] = [];
+    for (let batch = await claim('simulation'); batch.length; batch = await claim('simulation')) sims.push(...batch);
+    expect(sims.map(job => (job.snapshot as Loose).kind ?? 'expedition').sort()).toEqual([...Array(6).fill('arena'), 'expedition']);
+    const arenaJobs = sims.filter(job => (job.snapshot as Loose).kind === 'arena');
+    const probed = new Set([arenaJobs.find(job => (job.snapshot as ArenaSimulationInput).assignment.kind === 'human'),
+      arenaJobs.find(job => (job.snapshot as ArenaSimulationInput).assignment.kind === 'npc')]);
+    for (const job of arenaJobs) {
       const sim = job.snapshot as ArenaSimulationInput;
-      const valid = simulateArena({ ...sim, round: 1, assignment: { ...sim.assignment, round: 1 } } as never, job.seed, RULES_V3) as ArenaSimulationResult;
+      expect(sim.round).toBe(sim.assignment.round);
+      const valid = simulateArena(sim, job.seed, RULES_V3) as ArenaSimulationResult;
       const logged = valid.log.participants.map(p => p.arenaHitBonus);
-      expect(logged).toEqual(sim.assignment.kind === 'human' ? [0.0165, 0] : [0.0165, 0.0165]);
+      expect(logged).toEqual(valid.log.participants.map(p => aim[p.id]));
       const variant = (index: number, value: unknown) => {
         const copy = structuredClone(valid) as Loose;
         copy.log.participants[index] = withKey(copy.log.participants[index], 'arenaHitBonus', value);
         return copy;
       };
-      for (const index of [0, 1]) {
+      if (probed.has(job)) for (const index of [0, 1]) {
         // Altered within the bound: the log validator passes it, the frozen comparison refuses it.
         for (const [label, value] of [...MALFORMED, ['altered', logged[index] === 0 ? 0.001 : 0.02] as [string, unknown]]) {
           expect(await complete(job, variant(index, value)), `${sim.assignment.kind} participant ${index}: ${label}`).toMatchObject(invalid);
@@ -207,10 +215,15 @@ describe('v3 fighters carry Arena aim (arenaHitBonus)', () => {
       order by a.gladiator_id, s.ordinal` as unknown as { gid: string; log: Loose }[];
     const ofGid = (gid: string) => stages.filter(row => row.gid === gid).map(row => row.log);
     expect(ofGid(traveler.gid)).toEqual(fights.map(stage => JSON.parse(JSON.stringify(stage.battleLog))));
-    const [bout] = ofGid(a.gid);
-    expect(byId(bout.participants)[a.gid].arenaHitBonus).toBe(0.0165);
-    expect(byId(bout.participants)[b.gid].arenaHitBonus).toBe(0);
-    expect(byId(ofGid(c.gid)[0].participants)[`npc:${c.gid}`].arenaHitBonus).toBe(0.0165);
+    // (Which of an entrant's three bouts its one reveal shows is SQL35 section 4's, Task 13; each revealed participant keeps its aim.)
+    for (const gid of [a.gid, b.gid, c.gid]) {
+      const bouts = ofGid(gid);
+      expect(bouts.length, gid).toBeGreaterThan(0);
+      for (const bout of bouts) {
+        expect(byId(bout.participants)[gid].arenaHitBonus).toBe(aim[gid]);
+        for (const p of bout.participants) expect(p.arenaHitBonus, p.id).toBe(aim[p.id]);
+      }
+    }
   }, 120_000);
 
   it('accepts a valid v3 bonus and refuses missing, negative, over-bound, non-number or altered ones (tournament)', async () => {
@@ -223,11 +236,12 @@ describe('v3 fighters carry Arena aim (arenaHitBonus)', () => {
     expect(await advance(T, token)).toMatchObject({ phase: 4, status: 'waiting', wait: 'preparation' });
     await completePreparations();
     expect(await advance(T, token)).toMatchObject({ phase: 7, status: 'waiting', wait: 'pairing' });
-    // The real v3 executor, given the v3 history window that SQL35 section 3 sends (both entrants enter the bracket, so no bout of
-    // the regular Arena is paired).
+    // The real v3 executor on the job's own input: SQL35 section 3 sends the v3 history window (both entrants enter the bracket, so no
+    // bout of the regular Arena is paired).
     const [pair] = await claim('pair');
     const input = pair.snapshot as PairingInput;
-    const paired = pairArena({ ...input, historyFromSlot: T - 54 }, pair.seed, RULES_V3);
+    expect(input.historyFromSlot).toBe(T - RULES_V3.matchmaking.recentPairingSlots);
+    const paired = pairArena(input, pair.seed, RULES_V3);
     expect(paired.assignments).toEqual([]);
     const bracket = paired.tournament!.bracket!;
     expect(bracket.entries.map(entry => entry.fighter.arenaHitBonus).sort()).toEqual([0, 0.0165]);

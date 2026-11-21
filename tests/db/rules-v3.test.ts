@@ -2,8 +2,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
 import { account, admin, anonymous, creation, request, sql } from '../fixtures/db.ts';
-import { advance, coordinatorLease, fighter, resetWorld, runBoundary, settleDue, SLOT, type Choices } from '../fixtures/boundary.ts';
-import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
+import { advance, claim, coordinatorLease, fighter, resetWorld, rpc, runBoundary, settleDue, SLOT, type Choices } from '../fixtures/boundary.ts';
+import { createDatabase, createWorkerDatabase } from '../../supabase/functions/_shared/backend/database.ts';
+import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs.ts';
 import { handleCommand } from '../../supabase/functions/_shared/backend/commands.ts';
 import { makeVerifier } from '../../supabase/functions/_shared/backend/auth.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
@@ -268,10 +269,55 @@ describe('rules v3 at work', () => {
       .toEqual([{ n: 3 * (3 + party.length) }]);
   }, 180_000);
 
-  // The v3 evening is not plumbing: its pairing job needs SQL35 section 3's 54-slot history window (the v3 worker refuses the
-  // 18-slot v2 input with invalid-input, Task 10 evidence green-db-third-evening-diag.log), and a regular evening's three bouts
-  // need sections 3 and 4 (acceptance, settlement). Tasks 12-13 add the evening to the whole v3 day above.
-  it.todo('runs the v3 evening of that day: Arena with two entrants and a tournament slot (Tasks 12-13)');
+  // The v3 evening of that day (slot 302, a tournament slot) as far as SQL35 section 3 takes it (Task 12): the pairing job sends the
+  // 54-slot history window (the v3 worker refuses v2's 18-slot input as invalid-input, Task 10 evidence green-db-third-evening-diag.log),
+  // the real worker pairs two regular entrants into a three-bout evening beside a two-entrant bracket, and every bout's v3 simulation
+  // is accepted. Revealing and settling an evening's three bouts is section 4's (Task 13): its reveal and settlement still read one bout.
+  it('pairs and simulates the v3 evening of that day: Arena with two entrants and a tournament slot', async () => {
+    await resetWorld(301);
+    const evening = (choice: unknown) => fighter({ firstSlot: 302, schedule: day(REST, REST, choice) });
+    const regular = [await evening({ kind: 'arena' }), await evening({ kind: 'arena' })];
+    const bracket = [await evening({ kind: 'arena' }), await evening({ kind: 'arena' })];
+    await sql`update public.gladiators set tournament_opt_in=true where id in ${sql(bracket.map(entrant => entrant.gid))}`;
+    await retainV3();
+    await activate('v2');
+    expect(await switchNow()).toMatchObject({ ok: true, version: 'v3', replayed: false });
+    const token = await coordinatorLease();
+    expect(await runBoundary(302, token)).toMatchObject({ status: 'complete' });
+    expect(await sql`select rules_version as version,status,input->'historyFromSlot' as "from" from private.jobs where kind='pair' and slot_index=302`)
+      .toEqual([{ version: 'v3', status: 'completed', from: 302 - 54 }]);
+    expect(await sql`select rules_version as version,size from private.tournaments where slot_index=302`).toEqual([{ version: 'v3', size: 2 }]);
+    // The regular evening: the two humans meet in round 1, then each fights a sentinel in rounds 2 and 3 (never the same human twice).
+    expect(await sql`select round::int,kind,count(*)::int as n from private.arena_assignments where slot_index=302 group by round,kind order by round,kind`)
+      .toEqual([{ round: 1, kind: 'human', n: 1 }, { round: 2, kind: 'npc', n: 2 }, { round: 3, kind: 'npc', n: 2 }]);
+    for (const entrant of regular) {
+      expect(await sql`select x.round::int from private.arena_assignment_sides s join private.arena_assignments x on x.battle_id=s.battle_id
+        join public.activities a on a.id=s.activity_id where a.gladiator_id=${entrant.gid} order by x.round`).toEqual([{ round: 1 }, { round: 2 }, { round: 3 }]);
+    }
+    for (const entrant of bracket) {
+      expect((await activitiesOf(entrant.gid)).map(row => row.resolved)).toEqual(['tournament']);
+    }
+    // Every bout's simulation (the five evening bouts and the bracket's final), each Arena bout with its round, runs with the v3 executors
+    // and is accepted (the worker of runBoundary may already have run some of them).
+    const worker = createWorkerDatabase(admin);
+    for (let jobs = await claim('simulation'); jobs.length; jobs = await claim('simulation')) {
+      for (const job of jobs) {
+        expect(job.rulesVersion).toBe('v3');
+        if ((job.snapshot as { kind?: string }).kind === 'arena') expect(job.snapshot).toMatchObject({ round: expect.any(Number) });
+        const result = await DEFAULT_EXECUTORS.v3.simulation!(job, { database: worker });
+        expect(await rpc('complete_job', { job_id: job.id, lease_token: job.token, result })).toMatchObject({ ok: true });
+      }
+    }
+    expect(await sql`select status,count(*)::int as n from private.jobs where kind='simulation' and slot_index=302 group by status`)
+      .toEqual([{ status: 'completed', n: 6 }]);
+    const logs = await sql`select r.log from private.arena_results r join private.arena_assignments x on x.battle_id=r.battle_id where x.slot_index=302`;
+    expect(logs).toHaveLength(5);
+    for (const { log } of logs) {
+      expect(log.rulesVersion).toBe('v3');
+      for (const participant of log.participants) expect(participant).toHaveProperty('arenaHitBonus');
+    }
+  }, 180_000);
+  it.todo('reveals and settles the v3 evening of that day: each entrant\'s three bouts revealed at minute 60 and settled together (Task 13)');
 
   it('settles v2 work left open across the switch with v2', async () => {
     await resetWorld(301);

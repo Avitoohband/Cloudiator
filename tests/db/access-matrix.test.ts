@@ -906,13 +906,14 @@ describe('release access matrix', () => {
         config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
       expect(lines(rows.filter(r => r.object === fn))).toEqual([`function ${fn} service_role EXECUTE`]);
     }
-    // The most each kind of activity can drink: an Expedition's 3 encounters, a dungeon run's 4 fights, one Arena bout, a bracket's rounds
-    // (30, the most private.valid_bracket accepts, while unknown); Training, Rest and anything else none.
+    // The most each kind of activity can drink: an Expedition's 3 encounters, a dungeon run's 4 fights, an Arena evening's 3 bouts (SQL35
+    // section 3, balance Task 12; one bout before), a bracket's rounds (30, the most private.valid_bracket accepts, while unknown); Training,
+    // Rest and anything else none.
     const most = async (kind: string | null, rounds: number | null) =>
       (await sql`select private.health_potion_most(${kind}::text, ${rounds}::int) as most`)[0].most as number;
     expect([await most('expedition', null), await most('dungeon', null), await most('arena', null), await most('tournament', 2),
       await most('tournament', null), await most('training', null), await most('rest', null), await most('orientation', null), await most(null, null)])
-      .toEqual([3, 4, 1, 2, 30, 0, 0, 0, 0]);
+      .toEqual([3, 4, 3, 2, 30, 0, 0, 0, 0]);
   });
 
   it('keeps salvage and the forge backend-only (M40)', async () => {

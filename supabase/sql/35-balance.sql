@@ -58,6 +58,38 @@
 --      order in double precision as the worker computes it; maxHp and damage are positive safe integers equal to the major's
 --      logged maxHealth and weaponDamage in fight 4 when the party reached it. A v2 plan with a boss is refused.
 --
+-- 3. Arena evenings pair three bouts per entrant (Task 12).
+--    - A v3 Arena entry is an evening of three bouts, all revealed at minute 60 (plan decisions D4, D5; the bouts are the worker's
+--      matchArenaEvening). private.arena_assignments gains round (smallint, 1 to 3, default 1: every v1 and v2 bout is round 1), and
+--      private.arena_assignment_sides holds one row per bout an activity has a side in: its primary key becomes (activity_id,
+--      battle_id) (was activity_id; every existing row stays unique; unique (battle_id, side) is kept). The partial unique index
+--      arena_one_bot_per_slot becomes arena_one_bot_per_round: a bot fights at most one bout a round of a slot (a v1 or v2 slot has
+--      round 1 only, so one a slot as before).
+--    - private.pairing_input (restated from 24-dungeons.sql): the history window of the job's version, v3 the 54 slots before the
+--      target (historyFromSlot target-54, RULES_V3.matchmaking.recentPairingSlots; the v3 worker refuses a narrower window), v1 and v2
+--      the 18 as before, byte for byte.
+--    - private.accept_pairing (section 1's statement, edited in place), v3 only: every bout names its round, a JSON 1, 2 or 3, and has
+--      the v3 battle id, arena:<slot>:r<round>:<first>:<second> or arena:<slot>:r<round>:<entrant>:npc; every regular entrant is a
+--      side exactly once in each round; no two bouts of the evening have the same pair; sides and NPC templates equal the frozen values
+--      as before. An NPC sentinel becomes an eligible bot (the strength band and duty rules as before) only if that bot fights no other
+--      bout of the same round and has not met this human earlier in the evening; its battle id is
+--      arena:<slot>:r<round>:<entrant>:bot:<botId>. Every stored bout writes its round. v1 and v2 acceptance is unchanged.
+--    - private.prepare_activity_jobs (restated from 34-items.sql): an Arena activity gets one simulation per bout it has a side in
+--      (one in v1 and v2, three in a v3 evening, shared with the other side's activity), a v3 bout's input also naming its round; every
+--      human side keeps carrying its frozen healthPotion (batch-2 ruling R2: the worker allows a drink in round r while the frozen
+--      count is at least r). The activity's reveal and settlement wait for every one of its bouts. v1 and v2 inputs are unchanged.
+--    - private.accept_arena_result (section 1's statement, edited in place): a bot bout's input assignment equals the stored one with
+--      each human side's frozen healthPotion, as prepare_activity_jobs writes it (it was compared with the stored one exactly, so a v3
+--      bot bout whose human held a potion was refused); a v3 bout's input names its assignment's round, and every potion drink in its
+--      log is a human side's whose frozen healthPotion has the drink's share and a count of at least the round (R2): never the NPC's
+--      or the bot's.
+--    - private.health_potion_most (restated from 34-items.sql): an Arena entry drinks at most 3, one a bout (was 1). Only v3 freezes a
+--      potion, so the set-aside at the cutoff and its trim at phase 8 change for v3 evenings only.
+--    - Read, not restated (ruling R16): private.activity_potions_drunk (34-items.sql) already counts the drinks of every side row of
+--      the activity, and private.settle_activity_core (34-items.sql) locks the one rating row every side row joins.
+--    Revealing and settling an evening (per-bout reveals, renown and rating per bout, the readers that join arena_assignment_sides by
+--    activity) are section 4's (Task 13).
+--
 -- Lock order (section 1): the switch takes the coordinator row, as every boundary step does, and writes only private.rules_versions,
 -- public.world_revision_state and private.rules_switches (no account, gladiator or wallet lock). A command that reads the active
 -- version (a dungeon choice, a salvage sale) answers the same under v2 and v3, except a salvage sale prepared under v2 that waits
@@ -65,6 +97,15 @@
 -- their sources' locks.
 --
 -- Lock order (section 2): no lock is added; each restated or edited function keeps its source's locks.
+--
+-- Lock order (section 3): the table changes run before any function of the section is called, in the file's (and M41's) one
+-- transaction. Adding round with a constant default rewrites no row; its CHECK scans private.arena_assignments under ACCESS EXCLUSIVE.
+-- The key of private.arena_assignment_sides is replaced only when it differs (a reapplied file keeps it): the drop and the new unique
+-- index build hold ACCESS EXCLUSIVE on that table until commit, so its readers and writers wait (one row per regular-Arena side kept
+-- in retention: a small table), and none ever sees it without a key. Dropping arena_one_bot_per_slot holds ACCESS EXCLUSIVE on
+-- private.arena_assignments until commit while arena_one_bot_per_round is built over its bot rows. The restated and edited functions
+-- keep their sources' locks: accept_pairing's bot checks read private.arena_assignments under the pairing job's row lock as before,
+-- and the bot index still refuses a second row for one bot in one round of a slot, whatever writes it.
 begin;
 
 -- 1. Rules v3 version plumbing and the fenced rules switch (Task 10).
@@ -251,14 +292,19 @@ grant execute on function private.boundary_check_stamina(bigint) to service_role
 
 -- private.accept_pairing: 24-dungeons.sql. The frozen-pool checks, the free-tournament routes and bot substitution under v3;
 --   every frozen version equals the job's own.
+--   Section 3: a v3 evening, every regular entrant a side once in each of the rounds 1-3 under the v3 battle ids, no pair twice, and a
+--   bot at most once a round and never twice against one human.
 create or replace function private.accept_pairing(job uuid,result jsonb) returns boolean language plpgsql security invoker set search_path='' as $$
 declare j private.jobs%rowtype; frozen jsonb; expected jsonb; bracketed jsonb:='{}'::jsonb; routed jsonb:='{}'::jsonb; seen jsonb:='{}'::jsonb;
   e jsonb; s jsonb; x jsonb; r jsonb; gid text; human boolean; keys text[]; sides integer; league_id text; season bigint;
   now_ms bigint:=private.planning_now_ms(); partitioned boolean; bracket jsonb; tid text;
   opponent jsonb; human_strength_cents numeric;
   eligible jsonb:='{}'::jsonb; has_bracket boolean:=false; calendar boolean; required_route text; required_reason text;
+  evening boolean; bout_round text; prefix text:=''; seat_key text; met jsonb:='{}'::jsonb; pair_key text;
 begin
   select * into j from private.jobs where id=job;
+  -- SQL35 section 3: a v3 job pairs an evening of three bouts per regular entrant.
+  evening:=coalesce(j.rules_version='v3',false);
   partitioned:=j.input ? 'tournament';
   keys:=case when partitioned then array['assignments','tournament'] else array['assignments'] end;
   if j.kind is distinct from 'pair' or jsonb_typeof(result) is distinct from 'object' or jsonb_typeof(result->'assignments') is distinct from 'array'
@@ -351,6 +397,14 @@ begin
     -- PL/pgSQL ends an IF condition at its first THEN, so the kind-dependent shape is computed first.
     keys:=case when human then array['battleId','kind','league','seasonId','sides','slotIndex']
       else array['battleId','kind','league','opponent','seasonId','sides','slotIndex'] end;
+    -- SQL35 section 3: a v3 bout also names its round of the evening, a JSON 1, 2 or 3, which its battle id carries after the slot.
+    if evening then
+      keys:=case when human then array['battleId','kind','league','round','seasonId','sides','slotIndex']
+        else array['battleId','kind','league','opponent','round','seasonId','sides','slotIndex'] end;
+      bout_round:=case when jsonb_typeof(e->'round')='number' and e->>'round' in ('1','2','3') then e->>'round' end;
+      if bout_round is null then return false; end if;
+      prefix:='r'||bout_round||':';
+    end if;
     sides:=case when human then 2 else 1 end;
     if (select array_agg(k order by k collate "C") from jsonb_object_keys(e) k) is distinct from keys
       or e->'slotIndex' is distinct from to_jsonb(j.slot_index) or e->'league' is distinct from to_jsonb(league_id)
@@ -361,17 +415,25 @@ begin
         then return false; end if;
       gid:=s->>'gladiatorId';
       x:=expected->gid;
-      if x is null or seen ? gid or s->'activityId' is distinct from x->'activityId' or s->'rating' is distinct from x->'rating'
+      -- An entrant is a side once (v3: once in each round).
+      seat_key:=case when evening then bout_round||':'||gid else gid end;
+      if x is null or seen ? seat_key or s->'activityId' is distinct from x->'activityId' or s->'rating' is distinct from x->'rating'
         or s->'strength' is distinct from x->'strength' or s->'fighter' is distinct from x->'fighter' then return false; end if;
-      seen:=seen||jsonb_build_object(gid,true);
+      seen:=seen||jsonb_build_object(seat_key,true);
     end loop;
     if human then
-      if e->'battleId' is distinct from to_jsonb('arena:'||j.slot_index||':'||(e->'sides'->0->>'gladiatorId')||':'||(e->'sides'->1->>'gladiatorId')) then
+      if e->'battleId' is distinct from to_jsonb('arena:'||j.slot_index||':'||prefix||(e->'sides'->0->>'gladiatorId')||':'||(e->'sides'->1->>'gladiatorId')) then
         return false;
+      end if;
+      -- v3: no two bouts of the evening between the same pair.
+      if evening then
+        pair_key:=least(e->'sides'->0->>'gladiatorId',e->'sides'->1->>'gladiatorId')||':'||greatest(e->'sides'->0->>'gladiatorId',e->'sides'->1->>'gladiatorId');
+        if met ? pair_key then return false; end if;
+        met:=met||jsonb_build_object(pair_key,true);
       end if;
     else
       gid:=e->'sides'->0->>'gladiatorId';
-      if e->'battleId' is distinct from to_jsonb('arena:'||j.slot_index||':'||gid||':npc') or jsonb_typeof(e->'opponent') is distinct from 'object' then
+      if e->'battleId' is distinct from to_jsonb('arena:'||j.slot_index||':'||prefix||gid||':npc') or jsonb_typeof(e->'opponent') is distinct from 'object' then
         return false;
       end if;
       if (select array_agg(k order by k collate "C") from jsonb_object_keys(e->'opponent') k) is distinct from array['id','snapshot']
@@ -380,8 +442,10 @@ begin
       end if;
     end if;
   end loop;
-  -- Complete: every regular-Arena entrant appeared, each exactly once (duplicates were refused above).
-  if (select count(*) from jsonb_object_keys(seen))<>(select count(*) from jsonb_object_keys(expected)) then return false; end if;
+  -- Complete: every regular-Arena entrant appeared, each exactly once (v3: once in each of the three rounds); duplicates were refused
+  -- above.
+  if (select count(*) from jsonb_object_keys(seen))<>(case when evening then 3 else 1 end)*(select count(*) from jsonb_object_keys(expected))
+    then return false; end if;
   for e in select value from jsonb_array_elements(result->'assignments') with ordinality as proposed(value,position) order by position loop
     if private.rules_at_least_v2(j.rules_version) and e->>'kind'='npc' then
       gid:=e->'sides'->0->>'gladiatorId';
@@ -395,16 +459,20 @@ begin
       where d.slot_index=j.slot_index and d.directive='arena' and a.status='preparing' and a.resolved_kind='arena'
         and s.rules_version=j.rules_version and s.snapshot->'starting'->>'league'=league_id
         and 4*(s.snapshot->'botArena'->>'strengthCents')::numeric between 3*human_strength_cents and 5*human_strength_cents
+        -- SQL35 section 3: one bout a slot for a bot, or in a v3 evening one a round and never two against the same human.
         and not exists(select 1 from private.arena_assignments used where used.slot_index=j.slot_index and used.kind='bot'
-          and (used.assignment->'opponent'->>'id')::uuid=d.gladiator_id)
+          and (used.assignment->'opponent'->>'id')::uuid=d.gladiator_id
+          and (not evening or used.round=(e->>'round')::smallint or used.assignment->'sides'->0->>'gladiatorId'=gid))
       order by h.last_slot nulls first,d.gladiator_id limit 1;
       if found then
-        e:=e||jsonb_build_object('kind','bot','opponent',opponent,'battleId','arena:'||j.slot_index||':'||gid||':bot:'||(opponent->>'id'));
+        e:=e||jsonb_build_object('kind','bot','opponent',opponent,'battleId','arena:'||j.slot_index||':'
+          ||case when evening then 'r'||(e->>'round')||':' else '' end||gid||':bot:'||(opponent->>'id'));
       end if;
     end if;
-    insert into private.arena_assignments(battle_id,pairing_job_id,slot_index,league,season_index,kind,seed,assignment,created_at_ms)
+    -- SQL35 section 3: the bout's round (1 for every v1 and v2 bout).
+    insert into private.arena_assignments(battle_id,pairing_job_id,slot_index,league,season_index,kind,seed,assignment,created_at_ms,round)
       values(e->>'battleId',j.id,j.slot_index,league_id,season,e->>'kind',
-        encode(extensions.digest(j.seed||':'||(e->>'battleId'),'sha256'),'hex'),e,now_ms);
+        encode(extensions.digest(j.seed||':'||(e->>'battleId'),'sha256'),'hex'),e,now_ms,coalesce((e->>'round')::smallint,1));
     insert into private.arena_assignment_sides(activity_id,battle_id,side)
       select (side.value->>'activityId')::uuid,e->>'battleId',(side.ordinality-1)::smallint
       from jsonb_array_elements(e->'sides') with ordinality side(value,ordinality);
@@ -603,6 +671,7 @@ grant execute on function private.accept_grouping(uuid,jsonb) to service_role;
 
 -- private.accept_arena_result: 24-dungeons.sql. Bot bouts under v3.
 --   Section 2: each logged participant's Arena aim equals its frozen fighter's.
+--   Section 3: a bot bout's input carries the human sides' frozen potions; a v3 bout's drinks stay within its round's allowance (R2).
 create or replace function private.accept_arena_result(job uuid,result jsonb) returns boolean language plpgsql security invoker set search_path='' as $$
 declare j private.jobs%rowtype; a public.activities%rowtype; x private.arena_assignments%rowtype; seat private.arena_assignment_sides%rowtype;
   log jsonb; now_ms bigint; human boolean; sides integer; side jsonb; fighter jsonb; p jsonb; o jsonb;
@@ -629,7 +698,24 @@ begin
     end;
     human:=x.kind='human';
     bot:=x.kind='bot';
-    if bot and (not private.rules_at_least_v2(j.rules_version) or j.input->'assignment' is distinct from x.assignment) then return false; end if;
+    -- SQL35 section 3: a bot bout's input assignment is the stored one with each human side's frozen healthPotion, exactly as
+    -- private.prepare_activity_jobs writes it (a v3 human may hold one).
+    if bot and (not private.rules_at_least_v2(j.rules_version) or j.input->'assignment' is distinct from jsonb_set(x.assignment,'{sides}',
+      (select coalesce(jsonb_agg((potion_seat.value-'healthPotion')||case when jsonb_typeof(potion_snapshot.snapshot->'healthPotion')='object'
+          then jsonb_build_object('healthPotion',potion_snapshot.snapshot->'healthPotion') else '{}'::jsonb end order by potion_seat.n),'[]'::jsonb)
+        from jsonb_array_elements(x.assignment->'sides') with ordinality potion_seat(value,n)
+        left join private.activity_snapshots potion_snapshot on potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid)))
+      then return false; end if;
+    -- SQL35 section 3 (batch-2 ruling R2): a v3 bout's input names its assignment's round, and every potion drink in its log is a human
+    -- side's whose frozen healthPotion has the drink's share and a count of at least that round (never the NPC's or the bot's).
+    if j.rules_version='v3' and (j.input->'round' is distinct from x.assignment->'round'
+      or exists(select 1 from jsonb_array_elements(log->'events') drink where drink->>'kind'='potion' and not exists(
+        select 1 from jsonb_array_elements(j.input->'assignment'->'sides') allowed
+        where allowed->>'gladiatorId'=drink->>'drinkerId' and jsonb_typeof(allowed->'healthPotion')='object'
+          and allowed->'healthPotion'->'belowPercent'=drink->'belowPercent'
+          and case when jsonb_typeof(allowed->'healthPotion'->'count')='number' then (allowed->'healthPotion'->>'count')::numeric>=x.round end))) then
+      return false;
+    end if;
     sides:=case when human then 2 else 1 end;
     if log->>'battleId' is distinct from x.battle_id or log->>'rulesVersion' is distinct from j.rules_version
       or jsonb_array_length(result->'outcomes')<>sides
@@ -1718,6 +1804,225 @@ begin
 end $$;
 revoke all on function private.accept_dungeon_result(uuid,jsonb) from public,anon,authenticated;
 grant execute on function private.accept_dungeon_result(uuid,jsonb) to service_role;
+
+-- 3. Arena evenings pair three bouts per entrant (Task 12).
+
+-- The bout's round of its evening: 1 for every v1 and v2 bout (the default), 1 to 3 in a v3 evening.
+alter table private.arena_assignments add column if not exists round smallint not null default 1;
+alter table private.arena_assignments drop constraint if exists arena_assignments_round_check,
+  add constraint arena_assignments_round_check check (round between 1 and 3);
+-- One side row per bout an activity has a side in (three in a v3 evening): the key becomes (activity_id, battle_id). It is replaced only
+-- when it differs, so a reapplied file keeps the index (lock order, section 3).
+do $$ begin
+  if (select pg_get_constraintdef(c.oid) from pg_constraint c where c.conrelid='private.arena_assignment_sides'::regclass and c.contype='p')
+    is distinct from 'PRIMARY KEY (activity_id, battle_id)' then
+    alter table private.arena_assignment_sides drop constraint if exists arena_assignment_sides_pkey;
+    alter table private.arena_assignment_sides add constraint arena_assignment_sides_pkey primary key (activity_id,battle_id);
+  end if;
+end $$;
+-- A bot fights at most one bout a round of a slot (a v1 or v2 slot has round 1 only, so one a slot as before).
+drop index if exists private.arena_one_bot_per_slot;
+create unique index if not exists arena_one_bot_per_round on private.arena_assignments(slot_index,round,((assignment->'opponent'->>'id')::uuid))
+  where kind='bot';
+
+-- private.pairing_input: 24-dungeons.sql (SQL09's worker wire; bot duties have no tournament candidacy or history here). The history
+--   window is the job version's: v3 the 54 slots before the target, v1 and v2 the 18 as before.
+create or replace function private.pairing_input(target bigint,league_id text,season bigint,rules text) returns jsonb
+language sql stable security invoker set search_path='' as $$
+  with requested as (
+    select a.id as activity_id,a.gladiator_id,a.resolved_kind,s.snapshot,jsonb_build_object('gladiatorId',a.gladiator_id,'activityId',a.id,
+      'seasonId',season::text,'league',league_id,'slotIndex',target,'rating',s.snapshot->'starting'->'rating','fighter',p.result->'arenaFighter') as entrant
+    from public.activities a join private.activity_snapshots s on s.activity_id=a.id
+    join private.jobs p on p.dedupe_key='prepare:'||target||':'||a.gladiator_id and p.status='completed'
+    where a.slot_index=target and a.status='preparing' and a.requested->>'kind'='arena' and a.resolved_kind in ('arena','rest')
+      and not (s.snapshot ? 'botDirective') and s.snapshot->'starting'->>'league'=league_id),
+  entrants as (select * from requested where resolved_kind='arena'),
+  -- SQL35 section 3: the first slot of the job version's history window, v3 54 slots back (RULES_V3.matchmaking.recentPairingSlots),
+  -- v1 and v2 18 as before.
+  window_start as (select target-case when rules='v3' then 54 else 18 end as slot),
+  history as (
+    select x.slot_index,x.battle_id as id,x.assignment->'sides'->0->>'gladiatorId' as a,x.assignment->'sides'->1->>'gladiatorId' as b
+    from private.jobs pj join private.arena_assignments x on x.pairing_job_id=pj.id
+    where pj.kind='pair' and pj.slot_index between (select slot from window_start) and target-1 and x.kind='human'
+    union all
+    select t.slot_index,o.id,case when o.round=1 then o.placed->>0 else o.result->>'winnerId' end,
+      case when o.round=1 then o.placed->>1 else o.result->>'loserId' end
+    from private.tournaments t join private.tournament_bouts o on o.tournament_id=t.id
+    where t.slot_index between (select slot from window_start) and target-1 and not o.bye)
+  select jsonb_build_object('slotIndex',target,'league',league_id,'seasonId',season::text,'rulesVersion',rules,'historyFromSlot',(select slot from window_start),
+    'entrants',coalesce((select jsonb_agg(e.entrant order by e.gladiator_id) from entrants e),'[]'::jsonb),
+    'recent',coalesce((select jsonb_agg(jsonb_build_object('slotIndex',h.slot_index,'gladiatorIds',jsonb_build_array(h.a,h.b)) order by h.slot_index,h.id)
+      from history h where h.a in (select e.gladiator_id::text from entrants e) and h.b in (select e.gladiator_id::text from entrants e)),'[]'::jsonb),
+    'tournament',jsonb_build_object(
+      'rested',coalesce((select jsonb_agg(r.entrant order by r.gladiator_id) from requested r where r.resolved_kind='rest'),'[]'::jsonb),
+      'candidates',coalesce((select jsonb_agg(jsonb_build_object('gladiatorId',r.gladiator_id,'choice',r.snapshot->'choice',
+        'stamina',r.snapshot->'starting'->'stamina'->'current',
+        'costs',jsonb_build_object('arena',r.snapshot->'costs'->'arena','tournament',r.snapshot->'costs'->'tournament'),
+        'optIn',jsonb_build_array(jsonb_build_object('enabled',r.snapshot->'starting'->'tournamentOptIn','receivedAtMs',target*4800000-1)))
+        order by r.gladiator_id) from requested r),'[]'::jsonb)))
+$$;
+revoke all on function private.pairing_input(bigint,text,bigint,text) from public,anon,authenticated;
+grant execute on function private.pairing_input(bigint,text,bigint,text) to service_role;
+
+-- private.health_potion_most: 34-items.sql. An Arena entry drinks at most 3, one a bout of its evening (was 1).
+create or replace function private.health_potion_most(kind text, rounds integer) returns integer
+language sql immutable security invoker set search_path='' as $$
+  select case health_potion_most.kind when 'expedition' then 3 when 'dungeon' then 4 when 'arena' then 3
+    when 'tournament' then coalesce(health_potion_most.rounds,30) else 0 end
+$$;
+revoke all on function private.health_potion_most(text,integer) from public,anon,authenticated;
+grant execute on function private.health_potion_most(text,integer) to service_role;
+
+-- private.prepare_activity_jobs: 34-items.sql. An Arena activity gets one simulation per bout (a v3 bout's input naming its round), and
+--   its reveal and settlement wait for all of them.
+create or replace function private.prepare_activity_jobs(activity uuid) returns void language plpgsql security invoker set search_path='' as $$
+declare a public.activities%rowtype; s private.activity_snapshots%rowtype; simulation uuid; terminal uuid; reveal uuid;
+  seat private.arena_assignment_sides%rowtype; x private.arena_assignments%rowtype; entry private.tournament_entries%rowtype;
+  t private.tournaments%rowtype; bout private.tournament_bouts%rowtype; first_reveal integer;
+  run private.dungeon_runs%rowtype; anchor record; most integer;
+begin
+  select * into a from public.activities where id=activity;
+  select * into s from private.activity_snapshots where activity_id=activity;
+  if a.resolved_kind not in ('training','rest','expedition','arena','tournament','dungeon') then raise exception 'unsupported activity executor'; end if;
+  -- SQL34 B3 (Task 9b): its kind (and a bracket's rounds) now known, the activity keeps set aside only what its fights may drink, and
+  -- nothing when they drink none (a fallback to Rest). Its player cannot act in between: its commands answer processing until the slot
+  -- starts.
+  most:=private.health_potion_most(a.resolved_kind,(select bracket.rounds from private.tournament_entries bracket_entry
+    join private.tournaments bracket on bracket.id=bracket_entry.tournament_id where bracket_entry.activity_id=a.id));
+  if most=0 then delete from public.potion_set_asides set_aside where set_aside.activity_id=a.id;
+  else update public.potion_set_asides set_aside set units=most where set_aside.activity_id=a.id and set_aside.units>most; end if;
+  insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+    values('settlement','settlement:'||a.id,a.slot_index,a.gladiator_id,a.id,
+      jsonb_build_object('activityId',a.id,'gladiatorId',a.gladiator_id,'slotIndex',a.slot_index,'resolvedKind',a.resolved_kind,'endsAtMs',a.ends_at_ms),
+      s.seed,s.rules_version,a.ends_at_ms) on conflict(dedupe_key) do nothing;
+  select id into terminal from private.jobs where dedupe_key='settlement:'||a.id;
+  if a.resolved_kind='expedition' then
+    insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+      values('simulation','expedition:'||a.id,a.slot_index,a.gladiator_id,a.id,s.snapshot,s.seed,s.rules_version,a.starts_at_ms)
+      on conflict(dedupe_key) do nothing;
+    select id into simulation from private.jobs where dedupe_key='expedition:'||a.id;
+    insert into private.job_dependencies values(terminal,simulation) on conflict do nothing;
+  elsif a.resolved_kind='dungeon' then
+    if s.snapshot->>'botDirective'='on-call' then
+      select r.* into run from private.dungeon_runs r where r.slot_index=a.slot_index
+        and r.assignment->'seats' @> jsonb_build_array(jsonb_build_object('kind','bot','activityId',a.id));
+    else
+      select r.* into run from private.dungeon_run_members m join private.dungeon_runs r using(run_id)
+        where m.activity_id=a.id and r.slot_index=a.slot_index;
+    end if;
+    if not found then raise exception 'ungrouped dungeon entrant'; end if;
+    select anchor_activity.id,anchor_activity.gladiator_id,anchor_activity.starts_at_ms,f.rules_version into anchor
+      from private.dungeon_run_members m join public.activities anchor_activity on anchor_activity.id=m.activity_id
+      join private.activity_snapshots f on f.activity_id=anchor_activity.id
+      where m.run_id=run.run_id and m.seat=0 and anchor_activity.slot_index=run.slot_index and anchor_activity.resolved_kind='dungeon';
+    if not found then raise exception 'missing dungeon run anchor'; end if;
+    -- Any member may be visited first. Phase 8 already holds every member's account lock before this shared FK insert.
+    insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+      values('simulation','dungeon:'||run.run_id,run.slot_index,anchor.gladiator_id,anchor.id,
+        jsonb_build_object('kind','dungeon','runId',run.run_id,'slotIndex',run.slot_index,'rulesVersion',anchor.rules_version,
+          'dungeonId',run.dungeon_id,'startsAtMs',anchor.starts_at_ms,
+          -- SQL34 B3: each human seat carries its activity snapshot's frozen healthPotion, the key only when there is one
+          -- (private.accept_dungeon_result compares the input with these same seats).
+          'seats',(select coalesce(jsonb_agg((potion_seat.value-'healthPotion')||case when potion_seat.value->>'kind'='human' and jsonb_typeof(potion_snapshot.snapshot->'healthPotion')='object'
+            then jsonb_build_object('healthPotion',potion_snapshot.snapshot->'healthPotion') else '{}'::jsonb end order by potion_seat.n),'[]'::jsonb)
+            from jsonb_array_elements(run.assignment->'seats') with ordinality potion_seat(value,n)
+            left join private.activity_snapshots potion_snapshot on potion_seat.value->>'kind'='human' and potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid)),
+        run.seed,anchor.rules_version,anchor.starts_at_ms) on conflict(dedupe_key) do nothing;
+    select id into simulation from private.jobs where dedupe_key='dungeon:'||run.run_id;
+    insert into private.job_dependencies values(terminal,simulation) on conflict do nothing;
+  elsif a.resolved_kind='arena' then
+    -- Bot Arena attendance has only its private terminal. Any opponent and reveal belong to the human's bout.
+    if s.snapshot->>'botDirective'='arena' then return; end if;
+    -- SQL35 section 3: the activity has a side in each of its bouts (one in v1 and v2, three in a v3 evening), visited in round order.
+    -- Each bout gets its own simulation, shared with its other side's activity; a v3 bout's input also names its round, and the worker
+    -- allows a human side a drink in round r while its frozen count is at least r (batch-2 ruling R2).
+    if not exists(select 1 from private.arena_assignment_sides own_seat where own_seat.activity_id=a.id) then
+      raise exception 'unpaired arena entrant';
+    end if;
+    for seat in select own_seat.* from private.arena_assignment_sides own_seat
+        join private.arena_assignments own_bout on own_bout.battle_id=own_seat.battle_id
+        where own_seat.activity_id=a.id order by own_bout.round,own_seat.battle_id loop
+      select * into x from private.arena_assignments where battle_id=seat.battle_id;
+      insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+        values('simulation','arena:'||x.battle_id,x.slot_index,(x.assignment->'sides'->0->>'gladiatorId')::uuid,
+          (x.assignment->'sides'->0->>'activityId')::uuid,
+          jsonb_build_object('kind','arena','battleId',x.battle_id,'slotIndex',x.slot_index,'rulesVersion',s.rules_version,
+            'startsAtMs',a.starts_at_ms,'revealAtMs',a.starts_at_ms+3600000,
+            -- SQL34 B3: each human side carries its activity snapshot's frozen healthPotion, the key only when there is one.
+            'assignment',jsonb_set(x.assignment,'{sides}',(select coalesce(jsonb_agg((potion_seat.value-'healthPotion')||case when jsonb_typeof(potion_snapshot.snapshot->'healthPotion')='object'
+              then jsonb_build_object('healthPotion',potion_snapshot.snapshot->'healthPotion') else '{}'::jsonb end order by potion_seat.n),'[]'::jsonb)
+              from jsonb_array_elements(x.assignment->'sides') with ordinality potion_seat(value,n)
+              left join private.activity_snapshots potion_snapshot on potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid)),
+            'names',(select jsonb_agg(g.name order by e.ordinality) from jsonb_array_elements(x.assignment->'sides') with ordinality e(value,ordinality)
+              join public.gladiators g on g.id=(e.value->>'gladiatorId')::uuid))
+            ||case when s.rules_version='v3' then jsonb_build_object('round',x.round) else '{}'::jsonb end,
+          x.seed,s.rules_version,a.starts_at_ms)
+        on conflict(dedupe_key) do nothing;
+    end loop;
+    insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+      values('reveal','arena-reveal:'||a.id,a.slot_index,a.gladiator_id,a.id,jsonb_build_object('activityId',a.id,'ordinal',1),
+        s.seed,s.rules_version,a.starts_at_ms+3600000) on conflict(dedupe_key) do nothing;
+    select id into reveal from private.jobs where dedupe_key='arena-reveal:'||a.id;
+    -- The reveal and the settlement wait for every bout of the activity, and the settlement for the reveal.
+    insert into private.job_dependencies(job_id,prerequisite_id)
+      select waiting.id,bout_simulation.id from private.arena_assignment_sides own_seat
+        join private.jobs bout_simulation on bout_simulation.dedupe_key='arena:'||own_seat.battle_id
+        cross join (values(reveal),(terminal)) waiting(id)
+      where own_seat.activity_id=a.id
+      union all select terminal,reveal
+      on conflict do nothing;
+    insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,0,a.starts_at_ms,jsonb_build_object(
+      'id',a.id::text||':0','kind','staging','revealedAtMs',a.starts_at_ms,'startedAtMs',a.starts_at_ms,'endsAtMs',a.starts_at_ms+3600000,
+      'label','Warming up')) on conflict(activity_id,ordinal) do nothing;
+  elsif a.resolved_kind='tournament' then
+    select * into entry from private.tournament_entries where activity_id=a.id;
+    if not found then raise exception 'unbracketed tournament entrant'; end if;
+    select * into t from private.tournaments where id=entry.tournament_id;
+    if entry.rank=1 then
+      for bout in select * from private.tournament_bouts where tournament_id=t.id and not bye order by round,position loop
+        insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+          values('simulation','tournament-bout:'||bout.id,t.slot_index,a.gladiator_id,a.id,
+            jsonb_build_object('kind','tournament-bout','tournamentId',t.id,'boutId',bout.id),bout.seed,t.rules_version,t.starts_at_ms)
+          on conflict(dedupe_key) do nothing;
+        insert into private.job_dependencies(job_id,prerequisite_id)
+          select child.id,parent.id from private.jobs child
+          join jsonb_array_elements_text(bout.parent_bout_ids) pid(value) on true
+          join private.jobs parent on parent.dedupe_key='tournament-bout:'||pid.value
+          where child.dedupe_key='tournament-bout:'||bout.id
+          on conflict do nothing;
+        -- Exception 4: the bout's one reveal, due at its stored reveal time, after its bout and its fought parents' reveals.
+        insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+          values('reveal','tournament-reveal:'||bout.id,t.slot_index,a.gladiator_id,a.id,
+            jsonb_build_object('kind','tournament-reveal','tournamentId',t.id,'boutId',bout.id),s.seed,t.rules_version,bout.reveal_at_ms)
+          on conflict(dedupe_key) do nothing;
+        insert into private.job_dependencies(job_id,prerequisite_id)
+          select r.id,p.id from private.jobs r join private.jobs p on p.dedupe_key='tournament-bout:'||bout.id
+          where r.dedupe_key='tournament-reveal:'||bout.id
+          union all
+          select r.id,p.id from private.jobs r
+          join jsonb_array_elements_text(bout.parent_bout_ids) pid(value) on true
+          join private.jobs p on p.dedupe_key='tournament-reveal:'||pid.value
+          where r.dedupe_key='tournament-reveal:'||bout.id
+          on conflict do nothing;
+      end loop;
+    end if;
+    -- Exception 5: this entrant's settlement (and, from rank 1, every entrant's settlement created so far) waits for the
+    -- final's bout and its reveal.
+    insert into private.job_dependencies(job_id,prerequisite_id)
+      select st.id,f.id from private.tournament_entries te join private.jobs st on st.dedupe_key='settlement:'||te.activity_id
+      join private.jobs f on f.dedupe_key in ('tournament-bout:'||t.id||':'||t.rounds||':0','tournament-reveal:'||t.id||':'||t.rounds||':0')
+      where te.tournament_id=t.id and (entry.rank=1 or te.activity_id=a.id)
+      on conflict do nothing;
+    -- Staging from the start until the reveal of the entrant's first fought bout: round one, or round two after a bye.
+    first_reveal:=case when exists(select 1 from private.tournament_bouts o where o.tournament_id=t.id and o.round=1 and o.bye
+      and o.result->>'winnerId'=a.gladiator_id::text) then 1 else 0 end;
+    insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,0,a.starts_at_ms,jsonb_build_object(
+      'id',a.id::text||':0','kind','staging','revealedAtMs',a.starts_at_ms,'startedAtMs',a.starts_at_ms,
+      'endsAtMs',(t.reveal_at_ms->>first_reveal)::bigint,'label','Tournament staging')) on conflict(activity_id,ordinal) do nothing;
+  end if;
+end $$;
+revoke all on function private.prepare_activity_jobs(uuid) from public,anon,authenticated;
+grant execute on function private.prepare_activity_jobs(uuid) to service_role;
 
 notify pgrst, 'reload schema';
 commit;

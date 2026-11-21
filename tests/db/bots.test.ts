@@ -508,7 +508,8 @@ describe('unranked Arena bot bouts', () => {
         from private.arena_assignments where slot_index=${target} and kind='bot'`);
       const outcomes = await Promise.allSettled([reserve(bronzeJob, 'bronze'), reserve(goldJob, 'gold')]);
       expect(outcomes.filter(result => result.status === 'fulfilled')).toHaveLength(1);
-      expect(outcomes.find(result => result.status === 'rejected')).toMatchObject({ reason: { code: '23505', constraint_name: 'arena_one_bot_per_slot' } });
+      // SQL35 section 3 (balance Task 12): one bot a round of a slot (a v1 or v2 slot has round 1 only, so one a slot as before).
+      expect(outcomes.find(result => result.status === 'rejected')).toMatchObject({ reason: { code: '23505', constraint_name: 'arena_one_bot_per_round' } });
       expect(await sql`select slot_index::int as slot from private.arena_assignments where kind='bot' order by slot_index`)
         .toEqual([{ slot: target }, { slot: target + 1 }]);
     }

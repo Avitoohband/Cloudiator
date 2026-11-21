@@ -164,7 +164,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
       if (!alive.current) return;
       if (result.ok) {
         await update(); attempt.current = null; setCode('');
-        // new: show Avi (fallback for an older command response without its SKU).
+        // Fallback for an older command response without its SKU.
         if (alive.current) setCouponResult(isSku(result.value?.sku) ? { sku: result.value.sku } : 'Coupon redeemed. Your items have been refreshed.');
       } else {
         if (!['processing', 'unavailable', 'rate-limited'].includes(result.code)) attempt.current = null;

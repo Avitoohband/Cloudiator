@@ -24,26 +24,17 @@ export const SUPPORTER_TEXT = {
   cancelled: 'Payment cancelled on PayPal. Nothing was charged.',
   pending: 'PayPal is still checking this payment. The banner arrives when PayPal confirms it; a message will tell you.',
   failed: "The payment did not go through, and nothing was charged. Try again, or pay another way on PayPal's page.",
-  // new: show Avi
   paused: 'PayPal checkout is paused for now. Renown and coupons still work.',
-  // new: show Avi
   unreachable: 'PayPal could not be reached. Nothing was charged. Try again.',
-  // new: show Avi
   preview: 'Paying is unavailable in this preview.',
-  // new: show Avi
   loading: 'Loading the Supporter shop…', loadError: 'The Supporter shop could not be loaded. Try again.',
-  // new: show Avi
   unknownReturn: 'This payment could not be found for your account. Sign in with the account you used.',
-  // new: show Avi
   review: 'This payment needs a review. For help, use Send feedback in Messages.',
-  // new: show Avi
   commandUnknown: 'This request could not be confirmed. Retry the same request.',
-  // new: show Avi
   renownTitle: 'Buy +10 bag slots', renownButton: (price: number) => `Buy for ${price} renown`,
 };
 export function pendingText(sku: Sku): string {
   if (sku === 'supporter-banner') return SUPPORTER_TEXT.pending;
-  // new: show Avi — the approved pending sentence adapted to the other two items.
   return sku === 'camp-dog' ? 'PayPal is still checking this payment. The camp dog arrives when PayPal confirms it; a message will tell you.'
     : 'PayPal is still checking this payment. The bag slots arrive when PayPal confirms it; a message will tell you.';
 }
@@ -51,9 +42,7 @@ export function pendingText(sku: Sku): string {
 export function supporterSections(base: readonly Section[]): readonly Section[] {
   return [...base.filter(section => section.id !== 'supporter'), { id: 'supporter', name: 'Supporter shop' }];
 }
-// new: show Avi (the one-purchase line is approved; the maximum and other counts use the same sentence).
 export const bagSlotsLine = (bought: number, capacity: number) => `Bought ${bought} of 3: your bag has ${capacity} slots.`;
-// new: show Avi
 export const renownConfirm = (available: number, capacity: number, price: number) => `${price} renown from your available renown (${available}). Your bag grows from ${capacity} to ${capacity + 10} slots.`;
 /** Payment projections change with ownership/capacity, not with a fresh DTO identity or an equipped choice. */
 export function supporterReadKey(owner: OwnerState | null): string {
@@ -61,16 +50,12 @@ export function supporterReadKey(owner: OwnerState | null): string {
 }
 export function couponSuccess(sku: Sku, capacity: number): string {
   return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
-    // new: show Avi
     : `Coupon redeemed: ${SKU_NAMES[sku]}. Choose it in My gladiator ›`;
 }
 export function couponError(code: string): string {
   if (code === 'action-limit') return ACTION_LIMIT_TEXT;
-  // new: show Avi
   if (code === 'redeemed') return 'You already used this code.';
-  // new: show Avi
   if (code === 'owned') return 'You already have this, so the code was not used.';
-  // new: show Avi
   if (code === 'daily-limit') return 'Too many tries today. Try again tomorrow.';
   if (['not-found', 'invalid', 'expired'].includes(code)) return 'That code is not valid. Check it and try again.';
   return SUPPORTER_TEXT.commandUnknown;
@@ -79,11 +64,8 @@ export function checkoutError(code?: string): string {
   if (code === 'paused') return SUPPORTER_TEXT.paused;
   if (code === 'not-found') return SUPPORTER_TEXT.unknownReturn;
   if (code === 'action-limit') return ACTION_LIMIT_TEXT;
-  // new: show Avi
   if (code === 'owned') return 'You already have this.';
-  // new: show Avi
   if (code === 'daily-limit') return 'Too many checkout attempts today. Try again tomorrow.';
-  // new: show Avi
   if (code === 'unauthenticated') return 'Your session has ended. Sign in again to pay.';
   return SUPPORTER_TEXT.unreachable;
 }

@@ -450,7 +450,6 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
             {messages.items === null ? (messages.failed ? <Failed what="Messages" retry={messages.reload} /> : <p role="status" className={styles.state}>Loading messages…</p>)
               : <>
                 {messages.failed && <Failed what="Messages" retry={messages.reload} />}
-                {/* // new: show Avi — Receipts could not be loaded. (The other messages remain available.) */}
                 {receipts.failed && <Failed what="Receipts" retry={receipts.reload} />}
                 {messageCount === 0 ? <p className={styles.state}>No messages yet.</p> : <>
                   <div className={styles.summary}>

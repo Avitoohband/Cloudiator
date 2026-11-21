@@ -27,12 +27,11 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
       if (result.ok) attempt.current = null;
       else {
         if (!keepsAttempt(result.code)) attempt.current = null;
-        // new: show Avi — ownership can change with a refund while this menu is open.
+        // Ownership can change with a refund while this menu is open.
         setError(result.code === 'action-limit' ? ACTION_LIMIT_TEXT : result.code === 'daily-limit' ? DAILY_CHANGES_TEXT
           : result.code === 'not-found' ? 'This look is no longer yours. Choose another look.' : 'Your Looks could not be saved. Try again.');
       }
     } catch {
-      // new: show Avi
       if (alive.current) setError('Your Looks could not be saved. Try again.');
     } finally { lock.current = false; if (alive.current) setBusy(false); }
   }
@@ -43,7 +42,7 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
     <div className={styles.row}>
       <span className={styles.slot} aria-hidden="true">{looks.banner === 'supporter' ? <ItemIcon catalogId="supporter-banner" /> : looks.banner === 'arena' ? '🚩' : '—'}</span>
       <div className={styles.content}><h5>Banner</h5>
-        <p>{looks.supporter ? 'Supporter Banner · on your gladiator card and Showoff card' : looks.banner === 'arena' ? 'Arena banner' : 'None'}</p>
+        <p>{looks.supporter ? looks.banner === 'none' ? 'None · you own the Supporter Banner' : 'Supporter Banner · on your gladiator card and Showoff card' : looks.banner === 'arena' ? 'Arena banner' : 'None'}</p>
         <div className={styles.chips} role="group" aria-label="Banner">
           {chip('None', looks.banner === 'none', { banner: 'none' })}{looks.arena && chip('Arena banner', looks.banner === 'arena', { banner: 'arena' })}
           {looks.supporter && chip('Supporter Banner', looks.banner === 'supporter', { banner: 'supporter' })}
@@ -53,7 +52,7 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
     </div>
     <div className={styles.row}>
       <span className={styles.slot} aria-hidden="true">{looks.pet === 'camp-dog' ? <ItemIcon catalogId="camp-dog" /> : '—'}</span>
-      <div className={styles.content}><h5>Pet</h5><p>{looks.dog ? 'Camp dog · follows your gladiator in the camp' : 'No pet yet'}</p>
+      <div className={styles.content}><h5>Pet</h5><p>{looks.dog ? looks.pet === 'none' ? 'None · you own the camp dog' : 'Camp dog · follows your gladiator in the camp' : 'No pet yet'}</p>
         <div className={styles.chips} role="group" aria-label="Pet">{chip('None', looks.pet === 'none', { pet: 'none' })}{looks.dog && chip('Camp dog', looks.pet === 'camp-dog', { pet: 'camp-dog' })}</div>
         {!looks.dog && <button className={styles.link} type="button" onClick={openShop}>Camp dog: in the Supporter shop ›</button>}
       </div>

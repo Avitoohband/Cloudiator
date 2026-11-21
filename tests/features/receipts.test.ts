@@ -21,6 +21,18 @@ describe('owner-only payment receipts as ordinary text', () => {
     expect(rows.map(row => row.title)).toEqual(['Refund: Camp dog', 'Receipt: Camp dog']);
     expect(rows[0].body).toEqual([{ p: '$3.99 for the Camp dog was refunded on 18 Nov, so it is no longer yours. Order CL-ABCDEF12.' }]);
   });
+  it.each([
+    { sku: 'bag-slots', amountMinor: 199, status: 'refunded', text: '$1.99 for the +10 bag slots was refunded on 18 Nov, so they are no longer yours. Order CL-ABCDEF12.' },
+    { sku: 'bag-slots', amountMinor: 199, status: 'reversed', text: '$1.99 for the +10 bag slots was reversed on 18 Nov, so they are no longer yours. Order CL-ABCDEF12.' },
+    { sku: 'camp-dog', amountMinor: 399, status: 'refunded', text: '$3.99 for the Camp dog was refunded on 18 Nov, so it is no longer yours. Order CL-ABCDEF12.' },
+    { sku: 'camp-dog', amountMinor: 399, status: 'reversed', text: '$3.99 for the Camp dog was reversed on 18 Nov, so it is no longer yours. Order CL-ABCDEF12.' },
+    { sku: 'supporter-banner', amountMinor: 299, status: 'refunded', text: '$2.99 for the Supporter Banner was refunded on 18 Nov, so it is no longer yours. Order CL-ABCDEF12.' },
+    { sku: 'supporter-banner', amountMinor: 299, status: 'reversed', text: '$2.99 for the Supporter Banner was reversed on 18 Nov, so it is no longer yours. Order CL-ABCDEF12.' },
+  ] as const)('uses the approved $sku $status wording', ({ sku, amountMinor, status, text }) => {
+    const rows = receiptRows([{ ...order, sku, amountMinor, status, closedAtMs }], clock);
+    expect(rows[0].body).toEqual([{ p: text }]);
+    expect(rows[0].preview).toBe(text);
+  });
   it('describes a reversal honestly and skips invented payment or refund dates', () => {
     expect(receiptRows([{ ...order, status: 'reversed', closedAtMs }], clock)[0].body).toEqual([{ p: '$3.99 for the Camp dog was reversed on 18 Nov, so it is no longer yours. Order CL-ABCDEF12.' }]);
     expect(receiptRows([{ ...order, paidAtMs: null }], clock)).toEqual([]);

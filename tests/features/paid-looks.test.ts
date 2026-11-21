@@ -21,6 +21,14 @@ describe('equipped paid Looks and legacy Arena ownership', () => {
     expect(looksFor({ ...arenaOwner, looks: { banner: 'supporter', pet: 'camp-dog', owned: [], bagSlotsBought: 0 } })).toMatchObject({ banner: 'none', pet: 'none' });
     expect(looksFor({ ...arenaOwner, looks: { banner: 'supporter', pet: 'camp-dog', owned: ['supporter-banner', 'camp-dog'], bagSlotsBought: 0 } })).toMatchObject({ banner: 'supporter', pet: 'camp-dog' });
   });
+  it.each([
+    ['Banner', 'None · you own the Supporter Banner'],
+    ['Pet', 'None · you own the camp dog'],
+  ])('describes an owned %s row as None when the look is taken off', (row, text) => {
+    const owner: typeof ownerFixture = { ...ownerFixture, looks: { banner: 'none', pet: null, owned: ['supporter-banner', 'camp-dog'], bagSlotsBought: 0 } };
+    const html = renderToStaticMarkup(createElement(LooksBlock, { owner, send: async () => ({ ok: true as const, value: null }), openShop: () => {} }));
+    expect(html).toContain(`<h5>${row}</h5><p>${text}</p>`);
+  });
   it('sends no no-op or unowned selection and preserves the other row in a command', () => {
     expect(looksCommand(arenaOwner, { banner: 'arena' }, operationId)).toBeNull();
     expect(looksCommand(arenaOwner, { pet: 'camp-dog' }, operationId)).toBeNull();

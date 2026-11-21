@@ -21,6 +21,14 @@ import { supporterFlow } from './supporter-helpers';
 
 test.describe('payment receipts in Messages', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses development-only owner payment reads.');
+  for (const [status, title, text] of [
+    ['refunded', 'Refund: +10 bag slots', '$1.99 for the +10 bag slots was refunded on 17 Nov, so they are no longer yours.'],
+    ['reversed', 'Reversal: +10 bag slots', '$1.99 for the +10 bag slots was reversed on 17 Nov, so they are no longer yours.'],
+  ] as const) test(`bag-slot ${status} receipt uses the approved plural wording`, async ({ page, context }) => {
+    await supporterFlow(context, { sku: 'bag-slots', status }); await page.goto('/game/'); await page.locator('[data-messages-button]').click();
+    const panel = page.getByRole('region', { name: 'Messages', exact: true });
+    await panel.locator('[data-message-row]').filter({ hasText: title }).click(); await expect(panel).toContainText(text);
+  });
   test('merges receipt and refund rows, opens their text and sends no read-message or badge', async ({ page, context }) => {
     const flow = await supporterFlow(context, { sku: 'camp-dog', status: 'paid' });
     const paid = flow.payments().orders[0].paidAtMs!, reference = `CL-${flow.orderId.replaceAll('-', '').slice(0, 8).toUpperCase()}`;

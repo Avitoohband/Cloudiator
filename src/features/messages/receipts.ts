@@ -7,7 +7,6 @@ import type { ShownMessage } from './messages';
 
 export type ReceiptRow = { id: string; kind: 'receipt'; title: string; preview: string; body: MessageBlock[]; publishedAtMs: number; patch: null; action: null };
 export type MessageRow = ShownMessage | ReceiptRow;
-// new: show Avi
 export const RECEIPT_TAG = 'Receipt';
 /** Derived only from the authenticated owner's order projection. No extra inbox rows, read marks or badge count. */
 export function receiptRows(orders: SupporterShopRead['orders'], clock: Pick<DisplayClock, 'now'>): ReceiptRow[] {
@@ -18,12 +17,11 @@ export function receiptRows(orders: SupporterShopRead['orders'], clock: Pick<Dis
     seen.add(order.id);
     const name = SKU_NAMES[order.sku], price = formatPrice(order.amountMinor, 'USD'), reference = `CL-${order.id.replaceAll('-', '').slice(0, 8).toUpperCase()}`;
     const paid = order.paidAtMs === null ? '' : dateText(order.paidAtMs, now);
-    // new: show Avi — receipt heading and body.
     if (paid) add(`receipt:${order.id}`, `Receipt: ${name}`, `You paid ${price} through PayPal on ${paid} for the ${name}. Order ${reference}. PayPal also emails its own receipt. For help with a payment, use Send feedback in Messages.`, order.paidAtMs!);
     const closed = order.closedAtMs === null ? '' : dateText(order.closedAtMs, now);
-    // new: show Avi — refund and reversal headings/bodies. A reversal is not described as a refund.
+    // A reversal is not described as a refund.
     if (closed && (order.status === 'refunded' || order.status === 'reversed')) add(`${order.status}:${order.id}`, `${order.status === 'refunded' ? 'Refund' : 'Reversal'}: ${name}`,
-      `${price} for the ${name} was ${order.status === 'refunded' ? 'refunded' : 'reversed'} on ${closed}, so it is no longer yours. Order ${reference}.`, order.closedAtMs!);
+      `${price} for the ${name} was ${order.status === 'refunded' ? 'refunded' : 'reversed'} on ${closed}, so ${order.sku === 'bag-slots' ? 'they are' : 'it is'} no longer yours. Order ${reference}.`, order.closedAtMs!);
   }
   return rows.sort(byTime);
 }

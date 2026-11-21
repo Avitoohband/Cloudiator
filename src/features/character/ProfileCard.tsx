@@ -41,6 +41,7 @@ import type { ProfileRead } from '../../lib/api/reads';
 import type { Point } from '../../game/iso';
 import { useClockMode } from '../../lib/clock-setting';
 import type { MenuPlace } from '../shell/menu-prefs';
+import { menuZoom } from '../shell/menu-zoom';
 import type { MenuId } from '../shell/menus';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
 import type { Roster } from './RosterPanel';
@@ -412,7 +413,8 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
     const update = () => {
       if (window.matchMedia?.(COMPACT_QUERY).matches) { setPlace(null); onCoverRef.current?.(false); return; }
       const surface = document.querySelector<HTMLElement>('[data-menu-surface]:not([hidden])');
-      const panel = surface ? { left: surface.offsetLeft, top: surface.offsetTop, width: surface.offsetWidth } : null;
+      const zoom = menuZoom(surface);
+      const panel = surface ? { left: surface.offsetLeft * zoom, top: surface.offsetTop * zoom, width: surface.offsetWidth * zoom } : null;
       const next = placeCard(screen, { width: narrowed.current ? CARD_WIDTH : element.offsetWidth, height: element.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, { place: menuPlace, panel });
       narrowed.current = next.width !== undefined;
       onCoverRef.current?.(!!next.covers);

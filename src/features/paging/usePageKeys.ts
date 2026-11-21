@@ -4,6 +4,7 @@
 // panel (the menu or the `PagingScope` around the bar) and not in a control that keeps the key (`ownsKeys`).
 import { useEffect, useRef, type RefObject } from 'react';
 import { usePanelScope } from './PanelFooter';
+import { useMenuPrefs } from '../shell/menu-prefs';
 
 /** Form fields and widgets that take keys: inputs, text areas, selects, editable text, sliders and spin buttons. */
 const FIELDS = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"], [role="spinbutton"]';
@@ -60,12 +61,14 @@ export const inOtherModal = (target: Element, panel: Element): boolean => {
 };
 
 export function usePageKeys(anchor: RefObject<HTMLElement | null>, keys: Record<string, (event: KeyboardEvent) => void>, enabled = true) {
+  const [{ lists }] = useMenuPrefs();
   const scope = usePanelScope();
   const latest = useRef(keys);
   useEffect(() => { latest.current = keys; });
   useEffect(() => {
     if (!enabled) return;
     const onKey = (event: KeyboardEvent) => {
+      if (lists === 'scroll' && (event.key === 'PageDown' || event.key === 'PageUp')) return;
       const action = latest.current[event.key];
       if (!action || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || ownsKeys(event.target, event.key)) return;
       // The panel: the open menu or the PagingScope, else the dialog or section the bar sits in.
@@ -77,5 +80,5 @@ export function usePageKeys(anchor: RefObject<HTMLElement | null>, keys: Record<
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [anchor, scope, enabled]);
+  }, [anchor, scope, enabled, lists]);
 }

@@ -1,15 +1,21 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_LABEL_PREFS, LABEL_MODES, type LabelMode, type LabelPrefs } from '../../game/labels';
 
-// The Settings panel's device preferences (Patch 1.9): the menu's two (whether it stays pinned open, and which edge it sits
-// on) and, since Task 11, when the camp shows names and titles. Kept on this device only (never on the account), each under
+// The Settings panel's device preferences: the menu's pin, edge, list style and size, and when the camp shows names and titles.
+// Kept on this device only (never on the account), each under
 // its own key, read and written inside try/catch, with the page's own memory as the fallback; a missing or invalid value
 // means the default (the menu on the left, unpinned; names and titles When zoomed in). A change reaches every reader at once.
 
 export type MenuPlace = 'left' | 'right' | 'bottom';
-export type MenuPrefs = { pinned: boolean; place: MenuPlace };
+export type MenuLists = 'scroll' | 'pages';
+export type MenuSize = 'small' | 'medium' | 'large';
+export type MenuPrefs = { pinned: boolean; place: MenuPlace; lists: MenuLists; size: MenuSize };
 export const MENU_PLACES: readonly MenuPlace[] = ['left', 'right', 'bottom'];
-export const DEFAULT_MENU_PREFS: MenuPrefs = { pinned: false, place: 'left' };
+export const MENU_SIZES: readonly MenuSize[] = ['small', 'medium', 'large'];
+export const DEFAULT_MENU_PREFS: MenuPrefs = { pinned: false, place: 'left', lists: 'scroll', size: 'medium' };
+export function nextMenuSize(size: MenuSize): MenuSize {
+  return MENU_SIZES[(MENU_SIZES.indexOf(size) + 1) % MENU_SIZES.length];
+}
 /** The device key (a per-device convenience). */
 export const MENU_PREFS_KEY = 'cloudiator.menu.v1';
 export { DEFAULT_LABEL_PREFS };
@@ -29,10 +35,12 @@ function savedObject(raw: string | null): Record<string, unknown> | null {
 export function parseMenuPrefs(raw: string | null): MenuPrefs {
   const value = savedObject(raw);
   if (!value) return DEFAULT_MENU_PREFS;
-  const { pinned, place } = value;
+  const { pinned, place, lists, size } = value;
   return {
     pinned: pinned === true,
     place: MENU_PLACES.includes(place as MenuPlace) ? (place as MenuPlace) : DEFAULT_MENU_PREFS.place,
+    lists: lists === 'scroll' || lists === 'pages' ? lists : DEFAULT_MENU_PREFS.lists,
+    size: MENU_SIZES.includes(size as MenuSize) ? size as MenuSize : DEFAULT_MENU_PREFS.size,
   };
 }
 
@@ -79,7 +87,7 @@ const menuStore = deviceStore(MENU_PREFS_KEY, parseMenuPrefs, DEFAULT_MENU_PREFS
 const labelStore = deviceStore(LABEL_PREFS_KEY, parseLabelPrefs, DEFAULT_LABEL_PREFS);
 
 export const readMenuPrefs = menuStore.read;
-export const writeMenuPrefs = menuStore.write;
+export const writeMenuPrefs = (change: Partial<MenuPrefs>): void => menuStore.write({ ...menuStore.read(), ...change });
 /** The saved menu preferences (the defaults on the server and in the first client render), and a setter that saves. */
 export const useMenuPrefs = menuStore.useValue;
 

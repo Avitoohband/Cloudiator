@@ -5,6 +5,7 @@
 // of numbers, or several lines); Escape or a press elsewhere closes it. The button is described by its tooltip (`aria-describedby`) while it is open. The tooltip sits
 // below its row, or above when the scrollport has no room below it. One tooltip is open at a time.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { menuZoom } from '../shell/menu-zoom';
 
 type Hint = { label: string; source: 'hover' | 'focus' | 'press' };
 
@@ -40,12 +41,13 @@ export function useStatHints({ buttonClass, tipClass, aboveClass, scrollport = s
 
     const update = () => {
       const port = scrollport(row);
-      const top = port ? port.getBoundingClientRect().top + port.clientTop : 0;
-      const bottom = port ? top + port.clientHeight : window.innerHeight;
+      const zoom = menuZoom(port);
+      const top = port ? port.getBoundingClientRect().top + port.clientTop * zoom : 0;
+      const bottom = port ? top + port.clientHeight * zoom : window.innerHeight;
       const bounds = row.getBoundingClientRect();
       const below = Math.min(window.innerHeight, bottom) - bounds.bottom;
       const above = bounds.top - Math.max(0, top);
-      tooltip.classList.toggle(aboveClass, below < tooltip.offsetHeight && above > below);
+      tooltip.classList.toggle(aboveClass, below < tooltip.offsetHeight * menuZoom(tooltip) && above > below);
     };
     update();
     window.addEventListener('scroll', update, true);

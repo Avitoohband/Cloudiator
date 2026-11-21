@@ -13,6 +13,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { MAX_DOTS, bubbleShift, bubbleSide, clipEdges, dotWindow, slidePage, type BubbleSide, type Edges } from './paging';
 import { useCompactLayout } from './useCompactLayout';
+import { useMenuPrefs } from '../shell/menu-prefs';
+import { menuZoom } from '../shell/menu-zoom';
 import styles from './paging.module.css';
 
 /** Hold this long before a slide starts. */
@@ -39,9 +41,10 @@ function visibleEdges(element: HTMLElement): Edges {
   for (let node = element.parentElement; node; node = node.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(node);
     if (overflowX === 'visible' && overflowY === 'visible') continue;
-    const outer = node.getBoundingClientRect(), left = outer.left + node.clientLeft, top = outer.top + node.clientTop;
-    clips.push({ left: overflowX === 'visible' ? -Infinity : left, right: overflowX === 'visible' ? Infinity : left + node.clientWidth,
-      top: overflowY === 'visible' ? -Infinity : top, bottom: overflowY === 'visible' ? Infinity : top + node.clientHeight });
+    const zoom = menuZoom(node);
+    const outer = node.getBoundingClientRect(), left = outer.left + node.clientLeft * zoom, top = outer.top + node.clientTop * zoom;
+    clips.push({ left: overflowX === 'visible' ? -Infinity : left, right: overflowX === 'visible' ? Infinity : left + node.clientWidth * zoom,
+      top: overflowY === 'visible' ? -Infinity : top, bottom: overflowY === 'visible' ? Infinity : top + node.clientHeight * zoom });
   }
   return clipEdges(clips);
 }
@@ -62,6 +65,7 @@ export function PageDots({ count, current, names, more = false, place = 'above',
   place?: BubbleSide;
   onGo(page: number): void; onMore?(): void;
 }) {
+  const [{ lists }] = useMenuPrefs();
   const compact = useCompactLayout();
   const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, serverNarrow);
   const max = narrow ? MAX_DOTS.narrow : compact ? MAX_DOTS.phone : MAX_DOTS.desktop;
@@ -115,8 +119,9 @@ export function PageDots({ count, current, names, more = false, place = 'above',
     const at = (side: BubbleSide) => { tipBox.dataset.side = side; return edgesOf(tipBox.getBoundingClientRect()); };
     const above = at('above'), below = at('below'), side = bubbleSide(place, above, below, visible);
     tipBox.dataset.side = side;
-    const shift = bubbleShift(side === 'above' ? above : below, visible, EDGE_PX);
-    if (shift !== 0) tipBox.style.left = `${left + shift}px`;
+    const zoom = menuZoom(tipBox);
+    const shift = bubbleShift(side === 'above' ? above : below, visible, EDGE_PX * zoom);
+    if (shift !== 0) tipBox.style.left = `${left + shift / zoom}px`;
   });
 
   const circles = () => [...(row.current?.querySelectorAll<HTMLElement>('[data-dot]:not([data-dot="more"])') ?? [])];
@@ -136,7 +141,7 @@ export function PageDots({ count, current, names, more = false, place = 'above',
         if (distance < best) { best = distance; page = Number(dot.dataset.dot); }
       }
     }
-    setTip({ at: page, x: clientX - box.getBoundingClientRect().left, scrub: true });
+    setTip({ at: page, x: (clientX - box.getBoundingClientRect().left) / menuZoom(box), scrub: true });
     if (page !== shown.current) { shown.current = page; onGo(page); }
   };
 
@@ -207,6 +212,7 @@ export function PageDots({ count, current, names, more = false, place = 'above',
     else if (at !== current) onGo(at);
   };
 
+  if (lists === 'scroll' && !names) return null;
   return (
     <div ref={row} className={styles.dots} data-page-dots="" data-scrubbing={frozen ? '' : undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}

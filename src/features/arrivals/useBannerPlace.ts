@@ -4,6 +4,7 @@
 // `remeasureOn` names what can replace the chip element (the viewer), so the new one is observed.
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { MenuPlace } from '../shell/menu-prefs';
+import { menuZoom } from '../shell/menu-zoom';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
 import { bannerPlace, CLEAR_LEFT, type BannerPlace } from './placement';
 
@@ -31,10 +32,11 @@ export function useBannerPlace(shellRef: RefObject<HTMLElement | null>, remeasur
     const panel = shell.querySelector<HTMLElement>('[data-menu-surface]:not([hidden])');
     const measure = () => {
       const chipBox = chip?.getBoundingClientRect();
+      const zoom = menuZoom(panel);
       // Use layout coordinates because the panel animates when it opens.
       // Only a panel beside a left rail takes the banner's left; one on the right or above a bottom bar starts below the banner's row.
-      const panelClearLeft = panel && menuPlace === 'left' ? Math.max(CLEAR_LEFT, panel.offsetLeft + panel.offsetWidth + 12) : CLEAR_LEFT;
-      const panelClearRight = panel && menuPlace === 'right' ? shell.clientWidth - panel.offsetLeft + 12 : 470;
+      const panelClearLeft = panel && menuPlace === 'left' ? Math.max(CLEAR_LEFT, (panel.offsetLeft + panel.offsetWidth) * zoom + 12) : CLEAR_LEFT;
+      const panelClearRight = panel && menuPlace === 'right' ? shell.clientWidth - panel.offsetLeft * zoom + 12 : 470;
       // The menu rail and panels on the right start below the chip and the notices column (the banner and any other notice), measured.
       const shellTop = shell.getBoundingClientRect().top;
       const noticesBottom = notices && notices.offsetHeight > 0 ? notices.getBoundingClientRect().bottom - shellTop : 0;

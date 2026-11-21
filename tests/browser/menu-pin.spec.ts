@@ -73,8 +73,8 @@ test.describe('the menu pin and position (pointer layout)', () => {
     await expect(settings(page).getByRole('heading', { name: 'Menu', exact: true })).toBeVisible();
     await expect(pinSwitch(page)).not.toBeChecked();
     await expect(positions(page).getByRole('radio')).toHaveCount(3);
-    // Task 11: the Names and Titles choices follow in their own section.
-    await expect(settings(page).getByRole('radio')).toHaveCount(3 + 6);
+    // Task 11: the Names and Titles choices follow in their own section; 2.0 adds Lists (2) and Menu size (3) under Menu.
+    await expect(settings(page).getByRole('radio')).toHaveCount(3 + 2 + 3 + 6);
     await expect(placeRadio(page, 'Left')).toBeChecked();
   });
 
@@ -213,7 +213,7 @@ test.describe('the phone layout', () => {
     expect(r.y).toBeGreaterThan(600);
     await expect(rail(page).getByRole('button', { name: /^(Pin|Unpin) menu$|^Menu position$/ })).toHaveCount(0);
     await rail(page).getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(settings(page).getByText('Menu options are available with a mouse or trackpad.')).toBeVisible();
+    await expect(settings(page).getByText('Menu options are available with a mouse or trackpad.')).toHaveCount(0);
     await expect(settings(page).getByRole('switch')).toHaveCount(0);
     await expect(positions(page)).toHaveCount(0);
     // Task 11: Names and titles work on phones too.

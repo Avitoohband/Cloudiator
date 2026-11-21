@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PageDots } from './PageDots';
 import { usePageKeys } from './usePageKeys';
+import { useMenuPrefs } from '../shell/menu-prefs';
 import styles from './paging.module.css';
 
 export type Section = { id: string; name: string };
@@ -58,9 +59,10 @@ export function SectionStrip({ sections, index, onGo }: { sections: readonly Sec
 
 /** The bottom bar of a section with no paged list or grid of its own (put it in a `PanelFooter`). */
 export function SectionPager({ sections, index, onGo }: { sections: readonly Section[]; index: number; onGo(index: number): void }) {
+  const [{ lists }] = useMenuPrefs();
   const count = sections.length;
   const { at, prev, next } = neighbours(sections, index);
-  if (count <= 1) return null;
+  if (lists === 'scroll' || count <= 1) return null;
   return (
     <nav className={`${styles.pager} ${styles.sectionBar}`} aria-label="Section bar" data-pager="">
       <button type="button" className={styles.back} aria-label={prev ? `Previous section: ${prev.name}` : 'Previous section'} aria-disabled={!prev}

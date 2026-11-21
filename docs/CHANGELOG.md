@@ -40,6 +40,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Salvage unused gear from its card, even account-bound gear: 1, 2 or 3 salvage by item level, plus 1 for uncommon and 2 for rare. Salvage cannot be undone.
 - The Forge, the third section of Inventory and shops, upgrades a weapon with salvage: +1, +2 and +3 cost 2, 4 and 6, and each adds damage. Upgrades stay with the weapon, and every card names it, such as Sword +2.
 - ✦ Showoff card on every gladiator's card opens a big card: the gladiator in its worn gear, its title, its titles and four achievements. It shows nothing private.
+- Menus are smaller and scroll by default. Switch between one scrolling list and pages, and between Small, Medium and Large menus, from the two buttons at the top of any menu or in Settings.
 
 ## 1.9.2 — Spending attribute points (2026-11-20)
 

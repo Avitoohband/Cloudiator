@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { isCompactLayout, useCompactLayout } from '../paging/useCompactLayout';
 import { scroller } from '../paging/scroller';
+import { menuZoom } from '../shell/menu-zoom';
 
 /** The page keys (`Pager`) and the section keys (`SectionStrip`), kept in an open card. */
 const CARD_KEYS = new Set(['PageDown', 'PageUp', 'ArrowLeft', 'ArrowRight']);
@@ -53,9 +54,10 @@ export function usePhoneCard(available = true) {
       const visibleTop = Math.max(view.top, viewport?.offsetTop ?? 0);
       const bottom = Math.max(visibleTop, Math.min(view.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight));
       // Keep the 120 px floor unless the visible area is smaller, then use that whole area to keep the card inside it.
-      const minimumHeight = Math.min(120, bottom - visibleTop);
+      const zoom = menuZoom(sheet);
+      const minimumHeight = Math.min(120 * zoom, bottom - visibleTop);
       const top = Math.min(Math.max(anchor.getBoundingClientRect().top, visibleTop), bottom - minimumHeight);
-      const offset = top - host.getBoundingClientRect().top, height = bottom - top;
+      const offset = (top - host.getBoundingClientRect().top) / zoom, height = (bottom - top) / zoom;
       if (offset !== previousTop) { sheet.style.setProperty('--card-top', `${offset}px`); previousTop = offset; }
       if (height !== previousHeight) { sheet.style.setProperty('--card-height', `${height}px`); previousHeight = height; }
     };

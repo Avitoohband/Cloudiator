@@ -87,8 +87,9 @@
 --    processing while behind; every item by id for update. Then the gladiator's item by id (not-found); salvage, a potion or anything
 --    else that is not CATALOG_V1 gear (template:tier:kind) is invalid; any reservation (worn, pending or listed) or a
 --    pending_build_items row is conflict. The units are 1, 2, 3 for item level 1, 5, 10, plus 1 for uncommon and 2 for rare (a renown
---    variant counts by level only): SQL34's literals of SALVAGE_YIELD (domain/forge.ts; tests/db/forge.test.ts compares them for
---    every catalog item); account-bound gear salvages too. The item is deleted; the first v1 salvage stack by item id that is
+--    variant counts by level only), plus the salvage the weapon's upgrades cost (Avi, 2026-11-17, "Refund upgrade salvage":
+--    +1 2, +2 6, +3 12): SQL34's literals of SALVAGE_YIELD and upgradeRefund (domain/forge.ts; tests/db/forge.test.ts compares the
+--    level/rarity yield for every catalog item and the refund at +2 and +3); account-bound gear salvages too. The item is deleted; the first v1 salvage stack by item id that is
 --    unreserved, outside a pending build and under 999 (CATALOG_V1.salvage.stackLimit) takes what it can, and the rest opens one
 --    salvage item (origin expedition, tradable, CATALOG_V1.salvage's stats, as claim_daily_reward writes one) in the freed slot.
 --    Ruling R10: when those units need a row and the bag without the salvaged item still holds 60 or more, inventory-full before any
@@ -658,7 +659,8 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
 -- lowercase uuid (as text), else invalid; the caller's own gladiator for update (not-found without one); processing while the world
 -- is behind (the same operation succeeds after catch-up); every item by id, for update. The gladiator's item (not-found); not CATALOG_V1
 -- gear is invalid; reserved or in a pending build is conflict. The units: (1, 2, 3) by item level 1, 5, 10, plus 1 uncommon and 2
--- rare (SALVAGE_YIELD; a renown variant counts by level only). They top up the first v1 salvage stack by item id that is unreserved,
+-- rare (SALVAGE_YIELD; a renown variant counts by level only), plus the refund of the salvage the weapon's upgrades cost (upgradeRefund:
+-- +1 2, +2 6, +3 12; Avi 2026-11-17). They top up the first v1 salvage stack by item id that is unreserved,
 -- outside a pending build and under 999, and the rest opens one salvage item in the slot the salvaged item frees; when the rest needs
 -- a row and the bag without the item still holds 60 or more, inventory-full (ruling R10). Every refusal writes nothing. A success
 -- writes the receipt (the command as sent and its digest), deletes the item and places the units. No ledger row.
@@ -700,7 +702,9 @@ begin
   end if;
   -- SALVAGE_YIELD (domain/forge.ts): byTier 1, 5, 10 -> 1, 2, 3; byRarity uncommon 1, rare 2 (common and renown 0).
   units:=(array[1,2,3])[array_position(array['1','5','10'],split_part(item->>'catalogId',':',2))]
-    +(case split_part(item->>'catalogId',':',3) when 'uncommon' then 1 when 'rare' then 2 else 0 end);
+    +(case split_part(item->>'catalogId',':',3) when 'uncommon' then 1 when 'rare' then 2 else 0 end)
+    -- upgradeRefund (domain/forge.ts): the sum of FORGE.salvageCosts [2, 4, 6] for the upgrades paid: +1 2, +2 6, +3 12.
+    +(case coalesce((item->>'upgrade')::integer,0) when 1 then 2 when 2 then 6 when 3 then 12 else 0 end);
   -- The first open stack (as claim_daily_reward's Day 7 salvage finds it) takes what it can; the rest opens one row.
   select i.id,999-(i.item->>'quantity')::integer into stack,room from public.item_instances i where i.gladiator_id=g.id
     and i.item->>'catalogId'='salvage' and i.item->>'catalogVersion'='v1' and (i.item->>'quantity')::integer<999

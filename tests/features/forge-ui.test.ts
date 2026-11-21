@@ -40,6 +40,8 @@ it('says the upgrade outcome and the salvage outcome (forge, salvage)', () => {
   expect(salvageButton(2)).toBe('Salvage for 2');
   expect(salvageLine(2)).toBe('Salvage gives 2 salvage for the forge, account-bound gear too.');
   expect(salvageBody('Bow', 2, 5)).toBe('You get 2 salvage (level 5). The Bow is gone for good: salvage cannot be undone or bought back.');
+  expect(salvageBody('Bow', 2, 5, 0)).toBe('You get 2 salvage (level 5). The Bow is gone for good: salvage cannot be undone or bought back.');
+  expect(salvageBody('Sword', 8, 1, 6)).toBe('You get 8 salvage: 2 for level 1 and 6 back from its upgrades. The Sword is gone for good: salvage cannot be undone or bought back.');
 });
 it('allows worn and bound weapons but disables listed and reserved weapons; skips held salvage (forge)', () => {
   const state = owner('bow:5:renown', 7, 1), weapon = state.inventory[0];

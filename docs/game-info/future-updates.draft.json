@@ -34,7 +34,7 @@
     {
       "id": "forge",
       "title": "Salvage and the forge",
-      "body": "Salvage unused gear from its card, even account-bound gear: you get 1, 2 or 3 salvage by item level, more for uncommon and rare. At the Forge, spend salvage to upgrade a weapon from +1 to +3. Materials such as copper and iron, and armor upgrades, come later.",
+      "body": "Salvage unused gear from its card, even account-bound gear: you get 1, 2 or 3 salvage by item level, more for uncommon and rare. At the Forge, spend salvage to upgrade a weapon from +1 to +3; salvaging an upgraded weapon gives back the salvage its upgrades cost. Materials such as copper and iron, and armor upgrades, come later.",
       "patch": "2.0"
     },
     {

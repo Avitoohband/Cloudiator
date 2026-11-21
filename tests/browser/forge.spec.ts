@@ -123,7 +123,7 @@ test.describe('salvage and Forge through the live client transport', () => {
       await expect(button).toBeDisabled(); await expect(button).toHaveAccessibleDescription('Listed for sale');
     }
     card = await selectItem(menu, worn.id);
-    for (const name of ['Salvage for 2', 'Discard']) await expect(card.getByRole('button', { name, exact: true })).toBeDisabled();
+    for (const name of ['Salvage for 4', 'Discard']) await expect(card.getByRole('button', { name, exact: true })).toBeDisabled();
     expect(flow.commands).toEqual([]);
   });
 

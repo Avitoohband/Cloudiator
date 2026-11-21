@@ -9,7 +9,7 @@ import type { BuyBackEntry, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { npcSaleValue, type Merchant } from '@domain/inventory';
 import { healthPotionBelowOf, isPotion } from '@domain/potions';
-import { forgedDamage, salvageYield, upgradeSuffix } from '@domain/forge';
+import { forgedDamage, salvageYield, upgradeRefund, upgradeSuffix } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -568,7 +568,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       if (!salvageDialog.current?.open) setSalvageConfirmation(current => current === 'stale' ? current : null);
     }}>
       <h2 id={`${panelId}-salvage-heading`}>Salvage the {salvagingItem ? itemName(salvagingItem) : ''}?</h2>
-      <p>{salvagingItem && yieldAmount !== null ? salvageBody(itemName(salvagingItem), yieldAmount, salvagingItem.tier) : ''}</p>
+      <p>{salvagingItem && yieldAmount !== null ? salvageBody(itemName(salvagingItem), yieldAmount, salvagingItem.tier, upgradeRefund(salvagingItem)) : ''}</p>
       <button type="button" autoFocus onClick={() => { salvageDialog.current?.close(); setSalvageConfirmation(null); }}>Keep item</button>
       <button type="button" className={styles.drinkButton} {...busyProps} disabled={!canConfirmSalvage} onClick={() => {
         if (sending.current || !salvageRequest || !canConfirmSalvage) return;

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { CATALOG_V1 } from '@domain/catalog-v1.ts';
-import { FORGE, SALVAGE_YIELD, forgeDamage, forgedDamage, isWeapon, salvageYield, upgradeCost, upgradeOf, upgradeSuffix } from '@domain/forge.ts';
+import { FORGE, SALVAGE_YIELD, forgeDamage, forgedDamage, isWeapon, salvageYield, upgradeCost, upgradeRefund, upgradeOf, upgradeSuffix } from '@domain/forge.ts';
 import { RULES_V1 } from '@domain/rules-v1.ts';
 import { RULES_V2 } from '@domain/rules-v2.ts';
 import { itemFixture } from '../fixtures/domain.ts';
@@ -54,4 +54,14 @@ it('adds damage only when the rules carry forge data, by weapon level (forge)', 
     for (const oldRules of [RULES_V1, RULES_V2]) expect(forgedDamage(rolled, oldRules)).toBe(baseDamage);
     expect(forgedDamage({ ...rolled, upgrade: undefined }, rules)).toBe(baseDamage);
   }
+});
+
+it('refunds the salvage an upgraded weapon cost: +1 2, +2 6, +3 12 (salvage refund)', () => {
+  expect([undefined, 1, 2, 3].map(upgrade => upgradeRefund({ upgrade }))).toEqual([0, 2, 6, 12]);
+  expect(() => upgradeRefund({ upgrade: 4 })).toThrow(RangeError);
+  const uncommon = CATALOG_V1.items['sword:1:uncommon'], common = CATALOG_V1.items['sword:5:common'];
+  expect(salvageYield({ ...itemFixture(uncommon), upgrade: 2 })).toBe(1 + 1 + 6);
+  expect(salvageYield({ ...itemFixture(common), upgrade: 3 })).toBe(2 + 12);
+  expect(salvageYield(itemFixture(uncommon))).toBe(2);
+  expect(salvageYield({ catalogId: 'missing', tier: 1, rarity: 'common', upgrade: 2 })).toBeNull();
 });

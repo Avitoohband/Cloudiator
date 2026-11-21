@@ -189,6 +189,27 @@ describe('salvage', () => {
     expect((await owner.state()).inventory.filter(row => row.catalogId === 'salvage')).toMatchObject([{ id: stack, quantity: 10 }]);
   });
 
+  it('returns the salvage an upgraded weapon cost (+2 sword: level/rarity yield + 6)', { timeout: 60_000 }, async () => {
+    const owner = await fighter();
+    await addSalvage(sql, owner.gid, 40);
+    let owned = 40;
+    // An uncommon sword:1 forged to +2 (2 + 4 spent) salvages for 1 + 1 + 6; a common sword:5 forged to +3 (2 + 4 + 6) for 2 + 12.
+    for (const [catalogId, upgrades, units] of [['sword:1:uncommon', 2, 8], ['sword:5:common', 3, 14]] as const) {
+      const sword = await addGear(sql, owner.gid, catalogId);
+      for (let step = 1; step <= upgrades; step++) {
+        expect(await send(owner.token, forge(sword.id)), `${catalogId} +${step}`).toMatchObject({ ok: true, value: { upgrade: step } });
+      }
+      owned -= (upgrades === 2 ? 6 : 12);
+      const forged = await owner.item(sword.id) as ItemInstance;
+      expect(forged.upgrade).toBe(upgrades);
+      expect(salvageYield(forged), catalogId).toBe(units);
+      const result = await send(owner.token, salvage(sword.id));
+      owned += units;
+      expect(result, catalogId).toEqual({ ok: true, receiptId: expect.any(String), value: { itemId: sword.id, salvage: units, salvageOwned: owned } });
+      expect(await owner.item(sword.id), catalogId).toBeUndefined();
+    }
+  });
+
   it("refuses worn, listed and pending gear, salvage, potions and another gladiator's item, writing nothing (salvage)", { timeout: 60_000 }, async () => {
     const owner = await fighter();
     const state = await owner.state();

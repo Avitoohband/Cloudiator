@@ -343,7 +343,10 @@ describe('M30 anonymous Data API probes', () => {
         body: { value: null }, profile: 'private', expected: ['PGRST106'] },
     ]);
     for (const [table, key] of tables) expect(notNullPrimaryKey(table, key, 'private'), `private.${table}.${key}`).toBe(true);
-    expect(signatures('private', 'safe_party_log')).toEqual([['value']]);
+    // Every definition (M30's, M40's restatement for the potion event, and any later one) takes the one argument the probe sends.
+    const partyLogs = signatures('private', 'safe_party_log');
+    expect(partyLogs.length).toBeGreaterThan(1);
+    for (const args of partyLogs) expect(args).toEqual(['value']);
     for (const probe of M30_PRIVATE_PROBES) {
       expect(denialProblem(probe, 406, '{"code":"PGRST106"}')).toBeNull();
       // An exposed schema is a regression even if another layer refused this particular request.

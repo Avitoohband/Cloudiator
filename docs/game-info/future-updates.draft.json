@@ -158,6 +158,22 @@
       "id": "season-pass",
       "title": "Seasonal pass",
       "body": "A seasonal pass with a free daily-reward track and cosmetic rewards is planned once payments open."
+    },
+    {
+      "id": "menu-options",
+      "title": "Smaller menus that scroll",
+      "body": "Menus get smaller, and long lists scroll by default. Two buttons at the top of every menu, and Settings, switch between one scrolling list and pages, and between Small, Medium and Large menus.",
+      "patch": "2.0"
+    },
+    {
+      "id": "dragon",
+      "title": "The dragon",
+      "body": "A huge dragon is coming: a dragon dungeon for parties, and a quest to save the prince it holds."
+    },
+    {
+      "id": "maximus-title",
+      "title": "The Maximus title",
+      "body": "A new title, Maximus. How to earn it will be announced."
     }
   ]
 }

@@ -8,7 +8,9 @@ export const SKU_NAMES: Record<Sku, string> = { 'supporter-banner': 'Supporter B
 export const ORDER_STATUSES: readonly OrderStatus[] = ['created', 'open', 'capturing', 'pending', 'paid', 'failed', 'cancelled', 'refunded', 'reversed', 'review'];
 export type OrderFacts = { orderId: string; ownerId: string; sku: Sku; status: OrderStatus; amountMinor: number; currency: 'USD';
   environment: PayEnv; providerOrderId: string | null; captureId: string | null };
-export type OutcomeKind = 'completed' | 'pending' | 'declined' | 'not-approved' | 'cancelled' | 'full-refund' | 'partial-refund' | 'reversal' | 'dispute' | 'mismatch';
+/** Mismatch may review only an ungranted order; conflict is audit-only and can never change state or revoke a grant.
+ * SQL must recheck the grant under its lock, including a completion that raced a pre-grant mismatch observation. */
+export type OutcomeKind = 'completed' | 'pending' | 'declined' | 'not-approved' | 'cancelled' | 'full-refund' | 'partial-refund' | 'reversal' | 'dispute' | 'mismatch' | 'conflict';
 export type PaymentOutcome = { environment: PayEnv; orderId: string; providerOrderId: string | null; captureId: string | null;
   eventId: string | null; eventType: string | null; kind: OutcomeKind; amountMinor: number | null; currency: string | null };
 export type CheckoutRequest = { action: 'create'; sku: Sku } | { action: 'capture' | 'cancel'; orderId: string };

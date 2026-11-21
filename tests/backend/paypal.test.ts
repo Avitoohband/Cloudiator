@@ -16,6 +16,26 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('PayPal configuration and money', () => {
+  it('combines the run signal with a fresh 15-second timeout on OAuth and provider requests (Round 2 L3)', async () => {
+    const deadline = new AbortController(), combined = vi.spyOn(AbortSignal, 'any'), timeout = vi.spyOn(AbortSignal, 'timeout');
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const paypal = makePayPalClient(configuration(), async (input, init) => {
+      signals.push(init?.signal);
+      return String(input).endsWith('/token') ? json({ access_token: crypto.randomUUID(), expires_in: 3600 }) : json({ id: 'ORDER1', status: 'APPROVED', purchase_units: [] });
+    });
+    expect((await paypal.getOrder('ORDER1', deadline.signal)).status).toBe('APPROVED');
+    expect(timeout.mock.calls).toEqual([[15_000], [15_000]]); expect(combined.mock.calls).toHaveLength(2);
+    expect(combined.mock.calls.every(([signals]) => signals.includes(deadline.signal))).toBe(true);
+    deadline.abort(); expect(signals.every(signal => signal?.aborted)).toBe(true);
+  });
+  it('accepts only the exact local Kong gateway for the fake-mode backend, without broadening PayPal endpoints (Round 2 F1)', () => {
+    const fake = { PAYPAL_ENV: 'fake', PAYPAL_API_BASE: 'http://localhost:54399', PAYPAL_CHECKOUT_ORIGIN: 'http://localhost:54399' };
+    expect(configuration({ ...fake, SUPABASE_URL: 'http://kong:8000' }).env).toBe('fake');
+    for (const backend of ['http://kong:8001', 'http://kong', 'https://kong:8000', 'http://kong.evil.example:8000', 'http://user@kong:8000', 'http://kong:8000/path']) {
+      expect(() => configuration({ ...fake, SUPABASE_URL: backend })).toThrow();
+    }
+    expect(() => configuration({ ...fake, SUPABASE_URL: 'http://kong:8000', PAYPAL_API_BASE: 'http://kong:8000' })).toThrow();
+  });
   it('pins API and checkout hosts and an exact configured return origin', () => {
     expect(configuration().apiBase).toBe('https://api-m.sandbox.paypal.com');
     expect(configuration({ PAYPAL_ENV: 'live' }).checkoutOrigin).toBe('https://www.paypal.com');

@@ -91,6 +91,12 @@ const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], v
 function req(body: unknown, origin = 'http://127.0.0.1:3000') { return new Request('http://local', { method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }); }
 
+it('still accepts a BOM-prefixed command exactly like the original JSON reader (Round 2 Info)', async () => {
+  const command = { kind: 'create-character', operationId, name: 'BOM Fighter', classId: 'guardian', allocation: { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 } };
+  const response = await handleCommand(new Request(req(command), { body: '\uFEFF' + JSON.stringify(command) }), deps);
+  expect(response.status).toBe(200); expect(await response.json()).toEqual({ ok: true, receiptId: operationId, value: { gladiatorId: operationId } });
+});
+
 it('rejects missing identity before any command executes', async () => {
   const response = await handleCommand(new Request('http://local', { method: 'POST', body: '{}' }), {
     allowedOrigins: ['http://127.0.0.1:3000'],

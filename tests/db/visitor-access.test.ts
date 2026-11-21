@@ -78,8 +78,8 @@ describe('visitor read access', () => {
       expect(profile.error).toBeNull();
       expect(profile.data?.profile).toMatchObject({ banner: false, build: expect.any(Object), joinedAtMs: expect.any(Number),
         arenaRecord: { wins: 0, losses: 0 } });
-      expect(Object.keys(profile.data!.profile).sort()).toEqual(['actor', 'arenaRecord', 'banner', 'build', 'combatStrength', 'joinedAtMs', 'prestige', 'rating',
-        'titlesEarned']);
+      expect(Object.keys(profile.data!.profile).sort()).toEqual(['achievements', 'actor', 'arenaRecord', 'banner', 'build', 'combatStrength', 'joinedAtMs', 'prestige', 'rating',
+        'titles', 'titlesEarned']);
     }
   });
 

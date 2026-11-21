@@ -152,6 +152,17 @@
 --    - private.market_command (32-security-fixes.sql; 33 does not restate it): a listing's public offer item (public.market_offers,
 --      read through public.market_offer_reads) carries upgrade when the listed item has one. Nothing else changes.
 --
+-- B6. Showoff and upgrade data in the public profile (Task 10; Avi, 2026-11-17: the Showoff card and the forge's upgrades on the public
+--    profile). public.public_profiles gains titles (jsonb, default '[]') and achievements (jsonb, null until projected). private.
+--    project_character is restated from 24-dungeons.sql (its latest source) with two changes: a worn item on the profile card carries
+--    its upgrade (1 to 3) when it has one; and the profile upsert writes titles, the gladiator's earned title ids from
+--    public.gladiator_titles sorted by id (never the award time, source, detail or progress), and achievements, {arenaWins,
+--    dungeonClears, expeditionsWon, bestTournament} from public.title_counters (arena-wins, dungeon-clears, expeditions-won, 0 when
+--    absent; bestTournament 1 when tournament-wins >= 1, else 2 when tournament-finals >= 1, else null), through the insert, the
+--    conflict update and the distinct-from comparison. public.public_profile_reads is restated from 22-titles.sql with titles and
+--    achievements added to the profile object. The section ends with public.refresh_projections(), so every existing profile is
+--    filled once. A counter alone does not republish (as before); the settlement's activity and title rows do, at commit.
+--
 -- Lock order: A1 adds no lock of its own: every player command takes its account lock (pg_advisory_xact_lock(hashtextextended(actor_id::
 -- text,0))) before it writes its receipt, so the trigger's upsert of that account's one private.command_days row runs under it, last
 -- (a buy-listing holds both accounts' locks and charges only the buyer; the seller's market-sale receipt charges nothing). A2 replaces
@@ -1958,6 +1969,141 @@ begin
 end $$;
 revoke all on function private.market_command(uuid,uuid,jsonb,text) from public,anon,authenticated,service_role;
 grant execute on function private.market_command(uuid,uuid,jsonb,text) to service_role;
+
+-- B6. Showoff and upgrade data in the public profile.
+-- public.public_profiles gains titles (the earned title ids) and achievements (the four counts), written by the projector below.
+alter table public.public_profiles add column if not exists titles jsonb not null default '[]'::jsonb,
+  add column if not exists achievements jsonb;
+
+-- private.project_character: 24-dungeons.sql's complete projector (the latest source; no later one restates it), with two changes: a
+-- worn item on the card carries upgrade when the item has one, and the public_profiles upsert (its insert, conflict update and
+-- distinct-from comparison) writes titles and achievements. The ACL is restated from 22-titles.sql: the backend's (service_role) only.
+create or replace function private.project_character(gid uuid) returns void
+language plpgsql security invoker set search_path='' as $$
+declare g public.gladiators%rowtype; b jsonb; a public.activities%rowtype; actor jsonb; silhouettes jsonb; awarded_prestige jsonb;
+  resting boolean; idle boolean; card jsonb; registered_bot boolean; off_duty boolean:=false; returns_at bigint; bot_dungeon text;
+begin
+  select * into g from public.gladiators where id=gid;
+  if not found then return; end if;
+  select current_build into b from public.builds where gladiator_id=gid;
+  if b is null then return; end if;
+  -- Only an authoritative published activity is visible. Preparing snapshots remain private.
+  select * into a from public.activities where gladiator_id=gid and status<>'preparing'
+    and published_at_ms is not null and published_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+    order by slot_index desc limit 1;
+  -- Task 23.8: resting in its processed slot, it shows no activity, whatever its latest one was.
+  resting:=exists(select 1 from public.character_rests r where r.gladiator_id=gid and r.since_slot<=g.processed_slot_index
+    and g.processed_slot_index<=r.through_slot);
+  registered_bot:=exists(select 1 from private.bots r where r.gladiator_id=gid);
+  if registered_bot then
+    select d.directive='off-duty',d.returns_at_ms into off_duty,returns_at from private.bot_slot_duty d
+      where d.gladiator_id=gid and d.slot_index=g.processed_slot_index;
+    off_duty:=coalesce(off_duty,true);
+    if not off_duty and a.resolved_kind='dungeon' then
+      select r.dungeon_id into bot_dungeon from private.dungeon_runs r where r.slot_index=a.slot_index
+        and r.assignment->'seats' @> jsonb_build_array(jsonb_build_object('kind','bot','activityId',a.id));
+    end if;
+  end if;
+  idle:=resting or off_duty;
+  select coalesce(jsonb_agg(silhouette order by silhouette),'[]'::jsonb) into silhouettes from (
+    select case split_part(i.item->>'catalogId',':',1)
+      when 'sword' then 'weapon-sword' when 'axe' then 'weapon-axe' when 'spear' then 'weapon-spear' when 'bow' then 'weapon-bow'
+      when 'round-shield' then 'offhand-shield' when 'leather-hood' then 'head-hood' when 'iron-helmet' then 'head-helmet'
+      when 'light-armor' then 'armor-light' when 'heavy-armor' then 'armor-heavy' when 'light-boots' then 'feet-light'
+      when 'heavy-boots' then 'feet-heavy' end as silhouette
+    from public.item_instances i where i.gladiator_id=gid
+      and i.id in (select value::uuid from jsonb_each_text(b->'equipment') where value is not null)
+  ) equipment where silhouette is not null;
+  -- M24: the chosen look, null for the legacy look. M28: the worn title, null for none.
+  actor:=jsonb_build_object('gladiatorId',g.id,'name',g.name,'classId',b->'classId','equipmentSilhouettes',silhouettes,'appearance',g.appearance,
+    'title',g.worn_title,'league',g.league,'level',g.level,
+    'phase',private.slot_phase(case when idle then g.processed_slot_index else coalesce(a.slot_index,g.processed_slot_index) end),
+    'location',case when idle then 'camp' when a.id is null then 'orientation'
+      when a.resolved_kind='expedition' then 'expedition:'||(a.requested->>'expeditionId')
+      when a.resolved_kind='dungeon' then 'dungeon:'||coalesce(a.requested->>'dungeonId',bot_dungeon) else a.resolved_kind end,
+    'activityId',case when not idle and not (registered_bot and a.resolved_kind='arena') then a.id end,
+    'activityStatus',case when idle then 'idle' when a.id is null then 'active' else a.status end,
+    'startsAtMs',case when not idle then coalesce(a.starts_at_ms,g.created_at_ms) end,
+    'endsAtMs',case when not idle then coalesce(a.ends_at_ms,g.orientation_end_ms) end,'visibleStage',null,'resting',resting);
+  if registered_bot then
+    actor:=actor||jsonb_build_object('botTeam','ludus-nimbus','botDuty',case when off_duty then 'off-duty' else 'on-duty' end,
+      'botReturnsAtMs',returns_at);
+  end if;
+  insert into public.world_actors(gladiator_id,actor,processed_slot_index) values(gid,actor,g.processed_slot_index)
+    on conflict(gladiator_id) do update set actor=excluded.actor,processed_slot_index=excluded.processed_slot_index
+    where (world_actors.actor,world_actors.processed_slot_index) is distinct from (excluded.actor,excluded.processed_slot_index);
+  -- Task 21: prestige, one entry per season award.
+  select coalesce(jsonb_agg(jsonb_build_object('seasonIndex',x.season_index,'league',x.league,'place',x.place,'badge',x.badge,'title',x.title)
+    order by x.season_index),'[]'::jsonb) into awarded_prestige from private.season_awards x where x.gladiator_id=gid;
+  -- Task 11c: the profile card's build, from the CURRENT build only (never pending_build): the stance, the points and each worn item's
+  -- public fields, never its id, owner, origin, binding or reservation; a slot with nothing worn is null.
+  card:=jsonb_build_object('stance',b->'stance','allocations',b->'allocations','equipment',
+    (select jsonb_object_agg(s.slot,(select jsonb_build_object('catalogId',i.item->'catalogId','catalogVersion',
+       i.item->'catalogVersion','tier',i.item->'tier','rarity',i.item->'rarity','stats',i.item->'stats')
+       ||case when i.item ? 'upgrade' then jsonb_build_object('upgrade',i.item->'upgrade') else '{}'::jsonb end
+       from public.item_instances i where i.gladiator_id=gid and i.id=(b->'equipment'->>s.slot)::uuid))
+     from unnest(array['weapon','offHand','head','body','feet']) as s(slot)));
+  -- Combined combat strength/league score belongs to Task 16. Never label gear history as that score.
+  -- M28: titles_earned, the count of the gladiator's titles (never which, how or when). SQL34 B6: titles, the earned ids sorted by id
+  -- (never the award time, source or detail), and achievements, the four counts the Showoff card shows (never a counter's name).
+  insert into public.public_profiles(gladiator_id,rating,prestige,build,joined_at_ms,titles_earned,titles,achievements)
+    values(gid,g.rating,awarded_prestige,card,g.created_at_ms,(select count(*) from public.gladiator_titles t where t.gladiator_id=gid),
+      (select coalesce(jsonb_agg(t.title_id order by t.title_id),'[]'::jsonb) from public.gladiator_titles t where t.gladiator_id=gid),
+      jsonb_build_object(
+        'arenaWins',coalesce((select c.value from public.title_counters c where c.gladiator_id=gid and c.counter='arena-wins'),0),
+        'dungeonClears',coalesce((select c.value from public.title_counters c where c.gladiator_id=gid and c.counter='dungeon-clears'),0),
+        'expeditionsWon',coalesce((select c.value from public.title_counters c where c.gladiator_id=gid and c.counter='expeditions-won'),0),
+        'bestTournament',case
+          when coalesce((select c.value from public.title_counters c where c.gladiator_id=gid and c.counter='tournament-wins'),0)>=1 then 1
+          when coalesce((select c.value from public.title_counters c where c.gladiator_id=gid and c.counter='tournament-finals'),0)>=1 then 2 end))
+    on conflict(gladiator_id) do update
+    set rating=excluded.rating,prestige=excluded.prestige,build=excluded.build,joined_at_ms=excluded.joined_at_ms,titles_earned=excluded.titles_earned,
+      titles=excluded.titles,achievements=excluded.achievements
+    where (public_profiles.rating,public_profiles.prestige,public_profiles.build,public_profiles.joined_at_ms,public_profiles.titles_earned,
+      public_profiles.titles,public_profiles.achievements)
+      is distinct from (excluded.rating,excluded.prestige,excluded.build,excluded.joined_at_ms,excluded.titles_earned,excluded.titles,excluded.achievements);
+  -- Task 22 (exception 4b): only new or changed rows reach the upsert; an unchanged row is neither written nor locked.
+  insert into public.recent_results(activity_id,gladiator_id,name,reveal_at_ms,summary)
+    select p.activity_id,p.gladiator_id,p.name,p.reveal_at_ms,p.summary from (
+      select x.id as activity_id,gid as gladiator_id,g.name as name,x.settled_at_ms as reveal_at_ms,jsonb_build_object('activityId',x.id,'resolvedKind',x.resolved_kind,
+        'result',x.summary->'result','success',x.summary->'success','settledAtMs',x.settled_at_ms,
+        'replayExpiry',case when x.summary->'replayExpiry'->>'state'='available' then jsonb_build_object('state','available','expiresAtMs',x.summary->'replayExpiry'->'expiresAtMs') else jsonb_build_object('state','expired') end)
+        ||case when x.resolved_kind='dungeon' then jsonb_build_object('dungeon',jsonb_build_object(
+          'id',x.summary->'dungeon'->'id','terminalFight',x.summary->'dungeon'->'terminalFight',
+          'partyWon',x.summary->'dungeon'->'partyWon')) else '{}'::jsonb end
+        ||case when x.resolved_kind='arena' and x.summary->>'arenaMode'='unranked'
+          then jsonb_build_object('arenaMode','unranked') else '{}'::jsonb end as summary
+      from public.activities x where x.gladiator_id=gid and x.status='completed' and x.summary is not null and x.settled_at_ms is not null
+    ) p
+    where not exists(select 1 from public.recent_results r where r.activity_id=p.activity_id
+      and (r.name,r.summary,r.reveal_at_ms) is not distinct from (p.name,p.summary,p.reveal_at_ms))
+    on conflict(activity_id) do update set name=excluded.name,summary=excluded.summary,reveal_at_ms=excluded.reveal_at_ms
+    where (recent_results.name,recent_results.summary,recent_results.reveal_at_ms) is distinct from (excluded.name,excluded.summary,excluded.reveal_at_ms);
+  -- Task 16: every league-season rating record of the character, as public standings (rating and human counters only).
+  insert into public.arena_standings(gladiator_id,league,season_index,name,rating,human_wins,human_losses)
+    select r.gladiator_id,r.league,r.season_index,g.name,r.rating,r.human_wins,r.human_losses from private.arena_ratings r where r.gladiator_id=gid
+    on conflict(gladiator_id,league,season_index) do update set name=excluded.name,rating=excluded.rating,
+      human_wins=excluded.human_wins,human_losses=excluded.human_losses
+    where (arena_standings.name,arena_standings.rating,arena_standings.human_wins,arena_standings.human_losses)
+      is distinct from (excluded.name,excluded.rating,excluded.human_wins,excluded.human_losses);
+end $$;
+revoke all on function private.project_character(uuid) from public, anon, authenticated;
+grant execute on function private.project_character(uuid) to service_role;
+
+-- public.public_profile_reads: 22-titles.sql's invoker read, with titles and achievements added. The WITH clause restates
+-- security_invoker and the grants are restated after it, revokes first.
+create or replace view public.public_profile_reads with(security_invoker=true) as
+  select p.gladiator_id,jsonb_build_object('actor',w.actor,'combatStrength',p.combat_strength,'rating',p.rating,'prestige',p.prestige,
+    'build',p.build,'joinedAtMs',p.joined_at_ms,'arenaRecord',(select jsonb_build_object(
+      'wins',coalesce(sum(s.human_wins),0)::bigint,'losses',coalesce(sum(s.human_losses),0)::bigint)
+      from public.arena_standings s where s.gladiator_id=p.gladiator_id),'banner',p.banner,'titlesEarned',p.titles_earned,
+    'titles',p.titles,'achievements',p.achievements) as profile
+  from public.public_profiles p join public.world_actor_reads w using(gladiator_id);
+revoke all on public.public_profile_reads from public,anon,authenticated,service_role;
+grant select on public.public_profile_reads to anon,authenticated,service_role;
+
+-- Each gladiator is projected once (an unchanged row is not written).
+select public.refresh_projections();
 
 notify pgrst, 'reload schema';
 commit;

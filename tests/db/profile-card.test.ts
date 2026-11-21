@@ -35,7 +35,7 @@ function leaks(profile: unknown, itemIds: readonly string[]): string[] {
   for (const id of itemIds) if (json.includes(id)) found.push(`item id ${id}`);
   const equipment = (profile as { build?: { equipment?: Record<string, unknown> } }).build?.equipment ?? {};
   for (const [slot, item] of Object.entries(equipment)) {
-    if (item !== null && JSON.stringify(Object.keys(item as object).sort()) !== JSON.stringify(ITEM_KEYS)) found.push(`slot ${slot} keys ${Object.keys(item as object)}`);
+    if (item !== null && JSON.stringify(Object.keys(item as object).filter(key => key !== 'upgrade').sort()) !== JSON.stringify(ITEM_KEYS)) found.push(`slot ${slot} keys ${Object.keys(item as object)}`);
   }
   return found;
 }
@@ -126,6 +126,85 @@ describe('the public profile card', () => {
     await sql`insert into public.arena_standings(gladiator_id,league,season_index,name,rating,human_wins,human_losses)
       values(${f.gid},'bronze',0,'Card',1000,3,1),(${f.gid},'silver',1,'Card',1000,2,2)`;
     expect((await readProfile(anonymous, f.gid)).arenaRecord).toEqual({ wins: 5, losses: 3 });
+  });
+
+  // Patch 2.0 (SQL34 B6, Task 10): the Showoff card's data. Titles are earned ids only; achievements are four counts and the best
+  // tournament place; a worn weapon's upgrade shows. Counters are set by operator SQL BEFORE the title rows, whose deferred trigger
+  // republishes the gladiator (a counter alone does not).
+  async function setCounters(gid: string, counters: Record<string, number>) {
+    for (const [counter, value] of Object.entries(counters))
+      await sql`insert into public.title_counters(gladiator_id,counter,value) values(${gid},${counter},${value})
+        on conflict(gladiator_id,counter) do update set value=excluded.value`;
+  }
+  const republish = (gid: string) => sql`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source)
+    values(${gid},${'wanderer'},1,'history') on conflict do nothing`;
+
+  it('publishes the earned title ids and four achievement counts, nothing about how or when (showoff)', async () => {
+    const f = await fighter();
+    await setCounters(f.gid, { 'arena-wins': 31, 'tournament-finals': 1, 'dungeon-clears': 2, 'expeditions-won': 58 });
+    await sql`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source,detail) values
+      (${f.gid},'bloodied',1234567,'result',${sql.json({ progress: 7 })}),(${f.gid},'wanderer',7654321,'history',null)`;
+    const visitor = await readProfile(anonymous, f.gid);
+    expect(visitor.achievements).toEqual({ arenaWins: 31, bestTournament: 2, dungeonClears: 2, expeditionsWon: 58 });
+    const raw = await anonymous.from('public_profile_reads').select('profile').eq('gladiator_id', f.gid).single();
+    expect(raw.error).toBeNull();
+    const profile = raw.data!.profile as { titles: string[]; achievements: Record<string, unknown> };
+    expect(profile.titles).toEqual(['bloodied', 'wanderer']);
+    expect(Object.keys(profile.achievements).sort()).toEqual(['arenaWins', 'bestTournament', 'dungeonClears', 'expeditionsWon']);
+    const json = JSON.stringify(profile);
+    for (const needle of ['1234567', '7654321', 'progress', 'earnedAtMs', 'arena-wins', 'tournament-finals', 'dungeon-clears', 'expeditions-won', 'source'])
+      expect(json, needle).not.toContain(needle);
+    expect(visitor.titles).toEqual(['wanderer', 'bloodied']); // the client orders them by the catalog
+    expect(visitor.titlesEarned).toBe(2);
+  });
+
+  it('names the best tournament 1 after a win, 2 after a final, else null (showoff)', async () => {
+    const f = await fighter();
+    const best = async () => (await readProfile(anonymous, f.gid)).achievements;
+    await republish(f.gid);
+    expect(await best()).toEqual({ arenaWins: 0, bestTournament: null, dungeonClears: 0, expeditionsWon: 0 });
+    await setCounters(f.gid, { 'tournament-finals': 1 });
+    await sql`select public.refresh_projections()`;
+    expect((await best())!.bestTournament).toBe(2);
+    await setCounters(f.gid, { 'tournament-wins': 1 });
+    await sql`select public.refresh_projections()`;
+    expect((await best())!.bestTournament).toBe(1);
+    await setCounters(f.gid, { 'tournament-finals': 0, 'tournament-wins': 0 });
+    await sql`select public.refresh_projections()`;
+    expect((await best())!.bestTournament).toBeNull();
+  });
+
+  it("shows a worn weapon's upgrade on the public card (forge)", async () => {
+    const f = await fighter();
+    const owner = await readOwner(f.owner.client);
+    const weaponId = owner.currentBuild.equipment.weapon!;
+    expect((await readProfile(anonymous, f.gid)).build!.equipment.weapon).not.toHaveProperty('upgrade');
+    await sql`update public.item_instances set item=jsonb_set(item,'{upgrade}','1') where id=${weaponId}`;
+    await sql`update public.item_instances set item=jsonb_set(item,'{upgrade}','2') where id=${weaponId}`;
+    const card = (await readProfile(anonymous, f.gid)).build!.equipment.weapon!;
+    expect(card.upgrade).toBe(2);
+    const raw = await anonymous.from('public_profile_reads').select('profile').eq('gladiator_id', f.gid).single();
+    const worn = (raw.data!.profile as { build: { equipment: { weapon: object } } }).build.equipment.weapon;
+    expect(Object.keys(worn).sort()).toEqual([...ITEM_KEYS, 'upgrade']);
+    expect(leaks(raw.data!.profile, owner.inventory.map(item => item.id))).toEqual([]);
+  });
+
+  it('fills every existing profile when SQL34 is applied (showoff)', async () => {
+    const f = await fighter();
+    await setCounters(f.gid, { 'arena-wins': 4, 'expeditions-won': 9 });
+    await sql`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source) values(${f.gid},'bloodied',1,'result')`;
+    const result = await sql.begin(async tx => {
+      // A profile as M39 left it: the two columns as their defaults.
+      await tx`update public.public_profiles set titles='[]'::jsonb, achievements=null where gladiator_id=${f.gid}`;
+      await tx`select public.refresh_projections()`;
+      const [filled] = await tx`select titles, achievements, ctid::text as version from public.public_profiles where gladiator_id=${f.gid}`;
+      await tx`select public.refresh_projections()`;
+      const [again] = await tx`select ctid::text as version from public.public_profiles where gladiator_id=${f.gid}`;
+      throw Object.assign(new Error('rollback'), { filled, again });
+    }).catch(error => error as { filled: { titles: string[]; achievements: unknown; version: string }; again: { version: string } });
+    expect(result.filled.titles).toEqual(['bloodied']);
+    expect(result.filled.achievements).toEqual({ arenaWins: 4, bestTournament: null, dungeonClears: 0, expeditionsWon: 9 });
+    expect(result.again.version).toBe(result.filled.version);
   });
 
   it('orders its source: the columns, then the projector, then the view, then the backfill (M24 lesson)', () => {

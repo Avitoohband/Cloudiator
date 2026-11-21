@@ -1156,7 +1156,7 @@ describe('the Arena banner', () => {
     expect(await response.json()).toMatchObject({ ok: true, value: { cosmeticId: 'banner', renownDebit: 50 } });
     expect(await sql`select renown::int from public.wallets where gladiator_id=${owner.gid}`).toEqual([{ renown: 0 }]);
     // Patch 1.7 (M28): the banner also earns Bannerman, its first title, worn at once; the profile shows the worn id and the count.
-    expect(await profile(owner.gid)).toEqual({ ...beforeProfile, banner: true, titlesEarned: 1, actor: { ...beforeProfile.actor, title: 'bannerman' } });
+    expect(await profile(owner.gid)).toEqual({ ...beforeProfile, banner: true, titlesEarned: 1, titles: ['bannerman'], actor: { ...beforeProfile.actor, title: 'bannerman' } });
     expect((await profile(other.gid)).banner).toBe(false);
     expect(Number((await revision()).revision.split(':')[0])).toBeGreaterThan(Number(beforeRevision.revision.split(':')[0]));
     // Existing projection upserts must retain ownership without re-purchasing.

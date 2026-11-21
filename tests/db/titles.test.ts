@@ -993,11 +993,11 @@ describe('wear-title', () => {
     // Only the worn id and a count are public: no counter, no source, no time of a title.
     for (const read of [reads.actor, reads.profile]) {
       const text = JSON.stringify(read);
-      for (const secret of ['trainings', 'expeditions-won', 'titleProgress', 'earnedAtMs', '"titles"', 'history', 'source',
+      for (const secret of ['trainings', 'expeditions-won', 'titleProgress', 'earnedAtMs', 'history', 'source',
         ...titles.map(t => String(t.at))]) expect(text, secret).not.toContain(secret);
     }
-    expect(Object.keys(reads.profile).sort()).toEqual(['actor', 'arenaRecord', 'banner', 'build', 'combatStrength', 'joinedAtMs',
-      'prestige', 'rating', 'titlesEarned']);
+    expect(Object.keys(reads.profile).sort()).toEqual(['achievements', 'actor', 'arenaRecord', 'banner', 'build', 'combatStrength', 'joinedAtMs',
+      'prestige', 'rating', 'titles', 'titlesEarned']);
     // A newly earned title republishes the count.
     await setCount(f.gid, 'arena-wins', 1);
     await award(f.gid, (await createdAt(f.gid)) + 3000);

@@ -6,7 +6,7 @@ import type { ActivityChoice, DayScheduleValue, Phase, Schedule } from '@contrac
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { slotAt } from '@domain/clock';
 import { RULES_V1 } from '@domain/rules-v1';
-import { isRulesV2 } from '@domain/rules';
+import { hasV2Economy } from '@domain/rules';
 import { choiceAllowedInPhase } from '@domain/schedule-choice';
 import type { Rules } from '@domain/types';
 import type { ClockMode } from '../../lib/clock-setting';
@@ -80,7 +80,7 @@ export function arenaNote(phase: Phase, rules: Rules = RULES_V1): string | null 
 
 /** The note for phases outside the dungeon schedule, on worlds where dungeons are available. */
 export function dungeonNote(phase: Phase, rules: Rules = RULES_V1): string | null {
-  if (!isRulesV2(rules) || DUNGEONS.some(choice => choiceAllowedInPhase(phase, choice, rules))) return null;
+  if (!hasV2Economy(rules) || DUNGEONS.some(choice => choiceAllowedInPhase(phase, choice, rules))) return null;
   return `Dungeons run in ${rules.schedule.dungeonPhases.map(allowed => `the ${allowed}`).join(' and ')} only.`;
 }
 
@@ -105,7 +105,7 @@ const staminaText = (cost: number) => cost === 0 ? 'Costs nothing.' : `Costs ${c
  * cost. Null under v1, whose tournament costs what Arena does (the Arena line's own cost). Every number is `rules`'s.
  */
 export function tournamentEntryText(rules: Rules): string | null {
-  if (!isRulesV2(rules)) return null;
+  if (!hasV2Economy(rules)) return null;
   const { tournament, arena } = rules.activityStamina;
   return `Tournament entry costs ${tournament} stamina. Choose Arena and opt in before the cutoff; a bracket needs at least `
     + `${countWord(rules.tournament.minimumEntrants)} entrants in your league. If no bracket forms, regular Arena still costs ${arena} stamina and needs enough stamina.`;
@@ -122,7 +122,7 @@ export function tournamentEntryText(rules: Rules): string | null {
  */
 export function choiceHint(choice: ActivityChoice, clock: ClockMode, rules: Rules = RULES_V1, room: TrainingRoom = null): string {
   if (choice.kind === 'dungeon') {
-    return isRulesV2(rules) ? '3 rooms, then the boss. Players group first. Eligible bots and hired fighters fill open seats. '
+    return hasV2Economy(rules) ? '3 rooms, then the boss. Players group first. Eligible bots and hired fighters fill open seats. '
       + `Costs ${rules.activityStamina.dungeon} base stamina.` : 'Dungeon';
   }
   const cost = staminaText(rules.activityStamina[choice.kind]);

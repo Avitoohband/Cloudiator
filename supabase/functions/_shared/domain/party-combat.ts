@@ -1,7 +1,7 @@
 import type { BattlePotion, PartyAttack, PartyBattleLog, PartyCombatant, PartyRole, PartyVictory } from '../contracts/events.ts';
-import { criticalProbability, hitProbability, roundedDamage, validFighter, validParticipantPotion } from './combat.ts';
+import { attackHitProbability, criticalProbability, roundedDamage, validFighter, validParticipantPotion } from './combat.ts';
 import { seededRandom } from './random.ts';
-import { isRulesV2 } from './rules.ts';
+import { hasV2Economy } from './rules.ts';
 import { freezeDomain, type DeepReadonly, type FighterSnapshot, type ParticipantPotion, type Rules, type Seed } from './types.ts';
 
 export type SkirmishUnit = DeepReadonly<{
@@ -32,14 +32,15 @@ function publicParticipant(unit: SkirmishUnit): PartyCombatant {
   // Explicit public whitelist. Never spread the private snapshot or its attributes into the log.
   return { id, gladiatorId, name, classId, stance, attributes: { strength, agility, vitality, endurance, precision },
     maxHealth, initialHealth: startingHealth ?? maxHealth, armor, weaponDamage, attackIntervalMs,
-    efficiencyBasisPoints: Math.round(efficiency * 10_000), equipmentSilhouettes: [...equipmentSilhouettes], side, role, seat };
+    efficiencyBasisPoints: Math.round(efficiency * 10_000), equipmentSilhouettes: [...equipmentSilhouettes], side, role, seat,
+    ...(snapshot.rulesVersion === 'v3' ? { arenaHitBonus: snapshot.arenaHitBonus! } : {}) };
 }
 
 /** Simulate a v2 party fight with a separate log and seeded stream. Unit order stays stable within each side. */
 export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleLog {
   if (!input) throw new RangeError('Invalid party combat input');
   const { battleId, rulesVersion, rules } = input;
-  if (typeof battleId !== 'string' || !battleId || !rules || !isRulesV2(rules) || rulesVersion !== rules.version
+  if (typeof battleId !== 'string' || !battleId || !rules || !hasV2Economy(rules) || rulesVersion !== rules.version
     || !rules.dungeon || !positiveInteger(rules.combat?.minimumIntervalMs) || !positiveInteger(rules.combat?.maximumDurationMs)
     || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER
     || !Array.isArray(input.units) || input.units.length < 2 || input.units.length > 12) {
@@ -90,7 +91,7 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleL
         // Targets and scheduled attackers use pre-group health. The visible deltas use the actual event order.
         for (const target of targets) {
           const defender = units[target].snapshot;
-          const hit = random() < hitProbability(attacker.attributes.precision, defender.attributes.agility, rules);
+          const hit = random() < attackHitProbability(attacker, defender, rules);
           const criticalRoll = random();
           const critical = hit && criticalRoll < criticalProbability(attacker.attributes.precision, rules);
           const damage = hit ? roundedDamage(attacker, defender, rules, critical, sweep ? sweepFactor : 1) : 0;

@@ -5,7 +5,7 @@ import { CATALOG_V1 } from './catalog-v1.ts';
 import { expeditionReward } from './economy.ts';
 import { makeFighter, simulateBattle } from './combat.ts';
 import { seededRandom } from './random.ts';
-import { RETAINED_RULES, requireRetained } from './rules.ts';
+import { isRulesV3, RETAINED_RULES, requireRetained } from './rules.ts';
 import { freezeDomain } from './types.ts';
 
 export type ExpeditionEncounter = { index: number; dependsOn: number | null; revealOffsetMs: number;
@@ -52,7 +52,8 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
   const player = makeFighter(snapshot.build, 'expedition', rules), enemy = entry.enemy;
   const template: FighterSnapshot = { rulesVersion: rules.version, classId: null, stance: enemy.stance, attributes: enemy.attributes,
     maxHealth: enemy.maxHp, armor: enemy.armor, weaponDamage: enemy.damage, baseDamage: enemy.damage,
-    attackIntervalMs: enemy.intervalMs, efficiency: 1, equipmentSilhouettes: [] };
+    attackIntervalMs: enemy.intervalMs, efficiency: 1, equipmentSilhouettes: [],
+    ...(isRulesV3(rules) ? { arenaHitBonus: 0 } : {}) };
   const encounters: ExpeditionEncounter[] = [], stages: RevealedStage[] = [];
   const stage = (kind: RevealedStage['kind'], offset: number, end: number, label: string, battleLog?: BattleLog) => {
     stages.push({ id: `${snapshot.activityId}:${stages.length}`, kind, revealedAtMs: snapshot.cutoffMs + offset,

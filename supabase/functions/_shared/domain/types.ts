@@ -3,13 +3,15 @@ import type { BuildView, ItemInstance } from '../contracts/reads.ts';
 import type { ItemRarity, ItemStats } from '../contracts/events.ts';
 import type { RULES_V1 } from './rules-v1.ts';
 import type { RULES_V2 } from './rules-v2.ts';
+import type { RULES_V3 } from './rules-v3.ts';
 import type { CATALOG_V1 } from './catalog-v1.ts';
 import type { PotionId } from './potions.ts';
 
 export type { Attributes, ClassId, EquipmentSlot, Phase, Stance, ItemInstance };
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 /** Every retained rules version (rules.ts). The versions' economies differ: read those keys through economy.ts. */
-export type Rules = typeof RULES_V1 | typeof RULES_V2;
+export type RulesV3 = typeof RULES_V3;
+export type Rules = typeof RULES_V1 | typeof RULES_V2 | RulesV3;
 /** Typed versioned catalog: equipment variants, expeditions, dungeons, salvage and potions. */
 export type Catalog = typeof CATALOG_V1;
 /** Private domain inputs reuse the canonical queue command's fields. */
@@ -106,8 +108,12 @@ export type FighterSnapshot = DeepReadonly<{
    * NPC templates may override baseDamage/maxHealth without re-applying efficiency. */
   baseDamage: number;
   attackIntervalMs: number; efficiency: number; equipmentSilhouettes: string[];
+  /** Required in v3 (zero in PvE), forbidden in retained v1/v2 snapshots. */
+  arenaHitBonus?: number;
 }>;
 export type ParticipantPotion = DeepReadonly<{ belowPercent: 25 | 40 | 60; heal: number }>;
+/** Frozen held units and battle-plan share; each executor supplies its activity/bout allowance. */
+export type FrozenHealthPotion = DeepReadonly<{ belowPercent: 25 | 40 | 60; count: number }>;
 export type BattleParticipant = DeepReadonly<{
   id: string; gladiatorId: string | null; name: string; snapshot: FighterSnapshot;
   /** Omit for full-health arena/tournament bouts; expeditions carry encounter health. */

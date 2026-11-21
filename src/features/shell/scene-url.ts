@@ -42,7 +42,7 @@ export type SceneAddress = SceneView | { kind: SceneView['kind']; activityId: nu
 /** The origins a `from` names by itself; `history` also needs its gladiator and chip (`historyOf`). */
 const ORIGINS: readonly SceneFrom[] = ['bouts', 'bouts-won', 'bouts-lost', 'results', 'rewards', 'arena', 'notifications', 'tournaments', 'gladiators'];
 const SCENE_PARAMS = ['view', 'activity', 'stage', 'play', 'tournament', 'bout', 'from', 'league', 'who', 'chip'] as const;
-const LEAGUE_IDS: readonly string[] = ['bronze', 'silver', 'gold', 'champion'] satisfies LeagueId[];
+const LEAGUE_IDS: readonly string[] = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'champion'] satisfies LeagueId[];
 const HISTORY_KINDS: readonly string[] = ['arena', 'tournament', 'expedition'] satisfies HistoryKind[];
 
 /** The address names no scene's parts: a malformed activity or bout. */

@@ -347,7 +347,7 @@
 
 .league[data-league='bronze'] { background: #c98b52; }
 .league[data-league='silver'] { background: #c9d0da; }
-.league[data-league='gold'] { background: #f2c66b; }
+.league[data-league='gold'], .league[data-league='platinum'], .league[data-league='diamond'] { background: #f2c66b; }
 .league[data-league='champion'] { background: #e08cff; }
 
 .sellerText {

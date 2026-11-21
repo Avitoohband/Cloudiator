@@ -1,0 +1,29 @@
+{
+  "passed": true,
+  "historyPreserved": true,
+  "planDocsUntouched": true,
+  "fightsUnchanged": true,
+  "allFourBands": true,
+  "gridPointsChecked": 303,
+  "hashesChecked": 125,
+  "rows": [
+    {
+      "dungeon": "wolf-den",
+      "chance": 0.03,
+      "gear": 0.2870643738977072,
+      "gearRatio": 0.991085947130676
+    },
+    {
+      "dungeon": "raider-stronghold",
+      "chance": 0.03,
+      "gear": 0.3042874779541446,
+      "gearRatio": 1.0269262269712252
+    },
+    {
+      "dungeon": "troll-hall",
+      "chance": 0.06,
+      "gear": 0.3068412698412698,
+      "gearRatio": 1.0359675988820916
+    }
+  ]
+}

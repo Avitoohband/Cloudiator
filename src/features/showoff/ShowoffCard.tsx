@@ -7,7 +7,7 @@ import { ActorPortrait } from '../character/ActorPortrait';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { itemName } from '../inventory/item-presentation';
 import { GEAR_SLOTS, SLOT_LABELS } from '../inventory/gear';
-import { AtlasIcon, BannerArt } from '../shops/ShopArt';
+import { AtlasIcon, BannerArt, hasAtlasFrame } from '../shops/ShopArt';
 import { wornTitleText } from '../titles/title-text';
 import { achievementRows, capital, looksText, showoffTitles } from './showoff-text';
 import styles from './ShowoffCard.module.css';
@@ -39,7 +39,7 @@ export function ShowoffCard({ profile, looks, onClose }: { profile: ProfileRead;
       <div className={styles.content}>
         <h2 className={styles.name}>{actor.name}</h2>
         {title && <p className={styles.title}>{title}</p>}
-        <p className={styles.classLine}><AtlasIcon frame={actor.classId} size={18} /> {capital(actor.classId)} · Level {actor.level} · <AtlasIcon frame={actor.league} size={18} /> {league} league</p>
+        <p className={styles.classLine}><AtlasIcon frame={actor.classId} size={18} /> {capital(actor.classId)} · Level {actor.level} · {hasAtlasFrame(actor.league) && <AtlasIcon frame={actor.league} size={18} />} {league} league</p>
         <h3>Worn gear</h3>
         <ul className={styles.gear}>{GEAR_SLOTS.map(slot => {
           const item = profile.build?.equipment[slot];

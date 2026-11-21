@@ -4,7 +4,7 @@ import { LEAGUES, RETAINED_RULES as ARENA_RETAINED_RULES } from '@domain/arena.t
 import { CATALOG_V1 } from '@domain/catalog-v1.ts';
 import { RULES_V1 } from '@domain/rules-v1.ts';
 import { RULES_V2 } from '@domain/rules-v2.ts';
-import { isRulesV2, RETAINED_RULES, retainedRules } from '@domain/rules.ts';
+import { hasV2Economy, RETAINED_RULES, retainedRules } from '@domain/rules.ts';
 
 // Patch 1.6 (spec 2026-10-30-economy-1-6-design.md, "RULES_V2 (exact)"; plan Task 1). RULES_V2 is a second immutable rules
 // version beside RULES_V1: every value the same except the economy keys and Patch 1.8's dungeon capability.
@@ -95,7 +95,7 @@ describe('RULES_V2', () => {
 
 describe('retained rules', () => {
   it('retains v1 and v2, frozen, and Arena re-exports the same registry', () => {
-    expect(Object.keys(RETAINED_RULES)).toEqual(['v1', 'v2']);
+    expect(Object.keys(RETAINED_RULES)).toEqual(['v1', 'v2', 'v3']);
     expect(RETAINED_RULES.v1).toBe(RULES_V1);
     expect(RETAINED_RULES.v2).toBe(RULES_V2);
     expect(Object.isFrozen(RETAINED_RULES)).toBe(true);
@@ -105,13 +105,13 @@ describe('retained rules', () => {
   it('answers a retained version and refuses any other', () => {
     expect(retainedRules('v1')).toBe(RULES_V1);
     expect(retainedRules('v2')).toBe(RULES_V2);
-    for (const version of ['v3', 'V2', '', 'toString', '__proto__', 'constructor', 2, null, undefined, {}]) {
+    for (const version of ['v4', 'V2', '', 'toString', '__proto__', 'constructor', 2, null, undefined, {}]) {
       expect(() => retainedRules(version), String(version)).toThrow(new RangeError('Unsupported rules version'));
     }
   });
 
   it('tells v2 from v1', () => {
-    expect(isRulesV2(RULES_V2)).toBe(true);
-    expect(isRulesV2(RULES_V1)).toBe(false);
+    expect(hasV2Economy(RULES_V2)).toBe(true);
+    expect(hasV2Economy(RULES_V1)).toBe(false);
   });
 });

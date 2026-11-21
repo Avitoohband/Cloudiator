@@ -21,6 +21,11 @@ export function AtlasIcon({ frame: name, size = 12, data }: { frame: keyof typeo
   }} />;
 }
 
+/** Whether the UI icon atlas has a frame by this name (2.0's Platinum and Diamond leagues have no badge frame until their art lands). */
+export function hasAtlasFrame(name: string): name is keyof typeof atlas.frames {
+  return Object.hasOwn(atlas.frames, name);
+}
+
 /** The Arena banner's picture. The icon atlas has no banner frame, so it is drawn in CSS (no new art file). */
 export function BannerArt({ size = 32 }: { size?: number }) {
   return <span aria-hidden="true" data-item-icon="banner" className={styles.bannerArt} style={{ '--banner-size': `${size}px` } as CSSProperties} />;

@@ -37,6 +37,8 @@ export type RevealedCombatant = {
   initialHealth: number;
   armor: number;
   weaponDamage: number;
+  /** Present only in v3 battle and party logs. */
+  arenaHitBonus?: number;
   attackIntervalMs: number;
   efficiencyBasisPoints: number;
   equipmentSilhouettes: readonly string[];

@@ -4,6 +4,8 @@ import { freezeDomain } from './types.ts';
 import { deriveStats } from './stats.ts';
 import { seededRandom } from './random.ts';
 import { decimal, fractionValue, multiply } from './combat-math.ts';
+import { isRulesV3 } from './rules.ts';
+import { arenaWeaponProfile } from './arena-weapons.ts';
 
 export { decimal, fractionValue, multiply } from './combat-math.ts';
 export type { Fraction } from './combat-math.ts';
@@ -23,7 +25,7 @@ export function roundedDamage(attacker: FighterSnapshot, defender: FighterSnapsh
   const cap = decimal(rules.combat.maximumArmorReduction);
   const reduction = armor.numerator * cap.denominator < cap.numerator * armor.denominator ? armor : cap;
   const remaining = { numerator: reduction.denominator - reduction.numerator, denominator: reduction.denominator };
-  const product = [attacker.baseDamage, attacker.efficiency, critical ? rules.combat.criticalDamage : 1,
+  const product = [attacker.baseDamage, attacker.efficiency, critical ? criticalMultiplier(attacker.attributes.precision, rules) : 1,
     rules.stances[attacker.stance].outgoing, rules.stances[defender.stance].incoming]
     .map(decimal).reduce(multiply, remaining);
   const total = factor === 1 ? product : multiply(product, decimal(factor));
@@ -37,18 +39,25 @@ export function makeFighter(build: BuildSnapshot, context: 'arena' | 'expedition
   if (context !== 'arena' && context !== 'expedition') throw new RangeError('Unknown combat context');
   if (!Object.hasOwn(rules.stances, build.stance)) throw new RangeError('Unknown combat stance');
   const stats = deriveStats(build, rules);
+  const v3Arena = isRulesV3(rules) && context === 'arena';
+  const weapon = build.equipment.weapon;
+  const profile = v3Arena && weapon ? arenaWeaponProfile(weapon, rules) : undefined;
+  const intervalMs = profile?.intervalMs ?? stats.weaponIntervalMs;
   // Only the weapon component gets the bound arena bonus; Strength does not.
   const weaponDamage = context === 'arena'
-    ? fractionValue(multiply(decimal(stats.weaponDamage), decimal(stats.arenaWeaponMultiplier)))
+    ? fractionValue(multiply(decimal(profile?.damage ?? stats.weaponDamage), decimal(stats.arenaWeaponMultiplier)))
     : stats.weaponDamage;
   return freezeDomain({ rulesVersion: rules.version, classId: build.classId, stance: build.stance,
-    attributes: copyAttributes(stats.attributes), maxHealth: stats.maxHp,
-    armor: context === 'arena' ? stats.arenaArmor : stats.armor, weaponDamage,
+    attributes: copyAttributes(stats.attributes), maxHealth: v3Arena
+      ? Math.floor(rules.arenaResources.healthBase + rules.arenaResources.healthPerVitality * stats.attributes.vitality) : stats.maxHp,
+    armor: context === 'arena' ? stats.arenaArmor + (profile?.armor ?? 0) : stats.armor, weaponDamage,
     baseDamage: baseDamage(weaponDamage, stats.attributes.strength, rules.combat.strengthDamage),
     attackIntervalMs: Math.round(Math.max(rules.combat.minimumIntervalMs,
-      stats.weaponIntervalMs / ((1 + rules.combat.agilityRate * stats.attributes.agility) * stats.efficiency))),
+      intervalMs / ((1 + rules.combat.agilityRate * stats.attributes.agility) * stats.efficiency))),
     efficiency: stats.efficiency,
     equipmentSilhouettes: Object.values(build.equipment).filter(item => item !== null).map(item => item.catalogId),
+    ...(isRulesV3(rules) ? { arenaHitBonus: v3Arena
+      ? (profile?.hitBonus ?? 0) + (weapon?.origin === 'renown' ? rules.shops.renownHitBonus : 0) : 0 } : {}),
   });
 }
 
@@ -58,6 +67,10 @@ export function validFighter(s: FighterSnapshot, rules: Rules): boolean {
     && (s.classId === null || Object.hasOwn(rules.classes, s.classId))
     && positiveInteger(s.maxHealth) && positiveInteger(s.attackIntervalMs)
     && s.attackIntervalMs >= rules.combat.minimumIntervalMs
+    && (isRulesV3(rules)
+      ? Object.hasOwn(s, 'arenaHitBonus') && Number.isFinite(s.arenaHitBonus)
+        && s.arenaHitBonus! >= 0 && s.arenaHitBonus! <= rules.combat.maximumArenaHitBonus
+      : !Object.hasOwn(s, 'arenaHitBonus'))
     && [s.armor, s.weaponDamage, s.baseDamage, ...Object.values(copyAttributes(s.attributes))].every(numeric)
     && Number.isFinite(s.efficiency) && s.efficiency > 0 && s.efficiency <= 1
     && Array.isArray(s.equipmentSilhouettes) && s.equipmentSilhouettes.every(value => typeof value === 'string');
@@ -87,7 +100,8 @@ function publicParticipant(p: BattleParticipant): RevealedCombatant {
   return { id: p.id, gladiatorId: p.gladiatorId, name: p.name, classId: s.classId, stance: s.stance,
     attributes: copyAttributes(s.attributes), maxHealth: s.maxHealth, initialHealth: p.startingHealth ?? s.maxHealth,
     armor: s.armor, weaponDamage: s.weaponDamage, attackIntervalMs: s.attackIntervalMs,
-    efficiencyBasisPoints: Math.round(s.efficiency * 10_000), equipmentSilhouettes: [...s.equipmentSilhouettes] };
+    efficiencyBasisPoints: Math.round(s.efficiency * 10_000), equipmentSilhouettes: [...s.equipmentSilhouettes],
+    ...(s.rulesVersion === 'v3' ? { arenaHitBonus: s.arenaHitBonus! } : {}) };
 }
 
 /** Spec §7 hit probability of an attacker's effective Precision against a defender's effective Agility. */
@@ -96,15 +110,28 @@ export function hitProbability(precision: number, defenderAgility: number, rules
   return clamp(r.hitBase + r.hitPrecision * precision - r.hitDefenderAgility * defenderAgility, r.minimumHit, r.maximumHit);
 }
 
+/** Accuracy is added as equivalent Precision before the normal hit clamp. */
+export function attackHitProbability(attacker: FighterSnapshot, defender: FighterSnapshot, rules: Rules): number {
+  return hitProbability(attacker.attributes.precision + (attacker.arenaHitBonus ?? 0) / rules.combat.hitPrecision,
+    defender.attributes.agility, rules);
+}
+
 /** Spec §7 critical probability of an attacker's effective Precision. */
 export function criticalProbability(precision: number, rules: Rules): number {
   const r = rules.combat;
   return clamp(r.criticalBase + r.criticalPrecision * precision, r.minimumCritical, r.maximumCritical);
 }
 
+/** v3 Precision increases critical damage before the engine's one final integer rounding. */
+export function criticalMultiplier(precision: number, rules: Rules): number {
+  if (!isRulesV3(rules)) return rules.combat.criticalDamage;
+  const r = rules.combat;
+  return Math.min(r.maximumCriticalDamage, Number((r.criticalDamage + r.criticalDamagePerPrecision * precision).toFixed(8)));
+}
+
 /** Both random draws occur for every scheduled attack, even a miss. No block/evade extra rolls. */
 function attack(attacker: FighterSnapshot, defender: FighterSnapshot, rules: Rules, random: () => number) {
-  const hit = random() < hitProbability(attacker.attributes.precision, defender.attributes.agility, rules);
+  const hit = random() < attackHitProbability(attacker, defender, rules);
   const criticalRoll = random();
   const critical = hit && criticalRoll < criticalProbability(attacker.attributes.precision, rules);
   const damage = hit ? roundedDamage(attacker, defender, rules, critical) : 0;

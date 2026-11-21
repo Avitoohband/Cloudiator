@@ -11,6 +11,7 @@ import type { ActivitySnapshot, Attributes, JobKind, JobLease, PreparationInput,
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
 import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
+import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
 import { RETAINED_RULES } from '../../supabase/functions/_shared/domain/rules.ts';
 import { makeFighter, simulateBattle } from '../../supabase/functions/_shared/domain/combat.ts';
 import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
@@ -24,6 +25,38 @@ import { partyInput } from '../fixtures/dungeon-builds.ts';
 
 const SECRET = 'unit-worker-secret-0123456789abcdef0123456789';
 const gid = '0d5f8471-d919-428f-9ab7-058c95821757';
+
+describe('v3 worker version plumbing', () => {
+  it.each([RULES_V2, RULES_V3])('routes $version preparation to its retained executors', async rules => {
+    const input = preparation({ rulesVersion: rules.version, trainingActivitiesEarlierInDay: 0 });
+    const job = lease('prepare', { rulesVersion: rules.version, snapshot: input });
+    const { database, calls } = port({ prepare: [job] });
+    expect(await runWorker({ database, workerId: 'version-test', cpuNow: () => 0 })).toMatchObject({ completed: 1, failed: 0 });
+    const result = calls.find(c => c.name === 'complete')!.args[2] as PreparationResult;
+    expect(result.rulesVersion).toBe(rules.version);
+    expect(result.snapshot.rulesVersion).toBe(rules.version);
+    expect(result.trainingAllowed).toBe(true);
+  });
+
+  it.each(['pair', 'simulation'] as const)('refuses a v2 dungeon input on a v3 %s lease', kind => {
+    const run = partyInput('wolf-den', [{ classId: 'duelist', level: 3 }], 'mixed-run');
+    const snapshot = kind === 'pair' ? { kind: 'dungeon-grouping', rulesVersion: 'v2',
+      slotIndex: run.slotIndex, dungeonId: run.dungeonId, entrants: [] } : run;
+    const job = lease(kind, { rulesVersion: 'v3', slotIndex: run.slotIndex, snapshot });
+    expect(() => DEFAULT_EXECUTORS.v3[kind]!(job)).toThrow(expect.objectContaining({ code: 'unsupported-rules' }));
+  });
+
+  it('routes matching v3 dungeon grouping and simulation inputs', () => {
+    const input = { kind: 'dungeon-grouping' as const, slotIndex: 300, dungeonId: 'wolf-den' as const,
+      rulesVersion: 'v3', entrants: [] };
+    expect(DEFAULT_EXECUTORS.v3.pair!(lease('pair', { rulesVersion: 'v3', snapshot: input }))).toEqual({ runs: [] });
+    // Passing scope validation reaches the dungeon planner's malformed-seats check.
+    const run = { kind: 'dungeon', rulesVersion: 'v3', slotIndex: 300, startsAtMs: 300 * RULES_V3.clock.slotMs,
+      dungeonId: 'wolf-den', runId: 'v3-run', seats: [] };
+    expect(() => DEFAULT_EXECUTORS.v3.simulation!(lease('simulation', { rulesVersion: 'v3', snapshot: run })))
+      .toThrow(expect.objectContaining({ code: 'invalid-input' }));
+  });
+});
 function preparation(overrides: Partial<PreparationInput> = {}): PreparationInput {
   return { gladiatorId: gid, slotIndex: 300, rulesVersion: 'v1', level: 1, earnedPoints: 10, items: [],
     build: { version: 1, classId: 'berserker', stance: 'balanced', allocations: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 },
@@ -839,7 +872,7 @@ describe('v2 jobs beside v1 (patch 1.6)', () => {
   });
 
   it('registers both versions', () => {
-    expect(Object.keys(DEFAULT_EXECUTORS)).toEqual(['v1', 'v2']);
+    expect(Object.keys(DEFAULT_EXECUTORS)).toEqual(['v1', 'v2', 'v3']);
     expect(Object.keys(DEFAULT_EXECUTORS)).toEqual(Object.keys(RETAINED_RULES));
     expect(Object.isFrozen(DEFAULT_EXECUTORS)).toBe(true);
     for (const version of ['v1', 'v2']) {
@@ -950,7 +983,7 @@ describe('v2 jobs beside v1 (patch 1.6)', () => {
       expect(prepared.grant.plan.overflowMoney, version).toBe(2 * unitValue);
     }
     // An unknown version is refused before anything is renewed or settled.
-    const { client, calls } = settlementClient('v3');
+    const { client, calls } = settlementClient('v4');
     await expect(createWorkerDatabase(client).settle('activity-trip', 'token-trip')).rejects.toThrow('unsupported-rules');
     await expect(createWorkerDatabase(client).settle('activity-trip', 'token-trip')).rejects.toMatchObject({ code: 'unsupported-rules' });
     expect(calls.map(c => c.name)).toEqual(['expedition_settlement_input', 'expedition_settlement_input']);
@@ -964,7 +997,7 @@ describe('v2 jobs beside v1 (patch 1.6)', () => {
     const v2Build = lease('simulation', { snapshot: { ...v1Trip, build: { ...v1Trip.build, rulesVersion: 'v2' } }, seed: 'success' });
     const settlement = lease('settlement');
     const { database, calls } = port({ settlement: [settlement] });
-    const unknown = createWorkerDatabase(settlementClient('v3').client);
+    const unknown = createWorkerDatabase(settlementClient('v4').client);
     expect(await runWorker({ database: { ...database, settle: unknown.settle }, workerId: 'worker-v3' })).toMatchObject({ claimed: 1, failed: 1 });
     const simulations = port({ simulation: [v1Build, v2Build] });
     expect(await runWorker({ database: simulations.database, workerId: 'worker-mixed' })).toMatchObject({ claimed: 2, failed: 2, completed: 0 });

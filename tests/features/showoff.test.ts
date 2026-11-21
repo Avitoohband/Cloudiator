@@ -44,3 +44,9 @@ it('shows no titles yet and unavailable achievements without inventing counts (s
   expect(text(html)).toContain(`Titles · 0 of ${TITLES_V1.length}`);
   expect(html.match(/<dd>—<\/dd>/g)).toHaveLength(4);
 });
+it('draws a Platinum or Diamond (2.0) card without a league badge until their art lands (showoff)', () => {
+  for (const league of ['platinum', 'diamond'] as const) {
+    const words = text(render({ ...PROFILE, actor: { ...PROFILE.actor, league } }));
+    expect(words).toContain(`${league[0].toUpperCase()}${league.slice(1)} league`);
+  }
+});

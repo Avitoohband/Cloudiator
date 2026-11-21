@@ -680,7 +680,7 @@ it('reads the active rules for a sale and keeps the version in the private RPC p
   expect(sent[2]).toEqual(rpc({ catalogId: 'salvage', catalogVersion: 'v1', unitValue: 4, rulesVersion: 'v2' }));
 
   // Unknown versions produce no preparation. The RPC still gets the original command and can replay its receipt.
-  rulesVersion = 'v3';
+  rulesVersion = 'v4';
   sent.length = 0;
   expect(await database.inventory({ userId: ACTOR }, salvageSale)).toEqual(stored);
   expect(sent[2]).toEqual(rpc(null));

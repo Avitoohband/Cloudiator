@@ -3,7 +3,7 @@ import { estimateArenaStrengthCents, nonEmpty } from './arena.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
 import { frozenDungeonHumanFighter, hiredRolesFor, validDungeonBot, type DungeonBot, type DungeonSeat } from './dungeon.ts';
 import { seededRandom } from './random.ts';
-import { isRulesV2, requireRetained } from './rules.ts';
+import { hasV2Economy, requireRetained } from './rules.ts';
 import { freezeDomain, type BuildSnapshot, type DeepReadonly, type Rules, type Seed } from './types.ts';
 
 export type DungeonEntrant = DeepReadonly<{
@@ -41,7 +41,7 @@ export function partitionByStrength(cents: readonly number[], ratio: number): nu
 /** Group one frozen slot and dungeon. SQL derives each run's seed when accepting its assignment. */
 export function groupDungeon(input: DungeonGroupingInput, seed: Seed, rules: Rules): DungeonGroupingResult {
   const retained = requireRetained(rules);
-  if (!isRulesV2(retained)) throw new RangeError('Dungeons require retained v2 rules');
+  if (!hasV2Economy(retained)) throw new RangeError('Dungeons require retained v2 rules');
   if (!input || typeof input !== 'object' || Array.isArray(input) || input.kind !== 'dungeon-grouping'
     || input.rulesVersion !== retained.version || !nonEmpty(seed)
     || !Number.isSafeInteger(input.slotIndex) || input.slotIndex < 0

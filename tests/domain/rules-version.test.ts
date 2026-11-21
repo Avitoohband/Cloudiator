@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
 import type { GameGateway } from '../../src/lib/api/gateway';
 import type { RevisionRead } from '../../src/lib/api/reads';
 import { createSync, type SyncState } from '../../src/lib/api/sync';
 import { displayRules } from '../../src/lib/rules-version';
 
 // Patch 1.6 (spec "Client", "The active version"; plan Task 8): the client words its texts with the active rules version that every
-// revision read names (`world_revision.rules_version`, M27). Only 'v2' is v2: anything else (missing, malformed, an unknown later
-// version) reads as v1, and never throws.
+// revision read names (`world_revision.rules_version`, M27). Unknown versions read as v1 and never throw.
 describe('displayRules', () => {
-  it('is RULES_V2 for v2 and RULES_V1 for anything else', () => {
+  it('recognizes v2 and v3 and falls back to v1 for unknown versions', () => {
     expect(displayRules('v2')).toBe(RULES_V2);
-    for (const version of ['v1', undefined, null, 'v3', 2, '', 'V2', ' v2', {}, ['v2']]) expect(displayRules(version), String(version)).toBe(RULES_V1);
+    expect(displayRules('v3')).toBe(RULES_V3);
+    for (const version of ['v1', undefined, null, 'v4', 2, '', 'V2', ' v2', {}, ['v2']]) expect(displayRules(version), String(version)).toBe(RULES_V1);
   });
 });
 

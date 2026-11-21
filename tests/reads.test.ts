@@ -174,7 +174,7 @@ describe('protected Data API adapters', () => {
     expect(calls[4]).not.toContain('or=');
     // A seller the view cannot name (no projection: nulls), or a value this client does not know, reads as null.
     const unknown = await readMarket(offers([{ ...row(1), seller_class_id: null, seller_league: null, seller_level: null },
-      { ...row(2), seller_class_id: 'wizard', seller_league: 'diamond', seller_level: 0 }, { ...row(3), seller_class_id: undefined, seller_league: undefined, seller_level: '7' }]));
+      { ...row(2), seller_class_id: 'wizard', seller_league: 'mithril', seller_level: 0 }, { ...row(3), seller_class_id: undefined, seller_league: undefined, seller_level: '7' }]));
     expect(unknown.rows.map(r => [r.sellerClassId, r.sellerLeague, r.sellerLevel])).toEqual([[null, null, null], [null, null, null], [null, null, null]]);
     // A malformed cursor or seller is refused before any query.
     calls.length = 0;
@@ -240,7 +240,7 @@ describe('protected Data API adapters', () => {
       expect((await readHistory(api({ gladiator_history_page: bouts }, calls), GID, 'arena')).rows.map(r => [r.arenaMode, r.opponent])).toEqual([
         ['unranked', { name: 'Nimbus Kael', npc: false, botTeam: 'ludus-nimbus' }], [undefined, { name: 'Iron Warden', npc: true }], [undefined, { name: 'Varro', npc: false }]]);
       // Rows this client cannot show are left out: another kind, an unknown result or league, a fractional time, a tournament row without its round.
-      const bad = [arenaRow(5, { kind: 'tournament' }), arenaRow(6, { result: 'draw' }), arenaRow(7, { league: 'diamond' }), arenaRow(8, { fought_at_ms: 1.5 }),
+      const bad = [arenaRow(5, { kind: 'tournament' }), arenaRow(6, { result: 'draw' }), arenaRow(7, { league: 'mithril' }), arenaRow(8, { fought_at_ms: 1.5 }),
         arenaRow(9, { opponent: { name: '', npc: false } }), arenaRow(10, { place: 1 }), arenaRow(11, { entry_id: 'x' }), arenaRow(12, { arena_mode: 'ranked' }), arenaRow(13)];
       expect((await readHistory(api({ gladiator_history_page: bad }, calls), GID, 'arena')).rows.map(r => r.entryId)).toEqual([ACT(13)]);
       expect((await readHistory(api({ gladiator_history_page: [{ ...tournament, round: 'Last' }] }, calls), GID, 'tournament')).rows).toEqual([]);
@@ -328,6 +328,11 @@ describe('protected Data API adapters', () => {
     promoted: i === 3, reward_eligible: i % 6 + (i % 2 ? 1 : 0) >= 5 && i !== 11 });
   const archivedRow = (i: number) => ({ gladiator_id: `g${i}`, name: `N${i}`, rating: 1100 - i, human_wins: i % 6, human_losses: i % 2 ? 1 : 0, rank: i + 1,
     promoted: i === 0, inactive: i === 7, reward_eligible: i !== 0 && i !== 7, award_place: i >= 1 && i <= 3 ? i : null });
+  it.each(['platinum', 'diamond'] as const)('reads %s standings', async league => {
+    const page = await readStandings(seasonApi({ seasons: [season(4)], arena_standing_reads: [openRow(0)] }, []), league);
+    expect(page.league).toBe(league);
+    expect(page.rows).toHaveLength(1);
+  });
   it('reads seasons newest first, without a session', async () => {
     const calls: string[] = [];
     // A server that answered more than 50 rows is still cut to 50, newest first as ordered.
@@ -465,7 +470,7 @@ describe('protected Data API adapters', () => {
     for (const cursor of ['4:50,rating.lt.0', '4', 'x:1', '99999999999999999:1', '']) {
       await expect(readStandings(client, 'bronze', cursor)).rejects.toMatchObject({ code: 'unavailable' });
     }
-    await expect(readStandings(client, 'platinum' as never)).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(readStandings(client, 'mithril' as never)).rejects.toMatchObject({ code: 'unavailable' });
     expect(calls).toHaveLength(0);
     // No public.seasons row and no projection row: no season yet.
     expect(await readStandings(client, 'gold')).toEqual({ league: 'gold', seasonId: '', archived: false, rows: [], nextCursor: null });
@@ -508,7 +513,7 @@ describe('protected Data API adapters', () => {
     for (const bad of ['', 'g1', `${G},rating.lt.0`, `${G})`, ` ${G}`, 'x'.repeat(36), 4 as never, null as never]) {
       await expect(readStandingOf(client, 'bronze', bad), String(bad)).rejects.toMatchObject({ code: 'unavailable' });
     }
-    await expect(readStandingOf(client, 'platinum' as never, G)).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(readStandingOf(client, 'mithril' as never, G)).rejects.toMatchObject({ code: 'unavailable' });
     expect(calls).toHaveLength(0);
   });
   it('maps prestige into PrestigeAward with a string seasonId', async () => {
@@ -527,7 +532,7 @@ describe('protected Data API adapters', () => {
     expect((await readProfile(seasonApi({ public_profile_reads: { profile: { actor, combatStrength: null, rating: 1000, prestige: [] } } }, []), 'g1')).prestige).toEqual([]);
     // Anything that is not the projection's award list (the earlier string badges, a missing or malformed entry) is unavailable.
     const bad: unknown[] = [['gold'], null, undefined, 'gold', [{ seasonIndex: '0', league: 'bronze', place: 3, badge: 'bronze', title: null }],
-      [{ seasonIndex: -1, league: 'bronze', place: 3, badge: 'bronze', title: null }], [{ seasonIndex: 0, league: 'platinum', place: 3, badge: 'bronze', title: null }],
+      [{ seasonIndex: -1, league: 'bronze', place: 3, badge: 'bronze', title: null }], [{ seasonIndex: 0, league: 'mithril', place: 3, badge: 'bronze', title: null }],
       [{ seasonIndex: 0, league: 'bronze', place: 4, badge: 'bronze', title: null }], [{ seasonIndex: 0, league: 'bronze', place: 3, badge: 'copper', title: null }],
       [{ seasonIndex: 0, league: 'bronze', place: 3, badge: 'bronze', title: 'king' }], [{ seasonIndex: 0, league: 'bronze', place: 3, badge: 'bronze' }], [null]];
     for (const value of bad) {
@@ -550,6 +555,14 @@ describe('protected Data API adapters', () => {
     entrants: [entrant('g2', 'Varro'), entrant('g1', 'Aster')], bracket: { size: 2, rounds: 1, slots: ['g1', 'g2'] },
     bouts: [{ id: 'tournament:301:bronze:1:0', round: 1, position: 0, parentBoutIds: [] }], reveal_at_ms: [S + 2_400_000] };
   const result = { participants: [entrant('g1', 'Aster'), entrant('g2', 'Varro')], winnerId: 'g1', bye: false };
+  it.each(['platinum', 'diamond'] as const)('reads a %s tournament and its result row', async league => {
+    const id = `tournament:301:${league}`, bout = `${id}:1:0`;
+    const adapted = { ...view, id, league, bouts: [{ ...view.bouts[0], id: bout }] };
+    const due = [{ bout_id: bout, ordinal: 0, ...result, durationMs: null, victoryReason: null, tieBreakReason: null }];
+    const read = await readTournament(tournament({ tournament_views: adapted, tournament_bout_results: due, tournament_placements: [] }, [], S + 2400000), id);
+    expect(read.league).toBe(league);
+    expect(read.bouts[0].revealedResult?.winnerId).toBe('g1');
+  });
   const completion = (activity: string, outcome: string) => ({ activityId: activity, resolvedKind: 'tournament', result: outcome,
     success: outcome === 'victory', settledAtMs: S + 4_800_000, replayExpiry: { state: 'expired' } });
   // Polled rows carry only the result fields the view needs (JSON-path selection), never the battle log.
@@ -607,9 +620,9 @@ describe('protected Data API adapters', () => {
   it('builds the lookup id of a league tournament and rejects malformed ids before any query', async () => {
     expect(tournamentLookupId(301, 'gold')).toBe('tournament:301:gold');
     expect(() => tournamentLookupId(-1, 'gold')).toThrow();
-    expect(() => tournamentLookupId(301, 'platinum' as never)).toThrow();
+    expect(() => tournamentLookupId(301, 'mithril' as never)).toThrow();
     const calls: string[] = [], client = tournament({}, calls, 0);
-    for (const id of ['tournament:301:platinum', 'tournament:x:bronze', 'tournament:301:bronze:1:0', 'tournament:301:bronze,id.neq.x', '']) {
+    for (const id of ['tournament:301:mithril', 'tournament:x:bronze', 'tournament:301:bronze:1:0', 'tournament:301:bronze,id.neq.x', '']) {
       await expect(readTournament(client, id), id).rejects.toMatchObject({ code: 'not-found' });
     }
     expect(calls).toHaveLength(0);
@@ -636,7 +649,7 @@ describe('protected Data API adapters', () => {
     expect(expired.map(c => c.split('?')[0].split('/').at(-1))).toEqual(['world_revision']);
     // Malformed bout ids never reach a query.
     const none: string[] = [], client = tournament({}, none, 0);
-    for (const bad of ['tournament:301:bronze', 'tournament:301:bronze:1:0,bout_id.neq.x', 'tournament:301:platinum:1:0', 'x', '']) {
+    for (const bad of ['tournament:301:bronze', 'tournament:301:bronze:1:0,bout_id.neq.x', 'tournament:301:mithril:1:0', 'x', '']) {
       await expect(readTournamentLog(client, bad), bad).rejects.toMatchObject({ code: 'not-found' });
     }
     expect(none).toHaveLength(0);

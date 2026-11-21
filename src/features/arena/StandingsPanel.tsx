@@ -21,6 +21,8 @@ import type { OwnerState, SeasonView, StandingRow, StandingsPage } from '@contra
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode, type ClockMode } from '../../lib/clock-setting';
 import { RULES_V1 } from '@domain/rules-v1';
+import { leaguesFor } from '@domain/leagues';
+import { displayRules } from '../../lib/rules-version';
 import { leagueName, leagueRules } from './arena-text';
 import {
   ELIGIBLE_NOTE, PLACE_HEADERS, medalOf, placeParts, promotionNote, qualifyText, seasonEnds, seasonLabel, seasonName, seasonPrizeNote, seasonPrizeTable,
@@ -48,7 +50,6 @@ declare global {
   interface Window { __cloudiatorStandings?: StandingsTestHook }
 }
 
-const LEAGUES: LeagueId[] = ['bronze', 'silver', 'gold', 'champion'];
 const PAGE_ROWS = 50;
 /** How often the season countdown is redrawn from the display clock while the tab is visible. */
 const TICK_MS = 30_000;
@@ -264,7 +265,7 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
       )}
 
       <div className={styles.leagues} role="group" aria-label="League">
-        {LEAGUES.map(id => <button key={id} type="button" aria-pressed={league === id} onClick={() => onLeague(id)}>{leagueName(id)}</button>)}
+        {leaguesFor(displayRules(season?.rulesVersion)).map(id => <button key={id} type="button" aria-pressed={league === id} onClick={() => onLeague(id)}>{leagueName(id)}</button>)}
       </div>
 
       {model.status === 'unavailable' ? <p className="panel-notice" role="status">Standings are not available in this build yet.</p>
@@ -303,7 +304,7 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
       <section className={styles.explain} aria-label="How leagues work">
         <h3>How leagues work</h3>
         <p>Each league is set by a progression index from your level, every attribute point you have earned and the best gear you have ever owned. It never drops when you unequip gear, sell items or respec, and promotion applies at slot boundaries.</p>
-        <ul>{leagueRules().map(r => <li key={r.league}><strong>{leagueName(r.league)}</strong>: index {r.range}</li>)}</ul>
+        <ul>{leagueRules(displayRules(season?.rulesVersion)).map(r => <li key={r.league}><strong>{leagueName(r.league)}</strong>: index {r.range}</li>)}</ul>
         <p>Regular Arena bouts pair gladiators within a league. Ratings start at {RULES_V1.rating.initial} in each league and season and change by Elo (K = {RULES_V1.rating.k}) after human bouts; NPC fallback bouts never change rating. Standings rank by rating, then human wins, then fewer human losses. A season lasts 28 days; placement rewards need at least {RULES_V1.seasons.minimumHumanBouts} human bouts in the league.</p>
       </section>
     </section>

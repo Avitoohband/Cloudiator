@@ -37,6 +37,11 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Daily reward: the gift button by Messages shows a gold dot when your reward is ready. Claim it once a day (a new day starts at 00:00 UTC): Days 1 to 6 give 10 to 20 gold, Day 7 gives 1 salvage and 2 renown.
 - Miss a day and the daily streak starts again at Day 1. With a full bag, Day 7's salvage is sold for 4 gold, as loot is.
 
+## 1.9.2 — Spending attribute points (2026-11-20)
+
+- On a computer, the build planner works again while a Worn equipment slot’s list is open: +1, +5 and Queue build respond, and a click or Tab outside the list closes it.
+- My gladiator’s Attributes and stats says how many points you have to spend, and Spend points takes you straight to Plan a build. While you were away opens there too when Training left points to spend.
+
 ## 1.9.1 — Section names on phones (2026-11-15)
 
 - The section name that shows when you touch a circle in My gladiator or Inventory and shops is no longer cut off by the top of the menu.

@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from './fixtures';
 import { noHorizontalScroll } from './a11y-helpers';
 import { closeMenu, cornerChip, openMenu, quietArrivals } from './shell-helpers';
 import { openSection, sectionBar, sectionStrip, shownSection } from './section-helpers';
+import { emptyWorld, routeLiveReads, seedSession } from './live-routes';
+import { ownerFixture } from '../fixtures/domain';
 
 // Patch 1.9 Task 33 (menus with Back and Next, the approved paged-menus mockup): My gladiator opens as five named sections and Inventory and
 // shops as three; the strip under the title is the section navigation (its name, the circles, previous and next, ← and →), and a section with
@@ -355,8 +357,9 @@ test.describe('named sections and paged grids (fixture preview)', () => {
 
   // Final review I1: Notifications' "Choose a title" moves My gladiator to the Overview while a Worn equipment picker is still open in the hidden
   // Worn section. Only the Worn section's own picker locks the section navigation, so the strip, ← → and the bottom bar move the section again,
-  // and the picker is still open when the player comes back to Worn equipment.
-  for (const returnBy of ['circle', 'bar', 'arrow'] as const) test(`a Worn equipment picker left open under "Choose a title" restores focus on return by ${returnBy}`, async ({ page }, info) => {
+  // and the picker is still open when the player comes back to Worn equipment. Patch 1.9.2: a desktop popover closes on a click outside it, so
+  // there the click on Messages closes it, and Worn equipment comes back with no picker and its navigation free; a phone's sheet stays open.
+  for (const returnBy of ['circle', 'bar', 'arrow'] as const) test(`a Worn equipment picker left open under "Choose a title" does not lock the sections elsewhere, return by ${returnBy}`, async ({ page }, info) => {
     const phone = info.project.name === 'mobile';
     if (phone) await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
@@ -382,7 +385,8 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(shownSection(menu)).toHaveText('Attributes and stats');
     await sectionBar(menu).getByRole('button', { name: 'Previous section: Level and stamina', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Level and stamina');
-    // Back on Worn equipment the picker is still open, and the section navigation waits for it again.
+    // Back on Worn equipment a phone's picker is still open, focus goes back into it, and the section navigation waits for it again; the
+    // desktop's closed on the click.
     if (returnBy === 'circle') await circles(menu).nth(3).click();
     else {
       await circles(menu).nth(2).click();
@@ -390,13 +394,18 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       else { await menu.focus(); await page.keyboard.press('ArrowRight'); }
     }
     await expect(shownSection(menu)).toHaveText('Worn equipment');
-    await expect(feet).toBeVisible();
-    await expect(sectionStrip(menu).locator('xpath=..')).toHaveAttribute('inert', '');
-    await expect.poll(() => feet.evaluate(element => element.contains(document.activeElement))).toBe(true);
-    await page.keyboard.press('Escape');
-    await expect(feet).toBeHidden();
-    await expect(menu).toBeVisible();
-    await expect(sectionStrip(menu).locator('xpath=..')).not.toHaveAttribute('inert', '');
+    if (phone) {
+      await expect(feet).toBeVisible();
+      await expect(sectionStrip(menu).locator('xpath=..')).toHaveAttribute('inert', '');
+      await expect.poll(() => feet.evaluate(element => element.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(feet).toBeHidden();
+      await expect(menu).toBeVisible();
+      await expect(sectionStrip(menu).locator('xpath=..')).not.toHaveAttribute('inert', /.*/);
+    } else {
+      await expect(feet).toHaveCount(0);
+      await expect(sectionStrip(menu).locator('xpath=..')).not.toHaveAttribute('inert', /.*/);
+    }
   });
 
   test('the Shops section: the shop grid pages whole rows, a currency goes back to page 1, and the arrow keys stay in the grid', async ({ page }, info) => {
@@ -478,6 +487,58 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       }
     });
   }
+});
+
+// 1.9.2 review (Minor): on a desktop the Worn equipment popover lies over the section's own content only, and a press outside it closes it, so the
+// section strip, the bottom bar and the stale notice's Retry are no longer inert while it is open: one click both closes it and acts. ← and →
+// still leave the section alone while the picker shows (above). A phone's sheet covers them and they stay inert, as before.
+test.describe('a desktop picker leaves the section navigation and Retry usable (1.9.2 review)', () => {
+  /** The Feet slot of Worn equipment (the planner's own Feet button is another). */
+  const feetSlot = (menu: Locator) => menu.getByRole('region', { name: 'Worn equipment', exact: true }).getByRole('button', { name: /^Feet:/ });
+  test.beforeEach(({}, info) => { test.skip(info.project.name === 'mobile', 'A phone’s sheet covers the strip, the bar and the notice.'); });
+
+  test('one click on the bottom bar or a strip circle closes the picker and moves the section', async ({ page }) => {
+    test.skip(production, 'The camp harness runs on the fixture preview only.');
+    await openCamp(page);
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+    const feet = menu.getByRole('dialog', { name: 'Change Feet', exact: true });
+    await feetSlot(menu).click();
+    await expect(feet).toBeVisible();
+    await expect(sectionStrip(menu).locator('xpath=..')).not.toHaveAttribute('inert', /.*/);
+    await expect(sectionBar(menu).locator('xpath=..')).not.toHaveAttribute('inert', /.*/);
+    await sectionBar(menu).getByRole('button', { name: 'Next section: History', exact: true }).click();
+    await expect(shownSection(menu)).toHaveText('History');
+    await expect(feet).toHaveCount(0);
+    await circles(menu).nth(3).click();
+    await expect(shownSection(menu)).toHaveText('Worn equipment');
+    await feetSlot(menu).click();
+    await expect(feet).toBeVisible();
+    await circles(menu).nth(0).click();
+    await expect(shownSection(menu)).toHaveText('Overview');
+    await expect(feet).toHaveCount(0);
+  });
+
+  test('one click on the stale notice’s Retry closes the picker and reads the gladiator again', async ({ page, context }) => {
+    test.skip(production, 'Live UI uses development-only intercepted identity transport.');
+    await seedSession(context);
+    const live = await routeLiveReads(context, { world: emptyWorld(), owner: ownerFixture });
+    await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+    const feet = menu.getByRole('dialog', { name: 'Change Feet', exact: true });
+    await feetSlot(menu).click();
+    await expect(feet).toBeVisible();
+    // A refresh that fails (a tab return reads the owner 2 s or more after the last read) keeps the last gladiator and says so.
+    const stale = menu.getByRole('status').filter({ hasText: 'could not be refreshed' });
+    live.fail('owner_state');
+    await page.waitForTimeout(2_100);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(stale).toBeVisible();
+    await expect(feet).toBeVisible();
+    live.fail('owner_state', false);
+    await menu.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(stale).toHaveCount(0);
+    await expect(feet).toHaveCount(0);
+  });
 });
 
 /** A box in page pixels. */

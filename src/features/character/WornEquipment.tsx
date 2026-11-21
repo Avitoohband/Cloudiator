@@ -11,9 +11,12 @@
 // sent always agree (the AGENTS.md detail-card rule). The pointer never takes a keyboard action away: while Wear has the focus, hovering
 // changes nothing; leaving a tile brings back the chosen tile's card.
 // Desktop: a popover laid over the panel under the slot row (nothing below it moves), with a caret at the slot, the grid on the left and
-// the card with Wear on the right (two columns from 560 px); what follows it ("At the next slot", the outcome, Retry and the panel's build
-// planner) is inert while it is open, so Tab from Wear never lands under it. Touch (the shell's compact query): a sheet over the panel body
-// with Back and a Wear bar at its foot; what it covers is hidden. A keyboard command whose control leaves (Retry, Cancel changes) gives the focus to its
+// the card with Wear on the right (two columns from 560 px); what follows it in this section ("At the next slot", the outcome, Retry) is
+// inert while it is open, so Tab from Wear never lands under it. Patch 1.9.2: a click or the focus outside the popover (and outside the slot
+// row and the Load heading above it) closes it, leaving the focus where the player put it; so Tab from Wear goes on to the panel's build
+// planner, which stays usable (on 1.9 and 1.9.1 it was inert and dead while it looked normal). ✕, Back and Escape still close it and give
+// the focus back to the slot. Touch (the shell's compact query): a sheet over the panel body with Back and a Wear bar at its foot; what it
+// covers is hidden. A keyboard command whose control leaves (Retry, Cancel changes) gives the focus to its
 // outcome line (`useOutcomeFocus`, as the Inventory does); Wear, Undo and Remove give it back to the slot.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { EquipmentSlot } from '@contracts/commands';
@@ -39,6 +42,7 @@ import {
   SLOT_NAMES, compareChoice, equipmentLoad, isTwoHanded, itemLabel, itemName, lockText, nextBuildDiffers, nextLabel, pickerDisplayKey, slotTiles, statText, tileMark,
 } from './equip-picker';
 import type { HintRowProps } from './stat-hints';
+import { useCompactLayout } from './useCompactLayout';
 import styles from './WornEquipment.module.css';
 
 /** The Remove tile's key (a tile's key is otherwise its first piece's id). */
@@ -69,7 +73,10 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   clock: DisplayClock;
   /** The fixture preview: the picker opens to compare, and its commands are unavailable. */
   preview?: boolean;
-  /** Whether a picker is open, for the panel to make inert what the picker covers (and hide what a phone's sheet covers). */
+  /**
+   * Whether a picker is open: the panel's section navigation waits meanwhile, and what a phone's sheet covers (the planner, the strip, the bar,
+   * the stale notice) is hidden and inert. On the desktop the panel stays usable (Patch 1.9.2): a press there closes the popover first.
+   */
   onPicking?(open: boolean): void;
   /** The panel's help on the Load heading (Patch 1.9 Task 10): the row's props, the label (a button with its tooltip) and a class for the row. */
   loadHelp?: { row: HintRowProps; label: ReactNode; className: string };
@@ -79,6 +86,9 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   const pieceOf = (id: string | null) => (id === null ? undefined : inventory.find(item => item.id === id));
   const headingId = useId(), pendingId = useId(), pickerId = useId(), blockedId = useId(), previewId = useId();
   const detail = useRef<HTMLDivElement>(null), picker = useRef<HTMLDivElement>(null);
+  /** What counts as the popover's own on the desktop (Patch 1.9.2): the popover, the slot row that opens and switches it, the Load heading. */
+  const frame = useRef<HTMLDivElement>(null), slotRow = useRef<HTMLDivElement>(null), heading = useRef<HTMLDivElement>(null);
+  const compact = useCompactLayout();
   const triggers = useRef<Partial<Record<EquipmentSlot, HTMLButtonElement | null>>>({});
   const [inspected, setInspected] = useState<EquipmentSlot>();
   const [open, setOpen] = useState<EquipmentSlot | null>(null);
@@ -94,6 +104,12 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   const [busy, setBusy] = useState(false), [outcome, setOutcome] = useState<Outcome | null>(null), [retry, setRetry] = useState(false);
   /** The outcome line and Retry are from before the open picker (Task 21): hidden while it is open, gone once it closes. */
   const [stale, setStale] = useState(false);
+  /**
+   * 1.9.2 review: a press outside closed the desktop popover and is not over yet. The stale outcome and Retry keep their room (hidden) until it
+   * is, so nothing under the pointer moves between the press and its release; removed at once, they let the planner slide up under the
+   * pointer and the click was lost (it landed on their common parent).
+   */
+  const [pressing, setPressing] = useState(false);
   const attempt = useRef<GearCommand | null>(null), success = useRef(''), sending = useRef(false), mounted = useRef(false);
   const nowMs = useMinuteNow(clock), clockMode = useClockMode();
   const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * RULES_V1.clock.slotMs, nowMs, clockMode) : '';
@@ -107,7 +123,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { onPicking?.(open !== null); }, [open, onPicking]);
-  useEffect(() => { if (open === null && stale) { setStale(false); setOutcome(null); setRetry(false); } }, [open, stale]);
+  useEffect(() => { if (open === null && stale && !pressing) { setStale(false); setOutcome(null); setRetry(false); } }, [open, stale, pressing]);
   useEffect(() => () => onPicking?.(false), [onPicking]);
   useLayoutEffect(() => {
     if (!focusTo || open) return;
@@ -153,6 +169,36 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     const below = box.bottom - view.bottom + 8, room = box.top - view.top - 8;
     if (below > 0 && room > 0) scroller.scrollTop += Math.min(below, room);
   }, [open, chosen]);
+  // Patch 1.9.2: the desktop popover closes when a press or the focus lands outside it (and outside the slot row and the Load heading, which
+  // are its own: a slot opens, switches or closes it, and Load's help opens beside it). The focus stays where the player put it (the +1 they
+  // pressed, the control Tab reached). A phone's sheet covers the panel body; it closes with Back or Escape only, as before.
+  // A press holds the stale outcome in place until its release: a task after the pointerup, so the click it makes has landed first.
+  useEffect(() => {
+    if (open === null || compact) return;
+    const released = () => {
+      window.removeEventListener('pointerup', released, true);
+      window.removeEventListener('pointercancel', released, true);
+      window.setTimeout(() => { if (mounted.current) setPressing(false); }, 0);
+    };
+    const away = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && [frame.current, slotRow.current, heading.current].some(own => own?.contains(target))) return;
+      if (event.type === 'pointerdown') {
+        setPressing(true);
+        window.addEventListener('pointerup', released, true);
+        window.addEventListener('pointercancel', released, true);
+      }
+      setOpen(null); setChosen(null); setStop(null); setPeek(null);
+      // Said with the close (one render), so the panel's section navigation is free before this press's click lands on it.
+      onPicking?.(false);
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('focusin', away, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('focusin', away, true);
+    };
+  }, [open, compact, onPicking]);
 
   /** Sends a gear command as the Inventory does: an identical retry keeps its operation id; a refusal reloads what it must. */
   async function send(intent: GearCommand, done: string) {
@@ -294,7 +340,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       action = <button type="button" className={styles.wear} disabled={preview || chosenBlocked !== null} {...busyProps} aria-describedby={describedBy}
         aria-label={`Wear ${itemLabel(chosenItem)}${chosenCount > 1 ? ` (one of ${chosenCount})` : ''}`} onClick={() => wear(tile)}>Wear {itemName(chosenItem)}</button>;
     }
-    return <div className={styles.frame}>
+    return <div ref={frame} className={styles.frame}>
       {/* The arrow keys inside the picker are its own (its grid moves with them): they never move My gladiator's section (Task 33). */}
       <div ref={picker} id={pickerId} className={styles.picker} role="dialog" aria-label={`Change ${name}`} tabIndex={-1} data-arrow-keys="" data-section-focus="">
         <div className={styles.head}>
@@ -373,11 +419,11 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       event.preventDefault();
       closePicker(open);
     }}>
-    <div className={inspection.heading}>
+    <div ref={heading} className={inspection.heading}>
       <h3 id={headingId}>Worn equipment</h3>
       {load && <p className={[load.load > load.capacity ? styles.over : '', loadHelp?.className ?? ''].join(' ').trim() || undefined} {...loadHelp?.row}>{loadHelp?.label ?? 'Load'} <strong>{statText(load.load)} / {statText(load.capacity)}</strong>{loadIsNext ? ' (next slot)' : ''}</p>}
     </div>
-    <div className={inspection.slots} data-slot-row="">
+    <div ref={slotRow} className={inspection.slots} data-slot-row="">
       {equipmentSlots.map(slot => {
         const item = pieceOf(worn[slot]), then = pieceOf(next[slot]), changing = worn[slot] !== next[slot];
         const name = item ? itemName(item) : worn[slot] ? 'Unavailable' : 'Empty';
@@ -398,7 +444,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       })}
     </div>
     {/* The picker is laid over what follows (its place in the order keeps Tab from the slot row into it); the details stay in place under it,
-        and what follows is inert meanwhile, so neither Tab nor a click reaches a control under it. */}
+        and what follows in this section ("At the next slot", the outcome, Retry) is inert meanwhile, so neither Tab nor a click reaches a
+        control under it. Past the section (the planner) a press or the focus closes a desktop popover first (Patch 1.9.2). */}
     {open && renderPicker(open)}
     <div className={styles.details} data-covered={open ? '' : undefined}>
       <EquipmentDetails label="Worn equipment details" item={inspectedItem} detailsRef={detail} rules={rules}

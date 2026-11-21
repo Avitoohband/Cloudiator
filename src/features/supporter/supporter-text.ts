@@ -2,6 +2,7 @@ import type { Sku } from '@contracts/payments';
 import { SKU_NAMES } from '@contracts/payments';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { Section } from '../paging/SectionPager';
+import type { OwnerState } from '@contracts/reads';
 
 export const SUPPORTER_ITEMS: Record<Sku, { name: string; type: string; description: string }> = {
   'supporter-banner': { name: 'Supporter Banner', type: 'Cosmetic · Account-bound', description: 'Shows on your gladiator card and Showoff card. A thank-you for supporting the game. No combat bonus.' },
@@ -38,7 +39,7 @@ export const SUPPORTER_TEXT = {
   // new: show Avi
   commandUnknown: 'This request could not be confirmed. Retry the same request.',
   // new: show Avi
-  renownTitle: 'Buy +10 bag slots', renownButton: 'Buy for 300 renown',
+  renownTitle: 'Buy +10 bag slots', renownButton: (price: number) => `Buy for ${price} renown`,
 };
 export function pendingText(sku: Sku): string {
   if (sku === 'supporter-banner') return SUPPORTER_TEXT.pending;
@@ -53,7 +54,11 @@ export function supporterSections(base: readonly Section[]): readonly Section[] 
 // new: show Avi (the one-purchase line is approved; the maximum and other counts use the same sentence).
 export const bagSlotsLine = (bought: number, capacity: number) => `Bought ${bought} of 3: your bag has ${capacity} slots.`;
 // new: show Avi
-export const renownConfirm = (available: number, capacity: number) => `300 renown from your available renown (${available}). Your bag grows from ${capacity} to ${capacity + 10} slots.`;
+export const renownConfirm = (available: number, capacity: number, price: number) => `${price} renown from your available renown (${available}). Your bag grows from ${capacity} to ${capacity + 10} slots.`;
+/** Payment projections change with ownership/capacity, not with a fresh DTO identity or an equipped choice. */
+export function supporterReadKey(owner: OwnerState | null): string {
+  return owner ? JSON.stringify([owner.gladiatorId, owner.inventoryCapacity, !!owner.looks, owner.looks?.bagSlotsBought ?? null, [...new Set(owner.looks?.owned ?? [])].sort()]) : 'none';
+}
 export function couponSuccess(sku: Sku, capacity: number): string {
   return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
     // new: show Avi

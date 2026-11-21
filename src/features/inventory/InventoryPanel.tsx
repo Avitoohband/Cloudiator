@@ -74,7 +74,7 @@ const SHOPS = 1;
 type HeldOutcome = { place: string; message: string; error: string; retry: boolean; sold: boolean };
 
 export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1,
-  initialSection, sectionRequest = 0, paymentReturn, openLooks = () => {}, forge }: {
+  initialSection, sectionRequest = 0, onSectionRequestHandled, paymentReturn, onReturnHandled, openLooks = () => {}, forge }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; preview?: boolean;
   /** The active rules (Patch 1.6): what an NPC merchant pays for salvage (10 gold a unit under v1, 4 under v2); gear values stay. */
   rules?: Rules;
@@ -83,7 +83,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   /** Counts merchant clicks: each one opens the shops at `initialMerchant` again, even the same merchant's. */
   merchantRequest?: number;
   initialSection?: 'inventory' | 'shops' | 'forge' | 'supporter'; sectionRequest?: number;
+  onSectionRequestHandled?(request: number): void;
   paymentReturn?: PayPalReturn | null; openLooks?(): void;
+  onReturnHandled?(orderId: string): void;
   /** The items UI's Forge goes before Supporter; without it there are three sections and no placeholder. */
   forge?: ReactNode;
 }) {
@@ -131,6 +133,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const [section, setSection] = useState(initialSection ? Math.max(0, sections.findIndex(section => section.id === initialSection)) : initialMerchant ? SHOPS : 0);
   const sectionAsked = useRef(sectionRequest);
   if (sectionAsked.current !== sectionRequest) { sectionAsked.current = sectionRequest; if (initialSection) setSection(Math.max(0, sections.findIndex(entry => entry.id === initialSection))); }
+  useLayoutEffect(() => { if (initialSection) onSectionRequestHandled?.(sectionRequest); }, [initialSection, sectionRequest, onSectionRequestHandled]);
   const shownMerchant = useRef(merchantRequest);
   if (shownMerchant.current !== merchantRequest) { shownMerchant.current = merchantRequest; if (initialMerchant && section !== SHOPS) setSection(SHOPS); }
   const sectionsRef = useRef<HTMLDivElement>(null);
@@ -503,7 +506,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     </div>
     {forge && <div className={styles.section} data-section="forge" hidden={section !== FORGE}>{forge}</div>}
     <div className={styles.section} data-section="supporter" hidden={section !== SUPPORTER}>
-      {section === SUPPORTER && <SupporterShop key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refresh} preview={preview} openLooks={openLooks} reference={paymentReturn} />}
+      {section === SUPPORTER && <SupporterShop key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refresh} preview={preview} openLooks={openLooks} reference={paymentReturn} onReturnHandled={onReturnHandled} />}
       {section === SUPPORTER && <PanelFooter><SectionPager sections={sections} index={section} onGo={setSection} /></PanelFooter>}
     </div>
     </div>

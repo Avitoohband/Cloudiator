@@ -75,7 +75,8 @@ import { useRunningRest } from '../schedule/use-running-rest';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { InventoryPanel } from '../inventory/InventoryPanel';
 import { clearPayPalReturn, readPayPalReturn } from '../supporter/paypal-return';
-import type { PayPalReturn } from '../supporter/useCheckout';
+import { coalescedRead, type PayPalReturn } from '../supporter/useCheckout';
+import { supporterReadKey } from '../supporter/supporter-text';
 import { MarketPanel } from '../market/MarketPanel';
 import { ArenaMenu } from '../arena/ArenaMenu';
 import type { ArenaSample } from '../arena/ArenaPanel';
@@ -378,6 +379,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     if (reference) setPaymentReturn({ reference, account: undefined });
   }, []);
   const openSupporter = useCallback(() => { setSupporterMerchant(shop?.request); setInventorySection('supporter'); setInventoryRequest(n => n + 1); show('inventory'); }, [show, shop?.request]);
+  const sectionRequestHandled = useCallback((request: number) => { if (request === inventoryRequest) setInventorySection('inventory'); }, [inventoryRequest]);
+  const returnHandled = useCallback((orderId: string) => {
+    setPaymentReturn(current => current?.reference.orderId === orderId ? null : current);
+  }, []);
   useEffect(() => {
     if (!paymentReturn || !owner || viewer !== 'player') return;
     if (paymentReturn.account !== undefined && paymentReturn.account !== requestAccount) { setPaymentReturn(null); return; }
@@ -526,6 +531,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     send: command => gateway.command<SendFeedbackValue>(command),
     clock,
   } : undefined), [feedbackOn, gateway, clock]);
+  const receiptsKey = supporterReadKey(owner);
+  const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows((await reads.supporterShop()).orders, clock)) : undefined, [reads, clock, receiptsKey]);
   const messaging = useMemo<MessagingActions | undefined>(() => reads ? {
     feedback,
     watch: {
@@ -537,7 +544,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       },
     },
     load: () => reads.messages(),
-    loadReceipts: async () => receiptRows((await reads.supporterShop()).orders, clock),
+    loadReceipts, receiptsKey,
     // Patch 1.9 Task 29: with the owner's rests that replaced a planned activity (a gateway without that read, or a failed one, lists none).
     loadNotifications: async () => {
       const [read, rested] = await Promise.all([reads.notifications(), reads.rested ? reads.rested().catch(() => []) : Promise.resolve([])]);
@@ -555,7 +562,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       if (!result.ok) throw new Error(result.code);
       await refreshOwner();
     },
-  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, game.ownerReadStart]);
+  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, loadReceipts, receiptsKey]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).
   const openMyFeedback = useCallback(() => {
     send('escape');
@@ -770,7 +777,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
-        initialMerchant={shop?.merchant} merchantRequest={shop?.request} initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} paymentReturn={shownPaymentReturn}
+        initialMerchant={shop?.merchant} merchantRequest={shop?.request} initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} onSectionRequestHandled={sectionRequestHandled}
+        paymentReturn={shownPaymentReturn} onReturnHandled={returnHandled}
         openLooks={() => { setGladiatorSection(3); show('gladiator'); }} /> : null;
       // Anyone browses; the command gateway is a player's only, so a visitor's or a new account's panel cannot send one.
       case 'market': return reads ? <MarketPanel key={ownerId ?? viewer} reads={reads} gateway={viewer === 'player' ? gateway : null} owner={owner} viewer={viewer}

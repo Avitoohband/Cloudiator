@@ -96,7 +96,7 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
   rests.flatMap(rest => (rest.settledAtMs === null ? [] : [{ ...rest, settledAtMs: rest.settledAtMs, rested: true as const }]));
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
-export function MessagesPanel({ id, inbox, load, loadReceipts, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
+export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
   titles, feedback, rules = RULES_V2 }: MessagingActions & {
   id: string;
   inbox: Inbox;
@@ -144,13 +144,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, loadNotifications
   const [seenAtOpen, setSeenAtOpen] = useState(inbox.notificationsSeenMs);
 
   const messages = useLoadedList<ShownMessage>(load, true);
-  const receipts = useLoadedList<ReceiptRow>(loadReceipts ?? loadNoReceipts, !!loadReceipts);
-  const receiptLoader = useRef(loadReceipts);
-  useEffect(() => {
-    if (receiptLoader.current === loadReceipts) return;
-    receiptLoader.current = loadReceipts;
-    if (loadReceipts) receipts.reload();
-  }, [loadReceipts, receipts.reload]);
+  const receipts = useLoadedList<ReceiptRow>(loadReceipts ?? loadNoReceipts, !!loadReceipts, receiptsKey);
   const merged = useMemo(() => mergeReceiptRows(messages.items ?? NO_MESSAGES, receipts.items ?? NO_RECEIPTS), [messages.items, receipts.items]);
   // The account's own feedback: read when My feedback is shown (and again after a send), never just because the panel opened.
   const own = useLoaded<OwnFeedback[]>(feedback ? feedback.load : NO_FEEDBACK, !!feedback && mine);

@@ -9,7 +9,7 @@ import { quietArrivals } from './shell-helpers';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
 
 /** Development-only routed reads and commands; never contacts PayPal, Auth or a database. */
-export async function supporterFlow(context: BrowserContext, options: { renown?: number; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: Sku[]; holdCreate?: Promise<void> } = {}) {
+export async function supporterFlow(context: BrowserContext, options: { renown?: number; renownPrice?: number; couponSku?: Sku; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: Sku[]; holdCreate?: Promise<void> } = {}) {
   await quietArrivals(context); await seedSession(context);
   const owner = structuredClone(ownerFixture), orderId = randomUUID(), now = Date.UTC(2026, 10, 17, 10);
   owner.gladiatorId = randomUUID(); owner.wallets.renown = options.renown ?? 25; owner.reservedFees.renown = 0;
@@ -20,6 +20,7 @@ export async function supporterFlow(context: BrowserContext, options: { renown?:
       looks: { banner: null as 'arena' | 'supporter' | null, pet: null as 'camp-dog' | null } },
   ] };
   let payments: SupporterShopRead = { catalog: structuredClone(PAYMENT_CATALOG), checkoutOpen: !options.paused, orders: [] };
+  if (options.renownPrice !== undefined) payments.catalog.find(item => item.sku === 'bag-slots')!.renownPrice = options.renownPrice;
   const profiles: Record<string, PublicProfile> = {};
   let revision = 1;
   const live = await routeLiveReads(context, { owner, world, profiles, serverNowMs: () => now, payments, checkout: async request => {
@@ -62,14 +63,20 @@ export async function supporterFlow(context: BrowserContext, options: { renown?:
     if (receipts.has(command.operationId)) return answer(receipts.get(command.operationId));
     const success = (value: unknown) => { const result = { ok: true, receiptId: command.operationId, value }; receipts.set(command.operationId, result); return answer(result); };
     if (command.kind === 'buy-bag-slots' || command.kind === 'redeem-coupon') {
-      if (owner.looks!.bagSlotsBought >= 3) return refuse('owned');
-      if (command.kind === 'buy-bag-slots') { if (owner.wallets.renown < 300) return refuse('insufficient-funds'); owner.wallets.renown -= 300; }
+      const sku = command.kind === 'buy-bag-slots' ? 'bag-slots' : options.couponSku ?? 'bag-slots';
+      if (sku === 'bag-slots' ? owner.looks!.bagSlotsBought >= 3 : owner.looks!.owned.includes(sku)) return refuse('owned');
+      if (command.kind === 'buy-bag-slots') {
+        const price = payments.catalog.find(item => item.sku === 'bag-slots')!.renownPrice!;
+        if (owner.wallets.renown - owner.reservedFees.renown < price) return refuse('insufficient-funds'); owner.wallets.renown -= price;
+      }
       else {
         const code = command.code.replaceAll(' ', '').toUpperCase();
         if (used.has(code)) return refuse('redeemed'); if (code !== 'CAMP-2026-GIFT') return refuse('not-found'); used.add(code);
       }
-      owner.looks!.bagSlotsBought++; owner.inventoryCapacity += 10; publish();
-      return success({ sku: 'bag-slots', capacity: owner.inventoryCapacity, bagSlotsBought: owner.looks!.bagSlotsBought });
+      if (sku === 'bag-slots') { owner.looks!.bagSlotsBought++; owner.inventoryCapacity += 10; }
+      else owner.looks!.owned.push(sku);
+      publish();
+      return success({ sku, capacity: owner.inventoryCapacity, bagSlotsBought: owner.looks!.bagSlotsBought });
     }
     if (command.kind === 'set-looks') {
       if (command.banner === 'supporter' && !owner.looks!.owned.includes('supporter-banner')) return refuse('invalid');

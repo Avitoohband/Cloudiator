@@ -52,7 +52,7 @@ describe('approved Supporter shop words', () => {
     expect(SUPPORTER_TEXT.paused).toBe('PayPal checkout is paused for now. Renown and coupons still work.');
     expect(SUPPORTER_TEXT.unreachable).toBe('PayPal could not be reached. Nothing was charged. Try again.');
     expect(SUPPORTER_TEXT.preview).toBe('Paying is unavailable in this preview.');
-    expect(renownConfirm(500, 60)).toBe('300 renown from your available renown (500). Your bag grows from 60 to 70 slots.');
+    expect(renownConfirm(500, 60, 300)).toBe('300 renown from your available renown (500). Your bag grows from 60 to 70 slots.');
     expect(bagSlotsLine(1, 70)).toBe('Bought 1 of 3: your bag has 70 slots.'); expect(bagSlotsLine(3, 90)).toBe('Bought 3 of 3: your bag has 90 slots.');
     expect(couponSuccess('bag-slots', 70)).toBe('Coupon redeemed: +10 bag slots. Your bag now has 70 slots.');
     expect(couponSuccess('camp-dog', 60)).toBe('Coupon redeemed: Camp dog. Choose it in My gladiator ›');
@@ -69,7 +69,8 @@ describe('approved Supporter shop words', () => {
     const owner = { ...ownerFixture, inventoryCapacity: 90, wallets: { money: 100, renown: 500 }, looks: { banner: null, pet: null, owned: [], bagSlotsBought: 3 } };
     const html = renderToStaticMarkup(createElement(SupporterShop, { owner, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data })).replace(/<!--.*?-->/g, '');
     expect(html).toContain('Bought 3 of 3: your bag has 90 slots.');
-    const buttons = [...html.slice(0, html.indexOf('<dialog')).matchAll(/<button([^>]*)>(Buy for (?:\$1\.99|300 renown))<\/button>/g)];
+    const buttons = [...html.slice(0, html.indexOf('<dialog')).matchAll(/<button([^>]*)>(.*?)<\/button>/g)]
+      .filter(match => /^Buy for (?:\$1\.99|300 renown)$/.test(match[2].replace(/<[^>]*>/g, '')));
     expect(buttons).toHaveLength(2); for (const match of buttons) expect(match[1]).toContain('disabled');
   });
   it('appends Supporter shop after Forge when present and leaves three sections without it', () => {

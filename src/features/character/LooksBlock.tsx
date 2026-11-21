@@ -7,13 +7,16 @@ import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT, keepsAttempt } from '@/lib/api/c
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { looksCommand, looksFor } from './looks';
 import styles from './LooksBlock.module.css';
+import { LOOK_PREVIEW } from './look-change';
 
-export function LooksBlock({ owner, send, openShop, openShowoff }: { owner: OwnerState; send(command: SetLooksCommand): Promise<FreeChangeResult<unknown>>; openShop(): void; openShowoff?(): void }) {
+export function LooksBlock({ owner, send, openShop, openShowoff, preview = false }: { owner: OwnerState; send(command: SetLooksCommand): Promise<FreeChangeResult<unknown>>; openShop(): void; openShowoff?(): void; preview?: boolean }) {
   const looks = looksFor(owner), heading = useId(), attempt = useRef<SetLooksCommand | null>(null), lock = useRef(false), alive = useRef(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [previewNotice, setPreviewNotice] = useState(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   async function choose(choice: Partial<Pick<SetLooksCommand, 'banner' | 'pet'>>) {
     if (lock.current) return;
+    if (preview) { setPreviewNotice(true); return; }
     const fresh = looksCommand(owner, choice, attempt.current?.operationId ?? crypto.randomUUID());
     if (!fresh) return;
     const command = attempt.current?.banner === fresh.banner && attempt.current?.pet === fresh.pet ? attempt.current : { ...fresh, operationId: crypto.randomUUID() };
@@ -56,6 +59,7 @@ export function LooksBlock({ owner, send, openShop, openShowoff }: { owner: Owne
       </div>
     </div>
     {error && <p role="alert">{error}</p>}
+    {previewNotice && <p role="status">{LOOK_PREVIEW}</p>}
     <p className={styles.foot}>Choose None to take one off. Skins and dyes will join them here.</p>
     {openShowoff && <button type="button" className={styles.showoff} onClick={openShowoff}>✦ Open my Showoff card</button>}
   </section>;

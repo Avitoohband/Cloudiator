@@ -39,6 +39,8 @@ export type MessagingActions = {
   load(): Promise<ShownMessage[]>;
   /** The owner's payment receipts; display only, excluded from unread counts and read-message. */
   loadReceipts?(): Promise<ReceiptRow[]>;
+  /** Entitlement values that invalidate the receipt read; a new loader identity alone does not. */
+  receiptsKey?: string;
   /** One page of Patch history: 20 patches, newest first, older than `beforeSortKey` when given; `more` when there are older ones. */
   loadPatches(beforeSortKey?: number): Promise<{ items: PatchEntry[]; more: boolean }>;
   /** The results to show, and the newest settled time of every row read (the mark `seeNotifications` is sent up to). */

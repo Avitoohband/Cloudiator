@@ -10,6 +10,16 @@ const owner: Placement = { gladiatorId: 'owner', x: 3, y: 2, facing: 'se', actio
 const tile = (point: { x: number; y: number }) => `${Math.floor(point.x)},${Math.floor(point.y)}`;
 
 describe('presentation-only camp dog placement', () => {
+  it('keeps the 0.6-tile trail smooth through the owner tile during the last 40 percent of a step (Minor 6)', () => {
+    const moving: PetOwner = { ...owner, walk: { path: [{ x: 1, y: 2 }, { x: 6, y: 2 }], startedAt: 0, tilesPerSecond: 1 }, occupied: [] };
+    let previous: number | null = null;
+    for (let time = 1100; time <= 2900; time += 100) {
+      const pose = petPose(moving, map, time)!;
+      expect(pose.x).toBeCloseTo(pointAlong(moving.walk!.path, time / 1000).x - 0.6);
+      if (previous !== null) expect(pose.x - previous).toBeCloseTo(0.1);
+      previous = pose.x;
+    }
+  });
   it('preloads the approved pet atlas together with the existing camp atlases', () => {
     expect(campAtlasKeys(loadAssetManifest(), map)).toEqual(expect.arrayContaining(['gladiators', 'npcs', 'effects', 'pets', map.tilesAtlas, map.propsAtlas]));
   });
@@ -31,7 +41,7 @@ describe('presentation-only camp dog placement', () => {
     for (let now = 0; now <= 4800; now += 100) {
       const pose = petPose(moving, blocked, now);
       if (!pose) continue;
-      expect(tile(pose)).not.toBe(tile(pointAlong(moving.walk!.path, now / 1000)));
+      // A moving trail can share its owner's tile; other actors and blocked tiles remain excluded.
       expect(tile(pose)).not.toBe('2,2'); expect(blocked.walkable[Math.floor(pose.y)][Math.floor(pose.x)]).toBe('1');
     }
   });

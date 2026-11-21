@@ -39,6 +39,7 @@ import {
 import type { HintRowProps } from './stat-hints';
 import styles from './WornEquipment.module.css';
 import { LooksBlock } from './LooksBlock';
+import { saveLooks } from './looks';
 
 /** The Remove tile's key (a tile's key is otherwise its first piece's id). */
 const REMOVE = 'remove';
@@ -408,12 +409,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
           : wearing ? 'Choose a slot to see its stats and weight, or to change it.' : 'No equipment worn. Choose a slot to wear something from your inventory.'} />
     </div>
     {openShop && <div className={styles.details} data-covered={covered ? '' : undefined} inert={covered}>
-      <LooksBlock owner={owner} openShop={openShop} openShowoff={openShowoff} send={async command => {
-        if (preview) return { ok: false, code: 'unavailable' };
-        const result = await gateway.command(command);
-        if (result.ok) await (refreshLooks ?? refresh)();
-        return result;
-      }} />
+      <LooksBlock owner={owner} openShop={openShop} openShowoff={openShowoff} preview={preview}
+        send={command => saveLooks(command, command => gateway.command(command), refreshLooks ?? refresh)} />
     </div>}
     {changed.length > 0 && <section className={styles.pending} aria-labelledby={pendingId} inert={covered}>
       <h4 id={pendingId}>At the next slot</h4>

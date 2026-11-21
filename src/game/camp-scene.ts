@@ -964,14 +964,15 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const dog = manifest.pets.find(pet => pet.id === 'camp-dog'), wanted = new Set<string>();
       const owners = (world?.actors ?? []).filter(actor => actor.looks?.pet === 'camp-dog');
       if (!owners.length && !pets.size) return;
-      const occupied: TilePoint[] = [...views.values()].map(v => ({ x: v.x, y: v.y }));
+      const occupiedPets: TilePoint[] = [];
       if (dog) for (const actor of owners.sort((a, b) => a.gladiatorId.localeCompare(b.gladiatorId))) {
         const v = views.get(actor.gladiatorId), placement = placements.get(actor.gladiatorId);
         if (actor.looks?.pet !== 'camp-dog' || !v || !placement || v.walk?.remove) continue;
+        const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);
         const pose = petPose({ ...placement, action: v.action === 'sleep' || v.action === 'sit' ? v.action : 'idle', facing: v.facing, position: { x: v.x, y: v.y }, occupied,
           walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace } : null }, map, now);
         if (!pose) continue;
-        occupied.push(pose); wanted.add(actor.gladiatorId);
+        occupiedPets.push(pose); wanted.add(actor.gladiatorId);
         const direction = manifest.directions[pose.dir], directional = dog.animations[pose.action];
         const animation = manifest.animations[direction.source === 'ne' ? directional.ne ?? directional.se : directional.se];
         const frame = animation.frames[reducedMotion ? 0 : frameIndex(animation, now + placement.routine.offsetMs)];

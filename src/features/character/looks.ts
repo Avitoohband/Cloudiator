@@ -1,4 +1,4 @@
-import type { SetLooksCommand } from '@contracts/commands';
+import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
 
 export function looksFor(owner: OwnerState) {
@@ -21,6 +21,16 @@ export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): Pa
 export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | null): WorldSnapshot | null {
   if (!world || !owner?.looks) return world;
   const equipped = looksFor(owner);
+  const banner = equipped.banner === 'none' ? null : equipped.banner, pet = equipped.pet === 'none' ? null : equipped.pet;
+  const own = world.actors.find(actor => actor.gladiatorId === owner.gladiatorId);
+  if (!own || (own.looks?.banner === banner && own.looks?.pet === pet)) return world;
   return { ...world, actors: world.actors.map(actor => actor.gladiatorId !== owner.gladiatorId ? actor : { ...actor,
-    looks: { banner: equipped.banner === 'none' ? null : equipped.banner, pet: equipped.pet === 'none' ? null : equipped.pet } }) };
+    looks: { banner, pet } }) };
+}
+
+/** A confirmed save remains confirmed if its follow-up read is temporarily unavailable. */
+export async function saveLooks<T>(command: SetLooksCommand, send: (command: SetLooksCommand) => Promise<FreeChangeResult<T>>, refresh: () => Promise<void>): Promise<FreeChangeResult<T>> {
+  const result = await send(command);
+  if (result.ok) { try { await refresh(); } catch { /* A later owner read catches up; never report a saved choice as unsaved. */ } }
+  return result;
 }

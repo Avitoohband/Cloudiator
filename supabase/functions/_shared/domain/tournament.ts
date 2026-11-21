@@ -1,7 +1,7 @@
 import type { ActivityChoice, LeagueId } from '../contracts/commands.ts';
 import type { BattleLog, CreditedRewards } from '../contracts/events.ts';
 import { applyRatingDelta, copyFighter, leaguesFor, nonEmpty, RETAINED_RULES, type ArenaEntrant } from './arena.ts';
-import type { DeepReadonly, FighterSnapshot, Rules, Seed, SlotWindow } from './types.ts';
+import type { DeepReadonly, FighterSnapshot, FrozenHealthPotion, Rules, Seed, SlotWindow } from './types.ts';
 import { freezeDomain } from './types.ts';
 import { slotAt } from './clock.ts';
 import { tournamentPlacements } from './economy.ts';
@@ -156,6 +156,7 @@ export function partitionTournament(slot: SlotWindow, candidates: readonly Tourn
 /** One frozen bracket entrant: identity, activity, rating before the tournament and its initial arena snapshot. */
 export type TournamentEntry = DeepReadonly<{
   gladiatorId: string; activityId: string; rating: number; fighter: FighterSnapshot;
+  healthPotion?: FrozenHealthPotion;
   /** 1-based place in the seeded random order. Ranks 1 … (size − entrants) receive the first-round byes. */
   rank: number;
 }>;
@@ -255,7 +256,8 @@ export function buildBracket(entries: readonly ArenaEntrant[], seed: Seed): Tour
   const { bouts, ...shape } = frame(slotIndex, first.league, copies.map(c => c.copy.gladiatorId), rules);
   return freezeDomain({ ...shape, seasonId: first.seasonId, league: first.league, slotIndex, rulesVersion: rules.version,
     entries: copies.map(({ copy }, i) => ({ gladiatorId: copy.gladiatorId, activityId: copy.activityId, rating: copy.rating,
-      fighter: copy.fighter, rank: i + 1 })),
+      fighter: copy.fighter, rank: i + 1,
+      ...(copy.healthPotion ? { healthPotion: copy.healthPotion } : {}) })),
     bouts: bouts.map(bout => ({ ...bout,
       result: bout.bye ? { winnerId: bout.placed!.find(entrant => entrant !== null)!, loserId: null, log: null } : null })) });
 }
@@ -288,7 +290,10 @@ function checkGraph(graph: TournamentGraph): void {
     if (!entry || !nonEmpty(entry.gladiatorId) || !nonEmpty(entry.activityId) || ids.has(entry.gladiatorId)
       || activities.has(entry.activityId) || !count(entry.rating) || entry.rating < rules.rating.minimum || entry.rank !== i + 1
       || entry.fighter?.rulesVersion !== graph.rulesVersion) fail();
-    try { validCopy(entry.fighter); } catch { fail(); }
+    try {
+      validCopy(entry.fighter);
+      participantPotion(entry.fighter, entry.healthPotion, 0, rules);
+    } catch { fail(); }
     ids.add(entry.gladiatorId);
     activities.add(entry.activityId);
   });
@@ -318,7 +323,9 @@ function checkGraph(graph: TournamentGraph): void {
 }
 
 /** One bout entrant: identity, activity and the frozen initial snapshot it fights with in every round. */
-export type BoutSide = DeepReadonly<{ gladiatorId: string; activityId: string; fighter: FighterSnapshot }>;
+export type BoutSide = DeepReadonly<{ gladiatorId: string; activityId: string; fighter: FighterSnapshot;
+  /** Initial held count minus this entrant's potion events in earlier stored bouts. */
+  healthPotion?: FrozenHealthPotion }>;
 /**
  * One bounded simulation job: a single fought bout whose parents are resolved. It carries no seed: phase 2 supplies the
  * bout's own stored one-way seed to `runBout`. Retries reuse that seed and these snapshots, so they reproduce the same
@@ -336,12 +343,21 @@ export type BoutJob = DeepReadonly<{
  */
 export function readyBouts(graph: TournamentGraph): BoutJob[] {
   checkGraph(graph);
+  const rules = rulesFor(graph.rulesVersion);
   const winners = winnersOf(graph);
   const entries = new Map(graph.entries.map(entry => [entry.gladiatorId, entry]));
   return graph.bouts.flatMap(bout => {
     const sides = bout.result === null ? sidesOf(bout, winners) : null;
     if (!sides) return [];
-    const side = (id: string): BoutSide => ({ gladiatorId: id, activityId: entries.get(id)!.activityId, fighter: entries.get(id)!.fighter });
+    const side = (id: string): BoutSide => {
+      const entry = entries.get(id)!;
+      const used = graph.bouts.reduce((total, earlier) => total + (earlier.round < bout.round
+        ? earlier.result?.log?.events.filter(event => event.kind === 'potion' && event.drinkerId === id).length ?? 0 : 0), 0);
+      return { gladiatorId: id, activityId: entry.activityId, fighter: entry.fighter,
+        ...(isRulesV3(rules) && entry.healthPotion ? { healthPotion: {
+          belowPercent: entry.healthPotion.belowPercent, count: entry.healthPotion.count - used,
+        } } : {}) };
+    };
     return [freezeDomain({ tournamentId: graph.id, boutId: bout.id, battleId: bout.battleId, round: bout.round, position: bout.position,
       parentBoutIds: [...bout.parentBoutIds], rulesVersion: graph.rulesVersion, revealAtMs: bout.revealAtMs,
       sides: [side(sides[0]), side(sides[1])] as [BoutSide, BoutSide] })];
@@ -359,7 +375,11 @@ export function runBout(job: BoutJob, seed: Seed, names: Readonly<Record<string,
   const sides = job.sides;
   if (!Array.isArray(sides) || sides.length !== 2 || !nonEmpty(job.battleId) || !nonEmpty(seed)) throw new RangeError('Invalid bout job');
   const name = (id: string) => (names !== null && typeof names === 'object' && Object.hasOwn(names, id) && nonEmpty(names[id]) ? names[id] : 'Gladiator');
-  const participant = (side: BoutSide) => ({ id: side.gladiatorId, gladiatorId: side.gladiatorId, name: name(side.gladiatorId), snapshot: side.fighter });
+  const participant = (side: BoutSide) => {
+    const potion = participantPotion(side.fighter, side.healthPotion, side.healthPotion?.count ?? 0, rules);
+    return { id: side.gladiatorId, gladiatorId: side.gladiatorId, name: name(side.gladiatorId), snapshot: side.fighter,
+      ...(potion ? { potion } : {}) };
+  };
   return simulateBattle({ battleId: job.battleId, rulesVersion: rules.version, rules, fighters: [participant(sides[0]), participant(sides[1])] }, seed);
 }
 

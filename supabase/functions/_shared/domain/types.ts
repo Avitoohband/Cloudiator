@@ -63,6 +63,7 @@ export type ActivitySnapshot = DeepReadonly<{
   activityId: string; gladiatorId: string; slotIndex: number; rulesVersion: string; cutoffMs: number;
   choice: ActivityChoice; scheduleVersion: number;
   build: BuildSnapshot; derived: DerivedStats; costs: ActivityCosts; trainingPoints: number;
+  healthPotion?: FrozenHealthPotion;
   /** Accepted preparation allowance; mandatory for v2 at runtime, omittable for historical v1 snapshots. */
   trainingAllowed?: boolean;
   starting: {

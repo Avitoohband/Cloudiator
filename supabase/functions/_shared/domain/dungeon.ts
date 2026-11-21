@@ -6,17 +6,19 @@ import { decimal, fractionValue, makeFighter, multiply } from './combat.ts';
 import { dungeonReward, type DungeonReward } from './economy.ts';
 import type { LootGrant } from './inventory.ts';
 import { simulateSkirmish, type SkirmishUnit } from './party-combat.ts';
+import { participantPotion } from './potions.ts';
 import { seededRandom } from './random.ts';
 import { hasV2Economy, isRulesV3, requireRetained } from './rules.ts';
 import { freezeDomain, type BuildSnapshot, type Catalog, type DeepReadonly, type Dungeon, type DungeonMonster,
   type Attributes, type EquipmentSlot, type FighterSnapshot, type HiredRole, type ItemInstance, type Rules,
-  type RulesV3, type Seed, type Stance } from './types.ts';
+  type FrozenHealthPotion, type RulesV3, type Seed, type Stance } from './types.ts';
 
 type Seat = 0 | 1 | 2;
 type Ordinal = 1 | 2 | 3 | 4;
 export type DungeonBot = Readonly<{ gladiatorId: string; activityId: string; name: string; level: number; role: HiredRole }>;
 export type DungeonSeat = DeepReadonly<
-  { seat: Seat; kind: 'human'; gladiatorId: string; activityId: string; name: string; level: number; build: BuildSnapshot }
+  { seat: Seat; kind: 'human'; gladiatorId: string; activityId: string; name: string; level: number; build: BuildSnapshot;
+    healthPotion?: FrozenHealthPotion }
   | (DungeonBot & { seat: Seat; kind: 'bot' })
   | { seat: Seat; kind: 'hireling'; role: HiredRole }
 >;
@@ -244,6 +246,7 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     } else throw new RangeError('Invalid dungeon seat');
   }
   if (humans.length === 0) throw new RangeError('A dungeon party requires a human member');
+  const potionsLeft = new Map(humans.map(human => [human.gladiatorId, human.healthPotion?.count ?? 0]));
 
   const boss = isRulesV3(retained) ? (() => {
     const entry = party.map(unit => unit.snapshot.armor);
@@ -269,7 +272,15 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
       gladiatorId: null, name: monster.name, side: 1, role: kind === 'major' ? 'major' : 'monster', seat: null,
       snapshot: monsterFighter(monster, retained) }));
     const log = simulateSkirmish({ battleId: `${runId}:fight:${ordinal}`, rulesVersion: retained.version, rules: retained,
-      units: [...party, ...enemies] }, `${seed}:fight:${ordinal}`);
+      units: [...party.map(unit => {
+        const human = humans.find(seat => seat.gladiatorId === unit.id);
+        if (!human) return unit;
+        const potion = participantPotion(unit.snapshot, human.healthPotion, potionsLeft.get(unit.id)!, retained);
+        return potion ? { ...unit, potion } : unit;
+      }), ...enemies] }, `${seed}:fight:${ordinal}`);
+    for (const event of log.events) if (event.kind === 'potion' && potionsLeft.has(event.drinkerId)) {
+      potionsLeft.set(event.drinkerId, potionsLeft.get(event.drinkerId)! - 1);
+    }
     const won = log.winnerSide === 0;
     const end = offsetMs + log.durationMs;
     fights.push({ ordinal, kind, offsetMs, log, won });

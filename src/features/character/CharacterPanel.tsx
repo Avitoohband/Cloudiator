@@ -204,7 +204,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
     // unfocusable: a focusable planner would also catch the focus a busy build form hands back to the panel (review fix, 2026-11-17).
     const frame = requestAnimationFrame(() => {
       const planner = holder.current?.querySelector<HTMLElement>('[data-build-planner]');
-      planner?.querySelector<HTMLElement>('#build-potion, #build-stance')?.focus({ preventScroll: true });
+      (planner?.querySelector<HTMLElement>('#build-potion') ?? planner?.querySelector<HTMLElement>('#build-stance'))?.focus({ preventScroll: true });
       planner?.scrollIntoView({ block: 'start' });
     });
     return () => cancelAnimationFrame(frame);

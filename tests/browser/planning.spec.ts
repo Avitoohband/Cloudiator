@@ -62,7 +62,8 @@ async function planningFlow(context: BrowserContext, setup?: (state: OwnerState)
             return json({ ok: false, code: 'invalid' }, 409);
           }
           state.buildVersion++;
-          state.pendingBuild = { build: { version: state.buildVersion, classId: command.classId, stance: command.stance, allocations: command.allocation, equipment: command.equipment },
+          state.pendingBuild = { build: { version: state.buildVersion, classId: command.classId, stance: command.stance, allocations: command.allocation, equipment: command.equipment,
+            healthPotionBelow: command.healthPotionBelow ?? current.healthPotionBelow ?? 40 },
             effectiveSlotIndex: state.processedSlotIndex + 1, reservedMoney: 0, reservedItemIds: [], operationId: command.operationId };
           result = { ok: true, receiptId: randomUUID(), value: state.pendingBuild };
         } else if (command.kind === 'cancel-build') {
@@ -98,6 +99,30 @@ test.beforeEach(() => { test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Liv
 
 /** The shared display clock's time in the page. */
 const clockNow = (page: Page) => page.evaluate(() => window.__cloudiatorShell!.clock.now());
+
+test('saves the health-potion share with the build and shows it in the current build line (battle plan)', async ({ page, context }) => {
+  const flow = await planningFlow(context);
+  await page.goto('/game/');
+  await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const select = page.getByRole('combobox', { name: 'Health potion', exact: true });
+  await expect(select).toHaveAttribute('id', 'build-potion');
+  await expect(select).toHaveValue('40');
+  await expect(select.locator('option')).toHaveText(['Never drink one', 'Below 25% health', 'Below 40% health', 'Below 60% health']);
+  await expect(page.getByTestId('current-build')).toContainText('guardian · balanced · health potion below 40%');
+  await select.selectOption('60');
+  await page.getByRole('button', { name: 'Queue build', exact: true }).click();
+  await expect(page.getByTestId('pending-build')).toContainText('guardian · balanced · health potion below 60%');
+  expect(flow.commands).toHaveLength(1);
+  expect(flow.commands[0]).toMatchObject({ kind: 'queue-build', healthPotionBelow: 60 });
+  await expect(page.getByTestId('current-build')).toContainText('health potion below 40%');
+  // The next slot applies the queued build; no optimistic replacement before that boundary.
+  const state = flow.state();
+  state.currentBuild = structuredClone(state.pendingBuild!.build); state.pendingBuild = null; state.buildVersion++;
+  flow.publish();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByTestId('current-build')).toContainText('guardian · balanced · health potion below 60%');
+  await expect(select).toHaveValue('60');
+});
 
 test('queues, confirms and cancels pending builds without optimistic current replacement', async ({ page, context }, testInfo) => {
   const flow = await planningFlow(context);

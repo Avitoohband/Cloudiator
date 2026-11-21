@@ -1,6 +1,6 @@
-import type { PartyAttack, PartyBattleLog, PartyVictory } from '@contracts/events';
+import type { PartyBattleLog } from '@contracts/events';
 
-export type PartyReplayEvent = Readonly<PartyAttack> | Readonly<PartyVictory>;
+export type PartyReplayEvent = Readonly<PartyBattleLog['events'][number]>;
 export type PartyReplayGroup = {
   readonly index: number;
   readonly elapsedMs: number;
@@ -33,8 +33,6 @@ export function groupPartyReplay(log: PartyBattleLog): readonly PartyReplayGroup
 
   const groups: { index: number; elapsedMs: number; events: PartyReplayEvent[] }[] = [];
   for (const event of log.events) {
-    // Task 13 adds potion replay support; this legacy adapter handles attacks and victories.
-    if (event.kind !== 'attack' && event.kind !== 'victory') continue;
     let group = groups.at(-1);
     if (group?.elapsedMs !== event.elapsedMs) {
       group = { index: groups.length, elapsedMs: event.elapsedMs, events: [] };
@@ -68,8 +66,8 @@ export function reducePartyReplay(log: PartyBattleLog, throughMs: number): Party
       if (event.kind === 'victory') {
         result = { winnerSide: event.winnerSide, victoryReason: event.reason, tieBreakReason: log.tieBreakReason };
       } else {
-        const defender = indices.get(event.defenderId);
-        if (defender !== undefined) hp[defender] = event.healthAfter;
+        const target = indices.get(event.kind === 'potion' ? event.drinkerId : event.defenderId);
+        if (target !== undefined) hp[target] = event.healthAfter;
       }
     }
   }

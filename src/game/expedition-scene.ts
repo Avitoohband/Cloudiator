@@ -104,7 +104,7 @@ const WAITING_STAGGER_MS = 370;
 const NAME_LABEL_GAP = 2;
 /** Back at camp, the gladiator fades out of the scene over this long (at once with reduced motion). */
 const HERO_LEAVE_MS = 1500;
-const LABEL_COLORS: Record<LabelPose['kind'], string> = { damage: '#ffffff', critical: '#ffe48f', guard: '#8edcf4', miss: '#d4d4d8' };
+const LABEL_COLORS: Record<LabelPose['kind'], string> = { damage: '#ffffff', critical: '#ffe48f', guard: '#8edcf4', miss: '#d4d4d8', heal: '#7dffa8' };
 /** Damage labels rise from just above the gladiator's name label (46 px over the feet), never over it. */
 const LABEL_LIFT = 14;
 

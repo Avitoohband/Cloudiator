@@ -10,6 +10,18 @@ import { lookFor, planActorRoutine } from '@/game/actors';
 import { NPC_CLOTH, backdropFor, creatureFor, fighterLook, planStage, stageAt, stageLayout, type StageFrame, type StageLayout } from '@/game/battle-stage';
 import { REPLAY_OUTRO_MS } from '@/game/replay';
 import { FIXTURE_BATTLE_LOGS } from '../fixtures/battles';
+import { POTION_REPLAY } from '../fixtures/potion-replay';
+
+it('places a heal label above the drinker at the recorded time and removes it on seek (health potion)', () => {
+  const plan = planStage(POTION_REPLAY, loadAssetManifest());
+  const layout = stageLayout(loadAssetManifest(), 360, 300);
+  expect(stageAt(plan, 9_059, layout).labels.some(label => label.text === '+54')).toBe(false);
+  const drink = stageAt(plan, 9_060, layout).labels.find(label => label.text === '+54');
+  expect(drink).toMatchObject({ kind: 'heal', target: 0, x: layout.feet[0].x, alpha: 1 });
+  expect(drink!.y).toBeLessThan(layout.feet[0].y);
+  expect(stageAt(plan, 9_860, layout).labels.some(label => label.text === '+54')).toBe(false);
+  expect(stageAt(plan, 9_060, layout, { reducedMotion: true }).labels[0]).toMatchObject({ kind: 'heal', target: 0 });
+});
 
 const manifest = loadAssetManifest();
 const PUBLIC = join(__dirname, '..', '..', 'public', 'assets');

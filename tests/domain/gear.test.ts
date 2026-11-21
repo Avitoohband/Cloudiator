@@ -71,10 +71,36 @@ describe('wornNow and nextEquipment', () => {
 });
 
 describe('wearCommand', () => {
+  it('keeps the base build’s health-potion share through gear changes (battle plan)', () => {
+    const state = owner(); state.currentBuild.healthPotionBelow = 25;
+    expect(queued(wearCommand(state, sword2.id, OPERATION)).healthPotionBelow).toBe(25);
+    state.pendingBuild = { build: { ...state.currentBuild, healthPotionBelow: 60 }, effectiveSlotIndex: 373_250,
+      reservedMoney: 0, reservedItemIds: [], operationId: OPERATION };
+    expect(queued(wearCommand(state, sword2.id, OPERATION)).healthPotionBelow).toBe(60);
+    expect(keepsOtherChanges(state)).toBe(true);
+    expect(queued(cancelGearCommand(state, OPERATION)).healthPotionBelow).toBe(60);
+    state.pendingBuild.build.healthPotionBelow = 0;
+    expect(queued(removeCommand(state, 'weapon', OPERATION)).healthPotionBelow).toBe(0);
+  });
+
+  it('compares a missing share as 40 and keeps an explicit default when gear changes (battle plan)', () => {
+    const state = owner(); delete state.currentBuild.healthPotionBelow;
+    state.pendingBuild = { build: { ...state.currentBuild, healthPotionBelow: 40 }, effectiveSlotIndex: 373_250,
+      reservedMoney: 0, reservedItemIds: [], operationId: OPERATION };
+    expect(keepsOtherChanges(state)).toBe(false);
+    expect(cancelGearCommand(state, OPERATION).kind).toBe('cancel-build');
+    expect(queued(wearCommand(state, sword2.id, OPERATION)).healthPotionBelow).toBe(40);
+    state.currentBuild.healthPotionBelow = 40; delete state.pendingBuild.build.healthPotionBelow;
+    expect(keepsOtherChanges(state)).toBe(false);
+    expect(cancelGearCommand(state, OPERATION).kind).toBe('cancel-build');
+    expect(queued(wearCommand(state, sword2.id, OPERATION)).healthPotionBelow).toBe(40);
+  });
+
   it('queues the whole build with only the weapon changed when a second sword is worn', () => {
     const state = owner();
     expect(wearCommand(state, sword2.id, OPERATION)).toEqual({
       kind: 'queue-build', operationId: OPERATION, expectedVersion: 7, classId: 'guardian', stance: 'balanced',
+      healthPotionBelow: 40,
       allocation: { strength: 3, agility: 2, vitality: 2, endurance: 2, precision: 1 },
       equipment: { weapon: sword2.id, offHand: shield.id, head: hood.id, body: null, feet: null },
     });
@@ -123,6 +149,7 @@ describe('wearCommand', () => {
     expect(wearCommand(spearQueued, sword.id, OPERATION)).toEqual({ kind: 'cancel-build', operationId: OPERATION, expectedVersion: 7 });
     expect(wearCommand(spearQueued, sword2.id, OPERATION)).toEqual({
       kind: 'queue-build', operationId: OPERATION, expectedVersion: 7, classId: 'guardian', stance: 'balanced',
+      healthPotionBelow: 40,
       allocation: { strength: 3, agility: 2, vitality: 2, endurance: 2, precision: 1 },
       equipment: { weapon: sword2.id, offHand: shield.id, head: hood.id, body: null, feet: null },
     });
@@ -227,7 +254,7 @@ describe('removeCommand', () => {
   // My gladiator's picker (Patch 1.9): Remove is the same whole-build command with the slot set to null.
   it('empties the slot from the next slot and keeps the rest of the next build', () => {
     expect(removeCommand(owner(), 'head', OPERATION)).toEqual({ kind: 'queue-build', operationId: OPERATION, expectedVersion: 7, classId: 'guardian',
-      stance: 'balanced', allocation: { strength: 3, agility: 2, vitality: 2, endurance: 2, precision: 1 }, equipment: gear({ weapon: sword.id, offHand: shield.id, head: null }) });
+      stance: 'balanced', healthPotionBelow: 40, allocation: { strength: 3, agility: 2, vitality: 2, endurance: 2, precision: 1 }, equipment: gear({ weapon: sword.id, offHand: shield.id, head: null }) });
     const state = owner({ pending: { stance: 'offensive', equipment: { weapon: sword2.id } } });
     expect(queued(removeCommand(state, 'offHand', OPERATION))).toMatchObject({ stance: 'offensive', equipment: gear({ weapon: sword2.id, offHand: null, head: hood.id }) });
   });
@@ -250,6 +277,7 @@ describe('cancelGearCommand', () => {
     const state = owner({ pending: { stance: 'offensive', equipment: { weapon: spear.id, offHand: null, head: helmet.id } } });
     expect(cancelGearCommand(state, OPERATION)).toEqual({
       kind: 'queue-build', operationId: OPERATION, expectedVersion: 7, classId: 'guardian', stance: 'offensive',
+      healthPotionBelow: 40,
       allocation: { strength: 3, agility: 2, vitality: 2, endurance: 2, precision: 1 },
       equipment: { weapon: sword.id, offHand: shield.id, head: hood.id, body: null, feet: null },
     });

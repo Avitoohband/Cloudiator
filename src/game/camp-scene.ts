@@ -174,7 +174,7 @@ const WHEEL_LINE = 40;
 const WHEEL_IDLE_MS = 250;
 /** Pointer travel (CSS px) before a press becomes a drag: the shell's camp-click travel too (13.7 review). */
 const DRAG_THRESHOLD = CLICK_TRAVEL_PX;
-const LABEL_COLORS: Record<LabelPose['kind'], string> = { damage: '#ffffff', critical: '#ffe48f', guard: '#8edcf4', miss: '#d4d4d8' };
+const LABEL_COLORS: Record<LabelPose['kind'], string> = { damage: '#ffffff', critical: '#ffe48f', guard: '#8edcf4', miss: '#d4d4d8', heal: '#7dffa8' };
 /**
  * Nameplates sit this far over the feet, and an NPC tag this far when its nameplate shows too (art px). A sleeper's name sits
  * SLEEP_NAME_LIFT over its feet instead, just over the "ZzZ" rising from its head (src/game/sleep-zzz.ts, Task 11b).

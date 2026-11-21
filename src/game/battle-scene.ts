@@ -7,6 +7,7 @@ import type { BattleLog } from '@contracts/events';
 import type { Appearance } from '@domain/appearance';
 import type { AssetManifest, CloseupTheme } from './assets';
 import { backdropFor, planStage, stageAt, stageLayout, type FighterPose, type LabelPose, type StageLayout } from './battle-stage';
+import { POTION_ART } from './potion-art';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -43,7 +44,7 @@ export type BattleDebugState = {
   fighters: { id: string; name: string; kind: string; atlas: string; action: string; animation: string; frame: number; frames: string[];
     x: number; y: number; scaleX: number; scaleY: number; depth: number; layers: { id: string; tint: number | null }[] }[];
   effects: { sequence: number; effect: string; frameName: string; target: 0 | 1; x: number; y: number; flip: boolean; scale: number; visible: boolean }[];
-  labels: { text: string; target: 0 | 1; x: number; y: number; alpha: number }[];
+  labels: { text: string; target: 0 | 1; x: number; y: number; alpha: number; color: string; potion: boolean }[];
   shake: { x: number; y: number };
   flash: number;
 };
@@ -60,6 +61,7 @@ const LABEL_STYLE: Record<LabelPose['kind'], { color: string; size: number }> = 
   critical: { color: '#ffe48f', size: 22 },
   guard: { color: '#8edcf4', size: 18 },
   miss: { color: '#d4d4d8', size: 16 },
+  heal: { color: '#7dffa8', size: 22 },
 };
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -81,7 +83,8 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
   const effectPool: Sprite[] = [];
   const effectInfo: { sequence: number; effect: string; frameName: string; target: 0 | 1 }[] = [];
   const labelPool: Text[] = [];
-  const labelInfo: { text: string; target: 0 | 1 }[] = [];
+  const potionPool: PhaserNS.GameObjects.Image[] = [];
+  const labelInfo: { text: string; target: 0 | 1; color: string; potion: boolean }[] = [];
   let shake = { x: 0, y: 0 };
   let flash = 0;
 
@@ -105,6 +108,16 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
     create() {
       if (failed) return;
       try {
+        if (plan.labels.some(label => label.kind === 'heal')) {
+          const texture = this.textures.createCanvas('health-potion', 16, 16);
+          if (!texture) { this.fail('assets', 'health-potion'); return; }
+          const context = texture.getContext(), art = POTION_ART['health-potion'];
+          art.rows.forEach((row, y) => [...row].forEach((pixel, x) => {
+            if (pixel === '.') return;
+            context.fillStyle = art.colors[pixel]; context.fillRect(x, y, 1, 1);
+          }));
+          texture.refresh();
+        }
         this.cameras.main.setBackgroundColor('#1a1423');
         backdrop = this.add.image(0, 0, closeups.atlas, closeups.backdrops[theme]).setOrigin(0, 0).setScale(closeups.scale).setDepth(0);
         for (let i = 0; i < 2; i += 1) {
@@ -176,11 +189,17 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
           .setOrigin(0.5, 1).setResolution(2).setDepth(40));
         const style = LABEL_STYLE[l.kind];
         if (text.text !== l.text) text.setText(l.text);
-        text.setColor(style.color).setFontSize(style.size).setPosition(l.x, l.y).setAlpha(l.alpha).setVisible(true);
-        labelInfo[k] = { text: l.text, target: l.target };
+        const phone = layout.width <= 480;
+        text.setColor(style.color).setFontSize(l.kind === 'heal' && phone ? 15 : style.size).setPosition(l.x, l.y).setAlpha(l.alpha).setVisible(true);
+        if (l.kind === 'heal') {
+          const potion = potionPool[k] ?? (potionPool[k] = this.add.image(0, 0, 'health-potion').setOrigin(0.5, 0).setDepth(40));
+          potion.setPosition(l.x, l.y + 2).setScale(phone ? 22 / 16 : 2).setAlpha(l.alpha).setVisible(true);
+        } else potionPool[k]?.setVisible(false);
+        labelInfo[k] = { text: l.text, target: l.target, color: style.color, potion: potionPool[k]?.visible ?? false };
       });
       for (let k = frame.labels.length; k < labelPool.length; k += 1) if (labelPool[k].visible) labelPool[k].setVisible(false);
       labelInfo.length = frame.labels.length;
+      for (let k = frame.labels.length; k < potionPool.length; k += 1) potionPool[k]?.setVisible(false);
       flashRect?.setFillStyle(0xffffff, flash);
     }
   }

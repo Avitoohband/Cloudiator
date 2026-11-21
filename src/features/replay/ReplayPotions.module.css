@@ -1,0 +1,47 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 2px 10px 2px 6px;
+  border: 1px solid #2f6b4a;
+  border-radius: 999px;
+  background: #132a1f;
+  color: #d8f2e2;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 32px;
+  width: 100%;
+}
+
+.track > input {
+  flex: 1;
+}
+
+/* Account for the thumb's radius so a bottle meets the thumb at the drink's time. */
+.marks {
+  position: absolute;
+  top: -10px;
+  right: 8px;
+  left: 8px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.mark {
+  position: absolute;
+  transform: translateX(-50%);
+  line-height: 0;
+  pointer-events: auto;
+}

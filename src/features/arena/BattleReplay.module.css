@@ -4,6 +4,8 @@
   min-width: 0;
 }
 
+.potion { color: #9be3b1; }
+
 /* The title is an h1 on the replay page; an embedding page may choose a lower level (headingLevel). */
 .header {
   display: grid;

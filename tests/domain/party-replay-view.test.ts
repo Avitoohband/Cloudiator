@@ -6,6 +6,7 @@ import { PartyFightReplay, PartyReplayView } from '@/features/dungeon/PartyRepla
 import cleared from '../fixtures/dungeons/member-fell-party-cleared.json';
 import lost from '../fixtures/dungeons/room-lost.json';
 import full from '../fixtures/dungeons/full-victory.json';
+import { POTION_PARTY_REPLAY } from '../fixtures/potion-replay';
 
 const logOf = (fixture: typeof cleared | typeof lost | typeof full, ordinal: number) =>
   fixture.fights[ordinal - 1].log as unknown as PartyBattleLog;
@@ -13,6 +14,17 @@ const noop = () => undefined;
 const view = (log: PartyBattleLog, positionMs = 0) => renderToStaticMarkup(createElement(PartyReplayView, {
   log, positionMs, playing: false, speed: 'normal', onToggle: noop, onSeek: noop, onSpeed: noop, onRestart: noop, onSkip: noop,
 })).replaceAll('<!-- -->', '');
+
+it('shows the drinker’s potion chip from the drink onward and a bottle on the track (health potion)', () => {
+  const before = view(POTION_PARTY_REPLAY, 9_059), after = view(POTION_PARTY_REPLAY, 9_060);
+  expect(before).not.toContain('Drank a health potion');
+  expect(after).toMatch(/aria-label="Aster health"[^>]*aria-valuenow="128"/);
+  expect(after).toMatch(/data-potion-drinker="aster"[^]*?Drank a health potion · \+54/);
+  expect(after.match(/Drank a health potion/g)).toHaveLength(1);
+  expect(before).toMatch(/title="Health potion"[^]*?data-item-icon="health-potion"/);
+  expect(view(POTION_PARTY_REPLAY, Infinity)).toContain('Drank a health potion · +54');
+  expect(view(POTION_PARTY_REPLAY, 9_059)).not.toContain('Drank a health potion');
+});
 
 it('names playback controls and shows six recorded health meters before the first attack', () => {
   const html = view(logOf(full, 1));

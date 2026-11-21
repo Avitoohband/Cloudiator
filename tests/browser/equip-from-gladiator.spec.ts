@@ -91,6 +91,7 @@ async function expectWearWaiting(scope: Locator, name: string) {
 }
 /** Only a change of the chosen piece is announced (review Minor 2): the picker's status line, never the previewed card. */
 const chosenStatus = (scope: Locator) => scope.locator('[data-chosen-status]');
+const pickerItemLine = (scope: Locator) => scope.locator('[data-picker-item] + p');
 const clockNow = (page: Page) => page.evaluate(() => window.__cloudiatorShell!.clock.now());
 const effectiveTime = async (page: Page, processedSlotIndex: number) => slotTime(page, (processedSlotIndex + 1) * SLOT_MS, await clockNow(page));
 /** Waits for the phone sheet's rise (0.2 s) so boxes and screenshots read the settled layout. */
@@ -114,12 +115,15 @@ test.describe('equip from My gladiator (live)', () => {
     await choose(common);
     await expect(pick(dialog, uncommon)).toHaveCSS('border-color', 'rgb(79, 117, 96)');
     await expect(pick(dialog, rare)).toHaveCSS('border-color', 'rgb(97, 125, 169)');
-    for (const [item, name] of [
-      [common, 'Common Sword · L10'], [uncommon, 'Uncommon Sword · L10'], [rare, 'Rare Sword · L10'], [renown, 'Common Sword · L10 · Account-bound'],
+    for (const [item, name, line] of [
+      [common, 'Common Sword · L10', 'Tradable'], [uncommon, 'Uncommon Sword · L10', 'Tradable'], [rare, 'Rare Sword · L10', 'Tradable'],
+      [renown, 'Common Sword · L10 · Account-bound', null],
     ] as const) {
       await choose(item);
       await expect(heading).toBeVisible();
       await expect(heading).toHaveText(name);
+      if (line === null) await expect(pickerItemLine(dialog)).toHaveCount(0);
+      else await expect(pickerItemLine(dialog)).toHaveText(line);
       await expect(pick(dialog, item)).toHaveAttribute('aria-pressed', 'true');
       if (item === uncommon) await expect(heading.locator('[data-rarity]')).toHaveCSS('color', 'rgb(163, 223, 181)');
       if (item === rare) await expect(heading.locator('[data-rarity]')).toHaveCSS('color', 'rgb(183, 206, 242)');
@@ -130,7 +134,9 @@ test.describe('equip from My gladiator (live)', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
     expect(await contrastIssues(heading)).toEqual([]);
     await expect(dialog.locator('[aria-live]:not([data-chosen-status])')).toHaveCount(0);
+    await expect(chosenStatus(dialog)).toHaveText('Sword, Level 10 · common · Account-bound');
     await choose(common);
+    await expect(chosenStatus(dialog)).toHaveText('Sword, Level 10 · common · Tradable');
     if (!hasTouch) {
       await pick(dialog, rare).hover();
       await expect(heading).toHaveText('Rare Sword · L10');
@@ -221,7 +227,8 @@ test.describe('equip from My gladiator (live)', () => {
     await expect(wearButton(dialog)).toHaveText('Wear Sword');
     await expect(wearButton(dialog)).toHaveAccessibleName('Wear Sword, level 1 common (one of 2)');
     await expect(dialog).toContainText('You own 2. Wear takes one.');
-    await expect(dialog).toContainText('Level 1 · common · Tradable · 2 owned');
+    await expect(pickerItemLine(dialog)).toHaveText('Tradable · 2 owned');
+    await expect(chosenStatus(dialog)).toHaveText('Sword, Level 1 · common · Tradable · 2 owned');
     await expectRow(dialog, 'Damage', ['6', '6', '=']);
     await expectRow(dialog, 'Attack interval', ['1.00 s', '1.00 s', '=']);
     await expectRow(dialog, 'Weight', ['4', '4', '=']);
@@ -748,7 +755,7 @@ test.describe('equip from My gladiator (live)', () => {
       await dialog.getByRole('heading', { name: 'Weapon', exact: true }).click();
       await pick(dialog, low1).hover();
       await expectRow(dialog, 'Damage', ['–', '6', '+6']);
-      await expect(dialog).toContainText('Level 1 · common · Tradable · 2 owned');
+      await expect(pickerItemLine(dialog)).toHaveText('Tradable · 2 owned');
       await expectWearWaiting(dialog, 'Wear Sword, level 5 common');
       await dialog.getByRole('heading', { name: 'Weapon', exact: true }).hover();
       await expectRow(dialog, 'Damage', ['–', '9', '+9']);

@@ -33,7 +33,6 @@ import {
   wornNow, type GearCommand,
 } from '../inventory/gear';
 import { ItemHeading, ItemIcon } from '../inventory/ItemPresentation';
-import { itemDetail } from '../inventory/item-presentation';
 import { joinsStack, type StackTile } from '../inventory/stacks';
 import { slotTimeText } from '../schedule/slot-time';
 import { useMinuteNow } from '../schedule/use-minute-now';
@@ -318,6 +317,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     const tabStop = stop !== null && keys.includes(stop) ? stop : tile?.key ?? (removing ? REMOVE : keys[0]);
     const chosenItem = tile?.items[0], chosenCount = tile?.items.length ?? 0, chosenState = chosenItem ? wearState(owner, chosenItem) : null;
     const item = shownTile?.items[0], count = shownTile?.items.length ?? 0;
+    const cardDetail = item ? [item.binding === 'bound' ? '' : 'Tradable', count > 1 ? `${count} owned` : ''].filter(Boolean).join(' · ')
+      : `${name} left empty`;
     const comparison = item || showingRemove ? compareChoice(owner, slot, item ?? null) : null;
     const blocked = item ? lockText(owner, item) : null;
     const chosenBlocked = chosenItem ? lockText(owner, chosenItem) : null;
@@ -382,7 +383,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
                 {item ? <ItemIcon catalogId={item.catalogId} size={40} /> : <span className={styles.removeIcon} aria-hidden="true">✕</span>}
                 <div>
                   <h5 data-picker-item="">{item ? <ItemHeading item={item} /> : `Remove ${now ? itemName(now) : 'the piece'}`}</h5>
-                  <p>{item ? `${itemDetail(item)} · ${binding(item)}${count > 1 ? ` · ${count} owned` : ''}` : `${name} left empty`}</p>
+                  {cardDetail && <p>{cardDetail}</p>}
                 </div>
               </div>
               <table className={styles.compare}>

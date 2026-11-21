@@ -219,3 +219,22 @@ test('the routed dungeon fixture with expired detail still exposes its public re
   await expect(gateway.dungeonFight(runId, 4)).rejects.toMatchObject({ code: 'not-found' });
   expect((await gateway.notifications()).items[0]).toMatchObject({ destination: 'Wolf Den', summary: { rewards: { xp: 12, money: 2, items: [] } } });
 });
+
+test('caps a stored party log at 9,361 events besides its drinks, and at one drink per party unit (health potion)', async () => {
+  // 24-dungeons.sql's v2 maximum (12 × 480 attacks, 6 × 120 × 5 sweep hits and the victory), with SQL34 B3's one drink per party unit.
+  const other = { kind: 'attack' }, drink = { kind: 'potion' };
+  const events = (others: number, drinks: number) => [...Array(others).fill(other), ...Array(drinks).fill(drink)];
+  expect(reads.PARTY_LOG_EVENT_CAP).toBe(9_361);
+  for (const [others, drinks, party, fits] of [[9_361, 0, 3, true], [9_362, 0, 6, false], [9_361, 3, 3, true], [9_361, 4, 3, false],
+    [9_362, 1, 3, false], [1, 1, 1, true], [1, 2, 1, false]] as const) {
+    expect(reads.partyLogEventsFit(events(others, drinks), party), `${others} + ${drinks} for ${party}`).toBe(fits);
+  }
+  // Read through the gateway, a log of 9,361 events (no drink) is served and one more event is refused.
+  const attack = first.events.find(event => event.kind === 'attack')!, victory = first.events.at(-1)!;
+  const padded = (count: number): PartyBattleLog => ({ ...first, events: [
+    ...Array.from({ length: count - 1 }, (_, sequence) => ({ ...attack, sequence, elapsedMs: attack.elapsedMs })),
+    { ...victory, sequence: count - 1 }] });
+  const { client } = api({ dungeonFights: [wire(run, 1, padded(9_361)), wire(run, 2, { ...padded(9_362), battleId: `${run}:fight:2` })] });
+  expect((await reads.readDungeonFight(client, run, 1)).events).toHaveLength(9_361);
+  await expect(reads.readDungeonFight(client, run, 2)).rejects.toMatchObject({ code: 'unavailable' });
+});

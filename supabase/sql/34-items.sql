@@ -80,6 +80,39 @@
 --      game day (by statement_timestamp(), as dailyReward; a row dated after it counts as its, as the drink counts it) and when the
 --      next game day starts.
 --
+-- B3. The health potion in fights (Task 9; Avi, 2026-11-17, Q1: drunk by the gladiator itself in every fight while it holds potions).
+--    The build carries the share like the stance, each activity freezes it with the potions held at its cutoff, the fights drink them
+--    (Task 7's potion event, Task 8's v3 executors) and settlement takes what was drunk. SQL34 relies on nothing of SQL35 or SQL36; SQL35
+--    restates these functions from here (rulings R2, R15, R16). Each restated function is copied from its latest source and changed only
+--    as said here:
+--    - private.planning_command (24-dungeons.sql; 25-33 do not restate it): queue-build accepts an optional healthPotionBelow, one of 0
+--      (never), 25, 40 and 60, else invalid; the queued build carries it, else the current build's, else 40.
+--    - private.frozen_health_potion(gid, rules_version), new (stable): null under v1 and v2, for the current build's share 0 (a build
+--      without one is 40), or with no health-potion unit held in an unreserved stack outside a pending build (a listed stack is
+--      reserved); else {belowPercent, count} (domain FrozenHealthPotion).
+--    - private.boundary_snapshot (24-dungeons.sql): a human gladiator's activity snapshot gains healthPotion, frozen at the cutoff, only
+--      when that is not null (never a null key; never a bot's).
+--    - private.prepare_activity_jobs (24-dungeons.sql): the Arena bout input's sides and the dungeon run input's human seats carry their
+--      activity snapshot's healthPotion when it has one, and private.tournament_graph (09-tournaments.sql; no later source restates it)
+--      gives each entrant the same: the key only then, never null. The SQL pairing input never carries it, so a bracket's entries keep
+--      the five keys private.valid_bracket takes. private.accept_dungeon_result (24-dungeons.sql) compares a run's job input with those
+--      same seats (it compared the stored seats, which would refuse every run carrying a potion).
+--    - private.safe_battle_log (05-expeditions.sql; no later source restates it) and private.safe_party_log (24-dungeons.sql) accept the
+--      potion event: exactly kind, sequence, elapsedMs, drinkerId, belowPercent, healthBefore and healthAfter; the drinker a participant
+--      (in a party log a unit of side 0); belowPercent 25, 40 or 60; 0 < healthBefore; healthBefore * 100 < belowPercent * its
+--      maxHealth; healthBefore < healthAfter <= maxHealth; at most one a drinker. A party log bounds a unit's final health by its
+--      maximum, and by its starting health unless it drank, and holds at most 9,361 events besides the drinks (the v2 maximum, one
+--      more for each drinking unit; the client's reader, src/lib/api/reads.ts, keeps the same cap). All else is unchanged.
+--    - private.activity_potions_drunk(activity_id), new (stable): the potion events whose drinkerId is the activity's gladiator id in
+--      its stored logs (the expedition plan's encounters, the Arena results of every side row of the activity, the bout results of its
+--      tournament entry's tournament, the fights of its dungeon run).
+--    - private.consume_health_potions(gid, drunk), new: takes least(drunk, held) units from the unreserved health-potion stacks outside a
+--      pending build in item-id order (an emptied stack is deleted) and answers the units taken.
+--    - private.settle_activity_core (24-dungeons.sql): for a human's expedition, Arena, tournament or dungeon, after the settlement is
+--      computed (the reward plan's inventory baseline held) and before its receipt, takes the activity's drinks. A potion sold, listed
+--      or discarded after the cutoff is not taken back (an accepted residual) and the settlement never fails over it.
+--    The three new functions are security invoker with an empty search path, EXECUTE for service_role only.
+--
 -- B4. Salvage (Task 6; Avi, 2026-11-17: "salvage 1/2/3 for item level 1/5/10, +1 uncommon, +2 rare, account-bound gear included, one
 --    confirm"). public.salvage_item(actor_id, operation_id, input): the command salvage-item, exactly {kind, operationId, itemId} (the
 --    item id lowercase, as the game-command Edge function sends it), shaped like public.drink_stamina_potion (B2): unauthenticated;
@@ -125,7 +158,9 @@
 -- one function and takes no row lock. B1 keeps inventory_command's and apply_inventory_plan's order (the account lock, the gladiator,
 -- the wallet, the items by id); the potion room count reads items already locked. B2's drink takes the account lock, reads its
 -- receipt, then locks the gladiator row, the items by id and last the gladiator's stamina_potion_days row (claim_daily_reward's order
--- without the wallet, which a drink does not touch). B4's salvage and B5's forge take the account lock, read their receipt, then lock
+-- without the wallet, which a drink does not touch). B3's freeze reads under boundary_snapshot's account lock, and its spend
+-- runs inside settle_activity_core after its locks (the account, the gladiator, the wallet, the items by id). B4's salvage and B5's forge
+-- take the account lock, read their receipt, then lock
 -- the gladiator row and its items by id (inventory_command's order without the wallet, which neither touches). B5's market_command
 -- keeps its order (both accounts' locks in gladiator order for a purchase), and the guards take no lock of their own.
 begin;
@@ -649,6 +684,938 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
   left join public.notification_marks nm on nm.owner_id=g.owner_id
   left join public.daily_rewards d on d.gladiator_id=g.id
   left join public.stamina_potion_days p on p.gladiator_id=g.id;
+
+-- B3. The health potion in fights.
+
+-- private.frozen_health_potion(gid, rules_version): what an activity freezes at its cutoff, the domain's FrozenHealthPotion. Null under
+-- v1 and v2 (and without a version), for the current build's share 0 (never; a build without a valid share is 40), or when the
+-- gladiator holds no health-potion unit in an unreserved stack outside a pending build (a listed stack is reserved); else
+-- {belowPercent, count}: the share and those units. Its caller (private.boundary_snapshot) holds the gladiator's account lock.
+create or replace function private.frozen_health_potion(gid uuid, rules_version text) returns jsonb
+language plpgsql stable security invoker set search_path='' as $$
+declare share integer; units bigint;
+begin
+  if frozen_health_potion.rules_version is null or frozen_health_potion.rules_version in ('v1','v2') then return null; end if;
+  select case when coalesce(b.current_build->'healthPotionBelow' in ('0'::jsonb,'25'::jsonb,'40'::jsonb,'60'::jsonb),false)
+    then (b.current_build->>'healthPotionBelow')::numeric::integer else 40 end into share
+    from public.builds b where b.gladiator_id=frozen_health_potion.gid;
+  if share is null or share=0 then return null; end if;
+  select coalesce(sum((i.item->>'quantity')::bigint),0) into units from public.item_instances i
+    where i.gladiator_id=frozen_health_potion.gid and i.item->>'catalogId'='health-potion' and i.item->'reservation'='null'::jsonb
+      and not exists(select 1 from public.pending_build_items p where p.item_id=i.id);
+  if units=0 then return null; end if;
+  return jsonb_build_object('belowPercent',share,'count',units);
+end $$;
+
+-- private.activity_potions_drunk(activity_id): how many potion events of the activity's stored fight logs its own gladiator drank
+-- (every executor uses a human's gladiator id as its participant id): the expedition plan's encounters (its stages repeat those logs
+-- for the reveals and are not counted again), the Arena results of every side row of the activity (R16: SQL35 gives a v3 activity one
+-- row a bout), the stored bout results of its tournament entry's tournament (another entrant's drinks are not its own; a bye has no
+-- log) and the fights of its dungeon run. 0 for any other activity.
+create or replace function private.activity_potions_drunk(activity_id uuid) returns integer
+language sql stable security invoker set search_path='' as $$
+  with a as (select x.id,x.gladiator_id::text as drinker from public.activities x where x.id=activity_potions_drunk.activity_id),
+  logs as (
+    select e.value->'battleLog' as log from a join private.expedition_plans p on p.activity_id=a.id
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(p.plan->'encounters')='array' then p.plan->'encounters' else '[]'::jsonb end) e
+    union all
+    select r.log from a join private.arena_assignment_sides s on s.activity_id=a.id join private.arena_results r on r.battle_id=s.battle_id
+    union all
+    select o.result->'log' from a join private.tournament_entries t on t.activity_id=a.id
+      join private.tournament_bouts o on o.tournament_id=t.tournament_id
+    union all
+    select f.value->'log' from a join private.dungeon_run_members m on m.activity_id=a.id join private.dungeon_results d on d.run_id=m.run_id
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(d.plan->'fights')='array' then d.plan->'fights' else '[]'::jsonb end) f)
+  select count(*)::integer from logs l cross join a
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(l.log->'events')='array' then l.log->'events' else '[]'::jsonb end) v
+  where v.value->>'kind'='potion' and v.value->>'drinkerId'=a.drinker
+$$;
+
+-- private.consume_health_potions(gid, drunk): takes least(drunk, held) units from the gladiator's health-potion stacks that are
+-- unreserved and outside a pending build (never a listed one), in item-id order, deleting an emptied stack; returns the units taken.
+-- Its caller (private.settle_activity_core) already holds the account lock and the items by id.
+create or replace function private.consume_health_potions(gid uuid, drunk integer) returns integer
+language plpgsql volatile security invoker set search_path='' as $$
+declare remaining integer:=greatest(coalesce(consume_health_potions.drunk,0),0); removed integer:=0; s record;
+begin
+  if remaining=0 then return 0; end if;
+  for s in select i.id,(i.item->>'quantity')::integer as quantity from public.item_instances i where i.gladiator_id=consume_health_potions.gid
+    and i.item->>'catalogId'='health-potion' and i.item->'reservation'='null'::jsonb
+    and not exists(select 1 from public.pending_build_items p where p.item_id=i.id) order by i.id for update of i loop
+    exit when remaining=0;
+    if s.quantity<=remaining then
+      delete from public.item_instances where id=s.id;
+      remaining:=remaining-s.quantity; removed:=removed+s.quantity;
+    else
+      update public.item_instances i set item=jsonb_set(i.item,'{quantity}',to_jsonb(s.quantity-remaining)) where i.id=s.id;
+      removed:=removed+remaining; remaining:=0;
+    end if;
+  end loop;
+  return removed;
+end $$;
+
+-- private.planning_command: 24-dungeons.sql (25-33 do not restate it), with the queue-build share.
+create or replace function private.planning_command(actor_id uuid, operation_id uuid, input jsonb, kind text) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
+  g public.gladiators%rowtype; b public.builds%rowtype; s public.schedules%rowtype;
+  now_ms bigint; slot bigint; receipt uuid:=gen_random_uuid(); result jsonb; err text; fee bigint; available bigint;
+  inventory jsonb; ids jsonb; next_build jsonb; effective bigint; next_version bigint; required_level integer;
+  part record; parts jsonb; next_schedule jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=planning_command.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  if c->>'kind' is distinct from kind or c->>'operationId' is distinct from operation_id::text
+    or jsonb_typeof(c->'expectedVersion') is distinct from 'number' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if (c->>'expectedVersion')::numeric not between 1 and 9007199254740991 or trunc((c->>'expectedVersion')::numeric)<>(c->>'expectedVersion')::numeric
+    then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  select * into g from public.gladiators where owner_id=actor_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  now_ms:=private.planning_now_ms(); slot:=now_ms/4800000;
+  -- A transient processing result is not retained: this exact operation may succeed after catch-up.
+  if g.processed_slot_index<slot then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  select * into b from public.builds where gladiator_id=g.id for update;
+  select * into s from public.schedules where gladiator_id=g.id for update;
+  perform 1 from public.wallets where gladiator_id=g.id for update;
+  perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  if (c->>'expectedVersion')::bigint <> (case when kind in ('edit-schedule','edit-day-schedule') then s.version else b.version end) then err:='conflict';
+  elsif kind='edit-schedule' then
+    if (select count(*) from jsonb_object_keys(c))<>5 or not(c ?& array['kind','operationId','expectedVersion','phase','choice'])
+      or c->>'phase' is null or c->>'phase' not in ('morning','afternoon','evening') or jsonb_typeof(c->'choice') is distinct from 'object' then err:='invalid';
+    -- Arena only in the evening (RULES_V1.schedule.arenaPhases).
+    elsif c->'choice'->>'kind'='arena' and c->>'phase'<>'evening' then err:='invalid';
+    elsif c->'choice'->>'kind' in ('rest','training','arena') and (select count(*) from jsonb_object_keys(c->'choice'))=1 then null;
+    elsif c->'choice'->>'kind'='expedition' and (select count(*) from jsonb_object_keys(c->'choice'))=2 and c->'choice' ? 'expeditionId' then
+      required_level:=case c->'choice'->>'expeditionId' when 'woodland' then 1 when 'outpost' then 5 when 'mountain' then 10 else null end;
+      if required_level is null or g.level<required_level then err:='invalid'; end if;
+    elsif c->'choice'->>'kind'='dungeon' and (select count(*) from jsonb_object_keys(c->'choice'))=2 and c->'choice' ? 'dungeonId' then
+      required_level:=case c->'choice'->>'dungeonId' when 'wolf-den' then 3 when 'raider-stronghold' then 7 when 'troll-hall' then 12 end;
+      if c->>'phase'<>'afternoon' or private.active_rules_version() is distinct from 'v2'
+        or required_level is null or g.level<required_level then err:='invalid'; end if;
+    else err:='invalid'; end if;
+    if err is null then
+      effective:=private.schedule_effective_slot(c->>'phase',now_ms); next_version:=s.version+1;
+      update public.schedules set version=next_version,schedule=jsonb_set(schedule,array[c->>'phase'],c->'choice') where gladiator_id=g.id;
+      insert into public.schedule_revisions values(g.id,next_version,c->>'phase',c->'choice',now_ms,effective);
+      result:=jsonb_build_object('version',next_version,'receivedAtMs',now_ms,'effectiveSlotIndex',effective,'effectiveAtMs',effective*4800000);
+    end if;
+  elsif kind='edit-day-schedule' then
+    if (select count(*) from jsonb_object_keys(c))<>4 or not(c ?& array['kind','operationId','expectedVersion','day'])
+      or jsonb_typeof(c->'day') is distinct from 'object' then err:='invalid';
+    elsif (select count(*) from jsonb_object_keys(c->'day'))<>3 or not(c->'day' ?& array['morning','afternoon','evening']) then err:='invalid';
+    else
+      -- Each part's choice exactly as edit-schedule checks one; any refused part refuses the whole day.
+      for part in select e.key as phase,e.value as choice from jsonb_each(c->'day') e loop
+        if jsonb_typeof(part.choice) is distinct from 'object' then err:='invalid';
+        elsif part.choice->>'kind'='arena' and part.phase<>'evening' then err:='invalid';
+        elsif part.choice->>'kind' in ('rest','training','arena') and (select count(*) from jsonb_object_keys(part.choice))=1 then null;
+        elsif part.choice->>'kind'='expedition' and (select count(*) from jsonb_object_keys(part.choice))=2 and part.choice ? 'expeditionId' then
+          required_level:=case part.choice->>'expeditionId' when 'woodland' then 1 when 'outpost' then 5 when 'mountain' then 10 else null end;
+          if required_level is null or g.level<required_level then err:='invalid'; end if;
+        elsif part.choice->>'kind'='dungeon' and (select count(*) from jsonb_object_keys(part.choice))=2 and part.choice ? 'dungeonId' then
+          required_level:=case part.choice->>'dungeonId' when 'wolf-den' then 3 when 'raider-stronghold' then 7 when 'troll-hall' then 12 end;
+          if part.phase<>'afternoon' or private.active_rules_version() is distinct from 'v2'
+            or required_level is null or g.level<required_level then err:='invalid'; end if;
+        else err:='invalid'; end if;
+      end loop;
+      -- A day with no change is invalid (values are compared, not their key order).
+      if err is null and not exists(select 1 from jsonb_each(c->'day') e where e.value is distinct from s.schedule->e.key) then err:='invalid'; end if;
+    end if;
+    if err is null then
+      -- One version for the day; a revision, at its own next occurrence, only for each part whose choice changes.
+      next_version:=s.version+1; next_schedule:=s.schedule; parts:='{}'::jsonb;
+      for part in select p.phase,c->'day'->p.phase as choice from unnest(array['morning','afternoon','evening']) with ordinality p(phase,n) order by p.n loop
+        if part.choice is distinct from s.schedule->part.phase then
+          effective:=private.schedule_effective_slot(part.phase,now_ms);
+          next_schedule:=jsonb_set(next_schedule,array[part.phase],part.choice);
+          insert into public.schedule_revisions values(g.id,next_version,part.phase,part.choice,now_ms,effective);
+          parts:=parts||jsonb_build_object(part.phase,jsonb_build_object('effectiveSlotIndex',effective,'effectiveAtMs',effective*4800000));
+        else
+          parts:=parts||jsonb_build_object(part.phase,null);
+        end if;
+      end loop;
+      update public.schedules set version=next_version,schedule=next_schedule where gladiator_id=g.id;
+      result:=jsonb_build_object('version',next_version,'receivedAtMs',now_ms,'parts',parts);
+    end if;
+  elsif kind='queue-build' then
+    -- SQL34 B3: an optional health-potion share, one of 0 (never), 25, 40 and 60; any other value is invalid.
+    if prep is null or prep='null'::jsonb or (c ? 'healthPotionBelow'
+      and not coalesce(c->'healthPotionBelow' in ('0'::jsonb,'25'::jsonb,'40'::jsonb,'60'::jsonb),false)) then err:='invalid';
+    else
+      select coalesce(jsonb_agg(item order by id),'[]'::jsonb) into inventory from public.item_instances where gladiator_id=g.id;
+      if prep->'baseline' is distinct from jsonb_build_object('currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
+        'earnedPoints',g.earned_points,'level',g.level,'inventory',inventory) then err:='conflict';
+      else
+        fee:=(prep->>'fee')::bigint;
+        select w.money-coalesce((select sum(r.money) from public.reservations r where r.gladiator_id=g.id and r.status='held'
+          and r.operation_id is distinct from (b.pending_build->>'operationId')::uuid),0) into available from public.wallets w where w.gladiator_id=g.id;
+        -- Fixed class and points: the class and every attribute are compared to the CURRENT build (b.current_build), never to the
+        -- pending one, so a pending build may still be revised down to the current values (not below) and cancelled.
+        if c->>'classId' is distinct from b.current_build->>'classId'
+          or exists(select 1 from jsonb_each(b.current_build->'allocations') a where jsonb_typeof(c->'allocation'->a.key) is distinct from 'number' or (c->'allocation'->a.key) < a.value) then err:='invalid';
+        -- No build change costs gold any more (it was fee not in (0,100,200)); a null fee is refused too.
+        elsif fee is distinct from 0 then err:='invalid';
+        elsif available<fee then err:='insufficient-funds'; end if;
+      end if;
+    end if;
+    if err is null then
+      next_version:=b.version+1; effective:=slot+1;
+      -- SQL34 B3: the build carries the share sent, else the current build's, else 40 (a build without one is 40).
+      next_build:=jsonb_build_object('version',next_version,'classId',c->'classId','stance',c->'stance','allocations',c->'allocation','equipment',c->'equipment',
+        'healthPotionBelow',coalesce(to_jsonb((c->>'healthPotionBelow')::numeric::integer),case when coalesce(b.current_build->'healthPotionBelow'
+          in ('0'::jsonb,'25'::jsonb,'40'::jsonb,'60'::jsonb),false) then b.current_build->'healthPotionBelow' end,'40'::jsonb));
+      select coalesce(jsonb_agg(value order by value),'[]'::jsonb) into ids from jsonb_each(c->'equipment') where value<>'null'::jsonb;
+      update public.reservations r set status='refunded' where r.gladiator_id=g.id and r.operation_id=(b.pending_build->>'operationId')::uuid and r.status='held';
+      delete from public.pending_build_items where gladiator_id=g.id;
+      update public.item_instances set item=jsonb_set(item,'{reservation}','null') where gladiator_id=g.id and item->'reservation'->>'kind'='pending-build';
+      insert into public.reservations(gladiator_id,operation_id,money,status) values(g.id,planning_command.operation_id,fee,'held');
+      insert into public.pending_build_items select value::text::uuid,g.id,planning_command.operation_id from jsonb_array_elements_text(ids);
+      update public.item_instances set item=jsonb_set(item,'{reservation}',jsonb_build_object('kind','pending-build','referenceId',planning_command.operation_id))
+        where gladiator_id=g.id and id in (select item_id from public.pending_build_items where gladiator_id=g.id) and item->'reservation'='null'::jsonb;
+      result:=jsonb_build_object('build',next_build,'effectiveSlotIndex',effective,'reservedMoney',fee,'reservedItemIds',ids,'operationId',operation_id);
+      update public.builds set version=next_version,pending_build=result where gladiator_id=g.id;
+      insert into private.pending_build_preparations values(g.id,operation_id,prep->'snapshot',(prep->>'staminaMaximum')::bigint,now_ms)
+        on conflict(gladiator_id) do update set operation_id=excluded.operation_id,snapshot=excluded.snapshot,stamina_maximum=excluded.stamina_maximum,received_at_ms=excluded.received_at_ms;
+    end if;
+  elsif kind='cancel-build' then
+    if (select count(*) from jsonb_object_keys(c))<>3 then err:='invalid';
+    else
+      update public.reservations r set status='refunded' where r.gladiator_id=g.id and r.operation_id=(b.pending_build->>'operationId')::uuid and r.status='held';
+      delete from public.pending_build_items where gladiator_id=g.id;
+      update public.item_instances set item=jsonb_set(item,'{reservation}','null') where gladiator_id=g.id and item->'reservation'->>'kind'='pending-build';
+      delete from private.pending_build_preparations where gladiator_id=g.id;
+      update public.builds set version=version+1,pending_build=null where gladiator_id=g.id;
+      result:=jsonb_build_object('buildVersion',b.version+1);
+    end if;
+  else err:='invalid'; end if;
+  result:=case when err is null then jsonb_build_object('ok',true,'receiptId',receipt,'value',result) else jsonb_build_object('ok',false,'code',err) end;
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  return result;
+end $$;
+
+-- private.boundary_snapshot: 24-dungeons.sql, with the frozen healthPotion.
+create or replace function private.boundary_snapshot(target bigint) returns text language plpgsql security invoker set search_path='' as $$
+declare b private.boundaries%rowtype; m record; g public.gladiators%rowtype; prep jsonb; preparation private.jobs%rowtype;
+  schedule_version bigint; choice jsonb; activity uuid; bot_directive text; potion jsonb;
+begin
+  select * into b from private.boundaries where slot_index=target;
+  for m in select bm.gladiator_id,bm.owner_id from private.boundary_members bm where bm.slot_index=target
+    and not exists(select 1 from public.activities a where a.gladiator_id=bm.gladiator_id and a.slot_index=target) order by bm.gladiator_id loop
+    perform pg_advisory_xact_lock(hashtextextended(m.owner_id::text,0));
+    select * into g from public.gladiators where id=m.gladiator_id for update;
+    select j.* into preparation from private.jobs j where j.dedupe_key='prepare:'||target||':'||m.gladiator_id and j.status='completed';
+    prep:=preparation.result;
+    if b.rules_version='v2' and (preparation.rules_version is distinct from b.rules_version
+      or preparation.slot_index is distinct from target or not private.valid_preparation(preparation.id,prep)) then
+      raise exception 'invalid boundary preparation';
+    end if;
+    select d.directive into bot_directive from private.bot_slot_duty d where d.slot_index=target and d.gladiator_id=m.gladiator_id;
+    if bot_directive is null then
+      -- Historical authority: latest revision effective by this slot, never the mutable latest-plan row.
+      select r.version,r.choice into schedule_version,choice from public.schedule_revisions r where r.gladiator_id=m.gladiator_id
+        and r.phase=private.slot_phase(target) and r.effective_slot_index<=target order by r.effective_slot_index desc,r.version desc limit 1;
+    else
+      -- Bot Arena intent resolves with the same affordability check, outside the human pairing pool.
+      schedule_version:=1;
+      choice:=jsonb_build_object('kind',case when bot_directive in ('on-call','training') then 'training'
+        when bot_directive='arena' then 'arena' else 'rest' end);
+    end if;
+    if schedule_version is null or prep is null then raise exception 'missing boundary input'; end if;
+    -- SQL34 B3: the build's health-potion share and the units held, frozen at the cutoff (v3 only, never a bot's).
+    potion:=case when bot_directive is null then private.frozen_health_potion(m.gladiator_id,b.rules_version) end;
+    insert into public.activities(gladiator_id,slot_index,starts_at_ms,ends_at_ms,requested,schedule_version,status)
+      values(m.gladiator_id,target,target*4800000,(target+1)*4800000,choice,schedule_version,'preparing') returning id into activity;
+    insert into private.activity_snapshots(activity_id,snapshot,seed,rules_version) values(activity,jsonb_build_object(
+      'activityId',activity,'gladiatorId',m.gladiator_id,'slotIndex',target,'rulesVersion',b.rules_version,'cutoffMs',b.cutoff_ms,
+      'choice',choice,'scheduleVersion',schedule_version,'build',prep->'snapshot','derived',prep->'derived','costs',prep->'costs',
+      'trainingPoints',prep->'trainingPoints','starting',jsonb_build_object(
+        'stamina',jsonb_build_object('current',g.stamina_current,'maximum',g.stamina_maximum),'level',g.level,'xp',g.xp,
+        'earnedPoints',g.earned_points,'unspentPoints',g.unspent_points,'league',g.league,'rating',g.rating,
+        'peakStrength',g.peak_strength,'tournamentOptIn',g.tournament_opt_in))
+      ||case when b.rules_version='v2' then jsonb_build_object('trainingAllowed',prep->'trainingAllowed') else '{}'::jsonb end
+      ||case when bot_directive is not null then jsonb_build_object('botDirective',bot_directive) else '{}'::jsonb end
+      ||case when bot_directive='arena' then jsonb_build_object('botArena',jsonb_build_object('name',g.name,
+        'snapshot',prep->'arenaFighter','strengthCents',(prep->>'arenaStrength')::numeric*100)) else '{}'::jsonb end
+      ||case when potion is not null then jsonb_build_object('healthPotion',potion) else '{}'::jsonb end,
+      encode(extensions.gen_random_bytes(32),'hex'),b.rules_version);
+  end loop;
+  return null;
+end $$;
+
+-- private.prepare_activity_jobs: 24-dungeons.sql, with the Arena sides and dungeon seats carrying the frozen healthPotion.
+create or replace function private.prepare_activity_jobs(activity uuid) returns void language plpgsql security invoker set search_path='' as $$
+declare a public.activities%rowtype; s private.activity_snapshots%rowtype; simulation uuid; terminal uuid; reveal uuid;
+  seat private.arena_assignment_sides%rowtype; x private.arena_assignments%rowtype; entry private.tournament_entries%rowtype;
+  t private.tournaments%rowtype; bout private.tournament_bouts%rowtype; first_reveal integer;
+  run private.dungeon_runs%rowtype; anchor record;
+begin
+  select * into a from public.activities where id=activity;
+  select * into s from private.activity_snapshots where activity_id=activity;
+  if a.resolved_kind not in ('training','rest','expedition','arena','tournament','dungeon') then raise exception 'unsupported activity executor'; end if;
+  insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+    values('settlement','settlement:'||a.id,a.slot_index,a.gladiator_id,a.id,
+      jsonb_build_object('activityId',a.id,'gladiatorId',a.gladiator_id,'slotIndex',a.slot_index,'resolvedKind',a.resolved_kind,'endsAtMs',a.ends_at_ms),
+      s.seed,s.rules_version,a.ends_at_ms) on conflict(dedupe_key) do nothing;
+  select id into terminal from private.jobs where dedupe_key='settlement:'||a.id;
+  if a.resolved_kind='expedition' then
+    insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+      values('simulation','expedition:'||a.id,a.slot_index,a.gladiator_id,a.id,s.snapshot,s.seed,s.rules_version,a.starts_at_ms)
+      on conflict(dedupe_key) do nothing;
+    select id into simulation from private.jobs where dedupe_key='expedition:'||a.id;
+    insert into private.job_dependencies values(terminal,simulation) on conflict do nothing;
+  elsif a.resolved_kind='dungeon' then
+    if s.snapshot->>'botDirective'='on-call' then
+      select r.* into run from private.dungeon_runs r where r.slot_index=a.slot_index
+        and r.assignment->'seats' @> jsonb_build_array(jsonb_build_object('kind','bot','activityId',a.id));
+    else
+      select r.* into run from private.dungeon_run_members m join private.dungeon_runs r using(run_id)
+        where m.activity_id=a.id and r.slot_index=a.slot_index;
+    end if;
+    if not found then raise exception 'ungrouped dungeon entrant'; end if;
+    select anchor_activity.id,anchor_activity.gladiator_id,anchor_activity.starts_at_ms,f.rules_version into anchor
+      from private.dungeon_run_members m join public.activities anchor_activity on anchor_activity.id=m.activity_id
+      join private.activity_snapshots f on f.activity_id=anchor_activity.id
+      where m.run_id=run.run_id and m.seat=0 and anchor_activity.slot_index=run.slot_index and anchor_activity.resolved_kind='dungeon';
+    if not found then raise exception 'missing dungeon run anchor'; end if;
+    -- Any member may be visited first. Phase 8 already holds every member's account lock before this shared FK insert.
+    insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+      values('simulation','dungeon:'||run.run_id,run.slot_index,anchor.gladiator_id,anchor.id,
+        jsonb_build_object('kind','dungeon','runId',run.run_id,'slotIndex',run.slot_index,'rulesVersion',anchor.rules_version,
+          'dungeonId',run.dungeon_id,'startsAtMs',anchor.starts_at_ms,
+          -- SQL34 B3: each human seat carries its activity snapshot's frozen healthPotion, the key only when there is one
+          -- (private.accept_dungeon_result compares the input with these same seats).
+          'seats',(select coalesce(jsonb_agg((potion_seat.value-'healthPotion')||case when potion_seat.value->>'kind'='human' and jsonb_typeof(potion_snapshot.snapshot->'healthPotion')='object'
+            then jsonb_build_object('healthPotion',potion_snapshot.snapshot->'healthPotion') else '{}'::jsonb end order by potion_seat.n),'[]'::jsonb)
+            from jsonb_array_elements(run.assignment->'seats') with ordinality potion_seat(value,n)
+            left join private.activity_snapshots potion_snapshot on potion_seat.value->>'kind'='human' and potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid)),
+        run.seed,anchor.rules_version,anchor.starts_at_ms) on conflict(dedupe_key) do nothing;
+    select id into simulation from private.jobs where dedupe_key='dungeon:'||run.run_id;
+    insert into private.job_dependencies values(terminal,simulation) on conflict do nothing;
+  elsif a.resolved_kind='arena' then
+    -- Bot Arena attendance has only its private terminal. Any opponent and reveal belong to the human's bout.
+    if s.snapshot->>'botDirective'='arena' then return; end if;
+    select * into seat from private.arena_assignment_sides where activity_id=a.id;
+    if not found then raise exception 'unpaired arena entrant'; end if;
+    select * into x from private.arena_assignments where battle_id=seat.battle_id;
+    insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+      values('simulation','arena:'||x.battle_id,x.slot_index,(x.assignment->'sides'->0->>'gladiatorId')::uuid,
+        (x.assignment->'sides'->0->>'activityId')::uuid,
+        jsonb_build_object('kind','arena','battleId',x.battle_id,'slotIndex',x.slot_index,'rulesVersion',s.rules_version,
+          'startsAtMs',a.starts_at_ms,'revealAtMs',a.starts_at_ms+3600000,
+          -- SQL34 B3: each human side carries its activity snapshot's frozen healthPotion, the key only when there is one.
+          'assignment',jsonb_set(x.assignment,'{sides}',(select coalesce(jsonb_agg((potion_seat.value-'healthPotion')||case when jsonb_typeof(potion_snapshot.snapshot->'healthPotion')='object'
+            then jsonb_build_object('healthPotion',potion_snapshot.snapshot->'healthPotion') else '{}'::jsonb end order by potion_seat.n),'[]'::jsonb)
+            from jsonb_array_elements(x.assignment->'sides') with ordinality potion_seat(value,n)
+            left join private.activity_snapshots potion_snapshot on potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid)),
+          'names',(select jsonb_agg(g.name order by e.ordinality) from jsonb_array_elements(x.assignment->'sides') with ordinality e(value,ordinality)
+            join public.gladiators g on g.id=(e.value->>'gladiatorId')::uuid)),
+        x.seed,s.rules_version,a.starts_at_ms)
+      on conflict(dedupe_key) do nothing;
+    select id into simulation from private.jobs where dedupe_key='arena:'||x.battle_id;
+    insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+      values('reveal','arena-reveal:'||a.id,a.slot_index,a.gladiator_id,a.id,jsonb_build_object('activityId',a.id,'ordinal',1),
+        s.seed,s.rules_version,a.starts_at_ms+3600000) on conflict(dedupe_key) do nothing;
+    select id into reveal from private.jobs where dedupe_key='arena-reveal:'||a.id;
+    insert into private.job_dependencies values(reveal,simulation),(terminal,simulation),(terminal,reveal) on conflict do nothing;
+    insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,0,a.starts_at_ms,jsonb_build_object(
+      'id',a.id::text||':0','kind','staging','revealedAtMs',a.starts_at_ms,'startedAtMs',a.starts_at_ms,'endsAtMs',a.starts_at_ms+3600000,
+      'label','Warming up')) on conflict(activity_id,ordinal) do nothing;
+  elsif a.resolved_kind='tournament' then
+    select * into entry from private.tournament_entries where activity_id=a.id;
+    if not found then raise exception 'unbracketed tournament entrant'; end if;
+    select * into t from private.tournaments where id=entry.tournament_id;
+    if entry.rank=1 then
+      for bout in select * from private.tournament_bouts where tournament_id=t.id and not bye order by round,position loop
+        insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+          values('simulation','tournament-bout:'||bout.id,t.slot_index,a.gladiator_id,a.id,
+            jsonb_build_object('kind','tournament-bout','tournamentId',t.id,'boutId',bout.id),bout.seed,t.rules_version,t.starts_at_ms)
+          on conflict(dedupe_key) do nothing;
+        insert into private.job_dependencies(job_id,prerequisite_id)
+          select child.id,parent.id from private.jobs child
+          join jsonb_array_elements_text(bout.parent_bout_ids) pid(value) on true
+          join private.jobs parent on parent.dedupe_key='tournament-bout:'||pid.value
+          where child.dedupe_key='tournament-bout:'||bout.id
+          on conflict do nothing;
+        -- Exception 4: the bout's one reveal, due at its stored reveal time, after its bout and its fought parents' reveals.
+        insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+          values('reveal','tournament-reveal:'||bout.id,t.slot_index,a.gladiator_id,a.id,
+            jsonb_build_object('kind','tournament-reveal','tournamentId',t.id,'boutId',bout.id),s.seed,t.rules_version,bout.reveal_at_ms)
+          on conflict(dedupe_key) do nothing;
+        insert into private.job_dependencies(job_id,prerequisite_id)
+          select r.id,p.id from private.jobs r join private.jobs p on p.dedupe_key='tournament-bout:'||bout.id
+          where r.dedupe_key='tournament-reveal:'||bout.id
+          union all
+          select r.id,p.id from private.jobs r
+          join jsonb_array_elements_text(bout.parent_bout_ids) pid(value) on true
+          join private.jobs p on p.dedupe_key='tournament-reveal:'||pid.value
+          where r.dedupe_key='tournament-reveal:'||bout.id
+          on conflict do nothing;
+      end loop;
+    end if;
+    -- Exception 5: this entrant's settlement (and, from rank 1, every entrant's settlement created so far) waits for the
+    -- final's bout and its reveal.
+    insert into private.job_dependencies(job_id,prerequisite_id)
+      select st.id,f.id from private.tournament_entries te join private.jobs st on st.dedupe_key='settlement:'||te.activity_id
+      join private.jobs f on f.dedupe_key in ('tournament-bout:'||t.id||':'||t.rounds||':0','tournament-reveal:'||t.id||':'||t.rounds||':0')
+      where te.tournament_id=t.id and (entry.rank=1 or te.activity_id=a.id)
+      on conflict do nothing;
+    -- Staging from the start until the reveal of the entrant's first fought bout: round one, or round two after a bye.
+    first_reveal:=case when exists(select 1 from private.tournament_bouts o where o.tournament_id=t.id and o.round=1 and o.bye
+      and o.result->>'winnerId'=a.gladiator_id::text) then 1 else 0 end;
+    insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,0,a.starts_at_ms,jsonb_build_object(
+      'id',a.id::text||':0','kind','staging','revealedAtMs',a.starts_at_ms,'startedAtMs',a.starts_at_ms,
+      'endsAtMs',(t.reveal_at_ms->>first_reveal)::bigint,'label','Tournament staging')) on conflict(activity_id,ordinal) do nothing;
+  end if;
+end $$;
+
+-- private.tournament_graph: 09-tournaments.sql (no later source restates it), with each entrant carrying the frozen healthPotion.
+create or replace function private.tournament_graph(tournament text) returns jsonb language sql stable security invoker set search_path='' as $$
+  select jsonb_build_object('id',t.id,'seasonId',t.season_index::text,'league',t.league,'slotIndex',t.slot_index,'rulesVersion',t.rules_version,
+    'startsAtMs',t.starts_at_ms,'settlesAtMs',t.settles_at_ms,'size',t.size,'rounds',t.rounds,'revealAtMs',t.reveal_at_ms,
+    'entries',(select jsonb_agg(jsonb_build_object('gladiatorId',e.gladiator_id,'activityId',e.activity_id,'rating',e.rating,'fighter',e.fighter,
+      'rank',e.rank)
+      -- SQL34 B3: an entrant carries its activity snapshot's frozen healthPotion, the key only when there is one.
+      ||case when jsonb_typeof(f.snapshot->'healthPotion')='object' then jsonb_build_object('healthPotion',f.snapshot->'healthPotion')
+        else '{}'::jsonb end order by e.rank)
+      from private.tournament_entries e left join private.activity_snapshots f on f.activity_id=e.activity_id where e.tournament_id=t.id),
+    'bouts',(select jsonb_agg(jsonb_build_object('id',o.id,'battleId',o.id,'round',o.round,'position',o.position,'parentBoutIds',o.parent_bout_ids,
+      'placed',o.placed,'bye',o.bye,'revealAtMs',o.reveal_at_ms,'result',o.result) order by o.round,o.position) from private.tournament_bouts o where o.tournament_id=t.id))
+  from private.tournaments t where t.id=tournament
+$$;
+
+-- private.safe_battle_log: 05-expeditions.sql (no later source restates it), with the potion event.
+create or replace function private.safe_battle_log(value jsonb) returns jsonb language plpgsql stable security invoker set search_path='' as $$
+declare result jsonb; participants jsonb:='[]'::jsonb; events jsonb:='[]'::jsonb; p jsonb; e jsonb; k text; projected jsonb;
+  ids text[]:='{}'::text[]; maxima numeric[]:='{}'::numeric[]; drinkers text[]:='{}'::text[]; drinker integer;
+begin
+  if jsonb_typeof(value) is distinct from 'object' or jsonb_typeof(value->'participants') is distinct from 'array'
+    or jsonb_typeof(value->'events') is distinct from 'array' or jsonb_typeof(value->'finalHp') is distinct from 'array'
+    then raise exception 'invalid battle log'; end if;
+  if jsonb_array_length(value->'participants')<>2 or jsonb_array_length(value->'finalHp')<>2
+    or not private.safe_integer(value->'durationMs') or not private.safe_integer(value->'finalHp'->0) or not private.safe_integer(value->'finalHp'->1)
+    then raise exception 'invalid battle log'; end if;
+  foreach k in array array['battleId','rulesVersion','winnerId','victoryReason'] loop
+    if jsonb_typeof(value->k) is distinct from 'string' then raise exception 'invalid battle log'; end if;
+  end loop;
+  if value->>'victoryReason' not in ('defeat','health-fraction','tie-break')
+    or value->'tieBreakReason' is null or value->'tieBreakReason' not in ('null'::jsonb,'"simultaneous-defeat"'::jsonb,'"equal-health-fraction"'::jsonb) then raise exception 'invalid battle log'; end if;
+  for p in select * from jsonb_array_elements(value->'participants') loop
+    foreach k in array array['id','name','stance'] loop
+      if jsonb_typeof(p->k) is distinct from 'string' then raise exception 'invalid battle log'; end if;
+    end loop;
+    if p->>'stance' not in ('balanced','offensive','defensive') or p->'classId' is null
+      or p->'classId' not in ('null'::jsonb,'"berserker"'::jsonb,'"guardian"'::jsonb,'"duelist"'::jsonb)
+      or p->'gladiatorId' is null or jsonb_typeof(p->'gladiatorId') not in ('null','string')
+      or jsonb_typeof(p->'attributes') is distinct from 'object' or jsonb_typeof(p->'equipmentSilhouettes') is distinct from 'array'
+      then raise exception 'invalid battle log'; end if;
+    foreach k in array array['maxHealth','initialHealth','attackIntervalMs','efficiencyBasisPoints'] loop
+      if not private.safe_integer(p->k,1) then raise exception 'invalid battle log'; end if;
+    end loop;
+    foreach k in array array['armor','weaponDamage'] loop
+      if jsonb_typeof(p->k) is distinct from 'number' then raise exception 'invalid battle log'; end if;
+    end loop;
+    foreach k in array array['strength','agility','vitality','endurance','precision'] loop
+      if jsonb_typeof(p->'attributes'->k) is distinct from 'number' then raise exception 'invalid battle log'; end if;
+    end loop;
+    if exists(select 1 from jsonb_array_elements(p->'equipmentSilhouettes') s where jsonb_typeof(s)<>'string') then raise exception 'invalid battle log'; end if;
+    -- SQL34 B3: each participant's id and maximum health, for its potion event.
+    ids:=array_append(ids,p->>'id'); maxima:=array_append(maxima,(p->>'maxHealth')::numeric);
+    projected:=private.json_project(p,array['id','gladiatorId','name','classId','stance','maxHealth','initialHealth','armor','weaponDamage','attackIntervalMs','efficiencyBasisPoints','equipmentSilhouettes']);
+    participants:=participants||jsonb_build_array(projected||jsonb_build_object('attributes',private.json_project(p->'attributes',array['strength','agility','vitality','endurance','precision'])));
+  end loop;
+  for e in select * from jsonb_array_elements(value->'events') loop
+    if not private.safe_integer(e->'sequence') or not private.safe_integer(e->'elapsedMs') then raise exception 'invalid battle log'; end if;
+    if e->>'kind'='attack' then
+      foreach k in array array['attackerId','defenderId'] loop
+        if jsonb_typeof(e->k) is distinct from 'string' then raise exception 'invalid battle log'; end if;
+      end loop;
+      foreach k in array array['hit','critical','defend','evade'] loop
+        if jsonb_typeof(e->k) is distinct from 'boolean' then raise exception 'invalid battle log'; end if;
+      end loop;
+      foreach k in array array['damage','healthBefore','healthAfter'] loop
+        if not private.safe_integer(e->k) then raise exception 'invalid battle log'; end if;
+      end loop;
+      projected:=private.json_project(e,array['kind','sequence','elapsedMs','attackerId','defenderId','hit','critical','defend','evade','damage','healthBefore','healthAfter']);
+    elsif e->>'kind'='victory' then
+      foreach k in array array['winnerId','loserId','reason'] loop
+        if jsonb_typeof(e->k) is distinct from 'string' then raise exception 'invalid battle log'; end if;
+      end loop;
+      projected:=private.json_project(e,array['kind','sequence','elapsedMs','winnerId','loserId','reason']);
+    elsif e->>'kind'='potion' then
+      -- SQL34 B3: a health-potion drink, exactly these keys: a participant drinks at most once, at a health above 0 and below its
+      -- share of its maximum, and heals up to that maximum. Type guards come before the arithmetic.
+      if (select array_agg(potion_key order by potion_key collate "C") from jsonb_object_keys(e) potion_key) is distinct from array['belowPercent','drinkerId','elapsedMs','healthAfter','healthBefore','kind','sequence']
+        or jsonb_typeof(e->'drinkerId') is distinct from 'string' then raise exception 'invalid battle log'; end if;
+      drinker:=array_position(ids,e->>'drinkerId');
+      if drinker is null or e->>'drinkerId'=any(drinkers) or not coalesce(e->'belowPercent' in ('25'::jsonb,'40'::jsonb,'60'::jsonb),false)
+        or not private.safe_integer(e->'healthBefore',1) or not private.safe_integer(e->'healthAfter',1) then raise exception 'invalid battle log'; end if;
+      if (e->>'healthBefore')::numeric*100>=(e->>'belowPercent')::numeric*maxima[drinker]
+        or (e->>'healthAfter')::numeric<=(e->>'healthBefore')::numeric or (e->>'healthAfter')::numeric>maxima[drinker] then
+        raise exception 'invalid battle log';
+      end if;
+      drinkers:=array_append(drinkers,e->>'drinkerId');
+      projected:=private.json_project(e,array['belowPercent','drinkerId','elapsedMs','healthAfter','healthBefore','kind','sequence']);
+    else raise exception 'invalid battle log'; end if;
+    events:=events||jsonb_build_array(projected);
+  end loop;
+  result:=private.json_project(value,array['battleId','rulesVersion','durationMs','winnerId','victoryReason','finalHp','tieBreakReason']);
+  return result||jsonb_build_object('participants',participants,'events',events);
+end $$;
+
+-- private.safe_party_log: 24-dungeons.sql, with the potion event, the drinker's health bound and the event cap besides the drinks.
+create or replace function private.safe_party_log(value jsonb) returns jsonb
+language plpgsql stable security invoker set search_path='' as $$
+declare
+  participants jsonb:='[]'::jsonb; events jsonb; p jsonb; e jsonb; k text; projected jsonb;
+  ids text[]:='{}'::text[]; sides integer[]:='{}'::integer[]; roles text[]:='{}'::text[];
+  duration bigint; elapsed bigint; previous_ms bigint:=0; event_count integer; seq integer:=0;
+  attacker integer; defender integer; side integer; party_count integer:=0; hp_index integer:=0;
+  participant_keys constant text[]:=array['id','gladiatorId','name','classId','stance','maxHealth','initialHealth',
+    'armor','weaponDamage','attackIntervalMs','efficiencyBasisPoints','equipmentSilhouettes','side','role','seat'];
+  attribute_keys constant text[]:=array['strength','agility','vitality','endurance','precision'];
+  attack_keys constant text[]:=array['kind','sequence','elapsedMs','attackerId','defenderId','hit','critical','defend','evade',
+    'damage','healthBefore','healthAfter','sweep'];
+  victory_keys constant text[]:=array['kind','sequence','elapsedMs','winnerSide','reason'];
+  -- SQL34 B3: a health-potion drink's keys (sorted), each party unit's maximum, starting and final health, and the drinkers.
+  potion_keys constant text[]:=array['belowPercent','drinkerId','elapsedMs','healthAfter','healthBefore','kind','sequence'];
+  maxima numeric[]:='{}'::numeric[]; initials numeric[]:='{}'::numeric[]; finals numeric[]:='{}'::numeric[];
+  drinkers text[]:='{}'::text[]; drinker integer; drinks integer:=0;
+begin
+  if jsonb_typeof(value) is distinct from 'object'
+    or jsonb_typeof(value->'participants') is distinct from 'array'
+    or jsonb_typeof(value->'events') is distinct from 'array'
+    or jsonb_typeof(value->'finalHp') is distinct from 'array'
+    or octet_length(value::text)>4000000 then
+    raise exception 'invalid party log' using errcode='22023';
+  end if;
+  event_count:=jsonb_array_length(value->'events');
+  if jsonb_array_length(value->'participants') not between 2 and 12
+    or jsonb_array_length(value->'finalHp')<>jsonb_array_length(value->'participants')
+    -- SQL34 B3: 9,361 events besides the drinks and at most one drink for each of at most 6 party units; the exact bound (one
+    -- drink a drinker) is checked after the events.
+    or event_count not between 1 and 9367
+    or not private.safe_integer(value->'durationMs')
+    or jsonb_typeof(value->'battleId') is distinct from 'string' or value->>'battleId'=''
+    or jsonb_typeof(value->'rulesVersion') is distinct from 'string' or value->>'rulesVersion'=''
+    or not coalesce(value->'winnerSide' in ('0'::jsonb,'1'::jsonb),false)
+    or coalesce(value->>'victoryReason','') not in ('defeat','health-fraction','tie-break')
+    or not coalesce(value->'tieBreakReason' in ('null'::jsonb,'"simultaneous-defeat"'::jsonb,'"equal-health-fraction"'::jsonb),false)
+    or ((value->>'victoryReason'='tie-break') is distinct from (value->'tieBreakReason'<>'null'::jsonb)) then
+    raise exception 'invalid party log' using errcode='22023';
+  end if;
+  duration:=(value->>'durationMs')::numeric;
+  if duration>120000 then raise exception 'invalid party log' using errcode='22023'; end if;
+
+  for p in select * from jsonb_array_elements(value->'participants') loop
+    foreach k in array array['id','name','stance','role'] loop
+      if jsonb_typeof(p->k) is distinct from 'string' or p->>k='' then
+        raise exception 'invalid party log' using errcode='22023';
+      end if;
+    end loop;
+    if p->>'id'=any(ids)
+      or p->>'stance' not in ('balanced','offensive','defensive')
+      or not coalesce(p->'classId' in ('null'::jsonb,'"berserker"'::jsonb,'"guardian"'::jsonb,'"duelist"'::jsonb),false)
+      or coalesce(jsonb_typeof(p->'gladiatorId'),'') not in ('null','string')
+      or not coalesce(p->'side' in ('0'::jsonb,'1'::jsonb),false)
+      or not coalesce(p->'seat' in ('null'::jsonb,'0'::jsonb,'1'::jsonb,'2'::jsonb),false)
+      or (p->'side'='0'::jsonb and p->>'role' not in ('gladiator','bot','hireling'))
+      or (p->'side'='1'::jsonb and (p->>'role' not in ('monster','major') or p->'seat'<>'null'::jsonb))
+      or (p->>'role'='bot' and (p->'seat'='null'::jsonb or p->>'gladiatorId' is distinct from p->>'id'))
+      or jsonb_typeof(p->'attributes') is distinct from 'object'
+      or jsonb_typeof(p->'equipmentSilhouettes') is distinct from 'array' then
+      raise exception 'invalid party log' using errcode='22023';
+    end if;
+    foreach k in array array['maxHealth','initialHealth','efficiencyBasisPoints'] loop
+      if not private.safe_integer(p->k,1) then raise exception 'invalid party log' using errcode='22023'; end if;
+    end loop;
+    if not private.safe_integer(p->'attackIntervalMs',250)
+      or not private.safe_integer(value->'finalHp'->hp_index) then
+      raise exception 'invalid party log' using errcode='22023';
+    end if;
+    -- SQL34 B3: the final health is bounded by the maximum here, and by the starting health after the events for a unit that
+    -- did not drink (a drinker may end above a lower starting health).
+    if (p->>'initialHealth')::numeric>(p->>'maxHealth')::numeric
+      or (value->'finalHp'->>hp_index)::numeric>(p->>'maxHealth')::numeric then
+      raise exception 'invalid party log' using errcode='22023';
+    end if;
+    foreach k in array array['armor','weaponDamage'] loop
+      if jsonb_typeof(p->k) is distinct from 'number' then raise exception 'invalid party log' using errcode='22023'; end if;
+    end loop;
+    foreach k in array attribute_keys loop
+      if jsonb_typeof(p->'attributes'->k) is distinct from 'number' then raise exception 'invalid party log' using errcode='22023'; end if;
+    end loop;
+    if exists(select 1 from jsonb_array_elements(p->'equipmentSilhouettes') s where jsonb_typeof(s)<>'string') then
+      raise exception 'invalid party log' using errcode='22023';
+    end if;
+    side:=(p->>'side')::numeric;
+    if side=0 then party_count:=party_count+1; end if;
+    ids:=array_append(ids,p->>'id'); sides:=array_append(sides,side); roles:=array_append(roles,p->>'role');
+    maxima:=array_append(maxima,(p->>'maxHealth')::numeric); initials:=array_append(initials,(p->>'initialHealth')::numeric);
+    finals:=array_append(finals,(value->'finalHp'->>hp_index)::numeric);
+    hp_index:=hp_index+1;
+    projected:=private.json_project(p,participant_keys)||jsonb_build_object('attributes',private.json_project(p->'attributes',attribute_keys));
+    participants:=participants||jsonb_build_array(projected);
+  end loop;
+  if party_count not between 1 and 6 or cardinality(ids)-party_count not between 1 and 6 then
+    raise exception 'invalid party log' using errcode='22023';
+  end if;
+
+  for e in select * from jsonb_array_elements(value->'events') loop
+    if e->'sequence' is distinct from to_jsonb(seq) or not private.safe_integer(e->'elapsedMs') then
+      raise exception 'invalid party log' using errcode='22023';
+    end if;
+    elapsed:=(e->>'elapsedMs')::numeric;
+    if elapsed<previous_ms or elapsed>duration then raise exception 'invalid party log' using errcode='22023'; end if;
+    if seq=event_count-1 then
+      if e->>'kind' is distinct from 'victory' or e->'winnerSide' is distinct from value->'winnerSide'
+        or e->'reason' is distinct from value->'victoryReason' or elapsed<>duration then
+        raise exception 'invalid party log' using errcode='22023';
+      end if;
+    elsif e->>'kind'='potion' then
+      -- SQL34 B3: a health-potion drink, exactly these keys: a party unit (side 0) drinks at most once, at a health above 0 and below
+      -- its share of its maximum, and heals up to that maximum. Type guards come before the arithmetic.
+      if (select array_agg(potion_key order by potion_key collate "C") from jsonb_object_keys(e) potion_key) is distinct from potion_keys
+        or jsonb_typeof(e->'drinkerId') is distinct from 'string' then
+        raise exception 'invalid party log' using errcode='22023';
+      end if;
+      drinker:=array_position(ids,e->>'drinkerId');
+      if drinker is null or sides[drinker]<>0 or e->>'drinkerId'=any(drinkers)
+        or not coalesce(e->'belowPercent' in ('25'::jsonb,'40'::jsonb,'60'::jsonb),false)
+        or not private.safe_integer(e->'healthBefore',1) or not private.safe_integer(e->'healthAfter',1) then
+        raise exception 'invalid party log' using errcode='22023';
+      end if;
+      if (e->>'healthBefore')::numeric*100>=(e->>'belowPercent')::numeric*maxima[drinker]
+        or (e->>'healthAfter')::numeric<=(e->>'healthBefore')::numeric or (e->>'healthAfter')::numeric>maxima[drinker] then
+        raise exception 'invalid party log' using errcode='22023';
+      end if;
+      drinkers:=array_append(drinkers,e->>'drinkerId'); drinks:=drinks+1;
+    else
+      if e->>'kind' is distinct from 'attack'
+        or jsonb_typeof(e->'attackerId') is distinct from 'string'
+        or jsonb_typeof(e->'defenderId') is distinct from 'string' then
+        raise exception 'invalid party log' using errcode='22023';
+      end if;
+      attacker:=array_position(ids,e->>'attackerId'); defender:=array_position(ids,e->>'defenderId');
+      if attacker is null or defender is null or sides[attacker]=sides[defender]
+        or (e->'sweep'='true'::jsonb and roles[attacker]<>'major') then
+        raise exception 'invalid party log' using errcode='22023';
+      end if;
+      foreach k in array array['hit','critical','defend','evade','sweep'] loop
+        if jsonb_typeof(e->k) is distinct from 'boolean' then raise exception 'invalid party log' using errcode='22023'; end if;
+      end loop;
+      foreach k in array array['damage','healthBefore','healthAfter'] loop
+        if not private.safe_integer(e->k) then raise exception 'invalid party log' using errcode='22023'; end if;
+      end loop;
+    end if;
+    previous_ms:=elapsed; seq:=seq+1;
+  end loop;
+  -- SQL34 B3: at most 9,361 events besides the drinks, and a unit that did not drink ends at or below its starting health.
+  if event_count-drinks>9361 then raise exception 'invalid party log' using errcode='22023'; end if;
+  for i in 1..cardinality(ids) loop
+    if finals[i]>initials[i] and not ids[i]=any(drinkers) then raise exception 'invalid party log' using errcode='22023'; end if;
+  end loop;
+  -- Aggregate in log order without copying a growing JSONB array for every event.
+  select jsonb_agg(private.json_project(entry.val,case when entry.n=event_count then victory_keys
+      when entry.val->>'kind'='potion' then potion_keys else attack_keys end) order by entry.n)
+    into events from jsonb_array_elements(value->'events') with ordinality entry(val,n);
+  return private.json_project(value,array['battleId','rulesVersion','durationMs','winnerSide','victoryReason','finalHp','tieBreakReason'])
+    ||jsonb_build_object('participants',participants,'events',events);
+end $$;
+
+-- private.accept_dungeon_result: 24-dungeons.sql, comparing the job input with the seats prepare_activity_jobs writes.
+create or replace function private.accept_dungeon_result(job uuid,result jsonb) returns boolean
+language plpgsql security invoker set search_path='' as $$
+declare
+  j private.jobs%rowtype; run private.dungeon_runs%rowtype; anchor record; frozen_plan jsonb;
+  f jsonb; stage jsonb; outcome jsonb; reward jsonb; loot jsonb; log jsonb; ref jsonb;
+  next_stage integer:=0; fight_count integer; stage_count integer; fight_ordinal integer:=0; member_count integer;
+  stage_ms bigint; start_ms bigint; end_ms bigint; previous_end bigint;
+  members_seen text[]:='{}'::text[]; terminals uuid[]; bot_terminals uuid[]; entered jsonb; wins jsonb; prior_job uuid; reveal_job uuid;
+  bot_seats jsonb;
+begin
+  select * into j from private.jobs where id=job;
+  if not found then return false; end if;
+  select * into run from private.dungeon_runs r where r.run_id=j.input->>'runId' and r.slot_index=j.slot_index;
+  if not found then return false; end if;
+  select a.id,a.gladiator_id,a.starts_at_ms,a.ends_at_ms,s.rules_version,s.seed into anchor
+    from private.dungeon_run_members m join public.activities a on a.id=m.activity_id
+    join private.activity_snapshots s on s.activity_id=a.id
+    where m.run_id=run.run_id and m.seat=0 and a.slot_index=run.slot_index and a.resolved_kind='dungeon';
+  if not found or j.activity_id is distinct from anchor.id or j.gladiator_id is distinct from anchor.gladiator_id
+    or j.rules_version is distinct from anchor.rules_version then return false; end if;
+
+  if j.kind='simulation' and j.input->>'kind'='dungeon' then
+    if j.dedupe_key<>'dungeon:'||run.run_id or j.seed<>run.seed or j.due_at_ms<>anchor.starts_at_ms
+      or j.input is distinct from jsonb_build_object('kind','dungeon','runId',run.run_id,'slotIndex',run.slot_index,
+        'rulesVersion',anchor.rules_version,'dungeonId',run.dungeon_id,'startsAtMs',anchor.starts_at_ms,
+        -- SQL34 B3: the seats as private.prepare_activity_jobs writes them, each human seat with its frozen healthPotion if any.
+        'seats',(select coalesce(jsonb_agg((potion_seat.value-'healthPotion')||case when potion_seat.value->>'kind'='human' and jsonb_typeof(potion_snapshot.snapshot->'healthPotion')='object'
+            then jsonb_build_object('healthPotion',potion_snapshot.snapshot->'healthPotion') else '{}'::jsonb end order by potion_seat.n),'[]'::jsonb)
+            from jsonb_array_elements(run.assignment->'seats') with ordinality potion_seat(value,n)
+            left join private.activity_snapshots potion_snapshot on potion_seat.value->>'kind'='human' and potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid))
+      or jsonb_typeof(result) is distinct from 'object' or result->'runId' is distinct from to_jsonb(run.run_id)
+      or result->'rulesVersion' is distinct from to_jsonb(anchor.rules_version)
+      or result->'dungeonId' is distinct from to_jsonb(run.dungeon_id) or result->>'catalogVersion' is distinct from 'v1'
+      or jsonb_typeof(result->'fights') is distinct from 'array' or jsonb_typeof(result->'stages') is distinct from 'array'
+      or jsonb_typeof(result->'outcomes') is distinct from 'array' then return false; end if;
+    fight_count:=jsonb_array_length(result->'fights'); stage_count:=jsonb_array_length(result->'stages');
+    if fight_count not between 1 and 4 or stage_count not between 4 and 10 then return false; end if;
+    select coalesce(jsonb_agg(s),'[]'::jsonb) into bot_seats from jsonb_array_elements(run.assignment->'seats') s where s->>'kind'='bot';
+    for f in select * from jsonb_array_elements(result->'fights') loop
+      fight_ordinal:=fight_ordinal+1;
+      if f->'ordinal' is distinct from to_jsonb(fight_ordinal)
+        or f->>'kind' is distinct from (case when fight_ordinal=4 then 'major' else 'room' end)
+        or f->'offsetMs' is distinct from to_jsonb(fight_ordinal*960000)
+        or jsonb_typeof(f->'won') is distinct from 'boolean' then return false; end if;
+      begin
+        log:=private.safe_party_log(f->'log');
+      exception when invalid_parameter_value then return false;
+      end;
+      if log->>'battleId'<>run.run_id||':fight:'||fight_ordinal or log->>'rulesVersion'<>anchor.rules_version
+        or f->'won' is distinct from to_jsonb(log->'winnerSide'='0'::jsonb) then return false; end if;
+      -- A bot starts the first fight and can fall thereafter. Its frozen identity cannot be presented as another role or seat.
+      if exists(select 1 from jsonb_array_elements(log->'participants') p
+        where p->>'role'='bot' and not exists(select 1 from jsonb_array_elements(bot_seats) s
+          where p->'seat'=s->'seat' and p->'gladiatorId'=s->'gladiatorId' and p->'name'=s->'name'))
+        or exists(select 1 from jsonb_array_elements(bot_seats) s where
+          exists(select 1 from jsonb_array_elements(log->'participants') p where p->>'role'<>'bot'
+            and ((p->'side'='0'::jsonb and p->'seat'=s->'seat') or p->'id'=s->'gladiatorId' or p->'gladiatorId'=s->'gladiatorId'))
+          or (fight_ordinal=1 and not exists(select 1 from jsonb_array_elements(log->'participants') p
+            where p->>'role'='bot' and p->'seat'=s->'seat'))) then return false; end if;
+    end loop;
+
+    fight_ordinal:=0; previous_end:=anchor.starts_at_ms;
+    for stage in select * from jsonb_array_elements(result->'stages') loop
+      if stage->>'id' is distinct from run.run_id||':'||next_stage
+        or coalesce(stage->>'kind','') not in ('depart','room','major','exploration','travel','return')
+        or jsonb_typeof(stage->'label') is distinct from 'string' or stage->>'label'=''
+        or not private.safe_integer(stage->'revealedAtMs') or not private.safe_integer(stage->'startedAtMs')
+        or not private.safe_integer(stage->'endsAtMs') then return false; end if;
+      stage_ms:=(stage->>'revealedAtMs')::numeric; start_ms:=(stage->>'startedAtMs')::numeric; end_ms:=(stage->>'endsAtMs')::numeric;
+      if stage_ms<previous_end or stage_ms>start_ms or start_ms>end_ms or end_ms>anchor.ends_at_ms then return false; end if;
+      if next_stage=0 then
+        if stage->>'kind'<>'depart' or stage_ms<>anchor.starts_at_ms or start_ms<>anchor.starts_at_ms then return false; end if;
+      elsif next_stage=stage_count-1 then
+        if stage->>'kind'<>'return' or stage_ms<>anchor.ends_at_ms or start_ms<>anchor.ends_at_ms then return false; end if;
+      elsif stage->>'kind'='depart' then return false;
+      end if;
+      if stage->>'kind' in ('room','major') then
+        f:=result->'fights'->fight_ordinal;
+        fight_ordinal:=fight_ordinal+1;
+        ref:=stage->'fight';
+        if f is null or stage->'kind' is distinct from f->'kind'
+          or ref->'runId' is distinct from to_jsonb(run.run_id) or ref->'ordinal' is distinct from to_jsonb(fight_ordinal)
+          or stage_ms<>anchor.starts_at_ms+fight_ordinal*960000 or start_ms<>stage_ms
+          or end_ms<>start_ms+(f->'log'->>'durationMs')::numeric then return false; end if;
+      elsif stage ? 'fight' then return false;
+      end if;
+      previous_end:=end_ms; next_stage:=next_stage+1;
+    end loop;
+    if fight_ordinal<>fight_count then return false; end if;
+
+    select count(*)::integer,array_agg(st.id order by m.seat) into member_count,terminals
+      from private.dungeon_run_members m join public.activities a on a.id=m.activity_id
+      left join private.jobs st on st.dedupe_key='settlement:'||a.id and st.kind='settlement'
+        and st.activity_id=a.id and st.gladiator_id=a.gladiator_id and st.slot_index=run.slot_index
+      where m.run_id=run.run_id and a.slot_index=run.slot_index and a.resolved_kind='dungeon';
+    if member_count not between 1 and 3 or jsonb_array_length(result->'outcomes')<>member_count
+      or array_position(terminals,null) is not null then return false; end if;
+    -- Bots have internal terminals, but the member outcomes and reward checks below remain human-only.
+    select coalesce(array_agg(st.id),'{}') into bot_terminals from jsonb_array_elements(bot_seats) s
+      left join private.jobs st on st.dedupe_key='settlement:'||(s->>'activityId') and st.kind='settlement'
+        and st.activity_id=(s->>'activityId')::uuid and st.gladiator_id=(s->>'gladiatorId')::uuid
+        and st.slot_index=run.slot_index and st.due_at_ms=anchor.ends_at_ms;
+    if array_position(bot_terminals,null) is not null then return false; end if;
+    for outcome in select * from jsonb_array_elements(result->'outcomes') loop
+      reward:=outcome->'rewards';
+      if jsonb_typeof(outcome->'activityId') is distinct from 'string' or jsonb_typeof(outcome->'gladiatorId') is distinct from 'string'
+        or outcome->>'activityId'=any(members_seen)
+        or not exists(select 1 from private.dungeon_run_members m join public.activities a on a.id=m.activity_id
+          where m.run_id=run.run_id and m.activity_id::text=outcome->>'activityId' and a.gladiator_id::text=outcome->>'gladiatorId')
+        or coalesce(outcome->>'result','') not in ('victory','defeat') or jsonb_typeof(outcome->'success') is distinct from 'boolean'
+        or jsonb_typeof(outcome->'overLevel') is distinct from 'boolean'
+        or outcome->'success' is distinct from to_jsonb(outcome->>'result'='victory')
+        or not private.safe_integer(reward->'xp') or not private.safe_integer(reward->'money')
+        or jsonb_typeof(reward->'loot') is distinct from 'array' then return false; end if;
+      -- Check ordinals against the accepted fight log identities and winners; the executor still owns all reward amounts.
+      select coalesce(jsonb_agg(fight.val->'ordinal' order by fight.n),'[]'::jsonb),
+        coalesce(jsonb_agg(fight.val->'ordinal' order by fight.n) filter(where fight.val->'won'='true'::jsonb),'[]'::jsonb)
+        into entered,wins from jsonb_array_elements(result->'fights') with ordinality fight(val,n)
+        where exists(select 1 from jsonb_array_elements(fight.val->'log'->'participants') p
+          where p->>'role'='gladiator' and p->'gladiatorId'=outcome->'gladiatorId');
+      if outcome->'entered' is distinct from entered or outcome->'won' is distinct from wins
+        or outcome->'success' is distinct from to_jsonb(wins @> '[4]'::jsonb) then return false; end if;
+      for loot in select * from jsonb_array_elements(reward->'loot') loop
+        if jsonb_typeof(loot->'catalogId') is distinct from 'string' or loot->>'catalogId'=''
+          or loot->'catalogVersion' is distinct from result->'catalogVersion'
+          or loot->>'origin' is distinct from 'expedition' or not private.safe_integer(loot->'quantity',1) then return false; end if;
+      end loop;
+      members_seen:=array_append(members_seen,outcome->>'activityId');
+    end loop;
+
+    insert into private.dungeon_results(run_id,simulation_job_id,plan,created_at_ms)
+      values(run.run_id,j.id,result,private.planning_now_ms()) on conflict(run_id) do nothing;
+    if not found then return false; end if;
+    prior_job:=j.id; next_stage:=0;
+    for stage in select * from jsonb_array_elements(result->'stages') loop
+      insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
+        values('reveal','dungeon-reveal:'||run.run_id||':'||next_stage,run.slot_index,anchor.gladiator_id,anchor.id,
+          jsonb_build_object('kind','dungeon-reveal','runId',run.run_id,'ordinal',next_stage),anchor.seed,j.rules_version,
+          (stage->>'revealedAtMs')::numeric::bigint) on conflict(dedupe_key) do nothing;
+      select id into reveal_job from private.jobs where dedupe_key='dungeon-reveal:'||run.run_id||':'||next_stage;
+      insert into private.job_dependencies values(reveal_job,prior_job) on conflict do nothing;
+      prior_job:=reveal_job; next_stage:=next_stage+1;
+    end loop;
+    insert into private.job_dependencies(job_id,prerequisite_id)
+      select id,prior_job from unnest(terminals||bot_terminals) t(id) on conflict do nothing;
+    return true;
+
+  elsif j.kind='reveal' and j.input->>'kind'='dungeon-reveal' then
+    if j.seed<>anchor.seed or not private.safe_integer(j.input->'ordinal')
+      or j.due_at_ms>private.planning_now_ms() or not private.dependencies_ready(j.id) then return false; end if;
+    if (j.input->>'ordinal')::numeric>9 then return false; end if;
+    next_stage:=(j.input->>'ordinal')::numeric;
+    if j.dedupe_key<>'dungeon-reveal:'||run.run_id||':'||next_stage then return false; end if;
+    select d.plan into frozen_plan from private.dungeon_results d where d.run_id=run.run_id;
+    stage:=frozen_plan->'stages'->next_stage;
+    if stage is null or j.due_at_ms<>(stage->>'revealedAtMs')::numeric then return false; end if;
+    ref:=stage->'fight';
+    stage:=private.json_project(stage,array['kind','label','revealedAtMs','startedAtMs','endsAtMs']);
+    if ref is not null then
+      fight_ordinal:=(ref->>'ordinal')::numeric;
+      f:=frozen_plan->'fights'->(fight_ordinal-1);
+      begin
+        log:=private.safe_party_log(f->'log');
+      exception when invalid_parameter_value then return false;
+      end;
+      insert into public.dungeon_fights(run_id,ordinal,reveal_at_ms,log)
+        values(run.run_id,fight_ordinal,j.due_at_ms,log) on conflict(run_id,ordinal) do nothing;
+      stage:=stage||jsonb_build_object('fight',jsonb_build_object('runId',run.run_id,'ordinal',fight_ordinal));
+    end if;
+    -- Shared reveal: only KEY SHARE on the activity FKs after the reveal job row. Member settlements wait on it.
+    insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage)
+      select m.activity_id,next_stage,j.due_at_ms,stage||jsonb_build_object('id',m.activity_id::text||':'||next_stage)
+      from private.dungeon_run_members m where m.run_id=run.run_id order by m.seat
+      on conflict(activity_id,ordinal) do nothing;
+    return true;
+  end if;
+  return false;
+end $$;
+
+-- private.settle_activity_core: 24-dungeons.sql, spending the drunk health potions before the receipt.
+create or replace function private.settle_activity_core(activity_id uuid,lease_token uuid,prepared jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare a public.activities%rowtype; j private.jobs%rowtype; owner uuid; now_ms bigint; receipt uuid:=gen_random_uuid();
+  settlement jsonb; operation uuid:=gen_random_uuid(); result_summary jsonb; outcome jsonb; inserted integer; failure text; grant_id text;
+  bot_activity boolean;
+begin
+  if settle_activity_core.activity_id is null or settle_activity_core.lease_token is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  select g.owner_id into owner from public.activities x join public.gladiators g on g.id=x.gladiator_id where x.id=settle_activity_core.activity_id;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(owner::text,0));
+  perform 1 from public.gladiators g join public.activities x on x.gladiator_id=g.id where x.id=settle_activity_core.activity_id for update of g;
+  perform 1 from public.wallets w join public.activities x on x.gladiator_id=w.gladiator_id where x.id=settle_activity_core.activity_id for update of w;
+  perform 1 from public.item_instances i join public.activities x on x.gladiator_id=i.gladiator_id where x.id=settle_activity_core.activity_id order by i.id for update of i;
+  perform 1 from private.arena_ratings r join private.arena_assignment_sides s on s.activity_id=settle_activity_core.activity_id
+    join private.arena_assignments x on x.battle_id=s.battle_id join public.activities y on y.id=s.activity_id
+    where x.kind<>'bot' and r.gladiator_id=y.gladiator_id and r.league=x.league and r.season_index=x.season_index for update of r;
+  perform 1 from private.arena_ratings r join private.tournament_entries e on e.activity_id=settle_activity_core.activity_id
+    join private.tournaments t on t.id=e.tournament_id
+    where r.gladiator_id=e.gladiator_id and r.league=t.league and r.season_index=t.season_index for update of r;
+  select * into a from public.activities where id=settle_activity_core.activity_id for update;
+  select * into j from private.jobs where dedupe_key='settlement:'||a.id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  now_ms:=private.planning_now_ms();
+  if j.status='completed' then
+    -- A lost response retries with the same token and receives the committed receipt, never a second grant.
+    if j.lease_token=settle_activity_core.lease_token then return j.result||jsonb_build_object('newGrants',0,'replayed',true); end if;
+    return jsonb_build_object('ok',false,'code','conflict');
+  end if;
+  if j.status<>'leased' or j.lease_token is distinct from settle_activity_core.lease_token or j.lease_until_ms<=now_ms then
+    return jsonb_build_object('ok',false,'code','conflict');
+  end if;
+  if a.status<>'active' or now_ms<a.ends_at_ms then return jsonb_build_object('ok',false,'code','processing'); end if;
+  if not private.dependencies_ready(j.id) or a.slot_index>coalesce((select published_slot from private.coordinator where singleton),-1)
+    or exists(select 1 from public.activities earlier where earlier.slot_index<a.slot_index and earlier.status<>'completed') then
+    return jsonb_build_object('ok',false,'code','processing'); end if;
+  bot_activity:=exists(select 1 from private.activity_snapshots s where s.activity_id=a.id and s.snapshot ? 'botDirective');
+  if not bot_activity and a.resolved_kind in ('arena','tournament')
+    and not exists(select 1 from private.settled_slots s where s.gladiator_id=a.gladiator_id and s.slot_index=a.slot_index) then
+    if a.resolved_kind='arena' then failure:=private.arena_settlement_failure(a.id); else failure:=private.tournament_settlement_failure(a.id); end if;
+    if failure is not null then
+      -- Fail closed before any grant or checkpoint: neither the frozen nor the live value is used.
+      update private.jobs set status='operator',lease_token=null,lease_owner=null,lease_until_ms=null,last_failure=failure where id=j.id;
+      update private.job_attempts set finished_at_ms=now_ms,outcome='failed',failure_code=failure where job_attempts.job_id=j.id and attempt=j.attempts;
+      return jsonb_build_object('ok',false,'code','operator');
+    end if;
+  end if;
+  insert into private.settled_slots(gladiator_id,slot_index,activity_id,receipt_id,resolved_kind,settled_at_ms)
+    values(a.gladiator_id,a.slot_index,a.id,receipt,a.resolved_kind,now_ms) on conflict do nothing;
+  get diagnostics inserted=row_count;
+  if inserted=0 then
+    -- The permanent checkpoint already exists: finish the job with that receipt and grant nothing.
+    select s.receipt_id into receipt from private.settled_slots s where s.gladiator_id=a.gladiator_id and s.slot_index=a.slot_index;
+    outcome:=jsonb_build_object('ok',true,'activityId',a.id,'newGrants',0,'replayed',true)
+      ||case when bot_activity then '{}'::jsonb else jsonb_build_object('receiptId',receipt) end;
+  elsif bot_activity then
+    -- Keep the permanent activity history for Training caps and recover ordinary Rest. Publish no grant or result.
+    if a.resolved_kind='rest' then
+      update public.gladiators set stamina_current=stamina_maximum where id=a.gladiator_id;
+    end if;
+    update public.activities set status='completed',settled_at_ms=now_ms where id=a.id;
+    outcome:=jsonb_build_object('ok',true,'activityId',a.id,'newGrants',0);
+  else
+    if a.resolved_kind in ('expedition','dungeon') then
+      if a.resolved_kind='dungeon' then settlement:=private.dungeon_rewards(a.id,prepared);
+      else settlement:=private.expedition_rewards(a.id,prepared); end if;
+      if settlement is null then
+        -- Raise in a subtransaction at the RPC wrapper: every tentative write/guard rolls back before stale return.
+        raise exception 'stale preparation' using errcode='P0002';
+      end if;
+    else settlement:=private.settle_rewards(a.id); end if;
+    if a.resolved_kind='tournament' then
+      -- Exception 7: the placement grant's one identity, kept with this activity's receipt; the summary whitelist drops it.
+      grant_id:=settlement->'placement'->>'id';
+      if grant_id is null then raise exception 'missing placement grant'; end if;
+    end if;
+    settlement:=private.safe_settlement(settlement);
+    result_summary:=settlement||jsonb_build_object('activityId',a.id,'resolvedKind',a.resolved_kind,'receiptId',receipt,'settledAtMs',now_ms);
+    if a.resolved_kind in ('expedition','arena','tournament','dungeon') then
+      -- SQL34 B3: the health potions this activity's fights drank (in its stored logs) leave the bag, after the reward plan's
+      -- inventory baseline was checked: from the unreserved stacks outside a pending build still held, never a listed one, never
+      -- more than are held, never failing the settlement.
+      perform private.consume_health_potions(a.gladiator_id,private.activity_potions_drunk(a.id));
+      insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+        values(owner,operation,receipt,a.gladiator_id,jsonb_build_object('kind','activity-settlement','activityId',a.id)
+          ||case when grant_id is null then '{}'::jsonb else jsonb_build_object('grantId',grant_id) end,
+          extensions.digest(a.id::text,'sha256'),result_summary);
+      insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason)
+        values(a.gladiator_id,receipt,(settlement->'rewards'->>'money')::bigint+(settlement->'rewards'->>'overflowMoney')::bigint,
+          (settlement->'rewards'->>'renown')::bigint,a.resolved_kind);
+    end if;
+    update public.activities set status='completed',receipt_id=receipt,summary=result_summary,settled_at_ms=now_ms where id=a.id;
+    outcome:=jsonb_build_object('ok',true,'activityId',a.id,'receiptId',receipt,'newGrants',1,'summary',result_summary);
+  end if;
+  update private.jobs set status='completed',result=outcome,completed_at_ms=now_ms where id=j.id;
+  update private.job_attempts set finished_at_ms=now_ms,outcome='completed' where job_attempts.job_id=j.id and attempt=j.attempts;
+  return outcome;
+end $$;
+
+revoke all on function private.frozen_health_potion(uuid,text),private.activity_potions_drunk(uuid),private.consume_health_potions(uuid,integer),
+  private.planning_command(uuid,uuid,jsonb,text),private.boundary_snapshot(bigint),private.prepare_activity_jobs(uuid),private.tournament_graph(text),
+  private.safe_battle_log(jsonb),private.safe_party_log(jsonb),private.accept_dungeon_result(uuid,jsonb),private.settle_activity_core(uuid,uuid,jsonb)
+  from public,anon,authenticated;
+grant execute on function private.frozen_health_potion(uuid,text),private.activity_potions_drunk(uuid),private.consume_health_potions(uuid,integer),
+  private.planning_command(uuid,uuid,jsonb,text),private.boundary_snapshot(bigint),private.prepare_activity_jobs(uuid),private.tournament_graph(text),
+  private.safe_battle_log(jsonb),private.safe_party_log(jsonb),private.accept_dungeon_result(uuid,jsonb),private.settle_activity_core(uuid,uuid,jsonb)
+  to service_role;
 
 -- B4. Salvage.
 

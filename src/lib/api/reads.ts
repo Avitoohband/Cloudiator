@@ -1176,6 +1176,17 @@ const PARTY_STANCES: readonly unknown[] = ['balanced', 'defensive', 'offensive']
 const PARTY_CLASSES: readonly unknown[] = [null, 'berserker', 'guardian', 'duelist'];
 const PARTY_STATS = ['strength', 'agility', 'vitality', 'endurance', 'precision'];
 const positiveCount = (value: unknown): value is number => count(value) && value > 0;
+/**
+ * A stored party log's events besides its health-potion drinks, at most (`private.safe_party_log`): under the v2 120 s cap, the 250 ms
+ * floor and one sweep every four attacks, 12 × 480 attacks, 6 × 120 × 5 extra sweep hits and the victory.
+ */
+export const PARTY_LOG_EVENT_CAP = 9_361;
+/** Whether a party log's events fit its cap: 9,361 besides the drinks, and at most one drink for each party unit (SQL34 B3). */
+export function partyLogEventsFit(events: readonly unknown[], partyUnits: number): boolean {
+  let drinks = 0;
+  for (const event of events) if (record(event) && event.kind === 'potion') drinks++;
+  return drinks <= partyUnits && events.length - drinks <= PARTY_LOG_EVENT_CAP;
+}
 
 /** Check the public log's structure before caching or replaying it. The server already projects the log's allowed keys. */
 function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleLog {
@@ -1185,7 +1196,8 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
     || (value.victoryReason === 'tie-break') !== (value.tieBreakReason !== null)
     || !Array.isArray(value.participants) || value.participants.length < 2 || value.participants.length > 12
     || !Array.isArray(value.finalHp) || value.finalHp.length !== value.participants.length
-    || !Array.isArray(value.events) || value.events.length < 1 || value.events.length > 9_361) return false;
+    // A first bound before any event is read: the cap and one drink for each of at most six party units (the exact bound follows).
+    || !Array.isArray(value.events) || value.events.length < 1 || value.events.length > PARTY_LOG_EVENT_CAP + 6) return false;
   const participants = new Map<string, { side: 0 | 1; role: string }>();
   const sideSizes = [0, 0];
   for (const [index, player] of value.participants.entries()) {
@@ -1208,7 +1220,7 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
     participants.set(player.id, { side, role });
     sideSizes[side]++;
   }
-  if (sideSizes.some(size => size < 1 || size > 6)) return false;
+  if (sideSizes.some(size => size < 1 || size > 6) || !partyLogEventsFit(value.events, sideSizes[0])) return false;
   let elapsed = 0;
   for (const [index, event] of value.events.entries()) {
     if (!record(event) || event.sequence !== index || !count(event.elapsedMs) || event.elapsedMs < elapsed || event.elapsedMs > value.durationMs) return false;

@@ -183,6 +183,8 @@ const SERVICE_ROLE = [
   'function private.accept_tournament_result(uuid, jsonb): EXECUTE',
   'function private.active_rules_version(): EXECUTE',
   'function private.activity_executor_ready(text): EXECUTE',
+  // Patch 2.0 (M40, SQL34 B3): the drinks in an activity's stored fight logs, counted at its settlement.
+  'function private.activity_potions_drunk(uuid): EXECUTE',
   // Titles (M28): the counters' upserts, the measures, the restated rules, the Founder cutoff and awarding, run by the counting
   // triggers inside the backend's writes. The trigger functions themselves are executable by nobody.
   'function private.add_title_count(uuid, text, bigint): EXECUTE',
@@ -208,6 +210,8 @@ const SERVICE_ROLE = [
   // S-01 (2.0, M38): the free changes' shared budget, charged by wear_title, change_appearance and set_tournament_opt_in.
   'function private.charge_free_change(uuid): EXECUTE',
   'function private.close_season(bigint, bigint): EXECUTE',
+  // Patch 2.0 (M40, SQL34 B3): settlement takes the drunk health potions from the stacks still held.
+  'function private.consume_health_potions(uuid, integer): EXECUTE',
   'function private.dependencies_ready(uuid): EXECUTE',
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
   'function private.economy_tournament_slot(bigint): EXECUTE',
@@ -215,6 +219,8 @@ const SERVICE_ROLE = [
   'function private.expire_seller_listings(uuid, bigint): EXECUTE',
   'function private.founder_cutoff_ms(): EXECUTE',
   'function private.freeze_bot_duty(bigint): EXECUTE',
+  // Patch 2.0 (M40, SQL34 B3): the health-potion share and units frozen into an activity snapshot at its cutoff (v3).
+  'function private.frozen_health_potion(uuid, text): EXECUTE',
   'function private.grouping_input(bigint, text, text): EXECUTE',
   'function private.guard_arena_rating(): EXECUTE',
   'function private.guard_cosmetic(): EXECUTE',
@@ -832,6 +838,20 @@ describe('release access matrix', () => {
       from pg_proc p where p.oid=to_regprocedure('public.drink_stamina_potion(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
       config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
     expect(lines(rows.filter(r => r.object === 'public.drink_stamina_potion(uuid, uuid, jsonb)'))).toEqual(['function public.drink_stamina_potion(uuid, uuid, jsonb) service_role EXECUTE']);
+  });
+
+  it('keeps the health-potion freeze, count and spend backend-only (M40)', async () => {
+    const rows = await audit();
+    // SQL34 B3: invoker functions with an empty search path, executable by the backend alone (no client role, no PUBLIC): the freeze
+    // and the count only read (stable), the spend writes (volatile).
+    for (const [fn, volatility] of [['private.frozen_health_potion(uuid, text)', 's'], ['private.activity_potions_drunk(uuid)', 's'],
+      ['private.consume_health_potions(uuid, integer)', 'v']]) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn.replace(/ /g, '')})`, fn).toEqual([{ definer: false, volatility,
+        config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+      expect(lines(rows.filter(r => r.object === fn))).toEqual([`function ${fn} service_role EXECUTE`]);
+    }
   });
 
   it('keeps salvage and the forge backend-only (M40)', async () => {

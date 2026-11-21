@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Equipment } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
 import { compareChoice, equipmentLoad, nextBuildDiffers, pickerDisplayKey, slotTiles, tileMark } from '../../src/features/character/equip-picker';
 import { wearState } from '../../src/features/inventory/gear';
 import { itemFixture, ownerFixture } from '../fixtures/domain';
@@ -76,7 +78,7 @@ describe('compareChoice', () => {
   it('compares a weapon with the one worn next: damage, interval, weight and load against capacity', () => {
     const uncommon = piece('sword:1:uncommon');
     const state = owner([sword, spare1, uncommon, shield, armor], { weapon: sword.id, offHand: shield.id, body: armor.id });
-    const { rows, load, offHandOff, twoHanded } = compareChoice(state, 'weapon', uncommon);
+    const { rows, load, offHandOff, twoHanded } = compareChoice(state, 'weapon', uncommon, RULES_V2);
     expect(rows).toEqual([
       { label: 'Damage', before: '6', after: '6.9', change: '+0.9', tone: 'good' },
       { label: 'Attack interval', before: '1.00 s', after: '1.00 s', change: '=', tone: 'same' },
@@ -87,9 +89,32 @@ describe('compareChoice', () => {
     expect(twoHanded).toBe(false);
   });
 
+  it.each([
+    ['v3', RULES_V3, '7.9', '+1', '−1', 'good', 'bad'],
+    ['v2', RULES_V2, '6.9', '=', '=', 'same', 'same'],
+  ] as const)('uses %s display rules for forged damage on both the worn and chosen weapon', (_version, rules, damage, increase, decrease, upTone, downTone) => {
+    const plain = piece('sword:1:uncommon'), upgraded = piece('sword:1:uncommon', { upgrade: 1 });
+    const wearingPlain = owner([plain, upgraded], { weapon: plain.id });
+    expect(compareChoice(wearingPlain, 'weapon', upgraded, rules).rows[0]).toEqual({
+      label: 'Damage', before: '6.9', after: damage, change: increase, tone: upTone,
+    });
+    const wearingUpgraded = owner([plain, upgraded], { weapon: upgraded.id });
+    expect(compareChoice(wearingUpgraded, 'weapon', plain, rules).rows[0]).toEqual({
+      label: 'Damage', before: damage, after: '6.9', change: decrease, tone: downTone,
+    });
+  });
+
+  it.each([['v3', RULES_V3], ['v2', RULES_V2]] as const)('leaves +0 weapon damage unchanged under %s display rules', (_version, rules) => {
+    const plain = piece('sword:1:uncommon'), replacement = piece('sword:1:uncommon');
+    const state = owner([plain, replacement], { weapon: plain.id });
+    expect(compareChoice(state, 'weapon', replacement, rules).rows[0]).toEqual({
+      label: 'Damage', before: '6.9', after: '6.9', change: '=', tone: 'same',
+    });
+  });
+
   it('names the shield a two-handed weapon pushes off, shows Hands, and works the load out without the shield', () => {
     const state = owner([sword, spear, shield, armor], { weapon: sword.id, offHand: shield.id, body: armor.id });
-    const result = compareChoice(state, 'weapon', spear);
+    const result = compareChoice(state, 'weapon', spear, RULES_V2);
     expect(result.rows).toEqual([
       { label: 'Damage', before: '6', after: '7', change: '+1', tone: 'good' },
       { label: 'Attack interval', before: '1.00 s', after: '1.20 s', change: '+0.20 s', tone: 'bad' },
@@ -103,7 +128,7 @@ describe('compareChoice', () => {
 
   it('compares Remove as an empty slot, and leaves the interval difference out when either side has none', () => {
     const state = owner([sword, armor], { weapon: sword.id, body: armor.id });
-    const result = compareChoice(state, 'weapon', null);
+    const result = compareChoice(state, 'weapon', null, RULES_V2);
     expect(result.rows).toEqual([
       { label: 'Damage', before: '6', after: '–', change: '−6', tone: 'bad' },
       { label: 'Attack interval', before: '1.00 s', after: '–', change: '', tone: 'same' },
@@ -115,20 +140,20 @@ describe('compareChoice', () => {
   it('marks a load over capacity, for armor shows Armor, and reads a locked piece too', () => {
     const axe = piece('axe:1:common'), helmet = piece('iron-helmet:1:common'), boots = piece('heavy-boots:1:common');
     const state = owner([axe, shield, helmet, armor, boots, heavy], { weapon: axe.id, offHand: shield.id, head: helmet.id, body: armor.id, feet: boots.id }, 5);
-    const result = compareChoice(state, 'body', heavy);
+    const result = compareChoice(state, 'body', heavy, RULES_V2);
     expect(result.rows).toEqual([
       { label: 'Armor', before: '2', after: '9', change: '+7', tone: 'good' },
       { label: 'Weight', before: '3', after: '10', change: '+7', tone: 'bad' },
     ]);
     expect(result.load).toMatchObject({ before: '22', after: '29 / 24.7', change: '+7', tone: 'bad', over: true, value: 29, capacity: 24.7 });
     const low = owner([armor, heavy], { body: armor.id }, 1);
-    expect(compareChoice(low, 'body', heavy).load).toMatchObject({ after: '10 / 24.7' });
+    expect(compareChoice(low, 'body', heavy, RULES_V2).load).toMatchObject({ after: '10 / 24.7' });
   });
 
   it('adds the attribute bonuses when either piece has any', () => {
     const charm = piece('leather-hood:1:common', { stats: { ...hood.stats, attributes: { ...hood.stats.attributes, endurance: 1 } } });
     const state = owner([hood, charm], { head: hood.id });
-    const result = compareChoice(state, 'head', charm);
+    const result = compareChoice(state, 'head', charm, RULES_V2);
     expect(result.rows.at(-1)).toEqual({ label: 'Attribute bonuses', before: 'None', after: '+1 Endurance', change: '', tone: 'same' });
     // Endurance raises the capacity: 10 + 2 × (7 + 1) × 1.05.
     expect(result.load?.after).toBe('1 / 26.8');
@@ -139,20 +164,20 @@ describe('compareChoice', () => {
 describe('compareChoice: the off hand that goes back on, and no fresh ids', () => {
   it('names the worn shield that goes back on when a queued two-handed weapon is removed or replaced by a one-handed one', () => {
     const state = owner([sword, spear, shield, armor], { weapon: sword.id, offHand: shield.id, body: armor.id }, 1, { weapon: spear.id, offHand: null });
-    const removed = compareChoice(state, 'weapon', null);
+    const removed = compareChoice(state, 'weapon', null, RULES_V2);
     expect(removed.offHandBack?.id).toBe(shield.id);
     expect(removed.offHandOff).toBeNull();
     // Spear 6 + armor 3 now; with the spear removed, shield 5 + armor 3.
     expect(removed.load).toMatchObject({ before: '9', after: '8 / 24.7', change: '−1' });
-    expect(compareChoice(state, 'weapon', sword).offHandBack?.id).toBe(shield.id);
-    expect(compareChoice(owner([sword, spare1, shield], { weapon: sword.id, offHand: shield.id }), 'weapon', spare1).offHandBack).toBeNull();
+    expect(compareChoice(state, 'weapon', sword, RULES_V2).offHandBack?.id).toBe(shield.id);
+    expect(compareChoice(owner([sword, spare1, shield], { weapon: sword.id, offHand: shield.id }), 'weapon', spare1, RULES_V2).offHandBack).toBeNull();
   });
 
   it('never asks for a fresh operation id: the commands it reads are never sent', () => {
     const fresh = vi.spyOn(crypto, 'randomUUID');
     try {
       const state = owner([sword, spare1, spear, shield], { weapon: sword.id, offHand: shield.id });
-      compareChoice(state, 'weapon', spear); compareChoice(state, 'weapon', null); compareChoice(state, 'offHand', shield);
+      compareChoice(state, 'weapon', spear, RULES_V2); compareChoice(state, 'weapon', null, RULES_V2); compareChoice(state, 'offHand', shield, RULES_V2);
       expect(fresh).not.toHaveBeenCalled();
     } finally { fresh.mockRestore(); }
   });

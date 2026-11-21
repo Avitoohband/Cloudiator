@@ -78,7 +78,7 @@
 --      review: claim_daily_reward's claim_day >= today, 33-daily-reward.sql).
 --    - public.owner_state restated from 33-daily-reward.sql (its latest source) with one key, staminaPotions: the drinks of the read's
 --      game day (by statement_timestamp(), as dailyReward; a row dated after it counts as its, as the drink counts it) and when the
---      next game day starts.
+--      next game day starts; and (B3, Task 9b) healthPotionsSetAside.
 --
 -- B3. The health potion in fights (Task 9; Avi, 2026-11-17, Q1: drunk by the gladiator itself in every fight while it holds potions).
 --    The build carries the share like the stance, each activity freezes it with the potions held at its cutoff, the fights drink them
@@ -109,9 +109,37 @@
 --    - private.consume_health_potions(gid, drunk), new: takes least(drunk, held) units from the unreserved health-potion stacks outside a
 --      pending build in item-id order (an emptied stack is deleted) and answers the units taken.
 --    - private.settle_activity_core (24-dungeons.sql): for a human's expedition, Arena, tournament or dungeon, after the settlement is
---      computed (the reward plan's inventory baseline held) and before its receipt, takes the activity's drinks. A potion sold, listed
---      or discarded after the cutoff is not taken back (an accepted residual) and the settlement never fails over it.
+--      computed (the reward plan's inventory baseline held) and before its receipt, takes the activity's drinks. The units the fights
+--      may drink cannot leave the bag before it (Task 9b, below), and the settlement never fails over the potions held.
 --    The three new functions are security invoker with an empty search path, EXECUTE for service_role only.
+--    Task 9b (Avi, 2026-11-21, "Set aside at cutoff"; it closes the list-and-cancel loophole of Task 9's review, where a stack listed after
+--    the cutoff was skipped by the settlement and given back by a cancel): the potions a fight may drink are set aside from the cutoff
+--    until its activity ends.
+--    - public.potion_set_asides (created at the end of B1, since B2's owner read sums it): one row per activity, its gladiator and the
+--      units set aside (1 to 30). Row security on; a signed-in player reads its own gladiator's rows (owner_read, public.
+--      stamina_potion_days' recipe: the owner read is an invoker view); the backend selects, inserts, updates and deletes them; no client
+--      role writes. A row goes with its activity (on delete cascade); the gladiators cascade empties it in local tests.
+--    - private.health_potion_most(kind, rounds), new (immutable): the most an activity's fights can drink: an Expedition 3 (its
+--      encounters), a dungeon run 4 (its fights), the Arena 1 (its one bout; SQL35's three-bout evenings restate it to 3), a tournament
+--      its bracket's rounds (30, the most private.valid_bracket accepts, while they are not known); Training, Rest and anything else 0.
+--    - private.boundary_snapshot: the frozen count is min(held, the most of the requested kind); an Arena choice on a tournament evening
+--      (private.economy_tournament_slot) by a gladiator opted in at the cutoff may enter a bracket, so its most is the greater of a bout's
+--      and a bracket's. Ruling: the frozen count is the units set aside (the domain never drinks more than an activity's fights allow,
+--      so the fights are unchanged), and a most of 0 freezes nothing (no key). Those units are set aside (one row per activity: a member
+--      that already has its activity is skipped, and the insert does nothing on a second row).
+--    - private.prepare_activity_jobs (phase 8): the set-aside keeps only the most of the resolved kind (a bracket's real rounds, one
+--      Arena bout) and goes when that is 0 (a fallback to Rest). The player cannot act in between (its commands answer processing until
+--      the slot starts). The frozen count stays as frozen.
+--    - private.settle_activity_core: the activity's set-aside goes after its drinks are taken, however its settlement ends (a grant, a
+--      checkpoint already written, a bot's). public.activities moves only from preparing to active to completed, and only this
+--      settlement completes one: no activity is cancelled or refunded, so there is no other end to release at.
+--    - private.health_potion_spare(gid), new (stable): the health-potion units in unreserved stacks outside a pending build less the
+--      units set aside. private.inventory_command (sell-item, discard-item) and private.market_command (create-listing, which lists a
+--      whole stack) answer conflict, with a receipt as their other refusals, when they would take more health-potion units than that.
+--      Stamina potions, other items, the stamina drink, purchases, buy back and a listing's cancel are unchanged; public.salvage_item
+--      never takes a potion (invalid).
+--    - public.owner_state (B2's restatement) gains healthPotionsSetAside, the sum of the gladiator's set-aside units (0 when none).
+--    Both new functions are security invoker with an empty search path, EXECUTE for service_role only.
 --
 -- B4. Salvage (Task 6; Avi, 2026-11-17: "salvage 1/2/3 for item level 1/5/10, +1 uncommon, +2 rare, account-bound gear included, one
 --    confirm"). public.salvage_item(actor_id, operation_id, input): the command salvage-item, exactly {kind, operationId, itemId} (the
@@ -150,7 +178,8 @@
 --      pending-build reservation, or a pending_build_items row) may change its upgrade alone (every other key but the reservation
 --      equal); a listed item still changes nothing but its reservation, and no reserved item is deleted or moved.
 --    - private.market_command (32-security-fixes.sql; 33 does not restate it): a listing's public offer item (public.market_offers,
---      read through public.market_offer_reads) carries upgrade when the listed item has one. Nothing else changes.
+--      read through public.market_offer_reads) carries upgrade when the listed item has one. Nothing else changes here (B3's Task 9b
+--      adds its set-aside guard).
 --
 -- B6. Showoff and upgrade data in the public profile (Task 10; Avi, 2026-11-17: the Showoff card and the forge's upgrades on the public
 --    profile). public.public_profiles gains titles (jsonb, default '[]') and achievements (jsonb, null until projected). private.
@@ -170,7 +199,9 @@
 -- the wallet, the items by id); the potion room count reads items already locked. B2's drink takes the account lock, reads its
 -- receipt, then locks the gladiator row, the items by id and last the gladiator's stamina_potion_days row (claim_daily_reward's order
 -- without the wallet, which a drink does not touch). B3's freeze reads under boundary_snapshot's account lock, and its spend
--- runs inside settle_activity_core after its locks (the account, the gladiator, the wallet, the items by id). B4's salvage and B5's forge
+-- runs inside settle_activity_core after its locks (the account, the gladiator, the wallet, the items by id). Task 9b's set-aside row of
+-- an activity is written under boundary_snapshot's account lock, trimmed under boundary_start's (prepare_activity_jobs), deleted under
+-- settle_activity_core's and read by inventory_command and market_command under theirs; it takes no lock of its own. B4's salvage and B5's forge
 -- take the account lock, read their receipt, then lock
 -- the gladiator row and its items by id (inventory_command's order without the wallet, which neither touches). B5's market_command
 -- keeps its order (both accounts' locks in gladiator order for a purchase), and the guards take no lock of their own.
@@ -370,7 +401,8 @@ end $$;
 
 -- private.inventory_command: 28-feedback-buyback.sql's (no later source restates it), changed only for the two potions: a purchase of
 -- 1 to 10 that counts the rows it opens against the 60 slots and whose plan holds exactly the units bought, a sale at 8 or 6 gold a
--- unit (else unavailable, no receipt) and no buy-back snapshot.
+-- unit (else unavailable, no receipt) and no buy-back snapshot; and (B3, Task 9b) a sale or discard of more health-potion units than
+-- private.health_potion_spare is conflict.
 create or replace function private.inventory_command(actor_id uuid, operation_id uuid, input jsonb, kind text) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
@@ -480,6 +512,8 @@ begin
     if not found then err:='not-found';
     elsif item->'reservation' is distinct from 'null'::jsonb or exists(select 1 from public.pending_build_items where item_id=target)
       or quantity>(item->>'quantity')::bigint then err:='invalid';
+    -- SQL34 B3 (Task 9b): never below the health potions set aside for a fight.
+    elsif item->>'catalogId'='health-potion' and quantity>private.health_potion_spare(g.id) then err:='conflict';
     elsif kind='sell-item' then
       if item->>'origin'='renown' or item->>'binding'<>'tradable' or prep is null or prep='null'::jsonb
         or prep->>'catalogId' is distinct from item->>'catalogId' or prep->>'catalogVersion' is distinct from item->>'catalogVersion'
@@ -550,6 +584,47 @@ drop trigger if exists titles_on_item_move on public.item_instances;
 create trigger titles_on_item_move after update of gladiator_id on public.item_instances for each row
   when (old.gladiator_id is distinct from new.gladiator_id and new.item->>'catalogId' not in ('salvage','stamina-potion','health-potion'))
   execute function private.titles_on_item();
+
+-- B3 (Task 9b), here because B2's owner read sums it: the health potions an activity set aside at its cutoff for its fights, until it
+-- ends. One row per activity (written by private.boundary_snapshot, trimmed when the slot starts by private.prepare_activity_jobs,
+-- deleted by private.settle_activity_core). 30 at most: the most rounds a bracket can have (private.valid_bracket), more than any other
+-- activity's fights. Its owner reads it (the owner read is an invoker view), as public.stamina_potion_days; no client role writes it.
+create table if not exists public.potion_set_asides (
+  activity_id uuid primary key references public.activities(id) on delete cascade,
+  gladiator_id uuid not null references public.gladiators(id),
+  units integer not null check (units between 1 and 30)
+);
+create index if not exists potion_set_asides_gladiator_idx on public.potion_set_asides(gladiator_id);
+alter table public.potion_set_asides enable row level security;
+revoke all on public.potion_set_asides from public,anon,authenticated,service_role;
+grant select on public.potion_set_asides to authenticated;
+grant select,insert,update,delete on public.potion_set_asides to service_role;
+drop policy if exists owner_read on public.potion_set_asides;
+create policy owner_read on public.potion_set_asides for select to authenticated using
+  (gladiator_id in (select id from public.gladiators where owner_id=(select auth.uid())));
+
+-- private.health_potion_most(kind, rounds): the most health potions an activity of `kind` can drink, one a fight: an Expedition 3 (its
+-- encounters), a dungeon run 4 (its fights), the Arena 1 (its one bout; SQL35's three-bout evenings restate it to 3), a tournament
+-- `rounds` (its bracket's rounds; 30, the most private.valid_bracket accepts, while they are not known); Training, Rest and anything
+-- else 0.
+create or replace function private.health_potion_most(kind text, rounds integer) returns integer
+language sql immutable security invoker set search_path='' as $$
+  select case health_potion_most.kind when 'expedition' then 3 when 'dungeon' then 4 when 'arena' then 1
+    when 'tournament' then coalesce(health_potion_most.rounds,30) else 0 end
+$$;
+
+-- private.health_potion_spare(gid): the health-potion units the gladiator may list, sell or discard now: those in its unreserved stacks
+-- outside a pending build (what private.frozen_health_potion counts) less the units its activities set aside. Its callers hold the
+-- account lock and the items by id.
+create or replace function private.health_potion_spare(gid uuid) returns bigint
+language sql stable security invoker set search_path='' as $$
+  select (coalesce((select sum((i.item->>'quantity')::bigint) from public.item_instances i where i.gladiator_id=health_potion_spare.gid
+      and i.item->>'catalogId'='health-potion' and i.item->'reservation'='null'::jsonb
+      and not exists(select 1 from public.pending_build_items p where p.item_id=i.id)),0)
+    -coalesce((select sum(s.units) from public.potion_set_asides s where s.gladiator_id=health_potion_spare.gid),0))::bigint
+$$;
+revoke all on function private.health_potion_most(text,integer),private.health_potion_spare(uuid) from public,anon,authenticated;
+grant execute on function private.health_potion_most(text,integer),private.health_potion_spare(uuid) to service_role;
 
 -- B2. The stamina drink.
 
@@ -630,10 +705,11 @@ end $$;
 revoke all on function public.drink_stamina_potion(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.drink_stamina_potion(uuid,uuid,jsonb) to service_role;
 
--- public.owner_state: 33-daily-reward.sql's view (no later source restates it), with exactly one added key and the join it reads:
+-- public.owner_state: 33-daily-reward.sql's view (no later source restates it), with exactly two added keys and the join they read:
 --   - staminaPotions, from the gladiator's stamina_potion_days row (left join p) and today, the game day of the read's database time
 --     (floor(statement_timestamp() ms / 14,400,000)): {drunkToday: the row's drinks when its game day is today or later, else 0;
 --     nextGameDayAtMs: when the next game day starts}.
+--   - healthPotionsSetAside (B3, Task 9b): the sum of the units of the gladiator's public.potion_set_asides rows, 0 when none.
 -- Every other key is unchanged. create or replace keeps the grants; the WITH clause restates security_invoker.
 create or replace view public.owner_state with (security_invoker=true) as
 select g.owner_id,jsonb_build_object(
@@ -656,6 +732,8 @@ select g.owner_id,jsonb_build_object(
   'stamina',jsonb_build_object('current',g.stamina_current,'maximum',g.stamina_maximum),'tournamentOptIn',g.tournament_opt_in,'processedSlotIndex',g.processed_slot_index,
   'staminaPotions',(select jsonb_build_object('drunkToday',case when p.game_day>=gd.today then p.drunk else 0 end,'nextGameDayAtMs',(gd.today+1)*14400000)
     from (select floor(extract(epoch from statement_timestamp())*1000)::bigint/14400000 as today) gd),
+  -- B3 (Task 9b): the health potions the gladiator's activities set aside for their fights (0 when none).
+  'healthPotionsSetAside',coalesce((select sum(sa.units) from public.potion_set_asides sa where sa.gladiator_id=g.id),0),
   'currentActivity',case when rest.gladiator_id is null then coalesce((select jsonb_build_object('id',a.id,'kind',coalesce(a.resolved_kind,a.requested->>'kind'),
       'status',case when a.status='completed' then 'completed' when a.status='preparing' then 'queued'
         when extract(epoch from statement_timestamp())*1000<a.ends_at_ms then 'active' else 'processing' end,
@@ -911,10 +989,10 @@ begin
   return result;
 end $$;
 
--- private.boundary_snapshot: 24-dungeons.sql, with the frozen healthPotion.
+-- private.boundary_snapshot: 24-dungeons.sql, with the frozen healthPotion and (Task 9b) the units it sets aside.
 create or replace function private.boundary_snapshot(target bigint) returns text language plpgsql security invoker set search_path='' as $$
 declare b private.boundaries%rowtype; m record; g public.gladiators%rowtype; prep jsonb; preparation private.jobs%rowtype;
-  schedule_version bigint; choice jsonb; activity uuid; bot_directive text; potion jsonb;
+  schedule_version bigint; choice jsonb; activity uuid; bot_directive text; potion jsonb; most integer;
 begin
   select * into b from private.boundaries where slot_index=target;
   for m in select bm.gladiator_id,bm.owner_id from private.boundary_members bm where bm.slot_index=target
@@ -941,6 +1019,14 @@ begin
     if schedule_version is null or prep is null then raise exception 'missing boundary input'; end if;
     -- SQL34 B3: the build's health-potion share and the units held, frozen at the cutoff (v3 only, never a bot's).
     potion:=case when bot_directive is null then private.frozen_health_potion(m.gladiator_id,b.rules_version) end;
+    -- Task 9b: the fights can drink at most the requested kind's most (an Arena choice on a tournament evening, opted in at the cutoff,
+    -- may enter a bracket); the frozen count is min(held, that most), the units set aside below, and a most of 0 freezes nothing.
+    if potion is not null then
+      most:=case when choice->>'kind'='arena' and private.economy_tournament_slot(target) and g.tournament_opt_in
+        then greatest(private.health_potion_most('arena',null),private.health_potion_most('tournament',null))
+        else private.health_potion_most(choice->>'kind',null) end;
+      potion:=case when most>0 then jsonb_set(potion,'{count}',to_jsonb(least((potion->>'count')::bigint,most))) end;
+    end if;
     insert into public.activities(gladiator_id,slot_index,starts_at_ms,ends_at_ms,requested,schedule_version,status)
       values(m.gladiator_id,target,target*4800000,(target+1)*4800000,choice,schedule_version,'preparing') returning id into activity;
     insert into private.activity_snapshots(activity_id,snapshot,seed,rules_version) values(activity,jsonb_build_object(
@@ -956,20 +1042,33 @@ begin
         'snapshot',prep->'arenaFighter','strengthCents',(prep->>'arenaStrength')::numeric*100)) else '{}'::jsonb end
       ||case when potion is not null then jsonb_build_object('healthPotion',potion) else '{}'::jsonb end,
       encode(extensions.gen_random_bytes(32),'hex'),b.rules_version);
+    -- Task 9b: the frozen units are set aside for the fights until the activity ends (one row per activity).
+    if potion is not null then
+      insert into public.potion_set_asides(activity_id,gladiator_id,units) values(activity,m.gladiator_id,(potion->>'count')::integer)
+        on conflict (activity_id) do nothing;
+    end if;
   end loop;
   return null;
 end $$;
 
--- private.prepare_activity_jobs: 24-dungeons.sql, with the Arena sides and dungeon seats carrying the frozen healthPotion.
+-- private.prepare_activity_jobs: 24-dungeons.sql, with the Arena sides and dungeon seats carrying the frozen healthPotion, and (Task 9b)
+-- the set-aside trimmed to what the started activity's fights may drink.
 create or replace function private.prepare_activity_jobs(activity uuid) returns void language plpgsql security invoker set search_path='' as $$
 declare a public.activities%rowtype; s private.activity_snapshots%rowtype; simulation uuid; terminal uuid; reveal uuid;
   seat private.arena_assignment_sides%rowtype; x private.arena_assignments%rowtype; entry private.tournament_entries%rowtype;
   t private.tournaments%rowtype; bout private.tournament_bouts%rowtype; first_reveal integer;
-  run private.dungeon_runs%rowtype; anchor record;
+  run private.dungeon_runs%rowtype; anchor record; most integer;
 begin
   select * into a from public.activities where id=activity;
   select * into s from private.activity_snapshots where activity_id=activity;
   if a.resolved_kind not in ('training','rest','expedition','arena','tournament','dungeon') then raise exception 'unsupported activity executor'; end if;
+  -- SQL34 B3 (Task 9b): its kind (and a bracket's rounds) now known, the activity keeps set aside only what its fights may drink, and
+  -- nothing when they drink none (a fallback to Rest). Its player cannot act in between: its commands answer processing until the slot
+  -- starts.
+  most:=private.health_potion_most(a.resolved_kind,(select bracket.rounds from private.tournament_entries bracket_entry
+    join private.tournaments bracket on bracket.id=bracket_entry.tournament_id where bracket_entry.activity_id=a.id));
+  if most=0 then delete from public.potion_set_asides set_aside where set_aside.activity_id=a.id;
+  else update public.potion_set_asides set_aside set units=most where set_aside.activity_id=a.id and set_aside.units>most; end if;
   insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
     values('settlement','settlement:'||a.id,a.slot_index,a.gladiator_id,a.id,
       jsonb_build_object('activityId',a.id,'gladiatorId',a.gladiator_id,'slotIndex',a.slot_index,'resolvedKind',a.resolved_kind,'endsAtMs',a.ends_at_ms),
@@ -1520,7 +1619,8 @@ begin
   return false;
 end $$;
 
--- private.settle_activity_core: 24-dungeons.sql, spending the drunk health potions before the receipt.
+-- private.settle_activity_core: 24-dungeons.sql, spending the drunk health potions before the receipt and (Task 9b) releasing the
+-- activity's set-aside.
 create or replace function private.settle_activity_core(activity_id uuid,lease_token uuid,prepared jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare a public.activities%rowtype; j private.jobs%rowtype; owner uuid; now_ms bigint; receipt uuid:=gen_random_uuid();
@@ -1614,6 +1714,9 @@ begin
     update public.activities set status='completed',receipt_id=receipt,summary=result_summary,settled_at_ms=now_ms where id=a.id;
     outcome:=jsonb_build_object('ok',true,'activityId',a.id,'receiptId',receipt,'newGrants',1,'summary',result_summary);
   end if;
+  -- SQL34 B3 (Task 9b): the activity has ended, however its settlement ends (a grant, a checkpoint already written, a bot's): its
+  -- set-aside goes, after its drinks were taken above, in this transaction.
+  delete from public.potion_set_asides released where released.activity_id=a.id;
   update private.jobs set status='completed',result=outcome,completed_at_ms=now_ms where id=j.id;
   update private.job_attempts set finished_at_ms=now_ms,outcome='completed' where job_attempts.job_id=j.id and attempt=j.attempts;
   return outcome;
@@ -1805,7 +1908,8 @@ revoke all on function public.forge_upgrade(uuid,uuid,jsonb) from public,anon,au
 grant execute on function public.forge_upgrade(uuid,uuid,jsonb) to service_role;
 
 -- private.market_command: 32-security-fixes.sql's (33 does not restate it), changed only so that a listing's public offer item
--- (public.market_offers) carries upgrade when the listed item has one.
+-- (public.market_offers) carries upgrade when the listed item has one, and (B3, Task 9b) a listing of a health-potion stack larger than
+-- private.health_potion_spare is conflict.
 create or replace function private.market_command(actor_id uuid,operation_id uuid,input jsonb,kind text) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
@@ -1903,6 +2007,8 @@ begin
     elsif offered->'reservation' is distinct from 'null'::jsonb or exists(select 1 from public.pending_build_items p where p.item_id=target)
       or offered->>'binding' is distinct from 'tradable' or offered->>'origin' is not distinct from 'renown' then err:='invalid';
     elsif (select count(*) from private.market_listings m where m.seller_gladiator_id=g.id and m.status='open')>=5 then err:='invalid';
+    -- SQL34 B3 (Task 9b): a listing takes the whole stack, never below the health potions set aside for a fight.
+    elsif offered->>'catalogId'='health-potion' and (offered->>'quantity')::bigint>private.health_potion_spare(g.id) then err:='conflict';
     else
       listing:=gen_random_uuid();
       result:=jsonb_build_object('listingId',listing,'expiresAtMs',now_ms+604800000);

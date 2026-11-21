@@ -74,8 +74,11 @@ async function freezePotion(gid: string, slot: number, potion: unknown = SHARE) 
     await tx`alter table private.activity_snapshots enable trigger guard_frozen`;
   });
 }
-const snapshotsAt = async (slot: number) => (await sql`select a.gladiator_id::text as gid, s.snapshot from private.activity_snapshots s
+const snapshotsAt = async (slot: number, q: Sql = sql) => (await q`select a.gladiator_id::text as gid, s.snapshot from private.activity_snapshots s
   join public.activities a on a.id=s.activity_id where a.slot_index=${slot}`) as unknown as { gid: string; snapshot: Record<string, unknown> }[];
+const WOODLAND = { kind: 'expedition', expeditionId: 'woodland' } as const;
+/** An Expedition every morning and afternoon (slot 300 is a morning), Rest in the evening. */
+const EXPEDITIONS: Choices = { morning: WOODLAND, afternoon: WOODLAND, evening: { kind: 'rest' } };
 
 /** Real creation through the handler; the trusted local operator then funds the wallet. */
 async function planner() {
@@ -184,7 +187,8 @@ describe('the share in the build and its freeze', () => {
   });
 
   it('freezes it into the activity snapshot at the cutoff under v3 and leaves the key out otherwise (health potion)', async () => {
-    const owner = await boundaryFighter({ firstSlot: 300 });
+    // Task 9b: an activity whose fights can drink (here an Expedition, 3 at most) freezes them; Training and Rest freeze none.
+    const owner = await boundaryFighter({ firstSlot: 300, schedule: EXPEDITIONS });
     await setShare(sql, owner.gid, 60);
     const [low, high, listed] = orderedIds(3);
     await addPotion(sql, owner.gid, 2, low);
@@ -578,5 +582,249 @@ describe('settlement spends the drunk potions', () => {
     expect(await healthPotions(sold.gid)).toEqual([{ id: held, quantity: 5, reserved: 'listing' }]);
     expect((await sold.state()).wallets.money).toBe(unsold.wallets.money + sold.plan.rewards.money);
     expect(await sql`select activity_id from private.settled_slots where activity_id in (${one.aid},${two.aid},${sold.aid})`).toHaveLength(3);
+  }, 60_000);
+});
+
+// Task 9b (Avi, 2026-11-21, "Set aside at cutoff"; closes the Task 9 review's list-and-cancel loophole): at the freeze an activity sets
+// aside min(held, the most its fights can drink) health potions in public.potion_set_asides (an Expedition 3, a dungeon run 4, an Arena
+// bout 1, a bracket's rounds, 30 at most before the bracket is known; Training and Rest none), and the frozen count is that same number.
+// When the slot starts (phase 8) the activity keeps only what its fights may drink, none after a fallback to Rest. Until its settlement
+// takes the drinks and releases it, listing, selling or discarding below the set-aside total answers conflict. A v3 slot cannot run in
+// SQL34, so the freeze runs in rollback-only transactions relabelled v3 (as above), and operator SQL stands in for it where a command
+// needs a committed set-aside.
+type SetAside = { gid: string; units: number };
+const setAsides = async (q: Sql = sql): Promise<SetAside[]> => (await q`select p.gladiator_id::text as gid, p.units
+  from public.potion_set_asides p join public.activities a on a.id=p.activity_id and a.gladiator_id=p.gladiator_id
+  order by p.gladiator_id`).map(row => ({ gid: row.gid as string, units: row.units as number }));
+const sortedBy = <R extends { gid: string }>(rows: R[]) => [...rows].sort((a, b) => a.gid.localeCompare(b.gid));
+/** In a rollback-only transaction: the boundary of `slot` relabelled v3 (inactive), as if its rules were v3 from the cutoff. */
+async function asV3(tx: TransactionSql, slot: number) {
+  await tx`insert into private.rules_versions(version,active) values('v3',false)`;
+  await tx`update private.boundaries set rules_version='v3' where slot_index=${slot}`;
+}
+function potionOf(rows: { gid: string; snapshot: Record<string, unknown> }[], gid: string): unknown {
+  const row = rows.find(entry => entry.gid === gid)!;
+  return has(row.snapshot, 'healthPotion') ? row.snapshot.healthPotion : 'absent';
+}
+/** Operator SQL standing in for a v3 freeze: the activity of `gid` at `slot` sets aside `units`. */
+async function setAsideAt(gid: string, slot: number, units: number) {
+  const rows = await sql`insert into public.potion_set_asides(activity_id,gladiator_id,units) select a.id,a.gladiator_id,${units}::int
+    from public.activities a where a.gladiator_id=${gid} and a.slot_index=${slot} returning activity_id`;
+  expect(rows).toHaveLength(1);
+}
+/** The same for a gladiator of today (its commands are not processing): an active Expedition in its current slot sets aside `units`. */
+async function setAsideNow(gid: string, units: number) {
+  const [{ slot }] = await sql`select processed_slot_index::int as slot from public.gladiators where id=${gid}`;
+  await sql`insert into public.activities(gladiator_id,slot_index,starts_at_ms,ends_at_ms,requested,resolved_kind,status,debited)
+    values(${gid},${slot},${slot * SLOT},${(slot + 1) * SLOT},${sql.json(WOODLAND)},'expedition','active',true)`;
+  await setAsideAt(gid, slot, units);
+}
+
+describe('potions set aside for a fight', () => {
+  it('sets aside the units an activity may drink at its cutoff, never more than held or than its fights (health potion)', async () => {
+    await selectRules('v2');
+    try {
+      const many = await boundaryFighter({ firstSlot: 300, schedule: EXPEDITIONS }), few = await boundaryFighter({ firstSlot: 300, schedule: EXPEDITIONS });
+      const resting = await boundaryFighter({ firstSlot: 300 });
+      await addPotion(sql, many.gid, 10);
+      await addPotion(sql, few.gid, 2);
+      await addPotion(sql, resting.gid, 5);
+      const token = await coordinatorLease();
+      expect(await advance(300, token)).toMatchObject({ phase: 4, status: 'waiting', wait: 'preparation' });
+      await completePreparations();
+      await rollback(async tx => {
+        await asV3(tx, 300);
+        await tx`select private.boundary_snapshot(300)`;
+        // 10 held: an Expedition's fights drink 3 at most, so 3 are frozen and set aside; 2 held: both. Training drinks none: nothing.
+        const rows = await snapshotsAt(300, tx);
+        expect(potionOf(rows, many.gid)).toEqual({ belowPercent: 40, count: 3 });
+        expect(potionOf(rows, few.gid)).toEqual({ belowPercent: 40, count: 2 });
+        expect(potionOf(rows, resting.gid)).toBe('absent');
+        expect(await setAsides(tx)).toEqual(sortedBy([{ gid: many.gid, units: 3 }, { gid: few.gid, units: 2 }]));
+        // Nothing leaves the bag at the cutoff.
+        expect([...await tx`select (item->>'quantity')::int as quantity from public.item_instances where gladiator_id=${many.gid}
+          and item->>'catalogId'='health-potion'`]).toEqual([{ quantity: 10 }]);
+      });
+      // The real v2 cutoff freezes and sets aside nothing.
+      expect(await advance(300, token)).toMatchObject({ phase: 9, status: 'complete' });
+      expect((await snapshotsAt(300)).filter(row => has(row.snapshot, 'healthPotion'))).toEqual([]);
+      expect(await setAsides()).toEqual([]);
+      expect((await many.state()).healthPotionsSetAside).toBe(0);
+    } finally {
+      await selectRules('v1');
+    }
+  }, 60_000);
+
+  it('sets aside for an Arena evening its one bout or a bracket\'s most rounds, and keeps only the started bracket\'s rounds (health potion)', async () => {
+    await resetWorld(T - 1);
+    const big = await eveningEntrant(true), small = await eveningEntrant(true), third = await eveningEntrant(true);
+    const out = await eveningEntrant(false), rival = await eveningEntrant(false);
+    for (let stack = 0; stack < 4; stack++) await addPotion(sql, big.gid, 10);
+    await addPotion(sql, small.gid, 2);
+    await addPotion(sql, out.gid, 5);
+    const token = await coordinatorLease();
+    expect(await advance(T, token)).toMatchObject({ phase: 4, status: 'waiting', wait: 'preparation' });
+    await completePreparations();
+    await rollback(async tx => {
+      await asV3(tx, T);
+      await tx`select private.boundary_snapshot(${T})`;
+      // T is a tournament evening: an opted-in Arena choice may enter a bracket, so until the bracket is known its most is the most rounds
+      // a bracket can have (30); an opted-out one fights one Arena bout. Holding none freezes nothing.
+      const rows = await snapshotsAt(T, tx);
+      expect([potionOf(rows, big.gid), potionOf(rows, small.gid), potionOf(rows, out.gid), potionOf(rows, third.gid)])
+        .toEqual([{ belowPercent: 40, count: 30 }, { belowPercent: 40, count: 2 }, { belowPercent: 40, count: 1 }, 'absent']);
+      expect(await setAsides(tx)).toEqual(sortedBy([{ gid: big.gid, units: 30 }, { gid: small.gid, units: 2 }, { gid: out.gid, units: 1 }]));
+    });
+    // The real v1 slot, with operator SQL writing what that v3 freeze wrote, after its phase 5. Phase 8 then keeps only what each started
+    // activity may drink: the three-entrant bracket's 2 rounds, the opted-out entrant's one bout.
+    expect(await advance(T, token)).toMatchObject({ phase: 7, status: 'waiting', wait: 'pairing' });
+    for (const [owner, count] of [[big, 30], [small, 2], [out, 1]] as const) {
+      await freezePotion(owner.gid, T, { belowPercent: 40, count });
+      await setAsideAt(owner.gid, T, count);
+    }
+    for (const job of await claim('pair')) expect(await complete(job, DEFAULT_EXECUTORS.v1.pair!(job) as PairingResult)).toMatchObject({ ok: true });
+    expect(await advance(T, token)).toMatchObject({ phase: 9, status: 'complete' });
+    expect(await sql`select rounds from private.tournaments where slot_index=${T}`).toEqual([{ rounds: 2 }]);
+    expect(sortedBy([...await sql`select gladiator_id::text as gid, resolved_kind as kind from public.activities
+      where gladiator_id in (${out.gid},${rival.gid})`] as unknown as { gid: string; kind: string }[]))
+      .toEqual(sortedBy([{ gid: out.gid, kind: 'arena' }, { gid: rival.gid, kind: 'arena' }]));
+    expect(await setAsides()).toEqual(sortedBy([{ gid: big.gid, units: 2 }, { gid: small.gid, units: 2 }, { gid: out.gid, units: 1 }]));
+    // The frozen counts stay as frozen: the fights never drink more than their rounds or bouts allow.
+    expect(potionOf(await snapshotsAt(T), big.gid)).toEqual({ belowPercent: 40, count: 30 });
+  }, 120_000);
+
+  it('releases the set-aside when an activity ends without settlement (health potion)', async () => {
+    // public.activities moves only preparing -> active -> completed, and only private.settle_activity_core completes one (there is no
+    // cancel or refund). The one way an activity's fights end unfought is a fallback to Rest at the cutoff (too little stamina): released
+    // when the slot starts, before its player can act again.
+    const tired = await boundaryFighter({ firstSlot: 300, stamina: 0, schedule: EXPEDITIONS });
+    const fit = await boundaryFighter({ firstSlot: 300, schedule: EXPEDITIONS });
+    for (const owner of [tired, fit]) await addPotion(sql, owner.gid, 5);
+    const token = await coordinatorLease();
+    expect(await advance(300, token)).toMatchObject({ phase: 4, status: 'waiting', wait: 'preparation' });
+    await completePreparations();
+    await rollback(async tx => {
+      await asV3(tx, 300);
+      await tx`select private.boundary_snapshot(300)`;
+      expect(await setAsides(tx)).toEqual(sortedBy([{ gid: tired.gid, units: 3 }, { gid: fit.gid, units: 3 }]));
+      await tx`select private.boundary_check_stamina(300)`;
+      expect([...await tx`select gladiator_id::text as gid, resolved_kind as kind, fallback from public.activities where slot_index=300 order by gladiator_id`])
+        .toEqual(sortedBy([{ gid: tired.gid, kind: 'rest', fallback: true }, { gid: fit.gid, kind: 'expedition', fallback: false }]));
+      expect([...await tx`select private.boundary_pair(300) as wait`]).toEqual([{ wait: null }]);
+      await tx`select private.boundary_start(300)`;
+      expect(await setAsides(tx)).toEqual([{ gid: fit.gid, units: 3 }]);
+    });
+
+    // A settlement that finds its checkpoint already written grants nothing, and releases too.
+    await resetWorld(300);
+    const trip = await expedition();
+    await addPotion(sql, trip.gid, 4);
+    await sql`insert into public.potion_set_asides(activity_id,gladiator_id,units) values(${trip.aid},${trip.gid},3)`;
+    await sql`insert into private.settled_slots(gladiator_id,slot_index,activity_id,receipt_id,resolved_kind,settled_at_ms)
+      values(${trip.gid},300,${trip.aid},${randomUUID()},'expedition',0)`;
+    expect(await settle(trip.aid)).toMatchObject({ ok: true, newGrants: 0, replayed: true });
+    expect(await setAsides()).toEqual([]);
+    expect((await trip.state()).healthPotionsSetAside).toBe(0);
+  }, 60_000);
+
+  it('sets aside once on a replayed boundary (health potion)', async () => {
+    const owner = await boundaryFighter({ firstSlot: 300, schedule: EXPEDITIONS });
+    await addPotion(sql, owner.gid, 10);
+    const token = await coordinatorLease();
+    expect(await advance(300, token)).toMatchObject({ phase: 4, status: 'waiting', wait: 'preparation' });
+    await completePreparations();
+    await rollback(async tx => {
+      await asV3(tx, 300);
+      // Phase 5 again finds the activity written and skips it; phase 8 again keeps the same units.
+      for (let run = 0; run < 2; run++) await tx`select private.boundary_snapshot(300)`;
+      expect(await setAsides(tx)).toEqual([{ gid: owner.gid, units: 3 }]);
+      await tx`select private.boundary_check_stamina(300)`;
+      await tx`select private.boundary_pair(300)`;
+      await tx`select private.boundary_start(300)`;
+      const [{ id }] = await tx`select id from public.activities where gladiator_id=${owner.gid} and slot_index=300`;
+      await tx`select private.prepare_activity_jobs(${id})`;
+      expect(await setAsides(tx)).toEqual([{ gid: owner.gid, units: 3 }]);
+      // One row per activity: a second is refused by its key.
+      await expect(tx.savepoint(sp => sp`insert into public.potion_set_asides(activity_id,gladiator_id,units) values(${id},${owner.gid},1)`))
+        .rejects.toThrow(/duplicate key/);
+      expect(await setAsides(tx)).toEqual([{ gid: owner.gid, units: 3 }]);
+    });
+    expect(await advance(300, token)).toMatchObject({ phase: 9, status: 'complete' });
+    expect(await advance(300, token)).toMatchObject({ phase: 9, status: 'complete', replayed: true });
+    expect(await setAsides()).toEqual([]);
+  }, 60_000);
+
+  it('refuses to list, sell or discard set-aside potions and allows the rest (health potion)', async () => {
+    // The Marketplace lists a whole stack. Stacks of 3 and 2 held, 3 set aside: listing the 3 would leave 2 (conflict); the 2 leaves 3.
+    const lister = await planner();
+    const [three, two] = orderedIds(2);
+    await addPotion(sql, lister.gid, 3, three);
+    await addPotion(sql, lister.gid, 2, two);
+    await setAsideNow(lister.gid, 3);
+    expect((await lister.state()).healthPotionsSetAside).toBe(3);
+    const list = (itemId: string) => send(lister.token, { kind: 'create-listing', operationId: randomUUID(), itemId, price: 20 });
+    expect(await list(three)).toEqual({ ok: false, code: 'conflict' });
+    expect(await list(two)).toMatchObject({ ok: true });
+    expect(await healthPotions(lister.gid)).toEqual([{ id: three, quantity: 3, reserved: null }, { id: two, quantity: 2, reserved: 'listing' }]);
+    // Now none is spare: not one unit of the 3 goes to the merchant or the bin.
+    expect(await send(lister.token, { kind: 'sell-item', operationId: randomUUID(), itemId: three, quantity: 1 })).toEqual({ ok: false, code: 'conflict' });
+    expect(await send(lister.token, { kind: 'discard-item', operationId: randomUUID(), itemId: three, quantity: 1 })).toEqual({ ok: false, code: 'conflict' });
+
+    // The merchant: 5 held, 3 set aside: selling 3 is refused, 2 allowed (6 gold each), then none.
+    const seller = await planner();
+    const stack = await addPotion(sql, seller.gid, 5);
+    await setAsideNow(seller.gid, 3);
+    const sell = (quantity: number) => send(seller.token, { kind: 'sell-item', operationId: randomUUID(), itemId: stack, quantity });
+    const before = (await seller.state()).wallets.money;
+    expect(await sell(3)).toEqual({ ok: false, code: 'conflict' });
+    expect(await sell(2)).toMatchObject({ ok: true, value: { quantity: 2, remainingQuantity: 3, moneyCredit: 12 } });
+    expect(await sell(1)).toEqual({ ok: false, code: 'conflict' });
+    expect((await seller.state()).wallets.money).toBe(before + 12);
+    // Stamina potions are not set aside: they sell and drink as before. A potion is never salvaged (invalid, as before).
+    const stamina = randomUUID(), entry = CATALOG_V1.potions['stamina-potion'];
+    await sql`insert into public.item_instances values(${stamina},${seller.gid},${sql.json({ id: stamina, ownerId: seller.gid, catalogId: 'stamina-potion',
+      catalogVersion: 'v1', tier: entry.tier, rarity: entry.rarity, stats: entry.stats, quantity: 3, origin: 'shop', binding: entry.binding, reservation: null } as never)})`;
+    expect(await send(seller.token, { kind: 'sell-item', operationId: randomUUID(), itemId: stamina, quantity: 1 })).toMatchObject({ ok: true });
+    await sql`update public.gladiators set stamina_current=50 where id=${seller.gid}`;
+    expect(await send(seller.token, { kind: 'drink-stamina-potion', operationId: randomUUID() })).toMatchObject({ ok: true });
+    expect(await send(seller.token, { kind: 'salvage-item', operationId: randomUUID(), itemId: stack })).toEqual({ ok: false, code: 'invalid' });
+    expect(await healthPotions(seller.gid)).toEqual([{ id: stack, quantity: 3, reserved: null }]);
+
+    // Discard likewise: 5 held, 3 set aside.
+    const binner = await planner();
+    const pile = await addPotion(sql, binner.gid, 5);
+    await setAsideNow(binner.gid, 3);
+    const discard = (quantity: number) => send(binner.token, { kind: 'discard-item', operationId: randomUUID(), itemId: pile, quantity });
+    expect(await discard(3)).toEqual({ ok: false, code: 'conflict' });
+    expect(await discard(2)).toMatchObject({ ok: true, value: { quantity: 2, remainingQuantity: 3 } });
+    expect(await discard(1)).toEqual({ ok: false, code: 'conflict' });
+    expect(await healthPotions(binner.gid)).toEqual([{ id: pile, quantity: 3, reserved: null }]);
+  }, 60_000);
+});
+
+describe('the set-aside at settlement', () => {
+  beforeEach(() => resetWorld(300));
+  it('closes the list-and-cancel loophole (health potion)', async () => {
+    const trip = await expedition();
+    const stack = await addPotion(sql, trip.gid, 4);
+    // Operator SQL stands in for the v3 freeze (run for real above): 4 held, the Expedition sets aside 3.
+    await sql`insert into public.potion_set_asides(activity_id,gladiator_id,units) values(${trip.aid},${trip.gid},3)`;
+    expect((await trip.state()).healthPotionsSetAside).toBe(3);
+    const list = () => send(trip.token, { kind: 'create-listing', operationId: randomUUID(), itemId: stack, price: 20 });
+    // The loophole began by listing the stack after the cutoff, so that settlement found nothing to take. Refused now.
+    expect(await list()).toEqual({ ok: false, code: 'conflict' });
+    expect(await healthPotions(trip.gid)).toEqual([{ id: stack, quantity: 4, reserved: null }]);
+    // The fights drank 2: settlement takes them from the stack and releases the set-aside in the same transaction.
+    await addDrinks(trip.aid, trip.gid, [0, 1]);
+    expect(await settle(trip.aid)).toMatchObject({ ok: true, newGrants: 1, summary: { success: true } });
+    expect(await healthPotions(trip.gid)).toEqual([{ id: stack, quantity: 2, reserved: null }]);
+    expect(await setAsides()).toEqual([]);
+    expect((await trip.state()).healthPotionsSetAside).toBe(0);
+    // Afterwards the whole remainder can be listed, and a cancel gives it back.
+    const listed = await list();
+    expect(listed).toMatchObject({ ok: true });
+    expect(await healthPotions(trip.gid)).toEqual([{ id: stack, quantity: 2, reserved: 'listing' }]);
+    expect(await send(trip.token, { kind: 'cancel-listing', operationId: randomUUID(), listingId: listed.value!.listingId })).toMatchObject({ ok: true });
+    expect(await healthPotions(trip.gid)).toEqual([{ id: stack, quantity: 2, reserved: null }]);
   }, 60_000);
 });

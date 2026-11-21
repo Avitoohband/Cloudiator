@@ -236,6 +236,10 @@ const SERVICE_ROLE = [
   'function private.guard_tournament_bout(): EXECUTE',
   'function private.guard_tournament_bout_result(): EXECUTE',
   'function private.guard_wallet_checkpoint(): EXECUTE',
+  // Patch 2.0 (M40, SQL34 Task 9b): the most health potions an activity's fights can drink, and the units a gladiator may still list,
+  // sell or discard beside its set-aside ones.
+  'function private.health_potion_most(text, integer): EXECUTE',
+  'function private.health_potion_spare(uuid): EXECUTE',
   // Task 23.8 (M22): RULES_V1.idle, restated for boundary phase 3.
   'function private.idle_rules(): EXECUTE',
   'function private.initial_schedule_revision(): EXECUTE',
@@ -435,6 +439,9 @@ const SERVICE_ROLE = [
   'relation public.patch_features: SELECT',
   'relation public.patches: SELECT',
   'relation public.pending_build_items: DELETE,INSERT,SELECT,UPDATE',
+  // Patch 2.0 (M40, SQL34 Task 9b): the health potions an activity set aside at its cutoff, written by the boundary, kept to what its
+  // fights may drink when it starts and released by its settlement.
+  'relation public.potion_set_asides: DELETE,INSERT,SELECT,UPDATE',
   'relation public.public_profile_reads: SELECT',
   'relation public.public_profiles: DELETE,INSERT,SELECT,UPDATE',
   'relation public.recent_results: DELETE,INSERT,SELECT,UPDATE',
@@ -854,6 +861,35 @@ describe('release access matrix', () => {
     }
   });
 
+  it('keeps the potions set aside for a fight owner-read and their helpers backend-only (M40)', async () => {
+    const rows = await audit();
+    // SQL34 Task 9b: a signed-in player reads its own gladiator's set-asides (the owner read sums them) through the owner_read recipe of
+    // public.stamina_potion_days; visitors and PUBLIC nothing, and no client role writes them (the backend's four are in SERVICE_ROLE).
+    expect(lines(rows.filter(r => relationOf(r.object) === 'public.potion_set_asides' && r.grantee !== 'service_role')).map(l => l.replace(/ md5:[0-9a-f]{32}$/, '')))
+      .toEqual(['policy public.potion_set_asides.owner_read authenticated SELECT permissive', 'relation public.potion_set_asides authenticated SELECT']);
+    expect(await sql`select p.polname as name, p.polcmd as command, p.polpermissive as permissive, p.polroles::regrole[]::text[] as roles,
+      c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid='public.potion_set_asides'::regclass`)
+      .toEqual([{ name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], rls: true }]);
+    const [{ same }] = await sql`select (select pg_get_expr(polqual, polrelid) from pg_policy where polrelid='public.potion_set_asides'::regclass)
+      = (select pg_get_expr(polqual, polrelid) from pg_policy where polrelid='public.stamina_potion_days'::regclass) as same`;
+    expect(same).toBe(true);
+    // The two helpers: invoker SQL with an empty search path, executable by the backend alone; the most is immutable, the spare reads.
+    for (const [fn, volatility] of [['private.health_potion_most(text, integer)', 'i'], ['private.health_potion_spare(uuid)', 's']]) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn.replace(/ /g, '')})`, fn).toEqual([{ definer: false, volatility,
+        config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+      expect(lines(rows.filter(r => r.object === fn))).toEqual([`function ${fn} service_role EXECUTE`]);
+    }
+    // The most each kind of activity can drink: an Expedition's 3 encounters, a dungeon run's 4 fights, one Arena bout, a bracket's rounds
+    // (30, the most private.valid_bracket accepts, while unknown); Training, Rest and anything else none.
+    const most = async (kind: string | null, rounds: number | null) =>
+      (await sql`select private.health_potion_most(${kind}::text, ${rounds}::int) as most`)[0].most as number;
+    expect([await most('expedition', null), await most('dungeon', null), await most('arena', null), await most('tournament', 2),
+      await most('tournament', null), await most('training', null), await most('rest', null), await most('orientation', null), await most(null, null)])
+      .toEqual([3, 4, 1, 2, 30, 0, 0, 0, 0]);
+  });
+
   it('keeps salvage and the forge backend-only (M40)', async () => {
     const rows = await audit();
     // The two commands: invoker functions with an empty search path, executable by the backend alone (no client role, no PUBLIC).
@@ -1115,6 +1151,8 @@ describe('release access matrix', () => {
       await sql`insert into public.daily_rewards(gladiator_id,claim_day,streak_day,receipt_id) values(${gid},0,1,${claimed})`;
       // Patch 2.0 (M40): a stamina potion day row (owner-only by gladiator).
       await sql`insert into public.stamina_potion_days(gladiator_id,game_day,drunk) values(${gid},0,1)`;
+      // Patch 2.0 (M40, SQL34 Task 9b): the health potions its activity set aside for its fights (owner-only by gladiator).
+      await sql`insert into public.potion_set_asides(activity_id,gladiator_id,units) values(${activityId},${gid},2)`;
       // And a team reply to that account, as review_feedback posts one (the operator writes it here): its recipient's alone.
       await sql`insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
         values('team-reply','Answer to your idea','Thanks.','[{"p":"Thanks."}]',0,${ownerId})`;

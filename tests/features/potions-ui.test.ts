@@ -10,7 +10,8 @@ import { InventoryPanel } from '../../src/features/inventory/InventoryPanel';
 import { ShopPanel } from '../../src/features/shops/ShopPanel';
 import { OfferCard } from '../../src/features/shops/ShopCard';
 import { PotionArt } from '../../src/features/inventory/PotionArt';
-import { drinkCountText, drinkLimitText, drankText, partialNote, inFightText, potionShopFoot, drinkRefusal, STAMINA_FULL, NO_STAMINA_POTION } from '../../src/features/inventory/potion-text';
+import { drinkCountText, drinkLimitText, drankText, partialNote, inFightText, potionShopFoot, drinkRefusal, STAMINA_FULL, NO_STAMINA_POTION, SET_ASIDE_TEXT } from '../../src/features/inventory/potion-text';
+import { removableUnits, spareHealthPotions } from '../../src/features/inventory/set-aside';
 import { ACTION_LIMIT_TEXT } from '../../src/lib/api/command-attempt';
 import type { GameGateway } from '../../src/lib/api/gateway';
 import { groupStacks, isStackable } from '../../src/features/inventory/stacks';
@@ -90,4 +91,46 @@ it('draws both placeholder bottles, keeps potion stacks separate and reads the a
   expect(groupStacks(owner.inventory, item => isStackable(owner, item))).toHaveLength(2);
   const active = { ...RULES_V2, potions: { healthHealShare: 0.5 } };
   expect(html(createElement(InventoryPanel, { owner: state('health-potion'), gateway: {} as GameGateway, refresh: async () => {}, clock, rules: active }))).toContain('50% of health');
+});
+
+it('shows the set-aside line on the health card and caps its Sell and Discard at the spare units (health potion)', () => {
+  const owner = state('health-potion');
+  const sell = /<button[^>]*>Sell<\/button>/, discard = /<button[^>]*>Discard<\/button>/;
+  const off = (card: string, button: RegExp) => card.match(button)![0].includes('disabled=""');
+  // None set aside: no line; any of the 3.
+  let card = render(owner);
+  expect(card).not.toContain(SET_ASIDE_TEXT);
+  expect(card).toMatch(/Quantity for Health potion<input[^>]*max="3"/);
+  expect([off(card, sell), off(card, discard)]).toEqual([false, false]);
+  // 2 of the 3 set aside for a fight: the approved line, and 1 may go.
+  owner.healthPotionsSetAside = 2;
+  card = render(owner);
+  expect(card).toContain(SET_ASIDE_TEXT);
+  expect(card).toMatch(/Quantity for Health potion<input[^>]*max="1"/);
+  expect([off(card, sell), off(card, discard)]).toEqual([false, false]);
+  // All 3: Sell and Discard are off, the line saying why.
+  owner.healthPotionsSetAside = 3;
+  card = render(owner);
+  const line = card.match(/<p id="([^"]+)"[^>]*>Set aside for a fight: free again when it ends\.<\/p>/)!;
+  expect(line).not.toBeNull();
+  expect([off(card, sell), off(card, discard)]).toEqual([true, true]);
+  for (const button of [sell, discard]) expect(card.match(button)![0]).toContain(`aria-describedby="${line[1]}"`);
+  // A stamina card says nothing of it.
+  const stamina = state(); stamina.healthPotionsSetAside = 3;
+  expect(render(stamina)).not.toContain(SET_ASIDE_TEXT);
+});
+
+it('counts the spare health potions across free stacks, as the server does (health potion)', () => {
+  const owner = state('health-potion');
+  const listed = { ...potion('health-potion', 4), id: 'listed', reservation: { kind: 'listing' as const, referenceId: 'l1' } };
+  owner.inventory = [potion('health-potion', 10), { ...potion('health-potion', 3), id: 'small' }, listed, potion('stamina-potion', 5)];
+  owner.healthPotionsSetAside = 5;
+  // 13 in free stacks (the listed 4 are not), 5 set aside: 8 spare.
+  expect(spareHealthPotions(owner)).toBe(8);
+  expect(owner.inventory.map(item => removableUnits(owner, item))).toEqual([8, 3, 4, 5]);
+  owner.healthPotionsSetAside = 13;
+  expect(owner.inventory.map(item => removableUnits(owner, item))).toEqual([0, 0, 0, 5]);
+  // An older server's read (no key) sets nothing aside.
+  delete owner.healthPotionsSetAside;
+  expect(spareHealthPotions(owner)).toBe(13);
 });

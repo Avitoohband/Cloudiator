@@ -28,7 +28,7 @@ function checked<T>(result: { data: T | null; error: { code?: string } | null; s
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  const { settledTrainings: _unverified, ...state } = withStaminaPotions(withDailyReward(withBuyBack(withTitles(row.state))));
+  const { settledTrainings: _unverified, ...state } = withHealthPotionsSetAside(withStaminaPotions(withDailyReward(withBuyBack(withTitles(row.state)))));
   const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
   // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
   if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
@@ -51,6 +51,11 @@ function withStaminaPotions(state: OwnerState): OwnerState {
   if (!record(raw) || !count(raw.drunkToday) || raw.drunkToday > STAMINA_POTION.perGameDay
     || !count(raw.nextGameDayAtMs) || raw.nextGameDayAtMs % STAMINA_POTION.gameDayMs !== 0) return without;
   return { ...without, staminaPotions: { drunkToday: raw.drunkToday, nextGameDayAtMs: raw.nextGameDayAtMs } };
+}
+/** Task 9b: the health potions set aside for a fight, a whole number from 0; an older server's read (no key) or a malformed one is 0. */
+function withHealthPotionsSetAside(state: OwnerState): OwnerState {
+  const raw = state.healthPotionsSetAside;
+  return { ...state, healthPotionsSetAside: count(raw) ? raw : 0 };
 }
 /** An older or malformed daily-reward read keeps the gift button hidden. */
 function withDailyReward(state: OwnerState): OwnerState {

@@ -55,6 +55,33 @@ test.describe('potions through the live client transport', () => {
     await expect(card).toContainText('Your stamina is full.'); expect(flow.commands).toEqual([]);
   });
 
+  test('a health potion set aside for a fight: its line, Sell and Discard off, then only the spare units (potions)', async ({ page, context }) => {
+    // Task 9b: the routed owner says 2 health potions are set aside for a fight; its stack holds those 2.
+    const owner = potionOwner(); owner.healthPotionsSetAside = 2;
+    const flow = await itemsFlow(context, owner), health = owner.inventory[2];
+    await page.goto('/game/'); let menu = await openMenu(page, 'Inventory and shops');
+    let card = await selectItem(menu, health.id);
+    const LINE = 'Set aside for a fight: free again when it ends.';
+    await expect(card.getByText(LINE, { exact: true })).toBeVisible();
+    for (const name of ['Sell', 'Discard']) {
+      const button = card.getByRole('button', { name, exact: true });
+      await expect(button).toBeDisabled();
+      await expect(button).toHaveAccessibleDescription(LINE);
+    }
+    // With 5 held, 3 are spare: the line stays, Sell is on, and the quantity goes up to 3.
+    health.quantity = 5; flow.live.setOwner(owner);
+    await page.reload(); menu = await openMenu(page, 'Inventory and shops'); card = await selectItem(menu, health.id);
+    await expect(card.getByText(LINE, { exact: true })).toBeVisible();
+    await expect(card.getByRole('spinbutton', { name: 'Quantity for Health potion' })).toHaveAttribute('max', '3');
+    await expect(card.getByRole('button', { name: 'Sell', exact: true })).toBeEnabled();
+    // When the fight ends nothing is set aside: no line, and the whole stack may go.
+    owner.healthPotionsSetAside = 0; flow.live.setOwner(owner);
+    await page.reload(); menu = await openMenu(page, 'Inventory and shops'); card = await selectItem(menu, health.id);
+    await expect(card.getByText(LINE, { exact: true })).toHaveCount(0);
+    await expect(card.getByRole('spinbutton', { name: 'Quantity for Health potion' })).toHaveAttribute('max', '5');
+    expect(flow.commands).toEqual([]);
+  });
+
   test('drinks beside the stamina bar in My gladiator (potions)', async ({ page, context }) => {
     const flow = await itemsFlow(context); await page.goto('/game/');
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Level and stamina');

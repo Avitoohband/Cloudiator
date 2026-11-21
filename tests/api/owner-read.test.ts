@@ -42,6 +42,16 @@ test('reads staminaPotions when well formed and leaves it out otherwise (potions
   expect(Object.hasOwn(await readOwner(api(() => ownerRow()).client), 'staminaPotions')).toBe(false);
 });
 
+test('reads healthPotionsSetAside as a whole number from 0, and 0 for an older or malformed read (health potion)', async () => {
+  for (const healthPotionsSetAside of [0, 1, 3, 30]) {
+    expect((await readOwner(api(() => ownerRow({ healthPotionsSetAside })).client)).healthPotionsSetAside).toBe(healthPotionsSetAside);
+  }
+  for (const healthPotionsSetAside of [undefined, null, -1, 1.5, '2', [], {}, true, 2 ** 53, Infinity, NaN]) {
+    expect((await readOwner(api(() => ownerRow({ healthPotionsSetAside })).client)).healthPotionsSetAside, String(healthPotionsSetAside)).toBe(0);
+  }
+  expect((await readOwner(api(() => ownerRow()).client)).healthPotionsSetAside).toBe(0);
+});
+
 test('reads dailyReward when well formed, and leaves it out when absent or malformed (daily reward)', async () => {
   const nextDayAtMs = Date.UTC(2026, 10, 17);
   const state = { day: 3, missed: false, nextDayAtMs, claimed: null };

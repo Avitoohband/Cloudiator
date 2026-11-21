@@ -104,7 +104,7 @@
     {
       "id": "potions",
       "title": "Stamina and health potions",
-      "body": "The Healer sells potions for gold. A stamina potion restores 30 stamina, at most 2 per game day. A health potion is drunk by itself in a fight when health falls below a share you set next to Stance.",
+      "body": "The Healer sells potions for gold. A stamina potion restores 30 stamina, at most 2 per game day. A health potion is drunk by itself in a fight when health falls below a share you set next to Stance. Potions a fight may drink are set aside from the cutoff until it ends.",
       "patch": "2.0"
     },
     {

@@ -131,6 +131,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // Patch 2.0 (M40): one stamina-potion row per gladiator that has drunk (the game day of its last drink and how many that day),
   // updated in place by each drink: one row per player, kept with the gladiator.
   'public.stamina_potion_days': { retention: 'player' },
+  // Patch 2.0 (M40, SQL34 Task 9b): the health potions an activity set aside at its cutoff, one row per activity, deleted at its
+  // settlement; a gladiator has at most one unsettled fight activity, so at most one row per player at a time.
+  'public.potion_set_asides': { retention: 'player' },
   // M26: the patch list and its features (a row per release, recorded by hand and kept; at most 20 features each): tiny, kept.
   'public.patches': { retention: 'singleton' }, 'public.patch_features': { retention: 'singleton' },
   // The two published documents and drafts, and the operator allowlist, do not grow per game slot.

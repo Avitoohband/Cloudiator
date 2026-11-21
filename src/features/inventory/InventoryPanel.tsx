@@ -35,7 +35,8 @@ import { ItemSearch, MatchCount, NoMatch } from './ItemSearch';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
 import { INVENTORY_SORTS, queryItems, type Queryable, type SortKey } from './item-query';
 import { refusalText, saleRunRefusal } from './refusal-text';
-import { drankText, drinkRefusal, inFightText } from './potion-text';
+import { drankText, drinkRefusal, inFightText, SET_ASIDE_TEXT } from './potion-text';
+import { healthPotionsSetAside, removableUnits } from './set-aside';
 import { StaminaPotionControl } from './StaminaPotionControl';
 import { ForgePanel } from '../forge/ForgePanel';
 import { forgeDone, forgeRefusal, salvageBody, salvageButton, salvageDone, salvageLine } from '../forge/forge-text';
@@ -164,7 +165,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   }, [filter, query, sort]);
   const discardRequest = confirmation === 'stale' ? null : confirmation;
   const confirmingItem = discardRequest && owner.inventory.find(item => item.id === discardRequest.itemId);
-  const canConfirmDiscard = !!(discardRequest && confirmingItem && !isReserved(owner, confirmingItem) && discardRequest.quantity <= confirmingItem.quantity);
+  const canConfirmDiscard = !!(discardRequest && confirmingItem && !isReserved(owner, confirmingItem) && discardRequest.quantity <= removableUnits(owner, confirmingItem));
   if (discardRequest && !canConfirmDiscard) setConfirmation('stale');
   const salvageRequest = salvageConfirmation === 'stale' ? null : salvageConfirmation;
   const salvagingItem = salvageRequest && owner.inventory.find(item => item.id === salvageRequest.itemId);
@@ -373,7 +374,12 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const reserved = isReserved(owner, discardable);
     const loose = isStackable(owner, item);
     const quantity = material ? (item.quantity > 1 || isPotion(item.catalogId) ? quantities[item.id] ?? 1 : 1) : count > 1 && loose ? quantities[tile.key] ?? 1 : 1;
-    const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= (material ? item.quantity : count);
+    // Task 9b: of a health potion, only the units beyond those set aside for a fight may be sold or discarded.
+    const removable = material ? removableUnits(owner, item) : count;
+    const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= removable;
+    const setAside = item.catalogId === 'health-potion' && healthPotionsSetAside(owner) > 0, setAsideId = `${panelId}-${item.id}-set-aside`;
+    /** Nothing of this free stack may go: Sell and Discard are off, the set-aside line saying why. */
+    const heldForFight = setAside && !reserved && removable === 0;
     const value = npcSaleValue(item, CATALOG_V1, rules);
     const state = isWearable(item) ? wearState(owner, item) : null, badge = wearBadge(owner, item);
     const blocked = state ? blockedText(state, item) : null, blockedId = `${panelId}-${item.id}-blocked`, listingId = `${blockedId}-listing`;
@@ -409,9 +415,10 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       {item.catalogId === 'health-potion' && <div className={styles.sellBox}><h4>In a fight</h4><p>{inFightText(healthPotionBelowOf(owner.currentBuild))}</p>
         <button type="button" className={styles.linkButton} onClick={openBattlePlan}>Change it in the battle plan ›</button>
         <p className={styles.hint}>Set in My gladiator › Worn equipment, next to your stance.</p></div>}
+      {setAside && <p id={setAsideId} className="gear-note">{SET_ASIDE_TEXT}</p>}
       {item.catalogId === 'salvage' && <div className={styles.sellBox}><h4>The forge</h4><p>Salvage upgrades weapons at the Forge.</p>
         <button type="button" className={styles.sellButton} onClick={() => setSection(FORGE)}>Open the Forge ›</button></div>}
-      {material && (item.quantity > 1 || isPotion(item.catalogId)) && <label>Quantity for {itemName(item)}<input type="number" min="1" max={item.quantity} step="1" value={quantity || ''} onChange={event => setQuantities(values => ({ ...values, [item.id]: Number(event.target.value) }))} /></label>}
+      {material && (item.quantity > 1 || isPotion(item.catalogId)) && <label>Quantity for {itemName(item)}<input type="number" min="1" max={Math.max(1, removable)} step="1" value={quantity || ''} disabled={heldForFight || undefined} aria-describedby={setAside ? setAsideId : undefined} onChange={event => setQuantities(values => ({ ...values, [item.id]: Number(event.target.value) }))} /></label>}
       {blocked && state !== 'listed' && <p id={blockedId} className="gear-note">{blocked}</p>}
       {salvage !== null && <p className={styles.hint}>{salvageLine(salvage)}</p>}
       {count > 1 && <p className={styles.hint}>Wear, Salvage and Discard use one item at a time.</p>}
@@ -421,13 +428,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
           : state === 'wearing' ? <button type="button" disabled aria-label={`Wearing ${wearName}`}>Wearing</button>
             : state ? <button type="button" className="gear-wear" disabled={preview || blocked !== null} {...busyProps} aria-label={`Wear ${wearName}${count > 1 ? ` (one of ${count})` : ''}`}
               aria-describedby={[blocked ? blockedId : '', preview ? previewNote : ''].filter(Boolean).join(' ') || undefined} onClick={() => wearItem(item, count - 1)}>Wear</button> : null}
-        {material && <button type="button" disabled={reserved || value === null || !valid} {...busyProps} onClick={() => void send({ kind: 'sell-item', itemId: item.id, quantity })}>Sell</button>}
+        {material && <button type="button" disabled={reserved || value === null || !valid} {...busyProps} aria-describedby={heldForFight ? setAsideId : undefined} onClick={() => void send({ kind: 'sell-item', itemId: item.id, quantity })}>Sell</button>}
         {salvage !== null && <button type="button" disabled={reserved} {...busyProps} aria-describedby={removalDescribedBy} onClick={() => {
           if (sending.current || sellLock.current) return;
           if (preview) { setWhere('trade'); setMessage('Actions are unavailable in this preview.'); }
           else setSalvageConfirmation({ itemId: discardable.id });
         }}>{salvageButton(salvage)} <AtlasIcon frame="salvage" size={18} /></button>}
-        <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalDescribedBy} onClick={() => {
+        <button type="button" disabled={reserved || (material && !valid)} {...busyProps} aria-describedby={removalDescribedBy ?? (heldForFight ? setAsideId : undefined)} onClick={() => {
           if (sending.current || sellLock.current) return;
           if (preview) setMessage('Actions are unavailable in this preview.');
           else setConfirmation({ itemId: discardable.id, quantity: material ? quantity : 1 });

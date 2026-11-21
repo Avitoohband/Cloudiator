@@ -3,7 +3,7 @@ import { refusalText } from '../inventory/refusal-text';
 
 export const salvageButton = (n: number) => `Salvage for ${n}`;
 export const salvageLine = (n: number) => `Salvage gives ${n} salvage for the forge, account-bound gear too.`;
-// new: show Avi (the refund form: an upgraded weapon returns the salvage its upgrades cost; n is the total)
+// The refund form (approved by Avi 2026-11-21): an upgraded weapon returns the salvage its upgrades cost; n is the total
 export const salvageBody = (name: string, n: number, tier: number, refund = 0) => refund > 0
   ? `You get ${n} salvage: ${n - refund} for level ${tier} and ${refund} back from its upgrades. The ${name} is gone for good: salvage cannot be undone or bought back.`
   : `You get ${n} salvage (level ${tier}). The ${name} is gone for good: salvage cannot be undone or bought back.`;

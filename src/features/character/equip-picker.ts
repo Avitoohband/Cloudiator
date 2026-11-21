@@ -5,8 +5,10 @@
 import type { Equipment, EquipmentSlot } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { forgedDamage } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import { deriveStats } from '@domain/stats';
+import type { Rules } from '@domain/types';
 import { fixedClassAndPoints } from '../build/fixed-build';
 import { GEAR_SLOTS, blockedText, nextEquipment, removeCommand, wearCommand, wearState, wornNow, type GearCommand, type WearState } from '../inventory/gear';
 import { itemName, itemStatLines } from '../inventory/item-presentation';
@@ -121,14 +123,14 @@ export const commandEquipment = (owner: OwnerState, command: GearCommand): Equip
  * against capacity. The gear after it is the equipment of the command Wear (or Remove) sends, so it names the off-hand piece that comes
  * off with a two-handed weapon, and the one that goes back on when a queued two-handed weapon gives way.
  */
-export function compareChoice(owner: OwnerState, slot: EquipmentSlot, choice: ItemInstance | null): Comparison {
+export function compareChoice(owner: OwnerState, slot: EquipmentSlot, choice: ItemInstance | null, rules: Rules): Comparison {
   const before = nextEquipment(owner), current = owner.inventory.find(item => item.id === before[slot]);
   const after = commandEquipment(owner, choice ? wearCommand(owner, choice.id, COMPARE_ONLY) : removeCommand(owner, slot, COMPARE_ONLY));
   const chosen = choice ?? undefined;
   const value = (item: ItemInstance | undefined, read: (item: ItemInstance) => number) => (item ? read(item) : null);
   const rows: ComparisonRow[] = [];
   if (slot === 'weapon') {
-    rows.push(numberRow('Damage', value(current, item => item.stats.damage), value(chosen, item => item.stats.damage), false));
+    rows.push(numberRow('Damage', value(current, item => forgedDamage(item, rules)), value(chosen, item => forgedDamage(item, rules)), false));
     rows.push(numberRow('Attack interval', value(current, item => item.stats.intervalMs), value(chosen, item => item.stats.intervalMs), true, intervalText, true));
     if (isTwoHanded(current) || isTwoHanded(chosen)) {
       const hands = (item: ItemInstance | undefined) => (item ? String(CATALOG_V1.items[item.catalogId]?.hands ?? 1) : '–');

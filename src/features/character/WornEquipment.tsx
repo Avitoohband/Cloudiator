@@ -22,6 +22,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, t
 import type { EquipmentSlot } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { RULES_V1 } from '@domain/rules-v1';
+import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
@@ -63,7 +64,7 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 
 type Outcome = { role: 'status' | 'alert'; text: string };
 
-export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules }: {
+export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules = RULES_V2 }: {
   owner: OwnerState;
   rules?: Rules;
   /** The live gateway: gear commands always go online. */
@@ -319,7 +320,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     const item = shownTile?.items[0], count = shownTile?.items.length ?? 0;
     const cardDetail = item ? [item.binding === 'bound' ? '' : 'Tradable', count > 1 ? `${count} owned` : ''].filter(Boolean).join(' · ')
       : `${name} left empty`;
-    const comparison = item || showingRemove ? compareChoice(owner, slot, item ?? null) : null;
+    const comparison = item || showingRemove ? compareChoice(owner, slot, item ?? null, rules) : null;
     const blocked = item ? lockText(owner, item) : null;
     const chosenBlocked = chosenItem ? lockText(owner, chosenItem) : null;
     const chosenSummary = chosenItem ? `${itemName(chosenItem)}, Level ${chosenItem.tier} · ${chosenItem.rarity} · ${binding(chosenItem)}${chosenCount > 1 ? ` · ${chosenCount} owned` : ''}`

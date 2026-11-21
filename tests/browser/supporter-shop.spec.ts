@@ -27,8 +27,8 @@ test.describe('Supporter shop on routed owner reads', () => {
   });
 
   test('confirmation traps keyboard focus and opens the approved PayPal URL in the same tab', async ({ page, context }) => {
-    await supporterFlow(context); let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
-    await context.route('https://www.sandbox.paypal.com/**', async route => { await gate; await route.fulfill({ contentType: 'text/html', body: '<title>PayPal test page</title><h1>PayPal test page</h1>' }); });
+    let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; }); await supporterFlow(context, { holdCreate: gate });
+    await context.route('https://www.sandbox.paypal.com/**', async route => { await route.fulfill({ contentType: 'text/html', body: '<title>PayPal test page</title><h1>PayPal test page</h1>' }); });
     await page.goto('/game/'); const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
     await menu.getByRole('button', { name: 'Buy for $2.99', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Buy Supporter Banner', exact: true }); await expect(dialog).toBeVisible();

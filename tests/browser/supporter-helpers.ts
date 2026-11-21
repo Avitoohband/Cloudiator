@@ -9,7 +9,7 @@ import { quietArrivals } from './shell-helpers';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
 
 /** Development-only routed reads and commands; never contacts PayPal, Auth or a database. */
-export async function supporterFlow(context: BrowserContext, options: { renown?: number; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: Sku[] } = {}) {
+export async function supporterFlow(context: BrowserContext, options: { renown?: number; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: Sku[]; holdCreate?: Promise<void> } = {}) {
   await quietArrivals(context); await seedSession(context);
   const owner = structuredClone(ownerFixture), orderId = randomUUID(), now = Date.UTC(2026, 10, 17, 10);
   owner.gladiatorId = randomUUID(); owner.wallets.renown = options.renown ?? 25; owner.reservedFees.renown = 0;
@@ -24,6 +24,8 @@ export async function supporterFlow(context: BrowserContext, options: { renown?:
   let revision = 1;
   const live = await routeLiveReads(context, { owner, world, profiles, serverNowMs: () => now, payments, checkout: async request => {
     if (request.action === 'create') {
+      // A held create answer keeps the card on 'Opening PayPal…' before any navigation starts (Playwright waits for a pending one).
+      if (options.holdCreate) await options.holdCreate;
       if (!payments.checkoutOpen) return { ok: false, code: 'paused' };
       if (!payments.orders.some(order => order.id === orderId)) setOrder('open', request.sku);
       return { ok: true, orderId, status: 'open', approvalUrl: 'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER' };

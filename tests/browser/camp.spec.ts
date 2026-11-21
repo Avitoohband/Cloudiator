@@ -25,13 +25,13 @@ test.describe('public cosmetic companions in the camp', () => {
     await page.goto('/game/'); await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true);
     await expect.poll(async () => (await campState(page)).pets.length).toBe(1);
     let state = await campState(page), dog = state.pets[0], actor = state.actors.find(actor => actor.id === flow.owner.gladiatorId)!;
-    expect(dog.ownerId).toBe(flow.owner.gladiatorId); expect(dog.frame).toMatch(/^camp-dog\/idle\//);
+    expect(dog.ownerId).toBe(flow.owner.gladiatorId); expect(dog.frame).toMatch(/^pet-camp-dog\/idle\//);
     expect([Math.floor(dog.x), Math.floor(dog.y)]).not.toEqual([Math.floor(actor.x), Math.floor(actor.y)]);
     const map = readJson('public/assets/camp/map.json'); expect(map.walkable[Math.floor(dog.y)][Math.floor(dog.x)]).toBe('1');
     for (const other of state.actors) expect([Math.floor(dog.x), Math.floor(dog.y)]).not.toEqual([Math.floor(other.x), Math.floor(other.y)]);
     flow.world.actors[0].location = 'rest'; flow.publish(); await sync.nextSyncPoll();
     await expect.poll(async () => (await campState(page)).pets[0]?.action).toBe('sit');
-    state = await campState(page); dog = state.pets[0]; expect(dog.frame).toMatch(/^camp-dog\/sit\//);
+    state = await campState(page); dog = state.pets[0]; expect(dog.frame).toMatch(/^pet-camp-dog\/sit\//);
     flow.world.actors[0].location = 'expedition:woodland'; flow.publish(); await sync.nextSyncPoll();
     await expect.poll(async () => (await campState(page)).pets.length).toBe(0);
   });

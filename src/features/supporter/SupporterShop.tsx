@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { GameCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { isSku, type Sku } from '@contracts/payments';
@@ -14,7 +14,19 @@ import { useCheckout, type PayPalReturn } from './useCheckout';
 import styles from './supporter.module.css';
 
 type CatalogItem = SupporterShopRead['catalog'][number];
-/** Native modal focus containment, Escape and focus restoration; no provider popup or form submission. */
+/** Tab and Shift+Tab wrap inside the dialog: Chrome's native modal lets Tab leave the last control for the browser's own UI. */
+function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab') return;
+  const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+  if (!controls.length) return;
+  const first = controls[0], last = controls[controls.length - 1], at = document.activeElement;
+  if (event.shiftKey ? at === first || !controls.includes(at as HTMLElement) : at === last) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}
+
+/** Modal focus containment (native showModal plus trapTab), Escape and focus restoration; no provider popup or form submission. */
 export function SupporterDialog({ open, title, children, confirm, onConfirm, onClose }: {
   open: boolean; title: string; children: ReactNode; confirm: string; onConfirm(): void; onClose(): void;
 }) {
@@ -23,7 +35,7 @@ export function SupporterDialog({ open, title, children, confirm, onConfirm, onC
     if (open && !dialog.current?.open) dialog.current?.showModal();
     else if (!open && dialog.current?.open) dialog.current.close();
   }, [open]);
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={onClose} onClose={() => { if (open) onClose(); }}>
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={onClose} onKeyDown={trapTab} onClose={() => { if (open) onClose(); }}>
     <h2 id={heading}>{title}</h2>{children}<div className={styles.buttons}>
       <button type="button" autoFocus onClick={onClose}>Not now</button>
       <button type="button" className={styles.primary} onClick={() => { dialog.current?.close(); onConfirm(); }}>{confirm}</button>

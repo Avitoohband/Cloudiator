@@ -522,7 +522,7 @@ const arenaFlow = {
 
 test('flags only requests that leave the test origin or reach Supabase, on any dev port', () => {
   for (const origin of ['http://127.0.0.1:3100', 'http://127.0.0.1:3300', 'http://127.0.0.1:4173']) {
-    for (const local of [`${origin}/_next/static/chunks/app.js`, `${origin}/game/?mode=fixture`, `${origin}/assets/camp/map.json`, 'data:image/png;base64,AAAA', 'blob:http://127.0.0.1/1']) {
+    for (const local of [`${origin}/_next/static/chunks/app.js`, `${origin}/game/?mode=fixture`, `${origin}/assets/camp/map.json`, `${origin}/_next/static/chunks/supabase_functions__shared_domain_1nkm1eu-m79z_._.js`, 'data:image/png;base64,AAAA', 'blob:http://127.0.0.1/1']) {
       expect(remoteRequest(local, origin), local).toBe(false);
     }
     for (const remote of ['http://127.0.0.1:54321/rest/v1/owner_state', 'https://abc.supabase.co/auth/v1/user', `${origin}/functions/v1/game-command`, `${origin}/rest/v1/world`, 'https://example.com/x.js']) {

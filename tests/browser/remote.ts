@@ -2,9 +2,12 @@ import type { Page } from '@playwright/test';
 
 /** A command, Supabase or other request that leaves the test's own origin (the page's `baseURL`). */
 export function remoteRequest(url: string, origin: string): boolean {
-  if (/54321|supabase|\/functions\/v1\/|\/rest\/v1\//.test(url)) return true;
   if (url.startsWith('data:') || url.startsWith('blob:')) return false;
-  return new URL(url).origin !== new URL(origin).origin;
+  const target = new URL(url), local = target.origin === new URL(origin).origin;
+  // The app's own build chunks stay local even when Turbopack names one after its source path (`supabase_functions__shared_domain_…`).
+  if (local && target.pathname.startsWith('/_next/static/')) return false;
+  if (/54321|supabase|\/functions\/v1\/|\/rest\/v1\//.test(url)) return true;
+  return !local;
 }
 
 /** Collects every command, Supabase or other non-local request the page makes (fixture mode must make none). */

@@ -6,7 +6,7 @@ import { RULES_V3 } from '@domain/rules-v3.ts';
 import { hasV2Economy, isRulesV3, requireRetained, retainedRules } from '@domain/rules.ts';
 import { dungeonReward, trainingCap, trainingDailyLimit } from '@domain/economy.ts';
 import { HEALTH_POTION_HEAL_SHARE } from '@domain/potions.ts';
-import { FORGE_DAMAGE_PER_UPGRADE } from '@domain/forge.ts';
+import { forgeDamage } from '@domain/forge.ts';
 
 const fixture = JSON.parse(readFileSync('tests/fixtures/rules-retained.json', 'utf8'));
 const proposal = JSON.parse(readFileSync('docs/balance/2026-11-16-2.0-proposal.json', 'utf8'));
@@ -78,9 +78,13 @@ describe('RULES_V3', () => {
     }
   });
 
-  it('uses literal potion and forge numbers equal to the items plan constants (R13)', () => {
+  it('pins literal potion and forge numbers to item behavior (R13)', () => {
     expect(RULES_V3.potions).toEqual({ healthHealShare: HEALTH_POTION_HEAL_SHARE });
-    expect(RULES_V3.forge.damagePerUpgrade).toEqual(FORGE_DAMAGE_PER_UPGRADE);
+    expect(RULES_V3.forge.damagePerUpgrade).toEqual({ 1: 1, 5: 2, 10: 3 });
+    for (const tier of [1, 5, 10] as const) {
+      expect(forgeDamage({ catalogId: `sword:${tier}:common`, tier, upgrade: 1 }, RULES_V3))
+        .toBe(RULES_V3.forge.damagePerUpgrade[tier]);
+    }
     const source = readFileSync('supabase/functions/_shared/domain/rules-v3.ts', 'utf8');
     expect(source).not.toMatch(/from ['"].*(potions|forge)\.ts/);
   });

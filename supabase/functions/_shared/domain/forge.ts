@@ -4,8 +4,6 @@ import { freezeDomain, type Rules } from './types.ts';
 
 export const SALVAGE_YIELD = freezeDomain({ byTier: { 1: 1, 5: 2, 10: 3 }, byRarity: { common: 0, uncommon: 1, rare: 2 } });
 export const FORGE = freezeDomain({ maxUpgrade: 3, salvageCosts: [2, 4, 6] });
-/** Items-plan authority, mirrored as literals in RULES_V3 to avoid a rules import cycle (R13). */
-export const FORGE_DAMAGE_PER_UPGRADE = freezeDomain({ 1: 1, 5: 2, 10: 3 });
 
 export function isWeapon(item: Pick<ItemInstance, 'catalogId'>): boolean {
   return Object.hasOwn(CATALOG_V1.items, item.catalogId) && CATALOG_V1.items[item.catalogId].slot === 'weapon';

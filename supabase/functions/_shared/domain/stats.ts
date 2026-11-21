@@ -1,5 +1,6 @@
 import type { BuildSnapshot, DerivedStats, Rules } from './types.ts';
 import { isRulesV3 } from './rules.ts';
+import { forgedDamage } from './forge.ts';
 
 function safeResource(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Resource must be a nonnegative safe integer');
@@ -33,7 +34,7 @@ export function deriveStats(build: BuildSnapshot, rules: Rules): DerivedStats {
     * (item.origin === 'renown' ? Math.round(rules.shops.renownArenaMultiplier * 100) : 100), 0) / 10_000;
   const weapon = build.equipment.weapon;
   return { attributes, maxHp, maxStamina, loadCapacity, load, overload, efficiency, armor,
-    weaponDamage: weapon?.stats.damage ?? rules.combat.unarmedDamage,
+    weaponDamage: weapon ? forgedDamage(weapon, rules) : rules.combat.unarmedDamage,
     weaponIntervalMs: weapon?.stats.intervalMs ?? rules.combat.unarmedIntervalMs,
     arenaWeaponMultiplier: weapon?.origin === 'renown'
       ? isRulesV3(rules) ? rules.shops.renownWeaponArenaMultiplier : rules.shops.renownArenaMultiplier : 1, arenaArmor };

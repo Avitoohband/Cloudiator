@@ -7,6 +7,7 @@ import { makeFighter, simulateBattle } from './combat.ts';
 import { seededRandom } from './random.ts';
 import { isRulesV3, RETAINED_RULES, requireRetained } from './rules.ts';
 import { freezeDomain } from './types.ts';
+import { participantPotion } from './potions.ts';
 
 export type ExpeditionEncounter = { index: number; dependsOn: number | null; revealOffsetMs: number;
   playerStartingHp: number; battleLog: BattleLog; success: boolean };
@@ -61,11 +62,15 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
   };
   stage('depart', 0, 1_200_000, `Depart for ${entry.name}`);
   let hp = player.maxHealth, success = true;
+  let potionsLeft = snapshot.healthPotion?.count ?? 0;
   for (let i = 0; i < 3; i++) {
     const offset = (i + 1) * 1_200_000;
+    const potion = participantPotion(player, snapshot.healthPotion, potionsLeft, rules);
     const battleLog = simulateBattle({ battleId: `${snapshot.activityId}:encounter:${i + 1}`, rulesVersion: rules.version, rules,
-      fighters: [{ id: snapshot.gladiatorId, gladiatorId: snapshot.gladiatorId, name: 'Gladiator', snapshot: player, startingHealth: hp },
+      fighters: [{ id: snapshot.gladiatorId, gladiatorId: snapshot.gladiatorId, name: 'Gladiator', snapshot: player, startingHealth: hp,
+        ...(potion ? { potion } : {}) },
         { id: `creature:${CREATURES[id][i]}:${i + 1}`, gladiatorId: null, name: enemy.name, snapshot: template }] }, `${seed}:encounter:${i + 1}`);
+    potionsLeft -= battleLog.events.filter(event => event.kind === 'potion' && event.drinkerId === snapshot.gladiatorId).length;
     // Canonical seeded tie-breaks remain wins, including simultaneous defeat at zero HP.
     success = battleLog.winnerId === snapshot.gladiatorId;
     encounters.push({ index: i + 1, dependsOn: i === 0 ? null : i, revealOffsetMs: offset, playerStartingHp: hp, battleLog, success });

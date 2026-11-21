@@ -512,7 +512,8 @@ patches, a patch renamed) goes into three places in the same session:
 `docs/ROADMAP.md`, the ideas log
 (`docs/superpowers/specs/2026-10-29-next-patch-ideas.md`) and the in-game
 Future Updates draft (`docs/game-info/future-updates.draft.json`; at most 40
-entries and 14,000 bytes, so merge related entries rather than drop a plan).
+entries and 14,000 bytes while production runs 1.9.x, 24,000 bytes once 2.0's
+M40 is live (Avi, 2026-11-21), so merge related entries rather than drop a plan).
 The Wiki gets it when it ships. Avi: "anytime we are adding something for the
 future, it should be in the wiki". The Claude skill `cloudiator-record-plans`
 (`~/.claude/skills/cloudiator-record-plans/SKILL.md`) has the details. Editing

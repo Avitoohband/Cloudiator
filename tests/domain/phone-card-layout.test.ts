@@ -11,7 +11,7 @@ vi.mock('@/features/paging/useCompactLayout', () => ({ useCompactLayout: () => t
 
 describe('the open phone card follows layout', () => {
   afterEach(() => vi.unstubAllGlobals());
-  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number; scrollingBody?: boolean } = {}) {
+  function setup(geometry: { top?: number; bottom?: number; viewportTop?: number; viewportHeight?: number; scrollingBody?: boolean; zoom?: number } = {}) {
     let top = geometry.top ?? 180, bottom = geometry.bottom ?? 680;
     const pending = new Map<number, FrameRequestCallback>();
     let id = 0;
@@ -43,7 +43,7 @@ describe('the open phone card follows layout', () => {
     const host = { parentElement: geometry.scrollingBody === false ? null : body, getBoundingClientRect: () => ({ top }) };
     const wrapper = { parentElement: host };
     const anchor = { parentElement: wrapper, getBoundingClientRect: () => ({ top }) };
-    const sheet = { parentElement: host, style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const sheet = { currentCSSZoom: geometry.zoom ?? 1, parentElement: host, style: { setProperty: vi.fn() }, focus: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const countdown = { parentElement: sheet };
     const sibling = { parentElement: body };
     card.hostRef.current = host as never;
@@ -82,6 +82,18 @@ describe('the open phone card follows layout', () => {
     card.frame(); card.frame();
     expect(card.request).not.toHaveBeenCalled();
     expect(card.sheet.style.setProperty).not.toHaveBeenCalled();
+  });
+
+  it('writes phone-card top and height in CSS px at 0.8 (menus review I1)', () => {
+    const card = setup({ zoom: 0.8, viewportTop: 220 });
+    expect(card.placement['--card-top']).toBe('50px');
+    expect(card.placement['--card-height']).toBe('575px');
+  });
+
+  it('keeps the phone-card 120 CSS px floor at 0.8 (menus review I1)', () => {
+    const card = setup({ zoom: 0.8, top: 650 });
+    expect(card.placement['--card-height']).toBe('120px');
+    expect(card.placement['--card-top']).toBe('-82.5px');
   });
 
   it('observes the host, scrolling body and card and resolves the scroller once', () => {

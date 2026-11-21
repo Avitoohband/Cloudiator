@@ -76,7 +76,7 @@ export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, feed
     <div className={styles.settings} data-testid="settings-panel">
       <section aria-labelledby={`${id}-menu`} className={styles.settingsSection}>
         <h3 id={`${id}-menu`} className={styles.settingsHeading}>Menu</h3>
-        {compact ? <p className={styles.settingsPlain}>Menu options are available with a mouse or trackpad.</p> : <>
+        {!compact && <>
           <div className={styles.settingsRow}>
             <div>
               <div className={styles.settingsLabel} id={`${id}-pin`}>Keep the menu open</div>

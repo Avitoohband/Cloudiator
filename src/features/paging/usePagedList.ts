@@ -141,8 +141,15 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions): P
       firstVisible.current = at < 0 ? null : (scrolling ? 0 : (view.page - 1) * size) + at;
     };
     remember();
-    scroll?.addEventListener('scroll', remember, { passive: true });
-    return () => scroll?.removeEventListener('scroll', remember);
+    let frame: number | null = null;
+    const schedule = () => {
+      frame ??= requestAnimationFrame(() => { frame = null; remember(); });
+    };
+    scroll?.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      scroll?.removeEventListener('scroll', schedule);
+    };
   }, [all, scrolling, view.page, size, resetKey]);
 
   useEffect(() => {

@@ -254,11 +254,6 @@
   background: none;
 }
 
-.grab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 .head {
   display: flex;
   align-items: center;

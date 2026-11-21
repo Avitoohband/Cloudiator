@@ -7,6 +7,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 import { GRID_PAGE } from '../paging/paging';
 import { useCompactLayout } from '../paging/useCompactLayout';
+import { menuZoom } from '../shell/menu-zoom';
 
 /** The widest panel whose grid has five columns (the container query in InventoryPanel.module.css). */
 export const NARROW_GRID_PX = 370;
@@ -24,7 +25,7 @@ export function useGridPage(panel: RefObject<HTMLElement | null>): number {
     const element = panel.current;
     if (!element) return;
     const update = () => {
-      const width = element.getBoundingClientRect().width;
+      const width = element.getBoundingClientRect().width / menuZoom(element);
       if (width > 0) setLayout(gridLayout(compact, width));
     };
     update();

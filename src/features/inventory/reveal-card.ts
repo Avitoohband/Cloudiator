@@ -3,6 +3,7 @@
 // scrolling ancestor (the menu's body; never the page) moves the least that shows the card: all of it, or from its top when it is
 // taller than the view. A pointer window shows the card beside its grid and moves nothing.
 import { COMPACT_QUERY } from '../shell/rail-reveal';
+import { menuZoom } from '../shell/menu-zoom';
 
 export function revealCard(card: HTMLElement | null): void {
   if (!card || !window.matchMedia?.(COMPACT_QUERY).matches) return;
@@ -11,8 +12,9 @@ export function revealCard(card: HTMLElement | null): void {
     if (overflowY !== 'auto' && overflowY !== 'scroll') continue;
     const box = card.getBoundingClientRect(), view = parent.getBoundingClientRect();
     const top = Math.max(view.top, 0), bottom = Math.min(view.bottom, window.innerHeight);
-    if (box.top < top) parent.scrollTop -= top - box.top;
-    else if (box.bottom > bottom) parent.scrollTop += Math.min(box.bottom - bottom, box.top - top);
+    const zoom = menuZoom(parent);
+    if (box.top < top) parent.scrollTop -= (top - box.top) / zoom;
+    else if (box.bottom > bottom) parent.scrollTop += Math.min(box.bottom - bottom, box.top - top) / zoom;
     return;
   }
 }

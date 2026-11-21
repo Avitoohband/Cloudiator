@@ -162,9 +162,14 @@ test.describe('small phone menus', () => {
     const largeSettings = await height(settings);
     await settings.getByRole('button', { name: 'Menu size: Large', exact: true }).click();
     expect(Math.abs(await height(settings) - 780 * 0.48)).toBeLessThan(3);
-    const settingsHandle = settings.getByRole('button', { name: 'Menu size', exact: true });
-    await settingsHandle.focus(); await page.keyboard.press('Enter');
-    await expect(settingsHandle).toHaveAttribute('aria-expanded', 'true');
+    const settingsHandle = settings.getByTestId('sheet-handle');
+    await expect(settingsHandle).toHaveAttribute('aria-hidden', 'true');
+    await settingsHandle.click();
+    await expect(settings).toHaveAttribute('data-sheet-expanded', '');
     expect(Math.abs(await height(settings) - largeSettings)).toBeLessThan(3);
+    // Keyboard users choose the size with the named header button; the decorative handle has no tab stop.
+    const sizeButton = settings.getByRole('button', { name: 'Menu size: Small', exact: true });
+    await sizeButton.focus(); await page.keyboard.press('Enter');
+    await expect(settings.getByRole('button', { name: 'Menu size: Medium', exact: true })).toBeFocused();
   });
 });

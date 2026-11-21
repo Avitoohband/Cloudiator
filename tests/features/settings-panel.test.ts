@@ -18,6 +18,21 @@ function elements(node: ReactNode): ReactElement<Props>[] {
 }
 const render = (component: () => ReactNode) => { hooks.start(); return elements(component()); };
 
+it('omits the pointer-only note on phones while keeping Lists and Menu size (menus review M1)', () => {
+  const draw = (compact: boolean) => render(() => SettingsPanel({ prefs: DEFAULT_MENU_PREFS, onChange() {},
+    labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact }));
+  const phone = draw(true);
+  expect(phone.some(node => node.props.children === 'Menu options are available with a mouse or trackpad.')).toBe(false);
+  expect(phone.some(node => node.props.role === 'switch')).toBe(false);
+  expect(phone.some(node => node.props.children === 'Menu position')).toBe(false);
+  expect(phone.some(node => node.props.children === 'Lists')).toBe(true);
+  expect(phone.some(node => node.props.children === 'Menu size')).toBe(true);
+  hooks.reset();
+  const desktop = draw(false);
+  expect(desktop.some(node => node.props.role === 'switch')).toBe(true);
+  expect(desktop.some(node => node.props.children === 'Menu position')).toBe(true);
+});
+
 it('shows Lists and Menu size on every layout and saves them (menus 2.0)', () => {
   for (const compact of [false, true]) {
     hooks.reset();

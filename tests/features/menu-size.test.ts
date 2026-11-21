@@ -13,7 +13,7 @@ beforeEach(() => {
 afterEach(() => { hooks.reset(); vi.unstubAllGlobals(); });
 
 type Props = { children?: ReactNode; 'data-testid'?: string; 'data-menu-size'?: string; 'data-sheet-expanded'?: string;
-  'aria-label'?: string; 'aria-expanded'?: boolean;
+  'aria-label'?: string; 'aria-expanded'?: boolean; 'aria-hidden'?: boolean | string; tabIndex?: number;
   onClick?(): void; onPointerDown?(event: ReactPointerEvent<HTMLDivElement>): void; onPointerUp?(event: ReactPointerEvent<HTMLDivElement>): void;
   onPointerCancel?(): void };
 function elements(node: ReactNode): ReactElement<Props>[] {
@@ -46,17 +46,19 @@ it('marks the panel with the chosen size (menus 2.0)', () => {
   }
 });
 
-it('expands a phone sheet from its handle and forgets it on close (menus 2.0)', () => {
+it('keeps the handle decorative, expands by pointer and forgets it on close (menus review M2)', () => {
   writeMenuPrefs({ size: 'small' });
   const host = sheet();
   expect(host.draw().surface.props['data-sheet-expanded']).toBeUndefined();
-  expect(host.draw().handle.type).toBe('button');
-  expect(host.draw().handle.props['aria-label']).toBe('Menu size');
+  expect(host.draw().handle.type).toBe('div');
+  expect(String(host.draw().handle.props['aria-hidden'])).toBe('true');
+  expect(host.draw().handle.props['aria-label']).toBeUndefined();
+  expect(host.draw().handle.props.tabIndex).toBeUndefined();
   const tap = host.draw().handle.props.onClick;
   expect(tap).toBeTypeOf('function');
   tap!();
   expect(host.draw().surface.props['data-sheet-expanded']).toBe('');
-  expect(host.draw().handle.props['aria-expanded']).toBe(true);
+  expect(host.draw().handle.props['aria-expanded']).toBeUndefined();
   expect(readMenuPrefs().size).toBe('small');
   host.close(); host.draw(); host.reopen();
   expect(host.draw().surface.props['data-sheet-expanded']).toBeUndefined();

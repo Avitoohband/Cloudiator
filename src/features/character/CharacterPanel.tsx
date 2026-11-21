@@ -1,5 +1,7 @@
 'use client';
 
+import { menuZoom } from '../shell/menu-zoom';
+
 // The "My gladiator" menu. A player sees a summary (name, class, level, league, stamina, wallets and the activity line
 // from `activityStatus`) and the build planner; with a refresh that failed it keeps the last loaded summary and says so.
 // Patch 1.7: beside the name, the Title button (the worn title; it opens "Choose your title"), and under it the status after a wear.
@@ -225,7 +227,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
     const planner = holder.current?.querySelector<HTMLElement>('[data-section="worn"] [data-build-planner]');
     if (!planner) return;
     const heading = planner.querySelector<HTMLElement>('[data-plan-heading]'), target = heading ?? planner, body = scroller(target);
-    if (body) body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+    if (body) body.scrollTop += (target.getBoundingClientRect().top - body.getBoundingClientRect().top) / menuZoom(body) - 8;
     if (heading && !heading.closest('[inert]')) heading.focus({ preventScroll: true });
   }, [ask, planRequested, onPlanShown, at]);
   const spend = () => { onSection(PLAN_SECTION); setAsk(n => n + 1); };

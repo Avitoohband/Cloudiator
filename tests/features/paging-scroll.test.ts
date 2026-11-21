@@ -33,8 +33,13 @@ type Observer = { run(entries: { target: Box; isIntersecting: boolean }[]): void
 let observers: Observer[];
 let keyListeners: Set<(event: unknown) => void>;
 let visibleTargets: WeakMap<Box, boolean>;
+let frames: Map<number, FrameRequestCallback>;
 
 beforeEach(() => {
+  frames = new Map();
+  let frameId = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++frameId, callback); return frameId; });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   const data = new Map([[MENU_PREFS_KEY, '{"lists":"scroll"}']]);
   vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value) });
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
@@ -59,6 +64,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => { hooks.reset(); vi.unstubAllGlobals(); });
+const frame = () => { const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback(0)); };
 
 function listHost(count = 30, options: PagedListOptions = { size: 8 }, offset = 0, endOnly = false) {
   const scroll = new Box();
@@ -148,11 +154,13 @@ it('switching to Pages starts on the page of the first row in view, never an emp
   writeMenuPrefs({ lists: 'scroll' });
   expect(host.render().rows).toHaveLength(30);
   host.scroll.scrollTo(190);
+  frame();
   writeMenuPrefs({ lists: 'pages' });
   host.render();
   expect(host.render()).toMatchObject({ page: 3, rows: [16, 17, 18, 19, 20, 21, 22, 23] });
   writeMenuPrefs({ lists: 'scroll' }); host.render();
   host.scroll.scrollTo(290);
+  frame();
   writeMenuPrefs({ lists: 'pages' }); host.render(5);
   expect(host.render(5)).toMatchObject({ page: 1, rows: [0, 1, 2, 3, 4] });
 });
@@ -239,6 +247,7 @@ it('uses the clipped viewport and the actual vertical scroller around a horizont
   host.render();
   expect(observers.find(observer => observer.active)?.root === null).toBe(true);
   host.scroll.scrollTo(190);
+  frame();
   writeMenuPrefs({ lists: 'pages' }); host.render();
   expect(host.render().page).toBe(3);
 });
@@ -251,7 +260,7 @@ it('does not let an offscreen list move a shared menu when the style changes (me
   for (const row of host.rows) expect(row.scrollIntoView).not.toHaveBeenCalled();
 });
 
-it('offers the existing retry action after a failed Scroll read without showing page navigation (menus 2.0 review)', async () => {
+it('explains a failed older read before Try again without mentioning Next in Scroll (menus review M3)', async () => {
   let batches = 0;
   const host = listHost(1, { size: 8, more: { hasMore: true, load: async () => { batches++; throw new Error('offline'); } } });
   host.render(); host.end(); await Promise.resolve();
@@ -259,7 +268,26 @@ it('offers the existing retry action after a failed Scroll read without showing 
   expect(list.failed).toBe(true);
   hooks.reset(); hooks.start();
   const html = renderToStaticMarkup(createElement(Pager, { list }));
+  expect(html).toMatch(/<p>Could not load more\.<\/p><button[^>]*>Try again<\/button>/);
+  expect(html).not.toContain('Next');
   expect(html).toContain('Try again'); expect(html).not.toContain('data-pager');
   list.retry(); await Promise.resolve();
   expect(batches).toBe(2);
+});
+
+it('measures the first visible row once per animation frame and cancels on cleanup (menus review M4)', () => {
+  const host = listHost();
+  const measure = vi.spyOn(host.scroll, 'getBoundingClientRect');
+  host.render(); measure.mockClear();
+  host.scroll.scrollTo(90); host.scroll.scrollTo(120); host.scroll.scrollTo(190);
+  expect(measure).not.toHaveBeenCalled();
+  expect(frames.size).toBe(1);
+  frame();
+  expect(measure).toHaveBeenCalledTimes(1);
+  writeMenuPrefs({ lists: 'pages' }); host.render();
+  expect(host.render().page).toBe(3);
+  host.scroll.scrollTo(0);
+  expect(frames.size).toBe(1);
+  hooks.reset();
+  expect(frames.size).toBe(0);
 });

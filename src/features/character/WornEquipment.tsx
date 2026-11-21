@@ -38,6 +38,7 @@ import { joinsStack, type StackTile } from '../inventory/stacks';
 import { slotTimeText } from '../schedule/slot-time';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { useOutcomeFocus } from '../shell/focus-lost';
+import { menuZoom } from '../shell/menu-zoom';
 import {
   SLOT_NAMES, compareChoice, equipmentLoad, isTwoHanded, itemLabel, itemName, lockText, nextBuildDiffers, nextLabel, pickerDisplayKey, slotTiles, statText, tileMark,
 } from './equip-picker';
@@ -148,11 +149,11 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       if (getComputedStyle(element).position === 'absolute') {
         const scroller = scrollParent(element);
         if (host instanceof HTMLElement && scroller && host.contains(scroller)) {
-          element.style.setProperty('--sheet-top', `${scroller.getBoundingClientRect().top - host.getBoundingClientRect().top - host.clientTop}px`);
+          element.style.setProperty('--sheet-top', `${(scroller.getBoundingClientRect().top - host.getBoundingClientRect().top) / menuZoom(element) - host.clientTop}px`);
         }
       } else {
         const slot = triggers.current[open]?.getBoundingClientRect(), box = element.getBoundingClientRect();
-        if (slot) element.style.setProperty('--caret', `${slot.left + slot.width / 2 - box.left}px`);
+        if (slot) element.style.setProperty('--caret', `${(slot.left + slot.width / 2 - box.left) / menuZoom(element)}px`);
       }
     };
     place();
@@ -166,7 +167,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     const scroller = scrollParent(element);
     if (!scroller) return;
     const box = element.getBoundingClientRect(), view = scroller.getBoundingClientRect();
-    const below = box.bottom - view.bottom + 8, room = box.top - view.top - 8;
+    const zoom = menuZoom(scroller);
+    const below = (box.bottom - view.bottom) / zoom + 8, room = (box.top - view.top) / zoom - 8;
     if (below > 0 && room > 0) scroller.scrollTop += Math.min(below, room);
   }, [open, chosen]);
   // Patch 1.9.2: the desktop popover closes when a press or the focus lands outside it (and outside the slot row and the Load heading, which

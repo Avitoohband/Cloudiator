@@ -13,6 +13,7 @@ import { useMenuPrefs } from '../shell/menu-prefs';
 import styles from './paging.module.css';
 
 const FAILED = 'Could not load more. Try Next again.';
+const FAILED_SCROLL = FAILED.slice(0, FAILED.indexOf('.') + 1);
 
 /**
  * `label` names the bar's navigation landmark (final review M5): "Pages" by default; a panel with several bars names each for its list (Tournaments:
@@ -39,7 +40,7 @@ export function Pager<T>({ list, show = false, label = 'Pages', keepKeyFocus = f
     PageUp: event => { if (list.canBack) list.back(fromBar(event)); },
   }, visible);
   if (lists === 'scroll') return list.failed
-    ? <div role="alert"><button type="button" onClick={list.retry}>Try again</button></div>
+    ? <div role="alert"><p>{FAILED_SCROLL}</p><button type="button" onClick={list.retry}>Try again</button></div>
     : null;
   if (!visible) return null;
   const { main, sub } = pagerLabel(list.page, list.pages);

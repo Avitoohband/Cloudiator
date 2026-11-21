@@ -60,8 +60,7 @@ export function MenuSurface({ menu, open, covered = false, paged = false, onClos
           setSwipe(null);
         }}
         onPointerCancel={() => setSwipe(null)}>
-        <button type="button" className={styles.grab} data-testid="sheet-handle" aria-label="Menu size"
-          aria-expanded={sheetExpanded || size === 'large'} onClick={() => setSheetExpanded(true)}><span /></button>
+        <div className={styles.grab} data-testid="sheet-handle" aria-hidden="true" onClick={() => setSheetExpanded(true)}><span /></div>
         <div className={styles.head}>
           <p className={styles.title} data-testid="menu-title"><span aria-hidden="true">{menu.icon}</span>{menu.label}</p>
           <div className={styles.headActions}>

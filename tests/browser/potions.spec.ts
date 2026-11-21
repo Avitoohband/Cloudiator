@@ -65,7 +65,7 @@ test.describe('potions through the live client transport', () => {
     expect(flow.commands).toEqual([{ kind: 'drink-stamina-potion', operationId: expect.any(String) }]);
   });
 
-  test("the health card's battle-plan link opens My gladiator at the build form, the focus on Stance (potions)", async ({ page, context }) => {
+  test("the health card's battle-plan link opens My gladiator at the build form, the focus on Health potion (potions)", async ({ page, context }) => {
     // Review fix (2026-11-17): the link made the whole planner focusable, which also caught the focus a busy build form hands back.
     const flow = await itemsFlow(context); await page.goto('/game/');
     const menu = await openMenu(page, 'Inventory and shops');
@@ -75,7 +75,7 @@ test.describe('potions through the live client transport', () => {
     const gladiator = menuDialog(page, 'My gladiator');
     await expect(gladiator).toBeVisible();
     await expect(shownSection(gladiator)).toHaveText('Worn equipment');
-    await expect(gladiator.getByRole('combobox', { name: 'Stance', exact: true })).toBeFocused();
+    await expect(gladiator.getByRole('combobox', { name: 'Health potion', exact: true })).toBeFocused();
     await expect(gladiator.getByRole('combobox', { name: 'Stance', exact: true })).toBeInViewport();
   });
 

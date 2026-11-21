@@ -1198,7 +1198,7 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
     || !Array.isArray(value.finalHp) || value.finalHp.length !== value.participants.length
     // A first bound before any event is read: the cap and one drink for each of at most six party units (the exact bound follows).
     || !Array.isArray(value.events) || value.events.length < 1 || value.events.length > PARTY_LOG_EVENT_CAP + 6) return false;
-  const participants = new Map<string, { side: 0 | 1; role: string }>();
+  const participants = new Map<string, { side: 0 | 1; role: string; maxHealth: number; initialHealth: number }>();
   const sideSizes = [0, 0];
   for (const [index, player] of value.participants.entries()) {
     const hp: unknown = value.finalHp[index];
@@ -1207,7 +1207,7 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
       || (player.side !== 0 && player.side !== 1) || (player.seat !== null && player.seat !== 0 && player.seat !== 1 && player.seat !== 2)
       || !PARTY_CLASSES.includes(player.classId) || !PARTY_STANCES.includes(player.stance)
       || !positiveCount(player.maxHealth) || !positiveCount(player.initialHealth) || player.initialHealth > player.maxHealth
-      || !count(hp) || hp > player.initialHealth || !positiveCount(player.efficiencyBasisPoints) || !count(player.attackIntervalMs) || player.attackIntervalMs < 250
+      || !count(hp) || hp > player.maxHealth || !positiveCount(player.efficiencyBasisPoints) || !count(player.attackIntervalMs) || player.attackIntervalMs < 250
       || !finite(player.armor) || !finite(player.weaponDamage) || !record(player.attributes)
       || !Array.isArray(player.equipmentSilhouettes) || !player.equipmentSilhouettes.every(x => typeof x === 'string')) return false;
     const attributes = player.attributes;
@@ -1217,16 +1217,25 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
       : (role !== 'monster' && role !== 'major') || player.seat !== null)
       || (role === 'bot' && (player.seat === null || player.gladiatorId !== player.id))
       || (player.botTeam !== undefined && (role !== 'bot' || player.botTeam !== 'ludus-nimbus'))) return false;
-    participants.set(player.id, { side, role });
+    participants.set(player.id, { side, role, maxHealth: player.maxHealth, initialHealth: player.initialHealth });
     sideSizes[side]++;
   }
   if (sideSizes.some(size => size < 1 || size > 6) || !partyLogEventsFit(value.events, sideSizes[0])) return false;
   let elapsed = 0;
+  const drank = new Set<string>();
   for (const [index, event] of value.events.entries()) {
     if (!record(event) || event.sequence !== index || !count(event.elapsedMs) || event.elapsedMs < elapsed || event.elapsedMs > value.durationMs) return false;
     elapsed = event.elapsedMs;
     if (index === value.events.length - 1) {
       if (event.kind !== 'victory' || elapsed !== value.durationMs || event.winnerSide !== value.winnerSide || event.reason !== value.victoryReason) return false;
+    } else if (event.kind === 'potion') {
+      if (typeof event.drinkerId !== 'string' || ![25, 40, 60].includes(event.belowPercent as number)
+        || !positiveCount(event.healthBefore) || !count(event.healthAfter)) return false;
+      const drinker = participants.get(event.drinkerId);
+      if (!drinker || drinker.side !== 0 || drank.has(event.drinkerId)
+        || event.healthBefore * 100 >= (event.belowPercent as number) * drinker.maxHealth
+        || event.healthAfter <= event.healthBefore || event.healthAfter > drinker.maxHealth) return false;
+      drank.add(event.drinkerId);
     } else {
       if (event.kind !== 'attack' || typeof event.attackerId !== 'string' || typeof event.defenderId !== 'string'
         || ![event.hit, event.critical, event.defend, event.evade, event.sweep].every(flag => typeof flag === 'boolean')
@@ -1234,6 +1243,10 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
       const attacker = participants.get(event.attackerId), defender = participants.get(event.defenderId);
       if (!attacker || !defender || attacker.side === defender.side || (event.sweep && attacker.role !== 'major')) return false;
     }
+  }
+  // As on the server, only a unit that drank can finish above its encounter's starting health.
+  for (const [index, player] of value.participants.entries()) {
+    if (!drank.has(player.id) && value.finalHp[index] > player.initialHealth) return false;
   }
   return true;
 }

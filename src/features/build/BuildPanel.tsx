@@ -8,6 +8,7 @@ import { itemName } from '../inventory/item-presentation';
 import { validateBuild } from '@domain/build';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { RULES_V1 } from '@domain/rules-v1';
+import { HEALTH_POTION_SHARES, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
 import { deriveStats, preserveStamina } from '@domain/stats';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
@@ -24,14 +25,16 @@ import { BuildEquipment, equipmentSlots } from './EquipmentInspection';
 import { fixedClassAndPoints, fixedKey, refloored } from './fixed-build';
 
 const attributes = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
-const input = (build: BuildView): BuildInput => ({ classId: build.classId, stance: build.stance, allocation: { ...build.allocations }, equipment: { ...build.equipment } });
+/** The domain validates class, points and gear; the client also carries the saved battle-plan share. */
+type BuildDraft = BuildInput & { healthPotionBelow: HealthPotionBelow };
+const input = (build: BuildView): BuildDraft => ({ classId: build.classId, stance: build.stance, healthPotionBelow: healthPotionBelowOf(build), allocation: { ...build.allocations }, equipment: { ...build.equipment } });
 const title = (value: string) => value[0].toUpperCase() + value.slice(1);
 /**
  * The form's draft for a saved build. The class and the attribute points are fixed at the CURRENT build's (Avi, 2026-10-28): a
  * build queued before the release may hold another class or fewer points, and the form must never send one (the server refuses
  * it), so it starts from the current class and from no attribute below the current build's (`fixedClassAndPoints`).
  */
-const draftFrom = (build: BuildView, current: BuildView): BuildInput => {
+const draftFrom = (build: BuildView, current: BuildView): BuildDraft => {
   const { classId, allocations } = fixedClassAndPoints(build, current);
   return { ...input(build), classId, allocation: allocations };
 };
@@ -49,7 +52,8 @@ const EQUIPMENT_REASONS = new Set(['item', 'slot', 'level', 'reserved', 'two-han
 const wholePoints = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= RULES_V1.attributes.maximumPoints;
 type BuildCommand = Extract<GameCommand, { kind: 'queue-build' | 'cancel-build' }>;
 function BuildSummary({ build, inventory }: { build: BuildView; inventory: ItemInstance[] }) {
-  return <><p>{build.classId} · {build.stance}</p><dl>{attributes.map(key => <div key={key}><dt>{key}</dt><dd>{build.allocations[key]}</dd></div>)}
+  const share = healthPotionBelowOf(build);
+  return <><p>{build.classId} · {build.stance} · {share === 0 ? 'no health potion' : `health potion below ${share}%`}</p><dl>{attributes.map(key => <div key={key}><dt>{key}</dt><dd>{build.allocations[key]}</dd></div>)}
     {equipmentSlots.map(slot => { const item = inventory.find(item => item.id === build.equipment[slot]); return <div key={slot}><dt>{slot}</dt><dd>{item ? itemName(item) : 'None'}</dd></div>; })}</dl></>;
 }
 
@@ -74,7 +78,8 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   const draftVersion = useRef(owner.buildVersion);
   /** The class and points the draft's floor was taken from (`fixedKey`): the current build moves without a new build version when the boundary applies a pending build. */
   const draftFloor = useRef(fixedKey(owner.currentBuild));
-  const reviewId = useId(), respecId = useId();
+  const reviewId = useId(), respecId = useId(), potionHelpId = useId();
+  const healthPotions = owner.inventory.filter(item => item.catalogId === 'health-potion').reduce((sum, item) => sum + item.quantity, 0);
   /** A blur that corrects a typed number holds back the Queue build or +1/+5 press that caused it (fix round 2). */
   const pressHold = usePressHold();
   // A command sent by keyboard whose control went away (Cancel pending build removes its section) gives the focus to its
@@ -91,7 +96,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
       // while the build version did not. Compared by content, since every owner read brings a new object. The draft keeps its unsent edits
       // but is raised to the new floor, so it can never hold a class or a point the server would refuse (and Queue build is never stuck).
       draftFloor.current = floor;
-      setDraft(previous => refloored(previous, owner.currentBuild)); attempt.current = null; setPointsNote(NO_NOTE);
+      setDraft(previous => ({ ...refloored(previous, owner.currentBuild), healthPotionBelow: previous.healthPotionBelow })); attempt.current = null; setPointsNote(NO_NOTE);
     }
   }, [owner.buildVersion, owner.currentBuild, owner.pendingBuild]);
   // Set together with the draft that brings the control, so it commits with it: the focus is never asked for before the control is there.
@@ -116,7 +121,10 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   const earned = owner.progression.earnedAttributePoints, left = pointsLeft(draft.allocation, earned);
   /** The pending build's effective time, or '' when it cannot be shown: its line is then left out. */
   const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * RULES_V1.clock.slotMs, nowMs, clockMode) : '';
-  function update(next: BuildInput, note = '', undo: Attributes | null = null) { attempt.current = null; setDraft(next); setError(''); setMessage(''); setPointsNote({ text: note, undo }); }
+  function update(next: BuildInput & { healthPotionBelow?: HealthPotionBelow }, note = '', undo: Attributes | null = null) {
+    attempt.current = null; setDraft({ ...next, healthPotionBelow: next.healthPotionBelow ?? draft.healthPotionBelow });
+    setError(''); setMessage(''); setPointsNote({ text: note, undo });
+  }
   /**
    * A typed or stepped number for one attribute: raised to the current build's value when below it, capped at what is left when
    * above, with a status line saying which. Only typing can go below (the build step has no −); +5 may ask past the cap, but lands on
@@ -178,9 +186,14 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
     <form onSubmit={submit}>
       {/* Patch 1.9.2: Spend points (My gladiator's Attributes and stats, the away summary) brings this heading into view and gives it the focus. */}
       <h3 data-plan-heading="" tabIndex={-1}>{owner.pendingBuild ? 'Revise pending build' : 'Plan a build'}</h3>
-      <fieldset disabled={busy}><legend>Class and stance</legend>
+      <fieldset disabled={busy}><legend>Class and battle plan</legend>
         <div className="build-class"><p>Class: {title(draft.classId)}</p><ClassChips classId={draft.classId} /></div>
         <label htmlFor="build-stance">Stance</label><select id="build-stance" value={draft.stance} onChange={e => update({ ...draft, stance: e.target.value as Stance })}>{Object.keys(RULES_V1.stances).map(value => <option key={value}>{value}</option>)}</select>
+        <label htmlFor="build-potion">Health potion</label><select id="build-potion" value={healthPotionBelowOf(draft)} aria-describedby={potionHelpId}
+          onChange={e => update({ ...draft, healthPotionBelow: Number(e.target.value) as HealthPotionBelow })}>
+          {HEALTH_POTION_SHARES.map(share => <option key={share} value={share}>{share === 0 ? 'Never drink one' : `Below ${share}% health`}</option>)}
+        </select>
+        <p id={potionHelpId} className="build-potion-help">In a fight your gladiator drinks a health potion by itself when its health falls below this share: one a fight, while you have potions ({healthPotions} now). Saved with the build, as stance is: it applies from the next slot.</p>
       </fieldset>
       <fieldset disabled={busy}><legend>Attribute points · {owner.progression.earnedAttributePoints} earned</legend>
         <div className="build-counter-row">

@@ -7,6 +7,7 @@ import * as routed from '../browser/live-routes';
 import { emptyWorld, liveRows, type LiveData } from '../browser/live-routes';
 import { ARENA_OWNER } from '../fixtures/arena';
 import { partyInput } from '../fixtures/dungeon-builds';
+import { POTION_PARTY_REPLAY } from '../fixtures/potion-replay';
 
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
@@ -27,6 +28,32 @@ const second = { ...first, battleId: `${run}:fight:2` };
 const other = { ...first, battleId: `${otherRun}:fight:1` };
 const wire = (run_id: string, ordinal: 1 | 2 | 3 | 4, log: PartyBattleLog, reveal_at_ms = now) => ({ run_id, ordinal, reveal_at_ms, log });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+test('accepts party potion events and health above initial but bounded by maximum, keeping the event cap (health potion)', async () => {
+  const log = POTION_PARTY_REPLAY;
+  const { client } = api({ dungeonFights: [wire(run, 1, log)] });
+  await expect(reads.readDungeonFight(client, run, 1)).resolves.toEqual(log);
+  const attack = log.events[0];
+  const padded = { ...log, events: [...Array.from({ length: reads.PARTY_LOG_EVENT_CAP - 4 }, () => attack), ...log.events]
+    .map((event, sequence) => ({ ...event, sequence })) };
+  const { client: capClient } = api({ dungeonFights: [wire(run, 1, padded)] });
+  expect((await reads.readDungeonFight(capClient, run, 1)).events).toHaveLength(reads.PARTY_LOG_EVENT_CAP + 1);
+});
+
+test('refuses malformed drinks, repeated drinkers and health above the drinker’s maximum (health potion)', async () => {
+  const base = POTION_PARTY_REPLAY, drink = base.events[2];
+  const invalid = [
+    ...[{ drinkerId: 'foreign' }, { drinkerId: 'varro' }, { belowPercent: 0 }, { belowPercent: 41 },
+      { healthBefore: -1 }, { healthBefore: 135 }, { healthAfter: 135 }, { healthAfter: 74 }, { healthAfter: 127.5 }]
+      .map(change => ({ ...base, events: base.events.map((event, index) => index === 2 ? { ...drink, ...change } : event) })),
+    { ...base, finalHp: [135, 0] },
+    { ...base, events: [...base.events.slice(0, 3), drink, ...base.events.slice(3)].map((event, sequence) => ({ ...event, sequence })) },
+  ];
+  for (const log of invalid) {
+    const { client } = api({ dungeonFights: [wire(run, 1, log as PartyBattleLog)] });
+    await expect(reads.readDungeonFight(client, run, 1)).rejects.toMatchObject({ code: 'unavailable' });
+  }
+});
 
 /** Use the same filtered Data API as the browser specs, with an optional gate on a fight response. */
 function api(data: Partial<LiveData> = {}, account: string | null = null, at = () => now,

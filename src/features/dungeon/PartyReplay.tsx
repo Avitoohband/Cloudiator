@@ -8,6 +8,8 @@ import { fighterLook, frameIndex, IMPACT_FRAME, type CombatAction } from '../../
 import { groupPartyReplay, reducePartyReplay, type PartyReplayFrame } from '../../game/party-replay';
 import { planPartyStage } from '../../game/party-stage';
 import { REPLAY_SPEEDS } from '../../game/replay';
+import { potionDrunk } from '../../game/replay-potions';
+import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
 import { clockText } from '../../game/trip-replay';
 import { prefersReducedMotion } from '../../game/webgl';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -200,6 +202,7 @@ function HealthCards({ log, frame, side }: { log: PartyBattleLog; frame: PartyRe
           <span style={{ width: `${hp / max * 100}%` }} />
         </div>
         <span className={styles.hp}>{hp} / {max} HP</span>
+        <PotionChip drink={potionDrunk(log, unit.id, frame.throughMs)} />
       </li>;
     })}
   </ul>;
@@ -225,9 +228,9 @@ export function PartyReplayView({ log, positionMs, playing, speed, onToggle, onS
       <HealthCards log={log} frame={frame} side={0} />
       <HealthCards log={log} frame={frame} side={1} />
       <ReplayBar label="Party replay controls" play={{ playing, onToggle }}
-        track={<input className={styles.range} type="range" min={0} max={log.durationMs} step={1}
+        track={<PotionTrack log={log} endMs={log.durationMs}><input className={styles.range} type="range" min={0} max={log.durationMs} step={1}
           aria-label="Replay position" aria-valuetext={`${clockText(frame.throughMs)} of ${clockText(log.durationMs)}`}
-          value={Math.round(frame.throughMs)} onChange={event => onSeek(event.currentTarget.valueAsNumber)} />}
+          value={Math.round(frame.throughMs)} onChange={event => onSeek(event.currentTarget.valueAsNumber)} /></PotionTrack>}
         time={`${clockText(frame.throughMs)} / ${clockText(log.durationMs)}`}
         tail={<span className={styles.actions}>
           <button type="button" aria-label={`Speed ${REPLAY_SPEEDS[speed]}×`} onClick={onSpeed}>{REPLAY_SPEEDS[speed]}×</button>

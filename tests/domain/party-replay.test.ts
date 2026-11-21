@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import type { PartyAttack, PartyBattleLog, PartyCombatant } from '@contracts/events';
 import { groupPartyReplay, reducePartyReplay } from '@/game/party-replay';
+import { POTION_PARTY_REPLAY } from '../fixtures/potion-replay';
+
+it('applies a drink to the party unit’s health and restores it when seeking backwards (health potion)', () => {
+  expect(reducePartyReplay(POTION_PARTY_REPLAY, 9_059).hp).toEqual([86, 67]);
+  expect(reducePartyReplay(POTION_PARTY_REPLAY, 9_060)).toMatchObject({ hp: [128, 67], appliedEvents: 3 });
+  expect(groupPartyReplay(POTION_PARTY_REPLAY)[1].events.map(event => event.kind)).toEqual(['attack', 'potion']);
+  expect(reducePartyReplay(POTION_PARTY_REPLAY, Infinity).hp).toEqual([128, 0]);
+  expect(reducePartyReplay(POTION_PARTY_REPLAY, 9_059).hp).toEqual([86, 67]);
+});
 
 const stats = {
   classId: 'guardian', stance: 'balanced', attributes: { strength: 4, agility: 3, vitality: 5, endurance: 4, precision: 3 },

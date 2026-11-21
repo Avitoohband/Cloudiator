@@ -8,6 +8,7 @@
 import type { Attributes, Equipment, EquipmentSlot, GameCommand } from '@contracts/commands';
 import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { healthPotionBelowOf } from '@domain/potions';
 import { fixedClassAndPoints } from '../build/fixed-build';
 import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
@@ -59,14 +60,15 @@ export function changedSlots(owner: OwnerState): EquipmentSlot[] {
 }
 
 /**
- * Whether the queued build holds more than gear: a stance or added-points change that "Cancel changes" keeps. A class change or
+ * Whether the queued build holds more than gear: a stance, potion share or added-points change that "Cancel changes" keeps. A class change or
  * respec queued before the class and points were fixed is not one: the next gear command drops it (`fixedClassAndPoints`).
  */
 export function keepsOtherChanges(owner: OwnerState): boolean {
   const pending = owner.pendingBuild?.build, current = owner.currentBuild;
   if (!pending) return false;
   const { allocations } = fixedClassAndPoints(pending, current);
-  return pending.stance !== current.stance || ATTRIBUTES.some(key => allocations[key] !== current.allocations[key]);
+  return pending.stance !== current.stance || healthPotionBelowOf(pending) !== healthPotionBelowOf(current)
+    || ATTRIBUTES.some(key => allocations[key] !== current.allocations[key]);
 }
 
 export function wearState(owner: OwnerState, item: ItemInstance): WearState {
@@ -136,10 +138,11 @@ function buildCommand(owner: OwnerState, equipment: Equipment, operationId: stri
   const base = baseBuild(owner), current = owner.currentBuild;
   const { classId, allocations } = fixedClassAndPoints(base, current);
   const unchanged = classId === current.classId && base.stance === current.stance && sameAttributes(allocations, current.allocations)
+    && healthPotionBelowOf(base) === healthPotionBelowOf(current)
     && GEAR_SLOTS.every(slot => equipment[slot] === current.equipment[slot]);
   if (unchanged) return { kind: 'cancel-build', operationId, expectedVersion: owner.buildVersion };
   return { kind: 'queue-build', operationId, expectedVersion: owner.buildVersion, classId, stance: base.stance,
-    allocation: { ...allocations }, equipment: { ...equipment } };
+    healthPotionBelow: healthPotionBelowOf(base), allocation: { ...allocations }, equipment: { ...equipment } };
 }
 
 /**
@@ -193,7 +196,7 @@ export function removeCommand(owner: OwnerState, slot: EquipmentSlot, operationI
   return buildCommand(owner, equipment, operationId);
 }
 
-/** "Cancel changes": every slot back to what is worn now; a queued class, stance or attribute change is kept. */
+/** "Cancel changes": every slot back to what is worn now; a queued stance, potion share or added-points change is kept. */
 export function cancelGearCommand(owner: OwnerState, operationId: string = newOperation()): GearCommand {
   return buildCommand(owner, wornNow(owner), operationId);
 }

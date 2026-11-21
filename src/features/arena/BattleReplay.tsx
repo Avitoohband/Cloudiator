@@ -31,6 +31,8 @@ import { BattleViewport, BattleViewportWaiting } from '../../game/BattleViewport
 import { loadLooks, lookIdsFor, type LookMap, type LookSource } from '../../game/replay-looks';
 import { prefersReducedMotion } from '../../game/webgl';
 import { ReplayBar, type BarStep } from '../replay/ReplayBar';
+import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
+import { potionDrunk } from '../../game/replay-potions';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
 import {
   FIGHT_AGAIN, PRACTICE_CHIP, PRACTICE_NOTE, PRACTICE_RESULT, PRACTICE_TAG, RESULT_HINT, againLabel, boutEyebrow, chapterLabel, counterText, nextLabel, rewardChips,
@@ -667,6 +669,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
               <span className={styles.fill} style={{ width: `${(100 * hp) / p.maxHealth}%` }} />
               <span className={styles.hpText}>{hp} / {p.maxHealth}</span>
             </div>
+            <PotionChip drink={potionDrunk(log, p.id, frame.throughMs)} />
           </div>;
         })}
       </div>
@@ -675,9 +678,9 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
         previous={stepping ? step('Previous bout', 'P', previous) : undefined}
         next={stepping ? step('Next bout', 'N', next ? () => next.go() : null) : undefined}
         chapters={chapters ? { items: chapters.labels.map((label, i) => ({ id: `${i}`, label })), current: chapters.current, onSelect: chapters.select } : undefined}
-        track={<input ref={slider} className={styles.range} type="range" aria-label="Replay position" min={0} max={endMs} step={100} defaultValue={0}
+        track={<PotionTrack log={log} endMs={endMs}><input ref={slider} className={styles.range} type="range" aria-label="Replay position" min={0} max={endMs} step={100} defaultValue={0}
           onPointerDown={() => { dragging.current = true; }} onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}
-          onInput={event => controller.seek(Number(event.currentTarget.value))} />}
+          onInput={event => controller.seek(Number(event.currentTarget.value))} /></PotionTrack>}
         time={<span ref={time} data-replay-time="" />}
         tail={<>
           <button type="button" className={styles.barText} aria-label={`Speed ${REPLAY_SPEEDS[speed]}×`} title="Speed (F)" aria-keyshortcuts="F" onClick={cycleSpeed}>{REPLAY_SPEEDS[speed]}×</button>

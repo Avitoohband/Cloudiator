@@ -11,8 +11,47 @@ import { worldFixture } from '../fixtures/domain';
 import { SUPABASE_URL, emptyWorld, routeLiveReads, type LiveTransport } from './live-routes';
 import { openMenu, touchLayout } from './shell-helpers';
 import { captureTaskShot } from './task-shots';
+import { POTION_REPLAY } from '../fixtures/potion-replay';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
+test.describe('health potion replay', () => {
+  test.skip(production, 'The routed replay uses development-only intercepted transport.');
+  test('shows the drink in the scene, under the health bar, on the track and in the log (health potion)', async ({ page, context }) => {
+    const at = Date.now(), activityId = REPLAY_FIXTURES.pvp.activityId;
+    const timeline: RevealedTimeline = { activityId, serverNowMs: at, visibleThroughMs: at, stages: [{
+      id: 'health-potion-stage', kind: 'bout', label: 'Arena bout', revealedAtMs: at - 60_000,
+      startedAtMs: at - 60_000, endsAtMs: at - 60_000 + POTION_REPLAY.durationMs, battleLog: POTION_REPLAY,
+    }] };
+    await routeLiveReads(context, { world: emptyWorld(at), timelines: { [activityId]: timeline }, serverNowMs: () => at });
+    await page.goto(`/replay/?activity=${activityId}`);
+    await page.waitForFunction(() => !!window.__cloudiatorReplay);
+    await sceneReady(page);
+    if (await touchLayout(page)) await page.getByRole('group', { name: 'Combat log', exact: true }).locator('summary').click();
+    const chip = page.locator('[data-potion-drinker="aster"]');
+    const mark = page.getByTitle('Health potion', { exact: true });
+    await expect(mark).toHaveCount(1);
+    await expect(mark.locator('[data-item-icon="health-potion"]')).toBeVisible();
+    // Paused, so the seeks below hold their positions (the replay plays on its own after loading).
+    await page.evaluate(() => window.__cloudiatorReplay!.pause());
+    await page.evaluate(() => window.__cloudiatorReplay!.seek(9_059));
+    await expect(chip).toHaveCount(0);
+    await expect(hpMeter(page, 'Aster')).toHaveAttribute('aria-valuenow', '86');
+    await page.evaluate(() => window.__cloudiatorReplay!.seek(9_060));
+    await nextFrames(page);
+    await expect(hpMeter(page, 'Aster')).toHaveAttribute('aria-valuenow', '128');
+    await expect(chip).toHaveText('Drank a health potion · +54');
+    await expect(chip.locator('[data-item-icon="health-potion"]')).toBeVisible();
+    await expect(chip.locator('..').getByRole('meter', { name: 'Aster health' })).toHaveCount(1);
+    await expect(page.locator('[data-potion-drinker="varro"]')).toHaveCount(0);
+    const scene = await page.evaluate(() => window.__cloudiatorBattle!.debug());
+    expect(scene?.labels).toContainEqual(expect.objectContaining({ text: '+54', target: 0, color: '#7dffa8', potion: true }));
+    await expect(page.getByRole('list', { name: 'Combat log' })).toContainText('9.06 s · Aster’s health is below 60% (74 of 134): Aster drinks a health potion, +54 HP. Aster 74 → 128 HP.');
+    await page.evaluate(() => window.__cloudiatorReplay!.seek(10_000));
+    await expect(chip).toBeVisible();
+    await page.evaluate(() => window.__cloudiatorReplay!.seek(9_059));
+    await expect(chip).toHaveCount(0);
+  });
+});
 test.describe('final review regressions', () => {
   test.skip(production, 'These regressions require the development fixture or routed transport.');
 test('final R4 standalone retains a future requested stage then respects an intentional selection', async ({ page, context }) => {

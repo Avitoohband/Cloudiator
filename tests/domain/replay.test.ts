@@ -16,6 +16,7 @@ import {
   type ReplayController,
 } from '@/game/replay';
 import { FIXTURE_BATTLE_LOGS, REPLAY_FIXTURES, REPLAY_TIMELINES } from '../fixtures/battles';
+import { POTION_REPLAY } from '../fixtures/potion-replay';
 
 const fighter = (id: string, name: string, maxHealth: number, initialHealth = maxHealth): RevealedCombatant => ({
   id, gladiatorId: id, name, classId: 'duelist', stance: 'balanced',
@@ -92,6 +93,20 @@ function replayHarness(activityId: string) {
 }
 
 describe('reduceReplay', () => {
+  it('applies a drink to health and writes its log line (health potion)', () => {
+    expect(reduceReplay(POTION_REPLAY, 9_059).hp).toEqual([86, 67]);
+    expect(reduceReplay(POTION_REPLAY, 9_060)).toMatchObject({ hp: [128, 67], appliedEvents: 4 });
+    expect(groupReplay(POTION_REPLAY)[2].events.map(event => event.kind)).toEqual(['attack', 'potion']);
+    expect(replayLines(POTION_REPLAY).find(line => line.sequence === 3)).toMatchObject({
+      kind: 'potion', text: '9.06 s · Aster’s health is below 60% (74 of 134): Aster drinks a health potion, +54 HP. Aster 74 → 128 HP.',
+    });
+    const controller = createReplayController(POTION_REPLAY);
+    controller.seek(9_060); expect(controller.frame.hp).toEqual([128, 67]);
+    controller.seek(9_059); expect(controller.frame.hp).toEqual([86, 67]);
+    controller.skipToResult(); expect(controller.frame.hp).toEqual(POTION_REPLAY.finalHp);
+    controller.restart(); expect(controller.frame.hp).toEqual([134, 130]);
+  });
+
   it.each(logs)('reaches the logged final health and winner for %s', (_name, log) => {
     expect(reduceReplay(log, log.durationMs).hp).toEqual(log.finalHp);
     expect(reduceReplay(log, log.durationMs).result?.winnerId).toBe(log.winnerId);

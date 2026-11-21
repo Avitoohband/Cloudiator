@@ -2,7 +2,7 @@
 // BattleLog: health comes from the logged healthAfter values and the result from the logged
 // victory. Nothing is simulated, recalculated or rewarded, and no Phaser, React or combat engine
 // is imported. Playback is a position in log milliseconds, so it is independent of frame rate.
-import type { ActivitySummary, BattleAction, BattleLog, BattleVictory, RevealedStage, RevealedTimeline } from '@contracts/events';
+import type { ActivitySummary, BattleLog, BattleVictory, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { GameGateway } from '../lib/api/gateway';
 import { replayKept } from '../lib/replay-retention';
 
@@ -17,7 +17,7 @@ export function nextSpeed(speed: ReplaySpeed): ReplaySpeed {
 /** Log time played after the victory so the defeat and victory poses can finish. */
 export const REPLAY_OUTRO_MS = 2000;
 
-export type ReplayEvent = Readonly<BattleAction> | Readonly<BattleVictory>;
+export type ReplayEvent = BattleLog['events'][number];
 export type ReplayGroup = { readonly index: number; readonly elapsedMs: number; readonly events: readonly ReplayEvent[] };
 export type ReplayResult = {
   readonly winnerId: string;
@@ -50,8 +50,6 @@ export function groupReplay(log: BattleLog): readonly ReplayGroup[] {
   const groups: ReplayGroup[] = [];
   let current: ReplayEvent[] | null = null;
   for (const event of log.events) {
-    // Task 13 adds potion replay support; this legacy adapter handles attacks and victories.
-    if (event.kind !== 'attack' && event.kind !== 'victory') continue;
     if (!current || groups[groups.length - 1].elapsedMs !== event.elapsedMs) {
       current = [];
       groups.push({ index: groups.length, elapsedMs: event.elapsedMs, events: current });
@@ -88,7 +86,8 @@ export function reduceReplay(log: BattleLog, throughMs: number): ReplayFrame {
     for (const event of groups[g].events) {
       appliedEvents += 1;
       if (event.kind === 'victory') { victory = event; continue; }
-      hp[event.defenderId === first.id ? 0 : 1] = event.healthAfter;
+      const target = event.kind === 'potion' ? event.drinkerId : event.defenderId;
+      hp[target === first.id ? 0 : 1] = event.healthAfter;
     }
   }
   const result: ReplayResult | null = victory
@@ -194,7 +193,7 @@ export type ReplayLine = {
   sequence: number;
   groupIndex: number;
   elapsedMs: number;
-  kind: 'hit' | 'critical' | 'defend' | 'evade' | 'victory';
+  kind: 'hit' | 'critical' | 'defend' | 'evade' | 'potion' | 'victory';
   text: string;
 };
 
@@ -205,6 +204,11 @@ export function replayLines(log: BattleLog): ReplayLine[] {
   const name = (id: string) => log.participants.find(p => p.id === id)?.name ?? id;
   return groupReplay(log).flatMap(group => group.events.map(event => {
     const at = `${seconds(event.elapsedMs)} · `;
+    if (event.kind === 'potion') {
+      const drinker = name(event.drinkerId), max = log.participants.find(p => p.id === event.drinkerId)!.maxHealth;
+      return { sequence: event.sequence, groupIndex: group.index, elapsedMs: event.elapsedMs, kind: 'potion' as const,
+        text: `${at}${drinker}’s health is below ${event.belowPercent}% (${event.healthBefore} of ${max}): ${drinker} drinks a health potion, +${event.healthAfter - event.healthBefore} HP. ${drinker} ${event.healthBefore} → ${event.healthAfter} HP.` };
+    }
     if (event.kind === 'victory') {
       const winner = name(event.winnerId);
       const text = event.reason === 'defeat' ? `${name(event.loserId)} is defeated. ${winner} wins.`

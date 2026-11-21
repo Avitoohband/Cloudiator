@@ -7,9 +7,21 @@ import { decodePng } from '../../assets/source/tools/png.mjs';
 import { loadAssetManifest } from '@/game/assets';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, type Appearance } from '@domain/appearance';
 import { lookFor, planActorRoutine } from '@/game/actors';
-import { NPC_CLOTH, backdropFor, creatureFor, fighterLook, planStage, stageAt, stageLayout, type StageFrame, type StageLayout } from '@/game/battle-stage';
+import { LABEL_BASE, NPC_CLOTH, backdropFor, creatureFor, fighterLook, planStage, stageAt, stageLayout, type StageFrame, type StageLayout } from '@/game/battle-stage';
 import { REPLAY_OUTRO_MS } from '@/game/replay';
 import { FIXTURE_BATTLE_LOGS } from '../fixtures/battles';
+import { POTION_REPLAY } from '../fixtures/potion-replay';
+
+it('places a heal label above the drinker at the recorded time and removes it on seek (health potion)', () => {
+  const plan = planStage(POTION_REPLAY, loadAssetManifest());
+  const layout = stageLayout(loadAssetManifest(), 360, 300);
+  expect(stageAt(plan, 9_059, layout).labels.some(label => label.text === '+54')).toBe(false);
+  const drink = stageAt(plan, 9_060, layout).labels.find(label => label.text === '+54');
+  expect(drink).toMatchObject({ kind: 'heal', target: 0, x: layout.feet[0].x, alpha: 1 });
+  expect(drink!.y).toBeLessThan(layout.feet[0].y);
+  expect(stageAt(plan, 9_860, layout).labels.some(label => label.text === '+54')).toBe(false);
+  expect(stageAt(plan, 9_060, layout, { reducedMotion: true }).labels[0]).toMatchObject({ kind: 'heal', target: 0 });
+});
 
 const manifest = loadAssetManifest();
 const PUBLIC = join(__dirname, '..', '..', 'public', 'assets');
@@ -335,4 +347,29 @@ describe('stage choreography from the log', () => {
     expect(forward).toEqual(backward);
     expect(stageAt(planStage(log, manifest), 5000, layout)).toEqual(forward[1]);
   });
+});
+
+it('keeps every non-heal label where it was before potions: two overlapping blows on one fighter share one height (health potion review)', () => {
+  const manifest = loadAssetManifest(), layout = stageLayout(manifest, 360, 300), s = layout.scale;
+  const base = planStage(Object.values(FIXTURE_BATTLE_LOGS)[0], manifest);
+  const first = base.labels.find(label => label.kind === 'damage')!;
+  // A 250 ms weapon can land two blows on one fighter inside one label's 800 ms: the older one must not be lifted.
+  const plan = { ...base, labels: [first, { ...first, sequence: first.sequence + 1, start: first.start + 100 }] };
+  for (const reduced of [false, true]) {
+    const at = first.start + 300, labels = stageAt(plan, at, layout, { reducedMotion: reduced }).labels.filter(label => label.target === first.target);
+    for (const label of labels) {
+      const start = plan.labels.find(entry => entry.sequence === label.sequence)!.start, p = (at - start) / 800;
+      expect(label.y).toBe(Math.round(layout.feet[first.target].y - LABEL_BASE * s - (reduced ? 0 : 12 * s * p)));
+    }
+  }
+});
+
+it('lifts a heal label above the blow that triggered it (health potion)', () => {
+  const manifest = loadAssetManifest(), layout = stageLayout(manifest, 360, 300);
+  const plan = planStage(POTION_REPLAY, manifest);
+  const heal = plan.labels.find(label => label.kind === 'heal')!;
+  const blow = { ...heal, sequence: heal.sequence - 1, kind: 'damage' as const, text: '12' };
+  const both = stageAt({ ...plan, labels: [...plan.labels.filter(label => label !== heal), blow, heal].sort((a, b) => a.start - b.start || a.sequence - b.sequence) }, heal.start, layout).labels;
+  const drink = both.find(label => label.kind === 'heal')!, hit = both.find(label => label.sequence === blow.sequence)!;
+  expect(drink.y).toBe(hit.y - 28);
 });

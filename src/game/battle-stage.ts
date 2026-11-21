@@ -130,7 +130,7 @@ type EffectWindow = {
   /** For arrows: the shooter. */
   from?: 0 | 1;
 };
-type LabelWindow = { sequence: number; target: 0 | 1; start: number; text: string; kind: 'damage' | 'critical' | 'guard' | 'miss' };
+type LabelWindow = { sequence: number; target: 0 | 1; start: number; text: string; kind: 'damage' | 'critical' | 'guard' | 'miss' | 'heal' };
 
 export type StagePlan = {
   log: BattleLog;
@@ -197,6 +197,11 @@ export function planStage(log: BattleLog, manifest: AssetManifest, appearances?:
     });
     if (e.critical) criticals.push(e.elapsedMs);
   }
+  for (const e of log.events) if (e.kind === 'potion') labels.push({
+    sequence: e.sequence, target: index(e.drinkerId), start: e.elapsedMs, text: `+${e.healthAfter - e.healthBefore}`, kind: 'heal',
+  });
+  // Labels are traversed backwards by time and sequence: a drink follows its triggering blow, including with reduced motion.
+  labels.sort((a, b) => a.start - b.start || a.sequence - b.sequence);
   // The result: the loser falls once its last reaction ends, then the winner celebrates.
   const victory = log.events.find(e => e.kind === 'victory');
   if (victory) {
@@ -301,6 +306,7 @@ export function stageAt(plan: StagePlan, positionMs: number, layout: StageLayout
   // Newest labels first; at most two per fighter (one with reduced motion, since they do not rise apart).
   const labels: LabelPose[] = [];
   const shown = [0, 0];
+  const visible: { l: LabelWindow; t: number }[] = [];
   for (let k = plan.labels.length - 1; k >= 0; k -= 1) {
     const l = plan.labels[k];
     if (l.start > ms) continue;
@@ -308,11 +314,17 @@ export function stageAt(plan: StagePlan, positionMs: number, layout: StageLayout
     if (t >= LABEL_MS) { if (ms - l.start > LABEL_MS + 5000) break; continue; }
     if (shown[l.target] >= (reduced ? 1 : 2)) continue;
     shown[l.target] += 1;
+    visible.push({ l, t });
+  }
+  // Only a heal label moves: it sits 28 px above another label shown on the same fighter (its triggering blow). Every other label keeps
+  // the height it had before potions, so v1 and v2 replays draw as before (items Task 13 review).
+  for (const { l, t } of visible) {
     const p = t / LABEL_MS;
     const feet = layout.feet[l.target];
+    const lift = l.kind === 'heal' && shown[l.target] > 1 ? 28 : 0;
     labels.push({
       sequence: l.sequence, text: l.text, kind: l.kind, target: l.target, x: feet.x,
-      y: Math.round(feet.y - LABEL_BASE * s - (reduced ? 0 : 12 * s * p)),
+      y: Math.round(feet.y - LABEL_BASE * s - lift - (reduced ? 0 : 12 * s * p)),
       alpha: p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3),
     });
   }

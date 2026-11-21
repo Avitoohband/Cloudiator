@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/features/shell/menu-prefs', () => ({ useMenuPrefs: () => [{ lists: 'pages' }, () => {}] }));
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ItemInstance, MarketListing, OwnerState } from '@contracts/reads';

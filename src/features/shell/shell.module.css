@@ -113,6 +113,7 @@
 .railButton:focus-visible,
 .burger:focus-visible,
 .close:focus-visible,
+.menuChoice:focus-visible,
 .chipButton:focus-visible,
 .join:focus-visible,
 .create:focus-visible,
@@ -159,11 +160,14 @@
 
 /* ---- Panels: beside the rail, below the chip row, one at a time, scrolling internally. */
 .surface {
+  --menu-zoom: 1;
+  --menu-height-limit: 100%;
+  zoom: var(--menu-zoom);
   position: absolute;
   left: 66px;
   top: 64px;
   width: min(380px, calc(100vw - 96px));
-  max-height: calc(100% - 88px);
+  max-height: min(calc(var(--menu-height-limit) / var(--menu-zoom)), calc(100% - 88px));
   z-index: 8;
   display: flex;
   flex-direction: column;
@@ -173,6 +177,16 @@
   box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(3px);
   animation: pop 0.16s ease;
+}
+
+.surface[data-menu-size='small'] {
+  --menu-zoom: 0.8;
+  --menu-height-limit: 440px;
+}
+
+.surface[data-menu-size='medium'] {
+  --menu-zoom: 0.9;
+  --menu-height-limit: 540px;
 }
 
 @media (hover: hover) and (min-width: 1220px) {
@@ -191,7 +205,7 @@
    its bottom bar stays in place, as the approved mockup draws it: as tall as the panel may be where it is pinned (its max-height). The
    touch layout's sheet is tall already. */
 @media (hover: hover) and (min-width: 481px) {
-  .shell[data-owner-menu] .surface:is([data-menu-surface='inventory'], [data-menu-surface='gladiator'])[data-paged] {
+  .shell[data-owner-menu] .surface:is([data-menu-surface='inventory'], [data-menu-surface='gladiator'])[data-menu-size='large'] {
     height: 100%;
   }
 }
@@ -234,6 +248,15 @@
 
 .grab {
   display: none;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.grab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .head {
@@ -245,13 +268,40 @@
 }
 
 .title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
+  white-space: nowrap;
   font: 600 1.05rem/1.2 Georgia, 'Palatino Linotype', serif;
   letter-spacing: 0.02em;
 }
 
 .title span {
   margin-right: 0.4rem;
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+
+.menuChoice {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--glass-line);
+  border-radius: 8px;
+  background: var(--glass-2);
+  color: var(--ink);
+  font: 600 14px/1 system-ui, sans-serif;
+}
+
+.menuChoice:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .close {
@@ -1050,6 +1100,7 @@
   }
 
   .surface {
+    --sheet-large-height: 62dvh;
     left: 0;
     right: 0;
     top: auto;
@@ -1094,8 +1145,21 @@
   }
 
   /* Patch 1.9 Task 30: a menu of pages opens tall (Avi's choice 2), clear of the chip row above it. */
-  .surface[data-paged] {
-    height: max(62%, calc(100% - 96px));
+  .surface[data-sheet-tall] {
+    --sheet-large-height: max(62dvh, calc(100dvh - 96px));
+  }
+
+  .surface[data-menu-size='large'][data-sheet-tall],
+  .surface[data-sheet-expanded] {
+    height: calc(var(--sheet-large-height) / var(--menu-zoom));
+  }
+
+  .surface[data-menu-size='small']:not([data-sheet-expanded]) {
+    height: calc(48dvh / var(--menu-zoom));
+  }
+
+  .surface[data-menu-size='medium']:not([data-sheet-expanded]) {
+    height: calc(62dvh / var(--menu-zoom));
   }
 
   .chipButton,
@@ -1497,7 +1561,7 @@
     left: auto;
     right: 78px;
     top: var(--menu-clear-top, 148px);
-    max-height: calc(100% - var(--menu-clear-top, 148px) - 12px);
+    max-height: min(calc(var(--menu-height-limit) / var(--menu-zoom)), calc(100% - var(--menu-clear-top, 148px) - 12px));
     animation-name: popRight;
   }
 
@@ -1507,7 +1571,7 @@
     margin-inline: auto;
     top: auto;
     bottom: 74px;
-    max-height: calc(100% - var(--menu-clear-top, 148px) - 74px);
+    max-height: min(calc(var(--menu-height-limit) / var(--menu-zoom)), calc(100% - var(--menu-clear-top, 148px) - 74px));
     animation-name: popUp;
   }
 
@@ -1840,7 +1904,7 @@
     z-index: 12;
   }
 
-  .shell[data-arrival] .surface[data-paged] {
-    height: max(62%, calc(100% - var(--menu-clear-top, 148px)));
+  .shell[data-arrival] .surface[data-sheet-tall] {
+    --sheet-large-height: max(62dvh, calc(100dvh - var(--menu-clear-top, 148px)));
   }
 }

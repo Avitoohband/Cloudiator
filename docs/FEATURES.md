@@ -261,6 +261,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Feature | What players get | Patch | Status | How to film it | Shown in video |
 | --- | --- | --- | --- | --- | --- |
 | Desktop and phone | On a desktop the menus slide in from the left edge; on a phone, ☰ opens each menu as a sheet from the bottom. | 1.0 | Live | Any menu; phone width for ☰ | — |
+| Menus | Menus are smaller and scroll by default. Switch between one scrolling list and pages, and between Small, Medium and Large menus, from the two buttons at the top of any menu or in Settings. | 2.0 | Built | Any menu or Settings | — |
 | Keyboard and reduced motion | Every camp action also works from the keyboard through the menus, everything has screen-reader names, and reduced motion turns off the sliding. | 1.0 | Live | Hard to film | — |
 | Clearer busy buttons | While a button sends its command, it dims and keeps the keyboard focus, and pressing it again does nothing. | 1.2.1 | Live | Wear, Buy or Queue build (test player) | — |
 | 12- or 24-hour clock | Choose a 12-hour or 24-hour clock in the menu under your name; every time in the game follows it. | 1.4 | Live | Menu under your name → Clock; watch the times in Results change | — |

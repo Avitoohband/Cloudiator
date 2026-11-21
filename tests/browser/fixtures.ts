@@ -9,6 +9,7 @@
 //   rerun (Task 23.6 fix round 1).
 import { test as base, expect } from '@playwright/test';
 import { HOST_FAULT_MARKER, isHostFault } from './host-faults';
+import type { MenuPrefs } from '../../src/features/shell/menu-prefs';
 
 export * from '@playwright/test';
 
@@ -19,9 +20,33 @@ const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const BINDING = '__cloudiatorCspViolation';
 
 /** The options a Playwright config may set (`defineConfig<FixtureOptions>`). */
-export type FixtureOptions = { allowCspViolations: boolean; listenForCsp: boolean };
+export type FixtureOptions = { allowCspViolations: boolean; listenForCsp: boolean; menuPrefs: Partial<MenuPrefs> | null };
 
-export const test = base.extend<{ cspViolations: CspViolation[]; hostFaults: string[] } & FixtureOptions>({
+export const test = base.extend<{ cspViolations: CspViolation[]; hostFaults: string[]; menuPreferenceStorage: void } & FixtureOptions>({
+  /** Preserve the layout existing cases were written for; defaults cases opt out with null. */
+  menuPrefs: [{ lists: 'pages', size: 'large' }, { option: true }],
+  menuPreferenceStorage: [async ({ context, menuPrefs }, use) => {
+    if (menuPrefs !== null) await context.addInitScript(defaults => {
+      try {
+        const storage = localStorage;
+        const key = 'cloudiator.menu.v1';
+        const merge = (raw: string) => {
+          let saved: unknown;
+          try { saved = JSON.parse(raw); } catch { saved = null; }
+          const fields = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+          return JSON.stringify({ ...defaults, ...fields });
+        };
+        // Playwright does not order context/page init scripts. Merge later case writes too, so a saved 1.9 pin/place
+        // cannot discard this fixture's layout depending on which script happened to run first. Other storage is untouched.
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (name, value) {
+          return setItem.call(this, name, this === storage && name === key ? merge(value) : value);
+        };
+        storage.setItem(key, storage.getItem(key) ?? '{}');
+      } catch { /* Storage-blocking cases keep the application's own fallback. */ }
+    }, menuPrefs);
+    await use();
+  }, { auto: true }],
   /** Off only for a case that makes a violation on purpose and checks `cspViolations` itself. */
   allowCspViolations: [false, { option: true }],
   /** On in the production gate, and in the deployed checks' config (Task 24.2). */

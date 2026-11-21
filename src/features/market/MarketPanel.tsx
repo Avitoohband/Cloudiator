@@ -195,7 +195,7 @@ export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCance
     // Under a sort that re-orders the loaded offers, a read starts again at page 1 of the new order (Task 32 fix round 1, I4): the loaded count joins
     // the key, or the page asked for would skip and repeat offers. Newest keeps the load order, so it pages on.
     list: 'market', resetKey: `${filter}|${query}|${sort}|${mine}|${model.nextCursor !== null && sort !== 'newest' ? rows.length : ''}`,
-    more: model.nextCursor ? { hasMore: true, load: async () => { await onMore(); } } : undefined,
+    more: model.nextCursor ? { hasMore: true, key: model.nextCursor, load: async () => { await onMore(); } } : undefined,
   });
   const partial = model.nextCursor !== null && (sort !== 'newest' || searched !== '');
   const foot = mine ? `A listing lasts ${LISTING_DAYS} days. Cancel it, or let it expire, to return the item to your inventory.`
@@ -256,6 +256,7 @@ export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCance
               </li>;
             })}</ul>}
     {status === 'failed' && rows.length > 0 && <p className={styles.failedNote} role="alert">The listings could not be refreshed. Showing the last ones read.</p>}
+    {model.nextCursor && paged.page === 0 && <div ref={paged.endRef as RefObject<HTMLDivElement | null>} data-list-end="" aria-hidden="true" style={{ height: 1 }} />}
     <div className={styles.countLine}>
       <p role="status">{rows.length > 0 ? count : ''}</p>
       <button type="button" className={styles.refresh} onClick={onRefresh} disabled={status === 'loading'}>Refresh</button>

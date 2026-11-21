@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/features/shell/menu-prefs', () => ({ useMenuPrefs: () => [{ lists: 'pages' }, () => {}] }));
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ActivitySummary, PublicActivitySummary } from '@contracts/events';

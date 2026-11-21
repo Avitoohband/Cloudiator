@@ -2,7 +2,7 @@
 
 // The Settings menu (Patch 1.9, the approved mockup). Its first section, Menu, holds the two device preferences for the menu
 // rail: keep it open (a switch) and which edge it sits on (a three-way choice ordered by where the menu goes: left, bottom,
-// right). They are for the pointer layout; the touch layout shows a line saying so instead (a touch tablet too). The second,
+// right). Those are for the pointer layout; Lists and Menu size (2.0) are available on every layout. The second,
 // "Names and titles" (Task 11), chooses when the camp shows names and worn titles over heads: Off, When zoomed in (the camp
 // before Patch 1.9) or Always, each with a line saying what it does; it works on phones too. With Names Off, Titles is
 // greyed out with a note (its choice is kept for when names come back). Everything applies at once and is saved in this
@@ -97,6 +97,28 @@ export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, feed
             </div>
           </div>
         </>}
+        <div className={styles.settingsField}>
+          <span className={styles.settingsLabel} id={`${id}-lists`}>Lists</span>
+          <div className={styles.settingsSeg} role="radiogroup" aria-labelledby={`${id}-lists`}>
+            {(['scroll', 'pages'] as const).map(lists => (
+              <label key={lists}>
+                <input type="radio" name={`${id}-lists`} value={lists} checked={prefs.lists === lists} onChange={() => onChange({ lists })} />
+                <span>{lists === 'scroll' ? 'Scroll' : 'Pages'}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className={styles.settingsField}>
+          <span className={styles.settingsLabel} id={`${id}-size`}>Menu size</span>
+          <div className={styles.settingsSeg} role="radiogroup" aria-labelledby={`${id}-size`}>
+            {(['small', 'medium', 'large'] as const).map(size => (
+              <label key={size}>
+                <input type="radio" name={`${id}-size`} value={size} checked={prefs.size === size} onChange={() => onChange({ size })} />
+                <span>{size === 'small' ? 'Small' : size === 'medium' ? 'Medium' : 'Large'}</span>
+              </label>
+            ))}
+          </div>
+        </div>
       </section>
       <section aria-labelledby={`${id}-labels`} className={styles.settingsSection}>
         <h3 id={`${id}-labels`} className={styles.settingsHeading}>Names and titles</h3>

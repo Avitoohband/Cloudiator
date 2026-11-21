@@ -36,6 +36,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - A finished tournament says until when its bout replays are kept, and your own line now simply says the round you were eliminated in.
 - Daily reward: the gift button by Messages shows a gold dot when your reward is ready. Claim it once a day (a new day starts at 00:00 UTC): Days 1 to 6 give 10 to 20 gold, Day 7 gives 1 salvage and 2 renown.
 - Miss a day and the daily streak starts again at Day 1. With a full bag, Day 7's salvage is sold for 4 gold, as loot is.
+- Menus are smaller and scroll by default. Switch between one scrolling list and pages, and between Small, Medium and Large menus, from the two buttons at the top of any menu or in Settings.
 
 ## 1.9.2 — Spending attribute points (2026-11-20)
 

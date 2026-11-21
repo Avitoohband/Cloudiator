@@ -191,7 +191,7 @@ export function GladiatorHistory({ store, kind, onKind, name, own, nowMs, onBack
           {active && <PanelFooter><Pager list={paged} show={!compact} /></PanelFooter>}
           {landingFailed && list.moreFailed && <p className={styles.failed} role="alert" data-landing-failed="">Could not load more. Try Next again.</p>}
           {/* The end of a list that paged is said on its last page. */}
-          {!list.nextCursor && list.pages > 1 && paged.page === paged.knownPages ? <p className={styles.everything}>{EVERYTHING}</p> : null}
+          {!list.nextCursor && list.pages > 1 && (paged.page === 0 || paged.page === paged.knownPages) ? <p className={styles.everything}>{EVERYTHING}</p> : null}
         </>}
       <p className={styles.footer} data-history-footer="">{footerText(own)}</p>
     </section>

@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createContext, runInContext } from 'node:vm';
+import './browser/fixtures';
+
+// Capture the real shared fixture registration, then execute its init scripts in a storage-only window.
+// No Playwright runner, browser or server is started by these fixture tests.
+const shared = vi.hoisted(() => ({ definitions: {} as Record<string, unknown> }));
+vi.mock('@playwright/test', () => ({ test: { extend: (definitions: Record<string, unknown>) => { shared.definitions = definitions; return {}; } }, expect: {} }));
 
 // Task 23.6. (1) The production gate fails on any Content-Security-Policy violation: every browser spec takes `test` from
 // tests/browser/fixtures.ts, whose automatic fixture listens for violations, so a new spec cannot bypass the listener.
@@ -45,5 +52,60 @@ describe('host network faults (C21 triage)', () => {
     expect(fixture).toMatch(/import \{[^}]*\bisHostFault\b[^}]*\} from '\.\/host-faults'/);
     expect(fixture).toContain("on('requestfailed'");
     expect(fixture).toContain('HOST_FAULT_MARKER');
+  });
+});
+
+describe('the menu layout fixture (menus 2.0)', () => {
+  const key = 'cloudiator.menu.v1';
+  function storageWindow() {
+    class Storage {
+      data = new Map<string, string>();
+      getItem(name: string) { return this.data.get(name) ?? null; }
+      setItem(name: string, value: string) { this.data.set(name, String(value)); }
+    }
+    const storage = new Storage();
+    return { storage, vm: createContext({ Storage, localStorage: storage, sessionStorage: new Storage() }) };
+  }
+  async function seed(menuPrefs: unknown, vm: ReturnType<typeof createContext>) {
+    const registered = shared.definitions.menuPreferenceStorage as [((args: unknown, use: () => Promise<void>) => Promise<void>), { auto: boolean }] | undefined;
+    expect(registered, 'the automatic menu preference fixture').toBeDefined();
+    expect(registered![1].auto).toBe(true);
+    let scripts = 0;
+    await registered![0]({ menuPrefs, context: { addInitScript: async (run: (arg: unknown) => void, arg: unknown) => {
+      scripts++; vm.argument = arg; runInContext(`(${run.toString()})(argument)`, vm);
+    } } }, async () => {});
+    return scripts;
+  }
+
+  it('keeps existing browser cases on Pages and Large, merging case preferences in either init-script order (menus 2.0)', async () => {
+    const option = shared.definitions.menuPrefs as [unknown, { option: boolean }] | undefined;
+    expect(option).toEqual([{ lists: 'pages', size: 'large' }, { option: true }]);
+    for (const caseFirst of [true, false]) {
+      const { storage, vm } = storageWindow();
+      const casePrefs = () => storage.setItem(key, '{"pinned":true,"place":"right"}');
+      if (caseFirst) casePrefs();
+      await seed(option![0], vm);
+      if (!caseFirst) casePrefs();
+      expect(JSON.parse(storage.getItem(key)!)).toEqual({ pinned: true, place: 'right', lists: 'pages', size: 'large' });
+    }
+  });
+
+  it('writes nothing for a case testing the defaults with menuPrefs null (menus 2.0)', async () => {
+    const { storage, vm } = storageWindow();
+    expect(await seed(null, vm)).toBe(0);
+    expect(storage.getItem(key)).toBeNull();
+  });
+
+  it('uses a case\'s list and size choices and leaves other storage alone (menus 2.0)', async () => {
+    const { storage, vm } = storageWindow();
+    storage.setItem('other', 'untouched');
+    await seed({ lists: 'scroll', size: 'small' }, vm);
+    expect(JSON.parse(storage.getItem(key)!)).toEqual({ lists: 'scroll', size: 'small' });
+    storage.setItem(key, '{"pinned":false,"lists":"pages","size":"medium"}');
+    expect(JSON.parse(storage.getItem(key)!)).toEqual({ pinned: false, lists: 'pages', size: 'medium' });
+    storage.setItem('other', 'later');
+    expect(storage.getItem('other')).toBe('later');
+    runInContext(`sessionStorage.setItem('${key}', 'session-only')`, vm);
+    expect(runInContext(`sessionStorage.getItem('${key}')`, vm)).toBe('session-only');
   });
 });

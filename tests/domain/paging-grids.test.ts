@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { usePagedList } from '../../src/features/paging/usePagedList';
 import { inOtherModal } from '../../src/features/paging/usePageKeys';
+
+vi.mock('@/features/shell/menu-prefs', () => ({ useMenuPrefs: () => [{ lists: 'pages' }, () => {}] }));
 
 // Patch 1.9 Task 33 fix round 1: two add-only foundation changes for the grids and the menus' modal dialogs.
 

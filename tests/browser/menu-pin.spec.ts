@@ -73,8 +73,8 @@ test.describe('the menu pin and position (pointer layout)', () => {
     await expect(settings(page).getByRole('heading', { name: 'Menu', exact: true })).toBeVisible();
     await expect(pinSwitch(page)).not.toBeChecked();
     await expect(positions(page).getByRole('radio')).toHaveCount(3);
-    // Task 11: the Names and Titles choices follow in their own section.
-    await expect(settings(page).getByRole('radio')).toHaveCount(3 + 6);
+    // Task 11: the Names and Titles choices follow in their own section; 2.0 adds Lists (2) and Menu size (3) under Menu.
+    await expect(settings(page).getByRole('radio')).toHaveCount(3 + 2 + 3 + 6);
     await expect(placeRadio(page, 'Left')).toBeChecked();
   });
 

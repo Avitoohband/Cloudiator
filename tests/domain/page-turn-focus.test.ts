@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { usePagedList } from '@/features/paging/usePagedList';
 
+vi.mock('@/features/shell/menu-prefs', () => ({ useMenuPrefs: () => [{ lists: 'pages' }, () => {}] }));
+
 const hooks = vi.hoisted(() => ({ slots: [] as unknown[], index: 0, effects: [] as (() => void)[] }));
 vi.mock('react', () => ({
   useState: (initial: unknown) => {
@@ -24,7 +26,8 @@ describe('page turn focus', () => {
   function setup(total = 40, more?: { hasMore: boolean; load(): Promise<unknown> }) {
     const barButton = {};
     vi.stubGlobal('document', { activeElement: barButton });
-    const row = { focus: vi.fn(), hasAttribute: () => true, scrollIntoView: vi.fn() };
+    vi.stubGlobal('window', { innerHeight: 800 });
+    const row = { focus: vi.fn(), hasAttribute: () => true, scrollIntoView: vi.fn(), getBoundingClientRect: () => ({ top: 0, bottom: 10 }) };
     const render = (count = total) => {
       hooks.index = 0; hooks.effects = [];
       const paged = usePagedList(Array.from({ length: count }), { size: 8, more });
@@ -66,8 +69,8 @@ describe('page turn focus', () => {
     const { render, row } = setup(8, { hasMore: true, load: () => new Promise<void>(resolve => { finish = resolve; }) });
     const paged = render();
     paged.next(true);
-    // The retained element is the hook's last ref. The read has not produced a turn for the focus effect to handle yet.
-    const retained = hooks.slots.at(-1) as { current: Element | null };
+    // The read has not produced a turn for the focus effect to handle yet.
+    const retained = hooks.slots.find(slot => (slot as { current?: unknown })?.current === document.activeElement) as { current: Element | null };
     expect(retained.current).toBe(document.activeElement);
     paged[method](method === 'go' ? 1 : 16);
     expect(retained.current).toBeNull();

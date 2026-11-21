@@ -237,7 +237,7 @@ export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview 
                 ? <Choice group={group} id={row.id} label={row.name} line={row.rule} earned checked={choice === row.id} isNew={fresh.has(row.id)} onChoose={choose} />
                 : <Locked row={row} />}</div>))}
           </fieldset>)}
-          {view === 'all' && paged.page === (paged.pages ?? 1) && <p className={styles.later}>{LATER_TITLES}</p>}
+          {view === 'all' && (paged.page === 0 || paged.page === (paged.pages ?? 1)) && <p className={styles.later}>{LATER_TITLES}</p>}
         </div>
         <PanelFooter><Pager list={paged} show /></PanelFooter>
       </PagingScope>

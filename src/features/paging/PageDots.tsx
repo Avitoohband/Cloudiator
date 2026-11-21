@@ -13,6 +13,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { MAX_DOTS, bubbleShift, bubbleSide, clipEdges, dotWindow, slidePage, type BubbleSide, type Edges } from './paging';
 import { useCompactLayout } from './useCompactLayout';
+import { useMenuPrefs } from '../shell/menu-prefs';
 import styles from './paging.module.css';
 
 /** Hold this long before a slide starts. */
@@ -62,6 +63,7 @@ export function PageDots({ count, current, names, more = false, place = 'above',
   place?: BubbleSide;
   onGo(page: number): void; onMore?(): void;
 }) {
+  const [{ lists }] = useMenuPrefs();
   const compact = useCompactLayout();
   const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, serverNarrow);
   const max = narrow ? MAX_DOTS.narrow : compact ? MAX_DOTS.phone : MAX_DOTS.desktop;
@@ -207,6 +209,7 @@ export function PageDots({ count, current, names, more = false, place = 'above',
     else if (at !== current) onGo(at);
   };
 
+  if (lists === 'scroll' && !names) return null;
   return (
     <div ref={row} className={styles.dots} data-page-dots="" data-scrubbing={frozen ? '' : undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}

@@ -217,6 +217,7 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
   useEffect(() => {
     if (shownPage.current === paged.page) return;
     shownPage.current = paged.page;
+    if (paged.page === 0) return;
     tableTop.current?.scrollIntoView?.({ block: 'start' });
   }, [paged.page]);
   const ownValue = (ready: string) => (own?.season.status === 'ready' ? ready : own?.season.status === 'loading' ? 'Loading…' : 'not available');

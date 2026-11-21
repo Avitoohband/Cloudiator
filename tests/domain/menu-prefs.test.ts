@@ -8,16 +8,16 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('the menu preferences (pin and position)', () => {
   it('start on the left, unpinned, and a missing or bad value means that', () => {
-    expect(DEFAULT_MENU_PREFS).toEqual({ pinned: false, place: 'left' });
+    expect(DEFAULT_MENU_PREFS).toEqual({ pinned: false, place: 'left', lists: 'scroll', size: 'medium' });
     for (const raw of [null, '', 'nope', '{', '[]', '"right"', '{"pinned":"yes","place":"top"}', '{"pinned":1}']) {
       expect(parseMenuPrefs(raw), String(raw)).toEqual(DEFAULT_MENU_PREFS);
     }
   });
 
   it('read a saved pin and position, each field on its own', () => {
-    expect(parseMenuPrefs('{"pinned":true,"place":"bottom"}')).toEqual({ pinned: true, place: 'bottom' });
-    expect(parseMenuPrefs('{"pinned":true,"place":"sideways"}')).toEqual({ pinned: true, place: 'left' });
-    expect(parseMenuPrefs('{"place":"right"}')).toEqual({ pinned: false, place: 'right' });
+    expect(parseMenuPrefs('{"pinned":true,"place":"bottom"}')).toEqual({ ...DEFAULT_MENU_PREFS, pinned: true, place: 'bottom' });
+    expect(parseMenuPrefs('{"pinned":true,"place":"sideways"}')).toEqual({ ...DEFAULT_MENU_PREFS, pinned: true, place: 'left' });
+    expect(parseMenuPrefs('{"place":"right"}')).toEqual({ ...DEFAULT_MENU_PREFS, pinned: false, place: 'right' });
   });
 
   it('round-trip through localStorage, and fall back to the defaults when storage throws', () => {
@@ -26,7 +26,7 @@ describe('the menu preferences (pin and position)', () => {
     expect(readMenuPrefs()).toEqual(DEFAULT_MENU_PREFS);
     writeMenuPrefs({ pinned: true, place: 'right' });
     expect(data.has(MENU_PREFS_KEY)).toBe(true);
-    expect(readMenuPrefs()).toEqual({ pinned: true, place: 'right' });
+    expect(readMenuPrefs()).toEqual({ ...DEFAULT_MENU_PREFS, pinned: true, place: 'right' });
     const boom = () => { throw new Error('blocked'); };
     vi.stubGlobal('localStorage', { getItem: boom, setItem: boom });
     expect(readMenuPrefs()).toEqual(DEFAULT_MENU_PREFS);

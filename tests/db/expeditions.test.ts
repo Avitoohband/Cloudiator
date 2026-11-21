@@ -344,6 +344,23 @@ describe('private expedition integration',()=>{
     expect(JSON.stringify(visible.data)).not.toContain('"rewards"');
     expect((await other.client.from('activities').select('summary').eq('id',f.aid)).data).toEqual([]);
   });
+  it('refuses an Arena aim in a v1 expedition log and reveals the v1 logs byte for byte (SQL35 section 2)',async()=>{
+    const f=await fixture(), [job]=await claim('simulation');
+    const proposal=planExpedition(f.snapshot,job.seed,RULES_V1);
+    const at=proposal.stages.findIndex(s=>s.battleLog);
+    for(const index of [0,1]){
+      const marked=structuredClone(proposal) as any;
+      marked.stages[at].battleLog.participants[index].arenaHitBonus=0;
+      await expect(rpc('commit_expedition_plan',{job_id:job.id,lease_token:job.token,plan:marked})).rejects.toThrow('invalid battle log');
+    }
+    expect(await rpc('commit_expedition_plan',{job_id:job.id,lease_token:job.token,plan:proposal})).toMatchObject({ok:true});
+    await revealAll();
+    const logged=await sql`select stage->'battleLog' as log,(stage->'battleLog')::text as bytes from public.activity_stages
+      where activity_id=${f.aid} and stage ? 'battleLog' order by ordinal`;
+    const logs=proposal.stages.filter(s=>s.battleLog).map(s=>s.battleLog!);
+    expect(logged.map(row=>row.log)).toEqual(JSON.parse(JSON.stringify(logs)));
+    for(const [i,row] of logged.entries()) expect(row.bytes).toBe((await sql`select ${sql.json(logs[i] as never)}::jsonb::text as t`)[0].t);
+  });
   it('creates a simulation prerequisite and withholds settlement until all ordered due reveals complete',async()=>{
     const f=await fixture();
     expect(await claim('settlement')).toEqual([]);

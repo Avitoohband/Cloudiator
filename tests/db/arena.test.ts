@@ -1000,6 +1000,8 @@ describe('Arena league placement, rating rows and pairing inside the boundary', 
           ['an injured start', variant(c => { c.log.participants[0].initialHealth -= 1; })],
           ['an altered armor', variant(c => { c.log.participants[1].armor += 1; })],
           ['altered silhouettes', variant(c => { c.log.participants[0].equipmentSilhouettes.reverse(); })],
+          // SQL35 section 2: only a v3 log carries the Arena aim, even 0.
+          ['an Arena aim in a v1 log', variant(c => { c.log.participants[1].arenaHitBonus = 0; })],
           ['an altered name', variant(c => { c.log.participants[0].name = 'Impostor'; })],
           ['a winner outside the bout', variant(c => { c.log.winnerId = 'npc:elsewhere'; })],
           ['a winner its victory event contradicts', variant(c => { c.log.events.at(-1).winnerId = c.log.participants.find((p: Loose) => p.id !== c.log.winnerId).id; })],

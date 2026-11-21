@@ -1214,6 +1214,8 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
       || !positiveCount(player.maxHealth) || !positiveCount(player.initialHealth) || player.initialHealth > player.maxHealth
       || !count(hp) || hp > player.maxHealth || !positiveCount(player.efficiencyBasisPoints) || !count(player.attackIntervalMs) || player.attackIntervalMs < 250
       || !finite(player.armor) || !finite(player.weaponDamage) || !record(player.attributes)
+      // 2.0 (rules v3): the Arena aim, a finite nonnegative fraction, only in v3 logs; kept as it is.
+      || (player.arenaHitBonus !== undefined && !finite(player.arenaHitBonus))
       || !Array.isArray(player.equipmentSilhouettes) || !player.equipmentSilhouettes.every(x => typeof x === 'string')) return false;
     const attributes = player.attributes;
     if (!PARTY_STATS.every(stat => finite(attributes[stat]))) return false;

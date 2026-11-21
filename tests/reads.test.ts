@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { HISTORY_PAGE, readHistory, readHistoryCounts, readMarket, readOwnRewards, readProfile, readRecent, readResultsSince, readSeasons, readStandingOf, readStandings, readTimeline, readTournament,
+import { HISTORY_PAGE, readHistory, readHistoryCounts, readMarket, readOwnRewards, readProfile, readRecent, readResultsSince, readSeasons, readStandingOf, readStandings, readTimeline, readTournament, readDungeonFight,
   readTournamentLog, readWorld } from '../src/lib/api/reads';
 import { tournamentLookupId } from '../src/lib/tournament-id';
 
@@ -653,5 +653,55 @@ describe('protected Data API adapters', () => {
       await expect(readTournamentLog(client, bad), bad).rejects.toMatchObject({ code: 'not-found' });
     }
     expect(none).toHaveLength(0);
+  });
+});
+
+// 2.0 balance Task 11: a v3 log carries each participant's Arena aim (arenaHitBonus, a finite nonnegative fraction; absent before
+// v3). The battle-log readers pass a revealed log through as the server projected it; the party-log reader checks the field when
+// it is present and keeps it.
+describe('v3 logs keep the Arena aim', () => {
+  const NOW = 302 * 4_800_000;
+  function serve(tables: Record<string, unknown>) {
+    return createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false }, global: { fetch: async (input) => {
+      const table = new URL(String(input)).pathname.split('/').at(-1)!;
+      const body = table === 'world_revision' ? { revision: '3', server_now_ms: NOW, slot_index: 302 } : tables[table];
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    } } });
+  }
+  const combatant = (id: string, arenaHitBonus: number) => ({ id, gladiatorId: id, name: id, classId: 'duelist', stance: 'balanced',
+    attributes: { strength: 3, agility: 3, vitality: 3, endurance: 3, precision: 3 }, maxHealth: 145, initialHealth: 145, armor: 12,
+    weaponDamage: 6, attackIntervalMs: 950, efficiencyBasisPoints: 10_000, equipmentSilhouettes: ['bow:1:renown'], arenaHitBonus });
+  const duel = (battleId: string) => ({ battleId, rulesVersion: 'v3', participants: [combatant('g1', 0.0165), combatant('g2', 0)],
+    events: [{ kind: 'victory', sequence: 0, elapsedMs: 9_000, winnerId: 'g1', loserId: 'g2', reason: 'defeat' }], durationMs: 9_000,
+    winnerId: 'g1', victoryReason: 'defeat', finalHp: [145, 0], tieBreakReason: null });
+  const run = 'dungeon:301:wolf-den:1';
+  const party = (arenaHitBonus: unknown) => ({ battleId: `${run}:fight:1`, rulesVersion: 'v3', durationMs: 4_000, winnerSide: 0,
+    victoryReason: 'defeat', tieBreakReason: null, finalHp: [145, 0],
+    participants: [{ ...combatant('g1', 0), side: 0, role: 'gladiator', seat: 0, arenaHitBonus },
+      { ...combatant('creature:wolf:1:1', 0), gladiatorId: null, side: 1, role: 'monster', seat: null }],
+    events: [{ kind: 'attack', sequence: 0, elapsedMs: 1_000, attackerId: 'g1', defenderId: 'creature:wolf:1:1', hit: true, critical: false,
+      defend: false, evade: false, damage: 145, healthBefore: 145, healthAfter: 0, sweep: false },
+    { kind: 'victory', sequence: 1, elapsedMs: 4_000, winnerSide: 0, reason: 'defeat' }] });
+
+  it('parses a v3 log with arenaHitBonus 0.0165 and keeps it', async () => {
+    const id = 'tournament:301:bronze:1:0', log = duel(id);
+    expect(await readTournamentLog(serve({ tournament_bout_results: { battleLog: log } }), id)).toEqual(log);
+    const stage = { id: 'a:1', kind: 'bout', label: 'Bout: victory', revealedAtMs: NOW, startedAtMs: NOW, endsAtMs: NOW + 9_000, battleLog: duel('arena:302:g1:g2') };
+    const timeline = await readTimeline(serve({ visible_events: [{ ordinal: 1, stage }], recent_results: null }), 'a', { ownerSummary: false });
+    expect(timeline.stages).toEqual([stage]);
+    expect(timeline.stages[0].battleLog!.participants.map(p => p.arenaHitBonus)).toEqual([0.0165, 0]);
+    for (const bonus of [0.0165, 0, 0.05]) {
+      const fight = party(bonus);
+      expect(await readDungeonFight(serve({ dungeon_fights: { log: fight } }), run, 1)).toEqual(fight);
+    }
+    const { arenaHitBonus: _absent, ...retained } = party(0).participants[0];
+    const older = { ...party(0), rulesVersion: 'v2', participants: [retained, party(0).participants[1]] };
+    expect(await readDungeonFight(serve({ dungeon_fights: { log: older } }), run, 1)).toEqual(older);
+  });
+
+  it('refuses a party log whose Arena aim is negative or not a number', async () => {
+    for (const bonus of [-0.001, '0.0165', null, true, { value: 0.0165 }]) {
+      await expect(readDungeonFight(serve({ dungeon_fights: { log: party(bonus) } }), run, 1), String(bonus)).rejects.toMatchObject({ code: 'unavailable' });
+    }
   });
 });

@@ -646,6 +646,11 @@ describe('dungeon runs', () => {
       ['bad fight ref', { ...plan, stages: plan.stages.map(stage => stage.fight ? { ...stage, fight: { ...stage.fight, ordinal: 4 } } : stage) }],
       ['late log error', { ...plan, fights: plan.fights.map((fight, i) => i === plan.fights.length - 1
         ? { ...fight, log: { ...fight.log, finalHp: [] } } : fight) }],
+      // SQL35 section 2: only a v3 plan freezes an entry boss, and only a v3 log carries the Arena aim.
+      ['a v2 boss', { ...plan, boss: { entryArmor: plan.fights[0].log.participants.filter(p => p.side === 0).map(p => p.armor),
+        averageArmor: 2, maxHp: 755, damage: 16 } }],
+      ['an Arena aim in a v2 log', { ...plan, fights: plan.fights.map((fight, i) => i === 0
+        ? { ...fight, log: { ...fight.log, participants: fight.log.participants.map((p, n) => n === 0 ? { ...p, arenaHitBonus: 0 } : p) } } : fight) }],
     ] as const;
     for (const [label, result] of bad) {
       expect(await complete(sim, result), label).toMatchObject({ ok: false, code: 'invalid' });

@@ -436,6 +436,8 @@ const SERVICE_ROLE = [
   'relation public.gladiators: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   'relation public.item_firsts: INSERT,SELECT',
   'relation public.item_instances: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
+  // Task 16 fix round 1 (SQL35 section 7, M41): each owner's demotion notice, inserted once by a v3 close.
+  'relation public.league_demotion_notices: INSERT,SELECT',
   // Patch 1.9 (M37): the offers with their sellers' class, league and level, an invoker view over market_offers and world_actors.
   'relation public.market_offer_reads: SELECT',
   'relation public.market_offers: DELETE,INSERT,SELECT',
@@ -466,6 +468,8 @@ const SERVICE_ROLE = [
   'relation public.result_details: INSERT,SELECT',
   'relation public.schedule_revisions: DELETE,INSERT,SELECT,UPDATE',
   'relation public.schedules: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
+  // Task 16 fix round 1 (SQL35 section 7, M41): a v3 close's demotion marks (public, as the archive), inserted once.
+  'relation public.season_demotions: INSERT,SELECT',
   'relation public.season_standings: INSERT,SELECT',
   'relation public.seasons: INSERT,SELECT,UPDATE',
   // Patch 2.0 (M40): each gladiator's stamina potions of its game day, inserted by its first drink and updated by each later one
@@ -928,6 +932,31 @@ describe('release access matrix', () => {
       acl: '{postgres=X/postgres,service_role=X/postgres}' }]);
   });
 
+  it('opens the demotion marks as the standings archive and the demotion notice to its owner only (2.0 balance, M41)', async () => {
+    const rows = await audit();
+    // Task 16 fix round 1 (SQL35 section 7): public.season_demotions is read as public.season_standings is (anon and authenticated
+    // SELECT through a player_read policy using (true)); public.league_demotion_notices by its owner only (the owner_read recipe of
+    // public.attribute_resets); no client role writes either; the backend inserts and reads them; a frozen guard refuses every update
+    // (and a mark's delete: the archive's rule; a notice goes with its gladiator).
+    const clientLines = (table: string) => lines(rows.filter(r => relationOf(r.object) === table && r.grantee !== 'service_role'))
+      .map(l => l.replace(/ md5:[0-9a-f]{32}$/, ''));
+    expect(clientLines('public.season_demotions')).toEqual(clientLines('public.season_standings')
+      .map(l => l.replaceAll('public.season_standings', 'public.season_demotions')));
+    expect(clientLines('public.league_demotion_notices')).toEqual(['policy public.league_demotion_notices.owner_read authenticated SELECT permissive',
+      'relation public.league_demotion_notices authenticated SELECT']);
+    const policies = await sql`select c.relname as table, p.polname as name, p.polcmd as command, p.polroles::regrole[]::text[] as roles,
+      pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
+      where p.polrelid in ('public.season_demotions'::regclass,'public.league_demotion_notices'::regclass,'public.attribute_resets'::regclass) order by 1`;
+    expect(policies.map(p => ({ ...p }))).toEqual([
+      { table: 'attribute_resets', name: 'owner_read', command: 'r', roles: ['authenticated'], using: policies[0].using, rls: true },
+      { table: 'league_demotion_notices', name: 'owner_read', command: 'r', roles: ['authenticated'], using: policies[0].using, rls: true },
+      { table: 'season_demotions', name: 'player_read', command: 'r', roles: ['anon', 'authenticated'], using: 'true', rls: true }]);
+    expect(await sql`select c.relname as table, pg_get_triggerdef(t.oid) as definition from pg_trigger t join pg_class c on c.oid=t.tgrelid
+      where t.tgrelid in ('public.season_demotions'::regclass,'public.league_demotion_notices'::regclass) and not t.tgisinternal order by 1`).toEqual([
+      { table: 'league_demotion_notices', definition: 'CREATE TRIGGER guard_frozen BEFORE UPDATE ON public.league_demotion_notices FOR EACH ROW EXECUTE FUNCTION private.guard_frozen()' },
+      { table: 'season_demotions', definition: 'CREATE TRIGGER guard_frozen BEFORE DELETE OR UPDATE ON public.season_demotions FOR EACH ROW EXECUTE FUNCTION private.guard_frozen()' }]);
+  });
+
   it('keeps the health-potion freeze, count and spend backend-only (M40)', async () => {
     const rows = await audit();
     // SQL34 B3: invoker functions with an empty search path, executable by the backend alone (no client role, no PUBLIC): the freeze
@@ -1237,6 +1266,9 @@ describe('release access matrix', () => {
       await sql`insert into public.potion_set_asides(activity_id,gladiator_id,units) values(${activityId},${gid},2)`;
       // 2.0 balance (M41, SQL35 section 6): the free attribute reset its gladiator was granted at the rules switch (owner-only by gladiator).
       await sql`insert into public.attribute_resets(gladiator_id,granted_at_ms) values(${gid},0)`;
+      // Task 16 fix round 1 (M41, SQL35 section 7): a demotion notice of a v3 season close (owner-only by gladiator).
+      await sql`insert into public.league_demotion_notices(gladiator_id,season_index,from_league,to_league,wins,bouts,demoted_at_ms)
+        values(${gid},0,'silver','bronze',20,60,0)`;
       // And a team reply to that account, as review_feedback posts one (the operator writes it here): its recipient's alone.
       await sql`insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
         values('team-reply','Answer to your idea','Thanks.','[{"p":"Thanks."}]',0,${ownerId})`;

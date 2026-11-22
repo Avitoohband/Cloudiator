@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { admin, account, creation, sql } from '../fixtures/db.ts';
+import { admin, account, anonymous, creation, sql } from '../fixtures/db.ts';
+import { readDemotionNotices, readSeasonDemotions } from '../../src/lib/api/reads.ts';
 import { claim, coordinatorLease, fighter, resetWorld, rpc, runBoundary, settleDue, SLOT, TRAINING, type Choices } from '../fixtures/boundary.ts';
 import { createDatabase, createWorkerDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs.ts';
@@ -85,6 +86,10 @@ async function closeState() {
     ledger: await rows(sql`select gladiator_id::text,money_delta::text,renown_delta::text from public.wallet_ledger where reason='season' order by 1`),
     leagues: await rows(sql`select id::text,league from public.gladiators order by id`),
     demotions: await rows(sql`select gladiator_id::text,season_index::int,from_league,to_league,applied_at_ms::text from private.league_demotions order by 1,2`),
+    // Task 16 fix round 1: the two demotion reads the close writes beside it.
+    marks: await rows(sql`select season_index::int,league,gladiator_id::text,to_league from public.season_demotions order by 1,3`),
+    notices: await rows(sql`select gladiator_id::text,season_index::int,from_league,to_league,wins::int,bouts::int,demoted_at_ms::text
+      from public.league_demotion_notices order by 1,2`),
     states: await rows(sql`select gladiator_id::text,capped_league,demoted_season::int,promoted_season::int from private.league_state order by 1`),
     ratings: await rows(sql`select gladiator_id::text,league,season_index::int,rating::text,human_wins::text,human_losses::text from private.arena_ratings order by 1,2,3`),
   };
@@ -475,7 +480,7 @@ describe('season-close demotion (v3)', () => {
     await sql`update private.league_demotions set applied_at_ms=1 where gladiator_id=${capped.gid}`;
     await sql`insert into private.league_state(gladiator_id,capped_league,demoted_season) values(${capped.gid},'silver',${season - 1})`;
     await rate(capped.gid, 'silver', season, 30, 60);
-    return { entries, capped };
+    return { entries, capped, gold };
   }
 
   it.each(['v1', 'v2'])('closes a %s season without demotion', async version => {
@@ -490,8 +495,45 @@ describe('season-close demotion (v3)', () => {
     expect(await demotedIn(5)).toEqual([]);
     expect(after.leagues).toEqual(before.leagues);
     expect(after.demotions).toEqual(before.demotions);
+    // Task 16 fix round 1: nothing to mark or to tell either.
+    expect([after.marks, after.notices]).toEqual([[], []]);
     expect(after.states).toEqual(before.states);
     expect(await stateOf(capped.gid)).toEqual({ capped: 'silver', demoted: 4, promoted: null });
+  });
+
+  // Task 16 fix round 1 (A1, the controller's ruling: a demoted player must be told; the approved mockup's final standings marks and notice):
+  // the close projects each demotion for everyone (public.season_demotions: the season, the gladiator, its league and the one below, as the
+  // standings archive beside it is read) and for its owner (public.league_demotion_notices: also the season's regular-Arena human bouts and
+  // wins the rule counted, and when). Both are written once, with the demotion, and never change.
+  it("projects each demotion for the final standings and its owner's notice", async () => {
+    const { entries, gold } = await demotable(5);
+    await openSeason(5, 'v3');
+    const expected = seasonDemotions(recordsOf(entries), 5, RULES_V3).sort();
+    expect(await close(5, 7_000_000_000_000)).toBe(4);
+    expect(await demotedIn(5)).toEqual(expected);
+    const { marks, notices } = await closeState();
+    expect(marks).toEqual(expected.map(gid => ({ season_index: 5, league: 'gold', gladiator_id: gid, to_league: 'silver' })));
+    const record = (gid: string) => entries.find(entry => entry.gid === gid)!;
+    expect(notices).toEqual(expected.map(gid => ({ gladiator_id: gid, season_index: 5, from_league: 'gold', to_league: 'silver',
+      wins: record(gid).wins, bouts: record(gid).bouts, demoted_at_ms: '7000000000000' })));
+    // Through the Data API: a visitor reads the season's marks of a league (the archive's audience); an owner reads its own notice and no
+    // one else's; a visitor reads no notice.
+    expect((await readSeasonDemotions(anonymous, '5', 'gold')).map(mark => mark.gladiatorId).sort()).toEqual(expected);
+    expect(await readSeasonDemotions(anonymous, '5', 'silver')).toEqual([]);
+    const clientOf = new Map(gold.map(owner => [owner.gid, owner.client]));
+    for (const gid of expected) {
+      expect(await readDemotionNotices(clientOf.get(gid)!), gid).toEqual([{ gladiatorId: gid, seasonId: '5', fromLeague: 'gold', toLeague: 'silver',
+        wins: record(gid).wins, bouts: record(gid).bouts, demotedAtMs: 7_000_000_000_000 }]);
+    }
+    const kept = gold.find(owner => !expected.includes(owner.gid))!;
+    expect(await readDemotionNotices(kept.client)).toEqual([]);
+    const visitor = await anonymous.from('league_demotion_notices').select('gladiator_id');
+    expect(visitor.data ?? []).toEqual([]);
+    // Written once: no update or delete of either (the backend's own included).
+    for (const table of ['public.season_demotions', 'public.league_demotion_notices']) {
+      await expect(sql.unsafe(`update ${table} set to_league=to_league where season_index=5`), table).rejects.toThrow(/immutable/);
+    }
+    await expect(sql`delete from public.season_demotions where season_index=5`).rejects.toThrow(/immutable/);
   });
 
   it('replays a close idempotently', async () => {

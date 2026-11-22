@@ -36,6 +36,10 @@ import type { RestedActivity } from '../../lib/api/reads';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
 import { NoticeCard, TitleLines, useNoticeWear, type NoticeTitles } from './TitleNotices';
+import { isRulesV3 } from '@domain/rules';
+import type { DemotionNotice } from '../../lib/api/reads';
+import { demotionNoticeText, demotionToShow } from '../seasons/demotion-text';
+import { LeagueBadge } from '../arena/LeagueBadge';
 import { useLoaded, useLoadedList } from './useLoadedList';
 import { Pager } from '../paging/Pager';
 import { PagingScope, PanelFooter } from '../paging/PanelFooter';
@@ -83,6 +87,24 @@ function PatchNumber({ patch, onOpen }: { patch: string; onOpen(): void }) {
 }
 
 const NO_NOTICES: readonly TitleNotice[] = [];
+const NO_DEMOTIONS_LOAD = async (): Promise<DemotionNotice[]> => [];
+
+/**
+ * A season's end moved the owner's gladiator down (2.0, Task 16 fix round 1; the approved mockup's "Season end: moved down"): the season
+ * and the league below, the two badges and the win rate, the next season's league, and how to climb back.
+ */
+function DemotionCard({ notice, rules }: { notice: DemotionNotice; rules: Rules }) {
+  const text = demotionNoticeText(notice, rules);
+  return <section className={styles.card} aria-label={text.title} data-demotion-notice="">
+    <span className={styles.rowTop}>
+      <span className={styles.rowTitle}><span className={styles.title}>{text.title}</span></span>
+      <span className={styles.date}>{messageDate(notice.demotedAtMs)}</span>
+    </span>
+    <p className={styles.intro}><LeagueBadge league={notice.fromLeague} /><span aria-hidden="true">→ </span><LeagueBadge league={notice.toLeague} />{text.rate}</p>
+    <p className={styles.intro}>{text.next}</p>
+    <p className={styles.intro}>{text.climb}</p>
+  </section>;
+}
 const NO_MESSAGES: readonly ShownMessage[] = [];
 const NO_RESTS: readonly RestedActivity[] = [];
 const NO_RESTED_ROWS: readonly RestedRow[] = [];
@@ -93,7 +115,7 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
 export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
-  titles, feedback, rules = RULES_V2 }: MessagingActions & {
+  titles, feedback, rules = RULES_V2, demotions }: MessagingActions & {
   id: string;
   inbox: Inbox;
   /** The owner's titles, the title worn now and the Wear and "Choose a title" actions (patch 1.7); absent shows no title. */
@@ -144,6 +166,9 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
   const own = useLoaded<OwnFeedback[]>(feedback ? feedback.load : NO_FEEDBACK, !!feedback && mine);
   const feedbackNow = useMinuteNow(feedback?.clock ?? STILL_CLOCK);
   const notes = useLoaded(loadNotifications, visitedNotifications);
+  // 2.0 (Task 16 fix round 1): the season-end notice, read with the results under rules v3 only.
+  const demotionRead = useLoaded(demotions && isRulesV3(rules) ? demotions.load : NO_DEMOTIONS_LOAD, !!demotions && isRulesV3(rules) && visitedNotifications);
+  const demotion = demotions && demotionRead.value ? demotionToShow(demotionRead.value, demotions.league, demotions.nowMs(), rules) : null;
   const noteItems = notes.value?.items ?? null;
   // Patch 1.7: the owner's title notices, merged with the results read (a notice older than a full page of results is left out).
   const held = titles?.held;
@@ -493,6 +518,7 @@ export function MessagesPanel({ id, inbox, load, loadNotifications, loadPatches,
           </div>
         ) : (
           <div role="tabpanel" id={`${ids}-panel-notifications`} aria-labelledby={tabId('notifications')}>
+            {demotion && <DemotionCard notice={demotion} rules={rules} />}
             {noteItems === null ? (notes.failed ? <Failed what="Notifications" retry={notes.reload} /> : <p role="status" className={styles.state}>Loading notifications…</p>)
               : <>
                 {notes.failed && <Failed what="Notifications" retry={notes.reload} />}

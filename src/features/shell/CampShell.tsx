@@ -286,6 +286,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // One sync controller, display clock and owner state for the camp and every menu (the fixture gateway once loaded).
   const game = useGameState(reads, { fixture, previewAs });
   const { owner, world, clock, viewer } = game;
+  // The owner's league now (Task 16 fix round 1: the season-end notice shows while its gladiator fights in the league it moved down to).
+  const ownLeague = owner?.progression.league ?? null;
   // The looks of the gladiators the camp holds as world actors: a tournament replay watched from here reads only the others.
   const knownLooks = useMemo(() => appearancesOf(world?.actors), [world]);
   // The titles those actors wear now: the brackets show them under the entrants' names.
@@ -522,6 +524,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       return { ...read, rested };
     },
     rules: game.rules,
+    // 2.0 (Task 16 fix round 1): the season-end notice of a move down (the owner's demotion notices; none without the read).
+    ...(reads.demotionNotices ? { demotions: { load: reads.demotionNotices, league: ownLeague, nowMs: () => clock.now() } } : {}),
     loadPatches: beforeSortKey => reads.patches(beforeSortKey),
     read: async messageId => {
       const result = await reads.command({ kind: 'read-message', operationId: crypto.randomUUID(), messageId });
@@ -533,7 +537,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       if (!result.ok) throw new Error(result.code);
       await refreshOwner();
     },
-  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules]);
+  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).
   const openMyFeedback = useCallback(() => {
     send('escape');

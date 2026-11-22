@@ -6,8 +6,8 @@ import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
-  readRecent, readResultBouts, readRestAfter, readRested, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
-  type ResultsSinceRead, type ResultBouts,
+  readDemotionNotices, readRecent, readResultBouts, readRestAfter, readRested, readSeasonDemotions, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
+  type ResultsSinceRead, type ResultBouts, type DemotionNotice, type SeasonDemotion,
   type ProfileRead, type RestedActivity, type RevisionRead, type ShownMessage,
 } from './reads';
 export { GatewayReadError, type NotificationsRead, type ProfileRead, type RestedActivity, type ResultsSinceRead, type RevisionRead, type ShownMessage } from './reads';
@@ -139,6 +139,13 @@ export interface GameGateway {
    * Optional: Everyone's results ask for it only under rules v3, and show an evening as one Arena bout without it.
    */
   resultBouts?(activityIds: readonly ActivityId[]): Promise<Map<ActivityId, ResultBouts>>;
+  /**
+   * 2.0 (Task 16 fix round 1, SQL35 section 7): the demotion marks of one league of a closed season (`season_demotions`, readable by everyone, as
+   * the standings archive). Optional: the standings ask for it only for a finished season opened under v3.
+   */
+  seasonDemotions?(seasonId: string, league: LeagueId): Promise<SeasonDemotion[]>;
+  /** 2.0 (Task 16 fix round 1): the owner's own demotion notices, newest season first (owner-only). Optional: none without it. */
+  demotionNotices?(): Promise<DemotionNotice[]>;
   /**
    * Patch 1.9 Task 29: the owner's own rests that replaced a planned activity (not enough stamina, or a Training past the day's limit), with
    * what was planned and why. Without ids, the newest settled ones (the Notifications tab); with ids (at most 50), those activities, running or
@@ -352,6 +359,8 @@ export function createLiveGateway(): GameGateway {
     historyCounts: gladiatorId => publicRead(client => readHistoryCounts(client, gladiatorId)),
     ownRewards: activityIds => read(client => readOwnRewards(client, activityIds)),
     resultBouts: activityIds => publicRead(client => readResultBouts(client, activityIds)),
+    seasonDemotions: (seasonId, league) => publicRead(client => readSeasonDemotions(client, seasonId, league)),
+    demotionNotices: () => read(client => readDemotionNotices(client)),
     rested: activityIds => read(client => readRested(client, activityIds)),
   };
 }

@@ -25,6 +25,8 @@ export type ActivitySummary = {
    * settlement (the bouts' nominal changes added, the rating floored at 0).
    */
   bouts?: EveningBoutSummary[];
+  /** A rated v3 evening's rating before it (the frozen pre-evening rating; 2.0, SQL35 section 4, Task 16 fix round 1). Owner-only, as bouts. */
+  ratingBefore?: number;
 };
 
 /** One bout of a v3 Arena evening in the owner's summary: its renown and nominal K-12 rating change (0 for a sentinel or bot bout). */

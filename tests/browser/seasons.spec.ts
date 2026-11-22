@@ -7,7 +7,7 @@ import { FIXTURE_ARCHIVE, FIXTURE_SEASONS } from '../fixtures/seasons';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { emptyWorld, routeLiveReads, seedSession } from './live-routes';
 import { forbidRemote } from './remote';
-import { expectOwnerShown, menuDialog, openMenu } from './shell-helpers';
+import { cornerChip, expectOwnerShown, menuDialog, openMenu } from './shell-helpers';
 import { storeClock } from './slot-time';
 import { showChoice } from './show-choice';
 import { watchSyncPoll } from './sync-poll';
@@ -452,4 +452,121 @@ test.describe('seasons in live mode', () => {
     expect(mine.every(r => r.query.get('gladiator_id') === `eq.${owner.gladiatorId}` && r.query.get('league') === `eq.${owner.progression.league}`
       && r.query.get('season_index') === 'eq.7' && r.query.get('limit') === '1' && r.reader === user.id)).toBe(true);
   });
+});
+
+// 2.0 balance Task 16 fix round 1 (the approved mockup's "Final standings" and "Season end: moved down" states; SQL35 section 7): a finished
+// season opened under v3 marks the gladiators it moved down ("↓ Bronze") with the footnote, read as a visitor from `season_demotions`; How
+// leagues work explains the move down only for a season opened under v3; and the owner moved down gets the season-end notice in Notifications.
+test.describe('moves down at a v3 season’s end (2.0)', () => {
+  test.skip(production, 'Live mode uses development-only intercepted Supabase transport.');
+  const filler = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  const NERVA = filler(4);
+  const v3Seasons = (now: number, opened: 'v2' | 'v3' = 'v3') => liveSeasons(now).map((s, i) => ({ ...s, rulesVersion: i === 0 ? opened : 'v3' }));
+  const FOOTNOTE = '↓ Bronze: among the lowest 10% by win rate of this league’s gladiators with 60 or more regular Arena bouts against players. '
+    + 'They fight one league lower from the next season; a gladiator promoted this season or the last is safe.';
+
+  test('a finished v3 season marks its moves down with the footnote; the move-down rule shows for v3 seasons only', async ({ page, context }, testInfo) => {
+    const world = emptyWorld();
+    const current: StandingsPage = { league: 'bronze', seasonId: '7', archived: false, nextCursor: null, rows: [liveRow(1, filler(1), 'Livia')] };
+    const bronze: StandingsPage = { league: 'bronze', seasonId: '6', archived: true, nextCursor: null, rows: [liveRow(1, filler(5), 'Brutus', { awardPlace: 1 })] };
+    const silver: StandingsPage = { league: 'silver', seasonId: '6', archived: true, nextCursor: null, rows: [
+      liveRow(1, filler(2), 'Varro', { awardPlace: 1 }), liveRow(2, filler(3), 'Cassia', { awardPlace: 2 }),
+      liveRow(3, NERVA, 'Nerva', { humanWins: 22, humanLosses: 42, awardPlace: 3 })] };
+    const live = await routeLiveReads(context, { world, standings: [current, bronze, silver], seasons: v3Seasons(world.serverNowMs), rulesVersion: 'v3',
+      demotions: [{ gladiatorId: NERVA, seasonId: '6', fromLeague: 'silver', toLeague: 'bronze', wins: 22, bouts: 64, demotedAtMs: world.serverNowMs - 86_400_000 }] });
+    await page.goto('/game/');
+    await openMenu(page, 'Arena');
+    await expect(rowOf(page, 'Bronze', 'Livia')).toBeVisible();
+    // The current season was opened under v3: How leagues work explains the move down.
+    await expect(standings(page).getByTestId('move-down-rule')).toHaveCount(1);
+    await picker(page).selectOption('6');
+    await expect(standings(page).getByRole('region', { name: 'Season 7 final standings' })).toBeVisible();
+    await standings(page).getByRole('group', { name: 'League' }).getByRole('button', { name: 'Silver', exact: true }).click();
+    await expect(rowOf(page, 'Silver', 'Nerva')).toContainText('🥉 3rd');
+    await expect(rowOf(page, 'Silver', 'Nerva').locator('[data-moved-down]')).toHaveText('↓ Bronze');
+    await expect(rowOf(page, 'Silver', 'Nerva').locator('[data-moved-down] [data-league-badge="bronze"]')).toHaveCount(1);
+    await expect(table(page, 'Silver').locator('[data-moved-down]')).toHaveCount(1);
+    await expect(standings(page).getByTestId('moved-down-note')).toHaveText(FOOTNOTE);
+    await expect(standings(page).getByTestId('move-down-rule')).toHaveCount(1);
+    expect(await wide(page)).toBeLessThanOrEqual(0);
+    await rowOf(page, 'Silver', 'Nerva').scrollIntoViewIfNeeded();
+    await shot(page, testInfo, 'v3-moved-down', { bottom: standings(page).getByTestId('moved-down-note') });
+    // Read as a visitor, for that season and league only; Bronze had no move down, so it shows no mark and no footnote.
+    const marks = live.requests.filter(r => r.table === 'season_demotions');
+    expect(marks.some(r => r.query.get('season_index') === 'eq.6' && r.query.get('league') === 'eq.silver')).toBe(true);
+    expect(marks.every(r => r.query.get('season_index') === 'eq.6' && r.reader === null)).toBe(true);
+    await standings(page).getByRole('group', { name: 'League' }).getByRole('button', { name: 'Bronze', exact: true }).click();
+    await expect(rowOf(page, 'Bronze', 'Brutus')).toBeVisible();
+    await expect(standings(page).locator('[data-moved-down]')).toHaveCount(0);
+    await expect(standings(page).getByTestId('moved-down-note')).toHaveCount(0);
+  });
+
+  test('a season opened before v3 shows no move-down rule and reads no marks, whatever the active version', async ({ page, context }) => {
+    const world = emptyWorld();
+    const current: StandingsPage = { league: 'bronze', seasonId: '7', archived: false, nextCursor: null, rows: [liveRow(1, filler(1), 'Livia')] };
+    const silver: StandingsPage = { league: 'silver', seasonId: '6', archived: true, nextCursor: null, rows: [liveRow(1, NERVA, 'Nerva', { awardPlace: 1 })] };
+    const seasons = liveSeasons(world.serverNowMs).map(s => ({ ...s, rulesVersion: 'v2' }));
+    const live = await routeLiveReads(context, { world, standings: [current, silver], seasons, rulesVersion: 'v3',
+      demotions: [{ gladiatorId: NERVA, seasonId: '6', fromLeague: 'silver', toLeague: 'bronze', wins: 22, bouts: 64, demotedAtMs: world.serverNowMs - 86_400_000 }] });
+    await page.goto('/game/');
+    await openMenu(page, 'Arena');
+    await expect(rowOf(page, 'Bronze', 'Livia')).toBeVisible();
+    // The active rules are v3, but the shown season was opened under v2: How leagues work says nothing of a move down (review Minor 2).
+    const explain = standings(page).getByRole('region', { name: 'How leagues work' });
+    await expect(explain).toBeAttached();
+    await expect(explain).not.toContainText('move down');
+    await expect(standings(page).getByTestId('move-down-rule')).toHaveCount(0);
+    await picker(page).selectOption('6');
+    await standings(page).getByRole('group', { name: 'League' }).getByRole('button', { name: 'Silver', exact: true }).click();
+    await expect(rowOf(page, 'Silver', 'Nerva')).toContainText('🥇 1st');
+    await expect(standings(page).locator('[data-moved-down]')).toHaveCount(0);
+    await expect(standings(page).getByTestId('moved-down-note')).toHaveCount(0);
+    await expect(standings(page).getByTestId('move-down-rule')).toHaveCount(0);
+    await expect(explain).not.toContainText('move down');
+    expect(live.requests.filter(r => r.table === 'season_demotions')).toEqual([]);
+  });
+
+  for (const shown of ['moved down', 'climbed back', 'rules v2'] as const) {
+    test(`the owner’s season-end notice in Notifications: ${shown}`, async ({ page, context }, testInfo) => {
+      const user = await seedSession(context);
+      const owner = structuredClone(ownerFixture);
+      if (shown === 'climbed back') owner.progression.league = 'silver';
+      const world = emptyWorld();
+      const current: StandingsPage = { league: 'bronze', seasonId: '7', archived: false, nextCursor: null, rows: [liveRow(1, owner.gladiatorId, owner.name)] };
+      const live = await routeLiveReads(context, { world, owner, standings: [current], seasons: v3Seasons(world.serverNowMs), rulesVersion: shown === 'rules v2' ? 'v2' : 'v3',
+        demotions: [{ gladiatorId: owner.gladiatorId, seasonId: '6', fromLeague: 'silver', toLeague: 'bronze', wins: 22, bouts: 64, demotedAtMs: world.serverNowMs - 2 * 86_400_000 },
+          { gladiatorId: NERVA, seasonId: '6', fromLeague: 'silver', toLeague: 'bronze', wins: 20, bouts: 61, demotedAtMs: world.serverNowMs - 2 * 86_400_000 }] });
+      await page.goto('/game/');
+      await expectOwnerShown(page, owner.name);
+      await cornerChip(page).getByRole('button', { name: /^Messages(, \d+ new)?$/ }).click();
+      const panel = page.getByRole('region', { name: 'Messages', exact: true });
+      await panel.getByRole('tab', { name: /^Notifications/ }).click();
+      const list = panel.getByRole('tabpanel');
+      await expect(list.getByText(/^No results yet./)).toBeVisible();
+      const notice = list.locator('[data-demotion-notice]');
+      const noticeReads = () => live.requests.filter(r => r.table === 'league_demotion_notices').length;
+      if (shown !== 'moved down') {
+        // Climbed back: the notice is read and not shown (it no longer applies); under v2 it is not even read.
+        if (shown === 'climbed back') await expect.poll(noticeReads).toBeGreaterThan(0);
+        await page.waitForTimeout(300);
+        await expect(notice).toHaveCount(0);
+        if (shown === 'rules v2') expect(noticeReads()).toBe(0);
+        return;
+      }
+      await expect(notice).toHaveAccessibleName('Season 7 ended: you move down to Bronze');
+      await expect(notice.locator('p')).toHaveText([
+        // The two badges with the arrow between them (decorative) open the first line.
+        '→ Your Silver win rate was among the league’s lowest 10%: 22 wins in 64 human bouts (34%).',
+        'From Season 8 you fight in the Bronze league. Gold, gear, renown, titles and season prizes stay.',
+        'To climb back to Silver: a full season with at least 60 human bouts, half of them won.']);
+      await expect(notice.locator('[data-league-badge]')).toHaveCount(2);
+      expect(await wide(page)).toBeLessThanOrEqual(0);
+      await shot(page, testInfo, 'v3-demotion-notice');
+      // Read as the owner from its own notices; another gladiator's never reaches the page.
+      const reads = live.requests.filter(r => r.table === 'league_demotion_notices');
+      expect(reads.length).toBeGreaterThan(0);
+      expect(reads.every(r => r.reader === user.id)).toBe(true);
+      await expect(list.locator('[data-demotion-notice]')).toHaveCount(1);
+    });
+  }
 });

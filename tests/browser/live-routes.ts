@@ -84,6 +84,11 @@ export type LiveData = {
    * everyone once the result is revealed: at its `recent` row's settlement time); none by default.
    */
   resultBouts?: Readonly<Record<string, readonly { round: number; result: 'victory' | 'defeat' }[]>>;
+  /**
+   * 2.0 (Task 16 fix round 1, SQL35 section 7): the demotions of v3 season closes: everyone reads the marks (`season_demotions`), an owner its
+   * own notices (`league_demotion_notices`, owner-only); none by default.
+   */
+  demotions?: readonly { gladiatorId: string; seasonId: string; fromLeague: string; toLeague: string; wins: number; bouts: number; demotedAtMs: number }[];
   /** Open marketplace offers (the public `market_offer_reads` view over the `market_offers` projection, M37), in any order. */
   market?: readonly MarketListing[];
   /** The visible game messages (the public `game_messages` table), in any order; none by default. */
@@ -485,6 +490,10 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     recent_results: { rows: due([...recent.values()]) },
     result_details: { rows: due(Object.entries(data.resultBouts ?? {}).map(([activity_id, bouts]) => ({ activity_id, bouts,
       reveal_at_ms: recent.get(activity_id)?.reveal_at_ms ?? 0 }))) },
+    season_demotions: { rows: (data.demotions ?? []).map(d => ({ season_index: Number(d.seasonId), league: d.fromLeague, gladiator_id: d.gladiatorId, to_league: d.toLeague })) },
+    league_demotion_notices: { private: true, rows: owner && ownsRows ? (data.demotions ?? []).filter(d => d.gladiatorId === owner.gladiatorId).map(d => ({
+      gladiator_id: d.gladiatorId, season_index: Number(d.seasonId), from_league: d.fromLeague, to_league: d.toLeague, wins: d.wins, bouts: d.bouts,
+      demoted_at_ms: d.demotedAtMs })) : [] },
     dungeon_fights: { rows: due([...(data.dungeonFights ?? [])]) },
     // Each season's rules version (M27, Patch 1.6): the one that opened it, 'v1' unless a test names another.
     seasons: { rows: seasons.map(s => ({ season_index: Number(s.seasonId), starts_at_ms: s.startsAtMs, ends_at_ms: s.endsAtMs, closed_at_ms: s.closedAtMs,
@@ -666,6 +675,11 @@ function condition(column: string, filter: string): Test {
       return row => values.some(v => compare(left(row), v) === 0);
     }
     case 'is': return row => (value === 'null' ? left(row) == null : String(left(row)) === value);
+    // PostgREST's like: * matches any run of characters (Task 16 fix round 1: the chips' evening filter, `summary->>bouts.like.*defeat*`).
+    case 'like': {
+      const pattern = new RegExp(`^${value.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's');
+      return row => { const text = left(row); return text !== null && pattern.test(String(text)); };
+    }
     case 'not': { const inner = condition(column, value); return row => !inner(row); }
     default: throw new Error(`Unsupported PostgREST filter ${column}=${filter}`);
   }

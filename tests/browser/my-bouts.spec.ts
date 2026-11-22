@@ -146,9 +146,18 @@ function liveBout(nowMs: number, slotsAgo: number, result: 'victory' | 'defeat')
     completion: { activityId, resolvedKind: 'arena', result, success: won, settledAtMs, replayExpiry },
   };
 }
-/** The My bouts reads the transport answered, by the chip each asked for ('all', 'won' or 'lost'). */
+/**
+ * The My bouts reads the transport answered, by the chip each asked for ('all', 'won' or 'lost'). A chip's read lists the rows of its result
+ * and every evening holding a bout of it (2.0 Task 16 fix round 1): `or=(summary->>result.eq.X,summary->>bouts.like.*X*)`; any other filter
+ * is named as it was sent, so a test sees it.
+ */
+const CHIP_READS: Readonly<Record<string, 'won' | 'lost'>> = {
+  '(summary->>result.eq.victory,summary->>bouts.like.*victory*)': 'won', '(summary->>result.eq.defeat,summary->>bouts.like.*defeat*)': 'lost' };
 const boutReads = (live: LiveTransport) => live.requests.filter(r => r.table === 'activities' && (r.query.get('select') ?? '').includes('starts_at_ms'))
-  .map(r => { const result = r.query.get('summary->>result'); return result === 'eq.victory' ? 'won' : result === 'eq.defeat' ? 'lost' : 'all'; });
+  .map(r => {
+    const or = r.query.get('or'), result = r.query.get('summary->>result');
+    return result !== null ? `summary->>result=${result}` : or === null ? 'all' : CHIP_READS[or] ?? `or=${or}`;
+  });
 
 type Row = { name: string; tag?: 'NPC' | 'TOURNAMENT'; letter: 'W' | 'L'; sub: string; gone?: boolean };
 /** The plan's Fixture reference, newest first, by day. */
@@ -785,7 +794,8 @@ test.describe('an Arena evening of three bouts (2.0)', () => {
     const results = await openMenu(page, 'Results');
     // Eight a page: the evening (its three bouts) and the next seven bouts.
     await expect(rows(results)).toHaveCount(10, { timeout: 45_000 });
-    await expect(results.getByRole('tab', { name: 'My bouts, 8 not watched', exact: true })).toHaveAttribute('aria-selected', 'true');
+    // Fix round 1 (the controller's ruling): watched is per evening, so the count counts the evening once: 1 + the 5 kept bouts.
+    await expect(results.getByRole('tab', { name: 'My bouts, 6 not watched', exact: true })).toHaveAttribute('aria-selected', 'true');
     const line = results.locator('[data-evening-line]');
     await expect(line).toHaveCount(1);
     await expect(line).toHaveText('Arena evening · 2:40\xA0AM3 bouts · 2 won · +8 renown · Rating +1');
@@ -805,6 +815,10 @@ test.describe('an Arena evening of three bouts (2.0)', () => {
     await expect(scene.locator('header p.eyebrow')).toHaveText(touch ? 'ARENA · BOUT 2 OF 3 · SAT 2:40\xA0AM' : 'ARENA · BOUT 2 OF 3 · SAT 10 OCT, 2:40\xA0AM');
     await expect(scene.getByRole('heading', { name: 'Aster vs Cassia', exact: true })).toBeVisible();
     expect(search(page).stage).toMatch(/:2$/);
+    // Fix round 1 (review Important 2, Minor 4): the counter counts bouts (bout 2 of the evening, of 3 + 5 kept bouts), and Up next is the
+    // evening's next bout in the mockup's words.
+    await expect(scene.locator('[data-bout-counter]')).toHaveText(touch ? '2 / 8' : 'Bout 2 of 8 in My bouts');
+    await expect(scene.locator('[data-up-next] p').nth(1)).toHaveText('Bout 3 of 3 · Aster vs Iron Warden · the same evening');
     await shot(page, testInfo, 'v3-evening-replay');
     await page.getByRole('button', { name: 'Back to My bouts', exact: true }).click();
     // Watching one bout marks its evening watched.
@@ -815,7 +829,29 @@ test.describe('an Arena evening of three bouts (2.0)', () => {
     await expect(recent.locator('p.eyebrow')).toHaveText('YOUR LAST EVENING · TODAY, 2:40\xA0AM');
     await expect(names(recent)).toHaveText(['vs Varro', 'vs Cassia', 'vs Iron Warden']);
     await expect(recent.locator('[data-sub]:visible')).toHaveText(['Bout 1 of 3 · +5 renown · Rating +6', 'Bout 2 of 3 · +1 renown · Rating −5', 'Bout 3 of 3 · +2 renown']);
-    await expect(recent.getByTestId('evening-total')).toHaveText('Evening: 2 of 3 won · +8 renown · Rating +1');
+    await expect(recent.getByTestId('evening-total')).toHaveText('Evening: 2 of 3 won · +8 renown · Rating +1 (1015 → 1016)');
     await shot(page, testInfo, 'v3-evening-arena');
+  });
+
+  // Fix round 1 (review Important 1: the approved mockup's "Won and Lost filter bouts"): Aster's evening, won 2–1, is under Lost with only
+  // its lost bout (Cassia), and under Won with its two won bouts; its line stays the evening's.
+  test('Won and Lost show only the matching bouts of an evening', async ({ page }, testInfo) => {
+    await openCamp(page, '/game/?mode=fixture&rules=v3');
+    const results = await openMenu(page, 'Results');
+    await expect(rows(results).first()).toBeVisible({ timeout: 45_000 });
+    await chip(results, 'Lost').click();
+    const evening = results.locator('[data-evening]');
+    await expect(evening).toHaveCount(1);
+    await expect(evening.locator('[data-bout-name]')).toHaveText(['vs Cassia']);
+    await expect(evening.locator('[data-evening-line]')).toHaveText('Arena evening · 2:40\xA0AM3 bouts · 2 won · +8 renown · Rating +1');
+    // The evening's bouts are a list named by its line (review Minor 5).
+    const lineId = await evening.locator('[data-evening-line]').getAttribute('id');
+    await expect(evening.locator('ul')).toHaveAttribute('aria-labelledby', lineId ?? 'missing');
+    // Every row listed lost: no row says Won.
+    await expect(rows(results).getByText('Won', { exact: true })).toHaveCount(0);
+    await expect(rows(results).getByText('Lost', { exact: true })).toHaveCount(await rows(results).count());
+    await shot(page, testInfo, 'v3-evening-lost-chip');
+    await chip(results, 'Won').click();
+    await expect(evening.locator('[data-bout-name]')).toHaveText(['vs Varro', 'vs Iron Warden']);
   });
 });

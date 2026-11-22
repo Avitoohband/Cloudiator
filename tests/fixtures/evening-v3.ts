@@ -36,7 +36,8 @@ export function v3EveningTimeline(logs: { win: BattleLog; loss: BattleLog; npc: 
     activityId: V3_EVENING_ID, resolvedKind: 'arena', result: 'victory', success: true,
     rewards: { money: 0, renown: 8, xp: 0, attributePoints: 0, items: [], overflowMoney: 0 },
     receiptId: fixtureUuid('v3-evening-receipt'), settledAtMs, replayExpiry: { state: 'available', expiresAtMs: settledAtMs + REPLAY_KEPT_MS },
-    ratingDelta: 1, bouts: structuredClone(V3_EVENING_BOUTS),
+    // Fix round 1: Aster's rating before the evening (the mockup's 1015 → 1016).
+    ratingDelta: 1, ratingBefore: 1015, bouts: structuredClone(V3_EVENING_BOUTS),
   };
   return { activityId: V3_EVENING_ID, serverNowMs: NOW, visibleThroughMs: NOW,
     stages: [stage(0, 'staging', start, reveal, 'Warming up'), ...bouts, stage(4, 'return', settledAtMs, settledAtMs, 'Results credited')], summary };

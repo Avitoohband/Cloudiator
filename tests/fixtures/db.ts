@@ -94,8 +94,10 @@ export async function resetIdentity() {
   await sql`truncate private.league_demotions, private.league_state`;
   // 2.0 balance (SQL35 section 6, M41): each gladiator's free attribute reset (on delete cascade too; by name for an honest RED).
   await sql`truncate public.attribute_resets`;
+  // Task 16 fix round 1 (SQL35 section 7): each owner's demotion notice (on delete cascade; by name for an honest RED).
+  await sql`truncate public.league_demotion_notices`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.
-  await sql`truncate public.seasons, public.season_standings, private.season_awards`;
+  await sql`truncate public.seasons, public.season_standings, public.season_demotions, private.season_awards`;
   // Game messages (M25) and each account's read marks (keyed by the account, outside the gladiators cascade): both emptied together,
   // restarting the identity, so the first message of a test is 1. Likewise each account's notifications mark (M25, also keyed by the account).
   // Patch 1.9 (M34): each account's feedback (keyed by the account; its answer references a team-reply message, so it is emptied

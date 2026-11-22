@@ -755,8 +755,17 @@ describe('v3 Arena evenings: results, reveal, settlement and history (Task 13)',
     expect(rise.reduce((rating, bout) => Math.max(0, rating + bout.outcome.ratingDelta), 4)).toBe(12);
     expect(await ratingOf(riser.gid)).toEqual({ rating: 10, wins: 2, losses: 1, public: 10 });
     expect(await renownOf(riser.gid) - renownBefore.get(riser.gid)!).toBe(11);
+    // Task 16 fix round 1 (A3): the summary also keeps the rating before the evening (the frozen 4), so the Arena card can say 4 → 10.
     expect((await sql`select summary from public.activities where gladiator_id=${riser.gid} and slot_index=${S}`)[0].summary)
-      .toMatchObject({ result: 'victory', success: true, ratingDelta: 6, rewards: { renown: 11 } });
+      .toMatchObject({ result: 'victory', success: true, ratingDelta: 6, ratingBefore: 4, rewards: { renown: 11 } });
+    // Task 16 fix round 1 (review Important 1): Won and Lost list every evening that holds a bout of their result, through the real Data API
+    // read: the riser's evening, won 2–1, is under Lost too (for its one lost bout) and under Won.
+    for (const filter of ['lost', 'won'] as const) {
+      const listed = await readBouts(riser.client, filter);
+      expect(listed.rows.map(row => row.evening?.bouts.map(bout => bout.result)), filter).toEqual([['defeat', 'victory', 'victory']]);
+    }
+    // My bouts carries the evening's rating before it.
+    expect((await readBouts(riser.client, 'all')).rows.map(row => row.ratingBefore)).toEqual([4]);
   }, 120_000);
 
   it('settles a v3 evening: renown and rating add up, counters count human bouts', async () => {
@@ -791,7 +800,7 @@ describe('v3 Arena evenings: results, reveal, settlement and history (Task 13)',
         .toEqual([{ money: 0, renown: expected.renown, reason: 'arena' }]);
       // The owner's summary: the evening's totals, its result by most bouts won, the applied rating change, and every bout.
       expect(activity.summary, name).toEqual({ activityId: activity.id, resolvedKind: 'arena', receiptId: activity.receipt, settledAtMs: expect.any(Number),
-        result: wins >= 2 ? 'victory' : 'defeat', success: wins >= 2, ratingDelta: expected.after - 4, replayExpiry: { state: 'expired' },
+        result: wins >= 2 ? 'victory' : 'defeat', success: wins >= 2, ratingDelta: expected.after - 4, ratingBefore: 4, replayExpiry: { state: 'expired' },
         rewards: { money: 0, renown: expected.renown, xp: 0, attributePoints: 0, overflowMoney: 0, items: [] }, bouts: expected.bouts });
       // The public history: one row a bout, in round order, each with its own result; the chips count bouts.
       const history = await readHistory(anonymous, owner.gid, 'arena');
@@ -804,10 +813,26 @@ describe('v3 Arena evenings: results, reveal, settlement and history (Task 13)',
       // My bouts: the evening's row with each of its bouts (renown and rating change per bout; the replays have expired by now).
       const mine = await readBouts(owner.client, 'all');
       expect(mine.rows, name).toHaveLength(1);
+      // Fix round 1 (review Important 1): the chip of a result the evening never had lists nothing (the loser won no bout, the winner lost none).
+      expect((await readBouts(owner.client, name === 'loser' ? 'won' : 'lost')).rows, name).toEqual([]);
+      expect((await readBouts(owner.client, name === 'loser' ? 'lost' : 'won')).rows.map(row => row.activityId), name).toEqual([activity.id]);
       expect(mine.rows[0], name).toMatchObject({ activityId: activity.id, kind: 'arena', result: wins >= 2 ? 'victory' : 'defeat', renown: expected.renown,
         ratingDelta: expected.after - 4, opponent: null, evening: { bouts: expected.bouts.map(bout => ({ ...bout, opponent: null, tieBreak: false })) } });
     }
   }, 120_000);
+
+  // Task 16 fix round 1 (A3): the settlement summary's validator keeps an evening's ratingBefore, a whole number beside its bouts only.
+  it('keeps a v3 evening\'s ratingBefore in the settlement summary only as a whole number beside its bouts', async () => {
+    const base = { result: 'victory', success: true, ratingDelta: 1, rewards: { money: 0, renown: 8, xp: 0, attributePoints: 0, overflowMoney: 0, items: [] },
+      replayExpiry: { state: 'expired' }, bouts: [{ round: 1, kind: 'human', result: 'victory', renown: 5, ratingDelta: 6 },
+        { round: 2, kind: 'human', result: 'defeat', renown: 1, ratingDelta: -5 }, { round: 3, kind: 'npc', result: 'victory', renown: 2, ratingDelta: 0 }] };
+    const safe = async (value: object) => (await sql`select private.safe_settlement(${sql.json(value as never)}) as value`)[0].value as Record<string, unknown>;
+    expect(await safe({ ...base, ratingBefore: 1015 })).toMatchObject({ ratingDelta: 1, ratingBefore: 1015, bouts: base.bouts });
+    expect(await safe(base)).not.toHaveProperty('ratingBefore');
+    const { bouts: _bouts, ...single } = base;
+    for (const bad of [{ ...single, ratingBefore: 1015 }, { ...base, ratingBefore: '1015' }, { ...base, ratingBefore: 1015.5 }, { ...base, ratingBefore: -1 }])
+      await expect(sql`select private.safe_settlement(${sql.json(bad as never)})`, JSON.stringify(bad.ratingBefore)).rejects.toThrow('invalid settlement outcome');
+  });
 
   it('cleans all three bouts at retention', async () => {
     await activate('v3');

@@ -79,6 +79,8 @@ export function boutRow(bout: MyBout, nowMs: number | null, clock: ClockMode, ti
 
 // ------------------------------------------------------------------ a v3 Arena evening (2.0): three bouts in one row of the list
 
+/** An evening's name where it is one row (the Arena card's older evenings). */
+const EVENING_NAME = 'Arena evening';
 /** "bout 2 of 3" (a phone and the Arena card start it with a capital). */
 const boutOf = (round: number, of: number, capital = false) => `${capital ? 'Bout' : 'bout'} ${round} of ${of}`;
 
@@ -112,10 +114,21 @@ export function eveningBoutRow(bout: MyBout, evening: MyEveningBout, nowMs: numb
   return { kept, badge, name, tag, sub, action, label: `${kept ? 'Watch' : 'Result'}: ${name}, ${boutOf(evening.round, of)}${when ? `, ${when}` : ''}` };
 }
 
-/** An evening's bouts won and its line's parts: "3 bouts · 2 won · +8 renown · Rating +1" (no renown or rating part when there is none). */
-function eveningParts(bout: MyBout): { won: number; of: number; parts: string[] } {
+/**
+ * An evening's bouts won and its line's parts: "3 bouts · 2 won · +8 renown · Rating +1" (no renown or rating part when there is none).
+ * `ratings` (the Arena card's total) adds the ratings before and after it, "Rating +1 (1015 → 1016)", when the evening carries the first.
+ */
+function eveningParts(bout: MyBout, ratings = false): { won: number; of: number; parts: string[] } {
   const bouts = bout.evening?.bouts ?? [], won = bouts.filter(one => one.result === 'victory').length;
-  return { won, of: bouts.length, parts: [bout.renown > 0 ? `+${bout.renown} renown` : '', bout.ratingDelta ? ratingText(bout.ratingDelta) : ''].filter(Boolean) };
+  const rating = !bout.ratingDelta ? '' : ratings && bout.ratingBefore !== undefined
+    ? `${ratingText(bout.ratingDelta)} (${bout.ratingBefore} → ${bout.ratingBefore + bout.ratingDelta})` : ratingText(bout.ratingDelta);
+  return { won, of: bouts.length, parts: [bout.renown > 0 ? `+${bout.renown} renown` : '', rating].filter(Boolean) };
+}
+
+/** The bouts of an evening a chip shows (the approved mockup: "Won and Lost filter bouts"): every bout under All, the matching ones else. */
+export function eveningBoutsShown(bout: MyBout, filter: BoutFilter): MyEveningBout[] {
+  const bouts = bout.evening?.bouts ?? [];
+  return filter === 'all' ? bouts : bouts.filter(one => one.result === (filter === 'won' ? 'victory' : 'defeat'));
 }
 
 /** My bouts' line over a v3 evening's bouts (the approved mockup): "Arena evening · 2:40 AM" and "3 bouts · 2 won · +8 renown · Rating +1". */
@@ -136,17 +149,26 @@ export function recentEvening(bout: MyBout, nowMs: number | null, clock: ClockMo
     const row = eveningBoutRow(bout, evening, nowMs, clock, timeZone);
     return { ...row, sub: { wide: row.sub.narrow, narrow: row.sub.narrow } };
   });
-  const { won, of, parts } = eveningParts(bout);
+  const { won, of, parts } = eveningParts(bout, true);
   return { eyebrow: ['YOUR LAST EVENING', when.toUpperCase()].filter(Boolean).join(SEP), rows, total: [`Evening: ${won} of ${of} won`, ...parts].join(SEP) };
 }
 
-/** The Arena menu's relative day, time and one detail, with My bouts' retention and identity rules. */
+/**
+ * The Arena menu's relative day, time and one detail, with My bouts' retention and identity rules. A v3 evening listed there (an older
+ * evening under a newer tournament run; fix round 1, review Important 2) is "Arena evening", with its line: "Today, 2:40 AM · 3 bouts ·
+ * 2 won · +8 renown · Rating +1"; its Watch opens its first bout.
+ */
 export function recentRow(bout: MyBout, nowMs: number | null, clock: ClockMode, timeZone?: string): BoutRowText {
   const row = boutRow(bout, nowMs, clock, timeZone);
   const day = dayText(bout.foughtAtMs, timeZone);
   const days = nowMs === null ? null : calendarDays(bout.foughtAtMs, nowMs, timeZone);
   const relative = days === 0 ? 'Today' : days !== null && days > 0 && days <= 6 ? day.split(' ')[0] : day;
   const when = [relative, timeOfDay(bout.foughtAtMs, clock, timeZone)].filter(Boolean).join(', ');
+  if (bout.evening) {
+    const sub = [when, row.kept ? eveningLine(bout, clock, timeZone).detail : 'replay no longer kept'].filter(Boolean).join(SEP);
+    const stamp = [dayText(bout.foughtAtMs, timeZone), timeOfDay(bout.foughtAtMs, clock, timeZone)].filter(Boolean).join(', ');
+    return { ...row, name: EVENING_NAME, tag: null, sub: { wide: sub, narrow: sub }, label: `${row.kept ? 'Watch' : 'Result'}: ${EVENING_NAME}${stamp ? `, ${stamp}` : ''}` };
+  }
   if (row.kept && bout.arenaMode === 'unranked') {
     const sub = ['Unranked Arena', when, bout.renown > 0 ? `+${bout.renown} renown` : '', 'Rating unchanged'].filter(Boolean).join(SEP);
     return { ...row, sub: { wide: sub, narrow: sub } };
@@ -173,9 +195,12 @@ export function dayGroups(bouts: readonly MyBout[], nowMs: number, timeZone?: st
   return [...groups].map(([day, list]) => ({ label: `${day !== '' && day === today ? 'TODAY · ' : ''}${day.toUpperCase()}`, bouts: list }));
 }
 
-/** The tab's count: the kept replays among `bouts` with no watched mark on this device (a v3 evening counts each of its bouts). */
+/**
+ * The tab's count: the kept replays among `bouts` with no watched mark on this device. A v3 evening counts once (fix round 1, the
+ * controller's ruling: watched stays per evening, so the count matches the dots).
+ */
 export function unwatchedCount(bouts: readonly MyBout[], watched: ReadonlySet<string>, nowMs: number | null): number {
-  return bouts.filter(bout => keptAt(bout, nowMs) && !watched.has(bout.activityId)).reduce((sum, bout) => sum + (bout.evening?.bouts.length ?? 1), 0);
+  return bouts.filter(bout => keptAt(bout, nowMs) && !watched.has(bout.activityId)).length;
 }
 
 const EMPTY: Record<BoutFilter, string> = {
@@ -295,16 +320,28 @@ export const FIGHT_AGAIN = '⚔ Fight again';
 /** The Result card's line for a practice fight, where an Arena bout says its rewards and how long its replay is kept. */
 export const PRACTICE_NOTE = 'Practice fights give no rewards and change nothing. Close this and the fight is gone.';
 
-/** The position among loaded kept replays, with + while another page exists. */
-export function counterText(queue: QueueEntries): { wide: string; narrow: string } {
-  const total = `${queue.entries.length}${queue.more ? '+' : ''}`;
-  return { wide: `Bout ${queue.index + 1} of ${total} in My bouts`, narrow: `${queue.index + 1} / ${total}` };
+/**
+ * The position among the loaded kept replays' bouts, with + while another page exists. A v3 evening counts each of its bouts, and its
+ * `chapter` (the bout shown) is the position inside it (fix round 1, review Important 2: bout 2 of an evening never reads "Bout 1 of 6").
+ */
+export function counterText(queue: QueueEntries, chapter = 0): { wide: string; narrow: string } {
+  const size = (row: MyBout) => row.evening?.bouts.length ?? 1;
+  const before = queue.entries.slice(0, queue.index).reduce((sum, row) => sum + size(row), 0);
+  const current = queue.entries[queue.index];
+  const at = before + (current?.evening ? Math.min(Math.max(0, chapter), size(current) - 1) : 0) + 1;
+  const total = `${queue.entries.reduce((sum, row) => sum + size(row), 0)}${queue.more ? '+' : ''}`;
+  return { wide: `Bout ${at} of ${total} in My bouts`, narrow: `${at} / ${total}` };
 }
 
 /** Up next comes from the next chapter's revealed log or the next kept row, through the shared clock formatter. */
 export function upNextText(next: { a: string; b: string | null; kind: 'arena' | 'tournament'; foughtAtMs: number }
   | { a: string; b: string; chapter: string }, clock: ClockMode, timeZone?: string): { wide: string; narrow: string } {
   const names = next.b ? `${next.a} vs ${next.b}` : next.a;
+  // A v3 evening's next bout (the approved mockup): "Bout 2 of 3 · Aster vs Cassia · the same evening".
+  if ('chapter' in next && /^Bout [1-3] of [1-3]$/.test(next.chapter)) {
+    const text = [next.chapter, names, 'the same evening'].join(SEP);
+    return { wide: text, narrow: text };
+  }
   if ('chapter' in next) return { wide: `${names}${SEP}${next.chapter}`, narrow: `${names}${SEP}${next.chapter}` };
   const day = dayText(next.foughtAtMs, timeZone);
   const time = timeOfDay(next.foughtAtMs, clock, timeZone);

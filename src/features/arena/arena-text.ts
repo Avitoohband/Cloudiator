@@ -99,20 +99,18 @@ export function shownLeagues(active: Rules, season?: Rules | null): readonly Lea
 /**
  * "How leagues work" after the thresholds (the standings' explanation): the pairing, rating, sentinel and season sentences. Under rules v3
  * (2.0, the approved mockup) an evening is three bouts against three different opponents, an evening's bout moves the rating by K = 12 and a
- * tournament's by K = 24, and the season's end can move a busy league's lowest win rates down one league (the second paragraph): only regular
- * Arena bouts against players count there, a promoted gladiator is safe that season and the next, and the way back climbs one league a time.
+ * tournament's by K = 24. The move-down paragraph is `moveDownRule` (seasons/demotion-text.ts), shown only for a season opened under v3.
  */
 export function leagueExplain(rules: Rules = RULES_V1): string[] {
   const { initial, k } = rules.rating, { minimumHumanBouts } = rules.seasons;
   if (!isRulesV3(rules)) {
     return [`Regular Arena bouts pair gladiators within a league. Ratings start at ${initial} in each league and season and change by Elo (K = ${k}) after human bouts; NPC fallback bouts never change rating. Standings rank by rating, then human wins, then fewer human losses. A season lasts 28 days; placement rewards need at least ${minimumHumanBouts} human bouts in the league.`];
   }
-  const { bouts, ratingK } = rules.arenaEvening, demotion = rules.leagueDemotion;
+  const { bouts, ratingK } = rules.arenaEvening;
   const sentinels = leaguesFor(rules).map(leagueName);
   const list = `${sentinels.slice(0, -1).join(', ')} or ${sentinels.at(-1)}`;
   return [
     `Regular Arena bouts pair gladiators within a league: ${bouts === 3 ? 'three' : bouts} each evening, against ${bouts === 3 ? 'three' : bouts} different opponents. Ratings start at ${initial} in each league and season. Each human bout moves them by Elo, K = ${ratingK} in an Arena evening and K = ${k} in a tournament. With no free opponent you meet your league’s Sentinel (${list} Sentinel): NPC bouts never change rating. Standings rank by rating, then human wins, then fewer human losses. A season lasts 28 days; placement rewards need at least ${minimumHumanBouts} human bouts in the league.`,
-    `At a season’s end, in a league with at least ${demotion.minimumLeagueSize} active gladiators, the lowest ${Math.round(demotion.bottomShare * 100)}% by win rate among those with ${demotion.minimumBouts} or more regular Arena bouts against players move down one league; tournament bouts do not count. Bronze never drops, and a gladiator promoted this season or the last is safe. To climb back: a later season with ${demotion.minimumBouts} such bouts, at least half of them won, lifts you one league.`,
   ];
 }
 

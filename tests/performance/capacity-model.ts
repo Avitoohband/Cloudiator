@@ -154,6 +154,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // 2.0 balance (SQL35 section 6, M41): one free attribute reset per gladiator in camp at the rules switch (never one for a later
   // gladiator), granted once and marked used once, in place: at most one row per player, kept with the gladiator.
   'public.attribute_resets': { retention: 'player' },
+  // Task 16 fix round 1 (SQL35 section 7): a v3 close's demotion marks (kept with the season archive) and each owner's notice.
+  'public.season_demotions': { retention: 'season' }, 'public.league_demotion_notices': { retention: 'player' },
   // One last Arena meeting per human and fixed bot, at most five rows per human.
   'private.bot_arena_history': { retention: 'player' },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },

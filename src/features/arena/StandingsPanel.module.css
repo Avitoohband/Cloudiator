@@ -191,6 +191,21 @@
   margin: 0.5rem 0 0;
 }
 
+/* A finished v3 season's move down (Task 16 fix round 1; the approved mockup's pill). */
+.movedDown {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border: 1px solid #b9775a;
+  border-radius: 999px;
+  background: #3a2219;
+  color: #ffc9a8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .leagues {
   display: flex;
   flex-wrap: wrap;

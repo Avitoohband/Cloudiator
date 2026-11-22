@@ -24,6 +24,9 @@ import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import { displayRules } from '../../lib/rules-version';
 import { leagueExplain, leagueName, leagueRules, shownLeagues } from './arena-text';
+import { isRulesV3 } from '@domain/rules';
+import type { SeasonDemotion } from '../../lib/api/reads';
+import { moveDownFootnote, moveDownMark, moveDownRule } from '../seasons/demotion-text';
 import { LeagueBadge } from './LeagueBadge';
 import {
   ELIGIBLE_NOTE, PLACE_HEADERS, medalOf, placeParts, promotionNote, qualifyText, seasonEnds, seasonLabel, seasonName, seasonPrizeNote, seasonPrizeTable,
@@ -43,6 +46,8 @@ export type StandingsReads = {
   profile?(id: GladiatorId): Promise<{ combatStrength: number | null; rating: number }>;
   seasons?(): Promise<SeasonView[]>;
   standingOf?(league: LeagueId, gladiatorId: GladiatorId): Promise<StandingRow | null>;
+  /** 2.0 (Task 16 fix round 1): a finished v3 season's demotion marks of one league; without it no row is marked. */
+  seasonDemotions?(seasonId: string, league: LeagueId): Promise<SeasonDemotion[]>;
 };
 
 /** Fixture builds only (NEXT_PUBLIC_FIXTURE_ENABLED): standings reads so far, for refresh checks. */
@@ -108,6 +113,11 @@ export type StandingsModel = {
   seasons: readonly SeasonView[];
   /** The shared display clock's time, for the current season's countdown. */
   nowMs: number;
+  /**
+   * 2.0 (Task 16 fix round 1): a finished v3 season's moves down in the shown league, by gladiator id (the league each moved to); absent
+   * before they are read, or for any other season.
+   */
+  movedDown?: ReadonlyMap<string, LeagueId>;
 };
 
 /** An archived row's place: the medal is decoration (hidden from screen readers), so "1st · Champion" is heard once. */
@@ -231,6 +241,11 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
   const seasonRules = season ? displayRules(season.rulesVersion) : null;
   const leagues = shownLeagues(rules, seasonRules);
   const explained = seasonRules && leagues.length > leagueRules(rules).length ? seasonRules : rules;
+  // The move-down rule applies only to a season opened under v3 (plan decision D6; fix round 1, review Minor 2), and only it is explained.
+  const moveDown = seasonRules && isRulesV3(seasonRules) ? moveDownRule(seasonRules) : null;
+  // A finished v3 season's rows that moved down (the approved mockup's final standings): a mark each, and the footnote under the table.
+  const movedDown = archived ? model.movedDown : undefined;
+  const movedTo = movedDown && rows.some(row => movedDown.has(row.gladiatorId)) ? movedDown.get(rows.find(row => movedDown.has(row.gladiatorId))!.gladiatorId)! : null;
   return (
     <section className={styles.standings} aria-labelledby={titleId}>
       <div className="section-title">
@@ -302,6 +317,8 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
                           {archived && row.awardPlace !== null && <MedalPill place={row.awardPlace} />}
                           {row.promoted && <span className={styles.promoted}>Promoted</span>}
                           {row.inactive && <span className={styles.inactive}>Inactive</span>}
+                          {movedDown?.has(row.gladiatorId) && <span className={styles.movedDown} data-moved-down={movedDown.get(row.gladiatorId)}>
+                            <LeagueBadge league={movedDown.get(row.gladiatorId)!} />{moveDownMark(movedDown.get(row.gladiatorId)!)}</span>}
                           {!archived && row.rewardEligible && <span className={styles.eligible}>✓ Eligible</span>}
                         </span></td>
                       </tr>
@@ -309,6 +326,7 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
                   </table>
                 </div>
                 <p className={`muted ${styles.footnote}`}>{archived ? promotionNote(rows, league) : ELIGIBLE_NOTE}</p>
+                {movedTo && <p className={`muted ${styles.footnote}`} data-testid="moved-down-note">{moveDownFootnote(movedTo, seasonRules ?? rules)}</p>}
               </>}
       <PanelFooter><Pager list={paged} show /></PanelFooter>
 
@@ -317,6 +335,7 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
         <p>Each league is set by a progression index from your level, every attribute point you have earned and the best gear you have ever owned. It never drops when you unequip gear, sell items or respec, and promotion applies at slot boundaries.</p>
         <ul>{leagueRules(explained).map(r => <li key={r.league}><strong><LeagueBadge league={r.league} />{leagueName(r.league)}</strong>: index {r.range}</li>)}</ul>
         {leagueExplain(explained).map(text => <p key={text.slice(0, 24)}>{text}</p>)}
+        {moveDown && <p data-testid="move-down-rule">{moveDown}</p>}
       </section>
     </section>
   );
@@ -385,6 +404,8 @@ export function StandingsPanel({ reads, owner, clock, revision, onProfile, timeZ
   /** The season list as last read (kept when a later read fails), or null before the first one succeeds. */
   const [seasons, setSeasons] = useState<SeasonView[] | null>(null);
   const [mine, setMine] = useState<{ id: string; league: LeagueId; season: OwnSeason } | null>(null);
+  /** A finished v3 season's moves down of one league, with the season and league they were read for (Task 16 fix round 1). */
+  const [marks, setMarks] = useState<{ key: string; moved: ReadonlyMap<string, LeagueId> } | null>(null);
   const now = useNow(clock);
   const request = useRef(0);
   const seasonsRequest = useRef(0);
@@ -519,13 +540,23 @@ export function StandingsPanel({ reads, owner, clock, revision, onProfile, timeZ
   const listedSeason = seasonId ? list.find(s => s.seasonId === seasonId) : undefined;
   const ownSeason: OwnSeason = !reads?.standingOf ? { status: 'unavailable' }
     : mine && mine.id === ownerId && mine.league === ownLeague ? mine.season : { status: 'loading' };
+  const archived = current ? current.archived : listedSeason ? listedSeason.closedAtMs !== null : false;
+  // Task 16 fix round 1: a finished season opened under v3 marks its moves down (one read per season and league; a failure marks none).
+  const marksKey = archived && seasonId && listedSeason?.rulesVersion === 'v3' && reads?.seasonDemotions ? `${seasonId}|${league}` : null;
+  useEffect(() => {
+    if (!marksKey || !reads?.seasonDemotions || marks?.key === marksKey) return;
+    let alive = true;
+    const [season, which] = marksKey.split('|') as [string, LeagueId];
+    reads.seasonDemotions(season, which).then(found => { if (alive) setMarks({ key: marksKey, moved: new Map(found.map(mark => [mark.gladiatorId, mark.toLeague])) }); },
+      () => { if (alive) setMarks({ key: marksKey, moved: new Map() }); });
+    return () => { alive = false; };
+  }, [marksKey, reads, marks]);
   const model: StandingsModel = {
-    league, rows, nextCursor: current ? current.nextCursor : null,
-    seasonId, archived: current ? current.archived : listedSeason ? listedSeason.closedAtMs !== null : false,
+    league, rows, nextCursor: current ? current.nextCursor : null, seasonId, archived,
     status: page && !current && status !== 'failed' ? 'loading' : status, ownerId,
     own: owner ? { name: owner.name, league: owner.progression.league, rating: owner.progression.rating, renown: owner.wallets.renown,
       combatStrength: strength && strength.id === owner.gladiatorId ? strength.value : null, season: ownSeason } : null,
-    seasons: list, nowMs: now,
+    seasons: list, nowMs: now, movedDown: marksKey && marks?.key === marksKey ? marks.moved : undefined,
   };
   // Picking the newest open season follows the current season again; any other pick stays on that season.
   const pick = (id: string) => setChosen(list.find(s => s.closedAtMs === null)?.seasonId === id ? null : id);

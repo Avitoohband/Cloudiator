@@ -111,6 +111,8 @@
 --      floored at 0 (D3); adds one human win or loss a human bout; writes the results stage after the bouts (ordinal 4). The summary:
 --      the evening's renown, a victory when most of its bouts were won, the applied rating change, and bouts, one a bout in round order
 --      ({round, kind, result, renown, ratingDelta}, the nominal change; never public). A v3 evening has no arenaMode of its own.
+--      Task 16 fix round 1: a rated evening's summary also keeps ratingBefore, its frozen pre-evening rating (never public), and
+--      private.safe_settlement accepts it beside the bouts only (a whole number).
 --    - public.result_details gains bouts (jsonb, null for every row but a v3 evening's; CHECK result_details_bouts_check: an Arena row's
 --      array of one to three). private.result_details_on_activity (restated from 31-history-sellers.sql) and its backfill take the
 --      league of an evening's first bout (31's scalar subquery raises on three side rows) and keep, of the summary's bouts, each round
@@ -211,6 +213,19 @@
 --      it, or removes it when that league is the gladiator's index league; private.boundary_recompute_leagues (unchanged) then places
 --      the gladiator at least(index league, cap) at its next boundary, and each further league needs another earned lift.
 --
+-- 7. The demotion reads (Task 16 fix round 1; the controller's ruling: a demoted player must be told, as the approved mockup shows: the
+--    marks in a finished season's standings and a notice at the season's end).
+--    - public.season_demotions (new): one row per demotion of a v3 close: its season, the league the gladiator left, the gladiator and
+--      the league below (season_demotions_step_check: the five adjacent pairs). Read as public.season_standings is (the archive beside
+--      it): row security on, a player_read policy using (true) for anon and authenticated, SELECT for both; service_role SELECT and
+--      INSERT; no foreign key (archives outlive their characters, as season_standings); private.guard_frozen refuses every update and
+--      delete.
+--    - public.league_demotion_notices (new): one row per demotion for its owner's notice: the season, the leagues, and the regular-Arena
+--      human bouts and wins the rule counted that season (the evening counters), and when the close ran. Its owner reads its own rows
+--      (the owner_read recipe of public.attribute_resets); service_role SELECT and INSERT; no client role writes it; it goes with its
+--      gladiator (on delete cascade); private.guard_frozen refuses every update.
+--    - private.close_season (section 5's statement, edited in place): with each demotion row it writes one row of each.
+--
 -- Lock order (section 1): the switch takes the coordinator row, as every boundary step does, and writes only private.rules_versions,
 -- public.world_revision_state and private.rules_switches (no account or wallet lock); section 6 adds the population fence after the
 -- coordinator and its inserts into public.attribute_resets, whose foreign-key checks take FOR KEY SHARE on every gladiator row (see
@@ -251,6 +266,8 @@
 -- order can deadlock with it; PostgreSQL aborts one, and an aborted boundary is retried whole). private.boundary_recompute_leagues
 -- reads and writes the member's league state row under the account lock and gladiator row it already holds; private.guard_league
 -- reads private.league_demotions inside the update it guards. The other restated and edited functions keep their sources' locks.
+-- Section 7 (Task 16 fix round 1): the close inserts each demotion's two projection rows right after its demotion row, under the same
+-- account lock and gladiator row; the new tables lock nothing else.
 --
 -- Lock order (section 6): creating public.attribute_resets and its update trigger locks nothing else. The switch takes the coordinator
 -- row, then the population fence (advisory lock 1600001,1, exclusive), then inserts the grants: no account or wallet lock, but each
@@ -2385,6 +2402,11 @@ begin
     end loop;
     result:=result||jsonb_build_object('bouts',bouts);
   end if;
+  -- SQL35 section 4 (Task 16 fix round 1): a rated v3 evening's rating before it, beside its bouts only.
+  if value ? 'ratingBefore' then
+    if not (value ? 'bouts') or not private.safe_integer(value->'ratingBefore') then raise exception 'invalid settlement outcome'; end if;
+    result:=result||jsonb_build_object('ratingBefore',value->'ratingBefore');
+  end if;
   return result;
 end $$;
 revoke all on function private.safe_settlement(jsonb) from public,anon,authenticated;
@@ -2493,7 +2515,9 @@ begin
       'ratingDelta',case when rated.battle_id is null then 0 else after-before end,
       'replayExpiry',case when private.planning_now_ms()<a.ends_at_ms+604800000
         then jsonb_build_object('state','available','expiresAtMs',a.ends_at_ms+604800000) else jsonb_build_object('state','expired') end,
-      'bouts',bouts);
+      'bouts',bouts)
+      -- Task 16 fix round 1: a rated evening keeps its frozen rating before it (the Arena card's "1015 → 1016").
+      ||case when rated.battle_id is null then '{}'::jsonb else jsonb_build_object('ratingBefore',before) end;
   end if;
   select * into seat from private.arena_assignment_sides where activity_id=activity;
   select * into x from private.arena_assignments where battle_id=seat.battle_id;
@@ -2978,7 +3002,7 @@ begin
       ), pools as (
         select e.league,count(*)/10 as quota from eligible e group by e.league having count(*)>=10
       )
-      select e.gladiator_id,e.owner_id,e.league from eligible e join pools p on p.league=e.league
+      select e.gladiator_id,e.owner_id,e.league,e.wins,e.bouts from eligible e join pools p on p.league=e.league
       where (select count(*) from eligible o where o.league=e.league and o.wins::numeric*e.bouts<=e.wins::numeric*o.bouts)<=p.quota
       order by e.gladiator_id
     loop
@@ -2988,6 +3012,10 @@ begin
       lower_league:=(array['bronze','silver','gold','platinum','diamond','champion'])[private.league_rank(demoted.league)-1];
       insert into private.league_demotions(gladiator_id,season_index,from_league,to_league)
         values(demoted.gladiator_id,season,demoted.league,lower_league);
+      -- SQL35 section 7 (Task 16 fix round 1): the public mark beside the archive, and the owner's notice with the counts the rule read.
+      insert into public.season_demotions(season_index,league,gladiator_id,to_league) values(season,demoted.league,demoted.gladiator_id,lower_league);
+      insert into public.league_demotion_notices(gladiator_id,season_index,from_league,to_league,wins,bouts,demoted_at_ms)
+        values(demoted.gladiator_id,season,demoted.league,lower_league,demoted.wins,demoted.bouts,now_ms);
       update public.gladiators set league=lower_league where id=demoted.gladiator_id;
       insert into private.league_state(gladiator_id,capped_league,demoted_season) values(demoted.gladiator_id,lower_league,season)
         on conflict (gladiator_id) do update set capped_league=excluded.capped_league,demoted_season=excluded.demoted_season;
@@ -3215,6 +3243,51 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
   left join public.daily_rewards d on d.gladiator_id=g.id
   left join public.stamina_potion_days p on p.gladiator_id=g.id
   left join public.attribute_resets ar on ar.gladiator_id=g.id;
+
+-- 7. The demotion reads (Task 16 fix round 1).
+
+-- One row per demotion of a v3 season close, for every reader, beside the standings archive (no foreign key, as public.season_standings).
+create table if not exists public.season_demotions (
+  season_index bigint not null check (season_index >= 0),
+  league text not null,
+  gladiator_id uuid not null,
+  to_league text not null,
+  primary key (season_index,gladiator_id),
+  constraint season_demotions_step_check check ((league,to_league) in
+    (('silver','bronze'),('gold','silver'),('platinum','gold'),('diamond','platinum'),('champion','diamond')))
+);
+alter table public.season_demotions enable row level security;
+revoke all on public.season_demotions from public,anon,authenticated,service_role;
+grant select on public.season_demotions to anon,authenticated;
+grant select,insert on public.season_demotions to service_role;
+drop policy if exists player_read on public.season_demotions;
+create policy player_read on public.season_demotions for select to anon,authenticated using (true);
+drop trigger if exists guard_frozen on public.season_demotions;
+create trigger guard_frozen before update or delete on public.season_demotions for each row execute function private.guard_frozen();
+
+-- One row per demotion for its owner's notice: the leagues, the season's regular-Arena human bouts and wins the rule counted, and when.
+create table if not exists public.league_demotion_notices (
+  gladiator_id uuid not null references public.gladiators(id) on delete cascade,
+  season_index bigint not null check (season_index >= 0),
+  from_league text not null,
+  to_league text not null,
+  wins bigint not null check (wins >= 0),
+  bouts bigint not null,
+  demoted_at_ms bigint not null check (demoted_at_ms >= 0),
+  primary key (gladiator_id,season_index),
+  constraint league_demotion_notices_bouts_check check (bouts >= wins),
+  constraint league_demotion_notices_step_check check ((from_league,to_league) in
+    (('silver','bronze'),('gold','silver'),('platinum','gold'),('diamond','platinum'),('champion','diamond')))
+);
+alter table public.league_demotion_notices enable row level security;
+revoke all on public.league_demotion_notices from public,anon,authenticated,service_role;
+grant select on public.league_demotion_notices to authenticated;
+grant select,insert on public.league_demotion_notices to service_role;
+drop policy if exists owner_read on public.league_demotion_notices;
+create policy owner_read on public.league_demotion_notices for select to authenticated using
+  (gladiator_id in (select id from public.gladiators where owner_id=(select auth.uid())));
+drop trigger if exists guard_frozen on public.league_demotion_notices;
+create trigger guard_frozen before update on public.league_demotion_notices for each row execute function private.guard_frozen();
 
 notify pgrst, 'reload schema';
 commit;

@@ -832,6 +832,11 @@ export type MyBout = {
    * and no single opponent (`opponent` null, `tieBreak` false); each bout names its own.
    */
   evening?: { bouts: MyEveningBout[] };
+  /**
+   * A v3 evening's rating before it (2.0, SQL35 section 4, Task 16 fix round 1: the settled summary's ratingBefore), so the Arena card can
+   * say "Rating +1 (1015 → 1016)"; absent for an older evening, a v1 or v2 bout and a tournament run.
+   */
+  ratingBefore?: number;
 };
 /**
  * One bout of a v3 Arena evening as My bouts shows it: its round, its opponent's kind, its own result, renown and nominal rating change
@@ -885,7 +890,8 @@ type BoutInput = { activityId: unknown; gladiatorId: string; slotIndex: unknown;
   /** A v3 evening's bout stages by ordinal (its round), read only while the replay is kept; each names its own bout's opponent. */
   boutStages?: ReadonlyMap<number, LastBout> | null };
 /** A bout read and checked, before its opponent: what a row of `activities` says (the replay's state decides whether the names are read). */
-type BoutParts = Omit<MyBout, 'opponent' | 'tieBreak' | 'round' | 'evening'> & { gladiatorId: string; eveningBouts?: EveningBoutSummary[] };
+type BoutParts = Omit<MyBout, 'opponent' | 'tieBreak' | 'round' | 'evening' | 'ratingBefore'> & { gladiatorId: string; eveningBouts?: EveningBoutSummary[];
+  ratingBefore?: number };
 const ACTIVITY_ID = GLADIATOR_ID;
 const EVENING_KINDS: readonly unknown[] = ['human', 'npc', 'bot'];
 /**
@@ -923,7 +929,9 @@ function boutParts(input: Omit<BoutInput, 'lastBout'>): BoutParts | null {
   if (summary.bouts !== undefined && (eveningBouts === null || kind !== 'arena')) return null;
   return { activityId, gladiatorId, kind, slotIndex, foughtAtMs: kind === 'arena' ? startsAtMs + RULES_V1.arena.revealAfterMs : startsAtMs, settledAtMs: summary.settledAtMs,
     result: summary.result, renown: rewards.renown, ratingDelta: typeof delta === 'number' ? delta : null, replayExpiry,
-    ...(kind === 'arena' && summary.arenaMode === 'unranked' ? { arenaMode: 'unranked' as const } : {}), ...(eveningBouts ? { eveningBouts } : {}) };
+    ...(kind === 'arena' && summary.arenaMode === 'unranked' ? { arenaMode: 'unranked' as const } : {}), ...(eveningBouts ? { eveningBouts } : {}),
+    // Task 16 fix round 1: a v3 evening's rating before it, when the summary carries a whole one.
+    ...(eveningBouts && whole(summary.ratingBefore) ? { ratingBefore: summary.ratingBefore } : {}) };
 }
 const TIE_BREAKS: readonly unknown[] = ['simultaneous-defeat', 'equal-health-fraction'];
 /**
@@ -933,11 +941,11 @@ const TIE_BREAKS: readonly unknown[] = ['simultaneous-defeat', 'equal-health-fra
  * never lends a row its opponent, its tie-break or its round (Arena replays Task 2 review, carried to Task 4).
  */
 function withLastBout(parts: BoutParts, lastBout: LastBout | null, boutStages: ReadonlyMap<number, LastBout> | null = null): MyBout {
-  const { gladiatorId, eveningBouts, ...bout } = parts;
+  const { gladiatorId, eveningBouts, ratingBefore, ...bout } = parts;
   const keeps = bout.replayExpiry.state === 'available';
   if (eveningBouts) {
     // A v3 evening (2.0): no single opponent for the row; each bout is named from its own round's stage, under the same rule.
-    return { ...bout, tieBreak: false, round: null, opponent: null, evening: { bouts: eveningBouts.map(evening => {
+    return { ...bout, tieBreak: false, round: null, opponent: null, ...(ratingBefore !== undefined ? { ratingBefore } : {}), evening: { bouts: eveningBouts.map(evening => {
       const named = boutNames(gladiatorId, keeps ? boutStages?.get(evening.round) ?? null : null, evening.kind === 'bot');
       return { ...evening, opponent: named.opponent, tieBreak: named.tieBreak };
     }) } };
@@ -1034,7 +1042,9 @@ export async function readBouts(client: SupabaseClient, filter: BoutFilter, curs
   const clock = await readRevision(client);
   let query = client.from('activities').select('id,gladiator_id,slot_index,starts_at_ms,resolved_kind,settled_at_ms,summary')
     .eq('status', 'completed').in('resolved_kind', ['arena', 'tournament']).not('summary', 'is', null).lte('settled_at_ms', clock.serverNowMs);
-  if (options.result) query = query.eq('summary->>result', options.result);
+  // Won and Lost list every row of that result and, since 2.0, every v3 evening that holds a bout of it (Task 16 fix round 1, review
+  // Important 1: the approved mockup's chips filter bouts). The bouts' JSON text holds "victory" or "defeat" only as a bout's result.
+  if (options.result) query = query.or(`summary->>result.eq.${options.result},summary->>bouts.like.*${options.result}*`);
   if (options.before !== null) query = query.lt('slot_index', options.before);
   const fetched = (checked(await query.order('slot_index', { ascending: false }).limit(BOUTS_PAGE)) as unknown as BoutRow[]).slice(0, BOUTS_PAGE);
   const parts = fetched.map(row => (typeof row.gladiator_id === 'string'
@@ -1071,6 +1081,48 @@ type SeasonRead = { season_index: number; starts_at_ms: number; ends_at_ms: numb
  * visitor reads it as `anon`. `closedAtMs` is null for the open season; an empty list means no season has started yet. Each
  * season's `rulesVersion` (Patch 1.6, M27) is the text of its `rules_version`, absent when the row names none.
  */
+/** One demotion mark of a closed v3 season (Task 16 fix round 1, SQL35 section 7): the gladiator, its league that season and the one below. */
+export type SeasonDemotion = { seasonId: string; league: LeagueId; gladiatorId: string; toLeague: LeagueId };
+const DEMOTION_PAGE = 1000;
+/** Whether `to` is the league right below `from` (the five adjacent pairs a close may write). */
+const oneBelow = (from: unknown, to: unknown) => typeof from === 'string' && typeof to === 'string' && LEAGUES.indexOf(from) > 0
+  && LEAGUES.indexOf(to) === LEAGUES.indexOf(from) - 1;
+/** The options of the demotion-marks read, checked before any request: a season id and one of the six leagues, else `unavailable`. */
+export function parseSeasonDemotionsRead(seasonId: string, league: LeagueId): { season: number; league: LeagueId } {
+  if (typeof seasonId !== 'string' || !SEASON_ID.test(seasonId) || !LEAGUES.includes(league)) throw new GatewayReadError('unavailable');
+  return { season: Number(seasonId), league };
+}
+/**
+ * The demotion marks of one league of a closed season (Task 16 fix round 1): the public `season_demotions` rows (readable by everyone, as
+ * the standings archive), at most 1,000. A row that is not one league down is left out.
+ */
+export async function readSeasonDemotions(client: SupabaseClient, seasonId: string, league: LeagueId): Promise<SeasonDemotion[]> {
+  const read = parseSeasonDemotionsRead(seasonId, league);
+  const rows = checked(await client.from('season_demotions').select('season_index,league,gladiator_id,to_league').eq('season_index', read.season)
+    .eq('league', read.league).order('gladiator_id').limit(DEMOTION_PAGE)) as unknown as Record<string, unknown>[];
+  return rows.flatMap(row => (wholeOf(row.season_index) === read.season && row.league === read.league && typeof row.gladiator_id === 'string'
+    && oneBelow(row.league, row.to_league) ? [{ seasonId, league: read.league, gladiatorId: row.gladiator_id, toLeague: row.to_league as LeagueId }] : []));
+}
+/**
+ * One of the owner's own demotions (Task 16 fix round 1): the season it closed, the league it left and the one below, the regular-Arena
+ * human bouts and wins that season the rule counted, and when the close ran.
+ */
+export type DemotionNotice = { gladiatorId: string; seasonId: string; fromLeague: LeagueId; toLeague: LeagueId; wins: number; bouts: number; demotedAtMs: number };
+/**
+ * The owner's own demotion notices, newest season first, at most 20 (Task 16 fix round 1): `league_demotion_notices`, whose row security
+ * shows a signed-in reader its own gladiators' rows only (a visitor has no access). A malformed row is left out.
+ */
+export async function readDemotionNotices(client: SupabaseClient): Promise<DemotionNotice[]> {
+  const rows = checked(await client.from('league_demotion_notices').select('gladiator_id,season_index,from_league,to_league,wins,bouts,demoted_at_ms')
+    .order('season_index', { ascending: false }).limit(20)) as unknown as Record<string, unknown>[];
+  return rows.flatMap(row => {
+    const season = wholeOf(row.season_index), wins = wholeOf(row.wins), bouts = wholeOf(row.bouts), at = wholeOf(row.demoted_at_ms);
+    return typeof row.gladiator_id === 'string' && season !== null && wins !== null && bouts !== null && at !== null && wins <= bouts
+      && oneBelow(row.from_league, row.to_league) ? [{ gladiatorId: row.gladiator_id, seasonId: String(season), fromLeague: row.from_league as LeagueId,
+        toLeague: row.to_league as LeagueId, wins, bouts, demotedAtMs: at }] : [];
+  });
+}
+
 export async function readSeasons(client: SupabaseClient): Promise<SeasonView[]> {
   const rows = checked(await client.from('seasons').select('season_index,starts_at_ms,ends_at_ms,closed_at_ms,rules_version')
     .order('season_index', { ascending: false }).limit(SEASONS_PAGE)) as SeasonRead[];

@@ -368,7 +368,7 @@ function ActivityChapters({ view, clock, queue, activityId, stageId, onChapter, 
   const nav: ReplayNav | null = entries || chapters ? {
     previous: previous ? () => go(previous) : null,
     next: next ? { opponent, upNext: upcoming, go: () => go(next) } : null,
-    counter: entries ? counterText(entries) : null,
+    counter: entries ? counterText(entries, current) : null,
     queue: entries ? { index: entries.index, count: entries.entries.length, more: entries.more,
       next: entries.entries[entries.index + 1]?.activityId ?? null, previous: entries.entries[entries.index - 1]?.activityId ?? null } : null,
   } : null;

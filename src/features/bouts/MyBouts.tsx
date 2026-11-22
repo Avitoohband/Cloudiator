@@ -79,7 +79,7 @@ export function MyBouts({ store, filter, onFilter, nowMs, onOpen, timeZone }: {
                 <ul className={styles.list}>
                   {group.bouts.map(bout => (bout.evening
                     ? <EveningRows key={bout.activityId} bout={bout} nowMs={nowMs} clock={clock} timeZone={timeZone} watched={watched.has(bout.activityId)}
-                      onOpen={round => onOpen(bout, round)} paged />
+                      onOpen={round => onOpen(bout, round)} paged filter={filter} />
                     : <BoutRow key={bout.activityId} text={boutRow(bout, nowMs, clock, timeZone)} watched={watched.has(bout.activityId)}
                       onOpen={() => onOpen(bout)} paged />))}
                 </ul>

@@ -251,7 +251,10 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     // ends the list.
     bouts: async (filter, cursor) => {
       const options = parseBoutsRead(filter, cursor);
-      const fetched = boutRows.filter(row => (options.before === null || row.slotIndex < options.before) && (options.result === null || row.result === options.result)).slice(0, BOUTS_PAGE);
+      // Won and Lost: every row of that result and every evening holding a bout of it, as the live read's filter (Task 16 fix round 1).
+      const holds = (row: (typeof boutRows)[number]) => options.result === null || row.result === options.result
+        || !!row.bout?.evening?.bouts.some(bout => bout.result === options.result);
+      const fetched = boutRows.filter(row => (options.before === null || row.slotIndex < options.before) && holds(row)).slice(0, BOUTS_PAGE);
       return structuredClone({ rows: fetched.flatMap(row => (row.bout ? [row.bout] : [])), nextCursor: nextBoutsCursor(fetched.length, fetched.at(-1)?.slotIndex) });
     },
     // The fixture world's slot is published (Task 23.2's published slot, C5).

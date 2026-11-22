@@ -16,6 +16,7 @@ import { TROLL_HALL_ADVICE, choiceHint, dungeonAdvice, tournamentEntryText } fro
 import { runAdvice } from '@/features/dungeon/dungeon-text';
 import { entryRules } from '@/features/tournaments/tournament-text';
 import { leagueExplain, shownLeagues } from '@/features/arena/arena-text';
+import { moveDownRule } from '@/features/seasons/demotion-text';
 import { achievementRows } from '@/features/showoff/showoff-text';
 import { comparisonRows, dummyFighter, ownSide, practiceFight, presetSetup } from '@/features/practice/practice';
 import { footerText } from '@/features/practice/practice-setup';
@@ -62,10 +63,10 @@ describe('an Arena evening of three bouts (My bouts, the Arena card, the replay)
     expect([...html.matchAll(/aria-label="([^"]+)"/g)].map(m => m[1])).toEqual(['Watch: vs Varro, bout 1 of 3, Sat 10 Oct, 2:40\xA0AM',
       'Watch: vs Cassia, bout 2 of 3, Sat 10 Oct, 2:40\xA0AM', 'Watch: vs Bronze Sentinel, bout 3 of 3, Sat 10 Oct, 2:40\xA0AM']);
   });
-  it('the Arena card shows the last evening, and the tab counts each bout not watched', () => {
+  it('the Arena card shows the last evening, and the tab counts the evening once (fix round 1: watched is per evening)', () => {
     expect(recentEvening(EVENING, NOW, '12', 'UTC')).toMatchObject({ eyebrow: 'YOUR LAST EVENING · TODAY, 2:40\xA0AM', total: 'Evening: 2 of 3 won · +8 renown · Rating +1' });
     expect(recentEvening(EVENING, NOW, '12', 'UTC').rows.map(row => row.sub.wide)).toEqual(['Bout 1 of 3 · +5 renown · Rating +6', 'Bout 2 of 3 · +1 renown · Rating −5', 'Bout 3 of 3 · +2 renown']);
-    expect(unwatchedCount([EVENING], new Set(), NOW)).toBe(3);
+    expect(unwatchedCount([EVENING], new Set(), NOW)).toBe(1);
     expect(unwatchedCount([EVENING], new Set(['e']), NOW)).toBe(0);
   });
   it('the replay names the bout of the evening, never its outcome', () => {
@@ -139,7 +140,8 @@ describe('six leagues and the move down', () => {
     expect(shownLeagues(RULES_V3, RULES_V2)).toHaveLength(6);
   });
   it('explains the evening\'s bouts, K = 12 and K = 24, the Sentinels and the move down (regular bouts only, safe promotions, one league a lift)', () => {
-    expect(leagueExplain(RULES_V3)).toEqual([
+    // Fix round 1: the move-down paragraph is its own (moveDownRule), shown only for a season opened under v3.
+    expect([...leagueExplain(RULES_V3), moveDownRule(RULES_V3)]).toEqual([
       'Regular Arena bouts pair gladiators within a league: three each evening, against three different opponents. Ratings start at 1000 in each league and season. '
         + 'Each human bout moves them by Elo, K = 12 in an Arena evening and K = 24 in a tournament. With no free opponent you meet your league’s Sentinel (Bronze, Silver, Gold, '
         + 'Platinum, Diamond or Champion Sentinel): NPC bouts never change rating. Standings rank by rating, then human wins, then fewer human losses. A season lasts 28 days; '

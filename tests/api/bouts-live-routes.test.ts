@@ -8,6 +8,7 @@ import { REPLAY_TIMELINES } from '../fixtures/battles';
 import { TOURNAMENT_OWNER_TIMELINES } from '../fixtures/tournaments';
 import { myBoutTimelines } from '../fixtures/my-bouts';
 import { worldFixture } from '../fixtures/domain';
+import { V3_EVENING_ID } from '../fixtures/evening-v3';
 afterEach(() => { vi.restoreAllMocks(); });
 
 const MY_BOUT_TIMELINES = myBoutTimelines({ ...ARENA_TIMELINES, ...REPLAY_TIMELINES, ...TOURNAMENT_OWNER_TIMELINES });
@@ -63,4 +64,21 @@ test('the specs’ Data API answers one activities row per activity id, and the 
   // The names come from the revealed stages only: a stage not due yet (a bout still ahead of the server's time) names nobody.
   const early = { ...first, stages: first.stages.map(s => (s.kind === 'bout' ? { ...s, revealedAtMs: worldFixture.serverNowMs + 60_000 } : s)) };
   expect((await readBouts(overLiveRoutes(data({ bouts: [early, ...MY_BOUT_TIMELINES.slice(1)] })).client, 'all')).rows[0].opponent).toBeNull();
+});
+
+// Task 16 fix round 1 (review Important 1): Won and Lost list every v3 evening holding a bout of their result (the read's
+// `or=(summary->>result.eq.X,summary->>bouts.like.*X*)`), through the specs' evaluator and the fixture gateway alike: Aster's 2–1 evening
+// is under Lost for its one lost bout, and under Won.
+test('the chips list an evening for each result it holds, in the specs’ Data API and the fixture gateway alike', async () => {
+  const fixture = createFixtureGateway({ rules: 'v3' });
+  const evening = (await fixture.timeline(V3_EVENING_ID));
+  for (const filter of ['all', 'won', 'lost'] as const) {
+    const { client } = overLiveRoutes(data({ bouts: [evening, ...MY_BOUT_TIMELINES] }));
+    const read = await readBouts(client, filter);
+    expect(read, filter).toEqual(await fixture.bouts(filter));
+    expect(read.rows[0].activityId, filter).toBe(V3_EVENING_ID);
+  }
+  // A single v2 bout keeps its one result: the won one is never under Lost.
+  const { client } = overLiveRoutes(data({ bouts: [evening, ...MY_BOUT_TIMELINES] }));
+  expect((await readBouts(client, 'lost')).rows.filter(row => !row.evening).every(row => row.result === 'defeat')).toBe(true);
 });

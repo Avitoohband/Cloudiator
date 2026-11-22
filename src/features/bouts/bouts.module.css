@@ -81,15 +81,19 @@
   border-bottom: 0;
 }
 
-/* A v3 Arena evening's line over its three bouts (2.0, the approved mockup). */
+/* A v3 Arena evening: its line, then its bouts in a list nested under it (2.0, the approved mockup). */
 .evening {
+  min-width: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.eveningLine {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 8px;
-  min-width: 0;
-  padding: 8px 0 4px;
-  border-top: 1px solid var(--line);
+  margin: 0 0 4px;
 }
 
 .eveningTitle {
@@ -97,14 +101,8 @@
   font-weight: 700;
 }
 
-.evening .subWide {
+.eveningLine .subWide {
   display: inline;
-}
-
-.eveningTotal {
-  margin: 6px 0 2px;
-  color: var(--muted);
-  font-size: 0.82rem;
 }
 
 .badge {

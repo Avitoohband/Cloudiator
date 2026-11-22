@@ -108,10 +108,12 @@ test('reads the owner’s settled Arena and tournament bouts, newest first, 20 a
 test('filters Won and Lost on the server and pages by slot', async () => {
   const { client, requests } = api(serveBouts([]), SESSION);
   await readBouts(client, 'lost', '400');
-  expect(requests[1].query.get('summary->>result')).toBe('eq.defeat');
+  // Task 16 fix round 1 (review Important 1): every row of the result, and every v3 evening holding a bout of it.
+  expect(requests[1].query.get('or')).toBe('(summary->>result.eq.defeat,summary->>bouts.like.*defeat*)');
+  expect(requests[1].query.get('summary->>result')).toBeNull();
   expect(requests[1].query.get('slot_index')).toBe('lt.400');
   await readBouts(client, 'won');
-  expect(requests.at(-1)!.query.get('summary->>result')).toBe('eq.victory');
+  expect(requests.at(-1)!.query.get('or')).toBe('(summary->>result.eq.victory,summary->>bouts.like.*victory*)');
   expect(requests.at(-1)!.query.get('slot_index')).toBeNull();
   await readBouts(client, 'all', '0');
   expect(requests.at(-1)!.query.get('slot_index')).toBe('lt.0');
@@ -360,7 +362,7 @@ test('the live gateway reads the signed-in owner’s bouts through the Data API 
   const page = await createLiveGateway().bouts('won', '300');
   expect(page.rows.map(r => r.opponent?.name)).toEqual(['Varro', 'Cassia']);
   expect(requests.map(r => r.table)).toEqual(['world_revision', 'activities', 'visible_events']);
-  expect(requests[1].query.get('summary->>result')).toBe('eq.victory');
+  expect(requests[1].query.get('or')).toBe('(summary->>result.eq.victory,summary->>bouts.like.*victory*)');
   expect(requests[1].query.get('slot_index')).toBe('lt.300');
   expect(sent).not.toHaveBeenCalled();
   // A malformed cursor is the gateway's `unavailable` as well, with no further request.

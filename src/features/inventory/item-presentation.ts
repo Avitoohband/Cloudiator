@@ -4,6 +4,7 @@ import { HEALTH_POTION_HEAL_SHARE, isPotion, STAMINA_POTION } from '@domain/poti
 import { forgedDamage, upgradeSuffix } from '@domain/forge';
 import { arenaWeaponProfile } from '@domain/arena-weapons';
 import { isRulesV3 } from '@domain/rules';
+import { RULES_V3 } from '@domain/rules-v3';
 import type { Rules } from '@domain/types';
 import atlas from '../../../public/assets/ui/icons.json' with { type: 'json' };
 
@@ -69,8 +70,8 @@ export function itemStatLines(item: PresentedItem, rules?: Rules): [string, stri
   return lines;
 }
 
-/** The "In the Arena" box's note (the approved 2.0 mockup). */
-export const ARENA_WEAPON_NOTE = 'Used in the Arena and tournaments. A renown weapon aims 1.25% better.';
+/** The "In the Arena" box's note (the approved 2.0 mockup), its aim from RULES_V3 (fix round 1, review Minor 3). */
+export const ARENA_WEAPON_NOTE = `Used in the Arena and tournaments. A renown weapon aims ${Math.round(RULES_V3.shops.renownHitBonus * 10_000) / 100}% better.`;
 /**
  * A weapon's numbers in the Arena and tournaments under rules v3 (2.0, the approved mockup's "In the Arena" box): its own Arena damage
  * (rarity, rolls and forge upgrade kept), attack interval, guard and aim (plus 1.25 points for a renown weapon): "Damage 10.4", "Attack
@@ -82,9 +83,11 @@ export function arenaWeaponLines(item: PresentedItem & Partial<Pick<ItemInstance
   const instance = { ...item, id: 'arena-card', ownerId: 'arena-card', tier: item.tier ?? entry.tier, rarity: item.rarity ?? entry.rarity,
     catalogVersion: CATALOG_V1.version, quantity: 1, origin: item.catalogId.endsWith(':renown') ? 'renown' : 'shop', binding: entry.binding, reservation: null } as ItemInstance;
   const profile = arenaWeaponProfile(instance, rules);
-  const aim = profile.hitBonus + (instance.origin === 'renown' ? rules.shops.renownHitBonus : 0);
+  const renown = instance.origin === 'renown';
+  const aim = profile.hitBonus + (renown ? rules.shops.renownHitBonus : 0);
   return [
-    ['Damage', String(Math.round(profile.damage * rules.shops.renownWeaponArenaMultiplier * 100) / 100)],
+    // A renown weapon's own Arena multiplier, as makeFighter applies it (x1 under v3).
+    ['Damage', String(Math.round(profile.damage * (renown ? rules.shops.renownWeaponArenaMultiplier : 1) * 100) / 100)],
     ['Attack interval', `${(profile.intervalMs / 1000).toFixed(3).replace(/0$/, '')} s`],
     ['Guard', `+${profile.armor} armor`],
     ['Aim', `+${Math.round(aim * 10_000) / 100}% to hit`],

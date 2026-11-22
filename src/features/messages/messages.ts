@@ -2,7 +2,8 @@
 // badge, which messages are unread, the tags and dates, and when a list the panel holds no longer agrees with the owner's inbox.
 // No markup anywhere: every title and text here is data, shown by the panel as plain text.
 import type { GameMessage, GameNotification, Inbox } from '@contracts/reads';
-import type { NotificationsRead, ShownMessage } from '../../lib/api/reads';
+import type { DemotionNotice, NotificationsRead, ShownMessage } from '../../lib/api/reads';
+import type { LeagueId } from '@contracts/commands';
 import type { PatchEntry } from '../../lib/patch';
 import type { FeedbackActions } from './feedback';
 import type { Rules } from '@domain/types';
@@ -49,6 +50,11 @@ export type MessagingActions = {
   feedback?: FeedbackActions;
   /** Patch 1.9 Task 29: the rules in force (the shell's), for the daily Training limit a rested-instead notification names. */
   rules?: Rules;
+  /**
+   * 2.0 (Task 16 fix round 1): the owner's demotion notices, its gladiator's league now and the server's time, for the season-end notice
+   * (`demotionToShow`); absent (a visitor, the fixture preview) shows none.
+   */
+  demotions?: { load(): Promise<DemotionNotice[]>; league: LeagueId | null; nowMs(): number };
 };
 
 /** The badge's text: the number, "9+" above 9, and nothing (null) at 0 or for a count that cannot be true. */

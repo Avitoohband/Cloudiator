@@ -557,6 +557,25 @@ const ratingOf = async (gid: string) => ({ ...(await sql`select r.rating::int as
   g.rating::int as public from private.arena_ratings r join public.gladiators g on g.id=r.gladiator_id
   where r.gladiator_id=${gid} and r.league='bronze' and r.season_index=0`)[0] });
 const renownOf = async (gid: string) => Number((await sql`select renown::text from public.wallets where gladiator_id=${gid}`)[0].renown);
+/**
+ * `gid`'s settled evening against the domain (domainEvening from its frozen pre-evening rating `before`): every accepted outcome, its
+ * rating row (rating, human wins and losses) and public rating, the wallet's renown since `renownBefore`, its summary and its public
+ * bouts in result_details, all exactly.
+ */
+async function expectSettledAsDomain(gid: string, before: number, renownBefore: number, label: string) {
+  const evening = await eveningOf(gid);
+  expect(evening.map(bout => bout.round), label).toEqual([1, 2, 3]);
+  const expected = domainEvening(evening, before);
+  expect(evening.map(bout => bout.outcome), label).toEqual(JSON.parse(JSON.stringify(expected.outcomes)));
+  expect(await ratingOf(gid), label).toEqual({ rating: expected.after, wins: expected.wins, losses: expected.losses, public: expected.after });
+  expect(await renownOf(gid) - renownBefore, label).toBe(expected.renown);
+  const [activity] = await sql`select id::text,summary from public.activities where gladiator_id=${gid} and slot_index=${S}`;
+  expect(activity.summary, label).toMatchObject({ result: 2 * expected.won > 3 ? 'victory' : 'defeat', success: 2 * expected.won > 3,
+    ratingDelta: expected.after - before, rewards: { money: 0, renown: expected.renown }, bouts: expected.bouts });
+  expect(await sql`select bouts from public.result_details where activity_id=${activity.id}`, label).toEqual([{ bouts: expected.bouts.map(bout =>
+    ({ round: bout.round, result: bout.result, ...(bout.kind === 'bot' ? { arenaMode: 'unranked' } : {}) })) }]);
+  return { evening, expected };
+}
 
 describe('v3 Arena evenings: results, reveal, settlement and history (Task 13)', () => {
   it('accepts a v3 bout result only with the evening\'s renown and the K-12 change from both frozen ratings', async () => {
@@ -648,6 +667,8 @@ describe('v3 Arena evenings: results, reveal, settlement and history (Task 13)',
     await activate('v3');
     // Five equal starters: each round two human bouts and one sentinel, every entrant three bouts.
     const owners = [await entrant(S), await entrant(S), await entrant(S), await entrant(S), await entrant(S)];
+    const renownBefore = new Map<string, number>();
+    for (const owner of owners) renownBefore.set(owner.gid, await renownOf(owner.gid));
     const { token, bouts } = await pairEvening();
     expect(bouts).toHaveLength(9);
     for (const sim of await claimSimulations()) expect(await complete(sim, await DEFAULT_EXECUTORS.v3.simulation!(sim))).toMatchObject({ ok: true });
@@ -680,13 +701,62 @@ describe('v3 Arena evenings: results, reveal, settlement and history (Task 13)',
       expect(logs).toHaveLength(2);
       expect(logs[0].log).toEqual(logs[1].log);
     }
-    // Settled at minute 80: the results stage follows the three bouts (ordinal 4).
+    // Settled at minute 80: the results stage follows the three bouts (ordinal 4), and every entrant's evening (two human bouts and a
+    // sentinel, or three human bouts) settles exactly as the domain adds it up from the frozen 1000 (Task 13 review, Important 1).
     await drain(token);
-    for (const owner of owners) {
+    for (const [n, owner] of owners.entries()) {
       const [{ id, ends }] = await sql`select id::text,ends_at_ms::float8 as ends from public.activities where gladiator_id=${owner.gid} and slot_index=${S}`;
       expect(await sql`select ordinal::int,stage->>'kind' as kind,stage->>'label' as label,reveal_at_ms::float8 as reveal from public.activity_stages
         where activity_id=${id} and ordinal>3`).toEqual([{ ordinal: 4, kind: 'return', label: 'Results credited', reveal: ends }]);
+      const { evening, expected } = await expectSettledAsDomain(owner.gid, 1000, renownBefore.get(owner.gid)!, `entrant ${n}`);
+      expect(expected.wins + expected.losses, `entrant ${n}`).toBe(evening.filter(bout => bout.kind === 'human').length);
     }
+    // Five entrants: two human bouts a round, so the five evenings hold 12 human sides and 3 sentinel bouts in all.
+    const sides = await Promise.all(owners.map(owner => eveningOf(owner.gid)));
+    expect(sides.flat().filter(bout => bout.kind === 'human')).toHaveLength(12);
+  }, 120_000);
+
+  it('settles several human bouts: the nominal changes summed, one floor at 0, a human win or loss a bout', async () => {
+    await activate('v3');
+    // Four starters rated 4 meet each other once: three human bouts each, two a round (Task 13 review, Important 1). The riser loses
+    // round 1 (-6 nominal: its bout's own projection floors at 0) and wins rounds 2 and 3 (+6 each, the gain from the frozen 4 against
+    // 4). Summed and floored once, 4 - 6 + 6 + 6 = 10; floored after every bout it would be 12. Every other bout goes to its first side.
+    const owners = [await entrant(S), await entrant(S), await entrant(S), await entrant(S)];
+    for (const owner of owners) await rated(owner.gid, 4);
+    const renownBefore = new Map<string, number>();
+    for (const owner of owners) renownBefore.set(owner.gid, await renownOf(owner.gid));
+    const [riser] = owners;
+    const { token, bouts } = await pairEvening();
+    expect(bouts.map(bout => [bout.round, bout.kind])).toEqual([[1, 'human'], [1, 'human'], [2, 'human'], [2, 'human'], [3, 'human'], [3, 'human']]);
+    for (const sim of await claimSimulations()) {
+      const input = sim.snapshot as Loose, ids = (input.assignment.sides as Loose[]).map(side => side.gladiatorId as string);
+      const winner = ids.includes(riser.gid) ? (input.round === 1 ? ids.find(id => id !== riser.gid)! : riser.gid) : ids[0];
+      const result = resultWhere(sim, candidate => candidate.log.winnerId === winner);
+      expect(await complete(sim, result)).toMatchObject({ ok: true });
+    }
+    await drain(token);
+
+    // Every bout is zero-sum: +6 for its winner and -6 for its loser, from both frozen ratings.
+    for (const bout of bouts) {
+      const [{ outcomes }] = await sql`select outcomes from private.arena_results where battle_id=${bout.battleId}`;
+      expect(outcomes.map((outcome: Loose) => outcome.ratingDelta).sort((x: number, y: number) => x - y), bout.battleId).toEqual([-6, 6]);
+    }
+    // Every entrant settles as the domain adds its three human bouts up, with three human wins and losses counted.
+    for (const [n, owner] of owners.entries()) {
+      const { evening, expected } = await expectSettledAsDomain(owner.gid, 4, renownBefore.get(owner.gid)!, `entrant ${n}`);
+      expect(evening.map(bout => bout.kind), `entrant ${n}`).toEqual(['human', 'human', 'human']);
+      expect(expected.wins + expected.losses, `entrant ${n}`).toBe(3);
+    }
+    // The riser: -6, +6, +6 nominal (its bouts' own projections 0, 10, 10); the rating is the sum floored once, 10, not the chain of
+    // floors (12) nor any one bout's change; two human wins and one loss; renown 1 + 5 + 5.
+    const rise = await eveningOf(riser.gid);
+    expect(rise.map(bout => [bout.outcome.result, bout.outcome.ratingDelta, bout.outcome.ratingAfter])).toEqual([['defeat', -6, 0], ['victory', 6, 10],
+      ['victory', 6, 10]]);
+    expect(rise.reduce((rating, bout) => Math.max(0, rating + bout.outcome.ratingDelta), 4)).toBe(12);
+    expect(await ratingOf(riser.gid)).toEqual({ rating: 10, wins: 2, losses: 1, public: 10 });
+    expect(await renownOf(riser.gid) - renownBefore.get(riser.gid)!).toBe(11);
+    expect((await sql`select summary from public.activities where gladiator_id=${riser.gid} and slot_index=${S}`)[0].summary)
+      .toMatchObject({ result: 'victory', success: true, ratingDelta: 6, rewards: { renown: 11 } });
   }, 120_000);
 
   it('settles a v3 evening: renown and rating add up, counters count human bouts', async () => {

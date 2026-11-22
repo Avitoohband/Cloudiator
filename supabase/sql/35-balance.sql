@@ -716,7 +716,7 @@ grant execute on function private.accept_grouping(uuid,jsonb) to service_role;
 create or replace function private.accept_arena_result(job uuid,result jsonb) returns boolean language plpgsql security invoker set search_path='' as $$
 declare j private.jobs%rowtype; a public.activities%rowtype; x private.arena_assignments%rowtype; seat private.arena_assignment_sides%rowtype;
   log jsonb; now_ms bigint; human boolean; sides integer; side jsonb; fighter jsonb; p jsonb; o jsonb;
-  expected_id text; expected_gid jsonb; won boolean; delta numeric; bot boolean; gain bigint; bouts integer;
+  expected_id text; expected_gid jsonb; won boolean; delta numeric; bot boolean; gain bigint; evening_bouts integer; logged_bouts integer;
 begin
   select * into j from private.jobs where id=job for update;
   now_ms:=private.planning_now_ms();
@@ -853,9 +853,9 @@ begin
     -- each its own bout's frozen log labelled from this side ("Bout r of n: victory"), revealed and started together; a bot bout's
     -- stage is unranked and records the bot's last meeting with this human. Every bout's log must be in before any stage is written.
     if j.rules_version='v3' then
-      select count(*),count(r.log) into sides,bouts from private.arena_assignment_sides own_seat
+      select count(*),count(r.log) into evening_bouts,logged_bouts from private.arena_assignment_sides own_seat
         left join private.arena_results r on r.battle_id=own_seat.battle_id where own_seat.activity_id=a.id;
-      if sides=0 or bouts<>sides or (j.input->>'ordinal')::integer is distinct from 1 then return false; end if;
+      if evening_bouts=0 or logged_bouts<>evening_bouts or (j.input->>'ordinal')::integer is distinct from 1 then return false; end if;
       for seat in select own_seat.* from private.arena_assignment_sides own_seat
           join private.arena_assignments own_bout on own_bout.battle_id=own_seat.battle_id
           where own_seat.activity_id=a.id order by own_bout.round,own_seat.battle_id loop
@@ -865,7 +865,7 @@ begin
         insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,x.round,j.due_at_ms,jsonb_build_object(
           'id',a.id::text||':'||x.round,'kind','bout','revealedAtMs',j.due_at_ms,'startedAtMs',j.due_at_ms,
           'endsAtMs',j.due_at_ms+(log->>'durationMs')::bigint,
-          'label','Bout '||x.round||' of '||sides||': '||case when log->>'winnerId'=a.gladiator_id::text then 'victory' else 'defeat' end,'battleLog',log)
+          'label','Bout '||x.round||' of '||evening_bouts||': '||case when log->>'winnerId'=a.gladiator_id::text then 'victory' else 'defeat' end,'battleLog',log)
           ||case when bot then jsonb_build_object('arenaMode','unranked') else '{}'::jsonb end);
         if bot then
           insert into private.bot_arena_history as h(human_id,bot_id,last_slot)

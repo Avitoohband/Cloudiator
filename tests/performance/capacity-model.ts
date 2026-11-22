@@ -147,6 +147,10 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'public.gladiator_titles': { retention: 'player' }, 'public.title_counters': { retention: 'player' },
   'public.item_firsts': { retention: 'player' }, 'private.title_backfills': { retention: 'singleton' },
   'private.arena_ratings': { retention: 'season' }, 'public.arena_standings': { retention: 'season' }, 'public.season_standings': { retention: 'season' },
+  // 2.0 balance (SQL35 section 5, M41): one league-state row per gladiator ever placed above Bronze or demoted (its cap, demotion and
+  // promotion seasons, updated in place), and at most one demotion row per gladiator and season, written only for the bottom tenth of
+  // a league's eligible members at a v3 season close: both kept with the player.
+  'private.league_demotions': { retention: 'player' }, 'private.league_state': { retention: 'player' },
   // One last Arena meeting per human and fixed bot, at most five rows per human.
   'private.bot_arena_history': { retention: 'player' },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },

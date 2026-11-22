@@ -230,6 +230,8 @@ const SERVICE_ROLE = [
   'function private.guard_inventory_item(): EXECUTE',
   'function private.guard_job(): EXECUTE',
   'function private.guard_league(): EXECUTE',
+  // 2.0 balance (SQL35 section 5, M41): a season demotion record is applied once and never changes (its update trigger).
+  'function private.guard_league_demotion(): EXECUTE',
   'function private.guard_market_listing(): EXECUTE',
   'function private.guard_receipt(): EXECUTE',
   'function private.guard_reserved_item(): EXECUTE',
@@ -243,6 +245,8 @@ const SERVICE_ROLE = [
   'function private.health_potion_spare(uuid): EXECUTE',
   // Task 23.8 (M22): RULES_V1.idle, restated for boundary phase 3.
   'function private.idle_rules(): EXECUTE',
+  // 2.0 balance (SQL35 section 5, M41): the v3 index league (leagueFor under RULES_V3), read by a v3 season close for a cap's lift.
+  'function private.index_league_v3(bigint, bigint, numeric): EXECUTE',
   'function private.initial_schedule_revision(): EXECUTE',
   'function private.inventory_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
@@ -382,6 +386,10 @@ const SERVICE_ROLE = [
   'relation private.job_attempts: DELETE,INSERT,SELECT,UPDATE',
   'relation private.job_dependencies: DELETE,INSERT,SELECT',
   'relation private.jobs: DELETE,INSERT,SELECT,UPDATE',
+  // 2.0 balance (SQL35 section 5, M41): a v3 season close's demotions and each gladiator's cap, demotion and promotion seasons
+  // (written by private.close_season and private.boundary_recompute_leagues; nothing deletes them but a gladiator's removal).
+  'relation private.league_demotions: INSERT,SELECT,UPDATE',
+  'relation private.league_state: INSERT,SELECT,UPDATE',
   'relation private.market_listings: INSERT,SELECT,UPDATE',
   // S-03 (2.0, M38): the MCP credential's attempts of the last minute, written and pruned by public.consume_mcp_rate.
   'relation private.mcp_attempts: DELETE,INSERT,SELECT',
@@ -824,6 +832,24 @@ describe('release access matrix', () => {
       from pg_proc p where p.oid=to_regprocedure('public.claim_daily_reward(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
       config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
     expect(lines(rows.filter(r => r.object === 'public.claim_daily_reward(uuid, uuid, jsonb)'))).toEqual(['function public.claim_daily_reward(uuid, uuid, jsonb) service_role EXECUTE']);
+  });
+
+  it('keeps the league demotion records backend-only (2.0 balance, M41)', async () => {
+    const rows = await audit();
+    // Each table: row security on, one backend_only policy, the backend's INSERT, SELECT and UPDATE (no DELETE: only a gladiator's
+    // removal cascades); no client role and no PUBLIC hold anything on them or on the two new functions.
+    for (const table of ['private.league_demotions', 'private.league_state']) {
+      expect(lines(rows.filter(r => relationOf(r.object) === table)).map(l => l.split(' md5:')[0])).toEqual([`policy ${table}.backend_only service_role ALL permissive`,
+        `relation ${table} service_role INSERT`, `relation ${table} service_role SELECT`, `relation ${table} service_role UPDATE`]);
+      expect(await sql`select p.polname as name, p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using,
+        pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
+        where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
+    }
+    for (const fn of ['private.guard_league_demotion()', 'private.index_league_v3(bigint,bigint,numeric)']) {
+      expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}' }]);
+    }
   });
 
   it('keeps the action budget backend-only, charged by one receipt trigger (M40)', async () => {

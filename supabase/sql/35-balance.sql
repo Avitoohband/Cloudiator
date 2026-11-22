@@ -123,6 +123,57 @@
 --      bouts reads the activity's summary (its bouts) and the bout stages by round; public.recent_results (project_character,
 --      34-items.sql) keeps one public result an evening (its result by most bouts won).
 --
+-- 5. Six leagues and season-close demotion (Task 14). Avi's Option A (plan "Global Constraints"): Silver 25, Gold 60 and Champion 120
+--    stay, Platinum 80 and Diamond 100 sit between Gold and Champion (RULES_V3.leagues), and nothing here changes a league. The domain
+--    is the oracle: leagues.ts leaguesFor, league-demotion.ts seasonDemotions and repromotionAllowed, RULES_V3.leagueDemotion.
+--    - The nine league CHECKs (public.gladiators, private.arena_ratings, private.arena_assignments, public.arena_standings,
+--      private.tournaments, public.tournament_views, public.season_standings, private.season_awards, public.result_details) accept
+--      the six names. Each keeps its name and the rest of its rule (result_details_check: a league only on an Arena row, or none);
+--      result_details_bouts_check is untouched.
+--    - private.league_rank (restated from 07-arena.sql) orders the six. public.arena_standing_reads (restated from 13-seasons.sql)
+--      flags promoted and reward-eligible rows over the six.
+--    - private.valid_preparation (section 1's statement, edited in place): a v3 preparation may also place in Platinum or Diamond, a v1
+--      or v2 one only in the four. private.season_prizes (section 1's statement, edited in place): a season opened under v3 pays
+--      Platinum and Diamond Gold's table (RULES_V3.seasons.placementsByLeague); v1 and v2 know no such league (null, as before).
+--      Read, not restated: private.season_rules (13-seasons.sql; the close reads only its minimumHumanBouts, 5 in every version) and
+--      private.valid_tournament_outcomes (10-tournament-results.sql; no league in its checks: a tournament's placement money is the
+--      worker's, RULES_V3.tournament.placementsByLeague, Gold's for both new leagues).
+--    - private.arena_ratings gains evening_human_wins and evening_human_losses (bigint, default 0, each between 0 and its human
+--      counter): the regular-Arena human bouts of the rating row, which the demotion rule counts (the proposal's "60 human
+--      regular-Arena bouts"). The human counters also count a tournament's fought bouts (10-tournament-results.sql
+--      private.tournament_rewards), so they cannot. private.arena_rewards (section 4's statement, edited in place) adds a v3
+--      evening's human wins and losses to both; private.guard_arena_rating (restated from 13-seasons.sql) keeps them from decreasing.
+--      Only a v3 evening counts them: every bout of a season opened under v3 is one (no later boundary of it runs an older version).
+--    - private.league_demotions (new): one row per demoted gladiator and closing season, from its league to the one below
+--      (league_demotions_step_check: one of the five adjacent pairs), applied_at_ms set once, by the close, after the league changes.
+--      A trigger (private.guard_league_demotion, new) keeps its identity and leagues and sets applied_at_ms once, from null.
+--      private.league_state (new): one row per gladiator: capped_league (the league a demotion holds it at, never Champion; with its
+--      demoted_season), demoted_season and promoted_season (the season of its last rise). Row security on, a backend_only policy,
+--      service_role SELECT, INSERT and UPDATE only; both go with their gladiator (on delete cascade).
+--    - private.guard_league (restated from 07-arena.sql; 07's trigger on public.gladiators runs the new body unchanged): a league
+--      never decreases, except by exactly one rank against a matching unapplied private.league_demotions row (the old league to the
+--      new one), which only a v3 season close writes.
+--    - private.index_league_v3(level, earned_points, peak_strength) (new; sql, immutable): the v3 index league, as the worker's
+--      leagueFor (arena.ts) under RULES_V3 from the same stored inputs the preparation sends it: 2 x level + floor(earned points / 5)
+--      + floor(historical gear / 10), Silver 25, Gold 60, Platinum 80, Diamond 100, Champion 120. A close reads it for a cap's index
+--      league (a preparation job, the worker's own placement, is removed after seven days). EXECUTE for service_role only.
+--    - private.close_season (restated from 21-economy.sql): a season opened under v3 (plan decision D6), after its archive and awards
+--      and in the same transaction, demotes as seasonDemotions. A record is a human gladiator's rating row of that season in its
+--      current league: its regular-Arena human bouts (the evening counters) and wins, and its promotion season. In each league above
+--      Bronze with at least 20 active members (a bout) and at least 10 eligible ones (60 bouts, not promoted in that season or the
+--      one before), the bottom tenth by exact win rate drop one league: a member drops when at most floor(eligible / 10) eligible
+--      peers, itself included, have a win rate at or below its own (cross-multiplied counts, so a tie at the quota stays and a
+--      strictly lower rate can drop). For each, in gladiator order: its demotion row, its league one lower, its cap there with the
+--      season, its row applied. Then it lifts a cap as repromotionAllowed: demoted in an earlier season, in its capped league, 60
+--      bouts there this season, at least half won, and its index league above the cap; the league itself rises at the gladiator's
+--      next boundary. A v1 or v2 season closes as before.
+--    - private.boundary_recompute_leagues (restated from 24-dungeons.sql): a capped gladiator is placed at least(index league, cap),
+--      never below its league, so a demoted gladiator stays down until a close lifts its cap; and whenever a league rises (in any
+--      version, so promotions before the switch count) it records that season as the promotion season (protection: that season
+--      and the next). Rating rows stay keyed by league: none changes league.
+--    - A backfill (reapplicable, keeps recorded seasons): each human gladiator above Bronze rose into its league in the first season
+--      it holds a rating row there (the recompute inserts that row when it rises), recorded as its promotion season.
+--
 -- Lock order (section 1): the switch takes the coordinator row, as every boundary step does, and writes only private.rules_versions,
 -- public.world_revision_state and private.rules_switches (no account, gladiator or wallet lock). A command that reads the active
 -- version (a dungeon choice, a salvage sale) answers the same under v2 and v3, except a salvage sale prepared under v2 that waits
@@ -146,6 +197,21 @@
 -- settled row already has its details) and takes only that table's row locks. The restated functions keep their sources' locks:
 -- settlement already locks the activity's one rating row through all its side rows (private.settle_activity_core) before
 -- private.arena_rewards updates it once; the reveal writes only the activity's own stages and private.bot_arena_history rows.
+--
+-- Lock order (section 5): the table changes run before any function of the section is called, in the file's (and M41's) one
+-- transaction. Each of the nine CHECK replacements holds ACCESS EXCLUSIVE on its table until commit and scans it once to validate (a
+-- widened list accepts every existing row; nothing is rewritten): public.gladiators (every command and boundary phase reads it, so
+-- they wait for that transaction), private.arena_ratings, private.arena_assignments, public.arena_standings, private.tournaments,
+-- public.tournament_views, public.season_standings, private.season_awards and public.result_details. Adding the two evening counters
+-- with a constant default rewrites no row; their CHECK scans private.arena_ratings under the same lock. The two new tables lock
+-- nothing else; the promotion backfill reads public.gladiators and private.arena_ratings and inserts only private.league_state rows.
+-- M41 runs it all after M40 with no boundary in flight (the release order). A close (private.close_season, under the coordinator,
+-- boundary and season row locks as before) takes, after its awards, for each demoted gladiator in gladiator id order its account
+-- lock and gladiator row, then its demotion and league state rows, and for each lifted cap in gladiator id order its account lock
+-- and league state row: a second and third ascending pass after the awards' (a concurrent command that locks two accounts in another
+-- order can deadlock with it; PostgreSQL aborts one, and an aborted boundary is retried whole). private.boundary_recompute_leagues
+-- reads and writes the member's league state row under the account lock and gladiator row it already holds; private.guard_league
+-- reads private.league_demotions inside the update it guards. The other restated and edited functions keep their sources' locks.
 begin;
 
 -- 1. Rules v3 version plumbing and the fenced rules switch (Task 10).
@@ -166,10 +232,12 @@ grant execute on function private.rules_at_least_v2(text) to service_role;
 
 -- private.season_prizes: 21-economy.sql. A season opened under v3 pays the v2 table in the four leagues (RULES_V3.seasons
 --   spreads v2's; section 5 adds Platinum and Diamond).
+--   Section 5: a v3 season pays Platinum and Diamond Gold's table (RULES_V3.seasons.placementsByLeague); v1 and v2 have no such league.
 create or replace function private.season_prizes(version text, league text) returns jsonb
 language sql immutable security invoker set search_path='' as $$
   select case
     when version='v1' and league in ('bronze','silver','gold','champion') then '[{"money":500,"renown":100,"title":"champion","badge":"gold"},{"money":300,"renown":60,"title":null,"badge":"silver"},{"money":200,"renown":40,"title":null,"badge":"bronze"}]'::jsonb
+    when version='v3' and league in ('platinum','diamond') then '[{"money":400,"renown":100,"title":"champion","badge":"gold"},{"money":240,"renown":60,"title":null,"badge":"silver"},{"money":160,"renown":40,"title":null,"badge":"bronze"}]'::jsonb
     when private.rules_at_least_v2(version) then case league
       when 'bronze' then '[{"money":200,"renown":100,"title":"champion","badge":"gold"},{"money":120,"renown":60,"title":null,"badge":"silver"},{"money":80,"renown":40,"title":null,"badge":"bronze"}]'::jsonb
       when 'silver' then '[{"money":300,"renown":100,"title":"champion","badge":"gold"},{"money":180,"renown":60,"title":null,"badge":"silver"},{"money":120,"renown":40,"title":null,"badge":"bronze"}]'::jsonb
@@ -237,6 +305,7 @@ grant execute on function private.freeze_bot_duty(bigint) to service_role;
 
 -- private.valid_preparation: 24-dungeons.sql. A v3 preparation carries the dungeon cost and the Training allowance.
 --   Section 2: a v3 Arena fighter and NPC template carry the Arena aim; a v1 or v2 one never has it.
+--   Section 5: a v3 preparation may also place in Platinum or Diamond; a v1 or v2 one only in the four leagues.
 create or replace function private.valid_preparation(job uuid,result jsonb) returns boolean language plpgsql stable security invoker set search_path='' as $$
 declare j private.jobs%rowtype; k text; v jsonb;
 begin
@@ -276,7 +345,9 @@ begin
   foreach k in array array['weapon','offHand','head','body','feet'] loop
     if result->'snapshot'->'equipment'->k->>'id' is distinct from j.input->'build'->'equipment'->>k then return false; end if;
   end loop;
+  -- Section 5: a v3 preparation may also place in Platinum or Diamond (RULES_V3.leagues); a v1 or v2 one only in the four.
   if result->'league' is null or result->'league' not in ('"bronze"'::jsonb,'"silver"'::jsonb,'"gold"'::jsonb,'"champion"'::jsonb)
+      and not (j.rules_version='v3' and result->'league' in ('"platinum"'::jsonb,'"diamond"'::jsonb))
     or jsonb_typeof(result->'arenaStrength') is distinct from 'number' then return false; end if;
   if (result->>'arenaStrength')::numeric not between 0 and 9007199254740991
     or trunc((result->>'arenaStrength')::numeric*100)<>(result->>'arenaStrength')::numeric*100 then return false; end if;
@@ -2290,6 +2361,7 @@ grant execute on function private.arena_settlement_failure(uuid) to service_role
 --   every bout; the rating once, its frozen pre-evening rating plus every rated bout's nominal change, floored at 0; one human win or
 --   loss a human bout; its results stage after its bouts. Its summary: the evening's renown, a victory when most of its bouts were
 --   won, the applied rating change, and every bout (round, the opponent's kind, result, renown, nominal rating change).
+--   Section 5: its human wins and losses also count as the rating row's regular-Arena bouts (the evening counters).
 create or replace function private.arena_rewards(activity uuid) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare a public.activities%rowtype; seat private.arena_assignment_sides%rowtype; x private.arena_assignments%rowtype; o jsonb;
   human boolean; won boolean; after bigint;
@@ -2323,7 +2395,8 @@ begin
     if jsonb_array_length(bouts)=0 then raise exception 'missing arena outcome'; end if;
     if rated.battle_id is not null then
       after:=greatest(0,before+deltas);
-      update private.arena_ratings set rating=after,human_wins=human_wins+wins,human_losses=human_losses+losses
+      update private.arena_ratings set rating=after,human_wins=human_wins+wins,human_losses=human_losses+losses,
+        evening_human_wins=evening_human_wins+wins,evening_human_losses=evening_human_losses+losses
         where gladiator_id=a.gladiator_id and league=rated.league and season_index=rated.season_index;
       if not found then raise exception 'missing arena rating'; end if;
       update public.gladiators set rating=after where id=a.gladiator_id and league=rated.league and rating is distinct from after;
@@ -2604,6 +2677,310 @@ begin
 end $$;
 revoke all on function public.gladiator_history_tally(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.gladiator_history_tally(uuid) to anon,authenticated,service_role;
+
+
+-- 5. Six leagues and season-close demotion (Task 14).
+
+-- The nine league CHECKs accept the six leagues in RULES_V3's order (Platinum and Diamond between Gold and Champion). Each keeps its
+-- name and the rest of its rule; a widened list accepts every existing row.
+alter table public.gladiators drop constraint if exists gladiators_league_check,
+  add constraint gladiators_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table private.arena_ratings drop constraint if exists arena_ratings_league_check,
+  add constraint arena_ratings_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table private.arena_assignments drop constraint if exists arena_assignments_league_check,
+  add constraint arena_assignments_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table public.arena_standings drop constraint if exists arena_standings_league_check,
+  add constraint arena_standings_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table private.tournaments drop constraint if exists tournaments_league_check,
+  add constraint tournaments_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table public.tournament_views drop constraint if exists tournament_views_league_check,
+  add constraint tournament_views_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table public.season_standings drop constraint if exists season_standings_league_check,
+  add constraint season_standings_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table private.season_awards drop constraint if exists season_awards_league_check,
+  add constraint season_awards_league_check check (league in ('bronze','silver','gold','platinum','diamond','champion'));
+alter table public.result_details drop constraint if exists result_details_check,
+  add constraint result_details_check check (league is null or (kind='arena' and league in ('bronze','silver','gold','platinum','diamond','champion')));
+
+-- A rating row's regular-Arena human bouts: a v3 evening's human wins and losses (private.arena_rewards). The human counters also
+-- count a tournament's fought bouts, so these are their part, never more.
+alter table private.arena_ratings add column if not exists evening_human_wins bigint not null default 0,
+  add column if not exists evening_human_losses bigint not null default 0;
+alter table private.arena_ratings drop constraint if exists arena_ratings_evening_check,
+  add constraint arena_ratings_evening_check
+    check (evening_human_wins between 0 and human_wins and evening_human_losses between 0 and human_losses);
+
+-- One row per gladiator a v3 season close demoted (one league down), applied once by that close after the league changed.
+create table if not exists private.league_demotions (
+  gladiator_id uuid not null references public.gladiators(id) on delete cascade,
+  season_index bigint not null check (season_index >= 0),
+  from_league text not null,
+  to_league text not null,
+  applied_at_ms bigint check (applied_at_ms >= 0),
+  primary key (gladiator_id,season_index),
+  constraint league_demotions_step_check check ((from_league,to_league) in
+    (('silver','bronze'),('gold','silver'),('platinum','gold'),('diamond','platinum'),('champion','diamond')))
+);
+-- One row per gladiator: the league a demotion caps it at (with its season) until a v3 close lifts the cap, and its last rise.
+create table if not exists private.league_state (
+  gladiator_id uuid primary key references public.gladiators(id) on delete cascade,
+  capped_league text check (capped_league in ('bronze','silver','gold','platinum','diamond')),
+  demoted_season bigint check (demoted_season >= 0),
+  promoted_season bigint check (promoted_season >= 0),
+  constraint league_state_cap_check check (capped_league is null or demoted_season is not null)
+);
+do $$ declare t text; begin
+  foreach t in array array['league_demotions','league_state'] loop
+    execute format('alter table private.%I enable row level security',t);
+    execute format('revoke all on private.%I from public,anon,authenticated,service_role',t);
+    execute format('grant select,insert,update on private.%I to service_role',t);
+    execute format('drop policy if exists backend_only on private.%I',t);
+    execute format('create policy backend_only on private.%I to service_role using (true) with check (true)',t);
+  end loop;
+end $$;
+
+-- private.guard_league_demotion (new): a demotion's gladiator, season and leagues never change; it is applied once (from null).
+create or replace function private.guard_league_demotion() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  if (new.gladiator_id,new.season_index,new.from_league,new.to_league) is distinct from (old.gladiator_id,old.season_index,old.from_league,old.to_league)
+    or old.applied_at_ms is not null or new.applied_at_ms is null then raise exception 'immutable league demotion'; end if;
+  return new;
+end $$;
+drop trigger if exists guard_league_demotion on private.league_demotions;
+create trigger guard_league_demotion before update on private.league_demotions for each row execute function private.guard_league_demotion();
+revoke all on function private.guard_league_demotion() from public,anon,authenticated;
+grant execute on function private.guard_league_demotion() to service_role;
+
+-- private.league_rank: 07-arena.sql. The six leagues in order.
+create or replace function private.league_rank(league text) returns integer language sql immutable security invoker set search_path='' as $$
+  select array_position(array['bronze','silver','gold','platinum','diamond','champion'],league)
+$$;
+revoke all on function private.league_rank(text) from public,anon,authenticated;
+grant execute on function private.league_rank(text) to service_role;
+
+-- private.guard_league: 07-arena.sql (its trigger, 07's guard_league on public.gladiators, runs this body unchanged). A league
+--   never decreases, except by one rank against a matching unapplied demotion record (a v3 season close's).
+create or replace function private.guard_league() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  -- SQL35 section 5: a v3 season close lowers a league by exactly one rank, against its own unapplied demotion record.
+  if private.league_rank(new.league)<private.league_rank(old.league) and (private.league_rank(new.league)<>private.league_rank(old.league)-1
+    or not exists(select 1 from private.league_demotions d where d.gladiator_id=new.id and d.from_league=old.league
+      and d.to_league=new.league and d.applied_at_ms is null)) then raise exception 'league placement decrease'; end if;
+  return new;
+end $$;
+revoke all on function private.guard_league() from public,anon,authenticated;
+grant execute on function private.guard_league() to service_role;
+
+-- private.guard_arena_rating: 13-seasons.sql. The evening counters never decrease either.
+create or replace function private.guard_arena_rating() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  if tg_op='DELETE' then raise exception 'immutable arena rating'; end if;
+  if new.gladiator_id<>old.gladiator_id or new.league<>old.league or new.season_index<>old.season_index
+    or new.human_wins<old.human_wins or new.human_losses<old.human_losses
+    or new.evening_human_wins<old.evening_human_wins or new.evening_human_losses<old.evening_human_losses then
+    raise exception 'immutable arena rating';
+  end if;
+  if exists(select 1 from public.seasons s where s.season_index=old.season_index and s.closed_at_ms is not null) then
+    raise exception 'immutable arena rating';
+  end if;
+  return new;
+end $$;
+revoke all on function private.guard_arena_rating() from public,anon,authenticated;
+grant execute on function private.guard_arena_rating() to service_role;
+
+-- private.index_league_v3(level, earned points, historical gear) (new): the v3 index league, exactly the worker's leagueFor (arena.ts)
+--   under RULES_V3 from the stored inputs its preparation sends: 2 x level + floor(earned points / 5) + floor(historical gear / 10)
+--   (RULES_V3.leagues' weights), then Silver 25, Gold 60, Platinum 80, Diamond 100 and Champion 120. A v3 season close reads it for a
+--   cap's index league (repromotionAllowed's indexLeague).
+create or replace function private.index_league_v3(level bigint,earned_points bigint,peak_strength numeric) returns text
+language sql immutable security invoker set search_path='' as $$
+  select case when x.i>=120 then 'champion' when x.i>=100 then 'diamond' when x.i>=80 then 'platinum' when x.i>=60 then 'gold'
+    when x.i>=25 then 'silver' else 'bronze' end
+  from (select 2*level+div(earned_points,5)+floor(peak_strength/10) as i) x
+$$;
+revoke all on function private.index_league_v3(bigint,bigint,numeric) from public,anon,authenticated;
+grant execute on function private.index_league_v3(bigint,bigint,numeric) to service_role;
+
+-- public.arena_standing_reads: 13-seasons.sql. Promoted and reward-eligible over the six leagues.
+create or replace view public.arena_standing_reads with (security_invoker=true) as
+  select s.league,s.season_index,s.gladiator_id,s.name,s.rating,s.human_wins,s.human_losses,
+    row_number() over (partition by s.league,s.season_index order by s.rating desc,s.human_wins desc,s.human_losses,s.gladiator_id) as rank,
+    exists(select 1 from public.arena_standings h where h.gladiator_id=s.gladiator_id and h.season_index=s.season_index
+      and array_position(array['bronze','silver','gold','platinum','diamond','champion'],h.league)>array_position(array['bronze','silver','gold','platinum','diamond','champion'],s.league)) as promoted,
+    s.human_wins+s.human_losses>=5 and not exists(select 1 from public.arena_standings h where h.gladiator_id=s.gladiator_id
+      and h.season_index=s.season_index and h.human_wins+h.human_losses>=5
+      and array_position(array['bronze','silver','gold','platinum','diamond','champion'],h.league)>array_position(array['bronze','silver','gold','platinum','diamond','champion'],s.league)) as reward_eligible
+  from public.arena_standings s;
+revoke all on public.arena_standing_reads from public,anon,authenticated,service_role;
+grant select on public.arena_standing_reads to anon,authenticated,service_role;
+
+-- private.close_season: 21-economy.sql. A season opened under v3 demotes and lifts caps after its awards (plan decision D6).
+create or replace function private.close_season(season bigint,now_ms bigint) returns integer
+language plpgsql security invoker set search_path='' as $$
+declare s public.seasons%rowtype; rules jsonb:=private.season_rules(); minimum bigint; award record; prize jsonb;
+  balance public.wallets%rowtype; credit_money bigint; credit_renown bigint; receipt uuid; awarded integer:=0;
+  demoted record; lifted record; placed_league text; lower_league text;
+begin
+  if season is null or now_ms is null then raise exception 'invalid season close'; end if;
+  select * into s from public.seasons where season_index=season for update;
+  if not found then raise exception 'unknown season'; end if;
+  if s.closed_at_ms is not null then return 0; end if;
+  minimum:=(rules->>'minimumHumanBouts')::bigint;
+  -- Every rating row of the season, ranked and flagged, with the character's name at close.
+  insert into public.season_standings(season_index,league,rank,gladiator_id,name,rating,human_wins,human_losses,promoted,inactive,
+      reward_eligible,award_place)
+    with rated as (
+      select r.league,private.league_rank(r.league) as league_order,r.gladiator_id,g.name,r.rating,r.human_wins,r.human_losses,
+        r.human_wins+r.human_losses>=minimum as qualifies
+      from private.arena_ratings r join public.gladiators g on g.id=r.gladiator_id where r.season_index=season
+    ), flagged as (
+      -- One pass per character (window aggregates): promoted when its highest league this season is above this row's, and
+      -- eligible when this row qualifies and is its highest qualifying league.
+      select x.*,
+        max(x.league_order) over character_rows>x.league_order as promoted,
+        x.qualifies and x.league_order=max(case when x.qualifies then x.league_order end) over character_rows as eligible
+      from rated x window character_rows as (partition by x.gladiator_id)
+    ), ranked as (
+      select f.*,
+        row_number() over (partition by f.league order by f.rating desc,f.human_wins desc,f.human_losses,f.gladiator_id) as standing,
+        row_number() over (partition by f.league,f.eligible order by f.rating desc,f.human_wins desc,f.human_losses,f.gladiator_id) as eligible_rank
+      from flagged f
+    )
+    select season,k.league,k.standing,k.gladiator_id,k.name,k.rating,k.human_wins,k.human_losses,k.promoted,
+      k.human_wins+k.human_losses=0,k.eligible,case when k.eligible and k.eligible_rank<=3 then k.eligible_rank end
+    from ranked k;
+  -- Pay each award once, in gladiator_id order, under its account lock and wallet row; credit up to the wallet maximum.
+  for award in select x.gladiator_id,x.league,x.award_place as place,g.owner_id from public.season_standings x
+    join public.gladiators g on g.id=x.gladiator_id
+    where x.season_index=season and x.award_place is not null order by x.gladiator_id loop
+    perform pg_advisory_xact_lock(hashtextextended(award.owner_id::text,0));
+    select * into balance from public.wallets where gladiator_id=award.gladiator_id for update;
+    if not found then raise exception 'missing wallet'; end if;
+    prize:=private.season_prizes(s.rules_version,award.league)->(award.place-1);
+    if prize is null then raise exception 'unknown season prizes'; end if;
+    credit_money:=least((prize->>'money')::bigint,9007199254740991-balance.money);
+    credit_renown:=least((prize->>'renown')::bigint,9007199254740991-balance.renown);
+    receipt:=gen_random_uuid();
+    insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+      values(award.owner_id,gen_random_uuid(),receipt,award.gladiator_id,
+        jsonb_build_object('kind','season-award','seasonIndex',season,'league',award.league,'place',award.place),
+        extensions.digest('season:'||season||':'||award.gladiator_id,'sha256'),
+        jsonb_build_object('seasonIndex',season,'league',award.league,'place',award.place,'money',credit_money,'renown',credit_renown,
+          'title',prize->'title','badge',prize->'badge'));
+    update public.wallets set money=money+credit_money,renown=renown+credit_renown where gladiator_id=award.gladiator_id;
+    insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason)
+      values(award.gladiator_id,receipt,credit_money,credit_renown,'season');
+    insert into private.season_awards(season_index,gladiator_id,league,place,money,renown,title,badge,receipt_id,awarded_at_ms)
+      values(season,award.gladiator_id,award.league,award.place,credit_money,credit_renown,prize->>'title',prize->>'badge',receipt,now_ms);
+    awarded:=awarded+1;
+  end loop;
+  -- SQL35 section 5: a season opened under v3 demotes after its awards, in this transaction (plan decision D6; the domain's
+  -- league-demotion.ts seasonDemotions with RULES_V3.leagueDemotion). A record is a human gladiator's rating row of this season in its
+  -- current league: its regular-Arena human bouts (the evening counters, never a tournament's) and wins, and its promotion season. In
+  -- each league above Bronze with at least 20 active members (a bout) and at least 10 eligible ones (60 bouts, not promoted in this
+  -- season or the one before), a member drops one league when at most floor(eligible / 10) eligible peers, itself included, have a
+  -- win rate at or below its own (cross-multiplied counts: a tie at the quota stays, a strictly lower rate can drop).
+  if s.rules_version='v3' then
+    for demoted in
+      with members as (
+        select g.id as gladiator_id,g.owner_id,g.league,r.evening_human_wins as wins,r.evening_human_wins+r.evening_human_losses as bouts,
+          st.promoted_season
+        from public.gladiators g join private.arena_ratings r on r.gladiator_id=g.id and r.league=g.league and r.season_index=season
+        left join private.league_state st on st.gladiator_id=g.id
+        where g.league<>'bronze' and not exists(select 1 from private.bots b where b.gladiator_id=g.id)
+      ), active_leagues as (
+        select m.league from members m where m.bouts>0 group by m.league having count(*)>=20
+      ), eligible as (
+        select m.* from members m join active_leagues l on l.league=m.league
+        where m.bouts>=60 and (m.promoted_season is null or season>m.promoted_season+1)
+      ), pools as (
+        select e.league,count(*)/10 as quota from eligible e group by e.league having count(*)>=10
+      )
+      select e.gladiator_id,e.owner_id,e.league from eligible e join pools p on p.league=e.league
+      where (select count(*) from eligible o where o.league=e.league and o.wins::numeric*e.bouts<=e.wins::numeric*o.bouts)<=p.quota
+      order by e.gladiator_id
+    loop
+      perform pg_advisory_xact_lock(hashtextextended(demoted.owner_id::text,0));
+      select g.league into placed_league from public.gladiators g where g.id=demoted.gladiator_id for update;
+      if placed_league is distinct from demoted.league then raise exception 'league changed during season close'; end if;
+      lower_league:=(array['bronze','silver','gold','platinum','diamond','champion'])[private.league_rank(demoted.league)-1];
+      insert into private.league_demotions(gladiator_id,season_index,from_league,to_league)
+        values(demoted.gladiator_id,season,demoted.league,lower_league);
+      update public.gladiators set league=lower_league where id=demoted.gladiator_id;
+      insert into private.league_state(gladiator_id,capped_league,demoted_season) values(demoted.gladiator_id,lower_league,season)
+        on conflict (gladiator_id) do update set capped_league=excluded.capped_league,demoted_season=excluded.demoted_season;
+      update private.league_demotions set applied_at_ms=now_ms where gladiator_id=demoted.gladiator_id and season_index=season;
+    end loop;
+    -- Then each cap its gladiator earned back (the domain's repromotionAllowed): demoted in an earlier season, still in its capped
+    -- league, 60 regular-Arena human bouts there this season, at least half of them won (RULES_V3.leagueDemotion.returnWinRate), and
+    -- its index league (private.index_league_v3, from its stored level, earned points and historical gear) above the cap. The
+    -- league itself rises at the gladiator's next boundary (private.boundary_recompute_leagues).
+    for lifted in
+      select st.gladiator_id,g.owner_id from private.league_state st join public.gladiators g on g.id=st.gladiator_id
+        join private.arena_ratings r on r.gladiator_id=st.gladiator_id and r.league=st.capped_league and r.season_index=season
+      where st.capped_league is not null and st.demoted_season<season and g.league=st.capped_league
+        and r.evening_human_wins+r.evening_human_losses>=60 and 2*r.evening_human_wins>=r.evening_human_wins+r.evening_human_losses
+        and private.league_rank(private.index_league_v3(g.level,g.earned_points,g.peak_strength))>private.league_rank(st.capped_league)
+      order by st.gladiator_id
+    loop
+      perform pg_advisory_xact_lock(hashtextextended(lifted.owner_id::text,0));
+      update private.league_state set capped_league=null where gladiator_id=lifted.gladiator_id;
+    end loop;
+  end if;
+  update public.seasons set closed_at_ms=now_ms where season_index=season;
+  return awarded;
+end $$;
+revoke all on function private.close_season(bigint,bigint) from public,anon,authenticated;
+grant execute on function private.close_season(bigint,bigint) to service_role;
+
+-- private.boundary_recompute_leagues: 24-dungeons.sql. A cap holds a demoted gladiator; a rise records its promotion season.
+create or replace function private.boundary_recompute_leagues(target bigint) returns text language plpgsql security invoker set search_path='' as $$
+declare season bigint:=private.season_index(target); m record; g public.gladiators%rowtype; placed text; current_rating bigint;
+  cap text;
+begin
+  if not exists(select 1 from private.boundary_members bm where bm.slot_index=target) then return null; end if;
+  if season is null then return 'epoch'; end if;
+  insert into public.seasons(season_index,starts_at_ms,ends_at_ms,rules_version)
+    select season,b.starts_at_ms,b.ends_at_ms,(select frozen.rules_version from private.boundaries frozen where frozen.slot_index=target)
+    from private.season_bounds(season) b
+    on conflict do nothing;
+  for m in select bm.gladiator_id,bm.owner_id,j.result->>'league' as computed,(j.result->>'arenaStrength')::numeric as strength
+    from private.boundary_members bm join private.jobs j on j.dedupe_key='prepare:'||target||':'||bm.gladiator_id
+    where bm.slot_index=target and not exists(select 1 from private.bots b where b.gladiator_id=bm.gladiator_id)
+    order by bm.gladiator_id loop
+    perform pg_advisory_xact_lock(hashtextextended(m.owner_id::text,0));
+    select * into g from public.gladiators where id=m.gladiator_id for update;
+    -- SQL35 section 5: a capped gladiator is placed at least(index league, cap), never below its league; a rise records its season
+    -- (promotion protection: that season and the next, domain seasonDemotions' promotedInSeason).
+    select st.capped_league into cap from private.league_state st where st.gladiator_id=m.gladiator_id;
+    placed:=case when cap is not null and private.league_rank(m.computed)>private.league_rank(cap) then cap else m.computed end;
+    placed:=case when private.league_rank(placed)>private.league_rank(g.league) then placed else g.league end;
+    if private.league_rank(placed)>private.league_rank(g.league) then
+      insert into private.league_state(gladiator_id,promoted_season) values(m.gladiator_id,season)
+        on conflict (gladiator_id) do update set promoted_season=excluded.promoted_season;
+    end if;
+    insert into private.arena_ratings(gladiator_id,league,season_index) values(m.gladiator_id,placed,season) on conflict do nothing;
+    select r.rating into current_rating from private.arena_ratings r
+      where r.gladiator_id=m.gladiator_id and r.league=placed and r.season_index=season;
+    if g.league is distinct from placed or g.rating is distinct from current_rating then
+      update public.gladiators set league=placed,rating=current_rating where id=m.gladiator_id;
+    end if;
+    insert into public.public_profiles(gladiator_id,rating,combat_strength) values(m.gladiator_id,current_rating,m.strength)
+      on conflict (gladiator_id) do update set combat_strength=excluded.combat_strength
+      where public_profiles.combat_strength is distinct from excluded.combat_strength;
+  end loop;
+  return null;
+end $$;
+revoke all on function private.boundary_recompute_leagues(bigint) from public,anon,authenticated;
+grant execute on function private.boundary_recompute_leagues(bigint) to service_role;
+
+-- Promotion seasons before this source (reapplicable; a recorded season is kept): a human gladiator above Bronze rose into its current
+-- league in the first season it holds a rating row there (private.boundary_recompute_leagues inserts that row when it rises).
+insert into private.league_state(gladiator_id,promoted_season)
+  select g.id,min(r.season_index) from public.gladiators g join private.arena_ratings r on r.gladiator_id=g.id and r.league=g.league
+  where g.league<>'bronze' and not exists(select 1 from private.bots b where b.gladiator_id=g.id)
+  group by g.id
+  on conflict (gladiator_id) do nothing;
 
 notify pgrst, 'reload schema';
 commit;

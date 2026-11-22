@@ -73,6 +73,10 @@ async function reapply(source: string) {
  * 'v2' (v3 counts as v2 or later), which re-committing those sources would roll back; it is reapplicable (its v3 row is inserted
  * inactive if absent, its table created if absent; section 3's Arena round column is added if absent, its check and bot index dropped
  * and added, and the side key replaced only when it differs, after SQL24's re-committed arena_one_bot_per_slot) and never activates v3.
+ * Its section 5 restates SQL07's league_rank and guard_league, SQL13's guard_arena_rating and arena_standing_reads, SQL21's
+ * close_season and SQL24's boundary_recompute_leagues (re-committing SQL21 and SQL24 rolls the last two back); its nine league
+ * CHECKs and the evening-counter CHECK are dropped and added, its two counters and two tables created if absent (their policies
+ * dropped and created), and its promotion backfill inserts only absent rows.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);

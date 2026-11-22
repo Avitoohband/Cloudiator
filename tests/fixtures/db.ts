@@ -89,6 +89,9 @@ export async function resetIdentity() {
   await sql`truncate private.command_days`;
   // S-03 (2.0, M38): the Game Info MCP credential's own rate budget (its attempts of the last minute; no account).
   await sql`truncate private.mcp_attempts`;
+  // 2.0 balance (SQL35 section 5, M41): the season demotions and each gladiator's league state. Both reference public.gladiators
+  // on delete cascade, so the cascade above already empties them; emptied here by name too, so a missing table is an honest RED.
+  await sql`truncate private.league_demotions, private.league_state`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.
   await sql`truncate public.seasons, public.season_standings, private.season_awards`;
   // Game messages (M25) and each account's read marks (keyed by the account, outside the gladiators cascade): both emptied together,

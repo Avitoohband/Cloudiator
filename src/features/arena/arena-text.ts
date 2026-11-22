@@ -4,6 +4,7 @@ import type { ActivitySummary } from '@contracts/events';
 import type { ClassId, LeagueId } from '@contracts/commands';
 import { RULES_V1 } from '@domain/rules-v1';
 import { isRulesV3 } from '@domain/rules';
+import { leaguesFor } from '@domain/leagues';
 import type { Rules } from '@domain/types';
 import { ARENA_REVEAL_MS, ARENA_SLOT_MS, type ArenaResult, type ArenaStageState } from '../../game/arena-stage';
 
@@ -84,6 +85,35 @@ export function creditedLines(summary: ActivitySummary): string[] {
 /** The fixed replay route for a revealed bout; fixture previews keep their mode. */
 export function replayHref(replay: { activityId: string; stageId: string }, fixture: boolean): string {
   return `/replay/?${fixture ? 'mode=fixture&' : ''}activity=${encodeURIComponent(replay.activityId)}&stage=${encodeURIComponent(replay.stageId)}`;
+}
+
+/**
+ * The leagues a standings or tournament picker offers: the active rules' (2.0: six under rules v3, also before the season list loads), or a
+ * season's own when it names more (a season opened under v3 that a viewer reads under older rules). Never fewer than the active rules have.
+ */
+export function shownLeagues(active: Rules, season?: Rules | null): readonly LeagueId[] {
+  const own = leaguesFor(active), other = season ? leaguesFor(season) : own;
+  return other.length > own.length ? other : own;
+}
+
+/**
+ * "How leagues work" after the thresholds (the standings' explanation): the pairing, rating, sentinel and season sentences. Under rules v3
+ * (2.0, the approved mockup) an evening is three bouts against three different opponents, an evening's bout moves the rating by K = 12 and a
+ * tournament's by K = 24, and the season's end can move a busy league's lowest win rates down one league (the second paragraph): only regular
+ * Arena bouts against players count there, a promoted gladiator is safe that season and the next, and the way back climbs one league a time.
+ */
+export function leagueExplain(rules: Rules = RULES_V1): string[] {
+  const { initial, k } = rules.rating, { minimumHumanBouts } = rules.seasons;
+  if (!isRulesV3(rules)) {
+    return [`Regular Arena bouts pair gladiators within a league. Ratings start at ${initial} in each league and season and change by Elo (K = ${k}) after human bouts; NPC fallback bouts never change rating. Standings rank by rating, then human wins, then fewer human losses. A season lasts 28 days; placement rewards need at least ${minimumHumanBouts} human bouts in the league.`];
+  }
+  const { bouts, ratingK } = rules.arenaEvening, demotion = rules.leagueDemotion;
+  const sentinels = leaguesFor(rules).map(leagueName);
+  const list = `${sentinels.slice(0, -1).join(', ')} or ${sentinels.at(-1)}`;
+  return [
+    `Regular Arena bouts pair gladiators within a league: ${bouts === 3 ? 'three' : bouts} each evening, against ${bouts === 3 ? 'three' : bouts} different opponents. Ratings start at ${initial} in each league and season. Each human bout moves them by Elo, K = ${ratingK} in an Arena evening and K = ${k} in a tournament. With no free opponent you meet your league’s Sentinel (${list} Sentinel): NPC bouts never change rating. Standings rank by rating, then human wins, then fewer human losses. A season lasts 28 days; placement rewards need at least ${minimumHumanBouts} human bouts in the league.`,
+    `At a season’s end, in a league with at least ${demotion.minimumLeagueSize} active gladiators, the lowest ${Math.round(demotion.bottomShare * 100)}% by win rate among those with ${demotion.minimumBouts} or more regular Arena bouts against players move down one league; tournament bouts do not count. Bronze never drops, and a gladiator promoted this season or the last is safe. To climb back: a later season with ${demotion.minimumBouts} such bouts, at least half of them won, lifts you one league.`,
+  ];
 }
 
 /** League thresholds and rules from the spec (§8.1, §8.3), for the standings explanation. */

@@ -10,7 +10,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import type { Stance } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import type { FighterSnapshot } from '@domain/types';
+import type { FighterSnapshot, Rules } from '@domain/types';
 import { PREVIEW_ANCHOR, PREVIEW_FRAME_MS, actorLayers, frameId, layerStyle, nextFrame } from '../character/look-picker';
 import { ATLAS_IMAGE, loadAtlas, type Atlas } from '../character/look-atlas';
 import { useReducedMotion } from '../character/LookPreview';
@@ -96,8 +96,10 @@ function Comparison({ rows, over }: { rows: ReturnType<typeof comparisonRows> | 
   </table>;
 }
 
-export function PracticeDialog({ owner, setup, onChange, onFight, onClose }: {
+export function PracticeDialog({ owner, setup, onChange, onFight, onClose, rules }: {
   owner: OwnerState;
+  /** The active rules: the fighters, the table and the footer are theirs (2.0: rules v3's Arena). */
+  rules?: Rules;
   /** The dummy as set up; the shell keeps it between openings. */
   setup: DummySetup;
   onChange(setup: DummySetup): void;
@@ -121,12 +123,12 @@ export function PracticeDialog({ owner, setup, onChange, onFight, onClose }: {
     return () => { if (element.open) element.close(); };
   }, []);
 
-  const you = useMemo(() => attempt(() => ownSide(owner).snapshot), [owner]);
+  const you = useMemo(() => attempt(() => ownSide(owner, rules).snapshot), [owner, rules]);
   const points = pointsText(setup);
   const ready = fightable(setup);
-  const dummy: FighterSnapshot | null = useMemo(() => (ready ? attempt(() => dummyFighter(setup)) : null), [ready, setup]);
+  const dummy: FighterSnapshot | null = useMemo(() => (ready ? attempt(() => dummyFighter(setup, rules)) : null), [ready, setup, rules]);
   const rows = useMemo(() => (you && dummy ? comparisonRows(you, dummy) : null), [you, dummy]);
-  const overload = useMemo(() => (ready ? attempt(() => overloadText(setup)) : null), [ready, setup]);
+  const overload = useMemo(() => (ready ? attempt(() => overloadText(setup, rules)) : null), [ready, setup, rules]);
   const canFight = rows !== null;
   const both = twoHanded(setup);
   // The figure wears the gear whatever the points (a Custom dummy over its points still has its gear on).
@@ -238,7 +240,7 @@ export function PracticeDialog({ owner, setup, onChange, onFight, onClose }: {
     </p>
     <div className={styles.body} data-practice-body="">{body}</div>
     <footer className={styles.foot} data-testid="practice-footer">
-      <p>{footerText(owner, compact)}</p>
+      <p>{footerText(owner, compact, rules)}</p>
       <button type="button" onClick={onClose}>Cancel</button>
       <button type="button" className={styles.gold} aria-disabled={!canFight || undefined} onClick={() => { if (canFight) onFight(); }}>
         <span aria-hidden="true">⚔</span> Fight

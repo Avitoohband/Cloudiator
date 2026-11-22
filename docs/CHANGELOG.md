@@ -41,6 +41,11 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - The Forge, the third section of Inventory and shops, upgrades a weapon with salvage: +1, +2 and +3 cost 2, 4 and 6, and each adds damage. Upgrades stay with the weapon, and every card names it, such as Sword +2.
 - ✦ Showoff card on every gladiator's card opens a big card: the gladiator in its worn gear, its title, its titles and four achievements. It shows nothing private.
 - Menus are smaller and scroll by default. Switch between one scrolling list and pages, and between Small, Medium and Large menus, from the two buttons at the top of any menu or in Settings.
+- Combat: critical hits are rarer but stronger, and Precision raises their damage (up to double). In the Arena, health is 123 + 3.25 per Vitality, each weapon plays its own way, Spear and Bow beat sword and shield, renown weapons aim better.
+- Arena evenings: each entry fights 3 bouts against 3 different opponents. Every bout pays renown (5 for a win and 1 for a loss against a player) and moves your rating half as much as before.
+- Leagues: Platinum and Diamond now sit between Gold and Champion. At a season's end the lowest win rates of a busy league can drop one league; a newly promoted gladiator is safe for that season and the next.
+- Dungeon bosses are tougher, fight longer and grow with the party's armor. Hired helpers are stronger and boss rewards are larger. Troll Hall hits hard: bring medium or heavy armor.
+- Every gladiator gets one free attribute reset with 2.0: in Plan a build choose Use free reset and place your points again. Your class stays.
 
 ## 1.9.2 — Spending attribute points (2026-11-20)
 

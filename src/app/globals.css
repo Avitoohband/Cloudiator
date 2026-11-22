@@ -47,6 +47,9 @@ main[tabindex="-1"]:focus { outline: none; }
 .schedule-slot[data-running] { box-shadow: inset 0 0 0 1px #5b7bb5; }
 .schedule-slot p.slot-note, .schedule-slot p.slot-hint { margin: .5rem 0 0; }
 .schedule-slot p.slot-note { color: var(--gold); }
+/* 2.0: Troll Hall's advice, with the heavy-armor icon beside it. */
+.schedule-slot p.slot-advice { display: flex; gap: 6px; align-items: flex-start; }
+.schedule-slot p.slot-advice > span:first-child { margin-top: 1px; }
 .schedule-slot p.slot-hint b { color: var(--gold); }
 .schedule-slot p:last-child { margin-bottom: 0; }
 /* Patch 1.9 Task 29 (approved mockup 2026-11-13): a part that will rest instead (amber), the quiet stamina after one that runs, and the

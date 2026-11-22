@@ -1,7 +1,7 @@
 // Words for the Notifications tab of the messages panel (spec "Added 2026-10-28: notifications"): what one of the player's own
 // settled activities earned, from its credited summary (the same data the result screens show, owner-only). Plain text lines only,
 // never markup. The currency is said as gold, the player-facing word for the `money` fields (the data keeps its field names).
-import type { ItemReward } from '@contracts/events';
+import type { EveningBoutSummary, ItemReward } from '@contracts/events';
 import type { GameNotification } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { dungeonOutcome } from '../dungeon/dungeon-text';
@@ -29,8 +29,33 @@ function itemLine(item: ItemReward): string {
 
 const KIND_NAME = { expedition: 'Expedition', arena: 'Arena', tournament: 'Tournament', dungeon: 'Dungeon' } as const;
 
+/** A v3 Arena evening's bouts (2.0) as settlement writes them in the owner's summary (1 to 3, rounds in order), or null for any other result. */
+function eveningOf(n: GameNotification): EveningBoutSummary[] | null {
+  const bouts: unknown = n.kind === 'arena' ? n.summary.bouts : undefined;
+  if (!Array.isArray(bouts) || bouts.length < 1 || bouts.length > 3) return null;
+  const fine = bouts.every((bout, i) => typeof bout === 'object' && bout !== null && bout.round === i + 1 && (bout.result === 'victory' || bout.result === 'defeat')
+    && Number.isSafeInteger(bout.renown) && bout.renown >= 0 && Number.isSafeInteger(bout.ratingDelta) && ['human', 'npc', 'bot'].includes(bout.kind));
+  return fine ? bouts as EveningBoutSummary[] : null;
+}
+
+/**
+ * One line for a v3 evening's bouts (2.0, the approved mockup's notification, without the names, which a notification does not read): "Won
+ * bout 1 (+5, rating +6) · lost bout 2 (+1, rating −5) · won bout 3 (+2)".
+ */
+export function eveningBoutsLine(bouts: readonly EveningBoutSummary[]): string {
+  return bouts.map((bout, i) => {
+    const parts = [bout.renown > 0 ? `+${bout.renown}` : '', bout.kind === 'human' && bout.ratingDelta ? `rating ${bout.ratingDelta > 0 ? '+' : '−'}${Math.abs(bout.ratingDelta)}` : '']
+      .filter(Boolean);
+    const word = bout.result === 'victory' ? 'won' : 'lost';
+    return `${i === 0 ? capital(word) : word} bout ${bout.round}${parts.length ? ` (${parts.join(', ')})` : ''}`;
+  }).join(' · ');
+}
+
 function titleOf(n: GameNotification): string {
   if (n.kind === 'training') return 'Training finished';
+  // 2.0: one notification an evening, "Arena evening: 2 of 3 won".
+  const evening = eveningOf(n);
+  if (evening) return `Arena evening: ${evening.filter(bout => bout.result === 'victory').length} of ${evening.length} won`;
   if (n.kind === 'dungeon') return dungeonOutcome(n.summary, 'you') ?? (n.destination ? `Dungeon finished: ${n.destination}` : 'Dungeon finished');
   const name = KIND_NAME[n.kind], result = n.summary.result;
   const title = `${name} ${result === 'victory' ? 'victory' : result === 'defeat' ? 'defeat' : 'finished'}`;
@@ -63,6 +88,7 @@ export function notificationLines(n: GameNotification): { title: string; lines: 
     r.renown ? `+${r.renown} renown` : null,
     r.attributePoints ? `+${r.attributePoints} attribute point${r.attributePoints === 1 ? '' : 's'}` : n.kind === 'training' ? TRAINING_FULL_LINE : null,
     rating === undefined ? null : rating === 0 ? 'Rating unchanged' : `Rating ${rating > 0 ? '+' : '−'}${Math.abs(rating)}`,
+    ...(eveningOf(n) ? [eveningBoutsLine(eveningOf(n)!)] : []),
     ...(r.items ?? []).map(itemLine),
     r.overflowMoney ? `+${r.overflowMoney} gold for items that did not fit` : null,
   ].filter((line): line is string => line !== null);

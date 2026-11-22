@@ -171,3 +171,24 @@ test.describe('the routed dungeon player flow', () => {
     await expect(results.getByRole('button', { name: /^Replay:/ })).toHaveCount(0);
   });
 });
+
+// 2.0 balance Task 16 (Avi's decision: Troll Hall's entry screen says to bring medium or heavy armor): under rules v3 a Troll Hall run says so
+// under its title, with the heavy-armor icon; another dungeon and a v2 world show nothing.
+test.describe('Troll Hall\'s advice (2.0)', () => {
+  test.beforeEach(() => { test.skip(production, 'Routed dungeons use development-only fixture transport.'); });
+
+  for (const [key, rulesVersion, shown] of [['room-lost', 'v3', true], ['room-lost', 'v2', false], ['full-victory', 'v3', false]] as const) {
+    test(`a ${DUNGEON_FIXTURES[key].dungeonId} run under rules ${rulesVersion} ${shown ? 'says' : 'does not say'} to bring medium or heavy armor`, async ({ page, context }, testInfo) => {
+      await quietArrivals(context);
+      await routeLiveReads(context, { ...dungeonLiveData(key, { nowMs: DUNGEON_FIXTURES[key].startsAtMs + 78 * MINUTE }), rulesVersion });
+      await page.goto(dungeonUrl(key));
+      await expect(page.getByTestId('dungeon-phase')).toBeVisible({ timeout: 45_000 });
+      const advice = page.getByTestId('dungeon-advice');
+      if (!shown) { await expect(advice).toHaveCount(0); return; }
+      await expect(advice).toHaveText('Troll Hall hits hard: bring medium or heavy armor.');
+      await expect(advice.locator('span[aria-hidden="true"]')).toHaveCount(1);
+      expect(await noHorizontalScroll(page)).toBe(true);
+      await reviewShot(page, testInfo, 'troll-run');
+    });
+  }
+});

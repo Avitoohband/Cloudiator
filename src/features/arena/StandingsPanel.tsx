@@ -21,9 +21,10 @@ import type { OwnerState, SeasonView, StandingRow, StandingsPage } from '@contra
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode, type ClockMode } from '../../lib/clock-setting';
 import { RULES_V1 } from '@domain/rules-v1';
-import { leaguesFor } from '@domain/leagues';
+import type { Rules } from '@domain/types';
 import { displayRules } from '../../lib/rules-version';
-import { leagueName, leagueRules } from './arena-text';
+import { leagueExplain, leagueName, leagueRules, shownLeagues } from './arena-text';
+import { LeagueBadge } from './LeagueBadge';
 import {
   ELIGIBLE_NOTE, PLACE_HEADERS, medalOf, placeParts, promotionNote, qualifyText, seasonEnds, seasonLabel, seasonName, seasonPrizeNote, seasonPrizeTable,
 } from '../seasons/season-text';
@@ -125,7 +126,7 @@ function PrizeTable({ rows, ownLeague }: { rows: Extract<ReturnType<typeof seaso
         const mine = row.league === ownLeague;
         return (
           <tr key={row.league} className={mine ? styles.yours : undefined} aria-current={mine ? 'true' : undefined}>
-            <th scope="row">{mine ? `${leagueName(row.league)} · yours` : leagueName(row.league)}</th>
+            <th scope="row"><LeagueBadge league={row.league} />{mine ? `${leagueName(row.league)} · yours` : leagueName(row.league)}</th>
             {row.gold.map((gold, place) => <td key={place}>{gold}</td>)}
           </tr>
         );
@@ -183,7 +184,12 @@ function FinalSeason({ season, clockMode, timeZone }: { season: SeasonView; cloc
 }
 
 /** Pure view of one league's standings of one season and the owner's own figures. */
-export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onProfile, timeZone }: {
+export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onProfile, timeZone, rules = RULES_V1 }: {
+  /**
+   * The active rules (2.0): the league buttons are theirs from the first render (six under v3, before the season list loads), and How leagues
+   * work explains them; a season that names more leagues adds them.
+   */
+  rules?: Rules;
   /** `onMore` reads the next server page: it resolves once the rows have grown and rejects when the read fails (Patch 1.9 Task 32: Next past the loaded rows). */
   model: StandingsModel; onLeague(league: LeagueId): void; onMore(): Promise<unknown> | void; onRetry(): void;
   /** Shows another season (a `SeasonView.seasonId` from the picker). */
@@ -221,6 +227,10 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
     tableTop.current?.scrollIntoView?.({ block: 'start' });
   }, [paged.page]);
   const ownValue = (ready: string) => (own?.season.status === 'ready' ? ready : own?.season.status === 'loading' ? 'Loading…' : 'not available');
+  // The leagues offered and explained: the active rules', or the shown season's when it names more.
+  const seasonRules = season ? displayRules(season.rulesVersion) : null;
+  const leagues = shownLeagues(rules, seasonRules);
+  const explained = seasonRules && leagues.length > leagueRules(rules).length ? seasonRules : rules;
   return (
     <section className={styles.standings} aria-labelledby={titleId}>
       <div className="section-title">
@@ -246,7 +256,7 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
         <section className={styles.own} aria-labelledby={ownId}>
           <h3 id={ownId}>Your standing</h3>
           <dl>
-            <div><dt>League</dt><dd>{leagueName(own.league)}</dd></div>
+            <div><dt>League</dt><dd><LeagueBadge league={own.league} />{leagueName(own.league)}</dd></div>
             <div><dt>Rating</dt><dd>{own.rating}</dd></div>
             <div><dt>Renown</dt><dd>{own.renown}</dd></div>
             <div><dt>Current combat strength</dt><dd>{own.combatStrength ?? 'not available'}</dd></div>
@@ -266,7 +276,7 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
       )}
 
       <div className={styles.leagues} role="group" aria-label="League">
-        {leaguesFor(displayRules(season?.rulesVersion)).map(id => <button key={id} type="button" aria-pressed={league === id} onClick={() => onLeague(id)}>{leagueName(id)}</button>)}
+        {leagues.map(id => <button key={id} type="button" aria-pressed={league === id} onClick={() => onLeague(id)}><LeagueBadge league={id} />{leagueName(id)}</button>)}
       </div>
 
       {model.status === 'unavailable' ? <p className="panel-notice" role="status">Standings are not available in this build yet.</p>
@@ -305,8 +315,8 @@ export function StandingsView({ model, onLeague, onSeason, onMore, onRetry, onPr
       <section className={styles.explain} aria-label="How leagues work">
         <h3>How leagues work</h3>
         <p>Each league is set by a progression index from your level, every attribute point you have earned and the best gear you have ever owned. It never drops when you unequip gear, sell items or respec, and promotion applies at slot boundaries.</p>
-        <ul>{leagueRules(displayRules(season?.rulesVersion)).map(r => <li key={r.league}><strong>{leagueName(r.league)}</strong>: index {r.range}</li>)}</ul>
-        <p>Regular Arena bouts pair gladiators within a league. Ratings start at {RULES_V1.rating.initial} in each league and season and change by Elo (K = {RULES_V1.rating.k}) after human bouts; NPC fallback bouts never change rating. Standings rank by rating, then human wins, then fewer human losses. A season lasts 28 days; placement rewards need at least {RULES_V1.seasons.minimumHumanBouts} human bouts in the league.</p>
+        <ul>{leagueRules(explained).map(r => <li key={r.league}><strong><LeagueBadge league={r.league} />{leagueName(r.league)}</strong>: index {r.range}</li>)}</ul>
+        {leagueExplain(explained).map(text => <p key={text.slice(0, 24)}>{text}</p>)}
       </section>
     </section>
   );
@@ -325,6 +335,8 @@ export type StandingsPanelProps = {
   onProfile?(row: StandingRow, season: string | null): void;
   /** The viewer's time zone for season times (tests); undefined is the runtime's zone. */
   timeZone?: string;
+  /** The active rules (`displayRules` of the latest revision read's version): the leagues offered and explained (2.0: six under v3). */
+  rules?: Rules;
 };
 
 /** The display clock's time, twice a minute while the tab is visible and whenever the clock is held or moved. */
@@ -363,7 +375,7 @@ function seasonsStale(list: readonly SeasonView[] | null, shown: ShownPages | nu
  * A failed read keeps any rows shown and offers a retry. The season list and the owner's own season row are read at
  * opening; the owner's row again with each revision, the list only when it may be out of date (`seasonsStale`).
  */
-export function StandingsPanel({ reads, owner, clock, revision, onProfile, timeZone }: StandingsPanelProps) {
+export function StandingsPanel({ reads, owner, clock, revision, onProfile, timeZone, rules }: StandingsPanelProps) {
   const [league, setLeague] = useState<LeagueId>(owner?.progression.league ?? 'bronze');
   /** The season the viewer picked; null follows the current (latest) season. */
   const [chosen, setChosen] = useState<string | null>(null);
@@ -521,5 +533,5 @@ export function StandingsPanel({ reads, owner, clock, revision, onProfile, timeZ
     void load(league, chosen, true);
     if (seasonsFailed.current || !seasons) void loadSeasons();
   };
-  return <StandingsView model={model} onLeague={setLeague} onSeason={pick} onMore={more} onRetry={retry} onProfile={onProfile} timeZone={timeZone} />;
+  return <StandingsView model={model} onLeague={setLeague} onSeason={pick} onMore={more} onRetry={retry} onProfile={onProfile} timeZone={timeZone} rules={rules} />;
 }

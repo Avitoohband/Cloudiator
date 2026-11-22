@@ -3,7 +3,9 @@ import type { EquipmentSlot, Stance } from '@contracts/commands';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import type { PublicBuild, PublicGear } from '../../src/lib/api/reads';
 import type { OwnerState } from '@contracts/reads';
-import { attributeRows, cardStats, gearRows, overloadLine, ownBuild, pointsTotal, recordText, sinceText, statRows, contextLines } from '../../src/features/character/profile-card';
+import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
+import { attributeRows, cardStats, compareStats, gearRows, overloadLine, ownBuild, pointsTotal, recordText, sinceText, statRows, statsNote, contextLines } from '../../src/features/character/profile-card';
 import { ownerFixture } from '../fixtures/domain';
 
 // Task 11c (Patch A spec, "A richer profile card"; Avi approved the mockup, 2026-10-29): the card's words from the public build, computed
@@ -80,10 +82,11 @@ describe('profile card data', () => {
     expect(overloadLine(cardStats('guardian', heavy)!)).toBe('Overloaded: load 29 of 20.5, fighting at 79%');
     expect(cardStats('guardian', { ...LUCILLA, stance: 'reckless' as Stance })).toBeNull();
     // Speed rounds half up to hundredths (fix round: 1005 ms is 1.01 s, where 1.005 × 100 in binary would round down).
-    const base = { health: 100, hit: 5, armor: 0, blocks: 0, critical: 0.07, efficiency: 1, load: 0, capacity: 10, arenaHit: 5, arenaArmor: 0, arenaBlocks: 0, criticalDamage: 1.5 };
-    expect(statRows({ ...base, intervalMs: 1005 })[2]).toEqual(['Attack speed', 'every 1.01 s']);
-    expect(statRows({ ...base, intervalMs: 1296 })[2]).toEqual(['Attack speed', 'every 1.3 s']);
-    expect(statRows({ ...base, intervalMs: 935 })[2]).toEqual(['Attack speed', 'every 0.94 s']);
+    const base = { health: 100, hit: 5, armor: 0, blocks: 0, critical: 0.07, efficiency: 1, load: 0, capacity: 10, arenaHit: 5, arenaArmor: 0, arenaBlocks: 0, criticalDamage: 1.5,
+      arenaHealth: 100, aim: null };
+    expect(statRows({ ...base, intervalMs: 1005, arenaIntervalMs: 1005 })[2]).toEqual(['Attack speed', 'every 1.01 s']);
+    expect(statRows({ ...base, intervalMs: 1296, arenaIntervalMs: 1296 })[2]).toEqual(['Attack speed', 'every 1.3 s']);
+    expect(statRows({ ...base, intervalMs: 935, arenaIntervalMs: 935 })[2]).toEqual(['Attack speed', 'every 0.94 s']);
   });
 
   it('lists the build\'s points with the class bonus', () => {
@@ -131,5 +134,37 @@ describe('My gladiator own stats', () => {
     expect(cardStats('guardian', ownBuild(owner))).toEqual(cardStats('guardian', LUCILLA));
     expect(statRows(cardStats('guardian', ownBuild(owner))!)).toEqual([['Health', '197'], ['Damage', '15'], ['Attack speed', 'every 1.13 s'],
       ['Armor', '12.3 · blocks 25%'], ['Critical', '7% of hits'], ['Critical damage', '+50%']]);
+  });
+});
+
+// 2.0 balance Task 16 (the approved mockup, "1. Combat numbers": Aster in the bag's rare Spear, level 1): under rules v3 the stats are the
+// active version's, with an Arena line where the Arena differs and an Aim row; under v2 they are exactly as before.
+describe('the stats under rules v3 (2.0)', () => {
+  const SPEAR: PublicBuild = { ...ASTER, equipment: { ...NONE, weapon: gear('spear:1:rare') } };
+  it("shows Arena and dungeon health, the weapon's Arena damage, speed, guard and aim, and critical chance and damage (the mockup's numbers)", () => {
+    expect(statRows(cardStats('guardian', SPEAR, RULES_V3)!)).toEqual([
+      ['Health', '123', 'Arena 146'], ['Damage', '13', 'Arena 14'], ['Attack speed', 'every 1.12 s', 'Arena every 1.22 s'],
+      ['Armor', 'None', 'Arena 15.6 · blocks 31%'], ['Aim', '—', 'Arena +0.05% to hit'], ['Critical', '3% of hits'], ['Critical damage', '+57%'],
+    ]);
+    expect(statsNote(SPEAR, RULES_V3)).toBe('With your Spear (rare). The Arena line shows where the Arena differs.');
+    expect(statsNote(ASTER, RULES_V3)).toBe('The Arena line shows where the Arena differs.');
+    // A sword aims no better: Aim shows no Arena line; a renown one aims 1.25 points better (and deals no more).
+    const sword = statRows(cardStats('guardian', { ...ASTER, equipment: { ...NONE, weapon: gear('sword:1:common') } }, RULES_V3)!);
+    expect(sword.find(row => row[0] === 'Aim')).toEqual(['Aim', '—']);
+    const renown = cardStats('guardian', { ...ASTER, equipment: { ...NONE, weapon: gear('sword:10:renown') } }, RULES_V3)!;
+    expect(renown.aim).toBeCloseTo(0.0125, 10);
+    expect(statRows(renown).find(row => row[0] === 'Aim')).toEqual(['Aim', '—', 'Arena +1.25% to hit']);
+  });
+  it('is unchanged under v2: no Aim row, no note, and the figures before 2.0', () => {
+    for (const build of [LUCILLA, XANTHE, ASTER, ASTER_WORN, SPEAR]) expect(statRows(cardStats('guardian', build, RULES_V2)!)).toEqual(statRows(cardStats('guardian', build)!));
+    expect(statRows(cardStats('guardian', SPEAR, RULES_V2)!).map(row => row[0])).toEqual(['Health', 'Damage', 'Attack speed', 'Armor', 'Critical', 'Critical damage']);
+    expect(statsNote(SPEAR, RULES_V2)).toBeNull();
+  });
+  it('compares both sides under the active rules, the Aim row included', () => {
+    const mine = { name: 'Aster', level: 1, classId: 'guardian' as const, build: SPEAR }, theirs = { name: 'Lucilla', level: 6, classId: 'guardian' as const, build: LUCILLA };
+    const rows = compareStats(mine, theirs, RULES_V3)!.rows;
+    expect(rows.map(row => row.label)).toEqual(['Level', 'Stance', 'Health', 'Damage', 'Attack speed', 'Armor', 'Aim', 'Critical', 'Critical damage']);
+    expect(rows.find(row => row.label === 'Health')).toMatchObject({ you: '123', youArena: 'Arena 146' });
+    expect(compareStats(mine, theirs, RULES_V2)!.rows.map(row => row.label)).not.toContain('Aim');
   });
 });

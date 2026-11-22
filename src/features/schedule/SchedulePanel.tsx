@@ -14,7 +14,8 @@ import { RestGainText } from './RestGainText';
 import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
 import { useRunningRest } from './use-running-rest';
-import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, dungeonNote, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
+import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, dungeonAdvice, dungeonNote, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
+import { AtlasIcon } from '../shops/ShopArt';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
 import { useMinuteNow } from './use-minute-now';
@@ -173,6 +174,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       const isRunning = running?.phase === phase;
       const arena = arenaNote(phase, rules), dungeon = dungeonNote(phase, rules);
       const arenaLine = `${panelId}-${phase}-note`, dungeonLine = `${panelId}-${phase}-dungeon`, hintLine = `${panelId}-${phase}-hint`, markLine = `${panelId}-${phase}-mark`;
+      // 2.0 (rules v3): Troll Hall's advice above its hint, with the heavy-armor icon (the approved mockup).
+      const advice = dungeonAdvice(draft[phase], rules), adviceLine = `${panelId}-${phase}-advice`;
       const verdictMark = slotMark(verdicts[phase], draft[phase], rules);
       // Fix round 1: the running card has no quiet "Stamina after" line (beside "had 12, needed 30" it reads as a contradiction); a warning stays.
       const mark = isRunning && verdictMark?.tone === 'quiet' ? null : verdictMark;
@@ -195,11 +198,12 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           if (choice) edit(phase, choice);
         }}
           aria-invalid={marked ? true : undefined}
-          aria-describedby={[arena ? arenaLine : '', dungeon ? dungeonLine : '', hintLine, mark ? markLine : '', marked && outcomeShown ? outcomeShown : ''].filter(Boolean).join(' ')}>
+          aria-describedby={[arena ? arenaLine : '', dungeon ? dungeonLine : '', advice ? adviceLine : '', hintLine, mark ? markLine : '', marked && outcomeShown ? outcomeShown : ''].filter(Boolean).join(' ')}>
           {options.map(({ choice, shut }) => <option key={choiceKey(choice)} value={choiceKey(choice)} disabled={shut}>{optionLabel(choice)}</option>)}
         </select>
         {arena && <p id={arenaLine} className="slot-note">{arena}</p>}
         {dungeon && <p id={dungeonLine} className="slot-note">{dungeon}</p>}
+        {advice && <p id={adviceLine} className="slot-note slot-advice" data-testid={`dungeon-advice-${phase}`}><AtlasIcon frame="armor-heavy" size={16} /><span>{advice}</span></p>}
         <p id={hintLine} className="slot-hint">{hintFor(phase)}</p>
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}

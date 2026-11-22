@@ -773,3 +773,49 @@ test.describe('My bouts in pages', () => {
     await expect(results.getByRole('button', { name, exact: true })).toBeVisible();
   });
 });
+
+// 2.0 balance Task 16 (the approved mockup, "2. Arena evenings"): under rules v3 (`?mode=fixture&rules=v3`) My bouts lists an evening as its
+// line, then its three bouts, each with its own renown, rating and ▶ Watch, which opens that bout; the Arena card shows the last evening.
+test.describe('an Arena evening of three bouts (2.0)', () => {
+  test.skip(production, 'These checks use the fixture preview.');
+  test.beforeEach(async ({ context }) => { await quietArrivals(context); });
+
+  test('My bouts shows the evening and its three bouts; Watch opens that bout; the Arena card shows the last evening', async ({ page }, testInfo) => {
+    await openCamp(page, '/game/?mode=fixture&rules=v3');
+    const results = await openMenu(page, 'Results');
+    // Eight a page: the evening (its three bouts) and the next seven bouts.
+    await expect(rows(results)).toHaveCount(10, { timeout: 45_000 });
+    await expect(results.getByRole('tab', { name: 'My bouts, 8 not watched', exact: true })).toHaveAttribute('aria-selected', 'true');
+    const line = results.locator('[data-evening-line]');
+    await expect(line).toHaveCount(1);
+    await expect(line).toHaveText('Arena evening · 2:40\xA0AM3 bouts · 2 won · +8 renown · Rating +1');
+    await expect(names(results).first()).toHaveText('vs Varro');
+    await expect(names(results).nth(1)).toHaveText('vs Cassia');
+    await expect(names(results).nth(2)).toHaveText('vs Iron Warden');
+    const touch = await touchLayout(page);
+    await expect(rows(results).first().locator('[data-sub]:visible')).toHaveText(touch ? 'Bout 1 of 3 · +5 renown · Rating +6' : 'Arena · bout 1 of 3 · +5 renown · Rating +6');
+    await expect(rows(results).nth(1).locator('[data-sub]:visible')).toHaveText(touch ? 'Bout 2 of 3 · +1 renown · Rating −5' : 'Arena · bout 2 of 3 · +1 renown · Rating −5');
+    await expect(rows(results).nth(2).locator('[data-sub]:visible')).toHaveText(touch ? 'Bout 3 of 3 · +2 renown' : 'Arena · bout 3 of 3 · +2 renown');
+    await expect(rows(results).nth(2).getByText('NPC', { exact: true })).toBeVisible();
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await shot(page, testInfo, 'v3-evening-my-bouts');
+    const watch = rows(results).nth(1).getByRole('button', { name: 'Watch: vs Cassia, bout 2 of 3, Sat 10 Oct, 2:40\xA0AM', exact: true });
+    await watch.click();
+    const scene = replayScene(page);
+    await expect(scene.locator('header p.eyebrow')).toHaveText(touch ? 'ARENA · BOUT 2 OF 3 · SAT 2:40\xA0AM' : 'ARENA · BOUT 2 OF 3 · SAT 10 OCT, 2:40\xA0AM');
+    await expect(scene.getByRole('heading', { name: 'Aster vs Cassia', exact: true })).toBeVisible();
+    expect(search(page).stage).toMatch(/:2$/);
+    await shot(page, testInfo, 'v3-evening-replay');
+    await page.getByRole('button', { name: 'Back to My bouts', exact: true }).click();
+    // Watching one bout marks its evening watched.
+    await expect(menuDialog(page, 'Results').getByRole('tab', { name: 'My bouts, 5 not watched', exact: true })).toBeVisible();
+    await closeMenu(page);
+    const arena = await openMenu(page, 'Arena');
+    const recent = arena.getByRole('region', { name: 'Your recent bouts', exact: true });
+    await expect(recent.locator('p.eyebrow')).toHaveText('YOUR LAST EVENING · TODAY, 2:40\xA0AM');
+    await expect(names(recent)).toHaveText(['vs Varro', 'vs Cassia', 'vs Iron Warden']);
+    await expect(recent.locator('[data-sub]:visible')).toHaveText(['Bout 1 of 3 · +5 renown · Rating +6', 'Bout 2 of 3 · +1 renown · Rating −5', 'Bout 3 of 3 · +2 renown']);
+    await expect(recent.getByTestId('evening-total')).toHaveText('Evening: 2 of 3 won · +8 renown · Rating +1');
+    await shot(page, testInfo, 'v3-evening-arena');
+  });
+});

@@ -2,7 +2,7 @@ import type { ItemInstance } from '@contracts/reads';
 import { isPotion } from '@domain/potions';
 import type { Rules } from '@domain/types';
 import { PotionArt } from './PotionArt';
-import { itemAtlas, itemHeading, itemIconFrame, itemStatLines, type PresentedItem } from './item-presentation';
+import { ARENA_WEAPON_NOTE, arenaWeaponLines, itemAtlas, itemHeading, itemIconFrame, itemStatLines, type PresentedItem } from './item-presentation';
 import styles from './ItemPresentation.module.css';
 
 export function ItemHeading({ item }: { item: ItemInstance }) {
@@ -26,10 +26,19 @@ export function ItemIcon({ catalogId, size = 32 }: { catalogId: string; size?: n
   }} />;
 }
 
-export function ItemStats({ item, rules }: { item: PresentedItem; rules?: Rules }) {
-  return <dl className={styles.stats} data-item-stats="">
-    {itemStatLines(item, rules).map(([label, value]) => <div key={label} className={label === 'Weight' ? styles.weight : undefined}>
-      <dt>{label}</dt><dd>{value}</dd>
-    </div>)}
-  </dl>;
+/** An item's numbers; under rules v3 (2.0) a weapon's card adds its own Arena numbers in an "In the Arena" box. */
+export function ItemStats({ item, rules }: { item: PresentedItem & Partial<Pick<ItemInstance, 'rarity'>>; rules?: Rules }) {
+  const arena = arenaWeaponLines(item, rules);
+  return <>
+    <dl className={styles.stats} data-item-stats="">
+      {itemStatLines(item, rules).map(([label, value]) => <div key={label} className={label === 'Weight' ? styles.weight : undefined}>
+        <dt>{label}</dt><dd>{value}</dd>
+      </div>)}
+    </dl>
+    {arena && <section className={styles.arena} aria-label="In the Arena" data-testid="arena-weapon">
+      <h4>In the Arena</h4>
+      <dl className={styles.stats}>{arena.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <p>{ARENA_WEAPON_NOTE}</p>
+    </section>}
+  </>;
 }

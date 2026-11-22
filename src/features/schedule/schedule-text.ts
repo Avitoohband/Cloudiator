@@ -6,7 +6,7 @@ import type { ActivityChoice, DayScheduleValue, Phase, Schedule } from '@contrac
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { slotAt } from '@domain/clock';
 import { RULES_V1 } from '@domain/rules-v1';
-import { hasV2Economy } from '@domain/rules';
+import { hasV2Economy, isRulesV3 } from '@domain/rules';
 import { choiceAllowedInPhase } from '@domain/schedule-choice';
 import type { Rules } from '@domain/types';
 import type { ClockMode } from '../../lib/clock-setting';
@@ -108,7 +108,7 @@ export function tournamentEntryText(rules: Rules): string | null {
   if (!hasV2Economy(rules)) return null;
   const { tournament, arena } = rules.activityStamina;
   return `Tournament entry costs ${tournament} stamina. Choose Arena and opt in before the cutoff; a bracket needs at least `
-    + `${countWord(rules.tournament.minimumEntrants)} entrants in your league. If no bracket forms, regular Arena still costs ${arena} stamina and needs enough stamina.`;
+    + `${countWord(rules.tournament.minimumEntrants)} entrants in your league. If no bracket forms, ${isRulesV3(rules) ? 'the Arena evening' : 'regular Arena'} still costs ${arena} stamina and needs enough stamina.`;
 }
 
 /**
@@ -133,12 +133,27 @@ export function choiceHint(choice: ActivityChoice, clock: ClockMode, rules: Rule
     case 'arena': {
       const { utcWeekdays, hourUtc, minuteUtc } = rules.tournament;
       const days = utcWeekdays.map(day => WEEKDAYS[day]).join(' and ');
-      const bout = `Bout revealed at minute ${rules.arena.revealAfterMs / MINUTE_MS}, rewards at ${rules.clock.slotMs / MINUTE_MS}.`;
+      // 2.0 (rules v3, the approved mockup): an evening's bouts against as many different opponents, revealed together; its cost is the evening's.
+      const bouts = isRulesV3(rules) ? rules.arenaEvening.bouts : 1;
+      const bout = bouts > 1
+        ? `${bouts} bouts against ${bouts} different opponents, all revealed at minute ${rules.arena.revealAfterMs / MINUTE_MS}, rewards at ${rules.clock.slotMs / MINUTE_MS}.`
+        : `Bout revealed at minute ${rules.arena.revealAfterMs / MINUTE_MS}, rewards at ${rules.clock.slotMs / MINUTE_MS}.`;
+      const evening = bouts > 1 ? cost.replace(/\.$/, ' for the evening.') : cost;
       const tournament = `${days} ${utcClockText(hourUtc, minuteUtc, clock)}: the tournament.`;
       const entry = tournamentEntryText(rules);
-      return entry === null ? `${bout} ${tournament} ${cost}` : `${bout} ${cost} ${tournament} ${entry}`;
+      return entry === null ? `${bout} ${tournament} ${evening}` : `${bout} ${evening} ${tournament} ${entry}`;
     }
   }
+}
+
+/** The Troll Hall advice (the approved mockup's words), on the Schedule and at the top of a Troll Hall run. */
+export const TROLL_HALL_ADVICE = 'Troll Hall hits hard: bring medium or heavy armor.';
+/**
+ * The advice over a dungeon choice under rules v3 (2.0; Avi's decision: Troll Hall's low light- and mixed-armor results are accepted and its
+ * entry screen says so): `TROLL_HALL_ADVICE` for Troll Hall; null for any other choice and before v3.
+ */
+export function dungeonAdvice(choice: ActivityChoice | { kind: 'dungeon'; dungeonId: string }, rules: Rules = RULES_V1): string | null {
+  return isRulesV3(rules) && choice.kind === 'dungeon' && choice.dungeonId === 'troll-hall' ? TROLL_HALL_ADVICE : null;
 }
 
 /**

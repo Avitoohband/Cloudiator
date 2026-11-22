@@ -38,3 +38,24 @@
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; font-weight: 700; text-align: end; overflow-wrap: anywhere; }
 .stats .weight dt, .stats .weight dd { color: var(--gold); }
+
+/* Rules v3 (2.0): a weapon's own numbers in the Arena and tournaments, under its card's numbers (the approved mockup's box). */
+.arena {
+  margin: 8px 0 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 4%);
+}
+.arena h4 {
+  margin: 0 0 2px;
+  color: var(--gold);
+  font: 700 .68rem/1.2 system-ui, sans-serif;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.arena p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: .78rem;
+}

@@ -3,7 +3,10 @@
 // the "Create your gladiator" dialog needs to make spending them self-explanatory. The totals come from RULES_V1. The build
 // step (level-up points, 2026-10-28) uses the same counter and cap with the points earned as the total, and a floor.
 import type { Attributes, ClassId } from '@contracts/commands';
+import { isRulesV3 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
+import { RULES_V3 } from '@domain/rules-v3';
+import type { Rules } from '@domain/types';
 
 /** The five attributes, in the order the dialog lists them. */
 export const ATTRIBUTE_KEYS = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
@@ -56,6 +59,17 @@ export const ATTRIBUTE_HINTS: Record<keyof Attributes, string> = {
   endurance: `+${RULES_V1.resources.staminaPerEndurance} stamina per point, carries more`,
   precision: 'Hits more often, more critical hits',
 };
+/**
+ * Under rules v3 (2.0): the Arena's own health per Vitality, and critical hits that Precision makes stronger as well as more frequent. The
+ * other hints are unchanged.
+ */
+const ATTRIBUTE_HINTS_V3: Record<keyof Attributes, string> = {
+  ...ATTRIBUTE_HINTS,
+  vitality: `+${RULES_V3.resources.healthPerVitality} health per point, ${RULES_V3.arenaResources.healthPerVitality} in the Arena`,
+  precision: 'Hits more often, more and stronger critical hits',
+};
+/** The creation dialog's hints under the active rules. */
+export const attributeHintsFor = (rules: Rules = RULES_V1): Record<keyof Attributes, string> => (isRulesV3(rules) ? ATTRIBUTE_HINTS_V3 : ATTRIBUTE_HINTS);
 
 /**
  * The short status line shown when a typed number was capped. `cap` is the most the attribute can take now (the points it

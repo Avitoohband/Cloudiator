@@ -199,7 +199,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
             : named.kind === 'dungeon' ? loading ? <p role="status">Loading the dungeon…</p>
               : <DungeonView key={viewKey} reads={reads} activityId={named.activityId} fixture={fixture} play={named.play ?? null}
                   onPlay={play => onReplace({ kind: 'dungeon', activityId: named.activityId, ...(play ? { play } : {}), ...origin })}
-                  revision={state.revision} world={state.world} owner={owner} overCamp />
+                  revision={state.revision} world={state.world} owner={owner} overCamp rules={state.rules} />
             : loading ? <p role="status">Loading the expedition…</p>
               : <ExpeditionView key={viewKey} reads={reads} activityId={named.activityId} fixture={fixture} play={named.play ?? null}
                 onPlay={play => onWatch?.(play ? { kind: 'expedition', activityId: named.activityId, play, ...origin } : { kind: 'expedition', activityId: named.activityId, ...origin })}

@@ -576,7 +576,8 @@ describe('the live Tournaments panel before the shared clock has the server’s 
     // Task 37: a player gets the buttons too, on their own league, marked "(yours)" and pressed.
     const player = html({ viewer: 'player', owner: ownerFixture });
     expect(player).toContain('aria-label="League"');
-    expect(player).toMatch(/aria-pressed="true"[^>]*>Bronze \(yours\)</);
+    // 2.0: each league button starts with its badge (decorative, aria-hidden).
+    expect(player).toMatch(/aria-pressed="true"[^>]*><span aria-hidden="true" data-league-badge="bronze"[^>]*><\/span>Bronze \(yours\)</);
     expect(text(player)).not.toContain('Viewing the');
   });
 

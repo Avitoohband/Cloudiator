@@ -13,13 +13,14 @@ import type { Attributes, ClassId, GameCommand } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { randomAppearance, validAppearance, type Appearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
+import type { Rules } from '@domain/types';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { validateBuild, validateCreationAllocation } from '@domain/build';
 import { deriveStats } from '@domain/stats';
 import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
 import { useSession } from '../../lib/api/session';
 import {
-  ATTRIBUTE_HINTS, ATTRIBUTE_KEYS, CLASS_SUGGESTIONS, EMPTY_ALLOCATION, cappedNote, pointsLeft, pointsSpent, setPoints,
+  ATTRIBUTE_KEYS, CLASS_SUGGESTIONS, EMPTY_ALLOCATION, attributeHintsFor, cappedNote, pointsLeft, pointsSpent, setPoints,
 } from './creation-points';
 import { NAME_OR_POINTS, NAME_TAKEN, creationRefusal } from './creation-refusal';
 import { LookPicker } from './LookPicker';
@@ -94,8 +95,10 @@ function creationPreview(classId: ClassId, allocation: Attributes) {
   return build.ok ? deriveStats(build.snapshot, RULES_V1) : null;
 }
 
-export function CreateCharacter({ gateway, onCreated, onDismiss, onFocusLost }: {
+export function CreateCharacter({ gateway, onCreated, onDismiss, onFocusLost, rules = RULES_V1 }: {
   gateway: GameGateway;
+  /** The active rules (2.0: rules v3's hints name the Arena's own health and stronger critical hits). */
+  rules?: Rules;
   onCreated?: (owner: OwnerState) => void;
   /** "Not now", or Escape: the dialog is closed. */
   onDismiss(): void;
@@ -239,7 +242,7 @@ export function CreateCharacter({ gateway, onCreated, onDismiss, onFocusLost }: 
             const value = draft.allocation[key], name = title(key);
             return <PointsStepper key={key} id={`points-${key}`} className={styles.row} name={name} value={value} floor={0} cap={value + left} hold={pressHold}
               label={<>{name}<span className={styles.sr}> points</span></>}
-              hint={<span id={`${rowsId}-${key}`} className={styles.hint}>{ATTRIBUTE_HINTS[key]}</span>}
+              hint={<span id={`${rowsId}-${key}`} className={styles.hint}>{attributeHintsFor(rules)[key]}</span>}
               before={<span className={styles.base} aria-hidden="true">{base} +</span>}
               after={<span id={`${rowsId}-${key}-total`} className={styles.total}><span className={styles.sr}>Total </span><span aria-hidden="true">= </span>{base + value}</span>}
               fieldProps={{ 'aria-invalid': pointsInvalid || undefined, 'aria-describedby': `${rowsId}-${key} ${rowsId}-${key}-total${pointsInvalid ? ` ${errorId}` : ''}` }}

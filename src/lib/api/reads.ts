@@ -339,6 +339,40 @@ export function parseResultsCursor(cursor?: string | null): { time: string; id: 
   if (!match || !Number.isSafeInteger(Number(match[1]))) throw new GatewayReadError('unavailable');
   return { time: match[1], id: match[2] };
 }
+/** A v3 Arena evening's public bouts (2.0, `result_details.bouts`): each bout's round and result, in round order. */
+export type ResultBouts = { round: 1 | 2 | 3; result: 'victory' | 'defeat' }[];
+const RESULT_BOUTS_PAGE = 50;
+/** `result_details.bouts` as written (1 to 3 bouts, rounds 1, 2, 3 in order, each a victory or defeat), or null for anything else. */
+export function resultBoutsOf(value: unknown): ResultBouts | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 3) return null;
+  const bouts: ResultBouts = [];
+  for (const [index, bout] of value.entries()) {
+    if (!record(bout) || bout.round !== index + 1 || (bout.result !== 'victory' && bout.result !== 'defeat')) return null;
+    bouts.push({ round: bout.round as 1 | 2 | 3, result: bout.result });
+  }
+  return bouts;
+}
+/** The options of the evening-bouts read, checked before any request: at most 50 activity ids (lowercased, deduped), else `unavailable`. */
+export function parseResultBoutsRead(activityIds: readonly string[]): string[] {
+  if (!Array.isArray(activityIds) || activityIds.length > RESULT_BOUTS_PAGE || activityIds.some(id => typeof id !== 'string' || !GLADIATOR_ID.test(id))) throw new GatewayReadError('unavailable');
+  return [...new Set(activityIds.map(id => id.toLowerCase()))];
+}
+/**
+ * 2.0: the public bouts of the Arena evenings among `activityIds` (at most 50), from `result_details` (readable by everyone once revealed):
+ * the rows whose `bouts` are set, by activity id; a row whose bouts are not what settlement writes is left out.
+ */
+export async function readResultBouts(client: SupabaseClient, activityIds: readonly string[]): Promise<Map<string, ResultBouts>> {
+  const ids = parseResultBoutsRead(activityIds);
+  const found = new Map<string, ResultBouts>();
+  if (ids.length === 0) return found;
+  const rows = checked(await client.from('result_details').select('activity_id,bouts').in('activity_id', ids).not('bouts', 'is', null)
+    .limit(RESULT_BOUTS_PAGE)) as unknown as { activity_id: unknown; bouts: unknown }[];
+  for (const row of rows) {
+    const bouts = resultBoutsOf(row.bouts);
+    if (typeof row.activity_id === 'string' && bouts) found.set(row.activity_id.toLowerCase(), bouts);
+  }
+  return found;
+}
 export async function readRecent(client: SupabaseClient, cursor?: string): Promise<ResultsPage> {
   let query = client.from('recent_results').select('activity_id,gladiator_id,name,summary,reveal_at_ms')
     .order('reveal_at_ms', { ascending: false }).order('activity_id').limit(50);

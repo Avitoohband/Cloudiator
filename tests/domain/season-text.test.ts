@@ -128,7 +128,10 @@ describe('season prizes by league (Patch 1.6)', () => {
   const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
   it('shows a v2 season’s table, the owner’s league marked and highlighted, then the renown line and the rule', () => {
-    const html = card(season('v2'), OWN);
+    // 2.0: each league's name follows its badge (decorative, aria-hidden); the words are as before.
+    const badged = card(season('v2'), OWN);
+    expect([...badged.matchAll(/data-league-badge="([a-z]+)"/g)].map(m => m[1])).toEqual(['bronze', 'silver', 'gold', 'champion']);
+    const html = badged.replace(/<span aria-hidden="true" data-league-badge="[a-z]+"[^>]*><\/span> ?/g, '');
     expect(html).toMatch(/<table[^>]*>\s*<caption[^>]*>Season prizes in gold<\/caption>/);
     expect([...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map(m => m[1])).toEqual(['League', '1st', '2nd', '3rd']);
     const rows = [...html.matchAll(/<tr([^>]*)><th scope="row"[^>]*>([^<]*)<\/th><td[^>]*>(\d+)<\/td><td[^>]*>(\d+)<\/td><td[^>]*>(\d+)<\/td><\/tr>/g)]

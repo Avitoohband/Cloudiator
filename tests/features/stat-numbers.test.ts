@@ -1,6 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { statHelp } from '../../src/features/character/profile-card';
-import { attributeNumbers, loadHelp, staminaHelp, statNumbers } from '../../src/features/character/stat-numbers';
+import { RULES_V1 } from '@domain/rules-v1';
+import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
+import { attributeHelp, attributeHelpFor, statHelp, statHelpFor } from '../../src/features/character/profile-card';
+import { attributeNumbers, attributeNumbersFor, loadHelp, staminaHelp, statNumbers, statNumbersFor } from '../../src/features/character/stat-numbers';
+import { ATTRIBUTE_HINTS, attributeHintsFor } from '../../src/features/character/creation-points';
+import { ARENA_WEAPON_NOTE, arenaWeaponLines } from '../../src/features/inventory/item-presentation';
+import { CATALOG_V1 } from '@domain/catalog-v1';
+
+// 2.0 balance Task 16: the help under rules v3, word for word from the approved mockup (.superpowers/design/2026-11-17-2.0-balance/notes.md,
+// "1. Combat numbers"); under v1 and v2 every sentence and number is the one before 2.0.
+describe('help under rules v3 (2.0)', () => {
+  it('Critical reads the chance, Critical damage 1.5 plus 1% per Precision up to 2x, Health both formulas, Damage aims better', () => {
+    const help = statHelpFor(RULES_V3), numbers = statNumbersFor(RULES_V3);
+    expect(help.Critical).toBe('Chance for a landed hit to be a critical hit. Precision raises it.');
+    expect(numbers.Critical).toBe('Base 2%, plus 0.15% for each Precision, up to 20%.');
+    expect(help['Critical damage']).toBe('How much more a critical hit deals than a normal hit. Precision raises it, up to double.');
+    expect(numbers['Critical damage']).toBe('A critical hit deals 1.5 times a normal hit, plus 0.01 for each Precision, up to 2 times.');
+    expect(help.Health).toBe('Maximum health in combat. Vitality raises it. The Arena and tournaments use their own health.');
+    expect(numbers.Health).toBe('Expeditions and dungeons: base 50, plus 10 for each Vitality. Arena and tournaments: base 123, plus 3.25 for each Vitality.');
+    expect(help.Damage).toBe('Damage from a normal hit before the target’s defenses. Weapon damage, Strength, stance, and gear overload affect it. In the Arena each weapon has its own damage, and a renown weapon aims 1.25% better.');
+    expect(help.Damage).not.toContain('10% more');
+    expect(help.Aim).toBe('Your weapon’s aim adds to your chance to hit in the Arena and tournaments. A renown weapon adds 1.25% more.');
+    expect(numbers.Aim).toBeNull();
+    // Unchanged in v3: renown armor still counts 10% more, and speed, armor, stamina and load read as before.
+    expect(help.Armor).toBe(statHelp.Armor);
+    expect(help['Attack speed']).toBe(statHelp['Attack speed']);
+    for (const key of ['Damage', 'Attack speed', 'Armor', 'Stamina', 'Load'] as const) expect(numbers[key]).toBe(statNumbers[key]);
+  });
+  it('Precision raises critical damage too, and Vitality names the Arena\'s health', () => {
+    expect(attributeHelpFor(RULES_V3).precision).toBe('Raises your chances to hit and to land a critical hit, and critical damage.');
+    expect(attributeNumbersFor(RULES_V3)).toEqual({ ...attributeNumbers,
+      vitality: 'Each point adds 10 health, 3.25 in the Arena.',
+      precision: 'Each point adds 0.5% to hit, 0.15% to critical chance and 0.01 to critical damage.' });
+    expect(attributeHintsFor(RULES_V3)).toEqual({ ...ATTRIBUTE_HINTS, vitality: '+10 health per point, 3.25 in the Arena',
+      precision: 'Hits more often, more and stronger critical hits' });
+  });
+  it('under v1 and v2 the texts are unchanged', () => {
+    for (const rules of [RULES_V1, RULES_V2]) {
+      const { Aim: _aim, ...help } = statHelpFor(rules), { Aim, ...numbers } = statNumbersFor(rules);
+      expect(help).toEqual(statHelp);
+      expect(Aim).toBeNull();
+      expect(numbers).toEqual(statNumbers);
+      expect(attributeHelpFor(rules)).toBe(attributeHelp);
+      expect(attributeNumbersFor(rules)).toBe(attributeNumbers);
+      expect(attributeHintsFor(rules)).toBe(ATTRIBUTE_HINTS);
+    }
+  });
+});
 
 // The second line of each help tooltip, written out from the approved mockup (the rules' numbers as of Patch 1.9).
 describe('help numbers', () => {
@@ -34,5 +81,21 @@ describe('help numbers', () => {
   it('words stamina and load', () => {
     expect(staminaHelp).toBe('What your activities spend; resting gives it back. Endurance raises it.');
     expect(loadHelp).toBe('How much your worn gear weighs against what you can carry. Over the limit you fight at lower efficiency (down to 50%).');
+  });
+});
+
+// 2.0 balance Task 16 (the approved mockup's "In the Arena" box on a weapon's card): the rare Spear, level 1.
+describe('a weapon in the Arena (rules v3)', () => {
+  const spear = { catalogId: 'spear:1:rare', tier: 1 as const, rarity: 'rare' as const, stats: structuredClone(CATALOG_V1.items['spear:1:rare'].stats) };
+  it('says its own Arena damage, interval, guard and aim under v3, and nothing before', () => {
+    expect(arenaWeaponLines(spear, RULES_V3)).toEqual([['Damage', '10.4'], ['Attack interval', '1.30 s'], ['Guard', '+15.6 armor'], ['Aim', '+0.05% to hit']]);
+    expect(ARENA_WEAPON_NOTE).toBe('Used in the Arena and tournaments. A renown weapon aims 1.25% better.');
+    // A renown weapon aims 1.25 points better and deals no more; armor and potions have no Arena box.
+    const renown = { catalogId: 'spear:1:renown', tier: 1 as const, stats: structuredClone(CATALOG_V1.items['spear:1:renown'].stats) };
+    expect(arenaWeaponLines(renown, RULES_V3)?.at(-1)).toEqual(['Aim', '+1.3% to hit']);
+    expect(arenaWeaponLines(renown, RULES_V3)?.[0]).toEqual(['Damage', '8']);
+    expect(arenaWeaponLines({ catalogId: 'heavy-armor:1:common', stats: structuredClone(CATALOG_V1.items['heavy-armor:1:common'].stats) }, RULES_V3)).toBeNull();
+    expect(arenaWeaponLines(spear, RULES_V2)).toBeNull();
+    expect(arenaWeaponLines(spear)).toBeNull();
   });
 });

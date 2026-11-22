@@ -10,9 +10,9 @@ export function CurrencyIcon({ currency, size = 12 }: { currency: ShopCurrency; 
 }
 
 /** One frame of the UI icon atlas, `size` px wide, decorative (Buy back's empty state shows the bag, patch 1.9). */
-export function AtlasIcon({ frame: name, size = 12, data }: { frame: keyof typeof atlas.frames; size?: number; data?: Record<string, string> }) {
+export function AtlasIcon({ frame: name, size = 12, data, className }: { frame: keyof typeof atlas.frames; size?: number; data?: Record<string, string>; className?: string }) {
   const frame = atlas.frames[name].frame, scale = size / frame.w;
-  return <span aria-hidden="true" {...data} className={styles.coin} style={{
+  return <span aria-hidden="true" {...data} className={className ? `${styles.coin} ${className}` : styles.coin} style={{
     width: size,
     height: frame.h * scale,
     backgroundImage: `url(${itemAtlas.url})`,
@@ -21,7 +21,10 @@ export function AtlasIcon({ frame: name, size = 12, data }: { frame: keyof typeo
   }} />;
 }
 
-/** Whether the UI icon atlas has a frame by this name (2.0's Platinum and Diamond leagues have no badge frame until their art lands). */
+/**
+ * Whether the UI icon atlas has a frame by this name. Every league has its badge since 2.0 (Platinum and Diamond were added with Task 16's art);
+ * a frame a later league adds before its art lands is still guarded here.
+ */
 export function hasAtlasFrame(name: string): name is keyof typeof atlas.frames {
   return Object.hasOwn(atlas.frames, name);
 }

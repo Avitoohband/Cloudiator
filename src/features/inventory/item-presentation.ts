@@ -2,6 +2,8 @@ import type { ItemInstance } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { HEALTH_POTION_HEAL_SHARE, isPotion, STAMINA_POTION } from '@domain/potions';
 import { forgedDamage, upgradeSuffix } from '@domain/forge';
+import { arenaWeaponProfile } from '@domain/arena-weapons';
+import { isRulesV3 } from '@domain/rules';
 import type { Rules } from '@domain/types';
 import atlas from '../../../public/assets/ui/icons.json' with { type: 'json' };
 
@@ -65,4 +67,26 @@ export function itemStatLines(item: PresentedItem, rules?: Rules): [string, stri
   });
   lines.push(['Weight', String(stats.weight)], ['Attribute bonuses', bonuses.join(' · ') || 'None']);
   return lines;
+}
+
+/** The "In the Arena" box's note (the approved 2.0 mockup). */
+export const ARENA_WEAPON_NOTE = 'Used in the Arena and tournaments. A renown weapon aims 1.25% better.';
+/**
+ * A weapon's numbers in the Arena and tournaments under rules v3 (2.0, the approved mockup's "In the Arena" box): its own Arena damage
+ * (rarity, rolls and forge upgrade kept), attack interval, guard and aim (plus 1.25 points for a renown weapon): "Damage 10.4", "Attack
+ * interval 1.30 s", "Guard +15.6 armor", "Aim +0.05% to hit". Null before v3, and for anything that is not a known weapon.
+ */
+export function arenaWeaponLines(item: PresentedItem & Partial<Pick<ItemInstance, 'rarity'>>, rules?: Rules): [string, string][] | null {
+  const entry = CATALOG_V1.items[item.catalogId];
+  if (!rules || !isRulesV3(rules) || entry?.slot !== 'weapon') return null;
+  const instance = { ...item, id: 'arena-card', ownerId: 'arena-card', tier: item.tier ?? entry.tier, rarity: item.rarity ?? entry.rarity,
+    catalogVersion: CATALOG_V1.version, quantity: 1, origin: item.catalogId.endsWith(':renown') ? 'renown' : 'shop', binding: entry.binding, reservation: null } as ItemInstance;
+  const profile = arenaWeaponProfile(instance, rules);
+  const aim = profile.hitBonus + (instance.origin === 'renown' ? rules.shops.renownHitBonus : 0);
+  return [
+    ['Damage', String(Math.round(profile.damage * rules.shops.renownWeaponArenaMultiplier * 100) / 100)],
+    ['Attack interval', `${(profile.intervalMs / 1000).toFixed(3).replace(/0$/, '')} s`],
+    ['Guard', `+${profile.armor} armor`],
+    ['Aim', `+${Math.round(aim * 10_000) / 100}% to hit`],
+  ];
 }

@@ -38,6 +38,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import type { HistoryKind, PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { ProfileRead } from '../../lib/api/reads';
+import type { Rules } from '@domain/types';
 import type { Point } from '../../game/iso';
 import { useClockMode } from '../../lib/clock-setting';
 import type { MenuPlace } from '../shell/menu-prefs';
@@ -47,13 +48,14 @@ import { COMPACT_QUERY } from '../shell/rail-reveal';
 import type { Roster } from './RosterPanel';
 import { botDutyText, classLine, dungeonPlace, gearText, isAway, placeOf } from './actor-text';
 import { BotTag } from './BotTag';
+import { LeagueBadge } from '../arena/LeagueBadge';
 import { ownRestingText } from './activity-status';
 import { badgeText, seasonName } from '../seasons/season-text';
 import { wornTitleText } from '../titles/title-text';
 import { ActorPortrait } from './ActorPortrait';
 import { useStatHints } from './stat-hints';
 import { ClassChips } from './ClassCard';
-import { attributeHelp, attributeRows, cardStats, compareStats, gearRows, overloadLine, pointsTotal, recordText, sinceText, statHelp, statRows, type CompareSide } from './profile-card';
+import { attributeHelpFor, attributeRows, cardStats, compareStats, gearRows, overloadLine, pointsTotal, recordText, sinceText, statHelpFor, statRows, type CompareSide } from './profile-card';
 import { CompareBlock } from './ProfileCompare';
 import { GladiatorHistory } from './GladiatorHistory';
 import { PagingScope } from '../paging/PanelFooter';
@@ -68,6 +70,16 @@ import styles from './ProfileCard.module.css';
  * for the current season ("This season"; Avi, 2026-10-30).
  */
 export type ProfileRecord = { wins: number; losses: number; season?: string | null };
+
+/**
+ * The card's class line, "Duelist · Level 10 · Platinum league", with the league's badge before its name (2.0, the approved balance mockup);
+ * the words are `classLine`'s. A bot's line names no league.
+ */
+function ClassLine({ actor }: { actor: PublicActor }) {
+  const line = classLine(actor), league = `${actor.league.charAt(0).toUpperCase()}${actor.league.slice(1)} league`;
+  if (actor.botTeam || !line.endsWith(league)) return <>{line}</>;
+  return <>{line.slice(0, -league.length)}<LeagueBadge league={actor.league} />{league}</>;
+}
 
 /** Whose card to show, and how it was opened. */
 export type ProfileTarget = {
@@ -90,8 +102,10 @@ const RARITY_CLASS = { common: styles.rCommon, uncommon: styles.rUncommon, rare:
 export type CompareProp = { mine: CompareSide; on: boolean; onToggle(): void };
 
 export function ProfileCard({ actor, profile, profileFailed = false, own, ownPlace = null, record = null, followReason = null, following = false, nowMs, onFollow,
-  onWatch, onOpenMenu, onSpar, compare, history = null, onWatchHistory, initialHistory }: {
+  onWatch, onOpenMenu, onSpar, compare, history = null, onWatchHistory, initialHistory, rules }: {
   actor: PublicActor;
+  /** The active rules: under v3 (2.0) the stats, their help and a spar's copy are v3's (`cardStats`). */
+  rules?: Rules;
   /** The public profile with its card data, once loaded (null while it loads or when it failed). */
   profile: ProfileRead | null;
   profileFailed?: boolean;
@@ -153,7 +167,8 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   const title = wornTitleText(actor.title, awards);
   // The build's sections: from the profile's build once it is read; "Loading…" before, "Not available" without a usable build.
   const build = profile?.build ?? null;
-  const stats = build ? cardStats(actor.classId, build) : null;
+  const stats = build ? cardStats(actor.classId, build, rules) : null;
+  const [statHelp, attributeHelp] = [statHelpFor(rules), attributeHelpFor(rules)];
   const missing = profile || profileFailed ? 'Not available' : 'Loading…';
   const gear = build ? gearRows(build) : null;
   const overload = stats ? overloadLine(stats) : null;
@@ -161,11 +176,11 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   // The copy a spar fights: the card's build under the Arena's rules, once there is one the rules accept.
   const copy = useMemo(() => {
     if (!onSpar || !build) return null;
-    try { return copySide(actor, build); } catch { return null; }
-  }, [onSpar, actor, build]);
+    try { return copySide(actor, build, rules); } catch { return null; }
+  }, [onSpar, actor, build, rules]);
   // Compare with mine: both builds are known (this card's, once loaded, and the viewer's) and the rules accept both.
-  const comparison = useMemo(() => (compare && !own && build ? compareStats(compare.mine, { name: actor.name, level: actor.level, classId: actor.classId, build }) : null),
-    [compare, own, actor.name, actor.level, actor.classId, build]);
+  const comparison = useMemo(() => (compare && !own && build ? compareStats(compare.mine, { name: actor.name, level: actor.level, classId: actor.classId, build }, rules) : null),
+    [compare, own, actor.name, actor.level, actor.classId, build, rules]);
   const comparing = !!compare && !own && compare.on && comparison !== null;
   const historyOn = history !== null && !bot;
   const historyOpen = historyOn && shown.open;
@@ -197,7 +212,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
           <h2 className={styles.name}>{actor.name}{bot && <BotTag />}</h2>
           {profile?.banner && <p className={styles.banner}><span aria-hidden="true">🚩</span> Arena banner</p>}
           {title && <p className={styles.title}>{title}</p>}
-          <p className={styles.class}>{classLine(actor)}</p>
+          <p className={styles.class}><ClassLine actor={actor} /></p>
           <button type="button" className={styles.showoff} onClick={() => setShowoffOpen(true)}>✦ Showoff card</button>
           {bot && <p className={styles.class}>Unranked · Fixed build</p>}
           {duty && <p className={styles.class}>{duty}</p>}
@@ -352,8 +367,10 @@ function followReasonOf(actor: PublicActor, roster: Roster | null, sceneStatus: 
 
 /** The profile card over the camp: resolves the actor, loads the public profile and places the card. */
 export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, roster, sceneStatus, following, nowMs, menuPlace = 'left', onFollow, onWatch, onOpenMenu, onClose,
-  onCover, onSpar, compare, onWatchHistory }: {
+  onCover, onSpar, compare, onWatchHistory, rules }: {
   target: ProfileTarget;
+  /** The active rules (the card's stats and help; `ProfileCard`). */
+  rules?: Rules;
   world: WorldSnapshot | null;
   /** Public profile reads (null until the fixture preview's reads load), and the history reads (Patch 1.9 Task 27). */
   reads: (Pick<GameGateway, 'profile'> & HistoryReads) | null;
@@ -440,7 +457,7 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
       {actor ? (
         <ProfileCard key={id} actor={actor} profile={loaded?.profile ?? null} profileFailed={loaded?.failed ?? false} own={ownerId === id} ownPlace={ownPlace} record={target.record}
           followReason={followReasonOf(actor, roster, sceneStatus)} following={following === id} nowMs={nowMs} onFollow={onFollow}
-          onWatch={activityId => onWatch(activityId, id)} onOpenMenu={onOpenMenu} onSpar={onSpar} compare={compare} history={history} initialHistory={target.history}
+          onWatch={activityId => onWatch(activityId, id)} onOpenMenu={onOpenMenu} onSpar={onSpar} compare={compare} history={history} initialHistory={target.history} rules={rules}
           onWatchHistory={(view, kind) => onWatchHistory?.(withHistoryOrigin(view, { gladiatorId: id, kind }), actor.name)} />
       ) : <div className={styles.body} data-testid="profile-body">
         <div className={styles.headPlain}><h2 className={styles.name}>{name}</h2></div>

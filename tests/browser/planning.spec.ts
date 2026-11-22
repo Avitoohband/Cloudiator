@@ -2040,3 +2040,37 @@ test('offers the free reset on Overview until it is used; Plan a build with it â
   await expect(used.getByTestId('reset-offer')).toHaveCount(0);
   expect(flow.commands).toHaveLength(0);
 });
+
+// 2.0 balance Task 16 (the approved mockup, "2. Arena evenings" and "5. Troll Hall"): under rules v3 the evening's Arena says 3 bouts against 3
+// different opponents for the evening's stamina, and an afternoon set to Troll Hall says to bring medium or heavy armor, with the heavy-armor icon.
+test('words the Arena evening and Troll Hall\'s advice under rules v3', async ({ page, context }, testInfo) => {
+  await storeClock(context, '24');
+  await planningFlow(context, state => { state.progression.level = 12; }, { rulesVersion: 'v3' });
+  await page.goto('/game/');
+  await openMenu(page, 'Schedule');
+  await page.getByLabel('evening activity').selectOption('arena');
+  await expect(hintOf(page, 'evening')).toHaveText('3 bouts against 3 different opponents, all revealed at minute 60, rewards at 80. Costs 25 stamina for the evening. '
+    + 'Wed and Sat 18:40 UTC: the tournament. Tournament entry costs 0 stamina. Choose Arena and opt in before the cutoff; a bracket needs at least two entrants in your league. '
+    + 'If no bracket forms, the Arena evening still costs 25 stamina and needs enough stamina.');
+  await expect(page.getByTestId('dungeon-advice-afternoon')).toHaveCount(0);
+  await page.getByLabel('afternoon activity').selectOption('dungeon:troll-hall');
+  const advice = page.getByTestId('dungeon-advice-afternoon');
+  await expect(advice).toHaveText('Troll Hall hits hard: bring medium or heavy armor.');
+  await expect(advice.locator('span[aria-hidden="true"]')).toHaveCount(1);
+  await expect(page.getByLabel('afternoon activity')).toHaveAccessibleDescription(/Troll Hall hits hard: bring medium or heavy armor\./);
+  await page.getByLabel('afternoon activity').selectOption('dungeon:wolf-den');
+  await expect(advice).toHaveCount(0);
+  await page.getByLabel('afternoon activity').selectOption('dungeon:troll-hall');
+  await advice.scrollIntoViewIfNeeded();
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await reviewShot(page, testInfo, 'troll-schedule');
+});
+
+test('gives no Troll Hall advice under rules v2', async ({ page, context }) => {
+  await planningFlow(context, state => { state.progression.level = 12; }, { rulesVersion: 'v2' });
+  await page.goto('/game/');
+  await openMenu(page, 'Schedule');
+  await page.getByLabel('afternoon activity').selectOption('dungeon:troll-hall');
+  await expect(hintOf(page, 'afternoon')).toContainText('3 rooms, then the boss.');
+  await expect(page.getByTestId('dungeon-advice-afternoon')).toHaveCount(0);
+});

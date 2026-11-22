@@ -239,3 +239,10 @@
   color: #e6b450;
   font: italic 600 0.8rem/1.25 Georgia, 'Palatino Linotype', serif;
 }
+
+/* The last v3 Arena evening's total under its three bouts (2.0, the approved mockup). */
+.eveningTotal {
+  margin: 6px 0 2px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}

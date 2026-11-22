@@ -4,8 +4,10 @@
 // and not watched on this device, the opponent and its tag, the sub-line (a phone's leaves out a leading "Arena" or "Tournament"), and
 // ▶ Watch, or Result for a bout whose replay is gone (the row then dimmed). Every word is `boutRow`'s, rendered as text.
 import { Fragment } from 'react';
+import type { ClockMode } from '../../lib/clock-setting';
+import type { MyBout } from '../../lib/api/reads';
 import { BotTag } from '../character/BotTag';
-import type { BoutRowText } from './bout-text';
+import { eveningBoutRow, eveningLine, type BoutRowText } from './bout-text';
 import styles from './bouts.module.css';
 
 const SEP = ' · ';
@@ -27,6 +29,25 @@ function Sub({ text, which }: { text: string; which: 'wide' | 'narrow' }) {
       </Fragment>;
     })}
   </span>;
+}
+
+/**
+ * A v3 Arena evening (2.0, the approved mockup): its line ("Arena evening · 2:40 AM", "3 bouts · 2 won · +8 renown · Rating +1"), then one
+ * row a bout, each with its own ▶ Watch (`onOpen` gets the bout's round). The evening is one row of the paged list: the page's focus lands
+ * on its line. The not-watched dot is the evening's (a replay opened marks its whole evening).
+ */
+export function EveningRows({ bout, nowMs, clock, timeZone, watched, onOpen, paged = false }: {
+  bout: MyBout; nowMs: number | null; clock: ClockMode; timeZone?: string; watched: boolean; onOpen(round: number): void; paged?: boolean;
+}) {
+  const line = eveningLine(bout, clock, timeZone);
+  return <>
+    <li className={styles.evening} data-evening-line="" data-page-row={paged ? '' : undefined} tabIndex={paged ? -1 : undefined}>
+      <span className={styles.eveningTitle}>{line.title}</span>
+      <Sub text={line.detail} which="wide" />
+    </li>
+    {(bout.evening?.bouts ?? []).map(evening => <BoutRow key={evening.round} text={eveningBoutRow(bout, evening, nowMs, clock, timeZone)} watched={watched}
+      onOpen={() => onOpen(evening.round)} />)}
+  </>;
 }
 
 /** `paged`: a row of a paged list (Patch 1.9 Task 32): the page's focus lands on it after a turn. */

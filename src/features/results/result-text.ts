@@ -4,6 +4,7 @@
 // and never say it is "no longer kept". Whether a replay is kept is decided by server time (Task 22.5, `replayKept`).
 import type { PublicActivitySummary } from '@contracts/events';
 import type { ResultRow } from '@contracts/reads';
+import type { ResultBouts } from '../../lib/api/reads';
 import type { ClockMode } from '../../lib/clock-setting';
 import { replayKept } from '../../lib/replay-retention';
 import { dayText, timeOfDay } from '../../lib/time-format';
@@ -34,16 +35,26 @@ const replayable = (kind: Kind) => kind !== 'training' && kind !== 'rest';
  * still says `available` past its expiry (cleanup has not flipped it yet) is no longer kept either. While the server's
  * time is not known (null) no replay is offered and none is said to be gone.
  */
-export function resultLine(row: ResultRow, serverNowMs: number | null): { text: string; replay: boolean } {
+export function resultLine(row: ResultRow, serverNowMs: number | null, bouts: ResultBouts | null = null): { text: string; replay: boolean } {
   const { resolvedKind, result, replayExpiry } = row.summary;
   const text = (resolvedKind === 'dungeon' ? dungeonOutcome(row.summary, row.name) : null)
+    ?? (resolvedKind === 'arena' && bouts ? eveningText(row.name, bouts) : null)
     ?? `${row.name} ${WHAT[resolvedKind][result]}`;
   if (!replayable(resolvedKind) || serverNowMs === null) return { text, replay: false };
   return replayKept(replayExpiry, serverNowMs) ? { text, replay: true } : { text: `${text} · replay no longer kept`, replay: false };
 }
 
-/** The kind of activity, as the row's second line names it. */
-export const resultKind = (row: ResultRow) => KIND[row.summary.resolvedKind];
+/**
+ * A v3 Arena evening (2.0) from its public bouts: "Aster won 2 of 3 Arena bouts", or "Aster lost 3 of 3 Arena bouts" when none was won.
+ * Each bout is counted, never the evening's majority alone.
+ */
+export function eveningText(name: string, bouts: ResultBouts): string {
+  const won = bouts.filter(bout => bout.result === 'victory').length;
+  return won > 0 ? `${name} won ${won} of ${bouts.length} Arena bouts` : `${name} lost ${bouts.length} of ${bouts.length} Arena bouts`;
+}
+
+/** The kind of activity, as the row's second line names it: "Arena evening" for a v3 evening (2.0, its `bouts` known). */
+export const resultKind = (row: ResultRow, bouts: ResultBouts | null = null) => (row.summary.resolvedKind === 'arena' && bouts ? 'Arena evening' : KIND[row.summary.resolvedKind]);
 
 /**
  * When a result settled, in the viewer's time zone (or `timeZone`, for tests) and the form `clock` asks for (the device's clock

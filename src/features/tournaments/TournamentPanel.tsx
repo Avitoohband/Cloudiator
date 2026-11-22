@@ -47,6 +47,7 @@ import type { DisplayClock } from '../../game/display-clock';
 import type { Viewer } from '../character/useGameState';
 import { RULES_V1 } from '@domain/rules-v1';
 import { leaguesFor } from '@domain/leagues';
+import { LeagueBadge } from '../arena/LeagueBadge';
 import { hasV2Economy } from '@domain/rules';
 import type { Rules } from '@domain/types';
 import {
@@ -662,7 +663,7 @@ export function TournamentPanel({ reads, owner, clock, fixture, samples = [], re
         {leagueButtons && (
           <div className={styles.leagues} role="group" aria-label="League">
             {leaguesFor(rules).map(option => <button key={option} type="button" aria-pressed={league === option} onClick={() => setPicked(option)}>
-              {leagueName(option)}{option === ownLeague ? ' (yours)' : ''}</button>)}
+              <LeagueBadge league={option} />{leagueName(option)}{option === ownLeague ? ' (yours)' : ''}</button>)}
           </div>
         )}
         {leagueButtons && dates.length > 0 && <>

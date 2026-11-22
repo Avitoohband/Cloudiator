@@ -4,11 +4,12 @@ import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState
 import { validAppearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
 import { DAY_MS } from '@domain/daily-reward';
 import type { GameGateway } from './gateway';
 import {
   AWAY_RESULTS_LIMIT, BOUTS_PAGE, GatewayReadError, HISTORY_PAGE, boutOf, historyEntryOf, nextBoutsCursor, ownRewardsOf, parseBoutsRead, parseDungeonFightRef, parseHistoryRead, parseMarketRead,
-  parseOwnRewardsRead, parseResultsCursor, parseResultsSince, parseRestAfter, parseStandingOf, parseStandingsRead, type LastBout,
+  parseOwnRewardsRead, parseResultBoutsRead, parseResultsCursor, parseResultsSince, parseRestAfter, parseStandingOf, parseStandingsRead, type LastBout,
 } from './reads';
 import { replayKept } from '../replay-retention';
 import { worldFixture } from '../../../tests/fixtures/domain';
@@ -17,10 +18,11 @@ import { DUNGEON_BY_ACTIVITY, DUNGEON_BY_RUN, DUNGEON_SAMPLES } from '../../../t
 import { REPLAY_SAMPLES, REPLAY_TIMELINES } from '../../../tests/fixtures/battles';
 import { EXPEDITION_FIXTURES, EXPEDITION_SAMPLES, EXPEDITION_TIMELINES } from '../../../tests/fixtures/expeditions';
 import { EXPEDITION_GLADIATORS } from '../../../tests/fixtures/expedition-ids';
-import { ARENA_OWNER, ARENA_PROFILES, ARENA_SAMPLES, ARENA_STANDINGS, ARENA_TIMELINES, ARENA_WORLD_ACTORS, arenaStandingsPage } from '../../../tests/fixtures/arena';
+import { ARENA_BATTLE_LOGS, ARENA_OWNER, ARENA_PROFILES, ARENA_SAMPLES, ARENA_STANDINGS, ARENA_TIMELINES, ARENA_WORLD_ACTORS, arenaStandingsPage } from '../../../tests/fixtures/arena';
+import { PLATINUM_STANDINGS, V3_EVENING_ID, V3_EVENING_PUBLIC_BOUTS, v3EveningResult, v3EveningTimeline, withRareSpear } from '../../../tests/fixtures/evening-v3';
 import { TOURNAMENT_OWNER_TIMELINES, TOURNAMENT_SAMPLES, TOURNAMENT_VIEWS, TOURNAMENT_VIEWS_BY_ID } from '../../../tests/fixtures/tournaments';
 import { buildHistoryFixtures } from '../../../tests/fixtures/history';
-import { RESULTS_FIXTURE } from '../../../tests/fixtures/results';
+import { RESULTS_FIXTURE, resultPages } from '../../../tests/fixtures/results';
 import { FIXTURE_MARKET, marketPages } from '../../../tests/fixtures/market';
 import { FIXTURE_SEASONS } from '../../../tests/fixtures/seasons';
 import { RESTING_ACTOR, RESTING_OWNER, RESTING_PROFILE, restingActor } from '../../../tests/fixtures/resting';
@@ -51,11 +53,16 @@ export const FIXTURE_TOURNAMENTS: readonly { id: string; label: string; asOfMs: 
 // The owner's own settled tournament activities carry its credited summary, read by the Tournaments panel (Task 19 2b).
 const SAMPLE_TIMELINES = { ...REPLAY_TIMELINES, ...EXPEDITION_TIMELINES, ...ARENA_TIMELINES, ...TOURNAMENT_OWNER_TIMELINES };
 /**
+ * 2.0 (tests/fixtures/evening-v3.ts): Aster's last Arena evening of three bouts under rules v3, from her credited samples' logs. Its timeline
+ * can be read in every preview (nothing lists it there); the rules-v3 preview (`?rules=v3`) lists it in My bouts and Everyone's results.
+ */
+const V3_EVENING = v3EveningTimeline({ win: ARENA_BATTLE_LOGS.ownerHumanWin, loss: ARENA_BATTLE_LOGS.ownerHumanLoss, npc: ARENA_BATTLE_LOGS.ownerNpcWin });
+/**
  * Patch 1.9 Task 27: the gladiators' public history (tests/fixtures/history.ts), as the `gladiator_history_reads` view rows, and the kept
  * tournament runs' replays it adds (another gladiator's: no owner summary).
  */
 const HISTORY = buildHistoryFixtures(SAMPLE_TIMELINES, TOURNAMENT_VIEWS);
-const FIXTURE_TIMELINES = { ...SAMPLE_TIMELINES, ...HISTORY.timelines };
+const FIXTURE_TIMELINES = { ...SAMPLE_TIMELINES, ...HISTORY.timelines, [V3_EVENING_ID]: V3_EVENING };
 /** The history entries by gladiator and kind, newest first by `foughtAtMs`, then by `entryId` (the live read's order), each read through `historyEntryOf`. */
 const HISTORY_ENTRIES: ReadonlyMap<string, HistoryEntry[]> = (() => {
   const lists = new Map<string, HistoryEntry[]>();
@@ -158,12 +165,21 @@ function lastBoutOf(timeline: RevealedTimeline): LastBout | null {
  * timeline's summary: a bout starts one slot before it settles, and its last bout's names are known only while its replay is kept at
  * the fixture's server time, as the live read asks for them only then. `result` is what the live read's Won/Lost filter looks at.
  */
-const FIXTURE_BOUTS = myBoutTimelines(FIXTURE_TIMELINES).map(timeline => {
+function fixtureBout(timeline: RevealedTimeline) {
   const summary = timeline.summary!, slotMs = RULES_V1.clock.slotMs, slotIndex = Math.floor((summary.settledAtMs - 1) / slotMs);
+  const kept = replayKept(summary.replayExpiry, worldFixture.serverNowMs);
+  // A v3 evening's bouts are named from their own stages, by round, as the live read reads them (`readLastBouts`' byOrdinal).
+  const boutStages = kept && summary.bouts ? new Map(timeline.stages.filter(s => s.kind === 'bout' && s.battleLog)
+    .map(s => [Number(s.id.split(':').at(-1)), lastBoutOf({ ...timeline, stages: [s] })!] as const)) : null;
   const bout = boutOf({ activityId: timeline.activityId, gladiatorId: OWNER_ID, slotIndex, startsAtMs: summary.settledAtMs - slotMs,
-    kind: summary.resolvedKind, summary, lastBout: replayKept(summary.replayExpiry, worldFixture.serverNowMs) ? lastBoutOf(timeline) : null });
+    kind: summary.resolvedKind, summary, lastBout: kept ? lastBoutOf(timeline) : null, boutStages });
   return { slotIndex, result: summary.result, bout };
-});
+}
+const FIXTURE_BOUTS = myBoutTimelines(FIXTURE_TIMELINES).map(fixtureBout);
+/** The rules-v3 preview's list: the evening first (its slot is the newest), then the same bouts. */
+const FIXTURE_BOUTS_V3 = [fixtureBout(V3_EVENING), ...FIXTURE_BOUTS];
+/** The rules-v3 preview's Everyone results: the evening's public row first, then the same rows, paged as the live read pages them. */
+const RESULTS_V3 = resultPages([v3EveningResult(V3_EVENING), ...RESULTS_FIXTURE.flatMap(page => page.rows)]);
 
 /**
  * Pure local preview: no transport, auth session, storage, clock, or side effects. Commands are refused; the owner's
@@ -171,8 +187,13 @@ const FIXTURE_BOUTS = myBoutTimelines(FIXTURE_TIMELINES).map(timeline => {
  * resting at home in the current slot: drawn nowhere in the camp, and with no `restingUntilSlot` until this preview has
  * answered a presence, then the next slot, as the server answers it (Task 23.8).
  */
-export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo'; away?: AwaySample } = {}): GameGateway {
+export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo'; away?: AwaySample; rules?: 'v3' } = {}): GameGateway {
   const resting = options.resting === true, away = options.away;
+  // 2.0 (`?mode=fixture&rules=v3`): the revision names rules v3, Aster wears the rare Spear, and her last evening, a Platinum page and the
+  // seasons opened under v3 show; every other preview keeps its v2 texts and samples unchanged.
+  const v3 = options.rules === 'v3';
+  const boutRows = v3 ? FIXTURE_BOUTS_V3 : FIXTURE_BOUTS, resultRows = v3 ? RESULTS_V3 : RESULTS_FIXTURE;
+  const seasonViews = v3 ? FIXTURE_SEASON_VIEWS.map(season => (season.closedAtMs === null ? { ...season, rulesVersion: RULES_V3.version } : season)) : FIXTURE_SEASON_VIEWS;
   /** The resting preview: whether a presence has been answered since the gladiator began resting. */
   let signalled = false;
   const world = resting ? { ...FIXTURE_WORLD, actors: FIXTURE_WORLD.actors.map(a => (a.gladiatorId === OWNER_ID ? restingActor(a) : a)) } : FIXTURE_WORLD;
@@ -198,7 +219,7 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     // (tests/fixtures/titles.ts); her history notice counts as new in the inbox, as the server counts it (Task 11).
     owner: async () => {
       const owner = withAsterTitles({ ...(resting ? { ...structuredClone(RESTING_OWNER), restingUntilSlot: signalled ? RESTING_OWNER.processedSlotIndex + 1 : null }
-        : (options.bag === 'demo' ? withDemoBag : (o: OwnerState) => o)(structuredClone(ARENA_OWNER))), inbox: { ...structuredClone(FIXTURE_INBOX),
+        : (options.bag === 'demo' ? withDemoBag : (o: OwnerState) => o)((v3 ? withRareSpear : (o: OwnerState) => o)(structuredClone(ARENA_OWNER)))), inbox: { ...structuredClone(FIXTURE_INBOX),
         ...(away === 'small' ? { unread: 0, readIds: sampleMessages.map(message => message.id).sort((a, b) => a - b) } : {}),
         ...(away === 'big' ? { readIds: [] } : {}),
         newNotifications: notifications.filter(note => note.settledAtMs > seenMs).length + titleNoticeCount(sampleTitles, seenMs), notificationsSeenMs: seenMs },
@@ -230,14 +251,14 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     // ends the list.
     bouts: async (filter, cursor) => {
       const options = parseBoutsRead(filter, cursor);
-      const fetched = FIXTURE_BOUTS.filter(row => (options.before === null || row.slotIndex < options.before) && (options.result === null || row.result === options.result)).slice(0, BOUTS_PAGE);
+      const fetched = boutRows.filter(row => (options.before === null || row.slotIndex < options.before) && (options.result === null || row.result === options.result)).slice(0, BOUTS_PAGE);
       return structuredClone({ rows: fetched.flatMap(row => (row.bout ? [row.bout] : [])), nextCursor: nextBoutsCursor(fetched.length, fetched.at(-1)?.slotIndex) });
     },
     // The fixture world's slot is published (Task 23.2's published slot, C5).
     world: async () => ({ ...structuredClone(world), publishedSlotIndex: worldFixture.slotIndex }),
     // The preview is up to date: the newest patch is this build's, and its texts are the 1.6 economy's (rules version v2, Patch 1.6).
     revision: async () => ({ revision: worldFixture.revision, serverNowMs: worldFixture.serverNowMs, slotIndex: worldFixture.slotIndex, publishedSlotIndex: worldFixture.slotIndex,
-      latestPatch: PATCH, rulesVersion: RULES_V2.version }),
+      latestPatch: PATCH, rulesVersion: v3 ? RULES_V3.version : RULES_V2.version }),
     // Sample timelines with engine-generated battle logs; every other activity stays unavailable. Expedition and Arena
     // samples hold every stage of their slot (no clock here): views show only the stages revealed by their display time.
     timeline: async id => {
@@ -259,7 +280,7 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     },
     profile: async id => (Object.hasOwn(profiles, id) ? structuredClone(profiles[id]) : unavailable()),
     // The seasons newest first: the current one (open, rules v2) and the closed season before it (v1), built with seasonAt.
-    seasons: async () => structuredClone([...FIXTURE_SEASON_VIEWS]),
+    seasons: async () => structuredClone([...seasonViews]),
     // Pages of at most 50 rows, with the live read's rules: the season is the cursor's (`season:rank`), else the named one, else
     // the current season; a closed season serves its archive. A malformed league, cursor or season id, or a named season the
     // fixtures lack, is `unavailable`; a well-formed cursor of another season ends the list with an empty page.
@@ -267,6 +288,9 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
       if (!['bronze', 'silver', 'gold', 'platinum', 'diamond', 'champion'].includes(league)) throw new GatewayReadError('unavailable');
       const read = parseStandingsRead(cursor, seasonId);
       if (read.cursor === null && read.seasonId !== null && !FIXTURE_SEASONS.some(s => s.seasonId === String(read.seasonId))) throw new GatewayReadError('unavailable');
+      // The rules-v3 preview's current season has a Platinum page (one page: no cursor).
+      const current = read.cursor === null && (read.seasonId === null || String(read.seasonId) === FIXTURE_SEASONS[0].seasonId);
+      if (v3 && league === 'platinum' && current) return { league, seasonId: FIXTURE_SEASONS[0].seasonId, archived: false, rows: structuredClone(PLATINUM_STANDINGS), nextCursor: null };
       return arenaStandingsPage(league, read.cursor ? String(read.cursor.season) : read.seasonId !== null ? String(read.seasonId) : FIXTURE_SEASONS[0].seasonId,
         read.cursor?.after ?? 0);
     },
@@ -301,9 +325,14 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     // ends the list with an empty page.
     recent: async cursor => {
       const after = parseResultsCursor(cursor);
-      const previous = after === null ? -1 : RESULTS_FIXTURE.findIndex(page => page.nextCursor === cursor);
+      const previous = after === null ? -1 : resultRows.findIndex(page => page.nextCursor === cursor);
       if (after !== null && previous < 0) return { rows: [], nextCursor: null };
-      return structuredClone(RESULTS_FIXTURE[previous + 1]);
+      return structuredClone(resultRows[previous + 1]);
+    },
+    // 2.0: the public bouts of the listed evenings (the rules-v3 preview's one evening), with the live read's id rule.
+    resultBouts: async activityIds => {
+      const ids = parseResultBoutsRead(activityIds);
+      return new Map(v3 && ids.includes(V3_EVENING_ID.toLowerCase()) ? [[V3_EVENING_ID.toLowerCase(), structuredClone(V3_EVENING_PUBLIC_BOUTS)]] : []);
     },
     // Patch 1.9 Task 27: a gladiator's public history, 20 a page, newest first, with the live read's cursor rules (a malformed id, kind or
     // cursor is `unavailable`; the cursor is the last row's `foughtAtMs:entryId`; a short page ends the list), and its counts.

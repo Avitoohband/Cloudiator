@@ -179,3 +179,33 @@ test.describe('Results in pages', () => {
     await expect(show).toHaveValue('10');
   });
 });
+
+// 2.0 balance Task 16: under rules v3 an Arena evening is one public result whose bouts Everyone's list reads from `result_details.bouts`
+// ("Aster won 2 of 3 Arena bouts", "Arena evening"); under v2 nothing more is read and the row reads as before.
+test.describe('an Arena evening in Everyone\'s results (2.0)', () => {
+  for (const rulesVersion of ['v3', 'v2'] as const) {
+    test(`under rules ${rulesVersion}`, async ({ page, context }) => {
+      await quietArrivals(context);
+      const now = Date.now(), rows = results(now, 3), evening = rows[0].summary.activityId;
+      const named = [{ ...rows[0], name: 'Aster' }, ...rows.slice(1)];
+      const live = await routeLiveReads(context, { world: { ...emptyWorld(now), actors: [] }, recent: named, rulesVersion,
+        resultBouts: { [evening]: [{ round: 1, result: 'victory' }, { round: 2, result: 'defeat' }, { round: 3, result: 'victory' }] } });
+      await page.goto('/game/');
+      const menu = await openMenu(page, 'Results');
+      const first = list(menu, 'Recent results').getByRole('listitem').first();
+      await expect(list(menu, 'Recent results').getByRole('listitem')).toHaveCount(3, { timeout: 45_000 });
+      if (rulesVersion === 'v3') {
+        await expect(first).toContainText('Aster won 2 of 3 Arena bouts');
+        await expect(first).toContainText('Arena evening · ');
+        await expect(first.getByRole('button', { name: 'Replay: Aster won 2 of 3 Arena bouts', exact: true })).toBeVisible();
+        expect(live.count('result_details')).toBe(1);
+        // The other Arena rows have no evening: they read as before.
+        await expect(list(menu, 'Recent results').getByRole('listitem').nth(1)).toContainText('Walker 2 won an Arena bout');
+      } else {
+        await expect(first).toContainText('Aster won an Arena bout');
+        await page.waitForTimeout(500);
+        expect(live.count('result_details')).toBe(0);
+      }
+    });
+  }
+});

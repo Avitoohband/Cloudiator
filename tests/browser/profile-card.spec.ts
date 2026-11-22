@@ -2,7 +2,8 @@ import { captureTaskShot } from './task-shots';
 import { expect, test, type Page, type TestInfo } from './fixtures';
 import { contrastIssues, expectNamedControls, noHorizontalScroll } from './a11y-helpers';
 import { reviewShot } from './review-shots';
-import { openMenu, quietArrivals, touchLayout, pageTo } from './shell-helpers';
+import { closeMenu, openMenu, quietArrivals, touchLayout, pageTo } from './shell-helpers';
+import { openMenuSection } from './section-helpers';
 import { showChoice } from './show-choice';
 
 // Task 11c (Patch A spec, "A richer profile card"; Avi approved the mockup, 2026-10-29): the card a gladiator's name opens, filled in
@@ -227,5 +228,53 @@ test.describe('the richer profile card', () => {
     await expect(lucilla.getByText('In camp since', { exact: true })).toBeInViewport();
     await expect(follow).toBeInViewport();
     await shot(page, testInfo, 'lucilla-360-end');
+  });
+});
+
+// 2.0 balance Task 16 (the approved mockup, "1. Combat numbers"): under rules v3 (`?rules=v3`, Aster in the bag's rare Spear) My gladiator's
+// stats show Arena and dungeon health, the Spear's Arena damage, speed, guard and aim, and critical chance and damage, with the v3 help; another
+// gladiator's card and Compare use the same rules. The default preview (v2) keeps today's stats.
+test.describe('the stats under rules v3 (2.0)', () => {
+  test.skip(production, 'These checks use the fixture preview.');
+
+  test('My gladiator shows the Arena line, Aim and Precision\'s critical damage, with the v3 help', async ({ page }, testInfo) => {
+    await quietArrivals(page.context());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/game/?mode=fixture&rules=v3');
+    await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
+    const menu = await openMenuSection(page, 'My gladiator', 'Attributes and stats');
+    const stats = menu.getByRole('region', { name: 'Stats', exact: true });
+    await expect(stats.getByTestId('stats-note')).toHaveText('With your Spear (rare). The Arena line shows where the Arena differs.');
+    const row = (label: string) => stats.locator('li').filter({ has: page.getByRole('button', { name: label, exact: true }) });
+    await expect(row('Health')).toContainText('123Arena 146');
+    await expect(row('Damage')).toContainText('13Arena 14');
+    await expect(row('Attack speed')).toContainText('every 1.12 sArena every 1.22 s');
+    await expect(row('Armor')).toContainText('NoneArena 15.6 · blocks 31%');
+    await expect(row('Aim')).toContainText('—Arena +0.05% to hit');
+    await expect(row('Critical')).toContainText('3% of hits');
+    await expect(row('Critical damage')).toContainText('+57%');
+    const tip = menu.getByRole('tooltip');
+    await stats.getByRole('button', { name: 'Critical damage', exact: true }).click();
+    await expect(tip).toHaveText('How much more a critical hit deals than a normal hit. Precision raises it, up to double.'
+      + 'A critical hit deals 1.5 times a normal hit, plus 0.01 for each Precision, up to 2 times.');
+    await stats.getByRole('button', { name: 'Health', exact: true }).click();
+    await expect(tip).toHaveText('Maximum health in combat. Vitality raises it. The Arena and tournaments use their own health.'
+      + 'Expeditions and dungeons: base 50, plus 10 for each Vitality. Arena and tournaments: base 123, plus 3.25 for each Vitality.');
+    await page.keyboard.press('Escape');
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await shot(page, testInfo, 'v3-stats');
+    // Another gladiator's card words its stats under the same rules.
+    await closeMenu(page);
+    const lucilla = await openFromList(page, 'Lucilla');
+    await expect(section(page, 'Lucilla', 'Stats').getByRole('button', { name: 'Aim', exact: true })).toBeVisible();
+  });
+
+  test('the default preview (rules v2) keeps the stats before 2.0', async ({ page }) => {
+    await openCamp(page);
+    const menu = await openMenuSection(page, 'My gladiator', 'Attributes and stats');
+    const stats = menu.getByRole('region', { name: 'Stats', exact: true });
+    await expect(stats.getByTestId('stats-note')).toHaveCount(0);
+    await expect(stats.getByRole('button', { name: 'Aim', exact: true })).toHaveCount(0);
+    await expect(stats.locator('li').filter({ has: page.getByRole('button', { name: 'Critical', exact: true }) })).toContainText('7% of hits');
   });
 });

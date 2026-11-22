@@ -8,7 +8,8 @@ import { sceneOf } from '../../features/shell/scene-url';
 /**
  * Reads the preview options from the URL: `?mode=fixture` (fixture-enabled builds only) and, with it, `?as=visitor` or
  * `?as=resting` (the player's gladiator resting at home, Task 23.9), `?bag=demo` (18 extra items in Aster's bag), and
- * `?info=draft` (Game Info shows the Wiki and Future Updates drafts in docs/game-info; read by GameInfoPanel);
+ * `?info=draft` (Game Info shows the Wiki and Future Updates drafts in docs/game-info; read by GameInfoPanel); `?rules=v3` (2.0: the preview
+ * under rules v3, with Aster's last Arena evening of three bouts, a Platinum page and the rare Spear worn);
  * `?signin=cancelled|failed`, a Google sign-in that returned without completing (plan Decision 6); and
  * `?view=replay|expedition&activity=…`, a scene over the camp (plan Decision 4), which the shell opens and closes with
  * `history.pushState` and Back (the App Router keeps `useSearchParams` in step with them); and `?perf=1`, the opt-in
@@ -24,12 +25,13 @@ function GameRoute() {
   const day = search.get('day');
   const previewAway = fixture && search.get('as') === 'away' ? day === 'small' || day === 'empty' ? day : 'big' : undefined;
   const previewBag = fixture && search.get('bag') === 'demo' ? 'demo' : undefined;
+  const previewRules = fixture && search.get('rules') === 'v3' ? 'v3' : undefined;
   const signin = search.get('signin');
   const signInResult: SignInResult | null = signin === 'cancelled' || signin === 'failed' ? signin : null;
   const scene = useMemo(() => sceneOf(search), [search]);
   // `?perf=1` shows the frame-rate overlay (plan Decision 2), in every build; nothing samples frames without it.
   const perf = search.get('perf') === '1';
-  return <CampShell fixture={fixture} previewAs={previewAs} previewResting={previewResting} previewAway={previewAway} previewBag={previewBag} fixtureRefused={requested && !fixture} signInResult={signInResult}
+  return <CampShell fixture={fixture} previewAs={previewAs} previewResting={previewResting} previewAway={previewAway} previewBag={previewBag} previewRules={previewRules} fixtureRefused={requested && !fixture} signInResult={signInResult}
     scene={scene} perf={perf} />;
 }
 

@@ -26,7 +26,7 @@ it("draws Atticus's card: Silver league, Pathfinder first with ★, six titles, 
   const html = render(), words = text(html);
   expect(html).toContain('aria-label="Atticus, showoff card"');
   expect(html).toContain('aria-label="Close"');
-  for (const value of ['Showoff card · Silver league', 'Atticus', 'Pathfinder', 'Duelist', 'Level 2', 'Silver league', 'Worn gear', 'Sword +2', 'Weapon', 'Off hand', 'Head', 'Body', 'Feet', 'None', `Titles · 6 of ${TITLES_V1.length}`, '★ Pathfinder', 'Arena wins', '31', 'Best tournament', '2nd', 'Dungeon clears', 'Expeditions won', '58']) expect(words).toContain(value);
+  for (const value of ['Showoff card · Silver league', 'Atticus', 'Pathfinder', 'Duelist', 'Level 2', 'Silver league', 'Worn gear', 'Sword +2', 'Weapon', 'Off hand', 'Head', 'Body', 'Feet', 'None', `Titles · 6 of ${TITLES_V1.length}`, '★ Pathfinder', 'Arena evenings won', '31', 'Best tournament', '2nd', 'Dungeon clears', 'Expeditions won', '58']) expect(words).toContain(value);
   expect(words.indexOf('★ Pathfinder')).toBeLessThan(words.indexOf('Wanderer'));
   expect(html.match(/data-showoff-slot=/g)).toHaveLength(5);
 });

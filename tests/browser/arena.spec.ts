@@ -1117,3 +1117,49 @@ test.describe('live league standings', () => {
     expect(live.requests.every(r => r.reader === null)).toBe(true);
   });
 });
+
+// ------------------------------------------------------------------ 2.0 balance Task 16: six leagues
+// Under rules v3 the league buttons are the active rules' six, each with its badge, from the first render (before the season list loads: the
+// parked minor (h)), a Platinum page lists its gladiators, and How leagues work explains the evening's bouts and the move down.
+
+test.describe('six leagues under rules v3 (2.0)', () => {
+  test.skip(production, 'These checks use the routed transport and the fixture preview.');
+
+  test('the league buttons are six, with badges, before the season list loads', async ({ page, context }) => {
+    const world = emptyWorld();
+    const live = await routeLiveReads(context, { world, rulesVersion: 'v3', standings: [standingsPage(ARENA_STANDINGS.bronze)] });
+    live.delay('seasons', 4000);
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Arena');
+    const leagues = menu.getByRole('group', { name: 'League', exact: true }).getByRole('button');
+    // The season list has not answered yet (no picker), and the buttons are already the six of the active rules.
+    await expect(menu.getByRole('combobox', { name: 'Season' })).toHaveCount(0);
+    await expect(leagues).toHaveText(['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Champion']);
+    await expect(menu.getByRole('combobox', { name: 'Season' })).toHaveCount(0);
+    expect(live.count('seasons')).toBeGreaterThan(0);
+    await expect(leagues.locator('[data-league-badge]')).toHaveCount(6);
+  });
+
+  test('a Platinum standing, and How leagues work with the six leagues and the move down', async ({ page, context }, testInfo) => {
+    await showChoice(context, { standings: 50 });
+    await page.goto('/game/?mode=fixture&rules=v3');
+    await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
+    const menu = await openMenu(page, 'Arena');
+    await menu.getByRole('group', { name: 'League', exact: true }).getByRole('button', { name: 'Platinum', exact: true }).click();
+    const table = page.getByRole('table', { name: 'Platinum league standings' });
+    await expect(table.locator('tbody tr')).toHaveCount(3);
+    await expect(table.locator('tbody th')).toHaveText(['Galen', 'Octavia', 'Rufus']);
+    const how = menu.getByRole('region', { name: 'How leagues work', exact: true });
+    await expect(how.locator('li')).toHaveText(['Bronze: index below 25', 'Silver: index 25–59', 'Gold: index 60–79', 'Platinum: index 80–99',
+      'Diamond: index 100–119', 'Champion: index 120 and above']);
+    await expect(how).toContainText('three each evening, against three different opponents');
+    await expect(how).toContainText('the lowest 10% by win rate among those with 60 or more regular Arena bouts against players move down one league; tournament bouts do not count.');
+    await expect(how).toContainText('lifts you one league.');
+    // The season opened under v3 pays Platinum and Diamond as Gold.
+    const prizes = menu.getByRole('table', { name: 'Season prizes in gold' });
+    await expect(prizes.locator('tbody th')).toHaveText([/Bronze/, /Silver/, /Gold/, /Platinum/, /Diamond/, /Champion/]);
+    await expect(prizes.locator('tbody tr').nth(3)).toContainText('400240160');
+    await captureTaskShot(menu, `v3-platinum-standings-${testInfo.project.name}.png`);
+    await reviewShot360(page, testInfo, 'arena-v3-platinum', table);
+  });
+});

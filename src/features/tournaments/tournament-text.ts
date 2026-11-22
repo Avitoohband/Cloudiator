@@ -10,7 +10,7 @@ import type { ActivitySummary } from '@contracts/events';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { tournamentPlacements } from '@domain/economy';
 import { leaguesFor } from '@domain/leagues';
-import { hasV2Economy } from '@domain/rules';
+import { hasV2Economy, isRulesV3 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import type { ClockMode } from '../../lib/clock-setting';
@@ -119,9 +119,11 @@ export function prizeRule(rules: Rules): string {
 export const entryRules = (clock: ClockMode, rules: Rules = RULES_V1): readonly string[] => [
   tournamentEntryText(rules) ?? `Entry needs automatic entry switched on, Arena scheduled for the evening (the tournament phase) and at least ${entryStamina(rules)} stamina at the cutoff, the tournament’s ${cutoffUtc(clock)} start.`,
   `Tournaments run on ${rules.tournament.utcWeekdays.map(d => DAYS[d]).join(' and ')} at ${cutoffUtc(clock)} for one 80-minute evening slot. Entry works without an open browser.`,
-  'With automatic entry off, an Arena evening stays a normal Arena bout.',
+  // 2.0 (rules v3, the approved mockup): an Arena evening is three bouts.
+  isRulesV3(rules) ? `With automatic entry off, an Arena evening stays a normal Arena evening of ${rules.arenaEvening.bouts} bouts.`
+    : 'With automatic entry off, an Arena evening stays a normal Arena bout.',
   'A change made after a tournament’s cutoff applies from the next tournament.',
-  `Each league holds its own bracket when at least ${rules.tournament.minimumEntrants} gladiators qualify; otherwise they fight regular Arena that slot.`,
+  `Each league holds its own bracket when at least ${rules.tournament.minimumEntrants} gladiators qualify; otherwise they fight ${isRulesV3(rules) ? `a regular Arena evening of ${rules.arenaEvening.bouts} bouts` : 'regular Arena'} that slot.`,
   `${hasV2Economy(rules) ? `Tournament entry costs ${entryStamina(rules)} stamina.` : 'The whole tournament costs stamina once.'} Every bout starts at full health, and an eliminated gladiator stays to spectate until the tournament ends.`,
   prizeRule(rules),
 ];

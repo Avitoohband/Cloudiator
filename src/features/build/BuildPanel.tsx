@@ -8,6 +8,7 @@ import { itemName } from '../inventory/item-presentation';
 import { validateBuild } from '@domain/build';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { RULES_V1 } from '@domain/rules-v1';
+import { isRulesV3 } from '@domain/rules';
 import { HEALTH_POTION_SHARES, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
 import { deriveStats, preserveStamina } from '@domain/stats';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -24,6 +25,9 @@ import { useOutcomeFocus } from '../shell/focus-lost';
 import { buildRefusal } from './build-refusal';
 import { BuildEquipment, equipmentSlots } from './EquipmentInspection';
 import { fixedClassAndPoints, fixedKey, refloored, takenBackNote } from './fixed-build';
+
+/** 2.0 (rules v3, ruling R2, approved with the balance mockup): an Arena evening's bouts drink from the potions set aside for them, in order. */
+export const EVENING_POTIONS = 'In an Arena evening, potions are set aside for the bouts in order.';
 
 const attributes = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
 /** The domain validates class, points and gear; the client also carries the saved battle-plan share. */
@@ -237,7 +241,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
           onChange={e => update({ ...draft, healthPotionBelow: Number(e.target.value) as HealthPotionBelow })}>
           {HEALTH_POTION_SHARES.map(share => <option key={share} value={share}>{share === 0 ? 'Never drink one' : `Below ${share}% health`}</option>)}
         </select>
-        <p id={potionHelpId} className="build-potion-help">In a fight your gladiator drinks a health potion by itself when its health falls below this share: one a fight, while you have potions ({healthPotions} now). Saved with the build, as stance is: it applies from the next slot.</p>
+        <p id={potionHelpId} className="build-potion-help">In a fight your gladiator drinks a health potion by itself when its health falls below this share: one a fight, while you have potions ({healthPotions} now).{rules && isRulesV3(rules) ? ` ${EVENING_POTIONS}` : ''} Saved with the build, as stance is: it applies from the next slot.</p>
       </fieldset>
       <fieldset disabled={busy}><legend>Attribute points · {owner.progression.earnedAttributePoints} earned</legend>
         <div className="build-counter-row">

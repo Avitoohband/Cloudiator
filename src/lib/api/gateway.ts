@@ -6,8 +6,8 @@ import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
-  readRecent, readRestAfter, readRested, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
-  type ResultsSinceRead,
+  readRecent, readResultBouts, readRestAfter, readRested, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
+  type ResultsSinceRead, type ResultBouts,
   type ProfileRead, type RestedActivity, type RevisionRead, type ShownMessage,
 } from './reads';
 export { GatewayReadError, type NotificationsRead, type ProfileRead, type RestedActivity, type ResultsSinceRead, type RevisionRead, type ShownMessage } from './reads';
@@ -133,6 +133,12 @@ export interface GameGateway {
    * gladiator's activity is never answered. A malformed id is `unavailable`, without a request; an activity it cannot read is left out.
    */
   ownRewards?(activityIds: readonly ActivityId[]): Promise<Map<ActivityId, OwnRewards>>;
+  /**
+   * 2.0 (rules v3, SQL35 section 4): the public result of each bout of some Arena evenings (at most 50 activity ids), from `result_details.bouts`
+   * (readable by everyone once revealed): by activity id, only the evenings that have them. A malformed id is `unavailable` without a request.
+   * Optional: Everyone's results ask for it only under rules v3, and show an evening as one Arena bout without it.
+   */
+  resultBouts?(activityIds: readonly ActivityId[]): Promise<Map<ActivityId, ResultBouts>>;
   /**
    * Patch 1.9 Task 29: the owner's own rests that replaced a planned activity (not enough stamina, or a Training past the day's limit), with
    * what was planned and why. Without ids, the newest settled ones (the Notifications tab); with ids (at most 50), those activities, running or
@@ -345,6 +351,7 @@ export function createLiveGateway(): GameGateway {
     history: (gladiatorId, kind, cursor) => publicRead(client => readHistory(client, gladiatorId, kind, cursor)),
     historyCounts: gladiatorId => publicRead(client => readHistoryCounts(client, gladiatorId)),
     ownRewards: activityIds => read(client => readOwnRewards(client, activityIds)),
+    resultBouts: activityIds => publicRead(client => readResultBouts(client, activityIds)),
     rested: activityIds => read(client => readRested(client, activityIds)),
   };
 }

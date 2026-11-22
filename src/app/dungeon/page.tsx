@@ -12,22 +12,24 @@ function DungeonShell() {
   const search = useSearchParams();
   const { requested, fixture, activityId, minute, play } = expeditionQuery(search, process.env.NEXT_PUBLIC_FIXTURE_ENABLED === 'true');
   const visitor = fixture && search.get('as') === 'visitor';
+  // 2.0: `?rules=v3` previews the run under rules v3 (Troll Hall's advice).
+  const rules = fixture && search.get('rules') === 'v3' ? 'v3' : undefined;
   const valid = activityId !== null;
-  const [loaded, setLoaded] = useState<{ fixture: boolean; visitor: boolean; reads: GameGateway } | null>(null);
+  const [loaded, setLoaded] = useState<{ fixture: boolean; visitor: boolean; rules?: 'v3'; reads: GameGateway } | null>(null);
 
   useEffect(() => {
     if (!valid) return;
     let active = true;
     (async () => {
       const reads = process.env.NEXT_PUBLIC_FIXTURE_ENABLED === 'true' && fixture
-        ? (await import('../../lib/api/fixture-gateway')).createFixtureGateway()
+        ? (await import('../../lib/api/fixture-gateway')).createFixtureGateway({ rules })
         : createLiveGateway();
-      if (active) setLoaded({ fixture, visitor, reads });
+      if (active) setLoaded({ fixture, visitor, rules, reads });
     })().catch(() => { if (active) setLoaded({ fixture, visitor, reads: createLiveGateway() }); });
     return () => { active = false; };
-  }, [fixture, visitor, valid]);
+  }, [fixture, visitor, valid, rules]);
 
-  const reads = valid && loaded?.fixture === fixture && loaded.visitor === visitor ? loaded.reads : null;
+  const reads = valid && loaded?.fixture === fixture && loaded.visitor === visitor && loaded.rules === rules ? loaded.reads : null;
   const game = useGameState(reads, { fixture, previewAs: visitor ? 'visitor' : undefined });
   const recordPlay = useCallback((next: 'trip' | null) => {
     const url = new URL(window.location.href);
@@ -45,7 +47,7 @@ function DungeonShell() {
       {!activityId ? <DungeonUnavailable />
         : reads && game.viewer !== 'loading' && game.session.status !== 'loading'
           ? <DungeonView key={`${fixture}|${activityId}|${minute}|${game.session.userId ?? 'visitor'}`} reads={reads} activityId={activityId}
-              fixture={fixture} startMinute={minute} play={play} onPlay={recordPlay} revision={game.revision} world={game.world}
+              fixture={fixture} startMinute={minute} play={play} onPlay={recordPlay} revision={game.revision} world={game.world} rules={game.rules}
               owner={game.viewer === 'player' ? game.owner : null} />
           : <p role="status">Loading the dungeon…</p>}
     </main>

@@ -23,10 +23,10 @@ const SPEC_ROWS = [
   ['tiro', 'Tiro', 'training', '10 Trainings', 'trainings', 10, 1],
   ['disciplined', 'Disciplined', 'training', '100 Trainings', 'trainings', 100, 2],
   ['doctore', 'Doctore', 'training', '400 Trainings', 'trainings', 400, 3],
-  ['bloodied', 'Bloodied', 'arena', 'A first Arena win', 'arena-wins', 1, 1],
-  ['crowd-pleaser', 'Crowd-Pleaser', 'arena', '25 Arena wins', 'arena-wins', 25, 2],
-  ['lion', 'Lion of the Arena', 'arena', '100 Arena wins', 'arena-wins', 100, 3],
-  ['invictus', 'Invictus', 'arena', '5 Arena wins in a row', 'arena-best-streak', 5, null],
+  ['bloodied', 'Bloodied', 'arena', 'A first Arena evening won', 'arena-wins', 1, 1],
+  ['crowd-pleaser', 'Crowd-Pleaser', 'arena', '25 Arena evenings won', 'arena-wins', 25, 2],
+  ['lion', 'Lion of the Arena', 'arena', '100 Arena evenings won', 'arena-wins', 100, 3],
+  ['invictus', 'Invictus', 'arena', '5 Arena evenings won in a row', 'arena-best-streak', 5, null],
   ['finalist', 'Finalist', 'tournaments', 'Reach a tournament final', 'tournament-finals', 1, null],
   ['victor', 'Victor', 'tournaments', 'Win a tournament', 'tournament-wins', 1, null],
   ['triumphator', 'Triumphator', 'tournaments', 'Win 5 tournaments', 'tournament-wins', 5, null],
@@ -59,7 +59,7 @@ describe('the titles catalog', () => {
   it('holds the spec rules, thresholds and tiers', () => {
     const row = (id: string) => { const t = titleById(id)!; return [t.name, t.rule, t.measure, t.threshold, t.tier]; };
     expect(row('raiders-bane')).toEqual(["Raider's Bane", '25 wins on Ruined Outpost', 'outpost-won', 25, null]);
-    expect(row('lion')).toEqual(['Lion of the Arena', '100 Arena wins', 'arena-wins', 100, 3]);
+    expect(row('lion')).toEqual(['Lion of the Arena', '100 Arena evenings won', 'arena-wins', 100, 3]);
     expect(row('connoisseur')).toEqual(['Connoisseur', 'Common, Uncommon and Rare of one item at one tier', 'rarities-of-one', 3, null]);
     expect(row('croesus')).toEqual(['Croesus', '12,000 gold earned', 'gold-earned', 12000, 3]);
     expect(row('founder')).toEqual(['Founder', 'Made in Season 1', 'founder', 1, null]);

@@ -23,7 +23,8 @@ import type { GameGateway, RestedActivity } from '../../lib/api/gateway';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
 import { restedResultText } from '../schedule/stamina-text';
-import type { BoutFilter, MyBout } from '../../lib/api/reads';
+import type { BoutFilter, MyBout, ResultBouts } from '../../lib/api/reads';
+import { isRulesV3 } from '@domain/rules';
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
 import type { ReplayExpiry } from '../../lib/replay-retention';
@@ -47,7 +48,7 @@ const PAGE_ROWS = 50;
 /** The rows before the first page has loaded (one array, so the server-time timer is not reset on every render). */
 const NO_ROWS: ResultRow[] = [];
 
-export type ResultsReader = Pick<GameGateway, 'recent'>;
+export type ResultsReader = Pick<GameGateway, 'recent'> & Partial<Pick<GameGateway, 'resultBouts'>>;
 type WatchResult = (activityId: string, kind: PublicActivitySummary['resolvedKind'], origin?: 'rewards') => void;
 export type ResultsList = { rows: ResultRow[]; nextCursor: string | null };
 export type ResultsModel = ResultsList & { status: 'loading' | 'ready' | 'failed' };
@@ -97,8 +98,10 @@ function useServerTime(clock: DisplayClock, expiries: readonly ReplayExpiry[]): 
 }
 
 /** Pure view of the loaded results. */
-export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onWatch, timeZone, rested, rules = RULES_V2 }: {
+export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onWatch, timeZone, rested, rules = RULES_V2, evenings }: {
   model: ResultsModel;
+  /** 2.0: the public bouts of the listed Arena evenings, by activity id (rules v3 only); an evening then reads "won 2 of 3 Arena bouts". */
+  evenings?: ReadonlyMap<string, ResultBouts>;
   /**
    * Patch 1.9 Task 29: the viewer's own rests that replaced a planned activity, by activity id: its own row then says so ("Aster rested instead
    * of Expedition: not enough stamina"). Another player's rest always reads "finished resting": the reason is the owner's only.
@@ -133,12 +136,13 @@ export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onW
             : <ul ref={paged.listRef as RefObject<HTMLUListElement | null>} className={styles.list} aria-label="Recent results">{paged.rows.map(row => {
               const own = row.gladiatorId === viewerId && viewerId !== null && row.summary.resolvedKind === 'rest'
                 ? rested?.get(row.summary.activityId.toLowerCase()) ?? null : null;
-              const line = own ? { text: restedResultText(row.name, own, rules), replay: false } : resultLine(row, serverNowMs);
+              const bouts = evenings?.get(row.summary.activityId.toLowerCase()) ?? null;
+              const line = own ? { text: restedResultText(row.name, own, rules), replay: false } : resultLine(row, serverNowMs, bouts);
               return (
                 <li key={row.summary.activityId} className={styles.row} data-page-row="" tabIndex={-1} data-rested={own ? '' : undefined}>
                   <div className={styles.what}>
                     <p className={styles.line}>{line.text}{row.gladiatorId === viewerId && <span className={styles.you}>You</span>}</p>
-                    <p className={styles.when}>{[resultKind(row), resultTime(row.summary.settledAtMs, clockMode, timeZone)].filter(Boolean).join(' · ')}</p>
+                    <p className={styles.when}>{[resultKind(row, bouts), resultTime(row.summary.settledAtMs, clockMode, timeZone)].filter(Boolean).join(' · ')}</p>
                   </div>
                   {line.replay && (
                     <button type="button" className={styles.watch} aria-label={`Replay: ${line.text}`} onClick={() => onWatch(row.summary.activityId, row.summary.resolvedKind)}>Replay</button>
@@ -196,9 +200,31 @@ function EveryoneResults({ reads, viewerId, clock, onWatch, loadRested, rules }:
   const expiries = useMemo(() => rows.map(row => row.summary.replayExpiry), [rows]);
   const serverNowMs = useServerTime(clock, expiries);
   const rested = useOwnRests(rows, viewerId, loadRested);
+  const evenings = useEveningBouts(rows, rules && isRulesV3(rules) ? reads.resultBouts : undefined);
   const model: ResultsModel = { rows, nextCursor: list?.nextCursor ?? null, status };
   return <ResultsView model={model} viewerId={viewerId} serverNowMs={serverNowMs} onMore={more} onRetry={() => setAttempt(n => n + 1)}
-    onWatch={onWatch} rested={rested} rules={rules} />;
+    onWatch={onWatch} rested={rested} rules={rules} evenings={evenings} />;
+}
+
+const NO_EVENINGS: ReadonlyMap<string, ResultBouts> = new Map();
+/**
+ * 2.0 (rules v3): the public bouts of the listed Arena results, asked once each (at most 50 at a time) through `load`, by activity id; an
+ * Arena result that is not a v3 evening has none. A failed read leaves those rows as one Arena bout each, and asks no more.
+ */
+function useEveningBouts(rows: readonly ResultRow[], load: GameGateway['resultBouts'] | undefined): ReadonlyMap<string, ResultBouts> {
+  const [found, setFound] = useState<ReadonlyMap<string, ResultBouts>>(NO_EVENINGS);
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!load) return;
+    const ids = rows.filter(row => row.summary.resolvedKind === 'arena').map(row => row.summary.activityId.toLowerCase()).filter(id => !asked.current.has(id)).slice(0, 50);
+    if (ids.length === 0) return;
+    for (const id of ids) asked.current.add(id);
+    load(ids).then(bouts => {
+      if (bouts.size === 0) return;
+      setFound(previous => new Map([...previous, ...bouts]));
+    }, () => undefined);
+  }, [rows, load]);
+  return found;
 }
 
 const NO_RESTS: ReadonlyMap<string, RestedActivity> = new Map();
@@ -284,7 +310,7 @@ function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, f
   loadRested?: GameGateway['rested'];
   rules?: Rules;
   bouts: BoutsStore; view: ResultsTab; onView(view: ResultsTab): void; filter: BoutFilter; onFilter(filter: BoutFilter): void;
-  onWatchBout(bout: MyBout, filter: BoutFilter): void;
+  onWatchBout(bout: MyBout, filter: BoutFilter, round?: number): void;
 }) {
   // The count is the All list's (read for it whichever tab is shown); the shown chip's rows join it for the server-time timer.
   const all = useBoutList(bouts, 'all');
@@ -294,7 +320,7 @@ function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, f
   const watched = useWatched();
   return <ResultsTabs view={view} onView={onView} unwatched={unwatchedCount(all.rows, watched, nowMs)} rewards={!!loadRewards}>
     {view === 'mine'
-      ? <MyBouts store={bouts} filter={filter} onFilter={onFilter} nowMs={nowMs} onOpen={bout => onWatchBout(bout, filter)} />
+      ? <MyBouts store={bouts} filter={filter} onFilter={onFilter} nowMs={nowMs} onOpen={(bout, round) => onWatchBout(bout, filter, round)} />
       : view === 'rewards' && loadRewards
         ? <DungeonRewards key={viewerId} load={loadRewards} clock={clock} onWatch={id => onWatch(id, 'dungeon', 'rewards')} />
         : <EveryoneResults reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} loadRested={loadRested} rules={rules} />}
@@ -322,8 +348,8 @@ export function ResultsPanel({ reads, viewerId, clock, onWatch, bouts = null, vi
   onView?(view: ResultsTab): void;
   filter?: BoutFilter;
   onFilter?(filter: BoutFilter): void;
-  /** Watches one of My bouts (its replay, or the saved outcome of one that is gone), from the chip it was listed under. */
-  onWatchBout?(bout: MyBout, filter: BoutFilter): void;
+  /** Watches one of My bouts (its replay, or the saved outcome of one that is gone), from the chip it was listed under; `round` a v3 evening's bout. */
+  onWatchBout?(bout: MyBout, filter: BoutFilter, round?: number): void;
 }) {
   if (!bouts) return <EveryoneResults reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} rules={rules} />;
   const ownerRead = viewerId ? loadRewards : undefined;

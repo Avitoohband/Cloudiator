@@ -7,7 +7,7 @@
 import type { LeagueId } from '@contracts/commands';
 import type { ActivitySummary, BattleLog, RevealedStage } from '@contracts/events';
 import type { ClockMode } from '../../lib/clock-setting';
-import type { BoutFilter, MyBout } from '../../lib/api/reads';
+import type { BoutFilter, MyBout, MyEveningBout } from '../../lib/api/reads';
 import { replayKept } from '../../lib/replay-retention';
 import { calendarDays, dayText, timeOfDay } from '../../lib/time-format';
 import { tournamentRound } from '../../lib/tournament-id';
@@ -77,6 +77,69 @@ export function boutRow(bout: MyBout, nowMs: number | null, clock: ClockMode, ti
   return { kept, badge, name, tag, sub, action, label: `${kept ? 'Watch' : 'Result'}: ${name}${when ? `, ${when}` : ''}` };
 }
 
+// ------------------------------------------------------------------ a v3 Arena evening (2.0): three bouts in one row of the list
+
+/** "bout 2 of 3" (a phone and the Arena card start it with a capital). */
+const boutOf = (round: number, of: number, capital = false) => `${capital ? 'Bout' : 'bout'} ${round} of ${of}`;
+
+/**
+ * One bout of a v3 Arena evening (2.0; the approved mockup's rows), under the evening's line: "vs Varro" (NPC or BOT tag), the sub-line
+ * "Arena · bout 1 of 3 · +5 renown · Rating +6" (phone "Bout 1 of 3 · +5 renown · Rating +6"; a bot's "Unranked Arena · bout 2 of 3 · +1
+ * renown · Rating unchanged"), and ▶ Watch, which opens that bout. A replay that is gone: "Arena bout", "Arena · bout 1 of 3 · replay no
+ * longer kept" and Result, as a run's row. Its button's name is unique: "Watch: vs Varro, bout 1 of 3, Sat 10 Oct, 2:40 AM".
+ */
+export function eveningBoutRow(bout: MyBout, evening: MyEveningBout, nowMs: number | null, clock: ClockMode, timeZone?: string): BoutRowText {
+  const kept = keptAt(bout, nowMs), of = bout.evening?.bouts.length ?? 3;
+  const badge = evening.result === 'victory' ? { letter: 'W', name: 'Won' } as const : { letter: 'L', name: 'Lost' } as const;
+  const opponent = kept ? evening.opponent : null;
+  const name = opponent ? `vs ${opponent.name}` : GENERIC_NAME.arena;
+  const bot = evening.kind === 'bot';
+  const tag = !opponent ? null : bot && opponent.botTeam === 'ludus-nimbus' ? 'BOT' : opponent.npc ? 'NPC' : null;
+  let sub: BoutRowText['sub'];
+  if (kept) {
+    const details = [
+      evening.tieBreak ? (evening.result === 'defeat' ? 'lost on a tie-break' : 'won on a tie-break') : '',
+      evening.renown > 0 ? `+${evening.renown} renown` : '',
+      bot ? 'Rating unchanged' : evening.ratingDelta ? ratingText(evening.ratingDelta) : '',
+    ].filter(Boolean);
+    const lead = bot ? 'Unranked Arena' : KIND_WORD.arena;
+    sub = { wide: [lead, boutOf(evening.round, of), ...details].join(SEP), narrow: [...(bot ? [lead, boutOf(evening.round, of)] : [boutOf(evening.round, of, true)]), ...details].join(SEP) };
+  } else {
+    sub = { wide: [KIND_WORD.arena, boutOf(evening.round, of), 'replay no longer kept'].join(SEP), narrow: [boutOf(evening.round, of, true), 'replay no longer kept'].join(SEP) };
+  }
+  const action = nowMs === null ? null : kept ? '▶ Watch' : 'Result';
+  const when = [dayText(bout.foughtAtMs, timeZone), timeOfDay(bout.foughtAtMs, clock, timeZone)].filter(Boolean).join(', ');
+  return { kept, badge, name, tag, sub, action, label: `${kept ? 'Watch' : 'Result'}: ${name}, ${boutOf(evening.round, of)}${when ? `, ${when}` : ''}` };
+}
+
+/** An evening's bouts won and its line's parts: "3 bouts · 2 won · +8 renown · Rating +1" (no renown or rating part when there is none). */
+function eveningParts(bout: MyBout): { won: number; of: number; parts: string[] } {
+  const bouts = bout.evening?.bouts ?? [], won = bouts.filter(one => one.result === 'victory').length;
+  return { won, of: bouts.length, parts: [bout.renown > 0 ? `+${bout.renown} renown` : '', bout.ratingDelta ? ratingText(bout.ratingDelta) : ''].filter(Boolean) };
+}
+
+/** My bouts' line over a v3 evening's bouts (the approved mockup): "Arena evening · 2:40 AM" and "3 bouts · 2 won · +8 renown · Rating +1". */
+export function eveningLine(bout: MyBout, clock: ClockMode, timeZone?: string): { title: string; detail: string } {
+  const { won, of, parts } = eveningParts(bout), time = timeOfDay(bout.foughtAtMs, clock, timeZone);
+  return { title: ['Arena evening', time].filter(Boolean).join(SEP), detail: [`${of} bouts`, `${won} won`, ...parts].join(SEP) };
+}
+
+/**
+ * The Arena card's last evening (the approved mockup): its eyebrow "YOUR LAST EVENING · TODAY, 2:40 AM", its bouts ("Bout 1 of 3 · +5 renown ·
+ * Rating +6" on every width, under My bouts' retention and identity rules), and its total "Evening: 2 of 3 won · +8 renown · Rating +1".
+ */
+export function recentEvening(bout: MyBout, nowMs: number | null, clock: ClockMode, timeZone?: string): { eyebrow: string; rows: BoutRowText[]; total: string } {
+  const day = dayText(bout.foughtAtMs, timeZone), days = nowMs === null ? null : calendarDays(bout.foughtAtMs, nowMs, timeZone);
+  const relative = days === 0 ? 'Today' : days !== null && days > 0 && days <= 6 ? day.split(' ')[0] : day;
+  const when = [relative, timeOfDay(bout.foughtAtMs, clock, timeZone)].filter(Boolean).join(', ');
+  const rows = (bout.evening?.bouts ?? []).map(evening => {
+    const row = eveningBoutRow(bout, evening, nowMs, clock, timeZone);
+    return { ...row, sub: { wide: row.sub.narrow, narrow: row.sub.narrow } };
+  });
+  const { won, of, parts } = eveningParts(bout);
+  return { eyebrow: ['YOUR LAST EVENING', when.toUpperCase()].filter(Boolean).join(SEP), rows, total: [`Evening: ${won} of ${of} won`, ...parts].join(SEP) };
+}
+
 /** The Arena menu's relative day, time and one detail, with My bouts' retention and identity rules. */
 export function recentRow(bout: MyBout, nowMs: number | null, clock: ClockMode, timeZone?: string): BoutRowText {
   const row = boutRow(bout, nowMs, clock, timeZone);
@@ -110,9 +173,9 @@ export function dayGroups(bouts: readonly MyBout[], nowMs: number, timeZone?: st
   return [...groups].map(([day, list]) => ({ label: `${day !== '' && day === today ? 'TODAY · ' : ''}${day.toUpperCase()}`, bouts: list }));
 }
 
-/** The tab's count: the kept replays among `bouts` with no watched mark on this device. */
+/** The tab's count: the kept replays among `bouts` with no watched mark on this device (a v3 evening counts each of its bouts). */
 export function unwatchedCount(bouts: readonly MyBout[], watched: ReadonlySet<string>, nowMs: number | null): number {
-  return bouts.filter(bout => keptAt(bout, nowMs) && !watched.has(bout.activityId)).length;
+  return bouts.filter(bout => keptAt(bout, nowMs) && !watched.has(bout.activityId)).reduce((sum, bout) => sum + (bout.evening?.bouts.length ?? 1), 0);
 }
 
 const EMPTY: Record<BoutFilter, string> = {
@@ -136,6 +199,8 @@ export const RESULT_HINT = 'The result appears when the fight ends, or now with 
  * expedition's encounter keeps today's "Expedition · Encounter 1: Dire Wolf" (it holds no result).
  */
 export function boutEyebrow(stage: RevealedStage, options: { npc: boolean; league: LeagueId | null; compact: boolean; unranked?: boolean }, clock: ClockMode, timeZone?: string): string {
+  // A v3 evening's bout (2.0): "ARENA · BOUT 1 OF 3 · SAT 10 OCT, 2:40 AM", from its round in the stage label, never its outcome.
+  const evening = eveningRound(stage);
   if (stage.kind === 'encounter') return `Expedition${SEP}${stage.label}`;
   // The bracket supplies a safe round label rather than the run's outcome-bearing stage label.
   const bracketRound = /^Tournament · (Final|Semifinals?|Quarterfinals?|Round [1-9]\d{0,2})$/.exec(stage.label)?.[1];
@@ -144,7 +209,13 @@ export function boutEyebrow(stage: RevealedStage, options: { npc: boolean; leagu
   const day = dayText(stage.startedAtMs, timeZone);
   const time = timeOfDay(stage.startedAtMs, clock, timeZone);
   const when = options.compact ? [day.split(' ')[0], time].filter(Boolean).join(' ') : [day, time].filter(Boolean).join(', ');
-  return ['ARENA', options.unranked ? 'Unranked' : '', when, options.npc ? (options.compact ? 'NPC' : 'NPC OPPONENT') : ''].filter(Boolean).join(SEP).toUpperCase();
+  return ['ARENA', options.unranked ? 'Unranked' : '', evening ?? '', when, options.npc ? (options.compact ? 'NPC' : 'NPC OPPONENT') : ''].filter(Boolean).join(SEP).toUpperCase();
+}
+
+/** A v3 evening's bout stage (2.0, "Bout 2 of 3: victory"): "Bout 2 of 3", or null for any other stage. */
+export function eveningRound(stage: Pick<RevealedStage, 'kind' | 'label'>): string | null {
+  const match = stage.kind === 'bout' ? /^Bout ([1-3]) of ([1-3]):/.exec(stage.label) : null;
+  return match ? `Bout ${match[1]} of ${match[2]}` : null;
 }
 
 /** One round on a tournament run's gold band (Patch 1.9 Task 27): played before the one shown, the one shown, or still to come. */
@@ -158,9 +229,9 @@ export function roundPips(labels: readonly string[], current: number): RoundPip[
   return labels.map((label, i) => ({ label, state: i < current ? 'done' : i === current ? 'current' : 'later' }));
 }
 
-/** A chapter's name on the bar: a tournament run's round ("Quarterfinal"), an expedition encounter's label, else "Bout". */
+/** A chapter's name on the bar: a tournament run's round ("Quarterfinal"), an expedition encounter's label, a v3 evening's "Bout 2 of 3", else "Bout". */
 export function chapterLabel(stage: RevealedStage): string {
-  return tournamentRound(stage.label) ?? (stage.kind === 'encounter' ? stage.label : 'Bout');
+  return tournamentRound(stage.label) ?? (stage.kind === 'encounter' ? stage.label : eveningRound(stage) ?? 'Bout');
 }
 
 /**

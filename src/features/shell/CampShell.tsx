@@ -241,7 +241,7 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
   </>;
 }
 
-export function CampShell({ fixture, previewAs, previewResting = false, previewAway, previewBag, fixtureRefused = false, signInResult = null, scene = null, perf = false }: {
+export function CampShell({ fixture, previewAs, previewResting = false, previewAway, previewBag, previewRules, fixtureRefused = false, signInResult = null, scene = null, perf = false }: {
   fixture: boolean;
   previewAs?: 'visitor' | 'player';
   /** `?as=resting` (fixture mode only): the player's gladiator rests at home (Task 23.9). */
@@ -249,6 +249,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   previewAway?: 'big' | 'small' | 'empty';
   /** `?bag=demo` (fixture mode only): Aster gets 18 extra items in her bag. */
   previewBag?: 'demo';
+  /** `?rules=v3` (fixture mode only, 2.0): the preview under rules v3. */
+  previewRules?: 'v3';
   /** `?mode=fixture` was asked for in a build without the preview: say so over the live camp. */
   fixtureRefused?: boolean;
   /** `?signin=`: a Google sign-in that was cancelled or failed has returned to the camp. */
@@ -273,12 +275,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         .then(({ createFixtureGateway, FIXTURE_REPLAYS, FIXTURE_EXPEDITIONS, FIXTURE_DUNGEONS, FIXTURE_ARENA, FIXTURE_TOURNAMENTS }) => {
           if (!active) return;
           setSamples({ replays: FIXTURE_REPLAYS, expeditions: FIXTURE_EXPEDITIONS, dungeons: FIXTURE_DUNGEONS, arena: FIXTURE_ARENA, tournaments: FIXTURE_TOURNAMENTS });
-          setFixtureReads(createFixtureGateway({ resting: previewResting, bag: previewBag, away: previewAway }));
+          setFixtureReads(createFixtureGateway({ resting: previewResting, bag: previewBag, away: previewAway, rules: previewRules }));
         })
         .catch(() => { if (active) setPreviewError(true); });
     }
     return () => { active = false; };
-  }, [fixture, previewResting, previewAway, previewBag]);
+  }, [fixture, previewResting, previewAway, previewBag, previewRules]);
 
   const reads = fixture ? fixtureReads : gateway;
   // One sync controller, display clock and owner state for the camp and every menu (the fixture gateway once loaded).
@@ -408,7 +410,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   useFocusRescue(shellRef, focusCamp);
 
   // Practice fights (Task 18): the owner's; while one is shown the camp is paused beneath it, and its banner and away button wait, as under a scene.
-  const practice = usePractice(viewer === 'player' ? owner : null);
+  const practice = usePractice(viewer === 'player' ? owner : null, game.rules);
   const practising = practice.fight !== null;
   // Patch 1.9 Task 23c: ⇄ Compare with mine on a profile card. Its on/off lives here, not in the card (a card is re-created for each gladiator), so it
   // stays on while other cards open; it resets on reload and nothing is saved or sent. Offered to a player with a gladiator only, like ⚔ Spar a copy.
@@ -483,7 +485,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     if (view) openScene({ ...view, from: origin ?? 'results' });
   }, [openScene]);
   // My bouts' rows: the bout's replay (or the saved outcome of one that is gone), from its chip, which Back returns to.
-  const watchBout = useCallback((bout: MyBout, filter: BoutFilter) => openScene({ kind: 'replay', activityId: bout.activityId, from: boutsFrom(filter) }), [openScene]);
+  // A v3 evening's bout (2.0) opens at its own stage, `<activity>:<round>` (SQL35's reveal), from which its evening's other bouts follow.
+  const watchBout = useCallback((bout: MyBout, filter: BoutFilter, round?: number) => openScene({ kind: 'replay', activityId: bout.activityId,
+    ...(round ? { stageId: `${bout.activityId}:${round}` } : {}), from: boutsFrom(filter) }), [openScene]);
 
   // The messages button's reads and marks (Task 6). The lists are read through the gateway the shell reads with (the fixture preview's, once
   // loaded); a mark is a command with no receipt and is followed by an owner read, so the badge drops at once. Both reject when the
@@ -756,10 +760,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'market': return reads ? <MarketPanel key={ownerId ?? viewer} reads={reads} gateway={viewer === 'player' ? gateway : null} owner={owner} viewer={viewer}
         clock={clock} refreshOwner={game.refreshOwner} fixture={fixture} rules={game.rules} onProfile={(gladiatorId, name) => openRow(gladiatorId, null, name)} />
         : <p role="status">{previewError ? 'The fixture preview could not be loaded.' : 'Loading local preview…'}</p>;
-      case 'arena': return <ArenaMenu bouts={bouts} onWatchBout={bout => openScene({ kind: 'replay', activityId: bout.activityId, from: 'arena' })}
+      case 'arena': return <ArenaMenu bouts={bouts} onWatchBout={(bout, round) => openScene({ kind: 'replay', activityId: bout.activityId,
+        ...(round ? { stageId: `${bout.activityId}:${round}` } : {}), from: 'arena' })}
         onAllBouts={() => { chooseResults({ view: 'mine', filter: 'all' }); show('results'); }} open={open === 'arena'} bridge={bridge} reads={reads} owner={owner} world={world} clock={clock} fixture={fixture}
         samples={samples.arena} fights={fights} sceneUnavailable={sceneUnavailable} revision={game.revision}
-        onProfile={(row, season) => openRow(row.gladiatorId, { wins: row.humanWins, losses: row.humanLosses, season }, row.name)} />;
+        onProfile={(row, season) => openRow(row.gladiatorId, { wins: row.humanWins, losses: row.humanLosses, season }, row.name)} rules={game.rules} />;
       case 'tournaments': return <TournamentPanel key={owner?.gladiatorId ?? 'none'} titles={worldTitles} reads={reads} owner={owner} clock={clock} fixture={fixture} samples={samples.tournaments}
         refresh={fixture ? undefined : game.refreshOwner} syncError={game.syncError} viewer={viewer} publishedSlotIndex={game.publishedSlotIndex} rules={game.rules}
         onWatchBout={(tournamentId, boutId) => openScene({ kind: 'bout', tournamentId, boutId, from: 'tournaments' })} />;
@@ -817,7 +822,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         following={following} menuPlace={prefs.place} onClose={() => closeCard(true)} onCover={setCardCovers} onOpenMenu={id => { closeCard(false); show(id); }}
         onFollow={id => { bridge.emit('follow-character', { gladiatorId: following === id ? null : id }); closeCard(false); handBack(); }}
         onWatch={(activityId, gladiatorId) => { closeCard(false); bridge.emit('open-arena', { activityId, gladiatorId }); }}
-        onSpar={viewer === 'player' && owner ? practice.spar : undefined} compare={compare}
+        onSpar={viewer === 'player' && owner ? practice.spar : undefined} compare={compare} rules={game.rules}
         onWatchHistory={(view, name) => { if (view.kind !== 'bout' && view.card) historyNames.current.set(view.card.gladiatorId, name); openScene(view); }} />}
       <main id="main" className={styles.camp} data-camp-view="" tabIndex={-1}
         onPointerDown={event => { press.current = { x: event.clientX, y: event.clientY }; }}
@@ -834,12 +839,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
         onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName} />}
       {joining.creating && (
-        <CreateCharacter key={account ?? 'none'} gateway={gateway} onCreated={joining.created} onDismiss={joining.dismiss} onFocusLost={focusOffer} />
+        <CreateCharacter key={account ?? 'none'} gateway={gateway} onCreated={joining.created} onDismiss={joining.dismiss} onFocusLost={focusOffer} rules={game.rules} />
       )}
       {lookOpen && owner && reads && (
         <ChangeLookDialog key={owner.gladiatorId} owner={owner} gateway={reads} refresh={refreshLook} preview={fixture} onClose={closeLook} />
       )}
-      <PracticeLayer practice={practice} owner={viewer === 'player' ? owner : null} />
+      <PracticeLayer practice={practice} owner={viewer === 'player' ? owner : null} rules={game.rules} />
       {titleOpen && pickerOwner && reads && (
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}
           onClose={closeTitle} />

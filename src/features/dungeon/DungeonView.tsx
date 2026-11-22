@@ -16,7 +16,9 @@ import { TripBar } from '../character/TripBar';
 import { TripMarks } from '../character/TripMarks';
 import { notificationLines } from '../messages/notifications';
 import { useLoaded } from '../messages/useLoadedList';
-import { dungeonFrom, dungeonOutcome, dungeonTripMarks } from './dungeon-text';
+import { dungeonFrom, dungeonOutcome, dungeonTripMarks, runAdvice } from './dungeon-text';
+import { AtlasIcon } from '../shops/ShopArt';
+import type { Rules } from '@domain/types';
 import { PartyFightReplay } from './PartyReplay';
 import { partyReplayHref } from './replay-query';
 import { DungeonViewport } from './DungeonViewport';
@@ -118,8 +120,10 @@ function phaseText(state: DungeonSceneState) {
   }
 }
 
-export function DungeonView({ reads, activityId, fixture, startMinute = null, play, onPlay, revision, world, owner, overCamp = false }: {
+export function DungeonView({ reads, activityId, fixture, startMinute = null, play, onPlay, revision, world, owner, overCamp = false, rules }: {
   reads: DungeonReads; activityId: string; fixture: boolean; startMinute?: number | null;
+  /** The active rules: under v3 (2.0) a Troll Hall run says to bring medium or heavy armor under its title. */
+  rules?: Rules;
   play: 'trip' | null; onPlay(play: 'trip' | null): void;
   revision: string | null; world: WorldSnapshot | null; owner: OwnerState | null; overCamp?: boolean;
 }) {
@@ -226,12 +230,14 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
     setMode('trip');
   };
   const fightRows = state.stages.filter(stage => stage.kind === 'room' || stage.kind === 'major');
+  const advice = runAdvice(dungeon.id, rules);
   return <section className={styles.view} aria-label={`${dungeon.name} run`}>
     <header className={styles.header}>
       <div><p className="eyebrow">PARTY DUNGEON</p><Heading>{dungeon.name}</Heading></div>
       {running && !play && <span className={styles.live}>● LIVE</span>}
       {play && <span className={styles.live}>TRIP REPLAY</span>}
     </header>
+    {advice && <p className={styles.advice} data-testid="dungeon-advice"><AtlasIcon frame="armor-heavy" size={18} /><span>{advice}</span></p>}
     {expired ? <p className="muted">Detailed replay no longer kept.</p> : <>
       <DungeonViewport dungeon={dungeon} state={state} departure={departure?.label ?? null} world={world}
         vignette={frame?.vignette ?? null} replay={!!play} paused={detail !== null} />

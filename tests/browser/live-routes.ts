@@ -79,6 +79,11 @@ export type LiveData = {
   dungeonFights?: readonly DungeonFightRow[];
   /** Recent public results, newest first. */
   recent?: readonly ResultRow[];
+  /**
+   * 2.0 (rules v3, SQL35 section 4): the public bouts of some Arena evenings by activity id (`public.result_details.bouts`, readable by
+   * everyone once the result is revealed: at its `recent` row's settlement time); none by default.
+   */
+  resultBouts?: Readonly<Record<string, readonly { round: number; result: 'victory' | 'defeat' }[]>>;
   /** Open marketplace offers (the public `market_offer_reads` view over the `market_offers` projection, M37), in any order. */
   market?: readonly MarketListing[];
   /** The visible game messages (the public `game_messages` table), in any order; none by default. */
@@ -478,6 +483,8 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
       profile: { ...profile, prestige: (profile.prestige ?? []).map(({ seasonId, ...award }) => ({ seasonIndex: Number(seasonId), ...award })) } })) },
     visible_events: { rows: due(timelines.flatMap(t => t.stages.map((stage, ordinal) => ({ id: stage.id, activity_id: t.activityId, ordinal, reveal_at_ms: stage.revealedAtMs, stage })))) },
     recent_results: { rows: due([...recent.values()]) },
+    result_details: { rows: due(Object.entries(data.resultBouts ?? {}).map(([activity_id, bouts]) => ({ activity_id, bouts,
+      reveal_at_ms: recent.get(activity_id)?.reveal_at_ms ?? 0 }))) },
     dungeon_fights: { rows: due([...(data.dungeonFights ?? [])]) },
     // Each season's rules version (M27, Patch 1.6): the one that opened it, 'v1' unless a test names another.
     seasons: { rows: seasons.map(s => ({ season_index: Number(s.seasonId), starts_at_ms: s.startsAtMs, ends_at_ms: s.endsAtMs, closed_at_ms: s.closedAtMs,

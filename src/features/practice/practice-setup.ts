@@ -5,8 +5,11 @@
 import type { Attributes, Stance } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { isRulesV3 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
+import type { Rules } from '@domain/types';
 import {
   DUMMY_PRESETS, PRACTICE_MAX_LEVEL, dummyLoad, dummyPoints, maxGearLevel, pointsLeft, presetSetup, withLevel, type DummyPreset, type DummySetup, type DummySlot,
   type comparisonRows,
@@ -83,17 +86,25 @@ export function summaryLine(rows: ReturnType<typeof comparisonRows>): string {
 }
 
 /** The mockup's overload line, or null when the dummy carries no more than it can. */
-export function overloadText(setup: DummySetup): string | null {
-  const { load, capacity, efficiency } = dummyLoad(setup);
+export function overloadText(setup: DummySetup, rules: Rules = RULES_V1): string | null {
+  const { load, capacity, efficiency } = dummyLoad(setup, rules);
   if (load <= capacity) return null;
   const decimals = (value: number) => String(Math.round(value * 100) / 100);
   return `Overloaded: load ${decimals(load)} of ${decimals(capacity)}, fighting at ${Math.round(efficiency * 100)}%.`;
 }
 
 const classWord = (classId: string) => classId.charAt(0).toUpperCase() + classId.slice(1);
-/** The footer: who fights the dummy and under which rules (a phone's is short). */
-export function footerText(owner: Pick<OwnerState, 'currentBuild' | 'progression'>, compact: boolean): string {
+/**
+ * The footer: who fights the dummy and under which rules (a phone's is short). Under rules v3 (2.0) renown armor still counts 10% more in
+ * the Arena, and a renown weapon aims better instead of dealing more.
+ */
+export function footerText(owner: Pick<OwnerState, 'currentBuild' | 'progression'>, compact: boolean, rules: Rules = RULES_V1): string {
   if (compact) return 'Your current build, Arena rules.';
+  const who = `You fight with your current build (${classWord(owner.currentBuild.classId)}, level ${owner.progression.level}).`;
+  if (isRulesV3(rules)) {
+    const armor = Math.round((RULES_V3.shops.renownArenaMultiplier - 1) * 100), aim = Math.round(RULES_V3.shops.renownHitBonus * 10_000) / 100;
+    return `${who} Arena rules: renown armor counts ${armor}% more, and a renown weapon aims ${aim}% better.`;
+  }
   const more = Math.round((RULES_V1.shops.renownArenaMultiplier - 1) * 100);
-  return `You fight with your current build (${classWord(owner.currentBuild.classId)}, level ${owner.progression.level}). Arena rules: renown gear counts ${more}% more.`;
+  return `${who} Arena rules: renown gear counts ${more}% more.`;
 }

@@ -81,6 +81,32 @@
   border-bottom: 0;
 }
 
+/* A v3 Arena evening's line over its three bouts (2.0, the approved mockup). */
+.evening {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--line);
+}
+
+.eveningTitle {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.evening .subWide {
+  display: inline;
+}
+
+.eveningTotal {
+  margin: 6px 0 2px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 .badge {
   flex: none;
   display: grid;

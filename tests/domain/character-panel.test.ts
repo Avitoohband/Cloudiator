@@ -8,6 +8,10 @@ import { CharacterPanel } from '@/features/character/CharacterPanel';
 import { slotTimeText } from '@/features/schedule/slot-time';
 import { ownerFixture } from '../fixtures/domain';
 import { pinDeviceClock } from '../fixtures/clock';
+import { withRareSpear } from '../fixtures/evening-v3';
+import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
+import type { Rules } from '@domain/types';
 
 const SLOT_MS = 4_800_000;
 const SLOT = 373_248;
@@ -263,6 +267,32 @@ describe('My gladiator', () => {
           effectiveSlotIndex: SLOT + 1, reservedMoney: 0, reservedItemIds: [], operationId: 'pending-op' };
       });
       expect(text(spent)).not.toContain('to spend');
+    });
+  });
+
+  // 2.0 balance Task 16 (the approved mockup, "1. Combat numbers", Aster in the bag's rare Spear): under rules v3 the Stats name the weapon and
+  // show the Arena's own health, the Spear's Arena damage, speed and guard, Aim, and critical chance and damage; under v2 they are as before.
+  describe('the stats under rules v3', () => {
+    const nowMs = SLOT * SLOT_MS + 40 * 60_000;
+    const stats = (rules: Rules) => {
+      const owner = withRareSpear(structuredClone(ownerFixture));
+      const clock = createDisplayClock();
+      clock.freeze(nowMs);
+      const html = renderToStaticMarkup(createElement(CharacterPanel, {
+        viewer: 'player', session: { status: 'signed-in', userId: 'account', expiresAtMs: null }, owner, ownerError: null, slotIndex: SLOT, clock,
+        gateway: {} as GameGateway, fixture: false, previewFailed: false, refreshOwner: async () => {}, onCreate: noop, rules,
+      }));
+      return text(html.slice(html.indexOf('aria-label="Stats"'), html.indexOf('data-section="worn"')));
+    };
+
+    it('shows Arena and dungeon health, the weapon\'s Arena damage, speed, guard and aim, and critical chance and damage', () => {
+      expect(stats(RULES_V3)).toContain('Stats With your Spear (rare). The Arena line shows where the Arena differs. Health 123 Arena 146 Damage 13 Arena 14 '
+        + 'Attack speed every 1.12 s Arena every 1.22 s Armor None Arena 15.6 · blocks 31% Aim — Arena +0.05% to hit Critical 3% of hits Critical damage +57%');
+    });
+
+    it('is unchanged under v2', () => {
+      expect(stats(RULES_V2)).toContain('Stats Health 123 Damage 13 Attack speed every 1.12 s Armor None Critical 7% of hits Critical damage +50%');
+      expect(stats(RULES_V2)).not.toContain('Aim');
     });
   });
 

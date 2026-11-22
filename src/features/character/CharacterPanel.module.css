@@ -443,6 +443,14 @@
   color: var(--gold);
 }
 
+/* Rules v3 (2.0): the line under the Stats heading that names the weapon the numbers use. */
+.factsNote {
+  margin: -0.15rem 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
 .factRows {
   margin: 0;
   padding: 0;

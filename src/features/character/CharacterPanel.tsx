@@ -45,9 +45,9 @@ import { activityStatus, liveActivityScene, settledActivity } from './activity-s
 import { ClassCard } from './ClassCard';
 import { GladiatorHistory } from './GladiatorHistory';
 import { createHistoryStore, type HistoryReads } from './history-store';
-import { attributeHelp, attributeRows, cardStats, contextLines, ownBuild, pointsTotal, statHelp, statRows } from './profile-card';
+import { attributeHelpFor, attributeRows, cardStats, contextLines, ownBuild, pointsTotal, statHelpFor, statRows, statsNote } from './profile-card';
 import { useStatHints } from './stat-hints';
-import { attributeNumbers, loadHelp, staminaHelp, statNumbers } from './stat-numbers';
+import { attributeNumbersFor, loadHelp, staminaHelp, statNumbers, statNumbersFor } from './stat-numbers';
 import { xpView } from './xp-progress';
 import { WornEquipment } from './WornEquipment';
 import { StaminaPotionControl } from '../inventory/StaminaPotionControl';
@@ -119,10 +119,16 @@ function XpBar({ owner, rules, nowMs, location }: { owner: OwnerState; rules: Ru
  * Under them, Patch 1.9 Task 18: ⚔ Practice fight, which tests this build against a training dummy (only for a build the rules can fight).
  * Patch 1.9.2: under the attributes, "N points to spend" with Spend points ›, while points wait (`toSpend`) and the planner can take them.
  */
-function BuildFacts({ owner, hints, onPractice, toSpend, onSpend }: { owner: OwnerState; hints: Hints; onPractice?: () => void; toSpend: number; onSpend?: () => void }) {
+function BuildFacts({ owner, hints, onPractice, toSpend, onSpend, rules }: {
+  owner: OwnerState; hints: Hints; onPractice?: () => void; toSpend: number; onSpend?: () => void;
+  /** The active rules: under v3 (2.0) the stats show the Arena's own health, the weapon's Arena numbers, Aim and Precision's critical damage. */
+  rules: Rules;
+}) {
   const build = ownBuild(owner);
   const classId = owner.currentBuild.classId;
-  const stats = cardStats(classId, build);
+  const stats = cardStats(classId, build, rules);
+  const [help, numbers, attributeHelp, attributeNumbers] = [statHelpFor(rules), statNumbersFor(rules), attributeHelpFor(rules), attributeNumbersFor(rules)];
+  const note = statsNote(build, rules);
   // Patch 1.9 Task 13: what Damage and Armor are in each context, in the tooltip (only where they differ).
   const contexts = stats ? contextLines(stats) : {};
   const practiceId = useId(), spendId = useId();
@@ -145,9 +151,10 @@ function BuildFacts({ owner, hints, onPractice, toSpend, onSpend }: { owner: Own
       </section>
       {stats && <section aria-label="Stats">
         <h3 className={styles.factsHead}>Stats</h3>
+        {note && <p className={styles.factsNote} data-testid="stats-note">{note}</p>}
         <ul className={styles.factRows}>
           {statRows(stats).map(([label, value, arena]) => <li key={label} className={styles.factRow} {...hints.hintRow(label)}>
-            <span className={styles.factName}>{hints.hintLabel(label, statHelp[label], [statNumbers[label], ...(contexts[label] ?? [])])}</span>
+            <span className={styles.factName}>{hints.hintLabel(label, help[label], [numbers[label], ...(contexts[label] ?? [])].filter((line): line is string => !!line))}</span>
             <span className={styles.factValue}>{value}{arena && <small className={styles.arenaLine} data-testid="arena-line">{arena}</small>}</span>
           </li>)}
         </ul>
@@ -323,7 +330,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
         <XpBar owner={owner} rules={rules} nowMs={now} location={location} />
       </SectionBox>
       <SectionBox id="attributes" at={at}>
-        <BuildFacts owner={owner} hints={hints} onPractice={onPractice} toSpend={pointsToSpend(owner)} onSpend={fixture ? undefined : spend} />
+        <BuildFacts owner={owner} hints={hints} onPractice={onPractice} toSpend={pointsToSpend(owner)} onSpend={fixture ? undefined : spend} rules={rules} />
       </SectionBox>
       <SectionBox id="worn" at={at}>
         <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking} rules={rules}

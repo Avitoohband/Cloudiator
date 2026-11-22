@@ -26,7 +26,7 @@ import { slotTimeText } from '../schedule/slot-time';
 import { NO_INJURY, NPC_DISCLOSURE, REVEAL_MINUTE, SLOT_MINUTES, arenaUnavailableText, className, creditedLines, phaseDetail, phaseTitle, replayHref, resultText } from './arena-text';
 import type { MyBout } from '../../lib/api/reads';
 import { BoutRow } from '../bouts/BoutRow';
-import { recentRow } from '../bouts/bout-text';
+import { recentEvening, recentRow } from '../bouts/bout-text';
 import { useBoutList, type BoutsStore } from '../bouts/bouts-store';
 import { useWatched } from '../bouts/watched';
 import { titleName } from '../titles/title-text';
@@ -244,12 +244,26 @@ function ArenaCard({ selection, focusRequest, bridge, reads, owner, world, clock
     onClose={onClose} headingRef={heading} />;
 }
 
-/** The first three rows of the owner's shared All list, above the sample cards. */
+/**
+ * The first three rows of the owner's shared All list, above the sample cards. When the newest is a v3 Arena evening (2.0, the approved
+ * mockup) it shows that evening instead: "YOUR LAST EVENING · TODAY, 2:40 AM", its three bouts (each its own ▶ Watch) and its total.
+ */
 export function RecentBoutsView({ rows, watched, nowMs, onWatch, onAll }: {
-  rows: readonly MyBout[]; watched: ReadonlySet<string>; nowMs: number | null; onWatch(bout: MyBout): void; onAll(): void;
+  rows: readonly MyBout[]; watched: ReadonlySet<string>; nowMs: number | null; onWatch(bout: MyBout, round?: number): void; onAll(): void;
 }) {
   const clock = useClockMode();
   if (!rows.length) return null;
+  const last = rows[0];
+  if (last.evening) {
+    const evening = recentEvening(last, nowMs, clock);
+    return <section className={styles.recent} aria-label="Your recent bouts">
+      <p className="eyebrow">{evening.eyebrow}</p>
+      <ul className={styles.recentList}>{evening.rows.map((row, i) => <BoutRow key={i} text={row} watched={watched.has(last.activityId)}
+        onOpen={() => onWatch(last, last.evening!.bouts[i].round)} />)}</ul>
+      <p className={styles.eveningTotal} data-testid="evening-total">{evening.total}</p>
+      <button type="button" className={styles.allBouts} onClick={onAll}><span className={styles.wide}>All my bouts in Results →</span><span className={styles.narrow}>All my bouts →</span></button>
+    </section>;
+  }
   return <section className={styles.recent} aria-label="Your recent bouts">
     <p className="eyebrow">YOUR RECENT BOUTS</p>
     <ul className={styles.recentList}>{rows.slice(0, 3).map(bout => <BoutRow key={bout.activityId} text={recentRow(bout, nowMs, clock)} watched={watched.has(bout.activityId)} onOpen={() => onWatch(bout)} />)}</ul>
@@ -257,7 +271,7 @@ export function RecentBoutsView({ rows, watched, nowMs, onWatch, onAll }: {
   </section>;
 }
 
-function RecentBouts({ store, clock, onWatch, onAll }: { store: BoutsStore; clock: DisplayClock; onWatch(bout: MyBout): void; onAll(): void }) {
+function RecentBouts({ store, clock, onWatch, onAll }: { store: BoutsStore; clock: DisplayClock; onWatch(bout: MyBout, round?: number): void; onAll(): void }) {
   // This section mounts only for a genuine Arena opening. Register before load's effect so the first opening reads once.
   useEffect(() => { store.refresh('all'); }, [store]);
   const list = useBoutList(store, 'all');
@@ -287,7 +301,7 @@ export function ArenaPanel({ bridge, reads, owner, world, clock, fixture, sample
   fixture: boolean;
   samples?: readonly ArenaSample[];
   bouts?: BoutsStore | null;
-  onWatchBout?(bout: MyBout): void;
+  onWatchBout?(bout: MyBout, round?: number): void;
   onAllBouts?(): void;
 }) {
   const [selection, setSelection] = useState<OpenSelection | null>(null);

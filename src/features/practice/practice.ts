@@ -1,19 +1,21 @@
 // The practice engine (Patch 1.9, Task 17; additions spec section 3). Pure and local: a practice fight runs in the browser with the shared
 // combat domain under the Arena's rules, against a training dummy or a copy of another gladiator's published build. Nothing is sent,
-// stored or counted (no rating, record, renown or XP).
+// stored or counted (no rating, record, renown or XP). Since 2.0 the fights use the active rules' Arena fighter (`cardRules`: rules v3's
+// Arena health, weapons and aim once the active rules are v3; rules v1's before, as v2's combat is v1's).
 import type { Attributes, ClassId, EquipmentSlot, Stance } from '@contracts/commands';
 import type { BattleLog } from '@contracts/events';
 import type { OwnerState, PublicActor } from '@contracts/reads';
 import { validAppearance, type Appearance } from '@domain/appearance';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { criticalProbability, hitProbability, makeFighter, simulateBattle } from '@domain/combat';
+import { attackHitProbability, criticalProbability, makeFighter, simulateBattle } from '@domain/combat';
 import { trainingCap } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
 import { deriveStats } from '@domain/stats';
 import type { BuildSnapshot, FighterSnapshot, Rules } from '@domain/types';
 import type { PublicBuild, PublicGear } from '../../lib/api/reads';
-import { cardSnapshot, ownBuild } from '../character/profile-card';
+import { cardRules, cardSnapshot, ownBuild } from '../character/profile-card';
 import { GEAR_SLOTS } from '../inventory/gear';
 
 export type DummyPreset = 'balanced' | 'tank' | 'glass-cannon' | 'custom';
@@ -24,8 +26,10 @@ export type DummySetup = {
   gear: Record<DummySlot, string | null>; gearLevel: 1 | 5 | 10;
 };
 
-/** The fights' rules: what the profile card's fighters use (v2 combat is v1's). */
+/** The fights' rules before 2.0: what the profile card's fighters use (v2 combat is v1's). The active rules pick v1 or v3 (`cardRules`). */
 const RULES: Rules = RULES_V1;
+/** The retained rules a fighter snapshot was made under (a practice fight's sides share them): v3's or, before 2.0, v1's. */
+const rulesOf = (snapshot: FighterSnapshot): Rules => (snapshot.rulesVersion === RULES_V3.version ? RULES_V3 : RULES);
 /** The attribute shares in the order that ties break (the listed order is also the order the leftover points go in). */
 const SHARES = {
   balanced: [['strength', 20], ['agility', 20], ['vitality', 20], ['endurance', 20], ['precision', 20]],
@@ -91,14 +95,15 @@ export const pointsLeft = (setup: DummySetup): number =>
 
 /** A neutral class: no multiplier on any attribute, so the dummy's attributes are exactly base 5 plus its points. */
 const NEUTRAL = 'neutral' as ClassId;
-const NEUTRAL_RULES: Rules = { ...RULES, classes: { ...RULES.classes, [NEUTRAL]: { strength: 1, agility: 1, vitality: 1, endurance: 1, precision: 1 } } };
+const neutral = (rules: Rules): Rules => ({ ...rules, classes: { ...rules.classes, [NEUTRAL]: { strength: 1, agility: 1, vitality: 1, endurance: 1, precision: 1 } } });
+const NEUTRAL_RULES: Readonly<Record<string, Rules>> = { [RULES.version]: neutral(RULES), [RULES_V3.version]: neutral(RULES_V3) };
 
 /** Whether the setup's weapon takes both hands (its off hand is then empty). */
 export const twoHanded = (setup: Pick<DummySetup, 'gear' | 'gearLevel'>): boolean =>
   setup.gear.weapon !== null && CATALOG_V1.items[`${setup.gear.weapon}:${setup.gearLevel}:common`]?.hands === 2;
 
-/** The dummy's build as the rules read it: the neutral class, catalog-common gear at the gear level, no off hand under a two-handed weapon. */
-function dummySnapshot(setup: DummySetup): BuildSnapshot {
+/** The dummy's build as `rules` read it: the neutral class, catalog-common gear at the gear level, no off hand under a two-handed weapon. */
+function dummySnapshot(setup: DummySetup, rules: Rules): BuildSnapshot {
   const both = twoHanded(setup);
   const piece = (slot: DummySlot): PublicGear | null => {
     const template = slot === 'offHand' && both ? null : setup.gear[slot];
@@ -106,32 +111,41 @@ function dummySnapshot(setup: DummySetup): BuildSnapshot {
     return item ? { catalogId: item.id, catalogVersion: CATALOG_V1.version, tier: item.tier, rarity: item.rarity, stats: structuredClone(item.stats) } : null;
   };
   const equipment = Object.fromEntries(GEAR_SLOTS.map(slot => [slot, piece(slot as DummySlot & EquipmentSlot)])) as PublicBuild['equipment'];
-  return cardSnapshot(NEUTRAL, { stance: setup.stance, allocations: { ...setup.allocations }, equipment });
+  return cardSnapshot(NEUTRAL, { stance: setup.stance, allocations: { ...setup.allocations }, equipment }, rules);
 }
 
-/** The fighter of a catalog-common build with no class; Arena context. */
-export function dummyFighter(setup: DummySetup): FighterSnapshot {
-  const fighter = makeFighter(dummySnapshot(setup), 'arena', NEUTRAL_RULES);
+/** The fighter of a catalog-common build with no class; Arena context, under the active rules (`cardRules`). */
+export function dummyFighter(setup: DummySetup, active: Rules = RULES): FighterSnapshot {
+  const rules = NEUTRAL_RULES[cardRules(active).version];
+  const fighter = makeFighter(dummySnapshot(setup, rules), 'arena', rules);
   return { ...fighter, classId: null, attributes: { ...fighter.attributes }, equipmentSilhouettes: [...fighter.equipmentSilhouettes] };
 }
 
 /** What the dummy carries, what it can carry, and the share of its strength it fights with (Task 18: the dialog's overload line). */
-export function dummyLoad(setup: DummySetup): { load: number; capacity: number; efficiency: number } {
-  const derived = deriveStats(dummySnapshot(setup), NEUTRAL_RULES);
+export function dummyLoad(setup: DummySetup, active: Rules = RULES): { load: number; capacity: number; efficiency: number } {
+  const rules = NEUTRAL_RULES[cardRules(active).version];
+  const derived = deriveStats(dummySnapshot(setup, rules), rules);
   return { load: derived.load, capacity: derived.loadCapacity, efficiency: derived.efficiency };
 }
 
-/** A published build as the Arena fights it. */
-export const cardFighter = (classId: ClassId, build: PublicBuild): FighterSnapshot => makeFighter(cardSnapshot(classId, build), 'arena', RULES);
+/** A published build as the Arena fights it, under the active rules (`cardRules`). */
+export const cardFighter = (classId: ClassId, build: PublicBuild, active: Rules = RULES): FighterSnapshot => {
+  const rules = cardRules(active);
+  return makeFighter(cardSnapshot(classId, build, rules), 'arena', rules);
+};
 
 export type PracticeSide = { gladiatorId: string | null; name: string; look: Appearance | null; snapshot: FighterSnapshot };
 /** One practice fight as the result shows it (Task 18; Task 19's spar is `spar`): its two sides, its roll and its log. */
 export type PracticeFight = { kind: 'dummy' | 'spar'; you: PracticeSide; opponent: PracticeSide; seed: string; log: BattleLog };
 
-/** One practice fight; the sides are told apart by their participant ids, so a mirror (one gladiator twice) works. */
+/**
+ * One practice fight, under the rules both sides were made with (`rulesOf` your side's snapshot); the sides are told apart by their
+ * participant ids, so a mirror (one gladiator twice) works.
+ */
 export function runPractice(you: PracticeSide, opponent: PracticeSide, seed: string): BattleLog {
   const side = (id: string, of: PracticeSide) => ({ id, gladiatorId: of.gladiatorId, name: of.name, snapshot: of.snapshot });
-  return simulateBattle({ battleId: 'practice', rulesVersion: RULES.version, rules: RULES,
+  const rules = rulesOf(you.snapshot);
+  return simulateBattle({ battleId: 'practice', rulesVersion: rules.version, rules,
     fighters: [side('practice-you', you), side('practice-opponent', opponent)] }, seed);
 }
 
@@ -144,20 +158,20 @@ export const DUMMY_NAME = 'Training dummy';
 /** A bald, cream-clothed man in the straw-coloured palette tone (palette indices only: Cream in `CLOTH_COLOURS`, Olive in `SKIN_TONES`). */
 export const DUMMY_LOOK: Appearance = { body: 'male', hair: 'bald', skin: 2, hairColor: 0, cloth: 7 };
 
-/** The owner's side: its current build (what My gladiator shows) under the Arena's rules, and its own look. */
-export const ownSide = (owner: OwnerState): PracticeSide => ({
-  gladiatorId: owner.gladiatorId, name: owner.name, look: owner.appearance, snapshot: cardFighter(owner.currentBuild.classId, ownBuild(owner)),
+/** The owner's side: its current build (what My gladiator shows) under the Arena's rules (the active ones), and its own look. */
+export const ownSide = (owner: OwnerState, rules: Rules = RULES): PracticeSide => ({
+  gladiatorId: owner.gladiatorId, name: owner.name, look: owner.appearance, snapshot: cardFighter(owner.currentBuild.classId, ownBuild(owner), rules),
 });
 /**
  * A copy of a gladiator from its card (Task 19, Spar a copy): the build the card shows (points, gear, stance) under the Arena's rules, and
  * the gladiator's look, named "<name> (copy)". Your own card makes a mirror: both sides then share one gladiator id.
  */
-export const copySide = (actor: Pick<PublicActor, 'gladiatorId' | 'name' | 'classId' | 'appearance'>, build: PublicBuild): PracticeSide => ({
+export const copySide = (actor: Pick<PublicActor, 'gladiatorId' | 'name' | 'classId' | 'appearance'>, build: PublicBuild, rules: Rules = RULES): PracticeSide => ({
   gladiatorId: actor.gladiatorId, name: `${actor.name} (copy)`, look: validAppearance(actor.appearance) ? actor.appearance : null,
-  snapshot: cardFighter(actor.classId, build),
+  snapshot: cardFighter(actor.classId, build, rules),
 });
 /** The training dummy's side; it has no gladiator. */
-export const dummySide = (setup: DummySetup): PracticeSide => ({ gladiatorId: null, name: DUMMY_NAME, look: DUMMY_LOOK, snapshot: dummyFighter(setup) });
+export const dummySide = (setup: DummySetup, rules: Rules = RULES): PracticeSide => ({ gladiatorId: null, name: DUMMY_NAME, look: DUMMY_LOOK, snapshot: dummyFighter(setup, rules) });
 /** A new roll of a practice fight between two sides (Fight, and Fight again with the same sides). */
 export function practiceFight(kind: PracticeFight['kind'], you: PracticeSide, opponent: PracticeSide, seed = practiceSeed()): PracticeFight {
   return { kind, you, opponent, seed, log: runPractice(you, opponent, seed) };
@@ -165,20 +179,22 @@ export function practiceFight(kind: PracticeFight['kind'], you: PracticeSide, op
 
 const secondsText = (ms: number) => `${Math.round(ms / 10) / 100} s`;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
-const blocksOf = (fighter: FighterSnapshot) =>
-  percent(Math.min(RULES.combat.maximumArmorReduction, RULES.combat.armorReductionPerPoint * fighter.armor));
-const damageOf = (fighter: FighterSnapshot) => Math.round(fighter.baseDamage * fighter.efficiency * RULES.stances[fighter.stance].outgoing);
 
-/** The dialog's table: the two fighters side by side under the Arena's rules. */
+/**
+ * The dialog's table: the two fighters side by side under the Arena's rules they were made with (`rulesOf`): health, damage, speed and
+ * armor are the fighters' own, and the chance to hit counts a v3 weapon's aim.
+ */
 export function comparisonRows(you: FighterSnapshot, dummy: FighterSnapshot): [label: string, you: string, dummy: string][] {
-  const chance = (attacker: FighterSnapshot, defender: FighterSnapshot) =>
-    percent(hitProbability(attacker.attributes.precision, defender.attributes.agility, RULES));
+  const rules = rulesOf(you);
+  const blocksOf = (fighter: FighterSnapshot) => percent(Math.min(rules.combat.maximumArmorReduction, rules.combat.armorReductionPerPoint * fighter.armor));
+  const damageOf = (fighter: FighterSnapshot) => Math.round(fighter.baseDamage * fighter.efficiency * rules.stances[fighter.stance].outgoing);
+  const chance = (attacker: FighterSnapshot, defender: FighterSnapshot) => percent(attackHitProbability(attacker, defender, rules));
   return [
     ['Health', String(you.maxHealth), String(dummy.maxHealth)],
     ['Damage', String(damageOf(you)), String(damageOf(dummy))],
     ['Attack speed', secondsText(you.attackIntervalMs), secondsText(dummy.attackIntervalMs)],
     ['Armor blocks', blocksOf(you), blocksOf(dummy)],
-    ['Critical', percent(criticalProbability(you.attributes.precision, RULES)), percent(criticalProbability(dummy.attributes.precision, RULES))],
+    ['Critical', percent(criticalProbability(you.attributes.precision, rules)), percent(criticalProbability(dummy.attributes.precision, rules))],
     ['Chance to hit', chance(you, dummy), chance(dummy, you)],
   ];
 }

@@ -14,12 +14,15 @@ import { ArenaPanel, type ArenaSample } from './ArenaPanel';
 import { StandingsPanel } from './StandingsPanel';
 import type { BoutsStore } from '../bouts/bouts-store';
 import type { MyBout } from '../../lib/api/reads';
+import type { Rules } from '@domain/types';
 import styles from './ArenaPanel.module.css';
 
-export function ArenaMenu({ open, bridge, reads, owner, world, clock, fixture, samples, fights, sceneUnavailable, revision, onProfile, bouts, onWatchBout, onAllBouts }: {
+export function ArenaMenu({ open, bridge, reads, owner, world, clock, fixture, samples, fights, sceneUnavailable, revision, onProfile, bouts, onWatchBout, onAllBouts, rules }: {
   open: boolean;
+  /** The active rules: the standings' leagues and their explanation (2.0: six leagues under v3). */
+  rules?: Rules;
   bouts?: BoutsStore | null;
-  onWatchBout?(bout: MyBout): void;
+  onWatchBout?(bout: MyBout, round?: number): void;
   onAllBouts?(): void;
   bridge: SceneBridge;
   reads: GameGateway | null;
@@ -58,6 +61,6 @@ export function ArenaMenu({ open, bridge, reads, owner, world, clock, fixture, s
     <ArenaPanel bridge={bridge} reads={reads} owner={owner} world={world} clock={clock} fixture={fixture} samples={samples} bouts={open ? bouts : null} onWatchBout={onWatchBout} onAllBouts={onAllBouts} />
     {/* Live mode reads the paginated league standings through the live gateway (Task 16); the same reads serve the seasons
         for the season picker and card, finished seasons' archives, and the owner's own season row (Task 21.4). */}
-    {open && <StandingsPanel key={owner?.gladiatorId ?? 'none'} reads={reads} owner={owner} clock={clock} revision={revision} onProfile={onProfile} />}
+    {open && <StandingsPanel key={owner?.gladiatorId ?? 'none'} reads={reads} owner={owner} clock={clock} revision={revision} onProfile={onProfile} rules={rules} />}
   </>;
 }

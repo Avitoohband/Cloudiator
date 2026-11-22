@@ -1,0 +1,5 @@
+/* The gap between a league's badge and its name (LeagueBadge). */
+.badge {
+  margin-right: 5px;
+  vertical-align: -3px;
+}

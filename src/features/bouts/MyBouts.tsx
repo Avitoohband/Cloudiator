@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, type RefObject } from 'react';
 import type { BoutFilter, MyBout } from '../../lib/api/reads';
 import { useClockMode } from '../../lib/clock-setting';
 import { boutRow, dayGroups, emptyText } from './bout-text';
-import { BoutRow } from './BoutRow';
+import { BoutRow, EveningRows } from './BoutRow';
 import { useBoutList, type BoutsStore } from './bouts-store';
 import { useWatched } from './watched';
 import { usePagedList } from '../paging/usePagedList';
@@ -32,7 +32,8 @@ export function MyBouts({ store, filter, onFilter, nowMs, onOpen, timeZone }: {
   onFilter(filter: BoutFilter): void;
   /** The server's time (the shared display clock): whether each replay is kept; null until known (no buttons, no "today"). */
   nowMs: number | null;
-  onOpen(bout: MyBout): void;
+  /** Opens a bout's replay; `round` names one bout of a v3 evening (2.0). */
+  onOpen(bout: MyBout, round?: number): void;
   /** Tests only: the time zone of the days and times (the viewer's own otherwise). */
   timeZone?: string;
 }) {
@@ -76,8 +77,11 @@ export function MyBouts({ store, filter, onFilter, nowMs, onOpen, timeZone }: {
               <section key={group.label} className={styles.group} aria-labelledby={`${ids}-day-${n}`}>
                 <p id={`${ids}-day-${n}`} className={`eyebrow ${styles.day}`}>{group.label}</p>
                 <ul className={styles.list}>
-                  {group.bouts.map(bout => <BoutRow key={bout.activityId} text={boutRow(bout, nowMs, clock, timeZone)} watched={watched.has(bout.activityId)}
-                    onOpen={() => onOpen(bout)} paged />)}
+                  {group.bouts.map(bout => (bout.evening
+                    ? <EveningRows key={bout.activityId} bout={bout} nowMs={nowMs} clock={clock} timeZone={timeZone} watched={watched.has(bout.activityId)}
+                      onOpen={round => onOpen(bout, round)} paged />
+                    : <BoutRow key={bout.activityId} text={boutRow(bout, nowMs, clock, timeZone)} watched={watched.has(bout.activityId)}
+                      onOpen={() => onOpen(bout)} paged />))}
                 </ul>
               </section>
             ))}

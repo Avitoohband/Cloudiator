@@ -7,6 +7,8 @@ import { EXPEDITION_FIXTURES, EXPEDITION_GLADIATORS } from '../fixtures/expediti
 import { lookFor } from '../../src/game/actors';
 import { ownBuild } from '../../src/features/character/profile-card';
 import { cardFighter, comparisonRows, dummyFighter, presetSetup } from '../../src/features/practice/practice';
+import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3';
+import { withRareSpear } from '../fixtures/evening-v3';
 import { noHorizontalScroll } from './a11y-helpers';
 import { SLOT_MS, SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
 import { creationDialog, expectOwnerShown, menuDialog, openMenu, quietArrivals, touchLayout, pageTo } from './shell-helpers';
@@ -716,5 +718,28 @@ test.describe('practice in the live camp', () => {
     // Back on the camp it is there again. A phone keeps it out of sight while its menu sheet or row of icons is open, as always.
     await expect(away).toHaveCount(1);
     if (!(await touchLayout(page))) await expect(away).toBeVisible();
+  });
+});
+
+// 2.0 balance Task 16: practice fights use the active rules' Arena fighter. Under rules v3 (`?rules=v3`, Aster in the rare Spear) the table
+// is v3's (Arena health 146, the Spear's Arena numbers, critical 3%) and the footer says renown armor counts more and renown weapons aim better.
+test.describe('practice fights under rules v3 (2.0)', () => {
+  test.skip(production, 'The camp harness runs on the fixture preview only.');
+  test.beforeEach(async ({ context }) => { await quietArrivals(context); });
+
+  test('the comparison and the footer are rules v3\'s, and the fight is fought under them', async ({ page }) => {
+    await page.goto('/game/?mode=fixture&rules=v3');
+    await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
+    await expect(practiceButton(page)).toBeVisible({ timeout: 45_000 });
+    const touch = await touchLayout(page);
+    const dialog = await openPractice(page);
+    const table = dialog.getByRole('table', { name: 'You vs the dummy under Arena rules' });
+    const rows = comparisonRows(cardFighter('guardian', ownBuild(withRareSpear(structuredClone(ownerFixture))), RULES_V3), dummyFighter(presetSetup('balanced', 1), RULES_V3));
+    expect(rows[0][1]).toBe('146');
+    await expect(table.locator('tbody tr')).toHaveText(rows.map(row => row.join('')));
+    await expect(dialog.getByTestId('practice-footer').locator('p')).toHaveText(touch ? 'Your current build, Arena rules.'
+      : 'You fight with your current build (Guardian, level 1). Arena rules: renown armor counts 10% more, and a renown weapon aims 1.25% better.');
+    await fightToEnd(page, dialog);
+    await expect(resultScene(page).locator('[data-end-card]')).toBeVisible();
   });
 });

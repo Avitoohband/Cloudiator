@@ -41,10 +41,12 @@ export const TITLES_V1: readonly TitleDefinition[] = freezeDomain([
   row('tiro', 'Tiro', 'training', '10 Trainings', 'trainings', 10, 1),
   row('disciplined', 'Disciplined', 'training', '100 Trainings', 'trainings', 100, 2),
   row('doctore', 'Doctore', 'training', '400 Trainings', 'trainings', 400, 3),
-  row('bloodied', 'Bloodied', 'arena', 'A first Arena win', 'arena-wins', 1, 1),
-  row('crowd-pleaser', 'Crowd-Pleaser', 'arena', '25 Arena wins', 'arena-wins', 25, 2),
-  row('lion', 'Lion of the Arena', 'arena', '100 Arena wins', 'arena-wins', 100, 3),
-  row('invictus', 'Invictus', 'arena', '5 Arena wins in a row', 'arena-best-streak', 5),
+  // 2.0 (rules v3): the Arena counters count evenings won by most of their bouts (2 of 3); before 2.0 an evening was one bout, so the words
+  // hold for every version.
+  row('bloodied', 'Bloodied', 'arena', 'A first Arena evening won', 'arena-wins', 1, 1),
+  row('crowd-pleaser', 'Crowd-Pleaser', 'arena', '25 Arena evenings won', 'arena-wins', 25, 2),
+  row('lion', 'Lion of the Arena', 'arena', '100 Arena evenings won', 'arena-wins', 100, 3),
+  row('invictus', 'Invictus', 'arena', '5 Arena evenings won in a row', 'arena-best-streak', 5),
   row('finalist', 'Finalist', 'tournaments', 'Reach a tournament final', 'tournament-finals', 1),
   row('victor', 'Victor', 'tournaments', 'Win a tournament', 'tournament-wins', 1),
   row('triumphator', 'Triumphator', 'tournaments', 'Win 5 tournaments', 'tournament-wins', 5),

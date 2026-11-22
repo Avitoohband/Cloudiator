@@ -158,6 +158,18 @@ const ICONS = {
   silver: (c, m) => c.stamp(m().ellipse(8, 8, 6, 6), shade('steel1', 'steel2', 'steel3')),
   gold: (c, m) => c.stamp(m().ellipse(8, 8, 6, 6), shade('gold1', 'gold2', 'gold3')),
   champion: (c, m) => { c.stamp(m().ellipse(8, 9, 6, 5.5), shade('violet1', 'violet1', 'violet2')); c.stamp(m().polygon([[3, 6], [5, 2], [8, 5], [11, 2], [13, 6]]), shade('gold1', 'gold2', 'gold3')); },
+  // Patch 2.0's two leagues between Gold and Champion, added last so every earlier frame keeps its atlas cell. Platinum: a pale
+  // silver-cyan coin with a white glint; Diamond: a light-blue cut gem with its table line and a white highlight.
+  platinum: (c, m) => {
+    c.stamp(m().ellipse(8, 8, 6, 6), shade('steel1', 'sky1', 'steel3'));
+    for (const [x, y] of [[6, 4], [5, 5], [6, 5], [7, 5], [6, 6], [10, 10]]) c.set(x, y, 'white');
+  },
+  diamond: (c, m) => {
+    c.stamp(m().polygon([[4, 3], [12, 3], [15, 6.5], [8, 14.5], [1, 6.5]]), shade('sky1', 'water1', 'water2'));
+    c.paint(m().line(2, 6, 14, 6, 1), 'water2');
+    c.paint(m().line(8, 7, 8, 12, 1), 'water1');
+    for (const [x, y] of [[5, 4], [6, 4], [4, 5]]) c.set(x, y, 'white');
+  },
 };
 
 export function renderIcons() {

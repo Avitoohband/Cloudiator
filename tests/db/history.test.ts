@@ -202,7 +202,9 @@ describe('gladiator history (M37)', () => {
     expect(details.data).toEqual([[won, 'arena', 'silver', null], [trip, 'expedition', null, 'woodland'], [lost, 'arena', 'silver', null],
       [failed, 'expedition', null, 'outpost'], [bot, 'arena', 'gold', null]].map(([id, kind, league, destination], n) => ({ activity_id: id, gladiator_id: hero.gid,
       kind, league, expedition_id: destination, fought_at_ms: [(base - 3) * SLOT + 60 * MINUTE, (base - 4) * SLOT, (base - 5) * SLOT + 60 * MINUTE, (base - 6) * SLOT,
-        (base - 7) * SLOT + 60 * MINUTE][n], reveal_at_ms: [(base - 2) * SLOT, (base - 3) * SLOT, (base - 4) * SLOT, (base - 5) * SLOT, (base - 6) * SLOT][n] })));
+        (base - 7) * SLOT + 60 * MINUTE][n], reveal_at_ms: [(base - 2) * SLOT, (base - 3) * SLOT, (base - 4) * SLOT, (base - 5) * SLOT, (base - 6) * SLOT][n],
+      // 2.0 balance Task 13 (SQL35 section 4): only a v3 evening keeps its bouts' public part here.
+      bouts: null })));
     expect(JSON.stringify(details.data)).not.toMatch(SECRET);
     // A gladiator without history has no counts row: every count is 0.
     expect(await readHistoryCounts(anonymous, spectator.id)).toEqual({ arena: { total: 0, won: 0 }, tournament: { total: 0, won: 0 }, expedition: { total: 0, won: 0 } });
@@ -379,6 +381,128 @@ describe('gladiator history (M37)', () => {
       // The owner alone reads its own rewards with its timeline.
       expect((await readTimeline(hero.client, activity, { ownerSummary: true })).summary).toMatchObject({ rewards: REWARDS });
     }
+  });
+});
+
+// 2.0 balance Task 13 (SQL35 section 4): a v3 Arena entry is an evening of three bouts, all revealed at minute 60 (plan decision D4).
+// Settlement keeps each bout in the owner's summary (`bouts`: round, kind, result, renown, rating change) and its public part in
+// public.result_details (`bouts`: round, result, and the unranked mode of a bot bout); the history then lists one row a bout, keyed
+// `<activity id>:<round>`, each with its own result and, while the replay is kept, its own opponent (its round's bout stage). The chips
+// count bouts. A v1 or v2 bout stays one row, as before.
+type BoutResult = 'victory' | 'defeat';
+type EveningBout = { result: BoutResult; opponent: Opponent; kind?: 'human' | 'npc' | 'bot' };
+/**
+ * A v3 evening as the real paths leave it: an active activity, its three private bouts (league, round), one due bout stage a round at
+ * minute 60 with both fighters, then settlement completes it with its summary: the evening's result by most bouts won, and its bouts.
+ */
+async function evening(me: Player, slot: number, bouts: [EveningBout, EveningBout, EveningBout], o: { league?: string; replay?: Replay } = {}) {
+  const id = randomUUID(), starts = slot * SLOT, ends = starts + SLOT, fought = starts + 60 * MINUTE;
+  await sql`insert into public.activities(id,gladiator_id,slot_index,starts_at_ms,ends_at_ms,requested,resolved_kind,status,published_at_ms)
+    values(${id},${me.gid},${slot},${starts},${ends},'{"kind":"arena"}','arena','active',${starts})`;
+  const [{ job }] = await sql`insert into private.jobs(kind,dedupe_key,slot_index,input,rules_version,due_at_ms,status)
+    values('pair',${'history-pair:' + randomUUID()},${slot},'{}','v1',0,'completed') returning id as job`;
+  for (const [i, bout] of bouts.entries()) {
+    const round = i + 1, battle = `history:${id}:r${round}`, kind = bout.kind ?? (bout.opponent.gladiatorId ? 'human' : 'npc');
+    const assignment = kind === 'bot' ? { opponent: { id: bout.opponent.gladiatorId } } : {};
+    await sql`insert into private.arena_assignments(battle_id,pairing_job_id,slot_index,league,season_index,kind,seed,assignment,created_at_ms,round)
+      values(${battle},${job},${slot},${o.league ?? 'silver'},0,${kind},'seed',${sql.json(assignment as never)},0,${round})`;
+    await sql`insert into private.arena_assignment_sides(activity_id,battle_id,side) values(${id},${battle},0)`;
+    const stage = { id: `${id}:${round}`, kind: 'bout', revealedAtMs: fought, startedAtMs: fought, endsAtMs: fought + 30_000, label: `Bout ${round} of 3: ${bout.result}`,
+      battleLog: { participants: [participant(me.gid, me.name), participant(bout.opponent.gladiatorId, bout.opponent.name, bout.opponent.botTeam)] },
+      ...(kind === 'bot' ? { arenaMode: 'unranked' } : {}) };
+    await sql`insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(${id},${round},${fought},${sql.json(stage as never)})`;
+  }
+  const won = bouts.filter(bout => bout.result === 'victory').length;
+  const stored = summary(id, 'arena', ends, ends, won >= 2 ? 'victory' : 'defeat', o.replay ?? 'kept', { ratingDelta: 7,
+    bouts: bouts.map((bout, i) => {
+      const kind = bout.kind ?? (bout.opponent.gladiatorId ? 'human' : 'npc'), win = bout.result === 'victory';
+      return { round: i + 1, kind, result: bout.result, renown: kind === 'human' ? (win ? 5 : 1) : win ? 1 : 0, ratingDelta: kind === 'human' ? (win ? 6 : -6) : 0 };
+    }) });
+  await sql`update public.activities set status='completed',summary=${sql.json(stored as never)},settled_at_ms=${ends},receipt_id=${stored.receiptId} where id=${id}`;
+  return { id, fought, ends };
+}
+
+describe('v3 Arena evenings in the history (2.0 balance Task 13)', () => {
+  it('lists three history rows per evening, paged and counted', async () => {
+    const hero = await player('Evening'), rival = await player('Varro'), spectator = await account();
+    const base = Math.floor(await dbNow() / SLOT);
+    const sentinel = { gladiatorId: null, name: 'Silver Sentinel' }, bot = { gladiatorId: randomUUID(), name: 'Nimbus Kael', botTeam: 'ludus-nimbus' };
+    // Newest first: a v1/v2 bout (one row, as before), then seven evenings of three bouts (21 rows). The newest evening: a win over the
+    // rival, a loss to the league's sentinel and an unranked win over a Ludus Nimbus bot; the older ones lose more and more, the two
+    // oldest with their replays gone. 22 rows: the first page ends after the oldest evening's first bout.
+    const single = await arena(hero, base - 2, { league: 'silver', opponent: { gladiatorId: rival.gid, name: rival.name } });
+    const plans: [EveningBout, EveningBout, EveningBout][] = [
+      [{ result: 'victory', opponent: { gladiatorId: rival.gid, name: rival.name } }, { result: 'defeat', opponent: sentinel }, { result: 'victory', opponent: bot, kind: 'bot' }],
+      ...Array.from({ length: 6 }, (_, k): [EveningBout, EveningBout, EveningBout] => [1, 2, 3].map(round => ({ result: round + k > 4 ? 'defeat' : 'victory',
+        opponent: round === 2 ? sentinel : { gladiatorId: randomUUID(), name: `Foe ${k}${round}` } })) as never),
+    ];
+    const evenings: (Awaited<ReturnType<typeof evening>> & { slot: number; plan: (typeof plans)[number]; replay: Replay })[] = [];
+    for (const [k, plan] of plans.entries()) {
+      const slot = base - 3 - k, replay: Replay = k >= 5 ? 'expired' : 'kept';
+      evenings.push({ ...await evening(hero, slot, plan, { replay }), slot, plan, replay });
+    }
+    const expected: HistoryEntry[] = [
+      entry({ entryId: single, kind: 'arena', activityId: single, foughtAtMs: (base - 2) * SLOT + 60 * MINUTE, settledAtMs: (base - 1) * SLOT, result: 'victory',
+        replayExpiry: kept(base - 2), league: 'silver', opponent: { name: rival.name, npc: false } }),
+      ...evenings.flatMap(({ id, fought, ends, slot, plan, replay }) => plan.map((bout, i) => entry({ entryId: `${id}:${i + 1}`, kind: 'arena', activityId: id,
+        foughtAtMs: fought, settledAtMs: ends, result: bout.result, replayExpiry: replay === 'kept' ? kept(slot) : { state: 'expired' }, league: 'silver',
+        ...(bout.kind === 'bot' ? { arenaMode: 'unranked' as const } : {}),
+        opponent: replay === 'kept' ? { name: bout.opponent.name, npc: bout.opponent.gladiatorId === null,
+          ...(bout.kind === 'bot' ? { botTeam: 'ludus-nimbus' as const } : {}) } : null }))),
+    ];
+    expect(expected).toHaveLength(22);
+    const won = expected.filter(row => row.result === 'victory').length;
+
+    // What settlement keeps public: each bout's round and result, and a bot bout's mode; never its renown or rating change.
+    expect(await sql`select bouts from public.result_details where activity_id=${evenings[0].id}`).toEqual([{ bouts: [{ round: 1, result: 'victory' },
+      { round: 2, result: 'defeat' }, { round: 3, result: 'victory', arenaMode: 'unranked' }] }]);
+    expect(await sql`select bouts from public.result_details where activity_id=${single}`).toEqual([{ bouts: null }]);
+
+    for (const [who, client] of [['visitor', anonymous], ['spectator', spectator.client], ['owner', hero.client]] as const) {
+      // Two pages: 20 rows, the cursor at the oldest evening's first bout (its key holds the round), then that evening's other two.
+      const first = await readHistory(client, hero.gid, 'arena');
+      expect(first.rows, who).toEqual(expected.slice(0, 20));
+      expect(first.nextCursor, who).toBe(`${evenings[6].fought}:${evenings[6].id}:1`);
+      expect(await readHistory(client, hero.gid, 'arena', first.nextCursor!), who).toEqual({ rows: expected.slice(20), nextCursor: null });
+      expect(await readHistoryCounts(client, hero.gid), who).toEqual({ arena: { total: 22, won }, tournament: { total: 0, won: 0 }, expedition: { total: 0, won: 0 } });
+    }
+    // The raw rows: the fifteen public columns, nothing of the owner's summary (no bout's renown or rating change), and equal to the
+    // backend's views for this gladiator.
+    const raw = [...await rawPage(anonymous, hero.gid, 'arena'), ...await rawPage(anonymous, hero.gid, 'arena', { ms: evenings[6].fought, entry: `${evenings[6].id}:1` })];
+    expect(raw).toHaveLength(22);
+    for (const row of raw) expect(Object.keys(row).sort()).toEqual(VIEW_COLUMNS.filter(column => column !== 'gladiator_id'));
+    expect(JSON.stringify(raw)).not.toMatch(SECRET);
+    const { data: view, error } = await admin.from('gladiator_history_reads').select('*').eq('gladiator_id', hero.gid).eq('kind', 'arena')
+      .order('fought_at_ms', { ascending: false }).order('entry_id');
+    expect(error).toBeNull();
+    expect(raw).toEqual(view!.map(({ gladiator_id: _id, ...row }) => row));
+    const { data: counted } = await admin.from('gladiator_history_counts').select('arena,arena_won').eq('gladiator_id', hero.gid);
+    expect(counted).toEqual([{ arena: 22, arena_won: won }]);
+    // A bout key names its own activity and a round 1-3; any other key is not a row this client shows.
+    for (const bad of [`${evenings[0].id}:4`, `${evenings[0].id}:0`, `${evenings[1].id}:1`, `${evenings[0].id}:01`]) {
+      expect(historyEntryOf({ ...raw[1], entry_id: bad }, 'arena'), bad).toBeNull();
+    }
+    expect(historyEntryOf({ ...raw[0], entry_id: `${single}:1` }, 'arena')).not.toBeNull();
+
+    // SQL35's backfill (re-run in a transaction that rolls back, with the rows gone) writes the same rows as the trigger.
+    const source = readFileSync(new URL('../../supabase/sql/35-balance.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const backfill = /\ninsert into public\.result_details\(activity_id,gladiator_id,kind,fought_at_ms,reveal_at_ms,league,expedition_id,bouts\)[^;]*;/.exec(source);
+    expect(backfill).not.toBeNull();
+    const details = async (q: typeof sql) => (await q`select activity_id::text,kind,fought_at_ms::float8,reveal_at_ms::float8,league,expedition_id,bouts
+      from public.result_details where gladiator_id=${hero.gid} order by activity_id`).map(row => ({ ...row }));
+    const written = await details(sql);
+    expect(written).toHaveLength(8);
+    const ROLLBACK = new Error('rollback-only');
+    let replayed: unknown;
+    try {
+      await sql.begin(async tx => {
+        await tx`delete from public.result_details where gladiator_id=${hero.gid}`;
+        await tx.unsafe(backfill![0]);
+        replayed = await details(tx as never);
+        throw ROLLBACK;
+      });
+    } catch (error) { if (error !== ROLLBACK) throw error; }
+    expect(replayed).toEqual(written);
   });
 });
 

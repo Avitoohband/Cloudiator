@@ -1,15 +1,18 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { TransactionSql } from 'postgres';
-import { sql } from '../fixtures/db.ts';
-import { advance, claim, completePreparations, coordinatorLease, fighter, resetWorld, rpc, SLOT, type Choices } from '../fixtures/boundary.ts';
+import type { Sql, TransactionSql } from 'postgres';
+import { anonymous, sql } from '../fixtures/db.ts';
+import { advance, claim, completePreparations, coordinatorLease, fighter, resetWorld, rpc, settleDue, SLOT, type Choices } from '../fixtures/boundary.ts';
 import { DEFAULT_EXECUTORS, pairArena, prepareActivity, simulateArena } from '../../supabase/functions/_shared/backend/jobs.ts';
 import type { ArenaSimulationInput, ArenaSimulationResult, PairingInput, PairingResult } from '../../supabase/functions/_shared/backend/jobs.ts';
-import { estimateArenaStrength, estimateArenaStrengthCents, makeFallback } from '../../supabase/functions/_shared/domain/arena.ts';
+import { arenaOutcomes, estimateArenaStrength, estimateArenaStrengthCents, eveningRating, makeFallback } from '../../supabase/functions/_shared/domain/arena.ts';
+import type { ArenaAssignment } from '../../supabase/functions/_shared/domain/arena.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { seededRandom } from '../../supabase/functions/_shared/domain/random.ts';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
 import type { FighterSnapshot, JobLease, PreparationInput } from '../../supabase/functions/_shared/domain/types.ts';
+import { readBouts, readHistory, readHistoryCounts, readTimeline } from '../../src/lib/api/reads.ts';
 
 // 2.0 balance Task 12 (plan docs/superpowers/plans/2026-11-17-2.0-balance.md, SQL35 section 3): a v3 Arena entry is an evening of
 // three bouts (plan decisions D4, D5). private.arena_assignment_sides holds one row per bout of an activity (key activity and battle),
@@ -19,8 +22,13 @@ import type { FighterSnapshot, JobLease, PreparationInput } from '../../supabase
 // and never twice against one human. Phase 8 gives each bout its own simulation, carrying its round and every human side's frozen
 // health potion (batch-2 ruling R2: the worker allows a drink in round r while the frozen count is at least r); the acceptance takes
 // a drink only within that allowance. An evening freezes and sets aside up to 3 health potions, and its drinks are counted over all
-// its bouts (R16). The pairings are the real v3 executor's (domain arena.ts matchArenaEvening). Results, settlement and history of
-// an evening are Task 13's.
+// its bouts (R16). The pairings are the real v3 executor's (domain arena.ts matchArenaEvening).
+// Task 13 (SQL35 section 4): a v3 bout's result is accepted only with the evening's renown (human 5/1, bot 1/0, NPC 1 or 2 by the
+// bout's frozen reward seed and 0) and, for a human bout, the K-12 change from both sides' frozen ratings (zero-sum, ratingAfter
+// floored at 0); one reveal at minute 60 writes one bout stage a round, each with its own log; settlement adds the three bouts
+// (renown, the summed rating change floored once at 0, human wins and losses per human bout) and keeps each bout in the owner's
+// summary and in the public history (one row a bout); retention removes all three bouts' detail. The domain (arena.ts
+// arenaOutcomes and eveningRating) is the oracle.
 
 type Loose = Record<string, any>;
 const complete = (job: JobLease, result: unknown) => rpc('complete_job', { job_id: job.id, lease_token: job.token, result });
@@ -117,11 +125,15 @@ async function claimSimulations() {
   for (let batch = await claim('simulation'); batch.length; batch = await claim('simulation')) jobs.push(...batch);
   return jobs;
 }
-/** The domain's own result for a bout under another seed whose log satisfies `wanted` (SQL never re-simulates a bout). */
+/**
+ * The domain's own result for a bout under another seed whose log satisfies `wanted` (SQL never re-simulates a bout). Its outcomes
+ * are the domain's for that log under the job's own seed, the bout's frozen reward seed (an NPC win's 1 or 2 renown, Task 13).
+ */
 function resultWhere(job: JobLease, wanted: (result: ArenaSimulationResult) => boolean): ArenaSimulationResult {
+  const input = job.snapshot as ArenaSimulationInput;
   for (let n = 0; n < 400; n++) {
-    const result = simulateArena(job.snapshot as ArenaSimulationInput, `${job.seed}:${n}`, RULES_V3);
-    if (wanted(result)) return result;
+    const result = simulateArena(input, `${job.seed}:${n}`, RULES_V3);
+    if (wanted(result)) return { ...result, outcomes: arenaOutcomes(input.assignment, result.log, job.seed) };
   }
   throw new Error('no seed gives the wanted bout');
 }
@@ -314,8 +326,9 @@ describe('v3 Arena evenings: three bouts per entrant (pairing)', () => {
       expect(await copy(tx, 'copy:1', 1)).toEqual([{ battle_id: 'copy:1' }]);
     });
 
-    // Each bot bout's simulation input is the stored assignment with the human's frozen potion on its side; both are accepted (the bot
-    // winning, so Task 13's v3 bot renown is not needed here).
+    // Each bot bout's simulation input is the stored assignment with the human's frozen potion on its side. Task 13: a v3 bot bout pays
+    // 1 renown for the human's win (v2's 2, a fifth of 10, is refused) and 0 for its loss, and never moves a rating. The holder's bout
+    // is accepted with the holder winning, the other with Rufus winning.
     expect(await advance(T, token)).toMatchObject({ status: 'complete' });
     const botJobs = (await claimSimulations()).filter(sim => (sim.snapshot as Loose).assignment.kind === 'bot');
     expect(botJobs).toHaveLength(2);
@@ -323,12 +336,18 @@ describe('v3 Arena evenings: three bouts per entrant (pairing)', () => {
       const input = sim.snapshot as Loose;
       const stored = bouts.find(bout => bout.battleId === input.battleId)!;
       const { healthPotion, ...side } = input.assignment.sides[0];
-      if (side.gladiatorId === holder.gid) expect(healthPotion).toEqual({ belowPercent: 40, count: 3 });
+      const holding = side.gladiatorId === holder.gid, label = holding ? 'holder' : 'plain';
+      if (holding) expect(healthPotion).toEqual({ belowPercent: 40, count: 3 });
       else expect(Object.hasOwn(input.assignment.sides[0], 'healthPotion')).toBe(false);
       expect({ ...input.assignment, sides: [side] }).toEqual(stored.assignment);
       expect(input.round).toBe(stored.round);
-      const won = resultWhere(sim, result => result.log.winnerId === bot);
-      expect(await complete(sim, won), side.gladiatorId === holder.gid ? 'holder' : 'plain').toMatchObject({ ok: true });
+      const result = resultWhere(sim, candidate => candidate.log.winnerId === (holding ? holder.gid : bot));
+      const [outcome] = result.outcomes as Loose[];
+      expect([outcome.rewards.renown, outcome.ratingDelta, outcome.ratingAfter], label).toEqual([holding ? 1 : 0, 0, side.rating]);
+      const forged = (change: Loose) => ({ ...result, outcomes: [{ ...outcome, ...change }] });
+      expect(await complete(sim, forged({ rewards: { ...outcome.rewards, renown: holding ? 2 : 1 } })), `${label}: renown`).toMatchObject(invalid);
+      expect(await complete(sim, forged({ ratingDelta: 1, ratingAfter: side.rating + 1 })), `${label}: rating`).toMatchObject(invalid);
+      expect(await complete(sim, result), label).toMatchObject({ ok: true });
     }
   }, 120_000);
 
@@ -478,4 +497,278 @@ describe('v3 Arena evenings: each bout\'s potion allowance (R2, R16)', () => {
       expect({ mine: await drunk(mine), theirs: await drunk(theirs) }).toEqual({ mine: 2, theirs: 1 });
     });
   });
+});
+
+// ---------------------------------------------------------------- Task 13: an evening's results, reveal, settlement, history, retention
+
+const REVEAL_MS = 3_600_000;
+/** `gid`'s Bronze rating of season 0 (slot 300's) as phase 5 keeps it, set before the evening freezes it. */
+async function rated(gid: string, rating: number) {
+  await sql`insert into private.arena_ratings(gladiator_id,league,season_index,rating) values(${gid},'bronze',0,${rating})`;
+  await sql`update public.gladiators set rating=${rating} where id=${gid}`;
+}
+/** Pairs slot S with the real v3 executor and runs phase 8; the coordinator token and the stored bouts. */
+async function pairEvening() {
+  const token = await toPairing(S);
+  const [job] = await claim('pair');
+  expect(await complete(job, await DEFAULT_EXECUTORS.v3.pair!(job))).toMatchObject({ ok: true });
+  expect(await advance(S, token)).toMatchObject({ phase: 9, status: 'complete' });
+  return { token, bouts: await boutsAt(S) };
+}
+/** Completes every due reveal (all are historical) with the worker's empty result. */
+async function revealAll() {
+  for (let n = 0; n < 10; n++) {
+    const reveals = (await claim('reveal')).filter(job => job.kind === 'reveal');
+    if (reveals.length === 0) return;
+    for (const job of reveals) expect(await complete(job, {})).toMatchObject({ ok: true });
+  }
+}
+/** Runs the worker for slot S until every activity of the slot has settled (its reveals and settlements are historical, so due). */
+async function drain(token: string) {
+  for (let round = 0; round < 40; round++) {
+    const report = await settleDue(S, token);
+    expect(report.failed, `round ${round}`).toBe(0);
+    const [{ open }] = await sql`select count(*)::int as open from public.activities where slot_index=${S} and status<>'completed'`;
+    if (open === 0) return;
+  }
+  throw new Error('the evening did not settle');
+}
+type EveningBout = { round: number; battleId: string; kind: string; side: number; activityId: string; assignment: Loose; seed: string; log: Loose; outcome: Loose };
+/** `gid`'s bouts of the evening at slot S in round order, each with its stored log and this side's accepted outcome. */
+const eveningOf = async (gid: string, q: Sql | TransactionSql = sql) => (await q`select x.round::int as round,x.battle_id as "battleId",x.kind,
+    s.side::int as side,s.activity_id::text as "activityId",x.assignment,x.seed,r.log,r.outcomes->(s.side::integer) as outcome
+  from private.arena_assignment_sides s join private.arena_assignments x on x.battle_id=s.battle_id
+  join public.activities a on a.id=s.activity_id join private.arena_results r on r.battle_id=x.battle_id
+  where a.gladiator_id=${gid} and x.slot_index=${S} order by x.round`) as unknown as EveningBout[];
+/** What the domain pays for an evening (arena.ts): each bout's arenaOutcomes under its frozen seed, the rating by eveningRating once. */
+function domainEvening(bouts: EveningBout[], before: number) {
+  const outcomes = bouts.map(bout => arenaOutcomes(bout.assignment as ArenaAssignment, bout.log as never, bout.seed)[bout.side]);
+  const human = outcomes.filter((_, i) => bouts[i].kind === 'human');
+  return {
+    outcomes, renown: outcomes.reduce((sum, outcome) => sum + outcome.rewards.renown, 0),
+    after: eveningRating(before, outcomes.filter((_, i) => bouts[i].kind !== 'bot').map(outcome => outcome.ratingDelta), RULES_V3),
+    wins: human.filter(outcome => outcome.success).length, losses: human.filter(outcome => !outcome.success).length,
+    won: outcomes.filter(outcome => outcome.success).length,
+    bouts: outcomes.map((outcome, i) => ({ round: bouts[i].round, kind: bouts[i].kind, result: outcome.result, renown: outcome.rewards.renown,
+      ratingDelta: outcome.ratingDelta })),
+  };
+}
+const ratingOf = async (gid: string) => ({ ...(await sql`select r.rating::int as rating,r.human_wins::int as wins,r.human_losses::int as losses,
+  g.rating::int as public from private.arena_ratings r join public.gladiators g on g.id=r.gladiator_id
+  where r.gladiator_id=${gid} and r.league='bronze' and r.season_index=0`)[0] });
+const renownOf = async (gid: string) => Number((await sql`select renown::text from public.wallets where gladiator_id=${gid}`)[0].renown);
+
+describe('v3 Arena evenings: results, reveal, settlement and history (Task 13)', () => {
+  it('accepts a v3 bout result only with the evening\'s renown and the K-12 change from both frozen ratings', async () => {
+    await activate('v3');
+    // Two starters rated 4 before the evening: they meet in round 1 (equal ratings: the winner +6, the loser -6, whose bout projection
+    // is floored at 0) and each fights its own sentinel in rounds 2 and 3.
+    const [a, b] = [await entrant(S), await entrant(S)];
+    for (const owner of [a, b]) await rated(owner.gid, 4);
+    const { bouts } = await pairEvening();
+    expect(bouts.map(bout => [bout.round, bout.kind])).toEqual([[1, 'human'], [2, 'npc'], [2, 'npc'], [3, 'npc'], [3, 'npc']]);
+    const sims = await claimSimulations();
+    expect(sims).toHaveLength(5);
+    const human = sims.find(sim => (sim.snapshot as Loose).assignment.kind === 'human')!;
+    expect(((human.snapshot as Loose).assignment.sides as Loose[]).map(side => side.rating)).toEqual([4, 4]);
+    const stored = async (sim: JobLease) => (await sql`select count(*)::int as n from private.arena_results where battle_id=${(sim.snapshot as Loose).battleId}`)[0].n;
+
+    // The human bout, as the real v3 executor returns it, and the same bout with each forged payment.
+    const real = await DEFAULT_EXECUTORS.v3.simulation!(human) as ArenaSimulationResult;
+    const sides = real.outcomes as Loose[];
+    const winner = sides.find(outcome => outcome.success)!, loser = sides.find(outcome => !outcome.success)!;
+    expect([winner.rewards.renown, winner.ratingDelta, winner.ratingAfter, loser.rewards.renown, loser.ratingDelta, loser.ratingAfter])
+      .toEqual([5, 6, 10, 1, -6, 0]);
+    const paying = (change: (outcome: Loose, won: boolean) => Loose) => ({ ...real,
+      outcomes: sides.map(outcome => change(structuredClone(outcome), outcome.success)) });
+    const renown = (outcome: Loose, value: number) => ({ ...outcome, rewards: { ...outcome.rewards, renown: value } });
+    const forgedHuman: [string, unknown][] = [
+      ['v2 renown 10 and 2', paying((outcome, won) => renown(outcome, won ? 10 : 2))],
+      ['renown swapped', paying((outcome, won) => renown(outcome, won ? 1 : 5))],
+      ['no renown for the loss', paying((outcome, won) => won ? outcome : renown(outcome, 0))],
+      ['K 24 (+12 and -12)', paying((outcome, won) => ({ ...outcome, ratingDelta: won ? 12 : -12, ratingAfter: won ? 16 : 0 }))],
+      ['not zero-sum (+6 and -5)', paying((outcome, won) => won ? outcome : { ...outcome, ratingDelta: -5 })],
+      ['the applied change as the delta (-4)', paying((outcome, won) => won ? outcome : { ...outcome, ratingDelta: -4 })],
+      ['the loser keeps its rating', paying((outcome, won) => won ? outcome : { ...outcome, ratingDelta: 0, ratingAfter: 4 })],
+      ['the winner after without the gain', paying((outcome, won) => won ? { ...outcome, ratingAfter: 4 } : outcome)],
+    ];
+    for (const [label, result] of forgedHuman) expect(await complete(human, result), label).toMatchObject(invalid);
+    expect(await stored(human)).toBe(0);
+    expect(await complete(human, real)).toMatchObject({ ok: true });
+
+    // The K-12 gain SQL checks is the domain's for every rating gap from -4000 to 4000 (the real bout's assignment and log, its sides'
+    // frozen ratings moved: the logged winner rated 4000-d against 4000).
+    const assignment = (human.snapshot as Loose).assignment as Loose;
+    const won = (assignment.sides as Loose[]).findIndex(side => side.gladiatorId === real.log.winnerId);
+    const domainGains = Array.from({ length: 8001 }, (_, i) => i - 4000).map(d => {
+      const moved = { ...assignment, sides: assignment.sides.map((side: Loose, i: number) => ({ ...side, rating: i === won ? 4000 - d : 4000 })) };
+      return arenaOutcomes(moved as ArenaAssignment, real.log)[won].ratingDelta;
+    });
+    const sqlGains = (await sql`select private.evening_rating_gain(4000-d,4000) as gain from generate_series(-4000,4000) d order by d`).map(row => row.gain);
+    expect(sqlGains).toEqual(domainGains);
+    expect([...new Set(domainGains)].sort((x, y) => x - y)).toEqual(Array.from({ length: 13 }, (_, i) => i));
+
+    // A sentinel bout pays a win 1 or 2 renown, drawn from the bout's frozen reward seed (seededRandom(`${seed}:renown-rounding`)),
+    // a loss 0, and never moves a rating. Every forged payment is refused.
+    const npcs = sims.filter(sim => (sim.snapshot as Loose).assignment.kind === 'npc');
+    const draws: number[] = [];
+    for (const [n, sim] of npcs.entries()) {
+      const side = (sim.snapshot as Loose).assignment.sides[0] as Loose;
+      const [{ seed }] = await sql`select seed from private.arena_assignments where battle_id=${(sim.snapshot as Loose).battleId}`;
+      expect(sim.seed).toBe(seed);
+      const humanWins = n % 2 === 0;
+      const result = resultWhere(sim, candidate => (candidate.log.winnerId === side.gladiatorId) === humanWins);
+      const [outcome] = result.outcomes as Loose[];
+      const draw = seededRandom(`${seed}:renown-rounding`)();
+      draws.push(draw);
+      expect(outcome.rewards.renown).toBe(humanWins ? (draw < 0.5 ? 2 : 1) : 0);
+      expect([outcome.ratingDelta, outcome.ratingAfter]).toEqual([0, side.rating]);
+      const one = (change: Loose) => ({ ...result, outcomes: [{ ...outcome, ...change }] });
+      const forged: [string, unknown][] = humanWins
+        ? [['the other draw', one({ rewards: { ...outcome.rewards, renown: 3 - outcome.rewards.renown } })],
+          ['v2 renown 3', one({ rewards: { ...outcome.rewards, renown: 3 } })], ['no renown', one({ rewards: { ...outcome.rewards, renown: 0 } })]]
+        : [['renown for a loss', one({ rewards: { ...outcome.rewards, renown: 1 } })]];
+      forged.push(['a rating change', one({ ratingDelta: 1, ratingAfter: side.rating + 1 })]);
+      for (const [label, value] of forged) expect(await complete(sim, value), `${label} (${n})`).toMatchObject(invalid);
+      expect(await stored(sim)).toBe(0);
+      expect(await complete(sim, result), String(n)).toMatchObject({ ok: true });
+    }
+    // The seeded draw SQL computes is the domain's first seededRandom value, for these seeds and 2,000 others: both are a whole number
+    // of 2^-32 (mulberry32), compared exactly as that whole number.
+    const seeds = [...npcs.map(sim => `${sim.seed}:renown-rounding`),
+      ...Array.from({ length: 2000 }, (_, i) => `${randomUUID().replace(/-/g, '')}${i}:renown-rounding`), 'a', ':', 'Z~ !'];
+    const sqlDraws = (await sql`select (private.seeded_first_draw(s)*4294967296)::bigint::text as draw from unnest(${seeds}::text[]) with ordinality u(s,n)
+      order by n`).map(row => Number(row.draw));
+    expect(sqlDraws).toEqual(seeds.map(seed => seededRandom(seed)() * 4294967296));
+    expect(draws.map(draw => draw * 4294967296)).toEqual(sqlDraws.slice(0, npcs.length));
+    expect(sqlDraws.every(Number.isSafeInteger)).toBe(true);
+  }, 120_000);
+
+  it('reveals each bout with its own replay at minute 60', async () => {
+    await activate('v3');
+    // Five equal starters: each round two human bouts and one sentinel, every entrant three bouts.
+    const owners = [await entrant(S), await entrant(S), await entrant(S), await entrant(S), await entrant(S)];
+    const { token, bouts } = await pairEvening();
+    expect(bouts).toHaveLength(9);
+    for (const sim of await claimSimulations()) expect(await complete(sim, await DEFAULT_EXECUTORS.v3.simulation!(sim))).toMatchObject({ ok: true });
+    await revealAll();
+    const minute60 = S * SLOT + REVEAL_MS;
+    for (const owner of owners) {
+      const evening = await eveningOf(owner.gid);
+      expect(evening.map(bout => bout.round)).toEqual([1, 2, 3]);
+      const activityId = evening[0].activityId;
+      // The staging stage, then one bout stage a round, all revealed at minute 60, each with its own bout's frozen log.
+      const stages = await sql`select ordinal::int,reveal_at_ms::float8 as reveal,stage from public.activity_stages where activity_id=${activityId} order by ordinal`;
+      expect(stages.map(row => [row.ordinal, row.stage.kind])).toEqual([[0, 'staging'], [1, 'bout'], [2, 'bout'], [3, 'bout']]);
+      for (const bout of evening) {
+        const { reveal, stage } = stages[bout.round];
+        const won = bout.log.winnerId === owner.gid;
+        expect(reveal).toBe(minute60);
+        expect(stage).toEqual({ id: `${activityId}:${bout.round}`, kind: 'bout', revealedAtMs: minute60, startedAtMs: minute60,
+          endsAtMs: minute60 + bout.log.durationMs, label: `Bout ${bout.round} of 3: ${won ? 'victory' : 'defeat'}`, battleLog: bout.log });
+        expect(bout.log.battleId).toBe(bout.battleId);
+        expect(bout.battleId).toMatch(new RegExp(`^arena:${S}:r${bout.round}:`));
+      }
+      // Anyone reads the three replays through the public timeline.
+      const timeline = await readTimeline(anonymous, activityId, { ownerSummary: false });
+      expect(timeline.stages.filter(stage => stage.kind === 'bout').map(stage => stage.battleLog!.battleId)).toEqual(evening.map(bout => bout.battleId));
+    }
+    // A human bout's two sides reveal the same log.
+    for (const bout of bouts.filter(candidate => candidate.kind === 'human')) {
+      const logs = await sql`select s.stage->'battleLog' as log from public.activity_stages s join private.arena_assignment_sides d on d.activity_id=s.activity_id
+        where d.battle_id=${bout.battleId} and s.ordinal=${bout.round}`;
+      expect(logs).toHaveLength(2);
+      expect(logs[0].log).toEqual(logs[1].log);
+    }
+    // Settled at minute 80: the results stage follows the three bouts (ordinal 4).
+    await drain(token);
+    for (const owner of owners) {
+      const [{ id, ends }] = await sql`select id::text,ends_at_ms::float8 as ends from public.activities where gladiator_id=${owner.gid} and slot_index=${S}`;
+      expect(await sql`select ordinal::int,stage->>'kind' as kind,stage->>'label' as label,reveal_at_ms::float8 as reveal from public.activity_stages
+        where activity_id=${id} and ordinal>3`).toEqual([{ ordinal: 4, kind: 'return', label: 'Results credited', reveal: ends }]);
+    }
+  }, 120_000);
+
+  it('settles a v3 evening: renown and rating add up, counters count human bouts', async () => {
+    await activate('v3');
+    // Two starters rated 4. The loser loses every bout (-6 in round 1, two sentinel losses): its evening's sum floors at 0 once, at
+    // settlement. The winner wins every bout (+6, 5 renown, and each sentinel win's seeded 1 or 2).
+    const [loser, winner] = [await entrant(S), await entrant(S)];
+    for (const owner of [loser, winner]) await rated(owner.gid, 4);
+    const renownBefore = { loser: await renownOf(loser.gid), winner: await renownOf(winner.gid) };
+    const { token } = await pairEvening();
+    for (const sim of await claimSimulations()) {
+      const ids = ((sim.snapshot as Loose).assignment.sides as Loose[]).map(side => side.gladiatorId);
+      const result = resultWhere(sim, candidate => (ids.includes(winner.gid) ? candidate.log.winnerId === winner.gid : candidate.log.winnerId !== loser.gid));
+      expect(await complete(sim, result)).toMatchObject({ ok: true });
+    }
+    await drain(token);
+
+    for (const [name, owner, wins] of [['loser', loser, 0], ['winner', winner, 3]] as const) {
+      const evening = await eveningOf(owner.gid);
+      expect(evening.map(bout => [bout.round, bout.kind]), name).toEqual([[1, 'human'], [2, 'npc'], [3, 'npc']]);
+      const expected = domainEvening(evening, 4);
+      expect(expected.won, name).toBe(wins);
+      // Each accepted outcome is the domain's.
+      expect(evening.map(bout => bout.outcome), name).toEqual(JSON.parse(JSON.stringify(expected.outcomes)));
+      expect(expected.after, name).toBe(name === 'loser' ? 0 : 10);
+      expect([expected.wins, expected.losses], name).toEqual(name === 'loser' ? [0, 1] : [1, 0]);
+      // The rating row, its public copy and the wallet add the evening up; the ledger and the receipt carry the evening's renown once.
+      expect(await ratingOf(owner.gid), name).toEqual({ rating: expected.after, wins: expected.wins, losses: expected.losses, public: expected.after });
+      expect(await renownOf(owner.gid) - renownBefore[name], name).toBe(expected.renown);
+      const [activity] = await sql`select id::text,summary,receipt_id::text as receipt from public.activities where gladiator_id=${owner.gid} and slot_index=${S}`;
+      expect(await sql`select money_delta::int as money,renown_delta::int as renown,reason from public.wallet_ledger where receipt_id=${activity.receipt}`, name)
+        .toEqual([{ money: 0, renown: expected.renown, reason: 'arena' }]);
+      // The owner's summary: the evening's totals, its result by most bouts won, the applied rating change, and every bout.
+      expect(activity.summary, name).toEqual({ activityId: activity.id, resolvedKind: 'arena', receiptId: activity.receipt, settledAtMs: expect.any(Number),
+        result: wins >= 2 ? 'victory' : 'defeat', success: wins >= 2, ratingDelta: expected.after - 4, replayExpiry: { state: 'expired' },
+        rewards: { money: 0, renown: expected.renown, xp: 0, attributePoints: 0, overflowMoney: 0, items: [] }, bouts: expected.bouts });
+      // The public history: one row a bout, in round order, each with its own result; the chips count bouts.
+      const history = await readHistory(anonymous, owner.gid, 'arena');
+      expect(history.rows.map(row => [row.entryId, row.activityId, row.result, row.success, row.league, row.foughtAtMs]), name).toEqual(evening.map(bout =>
+        [`${activity.id}:${bout.round}`, activity.id, bout.outcome.result, bout.outcome.success, 'bronze', S * SLOT + REVEAL_MS]));
+      expect(await readHistoryCounts(anonymous, owner.gid), name)
+        .toEqual({ arena: { total: 3, won: wins }, tournament: { total: 0, won: 0 }, expedition: { total: 0, won: 0 } });
+      expect(await sql`select bouts from public.result_details where activity_id=${activity.id}`, name)
+        .toEqual([{ bouts: expected.bouts.map(bout => ({ round: bout.round, result: bout.result })) }]);
+      // My bouts: the evening's row with each of its bouts (renown and rating change per bout; the replays have expired by now).
+      const mine = await readBouts(owner.client, 'all');
+      expect(mine.rows, name).toHaveLength(1);
+      expect(mine.rows[0], name).toMatchObject({ activityId: activity.id, kind: 'arena', result: wins >= 2 ? 'victory' : 'defeat', renown: expected.renown,
+        ratingDelta: expected.after - 4, opponent: null, evening: { bouts: expected.bouts.map(bout => ({ ...bout, opponent: null, tieBreak: false })) } });
+    }
+  }, 120_000);
+
+  it('cleans all three bouts at retention', async () => {
+    await activate('v3');
+    const owners = [await entrant(S), await entrant(S)];
+    const { token, bouts } = await pairEvening();
+    expect(bouts).toHaveLength(5);
+    for (const sim of await claimSimulations()) expect(await complete(sim, await DEFAULT_EXECUTORS.v3.simulation!(sim))).toMatchObject({ ok: true });
+    await drain(token);
+    const details = async (q: Sql | TransactionSql) => (await q`select activity_id::text,bouts from public.result_details
+      where gladiator_id in ${q(owners.map(owner => owner.gid))} order by activity_id`).map(row => ({ ...row }));
+    const kept = await details(sql);
+    expect(kept.map(row => row.bouts.length)).toEqual([3, 3]);
+    await rollback(async tx => {
+      // Seven days after the evening, with the checkpoint 19 slots past it, one cleanup removes every bout's detail of both evenings.
+      await tx`update private.coordinator set published_slot=${S + 19} where singleton`;
+      await tx`update public.gladiators set processed_slot_index=${S + 19}`;
+      const nowMs = (S + 1) * SLOT + 604_800_000;
+      await tx.unsafe(`set local cloudiator.test_now_ms = '${nowMs}'`);
+      const [{ result }] = await tx`select private.cleanup_history(${nowMs}) as result`;
+      expect(result.detail).toMatchObject({ fromSlot: 0, throughSlot: S, more: false, blockedSlot: null });
+      expect(result.detail.deleted).toMatchObject({ arenaAssignments: 5, arenaAssignmentSides: 6, arenaResults: 5, activityStages: 10 });
+      for (const owner of owners) expect(await eveningOf(owner.gid, tx)).toEqual([]);
+      expect(await tx`select count(*)::int as n from private.arena_assignments where slot_index=${S}`).toEqual([{ n: 0 }]);
+      // The history keeps one row a bout, by result, with no replay and no opponent.
+      expect(await details(tx)).toEqual(kept);
+      for (const owner of owners) {
+        const rows = await tx`select entry_id,result,replay_expires_at_ms,opponent from public.gladiator_history_page(${owner.gid}::uuid,'arena')`;
+        expect(rows.map(row => [row.replay_expires_at_ms, row.opponent])).toEqual([[null, null], [null, null], [null, null]]);
+        const [{ id }] = await tx`select id::text from public.activities where gladiator_id=${owner.gid}`;
+        expect(rows.map(row => row.entry_id)).toEqual([1, 2, 3].map(round => `${id}:${round}`));
+      }
+    });
+  }, 120_000);
 });

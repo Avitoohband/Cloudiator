@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityId, Attributes, ClassId, DungeonId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
-import type { ActivitySummary, BattleLog, CreditedRewards, ItemRarity, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
+import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
   TournamentBout, TournamentEntrant, TournamentPlacement, TournamentView, WorldSnapshot,
@@ -783,7 +783,19 @@ export type MyBout = {
   tieBreak: boolean;
   /** A tournament's last bout's round ("Final", "Semifinal", "Quarterfinal", "Round 1"), else null. */
   round: string | null;
+  /**
+   * A v3 Arena evening's three bouts in round order (2.0, SQL35 section 4), from the owner's summary; absent for a v1 or v2 bout and a
+   * tournament run. The row itself then carries the evening: its result by most bouts won, its renown and its applied rating change,
+   * and no single opponent (`opponent` null, `tieBreak` false); each bout names its own.
+   */
+  evening?: { bouts: MyEveningBout[] };
 };
+/**
+ * One bout of a v3 Arena evening as My bouts shows it: its round, its opponent's kind, its own result, renown and nominal rating change
+ * (0 for a sentinel or bot bout), and, only while the replay is kept, its own opponent and whether a seeded tie-break decided it (from
+ * its round's bout stage, under the same rule as a run's last bout).
+ */
+export type MyEveningBout = EveningBoutSummary & { opponent: MyBout['opponent']; tieBreak: boolean };
 export type BoutsPage = { rows: MyBout[]; nextCursor: string | null };
 /** The last bout of a run, as far as My bouts needs it: the server's stage label, the log's tie-break reason and its two participants. */
 export type LastBout = {
@@ -826,10 +838,28 @@ export function nextBoutsCursor(fetched: number, lastSlotIndex: unknown): string
   return String(slot);
 }
 
-type BoutInput = { activityId: unknown; gladiatorId: string; slotIndex: unknown; startsAtMs: unknown; kind: unknown; summary: unknown; lastBout: LastBout | null };
+type BoutInput = { activityId: unknown; gladiatorId: string; slotIndex: unknown; startsAtMs: unknown; kind: unknown; summary: unknown; lastBout: LastBout | null;
+  /** A v3 evening's bout stages by ordinal (its round), read only while the replay is kept; each names its own bout's opponent. */
+  boutStages?: ReadonlyMap<number, LastBout> | null };
 /** A bout read and checked, before its opponent: what a row of `activities` says (the replay's state decides whether the names are read). */
-type BoutParts = Omit<MyBout, 'opponent' | 'tieBreak' | 'round'> & { gladiatorId: string };
+type BoutParts = Omit<MyBout, 'opponent' | 'tieBreak' | 'round' | 'evening'> & { gladiatorId: string; eveningBouts?: EveningBoutSummary[] };
 const ACTIVITY_ID = GLADIATOR_ID;
+const EVENING_KINDS: readonly unknown[] = ['human', 'npc', 'bot'];
+/**
+ * A v3 evening summary's `bouts` (SQL35 section 4), or null when it is not what settlement writes: one to three bouts, rounds 1, 2, 3
+ * in order, each with its opponent's kind, a victory or defeat, a whole renown and a whole (possibly negative) rating change.
+ */
+function eveningBoutsOf(value: unknown): EveningBoutSummary[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 3) return null;
+  const bouts: EveningBoutSummary[] = [];
+  for (const [index, bout] of value.entries()) {
+    if (!record(bout) || bout.round !== index + 1 || !EVENING_KINDS.includes(bout.kind) || (bout.result !== 'victory' && bout.result !== 'defeat')
+      || !whole(bout.renown) || typeof bout.ratingDelta !== 'number' || !Number.isSafeInteger(bout.ratingDelta)) return null;
+    bouts.push({ round: bout.round as EveningBoutSummary['round'], kind: bout.kind as EveningBoutSummary['kind'], result: bout.result, renown: bout.renown,
+      ratingDelta: bout.ratingDelta });
+  }
+  return bouts;
+}
 /**
  * A row of the owner's own `activities` as a bout, or null for one it cannot show faithfully: an id that is not a uuid, a slot or
  * start that is not a whole number, a kind that is not Arena or tournament or that its summary disagrees with, a result word, a
@@ -845,9 +875,12 @@ function boutParts(input: Omit<BoutInput, 'lastBout'>): BoutParts | null {
     : expiry?.state === 'available' && whole(expiry.expiresAtMs) ? { state: 'available', expiresAtMs: expiry.expiresAtMs } : null;
   if (summary.resolvedKind !== kind || (summary.result !== 'victory' && summary.result !== 'defeat' && summary.result !== 'completed') || typeof rewards !== 'object' || rewards === null
     || !whole(rewards.renown) || !whole(summary.settledAtMs) || (delta !== undefined && delta !== null && !Number.isSafeInteger(delta)) || replayExpiry === null) return null;
+  // A v3 evening (2.0): its bouts, only on an Arena row and only as settlement writes them; a row with anything else is left out.
+  const eveningBouts = summary.bouts === undefined ? null : eveningBoutsOf(summary.bouts);
+  if (summary.bouts !== undefined && (eveningBouts === null || kind !== 'arena')) return null;
   return { activityId, gladiatorId, kind, slotIndex, foughtAtMs: kind === 'arena' ? startsAtMs + RULES_V1.arena.revealAfterMs : startsAtMs, settledAtMs: summary.settledAtMs,
     result: summary.result, renown: rewards.renown, ratingDelta: typeof delta === 'number' ? delta : null, replayExpiry,
-    ...(kind === 'arena' && summary.arenaMode === 'unranked' ? { arenaMode: 'unranked' as const } : {}) };
+    ...(kind === 'arena' && summary.arenaMode === 'unranked' ? { arenaMode: 'unranked' as const } : {}), ...(eveningBouts ? { eveningBouts } : {}) };
 }
 const TIE_BREAKS: readonly unknown[] = ['simultaneous-defeat', 'equal-health-fraction'];
 /**
@@ -856,23 +889,35 @@ const TIE_BREAKS: readonly unknown[] = ['simultaneous-defeat', 'equal-health-fra
  * (`expired`), and nothing of it unless the row's own gladiator is exactly one of the two participants: a bout that is not the owner's
  * never lends a row its opponent, its tie-break or its round (Arena replays Task 2 review, carried to Task 4).
  */
-function withLastBout(parts: BoutParts, lastBout: LastBout | null): MyBout {
-  const { gladiatorId, ...bout } = parts;
-  const kept = lastBout !== null && bout.replayExpiry.state === 'available' ? lastBout : null;
+function withLastBout(parts: BoutParts, lastBout: LastBout | null, boutStages: ReadonlyMap<number, LastBout> | null = null): MyBout {
+  const { gladiatorId, eveningBouts, ...bout } = parts;
+  const keeps = bout.replayExpiry.state === 'available';
+  if (eveningBouts) {
+    // A v3 evening (2.0): no single opponent for the row; each bout is named from its own round's stage, under the same rule.
+    return { ...bout, tieBreak: false, round: null, opponent: null, evening: { bouts: eveningBouts.map(evening => {
+      const named = boutNames(gladiatorId, keeps ? boutStages?.get(evening.round) ?? null : null, evening.kind === 'bot');
+      return { ...evening, opponent: named.opponent, tieBreak: named.tieBreak };
+    }) } };
+  }
+  const named = boutNames(gladiatorId, keeps ? lastBout : null, bout.arenaMode === 'unranked');
+  return { ...bout, tieBreak: named.tieBreak, round: named.log !== null && bout.kind === 'tournament' ? tournamentRound(named.log.label) : null, opponent: named.opponent };
+}
+/** What a kept bout stage says of `gladiatorId`'s bout: its log only when that gladiator is exactly one of the two participants. */
+function boutNames(gladiatorId: string, kept: LastBout | null, unranked: boolean): { log: LastBout | null; opponent: MyBout['opponent']; tieBreak: boolean } {
   const mine = kept?.participants.filter(p => p.gladiatorId === gladiatorId) ?? [], other = kept?.participants.filter(p => p.gladiatorId !== gladiatorId) ?? [];
   const log = kept !== null && kept.participants.length === 2 && mine.length === 1 && other.length === 1 ? kept : null;
-  return { ...bout, tieBreak: log !== null && TIE_BREAKS.includes(log.tieBreakReason), round: log !== null && bout.kind === 'tournament' ? tournamentRound(log.label) : null,
+  return { log, tieBreak: log !== null && TIE_BREAKS.includes(log.tieBreakReason),
     opponent: log !== null ? { name: other[0].name, npc: other[0].gladiatorId === null,
-      ...(bout.arenaMode === 'unranked' && other[0].gladiatorId !== null && other[0].botTeam === 'ludus-nimbus'
-        ? { botTeam: other[0].botTeam } : {}) } : null };
+      ...(unranked && other[0].gladiatorId !== null && other[0].botTeam === 'ludus-nimbus' ? { botTeam: other[0].botTeam } : {}) } : null };
 }
 /**
  * One of the owner's bouts as My bouts shows it, or null for a row it cannot show faithfully. `lastBout` is the run's last bout, read
- * only while the replay is kept; the fixture gateway builds its rows through this too, so the preview and the live read agree.
+ * only while the replay is kept (and `boutStages` a v3 evening's bout stages by round); the fixture gateway builds its rows through
+ * this too, so the preview and the live read agree.
  */
 export function boutOf(input: BoutInput): MyBout | null {
   const parts = boutParts(input);
-  return parts && withLastBout(parts, input.lastBout);
+  return parts && withLastBout(parts, input.lastBout, input.boutStages ?? null);
 }
 
 const NAMES_PAGE = 50;
@@ -897,9 +942,11 @@ function lastBoutOf(row: NameRow): LastBout | null {
  * pages the Data API allows: bout stages of those activities in activity and ordinal order, each page continuing after the last row
  * of the one before (`or(activity_id.gt.X,and(activity_id.eq.X,ordinal.gt.N))`) until a short page. The bout with the highest
  * ordinal of an activity is its last (a run's bouts are numbered by round). A read that does not move forward is `unavailable`.
+ * `byOrdinal` keeps every bout stage read, by activity and ordinal: a v3 evening's bout of round r is its stage r (2.0).
  */
-async function readLastBouts(client: SupabaseClient, ids: readonly string[], nowMs: number): Promise<Map<string, LastBout>> {
-  const wanted = new Set(ids), latest = new Map<string, { ordinal: number; row: NameRow }>();
+async function readLastBouts(client: SupabaseClient, ids: readonly string[], nowMs: number):
+  Promise<{ latest: Map<string, LastBout>; byOrdinal: Map<string, Map<number, LastBout>> }> {
+  const wanted = new Set(ids), latest = new Map<string, { ordinal: number; row: NameRow }>(), byOrdinal = new Map<string, Map<number, LastBout>>();
   let after: { id: string; ordinal: number } | null = null;
   for (;;) {
     let query = client.from('visible_events').select(NAMES_SELECT).in('activity_id', [...wanted]).eq('stage->>kind', 'bout').lte('reveal_at_ms', nowMs)
@@ -908,7 +955,10 @@ async function readLastBouts(client: SupabaseClient, ids: readonly string[], now
     const page = (checked(await query) as unknown as NameRow[]).slice(0, NAMES_PAGE);
     for (const row of page) {
       const id = row.activity_id, ordinal = wholeOf(row.ordinal);
-      if (typeof id === 'string' && ordinal !== null && wanted.has(id) && (latest.get(id)?.ordinal ?? -1) < ordinal) latest.set(id, { ordinal, row });
+      if (typeof id !== 'string' || ordinal === null || !wanted.has(id)) continue;
+      if ((latest.get(id)?.ordinal ?? -1) < ordinal) latest.set(id, { ordinal, row });
+      const bout = lastBoutOf(row);
+      if (bout) byOrdinal.set(id, (byOrdinal.get(id) ?? new Map<number, LastBout>()).set(ordinal, bout));
     }
     if (page.length < NAMES_PAGE) break;
     const tail = page[page.length - 1], id = tail.activity_id, ordinal = wholeOf(tail.ordinal);
@@ -922,7 +972,7 @@ async function readLastBouts(client: SupabaseClient, ids: readonly string[], now
     const bout = lastBoutOf(row);
     if (bout) lastBouts.set(id, bout);
   }
-  return lastBouts;
+  return { latest: lastBouts, byOrdinal };
 }
 type BoutRow = { id: unknown; gladiator_id: unknown; slot_index: unknown; starts_at_ms: unknown; resolved_kind: unknown; settled_at_ms: unknown; summary: unknown };
 /**
@@ -947,8 +997,9 @@ export async function readBouts(client: SupabaseClient, filter: BoutFilter, curs
   const parts = fetched.map(row => (typeof row.gladiator_id === 'string'
     ? boutParts({ activityId: row.id, gladiatorId: row.gladiator_id, slotIndex: row.slot_index, startsAtMs: row.starts_at_ms, kind: row.resolved_kind, summary: row.summary }) : null));
   const kept = [...new Set(parts.flatMap(part => (part && replayKept(part.replayExpiry, clock.serverNowMs) ? [part.activityId] : [])))];
-  const lastBouts = kept.length > 0 ? await readLastBouts(client, kept, clock.serverNowMs) : new Map<string, LastBout>();
-  return { rows: parts.flatMap(part => (part ? [withLastBout(part, lastBouts.get(part.activityId) ?? null)] : [])),
+  const { latest, byOrdinal } = kept.length > 0 ? await readLastBouts(client, kept, clock.serverNowMs)
+    : { latest: new Map<string, LastBout>(), byOrdinal: new Map<string, Map<number, LastBout>>() };
+  return { rows: parts.flatMap(part => (part ? [withLastBout(part, latest.get(part.activityId) ?? null, byOrdinal.get(part.activityId) ?? null)] : [])),
     nextCursor: nextBoutsCursor(fetched.length, fetched.at(-1)?.slot_index) };
 }
 
@@ -1272,8 +1323,11 @@ export async function readDungeonFight(client: SupabaseClient, runId: string, or
 /** How many rows one page of a gladiator's history holds (the card's "Show more"). */
 export const HISTORY_PAGE = 20;
 const HISTORY_KINDS: readonly unknown[] = ['arena', 'tournament', 'expedition'] satisfies HistoryKind[];
-/** A history row's key: an activity id (Arena, expedition) or a tournament bout id; both use only [0-9a-z:-]. */
-const historyEntryId = (value: unknown): value is string => typeof value === 'string' && (GLADIATOR_ID.test(value) || TOURNAMENT_BOUT_ID.test(value));
+/** A v3 Arena evening's bout row (2.0, SQL35 section 4): `<activity id>:<round>`, round 1 to 3. */
+const ARENA_BOUT_ENTRY = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):([1-3])$/i;
+/** A history row's key: an activity id (Arena, expedition), a v3 evening's bout key or a tournament bout id; all use only [0-9a-z:-]. */
+const historyEntryId = (value: unknown): value is string => typeof value === 'string'
+  && (GLADIATOR_ID.test(value) || TOURNAMENT_BOUT_ID.test(value) || ARENA_BOUT_ENTRY.test(value));
 /**
  * The history read's options, checked before any query is built (the fixture gateway applies the same rules): a gladiator id
  * (lowercased), one of the three kinds, and the cursor `foughtAtMs:entryId` a full page issued (none when absent, null or empty).
@@ -1309,6 +1363,9 @@ export function historyEntryOf(row: HistoryRow, kind: HistoryKind): HistoryEntry
     || foughtAtMs === null || settledAtMs === null || (row.result !== 'victory' && row.result !== 'defeat') || typeof row.success !== 'boolean'
     || (expires !== null && expiresAtMs === null) || ((row.place ?? null) !== null && (place === null || place < 1)) || opponent === undefined
     || league === undefined || ((row.arena_mode ?? null) !== null && !unranked)) return null;
+  // A v3 evening's bout row is keyed by its own activity and round, and only in the Arena.
+  const bout = ARENA_BOUT_ENTRY.exec(row.entry_id);
+  if (bout && (kind !== 'arena' || bout[1].toLowerCase() !== row.activity_id.toLowerCase())) return null;
   const tournament = kind === 'tournament';
   if (tournament !== (typeof row.tournament_id === 'string' && TOURNAMENT_ID.test(row.tournament_id))
     || tournament !== (typeof row.round === 'string' && ROUND.test(row.round)) || (!tournament && place !== null)

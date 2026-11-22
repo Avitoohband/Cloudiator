@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import type { EveningBoutSummary } from '@contracts/events';
 import { RULES_V1 } from '@domain/rules-v1';
 // No browser client by default (no backend configured); a test may install one over a fake Data API.
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
@@ -366,6 +367,44 @@ test('the live gateway reads the signed-in owner’s bouts through the Data API 
   const before = requests.length;
   await expect(createLiveGateway().bouts('all', 'x')).rejects.toMatchObject({ code: 'unavailable' });
   expect(requests).toHaveLength(before);
+});
+
+// 2.0 balance Task 13 (SQL35 section 4): a v3 Arena evening is one row with its three bouts (`evening.bouts`, from the owner's summary),
+// each named from its own round's bout stage while the replay is kept; the row then names no single opponent. A v1 or v2 row is as
+// before (no `evening` key), and a summary whose bouts are not what settlement writes is left out.
+test('reads a v3 evening with each of its bouts and each bout\'s own opponent', async () => {
+  const bout = (round: number, kind: string, result: string, renown: number, ratingDelta: number) => ({ round, kind, result, renown, ratingDelta }) as EveningBoutSummary;
+  const three = [bout(1, 'human', 'victory', 5, 6), bout(2, 'npc', 'defeat', 0, 0), bout(3, 'bot', 'victory', 1, 0)];
+  const evening = (n: number, over: Record<string, unknown> = {}, expired = false) => {
+    const base = row(n, 'arena', { renown: 6, ratingDelta: 6 }, { expired });
+    return { ...base, summary: { ...base.summary, bouts: three, ...over } };
+  };
+  const BOT = uuid(7777);
+  const stages = [lastBout(1, 'Bout 1 of 3: victory', 'Varro'),
+    lastBout(1, 'Bout 2 of 3: defeat', null, { ordinal: 2, tieBreakReason: 'simultaneous-defeat' }, 'Silver Sentinel'),
+    lastBout(1, 'Bout 3 of 3: victory', null, { ordinal: 3, p1id: BOT, p1gladiator: BOT, p1name: 'Nimbus Kael', p1bot: 'ludus-nimbus' }),
+    lastBout(2, 'Bout: victory', 'Cassia')];
+  const page = await bouts([evening(1), row(2, 'arena', { renown: 10, ratingDelta: 12 }), evening(3, {}, true)], stages);
+  expect(page.rows[0]).toEqual<MyBout>({ activityId: uuid(1), kind: 'arena', slotIndex: slotOf(1), foughtAtMs: startOf(1) + RULES_V1.arena.revealAfterMs,
+    settledAtMs: startOf(1) + SLOT_MS, result: 'victory', renown: 6, ratingDelta: 6, replayExpiry: { state: 'available', expiresAtMs: SERVER_NOW + DAY },
+    opponent: null, tieBreak: false, round: null, evening: { bouts: [
+      { ...three[0], opponent: { name: 'Varro', npc: false }, tieBreak: false },
+      { ...three[1], opponent: { name: 'Silver Sentinel', npc: true }, tieBreak: true },
+      { ...three[2], opponent: { name: 'Nimbus Kael', npc: false, botTeam: 'ludus-nimbus' }, tieBreak: false }] } });
+  // A v1 or v2 bout is read exactly as before: no evening key.
+  expect(page.rows[1]).toEqual<MyBout>({ activityId: uuid(2), kind: 'arena', slotIndex: slotOf(2), foughtAtMs: startOf(2) + RULES_V1.arena.revealAfterMs,
+    settledAtMs: startOf(2) + SLOT_MS, result: 'victory', renown: 10, ratingDelta: 12, replayExpiry: { state: 'available', expiresAtMs: SERVER_NOW + DAY },
+    opponent: { name: 'Cassia', npc: false }, tieBreak: false, round: null });
+  // An expired evening keeps its bouts, with no names.
+  expect(page.rows[2].evening!.bouts.map(b => [b.round, b.opponent, b.tieBreak])).toEqual([[1, null, false], [2, null, false], [3, null, false]]);
+  // Bouts that are not what settlement writes leave the row out (rounds out of order, a fourth, an unknown kind or result, a fractional
+  // renown, a fractional rating change, none at all), and so does a tournament row with bouts.
+  for (const broken of [[three[1], three[0], three[2]], [...three, bout(4, 'npc', 'defeat', 0, 0)], [{ ...three[0], kind: 'ghost' }], [{ ...three[0], result: 'draw' }],
+    [{ ...three[0], renown: 1.5 }], [{ ...three[0], ratingDelta: 0.5 }], [], 'three']) {
+    expect((await bouts([evening(1, { bouts: broken })])).rows, JSON.stringify(broken)).toEqual([]);
+  }
+  const run = row(4, 'tournament');
+  expect((await bouts([{ ...run, summary: { ...run.summary, bouts: three } }])).rows).toEqual([]);
 });
 
 test('without a configured backend the live gateway fails a bouts read explicitly', async () => {

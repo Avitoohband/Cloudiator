@@ -19,7 +19,16 @@ export type ActivitySummary = {
   arenaMode?: 'unranked';
   /** The party's terminal fight, independent of this member's result. Retained after the replay expires. */
   dungeon?: { id: DungeonId; terminalFight: 1 | 2 | 3 | 4; partyWon: boolean };
+  /**
+   * A v3 Arena evening's bouts in round order (2.0, SQL35 section 4); absent for a v1 or v2 bout and any other kind. The evening's
+   * `result` is a victory when most of its bouts were won, its renown their sum and its `ratingDelta` the change applied once at
+   * settlement (the bouts' nominal changes added, the rating floored at 0).
+   */
+  bouts?: EveningBoutSummary[];
 };
+
+/** One bout of a v3 Arena evening in the owner's summary: its renown and nominal K-12 rating change (0 for a sentinel or bot bout). */
+export type EveningBoutSummary = { round: 1 | 2 | 3; kind: 'human' | 'npc' | 'bot'; result: 'victory' | 'defeat'; renown: number; ratingDelta: number };
 
 /** Safe completed result for spectators. Reward and receipt details remain owner-only. */
 export type PublicActivitySummary = Pick<ActivitySummary, 'activityId' | 'resolvedKind' | 'result' | 'success' | 'settledAtMs' | 'replayExpiry' | 'dungeon' | 'arenaMode'>;

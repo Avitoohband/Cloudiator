@@ -215,10 +215,13 @@ describe('v3 fighters carry Arena aim (arenaHitBonus)', () => {
       order by a.gladiator_id, s.ordinal` as unknown as { gid: string; log: Loose }[];
     const ofGid = (gid: string) => stages.filter(row => row.gid === gid).map(row => row.log);
     expect(ofGid(traveler.gid)).toEqual(fights.map(stage => JSON.parse(JSON.stringify(stage.battleLog))));
-    // (Which of an entrant's three bouts its one reveal shows is SQL35 section 4's, Task 13; each revealed participant keeps its aim.)
+    // Each entrant's three bouts are revealed, one stage a round, each with its own frozen log (SQL35 section 4, Task 13); each revealed
+    // participant keeps its aim.
     for (const gid of [a.gid, b.gid, c.gid]) {
       const bouts = ofGid(gid);
-      expect(bouts.length, gid).toBeGreaterThan(0);
+      expect(bouts, gid).toEqual((await sql`select r.log from private.arena_assignment_sides s join private.arena_assignments x on x.battle_id=s.battle_id
+        join private.arena_results r on r.battle_id=x.battle_id join public.activities a on a.id=s.activity_id
+        where a.gladiator_id=${gid} and x.slot_index=300 order by x.round`).map(row => row.log));
       for (const bout of bouts) {
         expect(byId(bout.participants)[gid].arenaHitBonus).toBe(aim[gid]);
         for (const p of bout.participants) expect(p.arenaHitBonus, p.id).toBe(aim[p.id]);

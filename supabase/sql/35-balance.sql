@@ -90,6 +90,39 @@
 --    Revealing and settling an evening (per-bout reveals, renown and rating per bout, the readers that join arena_assignment_sides by
 --    activity) are section 4's (Task 13).
 --
+-- 4. Arena evenings: results, reveal, settlement and history (Task 13). The domain is the oracle (arena.ts arenaOutcomes and
+--    eveningRating, RULES_V3.arenaEvening; plan decisions D3, D4). v1 and v2 bouts are accepted, revealed, settled and listed as before.
+--    - private.seeded_first_draw(seed) (new; plpgsql, immutable): the first value of the domain's seededRandom(seed), exactly. And
+--      private.evening_rating_gain(winner, loser) (new; sql, immutable): a v3 bout's K-12 Elo gain from the two frozen ratings, in
+--      double precision and rounded half up as the domain computes it. EXECUTE for service_role only.
+--    - private.accept_arena_result (section 1's statement, edited in place), a v3 bout's outcome: a human bout pays 5 for the win and
+--      1 for the loss, the winner's ratingDelta is the K-12 gain and the loser's its negative (zero-sum), and each ratingAfter is the
+--      side's frozen rating plus its ratingDelta floored at 0; a bot bout pays 1 and 0 (it was v2's 2 and 0), a sentinel bout a win 1,
+--      or 2 when the bout's frozen reward seed (its stored seed, the simulation job's) draws below one half first
+--      (seededRandom(seed+':renown-rounding')), and a loss 0; a bot or sentinel bout never changes a rating. The reveal of a v3 evening
+--      (still one reveal job at minute 60, after every bout's simulation) writes one bout stage a round, ordinal = round, each with its
+--      own bout's frozen log, revealed and started at minute 60 ("Bout r of 3: victory" or "defeat"; a bot bout's stage unranked) and
+--      records each bot bout in private.bot_arena_history; it writes nothing unless every bout's log is in.
+--    - private.safe_settlement (restated from 24-dungeons.sql): a summary's bouts pass, checked and rebuilt key by key.
+--    - private.arena_settlement_failure and private.arena_rewards (restated from 24-dungeons.sql), a v3 evening: every bout needs this
+--      side's outcome, and every bout that is not a bot's the live rating equal to its frozen rating and its ratingBefore. Settlement
+--      adds the renown of every bout; sets the rating once to the frozen pre-evening rating plus the nominal changes of its rated bouts,
+--      floored at 0 (D3); adds one human win or loss a human bout; writes the results stage after the bouts (ordinal 4). The summary:
+--      the evening's renown, a victory when most of its bouts were won, the applied rating change, and bouts, one a bout in round order
+--      ({round, kind, result, renown, ratingDelta}, the nominal change; never public). A v3 evening has no arenaMode of its own.
+--    - public.result_details gains bouts (jsonb, null for every row but a v3 evening's; CHECK result_details_bouts_check: an Arena row's
+--      array of one to three). private.result_details_on_activity (restated from 31-history-sellers.sql) and its backfill take the
+--      league of an evening's first bout (31's scalar subquery raises on three side rows) and keep, of the summary's bouts, each round
+--      and result and a bot bout's unranked mode.
+--    - public.gladiator_history_reads and public.gladiator_history_counts (restated from 31-history-sellers.sql; SELECT for service_role
+--      only, as 32 left them), public.gladiator_history_page and public.gladiator_history_tally (restated from 32-security-fixes.sql):
+--      a v3 evening is one history row a bout, keyed <activity id>:<round>, with its own result, its own unranked mode and, while the
+--      replay is kept, its own opponent (its round's bout stage); the counts count bouts. Other rows are as before.
+--    - Read, not restated: private.prepare_activity_jobs (section 3) already makes the reveal and the settlement wait for every bout;
+--      private.cleanup_history (24-dungeons.sql) deletes a slot's Arena detail by battle, so all of an evening's bouts; the owner's My
+--      bouts reads the activity's summary (its bouts) and the bout stages by round; public.recent_results (project_character,
+--      34-items.sql) keeps one public result an evening (its result by most bouts won).
+--
 -- Lock order (section 1): the switch takes the coordinator row, as every boundary step does, and writes only private.rules_versions,
 -- public.world_revision_state and private.rules_switches (no account, gladiator or wallet lock). A command that reads the active
 -- version (a dungeon choice, a salvage sale) answers the same under v2 and v3, except a salvage sale prepared under v2 that waits
@@ -106,6 +139,13 @@
 -- private.arena_assignments until commit while arena_one_bot_per_round is built over its bot rows. The restated and edited functions
 -- keep their sources' locks: accept_pairing's bot checks read private.arena_assignments under the pairing job's row lock as before,
 -- and the bot index still refuses a second row for one bot in one round of a slot, whatever writes it.
+--
+-- Lock order (section 4): adding public.result_details.bouts (no default) rewrites no row; its CHECK scans the table under ACCESS
+-- EXCLUSIVE until commit (one row per settled Arena bout or expedition kept 90 days), so its readers (the history functions) and its
+-- one writer (the settlement trigger) wait for the file's (and M41's) one transaction. The backfill inserts nothing on M40's data (every
+-- settled row already has its details) and takes only that table's row locks. The restated functions keep their sources' locks:
+-- settlement already locks the activity's one rating row through all its side rows (private.settle_activity_core) before
+-- private.arena_rewards updates it once; the reveal writes only the activity's own stages and private.bot_arena_history rows.
 begin;
 
 -- 1. Rules v3 version plumbing and the fenced rules switch (Task 10).
@@ -672,10 +712,11 @@ grant execute on function private.accept_grouping(uuid,jsonb) to service_role;
 -- private.accept_arena_result: 24-dungeons.sql. Bot bouts under v3.
 --   Section 2: each logged participant's Arena aim equals its frozen fighter's.
 --   Section 3: a bot bout's input carries the human sides' frozen potions; a v3 bout's drinks stay within its round's allowance (R2).
+--   Section 4: a v3 bout's renown and rating are the evening's; a v3 reveal writes one bout stage a round.
 create or replace function private.accept_arena_result(job uuid,result jsonb) returns boolean language plpgsql security invoker set search_path='' as $$
 declare j private.jobs%rowtype; a public.activities%rowtype; x private.arena_assignments%rowtype; seat private.arena_assignment_sides%rowtype;
   log jsonb; now_ms bigint; human boolean; sides integer; side jsonb; fighter jsonb; p jsonb; o jsonb;
-  expected_id text; expected_gid jsonb; won boolean; delta numeric; bot boolean;
+  expected_id text; expected_gid jsonb; won boolean; delta numeric; bot boolean; gain bigint; bouts integer;
 begin
   select * into j from private.jobs where id=job for update;
   now_ms:=private.planning_now_ms();
@@ -750,6 +791,12 @@ begin
         return false;
       end if;
     end loop;
+    -- SQL35 section 4: a v3 human bout's gain, K 12 from both sides' frozen ratings (the logged winner's against the other side's).
+    if j.rules_version='v3' and human then
+      gain:=private.evening_rating_gain(
+        (select (s.value->>'rating')::bigint from jsonb_array_elements(x.assignment->'sides') s where s.value->>'gladiatorId'=log->>'winnerId'),
+        (select (s.value->>'rating')::bigint from jsonb_array_elements(x.assignment->'sides') s where s.value->>'gladiatorId' is distinct from log->>'winnerId'));
+    end if;
     -- One outcome per side, in assignment order, consistent with the logged winner and the frozen ratings.
     for i in 0..sides-1 loop
       o:=result->'outcomes'->i;
@@ -771,11 +818,30 @@ begin
         or not private.safe_integer(o->'ratingDelta',-9007199254740991) then
         return false;
       end if;
-      -- V2 human-vs-human renown is 10/2. A fifth, floored, is 2/0. The other currencies are checked above.
-      if bot and o->'rewards'->'renown' is distinct from to_jsonb((case when won then 10 else 2 end)/5) then return false; end if;
-      delta:=(o->>'ratingAfter')::numeric-(o->>'ratingBefore')::numeric;
-      if (o->>'ratingDelta')::numeric<>delta or (not human and delta<>0) or (human and won and delta<0) or (human and not won and delta>0) then
-        return false;
+      if j.rules_version='v3' then
+        -- SQL35 section 4: a bout of a v3 evening (RULES_V3.arenaEvening; domain arena.ts arenaOutcomes). A human bout pays 5 for the
+        -- win and 1 for the loss and changes each side by the K-12 gain, plus for the winner and minus for the loser (zero-sum, the
+        -- nominal change), its ratingAfter the side's frozen rating plus that change, floored at 0 (eveningRating of the one bout).
+        -- A bot bout pays 1 and 0; a sentinel bout pays a win 1, or 2 when its frozen reward seed's first draw is below one half, and
+        -- a loss 0; neither changes a rating.
+        if human then
+          if o->'rewards'->'renown' is distinct from to_jsonb(case when won then 5 else 1 end)
+            or o->'ratingDelta' is distinct from to_jsonb(case when won then gain else -gain end)
+            or o->'ratingAfter' is distinct from to_jsonb(greatest(0,(side->>'rating')::bigint+case when won then gain else -gain end)) then
+            return false;
+          end if;
+        elsif o->'rewards'->'renown' is distinct from to_jsonb(case when not won then 0 when bot then 1
+            else 1+case when private.seeded_first_draw(x.seed||':renown-rounding')<0.5 then 1 else 0 end end)
+          or o->'ratingDelta' is distinct from '0'::jsonb or o->'ratingAfter' is distinct from side->'rating' then
+          return false;
+        end if;
+      else
+        -- V2 human-vs-human renown is 10/2. A fifth, floored, is 2/0. The other currencies are checked above.
+        if bot and o->'rewards'->'renown' is distinct from to_jsonb((case when won then 10 else 2 end)/5) then return false; end if;
+        delta:=(o->>'ratingAfter')::numeric-(o->>'ratingBefore')::numeric;
+        if (o->>'ratingDelta')::numeric<>delta or (not human and delta<>0) or (human and won and delta<0) or (human and not won and delta>0) then
+          return false;
+        end if;
       end if;
     end loop;
     -- The base sanitizer drops every extra worker field. Only the validated opponent gets the public tag.
@@ -783,6 +849,32 @@ begin
     insert into private.arena_results(battle_id,simulation_job_id,log,outcomes,created_at_ms) values(x.battle_id,j.id,log,result->'outcomes',now_ms);
     return true;
   elsif j.kind='reveal' then
+    -- SQL35 section 4: a v3 evening reveals all its bouts at minute 60 (plan decision D4), one bout stage a round (ordinal = round),
+    -- each its own bout's frozen log labelled from this side ("Bout r of n: victory"), revealed and started together; a bot bout's
+    -- stage is unranked and records the bot's last meeting with this human. Every bout's log must be in before any stage is written.
+    if j.rules_version='v3' then
+      select count(*),count(r.log) into sides,bouts from private.arena_assignment_sides own_seat
+        left join private.arena_results r on r.battle_id=own_seat.battle_id where own_seat.activity_id=a.id;
+      if sides=0 or bouts<>sides or (j.input->>'ordinal')::integer is distinct from 1 then return false; end if;
+      for seat in select own_seat.* from private.arena_assignment_sides own_seat
+          join private.arena_assignments own_bout on own_bout.battle_id=own_seat.battle_id
+          where own_seat.activity_id=a.id order by own_bout.round,own_seat.battle_id loop
+        select * into x from private.arena_assignments where battle_id=seat.battle_id;
+        bot:=x.kind='bot';
+        select r.log into log from private.arena_results r where r.battle_id=seat.battle_id;
+        insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,x.round,j.due_at_ms,jsonb_build_object(
+          'id',a.id::text||':'||x.round,'kind','bout','revealedAtMs',j.due_at_ms,'startedAtMs',j.due_at_ms,
+          'endsAtMs',j.due_at_ms+(log->>'durationMs')::bigint,
+          'label','Bout '||x.round||' of '||sides||': '||case when log->>'winnerId'=a.gladiator_id::text then 'victory' else 'defeat' end,'battleLog',log)
+          ||case when bot then jsonb_build_object('arenaMode','unranked') else '{}'::jsonb end);
+        if bot then
+          insert into private.bot_arena_history as h(human_id,bot_id,last_slot)
+            values(a.gladiator_id,(x.assignment->'opponent'->>'id')::uuid,x.slot_index)
+            on conflict(human_id,bot_id) do update set last_slot=excluded.last_slot where h.last_slot<excluded.last_slot;
+        end if;
+      end loop;
+      return true;
+    end if;
     -- The side's bout stage at minute 60: the battle's one frozen log, labelled from this side's perspective (exception 8).
     select * into seat from private.arena_assignment_sides where activity_id=a.id;
     select * into x from private.arena_assignments where battle_id=seat.battle_id;
@@ -2023,6 +2115,495 @@ begin
 end $$;
 revoke all on function private.prepare_activity_jobs(uuid) from public,anon,authenticated;
 grant execute on function private.prepare_activity_jobs(uuid) to service_role;
+
+-- 4. Arena evenings: results, reveal, settlement and history (Task 13).
+
+-- The public part of a v3 evening's bouts, kept with its result details for the history (null for every other row).
+alter table public.result_details add column if not exists bouts jsonb;
+alter table public.result_details drop constraint if exists result_details_bouts_check,
+  add constraint result_details_bouts_check check (bouts is null
+    or (kind='arena' and case when jsonb_typeof(bouts)='array' then jsonb_array_length(bouts) between 1 and 3 else false end));
+
+-- private.seeded_first_draw(seed) (new): the first value of the domain's seededRandom(seed) (random.ts: FNV-1a over the seed's
+--   characters, then one mulberry32 step), exactly, as a double in [0, 1). Its seeds are ASCII (a bout's hex seed and a label);
+--   characters outside the 16-bit range are refused (the domain counts UTF-16 code units).
+create or replace function private.seeded_first_draw(seed text) returns double precision
+language plpgsql immutable security invoker set search_path='' as $$
+declare state bigint:=2166136261; code integer; v bigint; t bigint;
+begin
+  if seed is null or seed='' then raise exception 'a private seed is required' using errcode='22023'; end if;
+  for i in 1..char_length(seed) loop
+    code:=ascii(substr(seed,i,1));
+    if code>65535 then raise exception 'unsupported seed character' using errcode='22023'; end if;
+    state:=((state # code)::numeric*16777619%4294967296)::bigint;
+  end loop;
+  state:=(state+1831565813)%4294967296;
+  v:=((state # (state>>15))::numeric*(state|1)%4294967296)::bigint;
+  t:=((v # (v>>7))::numeric*(v|61)%4294967296)::bigint;
+  v:=v # ((v+t)%4294967296);
+  return (v # (v>>14))::double precision/4294967296;
+end $$;
+revoke all on function private.seeded_first_draw(text) from public,anon,authenticated;
+grant execute on function private.seeded_first_draw(text) to service_role;
+
+-- private.evening_rating_gain(winner, loser) (new): a v3 evening bout's Elo gain (RULES_V3.arenaEvening.ratingK 12, scale 400), from
+--   the two frozen ratings, as the domain's arenaOutcomes computes it in double precision: round(12 x (1 - 1 / (1 + 10^((loser -
+--   winner) / 400)))), rounding half up as Math.round does. The winner gains it and the loser loses it. The exponent is held within
+--   -308 to 308, where the gain is already exactly 0 or 12, so a gap the double cannot hold gives the domain's 0 or 12 (its power
+--   overflows to Infinity or underflows to 0) instead of an out-of-range error.
+create or replace function private.evening_rating_gain(winner bigint, loser bigint) returns integer
+language sql immutable security invoker set search_path='' as $$
+  select floor(12::double precision*(1::double precision-1::double precision/(1::double precision
+    +power(10::double precision,greatest(-308::double precision,least(308::double precision,
+      (loser-winner)::double precision/400::double precision)))))+0.5::double precision)::integer
+$$;
+revoke all on function private.evening_rating_gain(bigint,bigint) from public,anon,authenticated;
+grant execute on function private.evening_rating_gain(bigint,bigint) to service_role;
+
+-- private.safe_settlement: 24-dungeons.sql. A v3 evening's bouts pass, rebuilt key by key.
+create or replace function private.safe_settlement(value jsonb) returns jsonb language plpgsql stable security invoker set search_path='' as $$
+declare r jsonb:=value->'rewards'; e jsonb; items jsonb:='[]'::jsonb; expiry jsonb; k text; result jsonb;
+  overflow jsonb:='[]'::jsonb; total numeric:=0; dungeon jsonb:=value->'dungeon'; bouts jsonb:='[]'::jsonb; bout_number integer:=0;
+begin
+  if jsonb_typeof(value) is distinct from 'object' or jsonb_typeof(r) is distinct from 'object'
+    or coalesce(value->>'result','') not in ('completed','victory','defeat') or jsonb_typeof(value->'success') is distinct from 'boolean'
+    or jsonb_typeof(r->'items') is distinct from 'array' then raise exception 'invalid settlement outcome'; end if;
+  foreach k in array array['money','renown','xp','attributePoints','overflowMoney'] loop
+    if not private.safe_integer(r->k) then raise exception 'invalid settlement outcome'; end if;
+  end loop;
+  for e in select * from jsonb_array_elements(r->'items') loop
+    if jsonb_typeof(e) is distinct from 'object' or jsonb_typeof(e->'catalogId') is distinct from 'string'
+      or jsonb_typeof(e->'catalogVersion') is distinct from 'string' or e->>'catalogId'='' or e->>'catalogVersion'=''
+      or e->'tier' not in ('1'::jsonb,'5'::jsonb,'10'::jsonb) or e->'tier' is null
+      or coalesce(e->>'rarity','') not in ('common','uncommon','rare') or not private.safe_integer(e->'quantity',1) then raise exception 'invalid settlement outcome'; end if;
+    items:=items||jsonb_build_array(jsonb_build_object('catalogId',e->'catalogId','catalogVersion',e->'catalogVersion','tier',e->'tier','rarity',e->'rarity','quantity',e->'quantity'));
+  end loop;
+  if jsonb_typeof(value->'replayExpiry') is distinct from 'object' then raise exception 'invalid settlement outcome'; end if;
+  if value->'replayExpiry'->>'state'='available' then
+    if not private.safe_integer(value->'replayExpiry'->'expiresAtMs') then raise exception 'invalid settlement outcome'; end if;
+    expiry:=jsonb_build_object('state','available','expiresAtMs',value->'replayExpiry'->'expiresAtMs');
+  elsif value->'replayExpiry'->>'state'='expired' then expiry:=jsonb_build_object('state','expired');
+  else raise exception 'invalid settlement outcome'; end if;
+  result:=jsonb_build_object('result',value->'result','success',value->'success','replayExpiry',expiry,
+    'rewards',jsonb_build_object('money',r->'money','renown',r->'renown','xp',r->'xp','attributePoints',r->'attributePoints','overflowMoney',r->'overflowMoney','items',items));
+  if r ? 'overflow' then
+    if jsonb_typeof(r->'overflow') is distinct from 'array' then raise exception 'invalid settlement outcome'; end if;
+    for e in select * from jsonb_array_elements(r->'overflow') loop
+      if jsonb_typeof(e) is distinct from 'object' or jsonb_typeof(e->'catalogId') is distinct from 'string'
+        or jsonb_typeof(e->'catalogVersion') is distinct from 'string' or e->>'catalogId'='' or e->>'catalogVersion'=''
+        or not private.safe_integer(e->'quantity',1) or not private.safe_integer(e->'unitValue') or not private.safe_integer(e->'money')
+        then raise exception 'invalid settlement outcome'; end if;
+      if (e->>'quantity')::numeric*(e->>'unitValue')::numeric<>(e->>'money')::numeric then raise exception 'invalid settlement outcome'; end if;
+      total:=total+(e->>'money')::numeric;
+      overflow:=overflow||jsonb_build_array(jsonb_build_object('catalogId',e->'catalogId','catalogVersion',e->'catalogVersion',
+        'quantity',e->'quantity','unitValue',e->'unitValue','money',e->'money'));
+    end loop;
+    if total<>(r->>'overflowMoney')::numeric then raise exception 'invalid settlement outcome'; end if;
+    result:=jsonb_set(result,'{rewards,overflow}',overflow);
+  end if;
+  if value ? 'ratingDelta' then
+    if not private.safe_integer(value->'ratingDelta',-9007199254740991) then raise exception 'invalid settlement outcome'; end if;
+    result:=result||jsonb_build_object('ratingDelta',value->'ratingDelta');
+  end if;
+  if value->>'arenaMode'='unranked' then result:=result||jsonb_build_object('arenaMode','unranked'); end if;
+  if value ? 'dungeon' then
+    if jsonb_typeof(dungeon) is distinct from 'object'
+      or coalesce(dungeon->>'id','') not in ('wolf-den','raider-stronghold','troll-hall')
+      or not coalesce(dungeon->'terminalFight' in ('1'::jsonb,'2'::jsonb,'3'::jsonb,'4'::jsonb),false)
+      or jsonb_typeof(dungeon->'partyWon') is distinct from 'boolean' then raise exception 'invalid dungeon outcome'; end if;
+    result:=result||jsonb_build_object('dungeon',jsonb_build_object('id',dungeon->'id',
+      'terminalFight',dungeon->'terminalFight','partyWon',dungeon->'partyWon'));
+  end if;
+  -- SQL35 section 4: a v3 evening's bouts as private.arena_rewards writes them: one to three, rounds 1, 2, 3 in order, each with its
+  -- opponent's kind, its result, its renown and its nominal rating change.
+  if value ? 'bouts' then
+    if jsonb_typeof(value->'bouts') is distinct from 'array' then raise exception 'invalid settlement outcome'; end if;
+    if jsonb_array_length(value->'bouts') not between 1 and 3 then raise exception 'invalid settlement outcome'; end if;
+    for e in select b.value from jsonb_array_elements(value->'bouts') with ordinality b(value,n) order by b.n loop
+      bout_number:=bout_number+1;
+      if jsonb_typeof(e) is distinct from 'object' or e->'round' is distinct from to_jsonb(bout_number)
+        or jsonb_typeof(e->'kind') is distinct from 'string' or e->>'kind' not in ('human','npc','bot')
+        or jsonb_typeof(e->'result') is distinct from 'string' or e->>'result' not in ('victory','defeat')
+        or not private.safe_integer(e->'renown') or not private.safe_integer(e->'ratingDelta',-9007199254740991) then
+        raise exception 'invalid settlement outcome';
+      end if;
+      bouts:=bouts||jsonb_build_array(jsonb_build_object('round',bout_number,'kind',e->'kind','result',e->'result','renown',e->'renown',
+        'ratingDelta',e->'ratingDelta'));
+    end loop;
+    result:=result||jsonb_build_object('bouts',bouts);
+  end if;
+  return result;
+end $$;
+revoke all on function private.safe_settlement(jsonb) from public,anon,authenticated;
+grant execute on function private.safe_settlement(jsonb) to service_role;
+
+-- private.arena_settlement_failure: 24-dungeons.sql. A v3 evening checks every one of its bouts: each has this side's outcome, and each
+--   bout that is not a bot's names the live rating as its frozen rating and its outcome's ratingBefore.
+create or replace function private.arena_settlement_failure(activity uuid) returns text language plpgsql stable security invoker set search_path='' as $$
+declare a public.activities%rowtype; seat private.arena_assignment_sides%rowtype; x private.arena_assignments%rowtype; o jsonb; live bigint;
+begin
+  select * into a from public.activities where id=activity;
+  -- SQL35 section 4: a v3 evening's bouts, all simulated, then every rated bout against the live rating.
+  if exists(select 1 from private.activity_snapshots s where s.activity_id=a.id and s.rules_version='v3') then
+    if not exists(select 1 from private.arena_assignment_sides own_seat where own_seat.activity_id=activity) then return 'arena-unassigned'; end if;
+    for seat in select own_seat.* from private.arena_assignment_sides own_seat
+        join private.arena_assignments own_bout on own_bout.battle_id=own_seat.battle_id
+        where own_seat.activity_id=activity order by own_bout.round,own_seat.battle_id loop
+      select r.outcomes->(seat.side::integer) into o from private.arena_results r where r.battle_id=seat.battle_id;
+      if o is null or o->>'activityId' is distinct from a.id::text or o->>'gladiatorId' is distinct from a.gladiator_id::text then
+        return 'arena-unsimulated';
+      end if;
+    end loop;
+    for seat in select own_seat.* from private.arena_assignment_sides own_seat
+        join private.arena_assignments own_bout on own_bout.battle_id=own_seat.battle_id
+        where own_seat.activity_id=activity order by own_bout.round,own_seat.battle_id loop
+      select * into x from private.arena_assignments where battle_id=seat.battle_id;
+      continue when x.kind='bot';
+      select r.outcomes->(seat.side::integer) into o from private.arena_results r where r.battle_id=seat.battle_id;
+      select r.rating into live from private.arena_ratings r where r.gladiator_id=a.gladiator_id and r.league=x.league and r.season_index=x.season_index;
+      if live is null or live is distinct from (x.assignment->'sides'->(seat.side::integer)->>'rating')::bigint
+        or live is distinct from (o->>'ratingBefore')::bigint then
+        return 'rating-mismatch';
+      end if;
+    end loop;
+    return null;
+  end if;
+  select * into seat from private.arena_assignment_sides where activity_id=activity;
+  if not found then return 'arena-unassigned'; end if;
+  select * into x from private.arena_assignments where battle_id=seat.battle_id;
+  select r.outcomes->(seat.side::integer) into o from private.arena_results r where r.battle_id=seat.battle_id;
+  if o is null or o->>'activityId' is distinct from a.id::text or o->>'gladiatorId' is distinct from a.gladiator_id::text then
+    return 'arena-unsimulated';
+  end if;
+  if x.kind='bot' then return null; end if;
+  select r.rating into live from private.arena_ratings r where r.gladiator_id=a.gladiator_id and r.league=x.league and r.season_index=x.season_index;
+  if live is null or live is distinct from (x.assignment->'sides'->(seat.side::integer)->>'rating')::bigint
+    or live is distinct from (o->>'ratingBefore')::bigint then
+    return 'rating-mismatch';
+  end if;
+  return null;
+end $$;
+revoke all on function private.arena_settlement_failure(uuid) from public,anon,authenticated;
+grant execute on function private.arena_settlement_failure(uuid) to service_role;
+
+-- private.arena_rewards: 24-dungeons.sql. A v3 evening adds its bouts up (plan decision D3; domain arena.ts eveningRating): the renown of
+--   every bout; the rating once, its frozen pre-evening rating plus every rated bout's nominal change, floored at 0; one human win or
+--   loss a human bout; its results stage after its bouts. Its summary: the evening's renown, a victory when most of its bouts were
+--   won, the applied rating change, and every bout (round, the opponent's kind, result, renown, nominal rating change).
+create or replace function private.arena_rewards(activity uuid) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare a public.activities%rowtype; seat private.arena_assignment_sides%rowtype; x private.arena_assignments%rowtype; o jsonb;
+  human boolean; won boolean; after bigint;
+  rated private.arena_assignments%rowtype; before bigint; deltas bigint:=0; evening_renown bigint:=0; wins integer:=0; losses integer:=0;
+  won_bouts integer:=0; bouts jsonb:='[]'::jsonb; results_ordinal integer;
+begin
+  select * into a from public.activities where id=activity;
+  -- SQL35 section 4: a v3 evening.
+  if exists(select 1 from private.activity_snapshots s where s.activity_id=a.id and s.rules_version='v3') then
+    for seat in select own_seat.* from private.arena_assignment_sides own_seat
+        join private.arena_assignments own_bout on own_bout.battle_id=own_seat.battle_id
+        where own_seat.activity_id=a.id order by own_bout.round,own_seat.battle_id loop
+      select * into x from private.arena_assignments where battle_id=seat.battle_id;
+      select r.outcomes->(seat.side::integer) into o from private.arena_results r where r.battle_id=seat.battle_id;
+      if o is null or o->>'activityId' is distinct from a.id::text then raise exception 'missing arena outcome'; end if;
+      won:=o->>'result'='victory';
+      evening_renown:=evening_renown+(o->'rewards'->>'renown')::bigint;
+      won_bouts:=won_bouts+case when won then 1 else 0 end;
+      if x.kind<>'bot' then
+        rated:=x;
+        before:=(o->>'ratingBefore')::bigint;
+        deltas:=deltas+(o->>'ratingDelta')::bigint;
+        if x.kind='human' then
+          wins:=wins+case when won then 1 else 0 end;
+          losses:=losses+case when won then 0 else 1 end;
+        end if;
+      end if;
+      bouts:=bouts||jsonb_build_array(jsonb_build_object('round',x.round,'kind',x.kind,'result',o->'result','renown',o->'rewards'->'renown',
+        'ratingDelta',o->'ratingDelta'));
+    end loop;
+    if jsonb_array_length(bouts)=0 then raise exception 'missing arena outcome'; end if;
+    if rated.battle_id is not null then
+      after:=greatest(0,before+deltas);
+      update private.arena_ratings set rating=after,human_wins=human_wins+wins,human_losses=human_losses+losses
+        where gladiator_id=a.gladiator_id and league=rated.league and season_index=rated.season_index;
+      if not found then raise exception 'missing arena rating'; end if;
+      update public.gladiators set rating=after where id=a.gladiator_id and league=rated.league and rating is distinct from after;
+    end if;
+    update public.wallets set renown=renown+evening_renown where gladiator_id=a.gladiator_id;
+    results_ordinal:=jsonb_array_length(bouts)+1;
+    insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,results_ordinal,a.ends_at_ms,jsonb_build_object(
+      'id',a.id::text||':'||results_ordinal,'kind','return','revealedAtMs',a.ends_at_ms,'startedAtMs',a.ends_at_ms,'endsAtMs',a.ends_at_ms,
+      'label','Results credited'));
+    return jsonb_build_object('rewards',jsonb_build_object('money',0,'renown',evening_renown,'xp',0,'attributePoints',0,'items','[]'::jsonb,'overflowMoney',0),
+      'result',case when 2*won_bouts>jsonb_array_length(bouts) then 'victory' else 'defeat' end,'success',2*won_bouts>jsonb_array_length(bouts),
+      'ratingDelta',case when rated.battle_id is null then 0 else after-before end,
+      'replayExpiry',case when private.planning_now_ms()<a.ends_at_ms+604800000
+        then jsonb_build_object('state','available','expiresAtMs',a.ends_at_ms+604800000) else jsonb_build_object('state','expired') end,
+      'bouts',bouts);
+  end if;
+  select * into seat from private.arena_assignment_sides where activity_id=activity;
+  select * into x from private.arena_assignments where battle_id=seat.battle_id;
+  select r.outcomes->(seat.side::integer) into o from private.arena_results r where r.battle_id=seat.battle_id;
+  if o is null or o->>'activityId' is distinct from a.id::text then raise exception 'missing arena outcome'; end if;
+  human:=x.kind='human';
+  won:=o->>'result'='victory';
+  after:=(o->>'ratingAfter')::bigint;
+  if x.kind<>'bot' then
+    update private.arena_ratings set rating=after,
+      human_wins=human_wins+case when human and won then 1 else 0 end,
+      human_losses=human_losses+case when human and not won then 1 else 0 end
+      where gladiator_id=a.gladiator_id and league=x.league and season_index=x.season_index;
+    if not found then raise exception 'missing arena rating'; end if;
+    update public.gladiators set rating=after where id=a.gladiator_id and league=x.league and rating is distinct from after;
+  end if;
+  update public.wallets set renown=renown+(o->'rewards'->>'renown')::bigint where gladiator_id=a.gladiator_id;
+  insert into public.activity_stages(activity_id,ordinal,reveal_at_ms,stage) values(a.id,2,a.ends_at_ms,jsonb_build_object(
+    'id',a.id::text||':2','kind','return','revealedAtMs',a.ends_at_ms,'startedAtMs',a.ends_at_ms,'endsAtMs',a.ends_at_ms,
+    'label','Results credited'));
+  return jsonb_build_object('rewards',o->'rewards','result',o->'result','success',o->'success','ratingDelta',o->'ratingDelta',
+    'replayExpiry',case when private.planning_now_ms()<a.ends_at_ms+604800000
+      then jsonb_build_object('state','available','expiresAtMs',a.ends_at_ms+604800000) else jsonb_build_object('state','expired') end)
+    ||case when x.kind='bot' then jsonb_build_object('arenaMode','unranked') else '{}'::jsonb end;
+end $$;
+revoke all on function private.arena_rewards(uuid) from public,anon,authenticated;
+grant execute on function private.arena_rewards(uuid) to service_role;
+
+-- private.result_details_on_activity: 31-history-sellers.sql. An evening's league is its first bout's (all its bouts are in one league;
+--   31's scalar subquery would raise on its three side rows), and a v3 evening keeps the public part of its summary's bouts: each
+--   round and result, and a bot bout's unranked mode (never its renown or rating change).
+create or replace function private.result_details_on_activity() returns trigger
+language plpgsql security invoker set search_path='' as $$
+begin
+  if new.status is distinct from 'completed' or new.summary is null or new.settled_at_ms is null
+    or coalesce(new.resolved_kind not in ('arena','expedition'),true) or (tg_op='UPDATE' and old.status='completed') then
+    return null;
+  end if;
+  insert into public.result_details(activity_id,gladiator_id,kind,fought_at_ms,reveal_at_ms,league,expedition_id,bouts)
+    values(new.id,new.gladiator_id,new.resolved_kind,
+      case when new.resolved_kind='arena' then coalesce((select s.reveal_at_ms from public.activity_stages s
+        where s.activity_id=new.id and s.stage->>'kind'='bout' order by s.ordinal desc limit 1),new.starts_at_ms+3600000)
+        else new.starts_at_ms end,
+      new.settled_at_ms,
+      case when new.resolved_kind='arena' then (select x.league from private.arena_assignment_sides d
+        join private.arena_assignments x on x.battle_id=d.battle_id where d.activity_id=new.id order by x.round,x.battle_id limit 1) end,
+      case when new.resolved_kind='expedition' then new.requested->>'expeditionId' end,
+      case when new.resolved_kind='arena' and jsonb_typeof(new.summary->'bouts')='array' then (select jsonb_agg(jsonb_build_object('round',b.value->'round',
+          'result',b.value->'result')||case when b.value->>'kind'='bot' then jsonb_build_object('arenaMode','unranked') else '{}'::jsonb end order by b.n)
+        from jsonb_array_elements(new.summary->'bouts') with ordinality b(value,n)) end)
+    on conflict (activity_id) do nothing;
+  return null;
+end $$;
+revoke all on function private.result_details_on_activity() from public,anon,authenticated,service_role;
+
+-- 31-history-sellers.sql's backfill, as the trigger above writes a row: every completed Arena bout or evening and expedition without one.
+insert into public.result_details(activity_id,gladiator_id,kind,fought_at_ms,reveal_at_ms,league,expedition_id,bouts)
+  select a.id,a.gladiator_id,a.resolved_kind,
+    case when a.resolved_kind='arena' then coalesce((select s.reveal_at_ms from public.activity_stages s
+      where s.activity_id=a.id and s.stage->>'kind'='bout' order by s.ordinal desc limit 1),a.starts_at_ms+3600000)
+      else a.starts_at_ms end,
+    a.settled_at_ms,
+    case when a.resolved_kind='arena' then (select x.league from private.arena_assignment_sides d
+      join private.arena_assignments x on x.battle_id=d.battle_id where d.activity_id=a.id order by x.round,x.battle_id limit 1) end,
+    case when a.resolved_kind='expedition' then a.requested->>'expeditionId' end,
+    case when a.resolved_kind='arena' and jsonb_typeof(a.summary->'bouts')='array' then (select jsonb_agg(jsonb_build_object('round',b.value->'round',
+        'result',b.value->'result')||case when b.value->>'kind'='bot' then jsonb_build_object('arenaMode','unranked') else '{}'::jsonb end order by b.n)
+      from jsonb_array_elements(a.summary->'bouts') with ordinality b(value,n)) end
+  from public.activities a
+  where a.status='completed' and a.summary is not null and a.settled_at_ms is not null and a.resolved_kind in ('arena','expedition')
+  on conflict (activity_id) do nothing;
+
+-- public.gladiator_history_reads: 31-history-sellers.sql. A v3 evening is one row a bout (from its result details' bouts): its entry id
+--   <activity id>:<round>, its own result and success, its own unranked mode (a bot bout), and while the replay is kept its own
+--   opponent, from its round's bout stage. Every other Arena bout and every expedition stays one row, as before. The backend's alone
+--   (32-security-fixes.sql S-02: SELECT for service_role only).
+create or replace view public.gladiator_history_reads with (security_invoker=true) as
+  select d.gladiator_id,d.kind,case when b.bout is null then d.activity_id::text else d.activity_id::text||':'||(b.bout->>'round') end as entry_id,
+    d.activity_id,d.fought_at_ms,r.reveal_at_ms as settled_at_ms,
+    case when b.bout is null then r.summary->>'result' else b.bout->>'result' end as result,
+    case when b.bout is null then (r.summary->'success')='true'::jsonb else b.bout->>'result'='victory' end as success,
+    case when k.kept then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric::bigint end as replay_expires_at_ms,
+    case when d.kind='arena' and m.mode='unranked' then 'unranked' end as arena_mode,
+    d.league,null::text as tournament_id,null::text as round,null::integer as place,d.expedition_id,
+    -- The bout's other participant, while the replay is kept: exactly two, exactly one of them this gladiator (an NPC has no id).
+    case when k.kept and d.kind='arena' then (select case when jsonb_array_length(l.ps)=2
+        and (select count(*) from jsonb_array_elements(l.ps) q where q->>'gladiatorId'=d.gladiator_id::text)=1 then
+        (select jsonb_build_object('name',q->>'name','npc',q->>'gladiatorId' is null)
+          ||case when m.mode='unranked' and q->>'gladiatorId' is not null and q->>'botTeam'='ludus-nimbus'
+            then jsonb_build_object('botTeam','ludus-nimbus') else '{}'::jsonb end
+          from jsonb_array_elements(l.ps) q where q->>'gladiatorId' is distinct from d.gladiator_id::text
+            and jsonb_typeof(q->'name')='string' and q->>'name'<>'' limit 1) end
+      from (select s.stage->'battleLog'->'participants' as ps from public.activity_stages s
+        where s.activity_id=d.activity_id and s.stage->>'kind'='bout' and jsonb_typeof(s.stage->'battleLog'->'participants')='array'
+          and s.reveal_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+          and (b.bout is null or s.ordinal=(b.bout->>'round')::integer)
+        order by s.ordinal desc limit 1) l) end as opponent
+  from public.result_details d
+  join public.recent_results r on r.activity_id=d.activity_id and r.reveal_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+  left join lateral jsonb_array_elements(d.bouts) b(bout) on true
+  cross join lateral (select case when b.bout is null then r.summary->>'arenaMode' else b.bout->>'arenaMode' end as mode) m
+  cross join lateral (select coalesce(r.summary->'replayExpiry'->>'state'='available' and case when jsonb_typeof(r.summary->'replayExpiry'->'expiresAtMs')='number'
+    then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric>floor(extract(epoch from clock_timestamp())*1000) else false end,false) as kept) k
+  union all
+  select p.gladiator_id,'tournament',b.bout_id,p.activity_id,b.reveal_at_ms,r.reveal_at_ms,
+    case when b.result->>'winnerId'=p.gladiator_id::text then 'victory' else 'defeat' end,b.result->>'winnerId'=p.gladiator_id::text,
+    case when k.kept then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric::bigint end,
+    null::text,v.league,p.tournament_id,
+    case when jsonb_typeof(v.bracket->'rounds')<>'number' then 'Round '||b.round
+      when b.round=(v.bracket->>'rounds')::integer then 'Final' when b.round=(v.bracket->>'rounds')::integer-1 then 'Semifinal'
+      when b.round=(v.bracket->>'rounds')::integer-2 then 'Quarterfinal' else 'Round '||b.round end,
+    p.place,null::text,
+    case when k.kept then (select jsonb_build_object('name',q->>'name','npc',false) from jsonb_array_elements(b.result->'participants') q
+      where q->>'gladiatorId' is distinct from p.gladiator_id::text and jsonb_typeof(q->'name')='string' and q->>'name'<>'' limit 1) end
+  from public.tournament_placements p
+  join public.recent_results r on r.activity_id=p.activity_id and r.reveal_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+  join public.tournament_views v on v.id=p.tournament_id
+  join public.tournament_bout_results b on b.tournament_id=p.tournament_id and b.result->>'bye'='false'
+    and b.reveal_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+    and case when jsonb_typeof(b.result->'participants')='array' then jsonb_array_length(b.result->'participants')=2 else false end
+    and b.result->'participants' @> jsonb_build_array(jsonb_build_object('gladiatorId',p.gladiator_id))
+  cross join lateral (select coalesce(r.summary->'replayExpiry'->>'state'='available' and case when jsonb_typeof(r.summary->'replayExpiry'->'expiresAtMs')='number'
+    then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric>floor(extract(epoch from clock_timestamp())*1000) else false end,false) as kept) k;
+revoke all on public.gladiator_history_reads from public,anon,authenticated,service_role;
+grant select on public.gladiator_history_reads to service_role;
+
+-- public.gladiator_history_counts: 31-history-sellers.sql. Over the same rows: a v3 evening counts each of its bouts and each won bout.
+create or replace view public.gladiator_history_counts with (security_invoker=true) as
+  select x.gladiator_id,
+    count(*) filter (where x.kind='arena') as arena,count(*) filter (where x.kind='arena' and x.won) as arena_won,
+    count(*) filter (where x.kind='tournament') as tournament,count(*) filter (where x.kind='tournament' and x.won) as tournament_won,
+    count(*) filter (where x.kind='expedition') as expedition,count(*) filter (where x.kind='expedition' and x.won) as expedition_won
+  from (
+    select d.gladiator_id,d.kind,case when b.bout is null then r.summary->>'result' else b.bout->>'result' end='victory' as won
+    from public.result_details d
+    join public.recent_results r on r.activity_id=d.activity_id and r.reveal_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+    left join lateral jsonb_array_elements(d.bouts) b(bout) on true
+    union all
+    select p.gladiator_id,'tournament',b.result->>'winnerId'=p.gladiator_id::text
+    from public.tournament_placements p
+    join public.recent_results r on r.activity_id=p.activity_id and r.reveal_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+    join public.tournament_bout_results b on b.tournament_id=p.tournament_id and b.result->>'bye'='false'
+      and b.reveal_at_ms<=floor(extract(epoch from clock_timestamp())*1000)::bigint
+      and case when jsonb_typeof(b.result->'participants')='array' then jsonb_array_length(b.result->'participants')=2 else false end
+      and b.result->'participants' @> jsonb_build_array(jsonb_build_object('gladiatorId',p.gladiator_id))
+  ) x
+  group by x.gladiator_id;
+revoke all on public.gladiator_history_counts from public,anon,authenticated,service_role;
+grant select on public.gladiator_history_counts to service_role;
+
+-- public.gladiator_history_page: 32-security-fixes.sql. The view's query restated for one gladiator and kind (S-02), with the view's
+--   change above: a v3 evening is one row a bout, keyed <activity id>:<round> (38 characters, within the 80 of a cursor id).
+create or replace function public.gladiator_history_page(gladiator_id uuid, history_kind text, after_ms bigint default null,
+  after_entry text default null)
+returns table(kind text, entry_id text, activity_id uuid, fought_at_ms bigint, settled_at_ms bigint, result text, success boolean,
+  replay_expires_at_ms bigint, arena_mode text, league text, tournament_id text, round text, place integer, expedition_id text,
+  opponent jsonb)
+language plpgsql stable security invoker set search_path='' as $$
+#variable_conflict use_column
+begin
+  if gladiator_history_page.gladiator_id is null then
+    raise exception using errcode='22023', message='history: a gladiator id is required';
+  end if;
+  if coalesce(history_kind not in ('arena','tournament','expedition'),true) then
+    raise exception using errcode='22023', message='history: the kind is arena, tournament or expedition';
+  end if;
+  if (after_ms is null)<>(after_entry is null) then
+    raise exception using errcode='22023', message='history: a cursor needs both after_ms and after_entry';
+  end if;
+  if char_length(after_entry)>80 then
+    raise exception using errcode='22023', message='history: a cursor id is at most 80 characters';
+  end if;
+  return query
+  select h.kind,h.entry_id,h.activity_id,h.fought_at_ms,h.settled_at_ms,h.result,h.success,h.replay_expires_at_ms,h.arena_mode,h.league,
+    h.tournament_id,h.round,h.place,h.expedition_id,h.opponent
+  from (
+    select d.gladiator_id,d.kind,case when b.bout is null then d.activity_id::text else d.activity_id::text||':'||(b.bout->>'round') end as entry_id,
+      d.activity_id,d.fought_at_ms,r.reveal_at_ms as settled_at_ms,
+      case when b.bout is null then r.summary->>'result' else b.bout->>'result' end as result,
+      case when b.bout is null then (r.summary->'success')='true'::jsonb else b.bout->>'result'='victory' end as success,
+      case when k.kept then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric::bigint end as replay_expires_at_ms,
+      case when d.kind='arena' and m.mode='unranked' then 'unranked' end as arena_mode,
+      d.league,null::text as tournament_id,null::text as round,null::integer as place,d.expedition_id,
+      -- The bout's other participant, while the replay is kept: exactly two, exactly one of them this gladiator (an NPC has no id).
+      case when k.kept and d.kind='arena' then (select case when jsonb_array_length(l.ps)=2
+          and (select count(*) from jsonb_array_elements(l.ps) q where q->>'gladiatorId'=d.gladiator_id::text)=1 then
+          (select jsonb_build_object('name',q->>'name','npc',q->>'gladiatorId' is null)
+            ||case when m.mode='unranked' and q->>'gladiatorId' is not null and q->>'botTeam'='ludus-nimbus'
+              then jsonb_build_object('botTeam','ludus-nimbus') else '{}'::jsonb end
+            from jsonb_array_elements(l.ps) q where q->>'gladiatorId' is distinct from d.gladiator_id::text
+              and jsonb_typeof(q->'name')='string' and q->>'name'<>'' limit 1) end
+        from (select s.stage->'battleLog'->'participants' as ps from public.activity_stages s
+          where s.activity_id=d.activity_id and s.stage->>'kind'='bout' and jsonb_typeof(s.stage->'battleLog'->'participants')='array'
+            and s.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+            and (b.bout is null or s.ordinal=(b.bout->>'round')::integer)
+          order by s.ordinal desc limit 1) l) end as opponent
+    from public.result_details d
+    join public.recent_results r on r.activity_id=d.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    left join lateral jsonb_array_elements(d.bouts) b(bout) on true
+    cross join lateral (select case when b.bout is null then r.summary->>'arenaMode' else b.bout->>'arenaMode' end as mode) m
+    cross join lateral (select coalesce(r.summary->'replayExpiry'->>'state'='available' and case when jsonb_typeof(r.summary->'replayExpiry'->'expiresAtMs')='number'
+      then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric>floor(extract(epoch from statement_timestamp())*1000) else false end,false) as kept) k
+    where d.gladiator_id=gladiator_history_page.gladiator_id and d.kind=history_kind
+    union all
+    select p.gladiator_id,'tournament',b.bout_id,p.activity_id,b.reveal_at_ms,r.reveal_at_ms,
+      case when b.result->>'winnerId'=p.gladiator_id::text then 'victory' else 'defeat' end,b.result->>'winnerId'=p.gladiator_id::text,
+      case when k.kept then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric::bigint end,
+      null::text,v.league,p.tournament_id,
+      case when jsonb_typeof(v.bracket->'rounds')<>'number' then 'Round '||b.round
+        when b.round=(v.bracket->>'rounds')::integer then 'Final' when b.round=(v.bracket->>'rounds')::integer-1 then 'Semifinal'
+        when b.round=(v.bracket->>'rounds')::integer-2 then 'Quarterfinal' else 'Round '||b.round end,
+      p.place,null::text,
+      case when k.kept then (select jsonb_build_object('name',q->>'name','npc',false) from jsonb_array_elements(b.result->'participants') q
+        where q->>'gladiatorId' is distinct from p.gladiator_id::text and jsonb_typeof(q->'name')='string' and q->>'name'<>'' limit 1) end
+    from public.tournament_placements p
+    join public.recent_results r on r.activity_id=p.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    join public.tournament_views v on v.id=p.tournament_id
+    join public.tournament_bout_results b on b.tournament_id=p.tournament_id and b.result->>'bye'='false'
+      and b.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+      and case when jsonb_typeof(b.result->'participants')='array' then jsonb_array_length(b.result->'participants')=2 else false end
+      and b.result->'participants' @> jsonb_build_array(jsonb_build_object('gladiatorId',p.gladiator_id))
+    cross join lateral (select coalesce(r.summary->'replayExpiry'->>'state'='available' and case when jsonb_typeof(r.summary->'replayExpiry'->'expiresAtMs')='number'
+      then (r.summary->'replayExpiry'->>'expiresAtMs')::numeric>floor(extract(epoch from statement_timestamp())*1000) else false end,false) as kept) k
+    where p.gladiator_id=gladiator_history_page.gladiator_id and history_kind='tournament'
+  ) h
+  where after_ms is null or h.fought_at_ms<after_ms or (h.fought_at_ms=after_ms and h.entry_id>after_entry)
+  order by h.fought_at_ms desc,h.entry_id
+  limit 20;
+end $$;
+revoke all on function public.gladiator_history_page(uuid,text,bigint,text) from public,anon,authenticated,service_role;
+grant execute on function public.gladiator_history_page(uuid,text,bigint,text) to anon,authenticated,service_role;
+
+-- public.gladiator_history_tally: 32-security-fixes.sql. The counts view's query restated for one gladiator (S-02), with its change
+--   above: a v3 evening counts each of its bouts and each won bout.
+create or replace function public.gladiator_history_tally(gladiator_id uuid)
+returns table(arena bigint, arena_won bigint, tournament bigint, tournament_won bigint, expedition bigint, expedition_won bigint)
+language plpgsql stable security invoker set search_path='' as $$
+#variable_conflict use_column
+begin
+  if gladiator_history_tally.gladiator_id is null then
+    raise exception using errcode='22023', message='history: a gladiator id is required';
+  end if;
+  return query
+  select count(*) filter (where x.kind='arena'),count(*) filter (where x.kind='arena' and x.won),
+    count(*) filter (where x.kind='tournament'),count(*) filter (where x.kind='tournament' and x.won),
+    count(*) filter (where x.kind='expedition'),count(*) filter (where x.kind='expedition' and x.won)
+  from (
+    select d.kind,case when b.bout is null then r.summary->>'result' else b.bout->>'result' end='victory' as won
+    from public.result_details d
+    join public.recent_results r on r.activity_id=d.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    left join lateral jsonb_array_elements(d.bouts) b(bout) on true
+    where d.gladiator_id=gladiator_history_tally.gladiator_id
+    union all
+    select 'tournament',b.result->>'winnerId'=p.gladiator_id::text
+    from public.tournament_placements p
+    join public.recent_results r on r.activity_id=p.activity_id and r.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+    join public.tournament_bout_results b on b.tournament_id=p.tournament_id and b.result->>'bye'='false'
+      and b.reveal_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+      and case when jsonb_typeof(b.result->'participants')='array' then jsonb_array_length(b.result->'participants')=2 else false end
+      and b.result->'participants' @> jsonb_build_array(jsonb_build_object('gladiatorId',p.gladiator_id))
+    where p.gladiator_id=gladiator_history_tally.gladiator_id
+  ) x;
+end $$;
+revoke all on function public.gladiator_history_tally(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.gladiator_history_tally(uuid) to anon,authenticated,service_role;
 
 notify pgrst, 'reload schema';
 commit;

@@ -8,6 +8,8 @@ import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs
 import { handleCommand } from '../../supabase/functions/_shared/backend/commands.ts';
 import { makeVerifier } from '../../supabase/functions/_shared/backend/auth.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { arenaOutcomes, eveningRating, type ArenaAssignment } from '../../supabase/functions/_shared/domain/arena.ts';
+import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
 import type { ItemInstance } from '../../supabase/functions/_shared/contracts/reads.ts';
 
 // 2.0 balance Task 10 (plan docs/superpowers/plans/2026-11-17-2.0-balance.md, SQL35 section 1): the retained v3 row, the
@@ -269,11 +271,12 @@ describe('rules v3 at work', () => {
       .toEqual([{ n: 3 * (3 + party.length) }]);
   }, 180_000);
 
-  // The v3 evening of that day (slot 302, a tournament slot) as far as SQL35 section 3 takes it (Task 12): the pairing job sends the
-  // 54-slot history window (the v3 worker refuses v2's 18-slot input as invalid-input, Task 10 evidence green-db-third-evening-diag.log),
-  // the real worker pairs two regular entrants into a three-bout evening beside a two-entrant bracket, and every bout's v3 simulation
-  // is accepted. Revealing and settling an evening's three bouts is section 4's (Task 13): its reveal and settlement still read one bout.
-  it('pairs and simulates the v3 evening of that day: Arena with two entrants and a tournament slot', async () => {
+  // The v3 evening of that day (slot 302, a tournament slot), end to end: the pairing job sends the 54-slot history window (the v3
+  // worker refuses v2's 18-slot input as invalid-input, Task 10 evidence green-db-third-evening-diag.log), the real worker pairs two
+  // regular entrants into a three-bout evening beside a two-entrant bracket (SQL35 section 3, Task 12), and every bout's v3 simulation
+  // is accepted; each entrant's three bouts are revealed at minute 60 and settled together at minute 80, and its history lists them
+  // one row a bout (section 4, Task 13).
+  it('pairs, simulates, reveals and settles the v3 evening of that day: Arena with two entrants and a tournament slot', async () => {
     await resetWorld(301);
     const evening = (choice: unknown) => fighter({ firstSlot: 302, schedule: day(REST, REST, choice) });
     const regular = [await evening({ kind: 'arena' }), await evening({ kind: 'arena' })];
@@ -316,8 +319,38 @@ describe('rules v3 at work', () => {
       expect(log.rulesVersion).toBe('v3');
       for (const participant of log.participants) expect(participant).toHaveProperty('arenaHitBonus');
     }
+
+    // Revealed at minute 60 and settled at minute 80 (Task 13): each regular entrant's three bouts are its stages 1-3, each with its own
+    // log, before its results (stage 4); its accepted outcomes and its summary are the domain's (arena.ts arenaOutcomes per bout under
+    // its frozen seed, eveningRating once); its history lists one row a bout.
+    await drain(302, token);
+    for (const entrant of regular) {
+      const [activity] = await sql`select id::text,summary,starts_at_ms::float8 as starts,ends_at_ms::float8 as ends from public.activities
+        where gladiator_id=${entrant.gid} and slot_index=302`;
+      const bouts = await sql`select x.round::int as round,x.kind,x.seed,x.assignment,s.side::int as side,r.log,r.outcomes->(s.side::integer) as outcome
+        from private.arena_assignment_sides s join private.arena_assignments x on x.battle_id=s.battle_id join private.arena_results r on r.battle_id=x.battle_id
+        where s.activity_id=${activity.id} order by x.round`;
+      expect(bouts.map(bout => bout.round)).toEqual([1, 2, 3]);
+      const stages = await sql`select ordinal::int,stage->>'kind' as kind,reveal_at_ms::float8 as reveal,stage->'battleLog' as log from public.activity_stages
+        where activity_id=${activity.id} order by ordinal`;
+      const minute60 = activity.starts + 3_600_000;
+      expect(stages.map(stage => [stage.ordinal, stage.kind, stage.reveal])).toEqual([[0, 'staging', activity.starts], [1, 'bout', minute60],
+        [2, 'bout', minute60], [3, 'bout', minute60], [4, 'return', activity.ends]]);
+      expect(stages.slice(1, 4).map(stage => stage.log)).toEqual(bouts.map(bout => bout.log));
+      const outcomes = bouts.map(bout => arenaOutcomes(bout.assignment as ArenaAssignment, bout.log, bout.seed)[bout.side]);
+      expect(bouts.map(bout => bout.outcome)).toEqual(JSON.parse(JSON.stringify(outcomes)));
+      const before = bouts[0].assignment.sides[bouts[0].side].rating as number;
+      const after = eveningRating(before, outcomes.map(outcome => outcome.ratingDelta), RULES_V3);
+      const won = outcomes.filter(outcome => outcome.success).length;
+      expect(activity.summary).toMatchObject({ resolvedKind: 'arena', result: won >= 2 ? 'victory' : 'defeat', success: won >= 2, ratingDelta: after - before,
+        rewards: { money: 0, xp: 0, renown: outcomes.reduce((sum, outcome) => sum + outcome.rewards.renown, 0) },
+        bouts: outcomes.map((outcome, i) => ({ round: i + 1, kind: bouts[i].kind, result: outcome.result, renown: outcome.rewards.renown, ratingDelta: outcome.ratingDelta })) });
+      expect((await sql`select rating::int from private.arena_ratings where gladiator_id=${entrant.gid} and season_index=${bouts[0].assignment.seasonId}`)
+        .map(row => row.rating)).toEqual([after]);
+      expect((await sql`select entry_id,result from public.gladiator_history_page(${entrant.gid}::uuid,'arena')`).map(row => ({ ...row })))
+        .toEqual(outcomes.map((outcome, i) => ({ entry_id: `${activity.id}:${i + 1}`, result: outcome.result })));
+    }
   }, 180_000);
-  it.todo('reveals and settles the v3 evening of that day: each entrant\'s three bouts revealed at minute 60 and settled together (Task 13)');
 
   it('settles v2 work left open across the switch with v2', async () => {
     await resetWorld(301);

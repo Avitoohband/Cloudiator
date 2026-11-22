@@ -269,6 +269,35 @@ describe('protected Data API adapters', () => {
         await expect(readHistoryCounts(api({ gladiator_history_tally: [broken] }, calls), GID)).rejects.toMatchObject({ code: 'unavailable' });
       }
     });
+    // 2.0 balance Task 13 (SQL35 section 4): a v3 Arena evening is one history row a bout, keyed `<activity id>:<round>` (round 1-3),
+    // each with its own result, mode and opponent; the cursor may end on one.
+    it('reads a v3 evening\'s three bout rows, keyed by activity and round, and a cursor on one', async () => {
+      const calls: string[] = [], methods: string[] = [];
+      const bout = (round: number, over: Record<string, unknown> = {}) => arenaRow(1, { entry_id: `${ACT(1)}:${round}`, fought_at_ms: 9_000_000,
+        result: round === 2 ? 'defeat' : 'victory', success: round !== 2, ...over });
+      const evening = [bout(1, { opponent: { name: 'Varro', npc: false } }), bout(2, { opponent: { name: 'Silver Sentinel', npc: true } }),
+        bout(3, { arena_mode: 'unranked', opponent: { name: 'Nimbus Kael', npc: false, botTeam: 'ludus-nimbus' } })];
+      const page = await readHistory(api({ gladiator_history_page: [arenaRow(0), ...evening] }, calls, methods), GID, 'arena');
+      expect(page.rows.map(row => [row.entryId, row.activityId, row.foughtAtMs, row.result, row.success, row.arenaMode, row.opponent])).toEqual([
+        [ACT(0), ACT(0), 9_000_000, 'victory', true, undefined, { name: 'Foe 0', npc: false }],
+        [`${ACT(1)}:1`, ACT(1), 9_000_000, 'victory', true, undefined, { name: 'Varro', npc: false }],
+        [`${ACT(1)}:2`, ACT(1), 9_000_000, 'defeat', false, undefined, { name: 'Silver Sentinel', npc: true }],
+        [`${ACT(1)}:3`, ACT(1), 9_000_000, 'victory', true, 'unranked', { name: 'Nimbus Kael', npc: false, botTeam: 'ludus-nimbus' }]]);
+      // A full page ending on a bout row: its key (the activity id and round) is the cursor, sent as the after_entry argument.
+      const full = await readHistory(api({ gladiator_history_page: [...Array.from({ length: 17 }, (_, n) => arenaRow(n + 2)), ...evening] }, calls), GID, 'arena');
+      expect(full.nextCursor).toBe(`9000000:${ACT(1)}:3`);
+      await readHistory(api({}, calls, methods), GID, 'arena', full.nextCursor!);
+      expect([...new URL(`http://local${calls.at(-1)}`).searchParams]).toEqual([['gladiator_id', GID], ['history_kind', 'arena'], ['after_ms', '9000000'],
+        ['after_entry', `${ACT(1)}:3`]]);
+      // A bout key of another activity, a round outside 1-3, a padded round or a bout key outside the Arena is not a row this client shows.
+      const bad = [bout(1, { entry_id: `${ACT(2)}:1` }), bout(1, { entry_id: `${ACT(1)}:4` }), bout(1, { entry_id: `${ACT(1)}:0` }), bout(1, { entry_id: `${ACT(1)}:01` })];
+      expect((await readHistory(api({ gladiator_history_page: bad }, calls), GID, 'arena')).rows).toEqual([]);
+      const trip = { ...bout(1), kind: 'expedition', league: null, opponent: null, expedition_id: 'woodland' };
+      expect((await readHistory(api({ gladiator_history_page: [trip] }, calls), GID, 'expedition')).rows).toEqual([]);
+      for (const cursor of [`1:${ACT(1)}:4`, `1:${ACT(1)}:1:2`, `1:${ACT(1)}:`]) {
+        await expect(readHistory(api({}, calls), GID, 'arena', cursor), cursor).rejects.toMatchObject({ code: 'unavailable' });
+      }
+    });
     // Review Focus 4 (S-02): the functions refuse a malformed call with SQLSTATE 22023 (HTTP 400); the client shows it as `unavailable`.
     it('reads a refused call (22023, HTTP 400) as unavailable', async () => {
       const refusing = createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false }, global: { fetch: async () =>
@@ -697,6 +726,22 @@ describe('v3 logs keep the Arena aim', () => {
     const { arenaHitBonus: _absent, ...retained } = party(0).participants[0];
     const older = { ...party(0), rulesVersion: 'v2', participants: [retained, party(0).participants[1]] };
     expect(await readDungeonFight(serve({ dungeon_fights: { log: older } }), run, 1)).toEqual(older);
+  });
+
+  // 2.0 balance Task 13 (SQL35 section 4): a v3 evening's timeline holds one bout stage a round (ordinals 1-3, revealed together at
+  // minute 60), each with its own log and v3 battle id (`arena:<slot>:r<round>:<a>:<b>`, `...:npc`, `...:bot:<id>`), then its results
+  // (ordinal 4). The client reads every one as it is.
+  it('reads a v3 evening\'s timeline: one bout stage a round with its own battle id, then its results', async () => {
+    const at = NOW - 60_000, bot = 'b0000000-0000-4000-8000-000000000001';
+    const bout = (round: number, battleId: string, extra: Record<string, unknown> = {}) => ({ id: `a:${round}`, kind: 'bout', label: `Bout ${round} of 3: victory`,
+      revealedAtMs: at, startedAtMs: at, endsAtMs: at + 9_000, battleLog: duel(battleId), ...extra });
+    const ids = ['arena:302:r1:g1:g2', 'arena:302:r2:g1:npc', `arena:302:r3:g1:bot:${bot}`];
+    const stages = [{ id: 'a:0', kind: 'staging', label: 'Warming up', revealedAtMs: at - 3_600_000, startedAtMs: at - 3_600_000, endsAtMs: at },
+      bout(1, ids[0]), bout(2, ids[1]), bout(3, ids[2], { arenaMode: 'unranked' }),
+      { id: 'a:4', kind: 'return', label: 'Results credited', revealedAtMs: NOW, startedAtMs: NOW, endsAtMs: NOW }];
+    const timeline = await readTimeline(serve({ visible_events: stages.map((stage, ordinal) => ({ ordinal, stage })), recent_results: null }), 'a', { ownerSummary: false });
+    expect(timeline.stages).toEqual(stages);
+    expect(timeline.stages.filter(stage => stage.kind === 'bout').map(stage => stage.battleLog!.battleId)).toEqual(ids);
   });
 
   it('refuses a party log whose Arena aim is negative or not a number', async () => {

@@ -49,6 +49,56 @@
   border: 0;
 }
 
+/* 2.0 balance (the approved mockup, Task 15): the free attribute reset's offer under the class line, until it is used. Plan a build with it ›
+   opens Plan a build (as Spend points does); a phone's 44 px target. */
+.resetOffer {
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #4fb58a;
+  border-left: 4px solid #4fb58a;
+  border-radius: 8px;
+  background: #16302a;
+}
+
+.resetOffer p {
+  margin: 0 0 0.35rem;
+  font-size: 0.85rem;
+}
+
+.resetOffer p:last-child {
+  margin-bottom: 0;
+}
+
+.resetOffer .resetEyebrow {
+  margin: 0 0 0.25rem;
+  color: #9be3c0;
+  font-size: 0.65rem;
+}
+
+.resetLink {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: 700 0.85rem system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.resetLink:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (hover: none), (max-width: 480px) {
+  .resetLink {
+    min-height: 44px;
+  }
+}
+
 .stale {
   display: flex;
   flex-wrap: wrap;

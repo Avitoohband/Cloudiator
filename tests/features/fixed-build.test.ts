@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { BuildView } from '@contracts/reads';
 import type { BuildInput } from '@domain/types';
-import { fixedClassAndPoints, fixedKey, pointsToSpend, refloored } from '../../src/features/build/fixed-build';
+import { fixedClassAndPoints, fixedKey, pointsToSpend, refloored, takenBackNote } from '../../src/features/build/fixed-build';
 
 // The build form's floor (Avi, 2026-10-28): the class and every attribute are fixed at the CURRENT build's. The current build can move
 // under an open form without the build version moving (the boundary applies a pending build), so a draft is raised to the new floor.
@@ -62,4 +62,31 @@ it('counts the points to spend as the build planner opens with them', () => {
   expect(pointsToSpend(owner(58, build({ version: 2, allocations: { strength: 53, agility: 2, vitality: 1, endurance: 1, precision: 1 } })))).toBe(0);
   // A pending build from before the release below the current floor counts at the floor, as the planner's draft does.
   expect(pointsToSpend(owner(58, build({ version: 2, allocations: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } })))).toBe(49);
+});
+
+// 2.0 balance Task 15 (plan decision D7): a pending build that uses the free attribute reset keeps its lower points (its floor is zero), so
+// the planner opens with them and the points to spend count them; the class is still the current one. The status line names what was taken back.
+it('keeps a pending free-reset build\'s lower points, and counts the points to spend from them', () => {
+  const reset = build({ version: 2, allocations: { strength: 6, agility: 0, vitality: 1, endurance: 1, precision: 0 } });
+  expect(fixedClassAndPoints(reset, build(), true)).toEqual({ classId: 'berserker', allocations: reset.allocations });
+  expect(fixedClassAndPoints(build({ classId: 'guardian', allocations: reset.allocations }), build(), true).classId).toBe('berserker');
+  // Without the flag the floor holds, as before.
+  expect(fixedClassAndPoints(reset, build()).allocations).toEqual({ strength: 6, agility: 2, vitality: 1, endurance: 1, precision: 1 });
+  const owner = (pending: BuildView, freeReset?: true) => ({ currentBuild: build(), progression: { earnedAttributePoints: 10 },
+    pendingBuild: { build: pending, effectiveSlotIndex: 2, reservedMoney: 0, reservedItemIds: [], operationId: 'pending', ...(freeReset ? { freeReset } : {}) } });
+  // 8 points placed of 10: 2 to spend with the reset; at the floor (10 points) none without it.
+  expect(pointsToSpend(owner(reset, true))).toBe(2);
+  expect(pointsToSpend(owner(reset))).toBe(0);
+  expect(pointsToSpend(owner(build({ version: 2, allocations: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } }), true))).toBe(10);
+});
+
+it('says the points taken back from the current build, attribute by attribute (free reset)', () => {
+  const current = { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 };
+  expect(takenBackNote(current, { strength: 4, agility: 0, vitality: 3, endurance: 2, precision: 0 })).toBe('4 points taken back: 2 from Agility, 2 from Precision.');
+  expect(takenBackNote(current, { ...current, vitality: 1 })).toBe('1 point taken back: 1 from Vitality.');
+  expect(takenBackNote(current, { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 }))
+    .toBe('10 points taken back: 2 from Strength, 2 from Agility, 2 from Vitality, 2 from Endurance, 2 from Precision.');
+  // Nothing below the current build: no line, whatever was added.
+  expect(takenBackNote(current, current)).toBe('');
+  expect(takenBackNote(current, { ...current, strength: 7 })).toBe('');
 });

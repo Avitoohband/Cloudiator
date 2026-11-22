@@ -50,12 +50,15 @@ export function parseCommand(value: unknown): GameCommand | null {
       valid = shape('expectedVersion', 'day') && integer(value.expectedVersion, 1) && exact(day, [...RULES_V1.clock.phases])
         && RULES_V1.clock.phases.every(phase => { const choice = day[phase]; return choiceShape(choice) && choiceAllowedInPhase(phase, choice, RULES_V2); }); break;
     }
-    case 'queue-build':
-      valid = (shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment')
-        || (shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment', 'healthPotionBelow')
-          && HEALTH_POTION_SHARES.some(share => share === value.healthPotionBelow))) && integer(value.expectedVersion, 1)
+    // The optional health-potion share (one of the shares) and the optional free reset (2.0 balance: exactly true), each alone or both.
+    case 'queue-build': {
+      const optional = ['healthPotionBelow', 'freeReset'].filter(key => Object.hasOwn(value, key));
+      valid = shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment', ...optional)
+        && (!optional.includes('healthPotionBelow') || HEALTH_POTION_SHARES.some(share => share === value.healthPotionBelow))
+        && (!optional.includes('freeReset') || value.freeReset === true) && integer(value.expectedVersion, 1)
         && oneOf(value.classId, Object.keys(RULES_V1.classes)) && oneOf(value.stance, Object.keys(RULES_V1.stances)) && allocation(value.allocation)
         && exact(value.equipment, ['weapon', 'offHand', 'head', 'body', 'feet']) && Object.values(value.equipment).every(id => id === null || uuid(id)); break;
+    }
     case 'cancel-build': valid = shape('expectedVersion') && integer(value.expectedVersion, 1); break;
     case 'buy-shop': valid = shape('catalogId', 'catalogVersion', 'quantity') && typeof value.catalogId === 'string'
       && (Object.hasOwn(CATALOG_V1.items, value.catalogId) || Object.hasOwn(CATALOG_V1.cosmetics, value.catalogId) || isPotion(value.catalogId))

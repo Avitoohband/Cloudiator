@@ -36,7 +36,8 @@
 --      active, advances public.world_revision_state.revision once (the deferred mirror publishes the version at commit), stores and
 --      returns {ok:true, version:'v3', switchedAtMs, replayed:false}. Boundaries opened afterwards freeze v3; a boundary, snapshot,
 --      job or tournament frozen before keeps v2 and runs with the v2 executors (runbook "Retained-rule deployments"). No wallet,
---      build or gladiator changes: v2 and v3 share the economy.
+--      build or gladiator changes: v2 and v3 share the economy. Section 6 adds, after the refusals, the population fence and the
+--      free attribute reset: one grant for every gladiator then in camp but a bot (see section 6).
 --
 -- 2. v3 fighters carry Arena aim; dungeon results freeze the entry boss (Task 11).
 --    - Every v3 fighter snapshot carries arenaHitBonus, its weapon's Arena aim: a JSON number from 0 to 0.05 (RULES_V3.combat.
@@ -166,7 +167,7 @@
 --      strictly lower rate can drop). For each, in gladiator order: its demotion row, its league one lower, its cap there with the
 --      season, its row applied. Then it lifts a cap as repromotionAllowed: demoted in an earlier season, in its capped league, 60
 --      bouts there this season, at least half won, and its index league above the cap; the league itself rises at the gladiator's
---      next boundary. A v1 or v2 season closes as before.
+--      next boundary (one league per lift: section 6). A v1 or v2 season closes as before.
 --    - private.boundary_recompute_leagues (restated from 24-dungeons.sql): a capped gladiator is placed at least(index league, cap),
 --      never below its league, so a demoted gladiator stays down until a close lifts its cap; and whenever a league rises (in any
 --      version, so promotions before the switch count) it records that season as the promotion season (protection: that season
@@ -174,8 +175,40 @@
 --    - A backfill (reapplicable, keeps recorded seasons): each human gladiator above Bronze rose into its league in the first season
 --      it holds a rating row there (the recompute inserts that row when it rises), recorded as its promotion season.
 --
+-- 6. The free attribute reset (Task 15; Avi's decision of 2026-11-17: one free, optional attribute reset per gladiator, available after
+--    the 2.0 release, once; plan decision D7). It is used through Plan a build: queue-build with freeReset, the class unchanged, points
+--    may go down. The grant is spent when that build takes effect at its boundary; cancelling or revising the pending build before then
+--    keeps it.
+--    - public.attribute_resets (new): one row per granted gladiator (on delete cascade): granted_at_ms, and used_at_ms and used_slot,
+--      both null until its reset build takes effect (attribute_resets_used_check), then set once. Row security on; its owner reads its
+--      own row through the owner_read recipe of public.stamina_potion_days, because the owner read (public.owner_state, an invoker
+--      view a signed-in player reads) shows it; service_role SELECT and UPDATE; no client role writes it. (The plan named a private,
+--      service_role-only table; an invoker owner read cannot read the private schema.)
+--    - private.switch_to_rules_v3 (section 1's statement, edited in place): after its refusals, the population fence of
+--      21-economy.sql's switch: it takes the advisory lock (1600001,1) exclusively, which every gladiator creation (public.create_gladiator,
+--      private.create_bot, 24-dungeons.sql) holds shared from before its account lock to its commit, so the creations under way commit
+--      first and new ones wait for the switch's commit (they are created under v3, without a reset). Then, in a separate READ COMMITTED
+--      statement that sees every gladiator committed by then, it grants one reset (granted_at_ms = switchedAtMs) to each one that is not
+--      in private.bots, in the switch's transaction. Its result is unchanged; a replay grants nothing.
+--    - private.planning_command (section 1's statement, edited in place), queue-build: an optional freeReset, exactly true, alone or with
+--      the health-potion share (batch-2 ruling R12); any other value is invalid. It needs v3 active and the gladiator's grant unused,
+--      else invalid. The class stays the current build's; the "no attribute below the current build" check is skipped: every attribute
+--      is a number from 0 and the points together stay within the points earned (a revision with freeReset keeps that zero floor). The
+--      pending build carries freeReset: true beside its build, and the health-potion share is the one sent, else the current build's,
+--      else 40, as for any build. A build queued without it replaces a pending reset build like any other, and keeps the grant.
+--    - private.apply_pending_build (restated from 02-build-schedule.sql): when a pending build with freeReset takes effect, it sets the
+--      grant's used_at_ms (private.planning_now_ms()) and used_slot (the boundary's slot), once; a missing unused grant raises.
+--    - public.owner_state (restated from 34-items.sql): attributeReset, null without a grant, 'used' once spent, 'pending' while the
+--      pending build has freeReset, else 'available'; and attributeResetUsedAtMs, the start of the slot the reset build took effect in
+--      (used_slot x 4,800,000), or null.
+--    - private.close_season (section 5's statement, edited in place; the controller's ruling on Task 14's review, Minor 4): a lifted cap
+--      raises the league ONE step (the proposal's "the next threshold"), never two at once: the lift moves the cap to the league above
+--      it, or removes it when that league is the gladiator's index league; private.boundary_recompute_leagues (unchanged) then places
+--      the gladiator at least(index league, cap) at its next boundary, and each further league needs another earned lift.
+--
 -- Lock order (section 1): the switch takes the coordinator row, as every boundary step does, and writes only private.rules_versions,
--- public.world_revision_state and private.rules_switches (no account, gladiator or wallet lock). A command that reads the active
+-- public.world_revision_state and private.rules_switches (no account, gladiator or wallet lock); section 6 adds the population fence
+-- after the coordinator and its inserts into public.attribute_resets. A command that reads the active
 -- version (a dungeon choice, a salvage sale) answers the same under v2 and v3, except a salvage sale prepared under v2 that waits
 -- across the switch: it answers unavailable, as across the economy switch, and is prepared again. The restated functions keep
 -- their sources' locks.
@@ -212,6 +245,14 @@
 -- order can deadlock with it; PostgreSQL aborts one, and an aborted boundary is retried whole). private.boundary_recompute_leagues
 -- reads and writes the member's league state row under the account lock and gladiator row it already holds; private.guard_league
 -- reads private.league_demotions inside the update it guards. The other restated and edited functions keep their sources' locks.
+--
+-- Lock order (section 6): creating public.attribute_resets locks nothing else. The switch takes the coordinator row, then the
+-- population fence (advisory lock 1600001,1, exclusive), then inserts the grants: no account, gladiator or wallet lock. A creation
+-- takes the fence shared and then its account lock, and never the coordinator; boundary steps take the coordinator first and never
+-- the fence, so the switch can wait for a creation, and a creation for the switch's commit, but no cycle forms (as for the economy
+-- switch). queue-build reads the gladiator's grant under the account lock it already holds; private.apply_pending_build updates it
+-- under the same account lock and the builds row it already holds; the owner read takes no lock. A command that reads the active
+-- version while the switch commits sees v2 and no grant, or v3 and every grant (one commit).
 begin;
 
 -- 1. Rules v3 version plumbing and the fenced rules switch (Task 10).
@@ -1142,6 +1183,7 @@ revoke all on function private.inventory_command(uuid,uuid,jsonb,text) from publ
 grant execute on function private.inventory_command(uuid,uuid,jsonb,text) to service_role;
 
 -- private.planning_command: 34-items.sql. Dungeon choices are accepted in the afternoon under v3.
+--   Section 6: queue-build takes the free attribute reset (freeReset, exactly true; with or without the health-potion share).
 create or replace function private.planning_command(actor_id uuid, operation_id uuid, input jsonb, kind text) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
@@ -1232,8 +1274,13 @@ begin
     end if;
   elsif kind='queue-build' then
     -- SQL34 B3: an optional health-potion share, one of 0 (never), 25, 40 and 60; any other value is invalid.
+    -- SQL35 section 6: an optional freeReset, exactly true (the free attribute reset); any other value is invalid. The reset needs v3
+    -- active and the gladiator's grant unused (public.attribute_resets, read under the account lock): without one it is invalid.
     if prep is null or prep='null'::jsonb or (c ? 'healthPotionBelow'
-      and not coalesce(c->'healthPotionBelow' in ('0'::jsonb,'25'::jsonb,'40'::jsonb,'60'::jsonb),false)) then err:='invalid';
+      and not coalesce(c->'healthPotionBelow' in ('0'::jsonb,'25'::jsonb,'40'::jsonb,'60'::jsonb),false))
+      or (c ? 'freeReset' and c->'freeReset' is distinct from 'true'::jsonb) then err:='invalid';
+    elsif c ? 'freeReset' and (private.active_rules_version() is distinct from 'v3'
+      or not exists(select 1 from public.attribute_resets r where r.gladiator_id=g.id and r.used_at_ms is null)) then err:='invalid';
     else
       select coalesce(jsonb_agg(item order by id),'[]'::jsonb) into inventory from public.item_instances where gladiator_id=g.id;
       if prep->'baseline' is distinct from jsonb_build_object('currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
@@ -1244,8 +1291,15 @@ begin
           and r.operation_id is distinct from (b.pending_build->>'operationId')::uuid),0) into available from public.wallets w where w.gladiator_id=g.id;
         -- Fixed class and points: the class and every attribute are compared to the CURRENT build (b.current_build), never to the
         -- pending one, so a pending build may still be revised down to the current values (not below) and cancelled.
+        -- SQL35 section 6: with the free reset the class is still fixed, but an attribute may go down to 0 (its floor is zero, in a
+        -- revision too), and the points together stay within the points earned.
         if c->>'classId' is distinct from b.current_build->>'classId'
-          or exists(select 1 from jsonb_each(b.current_build->'allocations') a where jsonb_typeof(c->'allocation'->a.key) is distinct from 'number' or (c->'allocation'->a.key) < a.value) then err:='invalid';
+          or (not c ? 'freeReset' and exists(select 1 from jsonb_each(b.current_build->'allocations') a
+            where jsonb_typeof(c->'allocation'->a.key) is distinct from 'number' or (c->'allocation'->a.key) < a.value))
+          or (c ? 'freeReset' and (exists(select 1 from jsonb_each(b.current_build->'allocations') a
+              where jsonb_typeof(c->'allocation'->a.key) is distinct from 'number' or (c->'allocation'->a.key) < '0'::jsonb)
+            or (select sum(case when jsonb_typeof(c->'allocation'->a.key)='number' then (c->'allocation'->>a.key)::numeric end)
+              from jsonb_each(b.current_build->'allocations') a)>g.earned_points)) then err:='invalid';
         -- No build change costs gold any more (it was fee not in (0,100,200)); a null fee is refused too.
         elsif fee is distinct from 0 then err:='invalid';
         elsif available<fee then err:='insufficient-funds'; end if;
@@ -1265,7 +1319,9 @@ begin
       insert into public.pending_build_items select value::text::uuid,g.id,planning_command.operation_id from jsonb_array_elements_text(ids);
       update public.item_instances set item=jsonb_set(item,'{reservation}',jsonb_build_object('kind','pending-build','referenceId',planning_command.operation_id))
         where gladiator_id=g.id and id in (select item_id from public.pending_build_items where gladiator_id=g.id) and item->'reservation'='null'::jsonb;
-      result:=jsonb_build_object('build',next_build,'effectiveSlotIndex',effective,'reservedMoney',fee,'reservedItemIds',ids,'operationId',operation_id);
+      result:=jsonb_build_object('build',next_build,'effectiveSlotIndex',effective,'reservedMoney',fee,'reservedItemIds',ids,'operationId',operation_id)
+        -- SQL35 section 6: a free-reset build says so; private.apply_pending_build spends the grant when it takes effect.
+        ||case when c ? 'freeReset' then '{"freeReset":true}'::jsonb else '{}'::jsonb end;
       update public.builds set version=next_version,pending_build=result where gladiator_id=g.id;
       insert into private.pending_build_preparations values(g.id,operation_id,prep->'snapshot',(prep->>'staminaMaximum')::bigint,now_ms)
         on conflict(gladiator_id) do update set operation_id=excluded.operation_id,snapshot=excluded.snapshot,stamina_maximum=excluded.stamina_maximum,received_at_ms=excluded.received_at_ms;
@@ -1363,6 +1419,7 @@ alter table private.rules_switches enable row level security;
 revoke all on private.rules_switches from public,anon,authenticated,service_role;
 
 -- private.switch_to_rules_v3(): the fenced, owner-only switch from v2 to v3 (section 1 above). Replays its stored result first.
+--   Section 6: after the refusals, the population fence, then one free attribute reset for every gladiator but a bot, in this transaction.
 create or replace function private.switch_to_rules_v3() returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare prior jsonb; result jsonb; switched_at bigint;
@@ -1384,11 +1441,21 @@ begin
     raise exception using errcode='55000',message='unsupported transaction isolation';
   end if;
 
+  -- Section 6: the population fence (21-economy.sql's): every gladiator creation (public.create_gladiator, private.create_bot) holds
+  -- this lock shared from before its account lock to its commit, so taking it exclusively waits for the creations under way and holds
+  -- new ones until this transaction commits, when v3 is active: such a gladiator is created after the switch and has no reset.
+  perform pg_advisory_xact_lock(1600001,1);
+  switched_at:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  -- A separate READ COMMITTED statement after the fence wait sees every gladiator committed by then (plan decision D7): each one that is
+  -- not a bot gets its one free attribute reset, granted now.
+  insert into public.attribute_resets(gladiator_id,granted_at_ms)
+    select g.id,switched_at from public.gladiators g where not exists(select 1 from private.bots b where b.gladiator_id=g.id)
+    on conflict (gladiator_id) do nothing;
+
   update private.rules_versions set active=false where version='v2';
   update private.rules_versions set active=true where version='v3';
   -- mirror_rules_version copies the version at commit but does not advance the revision; the switch advances it once.
   update public.world_revision_state set revision=revision+1 where singleton;
-  switched_at:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
   result:=jsonb_build_object('ok',true,'version','v3','switchedAtMs',switched_at,'replayed',false);
   insert into private.rules_switches(version,switched_at_ms,result) values('v3',switched_at,result);
   return result;
@@ -2915,8 +2982,12 @@ begin
     -- league, 60 regular-Arena human bouts there this season, at least half of them won (RULES_V3.leagueDemotion.returnWinRate), and
     -- its index league (private.index_league_v3, from its stored level, earned points and historical gear) above the cap. The
     -- league itself rises at the gladiator's next boundary (private.boundary_recompute_leagues).
+    -- Section 6 (controller ruling on Task 14's review, Minor 4): a lift raises the cap ONE league (the proposal's "the next
+    -- threshold"), never two at once: the cap moves to the league above it, so the next boundary places the gladiator there, and a
+    -- further league needs another earned lift; the cap goes (null) when that league is its index league, which no cap then holds.
     for lifted in
-      select st.gladiator_id,g.owner_id from private.league_state st join public.gladiators g on g.id=st.gladiator_id
+      select st.gladiator_id,g.owner_id,st.capped_league,private.index_league_v3(g.level,g.earned_points,g.peak_strength) as index_league
+      from private.league_state st join public.gladiators g on g.id=st.gladiator_id
         join private.arena_ratings r on r.gladiator_id=st.gladiator_id and r.league=st.capped_league and r.season_index=season
       where st.capped_league is not null and st.demoted_season<season and g.league=st.capped_league
         and r.evening_human_wins+r.evening_human_losses>=60 and 2*r.evening_human_wins>=r.evening_human_wins+r.evening_human_losses
@@ -2924,7 +2995,9 @@ begin
       order by st.gladiator_id
     loop
       perform pg_advisory_xact_lock(hashtextextended(lifted.owner_id::text,0));
-      update private.league_state set capped_league=null where gladiator_id=lifted.gladiator_id;
+      update private.league_state set capped_league=case when private.league_rank(lifted.index_league)>private.league_rank(lifted.capped_league)+1
+        then (array['bronze','silver','gold','platinum','diamond','champion'])[private.league_rank(lifted.capped_league)+1] end
+        where gladiator_id=lifted.gladiator_id;
     end loop;
   end if;
   update public.seasons set closed_at_ms=now_ms where season_index=season;
@@ -2981,6 +3054,135 @@ insert into private.league_state(gladiator_id,promoted_season)
   where g.league<>'bronze' and not exists(select 1 from private.bots b where b.gladiator_id=g.id)
   group by g.id
   on conflict (gladiator_id) do nothing;
+
+-- 6. The free attribute reset (Task 15).
+
+-- One row per gladiator the rules switch granted the reset (every gladiator then in camp but a bot): when it was granted, and when and
+-- in which boundary's slot its reset build took effect (both null until then; set once, by private.apply_pending_build). It goes with
+-- its gladiator. Its owner reads it (the owner read is an invoker view), as public.stamina_potion_days; no client role writes it.
+create table if not exists public.attribute_resets (
+  gladiator_id uuid primary key references public.gladiators(id) on delete cascade,
+  granted_at_ms bigint not null check (granted_at_ms >= 0),
+  used_at_ms bigint check (used_at_ms >= 0),
+  used_slot bigint check (used_slot >= 0),
+  constraint attribute_resets_used_check check ((used_at_ms is null) = (used_slot is null))
+);
+alter table public.attribute_resets enable row level security;
+revoke all on public.attribute_resets from public,anon,authenticated,service_role;
+grant select on public.attribute_resets to authenticated;
+grant select,update on public.attribute_resets to service_role;
+drop policy if exists owner_read on public.attribute_resets;
+create policy owner_read on public.attribute_resets for select to authenticated using
+  (gladiator_id in (select id from public.gladiators where owner_id=(select auth.uid())));
+
+-- private.apply_pending_build: 02-build-schedule.sql. A free-reset build spends the grant when it takes effect.
+create or replace function private.apply_pending_build(gid uuid,boundary_slot bigint) returns boolean
+language plpgsql security invoker set search_path='' as $$
+declare actor uuid; b public.builds%rowtype; prep private.pending_build_preparations%rowtype; fee bigint; receipt uuid; total bigint;
+begin
+  if gid is null or boundary_slot is null or boundary_slot<0 then raise exception 'invalid boundary'; end if;
+  select owner_id into actor from public.gladiators where id=gid;
+  perform pg_advisory_xact_lock(hashtextextended(actor::text,0));
+  perform 1 from public.gladiators where id=gid for update;
+  select * into b from public.builds where gladiator_id=gid for update;
+  if b.pending_build is null or (b.pending_build->>'effectiveSlotIndex')::bigint>boundary_slot then return false; end if;
+  select * into prep from private.pending_build_preparations where gladiator_id=gid;
+  if not found or prep.operation_id<>(b.pending_build->>'operationId')::uuid then raise exception 'missing pending preparation'; end if;
+  select money into fee from public.reservations where gladiator_id=gid and operation_id=prep.operation_id and status='held' for update;
+  if not found then raise exception 'missing held fee'; end if;
+  update public.wallets set money=money-fee where gladiator_id=gid;
+  update public.reservations set status='consumed' where gladiator_id=gid and operation_id=prep.operation_id;
+  select receipt_id into receipt from public.operation_receipts where owner_id=actor and operation_id=prep.operation_id;
+  insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason) values(gid,receipt,-fee,0,'build');
+  update public.item_instances set item=jsonb_set(item,'{reservation}',case when id in (select item_id from public.pending_build_items where gladiator_id=gid)
+    then jsonb_build_object('kind','equipment','referenceId',gid) else 'null'::jsonb end)
+    where gladiator_id=gid and (item->'reservation'->>'kind' in ('equipment','pending-build') or id in (select item_id from public.pending_build_items where gladiator_id=gid));
+  select sum(value::text::bigint) into total from jsonb_each(b.pending_build->'build'->'allocations');
+  update public.gladiators set stamina_maximum=prep.stamina_maximum,stamina_current=least(stamina_current,prep.stamina_maximum),unspent_points=earned_points-total where id=gid;
+  -- SQL35 section 6: a free-reset build spends the gladiator's grant as it takes effect: used at this time, in this boundary's slot. The
+  -- queue checked the grant unused; one pending build at a time and nothing else spends it, so a missing grant is a broken invariant.
+  if b.pending_build->'freeReset'='true'::jsonb then
+    update public.attribute_resets set used_at_ms=private.planning_now_ms(),used_slot=boundary_slot where gladiator_id=gid and used_at_ms is null;
+    if not found then raise exception 'missing free reset'; end if;
+  end if;
+  update public.builds set current_build=pending_build->'build',pending_build=null where gladiator_id=gid;
+  delete from public.pending_build_items where gladiator_id=gid;
+  delete from private.pending_build_preparations where gladiator_id=gid;
+  return true;
+end $$;
+revoke all on function private.apply_pending_build(uuid,bigint) from public,anon,authenticated;
+grant execute on function private.apply_pending_build(uuid,bigint) to service_role;
+
+-- public.owner_state: 34-items.sql's view (section 6 above), with exactly two added keys and the join they read: attributeReset and
+--   attributeResetUsedAtMs, from the gladiator's public.attribute_resets row (left join ar) and its pending build. Every other key is
+--   unchanged. create or replace keeps the grants; the WITH clause restates security_invoker.
+create or replace view public.owner_state with (security_invoker=true) as
+select g.owner_id,jsonb_build_object(
+  'gladiatorId',g.id,'name',g.name,'appearance',g.appearance,'currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
+  'schedule',s.schedule,'scheduleVersion',s.version,'wallets',jsonb_build_object('money',w.money,'renown',w.renown),
+  'reservedFees',jsonb_build_object('money',coalesce((select sum(r.money) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0),
+    'renown',coalesce((select sum(r.renown) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0)),
+  'inventory',coalesce((select jsonb_agg(i.item order by i.id) from public.item_instances i where i.gladiator_id=g.id),'[]'::jsonb),'inventoryCapacity',60,
+  'buyBack',coalesce((select jsonb_agg(jsonb_build_object('saleId',x.id,'item',x.item,'price',x.price,'soldAtMs',x.sold_at_ms,
+      'expiresAtMs',x.sold_at_ms-x.sold_at_ms%14400000+14400000) order by x.id desc)
+    from (select n.id,n.item,n.price,n.sold_at_ms,n.bought_back_at_ms from public.npc_sales n where n.gladiator_id=g.id
+      and n.sold_at_ms/14400000=floor(extract(epoch from statement_timestamp())*1000)::bigint/14400000 order by n.id desc limit 10) x
+    where x.bought_back_at_ms is null),'[]'::jsonb),
+  'dailyReward',(select jsonb_build_object('day',case when d.claim_day>=utc.today then d.streak_day when d.claim_day=utc.today-1 then d.streak_day%7+1 else 1 end,
+      'missed',coalesce(d.claim_day<utc.today-1,false),'nextDayAtMs',(utc.today+1)*86400000,
+      'claimed',case when d.claim_day>=utc.today then (select r.result->'value' from public.operation_receipts r where r.receipt_id=d.receipt_id) end)
+    from (select floor(extract(epoch from statement_timestamp())*1000)::bigint/86400000 as today) utc),
+  'ownedCosmetics',coalesce((select jsonb_agg(jsonb_build_object('catalogId',c.catalog_id,'catalogVersion',c.catalog_version,'binding',c.binding) order by c.catalog_id) from public.owned_cosmetics c where c.gladiator_id=g.id),'[]'::jsonb),
+  'progression',jsonb_build_object('level',g.level,'xp',g.xp,'earnedAttributePoints',g.earned_points,'unspentAttributePoints',g.unspent_points,'league',g.league,'peakStrength',g.peak_strength,'rating',g.rating),
+  'stamina',jsonb_build_object('current',g.stamina_current,'maximum',g.stamina_maximum),'tournamentOptIn',g.tournament_opt_in,'processedSlotIndex',g.processed_slot_index,
+  'staminaPotions',(select jsonb_build_object('drunkToday',case when p.game_day>=gd.today then p.drunk else 0 end,'nextGameDayAtMs',(gd.today+1)*14400000)
+    from (select floor(extract(epoch from statement_timestamp())*1000)::bigint/14400000 as today) gd),
+  -- B3 (Task 9b): the health potions the gladiator's activities set aside for their fights (0 when none).
+  'healthPotionsSetAside',coalesce((select sum(sa.units) from public.potion_set_asides sa where sa.gladiator_id=g.id),0),
+  -- SQL35 section 6: the free attribute reset (null without a grant), and when the reset build took effect (its slot's start).
+  'attributeReset',case when ar.gladiator_id is null then null when ar.used_at_ms is not null then 'used'
+    when b.pending_build->'freeReset'='true'::jsonb then 'pending' else 'available' end,
+  'attributeResetUsedAtMs',ar.used_slot*4800000,
+  'currentActivity',case when rest.gladiator_id is null then coalesce((select jsonb_build_object('id',a.id,'kind',coalesce(a.resolved_kind,a.requested->>'kind'),
+      'status',case when a.status='completed' then 'completed' when a.status='preparing' then 'queued'
+        when extract(epoch from statement_timestamp())*1000<a.ends_at_ms then 'active' else 'processing' end,
+      'startsAtMs',a.starts_at_ms,'endsAtMs',a.ends_at_ms,
+      'label',case coalesce(a.resolved_kind,a.requested->>'kind') when 'training' then 'Training'
+        when 'rest' then case when a.fallback then 'Resting (not enough stamina)' else 'Resting' end
+        when 'expedition' then 'Expedition' when 'dungeon' then 'Dungeon' when 'arena' then 'Arena' else 'Tournament' end)
+    from public.activities a where a.gladiator_id=g.id order by a.slot_index desc limit 1),
+    jsonb_build_object('id',g.id,'kind','orientation','status',case when extract(epoch from statement_timestamp())*1000<g.orientation_end_ms then 'active' else 'processing' end,
+      'startsAtMs',g.created_at_ms,'endsAtMs',g.orientation_end_ms,'label','Orientation')) end,
+  'restingUntilSlot',case when rest.signalled_at_ms is not null then rest.through_slot+1 end,
+  'wornTitle',g.worn_title,
+  'titles',coalesce((select jsonb_agg(jsonb_build_object('id',t.title_id,'earnedAtMs',t.earned_at_ms,'activityId',t.activity_id,
+      'source',t.source,'detail',t.detail) order by t.earned_at_ms,t.title_id)
+    from public.gladiator_titles t where t.gladiator_id=g.id),'[]'::jsonb),
+  'titleProgress',coalesce((select jsonb_object_agg(c.counter,c.value) from public.title_counters c where c.gladiator_id=g.id),'{}'::jsonb)
+    ||jsonb_build_object('gold-earned',
+      coalesce((select c.value from public.title_counters c where c.gladiator_id=g.id and c.counter='gold-v2'),0)
+      +coalesce((select c.value from public.title_counters c where c.gladiator_id=g.id and c.counter='gold-v1'),0)/4,
+      'days-in-camp',(floor(extract(epoch from statement_timestamp())*1000)::bigint-g.created_at_ms)/86400000),
+  'inbox',jsonb_build_object(
+    'unread',(select count(*) from public.game_messages m where not m.hidden and m.published_at_ms>g.created_at_ms
+      and (m.recipient_id is null or m.recipient_id=g.owner_id)
+      and not exists(select 1 from public.message_reads r where r.owner_id=g.owner_id and r.message_id=m.id)),
+    'readIds',coalesce((select jsonb_agg(r.message_id order by r.message_id) from public.message_reads r
+      join public.game_messages m on m.id=r.message_id and not m.hidden where r.owner_id=g.owner_id),'[]'::jsonb),
+    'sinceMs',g.created_at_ms,
+    'newNotifications',(select count(*) from public.activities a where a.gladiator_id=g.id and a.status='completed'
+      and a.resolved_kind in ('training','expedition','arena','tournament','dungeon') and a.summary is not null and a.settled_at_ms is not null
+      and a.settled_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+      and a.settled_at_ms>greatest(coalesce(nm.seen_ms,0),g.created_at_ms))
+      +(select count(*) from (select distinct t.source,t.earned_at_ms from public.gladiator_titles t where t.gladiator_id=g.id
+        and t.activity_id is null and t.source<>'joined' and t.earned_at_ms>greatest(coalesce(nm.seen_ms,0),g.created_at_ms)) n),
+    'notificationsSeenMs',greatest(coalesce(nm.seen_ms,0),g.created_at_ms))) as state
+from public.gladiators g join public.builds b on b.gladiator_id=g.id join public.schedules s on s.gladiator_id=g.id join public.wallets w on w.gladiator_id=g.id
+  left join public.character_rests rest on rest.gladiator_id=g.id and rest.since_slot<=g.processed_slot_index and g.processed_slot_index<=rest.through_slot
+  left join public.notification_marks nm on nm.owner_id=g.owner_id
+  left join public.daily_rewards d on d.gladiator_id=g.id
+  left join public.stamina_potion_days p on p.gladiator_id=g.id
+  left join public.attribute_resets ar on ar.gladiator_id=g.id;
 
 notify pgrst, 'reload schema';
 commit;

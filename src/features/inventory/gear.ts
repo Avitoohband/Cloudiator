@@ -5,11 +5,13 @@
 // lands back on the current build entirely is a `cancel-build` instead: there is then nothing left to queue. The class and the
 // attribute points are fixed (2026-10-28), so a swap starts from the current class and no attribute below the current build's:
 // a class change or respec queued before that release is dropped, never sent for the server to refuse (`fixed-build.ts`).
+// 2.0 balance (batch-2 ruling R12): a pending build that uses the free attribute reset keeps its lower points through a gear change, which
+// sends `freeReset` with them (the reset's zero floor), so the equip is never refused and the revision keeps the reset.
 import type { Attributes, Equipment, EquipmentSlot, GameCommand } from '@contracts/commands';
 import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { healthPotionBelowOf } from '@domain/potions';
-import { fixedClassAndPoints } from '../build/fixed-build';
+import { fixedClassAndPoints, pendingFreeReset } from '../build/fixed-build';
 import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 /** The five slots, in the order the "Wearing now" row shows them. */
@@ -66,7 +68,7 @@ export function changedSlots(owner: OwnerState): EquipmentSlot[] {
 export function keepsOtherChanges(owner: OwnerState): boolean {
   const pending = owner.pendingBuild?.build, current = owner.currentBuild;
   if (!pending) return false;
-  const { allocations } = fixedClassAndPoints(pending, current);
+  const { allocations } = fixedClassAndPoints(pending, current, pendingFreeReset(owner));
   return pending.stance !== current.stance || healthPotionBelowOf(pending) !== healthPotionBelowOf(current)
     || ATTRIBUTES.some(key => allocations[key] !== current.allocations[key]);
 }
@@ -135,14 +137,14 @@ const sameAttributes = (a: Attributes, b: Attributes) => ATTRIBUTES.every(key =>
  * dropped here, so the command is never one the server refuses as `invalid`.
  */
 function buildCommand(owner: OwnerState, equipment: Equipment, operationId: string): GearCommand {
-  const base = baseBuild(owner), current = owner.currentBuild;
-  const { classId, allocations } = fixedClassAndPoints(base, current);
+  const base = baseBuild(owner), current = owner.currentBuild, freeReset = pendingFreeReset(owner);
+  const { classId, allocations } = fixedClassAndPoints(base, current, freeReset);
   const unchanged = classId === current.classId && base.stance === current.stance && sameAttributes(allocations, current.allocations)
     && healthPotionBelowOf(base) === healthPotionBelowOf(current)
     && GEAR_SLOTS.every(slot => equipment[slot] === current.equipment[slot]);
   if (unchanged) return { kind: 'cancel-build', operationId, expectedVersion: owner.buildVersion };
   return { kind: 'queue-build', operationId, expectedVersion: owner.buildVersion, classId, stance: base.stance,
-    healthPotionBelow: healthPotionBelowOf(base), allocation: { ...allocations }, equipment: { ...equipment } };
+    healthPotionBelow: healthPotionBelowOf(base), allocation: { ...allocations }, equipment: { ...equipment }, ...(freeReset ? { freeReset: true as const } : {}) };
 }
 
 /**

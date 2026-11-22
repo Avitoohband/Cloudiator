@@ -12,6 +12,8 @@ import { menuZoom } from '../shell/menu-zoom';
 // Patch 1.9: Worn equipment's slots open the equip picker (`WornEquipment`); a phone's picker is a sheet over the panel body, and the
 // summary and the build planner it covers are hidden meanwhile. Patch 1.9.2: on the desktop the planner stays usable under an open picker.
 // Patch 1.9 Task 18: ⚔ Practice fight under Stats opens the shell's practice dialog (a fight against a training dummy; nothing is saved).
+// 2.0 balance (the approved mockup, Task 15): Overview offers the one free attribute reset under the class line until it is used, with
+// Plan a build with it ›, which opens Plan a build as Spend points does.
 // Patch 1.9 Task 33 (menus with Back and Next, the approved paged-menus mockup): a player's My gladiator is five named sections, one shown at
 // a time: Overview (name, Title, class, activity, gold and renown), Level and stamina, Attributes and stats (with ⚔ Practice fight), Worn
 // equipment (the slots and the build planner under them, as before) and History (the gladiator's own history, `GladiatorHistory`). The strip
@@ -288,6 +290,11 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
           <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
           {/* The status after a wear: always there (empty and boxless until then), so the line is announced when it arrives. */}
           {titles && <p className={styles.titleStatus} role="status" data-testid="title-status">{titles.status ?? ''}</p>}
+          {(owner.attributeReset === 'available' || owner.attributeReset === 'pending') && <div className={styles.resetOffer} data-testid="reset-offer">
+            <p className={`eyebrow ${styles.resetEyebrow}`}>NEW WITH 2.0 · ONCE</p>
+            <p><strong>One free attribute reset.</strong> Place all your points again, for free. It is optional and your class stays.</p>
+            {!fixture && <p><button type="button" className={styles.resetLink} onClick={spend}>Plan a build with it <span aria-hidden="true">›</span></button></p>}
+          </div>}
           <ClassCard classId={owner.currentBuild.classId} />
           <div className={styles.activity}>
             <span className="eyebrow">{fixture ? 'SAMPLE ACTIVITY' : 'CURRENT ACTIVITY'}</span>

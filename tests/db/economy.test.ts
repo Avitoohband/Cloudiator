@@ -76,7 +76,8 @@ async function reapply(source: string) {
  * Its section 5 restates SQL07's league_rank and guard_league, SQL13's guard_arena_rating and arena_standing_reads, SQL21's
  * close_season and SQL24's boundary_recompute_leagues (re-committing SQL21 and SQL24 rolls the last two back); its nine league
  * CHECKs and the evening-counter CHECK are dropped and added, its two counters and two tables created if absent (their policies
- * dropped and created), and its promotion backfill inserts only absent rows.
+ * dropped and created), and its promotion backfill inserts only absent rows. Its section 6 restates SQL34's owner_state (re-committing SQL34
+ * rolls it back) and SQL02's apply_pending_build (not in the chain), and creates its free-reset table if absent (its policy dropped and created).
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);

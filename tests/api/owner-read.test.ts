@@ -52,6 +52,28 @@ test('reads healthPotionsSetAside as a whole number from 0, and 0 for an older o
   expect((await readOwner(api(() => ownerRow()).client)).healthPotionsSetAside).toBe(0);
 });
 
+// 2.0 balance Task 15: the free attribute reset's state, read defensively. An unknown or malformed status is none (the panel shows Respec as
+// before), an older server's read (no key) too; the used time is a whole number of ms with 'used' only, else null.
+test('reads attributeReset as one of its three states or null, and its used time only when used (free reset)', async () => {
+  const usedAtMs = Date.UTC(2026, 9, 10, 12);
+  for (const attributeReset of ['available', 'pending'] as const) {
+    expect(await readOwner(api(() => ownerRow({ attributeReset, attributeResetUsedAtMs: null })).client))
+      .toMatchObject({ attributeReset, attributeResetUsedAtMs: null });
+    expect((await readOwner(api(() => ownerRow({ attributeReset, attributeResetUsedAtMs: usedAtMs })).client)).attributeResetUsedAtMs).toBeNull();
+  }
+  expect(await readOwner(api(() => ownerRow({ attributeReset: 'used', attributeResetUsedAtMs: usedAtMs })).client))
+    .toMatchObject({ attributeReset: 'used', attributeResetUsedAtMs: usedAtMs });
+  for (const attributeResetUsedAtMs of [null, undefined, -1, 1.5, '1', 2 ** 53, Infinity]) {
+    expect(await readOwner(api(() => ownerRow({ attributeReset: 'used', attributeResetUsedAtMs })).client), String(attributeResetUsedAtMs))
+      .toMatchObject({ attributeReset: 'used', attributeResetUsedAtMs: null });
+  }
+  for (const attributeReset of [undefined, null, 'spent', 'AVAILABLE', 1, true, {}, []]) {
+    expect(await readOwner(api(() => ownerRow({ attributeReset, attributeResetUsedAtMs: usedAtMs })).client), JSON.stringify(attributeReset))
+      .toMatchObject({ attributeReset: null, attributeResetUsedAtMs: null });
+  }
+  expect(await readOwner(api(() => ownerRow()).client)).toMatchObject({ attributeReset: null, attributeResetUsedAtMs: null });
+});
+
 test('reads dailyReward when well formed, and leaves it out when absent or malformed (daily reward)', async () => {
   const nextDayAtMs = Date.UTC(2026, 10, 17);
   const state = { day: 3, missed: false, nextDayAtMs, claimed: null };

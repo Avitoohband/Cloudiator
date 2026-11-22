@@ -9,7 +9,7 @@ import { forgedDamage } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import { deriveStats } from '@domain/stats';
 import type { Rules } from '@domain/types';
-import { fixedClassAndPoints } from '../build/fixed-build';
+import { fixedClassAndPoints, pendingFreeReset } from '../build/fixed-build';
 import { GEAR_SLOTS, blockedText, nextEquipment, removeCommand, wearCommand, wearState, wornNow, type GearCommand, type WearState } from '../inventory/gear';
 import { itemName, itemStatLines } from '../inventory/item-presentation';
 import { groupStacks, isStackable, type StackTile } from '../inventory/stacks';
@@ -91,7 +91,7 @@ const bonusText = (item: ItemInstance | undefined) => (item ? itemStatLines(item
  */
 export function equipmentLoad(owner: OwnerState, equipment: Equipment): { load: number; capacity: number } | null {
   const base = owner.pendingBuild?.build ?? owner.currentBuild;
-  const { classId, allocations } = fixedClassAndPoints(base, owner.currentBuild);
+  const { classId, allocations } = fixedClassAndPoints(base, owner.currentBuild, pendingFreeReset(owner));
   const pieces = Object.fromEntries(GEAR_SLOTS.map(slot => [slot, owner.inventory.find(item => item.id === equipment[slot]) ?? null])) as Record<EquipmentSlot, ItemInstance | null>;
   try {
     const stats = deriveStats({ rulesVersion: RULES_V1.version, classId, stance: base.stance, allocations, equipment: pieces }, RULES_V1);
@@ -106,7 +106,7 @@ export function equipmentLoad(owner: OwnerState, equipment: Equipment): { load: 
 export function nextBuildDiffers(owner: OwnerState): boolean {
   const pending = owner.pendingBuild?.build, current = owner.currentBuild;
   if (!pending) return false;
-  const { allocations } = fixedClassAndPoints(pending, current);
+  const { allocations } = fixedClassAndPoints(pending, current, pendingFreeReset(owner));
   return GEAR_SLOTS.some(slot => pending.equipment[slot] !== current.equipment[slot])
     || (Object.keys(current.allocations) as (keyof typeof current.allocations)[]).some(key => allocations[key] !== current.allocations[key]);
 }

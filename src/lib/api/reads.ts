@@ -28,7 +28,7 @@ function checked<T>(result: { data: T | null; error: { code?: string } | null; s
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  const { settledTrainings: _unverified, ...state } = withHealthPotionsSetAside(withStaminaPotions(withDailyReward(withBuyBack(withTitles(row.state)))));
+  const { settledTrainings: _unverified, ...state } = withAttributeReset(withHealthPotionsSetAside(withStaminaPotions(withDailyReward(withBuyBack(withTitles(row.state))))));
   const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
   // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
   if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
@@ -56,6 +56,15 @@ function withStaminaPotions(state: OwnerState): OwnerState {
 function withHealthPotionsSetAside(state: OwnerState): OwnerState {
   const raw = state.healthPotionsSetAside;
   return { ...state, healthPotionsSetAside: count(raw) ? raw : 0 };
+}
+/**
+ * 2.0 balance (M41): the free attribute reset, one of its three states, else null (none granted, an older server's read without the key, or
+ * a malformed one: the build planner then shows Respec as before); its used time only with 'used', a whole number of ms, else null.
+ */
+function withAttributeReset(state: OwnerState): OwnerState {
+  const raw = state.attributeReset, usedAtMs = state.attributeResetUsedAtMs;
+  const attributeReset = raw === 'available' || raw === 'pending' || raw === 'used' ? raw : null;
+  return { ...state, attributeReset, attributeResetUsedAtMs: attributeReset === 'used' && count(usedAtMs) ? usedAtMs : null };
 }
 /** An older or malformed daily-reward read keeps the gift button hidden. */
 function withDailyReward(state: OwnerState): OwnerState {

@@ -80,11 +80,13 @@ export function validateCreationAllocation(allocation: Attributes): boolean {
  * Compared against the ACTIVE build, never a pending one, so a pending build may be revised down to the active build's values
  * (not below) and still be cancelled. 'class' wins when both changed. Stance, equipment and more points are free to change.
  * `buildChangeFee` is unchanged and returns 0 for every change this allows.
+ * 2.0 balance (plan decision D7): `freeReset`, the gladiator's one free attribute reset, lets every attribute go down (to 0; the total
+ * stays within the points earned, `validateBuild`'s check), so it is never 'points'; the class stays fixed ('class'). The reset is free.
  */
-export function lockedChange(current: BuildInput, next: BuildInput): 'class' | 'points' | null {
+export function lockedChange(current: BuildInput, next: BuildInput, freeReset = false): 'class' | 'points' | null {
   if (!validInput(current, RULES_V1) || !validInput(next, RULES_V1)) throw new RangeError('Invalid build lock input');
   if (current.classId !== next.classId) return 'class';
-  return attributes.some(key => next.allocation[key] < current.allocation[key]) ? 'points' : null;
+  return !freeReset && attributes.some(key => next.allocation[key] < current.allocation[key]) ? 'points' : null;
 }
 
 /** Compare against the active build, not a previously queued request. Reservation/refund is transactional backend work. */

@@ -56,18 +56,22 @@ async function planningFlow(context: BrowserContext, setup?: (state: OwnerState)
       if (!result) {
         if (command.kind === 'queue-build') {
           // As the server does since the fixed class and points release: the class and every attribute are fixed at the current
-          // build's (a pending build may be revised down to it, not below), and every allowed change is free.
-          const current = state.currentBuild;
-          if (command.classId !== current.classId || (Object.keys(current.allocations) as (keyof typeof current.allocations)[]).some(key => command.allocation[key] < current.allocations[key])) {
+          // build's (a pending build may be revised down to it, not below), and every allowed change is free. 2.0: with the free reset
+          // (while it is available, or pending in the build it revises) an attribute may go down; the pending build says so.
+          const current = state.currentBuild, reset = command.freeReset === true;
+          if ((reset && state.attributeReset !== 'available' && state.attributeReset !== 'pending') || command.classId !== current.classId
+            || (!reset && (Object.keys(current.allocations) as (keyof typeof current.allocations)[]).some(key => command.allocation[key] < current.allocations[key]))) {
             return json({ ok: false, code: 'invalid' }, 409);
           }
           state.buildVersion++;
           state.pendingBuild = { build: { version: state.buildVersion, classId: command.classId, stance: command.stance, allocations: command.allocation, equipment: command.equipment,
             healthPotionBelow: command.healthPotionBelow ?? current.healthPotionBelow ?? 40 },
-            effectiveSlotIndex: state.processedSlotIndex + 1, reservedMoney: 0, reservedItemIds: [], operationId: command.operationId };
+            effectiveSlotIndex: state.processedSlotIndex + 1, reservedMoney: 0, reservedItemIds: [], operationId: command.operationId, ...(reset ? { freeReset: true as const } : {}) };
+          if (state.attributeReset === 'available' || state.attributeReset === 'pending') state.attributeReset = reset ? 'pending' : 'available';
           result = { ok: true, receiptId: randomUUID(), value: state.pendingBuild };
         } else if (command.kind === 'cancel-build') {
           state.buildVersion++; state.pendingBuild = null;
+          if (state.attributeReset === 'pending') state.attributeReset = 'available';
           result = { ok: true, receiptId: randomUUID(), value: { buildVersion: state.buildVersion } };
         } else if (command.kind === 'edit-day-schedule') {
           if (command.expectedVersion !== state.scheduleVersion) return json({ ok: false, code: 'conflict' }, 409);
@@ -1872,4 +1876,167 @@ test('Spend points by keyboard: Enter opens Plan a build and its heading shows t
   await expect(heading).toBeFocused();
   expect(await heading.evaluate(element => element.matches(':focus-visible'))).toBe(true);
   await expect(menu.locator('.build-counter')).toHaveText('1 of 11 left');
+});
+
+// ---- 2.0 balance Task 15: the free attribute reset (the approved mockup, balance Task 9; plan decision D7) -----------------------------
+// Every gladiator in camp at the 2.0 rules switch gets one free, optional attribute reset. Plan a build offers it in place of Respec while it
+// can be used: Use free reset (once) gives every attribute a − (down to 0; the class stays), Queue build sends it with the build, and the
+// pending build says it is spent when that build takes effect (cancelling or changing the build before then keeps it). Once spent, Respec
+// again, with the day it was used. My gladiator's Overview offers it until it is used. These run on the live, intercepted transport only
+// (the beforeEach above skips the production run).
+
+const resetAvailable = (state: OwnerState) => { state.attributeReset = 'available'; state.attributeResetUsedAtMs = null; };
+const removeButton = (page: Page, name: string) => page.getByRole('button', { name: `Remove a point from ${name}`, exact: true });
+const addButton = (page: Page, name: string) => page.getByRole('button', { name: `Add a point to ${name}`, exact: true });
+
+test('offers the free reset in Plan a build, lowers points with it, and queues it as the pending build that uses it (2.0)', async ({ page, context }, testInfo) => {
+  const phone = testInfo.project.name === 'mobile';
+  if (phone) await page.setViewportSize({ width: 360, height: 780 });
+  const flow = await planningFlow(context, resetAvailable);
+  await page.goto('/game/');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const build = mine.locator('.planning-form');
+  const group = build.getByRole('group', { name: /^Attribute points/ });
+  // Offered in place of Respec, with no − yet: the floor is the current build.
+  const use = group.getByRole('button', { name: 'Use free reset (once)', exact: true });
+  await expect(use).toBeVisible();
+  await expect(use).toHaveAccessibleDescription('Free with 2.0, once: points can go down. Your class stays.');
+  await expect(group.getByRole('button', { name: 'Respec', exact: true })).toHaveCount(0);
+  await expect(removeButton(page, 'Agility')).toHaveCount(0);
+  await expect(points(page, 'agility')).toHaveAttribute('min', '2');
+  await use.click();
+  // On: Cancel free reset in its place (the same button), the reset's note, and a − on every attribute, down to 0.
+  const cancel = group.getByRole('button', { name: 'Cancel free reset', exact: true });
+  await expect(cancel).toBeVisible();
+  await expect(cancel).toHaveAccessibleDescription('Free reset on: points can go down. Spent when this build takes effect.');
+  await expect(group.getByText('Free reset: take points from any attribute and place them again. Your class is fixed. The reset is spent when this build takes effect; until then you can change or cancel it.', { exact: true })).toBeVisible();
+  await expect(points(page, 'agility')).toHaveAttribute('min', '0');
+  for (const name of ['Strength', 'Agility', 'Vitality', 'Endurance', 'Precision']) await expect(removeButton(page, name)).toBeVisible();
+  // The mockup's reset: 2 back from Agility and 2 from Precision, then 2 on Strength and 1 on Vitality.
+  for (const name of ['Agility', 'Agility', 'Precision', 'Precision']) await removeButton(page, name).click();
+  await expect(removeButton(page, 'Agility')).toHaveAttribute('aria-disabled', 'true');
+  await expect(build.locator('.build-counter')).toHaveText('4 of 10 left');
+  for (const name of ['Strength', 'Strength', 'Vitality']) await addButton(page, name).click();
+  await expect(build.locator('.build-counter')).toHaveText('1 of 10 left');
+  await expect(build.locator('.build-points-note')).toHaveText('4 points taken back: 2 from Agility, 2 from Precision.');
+  await expect(build.getByText('Class: Guardian', { exact: true })).toBeVisible();
+  if (phone) {
+    expect(await noHorizontalScroll(page)).toBe(true);
+    expect((await removeButton(page, 'Strength').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await contrastIssues(group.locator('.build-respec'))).toEqual([]);
+  await page.getByRole('button', { name: 'Queue build', exact: true }).click();
+  // Sent with the reset, the current class and the base build's share.
+  expect(flow.commands).toEqual([expect.objectContaining({ kind: 'queue-build', freeReset: true, classId: 'guardian', healthPotionBelow: 40,
+    allocation: { strength: 4, agility: 0, vitality: 3, endurance: 2, precision: 0 } })]);
+  // Pending: it says it uses the free reset and when it is spent; the revise form keeps the reset on.
+  const pending = page.getByTestId('pending-build');
+  await expect(pending).toContainText('guardian · balanced · health potion below 40% · free reset');
+  await expect(pending.locator('.build-reset-spent')).toHaveText(/^The free reset is spent (at )?.+, when this build takes effect\. Change or cancel the build before then and you keep it\.$/);
+  await expect(build.getByRole('heading', { name: 'Revise pending build', exact: true })).toBeVisible();
+  await expect(page.getByTestId('reset-pending')).toHaveText('This pending build uses your free reset: points can go down until it takes effect.');
+  await expect(points(page, 'strength')).toHaveValue('4');
+  await expect(points(page, 'agility')).toHaveValue('0');
+  await expect(removeButton(page, 'Strength')).toBeVisible();
+  await expect(group.getByRole('button', { name: /free reset/ })).toHaveCount(0);
+  // Attributes and stats counts the point the reset build leaves (Patch 1.9.2's line).
+  await openSection(mine, 'Attributes and stats');
+  await expect(mine.getByTestId('points-to-spend')).toHaveText('1 point to spend');
+  // Cancelled before it takes effect: the reset is kept, offered again.
+  await openSection(mine, 'Worn equipment');
+  await page.getByRole('button', { name: 'Cancel pending build', exact: true }).click();
+  await expect(page.getByTestId('pending-build')).toHaveCount(0);
+  await expect(group.getByRole('button', { name: 'Use free reset (once)', exact: true })).toBeVisible();
+  await expect(removeButton(page, 'Agility')).toHaveCount(0);
+  await expect(points(page, 'agility')).toHaveValue('2');
+  expect(flow.commands.map(command => command.kind)).toEqual(['queue-build', 'cancel-build']);
+});
+
+test('Cancel free reset puts the points back by keyboard on the same button, and a build that only adds keeps the reset (2.0)', async ({ page, context }) => {
+  const flow = await planningFlow(context, state => { levelled(state); resetAvailable(state); });
+  await page.goto('/game/');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const build = mine.locator('.planning-form');
+  const use = build.getByRole('button', { name: 'Use free reset (once)', exact: true });
+  await use.focus();
+  await page.keyboard.press('Enter');
+  const cancel = build.getByRole('button', { name: 'Cancel free reset', exact: true });
+  await expect(cancel).toBeFocused();
+  await removeButton(page, 'Agility').click();
+  await expect(build.locator('.build-points-note')).toHaveText('1 point taken back: 1 from Agility.');
+  await cancel.focus();
+  await page.keyboard.press('Enter');
+  // Back where the build started: no −, the floor again, no line; the focus stays on the button, now Use free reset (once).
+  await expect(build.getByRole('button', { name: 'Use free reset (once)', exact: true })).toBeFocused();
+  await expect(removeButton(page, 'Agility')).toHaveCount(0);
+  await expect(build.locator('.build-points-note')).toHaveText('');
+  const levelledPoints = flow.state().currentBuild.allocations;
+  await expect(points(page, 'agility')).toHaveValue(String(levelledPoints.agility));
+  // On again, a point added and none taken back: the build goes without the reset, which stays available.
+  await build.getByRole('button', { name: 'Use free reset (once)', exact: true }).click();
+  await addButton(page, 'Strength').click();
+  await page.getByRole('button', { name: 'Queue build', exact: true }).click();
+  await expect(page.getByTestId('pending-build')).toBeVisible();
+  expect(flow.commands).toHaveLength(1);
+  expect(flow.commands[0]).not.toHaveProperty('freeReset');
+  await expect(page.getByTestId('pending-build')).not.toContainText('free reset');
+  await expect(build.getByRole('button', { name: 'Use free reset (once)', exact: true })).toBeVisible();
+});
+
+test('shows a used free reset beside Respec with the day it was used (2.0)', async ({ page, context }) => {
+  const flow = await planningFlow(context, state => {
+    state.attributeReset = 'used';
+    state.attributeResetUsedAtMs = Date.UTC(2026, 9, 10, 12);
+    state.currentBuild = { ...state.currentBuild, allocations: { strength: 4, agility: 0, vitality: 4, endurance: 2, precision: 0 } };
+  });
+  await page.goto('/game/');
+  const mine = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+  const group = mine.locator('.planning-form').getByRole('group', { name: /^Attribute points/ });
+  const respec = group.getByRole('button', { name: 'Respec', exact: true });
+  await expect(respec).toHaveAttribute('aria-disabled', 'true');
+  await expect(respec).toHaveAccessibleDescription('Free reset used on Sat 10 Oct. Respec comes later as a paid option.');
+  await expect(group.getByRole('button', { name: /free reset/ })).toHaveCount(0);
+  await expect(removeButton(page, 'Strength')).toHaveCount(0);
+  await expect(points(page, 'strength')).toHaveAttribute('min', '4');
+  await expect(group.getByText("Adding points is free. Points can't be taken back once this build takes effect, and your class is fixed. Respec and class changes will come later as paid options.", { exact: true })).toBeVisible();
+  await openSection(mine, 'Overview');
+  await expect(mine.getByTestId('reset-offer')).toHaveCount(0);
+  expect(flow.commands).toHaveLength(0);
+});
+
+test('offers the free reset on Overview until it is used; Plan a build with it › opens Plan a build (2.0)', async ({ page, context }, testInfo) => {
+  const phone = testInfo.project.name === 'mobile';
+  await page.setViewportSize(phone ? { width: 360, height: 780 } : { width: 1280, height: 720 });
+  const flow = await planningFlow(context, resetAvailable);
+  await page.goto('/game/');
+  const menu = await openSection(await openMenu(page, 'My gladiator'), 'Overview');
+  const offer = menu.getByTestId('reset-offer');
+  await expect(offer).toBeVisible();
+  await expect(offer.locator('p').nth(0)).toHaveText('NEW WITH 2.0 · ONCE');
+  await expect(offer.locator('p').nth(1)).toHaveText('One free attribute reset. Place all your points again, for free. It is optional and your class stays.');
+  const link = offer.getByRole('button', { name: 'Plan a build with it', exact: true });
+  await expect(link).toHaveText('Plan a build with it ›');
+  expect(await noHorizontalScroll(page)).toBe(true);
+  expect(await contrastIssues(offer)).toEqual([]);
+  if (phone) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await link.click();
+  await expect(shownSection(menu)).toHaveText('Worn equipment');
+  await expect(menu.getByRole('heading', { name: 'Plan a build', exact: true })).toBeFocused();
+  await expect(menu.getByRole('button', { name: 'Use free reset (once)', exact: true })).toBeVisible();
+  // Pending, it is still offered (it is not used until the build takes effect); used, it is gone.
+  flow.state().attributeReset = 'pending';
+  flow.state().pendingBuild = { build: { ...flow.state().currentBuild, version: 2, allocations: { strength: 6, agility: 0, vitality: 2, endurance: 2, precision: 0 } },
+    effectiveSlotIndex: flow.processedSlotIndex + 1, reservedMoney: 0, reservedItemIds: [], operationId: randomUUID(), freeReset: true };
+  flow.state().buildVersion = 2;
+  await page.reload();
+  const reopened = await openMenu(page, 'My gladiator');
+  await openSection(reopened, 'Overview');
+  await expect(reopened.getByTestId('reset-offer')).toBeVisible();
+  flow.state().attributeReset = 'used';
+  flow.state().pendingBuild = null;
+  await page.reload();
+  const used = await openMenu(page, 'My gladiator');
+  await openSection(used, 'Overview');
+  await expect(used.getByTestId('reset-offer')).toHaveCount(0);
+  expect(flow.commands).toHaveLength(0);
 });

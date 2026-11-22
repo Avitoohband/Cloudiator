@@ -12,6 +12,7 @@ import { HEALTH_POTION_SHARES, healthPotionBelowOf, type HealthPotionBelow } fro
 import { deriveStats, preserveStamina } from '@domain/stats';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
+import { dayText } from '../../lib/time-format';
 import { splitNote, suggestedSplit } from '../character/class-bonus';
 import { ClassChips } from '../character/ClassCard';
 import { cappedNote, pointsLeft, raisedNote, setPoints } from '../character/creation-points';
@@ -22,7 +23,7 @@ import { useMinuteNow } from '../schedule/use-minute-now';
 import { useOutcomeFocus } from '../shell/focus-lost';
 import { buildRefusal } from './build-refusal';
 import { BuildEquipment, equipmentSlots } from './EquipmentInspection';
-import { fixedClassAndPoints, fixedKey, refloored } from './fixed-build';
+import { fixedClassAndPoints, fixedKey, refloored, takenBackNote } from './fixed-build';
 
 const attributes = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
 /** The domain validates class, points and gear; the client also carries the saved battle-plan share. */
@@ -32,14 +33,17 @@ const title = (value: string) => value[0].toUpperCase() + value.slice(1);
 /**
  * The form's draft for a saved build. The class and the attribute points are fixed at the CURRENT build's (Avi, 2026-10-28): a
  * build queued before the release may hold another class or fewer points, and the form must never send one (the server refuses
- * it), so it starts from the current class and from no attribute below the current build's (`fixedClassAndPoints`).
+ * it), so it starts from the current class and from no attribute below the current build's (`fixedClassAndPoints`). A pending build
+ * that uses the free reset (2.0) keeps its lower points: the reset's floor is zero.
  */
-const draftFrom = (build: BuildView, current: BuildView): BuildDraft => {
-  const { classId, allocations } = fixedClassAndPoints(build, current);
+const draftFrom = (build: BuildView, current: BuildView, freeReset = false): BuildDraft => {
+  const { classId, allocations } = fixedClassAndPoints(build, current, freeReset);
   return { ...input(build), classId, allocation: allocations };
 };
 /** The note under the points: what they cost, what can no longer be done, and what comes later (the spec's copy). */
 const POINTS_NOTE = "Adding points is free. Points can't be taken back once this build takes effect, and your class is fixed. Respec and class changes will come later as paid options.";
+/** 2.0 balance (the approved mockup, Task 9): the note while the free reset is on, in place of the one above. */
+const RESET_NOTE = 'Free reset: take points from any attribute and place them again. Your class is fixed. The reset is spent when this build takes effect; until then you can change or cancel it.';
 /**
  * The status line under the points: what a typed number was capped or raised to, or what "Suggested for {class}" added (`undo` is
  * the allocation from before it, which Undo puts back). Any other edit, and a reload of the build, clears both.
@@ -51,9 +55,9 @@ const EQUIPMENT_REASONS = new Set(['item', 'slot', 'level', 'reserved', 'two-han
 /** An attribute value the build rules accept: a whole number from 0 to the cap (`validateBuild`'s bounded integer). */
 const wholePoints = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= RULES_V1.attributes.maximumPoints;
 type BuildCommand = Extract<GameCommand, { kind: 'queue-build' | 'cancel-build' }>;
-function BuildSummary({ build, inventory }: { build: BuildView; inventory: ItemInstance[] }) {
+function BuildSummary({ build, inventory, freeReset = false }: { build: BuildView; inventory: ItemInstance[]; freeReset?: boolean }) {
   const share = healthPotionBelowOf(build);
-  return <><p>{build.classId} · {build.stance} · {share === 0 ? 'no health potion' : `health potion below ${share}%`}</p><dl>{attributes.map(key => <div key={key}><dt>{key}</dt><dd>{build.allocations[key]}</dd></div>)}
+  return <><p>{build.classId} · {build.stance} · {share === 0 ? 'no health potion' : `health potion below ${share}%`}{freeReset && <> · <strong className="build-reset-mark">free reset</strong></>}</p><dl>{attributes.map(key => <div key={key}><dt>{key}</dt><dd>{build.allocations[key]}</dd></div>)}
     {equipmentSlots.map(slot => { const item = inventory.find(item => item.id === build.equipment[slot]); return <div key={slot}><dt>{slot}</dt><dd>{item ? itemName(item) : 'None'}</dd></div>; })}</dl></>;
 }
 
@@ -61,7 +65,16 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   /** The shared display clock's time to the minute: the pending build's effective time is shown against it (Task 23.10). */
   const nowMs = useMinuteNow(clock);
   const clockMode = useClockMode();
-  const [draft, setDraft] = useState(() => draftFrom(owner.pendingBuild?.build ?? owner.currentBuild, owner.currentBuild));
+  /**
+   * 2.0 balance (plan decision D7, the approved mockup): the free attribute reset. `resetPending`: the pending build uses it (the revise
+   * form keeps it on). `resetChosen`: Use free reset (once) was pressed for a new build, until Cancel free reset or the build reloads.
+   * While it is on, every attribute can go down to 0 (a − button), the class stays, and Queue build sends `freeReset` when a point is
+   * below the current build's.
+   */
+  const resetPending = owner.pendingBuild?.freeReset === true;
+  const [resetChosen, setResetChosen] = useState(false);
+  const resetOn = resetPending || (resetChosen && owner.attributeReset === 'available');
+  const [draft, setDraft] = useState(() => draftFrom(owner.pendingBuild?.build ?? owner.currentBuild, owner.currentBuild, resetPending));
   /** The short status line after a typed number was capped or raised, or the split was suggested; any other edit, and a reload of the build, clears it. */
   const [pointsNote, setPointsNote] = useState<PointsNote>(NO_NOTE);
   /**
@@ -78,6 +91,8 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   const draftVersion = useRef(owner.buildVersion);
   /** The class and points the draft's floor was taken from (`fixedKey`): the current build moves without a new build version when the boundary applies a pending build. */
   const draftFloor = useRef(fixedKey(owner.currentBuild));
+  /** Whether the free reset was on at the last render: when it goes (Cancel free reset, the reset spent or gone), the draft is raised to the floor. */
+  const resetWasOn = useRef(resetOn);
   const reviewId = useId(), respecId = useId(), potionHelpId = useId();
   const healthPotions = owner.inventory.filter(item => item.catalogId === 'health-potion').reduce((sum, item) => sum + item.quantity, 0);
   /** A blur that corrects a typed number holds back the Queue build or +1/+5 press that caused it (fix round 2). */
@@ -90,15 +105,24 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
     const floor = fixedKey(owner.currentBuild);
     if (draftVersion.current !== owner.buildVersion) {
       draftVersion.current = owner.buildVersion; draftFloor.current = floor;
-      setDraft(draftFrom(owner.pendingBuild?.build ?? owner.currentBuild, owner.currentBuild)); attempt.current = null; setPointsNote(NO_NOTE);
+      setDraft(draftFrom(owner.pendingBuild?.build ?? owner.currentBuild, owner.currentBuild, owner.pendingBuild?.freeReset === true)); attempt.current = null;
+      setPointsNote(NO_NOTE); setResetChosen(false);
     } else if (draftFloor.current !== floor) {
       // The boundary applied the pending build under the open form: the current build (so the class and the floor of every attribute) moved
       // while the build version did not. Compared by content, since every owner read brings a new object. The draft keeps its unsent edits
       // but is raised to the new floor, so it can never hold a class or a point the server would refuse (and Queue build is never stuck).
+      // While the free reset is on, its floor is zero: the draft keeps its lower points.
       draftFloor.current = floor;
-      setDraft(previous => ({ ...refloored(previous, owner.currentBuild), healthPotionBelow: previous.healthPotionBelow })); attempt.current = null; setPointsNote(NO_NOTE);
+      if (!resetOn) setDraft(previous => ({ ...refloored(previous, owner.currentBuild), healthPotionBelow: previous.healthPotionBelow }));
+      attempt.current = null; setPointsNote(NO_NOTE);
     }
-  }, [owner.buildVersion, owner.currentBuild, owner.pendingBuild]);
+  }, [owner.buildVersion, owner.currentBuild, owner.pendingBuild, resetOn]);
+  useEffect(() => {
+    // The free reset went (Cancel free reset, or it was spent or withdrawn under the open form): a point below the current build's is raised
+    // to it, as after a boundary, so the draft never holds what the server would refuse without the reset.
+    if (resetWasOn.current && !resetOn) setDraft(previous => ({ ...refloored(previous, owner.currentBuild), healthPotionBelow: previous.healthPotionBelow }));
+    resetWasOn.current = resetOn;
+  }, [resetOn, owner.currentBuild]);
   // Set together with the draft that brings the control, so it commits with it: the focus is never asked for before the control is there.
   // Whichever of this and the rescue observer runs first, the focus ends here: the rescue leaves a focus that is not on <body>.
   useEffect(() => {
@@ -117,8 +141,9 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   const equipmentInvalid = !valid.ok && EQUIPMENT_REASONS.has(valid.reason);
   const reviewed = (invalid: boolean) => (invalid ? { 'aria-invalid': true, 'aria-describedby': reviewId } : {});
   const stats = valid.ok ? deriveStats(valid.snapshot, RULES_V1) : null;
-  /** The points earned, how many are left of them, and the floor of each attribute: the current build's value (permanent). */
+  /** The points earned, how many are left of them, and the floor of each attribute: the current build's value (permanent), or 0 with the free reset on. */
   const earned = owner.progression.earnedAttributePoints, left = pointsLeft(draft.allocation, earned);
+  const floorOf = (key: keyof Attributes) => (resetOn ? 0 : owner.currentBuild.allocations[key]);
   /** The pending build's effective time, or '' when it cannot be shown: its line is then left out. */
   const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * RULES_V1.clock.slotMs, nowMs, clockMode) : '';
   function update(next: BuildInput & { healthPotionBelow?: HealthPotionBelow }, note = '', undo: Attributes | null = null) {
@@ -129,13 +154,24 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
    * A typed or stepped number for one attribute: raised to the current build's value when below it, capped at what is left when
    * above, with a status line saying which. Only typing can go below (the build step has no −); +5 may ask past the cap, but lands on
    * it with no line (the counter says it, points hotfix 2026-10-29). So a line comes after typing, when the field has had the
-   * focus and `heldAtFocus` holds what it started from.
+   * focus and `heldAtFocus` holds what it started from. With the free reset on, the floor is 0 and − takes a point back.
    */
   function changePoints(key: keyof Attributes, wanted: number, source: PointsSource = 'field') {
-    const floor = owner.currentBuild.allocations[key], held = draft.allocation[key];
+    const floor = floorOf(key), held = draft.allocation[key];
     const result = setPoints(draft.allocation, key, wanted, earned, floor);
     update({ ...draft, allocation: result.allocation }, result.raised ? raisedNote(title(key), floor)
       : result.capped && source === 'field' ? cappedNote(title(key), left, left + held, heldAtFocus.current[key] ?? held) : '');
+  }
+  /**
+   * Use free reset (once) and Cancel free reset: one button whose words change, so a keyboard user keeps the focus on it. Cancel puts the
+   * points back where the build started (the pending build's, else the current build's); stance, share and gear edits stay.
+   */
+  function toggleReset() {
+    if (resetOn) {
+      const { allocations } = fixedClassAndPoints(owner.pendingBuild?.build ?? owner.currentBuild, owner.currentBuild);
+      update({ ...draft, allocation: allocations });
+      setResetChosen(false);
+    } else { setResetChosen(true); setError(''); setMessage(''); setPointsNote(NO_NOTE); attempt.current = null; }
   }
   /**
    * "Suggested for {class}": the points left go on the attributes the class's way (only adds, only the points left). Nothing is sent: it
@@ -155,8 +191,10 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
     if (sending.current || (kind === 'queue-build' && !valid.ok)) return;
     begin();
     sending.current = true; setBusy(true); setError(''); setMessage('');
+    // The free reset goes with the build only when a point is below the current build's: a build that only adds keeps the reset.
+    const freeReset = resetOn && attributes.some(key => draft.allocation[key] < owner.currentBuild.allocations[key]);
     const command: BuildCommand = attempt.current?.kind === kind ? attempt.current : kind === 'queue-build'
-      ? { kind, operationId: crypto.randomUUID(), expectedVersion: owner.buildVersion, ...structuredClone(draft) }
+      ? { kind, operationId: crypto.randomUUID(), expectedVersion: owner.buildVersion, ...structuredClone(draft), ...(freeReset ? { freeReset: true as const } : {}) }
       : { kind, operationId: crypto.randomUUID(), expectedVersion: owner.buildVersion };
     attempt.current = command;
     try {
@@ -174,11 +212,17 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
     finally { sending.current = false; end(); if (mounted.current) setBusy(false); }
   }
   function submit(event: FormEvent) { event.preventDefault(); if (!pressHold.take()) void send('queue-build'); }
+  /** The status line: a capped, raised or suggested line, else, with the free reset on, the points taken back from the current build. */
+  const pointsStatus = pointsNote.text || (resetOn ? takenBackNote(owner.currentBuild.allocations, draft.allocation) : '');
+  /** The reset's time in the pending build: "at 4:00 AM" (a time alone takes "at"; "tomorrow 4:00 AM" stands as it is). */
+  const spentAt = /^\d/.test(effective) ? `at ${effective}` : effective;
+  const usedOn = typeof owner.attributeResetUsedAtMs === 'number' ? dayText(owner.attributeResetUsedAtMs) : '';
   return <div className="planning-form">
     <div className="build-comparison">
       <section data-testid="current-build"><h2>Current build</h2><BuildSummary build={owner.currentBuild} inventory={owner.inventory} /></section>
-      {owner.pendingBuild && <section data-testid="pending-build"><h2>Pending build</h2><BuildSummary build={owner.pendingBuild.build} inventory={owner.inventory} />
+      {owner.pendingBuild && <section data-testid="pending-build"><h2>Pending build</h2><BuildSummary build={owner.pendingBuild.build} inventory={owner.inventory} freeReset={resetPending} />
         {effective && <p>Effective {effective}</p>}
+        {resetPending && <p className="build-reset-spent">{spentAt ? `The free reset is spent ${spentAt}, when this build takes effect.` : 'The free reset is spent when this build takes effect.'} Change or cancel the build before then and you keep it.</p>}
         <p>Reserved: {owner.pendingBuild.reservedMoney} gold · {owner.pendingBuild.reservedItemIds.length} equipment items</p>
         <button aria-disabled={busy || undefined} onClick={() => void send('cancel-build')}>Cancel pending build</button>
       </section>}
@@ -200,16 +244,23 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
           <p className="build-counter" role="status" data-done={left === 0}>{left === 0 ? `All ${earned} spent` : `${left} of ${earned} left`}</p>
           {left > 0 && <button type="button" ref={suggestButton} className="build-suggest" onClick={suggest}>Suggested for {title(draft.classId)}</button>}
         </div>
-        <div className="build-points">{attributes.map(key => { const floor = owner.currentBuild.allocations[key], value = draft.allocation[key];
-          return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor} cap={Math.max(floor, value + left)} minus={false} hold={pressHold} fieldProps={reviewed(pointsInvalid(key))}
+        <div className="build-points">{attributes.map(key => { const floor = floorOf(key), value = draft.allocation[key];
+          return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor} cap={Math.max(floor, value + left)} minus={resetOn} hold={pressHold} fieldProps={reviewed(pointsInvalid(key))}
             onFocus={() => { heldAtFocus.current[key] = value; }} onChange={(wanted, source) => changePoints(key, wanted, source)} />; })}</div>
         <div className="build-points-status">
-          <p className="build-points-note" role="status">{pointsNote.text}</p>
+          <p className="build-points-note" role="status">{pointsStatus}</p>
           {pointsNote.undo && <button type="button" ref={undoButton} className="build-undo" onClick={undoSuggestion}>Undo</button>}
         </div>
-        <p>{POINTS_NOTE}</p>
-        {/* Respec, a paid option to come (Avi, change round 1): shown gray and aria-disabled with the line that says so; it does nothing. */}
-        <div className="build-respec"><button type="button" aria-disabled="true" aria-describedby={respecId}>Respec</button><span id={respecId}>Coming later as a paid option</span></div>
+        <p>{resetOn ? RESET_NOTE : POINTS_NOTE}</p>
+        {/* 2.0 balance (the approved mockup): the free reset in place of Respec while it can be used; the pending reset build says it uses it;
+            once spent, Respec again with the day it was used. Without a reset (none granted, or an older server): Respec, a paid option to
+            come (Avi, change round 1): shown gray and aria-disabled with the line that says so; it does nothing. */}
+        {resetPending ? <div className="build-respec" data-testid="reset-pending"><span>This pending build uses your free reset: points can go down until it takes effect.</span></div>
+          : owner.attributeReset === 'available' ? <div className="build-respec">
+            <button type="button" className={resetOn ? 'build-reset-cancel' : 'build-reset-use'} aria-describedby={respecId} onClick={toggleReset}>{resetOn ? 'Cancel free reset' : 'Use free reset (once)'}</button>
+            <span id={respecId}>{resetOn ? 'Free reset on: points can go down. Spent when this build takes effect.' : 'Free with 2.0, once: points can go down. Your class stays.'}</span></div>
+          : <div className="build-respec"><button type="button" aria-disabled="true" aria-describedby={respecId}>Respec</button>
+            <span id={respecId}>{owner.attributeReset === 'used' ? `Free reset used${usedOn ? ` on ${usedOn}` : ''}. Respec comes later as a paid option.` : 'Coming later as a paid option'}</span></div>}
       </fieldset>
       <BuildEquipment draft={draft} owner={owner} busy={busy} reviewId={equipmentInvalid ? reviewId : undefined} onChange={update} rules={rules} />
       {stats && <div className="creation-preview"><p>Maximum stamina: {stats.maxStamina} · Stamina after change: {preserveStamina(owner.stamina.current, stats.maxStamina)}</p>

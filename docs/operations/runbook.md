@@ -241,6 +241,12 @@ no wallet, build or gladiator (v2 and v3 share the economy); it changes the rule
 freezes, the items plan's v3 data included (health potions are frozen and the forge adds damage only in v3 fights). There
 is no undo function.
 
+It also grants the 2.0 free attribute reset (SQL35 section 6, balance plan decision D7): after its refusals it takes the
+population fence of the economy switch (advisory lock `1600001,1`, exclusive: gladiator creations under way commit first,
+and later ones wait for the switch's commit and are created under `v3` without a reset), then inserts one
+`public.attribute_resets` row for every gladiator then in camp that is not a bot, in the same transaction. A player uses it
+through Plan a build; it is spent when that build takes effect at its boundary.
+
 Conditions, all required (batch-2 ruling R1, balance plan decision D9):
 1. M40 and M41 applied; then `game-command` and `game-worker` deployed from code whose `DEFAULT_EXECUTORS` holds `v3` beside
    `v1` and `v2` (a worker without the v3 executors fails the first v3 boundary's jobs with `unsupported-rules`); then the
@@ -262,11 +268,15 @@ active version is not `v2`), a `missing v3` (M41 not applied) and an `unsupporte
 nothing. Diagnose it; never flip `private.rules_versions` by hand.
 
 Readback (read-only): `select version, active from private.rules_versions order by version;` shows `v3` alone active;
-`select rules_version from public.world_revision;` shows `v3`; `private.rules_switches` holds one row. The next boundary records
+`select rules_version from public.world_revision;` shows `v3`; `private.rules_switches` holds one row;
+`select count(*) from public.attribute_resets;` equals the count of non-bot gladiators read just before the switch
+(`select count(*) from public.gladiators g where not exists (select 1 from private.bots b where b.gladiator_id = g.id);`),
+plus any created while the switch waited at the fence. The next boundary records
 `v3`, while the jobs, snapshots and tournaments of earlier boundaries keep `v2` and complete with the v2 executors, so keep
 `v1` and `v2` deployed (step 4 above).
 
-Players notice nothing at the switch itself: a dungeon choice and a salvage sale answer the same under `v2` and `v3` (a
+Players notice nothing at the switch itself but the free attribute reset, which the 2.0 client offers from the next owner
+read (My gladiator's Overview and Plan a build): a dungeon choice and a salvage sale answer the same under `v2` and `v3` (a
 salvage sale prepared under `v2` that waits across the switch answers `unavailable` once and is prepared again). An open
 older tab words the rules by its version until it is reloaded.
 

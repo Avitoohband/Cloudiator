@@ -417,6 +417,52 @@ describe('season-close demotion (v3)', () => {
     for (const owner of [short, fewBouts, lowIndex]) expect(await leagueOf(owner.gid)).toBe('silver');
   }, 300_000);
 
+  it('raises a twice-demoted gladiator one league per lift', async () => {
+    // The controller's ruling on Task 14's review (Minor 4; SQL35 section 6): a lifted cap raises the league ONE step (the proposal's
+    // "the next threshold"), never two at once. Demoted twice (Gold to Silver at season 0's close, Silver to Bronze at season 1's), with
+    // its index still Gold (historical gear 560): each earned lift (60 regular-Arena bouts, half won) is one league, at real boundaries.
+    await resetWorld(1512);
+    await retainV3();
+    await activate('v3');
+    const owner = await fighter({ firstSlot: 1513, schedule: TRAINING });
+    await sql`update public.gladiators set peak_strength=560 where id=${owner.gid}`;
+    await place(owner.gid, 'gold');
+    for (const [season, from, to] of [[0, 'gold', 'silver'], [1, 'silver', 'bronze']] as const) {
+      await sql`insert into private.league_demotions(gladiator_id,season_index,from_league,to_league) values(${owner.gid},${season},${from},${to})`;
+      await sql`update public.gladiators set league=${to} where id=${owner.gid}`;
+      await sql`update private.league_demotions set applied_at_ms=1 where gladiator_id=${owner.gid} and season_index=${season}`;
+    }
+    await sql`insert into private.league_state(gladiator_id,capped_league,demoted_season) values(${owner.gid},'bronze',1)`;
+    expect(leagueFor(1, 10, 560, RULES_V3)).toBe('gold');
+    // Season 2 (opened under v3): 60 regular-Arena human bouts in Bronze, half won.
+    await openSeason(2, 'v3');
+    await rate(owner.gid, 'bronze', 2, 30, 60);
+    const signal = (slot: number) => sql`insert into private.owner_signals(owner_id,last_signal_ms) values(${owner.id},${(slot - 1) * SLOT})
+      on conflict (owner_id) do update set last_signal_ms=excluded.last_signal_ms`;
+    await signal(1513);
+    const token = await coordinatorLease();
+    // The first boundary of season 3 (slot 1513): phase 2 closes season 2 and lifts the cap one league (Silver, below the index league);
+    // phase 4 places the gladiator there, not in its index league (Gold): one league, a promotion of season 3.
+    expect(await runBoundary(1513, token)).toMatchObject({ status: 'complete' });
+    expect(await sql`select closed_at_ms is not null as closed from public.seasons where season_index=2`).toEqual([{ closed: true }]);
+    const [prepared] = await sql`select result->>'league' as league from private.jobs where dedupe_key=${`prepare:1513:${owner.gid}`}`;
+    expect(prepared.league).toBe('gold');
+    expect(await leagueOf(owner.gid)).toBe('silver');
+    expect(await stateOf(owner.gid)).toEqual({ capped: 'silver', demoted: 1, promoted: 3 });
+    await drain(1513, token);
+    // Season 3: 60 bouts in Silver, half won. The first boundary of season 4 (slot 2017) lifts again: the next league is its index
+    // league, so the cap goes, and the gladiator is back in Gold, a promotion of season 4.
+    await sql`update private.arena_ratings set human_wins=30,human_losses=30,evening_human_wins=30,evening_human_losses=30
+      where gladiator_id=${owner.gid} and season_index=3 and league='silver'`;
+    await sql`update private.coordinator set published_slot=2016 where singleton`;
+    await sql`update public.gladiators set processed_slot_index=2016 where id=${owner.gid}`;
+    await signal(2017);
+    expect(await runBoundary(2017, token)).toMatchObject({ status: 'complete' });
+    expect(await sql`select closed_at_ms is not null as closed from public.seasons where season_index=3`).toEqual([{ closed: true }]);
+    expect(await leagueOf(owner.gid)).toBe('gold');
+    expect(await stateOf(owner.gid)).toEqual({ capped: null, demoted: 1, promoted: 4 });
+  }, 300_000);
+
   /** Twenty eligible Gold members at 0..19 wins of 60 (two drop under v3) and a capped Silver member that earned its lift. */
   async function demotable(season: number) {
     const gold = await members(20), capped = await member();

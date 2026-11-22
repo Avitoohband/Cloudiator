@@ -27,13 +27,19 @@ const PLANNING_RPC: Record<PlanningCommand['kind'], string> = {
 export function prepareBuild(command: Extract<PlanningCommand, { kind: 'queue-build' }>, state: OwnerState) {
   const validation = validateBuild(command, state.inventory, state.progression.earnedAttributePoints, state.progression.level);
   if (!validation.ok) return null;
-  // A class change or a lower attribute than the CURRENT build is refused (SQL answers `invalid` for no preparation).
+  // 2.0 balance (plan decision D7): the free reset needs one to use, available or pending (a revision of the queued reset build).
+  // SQL checks the grant and the active version again.
+  const freeReset = command.freeReset === true;
+  if (freeReset && state.attributeReset !== 'available' && state.attributeReset !== 'pending') return null;
+  // A class change or a lower attribute than the CURRENT build is refused (SQL answers `invalid` for no preparation); with the free
+  // reset only a class change is.
   const current = { ...state.currentBuild, allocation: state.currentBuild.allocations };
-  if (lockedChange(current, command) !== null) return null;
+  if (lockedChange(current, command, freeReset) !== null) return null;
   return { baseline: { currentBuild: state.currentBuild, pendingBuild: state.pendingBuild, buildVersion: state.buildVersion,
     earnedPoints: state.progression.earnedAttributePoints, level: state.progression.level,
     inventory: [...state.inventory].sort((a, b) => a.id.localeCompare(b.id)) },
-    fee: buildChangeFee(current, command),
+    // The free reset is free (lower points would be the old respec fee).
+    fee: freeReset ? 0 : buildChangeFee(current, command),
     staminaMaximum: deriveStats(validation.snapshot, RULES_V1).maxStamina,
     snapshot: validation.snapshot };
 }

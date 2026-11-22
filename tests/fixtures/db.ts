@@ -92,6 +92,8 @@ export async function resetIdentity() {
   // 2.0 balance (SQL35 section 5, M41): the season demotions and each gladiator's league state. Both reference public.gladiators
   // on delete cascade, so the cascade above already empties them; emptied here by name too, so a missing table is an honest RED.
   await sql`truncate private.league_demotions, private.league_state`;
+  // 2.0 balance (SQL35 section 6, M41): each gladiator's free attribute reset (on delete cascade too; by name for an honest RED).
+  await sql`truncate public.attribute_resets`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.
   await sql`truncate public.seasons, public.season_standings, private.season_awards`;
   // Game messages (M25) and each account's read marks (keyed by the account, outside the gladiators cascade): both emptied together,

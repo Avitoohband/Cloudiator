@@ -6,7 +6,9 @@ import type { HealthPotionBelow } from '../domain/potions.ts';
 export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment;
   /** Absent on an older build; defaults to 40. Zero means never. */
   healthPotionBelow?: HealthPotionBelow };
-export type PendingBuildView = { build: BuildView; effectiveSlotIndex: number; reservedMoney: number; reservedItemIds: string[]; operationId: string };
+export type PendingBuildView = { build: BuildView; effectiveSlotIndex: number; reservedMoney: number; reservedItemIds: string[]; operationId: string;
+  /** 2.0 balance: this build uses the gladiator's free attribute reset (points may be below the current build's); absent otherwise. */
+  freeReset?: true };
 export type ItemInstance = {
   id: string; ownerId: GladiatorId; catalogId: string; catalogVersion: string;
   tier: 1 | 5 | 10; rarity: ItemRarity; stats: ItemStats; quantity: number;
@@ -77,7 +79,16 @@ export type OwnerState = {
   buyBack: BuyBackEntry[];
   /** Patch 2.0 (M39): absent from an older server's owner read. */
   dailyReward?: DailyRewardState;
+  /**
+   * 2.0 balance (M41): the gladiator's one free attribute reset, granted at the rules switch to every gladiator then in camp (bots and
+   * later gladiators have none: null). 'available' until used; 'pending' while the pending build uses it (cancelling or revising that
+   * build keeps it); 'used' once that build took effect. Absent from an older server's owner read (read as null).
+   */
+  attributeReset?: AttributeResetStatus | null;
+  /** When the reset build took effect (the start of its slot, ms) once `attributeReset` is 'used'; null otherwise. */
+  attributeResetUsedAtMs?: number | null;
 };
+export type AttributeResetStatus = 'available' | 'pending' | 'used';
 /**
  * One sale that can be bought back (patch 1.9): `item` exactly as it was sold (same id, level, rarity and stats), `price` the gold it
  * was sold for and costs to buy back, `soldAtMs` the database time of the sale, `expiresAtMs` the start of the next game day (a game

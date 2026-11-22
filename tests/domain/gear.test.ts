@@ -357,6 +357,40 @@ describe('a pending build queued before the class and points were fixed', () => 
   });
 });
 
+// 2.0 balance Task 15 (batch-2 ruling R12; plan decision D7): a pending build that uses the free attribute reset may hold points below the
+// current build's. A gear change re-queues the whole pending build, so it keeps those lower points and sends `freeReset` with them (the
+// server's zero floor for the reset); without it the server would refuse the equip, and a revision keeps the grant.
+describe('a pending free-reset build (2.0)', () => {
+  const lowered = { strength: 5, agility: 0, vitality: 3, endurance: 2, precision: 0 };
+  const resetPending = (pending: { equipment?: Partial<Equipment>; allocations?: Attributes } = {}) => {
+    const state = owner({ pending: { allocations: lowered, ...pending } });
+    state.attributeReset = 'pending';
+    state.pendingBuild = { ...state.pendingBuild!, freeReset: true };
+    return state;
+  };
+
+  it('keeps the lower points and sends the free reset when a piece is worn, undone or removed, or the gear changes are cancelled', () => {
+    const state = resetPending({ equipment: { head: helmet.id } });
+    const expected = { classId: 'guardian', stance: 'balanced', allocation: lowered, freeReset: true };
+    expect(queued(wearCommand(state, sword2.id, OPERATION))).toMatchObject({ ...expected, equipment: gear({ weapon: sword2.id, offHand: shield.id, head: helmet.id }) });
+    expect(queued(undoCommand(state, 'head', OPERATION))).toMatchObject({ ...expected, equipment: gear({ weapon: sword.id, offHand: shield.id, head: hood.id }) });
+    expect(queued(removeCommand(state, 'offHand', OPERATION))).toMatchObject({ ...expected, equipment: gear({ weapon: sword.id, offHand: null, head: helmet.id }) });
+    expect(queued(cancelGearCommand(state, OPERATION))).toMatchObject({ ...expected, equipment: gear({ weapon: sword.id, offHand: shield.id, head: hood.id }) });
+    // The share of the pending build goes along, as for any gear change.
+    expect(queued(wearCommand(state, sword2.id, OPERATION)).healthPotionBelow).toBe(40);
+  });
+
+  it('counts the reset build\'s points as another change to keep, and never sends the reset for a pending build without it', () => {
+    expect(keepsOtherChanges(resetPending())).toBe(true);
+    expect(cancelGearCommand(resetPending(), OPERATION)).toMatchObject({ kind: 'queue-build', freeReset: true, allocation: lowered });
+    // A pending build without the reset: no flag, and its points at the current floor as before.
+    const plain = owner({ pending: { allocations: lowered, equipment: { head: helmet.id } } });
+    const command = queued(wearCommand(plain, sword2.id, OPERATION));
+    expect(command).not.toHaveProperty('freeReset');
+    expect(command.allocation).toEqual({ strength: 5, agility: 2, vitality: 3, endurance: 2, precision: 1 });
+  });
+});
+
 describe('wearState', () => {
   const state = owner({ pending: { equipment: { weapon: sword2.id } } });
   const read = (target: OwnerState, entry: ItemInstance) => wearState(target, find(target, entry.id));

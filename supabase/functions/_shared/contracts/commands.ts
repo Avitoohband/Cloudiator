@@ -102,7 +102,8 @@ export type GameCommand = Operation & (
   | { kind: 'create-character'; name: string; classId: ClassId; allocation: Attributes; appearance?: Appearance }
   | { kind: 'edit-schedule'; expectedVersion: number; phase: Phase; choice: ActivityChoice }
   | { kind: 'edit-day-schedule'; expectedVersion: number; day: Schedule }
-  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment; healthPotionBelow?: HealthPotionBelow }
+  // 2.0 balance: `freeReset` uses the gladiator's one free attribute reset (points may go down, the class stays); spent when the build takes effect.
+  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment; healthPotionBelow?: HealthPotionBelow; freeReset?: true }
   | { kind: 'cancel-build'; expectedVersion: number }
   | { kind: 'buy-shop'; catalogId: string; catalogVersion: string; quantity: number }
   | { kind: 'sell-item'; itemId: string; quantity: number }

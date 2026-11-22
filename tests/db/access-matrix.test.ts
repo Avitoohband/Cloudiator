@@ -412,6 +412,7 @@ const SERVICE_ROLE = [
   'relation public.activity_stages: DELETE,INSERT,SELECT',
   'relation public.arena_standing_reads: SELECT',
   'relation public.arena_standings: DELETE,INSERT,SELECT,UPDATE',
+  'relation public.attribute_resets: SELECT,UPDATE',
   'relation public.builds: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   // Task 23.8 (M22): a character's rest at home, written by boundary phase 3 and consume_command_rate.
   'relation public.character_rests: INSERT,SELECT,UPDATE',
@@ -900,6 +901,23 @@ describe('release access matrix', () => {
     expect(lines(rows.filter(r => r.object === 'public.drink_stamina_potion(uuid, uuid, jsonb)'))).toEqual(['function public.drink_stamina_potion(uuid, uuid, jsonb) service_role EXECUTE']);
   });
 
+  it('keeps the free attribute resets owner-read and their writes backend-only (2.0 balance, M41)', async () => {
+    const rows = await audit();
+    // SQL35 section 6: a signed-in player reads its own gladiator's grant (the owner read shows it) through the owner_read recipe of
+    // public.stamina_potion_days; visitors and PUBLIC nothing, and no client role writes it (the backend's SELECT and UPDATE are pinned in
+    // SERVICE_ROLE; only the owner-run rules switch inserts).
+    expect(lines(rows.filter(r => relationOf(r.object) === 'public.attribute_resets' && r.grantee !== 'service_role')).map(l => l.replace(/ md5:[0-9a-f]{32}$/, '')))
+      .toEqual(['policy public.attribute_resets.owner_read authenticated SELECT permissive', 'relation public.attribute_resets authenticated SELECT']);
+    expect(await sql`select p.polname as name, p.polcmd as command, p.polpermissive as permissive, p.polroles::regrole[]::text[] as roles,
+      c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid='public.attribute_resets'::regclass`)
+      .toEqual([{ name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], rls: true }]);
+    const [{ same }] = await sql`select (select pg_get_expr(polqual, polrelid) from pg_policy where polrelid='public.attribute_resets'::regclass)
+      = (select pg_get_expr(polqual, polrelid) from pg_policy where polrelid='public.stamina_potion_days'::regclass) as same`;
+    expect(same).toBe(true);
+    expect(lines(rows.filter(r => relationOf(r.object) === 'public.attribute_resets' && r.grantee === 'service_role')))
+      .toEqual(['relation public.attribute_resets service_role SELECT', 'relation public.attribute_resets service_role UPDATE']);
+  });
+
   it('keeps the health-potion freeze, count and spend backend-only (M40)', async () => {
     const rows = await audit();
     // SQL34 B3: invoker functions with an empty search path, executable by the backend alone (no client role, no PUBLIC): the freeze
@@ -1207,6 +1225,8 @@ describe('release access matrix', () => {
       await sql`insert into public.stamina_potion_days(gladiator_id,game_day,drunk) values(${gid},0,1)`;
       // Patch 2.0 (M40, SQL34 Task 9b): the health potions its activity set aside for its fights (owner-only by gladiator).
       await sql`insert into public.potion_set_asides(activity_id,gladiator_id,units) values(${activityId},${gid},2)`;
+      // 2.0 balance (M41, SQL35 section 6): the free attribute reset its gladiator was granted at the rules switch (owner-only by gladiator).
+      await sql`insert into public.attribute_resets(gladiator_id,granted_at_ms) values(${gid},0)`;
       // And a team reply to that account, as review_feedback posts one (the operator writes it here): its recipient's alone.
       await sql`insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
         values('team-reply','Answer to your idea','Thanks.','[{"p":"Thanks."}]',0,${ownerId})`;

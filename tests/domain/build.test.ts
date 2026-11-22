@@ -46,6 +46,35 @@ describe('lockedChange', () => {
   });
 });
 
+// 2.0 balance Task 15 (plan decision D7): the one free attribute reset. With it, points may go down (the total stays within the points
+// earned, validateBuild's check) and the class still may not change.
+describe('lockedChange with the free reset', () => {
+  it('is "class" for another class, as without it', () => {
+    expect(lockedChange(current, next({ classId: 'duelist' }), true)).toBe('class');
+    expect(lockedChange(current, { ...points({ strength: 0, agility: 4 }), classId: 'guardian' }, true)).toBe('class');
+  });
+
+  it('is never "points": any attribute may go down, to 0', () => {
+    for (const key of ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const) {
+      expect(lockedChange(current, points({ [key]: current.allocation[key] - 1 }), true), key).toBeNull();
+      expect(lockedChange(current, points({ [key]: 0 }), true), key).toBeNull();
+    }
+    expect(lockedChange(current, points({ strength: 4, agility: 0, vitality: 3, precision: 0 }), true)).toBeNull();
+    expect(lockedChange(current, points({ strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 }), true)).toBeNull();
+    // Everything a build without it may change stays allowed.
+    expect(lockedChange(current, current, true)).toBeNull();
+    expect(lockedChange(current, next({ stance: 'offensive' }), true)).toBeNull();
+    expect(lockedChange(current, points({ strength: 5 }), true)).toBeNull();
+  });
+
+  it('is the build without it when the flag is false or left out, and refuses malformed input either way', () => {
+    expect(lockedChange(current, points({ agility: 1 }), false)).toBe('points');
+    expect(lockedChange(current, points({ agility: 1 }))).toBe('points');
+    expect(() => lockedChange(current, { ...current, classId: 'nobody' as never }, true)).toThrow(RangeError);
+    expect(() => lockedChange({ ...current, allocation: { strength: 1 } as never }, current, true)).toThrow(RangeError);
+  });
+});
+
 describe('buildChangeFee for every change lockedChange allows', () => {
   it('is 0', () => {
     const weapon = '2d6f1c2e-7d5b-4f4e-9d0b-3f2a8e8f5b11';

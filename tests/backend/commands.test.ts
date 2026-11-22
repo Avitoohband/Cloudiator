@@ -45,6 +45,23 @@ it('accepts queue-build with or without a health-potion share of 0, 25, 40 or 60
   for (const healthPotionBelow of [50, -1, 25.5, '40', null, undefined, true]) expect(parseCommand({ ...potionBuildCommand, healthPotionBelow })).toBeNull();
 });
 
+// 2.0 balance Task 15 (ruling R12): queue-build takes the free reset, exactly true, alone and together with the health-potion share.
+it('accepts queue-build with freeReset: true, alone and with a health-potion share, and nothing else for it (free reset)', () => {
+  const reset = { ...potionBuildCommand, freeReset: true as const };
+  expect(parseCommand(reset)).toEqual(reset);
+  for (const healthPotionBelow of [0, 25, 40, 60]) {
+    const both = { ...reset, healthPotionBelow };
+    expect(parseCommand(both)).toEqual(both);
+    expect(parseCommand({ ...both, gladiatorId: operationId })).toBeNull();
+    expect(parseCommand({ ...both, healthPotionBelow: 50 })).toBeNull();
+  }
+  for (const freeReset of [false, 1, 'true', null, undefined, {}]) {
+    expect(parseCommand({ ...potionBuildCommand, freeReset })).toBeNull();
+    expect(parseCommand({ ...potionBuildCommand, freeReset, healthPotionBelow: 40 })).toBeNull();
+  }
+  expect(parseCommand({ ...reset, freeReset: true, extra: true })).toBeNull();
+});
+
 it('accepts buy-shop of a potion for 1 to 10 (potions)', () => {
   for (const catalogId of ['stamina-potion', 'health-potion']) {
     for (const quantity of [1, 10]) {
@@ -924,6 +941,43 @@ it('keeps the current build as the floor while a pending build is queued', () =>
   // Repeating the pending build's own class is still a class change, and below the current values is still a decrease.
   expect(prepareBuild(queueBuild({ expectedVersion: 2, classId: 'duelist' }), state)).toBeNull();
   expect(prepareBuild(queueBuild({ expectedVersion: 2, allocation: withPoints({ agility: 1 }) }), state)).toBeNull();
+});
+
+// 2.0 balance Task 15 (plan decision D7): with freeReset the preparation allows lower points (within the points earned) and is free, while
+// the owner read says the reset is available, or pending (a revision of the queued reset build); the class stays fixed. Without the flag,
+// or without a reset to use, it is the build above. SQL checks the grant and the active version again.
+it('prepares a free-reset build with lower points while the reset is available or pending, never a class change', () => {
+  const lowered = withPoints({ strength: 4, agility: 0, vitality: 3, precision: 0 });
+  const withReset = (attributeReset: OwnerState['attributeReset']): OwnerState => ({ ...ownerFixture, attributeReset,
+    currentBuild: { ...ownerFixture.currentBuild, classId: 'guardian', allocations: withPoints({}) } });
+  for (const status of ['available', 'pending'] as const) {
+    const prepared = prepareBuild(queueBuild({ allocation: lowered, freeReset: true }), withReset(status));
+    expect(prepared, status).toMatchObject({ fee: 0, snapshot: { classId: 'guardian', allocations: lowered } });
+    expect(prepareBuild(queueBuild({ allocation: withPoints({ strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 }), freeReset: true }),
+      withReset(status)), `${status}, all points back`).toMatchObject({ fee: 0 });
+    expect(prepareBuild(queueBuild({ allocation: lowered, freeReset: true, healthPotionBelow: 60 }), withReset(status)), `${status} with a share`)
+      .toMatchObject({ fee: 0 });
+    // The class stays; more points than earned are still refused.
+    expect(prepareBuild(queueBuild({ classId: 'duelist', allocation: lowered, freeReset: true }), withReset(status)), status).toBeNull();
+    expect(prepareBuild(queueBuild({ allocation: withPoints({ strength: 4 }), freeReset: true }), withReset(status)), status).toBeNull();
+    // Without the flag a lower point is still locked.
+    expect(prepareBuild(queueBuild({ allocation: lowered }), withReset(status)), status).toBeNull();
+  }
+  // No reset to use: used, none (a bot, a gladiator created after the switch, or before it), or an older read without the key.
+  for (const status of ['used', null, undefined] as const) {
+    expect(prepareBuild(queueBuild({ allocation: lowered, freeReset: true }), withReset(status)), String(status)).toBeNull();
+    expect(prepareBuild(queueBuild({ freeReset: true }), withReset(status)), String(status)).toBeNull();
+  }
+});
+
+it('passes freeReset to queue_build unchanged, with the preparation (free reset)', async () => {
+  const sent: Sent[] = [];
+  const state: OwnerState = { ...ownerFixture, attributeReset: 'available', currentBuild: { ...ownerFixture.currentBuild, classId: 'guardian', allocations: withPoints({}) } };
+  const database = createDatabase(backend(name => name === 'owner_state' ? json([{ state }]) : json({ ok: false, code: 'invalid' }), sent));
+  const command = queueBuild({ operationId: OPERATION, allocation: withPoints({ agility: 0, strength: 4 }), freeReset: true, healthPotionBelow: 25 });
+  await database.plan({ userId: ACTOR }, command);
+  expect(sent.at(-1)).toMatchObject({ path: '/rest/v1/rpc/queue_build', body: { actor_id: ACTOR, operation_id: OPERATION.toLowerCase(),
+    input: { command: { ...command, operationId: OPERATION.toLowerCase() }, prepared: { fee: 0, snapshot: { allocations: command.allocation } } } } });
 });
 
 it('sends no preparation to the build command when the change is locked', async () => {

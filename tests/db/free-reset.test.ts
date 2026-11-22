@@ -361,4 +361,71 @@ describe('the free attribute reset (2.0)', () => {
     expect(await sql`select count(*)::int as n from public.operation_receipts where operation_id=${command.operationId}`).toEqual([{ n: 1 }]);
     expect((await owner.state()).attributeReset).toBe('used');
   });
+
+  // Fix round 1 (review Minor 3): a free-reset build must take a point back. One that only adds, or changes nothing, would spend the reset
+  // for nothing, so the server refuses it (the client never sends one), at the Edge and in SQL alone; without the flag it is a plain build.
+  it('refuses a reset build that takes no point back', async () => {
+    const owner = await gladiator();
+    await switchToV3();
+    await sql`update public.gladiators set earned_points=12,unspent_points=2 where id=${owner.gid}`;
+    const state = await owner.state();
+    expect(state.attributeReset).toBe('available');
+    const added = { ...ALL_TWO, strength: 4 };
+    for (const [label, allocation] of [['adds', added], ['unchanged', ALL_TWO]] as const) {
+      const command = queue(state, { allocation, freeReset: true, stance: 'offensive' });
+      expect(await send(owner.token, command), label).toEqual({ ok: false, code: 'invalid' });
+      // SQL alone, with the preparation the same build has without the flag.
+      const raw = { ...command, operationId: randomUUID() };
+      const { freeReset: _flag, ...plain } = raw;
+      expect(await rawQueue(owner, raw, plain), label).toEqual({ ok: false, code: 'invalid' });
+    }
+    expect((await owner.state()).pendingBuild).toBeNull();
+    // The same build without the flag is a plain build, and keeps the reset.
+    expect(await send(owner.token, queue(state, { allocation: added, stance: 'offensive' }))).toMatchObject({ ok: true, value: { build: { allocations: added } } });
+    const plainPending = await owner.state();
+    expect(plainPending.attributeReset).toBe('available');
+    expect(plainPending.pendingBuild).not.toHaveProperty('freeReset');
+    // Revising it with the reset and one point taken back, as Plan a build or a gear change sends it (R12): accepted, against the CURRENT build.
+    const revised = { ...added, agility: 1, precision: 3 };
+    expect(await send(owner.token, queue(plainPending, { allocation: revised, freeReset: true, equipment: { ...plainPending.currentBuild.equipment, body: null } })))
+      .toMatchObject({ ok: true, value: { freeReset: true, build: { allocations: revised } } });
+    // A revision of that reset build that only re-adds the point taken back (nothing below the current build) is refused; the reset build stays.
+    const pending = await owner.state();
+    expect(await send(owner.token, queue(pending, { allocation: { ...revised, agility: 2, precision: 2 }, freeReset: true }))).toEqual({ ok: false, code: 'invalid' });
+    expect((await owner.state()).pendingBuild).toEqual(pending.pendingBuild);
+    expect(await grantOf(owner.gid)).toMatchObject({ used: null, slot: null });
+  });
+
+  // Fix round 1 (review Minor 2): a grant is set once. Its gladiator and grant time never change, and its use (time and slot together) goes
+  // only from none to a value, as private.apply_pending_build writes it; any other update raises, the backend's own key included.
+  it('keeps a grant set once: spent together, never re-nulled, never moved', async () => {
+    const owner = await gladiator();
+    const result = await switchToV3();
+    const after = await gladiator();
+    const refused = async (label: string, update: Promise<unknown>) => {
+      await expect(update, label).rejects.toMatchObject({ message: 'immutable attribute reset' });
+    };
+    // Unused: half a use, a new owner or a new grant time raise.
+    await refused('used_at_ms alone', sql`update public.attribute_resets set used_at_ms=1 where gladiator_id=${owner.gid}`);
+    await refused('used_slot alone', sql`update public.attribute_resets set used_slot=1 where gladiator_id=${owner.gid}`);
+    await refused('gladiator_id', sql`update public.attribute_resets set gladiator_id=${after.gid} where gladiator_id=${owner.gid}`);
+    await refused('granted_at_ms', sql`update public.attribute_resets set granted_at_ms=granted_at_ms+1 where gladiator_id=${owner.gid}`);
+    expect(await grantOf(owner.gid)).toEqual({ granted: result.switchedAtMs, used: null, slot: null });
+    expect(await grantOf(after.gid)).toBeNull();
+    // The normal spend still works (time and slot together, from none).
+    const queued = await send(owner.token, queue(await owner.state(), { allocation: RESET, freeReset: true }));
+    expect(queued).toMatchObject({ ok: true });
+    const effective = queued.value!.effectiveSlotIndex as number;
+    expect(await apply(owner.gid, effective)).toBe(true);
+    const spent = await grantOf(owner.gid);
+    expect(spent).toMatchObject({ slot: effective });
+    // Spent: re-nulled (whole or in part) or re-spent, it raises; through the backend's own key too.
+    await refused('re-null', sql`update public.attribute_resets set used_at_ms=null,used_slot=null where gladiator_id=${owner.gid}`);
+    await refused('re-null the slot', sql`update public.attribute_resets set used_slot=null where gladiator_id=${owner.gid}`);
+    await refused('re-spend', sql`update public.attribute_resets set used_at_ms=used_at_ms+1,used_slot=used_slot+1 where gladiator_id=${owner.gid}`);
+    const backend = await admin.from('attribute_resets').update({ used_at_ms: null, used_slot: null }).eq('gladiator_id', owner.gid).select();
+    expect(backend.error?.message).toBe('immutable attribute reset');
+    expect(await grantOf(owner.gid)).toEqual(spent);
+    expect((await owner.state()).attributeReset).toBe('used');
+  });
 });

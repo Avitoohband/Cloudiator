@@ -224,6 +224,8 @@ const SERVICE_ROLE = [
   'function private.frozen_health_potion(uuid, text): EXECUTE',
   'function private.grouping_input(bigint, text, text): EXECUTE',
   'function private.guard_arena_rating(): EXECUTE',
+  // 2.0 balance (SQL35 section 6, M41, fix round 1): a free attribute reset's grant is set once (its update trigger).
+  'function private.guard_attribute_reset(): EXECUTE',
   'function private.guard_cosmetic(): EXECUTE',
   'function private.guard_frozen(): EXECUTE',
   'function private.guard_historical_strength(): EXECUTE',
@@ -916,6 +918,14 @@ describe('release access matrix', () => {
     expect(same).toBe(true);
     expect(lines(rows.filter(r => relationOf(r.object) === 'public.attribute_resets' && r.grantee === 'service_role')))
       .toEqual(['relation public.attribute_resets service_role SELECT', 'relation public.attribute_resets service_role UPDATE']);
+    // Fix round 1: the backend's UPDATE goes through one BEFORE UPDATE guard (set once), an invoker function with an empty search path,
+    // executable by the backend alone (as private.guard_league_demotion).
+    expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+      where t.tgrelid='public.attribute_resets'::regclass and not t.tgisinternal`).toEqual([{ tgname: 'guard_attribute_reset', enabled: 'O',
+      definition: 'CREATE TRIGGER guard_attribute_reset BEFORE UPDATE ON public.attribute_resets FOR EACH ROW EXECUTE FUNCTION private.guard_attribute_reset()' }]);
+    expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl
+      from pg_proc p where p.oid=to_regprocedure('private.guard_attribute_reset()')`).toEqual([{ definer: false, config: ['search_path=""'],
+      acl: '{postgres=X/postgres,service_role=X/postgres}' }]);
   });
 
   it('keeps the health-potion freeze, count and spend backend-only (M40)', async () => {

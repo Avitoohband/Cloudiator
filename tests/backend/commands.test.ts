@@ -963,6 +963,15 @@ it('prepares a free-reset build with lower points while the reset is available o
     // Without the flag a lower point is still locked.
     expect(prepareBuild(queueBuild({ allocation: lowered }), withReset(status)), status).toBeNull();
   }
+  // Fix round 1 (review Minor 3): a reset build must take a point back from the CURRENT build; one that only adds, or changes nothing but the
+  // stance, would spend the reset for nothing and is refused (the same build without the flag is a plain build).
+  const earned12 = (status: OwnerState['attributeReset']): OwnerState => ({ ...withReset(status), progression: { ...ownerFixture.progression, earnedAttributePoints: 12 } });
+  for (const status of ['available', 'pending'] as const) {
+    expect(prepareBuild(queueBuild({ allocation: withPoints({ strength: 4 }), freeReset: true }), earned12(status)), `${status}, only adds`).toBeNull();
+    expect(prepareBuild(queueBuild({ stance: 'defensive', freeReset: true }), earned12(status)), `${status}, no point moved`).toBeNull();
+    expect(prepareBuild(queueBuild({ allocation: withPoints({ strength: 4 }) }), earned12(status)), `${status}, without the flag`).toMatchObject({ fee: 0 });
+    expect(prepareBuild(queueBuild({ allocation: withPoints({ strength: 5, agility: 1 }), freeReset: true }), earned12(status)), `${status}, one back`).toMatchObject({ fee: 0 });
+  }
   // No reset to use: used, none (a bot, a gladiator created after the switch, or before it), or an older read without the key.
   for (const status of ['used', null, undefined] as const) {
     expect(prepareBuild(queueBuild({ allocation: lowered, freeReset: true }), withReset(status)), String(status)).toBeNull();

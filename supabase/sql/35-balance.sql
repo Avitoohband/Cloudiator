@@ -180,10 +180,13 @@
 --    may go down. The grant is spent when that build takes effect at its boundary; cancelling or revising the pending build before then
 --    keeps it.
 --    - public.attribute_resets (new): one row per granted gladiator (on delete cascade): granted_at_ms, and used_at_ms and used_slot,
---      both null until its reset build takes effect (attribute_resets_used_check), then set once. Row security on; its owner reads its
---      own row through the owner_read recipe of public.stamina_potion_days, because the owner read (public.owner_state, an invoker
---      view a signed-in player reads) shows it; service_role SELECT and UPDATE; no client role writes it. (The plan named a private,
---      service_role-only table; an invoker owner read cannot read the private schema.)
+--      both null until its reset build takes effect (attribute_resets_used_check), then set once: a BEFORE UPDATE trigger
+--      (private.guard_attribute_reset, new; fix round 1) keeps gladiator_id and granted_at_ms, and lets used_at_ms and used_slot change
+--      only from null to a value, together; any other update raises 'immutable attribute reset' (the backend's own UPDATE included).
+--      Row security on; its owner reads its own row through the owner_read recipe of public.stamina_potion_days, because the owner
+--      read (public.owner_state, an invoker view a signed-in player reads) shows it; service_role SELECT and UPDATE (the invoker
+--      private.apply_pending_build needs the UPDATE); no client role writes it. (The plan named a private, service_role-only table; an
+--      invoker owner read cannot read the private schema.)
 --    - private.switch_to_rules_v3 (section 1's statement, edited in place): after its refusals, the population fence of
 --      21-economy.sql's switch: it takes the advisory lock (1600001,1) exclusively, which every gladiator creation (public.create_gladiator,
 --      private.create_bot, 24-dungeons.sql) holds shared from before its account lock to its commit, so the creations under way commit
@@ -193,7 +196,9 @@
 --    - private.planning_command (section 1's statement, edited in place), queue-build: an optional freeReset, exactly true, alone or with
 --      the health-potion share (batch-2 ruling R12); any other value is invalid. It needs v3 active and the gladiator's grant unused,
 --      else invalid. The class stays the current build's; the "no attribute below the current build" check is skipped: every attribute
---      is a number from 0 and the points together stay within the points earned (a revision with freeReset keeps that zero floor). The
+--      is a number from 0 and the points together stay within the points earned (a revision with freeReset keeps that zero floor), and
+--      at least one attribute must be below the CURRENT build's (fix round 1: a reset build that takes no point back would spend the
+--      reset for nothing; it is invalid, and the same build without freeReset is a plain one). The
 --      pending build carries freeReset: true beside its build, and the health-potion share is the one sent, else the current build's,
 --      else 40, as for any build. A build queued without it replaces a pending reset build like any other, and keeps the grant.
 --    - private.apply_pending_build (restated from 02-build-schedule.sql): when a pending build with freeReset takes effect, it sets the
@@ -207,8 +212,9 @@
 --      the gladiator at least(index league, cap) at its next boundary, and each further league needs another earned lift.
 --
 -- Lock order (section 1): the switch takes the coordinator row, as every boundary step does, and writes only private.rules_versions,
--- public.world_revision_state and private.rules_switches (no account, gladiator or wallet lock); section 6 adds the population fence
--- after the coordinator and its inserts into public.attribute_resets. A command that reads the active
+-- public.world_revision_state and private.rules_switches (no account or wallet lock); section 6 adds the population fence after the
+-- coordinator and its inserts into public.attribute_resets, whose foreign-key checks take FOR KEY SHARE on every gladiator row (see
+-- the lock order of section 6). A command that reads the active
 -- version (a dungeon choice, a salvage sale) answers the same under v2 and v3, except a salvage sale prepared under v2 that waits
 -- across the switch: it answers unavailable, as across the economy switch, and is prepared again. The restated functions keep
 -- their sources' locks.
@@ -246,13 +252,20 @@
 -- reads and writes the member's league state row under the account lock and gladiator row it already holds; private.guard_league
 -- reads private.league_demotions inside the update it guards. The other restated and edited functions keep their sources' locks.
 --
--- Lock order (section 6): creating public.attribute_resets locks nothing else. The switch takes the coordinator row, then the
--- population fence (advisory lock 1600001,1, exclusive), then inserts the grants: no account, gladiator or wallet lock. A creation
--- takes the fence shared and then its account lock, and never the coordinator; boundary steps take the coordinator first and never
--- the fence, so the switch can wait for a creation, and a creation for the switch's commit, but no cycle forms (as for the economy
--- switch). queue-build reads the gladiator's grant under the account lock it already holds; private.apply_pending_build updates it
--- under the same account lock and the builds row it already holds; the owner read takes no lock. A command that reads the active
--- version while the switch commits sees v2 and no grant, or v3 and every grant (one commit).
+-- Lock order (section 6): creating public.attribute_resets and its update trigger locks nothing else. The switch takes the coordinator
+-- row, then the population fence (advisory lock 1600001,1, exclusive), then inserts the grants: no account or wallet lock, but each
+-- inserted row's foreign-key check takes FOR KEY SHARE on its gladiator row, so every gladiator row is share-locked from that insert
+-- until the switch commits (fix round 1; review Minor 1). Consequences, each failing closed: a command that takes a gladiator row
+-- FOR UPDATE (select ... for update) waits for the switch's commit (a plain update of a gladiator does not: FOR NO KEY UPDATE does not
+-- conflict with FOR KEY SHARE); a command that holds one gladiator FOR UPDATE and then locks another can deadlock with the insert
+-- (40P01: PostgreSQL aborts one of the two); an account deletion that commits between the insert's snapshot and its foreign-key check
+-- aborts the switch (23503). An aborted switch changes nothing (one transaction: no version flip, no grant, no record) and is run
+-- again (runbook "The rules switch (2.0)"). A creation takes the fence shared and then its account lock, and never the coordinator;
+-- boundary steps take the coordinator first and never the fence, so the switch can wait for a creation, and a creation for the
+-- switch's commit, without a cycle through the fence or the coordinator (as for the economy switch). queue-build reads the gladiator's
+-- grant under the account lock it already holds; private.apply_pending_build updates it (through private.guard_attribute_reset, which
+-- reads only the row it guards) under the same account lock and the builds row it already holds; the owner read takes no lock. A
+-- command that reads the active version while the switch commits sees v2 and no grant, or v3 and every grant (one commit).
 begin;
 
 -- 1. Rules v3 version plumbing and the fenced rules switch (Task 10).
@@ -1299,7 +1312,9 @@ begin
           or (c ? 'freeReset' and (exists(select 1 from jsonb_each(b.current_build->'allocations') a
               where jsonb_typeof(c->'allocation'->a.key) is distinct from 'number' or (c->'allocation'->a.key) < '0'::jsonb)
             or (select sum(case when jsonb_typeof(c->'allocation'->a.key)='number' then (c->'allocation'->>a.key)::numeric end)
-              from jsonb_each(b.current_build->'allocations') a)>g.earned_points)) then err:='invalid';
+              from jsonb_each(b.current_build->'allocations') a)>g.earned_points
+            -- Fix round 1: a reset build takes at least one point back from the CURRENT build, else it would spend the reset for nothing.
+            or not exists(select 1 from jsonb_each(b.current_build->'allocations') a where (c->'allocation'->a.key) < a.value))) then err:='invalid';
         -- No build change costs gold any more (it was fee not in (0,100,200)); a null fee is refused too.
         elsif fee is distinct from 0 then err:='invalid';
         elsif available<fee then err:='insufficient-funds'; end if;
@@ -3058,7 +3073,8 @@ insert into private.league_state(gladiator_id,promoted_season)
 -- 6. The free attribute reset (Task 15).
 
 -- One row per gladiator the rules switch granted the reset (every gladiator then in camp but a bot): when it was granted, and when and
--- in which boundary's slot its reset build took effect (both null until then; set once, by private.apply_pending_build). It goes with
+-- in which boundary's slot its reset build took effect (both null until then; set once, by private.apply_pending_build, as the guard
+-- below enforces). It goes with
 -- its gladiator. Its owner reads it (the owner read is an invoker view), as public.stamina_potion_days; no client role writes it.
 create table if not exists public.attribute_resets (
   gladiator_id uuid primary key references public.gladiators(id) on delete cascade,
@@ -3074,6 +3090,22 @@ grant select,update on public.attribute_resets to service_role;
 drop policy if exists owner_read on public.attribute_resets;
 create policy owner_read on public.attribute_resets for select to authenticated using
   (gladiator_id in (select id from public.gladiators where owner_id=(select auth.uid())));
+
+-- private.guard_attribute_reset (new; fix round 1): a grant is set once. Its gladiator and grant time never change, and its use (time
+-- and slot) changes only from none to a value, both together, as private.apply_pending_build spends it; any other update raises.
+create or replace function private.guard_attribute_reset() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  if (new.gladiator_id,new.granted_at_ms) is distinct from (old.gladiator_id,old.granted_at_ms)
+    or ((new.used_at_ms,new.used_slot) is distinct from (old.used_at_ms,old.used_slot)
+      and (old.used_at_ms is not null or old.used_slot is not null or new.used_at_ms is null or new.used_slot is null)) then
+    raise exception 'immutable attribute reset';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_attribute_reset on public.attribute_resets;
+create trigger guard_attribute_reset before update on public.attribute_resets for each row execute function private.guard_attribute_reset();
+revoke all on function private.guard_attribute_reset() from public,anon,authenticated;
+grant execute on function private.guard_attribute_reset() to service_role;
 
 -- private.apply_pending_build: 02-build-schedule.sql. A free-reset build spends the grant when it takes effect.
 create or replace function private.apply_pending_build(gid uuid,boundary_slot bigint) returns boolean

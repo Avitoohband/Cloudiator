@@ -35,6 +35,9 @@ export function prepareBuild(command: Extract<PlanningCommand, { kind: 'queue-bu
   // reset only a class change is.
   const current = { ...state.currentBuild, allocation: state.currentBuild.allocations };
   if (lockedChange(current, command, freeReset) !== null) return null;
+  // Fix round 1: a reset build takes at least one point back from the CURRENT build; else it would spend the reset for nothing (SQL too).
+  if (freeReset && !(Object.keys(current.allocation) as (keyof typeof current.allocation)[])
+    .some(key => command.allocation[key] < current.allocation[key])) return null;
   return { baseline: { currentBuild: state.currentBuild, pendingBuild: state.pendingBuild, buildVersion: state.buildVersion,
     earnedPoints: state.progression.earnedAttributePoints, level: state.progression.level,
     inventory: [...state.inventory].sort((a, b) => a.id.localeCompare(b.id)) },

@@ -271,7 +271,9 @@ Readback (read-only): `select version, active from private.rules_versions order 
 `select rules_version from public.world_revision;` shows `v3`; `private.rules_switches` holds one row;
 `select count(*) from public.attribute_resets;` equals the count of non-bot gladiators read just before the switch
 (`select count(*) from public.gladiators g where not exists (select 1 from private.bots b where b.gladiator_id = g.id);`),
-plus any created while the switch waited at the fence. The next boundary records
+plus any created while the switch waited at the fence. A deadlock or foreign-key abort changes nothing; run it again (the grant
+insert share-locks every gladiator row until commit, so a concurrent `select … for update` waits, a command locking two gladiators
+can deadlock with it (40P01), and an account deletion committed meanwhile aborts it (23503)). The next boundary records
 `v3`, while the jobs, snapshots and tournaments of earlier boundaries keep `v2` and complete with the v2 executors, so keep
 `v1` and `v2` deployed (step 4 above).
 

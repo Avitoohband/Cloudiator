@@ -518,3 +518,21 @@ The Wiki gets it when it ships. Avi: "anytime we are adding something for the
 future, it should be in the wiki". The Claude skill `cloudiator-record-plans`
 (`~/.claude/skills/cloudiator-record-plans/SKILL.md`) has the details. Editing
 the drafts is routine; publishing them to production needs Avi's go. (Codex: follow the same three-place rule; the skill file is Claude's.)
+
+# Read-only node_modules junctions in side worktrees — persistent project override
+
+Avi approved this supplement on 2026-11-24 for `superpowers:verification-before-completion`,
+**The Gate Function**. Keep vendor skill caches unchanged.
+
+In a side worktree whose `node_modules` is a junction to the Design worktree's, run the unit suite as
+`npx.cmd --offline --no-install vitest run --cache=false --configLoader runner`, with `TEMP` and `TMP` inside
+the task's evidence folder and a process-local `safe.directory` for that worktree (`GIT_CONFIG_COUNT=1`,
+`GIT_CONFIG_KEY_0=safe.directory`, `GIT_CONFIG_VALUE_0=<worktree path>`). Run `npm run typecheck` after the
+unit suite, never overlapping it. Never modify the junction or its target to make a run pass.
+
+Observed 2026-11-24 (Codex, design-g, the Showoff looks change): Vitest's default bundled config loader
+tried to write under the read-only junction and failed before collection; a restore-manifest test's Git
+subprocess rejected the worktree's ownership; an overlapping typecheck lost its temporary inputs. Tested
+fix: with the runner loader, the disabled cache and the process-local safe.directory, the unchanged full
+suite passed 3,877/3,877, and the serialized typecheck passed. Adopted for side worktrees; not yet tested in
+another worktree. Evidence: parent `logs/p20-showoff-looks-20261124/codex-evidence/README.md`.

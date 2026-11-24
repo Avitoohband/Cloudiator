@@ -242,6 +242,10 @@ const SERVICE_ROLE = [
   // 2.0 balance (SQL35 section 5, M41): a season demotion record is applied once and never changes (its update trigger).
   'function private.guard_league_demotion(): EXECUTE',
   'function private.guard_market_listing(): EXECUTE',
+  // 2.0 payments (SQL36 section 2): a payment order keeps its account, item, price and environment and moves only as the transition
+  // table allows; its PayPal record keeps its order, environment, keys and ids (the two tables' guards, run by the backend's writes).
+  'function private.guard_payment_order(): EXECUTE',
+  'function private.guard_payment_provider_order(): EXECUTE',
   'function private.guard_receipt(): EXECUTE',
   'function private.guard_reserved_item(): EXECUTE',
   'function private.guard_season(): EXECUTE',
@@ -310,6 +314,8 @@ const SERVICE_ROLE = [
   'function private.valid_preparation(uuid, jsonb): EXECUTE',
   'function private.valid_tournament_outcomes(text, text, text, text, jsonb): EXECUTE',
   'function public.advance_boundary(bigint, uuid): EXECUTE',
+  // 2.0 payments (SQL36 section 2): the one settlement transition of every PayPal outcome (checkout, webhook and reconciler), backend only.
+  'function public.apply_payment_outcome(jsonb): EXECUTE',
   // 2.0 payments (SQL36 section 1): the payment-checkout, payment-webhook and payment-reconcile Edge functions' order steps (attach the
   // PayPal order, start its capture once, read its facts, reserve one order per account and SKU), backend only.
   'function public.attach_payment_order(uuid, text, text): EXECUTE',
@@ -1090,10 +1096,12 @@ describe('release access matrix', () => {
         pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
         where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
     }
-    // The four order functions and the ledger's guard: invoker, volatile, an empty search path, the backend's alone. The guard is the
-    // one trigger on public.entitlements, before every update and delete.
+    // The four order functions, the settlement transition (section 2) and the three guards: invoker, volatile, an empty search path,
+    // the backend's alone. Each guard is the one trigger on its table: the ledger's before every update and delete, the order's before
+    // every update, the PayPal record's before every insert and update.
     for (const fn of ['public.reserve_payment_order(uuid,text)', 'public.attach_payment_order(uuid,text,text)', 'public.begin_payment_capture(uuid,uuid)',
-      'public.payment_order_facts(uuid)', 'private.guard_entitlement()']) {
+      'public.payment_order_facts(uuid)', 'public.apply_payment_outcome(jsonb)', 'private.guard_entitlement()', 'private.guard_payment_order()',
+      'private.guard_payment_provider_order()']) {
       expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
         has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
         from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility: 'v', config: ['search_path=""'],
@@ -1102,6 +1110,13 @@ describe('release access matrix', () => {
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal`).toEqual([{ tgname: 'guard_entitlement', enabled: 'O',
       definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' }]);
+    expect(await sql`select c.relname as table, t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+      join pg_class c on c.oid=t.tgrelid where t.tgrelid in ('public.payment_orders'::regclass, 'private.payment_provider_orders'::regclass)
+      and not t.tgisinternal order by 1`).toEqual([
+      { table: 'payment_orders', tgname: 'guard_payment_order', enabled: 'O',
+        definition: 'CREATE TRIGGER guard_payment_order BEFORE UPDATE ON public.payment_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_order()' },
+      { table: 'payment_provider_orders', tgname: 'guard_payment_provider_order', enabled: 'O', definition: 'CREATE TRIGGER guard_payment_provider_order '
+        + 'BEFORE INSERT OR UPDATE ON private.payment_provider_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_provider_order()' }]);
     // The gladiator's two look columns add no grant: a signed-in player reads its own row whole, as before.
     expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
   });

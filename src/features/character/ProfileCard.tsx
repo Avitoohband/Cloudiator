@@ -37,6 +37,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { HistoryKind, PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
+import { ItemIcon } from '../inventory/ItemPresentation';
+import { profileBanner } from './looks';
 import type { ProfileRead } from '../../lib/api/reads';
 import type { Rules } from '@domain/types';
 import type { Point } from '../../game/iso';
@@ -165,6 +167,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   // reads its latest first place from the prestige); an id this client does not know shows none.
   const awards = [...(profile?.prestige ?? [])].sort((p, q) => Number(q.seasonId) - Number(p.seasonId));
   const title = wornTitleText(actor.title, awards);
+  const banner = profileBanner(actor.looks ?? profile?.actor.looks, profile?.banner ?? false);
   // The build's sections: from the profile's build once it is read; "Loading…" before, "Not available" without a usable build.
   const build = profile?.build ?? null;
   const stats = build ? cardStats(actor.classId, build, rules) : null;
@@ -210,7 +213,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
           {own && <p className="eyebrow">YOUR GLADIATOR</p>}
           {bot && <p className="eyebrow">Ludus Nimbus</p>}
           <h2 className={styles.name}>{actor.name}{bot && <BotTag />}</h2>
-          {profile?.banner && <p className={styles.banner}><span aria-hidden="true">🚩</span> Arena banner</p>}
+          {banner && <p className={styles.banner}>{banner === 'supporter' ? <><ItemIcon catalogId="supporter-banner" size={16} />Supporter</> : <><span aria-hidden="true">🚩</span> Arena banner</>}</p>}
           {title && <p className={styles.title}>{title}</p>}
           <p className={styles.class}><ClassLine actor={actor} /></p>
           <button type="button" className={styles.showoff} onClick={() => setShowoffOpen(true)}>✦ Showoff card</button>

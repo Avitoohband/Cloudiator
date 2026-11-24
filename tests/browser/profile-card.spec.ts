@@ -5,11 +5,28 @@ import { reviewShot } from './review-shots';
 import { closeMenu, openMenu, quietArrivals, touchLayout, pageTo } from './shell-helpers';
 import { openMenuSection } from './section-helpers';
 import { showChoice } from './show-choice';
+import { supporterFlow } from './supporter-helpers';
 
 // Task 11c (Patch A spec, "A richer profile card"; Avi approved the mockup, 2026-10-29): the card a gladiator's name opens, filled in
 // sections: the look, the class chips, the attributes, the stats, the gear and the record. The fixture preview's profiles carry sample
 // builds (tests/fixtures/profile-cards.ts); the crowd has no profile, so its card says what is not available.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
+
+test.describe('equipped banner pills', () => {
+  test.skip(production, 'Uses development-only routed public profiles.');
+  test('shows Supporter on own and other cards and hides the pill for None', async ({ page, context }) => {
+    const flow = await supporterFlow(context, { owned: ['supporter-banner'] }); flow.owner.looks!.banner = 'supporter';
+    flow.world.actors.push({ ...flow.world.actors[0], gladiatorId: '11111111-2222-4333-8444-555555555555', name: 'Lucilla', looks: { banner: 'supporter', pet: null } });
+    flow.world.actors.push({ ...flow.world.actors[0], gladiatorId: '11111111-2222-4333-8444-555555555556', name: 'Varro', looks: { banner: null, pet: null } }); flow.publish();
+    await page.goto('/game/');
+    for (const name of ['Aster', 'Lucilla']) {
+      const profile = await openFromList(page, name); await expect(profile.getByText('Supporter', { exact: true })).toBeVisible();
+      await expect(profile.locator('[data-item-icon="supporter-banner"]')).toBeVisible(); await expect(profile.getByText('Arena banner', { exact: true })).toHaveCount(0);
+      await profile.getByRole('button', { name: 'Close profile', exact: true }).click();
+    }
+    const plain = await openFromList(page, 'Varro'); await expect(plain.getByText('Supporter', { exact: true })).toHaveCount(0);
+  });
+});
 /** Words that only an owner's private state holds; no card shows them. */
 const PRIVATE = /Stamina|Gold|Money|Renown|Inventory|wallet|combat strength/i;
 const card = (page: Page, name: string) => page.getByRole('dialog', { name: `Profile: ${name}`, exact: true });

@@ -12,8 +12,34 @@ import { createDemoWorld } from '../../src/game/demo-world';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { SLEEP_NAME_LIFT, ZZZ_FADE_MS } from '../../src/game/sleep-zzz';
 import { closeMenu, openMenu, revealRail, touchLayout } from './shell-helpers';
+import { supporterFlow } from './supporter-helpers';
+import { watchSyncPoll } from './sync-poll';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
+
+test.describe('public cosmetic companions in the camp', () => {
+  test.skip(production, 'Requires routed public Looks and the development camp probe.');
+  test('draws only an equipped dog, on a free tile, sits at rest and removes it while away', async ({ page, context }) => {
+    const flow = await supporterFlow(context, { owned: ['camp-dog'] }); flow.owner.looks!.pet = 'camp-dog'; flow.publish();
+    await page.clock.install(); const sync = await watchSyncPoll(page); await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/game/'); await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true);
+    await expect.poll(async () => (await campState(page)).pets.length).toBe(1);
+    let state = await campState(page), dog = state.pets[0], actor = state.actors.find(actor => actor.id === flow.owner.gladiatorId)!;
+    expect(dog.ownerId).toBe(flow.owner.gladiatorId); expect(dog.frame).toMatch(/^pet-camp-dog\/idle\//);
+    expect([Math.floor(dog.x), Math.floor(dog.y)]).not.toEqual([Math.floor(actor.x), Math.floor(actor.y)]);
+    const map = readJson('public/assets/camp/map.json'); expect(map.walkable[Math.floor(dog.y)][Math.floor(dog.x)]).toBe('1');
+    for (const other of state.actors) expect([Math.floor(dog.x), Math.floor(dog.y)]).not.toEqual([Math.floor(other.x), Math.floor(other.y)]);
+    flow.world.actors[0].location = 'rest'; flow.publish(); await sync.nextSyncPoll();
+    await expect.poll(async () => (await campState(page)).pets[0]?.action).toBe('sit');
+    state = await campState(page); dog = state.pets[0]; expect(dog.frame).toMatch(/^pet-camp-dog\/sit\//);
+    flow.world.actors[0].location = 'expedition:woodland'; flow.publish(); await sync.nextSyncPoll();
+    await expect.poll(async () => (await campState(page)).pets.length).toBe(0);
+  });
+  test('draws no pet for a public actor without equipped Looks', async ({ page, context }) => {
+    await supporterFlow(context, { owned: ['camp-dog'] }); await page.goto('/game/');
+    await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true); expect((await campState(page)).pets).toEqual([]);
+  });
+});
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 type Zone = { id: string; bounds: { x: number; y: number; w: number; h: number } };
 type Prop = { id: string; frame: string; x: number; y: number; w: number; d: number; sortY: number; layer: 'floor' | 'object' | 'foreground'; occludes: boolean; slices?: { left: number; width: number; depthOffset: number }[] };

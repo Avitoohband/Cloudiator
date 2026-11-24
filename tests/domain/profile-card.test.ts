@@ -50,6 +50,14 @@ describe('profile card', () => {
       expect(html.indexOf('Arena banner')).toBeLessThan(html.indexOf('✦ Showoff card'));
     }
   });
+  it('draws the equipped Supporter pill for own and other profiles and honours explicit None', () => {
+    for (const own of [false, true]) {
+      const actor: PublicActor = { ...ACTOR, looks: { banner: 'supporter', pet: null } };
+      const html = card({ actor, own, profile: { ...PROFILE, actor, banner: true } });
+      expect(html).toContain('data-item-icon="supporter-banner"'); expect(text(html)).toContain('Supporter'); expect(text(html)).not.toContain('Arena banner');
+      expect(card({ actor: { ...actor, looks: { banner: null, pet: null } }, profile: { ...PROFILE, banner: true } })).not.toContain('Arena banner');
+    }
+  });
   it('names a Ludus Nimbus bot and discloses its fixed build and off-duty state', () => {
     const html = text(card({ actor: { ...LUCILLA, botTeam: 'ludus-nimbus', botDuty: 'off-duty', botReturnsAtMs: null } }));
     expect(html).toContain('Ludus Nimbus');

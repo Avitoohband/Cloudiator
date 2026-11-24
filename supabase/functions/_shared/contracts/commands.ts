@@ -31,7 +31,7 @@ export type Equipment = Record<EquipmentSlot, string | null>;
  * day (`daily-limit`).
  */
 export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'processing' | 'insufficient-funds' | 'inventory-full' | 'sold' | 'expired' | 'not-found' | 'rate-limited' | 'unavailable' | 'daily-limit'
-  | 'level-required' | 'action-limit';
+  | 'level-required' | 'action-limit' | 'owned' | 'redeemed' | 'paused';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 /**
  * The answer to a free change (wear-title, change-appearance, set-tournament-opt-in; S-01, 2.0): a command result, or, when the
@@ -131,8 +131,14 @@ export type GameCommand = Operation & (
   | { kind: 'drink-stamina-potion' }
   | { kind: 'salvage-item'; itemId: string }
   | { kind: 'forge-upgrade'; itemId: string }
+  | { kind: 'buy-bag-slots' }
+  | { kind: 'redeem-coupon'; code: string }
+  | { kind: 'set-looks'; banner: 'none' | 'arena' | 'supporter'; pet: 'none' | 'camp-dog' }
 );
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
 export type DrinkStaminaCommand = Extract<GameCommand, { kind: 'drink-stamina-potion' }>;
 export type SalvageItemCommand = Extract<GameCommand, { kind: 'salvage-item' }>;
 export type ForgeUpgradeCommand = Extract<GameCommand, { kind: 'forge-upgrade' }>;
+export type BuyBagSlotsCommand = Extract<GameCommand, { kind: 'buy-bag-slots' }>;
+export type RedeemCouponCommand = Extract<GameCommand, { kind: 'redeem-coupon' }>;
+export type SetLooksCommand = Extract<GameCommand, { kind: 'set-looks' }>;

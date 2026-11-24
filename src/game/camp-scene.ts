@@ -13,6 +13,8 @@ import type * as PhaserNS from 'phaser';
 import type { WorldSnapshot, PublicActor, TournamentView } from '@contracts/reads';
 import type { BattleLog, RevealedTimeline } from '@contracts/events';
 import type { ActionId, AnimationDef, AssetManifest, Direction, MapData, TilePoint } from './assets';
+import { campAtlasKeys } from './assets';
+import { petPose, type PetPose } from './pets';
 import { titleById } from '@domain/titles';
 import { campActorTag, layersFor, layoutCamp, shownLayers, spriteLayers, type Placement } from './actors';
 import { ARENA_REVEAL_MS } from './arena-stage';
@@ -126,6 +128,8 @@ export type CampDebugState = {
   away: number;
   camera: { centerX: number; centerY: number; zoom: number; worldView: Rect; bounds: Rect };
   actors: CampDebugActor[];
+  /** Cosmetic companions actually drawn, with no click targets, labels or authority. */
+  pets: (PetPose & { ownerId: string; frame: string; visible: boolean })[];
   selected: string | null;
   following: string | null;
   faded: string[];
@@ -306,6 +310,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let following: string | null = null;
   let placements = new Map<string, Placement>();
   const views = new Map<string, ActorView>();
+  const pets = new Map<string, { sprite: Sprite; pose: PetPose }>();
   const animatedProps: { image: Image; anim: AnimationDef; index: number }[] = [];
   const propGroups: PropGroup[] = [];
   const faded = new Set<PropGroup>();
@@ -383,7 +388,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     preload() {
-      const keys = new Set([gladiator.atlas, 'npcs', 'effects', map.tilesAtlas, map.propsAtlas]);
+      const keys = campAtlasKeys(manifest, map);
       for (const key of keys) {
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);
@@ -741,6 +746,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     removeView(v: ActorView) {
+      pets.get(v.id)?.sprite.destroy(); pets.delete(v.id);
       v.container.destroy();
       v.label.destroy();
       v.titleLabel?.destroy();
@@ -925,6 +931,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           else this.updateFrames(v, now);
         }
       }
+      this.updatePets(now);
       this.pollHover();
       this.tidyNames(cam.zoom);
       this.updateHoverRing();
@@ -954,6 +961,34 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         }
       }
       this.updateOccluders(fv);
+    }
+
+    /** Draw companions after all actor positions are current; tile occupancy includes other companions. */
+    updatePets(now: number) {
+      const dog = manifest.pets.find(pet => pet.id === 'camp-dog'), wanted = new Set<string>();
+      const owners = (world?.actors ?? []).filter(actor => actor.looks?.pet === 'camp-dog');
+      if (!owners.length && !pets.size) return;
+      const occupiedPets: TilePoint[] = [];
+      if (dog) for (const actor of owners.sort((a, b) => a.gladiatorId.localeCompare(b.gladiatorId))) {
+        const v = views.get(actor.gladiatorId), placement = placements.get(actor.gladiatorId);
+        if (actor.looks?.pet !== 'camp-dog' || !v || !placement || v.walk?.remove) continue;
+        const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);
+        const pose = petPose({ ...placement, action: v.action === 'sleep' || v.action === 'sit' ? v.action : 'idle', facing: v.facing, position: { x: v.x, y: v.y }, occupied,
+          walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace } : null }, map, now);
+        if (!pose) continue;
+        occupiedPets.push(pose); wanted.add(actor.gladiatorId);
+        const direction = manifest.directions[pose.dir], directional = dog.animations[pose.action];
+        const animation = manifest.animations[direction.source === 'ne' ? directional.ne ?? directional.se : directional.se];
+        const frame = animation.frames[reducedMotion ? 0 : frameIndex(animation, now + placement.routine.offsetMs)];
+        let pet = pets.get(actor.gladiatorId);
+        if (!pet) { pet = { sprite: this.add.sprite(0, 0, dog.atlas, frame), pose }; pets.set(actor.gladiatorId, pet); }
+        const anchor = manifest.atlases[dog.atlas].frames[frame], point = worldToScreen(pose.x, pose.y), view = this.cameras.main.worldView;
+        pet.pose = pose;
+        pet.sprite.setFrame(frame).setOrigin(anchor.anchorX / anchor.w, anchor.anchorY / anchor.h).setFlipX(direction.flipX)
+          .setPosition(point.x, point.y).setDepth(point.y + 0.01)
+          .setVisible(point.x > view.x - 80 && point.x < view.right + 80 && point.y > view.y - 80 && point.y < view.bottom + 120);
+      }
+      for (const [id, pet] of pets) if (!wanted.has(id)) { pet.sprite.destroy(); pets.delete(id); }
     }
 
     /**
@@ -1547,6 +1582,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     if (disposed) return;
     disposed = true;
     for (const off of unsubscribe.splice(0)) off();
+    for (const pet of pets.values()) pet.sprite.destroy();
+    pets.clear();
     talk = null;
   }
 
@@ -1617,6 +1654,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           zzz: zzzDebug(v.zzz),
           hit: hitBox(v),
         })),
+        pets: [...pets].map(([ownerId, pet]) => ({ ownerId, ...pet.pose, frame: pet.sprite.frame.name, visible: pet.sprite.visible })),
         selected,
         following,
         faded: [...faded].map(g => g.id),

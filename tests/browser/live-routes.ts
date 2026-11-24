@@ -10,6 +10,8 @@ import type { ActivitySummary, RevealedTimeline } from '../../supabase/functions
 import type { GameMessage, MarketListing, OwnFeedback, OwnerState, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
+import { parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
+import type { SupporterShopRead } from '../../src/lib/api/payments';
 import type { PatchEntry } from '../../src/lib/patch';
 import { DUNGEON_FIXTURES, type DungeonFightRow, type DungeonFixtureKey } from '../fixtures/dungeons';
 
@@ -17,6 +19,11 @@ export const SUPABASE_URL = 'http://127.0.0.1:54321';
 /** The development server's test-only publishable key (playwright.config.ts); a visitor's request carries it as its bearer. */
 export const PUBLISHABLE_KEY = 'sb_publishable_browser_test_only';
 export const SLOT_MS = 4_800_000;
+export const PAYMENT_CATALOG: SupporterShopRead['catalog'] = [
+  { sku: 'supporter-banner', amountMinor: 299, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+  { sku: 'camp-dog', amountMinor: 399, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+  { sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 },
+];
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
 export type TestUser = {
@@ -60,6 +67,9 @@ export type LiveNotification = { summary: ActivitySummary; expeditionId?: string
  */
 export type LiveRest = { activityId: string; slotIndex: number; requested: Record<string, unknown>; fallback: boolean; settled: boolean; name: string };
 export type LiveData = {
+  /** Private payment reads and an in-process checkout response; no provider or database is contacted. */
+  payments?: SupporterShopRead;
+  checkout?(request: CheckoutRequest): Promise<CheckoutResult> | CheckoutResult;
   /** The public world: its revision, its actors and (by default) the server's time, which then runs in real time. */
   world: WorldSnapshot;
   /** Public profiles by gladiator id. */
@@ -175,6 +185,8 @@ export type AuthRequest = { path: string; reader: string | null; query: URLSearc
 /** One owner's presence (Task 23.9) the transport answered: its operation id and reader. */
 export type PresenceRequest = { operationId: string; reader: string | null };
 export type LiveTransport = {
+  readonly checkouts: readonly CheckoutRequest[];
+  setPayments(payments: SupporterShopRead): void;
   /** Every Data API request so far, with the reader: a user id, or null for a visitor. */
   readonly requests: readonly LiveRequest[];
   /** Every presence so far (answered `{ ok: true }`, as the Edge function answers a signed-in owner's). */
@@ -259,6 +271,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
   const requests: LiveRequest[] = [];
   const authRequests: AuthRequest[] = [];
   const presences: PresenceRequest[] = [];
+  const checkouts: CheckoutRequest[] = [];
   let failedLogouts = 0;
   let renewals = 0, renewalsAccepted = true;
   /** Access tokens issued by an accepted renewal: the server takes them even while rejecting stored sessions. */
@@ -296,6 +309,15 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       return readerOf(request) === null ? json(route, { ok: false, code: 'unauthenticated' }, 401) : json(route, { ok: true });
     }
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
+    if (url.pathname === '/functions/v1/payment-checkout' && request.method() === 'POST') {
+      if (readerOf(request) === null) return json(route, { ok: false, code: 'unauthenticated' }, 401);
+      if (data.ownerAccountId && readerOf(request) !== data.ownerAccountId) return json(route, { ok: false, code: 'not-found' }, 404);
+      const input = parseCheckoutRequest(request.postDataJSON());
+      if (!input) return json(route, { ok: false, code: 'invalid' }, 400);
+      checkouts.push(input);
+      const result = data.checkout ? await data.checkout(input) : { ok: false as const, code: 'unavailable' as const };
+      return json(route, result, result.ok ? 200 : result.code === 'unavailable' ? 503 : result.code === 'not-found' ? 404 : 409);
+    }
     // A table or view, or (S-02) one of the two history functions, which the app calls with GET: `table` names either.
     const path = /^\/rest\/v1\/(rpc\/)?([a-z_]+)$/.exec(url.pathname), table = path?.[2], rpc = path?.[1] !== undefined;
     if (!table || request.method() !== 'GET' || rpc !== HISTORY_FUNCTIONS.includes(table)) {
@@ -323,6 +345,8 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     return json(route, rows);
   });
   return {
+    checkouts,
+    setPayments: payments => { data.payments = payments; },
     requests,
     presences,
     authRequests,
@@ -479,6 +503,12 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
   const seasons: SeasonView[] = data.seasons ? [...data.seasons] : [...new Map(pages.filter(page => page.seasonId !== '').map(page => [page.seasonId, page.archived] as const))]
     .map(([seasonId, archived]) => ({ seasonId, startsAtMs: 0, endsAtMs: RULES_V1.seasons.durationMs, closedAtMs: archived ? RULES_V1.seasons.durationMs : null }));
   return {
+    paid_catalog: { private: true, rows: (data.payments?.catalog ?? PAYMENT_CATALOG).map((item, index) => ({ sku: item.sku, amount_minor: item.amountMinor,
+      currency: item.currency, renown_price: item.renownPrice, max_per_account: item.maxPerAccount, sort: index + 1 })) },
+    payment_settings: { private: true, rows: [{ singleton: true, checkout_enabled: data.payments?.checkoutOpen ?? true }] },
+    payment_orders: { private: true, rows: ownsRows ? (data.payments?.orders ?? []).map(order => ({ id: order.id, sku: order.sku, amount_minor: order.amountMinor, currency: order.currency,
+      status: order.status, created_at_ms: order.createdAtMs, paid_at_ms: order.paidAtMs, closed_at_ms: order.closedAtMs })) : [] },
+    entitlements: { private: true, rows: ownsRows ? (owner?.looks?.owned ?? []).map(sku => ({ sku, status: 'active' })) : [] },
     world_revision: { rows: [{ revision: world.revision, server_now_ms: now, slot_index: Math.floor(now / SLOT_MS),
       published_slot_index: data.publishedSlotIndex ? data.publishedSlotIndex(now) : Math.floor(now / SLOT_MS), latest_patch: data.latestPatch ?? null,
       rules_version: data.rulesVersion === undefined ? 'v1' : data.rulesVersion }] },

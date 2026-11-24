@@ -46,3 +46,13 @@ verify_jwt = false
 # This handler verifies Google owner sessions or a scoped MCP credential (drafts and feedback suggestions; it never publishes or sends).
 [functions.game-info]
 verify_jwt = false
+
+# The checkout handler verifies the Google session through Auth and checks exact allowed origins.
+[functions.payment-checkout]
+verify_jwt = false
+# The webhook handler verifies PayPal's transmission through its API; JWTs do not authorize provider events.
+[functions.payment-webhook]
+verify_jwt = false
+# The reconciler accepts only PAYMENT_RECONCILE_SECRET with a fixed-length digest comparison.
+[functions.payment-reconcile]
+verify_jwt = false

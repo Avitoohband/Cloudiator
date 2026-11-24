@@ -1,0 +1,71 @@
+import type { Sku } from '@contracts/payments';
+import { SKU_NAMES } from '@contracts/payments';
+import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
+import type { Section } from '../paging/SectionPager';
+import type { OwnerState } from '@contracts/reads';
+
+export const SUPPORTER_ITEMS: Record<Sku, { name: string; type: string; description: string }> = {
+  'supporter-banner': { name: 'Supporter Banner', type: 'Cosmetic · Account-bound', description: 'Shows on your gladiator card and Showoff card. A thank-you for supporting the game. No combat bonus.' },
+  'camp-dog': { name: 'Camp dog', type: 'Pet · Cosmetic · Account-bound', description: 'Follows your gladiator around the camp and sits beside it on your Showoff card. No combat bonus.' },
+  'bag-slots': { name: '+10 bag slots', type: 'Convenience · Account-bound', description: 'Your bag grows from 60 to 70 slots. Up to 3 times (90 slots). No combat bonus.' },
+};
+export const SUPPORTER_TEXT = {
+  head: (renown: number) => `Available renown ${renown} · Paid through PayPal: a card works without a PayPal account`,
+  intro: 'Looks and bag slots that support the game, never combat power. Paid items stay with your account and cannot be traded.',
+  couponHeading: 'REDEEM A COUPON', couponPlaceholder: 'For example CAMP-2026-GIFT',
+  couponHelp: 'Codes come from giveaways and gifts. Each code works once per account.',
+  foot: 'Prices are in US dollars; PayPal may show them in your own currency. Each purchase sends a receipt to your Messages. For help with a payment, use Send feedback in Messages.',
+  confirm: (_name: string, price: string) => `${price}, one time. It stays with your account.`,
+  checkoutHelp: "You pay on PayPal's own page. A card works without a PayPal account. When you are done, PayPal brings you back here.",
+  opening: 'Opening PayPal…', openingHelp: "Taking you to PayPal's page. Keep this tab open.",
+  confirming: 'Confirming your payment with PayPal…',
+  confirmingHelp: 'This takes a few seconds. You can close the menu: the item arrives anyway, with a receipt in your Messages.',
+  confirmed: '✓ Payment confirmed: it is yours. A receipt is in your Messages.', choose: 'Choose it in My gladiator ›',
+  cancelled: 'Payment cancelled on PayPal. Nothing was charged.',
+  pending: 'PayPal is still checking this payment. The banner arrives when PayPal confirms it; a message will tell you.',
+  failed: "The payment did not go through, and nothing was charged. Try again, or pay another way on PayPal's page.",
+  paused: 'PayPal checkout is paused for now. Renown and coupons still work.',
+  unreachable: 'PayPal could not be reached. Nothing was charged. Try again.',
+  preview: 'Paying is unavailable in this preview.',
+  loading: 'Loading the Supporter shop…', loadError: 'The Supporter shop could not be loaded. Try again.',
+  unknownReturn: 'This payment could not be found for your account. Sign in with the account you used.',
+  review: 'This payment needs a review. For help, use Send feedback in Messages.',
+  commandUnknown: 'This request could not be confirmed. Retry the same request.',
+  renownTitle: 'Buy +10 bag slots', renownButton: (price: number) => `Buy for ${price} renown`,
+};
+export function pendingText(sku: Sku): string {
+  if (sku === 'supporter-banner') return SUPPORTER_TEXT.pending;
+  return sku === 'camp-dog' ? 'PayPal is still checking this payment. The camp dog arrives when PayPal confirms it; a message will tell you.'
+    : 'PayPal is still checking this payment. The bag slots arrive when PayPal confirms it; a message will tell you.';
+}
+/** Merge-safe: Supporter always follows any Forge section and is never duplicated. */
+export function supporterSections(base: readonly Section[]): readonly Section[] {
+  return [...base.filter(section => section.id !== 'supporter'), { id: 'supporter', name: 'Supporter shop' }];
+}
+export const bagSlotsLine = (bought: number, capacity: number) => `Bought ${bought} of 3: your bag has ${capacity} slots.`;
+export const renownConfirm = (available: number, capacity: number, price: number) => `${price} renown from your available renown (${available}). Your bag grows from ${capacity} to ${capacity + 10} slots.`;
+/** Payment projections change with ownership/capacity, not with a fresh DTO identity or an equipped choice. */
+export function supporterReadKey(owner: OwnerState | null): string {
+  return owner ? JSON.stringify([owner.gladiatorId, owner.inventoryCapacity, !!owner.looks, owner.looks?.bagSlotsBought ?? null, [...new Set(owner.looks?.owned ?? [])].sort()]) : 'none';
+}
+export function couponSuccess(sku: Sku, capacity: number): string {
+  return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
+    : `Coupon redeemed: ${SKU_NAMES[sku]}. Choose it in My gladiator ›`;
+}
+export function couponError(code: string): string {
+  if (code === 'action-limit') return ACTION_LIMIT_TEXT;
+  if (code === 'redeemed') return 'You already used this code.';
+  if (code === 'owned') return 'You already have this, so the code was not used.';
+  if (code === 'daily-limit') return 'Too many tries today. Try again tomorrow.';
+  if (['not-found', 'invalid', 'expired'].includes(code)) return 'That code is not valid. Check it and try again.';
+  return SUPPORTER_TEXT.commandUnknown;
+}
+export function checkoutError(code?: string): string {
+  if (code === 'paused') return SUPPORTER_TEXT.paused;
+  if (code === 'not-found') return SUPPORTER_TEXT.unknownReturn;
+  if (code === 'action-limit') return ACTION_LIMIT_TEXT;
+  if (code === 'owned') return 'You already have this.';
+  if (code === 'daily-limit') return 'Too many checkout attempts today. Try again tomorrow.';
+  if (code === 'unauthenticated') return 'Your session has ended. Sign in again to pay.';
+  return SUPPORTER_TEXT.unreachable;
+}

@@ -135,7 +135,10 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await openCamp(page);
     const menu = await openMenu(page, 'Inventory and shops');
     await expect(shownSection(menu)).toHaveText('Inventory');
-    await expect(circles(menu)).toHaveCount(3);
+    // 2.0: Inventory, Shops, Forge and the Supporter shop, which always ends the strip.
+    await expect(sectionStrip(menu).getByRole('button', { name: 'Go to section: Forge', exact: true })).toHaveCount(1);
+    await expect(circles(menu)).toHaveCount(4);
+    await expect(circles(menu).last()).toHaveAccessibleName('Go to section: Supporter shop');
     // ‹ › are the pointer layout's; a phone's strip has its circles only (fix round 2 ruling).
     if (info.project.name === 'mobile') await expect(sectionStrip(menu).getByRole('button', { name: 'Next section: Shops', exact: true })).toHaveCount(0);
     else await expect(sectionStrip(menu).getByRole('button', { name: 'Next section: Shops', exact: true })).toBeVisible();

@@ -175,7 +175,7 @@ function SectionBox({ id, at, children }: { id: string; at: string; children: Re
 }
 
 function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, picking, setPicking, rules, location, hints, onPractice, gateway,
-  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown }: {
+  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
   titles?: TitleControls;
   rules: Rules;
@@ -198,6 +198,9 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   /** The shell asks to show Plan a build (`CharacterPanel`'s `planRequested`), and hears when it is shown. */
   planRequested: boolean;
   onPlanShown?(): void;
+  openShop?(): void;
+  openShowoff?(): void;
+  refreshLooks?(): Promise<void>;
 }) {
   const now = useNow(clock);
   const clockMode = useClockMode();
@@ -334,6 +337,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       </SectionBox>
       <SectionBox id="worn" at={at}>
         <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking} rules={rules}
+          openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks}
           loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadHelp, statNumbers.Load), className: styles.loadRow }} />
         <div className={styles.planner} data-build-planner="" data-covered={plannerCovered || undefined} inert={plannerCovered}>
           {fixture ? <p className="panel-notice">This preview cannot change the build.</p>
@@ -356,7 +360,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
   resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive, battlePlanRequest = 0,
-  planRequested = false, onPlanShown }: {
+  planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -396,6 +400,9 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
    */
   planRequested?: boolean;
   onPlanShown?(): void;
+  openShop?(): void;
+  openShowoff?(): void;
+  refreshLooks?(): Promise<void>;
 }) {
   const retry = () => { void refreshOwner().catch(() => undefined); };
   // Patch 1.9: a Worn equipment slot opens the equip picker. On a phone the picker is a sheet over the panel body, and what it covers is hidden
@@ -409,7 +416,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
       titles={titles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
       refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
       onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} battlePlanRequest={battlePlanRequest}
-      planRequested={planRequested} onPlanShown={onPlanShown} />;
+      planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks} />;
   }
   let joining: ReactNode;
   if (fixture) {

@@ -14,6 +14,7 @@ import { PALETTE } from './tools/palette.mjs';
 import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
+import { PETS, renderPets } from './generators/pets.mjs';
 import { renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
 import { CAMP, arenaSegmentAnchors, buildCamp, buildExpedition } from './generators/maps.mjs';
@@ -93,6 +94,9 @@ Object.assign(animations, npcs.animations);
 const creatures = renderCreatures();
 addAtlas('creatures', 'actors/creatures.png', actorFrames(creatures.frames), 'actor', src('generators/creatures.mjs'), { columns: 24 }, RIG);
 Object.assign(animations, creatures.animations);
+const pets = renderPets();
+addAtlas('pets', 'actors/pets.png', actorFrames(pets.frames), 'actor', src('generators/pets.mjs'), { columns: 12 }, [src('generators/rig.mjs')]);
+Object.assign(animations, pets.animations);
 
 // ----------------------------------------------------------------- camp
 addAtlas('camp', 'camp/tiles.png', renderTileset('camp'), 'tiles', src('generators/tiles.mjs'), { columns: 8, padding: 2 });
@@ -171,6 +175,11 @@ const manifest = {
     creatures: CREATURES.map(c => ({ id: c.id, name: c.name, expedition: c.expedition, atlas: 'creatures', animations: actionMap(`creature-${c.id}`, CREATURE_ACTIONS, []) })),
     encounterCreatures: ENCOUNTER_CREATURES,
   },
+  pets: PETS.map(p => ({
+    id: p.id, name: p.name, atlas: 'pets', anchor: { x: ANCHOR.x, y: ANCHOR.y },
+    animations: actionMap(`pet-${p.id}`, ['idle', 'walk', 'sit'], ['idle', 'walk', 'sit']),
+    walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
+  })),
   /** Catalog template id (prefix of a catalog variant id such as 'sword:1:common') to gladiator layer id; null = not drawn. */
   equipmentLayers: {
     sword: 'weapon-sword', axe: 'weapon-axe', spear: 'weapon-spear', bow: 'weapon-bow', 'round-shield': 'offhand-shield',

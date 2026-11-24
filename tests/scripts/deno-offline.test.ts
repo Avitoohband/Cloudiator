@@ -6,7 +6,8 @@ import { createServer, get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-const functions = ['supabase/functions/game-command/index.ts', 'supabase/functions/game-worker/index.ts', 'supabase/functions/game-info/index.ts'];
+const functions = ['supabase/functions/game-command/index.ts', 'supabase/functions/game-worker/index.ts', 'supabase/functions/game-info/index.ts',
+  'supabase/functions/payment-checkout/index.ts', 'supabase/functions/payment-webhook/index.ts', 'supabase/functions/payment-reconcile/index.ts'];
 const edgeTests = ['tests/backend/edge.deno.ts'];
 const script = JSON.parse(readFileSync('package.json', 'utf8')).scripts.typecheck as string;
 const commands = script.split(' && ').map(command => command.split(/\s+/));

@@ -207,6 +207,12 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
   const summaryProgression = away ? { ...ARENA_OWNER.progression, ...awaySampleProgression(away) } : ARENA_OWNER.progression;
   const sampleTitles = away === 'big' ? AWAY_SAMPLE_TITLES : away ? [] : ASTER_TITLES;
   return {
+    supporterShop: async () => ({ checkoutOpen: true, orders: [], catalog: [
+      { sku: 'supporter-banner', amountMinor: 299, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+      { sku: 'camp-dog', amountMinor: 399, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+      { sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 },
+    ] }),
+    checkout: async () => ({ ok: false, code: 'unavailable' }),
     command: async <T,>(input: GameCommand): Promise<CommandResult<T>> => {
       if (!away || input.kind !== 'see-notifications') return { ok: false, code: 'unavailable' };
       if (!Number.isSafeInteger(input.upToMs) || input.upToMs < 0) return { ok: false, code: 'invalid' };

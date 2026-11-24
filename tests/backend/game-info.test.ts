@@ -38,6 +38,11 @@ const item = { id: 7, category: 'bug', text: 'The Arena timer shows a wrong numb
   gladiatorName: 'Aster', answer: null, answeredAtMs: null, answeredVia: null, suggestion: 'Thanks, we are on it.', suggestedAtMs: 1_791_590_460_000 };
 
 describe('Game Info editor endpoint', () => {
+  it('keeps its original BOM-prefixed JSON behavior independently of raw payment webhooks (Round 2 Info)', async () => {
+    const s = await setup(); const input = { action: 'read', tab: 'wiki' };
+    const response = await s.handle(new Request('https://api.example', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${mcpToken}` }, body: '\uFEFF' + JSON.stringify(input) }));
+    expect(response.status).toBe(200); expect(s.edit).toHaveBeenCalledWith(null, true, input);
+  });
   it('passes only the verified owner identity to publish', async () => {
     const { edit, send } = await setup();
     const publish = { action: 'publish', tab: 'wiki', expectedVersion: 1 };

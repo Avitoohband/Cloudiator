@@ -1,0 +1,252 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { renderIcons } from '../../assets/source/generators/effects.mjs';
+import { PixelCanvas } from '../../assets/source/tools/canvas.mjs';
+import { PALETTE } from '../../assets/source/tools/palette.mjs';
+import { decodePng } from '../../assets/source/tools/png.mjs';
+import { loadAssetManifest } from '@/game/assets';
+
+const ROOT = join(__dirname, '..', '..');
+const PUBLIC = join(ROOT, 'public', 'assets');
+const source = new URL('../../assets/source/generators/pets.mjs', import.meta.url);
+const ACTIONS = { idle: 4, walk: 6, sit: 2 } as const;
+const DIRECTIONS = ['se', 'ne'] as const;
+const NEW_ICONS = ['supporter-banner', 'camp-dog'];
+/** The 2.0 balance line's Platinum and Diamond league frames, which sit between the original icons and the Supporter icons. */
+const LEAGUE_ICONS = ['platinum', 'diamond'];
+// Captured from 99d4e89 before adding the pet or appending icons.
+const OLD_ICONS = ['money', 'renown', 'stamina', 'xp', 'level', 'hp', 'training', 'rest', 'expedition', 'arena', 'tournament', 'market', 'schedule', 'clock', 'inventory', 'salvage', 'morning', 'afternoon', 'evening', 'sword', 'axe', 'spear', 'bow', 'shield', 'armor-light', 'armor-heavy', 'hood', 'helmet', 'boots-light', 'boots-heavy', 'berserker', 'guardian', 'duelist', 'bronze', 'silver', 'gold', 'champion'];
+const UNCHANGED_OUTPUTS = {
+  'actors/creatures.7fb9aafcfb.png': '7fb9aafcfbc924f5066edbe8c38e4d084eee21fb76aec00a2a61b7ff7e38997a',
+  'actors/creatures.json': '6c57e38b7c569c811fd069eb9f751cee75b92aa54593286edbe635d3df250286',
+  'actors/gladiators.24d6c39284.png': '24d6c39284be05eb68a4b0c008f5d49f2762886479c65848ee6b30f17a9b7e57',
+  'actors/gladiators.json': '9564a6e4195b271bf6785976b87918fea5cc2ea1ff6822739efdfe65e4c1f1f8',
+  'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
+  'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
+  'battle/closeups.40286aa291.png': '40286aa291866656106e374b6bbf8550dbd2d2eff43849aff8b6d97c1ba81a89',
+  'battle/closeups.json': 'd96e56548d06136b28cfbde75402d920d794ae7429e5e145ea9ba2c83be04d77',
+  'camp/map.json': '3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66',
+  'camp/props.b2b178ef35.png': 'b2b178ef35165fbc9060971260a48b36f1e21c0e1d25fe0575930090bc14ed2b',
+  'camp/props.json': 'df207616073ceea9ad943d6163d1bf74bc0f64d6dd6a084736f2f056197cf599',
+  'camp/tiles.ceaf9f6a97.png': 'ceaf9f6a979fedce18a3fd43d2bd0d28a03074a69ff9a010faecf1d83127c34b',
+  'camp/tiles.json': '24de619f1abf7a10218010241c452f3faa8984bd74bf8acf83b42fe8801f4259',
+  'effects/combat.24a3bf1210.png': '24a3bf121083d7be89c13c68388f097dd9063633b9e7624c0ef2dbce740f7a42',
+  'effects/combat.json': 'c4800538e212af1a3ec56f9df2b47f2c71fc263593c0077434d5dbcbba5ca095',
+  'expeditions/mountain-map.json': '7f971e2c87594803f83e98c5da81337820ec609e87c131cef2c7dd5e9c4962c1',
+  'expeditions/mountain.d337f3b454.png': 'd337f3b45455ca043662023eb8a43849ecdb01482890a0c0a4f142a4521e5c82',
+  'expeditions/mountain.json': 'da4ff1abebabcb2c1a1f27f16cecfe89cd87b9394396f250ff425c7681ae01c6',
+  'expeditions/outpost-map.json': '08abf8d2972c193122c671422a4078d79252c83e09efaacc636545de469b485d',
+  'expeditions/outpost.77e64f01c5.png': '77e64f01c5d176f743f4b06eab750f74acf11343088f0043689a83e94b22fb51',
+  'expeditions/outpost.json': 'fb69f32e1c7ec608e85348aea46d229d731ffea7a20d5f5f9161f43d029fc273',
+  'expeditions/woodland-map.json': 'aecc44d800798de7a8c8917608038f0c76576bb24df5fecc11319723b2f93481',
+  'expeditions/woodland.12029727ad.png': '12029727ada5adb9cb0dc28b7d28cd5858d49ad4492c97dc60dc8ecea65c44fb',
+  'expeditions/woodland.json': '41cf6e94729ba6a051a2a0907a300e950b4e9f582473ef1649074acbe04d168d',
+  'gallery.html': '75fa262ad2db6ea7ad0c36877e1cf0a8e47651d3e8639df1faeafd1c6196235e',
+};
+
+async function pets() {
+  expect(existsSync(source), 'the camp dog generator exists').toBe(true);
+  return import(source.href);
+}
+
+const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+
+function assertPalette(canvas: PixelCanvas, name: string) {
+  const palette = new Set(Object.values(PALETTE));
+  for (let i = 0; i < canvas.data.length; i += 4) {
+    if (canvas.data[i + 3] === 0) continue;
+    expect(canvas.data[i + 3], `${name}: alpha`).toBe(255);
+    const hex = `#${[0, 1, 2].map(k => canvas.data[i + k].toString(16).padStart(2, '0')).join('')}`;
+    expect(palette.has(hex), `${name}: ${hex}`).toBe(true);
+  }
+}
+
+describe('camp dog art', () => {
+  it('renders every idle, walk and sit frame in both source directions deterministically', async () => {
+    const { PETS, renderPets } = await pets();
+    expect(PETS).toEqual([{ id: 'camp-dog', name: 'Camp dog' }]);
+    const first = renderPets();
+    const second = renderPets();
+    const names = Object.entries(ACTIONS).flatMap(([action, count]) => DIRECTIONS.flatMap(dir =>
+      Array.from({ length: count }, (_, i) => `pet-camp-dog/${action}/${dir}/${i}`)));
+    expect(first.frames.map((f: { name: string }) => f.name)).toEqual(names);
+    expect(second.animations).toEqual(first.animations);
+    for (const [i, frame] of first.frames.entries()) {
+      expect(frame.canvas.isBlank(), frame.name).toBe(false);
+      expect(second.frames[i].canvas.data, frame.name).toEqual(frame.canvas.data);
+    }
+  });
+
+  it('keeps every frame palette-locked, small, grounded and clear of the transparent border', async () => {
+    const { renderPets } = await pets();
+    for (const frame of renderPets().frames) {
+      const { canvas, name } = frame;
+      expect([canvas.width, canvas.height, frame.anchorX, frame.anchorY], name).toEqual([64, 64, 32, 58]);
+      assertPalette(canvas, name);
+      const bounds = canvas.opaqueMask().bounds();
+      expect(bounds.maxY - bounds.minY + 1, `${name}: height`).toBeLessThanOrEqual(26);
+      expect(bounds.minX, name).toBeGreaterThan(1);
+      expect(bounds.maxX, name).toBeLessThan(62);
+      expect(bounds.minY, name).toBeGreaterThan(1);
+      expect(bounds.maxY, `${name}: feet`).toBeGreaterThanOrEqual(56);
+      expect(bounds.maxY, `${name}: feet`).toBeLessThanOrEqual(58);
+      expect(bounds.minX, `${name}: grounded about anchor`).toBeLessThan(32);
+      expect(bounds.maxX, `${name}: grounded about anchor`).toBeGreaterThan(32);
+    }
+  });
+
+  it('animates a wagging idle tail, moving feet and a distinct rear view', async () => {
+    const { renderPets } = await pets();
+    const frames = renderPets().frames as { name: string; canvas: PixelCanvas }[];
+    const canvas = (action: string, dir: string, i: number) => frames.find(f => f.name === `pet-camp-dog/${action}/${dir}/${i}`)!.canvas;
+    for (const dir of DIRECTIONS) {
+      const tail = Array.from({ length: 4 }, (_, i) => sha256(canvas('idle', dir, i).crop(8, 34, 15, 22).data));
+      expect(new Set(tail).size, `${dir}: idle tail`).toBeGreaterThan(2);
+      const feet = Array.from({ length: 6 }, (_, i) => sha256(canvas('walk', dir, i).crop(20, 49, 30, 10).data));
+      expect(new Set(feet).size, `${dir}: walk feet`).toBeGreaterThan(3);
+    }
+    for (const action of Object.keys(ACTIONS)) {
+      expect(canvas(action, 'ne', 0).data, `${action}: rear view`).not.toEqual(canvas(action, 'se', 0).data);
+    }
+  });
+
+  it('ships a content-addressed pet atlas with complete loops, mirrored directions and gladiator walk speed', () => {
+    const manifest = readJson(join(PUBLIC, 'manifest.json'));
+    expect(manifest.pets).toHaveLength(1);
+    const pet = manifest.pets[0];
+    expect(pet).toMatchObject({ id: 'camp-dog', name: 'Camp dog', atlas: 'pets', anchor: { x: 32, y: 58 }, walk: manifest.actors.gladiator.walk });
+    const atlas = manifest.atlases.pets;
+    expect(atlas.kind).toBe('actor');
+    expect(atlas.image).toMatch(/^actors\/pets\.[0-9a-f]{10}\.png$/);
+    expect(atlas.image).toContain(sha256(readFileSync(join(PUBLIC, atlas.image))).slice(0, 10));
+    const table = readJson(join(PUBLIC, atlas.data));
+    const image = decodePng(readFileSync(join(PUBLIC, atlas.image)));
+    expect([image.width, image.height]).toEqual([atlas.width, atlas.height]);
+    const allFrames: string[] = [];
+    for (const [action, count] of Object.entries(ACTIONS)) for (const dir of DIRECTIONS) {
+      const key = `pet-camp-dog/${action}/${dir}`;
+      expect(pet.animations[action][dir]).toBe(key);
+      const animation = manifest.animations[key];
+      expect(animation).toMatchObject({ atlas: 'pets', loop: true });
+      expect(animation.frames).toEqual(Array.from({ length: count }, (_, i) => `${key}/${i}`));
+      expect(animation.durationsMs).toHaveLength(count);
+      for (const duration of animation.durationsMs) expect(duration).toBeGreaterThan(0);
+      for (const name of animation.frames) {
+        expect(table.frames[name]).toMatchObject({ frame: { w: 64, h: 64 }, anchorPx: { x: 32, y: 58 }, pivot: { x: 0.5, y: 58 / 64 } });
+        allFrames.push(name);
+      }
+    }
+    expect(Object.keys(table.frames)).toEqual(allFrames);
+    expect(manifest.directions.sw).toEqual({ source: 'se', flipX: true });
+    expect(manifest.directions.nw).toEqual({ source: 'ne', flipX: true });
+    expect(loadAssetManifest().atlases.pets.image).toBe(atlas.image);
+  });
+});
+
+describe('Supporter icons and existing art', () => {
+  it('appends two deterministic 16px palette icons with gold and blue cloth on the banner', () => {
+    const first = renderIcons();
+    const second = renderIcons();
+    expect(Object.keys(first.icons)).toEqual([...OLD_ICONS, ...LEAGUE_ICONS, ...NEW_ICONS]);
+    const table = readJson(join(PUBLIC, 'ui/icons.json'));
+    for (const id of NEW_ICONS) {
+      const frame = first.frames.find((f: { name: string }) => f.name === id)!;
+      expect([frame.canvas.width, frame.canvas.height, frame.anchorX, frame.anchorY]).toEqual([16, 16, 8, 8]);
+      expect(frame.canvas.isBlank(), id).toBe(false);
+      assertPalette(frame.canvas, id);
+      expect(second.frames.find((f: { name: string }) => f.name === id)!.canvas.data).toEqual(frame.canvas.data);
+      expect(table.frames[id]).toMatchObject({ frame: { w: 16, h: 16 }, anchorPx: { x: 8, y: 8 } });
+    }
+    const banner = first.frames.find((f: { name: string }) => f.name === 'supporter-banner')!.canvas;
+    const colours = new Set<string | null>();
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) colours.add(banner.get(x, y));
+    expect(colours).toContain('gold2');
+    expect(colours).toContain('water3');
+  });
+
+  it('preserves every original icon frame pixel, placement and pivot', () => {
+    const manifest = readJson(join(PUBLIC, 'manifest.json'));
+    const atlas = manifest.atlases.icons;
+    const table = readJson(join(PUBLIC, atlas.data));
+    expect(Object.keys(table.frames).slice(0, OLD_ICONS.length)).toEqual(OLD_ICONS);
+    const image = decodePng(readFileSync(join(PUBLIC, atlas.image)));
+    const hash = createHash('sha256');
+    for (const name of OLD_ICONS) {
+      const frame = table.frames[name];
+      hash.update(name);
+      hash.update(JSON.stringify(frame));
+      const rect = frame.frame;
+      for (let y = rect.y; y < rect.y + rect.h; y++) hash.update(image.rgba.subarray((y * image.width + rect.x) * 4, (y * image.width + rect.x + rect.w) * 4));
+    }
+    expect(hash.digest('hex')).toBe('f7e2d04df0ce5c5a82825be01e3130ba68ab06746392319f26650d58e9652452');
+  });
+
+  it('preserves the bytes of all other pre-existing outputs', () => {
+    for (const [file, hash] of Object.entries(UNCHANGED_OUTPUTS)) expect(sha256(readFileSync(join(PUBLIC, file))), file).toBe(hash);
+  });
+});
+
+describe('pet art review sheet', () => {
+  it('writes every source and mirrored frame plus both icons at 1x and nearest-neighbour 4x beside a gladiator', () => {
+    const out = mkdtempSync(join(tmpdir(), 'cloudiator-pets-'));
+    try {
+      execFileSync(process.execPath, [join(ROOT, 'assets/source/tools/review-sheets.mjs'), '--pets', out]);
+      const normal = decodePng(readFileSync(join(out, 'pets-1x.png')));
+      const big = decodePng(readFileSync(join(out, 'pets-4x.png')));
+      expect([big.width, big.height]).toEqual([normal.width * 4, normal.height * 4]);
+      // 12 labelled action/direction rows, each with a 64px gladiator, then all 64px pet frames. The last row holds the icons.
+      expect([normal.width, normal.height]).toEqual([448, 13 * 74]);
+      const manifest = readJson(join(PUBLIC, 'manifest.json'));
+      const pet = manifest.pets[0];
+      const atlas = manifest.atlases.pets;
+      const table = readJson(join(PUBLIC, atlas.data));
+      const image = decodePng(readFileSync(join(PUBLIC, atlas.image)));
+      // Compare every opaque source pixel with its sheet cell, including the camp's two mirrored views.
+      const mismatches: string[] = [];
+      Object.keys(ACTIONS).forEach((action, actionIndex) => ['se', 'sw', 'ne', 'nw'].forEach((dir, dirIndex) => {
+        const { source, flipX } = manifest.directions[dir];
+        const animation = manifest.animations[pet.animations[action][source]];
+        animation.frames.forEach((name: string, index: number) => {
+          const rect = table.frames[name].frame;
+          for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+            const from = ((rect.y + y) * image.width + rect.x + x) * 4;
+            if (image.rgba[from + 3] === 0) continue;
+            const sheetX = (index + 1) * 64 + (flipX ? 63 - x : x);
+            const sheetY = (actionIndex * 4 + dirIndex) * 74 + 10 + y;
+            const to = (sheetY * normal.width + sheetX) * 4;
+            if (!Buffer.from(normal.rgba.subarray(to, to + 4)).equals(image.rgba.subarray(from, from + 4))) mismatches.push(`${name} ${dir} ${x},${y}`);
+          }
+        });
+      }));
+      const iconAtlas = manifest.atlases.icons;
+      const iconTable = readJson(join(PUBLIC, iconAtlas.data));
+      const iconImage = decodePng(readFileSync(join(PUBLIC, iconAtlas.image)));
+      NEW_ICONS.forEach((id, index) => {
+        const rect = iconTable.frames[id].frame;
+        for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+          const from = ((rect.y + y) * iconImage.width + rect.x + x) * 4;
+          if (iconImage.rgba[from + 3] === 0) continue;
+          const to = ((12 * 74 + 34 + y) * normal.width + index * 64 + 24 + x) * 4;
+          if (!Buffer.from(normal.rgba.subarray(to, to + 4)).equals(iconImage.rgba.subarray(from, from + 4))) mismatches.push(`${id} ${x},${y}`);
+        }
+      });
+      expect(mismatches).toEqual([]);
+      const scaled = new Uint8Array(big.rgba.length);
+      for (let y = 0; y < normal.height; y++) for (let x = 0; x < normal.width; x++) {
+        const from = (y * normal.width + x) * 4;
+        for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
+          const to = ((y * 4 + dy) * big.width + x * 4 + dx) * 4;
+          scaled.set(normal.rgba.subarray(from, from + 4), to);
+        }
+      }
+      expect(Buffer.from(big.rgba).equals(Buffer.from(scaled))).toBe(true);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

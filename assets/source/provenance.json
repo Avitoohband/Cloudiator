@@ -134,6 +134,44 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
+      "file": "actors/pets.e3dfedecbf.png",
+      "sha256": "e3dfedecbf592b5c8a0fe07593acdf0d4312f700494f5a7e0de3a5675680cdea",
+      "bytes": 3689,
+      "source": "generated",
+      "generator": "assets/source/generators/pets.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/rig.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "actors/pets.json",
+      "sha256": "81d6dce3c5402418e1a221feaab40fab55635626dcba23a5e25d45d6c3556bdb",
+      "bytes": 5681,
+      "source": "generated",
+      "generator": "assets/source/generators/pets.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/rig.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
       "file": "battle/closeups.40286aa291.png",
       "sha256": "40286aa291866656106e374b6bbf8550dbd2d2eff43849aff8b6d97c1ba81a89",
       "bytes": 29033,
@@ -486,9 +524,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.b9528625b1.png",
-      "sha256": "b9528625b132415340693bc5fd52246efd3d94b0cc9a3f2d79b86b7966ba0a7d",
-      "bytes": 2705,
+      "file": "ui/icons.06cddc4253.png",
+      "sha256": "06cddc4253786ea73c199d854a3cdeb3c2453f1001a112afe4452c1899d7c23a",
+      "bytes": 2903,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
@@ -505,8 +543,8 @@
     },
     {
       "file": "ui/icons.json",
-      "sha256": "cfe9e574d803fa1972cbfd07a15e1a98fdbf89007e08ef846907240a069d0a3f",
-      "bytes": 8297,
+      "sha256": "85392fa43848b584dd10f32a9116fbff6b3e884fb694a1145589fd898874207a",
+      "bytes": 8725,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [

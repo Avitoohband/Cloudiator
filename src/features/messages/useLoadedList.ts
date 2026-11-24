@@ -13,7 +13,7 @@ export type Loaded<V> = {
   reload(): void;
 };
 
-export function useLoaded<V>(load: () => Promise<V>, active: boolean): Loaded<V> {
+export function useLoaded<V>(load: () => Promise<V>, active: boolean, reloadKey?: string): Loaded<V> {
   const [state, setState] = useState<{ value: V | null; failed: boolean }>({ value: null, failed: false });
   // Only the latest read lands: each starts a new ticket, and a leaving panel takes them all.
   const ticket = useRef(0);
@@ -26,7 +26,7 @@ export function useLoaded<V>(load: () => Promise<V>, active: boolean): Loaded<V>
       () => { if (mine === ticket.current) setState(previous => ({ value: previous.value, failed: true })); },
     );
   }, []);
-  useEffect(() => { if (active) reload(); }, [active, reload]);
+  useEffect(() => { if (active) reload(); }, [active, reload, reloadKey]);
   useEffect(() => () => { ticket.current++; }, []);
   return { ...state, reload };
 }
@@ -39,7 +39,7 @@ export type LoadedList<T> = {
   reload(): void;
 };
 
-export function useLoadedList<T>(load: () => Promise<readonly T[]>, active: boolean): LoadedList<T> {
-  const { value, failed, reload } = useLoaded(load, active);
+export function useLoadedList<T>(load: () => Promise<readonly T[]>, active: boolean, reloadKey?: string): LoadedList<T> {
+  const { value, failed, reload } = useLoaded(load, active, reloadKey);
   return { items: value, failed, reload };
 }

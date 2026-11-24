@@ -170,6 +170,24 @@ const ICONS = {
     c.paint(m().line(8, 7, 8, 12, 1), 'water1');
     for (const [x, y] of [[5, 4], [6, 4], [4, 5]]) c.set(x, y, 'white');
   },
+  'supporter-banner': (c, m) => {
+    // The cosmetic's crossbar, forked hanging cloth and central gold emblem, on a gold pole.
+    c.stamp(m().rect(3, 3, 1, 12), shade('gold1', 'gold2', 'gold3'));
+    c.stamp(m().polygon([[5, 3], [13, 3], [13, 14], [9, 11], [5, 14]]), shade('water2', 'water3', 'teal4'));
+    c.stamp(m().rect(3, 1, 11, 2), shade('gold1', 'gold2', 'gold3'));
+    c.paint(m().ellipse(9, 7, 2, 2), 'gold2');
+    c.set(8, 6, 'gold1');
+  },
+  'camp-dog': (c, m) => {
+    c.stamp(m().ellipse(8, 8, 4.5, 5), shade('wood1', 'leather1', 'leather2'));
+    c.stamp(m().ellipse(3, 8, 1.6, 4).ellipse(13, 8, 1.6, 4), shade('leather1', 'leather2', 'leather3'));
+    c.paint(m().ellipse(8, 10, 3, 2.5), shade('canvas1', 'sand1', 'sand2'));
+    c.set(6, 7, 'outline'); c.set(10, 7, 'outline');
+    c.paint(m().rect(7, 9, 2, 1), 'outline');
+    c.set(8, 10, 'leather3');
+    c.paint(m().line(6, 13, 10, 13, 1), 'crimson2');
+    c.set(8, 14, 'gold2');
+  },
 };
 
 export function renderIcons() {

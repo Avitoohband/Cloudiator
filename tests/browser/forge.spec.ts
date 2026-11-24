@@ -58,7 +58,9 @@ test.describe('salvage and Forge through the live client transport', () => {
     const card = await selectItem(menu, flow.state.inventory[3].id);
     await card.getByRole('button', { name: 'Open the Forge ›', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Forge');
-    await expect(sectionStrip(menu).getByRole('button', { name: /^Go to section:/ })).toHaveCount(3);
+    // 2.0 payments: the Supporter shop follows the Forge as the fourth and last section.
+    const circles = sectionStrip(menu).getByRole('button', { name: /^Go to section:/ });
+    await expect(circles).toHaveCount(4); await expect(circles.nth(2)).toHaveAccessibleName('Go to section: Forge');
     await expect(sectionStrip(menu).getByRole('button', { name: 'Go to section: Forge', exact: true })).toHaveAttribute('aria-current', 'step');
   });
 

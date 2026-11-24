@@ -42,7 +42,8 @@ export const itemAtlas = {
 
 export function itemIconFrame(catalogId: string) {
   const template = CATALOG_V1.items[catalogId]?.templateId;
-  const name = catalogId === 'salvage' ? 'salvage' : template ? itemFrames[template] : undefined;
+  const cosmetic = catalogId === 'supporter-banner' || catalogId === 'camp-dog' ? catalogId : catalogId === 'bag-slots' ? 'inventory' : undefined;
+  const name = cosmetic ?? (catalogId === 'salvage' ? 'salvage' : template ? itemFrames[template] : undefined);
   return name ? { name, ...atlas.frames[name].frame } : null;
 }
 

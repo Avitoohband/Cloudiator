@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
+import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { Actor } from './auth.ts';
@@ -393,6 +393,36 @@ export function createDatabase(client: SupabaseClient) {
         throw new Error('forge-unavailable');
       }
       return data as CommandResult<ForgeValue>;
+    },
+    async buyBagSlots(actor: Actor, original: BuyBagSlotsCommand): Promise<CommandResult<{ bagSlotsBought: number; capacity: number }>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('buy_bag_slots', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('bag-slots-unavailable');
+      }
+      return data as CommandResult<{ bagSlotsBought: number; capacity: number }>;
+    },
+    async redeemCoupon(actor: Actor, original: RedeemCouponCommand): Promise<CommandResult<unknown>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('redeem_coupon', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('coupon-unavailable');
+      }
+      return data as CommandResult<unknown>;
+    },
+    async setLooks(actor: Actor, original: SetLooksCommand): Promise<FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet'>>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('set_looks', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('looks-unavailable');
+      }
+      return data as FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet'>>;
     },
     /** Future build commands must use this actor-scoped inventory, never a player-supplied owned list. */
     async loadOwnedInventory(actor: Actor): Promise<ItemInstance[]> {

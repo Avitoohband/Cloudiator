@@ -146,6 +146,13 @@
    "height": 512,
    "kind": "actor"
   },
+  "pets": {
+   "image": "actors/pets.e3dfedecbf.png",
+   "data": "actors/pets.json",
+   "width": 768,
+   "height": 128,
+   "kind": "actor"
+  },
   "camp": {
    "image": "camp/tiles.ceaf9f6a97.png",
    "data": "camp/tiles.json",
@@ -189,7 +196,7 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.b9528625b1.png",
+   "image": "ui/icons.06cddc4253.png",
    "data": "ui/icons.json",
    "width": 192,
    "height": 64,
@@ -2374,6 +2381,102 @@
    ],
    "loop": false
   },
+  "pet-camp-dog/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-camp-dog/idle/se/0",
+    "pet-camp-dog/idle/se/1",
+    "pet-camp-dog/idle/se/2",
+    "pet-camp-dog/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-camp-dog/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-camp-dog/idle/ne/0",
+    "pet-camp-dog/idle/ne/1",
+    "pet-camp-dog/idle/ne/2",
+    "pet-camp-dog/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-camp-dog/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-camp-dog/walk/se/0",
+    "pet-camp-dog/walk/se/1",
+    "pet-camp-dog/walk/se/2",
+    "pet-camp-dog/walk/se/3",
+    "pet-camp-dog/walk/se/4",
+    "pet-camp-dog/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-camp-dog/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-camp-dog/walk/ne/0",
+    "pet-camp-dog/walk/ne/1",
+    "pet-camp-dog/walk/ne/2",
+    "pet-camp-dog/walk/ne/3",
+    "pet-camp-dog/walk/ne/4",
+    "pet-camp-dog/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-camp-dog/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-camp-dog/sit/se/0",
+    "pet-camp-dog/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "pet-camp-dog/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-camp-dog/sit/ne/0",
+    "pet-camp-dog/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
   "prop-camp-props-torch": {
    "atlas": "camp-props",
    "frames": [
@@ -3196,6 +3299,34 @@
    ]
   }
  },
+ "pets": [
+  {
+   "id": "camp-dog",
+   "name": "Camp dog",
+   "atlas": "pets",
+   "anchor": {
+    "x": 32,
+    "y": 58
+   },
+   "animations": {
+    "idle": {
+     "se": "pet-camp-dog/idle/se",
+     "ne": "pet-camp-dog/idle/ne"
+    },
+    "walk": {
+     "se": "pet-camp-dog/walk/se",
+     "ne": "pet-camp-dog/walk/ne"
+    },
+    "sit": {
+     "se": "pet-camp-dog/sit/se",
+     "ne": "pet-camp-dog/sit/ne"
+    }
+   },
+   "walk": {
+    "tilesPerSecond": 1
+   }
+  }
+ ],
  "equipmentLayers": {
   "sword": "weapon-sword",
   "axe": "weapon-axe",
@@ -3278,7 +3409,9 @@
   "gold": "gold",
   "champion": "champion",
   "platinum": "platinum",
-  "diamond": "diamond"
+  "diamond": "diamond",
+  "supporter-banner": "supporter-banner",
+  "camp-dog": "camp-dog"
  },
  "maps": [
   {
@@ -3422,6 +3555,44 @@
     "assets/source/build-assets.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
+    "assets/source/generators/rig.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "actors/pets.e3dfedecbf.png",
+   "sha256": "e3dfedecbf592b5c8a0fe07593acdf0d4312f700494f5a7e0de3a5675680cdea",
+   "bytes": 3689,
+   "source": "generated",
+   "generator": "assets/source/generators/pets.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/rig.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "actors/pets.json",
+   "sha256": "81d6dce3c5402418e1a221feaab40fab55635626dcba23a5e25d45d6c3556bdb",
+   "bytes": 5681,
+   "source": "generated",
+   "generator": "assets/source/generators/pets.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
     "assets/source/generators/rig.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -3786,9 +3957,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.b9528625b1.png",
-   "sha256": "b9528625b132415340693bc5fd52246efd3d94b0cc9a3f2d79b86b7966ba0a7d",
-   "bytes": 2705,
+   "file": "ui/icons.06cddc4253.png",
+   "sha256": "06cddc4253786ea73c199d854a3cdeb3c2453f1001a112afe4452c1899d7c23a",
+   "bytes": 2903,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -3805,8 +3976,8 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "cfe9e574d803fa1972cbfd07a15e1a98fdbf89007e08ef846907240a069d0a3f",
-   "bytes": 8297,
+   "sha256": "85392fa43848b584dd10f32a9116fbff6b3e884fb694a1145589fd898874207a",
+   "bytes": 8725,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [

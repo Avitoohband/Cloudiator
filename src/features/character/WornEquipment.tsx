@@ -45,6 +45,8 @@ import {
 import type { HintRowProps } from './stat-hints';
 import { useCompactLayout } from './useCompactLayout';
 import styles from './WornEquipment.module.css';
+import { LooksBlock } from './LooksBlock';
+import { saveLooks } from './looks';
 
 /** The Remove tile's key (a tile's key is otherwise its first piece's id). */
 const REMOVE = 'remove';
@@ -65,7 +67,7 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 
 type Outcome = { role: 'status' | 'alert'; text: string };
 
-export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules = RULES_V2 }: {
+export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules = RULES_V2, openShop, openShowoff, refreshLooks }: {
   owner: OwnerState;
   rules?: Rules;
   /** The live gateway: gear commands always go online. */
@@ -81,6 +83,10 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   onPicking?(open: boolean): void;
   /** The panel's help on the Load heading (Patch 1.9 Task 10): the row's props, the label (a button with its tooltip) and a class for the row. */
   loadHelp?: { row: HintRowProps; label: ReactNode; className: string };
+  openShop?(): void;
+  openShowoff?(): void;
+  /** Refresh the owner's equipped Looks and the public camp immediately after a save. */
+  refreshLooks?(): Promise<void>;
 }) {
   const { inventory } = owner;
   const worn = wornNow(owner), next = nextEquipment(owner), changed = changedSlots(owner);
@@ -456,6 +462,10 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
         empty={inspected ? (worn[inspected] ? 'This equipment is unavailable.' : 'No equipment worn in this slot.')
           : wearing ? 'Choose a slot to see its stats and weight, or to change it.' : 'No equipment worn. Choose a slot to wear something from your inventory.'} />
     </div>
+    {openShop && <div className={styles.details} data-covered={covered ? '' : undefined} inert={covered}>
+      <LooksBlock owner={owner} openShop={openShop} openShowoff={openShowoff} preview={preview}
+        send={command => saveLooks(command, command => gateway.command(command), refreshLooks ?? refresh)} />
+    </div>}
     {changed.length > 0 && <section className={styles.pending} aria-labelledby={pendingId} inert={covered}>
       <h4 id={pendingId}>At the next slot</h4>
       {changed.map(slot => {

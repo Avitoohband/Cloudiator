@@ -7,6 +7,8 @@
 // style, idle and walk, 1x and 4x, in several colour sets, plus armour alignment) to <dir>, by default
 // node_modules/.cache/appearance-sheets (not committed):
 //   node assets/source/tools/review-sheets.mjs --appearance [dir]
+// With --pets it writes only the camp dog and Supporter icon sheets, at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --pets [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -32,7 +34,11 @@ const ROOT = join(HERE, '..', '..', '..');
 const ASSETS = join(ROOT, 'public', 'assets');
 const flag = process.argv.indexOf('--appearance');
 const APPEARANCE = flag >= 0;
-const OUT = APPEARANCE
+const petFlag = process.argv.indexOf('--pets');
+const PETS = petFlag >= 0;
+const OUT = PETS
+  ? resolve(process.argv[petFlag + 1] && !process.argv[petFlag + 1].startsWith('--') ? process.argv[petFlag + 1] : join(ROOT, 'docs', 'operations', 'art-review', 'pets'))
+  : APPEARANCE
   ? resolve(process.argv[flag + 1] && !process.argv[flag + 1].startsWith('--') ? process.argv[flag + 1] : join(ROOT, 'node_modules', '.cache', 'appearance-sheets'))
   : join(ROOT, 'docs', 'operations', 'art-review');
 mkdirSync(OUT, { recursive: true });
@@ -75,6 +81,52 @@ const loadouts = {
   'bow-light': [['body', 'cloth', 'hair', 'armor-light', 'accent', 'weapon-bow', 'held'], [0x7a5038, 0x6a4fb8, 0xe6c06a]],
 };
 const tintKey = new Map(g.layers.map(l => [l.id, l.tint]));
+
+// ----------------------------------------------------------------- pet checkpoint (--pets only)
+if (PETS) {
+  // Small bitmap labels keep the sheet entirely offline and on the same integer pixel grid.
+  const FONT = {
+    A: '010/101/111/101/101', B: '110/101/110/101/110', C: '011/100/100/100/011',
+    D: '110/101/101/101/110', E: '111/100/110/100/111', G: '011/100/101/101/011',
+    I: '111/010/010/010/111', K: '101/101/110/101/101', L: '100/100/100/100/111',
+    M: '101/111/111/101/101', N: '101/111/111/111/101', O: '010/101/101/101/010',
+    P: '110/101/110/100/100', R: '110/101/110/101/101', S: '011/100/010/001/110',
+    T: '111/010/010/010/010', U: '101/101/101/101/111', W: '101/101/111/111/101',
+    0: '111/101/101/101/111', 1: '010/110/010/010/111', 2: '110/001/010/100/111',
+    3: '110/001/010/001/110', 4: '101/101/111/001/001', 5: '111/100/110/001/110',
+  };
+  const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
+    const c = new PixelCanvas(64, 74);
+    [...name].forEach((ch, i) => (FONT[ch] ?? '').split('/').forEach((row, y) =>
+      [...row].forEach((bit, x) => { if (bit === '1') c.set(2 + i * 4 + x, 2 + y, 'outline'); })));
+    c.blit(img, dx, 10 + dy, { flipX });
+    return c;
+  };
+  const [layers, [skin, cloth, hair]] = loadouts['sword-shield'];
+  const tints = { skin, cloth, hair };
+  const rows = [];
+  for (const pet of manifest.pets) for (const [action, dirs] of Object.entries(pet.animations)) {
+    for (const dir of ['se', 'sw', 'ne', 'nw']) {
+      const { source, flipX } = manifest.directions[dir];
+      const gladiator = new PixelCanvas(64, 64);
+      const idle = manifest.animations[g.animations.idle[source]].frames[0];
+      for (const layer of layers) gladiator.blit(tinted(frame(g.atlas, idle.replace(/^body\//, `${layer}/`)), tints[tintKey.get(layer)]), 0, 0);
+      const animation = manifest.animations[dirs[source]];
+      rows.push([
+        cell(`GLADIATOR ${dir.toUpperCase()}`, gladiator, flipX),
+        ...animation.frames.map((name, i) => cell(`${action.toUpperCase()} ${dir.toUpperCase()} ${i}`, frame(pet.atlas, name), flipX)),
+      ]);
+    }
+  }
+  rows.push([
+    cell('BANNER', frame('icons', manifest.icons['supporter-banner']), false, 24, 24),
+    cell('DOG', frame('icons', manifest.icons['camp-dog']), false, 24, 24),
+  ]);
+  const sheet = grid(rows, [64, 74], ['sand1', 'sand2']);
+  save('pets-1x.png', sheet, 1);
+  save('pets-4x.png', sheet, 4);
+  process.exit(0);
+}
 
 // ----------------------------------------------------------------- appearance checkpoint (--appearance only)
 if (APPEARANCE) {

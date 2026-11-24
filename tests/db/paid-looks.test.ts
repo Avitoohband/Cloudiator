@@ -119,12 +119,13 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     const buy = (request = bagCommand()) => database.buyBagSlots(owner.actor, request);
     await sql`insert into public.reservations(gladiator_id,operation_id,money,renown,status)
       values(${owner.gid},${randomUUID()},0,301,'held')`;
+    const openOrder = await open(owner, 'bag-slots');
     expect(await buy(command)).toEqual({ ok: false, code: 'insufficient-funds' });
+    expect(await store.facts(openOrder.id)).toMatchObject({ status: 'open' });
     expect(await receipt(owner, command.operationId)).toEqual([]);
     expect(await readOwner(owner.client)).toMatchObject({ inventoryCapacity: 60, wallets: { renown: 600 } });
     await sql`update public.reservations set renown=300 where gladiator_id=${owner.gid}`;
 
-    const openOrder = await open(owner, 'bag-slots');
     const bought = await buy(command);
     expect(bought).toEqual({ ok: true, receiptId: expect.any(String), value: { bagSlotsBought: 1, capacity: 70 } });
     if (!bought.ok) throw Error('renown purchase refused');
@@ -149,11 +150,14 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     expect(await receipt(owner, blocked.operationId)).toEqual([]);
     expect(await store.apply({ ...inFlight, kind: 'declined' })).toMatchObject({ ok: true, status: 'failed' });
 
-    // Task 5 implements redemption. Seed the resulting coupon entitlement here.
+    // An order opened while a slot was available must close once the renown command sees all three slots owned.
+    const nowFullOrder = await open(owner, 'bag-slots');
     const redemptionId = randomUUID();
     await sql`insert into public.entitlements(owner_id,sku,slot,source,redemption_id,granted_at_ms)
       values(${owner.id},'bag-slots',3,'coupon',${redemptionId},private.planning_now_ms())`;
     expect(await buy(blocked)).toEqual(owned);
+    expect(await store.beginCapture(nowFullOrder.id, owner.id)).toEqual({ status: 'cancelled' });
+    expect(await receipt(owner, blocked.operationId)).toEqual([]);
     expect(await buy(command)).toEqual(bought);
     expect(await readOwner(owner.client)).toMatchObject({ inventoryCapacity: 90, wallets: { renown: 300 }, looks: { bagSlotsBought: 3 } });
     expect(await sql`select slot,source,order_id,redemption_id from public.entitlements
@@ -206,6 +210,25 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     expect(await budget(owner)).toEqual([{ used: 200 }]);
   });
 
+  it('republishes the Arena banner after purchase without changing the gladiator or awarding a title', async () => {
+    const owner = await fighter(100);
+    // Seed Bannerman so a title insert cannot publish the banner on behalf of the owned_cosmetics trigger.
+    await sql`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source)
+      values(${owner.gid},'bannerman',private.planning_now_ms(),'history')`;
+    await sql`select private.award_titles(${owner.gid},private.planning_now_ms(),null,'history',null)`;
+    const titleRows = () => sql`select title_id from public.gladiator_titles where gladiator_id=${owner.gid} order by title_id`;
+    const titles = await titleRows();
+    const look = await storedLooks(owner);
+    expect(look).toEqual([{ look_banner: null, look_pet: null, row_version: expect.any(String) }]);
+    await expectPublicLooks(owner.gid, { banner: null, pet: null });
+
+    expect(await database.inventory(owner.actor, { kind: 'buy-shop', operationId: randomUUID(), catalogId: 'banner',
+      catalogVersion: 'v1', quantity: 1 })).toMatchObject({ ok: true, value: { cosmeticId: 'banner' } });
+    expect(await titleRows()).toEqual(titles);
+    expect(await storedLooks(owner)).toEqual(look);
+    await expectPublicLooks(owner.gid, { banner: 'arena', pet: null });
+  });
+
   it('shows the Arena banner until its owner chooses, then the chosen banner and pet, and None after a refund', async () => {
     const owner = await fighter(100);
     const see = (looks: PaidLooks) => expectPublicLooks(owner.gid, looks);
@@ -249,7 +272,11 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     // An operator revocation changes only the entitlement. It must immediately hide the retained look in both public reads.
     await sql`update public.entitlements set status='revoked', revoked_at_ms=greatest(granted_at_ms,private.planning_now_ms()),
       revoke_reason='operator' where order_id=${nextBanner.orderId}`;
-    expect(await storedLooks(owner)).toMatchObject([{ look_banner: 'supporter', look_pet: null }]);
+    const retained = await storedLooks(owner);
+    expect(retained).toMatchObject([{ look_banner: 'supporter', look_pet: null }]);
     await see(none);
+    await pay(owner, 'supporter-banner');
+    expect(await storedLooks(owner)).toEqual(retained);
+    await see({ banner: 'supporter', pet: null });
   });
 });

@@ -167,6 +167,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // The verified PayPal events and the refunds or reversals reported for a capture: kept 180 days (the plan's cleanup, Task 8).
   'private.payment_events': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
   'private.payment_reversals': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
+  // SQL36 section 6: the coupon definitions and successful redemptions are kept; the failure counter applies to one UTC day.
+  'private.coupons': { retention: 'permanent' }, 'private.coupon_redemptions': { retention: 'permanent' },
+  'private.coupon_failures': { retention: 'operational', windowSlots: RETENTION.slotsPerDay },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
   // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).

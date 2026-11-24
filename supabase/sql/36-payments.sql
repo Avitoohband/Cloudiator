@@ -95,10 +95,15 @@
 --    - owner_state reads the same capacity and includes Looks from the gladiator and its owner's active entitlements.
 -- 4. Renown bag slots (Task 4).
 --    - buy_bag_slots uses available renown and shares the three-slot limit with PayPal and coupons. A created or open PayPal
---      bag-slot order is cancelled under the account lock; a capturing or pending order reserves one of the slots.
+--      bag-slot order is cancelled on purchase or owned; a capturing or pending order reserves one of the slots.
 -- 5. Looks and their public projection (Task 4).
 --    - set_looks checks ownership under the account lock, uses the free-change budget only for a changed choice and receipts it.
 --    - The public actor shows only owned looks. Ownership changes and the gladiator's stored choices are published at commit.
+-- 6. Coupons (Task 5).
+--    - Only the normalized code's SHA-256 digest is stored. A redemption receipt keeps only the command kind and operation id.
+--    - Redemption locks the account, gladiator and coupon in that order, then checks expiry and the UTC-day failure budget.
+--    - A grant closes the account's created or open PayPal order for that SKU when it fills the SKU's allowance.
+--    - Operator functions issue and revoke coupons, and take back individual entitlements and their equipped looks.
 begin;
 
 -- 1. Paid catalog, orders, entitlements and order functions.
@@ -1349,7 +1354,7 @@ grant execute on function private.bag_slots_committed(uuid) to service_role;
 create or replace function public.buy_bag_slots(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare c jsonb:=input->'command'; prior public.operation_receipts%rowtype; g public.gladiators%rowtype;
-  w public.wallets%rowtype; catalog public.paid_catalog%rowtype; now_ms bigint; available numeric; free_slot smallint;
+  w public.wallets%rowtype; catalog public.paid_catalog%rowtype; now_ms bigint; available numeric; at_limit boolean; free_slot smallint;
   receipt uuid:=gen_random_uuid(); result jsonb; capacity integer;
 begin
   if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
@@ -1374,16 +1379,17 @@ begin
   end if;
   select * into catalog from public.paid_catalog p where p.sku='bag-slots';
   if catalog.renown_price is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  at_limit:=private.bag_slots_committed(actor_id)>=catalog.max_per_account;
+  if not at_limit then
+    select * into strict w from public.wallets where gladiator_id=g.id for update;
+    select w.renown-coalesce(sum(r.renown),0) into available from public.reservations r where r.gladiator_id=g.id and r.status='held';
+    if available<catalog.renown_price then return jsonb_build_object('ok',false,'code','insufficient-funds'); end if;
+  end if;
   now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
   update public.payment_orders o set status='cancelled',updated_at_ms=greatest(o.updated_at_ms,now_ms),
     closed_at_ms=greatest(o.updated_at_ms,now_ms)
     where o.owner_id=actor_id and o.sku='bag-slots' and o.status in ('created','open');
-  if private.bag_slots_committed(actor_id)>=catalog.max_per_account then
-    return jsonb_build_object('ok',false,'code','owned');
-  end if;
-  select * into strict w from public.wallets where gladiator_id=g.id for update;
-  select w.renown-coalesce(sum(r.renown),0) into available from public.reservations r where r.gladiator_id=g.id and r.status='held';
-  if available<catalog.renown_price then return jsonb_build_object('ok',false,'code','insufficient-funds'); end if;
+  if at_limit then return jsonb_build_object('ok',false,'code','owned'); end if;
   select min(s)::smallint into free_slot from generate_series(1,catalog.max_per_account) s
     where not exists(select 1 from public.entitlements e where e.owner_id=actor_id
       and e.sku='bag-slots' and e.slot=s and e.status='active');
@@ -1593,6 +1599,213 @@ begin
 end $$;
 revoke all on function private.project_character(uuid) from public, anon, authenticated;
 grant execute on function private.project_character(uuid) to service_role;
+
+-- 6. Coupons.
+
+create table if not exists private.coupons (
+  id uuid primary key default gen_random_uuid(),
+  code_digest bytea not null unique check (octet_length(code_digest)=32),
+  sku text not null references public.paid_catalog(sku),
+  max_redemptions integer not null check (max_redemptions between 1 and 100000),
+  redemptions integer not null default 0 check (redemptions between 0 and max_redemptions),
+  expires_at_ms bigint not null,
+  revoked_at_ms bigint,
+  created_at_ms bigint not null,
+  note text not null check (char_length(note) between 1 and 200)
+);
+create index if not exists coupons_sku_idx on private.coupons(sku);
+alter table private.coupons enable row level security;
+revoke all on private.coupons from public,anon,authenticated,service_role;
+grant select,update on private.coupons to service_role;
+drop policy if exists backend_only on private.coupons;
+create policy backend_only on private.coupons to service_role using (true) with check (true);
+
+create table if not exists private.coupon_redemptions (
+  id uuid primary key,
+  coupon_id uuid not null references private.coupons(id),
+  owner_id uuid not null references auth.users(id),
+  redeemed_at_ms bigint not null,
+  unique (coupon_id,owner_id)
+);
+create index if not exists coupon_redemptions_owner_idx on private.coupon_redemptions(owner_id);
+alter table private.coupon_redemptions enable row level security;
+revoke all on private.coupon_redemptions from public,anon,authenticated,service_role;
+grant select,insert on private.coupon_redemptions to service_role;
+drop policy if exists backend_only on private.coupon_redemptions;
+create policy backend_only on private.coupon_redemptions to service_role using (true) with check (true);
+
+create table if not exists private.coupon_failures (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  utc_day bigint not null,
+  failures smallint not null check (failures between 1 and 10)
+);
+alter table private.coupon_failures enable row level security;
+revoke all on private.coupon_failures from public,anon,authenticated,service_role;
+grant select,insert,update on private.coupon_failures to service_role;
+drop policy if exists backend_only on private.coupon_failures;
+create policy backend_only on private.coupon_failures to service_role using (true) with check (true);
+
+-- Match ASCII codes independently of the database locale. Null denotes an invalid normalized code.
+create or replace function private.coupon_code_digest(raw_code text) returns bytea
+language sql immutable strict security invoker set search_path='' as $$
+  select case when n.code collate "C" ~ '^[A-Z0-9][A-Z0-9-]{2,30}[A-Z0-9]$' then extensions.digest(n.code,'sha256') end
+  from (select upper(replace(btrim($1),' ','') collate "C") as code) n
+$$;
+revoke all on function private.coupon_code_digest(text) from public,anon,authenticated;
+grant execute on function private.coupon_code_digest(text) to service_role;
+
+create or replace function public.redeem_coupon(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare
+  command jsonb:=input->'command'; raw_code text; digest bytea; request jsonb;
+  prior public.operation_receipts%rowtype; gid uuid; coupon private.coupons%rowtype;
+  failure_day bigint; failures_today smallint; now_ms bigint; today bigint;
+  max_slots smallint; free_slot smallint; redemption uuid; receipt uuid; capacity integer; result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if jsonb_typeof(input) is distinct from 'object' or jsonb_typeof(command) is distinct from 'object'
+    or operation_id is null or input-'command'<>'{}'::jsonb then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  raw_code:=command->>'code';
+  if command-array['kind','operationId','code']<>'{}'::jsonb or command->>'kind' is distinct from 'redeem-coupon'
+    or command->>'operationId' is distinct from operation_id::text
+    or jsonb_typeof(command->'code') is distinct from 'string' or raw_code collate "C" !~ '^[A-Za-z0-9 -]{4,40}$' then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  digest:=private.coupon_code_digest(raw_code);
+  if digest is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  request:=jsonb_build_object('kind','redeem-coupon','operationId',operation_id);
+
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select r.* into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=redeem_coupon.operation_id;
+  if found then
+    if prior.request is distinct from request or prior.request_digest is distinct from digest then
+      return jsonb_build_object('ok',false,'code','conflict');
+    end if;
+    return prior.result;
+  end if;
+
+  -- An exhausted account need not look up a coupon. The account lock serializes access to its failure counter.
+  select f.utc_day,f.failures into failure_day,failures_today from private.coupon_failures f where f.owner_id=actor_id;
+  if failures_today=10 and failure_day=floor(extract(epoch from clock_timestamp())/86400)::bigint then
+    return jsonb_build_object('ok',false,'code','daily-limit');
+  end if;
+  select g.id into gid from public.gladiators g where g.owner_id=actor_id for no key update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  select c.* into coupon from private.coupons c where c.code_digest=digest for update;
+  -- Another account or the operator may have held the coupon lock past its expiry or midnight.
+  now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  today:=now_ms/86400000;
+  if failures_today=10 and failure_day=today then return jsonb_build_object('ok',false,'code','daily-limit'); end if;
+  if coupon.id is null or coupon.expires_at_ms<=now_ms or coupon.revoked_at_ms is not null
+    or coupon.redemptions>=coupon.max_redemptions then
+    insert into private.coupon_failures as f(owner_id,utc_day,failures) values(actor_id,today,1)
+      on conflict (owner_id) do update set utc_day=excluded.utc_day,
+        failures=case when f.utc_day=excluded.utc_day then f.failures+1 else 1 end;
+    return jsonb_build_object('ok',false,'code','not-found');
+  end if;
+  if exists(select 1 from private.coupon_redemptions r where r.coupon_id=coupon.id and r.owner_id=actor_id) then
+    return jsonb_build_object('ok',false,'code','redeemed');
+  end if;
+  if coupon.sku='bag-slots' then
+    select p.max_per_account into strict max_slots from public.paid_catalog p where p.sku=coupon.sku;
+    if private.bag_slots_committed(actor_id)>=max_slots then return jsonb_build_object('ok',false,'code','owned'); end if;
+    select min(s)::smallint into free_slot from generate_series(1,max_slots) s
+      where not exists(select 1 from public.entitlements e where e.owner_id=actor_id
+        and e.sku=coupon.sku and e.slot=s and e.status='active');
+  else
+    if exists(select 1 from public.entitlements e where e.owner_id=actor_id and e.sku=coupon.sku and e.status='active') then
+      return jsonb_build_object('ok',false,'code','owned');
+    end if;
+    free_slot:=1;
+  end if;
+
+  redemption:=gen_random_uuid();
+  receipt:=gen_random_uuid();
+  update private.coupons c set redemptions=c.redemptions+1 where c.id=coupon.id;
+  insert into private.coupon_redemptions(id,coupon_id,owner_id,redeemed_at_ms) values(redemption,coupon.id,actor_id,now_ms);
+  insert into public.entitlements(owner_id,sku,slot,source,redemption_id,granted_at_ms)
+    values(actor_id,coupon.sku,free_slot,'coupon',redemption,now_ms);
+  if coupon.sku<>'bag-slots' or private.bag_slots_committed(actor_id)>=max_slots then
+    update public.payment_orders o set status='cancelled',updated_at_ms=greatest(o.updated_at_ms,now_ms),
+      closed_at_ms=greatest(o.updated_at_ms,now_ms)
+      where o.owner_id=actor_id and o.sku=coupon.sku and o.status in ('created','open');
+  end if;
+  capacity:=private.bag_capacity(gid);
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,
+    'value',jsonb_build_object('sku',coupon.sku,'bagSlotsBought',(capacity-60)/10,'capacity',capacity));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,gid,request,digest,result);
+  return result;
+end $$;
+revoke all on function public.redeem_coupon(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.redeem_coupon(uuid,uuid,jsonb) to service_role;
+
+-- Operator only. Return the canonical code once, so it can be used directly in the Edge command's raw input.
+create or replace function private.create_coupon(provided_code text, sku text, max_redemptions integer, expires_at_ms bigint, note text)
+returns table(coupon_id uuid, code text)
+language plpgsql security invoker set search_path='' as $$
+declare
+  alphabet constant text:='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  random_bits bit(80); bit_offset integer; candidate text; digest bytea;
+begin
+  loop
+    candidate:=upper(replace(btrim(provided_code),' ','') collate "C");
+    if candidate is null then
+      -- Sixteen groups of five bits give one alphabet symbol each, using all 80 random bits.
+      random_bits:=('x'||encode(extensions.gen_random_bytes(10),'hex'))::bit(80);
+      candidate:='CAMP';
+      for bit_offset in 0..15 loop
+        if bit_offset%4=0 then candidate:=candidate||'-'; end if;
+        candidate:=candidate||substr(alphabet,substring(random_bits from bit_offset*5+1 for 5)::integer+1,1);
+      end loop;
+    end if;
+    digest:=private.coupon_code_digest(candidate);
+    if digest is null then raise exception 'invalid coupon code'; end if;
+    if strpos(upper(replace(note,' ','') collate "C"),candidate)>0 then
+      raise exception 'coupon note contains its code';
+    end if;
+    insert into private.coupons as c(code_digest,sku,max_redemptions,expires_at_ms,created_at_ms,note)
+      values(digest,create_coupon.sku,create_coupon.max_redemptions,create_coupon.expires_at_ms,
+        floor(extract(epoch from clock_timestamp())*1000)::bigint,create_coupon.note)
+      on conflict (code_digest) do nothing returning c.id into coupon_id;
+    if found then
+      code:=candidate;
+      return next;
+      return;
+    end if;
+    if provided_code is not null then raise exception 'coupon code already exists'; end if;
+  end loop;
+end $$;
+revoke all on function private.create_coupon(text,text,integer,bigint,text) from public,anon,authenticated,service_role;
+
+create or replace function private.revoke_coupon(coupon_id uuid) returns void
+language sql security invoker set search_path='' as $$
+  update private.coupons c set revoked_at_ms=floor(extract(epoch from clock_timestamp())*1000)::bigint
+    where c.id=$1 and c.revoked_at_ms is null
+$$;
+revoke all on function private.revoke_coupon(uuid) from public,anon,authenticated,service_role;
+
+-- Apply the same lock order and per-item look clearing as settlement. Revoking a slot leaves any overflow items intact.
+create or replace function private.revoke_entitlement(entitlement_id uuid) returns void
+language plpgsql security invoker set search_path='' as $$
+declare account uuid; revoked_sku text;
+begin
+  select e.owner_id into account from public.entitlements e where e.id=entitlement_id;
+  if not found then return; end if;
+  perform pg_advisory_xact_lock(hashtextextended(account::text,0));
+  perform 1 from public.gladiators g where g.owner_id=account for no key update;
+  update public.entitlements e set status='revoked',revoke_reason='operator',
+    revoked_at_ms=greatest(e.granted_at_ms,floor(extract(epoch from clock_timestamp())*1000)::bigint)
+    where e.id=entitlement_id and e.status='active' returning e.sku into revoked_sku;
+  if revoked_sku='supporter-banner' then
+    update public.gladiators g set look_banner='none' where g.owner_id=account and g.look_banner='supporter';
+  elsif revoked_sku='camp-dog' then
+    update public.gladiators g set look_pet=null where g.owner_id=account and g.look_pet='camp-dog';
+  end if;
+end $$;
+revoke all on function private.revoke_entitlement(uuid) from public,anon,authenticated,service_role;
 
 select public.refresh_projections();
 

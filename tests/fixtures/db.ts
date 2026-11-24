@@ -100,6 +100,8 @@ export async function resetIdentity() {
   // the entitlements and the provider events and reversals, all keyed by the account or the environment, outside the gladiators cascade.
   await sql`truncate public.payment_orders cascade`;
   await sql`truncate public.entitlements, private.payment_events, private.payment_reversals`;
+  // SQL36 section 6: redemption and failure records are keyed by the account, outside the gladiators cascade.
+  await sql`truncate private.coupon_redemptions, private.coupon_failures`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.
   await sql`truncate public.seasons, public.season_standings, public.season_demotions, private.season_awards`;
   // Game messages (M25) and each account's read marks (keyed by the account, outside the gladiators cascade): both emptied together,

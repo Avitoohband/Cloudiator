@@ -219,6 +219,7 @@ const SERVICE_ROLE = [
   'function private.close_season(bigint, bigint): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): settlement takes the drunk health potions from the stacks still held.
   'function private.consume_health_potions(uuid, integer): EXECUTE',
+  'function private.coupon_code_digest(text): EXECUTE',
   'function private.dependencies_ready(uuid): EXECUTE',
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
   'function private.economy_tournament_slot(bigint): EXECUTE',
@@ -361,6 +362,7 @@ const SERVICE_ROLE = [
   // Game messages (M25): marking a message read, backend only and without a receipt. post_message, hide_message and
   // valid_message_body (the table's CHECK, run as the owner) are operator-only: no client role and not service_role.
   'function public.read_message(uuid, bigint): EXECUTE',
+  'function public.redeem_coupon(uuid, uuid, jsonb): EXECUTE',
   'function public.refresh_projections(): EXECUTE',
   'function public.renew_job(uuid, uuid): EXECUTE',
   'function public.reserve_payment_order(uuid, text): EXECUTE',
@@ -396,6 +398,10 @@ const SERVICE_ROLE = [
   // private.charge_command_day.
   'relation private.command_days: INSERT,SELECT,UPDATE',
   'relation private.coordinator: DELETE,INSERT,SELECT,UPDATE',
+  // 2.0 payments (SQL36 section 6): redeem_coupon updates the UTC-day failure counter and the coupon's use count, and records a redemption.
+  'relation private.coupon_failures: INSERT,SELECT,UPDATE',
+  'relation private.coupon_redemptions: INSERT,SELECT',
+  'relation private.coupons: SELECT,UPDATE',
   'relation private.dispatch_log: SELECT',
   'relation private.dungeon_results: DELETE,INSERT,SELECT',
   'relation private.dungeon_run_members: DELETE,INSERT,SELECT',
@@ -1119,6 +1125,12 @@ describe('release access matrix', () => {
         + 'AFTER INSERT OR UPDATE ON public.entitlements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW '
         + "WHEN ((new.sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text]))) EXECUTE FUNCTION private.project_changed_character()" },
     ]);
+    expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+      where t.tgrelid='public.owned_cosmetics'::regclass and t.tgname='project_changed_character' and not t.tgisinternal`).toEqual([
+      { tgname: 'project_changed_character', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_changed_character '
+        + 'AFTER INSERT ON public.owned_cosmetics DEFERRABLE INITIALLY DEFERRED FOR EACH ROW '
+        + "WHEN ((new.catalog_id = 'banner'::text)) EXECUTE FUNCTION private.project_changed_character()" },
+    ]);
     expect(await sql`select c.relname as table, t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       join pg_class c on c.oid=t.tgrelid where t.tgrelid in ('public.payment_orders'::regclass, 'private.payment_provider_orders'::regclass)
       and not t.tgisinternal order by 1`).toEqual([
@@ -1143,6 +1155,28 @@ describe('release access matrix', () => {
         has_function_privilege('service_role', p.oid, 'EXECUTE') as service
         from pg_proc p where p.oid=to_regprocedure(${signature})`, signature).toEqual([{ definer: false, volatility,
         config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false, service: true }]);
+    }
+  });
+
+  it('restricts coupon records and redemption to the backend and coupon administration to the database owner (2.0 payments, SQL36)', async () => {
+    const rows = await audit();
+    for (const [table, privileges] of [['private.coupons', ['SELECT', 'UPDATE']],
+      ['private.coupon_redemptions', ['INSERT', 'SELECT']], ['private.coupon_failures', ['INSERT', 'SELECT', 'UPDATE']]] as const) {
+      expect(lines(rows.filter(r => relationOf(r.object) === table)).map(l => l.split(' md5:')[0]), table).toEqual([
+        `policy ${table}.backend_only service_role ALL permissive`, ...privileges.map(p => `relation ${table} service_role ${p}`)]);
+      expect(await sql`select p.polname as name, p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using,
+        pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
+        where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
+    }
+    for (const signature of ['public.redeem_coupon(uuid, uuid, jsonb)', 'private.coupon_code_digest(text)']) {
+      expect(lines(rows.filter(r => r.section === 'function' && r.object === signature)), signature)
+        .toEqual([`function ${signature} service_role EXECUTE`]);
+    }
+    for (const signature of ['private.create_coupon(text, text, integer, bigint, text)', 'private.revoke_coupon(uuid)',
+      'private.revoke_entitlement(uuid)']) {
+      expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
+        where p.oid=to_regprocedure(${signature})`, signature).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
+      expect(rows.filter(r => r.section === 'function' && r.object === signature), signature).toEqual([]);
     }
   });
 

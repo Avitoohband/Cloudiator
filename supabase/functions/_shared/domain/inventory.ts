@@ -62,17 +62,18 @@ function validGrant(grant: LootGrant, catalog: Catalog): CatalogItem | SalvageEn
  * Plans placing rewards or purchases into an inventory of `capacity` slots, every owned item (equipped, reserved, listed,
  * stack) occupying one. Stackable units first top up unreserved same-ID partial stacks in item-ID order, then open slots of at most the
  * stack limit. Expedition units that do not fit convert to money at NPC sell value; shop and renown units are rejected.
- * `rules` (default RULES_V1) give the capacity and the value of an overflowing salvage unit (`salvageSellValue`: the rules
- * version of the trip that earned it); gear overflow converts at the catalog's value in every version.
+ * `capacity` defaults to the rules' base capacity. `rules` give the value of an overflowing salvage unit
+ * (`salvageSellValue`: the rules version of the trip that earned it). Gear overflow converts at the catalog's value.
  */
-export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: readonly LootGrant[], catalog: Catalog, rules: Rules = RULES_V1): InventoryGrantPlan {
+export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: readonly LootGrant[], catalog: Catalog,
+  rules: Rules = RULES_V1, capacity = rules.inventory.capacity): InventoryGrantPlan {
   if (!Array.isArray(inventory) || !Array.isArray(rewards)) throw new RangeError('Invalid inventory grant input');
   const stackLimitFor = (id: string) => id === catalog.salvage.id ? catalog.salvage.stackLimit : isPotion(id) ? catalog.potions[id].stackLimit : 1;
   for (const item of inventory) {
     if (!Number.isSafeInteger(item.quantity) || item.quantity < 1
       || item.quantity > stackLimitFor(item.catalogId)) throw new RangeError('Invalid inventory quantity');
   }
-  let free = Math.max(0, rules.inventory.capacity - inventory.length);
+  let free = Math.max(0, capacity - inventory.length);
   const partial = inventory.filter(item => item.catalogVersion === catalog.version && item.quantity < stackLimitFor(item.catalogId) && item.reservation === null)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map(item => ({ itemId: item.id, catalogId: item.catalogId, room: stackLimitFor(item.catalogId) - item.quantity }));

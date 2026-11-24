@@ -1192,6 +1192,8 @@ describe('the Arena banner', () => {
     });
     expect((await profile(owner.gid)).banner).toBe(false);
     const balances = await sql`select gladiator_id,money::text,renown::text from public.wallets order by gladiator_id`;
+    await sql`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
+      values(${owner.id},'bag-slots',1,'renown',0)`;
     await sql`insert into private.game_info_editors(user_id) values(${owner.id})`;
     const [draftBefore] = await sql`select version,document from private.game_info_drafts where tab='wiki'`;
     await sql`update private.game_info_drafts set version=version+1,
@@ -1206,6 +1208,8 @@ describe('the Arena banner', () => {
       // The chain ends with SQL36 (2.0 payments), whose section 1 restates SQL34's receipted_command_kinds with the payments commands
       // (batch-2 ruling R4): re-committing SQL34 alone would take the action cap back to SQL34's 20 kinds.
       expect((await sql`select private.receipted_command_kinds() as kinds`)[0].kinds).toEqual([...RECEIPTED_KINDS].sort());
+      // SQL36 section 3 restores the entitlements in the owner read after SQL35's fixed-capacity view.
+      expect(await ownerState(owner)).toMatchObject({ inventoryCapacity: 70, looks: { bagSlotsBought: 1 } });
       expect((await profile(owner.gid)).banner).toBe(true);
       expect((await profile(other.gid)).banner).toBe(false);
       const filled = await profile(owner.gid);

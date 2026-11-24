@@ -198,6 +198,7 @@ const SERVICE_ROLE = [
   'function private.arena_rewards(uuid): EXECUTE',
   'function private.arena_settlement_failure(uuid): EXECUTE',
   'function private.award_titles(uuid, bigint, uuid, text, jsonb): EXECUTE',
+  'function private.bag_capacity(uuid): EXECUTE',
   'function private.boundary_apply_changes(bigint): EXECUTE',
   'function private.boundary_check_stamina(bigint): EXECUTE',
   'function private.boundary_close_season(bigint): EXECUTE',
@@ -1119,6 +1120,18 @@ describe('release access matrix', () => {
         + 'BEFORE INSERT OR UPDATE ON private.payment_provider_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_provider_order()' }]);
     // The gladiator's two look columns add no grant: a signed-in player reads its own row whole, as before.
     expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
+  });
+
+  it('keeps bag capacity callable only by the backend (2.0 payments, SQL36)', async () => {
+    const signature = 'private.bag_capacity(uuid)';
+    const rows = await audit();
+    expect(lines(rows.filter(r => r.section === 'function' && r.object === signature)))
+      .toEqual([`function ${signature} service_role EXECUTE`]);
+    expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+      has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
+      has_function_privilege('service_role', p.oid, 'EXECUTE') as service
+      from pg_proc p where p.oid=to_regprocedure(${signature})`).toEqual([{ definer: false, volatility: 's',
+      config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false, service: true }]);
   });
 
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {

@@ -12,7 +12,7 @@ import { seasonAt } from '../../supabase/functions/_shared/domain/season.ts';
 import type { WorkerReport } from '../../supabase/functions/_shared/domain/types.ts';
 import { readMarket, readOwner, readProfile, readRecent, readRevision, readSeasons, readStandingOf, readStandings, readTimeline, readTournament,
   readTournamentLog, readWorld } from '../../src/lib/api/reads.ts';
-import { BLOAT_ALLOWANCE, DISPATCH_PER_MINUTE, RETENTION, TABLE_CLASSES, physicalAfternoonSlope, type DatabaseMeasure, type EgressMeasure,
+import { BLOAT_ALLOWANCE, DISPATCH_PER_MINUTE, MAX_INVENTORY_ITEMS, RETENTION, TABLE_CLASSES, physicalAfternoonSlope, type DatabaseMeasure, type EgressMeasure,
   type Encoding, type ReadSize, type RoleSizes, type DungeonPayloadBytes, type DungeonPhysicalMeasure, type PhysicalBytes,
   type PhysicalScalePoint, type TableMeasure } from '../performance/capacity-model.ts';
 export { logSection, writeSection } from '../performance/harness.ts';
@@ -398,11 +398,13 @@ async function listOffers() {
   }
   return sellers;
 }
-/** Fills one character's inventory to the 60-item capacity with tradable shop items (operator inventory setup). */
-async function fillInventory(gid: string) {
+/** Grants all bag slots and fills one inventory with tradable shop items for the owner read measurement. */
+async function fillInventory({ id, gid }: Player) {
+  await sql`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
+    values(${id},'bag-slots',1,'renown',0),(${id},'bag-slots',2,'renown',0),(${id},'bag-slots',3,'renown',0)`;
   const tradable = Object.values(CATALOG_V1.items).filter(entry => entry.binding === 'tradable' && entry.renownPrice === null);
   const [{ held }] = await sql`select count(*)::int as held from public.item_instances where gladiator_id=${gid}`;
-  for (let k = held; k < RULES_V1.inventory.capacity; k++) {
+  for (let k = held; k < MAX_INVENTORY_ITEMS; k++) {
     const entry = tradable[k % tradable.length], itemId = randomUUID();
     const item = { id: itemId, ownerId: gid, catalogId: entry.id, catalogVersion: CATALOG_V1.version, tier: entry.tier, rarity: entry.rarity,
       stats: entry.stats, quantity: 1, origin: 'shop', binding: entry.binding, reservation: null };
@@ -578,7 +580,7 @@ export async function measureWorld(options: typeof CAPACITY) {
 
   // Reads, as a visitor and as a player, on the world the run left (its last slot revealed and unsettled).
   const { reads, tournament: tournamentReads } = await measureReads(players, lastSlot);
-  // Present-slot extras: a page of 50 market offers, a real command, and a full 60-item inventory.
+  // Present-slot extras: a page of 50 market offers, a real command, and a full 90-item inventory.
   const sellers = await listOffers();
   reads.market = { visitor: await measure(recorder(null), c => readMarket(c)), player: await measure(recorder(players[0].token), c => readMarket(c)) };
   const command = await measureCommand(sellers[0]);
@@ -590,7 +592,7 @@ export async function measureWorld(options: typeof CAPACITY) {
   reads.authRefresh = { visitor: ZERO, player: { ...Object.fromEntries(ENCODINGS.map(e => [e, lookup[e] + (e === 'raw' ? 1_200 : 900)])) as Record<Encoding, number>,
     requests: 1, headerBytes: lookup.headerBytes } };
   const full = players.find(p => p.group === 2)!;
-  await fillInventory(full.gid);
+  await fillInventory(full);
   reads.owner = { visitor: ZERO, player: await measure(recorder(full.token), c => readOwner(c)) };
   // A command receipt as stored (modeled, as every table): the mean of the real command receipts (creation, listing,
   // opt-in), with the receipt table's index entries.
@@ -606,7 +608,7 @@ export async function measureWorld(options: typeof CAPACITY) {
   const listing = (await modeledRow('private.market_listings')).bytes + (await modeledRow('public.market_offers')).bytes;
   const commandSummaryBytes = Math.max(listing, (await modeledRow('public.wallet_ledger')).bytes, (await modeledRow('public.schedule_revisions')).bytes);
   const item = await modeledRow('public.item_instances');
-  const inventoryAllowanceBytes = Math.max(0, options.players * RULES_V1.inventory.capacity - (run.atEnd['public.item_instances'] ?? 0)) * item.bytes;
+  const inventoryAllowanceBytes = Math.max(0, options.players * MAX_INVENTORY_ITEMS - (run.atEnd['public.item_instances'] ?? 0)) * item.bytes;
 
   // One season's permanent rows for these players: ratings and standings from the run, then the archive and awards of a close.
   const [{ awarded }] = await sql`select private.close_season(0, floor(extract(epoch from clock_timestamp())*1000)::bigint) as awarded`;

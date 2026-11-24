@@ -41,6 +41,13 @@ describe('inventory grants', () => {
       overflow: [{ catalogId: 'sword:1:common', quantity: 1, unitValue: 10, money: 10 }], slotsUsed: 60 });
   });
 
+  it('fills ten additional slots at capacity 70 and sells the remaining loot', () => {
+    const plan = planInventoryGrant(fullInventory, [loot('sword:1:common', 12)], CATALOG_V1, RULES_V1, 70);
+    expect(plan.retained).toHaveLength(10);
+    expect(plan).toMatchObject({ stacked: [], rejected: [], slotsUsed: 70, overflowMoney: 20,
+      overflow: [{ catalogId: 'sword:1:common', quantity: 2, unitValue: 10, money: 20 }] });
+  });
+
   it.each([
     [59, 'expedition', { retained: 1, overflowMoney: 0, rejected: 0, slotsUsed: 60 }],
     [60, 'expedition', { retained: 0, overflowMoney: 10, rejected: 0, slotsUsed: 60 }],

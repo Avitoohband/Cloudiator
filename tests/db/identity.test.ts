@@ -33,6 +33,7 @@ describe('persistent identity', () => {
       schedule: { morning: { kind: 'training' }, afternoon: { kind: 'expedition', expeditionId: 'woodland' }, evening: { kind: 'rest' } },
       scheduleVersion: 1, progression: { level: 1, xp: 0, earnedAttributePoints: 10, unspentAttributePoints: 0, league: 'bronze', rating: 1000 },
       stamina: { current: 104, maximum: 104 }, inventoryCapacity: 60, tournamentOptIn: false, currentActivity: { kind: 'orientation', status: 'active' },
+      looks: { banner: null, pet: null, owned: [], bagSlotsBought: 0 },
       // M24: a creation without a look (an older open tab) has no appearance, the legacy look.
       appearance: null });
     expect(state.inventory).toHaveLength(2);

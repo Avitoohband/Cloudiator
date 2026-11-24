@@ -89,6 +89,10 @@
 --      A status change stamps updated_at_ms, paid_at_ms (to paid) and closed_at_ms (to cancelled, failed, refunded, reversed) with
 --      database time, never backwards, and binds the outcome's capture to an order that has none. Answer {ok:true, orderId (the
 --      outcome's, verbatim), status}.
+-- 3. Bag capacity and the owner's Looks (Task 3).
+--    - Active bag-slot entitlements add ten slots each to the base 60. Refunds keep the inventory intact. New rows require room,
+--      so a refunded bag can still top up stacks, sell reward overflow and settle jobs while it is over capacity.
+--    - owner_state reads the same capacity and includes Looks from the gladiator and its owner's active entitlements.
 begin;
 
 -- 1. Paid catalog, orders, entitlements and order functions.
@@ -595,6 +599,732 @@ begin
 end $$;
 revoke all on function public.apply_payment_outcome(jsonb) from public,anon,authenticated;
 grant execute on function public.apply_payment_outcome(jsonb) to service_role;
+
+-- 3. Bag capacity and the owner's Looks.
+
+-- The account's active bag-slot entitlements add ten slots each. Callers already serialize writes via the existing locks.
+create or replace function private.bag_capacity(gid uuid) returns integer
+language sql stable security invoker set search_path='' as $$
+  select 60+10*count(*)::integer
+  from public.gladiators g join public.entitlements e on e.owner_id=g.owner_id
+  where g.id=gid and e.sku='bag-slots' and e.status='active'
+$$;
+revoke all on function private.bag_capacity(uuid) from public,anon,authenticated;
+grant execute on function private.bag_capacity(uuid) to service_role;
+
+-- SQL34: keep the potion and upgrade checks and use the receiving gladiator's capacity for new rows.
+create or replace function private.guard_inventory_item() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+  if tg_op='UPDATE' then
+    if new.id<>old.id or (new.item-array['ownerId','reservation','quantity','upgrade'])<>(old.item-array['ownerId','reservation','quantity','upgrade'])
+      or (old.item->>'binding'='bound' and new.gladiator_id<>old.gladiator_id)
+      or (old.item->>'catalogId' not in ('salvage','stamina-potion','health-potion') and new.item->'quantity'<>old.item->'quantity') then raise exception 'immutable item'; end if;
+    -- SQL34 B5: an upgrade only appears at 1 or rises by exactly 1 (the check below caps it at 3); it never falls or disappears.
+    if new.item->'upgrade' is distinct from old.item->'upgrade' then
+      if jsonb_typeof(new.item->'upgrade') is distinct from 'number' then raise exception 'immutable item'; end if;
+      if (new.item->>'upgrade')::numeric<>coalesce((old.item->>'upgrade')::numeric,0)+1 then raise exception 'immutable item'; end if;
+    end if;
+  end if;
+  if new.item->>'catalogId' not in ('salvage','stamina-potion','health-potion') and new.item->'quantity'<>'1'::jsonb then raise exception 'immutable item'; end if;
+  -- SQL34 B1: a potion row holds a whole 1 to 10.
+  if new.item->>'catalogId' in ('stamina-potion','health-potion') and (case when jsonb_typeof(new.item->'quantity')='number'
+    then (new.item->>'quantity')::numeric not between 1 and 10 or trunc((new.item->>'quantity')::numeric)<>(new.item->>'quantity')::numeric
+    else true end) then raise exception 'immutable item'; end if;
+  -- SQL34 B5: an upgrade is a whole 1 to 3, on a weapon only (CATALOG_V1's sword, axe, spear and bow), on insert too.
+  if new.item ? 'upgrade' then
+    if jsonb_typeof(new.item->'upgrade') is distinct from 'number' then raise exception 'immutable item'; end if;
+    if (new.item->>'upgrade')::numeric not in (1,2,3) or coalesce(new.item->>'catalogId','') !~ '^(sword|axe|spear|bow):' then
+      raise exception 'immutable item';
+    end if;
+  end if;
+  if tg_op='INSERT' or new.gladiator_id<>old.gladiator_id then
+    -- All production callers already hold the sorted account/character locks (including future market transfers).
+    perform 1 from public.gladiators where id=new.gladiator_id for update;
+    if (select count(*) from public.item_instances where gladiator_id=new.gladiator_id)>=private.bag_capacity(new.gladiator_id) then raise exception 'inventory full'; end if;
+  end if;
+  return new;
+end $$;
+
+-- SQL34: check the capacity only for plans that place new rows.
+create or replace function private.apply_inventory_plan(gid uuid, prepared jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare g public.gladiators%rowtype; baseline jsonb; plan jsonb:=prepared->'plan'; entry jsonb; row_item jsonb;
+  item_id uuid; ids jsonb:='[]'::jsonb; peak numeric; total integer; stack_limit integer;
+begin
+  select owner_id into g.owner_id from public.gladiators where id=gid;
+  if not found then return null; end if;
+  perform pg_advisory_xact_lock(hashtextextended(g.owner_id::text,0));
+  select * into g from public.gladiators where id=gid for update;
+  perform 1 from public.wallets where gladiator_id=gid for update;
+  perform 1 from public.item_instances where gladiator_id=gid order by id for update;
+  select jsonb_build_object('items',coalesce(jsonb_object_agg(id::text,item->'quantity'),'{}'),'peakStrength',g.peak_strength)
+    into baseline from public.item_instances where gladiator_id=gid;
+  if prepared->'baseline' is distinct from baseline then return null; end if;
+  if jsonb_typeof(plan) is distinct from 'object' or jsonb_typeof(plan->'retained') is distinct from 'array'
+    or jsonb_typeof(plan->'stacked') is distinct from 'array' or plan->'rejected' is distinct from '[]'::jsonb
+    or jsonb_typeof(prepared->'peakStrength') is distinct from 'number'
+    or jsonb_typeof(plan->'overflowMoney') is distinct from 'number' then raise exception 'invalid inventory plan'; end if;
+  peak:=(prepared->>'peakStrength')::numeric;
+  if peak<g.peak_strength or peak>9007199254740991 or trunc(peak*100)<>peak*100
+    or (plan->>'overflowMoney')::numeric not between 0 and 9007199254740991
+    or trunc((plan->>'overflowMoney')::numeric)<>(plan->>'overflowMoney')::numeric then raise exception 'invalid inventory plan'; end if;
+  select count(*) into total from public.item_instances where gladiator_id=gid;
+  -- A refunded bag can be over capacity. Plans that only stack items or sell overflow still apply.
+  if jsonb_array_length(plan->'retained')>0 and total+jsonb_array_length(plan->'retained')>private.bag_capacity(g.id)
+    then return null; end if;
+  -- Check every changed stack before mutation, so reservation changes cannot partially apply a plan. SQL34 B1: a stack is salvage
+  -- (999 in all) or a potion (10 in all), each limited by its own catalog id.
+  for entry in select value from jsonb_array_elements(plan->'stacked') loop
+    select item into row_item from public.item_instances where id=(entry->>'itemId')::uuid and gladiator_id=gid;
+    if not found or row_item->>'catalogId' not in ('salvage','stamina-potion','health-potion') or row_item->'reservation' is distinct from 'null'::jsonb
+      or exists(select 1 from public.pending_build_items where public.pending_build_items.item_id=(entry->>'itemId')::uuid) then return null; end if;
+    stack_limit:=case row_item->>'catalogId' when 'salvage' then 999 else 10 end;
+    if jsonb_typeof(entry->'quantity') is distinct from 'number' or (entry->>'quantity')::numeric not between 1 and stack_limit
+      or trunc((entry->>'quantity')::numeric)<>(entry->>'quantity')::numeric
+      or (row_item->>'quantity')::numeric+(entry->>'quantity')::numeric>stack_limit then raise exception 'invalid inventory plan'; end if;
+  end loop;
+  -- SQL34 B1: a retained potion row holds a whole 1 to 10.
+  for entry in select value from jsonb_array_elements(plan->'retained') loop
+    if entry->>'catalogId' in ('stamina-potion','health-potion') and (jsonb_typeof(entry->'quantity') is distinct from 'number'
+      or (entry->>'quantity')::numeric not between 1 and 10 or trunc((entry->>'quantity')::numeric)<>(entry->>'quantity')::numeric)
+      then raise exception 'invalid inventory plan'; end if;
+  end loop;
+  for entry in select value from jsonb_array_elements(plan->'stacked') loop
+    update public.item_instances set item=jsonb_set(item,'{quantity}',to_jsonb((item->>'quantity')::integer+(entry->>'quantity')::integer))
+      where id=(entry->>'itemId')::uuid and gladiator_id=gid;
+  end loop;
+  for entry in select value from jsonb_array_elements(plan->'retained') loop
+    item_id:=gen_random_uuid();
+    insert into public.item_instances(id,gladiator_id,item) values(item_id,gid,entry||jsonb_build_object('id',item_id,'ownerId',gid,'reservation',null));
+    ids:=ids||jsonb_build_array(item_id);
+  end loop;
+  update public.gladiators set peak_strength=peak where id=gid;
+  return jsonb_build_object('itemIds',ids,'overflowMoney',plan->'overflowMoney','overflow',plan->'overflow','peakStrength',peak);
+end $$;
+
+-- SQL35: a purchase must fit the new rows it opens. Potion top-ups open no rows.
+create or replace function private.inventory_command(actor_id uuid, operation_id uuid, input jsonb, kind text) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
+  g public.gladiators%rowtype; w public.wallets%rowtype; item jsonb; offer jsonb; result jsonb; applied jsonb;
+  receipt uuid:=gen_random_uuid(); err text; quantity bigint; cost numeric; money_delta bigint:=0; renown_delta bigint:=0;
+  remaining bigint; available numeric; target uuid; unit_value numeric;
+  prepared_version text; active_version text; sold_ms bigint; potion boolean; room bigint; new_rows bigint;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=inventory_command.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  if c->>'kind' is distinct from kind or c->>'operationId' is distinct from operation_id::text
+    or jsonb_typeof(c->'quantity') is distinct from 'number' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if (c->>'quantity')::numeric not between 1 and 999 or trunc((c->>'quantity')::numeric)<>(c->>'quantity')::numeric
+    then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  quantity:=(c->>'quantity')::bigint;
+  if kind='buy-shop' then
+    if (select count(*) from jsonb_object_keys(c))<>5 or not(c ?& array['kind','operationId','catalogId','catalogVersion','quantity'])
+      or jsonb_typeof(c->'catalogId') is distinct from 'string' or jsonb_typeof(c->'catalogVersion') is distinct from 'string'
+      then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  elsif kind in ('sell-item','discard-item') then
+    if (select count(*) from jsonb_object_keys(c))<>4 or not(c ?& array['kind','operationId','itemId','quantity'])
+      or jsonb_typeof(c->'itemId') is distinct from 'string' or c->>'itemId' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    target:=(c->>'itemId')::uuid;
+  else return jsonb_build_object('ok',false,'code','invalid'); end if;
+  select * into g from public.gladiators where owner_id=actor_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  if g.processed_slot_index<private.planning_now_ms()/4800000 then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  select * into w from public.wallets where gladiator_id=g.id for update;
+  perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  if kind='buy-shop' and c->>'catalogId'='banner' then
+    offer:=prep->'offer';
+    if quantity<>1 or prep->'cosmetic' is distinct from 'true'::jsonb or c->>'catalogVersion'<>'v1'
+      or offer->>'catalogId' is distinct from 'banner' or offer->>'catalogVersion' is distinct from 'v1'
+      or offer->>'currency' is distinct from 'renown' or jsonb_typeof(offer->'unitPrice') is distinct from 'number' then err:='invalid';
+    elsif exists(select 1 from public.owned_cosmetics where gladiator_id=g.id and catalog_id='banner') then err:='conflict';
+    else
+      cost:=(offer->>'unitPrice')::numeric;
+      select w.renown-coalesce(sum(r.renown),0) into available from public.reservations r where r.gladiator_id=g.id and r.status='held';
+      if cost not between 1 and 9007199254740991 or trunc(cost)<>cost then err:='invalid';
+      elsif cost>available then err:='insufficient-funds';
+      else
+        insert into public.owned_cosmetics(gladiator_id,catalog_id,catalog_version) values(g.id,'banner','v1');
+        renown_delta:=-cost::bigint;
+        result:=jsonb_build_object('cosmeticId','banner','catalogVersion','v1','renownDebit',cost,'moneyDebit',0,'bound',true);
+      end if;
+    end if;
+  elsif kind='buy-shop' then
+    offer:=prep->'offer';
+    -- SQL34 B1: a potion's units fill that potion's open stacks (v1, unreserved, not pending, under 10) first, then rows of 10.
+    potion:=c->>'catalogId' in ('stamina-potion','health-potion');
+    if potion then
+      select coalesce(sum(10-(i.item->>'quantity')::integer),0) into room from public.item_instances i where i.gladiator_id=g.id
+        and i.item->>'catalogId'=c->>'catalogId' and i.item->>'catalogVersion'='v1' and i.item->'reservation'='null'::jsonb
+        and (i.item->>'quantity')::integer<10 and not exists(select 1 from public.pending_build_items p where p.item_id=i.id);
+      new_rows:=(greatest(0,quantity-room)+9)/10;
+    end if;
+    if prep is null or prep='null'::jsonb or jsonb_typeof(offer) is distinct from 'object'
+      or offer->>'catalogId' is distinct from c->>'catalogId' or offer->>'catalogVersion' is distinct from c->>'catalogVersion'
+      or offer->>'currency' not in ('money','renown') or jsonb_typeof(offer->'unitPrice') is distinct from 'number'
+      or jsonb_typeof(offer->'requiredLevel') is distinct from 'number' or (potion and quantity>10) then err:='invalid';
+    elsif (offer->>'requiredLevel')::numeric>g.level or (offer->>'unitPrice')::numeric not between 1 and 9007199254740991
+      or trunc((offer->>'unitPrice')::numeric)<>(offer->>'unitPrice')::numeric then err:='invalid';
+    elsif not potion and (select count(*) from public.item_instances where gladiator_id=g.id)+quantity>private.bag_capacity(g.id) then err:='inventory-full';
+    -- The bag counts the rows a potion purchase opens, not its units: a top-up that opens none fits a full bag (ruling R10).
+    elsif potion and new_rows>0 and (select count(*) from public.item_instances where gladiator_id=g.id)+new_rows>private.bag_capacity(g.id) then err:='inventory-full';
+    else
+      cost:=(offer->>'unitPrice')::numeric*quantity;
+      if cost>9007199254740991 then err:='invalid';
+      else
+        select (case when offer->>'currency'='money' then w.money else w.renown end)
+          -coalesce(sum(case when offer->>'currency'='money' then r.money else r.renown end),0) into available
+          from public.reservations r where r.gladiator_id=g.id and r.status='held';
+        if cost>available then err:='insufficient-funds'; end if;
+      end if;
+    end if;
+    if err is null then
+      -- SQL34 B1: a potion plan holds exactly the units bought, in rows of that potion and top-ups of that potion's own stacks.
+      if potion and (jsonb_typeof(prep->'plan'->'retained') is distinct from 'array' or jsonb_typeof(prep->'plan'->'stacked') is distinct from 'array'
+        or prep->'plan'->'overflowMoney' is distinct from '0'::jsonb) then err:='invalid';
+      elsif potion and (exists(select 1 from jsonb_array_elements(prep->'plan'->'retained') r where r->>'catalogId' is distinct from c->>'catalogId'
+          or jsonb_typeof(r->'quantity') is distinct from 'number')
+        or exists(select 1 from jsonb_array_elements(prep->'plan'->'stacked') s where jsonb_typeof(s->'quantity') is distinct from 'number'
+          or not exists(select 1 from public.item_instances i where i.id::text=s->>'itemId' and i.gladiator_id=g.id and i.item->>'catalogId'=c->>'catalogId'))
+        or (select coalesce(sum((r->>'quantity')::numeric),0) from jsonb_array_elements(prep->'plan'->'retained') r)
+          +(select coalesce(sum((s->>'quantity')::numeric),0) from jsonb_array_elements(prep->'plan'->'stacked') s)<>quantity) then err:='invalid';
+      elsif not potion and (jsonb_array_length(prep->'plan'->'retained')<>quantity or prep->'plan'->'stacked'<>'[]'::jsonb
+        or prep->'plan'->'overflowMoney'<>'0'::jsonb) then err:='invalid';
+      else
+        applied:=private.apply_inventory_plan(g.id,prep);
+        if applied is null then err:='conflict';
+        else
+          if offer->>'currency'='money' then money_delta:=-cost::bigint; else renown_delta:=-cost::bigint; end if;
+          result:=jsonb_build_object('itemIds',applied->'itemIds','catalogId',c->'catalogId','catalogVersion',c->'catalogVersion','quantity',quantity,
+            'currency',offer->'currency','moneyDebit',-money_delta,'renownDebit',-renown_delta,'bound',offer->>'currency'='renown','peakStrength',applied->'peakStrength');
+        end if;
+      end if;
+    end if;
+  else
+    select i.item into item from public.item_instances i where i.id=target and i.gladiator_id=g.id;
+    if not found then err:='not-found';
+    elsif item->'reservation' is distinct from 'null'::jsonb or exists(select 1 from public.pending_build_items where item_id=target)
+      or quantity>(item->>'quantity')::bigint then err:='invalid';
+    -- SQL34 B3 (Task 9b): never below the health potions set aside for a fight.
+    elsif item->>'catalogId'='health-potion' and quantity>private.health_potion_spare(g.id) then err:='conflict';
+    elsif kind='sell-item' then
+      if item->>'origin'='renown' or item->>'binding'<>'tradable' or prep is null or prep='null'::jsonb
+        or prep->>'catalogId' is distinct from item->>'catalogId' or prep->>'catalogVersion' is distinct from item->>'catalogVersion'
+        or jsonb_typeof(prep->'unitValue') is distinct from 'number' then err:='invalid';
+      else
+        unit_value:=(prep->>'unitValue')::numeric;
+        if item->>'catalogId'='salvage' then
+          if prep ? 'rulesVersion' and not (prep->'rulesVersion'='"v1"'::jsonb or (jsonb_typeof(prep->'rulesVersion')='string' and private.rules_at_least_v2(prep->>'rulesVersion'))) then err:='invalid';
+          else
+            -- The legacy unstamped preparation carries v1's price. Only committed receipts replay across versions.
+            prepared_version:=coalesce(prep->>'rulesVersion','v1');
+            -- A separate read after the account guard sees any switch that committed while this sale waited.
+            select private.active_rules_version() into active_version;
+            if active_version is distinct from prepared_version then
+              return jsonb_build_object('ok',false,'code','unavailable');
+            elsif unit_value<>(case when active_version='v1' then 10 when private.rules_at_least_v2(active_version) then 4 end) then err:='invalid';
+            end if;
+          end if;
+        -- SQL34 B1: a potion sells at CATALOG_V1.potions' npcSellValue, 8 (stamina) or 6 (health); another prepared value is a
+        -- constant out of step with this source: unavailable, with no receipt.
+        elsif item->>'catalogId' in ('stamina-potion','health-potion') then
+          if unit_value<>(case item->>'catalogId' when 'stamina-potion' then 8 else 6 end) then
+            return jsonb_build_object('ok',false,'code','unavailable');
+          end if;
+        end if;
+        if err is null then
+          cost:=unit_value*quantity;
+          if unit_value not between 1 and 9007199254740991 or trunc(unit_value)<>unit_value or cost>9007199254740991
+            or w.money::numeric+cost>9007199254740991 then err:='invalid'; else money_delta:=cost::bigint; end if;
+        end if;
+      end if;
+    end if;
+    if err is null then
+      remaining:=(item->>'quantity')::bigint-quantity;
+      if remaining=0 then delete from public.item_instances where id=target;
+      else update public.item_instances i set item=jsonb_set(i.item,'{quantity}',to_jsonb(remaining)) where i.id=target; end if;
+      result:=jsonb_build_object('itemId',target,'quantity',quantity,'remainingQuantity',remaining);
+      if kind='sell-item' then result:=result||jsonb_build_object('moneyCredit',money_delta); end if;
+    end if;
+  end if;
+  result:=case when err is null then jsonb_build_object('ok',true,'receiptId',receipt,'value',result) else jsonb_build_object('ok',false,'code',err) end;
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  if err is null and kind<>'discard-item' then
+    update public.wallets set money=money+money_delta,renown=renown+renown_delta where gladiator_id=g.id;
+    insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason)
+      values(g.id,receipt,money_delta,renown_delta,case kind when 'buy-shop' then 'shop-purchase' else 'npc-sale' end);
+  end if;
+  -- M34: a gear sale's snapshot, after its receipt; first the gladiator's sales of earlier game days go (none can be bought back).
+  -- SQL34 B1: a potion, like salvage, has no buy back.
+  if err is null and kind='sell-item' and item->>'catalogId' not in ('salvage','stamina-potion','health-potion') then
+    sold_ms:=private.planning_now_ms();
+    delete from public.npc_sales n where n.gladiator_id=g.id and n.sold_at_ms<sold_ms-sold_ms%14400000;
+    insert into public.npc_sales(gladiator_id,item_id,item,price,sold_at_ms,sale_receipt_id) values(g.id,target,item,money_delta,sold_ms,receipt);
+  end if;
+  return result;
+end $$;
+revoke all on function private.guard_inventory_item(),private.apply_inventory_plan(uuid,jsonb),private.inventory_command(uuid,uuid,jsonb,text)
+  from public,anon,authenticated;
+grant execute on function private.guard_inventory_item(),private.apply_inventory_plan(uuid,jsonb),private.inventory_command(uuid,uuid,jsonb,text)
+  to service_role;
+
+-- SQL34: a Marketplace transfer must fit in the buyer's bag.
+create or replace function private.market_command(actor_id uuid,operation_id uuid,input jsonb,kind text) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
+  g public.gladiators%rowtype; s public.gladiators%rowtype; w public.wallets%rowtype; sw public.wallets%rowtype;
+  l private.market_listings%rowtype; offered jsonb; result jsonb; err text; receipt uuid:=gen_random_uuid(); sale_receipt uuid:=gen_random_uuid();
+  sale_request jsonb; target uuid; listing uuid; price bigint; fee bigint; now_ms bigint; buyer_gid uuid; seller_gid uuid; seller_owner uuid;
+  listed_item uuid; account record; available numeric; baseline numeric; next_peak numeric;
+  uuid_shape constant text:='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' or kind is null
+    or kind not in ('create-listing','cancel-listing','buy-listing') then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if kind='buy-listing' then
+    -- Unlocked reads choose the lock set only (a listing's seller and item never change); all else is read under the locks.
+    select x.id into buyer_gid from public.gladiators x where x.owner_id=actor_id;
+    if jsonb_typeof(c->'listingId')='string' and c->>'listingId' ~ uuid_shape then
+      select m.seller_gladiator_id,x.owner_id,m.item_id into seller_gid,seller_owner,listed_item
+        from private.market_listings m join public.gladiators x on x.id=m.seller_gladiator_id where m.id=(c->>'listingId')::uuid;
+    end if;
+  end if;
+  if buyer_gid is not null and seller_gid is not null then
+    -- Both account locks in gladiator order, as boundary_start takes every member's: a purchase cannot deadlock a boundary.
+    for account in select x.owner from (values (buyer_gid,actor_id),(seller_gid,seller_owner)) x(gid,owner) order by x.gid loop
+      perform pg_advisory_xact_lock(hashtextextended(account.owner::text,0));
+    end loop;
+  else
+    perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  end if;
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=market_command.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+
+  -- Shape: invalid, never recorded. Whole prices from 2 to 1,000,000,000 (Decision 2; the lowest price 2 is launch feedback's).
+  if c->>'kind' is distinct from kind or c->>'operationId' is distinct from operation_id::text then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if kind='create-listing' then
+    if (select count(*) from jsonb_object_keys(c))<>4 or not(c ?& array['kind','operationId','itemId','price'])
+      or jsonb_typeof(c->'itemId') is distinct from 'string' or c->>'itemId' !~ uuid_shape
+      or jsonb_typeof(c->'price') is distinct from 'number' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if (c->>'price')::numeric not between 2 and 1000000000 or trunc((c->>'price')::numeric)<>(c->>'price')::numeric then
+      return jsonb_build_object('ok',false,'code','invalid'); end if;
+    target:=(c->>'itemId')::uuid; price:=(c->>'price')::bigint;
+  else
+    if (select count(*) from jsonb_object_keys(c))<>3 or not(c ?& array['kind','operationId','listingId'])
+      or jsonb_typeof(c->'listingId') is distinct from 'string' or c->>'listingId' !~ uuid_shape then
+      return jsonb_build_object('ok',false,'code','invalid'); end if;
+    listing:=(c->>'listingId')::uuid;
+  end if;
+  if kind='buy-listing' then
+    -- Decision 8: the backend's historical-strength preparation for the buyer, checked against the baseline below.
+    if jsonb_typeof(prep) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if (select count(*) from jsonb_object_keys(prep))<>2 or jsonb_typeof(prep->'baselinePeakStrength') is distinct from 'number'
+      or jsonb_typeof(prep->'nextPeakStrength') is distinct from 'number' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    baseline:=(prep->>'baselinePeakStrength')::numeric; next_peak:=(prep->>'nextPeakStrength')::numeric;
+    if baseline<0 or next_peak<baseline or next_peak>9007199254740991 or trunc(next_peak*100)<>next_peak*100 then
+      return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if buyer_gid is null then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  end if;
+
+  if kind='buy-listing' and seller_gid is not null then
+    for account in select x.gid from (values (buyer_gid),(seller_gid)) x(gid) group by x.gid order by x.gid loop
+      perform 1 from public.gladiators where id=account.gid for update;
+    end loop;
+    for account in select x.gid from (values (buyer_gid),(seller_gid)) x(gid) group by x.gid order by x.gid loop
+      perform 1 from public.wallets where gladiator_id=account.gid for update;
+    end loop;
+    select * into g from public.gladiators where id=buyer_gid;
+    select * into s from public.gladiators where id=seller_gid;
+    select * into w from public.wallets where gladiator_id=buyer_gid;
+    select * into sw from public.wallets where gladiator_id=seller_gid;
+    -- The listed item only while the seller still owns it: a sold item belongs to an account whose lock is not held here.
+    perform 1 from public.item_instances where gladiator_id=buyer_gid or (id=listed_item and gladiator_id=seller_gid) order by id for update;
+    perform 1 from private.market_listings where id=listing for update;
+  else
+    select * into g from public.gladiators where owner_id=actor_id for update;
+    if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+    select * into w from public.wallets where gladiator_id=g.id for update;
+    perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  end if;
+  now_ms:=private.planning_now_ms();
+  -- A transient processing result is not retained: this exact operation may succeed after catch-up (either party, for a buy).
+  if g.processed_slot_index<now_ms/4800000 or (s.id is not null and s.processed_slot_index<now_ms/4800000) then
+    return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000);
+  end if;
+  -- S-04 (2.0): buying from another player needs the buyer's gladiator at level 3 or higher. Decided after the processing check and
+  -- before any receipt: the refusal is not retained, so the same operation buys once the gladiator reaches level 3.
+  if kind='buy-listing' and g.level<3 then return jsonb_build_object('ok',false,'code','level-required'); end if;
+  if kind<>'buy-listing' then perform private.expire_seller_listings(g.id,now_ms);
+  elsif s.id is not null then perform private.expire_seller_listings(s.id,now_ms); end if;
+
+  if kind='create-listing' then
+    select i.item into offered from public.item_instances i where i.id=target and i.gladiator_id=g.id;
+    if not found then err:='not-found';
+    elsif offered->'reservation' is distinct from 'null'::jsonb or exists(select 1 from public.pending_build_items p where p.item_id=target)
+      or offered->>'binding' is distinct from 'tradable' or offered->>'origin' is not distinct from 'renown' then err:='invalid';
+    elsif (select count(*) from private.market_listings m where m.seller_gladiator_id=g.id and m.status='open')>=5 then err:='invalid';
+    -- SQL34 B3 (Task 9b): a listing takes the whole stack, never below the health potions set aside for a fight.
+    elsif offered->>'catalogId'='health-potion' and (offered->>'quantity')::bigint>private.health_potion_spare(g.id) then err:='conflict';
+    else
+      listing:=gen_random_uuid();
+      result:=jsonb_build_object('listingId',listing,'expiresAtMs',now_ms+604800000);
+    end if;
+  else
+    -- Only the seller's own listing row is locked by a cancel; a buy already holds its listing row.
+    if kind='cancel-listing' then select * into l from private.market_listings m where m.id=listing and m.seller_gladiator_id=g.id for update;
+    elsif s.id is not null then select * into l from private.market_listings m where m.id=listing; end if;
+    if l.id is null then err:='not-found';
+    elsif l.status='sold' then err:='sold';
+    elsif l.status='expired' then err:='expired';
+    elsif l.status<>'open' then err:='not-found';
+    elsif kind='cancel-listing' then result:=jsonb_build_object('listingId',l.id,'itemId',l.item_id);
+    elsif l.seller_gladiator_id=g.id then err:='invalid';
+    elsif (select count(*) from public.item_instances where gladiator_id=g.id)>=private.bag_capacity(g.id) then err:='inventory-full';
+    else
+      -- 5 % floored, at least 1 gold (launch feedback): no sale moves money for free.
+      fee:=greatest(1,l.price*5/100);
+      select w.money-coalesce(sum(r.money),0) into available from public.reservations r where r.gladiator_id=g.id and r.status='held';
+      if l.price>available then err:='insufficient-funds';
+      elsif sw.money::numeric+(l.price-fee)>9007199254740991 then err:='invalid';
+      elsif baseline<>g.peak_strength then err:='conflict';
+      else result:=jsonb_build_object('listingId',l.id,'itemId',l.item_id,'price',l.price,'fee',fee);
+      end if;
+    end if;
+  end if;
+
+  result:=case when err is null then jsonb_build_object('ok',true,'receiptId',receipt,'value',result) else jsonb_build_object('ok',false,'code',err) end;
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  if err is not null then return result; end if;
+  if kind='create-listing' then
+    insert into private.market_listings(id,seller_gladiator_id,item_id,price,listed_at_ms,expires_at_ms,status)
+      values(listing,g.id,target,price,now_ms,now_ms+604800000,'open');
+    update public.item_instances set item=jsonb_set(item,'{reservation}',jsonb_build_object('kind','listing','referenceId',listing)) where id=target;
+    insert into public.market_offers(id,seller_gladiator_id,seller_name,item,price,listed_at_ms,expires_at_ms)
+      values(listing,g.id,g.name,jsonb_build_object('catalogId',offered->'catalogId','catalogVersion',offered->'catalogVersion','tier',offered->'tier',
+        'rarity',offered->'rarity','stats',offered->'stats','quantity',offered->'quantity')
+        -- SQL34 B5: the listed weapon's forge upgrade travels with its public offer.
+        ||case when offered ? 'upgrade' then jsonb_build_object('upgrade',offered->'upgrade') else '{}'::jsonb end,price,now_ms,now_ms+604800000);
+  elsif kind='cancel-listing' then
+    perform private.market_close_listing(l.id,'cancelled',receipt);
+  else
+    sale_request:=jsonb_build_object('kind','market-sale','listingId',l.id);
+    insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+      values(s.owner_id,gen_random_uuid(),sale_receipt,s.id,sale_request,sha256(convert_to(sale_request::text,'UTF8')),
+        jsonb_build_object('ok',true,'receiptId',sale_receipt,'value',jsonb_build_object('listingId',l.id,'itemId',l.item_id,'price',l.price,'fee',fee,
+          'moneyCredit',l.price-fee)));
+    update public.wallets set money=money-l.price where gladiator_id=g.id;
+    update public.wallets set money=money+(l.price-fee) where gladiator_id=s.id;
+    insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason)
+      values(g.id,receipt,-l.price,0,'market-purchase'),(s.id,sale_receipt,l.price-fee,0,'market-sale');
+    -- Two UPDATEs (guard_reserved_item): release the listing reservation, then move the owner and item.ownerId together.
+    update public.item_instances set item=jsonb_set(item,'{reservation}','null')
+      where id=l.item_id and gladiator_id=s.id and item->'reservation'=jsonb_build_object('kind','listing','referenceId',l.id)
+        and item->>'binding'='tradable' and item->>'origin' is distinct from 'renown';
+    if not found then raise exception 'listed item unavailable'; end if;
+    update public.item_instances set gladiator_id=g.id,item=jsonb_set(item,'{ownerId}',to_jsonb(g.id::text)) where id=l.item_id;
+    update private.market_listings set status='sold',terminal_receipt_id=receipt,buyer_gladiator_id=g.id where id=l.id;
+    delete from public.market_offers where id=l.id;
+    update public.gladiators set peak_strength=next_peak where id=g.id and peak_strength<>next_peak;
+  end if;
+  return result;
+end $$;
+revoke all on function private.market_command(uuid,uuid,jsonb,text) from public,anon,authenticated,service_role;
+grant execute on function private.market_command(uuid,uuid,jsonb,text) to service_role;
+
+-- SQL28: a buy-back needs a slot for the returned item.
+create or replace function public.buy_back(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prep jsonb:=input->'prepared'; prior public.operation_receipts%rowtype;
+  g public.gladiators%rowtype; w public.wallets%rowtype; s public.npc_sales%rowtype; result jsonb; err text;
+  receipt uuid:=gen_random_uuid(); now_ms bigint; day_start bigint; available numeric; baseline numeric; next_peak numeric;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=buy_back.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  if (select array_agg(k order by k collate "C") from jsonb_object_keys(c) k) is distinct from array['kind','operationId','saleId']
+    or c->>'kind' is distinct from 'buy-back' or c->>'operationId' is distinct from operation_id::text
+    or not private.safe_integer(c->'saleId',1) then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  -- The preparation: none (JSON null or absent), or exactly the scored item and the historical strength before and after. Nested
+  -- checks, because jsonb_object_keys fails on a scalar and SQL does not promise the order of OR terms.
+  if prep='null'::jsonb then prep:=null; end if;
+  if prep is not null then
+    if jsonb_typeof(prep) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if (select array_agg(k order by k collate "C") from jsonb_object_keys(prep) k) is distinct from array['baselinePeakStrength','itemId','nextPeakStrength']
+      or jsonb_typeof(prep->'itemId') is distinct from 'string'
+      or coalesce(prep->>'itemId' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',true)
+      or jsonb_typeof(prep->'baselinePeakStrength') is distinct from 'number'
+      or jsonb_typeof(prep->'nextPeakStrength') is distinct from 'number' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    baseline:=(prep->>'baselinePeakStrength')::numeric; next_peak:=(prep->>'nextPeakStrength')::numeric;
+    if baseline<0 or next_peak<baseline or next_peak>9007199254740991 or trunc(next_peak*100)<>next_peak*100 then
+      return jsonb_build_object('ok',false,'code','invalid');
+    end if;
+  end if;
+  select * into g from public.gladiators where owner_id=actor_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  now_ms:=private.planning_now_ms();
+  if g.processed_slot_index<now_ms/4800000 then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  select * into w from public.wallets where gladiator_id=g.id for update;
+  perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  day_start:=now_ms-now_ms%14400000;
+  select * into s from public.npc_sales n where n.id=(c->>'saleId')::bigint and n.gladiator_id=g.id for update;
+  if not found then err:='not-found';
+  elsif s.bought_back_at_ms is not null or s.sold_at_ms<day_start or s.sold_at_ms>=day_start+14400000
+    or (select count(*) from public.npc_sales n where n.gladiator_id=g.id and n.sold_at_ms>=day_start
+      and n.sold_at_ms<day_start+14400000 and n.id>s.id)>=10 then err:='expired';
+  elsif exists(select 1 from public.item_instances i where i.id=s.item_id) then err:='conflict';
+  elsif (select count(*) from public.item_instances i where i.gladiator_id=g.id)>=private.bag_capacity(g.id) then err:='inventory-full';
+  else
+    select w.money-coalesce(sum(r.money),0) into available from public.reservations r where r.gladiator_id=g.id and r.status='held';
+    if s.price>available then err:='insufficient-funds';
+    elsif prep is null or prep->>'itemId' is distinct from s.item_id::text or baseline<>g.peak_strength then err:='conflict';
+    else result:=jsonb_build_object('itemId',s.item_id,'moneyDebit',s.price);
+    end if;
+  end if;
+  result:=case when err is null then jsonb_build_object('ok',true,'receiptId',receipt,'value',result) else jsonb_build_object('ok',false,'code',err) end;
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  if err is null then
+    insert into public.item_instances(id,gladiator_id,item) values(s.item_id,g.id,s.item);
+    update public.npc_sales n set bought_back_at_ms=now_ms,buy_back_receipt_id=receipt where n.id=s.id;
+    update public.wallets set money=money-s.price where gladiator_id=g.id;
+    insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason) values(g.id,receipt,-s.price,0,'npc-buy-back');
+    update public.gladiators set peak_strength=next_peak where id=g.id and peak_strength<>next_peak;
+  end if;
+  return result;
+end $$;
+revoke all on function public.buy_back(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.buy_back(uuid,uuid,jsonb) to service_role;
+
+-- SQL33: Day 7's salvage goes in an open stack or a free slot. Otherwise it is sold for gold.
+create or replace function public.claim_daily_reward(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prior public.operation_receipts%rowtype; g public.gladiators%rowtype; w public.wallets%rowtype;
+  d public.daily_rewards%rowtype; receipt uuid:=gen_random_uuid(); now_ms bigint; today bigint; streak integer; pay_gold bigint;
+  pay_renown bigint; placed integer:=0; sold_for bigint:=0; stack uuid; new_id uuid; result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=claim_daily_reward.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  if (select array_agg(k order by k collate "C") from jsonb_object_keys(c) k) is distinct from array['kind','operationId']
+    or c->>'kind' is distinct from 'claim-daily-reward' or c->>'operationId' is distinct from operation_id::text then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  select * into g from public.gladiators where owner_id=actor_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  now_ms:=private.planning_now_ms();
+  if g.processed_slot_index<now_ms/4800000 then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  select * into w from public.wallets where gladiator_id=g.id for update;
+  perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  select * into d from public.daily_rewards r where r.gladiator_id=g.id for update;
+  today:=now_ms/86400000;
+  if d.gladiator_id is not null and d.claim_day>=today then return jsonb_build_object('ok',false,'code','daily-limit'); end if;
+  streak:=case when d.gladiator_id is null or d.claim_day<today-1 then 1 else d.streak_day%7+1 end;
+  pay_gold:=(array[10,10,15,15,20,20,0])[streak];
+  pay_renown:=case when streak=7 then 2 else 0 end;
+  -- Day 7's salvage, decided before anything is written: the first open stack by item id, else a free slot, else sold.
+  if streak=7 then
+    select i.id into stack from public.item_instances i where i.gladiator_id=g.id and i.item->>'catalogId'='salvage'
+      and i.item->>'catalogVersion'='v1' and (i.item->>'quantity')::bigint<999 and i.item->'reservation'='null'::jsonb
+      and not exists(select 1 from public.pending_build_items p where p.item_id=i.id) order by i.id limit 1;
+    if stack is null and (select count(*) from public.item_instances i where i.gladiator_id=g.id)>=private.bag_capacity(g.id) then
+      sold_for:=case private.active_rules_version() when 'v1' then 10 else 4 end;
+    else
+      placed:=1;
+    end if;
+  end if;
+  if w.money::numeric+pay_gold+sold_for>9007199254740991 or w.renown::numeric+pay_renown>9007199254740991 then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,'value',jsonb_build_object('day',streak,'gold',pay_gold,'renown',pay_renown,
+    'salvage',placed,'salvageSoldFor',sold_for,'nextDayAtMs',(today+1)*86400000));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  if placed=1 and stack is not null then
+    update public.item_instances i set item=jsonb_set(i.item,'{quantity}',to_jsonb((i.item->>'quantity')::bigint+1)) where i.id=stack;
+  elsif placed=1 then
+    new_id:=gen_random_uuid();
+    insert into public.item_instances(id,gladiator_id,item) values(new_id,g.id,jsonb_build_object('catalogId','salvage','catalogVersion','v1',
+      'tier',1,'rarity','common','stats',jsonb_build_object('damage',0,'armor',0,'weight',0,'intervalMs',0,
+        'attributes',jsonb_build_object('strength',0,'agility',0,'vitality',0,'endurance',0,'precision',0)),
+      'quantity',1,'origin','expedition','binding','tradable','id',new_id,'ownerId',g.id,'reservation',null));
+  end if;
+  update public.wallets set money=money+pay_gold+sold_for,renown=renown+pay_renown where gladiator_id=g.id;
+  insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason)
+    values(g.id,receipt,pay_gold+sold_for,pay_renown,'daily-reward');
+  insert into public.daily_rewards(gladiator_id,claim_day,streak_day,receipt_id) values(g.id,today,streak,receipt)
+    on conflict (gladiator_id) do update set claim_day=excluded.claim_day,streak_day=excluded.streak_day,receipt_id=excluded.receipt_id;
+  return result;
+end $$;
+revoke all on function public.claim_daily_reward(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.claim_daily_reward(uuid,uuid,jsonb) to service_role;
+
+-- SQL34: after freeing the salvaged item's slot, any new row must fit (R10).
+create or replace function public.salvage_item(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prior public.operation_receipts%rowtype; g public.gladiators%rowtype; item jsonb; target uuid;
+  receipt uuid:=gen_random_uuid(); now_ms bigint; units integer; stack uuid; room integer; placed integer; new_id uuid; result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=salvage_item.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  if (select array_agg(k order by k collate "C") from jsonb_object_keys(c) k) is distinct from array['itemId','kind','operationId']
+    or c->>'kind' is distinct from 'salvage-item' or c->>'operationId' is distinct from operation_id::text
+    or jsonb_typeof(c->'itemId') is distinct from 'string'
+    or c->>'itemId' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  target:=(c->>'itemId')::uuid;
+  select * into g from public.gladiators where owner_id=actor_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  now_ms:=private.planning_now_ms();
+  if g.processed_slot_index<now_ms/4800000 then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  select i.item into item from public.item_instances i where i.id=target and i.gladiator_id=g.id;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  -- CATALOG_V1 gear only (template:tier:kind): salvage and the potions are never salvaged.
+  if coalesce(item->>'catalogId','') !~ '^(sword|axe|spear|bow|round-shield|leather-hood|iron-helmet|light-armor|heavy-armor|light-boots|heavy-boots):(1|5|10):(common|uncommon|rare|renown)$' then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  if item->'reservation' is distinct from 'null'::jsonb or exists(select 1 from public.pending_build_items p where p.item_id=target) then
+    return jsonb_build_object('ok',false,'code','conflict');
+  end if;
+  -- SALVAGE_YIELD (domain/forge.ts): byTier 1, 5, 10 -> 1, 2, 3; byRarity uncommon 1, rare 2 (common and renown 0).
+  units:=(array[1,2,3])[array_position(array['1','5','10'],split_part(item->>'catalogId',':',2))]
+    +(case split_part(item->>'catalogId',':',3) when 'uncommon' then 1 when 'rare' then 2 else 0 end)
+    -- upgradeRefund (domain/forge.ts): the sum of FORGE.salvageCosts [2, 4, 6] for the upgrades paid: +1 2, +2 6, +3 12.
+    +(case coalesce((item->>'upgrade')::integer,0) when 1 then 2 when 2 then 6 when 3 then 12 else 0 end);
+  -- The first open stack (as claim_daily_reward's Day 7 salvage finds it) takes what it can; the rest opens one row.
+  select i.id,999-(i.item->>'quantity')::integer into stack,room from public.item_instances i where i.gladiator_id=g.id
+    and i.item->>'catalogId'='salvage' and i.item->>'catalogVersion'='v1' and (i.item->>'quantity')::integer<999
+    and i.item->'reservation'='null'::jsonb and not exists(select 1 from public.pending_build_items p where p.item_id=i.id)
+    order by i.id limit 1;
+  placed:=least(units,coalesce(room,0));
+  -- Ruling R10: refuse before writing if the bag is still full without the salvaged item and a new row is needed.
+  if units>placed and (select count(*) from public.item_instances i where i.gladiator_id=g.id)-1>=private.bag_capacity(g.id) then
+    return jsonb_build_object('ok',false,'code','inventory-full');
+  end if;
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,'value',jsonb_build_object('itemId',target,'salvage',units,
+    'salvageOwned',units+(select coalesce(sum((i.item->>'quantity')::bigint),0) from public.item_instances i
+      where i.gladiator_id=g.id and i.item->>'catalogId'='salvage')));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  delete from public.item_instances where id=target;
+  if placed>0 then
+    update public.item_instances i set item=jsonb_set(i.item,'{quantity}',to_jsonb((i.item->>'quantity')::integer+placed)) where i.id=stack;
+  end if;
+  if units>placed then
+    new_id:=gen_random_uuid();
+    insert into public.item_instances(id,gladiator_id,item) values(new_id,g.id,jsonb_build_object('catalogId','salvage','catalogVersion','v1',
+      'tier',1,'rarity','common','stats',jsonb_build_object('damage',0,'armor',0,'weight',0,'intervalMs',0,
+        'attributes',jsonb_build_object('strength',0,'agility',0,'vitality',0,'endurance',0,'precision',0)),
+      'quantity',units-placed,'origin','expedition','binding','tradable','id',new_id,'ownerId',g.id,'reservation',null));
+  end if;
+  return result;
+end $$;
+revoke all on function public.salvage_item(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.salvage_item(uuid,uuid,jsonb) to service_role;
+
+-- SQL35: one owner-scoped entitlement read supplies capacity and Looks, using the view caller's table grants and RLS.
+create or replace view public.owner_state with (security_invoker=true) as
+select g.owner_id,jsonb_build_object(
+  'gladiatorId',g.id,'name',g.name,'appearance',g.appearance,'currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
+  'schedule',s.schedule,'scheduleVersion',s.version,'wallets',jsonb_build_object('money',w.money,'renown',w.renown),
+  'reservedFees',jsonb_build_object('money',coalesce((select sum(r.money) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0),
+    'renown',coalesce((select sum(r.renown) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0)),
+  'inventory',coalesce((select jsonb_agg(i.item order by i.id) from public.item_instances i where i.gladiator_id=g.id),'[]'::jsonb),'inventoryCapacity',60+10*entitled.bag_slots,
+  'looks',jsonb_build_object('banner',g.look_banner,'pet',g.look_pet,'owned',entitled.owned,'bagSlotsBought',entitled.bag_slots),
+  'buyBack',coalesce((select jsonb_agg(jsonb_build_object('saleId',x.id,'item',x.item,'price',x.price,'soldAtMs',x.sold_at_ms,
+      'expiresAtMs',x.sold_at_ms-x.sold_at_ms%14400000+14400000) order by x.id desc)
+    from (select n.id,n.item,n.price,n.sold_at_ms,n.bought_back_at_ms from public.npc_sales n where n.gladiator_id=g.id
+      and n.sold_at_ms/14400000=floor(extract(epoch from statement_timestamp())*1000)::bigint/14400000 order by n.id desc limit 10) x
+    where x.bought_back_at_ms is null),'[]'::jsonb),
+  'dailyReward',(select jsonb_build_object('day',case when d.claim_day>=utc.today then d.streak_day when d.claim_day=utc.today-1 then d.streak_day%7+1 else 1 end,
+      'missed',coalesce(d.claim_day<utc.today-1,false),'nextDayAtMs',(utc.today+1)*86400000,
+      'claimed',case when d.claim_day>=utc.today then (select r.result->'value' from public.operation_receipts r where r.receipt_id=d.receipt_id) end)
+    from (select floor(extract(epoch from statement_timestamp())*1000)::bigint/86400000 as today) utc),
+  'ownedCosmetics',coalesce((select jsonb_agg(jsonb_build_object('catalogId',c.catalog_id,'catalogVersion',c.catalog_version,'binding',c.binding) order by c.catalog_id) from public.owned_cosmetics c where c.gladiator_id=g.id),'[]'::jsonb),
+  'progression',jsonb_build_object('level',g.level,'xp',g.xp,'earnedAttributePoints',g.earned_points,'unspentAttributePoints',g.unspent_points,'league',g.league,'peakStrength',g.peak_strength,'rating',g.rating),
+  'stamina',jsonb_build_object('current',g.stamina_current,'maximum',g.stamina_maximum),'tournamentOptIn',g.tournament_opt_in,'processedSlotIndex',g.processed_slot_index,
+  'staminaPotions',(select jsonb_build_object('drunkToday',case when p.game_day>=gd.today then p.drunk else 0 end,'nextGameDayAtMs',(gd.today+1)*14400000)
+    from (select floor(extract(epoch from statement_timestamp())*1000)::bigint/14400000 as today) gd),
+  -- B3 (Task 9b): the health potions the gladiator's activities set aside for their fights (0 when none).
+  'healthPotionsSetAside',coalesce((select sum(sa.units) from public.potion_set_asides sa where sa.gladiator_id=g.id),0),
+  -- SQL35 section 6: the free attribute reset (null without a grant), and when the reset build took effect (its slot's start).
+  'attributeReset',case when ar.gladiator_id is null then null when ar.used_at_ms is not null then 'used'
+    when b.pending_build->'freeReset'='true'::jsonb then 'pending' else 'available' end,
+  'attributeResetUsedAtMs',ar.used_slot*4800000,
+  'currentActivity',case when rest.gladiator_id is null then coalesce((select jsonb_build_object('id',a.id,'kind',coalesce(a.resolved_kind,a.requested->>'kind'),
+      'status',case when a.status='completed' then 'completed' when a.status='preparing' then 'queued'
+        when extract(epoch from statement_timestamp())*1000<a.ends_at_ms then 'active' else 'processing' end,
+      'startsAtMs',a.starts_at_ms,'endsAtMs',a.ends_at_ms,
+      'label',case coalesce(a.resolved_kind,a.requested->>'kind') when 'training' then 'Training'
+        when 'rest' then case when a.fallback then 'Resting (not enough stamina)' else 'Resting' end
+        when 'expedition' then 'Expedition' when 'dungeon' then 'Dungeon' when 'arena' then 'Arena' else 'Tournament' end)
+    from public.activities a where a.gladiator_id=g.id order by a.slot_index desc limit 1),
+    jsonb_build_object('id',g.id,'kind','orientation','status',case when extract(epoch from statement_timestamp())*1000<g.orientation_end_ms then 'active' else 'processing' end,
+      'startsAtMs',g.created_at_ms,'endsAtMs',g.orientation_end_ms,'label','Orientation')) end,
+  'restingUntilSlot',case when rest.signalled_at_ms is not null then rest.through_slot+1 end,
+  'wornTitle',g.worn_title,
+  'titles',coalesce((select jsonb_agg(jsonb_build_object('id',t.title_id,'earnedAtMs',t.earned_at_ms,'activityId',t.activity_id,
+      'source',t.source,'detail',t.detail) order by t.earned_at_ms,t.title_id)
+    from public.gladiator_titles t where t.gladiator_id=g.id),'[]'::jsonb),
+  'titleProgress',coalesce((select jsonb_object_agg(c.counter,c.value) from public.title_counters c where c.gladiator_id=g.id),'{}'::jsonb)
+    ||jsonb_build_object('gold-earned',
+      coalesce((select c.value from public.title_counters c where c.gladiator_id=g.id and c.counter='gold-v2'),0)
+      +coalesce((select c.value from public.title_counters c where c.gladiator_id=g.id and c.counter='gold-v1'),0)/4,
+      'days-in-camp',(floor(extract(epoch from statement_timestamp())*1000)::bigint-g.created_at_ms)/86400000),
+  'inbox',jsonb_build_object(
+    'unread',(select count(*) from public.game_messages m where not m.hidden and m.published_at_ms>g.created_at_ms
+      and (m.recipient_id is null or m.recipient_id=g.owner_id)
+      and not exists(select 1 from public.message_reads r where r.owner_id=g.owner_id and r.message_id=m.id)),
+    'readIds',coalesce((select jsonb_agg(r.message_id order by r.message_id) from public.message_reads r
+      join public.game_messages m on m.id=r.message_id and not m.hidden where r.owner_id=g.owner_id),'[]'::jsonb),
+    'sinceMs',g.created_at_ms,
+    'newNotifications',(select count(*) from public.activities a where a.gladiator_id=g.id and a.status='completed'
+      and a.resolved_kind in ('training','expedition','arena','tournament','dungeon') and a.summary is not null and a.settled_at_ms is not null
+      and a.settled_at_ms<=floor(extract(epoch from statement_timestamp())*1000)::bigint
+      and a.settled_at_ms>greatest(coalesce(nm.seen_ms,0),g.created_at_ms))
+      +(select count(*) from (select distinct t.source,t.earned_at_ms from public.gladiator_titles t where t.gladiator_id=g.id
+        and t.activity_id is null and t.source<>'joined' and t.earned_at_ms>greatest(coalesce(nm.seen_ms,0),g.created_at_ms)) n),
+    'notificationsSeenMs',greatest(coalesce(nm.seen_ms,0),g.created_at_ms))) as state
+from public.gladiators g join public.builds b on b.gladiator_id=g.id join public.schedules s on s.gladiator_id=g.id join public.wallets w on w.gladiator_id=g.id
+  left join public.character_rests rest on rest.gladiator_id=g.id and rest.since_slot<=g.processed_slot_index and g.processed_slot_index<=rest.through_slot
+  left join public.notification_marks nm on nm.owner_id=g.owner_id
+  left join public.daily_rewards d on d.gladiator_id=g.id
+  left join public.stamina_potion_days p on p.gladiator_id=g.id
+  left join public.attribute_resets ar on ar.gladiator_id=g.id
+  cross join lateral (
+    select (count(*) filter (where e.sku='bag-slots'))::integer as bag_slots,
+      coalesce(jsonb_agg(e.sku order by e.sku collate "C") filter (where e.sku in ('supporter-banner','camp-dog')),'[]'::jsonb) as owned
+    from public.entitlements e where e.owner_id=g.owner_id and e.status='active'
+  ) entitled;
 
 notify pgrst, 'reload schema';
 commit;

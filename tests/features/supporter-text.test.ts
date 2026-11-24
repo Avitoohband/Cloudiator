@@ -83,9 +83,10 @@ describe('approved Supporter shop words', () => {
 describe('checkout card state and lifecycle', () => {
   it('derives ownership from active entitlements and does not revive a refunded cosmetic', () => {
     const owner = { ...ownerFixture, looks: { banner: null, pet: null, owned: ['camp-dog'] as const, bagSlotsBought: 0 } };
+    const { looks: _looks, ...legacyOwner } = ownerFixture;
     expect(cardState('camp-dog', owner, [])).toBe('owned');
     expect(cardState('supporter-banner', owner, [order('refunded')])).toBe('idle');
-    expect(cardState('supporter-banner', ownerFixture, [order('paid')])).toBe('owned');
+    expect(cardState('supporter-banner', legacyOwner, [order('paid')])).toBe('owned');
     expect(cardState('supporter-banner', owner, [order('pending')])).toBe('pending');
     expect(cardState('supporter-banner', owner, [order('failed')])).toBe('idle');
   });

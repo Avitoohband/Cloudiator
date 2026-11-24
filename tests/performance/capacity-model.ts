@@ -11,6 +11,8 @@ const MINUTE_MS = 60_000;
 const SLOT_MINUTES = SLOT_MS / MINUTE_MS;
 /** The scheduler's dispatch ceiling (private.scheduler.max_dispatch_per_minute, checked by the DB test). */
 export const DISPATCH_PER_MINUTE = 5;
+/** The upper bound with all three bag-slot entitlements from SQL36. */
+export const MAX_INVENTORY_ITEMS = 90;
 
 /**
  * Retention windows in slots (14-operations.sql's retention matrix): seven-day detail, ninety-day summaries, the 48-hour
@@ -78,7 +80,7 @@ export type Retention = 'detail' | 'summary' | 'permanent' | 'player' | 'season'
  * - summary: pruned after ninety days (1,620 slots; the ledger, reservations and listings by time, which is the same span);
  * - permanent: one row per slot and character, never pruned (settled slots; receipts, a settlement receipt's result
  *   compacted at 90 days);
- * - player: bounded per character (account state, inventory up to 60 items, projections, at most 5 open listings);
+ * - player: bounded per character (account state, inventory up to 90 items, projections, at most 5 open listings);
  * - season: per season and character, kept forever (ratings, standings, archives, awards);
  * - operational: short windows (command attempts one hour, the dispatch log 48 hours, operations events 30 days);
  * - singleton: configuration rows.
@@ -214,7 +216,7 @@ export type DatabaseMeasure = {
   tables: Record<string, TableMeasure>;
   /** Bytes a season adds for the measured players (ratings, standings, archive, awards), when measured. */
   seasonBytes?: number;
-  /** Extra player-table bytes for a full 60-item inventory per character, when measured. */
+  /** Extra player-table bytes for a full 90-item inventory per character, when measured. */
   inventoryAllowanceBytes?: number;
   system: { cronBytesPerRow: number; netBytes: number; authBytesPerPlayer: number };
   /**

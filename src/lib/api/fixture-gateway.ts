@@ -240,6 +240,7 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         ...(looks ? { looks: { banner: looks.banner ?? 'none', pet: looks.pet, owned: ['supporter-banner', 'camp-dog'] as const, bagSlotsBought: 0 } } : {}),
         dailyReward: { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / DAY_MS) + 1) * DAY_MS, claimed: null },
         staminaPotions: { drunkToday: 0, nextGameDayAtMs: (Math.floor(worldFixture.serverNowMs / 14_400_000) + 1) * 14_400_000 } });
+      if (!looks) delete owner.looks;
       return away ? { ...owner, wornTitle: null, titles: structuredClone([...sampleTitles]), progression: { ...summaryProgression } } : owner;
     },
     // The sample messages, newest first (a copy each time), each patch note with the number of the patch that links it; no network.

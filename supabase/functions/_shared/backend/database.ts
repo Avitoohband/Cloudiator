@@ -64,12 +64,11 @@ export function inventoryBaseline(state: OwnerState): InventoryBaseline {
   return { items: Object.fromEntries(state.inventory.map(item => [item.id, item.quantity])), peakStrength: state.progression.peakStrength };
 }
 /**
- * Canonical grant: capacity/stacking/overflow plan plus the acquisition's new historical strength. `rules` is required (patch
- * 1.6): the rules version of what is granted decides the capacity and an overflowing salvage unit's value, so every caller
- * names it (an expedition settlement: its plan's version).
+ * Canonical grant: capacity/stacking/overflow plan plus the acquisition's new historical strength. The owner read supplies
+ * the current bag capacity. The rules version of what is granted supplies an overflowing salvage unit's value.
  */
 export function prepareGrant(state: OwnerState, grants: Parameters<typeof planInventoryGrant>[1], rules: Rules): PreparedGrant {
-  const plan = planInventoryGrant(state.inventory, grants, CATALOG_V1, rules);
+  const plan = planInventoryGrant(state.inventory, grants, CATALOG_V1, rules, state.inventoryCapacity);
   return { baseline: inventoryBaseline(state), plan, peakStrength: historicalGearScore([...state.inventory, ...plan.retained], state.progression.peakStrength) };
 }
 /** Exact versioned merchant offer and its grant; null for anything the NPC shops do not sell. SQL decides level, funds and capacity under lock. */
@@ -80,8 +79,7 @@ export function prepareShopPurchase(command: Extract<InventoryCommand, { kind: '
   }
   const offer = shopOffer(command.catalogId, CATALOG_V1);
   if (!offer || command.catalogVersion !== offer.catalogVersion) return null;
-  // A purchase converts nothing (shop and renown units that do not fit are refused) and the capacity is the same in every
-  // rules version, so buying stays on RULES_V1 (patch 1.6 changes only the salvage sale, Task 6).
+  // A purchase uses the owner's capacity and refuses shop and renown units that do not fit, so buying stays on RULES_V1.
   return { offer, ...prepareGrant(state, [{ catalogId: offer.catalogId, catalogVersion: offer.catalogVersion, quantity: command.quantity,
     origin: offer.currency === 'renown' ? 'renown' : 'shop' }], RULES_V1) };
 }
@@ -240,7 +238,7 @@ export function createDatabase(client: SupabaseClient) {
         ...('itemId' in original ? { itemId: original.itemId.toLowerCase() } : { listingId: original.listingId.toLowerCase() }) } as MarketCommand;
       let prepared: ListingPurchasePreparation | null = null;
       if (command.kind === 'buy-listing') {
-        // The owner aggregate holds all 60 items in one row; the offer row carries the listed item's catalog fields and stats.
+        // The owner aggregate holds the entire bag in one row. The offer row carries the listed item's catalog fields and stats.
         const [owner, offer] = await Promise.all([client.from('owner_state').select('state').eq('owner_id', actor.userId).maybeSingle(),
           client.from('market_offers').select('item').eq('id', command.listingId).maybeSingle()]);
         if (owner.error || offer.error) throw new Error('market-unavailable');
@@ -426,7 +424,7 @@ export function createDatabase(client: SupabaseClient) {
     },
     /** Future build commands must use this actor-scoped inventory, never a player-supplied owned list. */
     async loadOwnedInventory(actor: Actor): Promise<ItemInstance[]> {
-      // The owner aggregate contains all 60 items in one row; a base-table read is capped at 50 by the Data API.
+      // The owner aggregate contains the entire bag in one row. The Data API caps a base-table read at 50 rows.
       const { data, error } = await client.from('owner_state').select('state').eq('owner_id', actor.userId).maybeSingle();
       if (error) throw new Error('inventory-unavailable');
       return (data?.state.inventory ?? []) as ItemInstance[];

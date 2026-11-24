@@ -548,8 +548,8 @@ extensions, never resets the stack and downloads nothing. Steps:
    invariants: settled slots unique per (character, slot), activity and receipt; every completed activity guarded by its
    settled slot; one ledger row per receipt and every ledger receipt present; wallets equal checkpoint plus ledger; every
    item names its owner, pending builds and open listings hold only their own character's items, one open listing per item;
-   at most 60 items per character; season awards unique; no orphan under any public or private foreign key; the grant and
-   ownership guard triggers present and no trigger disabled.
+   at most 90 items per character (bag-slot refunds keep items above the reduced capacity); season awards unique;
+   no orphan under any public or private foreign key; the grant and ownership guard triggers present and no trigger disabled.
 5. `scripts/restore-resume.sql` (it refuses to run in any database but `cloudiator_restore_check`):
    - **Structural replay** (`"replayCheck":"structural"`): it takes the coordinator lease exactly as
      `public.coordinate_work()` does, calls `public.advance_boundary(published_slot, token)` and releases the lease. It must

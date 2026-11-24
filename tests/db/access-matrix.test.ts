@@ -199,6 +199,7 @@ const SERVICE_ROLE = [
   'function private.arena_settlement_failure(uuid): EXECUTE',
   'function private.award_titles(uuid, bigint, uuid, text, jsonb): EXECUTE',
   'function private.bag_capacity(uuid): EXECUTE',
+  'function private.bag_slots_committed(uuid): EXECUTE',
   'function private.boundary_apply_changes(bigint): EXECUTE',
   'function private.boundary_check_stamina(bigint): EXECUTE',
   'function private.boundary_close_season(bigint): EXECUTE',
@@ -323,6 +324,7 @@ const SERVICE_ROLE = [
   'function public.begin_payment_capture(uuid, uuid): EXECUTE',
   // Patch 1.9 (M34): the command buy-back, backend only like sell_item.
   'function public.buy_back(uuid, uuid, jsonb): EXECUTE',
+  'function public.buy_bag_slots(uuid, uuid, jsonb): EXECUTE',
   'function public.buy_listing(uuid, uuid, jsonb): EXECUTE',
   'function public.buy_shop(uuid, uuid, jsonb): EXECUTE',
   'function public.cancel_build(uuid, uuid, jsonb): EXECUTE',
@@ -372,6 +374,7 @@ const SERVICE_ROLE = [
   'function public.sell_item(uuid, uuid, jsonb): EXECUTE',
   // Patch 1.9 (M34): the command send-feedback, backend only.
   'function public.send_feedback(uuid, uuid, jsonb): EXECUTE',
+  'function public.set_looks(uuid, uuid, jsonb): EXECUTE',
   'function public.set_tournament_opt_in(uuid, uuid, jsonb): EXECUTE',
   'function public.settle_activity(uuid, uuid): EXECUTE',
   'function public.settle_expedition(uuid, uuid, jsonb): EXECUTE',
@@ -1098,8 +1101,8 @@ describe('release access matrix', () => {
         where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
     }
     // The four order functions, the settlement transition (section 2) and the three guards: invoker, volatile, an empty search path,
-    // the backend's alone. Each guard is the one trigger on its table: the ledger's before every update and delete, the order's before
-    // every update, the PayPal record's before every insert and update.
+    // the backend's alone. The ledger's guard runs before every update and delete, the order's before every update,
+    // and the PayPal record's before every insert and update.
     for (const fn of ['public.reserve_payment_order(uuid,text)', 'public.attach_payment_order(uuid,text,text)', 'public.begin_payment_capture(uuid,uuid)',
       'public.payment_order_facts(uuid)', 'public.apply_payment_outcome(jsonb)', 'private.guard_entitlement()', 'private.guard_payment_order()',
       'private.guard_payment_provider_order()']) {
@@ -1109,8 +1112,13 @@ describe('release access matrix', () => {
         acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
     }
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
-      where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal`).toEqual([{ tgname: 'guard_entitlement', enabled: 'O',
-      definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' }]);
+      where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal order by t.tgname`).toEqual([
+      { tgname: 'guard_entitlement', enabled: 'O',
+        definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' },
+      { tgname: 'project_changed_character', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_changed_character '
+        + 'AFTER INSERT OR UPDATE ON public.entitlements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW '
+        + "WHEN ((new.sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text]))) EXECUTE FUNCTION private.project_changed_character()" },
+    ]);
     expect(await sql`select c.relname as table, t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       join pg_class c on c.oid=t.tgrelid where t.tgrelid in ('public.payment_orders'::regclass, 'private.payment_provider_orders'::regclass)
       and not t.tgisinternal order by 1`).toEqual([
@@ -1122,16 +1130,20 @@ describe('release access matrix', () => {
     expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
   });
 
-  it('keeps bag capacity callable only by the backend (2.0 payments, SQL36)', async () => {
-    const signature = 'private.bag_capacity(uuid)';
+  it('keeps bag capacity, committed slots, and the Looks and bag-slot commands callable only by the backend (2.0 payments, SQL36)', async () => {
     const rows = await audit();
-    expect(lines(rows.filter(r => r.section === 'function' && r.object === signature)))
-      .toEqual([`function ${signature} service_role EXECUTE`]);
-    expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
-      has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
-      has_function_privilege('service_role', p.oid, 'EXECUTE') as service
-      from pg_proc p where p.oid=to_regprocedure(${signature})`).toEqual([{ definer: false, volatility: 's',
-      config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false, service: true }]);
+    for (const [signature, volatility] of [
+      ['private.bag_capacity(uuid)', 's'], ['private.bag_slots_committed(uuid)', 's'],
+      ['public.buy_bag_slots(uuid, uuid, jsonb)', 'v'], ['public.set_looks(uuid, uuid, jsonb)', 'v'],
+    ]) {
+      expect(lines(rows.filter(r => r.section === 'function' && r.object === signature)), signature)
+        .toEqual([`function ${signature} service_role EXECUTE`]);
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
+        has_function_privilege('service_role', p.oid, 'EXECUTE') as service
+        from pg_proc p where p.oid=to_regprocedure(${signature})`, signature).toEqual([{ definer: false, volatility,
+        config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false, service: true }]);
+    }
   });
 
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {

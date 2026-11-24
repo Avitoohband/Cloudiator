@@ -216,6 +216,17 @@ beforeEach(resetIdentity);
 afterAll(() => sql.end());
 
 describe('bag capacity from active bag-slot entitlements', () => {
+  it('lets a full bag hold ten more items immediately after a renown purchase', async () => {
+    const owner = await fighter();
+    await sql`update public.wallets set renown=300 where gladiator_id=${owner.gid}`;
+    await fillTo(owner, 60);
+    await expect(insertSwords(owner, 1)).rejects.toThrow('inventory full');
+    expect(await database.buyBagSlots(owner.actor, { kind: 'buy-bag-slots', operationId: randomUUID() }))
+      .toMatchObject({ ok: true, value: { bagSlotsBought: 1, capacity: 70 } });
+    await fillTo(owner, 70);
+    await expect(insertSwords(owner, 1)).rejects.toThrow('inventory full');
+  });
+
   it('holds 60, 70, 80 and 90 items with 0 to 3 bag-slot entitlements on every path', async () => {
     const seller = await fighter();
     const refusedListing = await listSword(seller);

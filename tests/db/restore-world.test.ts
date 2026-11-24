@@ -182,6 +182,47 @@ describe('Task 22.4: the restore-check world and its invariants', () => {
     expect(result.counts['private.settled_slots']).toBe(world.gids.length * (PRESENT - FIRST + 1));
   });
 
+  it('accepts 90 items after a bag-slot refund and reports 91', () => rollback(async tx => {
+    const [gid] = world.gids;
+    const [{ owner_id: ownerId }] = await tx`select owner_id from public.gladiators where id=${gid}`;
+    const orderId = randomUUID(), providerOrderId = randomUUID(), captureId = randomUUID();
+    await tx`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms,paid_at_ms)
+      values(${orderId},${ownerId},'bag-slots',199,'USD','fake','paid',${CREATED_AT},${CREATED_AT},${CREATED_AT})`;
+    await tx`insert into private.payment_provider_orders(order_id,environment,provider_order_id,capture_id,create_key,capture_key)
+      values(${orderId},'fake',${providerOrderId},${captureId},gen_random_uuid(),gen_random_uuid())`;
+    await tx`insert into public.entitlements(owner_id,sku,slot,source,order_id,granted_at_ms) values
+      (${ownerId},'bag-slots',1,'paypal',${orderId},${CREATED_AT}),
+      (${ownerId},'bag-slots',2,'renown',null,${CREATED_AT}),(${ownerId},'bag-slots',3,'renown',null,${CREATED_AT})`;
+    expect(await tx`select private.bag_capacity(${gid}) as capacity`).toEqual([{ capacity: 90 }]);
+
+    const [{ item }] = await tx`select item from public.item_instances where id=${world.listedItem}`;
+    await tx`with new_items as (
+      select gen_random_uuid() as id from generate_series(1,90-
+        (select count(*)::int from public.item_instances where gladiator_id=${gid}))
+    ) insert into public.item_instances(id,gladiator_id,item)
+      select id,${gid}::uuid,${tx.json(item)}::jsonb||jsonb_build_object('id',id,'ownerId',${gid}::uuid,'reservation',null)
+      from new_items`;
+    const outcome = { environment: 'fake', orderId, providerOrderId, captureId, eventId: null, eventType: null,
+      kind: 'full-refund', amountMinor: 199, currency: 'USD' };
+    expect(await tx`select public.apply_payment_outcome(${tx.json(outcome)}) as refund`)
+      .toEqual([{ refund: { ok: true, orderId, status: 'refunded' } }]);
+    expect(await tx`select private.bag_capacity(${gid}) as capacity, count(*)::int as held
+      from public.item_instances where gladiator_id=${gid}`).toEqual([{ capacity: 80, held: 90 }]);
+    expect((await check(tx)).invariants.inventoryCap).toEqual({ ok: true, violations: 0 });
+
+    // The data load can bypass the capacity guard and leave a genuinely corrupt 91st row.
+    await tx`set local session_replication_role = replica`;
+    const id = randomUUID();
+    await tx`insert into public.item_instances(id,gladiator_id,item)
+      values(${id},${gid},${tx.json({ ...item, id, ownerId: gid, reservation: null })})`;
+    expect((await check(tx)).invariants.inventoryCap).toEqual({ ok: false, violations: 1 });
+
+    // The audit also reads backups made before the entitlements table and capacity helper existed.
+    await tx`alter table public.entitlements rename to restored_entitlements_fixture`;
+    await tx`alter function private.bag_capacity(uuid) rename to restored_bag_capacity_fixture`;
+    expect((await check(tx)).invariants.inventoryCap).toEqual({ ok: false, violations: 1 });
+  }));
+
   it('reports a wallet that differs from its checkpoint plus its ledger, with and without a checkpoint', () => rollback(async tx => {
     const [gid] = world.gids;
     await tx`update public.wallets set money=money+1 where gladiator_id=${gid}`;
@@ -196,7 +237,7 @@ describe('Task 22.4: the restore-check world and its invariants', () => {
     expect((await violations(tx)).walletReconciliation).toBe(1);
   }));
 
-  it('reports a lost grant guard, an orphan, an over-full inventory, a stray listing and a disabled guard', () => rollback(async tx => {
+  it('reports a lost grant guard, an orphan, a stray listing and a disabled guard', () => rollback(async tx => {
     // The data load runs with session_replication_role=replica, so neither guards nor foreign keys stop a damaged copy.
     await tx`set local session_replication_role = replica`;
     const [gid, other] = world.gids;
@@ -210,13 +251,6 @@ describe('Task 22.4: the restore-check world and its invariants', () => {
     await tx`update public.item_instances set gladiator_id=${other},item=jsonb_set(item,'{ownerId}',to_jsonb(${other}::text))
       where id=${world.listedItem}`;
     expect((await violations(tx)).itemsSingleOwner).toBe(1);
-    const [{ held }] = await tx`select count(*)::int as held from public.item_instances where gladiator_id=${gid}`;
-    const template = (await tx`select item from public.item_instances where gladiator_id=${gid} limit 1`)[0].item as Record<string, unknown>;
-    for (let i = held; i <= 60; i++) {
-      const id = randomUUID();
-      await tx`insert into public.item_instances values(${id},${gid},${tx.json({ ...template, id, ownerId: gid } as never)})`;
-    }
-    expect((await violations(tx)).inventoryCap).toBe(1);
     await tx`alter table private.settled_slots disable trigger guard_frozen`;
     expect((await violations(tx)).guardsIntact).toBe(1);
   }));

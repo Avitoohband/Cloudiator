@@ -21,7 +21,7 @@ export type Equipment = Record<EquipmentSlot, string | null>;
 /**
  * `daily-limit` (HTTP 409; nothing is written, so the same operation may be sent again on the next game day, which allows again):
  * the account has sent its 5 feedback of the current game day (send-feedback, patch 1.9), or has made its 200 free changes of the
- * current game day (wear-title, change-appearance and set-tournament-opt-in share them; S-01, 2.0), or has already claimed its
+ * current game day (wear-title, change-appearance, set-tournament-opt-in and set-looks share them; S-01, 2.0), or has already claimed its
  * daily reward in the current UTC day (claim-daily-reward, 2.0). `expired` also answers a buy-back of a sale that can no longer
  * be bought back. `level-required` (HTTP 409; S-04, 2.0; no receipt, so the same operation buys once the gladiator reaches
  * level 3): a buy-listing whose buyer's gladiator is below level 3. `action-limit` (HTTP 409; 2.0, SQL34 A1): the account has
@@ -34,7 +34,7 @@ export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'process
   | 'level-required' | 'action-limit' | 'owned' | 'redeemed' | 'paused';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 /**
- * The answer to a free change (wear-title, change-appearance, set-tournament-opt-in; S-01, 2.0): a command result, or, when the
+ * The answer to a free change (wear-title, change-appearance, set-tournament-opt-in, set-looks; S-01, 2.0): a command result, or, when the
  * gladiator already has what was asked, `{ ok: true, value }` with no receipt id: nothing was written (no receipt, not counted in the
  * day's 200) and the value is today's. A retry of such an operation is decided again (it holds no receipt).
  */

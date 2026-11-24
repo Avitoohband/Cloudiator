@@ -1,0 +1,255 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { account, admin, anonymous, creation, resetIdentity, sql } from '../fixtures/db.ts';
+import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
+import { createPaymentStore } from '../../supabase/functions/_shared/backend/payments.ts';
+import type { SetLooksCommand } from '../../supabase/functions/_shared/contracts/commands.ts';
+import type { PaymentOutcome, Sku } from '../../supabase/functions/_shared/contracts/payments.ts';
+import type { PaidLooks } from '../../supabase/functions/_shared/contracts/reads.ts';
+import { readOwner } from '../../src/lib/api/reads.ts';
+
+const database = createDatabase(admin);
+const store = createPaymentStore(admin);
+const invalid = { ok: false, code: 'invalid' };
+const owned = { ok: false, code: 'owned' };
+const SLOT_MS = 4_800_000;
+
+async function fighter(renown = 0) {
+  const user = await account();
+  const actor = { userId: user.id };
+  const created = await database.createGladiator(actor, creation('Looks ' + randomUUID().slice(0, 8)));
+  if (!created.ok) throw Error(`creation refused: ${created.code}`);
+  const gid = created.value.gladiatorId;
+  await sql`update public.wallets set renown=${renown} where gladiator_id=${gid}`;
+  await sql`update public.gladiators set processed_slot_index=private.planning_now_ms()/4800000 where id=${gid}`;
+  return { ...user, actor, gid };
+}
+type Fighter = Awaited<ReturnType<typeof fighter>>;
+
+const bagCommand = (operationId = randomUUID()) => ({ kind: 'buy-bag-slots' as const, operationId });
+const looksCommand = (banner: SetLooksCommand['banner'], pet: SetLooksCommand['pet']): SetLooksCommand =>
+  ({ kind: 'set-looks', operationId: randomUUID(), banner, pet });
+const receipt = (owner: Fighter, operationId: string) => sql`select receipt_id, result from public.operation_receipts
+  where owner_id=${owner.id} and operation_id=${operationId}`;
+const storedLooks = (owner: Fighter) => sql`select look_banner, look_pet, xmin::text as row_version
+  from public.gladiators where id=${owner.gid}`;
+const budget = (owner: Fighter) => sql`select used from private.free_changes where owner_id=${owner.id}`;
+
+async function reserve(owner: Fighter, sku: Sku) {
+  const reserved = await store.reserve(owner.id, sku);
+  if (!reserved.ok) throw Error(`reservation refused: ${reserved.code}`);
+  return reserved.order;
+}
+
+async function open(owner: Fighter, sku: Sku) {
+  const order = await reserve(owner, sku);
+  const providerOrderId = randomUUID();
+  expect(await store.attach(order.id, providerOrderId, `http://127.0.0.1:54399/checkoutnow?token=${providerOrderId}`))
+    .toEqual({ ok: true });
+  return { ...order, providerOrderId };
+}
+
+async function capture(owner: Fighter, sku: Sku): Promise<PaymentOutcome> {
+  const { id, environment, providerOrderId, amountMinor, currency } = await open(owner, sku);
+  expect(await store.beginCapture(id, owner.id)).toMatchObject({ status: 'capturing' });
+  return { orderId: id, environment, providerOrderId, captureId: randomUUID(), amountMinor, currency,
+    eventId: null, eventType: null, kind: 'completed' };
+}
+
+async function pay(owner: Fighter, sku: Sku) {
+  const completed = await capture(owner, sku);
+  expect(await store.apply(completed)).toEqual({ ok: true, orderId: completed.orderId, status: 'paid' });
+  return completed;
+}
+
+async function expectPublicLooks(gid: string, looks: PaidLooks) {
+  const [world, profile] = await Promise.all([
+    anonymous.from('world_actor_reads').select('actor').eq('gladiator_id', gid).single(),
+    anonymous.from('public_profile_reads').select('profile').eq('gladiator_id', gid).single(),
+  ]);
+  expect(world.error).toBeNull();
+  expect(world.data?.actor.looks).toEqual(looks);
+  expect(profile.error).toBeNull();
+  expect(profile.data?.profile.actor.looks).toEqual(looks);
+}
+
+describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
+  let settings: { checkout_enabled: boolean; environment: string } | undefined;
+  beforeAll(async () => {
+    [settings] = await sql<{ checkout_enabled: boolean; environment: string }[]>`
+      select checkout_enabled,environment from public.payment_settings where singleton`;
+    // Bag purchases require the current slot. The shared free-change budget also resets at a slot boundary.
+    const [{ remaining }] = await sql<{ remaining: number }[]>`
+      select (${SLOT_MS}::int-private.planning_now_ms()%${SLOT_MS}::int)::int as remaining`;
+    if (remaining < 120_000) await new Promise(resolve => setTimeout(resolve, remaining + 1_000));
+  }, 151_000);
+  beforeEach(async () => {
+    await resetIdentity();
+    await sql`update public.payment_settings set checkout_enabled=true, environment='fake' where singleton`;
+  });
+  afterAll(async () => {
+    try {
+      if (settings) await sql`update public.payment_settings set checkout_enabled=${settings.checkout_enabled},
+        environment=${settings.environment} where singleton`;
+    } finally {
+      await sql.end();
+    }
+  });
+
+  it('refuses malformed RPC wrappers and command payloads', async () => {
+    const owner = await fighter(300);
+    const operationId = randomUUID();
+    for (const [rpc, command] of [
+      ['buy_bag_slots', bagCommand(operationId)],
+      ['set_looks', { ...looksCommand('none', 'none'), operationId }],
+    ] as const) {
+      for (const input of ['scalar', { command: null }, { command, extra: true }, { command: { ...command, ownerId: owner.id } }]) {
+        const { error, data } = await admin.rpc(rpc, { actor_id: owner.id, operation_id: operationId, input });
+        expect(error).toBeNull();
+        expect(data).toEqual(invalid);
+      }
+    }
+    expect(await receipt(owner, operationId)).toEqual([]);
+    expect(await budget(owner)).toEqual([]);
+  });
+
+  it('buys +10 bag slots for 300 available renown, up to 3 across renown, PayPal and coupons', async () => {
+    const owner = await fighter(600);
+    const command = bagCommand();
+    const buy = (request = bagCommand()) => database.buyBagSlots(owner.actor, request);
+    await sql`insert into public.reservations(gladiator_id,operation_id,money,renown,status)
+      values(${owner.gid},${randomUUID()},0,301,'held')`;
+    expect(await buy(command)).toEqual({ ok: false, code: 'insufficient-funds' });
+    expect(await receipt(owner, command.operationId)).toEqual([]);
+    expect(await readOwner(owner.client)).toMatchObject({ inventoryCapacity: 60, wallets: { renown: 600 } });
+    await sql`update public.reservations set renown=300 where gladiator_id=${owner.gid}`;
+
+    const openOrder = await open(owner, 'bag-slots');
+    const bought = await buy(command);
+    expect(bought).toEqual({ ok: true, receiptId: expect.any(String), value: { bagSlotsBought: 1, capacity: 70 } });
+    if (!bought.ok) throw Error('renown purchase refused');
+    expect(await receipt(owner, command.operationId)).toEqual([{ receipt_id: bought.receiptId, result: bought }]);
+    expect(await store.beginCapture(openOrder.id, owner.id)).toEqual({ status: 'cancelled' });
+    expect(await sql`select o.paid_at_ms,p.capture_id,o.closed_at_ms is not null as closed
+      from public.payment_orders o join private.payment_provider_orders p on p.order_id=o.id where o.id=${openOrder.id}`)
+      .toEqual([{ paid_at_ms: null, capture_id: null, closed: true }]);
+    expect(await readOwner(owner.client)).toMatchObject({ inventoryCapacity: 70, wallets: { renown: 300 },
+      reservedFees: { renown: 300 }, looks: { bagSlotsBought: 1 } });
+    await sql`update public.reservations set status='refunded' where gladiator_id=${owner.gid}`;
+
+    const paypal = await pay(owner, 'bag-slots');
+    expect(await readOwner(owner.client)).toMatchObject({ inventoryCapacity: 80, looks: { bagSlotsBought: 2 } });
+    const inFlight = await capture(owner, 'bag-slots');
+    const blocked = bagCommand();
+    expect(await buy(blocked)).toEqual(owned);
+    expect(await store.facts(inFlight.orderId)).toMatchObject({ status: 'capturing' });
+    expect(await store.apply({ ...inFlight, kind: 'pending' })).toMatchObject({ ok: true, status: 'pending' });
+    expect(await buy(blocked)).toEqual(owned);
+    expect(await store.facts(inFlight.orderId)).toMatchObject({ status: 'pending' });
+    expect(await receipt(owner, blocked.operationId)).toEqual([]);
+    expect(await store.apply({ ...inFlight, kind: 'declined' })).toMatchObject({ ok: true, status: 'failed' });
+
+    // Task 5 implements redemption. Seed the resulting coupon entitlement here.
+    const redemptionId = randomUUID();
+    await sql`insert into public.entitlements(owner_id,sku,slot,source,redemption_id,granted_at_ms)
+      values(${owner.id},'bag-slots',3,'coupon',${redemptionId},private.planning_now_ms())`;
+    expect(await buy(blocked)).toEqual(owned);
+    expect(await buy(command)).toEqual(bought);
+    expect(await readOwner(owner.client)).toMatchObject({ inventoryCapacity: 90, wallets: { renown: 300 }, looks: { bagSlotsBought: 3 } });
+    expect(await sql`select slot,source,order_id,redemption_id from public.entitlements
+      where owner_id=${owner.id} and sku='bag-slots' and status='active' order by slot`).toEqual([
+      { slot: 1, source: 'renown', order_id: null, redemption_id: null },
+      { slot: 2, source: 'paypal', order_id: paypal.orderId, redemption_id: null },
+      { slot: 3, source: 'coupon', order_id: null, redemption_id: redemptionId },
+    ]);
+    expect(await sql`select receipt_id,money_delta::int,renown_delta::int from public.wallet_ledger
+      where gladiator_id=${owner.gid} and reason='bag-slots'`)
+      .toEqual([{ receipt_id: bought.receiptId, money_delta: 0, renown_delta: -300 }]);
+
+    const other = await fighter(300);
+    const createdOrder = await reserve(other, 'bag-slots');
+    expect(await database.buyBagSlots(other.actor, bagCommand())).toMatchObject({ ok: true, value: { bagSlotsBought: 1, capacity: 70 } });
+    expect(await store.beginCapture(createdOrder.id, other.id)).toEqual({ status: 'cancelled' });
+  });
+
+  it('wears only owned looks, writes nothing for the current choice and counts as a free change', async () => {
+    const owner = await fighter();
+    const set = (command: SetLooksCommand) => database.setLooks(owner.actor, command);
+    const before = await storedLooks(owner);
+    for (const command of [looksCommand('arena', 'none'), looksCommand('supporter', 'none'), looksCommand('none', 'camp-dog')]) {
+      expect(await set(command)).toEqual(invalid);
+      expect(await receipt(owner, command.operationId)).toEqual([]);
+    }
+    expect(await storedLooks(owner)).toEqual(before);
+    expect(await budget(owner)).toEqual([]);
+
+    await sql`insert into public.owned_cosmetics(gladiator_id,catalog_id,catalog_version) values(${owner.gid},'banner','v1')`;
+    await pay(owner, 'camp-dog');
+    await sql`insert into private.free_changes(owner_id,game_day,used) values(${owner.id},private.planning_now_ms()/14400000,199)`;
+    const equip = looksCommand('arena', 'camp-dog');
+    const equipped = await set(equip);
+    expect(equipped).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'arena', pet: 'camp-dog' } });
+    expect(await receipt(owner, equip.operationId)).toEqual([{ receipt_id: expect.any(String), result: equipped }]);
+    const after = await storedLooks(owner);
+    expect(after).toEqual([{ look_banner: 'arena', look_pet: 'camp-dog', row_version: expect.any(String) }]);
+    expect(await budget(owner)).toEqual([{ used: 200 }]);
+
+    const same = looksCommand('arena', 'camp-dog');
+    expect(await set(same)).toEqual({ ok: true, value: { banner: 'arena', pet: 'camp-dog' } });
+    expect(await receipt(owner, same.operationId)).toEqual([]);
+    const over = looksCommand('none', 'none');
+    expect(await set(over)).toEqual({ ok: false, code: 'daily-limit' });
+    expect(await receipt(owner, over.operationId)).toEqual([]);
+    expect(await set(equip)).toEqual(equipped);
+    expect(await set({ ...equip, pet: 'none' })).toEqual({ ok: false, code: 'conflict' });
+    expect(await storedLooks(owner)).toEqual(after);
+    expect(await budget(owner)).toEqual([{ used: 200 }]);
+  });
+
+  it('shows the Arena banner until its owner chooses, then the chosen banner and pet, and None after a refund', async () => {
+    const owner = await fighter(100);
+    const see = (looks: PaidLooks) => expectPublicLooks(owner.gid, looks);
+    const set = (banner: SetLooksCommand['banner'], pet: SetLooksCommand['pet']) =>
+      database.setLooks(owner.actor, looksCommand(banner, pet));
+    const none = { banner: null, pet: null };
+    await see(none);
+    // Operator fixtures simulate pre-existing invalid choices and exercise the projector independently of set_looks.
+    await sql`update public.gladiators set look_banner='arena',look_pet='camp-dog' where id=${owner.gid}`;
+    await see(none);
+    await sql`update public.gladiators set look_banner='supporter' where id=${owner.gid}`;
+    await see(none);
+    await sql`update public.gladiators set look_banner=null,look_pet=null where id=${owner.gid}`;
+
+    // A fighter who already earned a title will not get an automatic worn-title update on Arena banner purchase.
+    await sql`select private.set_title_count(${owner.gid},'trainings',10)`;
+    await sql`select private.award_titles(${owner.gid},private.planning_now_ms(),null,'result',null)`;
+    expect(await database.inventory(owner.actor, { kind: 'buy-shop', operationId: randomUUID(), catalogId: 'banner',
+      catalogVersion: 'v1', quantity: 1 })).toMatchObject({ ok: true, value: { cosmeticId: 'banner' } });
+    await see({ banner: 'arena', pet: null });
+    expect(await set('none', 'none')).toMatchObject({ ok: true, receiptId: expect.any(String), value: { banner: 'none', pet: 'none' } });
+    await see(none);
+
+    const banner = await pay(owner, 'supporter-banner');
+    const dog = await pay(owner, 'camp-dog');
+    await see(none);
+    expect(await set('supporter', 'camp-dog')).toMatchObject({ ok: true, value: { banner: 'supporter', pet: 'camp-dog' } });
+    await see({ banner: 'supporter', pet: 'camp-dog' });
+    expect(await store.apply({ ...banner, kind: 'full-refund' })).toMatchObject({ ok: true, status: 'refunded' });
+    await see({ banner: null, pet: 'camp-dog' });
+    expect(await store.apply({ ...dog, kind: 'full-refund' })).toMatchObject({ ok: true, status: 'refunded' });
+    await see(none);
+    expect(await storedLooks(owner)).toMatchObject([{ look_banner: 'none', look_pet: null }]);
+    expect(await set('supporter', 'none')).toEqual(invalid);
+    expect(await set('none', 'camp-dog')).toEqual(invalid);
+    await see(none);
+
+    const nextBanner = await pay(owner, 'supporter-banner');
+    expect(await set('supporter', 'none')).toMatchObject({ ok: true });
+    await see({ banner: 'supporter', pet: null });
+    // An operator revocation changes only the entitlement. It must immediately hide the retained look in both public reads.
+    await sql`update public.entitlements set status='revoked', revoked_at_ms=greatest(granted_at_ms,private.planning_now_ms()),
+      revoke_reason='operator' where order_id=${nextBanner.orderId}`;
+    expect(await storedLooks(owner)).toMatchObject([{ look_banner: 'supporter', look_pet: null }]);
+    await see(none);
+  });
+});

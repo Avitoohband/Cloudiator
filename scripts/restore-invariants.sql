@@ -10,7 +10,7 @@
 --                                (Decision 3's invariant with the folded part in private.wallet_checkpoints)
 --     itemsSingleOwner           each item names its own row and owner; a pending build or open listing only holds an
 --                                item its own character owns; an item is in at most one open listing
---     inventoryCap               no character holds more than 60 items
+--     inventoryCap               no character holds more than 90 items, including after bag-slot refunds
 --     seasonAwardsUnique         one award per (season, character), per (season, league, place) and per receipt
 --     foreignKeys                no orphan row under any public or private foreign key (the data load bypasses them)
 --     guardsIntact               the grant and ownership guard triggers exist and no public/private trigger is disabled
@@ -65,7 +65,8 @@ with tables as (
       +(select count(*) from private.market_listings m where m.status='open' and not exists(select 1 from public.item_instances i
           where i.id=m.item_id and i.gladiator_id=m.seller_gladiator_id))
       +(select count(*)-count(distinct item_id) from private.market_listings where status='open') as items_single_owner,
-    (select count(*) from (select gladiator_id from public.item_instances group by gladiator_id having count(*)>60) x) as inventory_cap,
+    -- Refunds may reduce the current bag capacity while leaving valid item rows in place.
+    (select count(*) from (select gladiator_id from public.item_instances group by gladiator_id having count(*)>90) x) as inventory_cap,
     (select (count(*)-count(distinct (season_index,gladiator_id)))+(count(*)-count(distinct (season_index,league,place)))
        +(count(*)-count(distinct receipt_id)) from private.season_awards) as season_awards_unique,
     (select coalesce(sum(orphans),0) from foreign_keys) as foreign_keys,

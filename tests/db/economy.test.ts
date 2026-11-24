@@ -1170,7 +1170,8 @@ describe('the Arena banner', () => {
     expect(await response.json()).toMatchObject({ ok: true, value: { cosmeticId: 'banner', renownDebit: 50 } });
     expect(await sql`select renown::int from public.wallets where gladiator_id=${owner.gid}`).toEqual([{ renown: 0 }]);
     // Patch 1.7 (M28): the banner also earns Bannerman, its first title, worn at once; the profile shows the worn id and the count.
-    expect(await profile(owner.gid)).toEqual({ ...beforeProfile, banner: true, titlesEarned: 1, titles: ['bannerman'], actor: { ...beforeProfile.actor, title: 'bannerman' } });
+    expect(await profile(owner.gid)).toEqual({ ...beforeProfile, banner: true, titlesEarned: 1, titles: ['bannerman'],
+      actor: { ...beforeProfile.actor, title: 'bannerman', looks: { banner: 'arena', pet: null } } });
     expect((await profile(other.gid)).banner).toBe(false);
     expect(Number((await revision()).revision.split(':')[0])).toBeGreaterThan(Number(beforeRevision.revision.split(':')[0]));
     // Existing projection upserts must retain ownership without re-purchasing.
@@ -1186,8 +1187,10 @@ describe('the Arena banner', () => {
     expect((await profile(owner.gid)).banner).toBe(false);
     await sql.begin(async tx => {
       await tx`alter table public.owned_cosmetics disable trigger publish_banner`;
+      await tx`alter table public.owned_cosmetics disable trigger project_changed_character`;
       await tx`insert into public.owned_cosmetics(gladiator_id,catalog_id,catalog_version,binding)
         values(${owner.gid},'banner','v1','bound')`;
+      await tx`alter table public.owned_cosmetics enable trigger project_changed_character`;
       await tx`alter table public.owned_cosmetics enable trigger publish_banner`;
     });
     expect((await profile(owner.gid)).banner).toBe(false);
@@ -1210,7 +1213,7 @@ describe('the Arena banner', () => {
       expect((await sql`select private.receipted_command_kinds() as kinds`)[0].kinds).toEqual([...RECEIPTED_KINDS].sort());
       // SQL36 section 3 restores the entitlements in the owner read after SQL35's fixed-capacity view.
       expect(await ownerState(owner)).toMatchObject({ inventoryCapacity: 70, looks: { bagSlotsBought: 1 } });
-      expect((await profile(owner.gid)).banner).toBe(true);
+      expect(await profile(owner.gid)).toMatchObject({ banner: true, actor: { looks: { banner: 'arena', pet: null } } });
       expect((await profile(other.gid)).banner).toBe(false);
       const filled = await profile(owner.gid);
       await reapplyEconomy();

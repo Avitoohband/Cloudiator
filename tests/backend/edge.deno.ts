@@ -88,3 +88,32 @@ Deno.test('Edge runtime routes wear-title to its own transaction and refuses an 
   if (extra.status !== 400) throw new Error('Extra authority was not refused');
   if (JSON.stringify(calls) !== JSON.stringify([{ actor: { userId: id }, command }])) throw new Error('The transaction got more than the parsed command');
 });
+
+Deno.test('Edge runtime returns a receipt-free set-looks success for an unchanged choice', async () => {
+  const operationId = '8d2f0216-c41a-4056-89aa-8f0c1da612e0';
+  const userId = '7d2f0216-c41a-4056-89aa-8f0c1da612e0';
+  const command = { kind: 'set-looks', operationId, banner: 'none', pet: 'none' };
+  let calls = 0;
+  const refuse = async () => { throw new Error('A Looks change reached another transaction'); };
+  const database = {
+    plan: refuse, inventory: refuse, market: refuse, createGladiator: refuse, setTournamentOptIn: refuse,
+    changeAppearance: refuse, wearTitle: refuse, readMessage: refuse, seeNotifications: refuse, sendFeedback: refuse,
+    buyBack: refuse, claimDailyReward: refuse, drinkStaminaPotion: refuse, salvageItem: refuse, forgeUpgrade: refuse,
+    buyBagSlots: refuse, redeemCoupon: refuse,
+    consumeRateLimit: async () => null,
+    setLooks: async (actor, input) => {
+      calls++;
+      if (actor.userId !== userId || input.operationId !== operationId || input.banner !== 'none' || input.pet !== 'none') {
+        throw new Error('The Looks transaction received the wrong actor or choice');
+      }
+      return { ok: true, value: { banner: 'none', pet: 'none' } };
+    },
+  } satisfies Parameters<typeof handleCommand>[1]['database'];
+  const response = await handleCommand(new Request('http://local', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command) }), {
+    allowedOrigins: [], verifyActor: async () => ({ userId }), database,
+  });
+  const result = await response.json();
+  if (response.status !== 200 || calls !== 1 || result.ok !== true || 'receiptId' in result
+    || result.value?.banner !== 'none' || result.value?.pet !== 'none') throw new Error('Receipt-free Looks response failed');
+});

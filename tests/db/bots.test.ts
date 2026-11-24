@@ -288,10 +288,10 @@ describe('trusted identity and public disclosure', () => {
       const { data: actor, error: actorError } = await client.from('world_actor_reads').select('actor').eq('gladiator_id', gid).single();
       expect(actorError).toBeNull();
       expect(actor?.actor).toMatchObject({ gladiatorId: gid, name: 'Tullia', botTeam: 'ludus-nimbus', appearance: null,
-        botDuty: 'off-duty', botReturnsAtMs: null });
+        botDuty: 'off-duty', botReturnsAtMs: null, looks: { banner: null, pet: null } });
       expect(Object.keys(actor?.actor).sort()).toEqual([
         'activityId', 'activityStatus', 'appearance', 'botDuty', 'botReturnsAtMs', 'botTeam', 'classId', 'endsAtMs', 'equipmentSilhouettes', 'gladiatorId',
-        'league', 'level', 'location', 'name', 'phase', 'resting', 'startsAtMs', 'title', 'visibleStage',
+        'league', 'level', 'location', 'looks', 'name', 'phase', 'resting', 'startsAtMs', 'title', 'visibleStage',
       ]);
       const { data: bot, error: botError } = await client.from('public_profile_reads').select('profile').eq('gladiator_id', gid).single();
       expect(botError).toBeNull();

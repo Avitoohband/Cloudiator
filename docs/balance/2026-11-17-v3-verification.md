@@ -88,9 +88,11 @@ Same L10 neutral Sword mirror, seeds and side order. One health potion carried f
 
 The verifier writes source-manifest.json before dispatching the first sample and checks the hashes again before reporting. Evidence includes the saved verifier/test sources, row checkpoints, logs and all sampled outcomes. Baseline rows are the recorded proposal controls, not a new v2 run. No population forecast or new IID confidence claim is made.
 
+The saved Round 8 JSON and Markdown files archive the superseded dungeon helper experiments, and the source manifest records their hashes. The final boss rewards come from the proposal’s Round 10 copy sheet.
+
 The classless expedition orchestration is an explicit limitation: the shipped retained planner cannot consume neutral builds. These rows exercise the real fighter and battle engine under the shipped combat rules; live-class rows exercise the full planner. The separately labelled chance-only and demotion constructions reproduce the proposal diagnostics and do not change the rules the game ships.
 
-Validation results are recorded in codex-evidence/balance-t18/checks.json and the accompanying logs. Evidence is local and must not be committed. The controller reruns sandbox-denied fixtures natively. No commit, install, network, Docker, database, Supabase CLI or production action was performed.
+Validation results are recorded in codex-evidence/balance-t18/checks.json and the accompanying logs.
 
 ## SHA-256 before sampling
 
@@ -208,4 +210,3 @@ These fourteen rows reproduce the full diagnostic families, including the three 
 - Independent declared-recipe input audit: **1,782/1,782** snapshots matched. All **324/324** proposed weapon alias references match the sampled matrix.
 - The saved closure reader checks the finalized report pair, archived source hashes, every outcome string, diagnostic construction values, classification counts and unchanged base commit. Its output is **codex-evidence/balance-t18/fix-round-1/closure-audit.json**.
 - Commands and log hashes: **codex-evidence/balance-t18/fix-round-1/checks.json**. The prior run is preserved under **codex-evidence/balance-t18/run-02**; this fresh run is under **codex-evidence/balance-t18/fix-round-1/run**.
-- No shipped game code, retained rule constant, other worktree, production resource, browser or network was changed or accessed. No commit was made.

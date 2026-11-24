@@ -26,12 +26,14 @@ function GameRoute() {
   const previewAway = fixture && search.get('as') === 'away' ? day === 'small' || day === 'empty' ? day : 'big' : undefined;
   const previewBag = fixture && search.get('bag') === 'demo' ? 'demo' : undefined;
   const previewRules = fixture && search.get('rules') === 'v3' ? 'v3' : undefined;
+  const looks = search.get('looks');
+  const previewLooks = fixture && (looks === 'supporter' || looks === 'arena' || looks === 'none' || looks === 'camp-dog') ? looks : undefined;
   const signin = search.get('signin');
   const signInResult: SignInResult | null = signin === 'cancelled' || signin === 'failed' ? signin : null;
   const scene = useMemo(() => sceneOf(search), [search]);
   // `?perf=1` shows the frame-rate overlay (plan Decision 2), in every build; nothing samples frames without it.
   const perf = search.get('perf') === '1';
-  return <CampShell fixture={fixture} previewAs={previewAs} previewResting={previewResting} previewAway={previewAway} previewBag={previewBag} previewRules={previewRules} fixtureRefused={requested && !fixture} signInResult={signInResult}
+  return <CampShell fixture={fixture} previewAs={previewAs} previewResting={previewResting} previewAway={previewAway} previewBag={previewBag} previewRules={previewRules} previewLooks={previewLooks} fixtureRefused={requested && !fixture} signInResult={signInResult}
     scene={scene} perf={perf} />;
 }
 

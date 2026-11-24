@@ -1,6 +1,6 @@
 import type { CommandResult, GameCommand } from '@contracts/commands';
 import type { RevealedTimeline } from '@contracts/events';
-import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState, PublicActor, SeasonView } from '@contracts/reads';
+import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState, PaidLooks, PublicActor, SeasonView } from '@contracts/reads';
 import { validAppearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -187,7 +187,8 @@ const RESULTS_V3 = resultPages([v3EveningResult(V3_EVENING), ...RESULTS_FIXTURE.
  * resting at home in the current slot: drawn nowhere in the camp, and with no `restingUntilSlot` until this preview has
  * answered a presence, then the next slot, as the server answers it (Task 23.8).
  */
-export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo'; away?: AwaySample; rules?: 'v3' } = {}): GameGateway {
+export type LooksSample = 'supporter' | 'arena' | 'none' | 'camp-dog';
+export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo'; away?: AwaySample; rules?: 'v3'; looks?: LooksSample } = {}): GameGateway {
   const resting = options.resting === true, away = options.away;
   // 2.0 (`?mode=fixture&rules=v3`): the revision names rules v3, Aster wears the rare Spear, and her last evening, a Platinum page and the
   // seasons opened under v3 show; every other preview keeps its v2 texts and samples unchanged.
@@ -196,8 +197,14 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
   const seasonViews = v3 ? FIXTURE_SEASON_VIEWS.map(season => (season.closedAtMs === null ? { ...season, rulesVersion: RULES_V3.version } : season)) : FIXTURE_SEASON_VIEWS;
   /** The resting preview: whether a presence has been answered since the gladiator began resting. */
   let signalled = false;
-  const world = resting ? { ...FIXTURE_WORLD, actors: FIXTURE_WORLD.actors.map(a => (a.gladiatorId === OWNER_ID ? restingActor(a) : a)) } : FIXTURE_WORLD;
-  const profiles = resting ? { ...FIXTURE_PROFILES, [OWNER_ID]: { ...FIXTURE_PROFILES[OWNER_ID], actor: restingActor(FIXTURE_PROFILES[OWNER_ID].actor) } } : FIXTURE_PROFILES;
+  // Opt-in paid Looks samples keep the earned Arena banner, so None and Supporter exercise its override.
+  const looks: PaidLooks | undefined = options.looks ? { banner: options.looks === 'supporter' ? 'supporter' : options.looks === 'arena' ? 'arena' : null,
+    pet: options.looks === 'supporter' || options.looks === 'camp-dog' ? 'camp-dog' : null } : undefined;
+  const sampleActor = (actor: PublicActor) => looks && actor.gladiatorId === OWNER_ID ? { ...actor, looks } : actor;
+  const baseWorld = resting ? { ...FIXTURE_WORLD, actors: FIXTURE_WORLD.actors.map(a => (a.gladiatorId === OWNER_ID ? restingActor(a) : a)) } : FIXTURE_WORLD;
+  const world = looks ? { ...baseWorld, actors: baseWorld.actors.map(sampleActor) } : baseWorld;
+  const baseProfiles = resting ? { ...FIXTURE_PROFILES, [OWNER_ID]: { ...FIXTURE_PROFILES[OWNER_ID], actor: restingActor(FIXTURE_PROFILES[OWNER_ID].actor) } } : FIXTURE_PROFILES;
+  const profiles = looks ? { ...baseProfiles, [OWNER_ID]: { ...baseProfiles[OWNER_ID], actor: sampleActor(baseProfiles[OWNER_ID].actor) } } : baseProfiles;
   const unavailable = async (): Promise<never> => {
     throw Object.assign(new Error('This read is unavailable in the fixture preview.'), { code: 'unavailable' as const });
   };
@@ -230,6 +237,7 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         ...(away === 'big' ? { readIds: [] } : {}),
         newNotifications: notifications.filter(note => note.settledAtMs > seenMs).length + titleNoticeCount(sampleTitles, seenMs), notificationsSeenMs: seenMs },
         ownedCosmetics: structuredClone(OWNER_COSMETICS),
+        ...(looks ? { looks: { banner: looks.banner ?? 'none', pet: looks.pet, owned: ['supporter-banner', 'camp-dog'] as const, bagSlotsBought: 0 } } : {}),
         dailyReward: { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / DAY_MS) + 1) * DAY_MS, claimed: null },
         staminaPotions: { drunkToday: 0, nextGameDayAtMs: (Math.floor(worldFixture.serverNowMs / 14_400_000) + 1) * 14_400_000 } });
       return away ? { ...owner, wornTitle: null, titles: structuredClone([...sampleTitles]), progression: { ...summaryProgression } } : owner;

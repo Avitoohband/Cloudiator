@@ -10,6 +10,7 @@
 .banner > :last-child { position: absolute; left: -24px; top: -8px; }
 .portrait { position: absolute; left: 50%; bottom: 14px; width: 104px; height: 124px; transform: translateX(-50%) scale(2.5); transform-origin: 50% 100%; }
 .portrait > div { border: 0; border-radius: 0; background: transparent; }
+.pet { position: absolute; right: 4px; bottom: 18px; transform: scale(2); transform-origin: right bottom; image-rendering: pixelated; background-repeat: no-repeat; }
 .content { min-width: 0; overflow-wrap: anywhere; }
 .name { margin: 0; font: 700 36px/1.1 Georgia, 'Palatino Linotype', serif; }
 .title { margin: 2px 0 4px; font: italic 700 20px Georgia, serif; color: var(--gold); }
@@ -36,6 +37,7 @@
   .portrait { bottom: 12px; transform: translateX(-50%) scale(1.55); }
   .shadow { bottom: 18px; width: 150px; height: 22px; }
   .banner { left: 18px; bottom: 24px; height: 150px; transform: scale(.64); transform-origin: left bottom; }
+  .pet { right: 2px; bottom: 14px; transform: scale(1.5); }
   .name { font-size: 28px; }
   .title { font-size: 17px; }
   .achievements { grid-template-columns: repeat(2, minmax(0, 1fr)); }

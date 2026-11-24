@@ -7,6 +7,7 @@ import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { routeLiveReads, seedSession } from './live-routes';
 import { openMenu, quietArrivals } from './shell-helpers';
 import { withinPhone } from './items-flow';
+import { openSection } from './section-helpers';
 
 async function showoffFlow(context: BrowserContext) {
   const user = await seedSession(context);
@@ -82,5 +83,61 @@ test.describe('Showoff fixture preview', () => {
     await profile.getByRole('button', { name: '✦ Showoff card', exact: true }).click();
     const card = page.getByRole('dialog', { name: 'Aster, showoff card', exact: true });
     await expect(card).toBeVisible(); await expect(card.locator('[data-showoff-slot]')).toHaveCount(5);
+  });
+
+  for (const as of ['player', 'visitor']) {
+    test(`Supporter Banner choice replaces the earned Arena banner (${as}, fixture Showoff)`, async ({ page, context }) => {
+      await quietArrivals(context); await page.setViewportSize({ width: 360, height: 780 });
+      await page.goto(`/game/?mode=fixture&looks=supporter&as=${as}`);
+      const profile = await openProfile(page, 'Aster');
+      await expect(profile.getByText('Supporter', { exact: true })).toBeVisible();
+      await profile.getByRole('button', { name: '✦ Showoff card', exact: true }).click();
+      const card = page.getByRole('dialog', { name: 'Aster, showoff card', exact: true });
+      await expect(card.locator('[data-showoff-banner="supporter-banner"]')).toBeVisible();
+      await expect(card.locator('[data-item-icon="supporter-banner"]')).toBeVisible();
+      await expect(card.locator('[data-item-icon="banner"]')).toHaveCount(0);
+      await expect(card.locator('[data-showoff-pet="camp-dog"]')).toBeVisible();
+      await withinPhone(page, card); expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const close = (await card.getByRole('button', { name: 'Close', exact: true }).boundingBox())!;
+      expect(close.width).toBeGreaterThanOrEqual(44); expect(close.height).toBeGreaterThanOrEqual(44);
+    });
+
+    test(`None choice hides an earned Arena banner (${as}, fixture Showoff)`, async ({ page, context }) => {
+      await quietArrivals(context); await page.goto(`/game/?mode=fixture&looks=none&as=${as}`);
+      const profile = await openProfile(page, 'Aster');
+      await profile.getByRole('button', { name: '✦ Showoff card', exact: true }).click();
+      const card = page.getByRole('dialog', { name: 'Aster, showoff card', exact: true });
+      await expect(card).toBeVisible();
+      await expect(card.locator('[data-showoff-banner]')).toHaveCount(0);
+      await expect(card.locator('[data-showoff-pet]')).toHaveCount(0); await expect(card).not.toContainText('Looks:');
+    });
+
+    test(`camp dog choice sits beside the portrait without a banner (${as}, fixture Showoff)`, async ({ page, context }) => {
+      await quietArrivals(context); await page.goto(`/game/?mode=fixture&looks=camp-dog&as=${as}`);
+      const profile = await openProfile(page, 'Aster');
+      await profile.getByRole('button', { name: '✦ Showoff card', exact: true }).click();
+      const card = page.getByRole('dialog', { name: 'Aster, showoff card', exact: true });
+      await expect(card.locator('[data-showoff-pet="camp-dog"][data-pet-frame="pet-camp-dog/sit/se/0"]')).toBeVisible();
+      await expect(card.locator('[data-showoff-banner]')).toHaveCount(0);
+      await expect(card).toContainText('Looks: Camp dog. Skins and dyes will show here too.');
+    });
+  }
+
+  test('Looks opens the owner Showoff card and returns focus after Close and Escape (fixture Showoff)', async ({ page, context }) => {
+    await quietArrivals(context); await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto('/game/?mode=fixture&looks=supporter');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
+    const button = menu.getByRole('region', { name: 'Looks', exact: true }).getByRole('button', { name: '✦ Open my Showoff card', exact: true });
+    await expect(button).toBeVisible();
+    const box = (await button.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);
+    await button.click();
+    const card = page.getByRole('dialog', { name: 'Aster, showoff card', exact: true });
+    await expect(card).toBeVisible(); await expect(card.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    await expect(card.locator('[data-showoff-banner="supporter-banner"]')).toBeVisible();
+    await card.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(card).toHaveCount(0); await expect(button).toBeFocused();
+    await button.press('Enter'); await expect(card).toBeVisible(); await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0); await expect(button).toBeFocused(); await expect(menu).toBeVisible();
   });
 });

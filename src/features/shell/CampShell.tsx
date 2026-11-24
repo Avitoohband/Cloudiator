@@ -51,6 +51,7 @@ import type { DailyRewardActions } from '../daily-reward/DailyRewardButton';
 import type { PublicActivitySummary } from '@contracts/events';
 import type { OwnerState } from '@contracts/reads';
 import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
+import type { LooksSample } from '../../lib/api/fixture-gateway';
 import { useGameState } from '../character/useGameState';
 import { CharacterPanel, PLAN_SECTION } from '../character/CharacterPanel';
 import { withOwnerLooks } from '../character/looks';
@@ -67,6 +68,7 @@ import { ArrivalBannerView, ArrivalSlot } from '../arrivals/ArrivalBanner';
 import { useArrivals } from '../arrivals/useArrivals';
 import { useBannerPlace } from '../arrivals/useBannerPlace';
 import { ProfileLayer, type CompareProp } from '../character/ProfileCard';
+import { OwnShowoff } from '../showoff/ShowoffCard';
 import { ownBuild } from '../character/profile-card';
 import { SchedulePanel } from '../schedule/SchedulePanel';
 import { activityCosts, partVerdicts } from '../schedule/rest-stamina';
@@ -246,7 +248,7 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
   </>;
 }
 
-export function CampShell({ fixture, previewAs, previewResting = false, previewAway, previewBag, previewRules, fixtureRefused = false, signInResult = null, scene = null, perf = false }: {
+export function CampShell({ fixture, previewAs, previewResting = false, previewAway, previewBag, previewRules, previewLooks, fixtureRefused = false, signInResult = null, scene = null, perf = false }: {
   fixture: boolean;
   previewAs?: 'visitor' | 'player';
   /** `?as=resting` (fixture mode only): the player's gladiator rests at home (Task 23.9). */
@@ -256,6 +258,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   previewBag?: 'demo';
   /** `?rules=v3` (fixture mode only, 2.0): the preview under rules v3. */
   previewRules?: 'v3';
+  /** `?looks=supporter|arena|none|camp-dog` (fixture mode only): equipped public Looks on Aster. */
+  previewLooks?: LooksSample;
   /** `?mode=fixture` was asked for in a build without the preview: say so over the live camp. */
   fixtureRefused?: boolean;
   /** `?signin=`: a Google sign-in that was cancelled or failed has returned to the camp. */
@@ -280,12 +284,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         .then(({ createFixtureGateway, FIXTURE_REPLAYS, FIXTURE_EXPEDITIONS, FIXTURE_DUNGEONS, FIXTURE_ARENA, FIXTURE_TOURNAMENTS }) => {
           if (!active) return;
           setSamples({ replays: FIXTURE_REPLAYS, expeditions: FIXTURE_EXPEDITIONS, dungeons: FIXTURE_DUNGEONS, arena: FIXTURE_ARENA, tournaments: FIXTURE_TOURNAMENTS });
-          setFixtureReads(createFixtureGateway({ resting: previewResting, bag: previewBag, away: previewAway, rules: previewRules }));
+          setFixtureReads(createFixtureGateway({ resting: previewResting, bag: previewBag, away: previewAway, rules: previewRules, looks: previewLooks }));
         })
         .catch(() => { if (active) setPreviewError(true); });
     }
     return () => { active = false; };
-  }, [fixture, previewResting, previewAway, previewBag, previewRules]);
+  }, [fixture, previewResting, previewAway, previewBag, previewRules, previewLooks]);
 
   const reads = fixture ? fixtureReads : gateway;
   // One sync controller, display clock and owner state for the camp and every menu (the fixture gateway once loaded).
@@ -778,9 +782,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const ownLocation = ownActor?.location ?? null;
   const content = (id: MenuId) => {
     switch (id) {
-      case 'gladiator': return <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
+      case 'gladiator': return <OwnShowoff key={ownerId ?? viewer} actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
-        openShop={openSupporter} refreshLooks={refreshLook}
+        openShop={openSupporter} openShowoff={openShowoff} refreshLooks={refreshLook}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}
         onWatchLive={openScene} battlePlanRequest={battlePlanRequest} planRequested={planRequested} onPlanShown={planShown}
@@ -789,7 +793,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           historyNames.current.set(owner.gladiatorId, owner.name);
           fromOwnHistory.current = owner.gladiatorId;
           openScene(withHistoryOrigin(view, { gladiatorId: owner.gladiatorId, kind }));
-        } } : undefined} />;
+        } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}

@@ -3,7 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TITLES_V1 } from '@domain/titles';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { ShowoffCard } from '../../src/features/showoff/ShowoffCard';
+import { ShowoffCard, showoffLooksOf, type ShowoffLooks } from '../../src/features/showoff/ShowoffCard';
+import { looksText } from '../../src/features/showoff/showoff-text';
+import pets from '../../public/assets/actors/pets.json';
 import type { ProfileRead, PublicGear } from '../../src/lib/api/reads';
 import { worldFixture } from '../fixtures/domain';
 
@@ -49,4 +51,45 @@ it('draws a Platinum or Diamond (2.0) card without a league badge until their ar
     const words = text(render({ ...PROFILE, actor: { ...PROFILE.actor, league } }));
     expect(words).toContain(`${league[0].toUpperCase()}${league.slice(1)} league`);
   }
+});
+
+it.each([
+  ['supporter over an earned Arena banner', { banner: 'supporter', pet: null }, true, { banner: 'supporter-banner', pet: null }],
+  ['explicit None over an earned Arena banner', { banner: null, pet: null }, true, { banner: null, pet: null }],
+  ['chosen and earned Arena banner', { banner: 'arena', pet: null }, true, { banner: 'arena', pet: null }],
+  ['an unearned Arena banner', { banner: 'arena', pet: null }, false, { banner: null, pet: null }],
+  ['a chosen camp dog without a banner', { banner: null, pet: 'camp-dog' }, true, { banner: null, pet: 'camp-dog' }],
+  ['legacy earned Arena banner', undefined, true, { banner: 'arena', pet: null }],
+  ['legacy without a banner', undefined, false, { banner: null, pet: null }],
+] as const)('derives public Showoff Looks for %s, identically for owner and visitor', (_name, looks, earned, expected) => {
+  expect(showoffLooksOf(looks, earned)).toEqual(expected);
+});
+
+it.each([
+  [{ banner: 'supporter-banner', pet: null }, 'Looks: Supporter Banner. Skins and dyes will show here too.'],
+  [{ banner: null, pet: 'camp-dog' }, 'Looks: Camp dog. Skins and dyes will show here too.'],
+  [{ banner: 'supporter-banner', pet: 'camp-dog' }, 'Looks: Supporter Banner, Camp dog. Skins and dyes will show here too.'],
+  [{ banner: 'arena', pet: 'camp-dog' }, 'Looks: Arena banner, Camp dog. Skins and dyes will show here too.'],
+  [{ banner: 'arena', pet: null }, 'Looks: Arena banner. Skins and dyes will show here too.'],
+  [{ banner: null, pet: null }, null],
+] as const)('describes only the equipped public Looks: %j', (looks, expected) => {
+  expect(looksText(looks)).toBe(expected);
+});
+
+it('draws Supporter Banner atlas art instead of Arena art and the sitting camp dog beside the portrait', () => {
+  const looks: ShowoffLooks = { banner: 'supporter-banner', pet: 'camp-dog' };
+  const html = renderToStaticMarkup(createElement(ShowoffCard, { profile: PROFILE, looks, onClose() {} }));
+  expect(html).toContain('data-showoff-banner="supporter-banner"');
+  expect(html).toContain('data-item-icon="supporter-banner"');
+  expect(html).not.toContain('data-item-icon="banner"');
+  expect(html).toContain('data-showoff-pet="camp-dog"');
+  expect(html).toContain(`pets.${pets.meta.image.split('.')[1]}.png`);
+  expect(html).toContain('data-pet-frame="pet-camp-dog/sit/se/0"');
+});
+
+it('derives card art from the public actor when no explicit Looks prop is supplied', () => {
+  const profile = { ...PROFILE, actor: { ...PROFILE.actor, looks: { banner: null, pet: 'camp-dog' as const } } };
+  const html = renderToStaticMarkup(createElement(ShowoffCard, { profile, onClose() {} }));
+  expect(html).not.toContain('data-showoff-banner');
+  expect(html).toContain('data-showoff-pet="camp-dog"');
 });

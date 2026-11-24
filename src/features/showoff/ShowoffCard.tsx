@@ -1,7 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { TITLES_V1 } from '@domain/titles';
+import type { PaidLooks, PublicActor } from '@contracts/reads';
+import pets from '../../../public/assets/actors/pets.json';
 import type { ProfileRead } from '../../lib/api/reads';
 import { ActorPortrait } from '../character/ActorPortrait';
 import { ItemIcon } from '../inventory/ItemPresentation';
@@ -12,10 +14,45 @@ import { wornTitleText } from '../titles/title-text';
 import { achievementRows, capital, looksText, showoffTitles } from './showoff-text';
 import styles from './ShowoffCard.module.css';
 
-/** The Supporter shop will widen this with the paid banner and pet. */
-export type ShowoffLooks = { banner: 'arena' | null; pet: null };
+export type ShowoffLooks = { banner: 'arena' | 'supporter-banner' | null; pet: 'camp-dog' | null };
 
-export function ShowoffCard({ profile, looks, onClose }: { profile: ProfileRead; looks: ShowoffLooks; onClose(): void }) {
+/** Public choices are entitlement-filtered by the server; no private ownership list crosses to a visitor. */
+export function showoffLooksOf(looks: PaidLooks | undefined, earnedArena: boolean): ShowoffLooks {
+  return { banner: looks === undefined ? earnedArena ? 'arena' : null
+    : looks.banner === 'supporter' ? 'supporter-banner' : looks.banner === 'arena' && earnedArena ? 'arena' : null,
+    pet: looks?.pet ?? null };
+}
+
+const dogFrame = 'pet-camp-dog/sit/se/0';
+const dog = pets.frames[dogFrame].frame;
+
+/** Share the profile card's immediate public actor and its on-demand public details. */
+export function showoffProfileOf(actor: PublicActor, profile: ProfileRead | null): ProfileRead {
+  return { ...(profile ?? { combatStrength: null, rating: 0, prestige: [], build: null, joinedAtMs: null, arenaRecord: null,
+    banner: false, titlesEarned: 0, titles: [], achievements: null }), actor: { ...actor, looks: actor.looks ?? profile?.actor.looks } };
+}
+
+/** Opens over My gladiator, keeping its Looks button mounted for the dialog's focus return. */
+export function OwnShowoff({ actor, reads, children }: {
+  actor: PublicActor | null;
+  reads: { profile(id: string): Promise<ProfileRead> } | null;
+  children(openShowoff: (() => void) | undefined): ReactNode;
+}) {
+  const [open, setOpen] = useState(false), [loaded, setLoaded] = useState<ProfileRead | null>(null);
+  const id = actor?.gladiatorId;
+  useEffect(() => {
+    if (!open || !id || !reads) return;
+    let active = true;
+    reads.profile(id).then(profile => { if (active) setLoaded(profile); }, () => { /* The public actor still has a card. */ });
+    return () => { active = false; };
+  }, [open, id, reads]);
+  return <>
+    {children(actor && reads ? () => setOpen(true) : undefined)}
+    {open && actor && reads && <ShowoffCard profile={showoffProfileOf(actor, loaded?.actor.gladiatorId === id ? loaded : null)} onClose={() => setOpen(false)} />}
+  </>;
+}
+
+export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.looks, profile.banner), onClose }: { profile: ProfileRead; looks?: ShowoffLooks; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null), close = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const opener = document.activeElement;
@@ -25,7 +62,7 @@ export function ShowoffCard({ profile, looks, onClose }: { profile: ProfileRead;
   }, []);
   const { actor } = profile;
   const league = capital(actor.league), title = wornTitleText(actor.title, profile.prestige);
-  const titles = showoffTitles(profile.titles, actor.title), lookLine = looksText(looks.banner);
+  const titles = showoffTitles(profile.titles, actor.title), lookLine = looksText(looks);
   return <dialog ref={dialog} className={styles.card} aria-label={`${actor.name}, showoff card`} data-showoff=""
     onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }} onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
     <button ref={close} type="button" className={styles.close} aria-label="Close" onClick={onClose}>×</button>
@@ -33,8 +70,13 @@ export function ShowoffCard({ profile, looks, onClose }: { profile: ProfileRead;
     <div className={styles.layout}>
       <div className={styles.stage} aria-hidden="true">
         <span className={styles.shadow} />
-        {looks.banner && <div className={styles.banner} data-showoff-banner=""><span className={styles.pole} /><BannerArt size={120} /></div>}
+        {looks.banner && <div className={styles.banner} data-showoff-banner={looks.banner}><span className={styles.pole} />
+          {looks.banner === 'supporter-banner' ? <AtlasIcon frame="supporter-banner" size={120} data={{ 'data-item-icon': 'supporter-banner' }} /> : <BannerArt size={120} />}</div>}
         <div className={styles.portrait}><ActorPortrait actor={actor} /></div>
+        {looks.pet === 'camp-dog' && <span className={styles.pet} data-showoff-pet="camp-dog" data-pet-frame={dogFrame} style={{
+          width: dog.w, height: dog.h, backgroundImage: `url(/assets/actors/${pets.meta.image})`,
+          backgroundPosition: `${-dog.x}px ${-dog.y}px`, backgroundSize: `${pets.meta.size.w}px ${pets.meta.size.h}px`,
+        }} />}
       </div>
       <div className={styles.content}>
         <h2 className={styles.name}>{actor.name}</h2>

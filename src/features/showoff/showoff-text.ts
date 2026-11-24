@@ -1,5 +1,6 @@
 import { TITLES_V1 } from '@domain/titles';
 import type { Achievements } from '../../lib/api/reads';
+import type { ShowoffLooks } from './ShowoffCard';
 
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 export function showoffTitles(ids: readonly string[], worn: unknown) {
@@ -11,4 +12,8 @@ export function achievementRows(value: Achievements | null): [string, string][] 
   return [['Arena evenings won', value ? String(value.arenaWins) : '—'], ['Best tournament', value?.bestTournament === 1 ? '1st' : value?.bestTournament === 2 ? '2nd' : '—'],
     ['Dungeon clears', value ? String(value.dungeonClears) : '—'], ['Expeditions won', value ? String(value.expeditionsWon) : '—']];
 }
-export const looksText = (banner: 'arena' | null) => banner === 'arena' ? 'Looks: Arena banner. Skins and dyes will show here too.' : null;
+export function looksText(looks: ShowoffLooks): string | null {
+  const names = [looks.banner === 'arena' ? 'Arena banner' : looks.banner === 'supporter-banner' ? 'Supporter Banner' : null,
+    looks.pet === 'camp-dog' ? 'Camp dog' : null].filter(Boolean);
+  return names.length ? `Looks: ${names.join(', ')}. Skins and dyes will show here too.` : null;
+}

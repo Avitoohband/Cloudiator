@@ -13,7 +13,7 @@ test.describe('paid Looks in Worn equipment', () => {
     const looks = menu.getByRole('region', { name: 'Looks', exact: true });
     await expect(sectionStrip(menu).getByRole('button', { name: /^Go to section:/ })).toHaveCount(5);
     await expect(looks).toContainText('No pet yet'); await expect(looks.getByRole('button', { name: 'Arena banner', exact: true })).toHaveCount(0);
-    await expect(looks.getByRole('button', { name: '✦ Open my Showoff card' })).toHaveCount(0);
+    await expect(looks.getByRole('button', { name: '✦ Open my Showoff card' })).toBeVisible();
     await looks.getByRole('group', { name: 'Banner', exact: true }).getByRole('button', { name: 'None', exact: true }).click(); expect(flow.commands).toHaveLength(0);
     await looks.getByRole('button', { name: 'Camp dog: in the Supporter shop ›', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Supporter shop', exact: true })).toBeVisible();

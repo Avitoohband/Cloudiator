@@ -4,6 +4,24 @@ import { createFixtureGateway, FIXTURE_ARENA } from '../../src/lib/api/fixture-g
 import { PATCH } from '../../src/lib/patch';
 import { worldFixture } from '../fixtures/domain';
 
+test.each([
+  ['supporter', { banner: 'supporter', pet: 'camp-dog' }],
+  ['none', { banner: null, pet: null }],
+  ['arena', { banner: 'arena', pet: null }],
+  ['camp-dog', { banner: null, pet: 'camp-dog' }],
+] as const)('the %s Looks preview agrees across owner, world and public profile, retaining earned Arena ownership', async (looks, expected) => {
+  const gateway = createFixtureGateway({ looks });
+  const owner = await gateway.owner(), world = await gateway.world(), profile = await gateway.profile(owner.gladiatorId);
+  expect(owner.looks).toEqual({ banner: expected.banner ?? 'none', pet: expected.pet, owned: ['supporter-banner', 'camp-dog'], bagSlotsBought: 0 });
+  expect(world.actors.find(actor => actor.gladiatorId === owner.gladiatorId)!.looks).toEqual(expected);
+  expect(profile.actor.looks).toEqual(expected); expect(profile.banner).toBe(true);
+  expect(owner.ownedCosmetics.some(item => item.catalogId === 'banner')).toBe(true);
+  expect(Object.keys(profile.actor.looks!)).toEqual(['banner', 'pet']);
+  const legacy = createFixtureGateway();
+  expect((await legacy.owner()).looks).toBeUndefined();
+  expect((await legacy.profile(owner.gladiatorId)).actor.looks).toBeUndefined();
+});
+
 test('the demo bag holds three stamina and two health potions and a game-day allowance (potions)', async () => {
   const gateway = createFixtureGateway({ bag: 'demo' });
   const owner = await gateway.owner();

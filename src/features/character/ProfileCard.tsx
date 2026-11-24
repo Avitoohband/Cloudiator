@@ -64,7 +64,7 @@ import { PagingScope } from '../paging/PanelFooter';
 import { createHistoryStore, type HistoryReads, type HistoryStore } from './history-store';
 import { withHistoryOrigin, type SceneView } from '../shell/scene-url';
 import { copySide, type PracticeSide } from '../practice/practice';
-import { ShowoffCard } from '../showoff/ShowoffCard';
+import { ShowoffCard, showoffProfileOf } from '../showoff/ShowoffCard';
 import styles from './ProfileCard.module.css';
 
 /**
@@ -290,8 +290,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
       </button>}
       {bout && onWatch && <button type="button" onClick={() => onWatch(bout)}>Watch bout</button>}
     </div>
-    {showoffOpen && <ShowoffCard profile={profile ? { ...profile, actor } : { actor, combatStrength: null, rating: 0, prestige: [], build: null,
-      joinedAtMs: null, arenaRecord: null, banner: false, titlesEarned: 0, titles: [], achievements: null }} looks={{ banner: profile?.banner ? 'arena' : null, pet: null }} onClose={() => setShowoffOpen(false)} />}
+    {showoffOpen && <ShowoffCard profile={showoffProfileOf(actor, profile)} onClose={() => setShowoffOpen(false)} />}
   </>;
 }
 

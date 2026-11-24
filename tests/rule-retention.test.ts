@@ -126,8 +126,8 @@ describe('in-progress snapshots across migrations', () => {
   it('gives every rules version a migration seeds the worker executors of each job kind', () => {
     const seeded = MIGRATIONS.flatMap(file => topLevelStatements(read(file))
       .flatMap(s => /^insert into "?private"?\."?rules_versions"?\s*\(version,\s*active\) values\s*\('(\w+)'/i.exec(s)?.[1] ?? []));
-    // M27 (patch 1.6) seeds v2 inactive; only the owner's switch activates it.
-    expect(seeded).toEqual(['v1', 'v2']);
+    // M27 and M41 seed v2 and v3 inactive. Each version has its own owner-only switch.
+    expect(seeded).toEqual(['v1', 'v2', 'v3']);
     for (const version of seeded) {
       expect(Object.keys(DEFAULT_EXECUTORS), version).toContain(version);
       // Settlements run in SQL (settle_activity); every other kind needs this version's executor.

@@ -536,3 +536,10 @@ subprocess rejected the worktree's ownership; an overlapping typecheck lost its 
 fix: with the runner loader, the disabled cache and the process-local safe.directory, the unchanged full
 suite passed 3,877/3,877, and the serialized typecheck passed. Adopted for side worktrees; not yet tested in
 another worktree. Evidence: parent `logs/p20-showoff-looks-20261124/codex-evidence/README.md`.
+
+Avi approved this extension on 2026-11-24. If a parallel unit run fails because a fixture removed a
+temporary directory while the reporter was still discovering files (`ENOENT` under the run's temporary
+folder), keep the failing log and rerun the unchanged command once with `VITEST_MAX_WORKERS=1`; base the
+verdict on that complete run. Observed 2026-11-24 (Codex, design-g, the review polish batch): earlier
+parallel runs hit the race; the one-worker rerun passed 3,906/3,906. Adopted; not yet tested elsewhere.
+Evidence: parent `logs/p20-codex-polish-20261124/codex-evidence/README.md`.

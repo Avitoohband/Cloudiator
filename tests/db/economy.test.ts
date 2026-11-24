@@ -7,7 +7,7 @@ import { SLOT, TRAINING, TTR, resetWorld, fighter as boundaryFighter, coordinato
   settleDue, claim, completePreparations, rpc } from '../fixtures/boundary.ts';
 import { createDatabase, prepareCreation, prepareBuild, prepareItemSale, prepareListingPurchase } from '../../supabase/functions/_shared/backend/database.ts';
 import { makeVerifier } from '../../supabase/functions/_shared/backend/auth.ts';
-import { handleCommand } from '../../supabase/functions/_shared/backend/commands.ts';
+import { handleCommand, RECEIPTED_KINDS } from '../../supabase/functions/_shared/backend/commands.ts';
 import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs.ts';
 import type { JobLease, PreparationInput, PreparationResult } from '../../supabase/functions/_shared/domain/types.ts';
 import type { OwnerState, ItemInstance } from '../../supabase/functions/_shared/contracts/reads.ts';
@@ -78,11 +78,15 @@ async function reapply(source: string) {
  * CHECKs and the evening-counter CHECK are dropped and added, its two counters and two tables created if absent (their policies
  * dropped and created), and its promotion backfill inserts only absent rows. Its section 6 restates SQL34's owner_state (re-committing SQL34
  * rolls it back) and SQL02's apply_pending_build (not in the chain), and creates its free-reset table if absent (its policy dropped and created).
+ * SQL36 (M42, the 2.0 payments) closes the chain from its section 1 on: it restates SQL34's receipted_command_kinds with the payments
+ * commands (batch-2 ruling R4), which re-committing SQL34 rolls back, and later sections restate SQL24's, SQL28's, SQL33's, SQL34's and
+ * SQL35's functions. It is reapplicable: its tables, indexes and look columns are created if absent, its policies and trigger dropped and
+ * created, its price list and checkout switch seeded only when absent (a reapply never turns checkout on or changes a price).
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
-    '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql'];
+    '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
 }
 
@@ -1199,6 +1203,9 @@ describe('the Arena banner', () => {
     const infoBefore = await gameInfo();
     try {
       await reapplyEconomy();
+      // The chain ends with SQL36 (2.0 payments), whose section 1 restates SQL34's receipted_command_kinds with the payments commands
+      // (batch-2 ruling R4): re-committing SQL34 alone would take the action cap back to SQL34's 20 kinds.
+      expect((await sql`select private.receipted_command_kinds() as kinds`)[0].kinds).toEqual([...RECEIPTED_KINDS].sort());
       expect((await profile(owner.gid)).banner).toBe(true);
       expect((await profile(other.gid)).banner).toBe(false);
       const filled = await profile(owner.gid);

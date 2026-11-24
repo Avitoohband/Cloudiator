@@ -556,9 +556,9 @@ test.describe('moves down at a v3 season’s end (2.0)', () => {
       await expect(notice).toHaveAccessibleName('Season 7 ended: you move down to Bronze');
       await expect(notice.locator('p')).toHaveText([
         // The two badges with the arrow between them (decorative) open the first line.
-        '→ Your Silver win rate was among the league’s lowest 10%: 22 wins in 64 human bouts (34%).',
+        '→ Your Silver win rate was among the league’s lowest 10%: 22 wins in 64 Arena bouts against players (34%).',
         'From Season 8 you fight in the Bronze league. Gold, gear, renown, titles and season prizes stay.',
-        'To climb back to Silver: a full season with at least 60 human bouts, half of them won.']);
+        'To climb back to Silver: a full season with at least 60 Arena bouts against players, half of them won.']);
       await expect(notice.locator('[data-league-badge]')).toHaveCount(2);
       expect(await wide(page)).toBeLessThanOrEqual(0);
       await shot(page, testInfo, 'v3-demotion-notice');

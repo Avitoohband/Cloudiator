@@ -120,9 +120,9 @@ describe('the season-end notice (A2)', () => {
   it('says the mockup\'s words with the numbers of the notice and the rules', () => {
     expect(demotionNoticeText(notice, RULES_V3)).toEqual({
       title: 'Season 2 ended: you move down to Bronze',
-      rate: 'Your Silver win rate was among the league’s lowest 10%: 22 wins in 64 human bouts (34%).',
+      rate: 'Your Silver win rate was among the league’s lowest 10%: 22 wins in 64 Arena bouts against players (34%).',
       next: 'From Season 3 you fight in the Bronze league. Gold, gear, renown, titles and season prizes stay.',
-      climb: 'To climb back to Silver: a full season with at least 60 human bouts, half of them won.',
+      climb: 'To climb back to Silver: a full season with at least 60 Arena bouts against players, half of them won.',
     });
   });
   it('shows the newest move down under v3 while its gladiator fights in that league, during the next season only', () => {

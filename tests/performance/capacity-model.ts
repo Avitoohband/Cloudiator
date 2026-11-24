@@ -158,6 +158,13 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'public.season_demotions': { retention: 'season' }, 'public.league_demotion_notices': { retention: 'player' },
   // One last Arena meeting per human and fixed bot, at most five rows per human.
   'private.bot_arena_history': { retention: 'player' },
+  // 2.0 payments (SQL36 section 1): an account's PayPal orders (at most 10 created a rolling day, bought by hand), each order's PayPal
+  // record, and the entitlement ledger (at most one active entitlement per account, item and slot: 5 today), all kept with the player.
+  'public.payment_orders': { retention: 'player' }, 'private.payment_provider_orders': { retention: 'player' },
+  'public.entitlements': { retention: 'player' },
+  // The verified PayPal events and the refunds or reversals reported for a capture: kept 180 days (the plan's cleanup, Task 8).
+  'private.payment_events': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
+  'private.payment_reversals': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
   // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).
@@ -171,6 +178,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.economy_switches': { retention: 'singleton' },
   // 2.0 balance (SQL35 section 1, M41): one record per rules switch (today only v3), likewise.
   'private.rules_switches': { retention: 'singleton' },
+  // 2.0 payments (SQL36 section 1): the three-item price list and the one-row checkout switch, changed by the operator only.
+  'public.paid_catalog': { retention: 'singleton' }, 'public.payment_settings': { retention: 'singleton' },
 });
 
 /** Average JSON payload bytes for one shared run and one member's retained rows. */

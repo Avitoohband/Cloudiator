@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { sql, admin, account, anonymous, resetIdentity, creation } from '../fixtures/db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { OPEN, RECIPIENT_ROWS, PUBLIC_TOURNAMENT_COLUMNS, ECONOMY_OWNER_ONLY, TITLE_TABLES, TITLE_FUNCTIONS, TITLE_TRIGGER_FUNCTIONS,
-  TITLES_OWNER_ONLY, AWARDS_OWNER_ONLY, CLIENT_FUNCTIONS } from '../fixtures/access.ts';
+  TITLES_OWNER_ONLY, AWARDS_OWNER_ONLY, CLIENT_FUNCTIONS, SIGNED_IN_OPEN } from '../fixtures/access.ts';
 
 // Task 23.1 (M17): the release access matrix. Every expectation is derived from the catalog through the exported operator
 // audit (scripts/access-audit.sql, one read-only SELECT), except the OPEN list of visitor projections
@@ -95,14 +95,15 @@ const auditAfter = (...statements: string[]) => rolledBack(statements, async tx 
 /**
  * Every permissive SELECT (or ALL) policy for authenticated or PUBLIC on a table outside the OPEN projections (or on one of them
  * that also holds an account's own rows, RECIPIENT_ROWS) whose USING expression does not reference auth.uid(): such a policy would
- * show one account another owner's rows. Run with `db`.
+ * show one account another owner's rows. 2.0 payments: the signed-in-only price list and checkout switch (SIGNED_IN_OPEN) hold no
+ * account's rows either; their own case below pins their policies and grants. Run with `db`.
  */
 async function unfilteredOwnerPolicies(db: postgres.Sql | postgres.TransactionSql) {
   return (await db`select n.nspname||'.'||c.relname||'.'||p.polname as policy
     from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace
     where n.nspname in ('public','private') and p.polpermissive and p.polcmd in ('r','*')
       and (0 = any(p.polroles) or 'authenticated'::regrole = any(p.polroles))
-      and not (n.nspname = 'public' and c.relname = any(${OPEN.filter(o => !(RECIPIENT_ROWS as readonly string[]).includes(o))}))
+      and not (n.nspname = 'public' and c.relname = any(${[...OPEN.filter(o => !(RECIPIENT_ROWS as readonly string[]).includes(o)), ...SIGNED_IN_OPEN]}))
       and strpos(coalesce(pg_get_expr(p.polqual, p.polrelid), ''), 'auth.uid()') = 0
     order by 1`).map(r => r.policy as string);
 }
@@ -120,14 +121,18 @@ async function signedInReadable() {
       and has_any_column_privilege('authenticated', c.oid, 'SELECT') order by 1`)
     .map(r => ({ name: r.name as string, whole: r.whole as boolean, columns: r.columns as string[], key: r.key as string[] }));
 }
-/** Everything `client` reads from each of `relations` through the Data API, as JSON text, page by page in a fixed order. */
+/**
+ * Everything `client` reads from each of `relations` through the Data API, as JSON text, page by page in a fixed order (the primary
+ * key when the reader may read all of it, else every readable column: 2.0 payments' payment_settings shows checkout_enabled only).
+ */
 async function readAll(client: SupabaseClient, relations: Awaited<ReturnType<typeof signedInReadable>>) {
   const seen: Record<string, string> = {};
   for (const r of relations) {
     seen[r.name] = '';
     for (let from = 0; ; from += 50) {
       let query = client.from(r.name).select(r.whole ? '*' : r.columns.join(','));
-      for (const column of r.key.length ? r.key : r.columns) query = query.order(column);
+      const key = r.key.length && (r.whole || r.key.every(column => r.columns.includes(column))) ? r.key : r.columns;
+      for (const column of key) query = query.order(column);
       const { data, error } = await query.range(from, from + 49);
       if (error) throw Error(`${r.name}: ${error.message}`);
       seen[r.name] += JSON.stringify(data);
@@ -227,6 +232,8 @@ const SERVICE_ROLE = [
   // 2.0 balance (SQL35 section 6, M41, fix round 1): a free attribute reset's grant is set once (its update trigger).
   'function private.guard_attribute_reset(): EXECUTE',
   'function private.guard_cosmetic(): EXECUTE',
+  // 2.0 payments (SQL36 section 1): the entitlement ledger's guard (no delete; only active to revoked), run by the backend's writes.
+  'function private.guard_entitlement(): EXECUTE',
   'function private.guard_frozen(): EXECUTE',
   'function private.guard_historical_strength(): EXECUTE',
   'function private.guard_inventory_item(): EXECUTE',
@@ -303,6 +310,10 @@ const SERVICE_ROLE = [
   'function private.valid_preparation(uuid, jsonb): EXECUTE',
   'function private.valid_tournament_outcomes(text, text, text, text, jsonb): EXECUTE',
   'function public.advance_boundary(bigint, uuid): EXECUTE',
+  // 2.0 payments (SQL36 section 1): the payment-checkout, payment-webhook and payment-reconcile Edge functions' order steps (attach the
+  // PayPal order, start its capture once, read its facts, reserve one order per account and SKU), backend only.
+  'function public.attach_payment_order(uuid, text, text): EXECUTE',
+  'function public.begin_payment_capture(uuid, uuid): EXECUTE',
   // Patch 1.9 (M34): the command buy-back, backend only like sell_item.
   'function public.buy_back(uuid, uuid, jsonb): EXECUTE',
   'function public.buy_listing(uuid, uuid, jsonb): EXECUTE',
@@ -336,12 +347,14 @@ const SERVICE_ROLE = [
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
+  'function public.payment_order_facts(uuid): EXECUTE',
   'function public.queue_build(uuid, uuid, jsonb): EXECUTE',
   // Game messages (M25): marking a message read, backend only and without a receipt. post_message, hide_message and
   // valid_message_body (the table's CHECK, run as the owner) are operator-only: no client role and not service_role.
   'function public.read_message(uuid, bigint): EXECUTE',
   'function public.refresh_projections(): EXECUTE',
   'function public.renew_job(uuid, uuid): EXECUTE',
+  'function public.reserve_payment_order(uuid, text): EXECUTE',
   // Patch 1.9 (M34, M36): the feedback actions behind the game-info Edge function: an editor's (the allowlist is SQL's check) or the
   // MCP credential's (list, mark read, suggest; never answer). M36 replaced M34's (uuid, jsonb) with the caller kind, as edit_game_info.
   'function public.review_feedback(uuid, boolean, jsonb): EXECUTE',
@@ -398,6 +411,11 @@ const SERVICE_ROLE = [
   'relation private.operations_events: SELECT',
   // Task 23.8 (M22): the owner's activity signal, written by consume_command_rate and read by boundary phase 3.
   'relation private.owner_signals: INSERT,SELECT,UPDATE',
+  // 2.0 payments (SQL36 section 1): verified provider events (read, recorded, pruned), each order's PayPal record (its order and capture
+  // ids, its stable request keys and approval link) and the refunds or reversals PayPal reported for a capture (recorded, never removed).
+  'relation private.payment_events: DELETE,INSERT,SELECT',
+  'relation private.payment_provider_orders: INSERT,SELECT,UPDATE',
+  'relation private.payment_reversals: INSERT,SELECT',
   'relation private.pending_build_preparations: DELETE,INSERT,SELECT,UPDATE',
   'relation private.retention_state: SELECT',
   'relation private.rules_versions: SELECT',
@@ -422,6 +440,8 @@ const SERVICE_ROLE = [
   // read by the claim and the owner read.
   'relation public.daily_rewards: INSERT,SELECT,UPDATE',
   'relation public.dungeon_fights: DELETE,INSERT,SELECT',
+  // 2.0 payments (SQL36 section 1): the entitlement ledger, inserted by a grant and only ever revoked in place (guard_entitlement).
+  'relation public.entitlements: INSERT,SELECT,UPDATE',
   // Patch 1.9 (M34): feedback is inserted by send_feedback and read by review_feedback (its updates are the column grants above).
   'relation public.feedback: INSERT,SELECT',
   'relation public.game_info_reads: SELECT,UPDATE',
@@ -451,10 +471,15 @@ const SERVICE_ROLE = [
   'relation public.operation_receipts: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   'relation public.owned_cosmetics: INSERT,SELECT',
   'relation public.owner_state: MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE',
+  // 2.0 payments (SQL36 section 1): the server-owned price list and the checkout switch and environment, read by the backend only
+  // (the operator changes them); each order, inserted by its reservation and moved through its states.
+  'relation public.paid_catalog: SELECT',
   // Patch numbers (M26): the backend only reads them (the revision view names latest_patch); private.record_patch is the operator's
   // only (no client role and not service_role), like post_message.
   'relation public.patch_features: SELECT',
   'relation public.patches: SELECT',
+  'relation public.payment_orders: INSERT,SELECT,UPDATE',
+  'relation public.payment_settings: SELECT',
   'relation public.pending_build_items: DELETE,INSERT,SELECT,UPDATE',
   // Patch 2.0 (M40, SQL34 Task 9b): the health potions an activity set aside at its cutoff, written by the boundary, kept to what its
   // fights may drink when it starts and released by its settlement.
@@ -1024,6 +1049,63 @@ describe('release access matrix', () => {
     }
   });
 
+  it('keeps payment orders and entitlements owner-read, the price list and checkout switch signed-in only, and the PayPal records backend-only (2.0 payments, SQL36)', async () => {
+    const rows = await audit();
+    const clientLines = (relation: string) => lines(rows.filter(r => relationOf(r.object) === relation && r.grantee !== 'service_role'))
+      .map(l => l.replace(/ md5:[0-9a-f]{32}$/, ''));
+    const columns = (relation: string, names: string[]) => names.map(c => `column ${relation}.${c} authenticated SELECT`);
+    // A signed-in player reads exactly the columns the Supporter shop reads (src/lib/api/payments.ts, its order included): the whole
+    // price list, whether checkout is open (never the environment), and its own orders without the account, environment or update
+    // time; its own entitlements whole. Visitors and PUBLIC hold nothing on any of them, and no client role writes them.
+    expect(clientLines('public.paid_catalog')).toEqual([...columns('public.paid_catalog', ['amount_minor', 'currency', 'max_per_account',
+      'renown_price', 'sku', 'sort']), 'policy public.paid_catalog.player_read authenticated SELECT permissive'].sort());
+    expect(clientLines('public.payment_settings')).toEqual([...columns('public.payment_settings', ['checkout_enabled']),
+      'policy public.payment_settings.player_read authenticated SELECT permissive'].sort());
+    expect(clientLines('public.payment_orders')).toEqual([...columns('public.payment_orders', ['amount_minor', 'closed_at_ms', 'created_at_ms',
+      'currency', 'id', 'paid_at_ms', 'sku', 'status']), 'policy public.payment_orders.owner_read authenticated SELECT permissive'].sort());
+    expect(clientLines('public.entitlements')).toEqual(['policy public.entitlements.owner_read authenticated SELECT permissive',
+      'relation public.entitlements authenticated SELECT']);
+    for (const relation of ['public.paid_catalog', 'public.payment_settings', 'public.payment_orders', 'public.entitlements']) {
+      expect(rows.filter(r => relationOf(r.object) === relation && ['anon', 'PUBLIC'].includes(r.grantee)), relation).toEqual([]);
+      expect(OPEN, relation).not.toContain(relation.slice('public.'.length));
+    }
+    // The two owner reads are 01-identity's owner_id recipe (operation_receipts' policy text); the two signed-in reads are using (true).
+    const policies = await sql`select c.relname as table, p.polname as name, p.polcmd as command, p.polpermissive as permissive,
+      p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid in ('public.paid_catalog'::regclass, 'public.payment_settings'::regclass,
+      'public.payment_orders'::regclass, 'public.entitlements'::regclass) order by 1`;
+    const [{ recipe }] = await sql`select pg_get_expr(polqual, polrelid) as recipe from pg_policy
+      where polrelid='public.operation_receipts'::regclass and polname='owner_read'`;
+    expect(policies.map(p => ({ ...p }))).toEqual([
+      { table: 'entitlements', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
+      { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true },
+      { table: 'payment_orders', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
+      { table: 'payment_settings', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true }]);
+    // The three private tables: row security on, one backend_only policy, the backend's privileges only (also pinned in SERVICE_ROLE).
+    for (const [table, privileges] of [['private.payment_provider_orders', ['INSERT', 'SELECT', 'UPDATE']],
+      ['private.payment_events', ['DELETE', 'INSERT', 'SELECT']], ['private.payment_reversals', ['INSERT', 'SELECT']]] as const) {
+      expect(lines(rows.filter(r => relationOf(r.object) === table)).map(l => l.split(' md5:')[0]), table).toEqual([
+        `policy ${table}.backend_only service_role ALL permissive`, ...privileges.map(p => `relation ${table} service_role ${p}`)]);
+      expect(await sql`select p.polname as name, p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using,
+        pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
+        where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
+    }
+    // The four order functions and the ledger's guard: invoker, volatile, an empty search path, the backend's alone. The guard is the
+    // one trigger on public.entitlements, before every update and delete.
+    for (const fn of ['public.reserve_payment_order(uuid,text)', 'public.attach_payment_order(uuid,text,text)', 'public.begin_payment_capture(uuid,uuid)',
+      'public.payment_order_facts(uuid)', 'private.guard_entitlement()']) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility: 'v', config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    }
+    expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+      where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal`).toEqual([{ tgname: 'guard_entitlement', enabled: 'O',
+      definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' }]);
+    // The gladiator's two look columns add no grant: a signed-in player reads its own row whole, as before.
+    expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
+  });
+
   it('defines no SECURITY DEFINER function and pins search_path on every function', async () => {
     const rows = await audit();
     expect(lines(rows.filter(r => ['security-definer', 'search-path'].includes(r.section)))).toEqual([]);
@@ -1272,12 +1354,20 @@ describe('release access matrix', () => {
       // And a team reply to that account, as review_feedback posts one (the operator writes it here): its recipient's alone.
       await sql`insert into public.game_messages(kind,title,preview,body,published_at_ms,recipient_id)
         values('team-reply','Answer to your idea','Thanks.','[{"p":"Thanks."}]',0,${ownerId})`;
-      return [activityId];
+      // 2.0 payments (SQL36 section 1): a paid PayPal order and its entitlement (owner-only by account). The order's readable columns
+      // hold no account id, so its id joins the ids its owner must see (as an activity's does).
+      const orderId = randomUUID();
+      await sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms,paid_at_ms)
+        values(${orderId},${ownerId},'camp-dog',399,'USD','fake','paid',0,0,0)`;
+      await sql`insert into public.entitlements(owner_id,sku,slot,source,order_id,granted_at_ms) values(${ownerId},'camp-dog',1,'paypal',${orderId},0)`;
+      return [activityId, orderId];
     };
     const [ownerActivities, otherActivities] = [await seed(owner.gid, owner.owner.id), await seed(other.gid, other.owner.id)];
     // Every relation a signed-in player may read that is not an open projection: the owner-filtered state.
     // M34: game_messages is OPEN for its broadcasts but holds each recipient's team replies too, so it is probed as owner state.
-    const owned = (await signedInReadable()).filter(r => !OPEN.includes(r.name) || (RECIPIENT_ROWS as readonly string[]).includes(r.name));
+    // 2.0 payments: the price list and checkout switch (SIGNED_IN_OPEN) are every signed-in player's and hold no account's rows.
+    const owned = (await signedInReadable()).filter(r => (!OPEN.includes(r.name) || (RECIPIENT_ROWS as readonly string[]).includes(r.name))
+      && !(SIGNED_IN_OPEN as readonly string[]).includes(r.name));
     expect(owned.length).toBeGreaterThan(0);
     const holding = (read: Record<string, string>, ids: string[]) =>
       Object.entries(read).filter(([, text]) => ids.some(id => text.includes(id))).map(([name]) => name).sort();

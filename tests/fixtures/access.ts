@@ -24,6 +24,12 @@ export const CLIENT_FUNCTIONS = ['public.gladiator_history_page(uuid, text, bigi
  * matrix therefore treats it as owner-filtered too: its read policy must name auth.uid(), and the cross-account probe reads it.
  */
 export const RECIPIENT_ROWS = ['game_messages'] as const;
+/**
+ * 2.0 payments (supabase/sql/36-payments.sql section 1): the price list and whether checkout is open. Every signed-in player reads
+ * them (a player_read policy `using (true)` for authenticated only, column by column), a visitor reads nothing, and they hold no
+ * account's rows, so the owner-filter checks of the release access matrix leave them out; its payments case pins their grants.
+ */
+export const SIGNED_IN_OPEN = ['paid_catalog', 'payment_settings'] as const;
 /** tournament_views is granted column by column: never its pairing job or publication time (Task 19 review M1). */
 export const PUBLIC_TOURNAMENT_COLUMNS = 'id,slot_index,league,starts_at_ms,ends_at_ms,status,entrants,bracket,bouts,reveal_at_ms';
 /**

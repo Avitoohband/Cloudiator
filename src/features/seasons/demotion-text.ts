@@ -48,9 +48,9 @@ export const moveDownMark = (toLeague: LeagueId) => `↓ ${capital(toLeague)}`;
 /** The season-end notice's words (the approved mockup's "Season end: moved down" state; the controller's fix-round texts). */
 export type DemotionNoticeText = { title: string; rate: string; next: string; climb: string };
 /**
- * "Season 2 ended: you move down to Bronze"; "Your Silver win rate was among the league’s lowest 10%: 22 wins in 64 human bouts (34%).";
+ * "Season 2 ended: you move down to Bronze"; "Your Silver win rate was among the league’s lowest 10%: 22 wins in 64 Arena bouts against players (34%).";
  * "From Season 3 you fight in the Bronze league. Gold, gear, renown, titles and season prizes stay."; "To climb back to Silver: a full
- * season with at least 60 human bouts, half of them won." Every number from the notice and the rules.
+ * season with at least 60 Arena bouts against players, half of them won." Every number from the notice and the rules.
  */
 export function demotionNoticeText(notice: DemotionNotice, rules: Rules = RULES_V3): DemotionNoticeText {
   const d = isRulesV3(rules) ? rules.leagueDemotion : RULES_V3.leagueDemotion;
@@ -59,9 +59,9 @@ export function demotionNoticeText(notice: DemotionNotice, rules: Rules = RULES_
   const half = d.returnWinRate === 0.5 ? 'half of them won' : `${percent(d.returnWinRate)} of them won`;
   return {
     title: `${seasonName(notice.seasonId)} ended: you move down to ${to}`,
-    rate: `Your ${from} win rate was among the league’s lowest ${percent(d.bottomShare)}: ${notice.wins} wins in ${notice.bouts} human bouts (${share}%).`,
+    rate: `Your ${from} win rate was among the league’s lowest ${percent(d.bottomShare)}: ${notice.wins} wins in ${notice.bouts} Arena bouts against players (${share}%).`,
     next: `From ${seasonName(String(Number(notice.seasonId) + 1))} you fight in the ${to} league. Gold, gear, renown, titles and season prizes stay.`,
-    climb: `To climb back to ${from}: a full season with at least ${d.minimumBouts} human bouts, ${half}.`,
+    climb: `To climb back to ${from}: a full season with at least ${d.minimumBouts} Arena bouts against players, ${half}.`,
   };
 }
 

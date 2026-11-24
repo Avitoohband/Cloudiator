@@ -57,7 +57,7 @@ it.each([
   ['supporter over an earned Arena banner', { banner: 'supporter', pet: null }, true, { banner: 'supporter-banner', pet: null }],
   ['explicit None over an earned Arena banner', { banner: null, pet: null }, true, { banner: null, pet: null }],
   ['chosen and earned Arena banner', { banner: 'arena', pet: null }, true, { banner: 'arena', pet: null }],
-  ['an unearned Arena banner', { banner: 'arena', pet: null }, false, { banner: null, pet: null }],
+  ['chosen Arena banner before a confirming profile read', { banner: 'arena', pet: null }, false, { banner: 'arena', pet: null }],
   ['a chosen camp dog without a banner', { banner: null, pet: 'camp-dog' }, true, { banner: null, pet: 'camp-dog' }],
   ['legacy earned Arena banner', undefined, true, { banner: 'arena', pet: null }],
   ['legacy without a banner', undefined, false, { banner: null, pet: null }],

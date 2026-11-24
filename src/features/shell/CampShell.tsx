@@ -782,7 +782,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const ownLocation = ownActor?.location ?? null;
   const content = (id: MenuId) => {
     switch (id) {
-      case 'gladiator': return <OwnShowoff key={ownerId ?? viewer} actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
+      case 'gladiator': return <OwnShowoff actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
         openShop={openSupporter} openShowoff={openShowoff} refreshLooks={refreshLook}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}

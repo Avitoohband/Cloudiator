@@ -180,29 +180,34 @@ function expeditionSnapshot(row: ExpeditionTarget, build: BuildSnapshot): Activi
     starting: { stamina: { current: 100, maximum: 100 }, level: row.level, xp: 0, earnedPoints: 10 + 4 * row.level, unspentPoints: 0,
       league: 'bronze', rating: 1000, peakStrength: 0, tournamentOptIn: false } };
 }
+
+// Classless proposal rows cannot use planExpedition. Mirror its no-potion encounters with the shipped engine.
+export function diagnosticExpeditionLogs(id: keyof typeof CATALOG_V1.expeditions, player: FighterSnapshot, seed: string): BattleLog[] {
+  const enemy = { ...CATALOG_V1.expeditions[id].enemy, creature: 'dire-wolf' } as Parameters<typeof monsterFighter>[0];
+  const template = monsterFighter(enemy, RULES_V3);
+  const logs: BattleLog[] = [];
+  let hp = player.maxHealth;
+  for (let encounter = 1; encounter <= 3; encounter++) {
+    const log = simulateBattle({ battleId: `${id}:${encounter}`, rulesVersion: 'v3', rules: RULES_V3,
+      fighters: [{ id: 'subject', gladiatorId: 'subject', name: 'Subject', snapshot: player, startingHealth: hp },
+        { id: 'enemy', gladiatorId: null, name: 'Enemy', snapshot: template }] }, `${seed}:encounter:${encounter}`);
+    logs.push(log);
+    if (log.winnerId !== 'subject') break;
+    hp = Math.min(player.maxHealth, log.finalHp[0] + Math.floor(.2 * player.maxHealth));
+  }
+  return logs;
+}
+
 export function verifyExpedition(row: ExpeditionTarget, potion = false) {
   const build = buildAt(row.level, row.classId ?? 'duelist', row.weapon);
   const snapshot = { ...expeditionSnapshot(row, build), ...(potion ? { healthPotion: { belowPercent: 40 as const, count: 1 } } : {}) };
   let outcomes = '', timeouts = 0, potionsUsed = 0;
   const encountersReached = [0, 0, 0], encounterWins = [0, 0, 0];
-  // Classless proposal rows are a diagnostic, not legal player builds. Use the real engine with the real planner's
-  // encounter snapshots and recovery; never substitute a live class or proposal combat implementation.
   const neutral = row.classId === null ? { ...makeFighter({ ...build, classId: 'neutral' as ClassId }, 'expedition', NEUTRAL_RULES), classId: null } : null;
   for (let n = 0; n < row.fights; n++) {
     const seed = seedAt(row, n), plan = planExpedition(snapshot, seed, RULES_V3);
-    const logs: BattleLog[] = [];
-    if (neutral) {
-      const template = monsterFighter({ ...CATALOG_V1.expeditions[row.id as keyof typeof CATALOG_V1.expeditions].enemy, creature: 'dire-wolf' } as Parameters<typeof monsterFighter>[0], RULES_V3);
-      let hp = neutral.maxHealth;
-      for (let i = 0; i < 3; i++) {
-        const log = simulateBattle({ battleId: `${row.id}:${i + 1}`, rulesVersion: 'v3', rules: RULES_V3,
-          fighters: [{ id: 'subject', gladiatorId: 'subject', name: 'Subject', snapshot: neutral, startingHealth: hp },
-            { id: 'enemy', gladiatorId: null, name: 'Enemy', snapshot: template }] }, `${seed}:encounter:${i + 1}`);
-        logs.push(log);
-        if (log.winnerId !== 'subject') break;
-        hp = Math.min(neutral.maxHealth, log.finalHp[0] + Math.floor(.2 * neutral.maxHealth));
-      }
-    } else logs.push(...plan.encounters.map(encounter => encounter.battleLog));
+    const logs = neutral ? diagnosticExpeditionLogs(row.id as keyof typeof CATALOG_V1.expeditions, neutral, seed)
+      : plan.encounters.map(encounter => encounter.battleLog);
     const success = neutral ? logs.length === 3 && logs.every(log => log.winnerId === 'subject') : plan.success;
     outcomes += success ? '1' : '0';
     for (const [i, log] of logs.entries()) {
@@ -563,8 +568,9 @@ function markdown(report: ReturnType<typeof analyze>) {
     ...report.rewards.map(row => `| ${row.dungeon} | ${row.humanRuns} | ${row.actual.xp} | ${row.actual.money} | ${row.actual.salvage} | ${row.actual.gear} | ${row.roomGearChance} |`), '',
     '## Provenance and limits', '',
     'The verifier writes source-manifest.json before dispatching the first sample and checks the hashes again before reporting. Evidence includes the saved verifier/test sources, row checkpoints, logs and all sampled outcomes. Baseline rows are the recorded proposal controls, not a new v2 run. No population forecast or new IID confidence claim is made.', '',
+    'The saved Round 8 JSON and Markdown files archive the superseded dungeon helper experiments, and the source manifest records their hashes. The final boss rewards come from the proposal’s Round 10 copy sheet.', '',
     'The classless expedition orchestration is an explicit limitation: the shipped retained planner cannot consume neutral builds. These rows exercise the real fighter and battle engine under the shipped combat rules; live-class rows exercise the full planner. The separately labelled chance-only and demotion constructions reproduce the proposal diagnostics and do not change the rules the game ships.', '',
-    'Validation results are recorded in codex-evidence/balance-t18/checks.json and the accompanying logs. Evidence is local and must not be committed. The controller reruns sandbox-denied fixtures natively. No commit, install, network, Docker, database, Supabase CLI or production action was performed.', '',
+    'Validation results are recorded in codex-evidence/balance-t18/checks.json and the accompanying logs.', '',
     '## SHA-256 before sampling', '', '| Source | SHA-256 |', '| --- | --- |', ...Object.entries(report.sourceHashes).map(([path, hash]) => `| ${path} | \`${hash}\` |`), ''];
   return lines.join('\n');
 }
@@ -585,8 +591,6 @@ async function main() {
     const target = resolve(out, 'sampled-source', `${path}.source`); mkdirSync(resolve(target, '..'), { recursive: true }); writeFileSync(target, readFileSync(resolve(ROOT, path)));
   }
   const proposal = JSON.parse(readFileSync(resolve(ROOT, PROPOSAL), 'utf8')) as Proposal;
-  // Read and retain the separate Round 8 record, even though its superseded helper cells are not release targets.
-  JSON.parse(readFileSync(resolve(ROOT, ROUND8), 'utf8'));
   const targets = loadTargets(proposal);
   const tasks: Task[] = [
     ...targets.duels.map((row, index) => ({ kind: 'duel' as const, row, index })),

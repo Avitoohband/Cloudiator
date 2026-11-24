@@ -6,6 +6,7 @@ import type { PaidLooks, PublicActor } from '@contracts/reads';
 import pets from '../../../public/assets/actors/pets.json';
 import type { ProfileRead } from '../../lib/api/reads';
 import { ActorPortrait } from '../character/ActorPortrait';
+import { profileBanner } from '../character/looks';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { itemName } from '../inventory/item-presentation';
 import { GEAR_SLOTS, SLOT_LABELS } from '../inventory/gear';
@@ -18,9 +19,8 @@ export type ShowoffLooks = { banner: 'arena' | 'supporter-banner' | null; pet: '
 
 /** Public choices are entitlement-filtered by the server; no private ownership list crosses to a visitor. */
 export function showoffLooksOf(looks: PaidLooks | undefined, earnedArena: boolean): ShowoffLooks {
-  return { banner: looks === undefined ? earnedArena ? 'arena' : null
-    : looks.banner === 'supporter' ? 'supporter-banner' : looks.banner === 'arena' && earnedArena ? 'arena' : null,
-    pet: looks?.pet ?? null };
+  const banner = profileBanner(looks, earnedArena);
+  return { banner: banner === 'supporter' ? 'supporter-banner' : banner, pet: looks?.pet ?? null };
 }
 
 const dogFrame = 'pet-camp-dog/sit/se/0';
@@ -38,8 +38,13 @@ export function OwnShowoff({ actor, reads, children }: {
   reads: { profile(id: string): Promise<ProfileRead> } | null;
   children(openShowoff: (() => void) | undefined): ReactNode;
 }) {
-  const [open, setOpen] = useState(false), [loaded, setLoaded] = useState<ProfileRead | null>(null);
+  const [openedFor, setOpenedFor] = useState<string | null>(null), [loaded, setLoaded] = useState<ProfileRead | null>(null);
   const id = actor?.gladiatorId;
+  const open = openedFor !== null && openedFor === id;
+  // The dialog belongs to the actor that opened it. The panel beneath it keeps its state.
+  if (openedFor !== null && !open) setOpenedFor(null);
+  const profile = loaded?.actor.gladiatorId === id ? loaded : null;
+  if (loaded && !profile) setLoaded(null);
   useEffect(() => {
     if (!open || !id || !reads) return;
     let active = true;
@@ -47,8 +52,8 @@ export function OwnShowoff({ actor, reads, children }: {
     return () => { active = false; };
   }, [open, id, reads]);
   return <>
-    {children(actor && reads ? () => setOpen(true) : undefined)}
-    {open && actor && reads && <ShowoffCard profile={showoffProfileOf(actor, loaded?.actor.gladiatorId === id ? loaded : null)} onClose={() => setOpen(false)} />}
+    {children(actor && reads ? () => setOpenedFor(actor.gladiatorId) : undefined)}
+    {open && actor && reads && <ShowoffCard profile={showoffProfileOf(actor, profile)} onClose={() => setOpenedFor(null)} />}
   </>;
 }
 

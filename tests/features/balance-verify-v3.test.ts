@@ -1,9 +1,14 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadTargets, verifyDuel, verifyExpedition, verifyDungeon, sourceHashes, rebuildFighter, outcomeDifference,
-  informationalRows, verifyDemotion, proposalChanceControl, duelClassification } from '../../scripts/balance/verify-v3.ts';
-import { attackHitProbability, criticalProbability, criticalMultiplier, roundedDamage } from '../../supabase/functions/_shared/domain/combat.ts';
+  informationalRows, verifyDemotion, proposalChanceControl, duelClassification, buildAt, diagnosticExpeditionLogs } from '../../scripts/balance/verify-v3.ts';
+import { attackHitProbability, criticalProbability, criticalMultiplier, makeFighter, roundedDamage, simulateBattle } from '../../supabase/functions/_shared/domain/combat.ts';
+import * as combat from '../../supabase/functions/_shared/domain/combat.ts';
+import * as random from '../../supabase/functions/_shared/domain/random.ts';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
+import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
+import { deriveStats } from '../../supabase/functions/_shared/domain/stats.ts';
+import { tripFor } from '../fixtures/v3-items.ts';
 
 const proposal = JSON.parse(readFileSync('docs/balance/2026-11-16-2.0-proposal.json', 'utf8'));
 const targets = loadTargets(proposal);
@@ -50,6 +55,50 @@ it('preserves the real engine for neutral expedition diagnostics', () => {
   const actual = verifyExpedition({ ...row, fights: 40 });
   expect(actual.outcomes).toBe(row.outcomes.slice(0, 40));
   expect(actual.timeouts).toBe(0);
+});
+
+it.each([
+  { id: 'woodland', level: 1 },
+  { id: 'outpost', level: 5 },
+  { id: 'mountain', level: 10 },
+] as const)('matches the shipped expedition planner on $id using diagnostic orchestration', ({ id, level }) => {
+  // Keeping the start gear gives the Mountain sample both a first-encounter loss and later losses.
+  const build = { ...buildAt(level, 'guardian', 'spear'), equipment: buildAt(1, 'guardian', 'spear').equipment };
+  const player = makeFighter(build, 'expedition', RULES_V3);
+  const base = tripFor(RULES_V3);
+  const snapshot = { ...base, gladiatorId: 'subject', build, derived: deriveStats(build, RULES_V3),
+    choice: { kind: 'expedition' as const, expeditionId: id }, starting: { ...base.starting, level } };
+  const seeds = Array.from({ length: 4 }, (_, index) => `verify-parity-${id}-${index}`);
+  const summarize = (trips: { success: boolean; wins: boolean[] }[]) => ({
+    outcomes: trips.map(trip => trip.success ? '1' : '0').join(''),
+    encountersReached: [0, 1, 2].map(index => trips.filter(trip => index < trip.wins.length).length),
+    encounterWins: [0, 1, 2].map(index => trips.filter(trip => trip.wins[index]).length),
+  });
+
+  // Record inputs while running real combat. A changed template or recovery can leave the winners unchanged.
+  const simulate = vi.spyOn(combat, 'simulateBattle');
+  const encounterInputs = () => simulate.mock.calls.map(([{ fighters }, seed]) => ({
+    seed, playerStartingHp: fighters[0].startingHealth, enemy: fighters[1].snapshot,
+  }));
+  try {
+    const diagnostic = seeds.map(seed => diagnosticExpeditionLogs(id, player, seed));
+    const diagnosticInputs = encounterInputs();
+    expect(diagnosticInputs).toHaveLength(diagnostic.flat().length);
+    simulate.mockClear();
+    const shipped = seeds.map(seed => planExpedition(snapshot, seed, RULES_V3));
+
+    const actual = summarize(diagnostic.map(logs => {
+      const wins = logs.map(log => log.winnerId === snapshot.gladiatorId);
+      return { success: wins.length === 3 && wins.every(Boolean), wins };
+    }));
+    expect(actual).toEqual(summarize(shipped.map(plan => ({ success: plan.success, wins: plan.encounters.map(encounter => encounter.success) }))));
+    expect(diagnosticInputs).toEqual(encounterInputs());
+    if (id === 'mountain') {
+      expect(actual.encountersReached).toEqual([4, 3, 0]);
+    }
+  } finally {
+    simulate.mockRestore();
+  }
 });
 
 it('uses the shipped potion and forge hooks without an acceptance band', () => {
@@ -117,6 +166,45 @@ it('changes only critical chance while retaining both Balanced fighters and crit
   expect(criticalProbability(controlled.opponent.attributes.precision, controlled.rules)).toBeCloseTo(.0305, 12);
   expect(criticalProbability(controlled.subject.attributes.precision, controlled.rules)).toBeCloseTo(.0905, 12);
   expect(criticalProbability(7, RULES_V3)).toBeCloseTo(.0305, 12);
+});
+
+it.each(['subject first', 'opponent first'])('uses each exact critical chance in the shipped engine (%s)', order => {
+  const row = targets.duels.find(row => row.id === 'chance-L1-P40')!;
+  const subject = rebuildFighter(row.subject, row.context), opponent = rebuildFighter(row.opponent, row.context);
+  const precisionOverride = 47;
+  const controlled = proposalChanceControl(subject, opponent, precisionOverride);
+  const chances = {
+    subject: criticalProbability(precisionOverride, RULES_V3),
+    opponent: criticalProbability(opponent.attributes.precision, RULES_V3),
+  };
+
+  // Both sides attack in each of two groups so the same checks cover both participant orders.
+  const attackIntervalMs = Math.max(subject.attackIntervalMs, opponent.attackIntervalMs);
+  const inOrder = [
+    { id: 'subject', gladiatorId: 'subject', name: 'Subject', snapshot: { ...controlled.subject, attackIntervalMs } },
+    { id: 'opponent', gladiatorId: 'opponent', name: 'Opponent', snapshot: { ...controlled.opponent, attackIntervalMs } },
+  ] as const;
+  const fighters = order === 'subject first' ? inOrder : [inOrder[1], inOrder[0]] as const;
+  const rules = controlled.rules;
+  rules.combat.maximumDurationMs = 2 * attackIntervalMs;
+
+  // Each hit roll is zero. The critical rolls are the preceding float, then the exact threshold.
+  const thresholds = fighters.map(fighter => chances[fighter.id]);
+  const rolls = [
+    ...thresholds.flatMap(chance => [0, chance - Number.EPSILON * chance / 2]),
+    ...thresholds.flatMap(chance => [0, chance]),
+  ];
+  const seeded = vi.spyOn(random, 'seededRandom').mockReturnValue(() => rolls.shift() ?? 0);
+  try {
+    const log = simulateBattle({ battleId: row.id, rulesVersion: 'v3', rules, fighters }, 'critical-chance-boundary');
+    const attacks = log.events.filter(event => event.kind === 'attack');
+    expect(attacks.map(({ attackerId, hit, critical }) => ({ attackerId, hit, critical }))).toEqual([
+      ...fighters.map(fighter => ({ attackerId: fighter.id, hit: true, critical: true })),
+      ...fighters.map(fighter => ({ attackerId: fighter.id, hit: true, critical: false })),
+    ]);
+  } finally {
+    seeded.mockRestore();
+  }
 });
 
 it('labels the whole chance-only control family separately from shipped-rule fights', () => {

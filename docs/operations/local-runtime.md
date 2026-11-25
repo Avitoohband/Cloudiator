@@ -98,6 +98,15 @@ On 2026-10-19 after the next host reboot (08:33 IDT), a hidden launch started En
 with no error report: the freshly recreated `docker-secrets-engine` directory did not repeat the failure.
 The recovery is therefore needed only when the stale socket survives a restart, not on every boot.
 
+On 2026-11-25, Docker Desktop was not running in the morning, and a hidden launch failed with the same
+`*os.LinkError` (renaming `engine.sock` to `engine.sock.stale`) under "initializing Secrets Engine". The
+force-stop reported Desktop not running, and no Desktop or backend process remained. The directory held
+exactly one zero-byte `engine.sock` with Archive/ReparsePoint attributes. It was preserved as
+`C:/Users/Avi_OP_PC/AppData/Local/docker-secrets-engine.cloudiator-stale-20261125-1`. A hidden launch then
+answered Engine 29.9.2 within 5 s, and the error report was gone. The containers labelled
+`com.supabase.cli.project=Cloudiator` came back on their own, except the Edge runtime (exited 255), which
+`docker start` restarted. This was the fourth observed occurrence.
+
 This is a tested workaround on this host, not a permanent Docker fix. The
 preserved backup is not a database export and remains outside the repository.
 No full-Docker reset, upgrade, data-directory cleanup or removal of that backup

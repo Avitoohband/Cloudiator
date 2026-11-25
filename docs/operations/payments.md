@@ -257,11 +257,46 @@ and test harness. Regenerating it creates fresh fake credentials, so restart bot
    database container via `host.docker.internal:54399`.
 2. Serve Edge with `--env-file .env.edge.fake.local` and use database `payment_settings.environment = 'fake'`.
    In the DB test shell set `$env:CLOUDIATOR_EDGE_ENV = '.env.edge.fake.local'` before `npm run test:db`.
-3. **Before the Task 15 sandbox test**, stop the fake and re-serve Edge with `--env-file .env.edge.local` using
-   [local runtime recovery](local-runtime.md). Clear the test override with
-   `Remove-Item -LiteralPath Env:CLOUDIATOR_EDGE_ENV -ErrorAction SilentlyContinue`. Avi sets sandbox credentials and
-   `PAYPAL_ENV=sandbox` in `.env.edge.local`. Set the local database environment to `sandbox` and verify that both runtime
-   and test harness use the sandbox setup before opening local checkout. The fake integration suite uses the fake setup.
+
+### Task 15 Part A — PayPal Sandbox against the local stack
+
+1. Avi enters the sandbox REST app values for `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` and `PAYPAL_MERCHANT_ID`
+   into `.env.edge.local` privately and prepares a sandbox personal buyer. Use the Design checkout and its local stack
+   with the merged payments migration applied. Stop the fake PayPal server and the existing Edge serve process.
+2. Generate `.env.edge.sandbox.local` with `node scripts/make-sandbox-payment-env.mjs <https-return-origin>`, replacing
+   `<https-return-origin>` with the exact HTTPS test origin chosen with Avi. The merged payment Edge configuration
+   requires HTTPS in sandbox and requires the origin in `GAME_ALLOWED_ORIGINS`. The generator's default HTTP loopback
+   is rejected during Edge initialization, before PayPal receives an order. Have Avi add the HTTPS origin to the base
+   file's `GAME_ALLOWED_ORIGINS` if needed, then generate the sandbox file. The generator prints setting names only.
+3. Serve Edge from Design with `node node_modules/supabase/dist/supabase.js functions serve --env-file .env.edge.sandbox.local`
+   using the existing [local runtime guidance](local-runtime.md#managed-windows-cli-and-edge-launch). Verify the Edge
+   bind points to Design. Keep Edge on the generated file throughout the cases. Regenerating it creates a new
+   `PAYMENT_RECONCILE_SECRET`, so restart Edge if it changes. The placeholder webhook ID suffices for Part A.
+
+Claude runs one command at a time from the Design root in a private terminal with Node 22.19 or later. The harness uses local test Auth
+and the real checkout and reconciliation Edge functions, so Avi only needs to sign in on PayPal. The harness temporarily
+sets local checkout to sandbox and restores the previous `payment_settings` values on exit. Use Ctrl+C at a pause to
+stop a case and let it restore the settings. Each new checkout uses a fresh local account and gladiator. The account
+label uses `sandbox-YYYYMMDD-HHMM` in UTC. The gladiator name omits the date/time hyphen to fit the 20-character limit.
+`refund-check` targets the existing order by its Cloudiator UUID.
+
+| Claude runs | Avi does at the pause | Expected local result |
+| --- | --- | --- |
+| `node scripts/sandbox-purchase.mjs buy supporter-banner` | Open the printed approval URL, use the sandbox buyer and approve. When PayPal redirects, return to the terminal and press Enter. | `paid`, one active entitlement |
+| `node scripts/sandbox-purchase.mjs buy camp-dog` | Approve in PayPal and press Enter after the redirect. | `paid`, one active entitlement |
+| `node scripts/sandbox-purchase.mjs buy bag-slots` | Approve in PayPal and press Enter after the redirect. | `paid`, one active entitlement |
+| `node scripts/sandbox-purchase.mjs cancel` | Open the Supporter Banner checkout, choose PayPal's cancel/return option before approval, and press Enter. | `cancelled`, zero entitlements |
+| `node scripts/sandbox-purchase.mjs abandon` | Approve the Supporter Banner checkout, close the tab and press Enter. The harness asks reconciliation to capture the approved order. | `paid`, one active entitlement |
+| `node scripts/sandbox-purchase.mjs refund-check <orderId>` | Before Claude runs the command, issue a full refund in the sandbox **seller** dashboard for a successful purchase. Match the invoice reference to the printed Cloudiator order UUID and use that UUID as `<orderId>`. | `refunded`, one revoked entitlement and zero active entitlements |
+
+On the buy cases, note whether PayPal shows **Pay with Debit or Credit Card**. Avi can try that option with sandbox
+test data when offered. The redirect signals that Avi can return to the terminal. The harness sends the checkout
+return action with the local test session. Keep approval URLs and buyer or card details out of saved evidence.
+
+The harness appends each case to `C:\Avi\Studies\Projects\Cloudiator\logs\p20-payments-sandbox-20261125\results.jsonl`
+when writable, with fallback to `codex-evidence/payments-sandbox/results.jsonl` in Design. Keep the order UUID for the
+refund step and record the guest card option separately. Part B verifies actual signed webhook delivery against a
+public HTTPS endpoint after Avi chooses staging or a tunnel and registers the webhook.
 
 ## Payment secret rotation
 

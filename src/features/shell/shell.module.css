@@ -1685,6 +1685,28 @@
   background: #fff8e4;
 }
 
+.settingsSeasonalSwitch,
+.settingsSeasonalSwitch[aria-checked='true'] {
+  height: 44px;
+  background: transparent;
+}
+
+.settingsSeasonalSwitch::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.settingsSeasonalSwitch[aria-checked='true']::before {
+  background: var(--accent);
+}
+
+.settingsSeasonalSwitch::after {
+  top: 11px;
+}
+
 .settingsSwitch:focus-visible,
 .settingsSeg label:has(input:focus-visible) {
   outline: 2px solid var(--accent);

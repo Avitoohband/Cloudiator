@@ -57,7 +57,7 @@ test.describe('sound on this device', () => {
     await expect(quick).toHaveAccessibleName('Turn sound on');
 
     const panel = await settings(page);
-    await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Menu', 'Sound', 'Names and titles']);
+    await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Menu', 'Sound', 'Names and titles', 'Seasonal decorations']);
     const section = sound(panel);
     const music = section.getByRole('slider', { name: 'Music volume' });
     const effects = section.getByRole('slider', { name: 'Sound effects volume' });

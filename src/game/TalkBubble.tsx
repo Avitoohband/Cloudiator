@@ -62,11 +62,15 @@ export function TalkBubble({ sink, hud, insets = NO_INSETS }: {
         return;
       }
       const was = current.current;
-      if (!was || was.seq !== next.seq || was.fading !== next.fading) {
+      const newLine = !was || was.seq !== next.seq || was.npcId !== next.npcId;
+      if (newLine || was.fading !== next.fading) {
         const line: Shown = { seq: next.seq, npcId: next.npcId, name: next.name, line: next.line, index: next.index, count: next.count, fading: next.fading };
         current.current = line;
         setShown(line);
-        if (!was || was.seq !== next.seq) { placed.current = ''; setSaid(`${next.name}: ${next.line}`); }
+        if (newLine) {
+          placed.current = '';
+          setSaid(next.name ? `${next.name}: ${next.line}` : next.line);
+        }
       }
       place();
     };
@@ -76,14 +80,16 @@ export function TalkBubble({ sink, hud, insets = NO_INSETS }: {
   // A new line changes the bubble's size, and a pinned rail its room: place it once it has rendered, before it paints.
   useLayoutEffect(() => { if (shown) { placed.current = ''; place(); } }, [shown, place]);
 
+  const animal = shown?.count === 0;
   return <>
     {shown && (
-      <div ref={bubble} className={styles.bubble} data-testid="npc-bubble" data-npc={shown.npcId} data-fading={shown.fading ? 'true' : undefined} aria-hidden="true">
-        <div className={styles.bubbleName} data-testid="npc-bubble-name">{shown.name}</div>
-        <div className={styles.bubbleLine} data-testid="npc-bubble-line">{shown.line}</div>
-        <div className={styles.bubbleDots}>
+      <div ref={bubble} className={styles.bubble} data-testid={animal ? 'camp-animal-bubble' : 'npc-bubble'}
+        data-animal={animal ? shown.npcId : undefined} data-npc={animal ? undefined : shown.npcId} data-fading={shown.fading ? 'true' : undefined} aria-hidden="true">
+        {shown.name && <div className={styles.bubbleName} data-testid="npc-bubble-name">{shown.name}</div>}
+        <div className={styles.bubbleLine} data-testid={animal ? undefined : 'npc-bubble-line'}>{shown.line}</div>
+        {shown.count > 0 && <div className={styles.bubbleDots}>
           {Array.from({ length: shown.count }, (_, i) => <i key={i} data-dot={i === shown.index ? 'on' : 'off'} />)}
-        </div>
+        </div>}
         <div ref={tail} className={styles.bubbleTail}>
           <svg width="14" height="8" viewBox="0 0 14 8" shapeRendering="crispEdges">
             <path d="M0 0h14v2h-2v2h-2v2h-2v2h-2v-2h-2v-2h-2v-2h-2z" fill="#1a1423" />
@@ -92,6 +98,6 @@ export function TalkBubble({ sink, hud, insets = NO_INSETS }: {
         </div>
       </div>
     )}
-    <p className={styles.talkLive} aria-live="polite" data-testid="npc-talk-live">{said}</p>
+    <p className={styles.talkLive} aria-live="polite" data-testid={animal ? 'camp-animal-talk-live' : 'npc-talk-live'}>{said}</p>
   </>;
 }

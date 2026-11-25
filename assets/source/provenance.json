@@ -208,6 +208,84 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
+      "file": "camp/animals.b37df2ba70.png",
+      "sha256": "b37df2ba7008ed1792a1e9d61e037bc8c50d0b05f063d6b449d97cf274c66245",
+      "bytes": 8445,
+      "source": "generated",
+      "generator": "assets/source/generators/camp-animals.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/pets.mjs",
+        "assets/source/generators/rig.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "camp/animals.json",
+      "sha256": "a9f7ee16d60d57e003004330c965e1db197d5bcbad8add51cdf39ea6fc070915",
+      "bytes": 14762,
+      "source": "generated",
+      "generator": "assets/source/generators/camp-animals.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/pets.mjs",
+        "assets/source/generators/rig.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "camp/christmas.7ad003a417.png",
+      "sha256": "7ad003a417aaeb0627189fa2b955f0ffd4ad6ebe9ef968e91b4d635337171832",
+      "bytes": 1975,
+      "source": "generated",
+      "generator": "assets/source/generators/christmas.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/props.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "camp/christmas.json",
+      "sha256": "321b2f54e093f93ad198a773f842dc453ff04bc4ad81c788bbc36fe845c65cf1",
+      "bytes": 3310,
+      "source": "generated",
+      "generator": "assets/source/generators/christmas.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/props.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
       "file": "camp/map.json",
       "sha256": "3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66",
       "bytes": 105226,
@@ -515,8 +593,8 @@
     },
     {
       "file": "gallery.html",
-      "sha256": "75fa262ad2db6ea7ad0c36877e1cf0a8e47651d3e8639df1faeafd1c6196235e",
-      "bytes": 14992,
+      "sha256": "54f6a3e1b3209688a27a2ed360419983e9b7c56dda6b5d5eb463e12a4191a78e",
+      "bytes": 17003,
       "source": "hand-written inspection tool",
       "generator": "assets/source/README.md",
       "inputs": [],

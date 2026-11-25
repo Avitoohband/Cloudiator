@@ -48,6 +48,8 @@ function finish(P, opts = {}) {
   };
 }
 
+export { proto as propCanvas, finish as finishProp };
+
 function box(P, base, W, D, h, faces) {
   const { c, m } = P;
   const N = base;

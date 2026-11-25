@@ -34,6 +34,9 @@ import type { ArenaFightSummary, SceneBridge } from './bridge';
 import { DEFAULT_LABEL_PREFS, FADED_LABEL_ALPHA, labelScale, labelsShown as namesShown, tidyLabels, type LabelPrefs, type TidyItem } from './labels';
 import { NPC_LINES, TALK_FADE_MS, TalkLines, talkHoldMs } from './npc-talk';
 import { SLEEP_BODY_CENTRE, SLEEP_NAME_LIFT, createZzz, destroyZzz, drawZzz, ensureZzzTexture, zzzDebug, type ZzzSprites } from './sleep-zzz';
+import { CampLifeScene, type AnimalControl, type CampLifeDebug } from './camp-life-scene';
+import type { CampAnimalId } from './camp-life';
+import { createOptionalCampLayer } from './optional-camp-layer';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -50,6 +53,11 @@ export type CampSceneDeps = {
   onCombatSound?(cue: CombatCue): void;
   /** Estimated server time in ms. */
   now: () => number;
+  clockSynced?: () => boolean;
+  compact?: boolean;
+  ambientBlocked?: boolean;
+  seasonalTheme?: string | null;
+  onAnimalControl?(control: AnimalControl): void;
   /** Gladiator to centre on when the first world arrives (the owner); the arena otherwise. */
   focusId?: () => string | null;
   reducedMotion?: boolean;
@@ -84,6 +92,11 @@ export type CampSceneHandle = {
   setReducedMotion(reduced: boolean): void;
   /** The Settings choices for names and titles, applied at once. */
   setLabelPrefs(prefs: LabelPrefs): void;
+  setSeasonalTheme(theme: string | null): void;
+  setCompact(compact: boolean): void;
+  setAmbientBlocked(blocked: boolean): void;
+  focusAnimal(id: CampAnimalId | null): void;
+  petAnimal(id: CampAnimalId): void;
   /** Closes the speech bubble (Escape); true when one was open. */
   endTalk(): boolean;
   /** Drop the combat sampling position when a scene covers camp. */
@@ -135,6 +148,8 @@ export type CampDebugState = {
   actors: CampDebugActor[];
   /** Cosmetic companions actually drawn, with no click targets, labels or authority. */
   pets: (PetPose & { ownerId: string; frame: string; visible: boolean })[];
+  campLife: CampLifeDebug;
+  seasonal: { theme: string | null; visible: string[] };
   selected: string | null;
   following: string | null;
   faded: string[];
@@ -318,6 +333,15 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let placements = new Map<string, Placement>();
   const views = new Map<string, ActorView>();
   const pets = new Map<string, { sprite: Sprite; pose: PetPose }>();
+  let campLife: CampLifeScene | null = null;
+  let compact = !!deps.compact;
+  let ambientBlocked = !!deps.ambientBlocked;
+  let seasonalTheme = deps.seasonalTheme ?? null;
+  let shownTheme: string | null = null;
+  let seasonalProps: { group: PropGroup; atlas: string }[] = [];
+  const ambientOptions = { compact, reduced: reducedMotion, synced: false, blocked: ambientBlocked,
+    pointer: null as Point | null, now: 0, elapsed: 0, delta: 0 };
+  const actorBounds = { x: 0, y: 0, width: 0, height: 0 };
   const animatedProps: { image: Image; anim: AnimationDef; index: number }[] = [];
   const propGroups: PropGroup[] = [];
   const faded = new Set<PropGroup>();
@@ -393,7 +417,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         window.addEventListener('blur', resetCombatSound);
       }
       // Render textures come back empty after a WebGL context restore; repaint the baked ground.
-      const repaint = () => this.paintGround();
+      const repaint = () => { this.paintGround(); seasonal.restore(); };
       this.renderer.on(P.Renderer.Events.RESTORE_WEBGL, repaint);
       this.events.once(P.Scenes.Events.DESTROY, () => this.renderer.off(P.Renderer.Events.RESTORE_WEBGL, repaint));
     }
@@ -419,6 +443,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         ring = this.add.ellipse(0, 0, 30, 14).setStrokeStyle(2, 0xffe48f).setVisible(false);
         hoverRing = this.add.ellipse(0, 0, 32, 12).setStrokeStyle(2, 0xf2c66b).setAlpha(0.95).setVisible(false);
         this.buildNpcs();
+        campLife = new CampLifeScene(this, manifest, control => deps.onAnimalControl?.(control), frame => deps.onTalk?.(frame));
         this.setupInput();
         this.scale.on(P.Scale.Events.RESIZE, () => this.syncCamera());
         const spawn = worldToScreen(map.arena!.centre[0], map.arena!.centre[1] + 4);
@@ -427,6 +452,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         ready = true;
         if (world) this.applyWorld(world);
         deps.onReady();
+        seasonal.select(seasonalTheme);
       } catch (error) {
         this.fail(error);
       }
@@ -473,24 +499,28 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       }
     }
 
+    makeProp(p: MapData['props'][number], atlas: string): PropGroup {
+      const s = worldToScreen(p.x, p.y);
+      const f = manifest.atlases[atlas].frames[p.frame];
+      const slices = drawSlices(p, { w: f.w, anchorX: f.anchorX });
+      const whole = slices.length === 1 && slices[0].left === -f.anchorX && slices[0].width === f.w;
+      const group: PropGroup = {
+        id: p.id, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, images: [],
+        left: s.x - f.anchorX, top: s.y - f.anchorY, width: f.w, height: f.h, slices: [],
+      };
+      for (const slice of slices) {
+        // Wide props draw as slices so actors in front of any face draw over it (src/game/depth.ts).
+        const image = this.add.image(s.x, s.y, atlas, p.frame).setDepth(s.y + slice.depthOffset);
+        if (!whole) image.setCrop(slice.left + f.anchorX, 0, slice.width, f.h);
+        group.images.push(image);
+        group.slices.push({ x0: s.x + slice.left, x1: s.x + slice.left + slice.width, depth: s.y + slice.depthOffset, left: slice.left, width: slice.width });
+      }
+      return group;
+    }
+
     buildProps() {
-      const frames = manifest.atlases[map.propsAtlas].frames;
       for (const p of map.props) {
-        const s = worldToScreen(p.x, p.y);
-        const f = frames[p.frame];
-        const slices = drawSlices(p, { w: f.w, anchorX: f.anchorX });
-        const whole = slices.length === 1 && slices[0].left === -f.anchorX && slices[0].width === f.w;
-        const group: PropGroup = {
-          id: p.id, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, images: [],
-          left: s.x - f.anchorX, top: s.y - f.anchorY, width: f.w, height: f.h, slices: [],
-        };
-        for (const slice of slices) {
-          // Wide props draw as slices so actors in front of any face draw over it (src/game/depth.ts).
-          const image = this.add.image(s.x, s.y, map.propsAtlas, p.frame).setDepth(s.y + slice.depthOffset);
-          if (!whole) image.setCrop(slice.left + f.anchorX, 0, slice.width, f.h);
-          group.images.push(image);
-          group.slices.push({ x0: s.x + slice.left, x1: s.x + slice.left + slice.width, depth: s.y + slice.depthOffset, left: slice.left, width: slice.width });
-        }
+        const group = this.makeProp(p, map.propsAtlas);
         propGroups.push(group);
         if (p.animation) {
           const anim = manifest.animations[`prop-${map.propsAtlas}-${p.animation}`];
@@ -498,6 +528,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         }
         if (p.interact === 'merchant-weapons' || p.interact === 'merchant-armor') {
           const merchant = p.interact === 'merchant-weapons' ? 'weapons' : 'armor';
+          const f = manifest.atlases[map.propsAtlas].frames[p.frame];
           group.images.forEach((image, i) => {
             // Each slice answers only on its own drawn pixels (its crop of the frame, where opaque), so a click on the merchant
             // standing in front of the stall reaches the merchant, who talks (Task 11); the stall itself opens the shop.
@@ -576,6 +607,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
     /** A click on an NPC: its next line in the bubble (one bubble at a time; the same NPC again says its next line). */
     talkTo(id: string) {
+      campLife?.dismiss();
       const v = views.get(id);
       const npcId = v?.npcRoutine?.npcId;
       const lines = npcId ? NPC_LINES[npcId] : undefined;
@@ -777,7 +809,12 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       let wheel = 0;
       let lastWheelAt = -Infinity;
       let dragging = false;
-      this.input.on(P.Input.Events.POINTER_DOWN, () => { dragging = false; talkClicked = false; });
+      let multiTouch = false;
+      this.input.on(P.Input.Events.POINTER_DOWN, () => {
+        dragging = false;
+        talkClicked = false;
+        if (this.input.pointer1?.isDown && this.input.pointer2?.isDown) multiTouch = true;
+      });
       // The pointer left the canvas for the page's own controls over it (the rail, a panel, the chip): nobody is hovered then,
       // so no ring or forced-full name stays behind; it counts again once the pointer is back on the canvas.
       this.input.on(P.Input.Events.GAME_OUT, () => { pointerInGame = false; });
@@ -786,6 +823,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const p1 = this.input.pointer1;
         const p2 = this.input.pointer2;
         if (p1?.isDown && p2?.isDown && !offCanvas(p1) && !offCanvas(p2)) {
+          multiTouch = true;
           const distance = P.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y);
           if (!pinch || pinch.distance < 1) { pinch = { distance, zoom: view.zoom }; return; }
           const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
@@ -802,15 +840,23 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         view = panBy(view, pointer.x - pointer.prevPosition.x, pointer.y - pointer.prevPosition.y, bounds);
         this.syncCamera();
       });
-      this.input.on(P.Input.Events.POINTER_UP, (pointer: PhaserNS.Input.Pointer) => {
+      this.input.on(P.Input.Events.POINTER_UP, (pointer: PhaserNS.Input.Pointer, over: PhaserNS.GameObjects.GameObject[]) => {
+        const clicked = !multiTouch && !dragging && !dragged(pointer);
         pinch = null;
         dragging = false;
+        multiTouch = !!this.input.pointer1?.isDown || !!this.input.pointer2?.isDown;
         // A click anywhere else on the camp closes the speech bubble; a click on an NPC has just given it the next line.
-        if (talk && !talkClicked && !dragged(pointer)) endTalk();
+        if (clicked) {
+          if (!talkClicked) endTalk();
+          if (over.length || !campLife?.petAt(pointer, pointer.wasTouch, performance.now())) campLife?.dismiss();
+        }
         talkClicked = false;
       });
       // A press released off the canvas is no click (nothing talked); nothing of it carries into the next press.
-      this.input.on(P.Input.Events.POINTER_UP_OUTSIDE, () => { pinch = null; dragging = false; talkClicked = false; });
+      this.input.on(P.Input.Events.POINTER_UP_OUTSIDE, () => {
+        pinch = null; dragging = false; talkClicked = false;
+        multiTouch = !!this.input.pointer1?.isDown || !!this.input.pointer2?.isDown;
+      });
       this.input.on(P.Input.Events.POINTER_WHEEL, (pointer: PhaserNS.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
         if (!dy) return; // horizontal scroll never zooms
         const at = performance.now();
@@ -844,16 +890,16 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       cam.centerOn(view.centerX, view.centerY);
     }
 
-    update() {
+    update(_time: number, delta: number) {
       if (!ready || failed || disposed) return;
       try {
-        this.tick(deps.now());
+        this.tick(deps.now(), delta);
       } catch (error) {
         this.fail(error);
       }
     }
 
-    tick(now: number) {
+    tick(now: number, delta: number) {
       const cam = this.cameras.main;
       const light = lightingAt(now);
       if (overlay && (light.overlayColor !== lastLight.color || light.overlayAlpha !== lastLight.alpha)) overlay.setFillStyle(light.overlayColor, light.overlayAlpha);
@@ -972,6 +1018,17 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         }
       }
       this.updateOccluders(fv);
+      const pointer = this.input.activePointer;
+      ambientOptions.now = now;
+      ambientOptions.elapsed = performance.now();
+      ambientOptions.delta = document.hidden ? 0 : Math.min(50, delta);
+      ambientOptions.compact = compact || cam.width <= 640;
+      ambientOptions.reduced = reducedMotion;
+      ambientOptions.synced = deps.clockSynced?.() ?? !!world;
+      ambientOptions.blocked = ambientBlocked || document.hidden;
+      ambientOptions.pointer = pointerInGame && pointer?.event?.target === this.game.canvas && !pointer.wasTouch && !pointer.isDown && !hovered() ? pointer : null;
+      campLife?.update(cam, ambientOptions, sceneryOccupied, sceneryOccluded);
+      updateSeasonalVisibility();
     }
 
     /** Draw companions after all actor positions are current; tile occupancy includes other companions. */
@@ -1383,17 +1440,18 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     /** Whether a prop frame's pixel at (x, y), frame-relative, is drawn (not transparent). */
-    opaqueAt(frameName: string, x: number, y: number): boolean {
-      const mask = this.alphaMask(frameName);
+    opaqueAt(frameName: string, x: number, y: number, atlas = map.propsAtlas): boolean {
+      const mask = this.alphaMask(frameName, atlas);
       const col = Math.floor(x), row = Math.floor(y);
       return col >= 0 && row >= 0 && col < mask.width && row * mask.width + col < mask.alpha.length && mask.alpha[row * mask.width + col] > 0;
     }
 
     /** Alpha of a prop frame, read once from the atlas the first time it might hide someone (or is clicked). */
-    alphaMask(frameName: string) {
-      let mask = alphaMasks.get(frameName);
+    alphaMask(frameName: string, atlas = map.propsAtlas) {
+      const key = atlas === map.propsAtlas ? frameName : `${atlas}/${frameName}`;
+      let mask = alphaMasks.get(key);
       if (mask) return mask;
-      const frame = this.textures.getFrame(map.propsAtlas, frameName);
+      const frame = this.textures.getFrame(atlas, frameName);
       const canvas = document.createElement('canvas');
       canvas.width = frame.cutWidth;
       canvas.height = frame.cutHeight;
@@ -1403,7 +1461,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const alpha = new Uint8Array(frame.cutWidth * frame.cutHeight);
       for (let i = 0; i < alpha.length; i += 1) alpha[i] = rgba[i * 4 + 3];
       mask = { width: frame.cutWidth, alpha };
-      alphaMasks.set(frameName, mask);
+      alphaMasks.set(key, mask);
       return mask;
     }
 
@@ -1568,6 +1626,68 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   const scene = new CampScene();
   const live = () => ready && !disposed && !failed;
 
+  const seasonal = createOptionalCampLayer(async theme => {
+    const definition = manifest.campSeasonal[theme];
+    const atlas = definition && manifest.atlases[definition.atlas];
+    if (!atlas || definition.props.some(prop => !atlas.frames[prop.frame])) throw new Error('Camp theme unavailable');
+    if (scene.textures.exists(atlas.key)) return definition;
+    const image = new window.Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = reject;
+      image.src = `${deps.assetBase}${atlas.image}`;
+    });
+    if (!live() || !scene.textures.addAtlas(atlas.key, image, deps.atlasData[atlas.data] as object)) throw new Error('Camp theme unavailable');
+    return definition;
+  }, (theme, definition) => {
+    for (const prop of definition.props) seasonalProps.push({ atlas: definition.atlas, group: scene.makeProp(prop, definition.atlas) });
+    updateSeasonalVisibility();
+    shownTheme = theme;
+  }, () => {
+    shownTheme = null;
+    for (const { group } of seasonalProps) for (const image of group.images) image.destroy();
+    seasonalProps = [];
+  });
+
+  function updateSeasonalVisibility() {
+    const box = scene.cameras.main.worldView;
+    for (const { group } of seasonalProps) {
+      const visible = group.left < box.right && group.left + group.width > box.x && group.top < box.bottom && group.top + group.height > box.y;
+      for (const image of group.images) if (image.visible !== visible) image.setVisible(visible);
+    }
+  }
+
+  function sceneryOccupied(box: Rect): boolean {
+    const right = box.x + box.width, bottom = box.y + box.height;
+    for (const actor of views.values()) {
+      if (!actor.container.visible || Math.abs(actor.container.x - box.x) > 96 || Math.abs(actor.container.y - box.y) > 120) continue;
+      const hit = hitBox(actor, actorBounds);
+      if (hit.x < right && hit.x + hit.width > box.x && hit.y < bottom && hit.y + hit.height > box.y) return true;
+      const plate = actor.label;
+      if (!plate.visible) continue;
+      const title = actor.titleLabel?.visible ? actor.titleLabel : null;
+      const half = Math.max(plate.displayWidth, title?.displayWidth ?? 0) / 2;
+      if (plate.x - half < right && plate.x + half > box.x && plate.y > box.y && plate.y - plate.displayHeight - (title?.displayHeight ?? 0) < bottom) return true;
+    }
+    return false;
+  }
+
+  function propCoversAnimal(group: PropGroup, atlas: string, x: number, y: number): boolean {
+    if (!group.occludes || x < group.left || x >= group.left + group.width || y < group.top || y - 14 >= group.top + group.height) return false;
+    for (const slice of group.slices) {
+      if (slice.depth <= y || x < slice.x0 || x >= slice.x1) continue;
+      return scene.opaqueAt(group.frame, x - group.left, y - 6 - group.top, atlas)
+        || scene.opaqueAt(group.frame, x - group.left, y - 14 - group.top, atlas);
+    }
+    return false;
+  }
+
+  function sceneryOccluded(x: number, y: number): boolean {
+    for (const group of propGroups) if (propCoversAnimal(group, map.propsAtlas, x, y)) return true;
+    for (const { group, atlas } of seasonalProps) if (propCoversAnimal(group, atlas, x, y)) return true;
+    return false;
+  }
+
   // Bridge listeners belong to this scene instance and are removed by dispose(), never by SHUTDOWN.
   const unsubscribe: (() => void)[] = [
     deps.bridge.on('camera-zoom', ({ direction }) => {
@@ -1610,17 +1730,23 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       window.removeEventListener('blur', resetCombatSound);
     }
     for (const off of unsubscribe.splice(0)) off();
+    campLife?.setBlocked(true);
+    seasonal.dispose();
     for (const pet of pets.values()) pet.sprite.destroy();
     pets.clear();
     talk = null;
   }
 
   /** The world-space box an actor's clicks and hovers answer in: its hit area around the feet, mirrored with the actor. */
-  function hitBox(v: ActorView): Rect {
+  function hitBox(v: ActorView, out: Rect = { x: 0, y: 0, width: 0, height: 0 }): Rect {
     const r = (v.container.input?.hitArea as PhaserNS.Geom.Rectangle | undefined) ?? STAND_HIT;
     const left = r.x - HIT_ORIGIN.x;
     const x = v.container.scaleX < 0 ? -(left + r.width) : left;
-    return { x: v.container.x + x, y: v.container.y + r.y - HIT_ORIGIN.y, width: r.width, height: r.height };
+    out.x = v.container.x + x;
+    out.y = v.container.y + r.y - HIT_ORIGIN.y;
+    out.width = r.width;
+    out.height = r.height;
+    return out;
   }
 
   /** Canvas-relative CSS pixel position of an actor's body (20 art px above its feet), or null without a live camera. */
@@ -1652,7 +1778,23 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     setLabelPrefs(prefs) {
       labelPrefs = prefs;
     },
-    endTalk,
+    setSeasonalTheme(theme) {
+      seasonalTheme = theme;
+      if (live()) seasonal.select(theme);
+    },
+    setCompact(value) { compact = value; },
+    setAmbientBlocked(blocked) {
+      ambientBlocked = blocked;
+      campLife?.setBlocked(blocked);
+    },
+    focusAnimal(id) { campLife?.focus(id); },
+    petAnimal(id) {
+      if (!campLife?.pet(id, performance.now())) return;
+      endTalk();
+    },
+    endTalk() {
+      return campLife?.dismiss() || endTalk();
+    },
     dispose,
     debug() {
       const cam = live() ? scene.cameras.main : undefined;
@@ -1684,6 +1826,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           hit: hitBox(v),
         })),
         pets: [...pets].map(([ownerId, pet]) => ({ ownerId, ...pet.pose, frame: pet.sprite.frame.name, visible: pet.sprite.visible })),
+        campLife: campLife?.debug(performance.now()) ?? { animals: [], crowd: [], ring: null },
+        seasonal: { theme: shownTheme, visible: seasonalProps.filter(({ group }) => group.images[0].visible).map(({ group }) => group.id) },
         selected,
         following,
         faded: [...faded].map(g => g.id),
@@ -1716,7 +1860,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     },
     screenOf(id) {
       const v = views.get(id);
-      return v ? screenOfView(v) : null;
+      return v ? screenOfView(v) : campLife?.screenOf(id) ?? null;
     },
   };
   return { scene, handle };

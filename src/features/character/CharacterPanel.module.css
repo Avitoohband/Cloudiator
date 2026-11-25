@@ -618,6 +618,16 @@
   margin-bottom: 0.75rem;
 }
 
+.findMine button[data-friends-entry] {
+  color: #2a1d05;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+@media (hover: none), (max-width: 480px) {
+  .findMine button[data-friends-entry] { min-height: 44px; }
+}
+
 .findMine button[aria-pressed='true'],
 .row button[aria-pressed='true'] {
   background: #5b4a1e;

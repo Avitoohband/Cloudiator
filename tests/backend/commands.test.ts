@@ -104,7 +104,8 @@ const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], v
     claimDailyReward: async () => ({ ok: false, code: 'unavailable' }),
     drinkStaminaPotion: async () => ({ ok: false, code: 'unavailable' }), salvageItem: async () => ({ ok: false, code: 'unavailable' }),
     forgeUpgrade: async () => ({ ok: false, code: 'unavailable' }), buyBagSlots: async () => ({ ok: false, code: 'unavailable' }),
-    redeemCoupon: async () => ({ ok: false, code: 'unavailable' }), setLooks: async () => ({ ok: false, code: 'unavailable' }) } };
+    redeemCoupon: async () => ({ ok: false, code: 'unavailable' }), setLooks: async () => ({ ok: false, code: 'unavailable' }),
+    friendsCommand: async () => ({ ok: false, code: 'unavailable' }), friendsRead: async () => ({ ok: false, code: 'unavailable' }) } };
 function req(body: unknown, origin = 'http://127.0.0.1:3000') { return new Request('http://local', { method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }); }
 
@@ -126,7 +127,8 @@ it('rejects missing identity before any command executes', async () => {
       claimDailyReward: async () => { throw new Error('must not execute'); },
       drinkStaminaPotion: async () => { throw new Error('must not execute'); }, salvageItem: async () => { throw new Error('must not execute'); },
       forgeUpgrade: async () => { throw new Error('must not execute'); }, buyBagSlots: async () => { throw new Error('must not execute'); },
-      redeemCoupon: async () => { throw new Error('must not execute'); }, setLooks: async () => { throw new Error('must not execute'); } },
+      redeemCoupon: async () => { throw new Error('must not execute'); }, setLooks: async () => { throw new Error('must not execute'); },
+      friendsCommand: async () => { throw new Error('must not execute'); }, friendsRead: async () => { throw new Error('must not execute'); } },
   });
   expect(response.status).toBe(401);
   expect(await response.json()).toEqual({ ok: false, code: 'unauthenticated' });
@@ -1227,10 +1229,11 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     buyBagSlots: () => database.buyBagSlots(actor, { kind: 'buy-bag-slots', operationId: OPERATION }),
     redeemCoupon: () => database.redeemCoupon(actor, { kind: 'redeem-coupon', operationId: OPERATION, code: 'camp test' }),
     setLooks: () => database.setLooks(actor, { kind: 'set-looks', operationId: OPERATION, banner: 'none', pet: 'none' }),
+    friendsCommand: () => database.friendsCommand(actor, { kind: 'send-friend-request', operationId: OPERATION, targetGladiatorId: LISTING }),
   };
-  // Every database method sends a receipted command except the rate charge, the two read marks and the inventory read: a new
+  // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory'];
+  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
   expect(statusFor('action-limit')).toBe(409);
@@ -1240,12 +1243,14 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 26 served, 23 receipted (every served kind but presence and the two read marks; action cap)', () => {
-  const receipted = ['buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-listing', 'change-appearance', 'claim-daily-reward',
+it('lists the receipted kinds: 35 served, 32 receipted (every mutation except presence and the two read marks)', () => {
+  const receipted = ['block-player', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-friend-request',
+    'cancel-listing', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward',
     'create-character', 'create-listing', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-schedule', 'forge-upgrade', 'queue-build',
-    'redeem-coupon', 'salvage-item', 'sell-item', 'send-feedback', 'set-looks', 'set-tournament-opt-in', 'wear-title'];
+    'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'salvage-item', 'sell-item', 'send-feedback',
+    'send-friend-request', 'send-spar-invite', 'set-looks', 'set-tournament-opt-in', 'unblock-player', 'wear-title'];
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(26);
+  expect(new Set(COMMAND_KINDS).size).toBe(35);
 });

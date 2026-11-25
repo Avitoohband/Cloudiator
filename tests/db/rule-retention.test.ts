@@ -3,7 +3,7 @@ import { sql } from '../fixtures/db.ts';
 import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs.ts';
 
 // Task 23.6 (R6), the live side of tests/rule-retention.test.ts: in the migrated database, the rules version an in-progress
-// boundary, snapshot, job or tournament records can never disappear underneath it, and the worker deployed with this code
+// boundary, snapshot, job, tournament or accepted spar records can never disappear underneath it, and the worker deployed with this code
 // has the executors of every version the database holds, for every job kind it allows. Catalog reads only.
 
 afterAll(async () => { await sql.end(); });
@@ -18,7 +18,7 @@ describe('retained rules in the migrated database', () => {
       from pg_constraint c join pg_class r on r.oid=c.conrelid join pg_namespace n on n.oid=r.relnamespace
       join pg_attribute a on a.attrelid=c.conrelid and a.attnum=c.conkey[1]
       where c.contype='f' and c.confrelid='private.rules_versions'::regclass and a.attname='rules_version' and cardinality(c.conkey)=1 order by 1`;
-    const frozen = ['private.activity_snapshots', 'private.boundaries', 'private.jobs', 'private.tournaments'];
+    const frozen = ['private.activity_snapshots', 'private.boundaries', 'private.friend_spars', 'private.jobs', 'private.tournaments'];
     expect(columns.map(c => c.relation)).toEqual([...frozen, 'public.seasons', 'public.world_revision_state']);
     // A validated key with NO ACTION (a) or RESTRICT (r): a referenced version row cannot be deleted or renamed.
     expect(keys).toEqual(frozen.map(relation => ({ relation, validated: true, onDelete: expect.stringMatching(/^[ar]$/), onUpdate: expect.stringMatching(/^[ar]$/) })));

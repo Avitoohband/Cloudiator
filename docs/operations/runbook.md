@@ -222,18 +222,21 @@ source retains `v2` inactive until the separately approved switch, and from M41 
 until [the rules switch](#the-rules-switch-20)). A job always
 runs with the executors of its own version (`DEFAULT_EXECUTORS` in `supabase/functions/_shared/backend/jobs.ts`); a worker
 without that version fails it with `unsupported-rules`, and after three attempts it waits for an operator.
+An accepted friendly spar freezes its combat version. Its foreign key pins that rules row until the spar's seven-day
+expiry cleanup deletes the spar.
 
 To ship changed rules:
 1. Add the new version (for example `v2`) alongside the old one in the worker's executor registry and deploy the Edge
-   function. **Keep `v1`** until no unfinished job, boundary or snapshot uses it.
+   function. **Keep `v1`** until no unfinished job, boundary, snapshot or kept spar uses it.
 2. For 1.6, M27 already seeds `v2` inactive; verify that row instead of inserting it again. Add any later inactive version
    through its reviewed migration.
 3. For 1.6, use [The economy switch](#the-economy-switch-16), including its separate activation go. Do not manually flip the
    active flags: that bypasses the population fence, gold cut and audit. Boundaries opened afterwards use `v2`; jobs already
    created keep `v1`. Later version transitions need their own reviewed procedure: for 2.0, [The rules switch
    (2.0)](#the-rules-switch-20) below.
-4. Never delete a `rules_versions` row: boundaries, snapshots and jobs reference it. Remove `v1`'s executors only when
-   `select count(*) from private.jobs where rules_version = 'v1' and status <> 'completed';` is `0` and no boundary is open.
+4. Never delete a `rules_versions` row. Remove `v1`'s executors only when
+   `select count(*) from private.jobs where rules_version = 'v1' and status <> 'completed';` is `0`, no boundary is open,
+   and `select count(*) from private.friend_spars where rules_version = 'v1';` is `0`.
 
 M25 (game messages, 2026-10-29) changed no rules version (no executor change), so there was nothing to retain.
 
@@ -566,6 +569,9 @@ extensions, never resets the stack and downloads nothing. Steps:
    item names its owner, pending builds and open listings hold only their own character's items, one open listing per item;
    at most 90 items per character (bag-slot refunds keep items above the reduced capacity); season awards unique;
    no orphan under any public or private foreign key; the grant and ownership guard triggers present and no trigger disabled.
+   For backups with Friends data, the audit checks relationship ownership and flags pending spar invites between blocked players.
+   Kept spars between blocked players remain valid through their original seven-day expiry. The audit checks both frozen participants
+   and the result guard. The report gives only counts and verdicts.
 5. `scripts/restore-resume.sql` (it refuses to run in any database but `cloudiator_restore_check`):
    - **Structural replay** (`"replayCheck":"structural"`): it takes the coordinator lease exactly as
      `public.coordinate_work()` does, calls `public.advance_boundary(published_slot, token)` and releases the lease. It must

@@ -8,6 +8,7 @@ import type { PatchEntry } from '../../lib/patch';
 import type { FeedbackActions } from './feedback';
 import type { Rules } from '@domain/types';
 import type { ReceiptRow } from './receipts';
+import type { FriendRow, FriendsPage } from '@contracts/friends';
 export type { ShownMessage } from '../../lib/api/reads';
 
 /** Undefined while identity loads, null for a known visitor or missing gladiator. */
@@ -36,6 +37,8 @@ export function messagesRequestFor(request: MessagesRequest | null, account: Req
 export type MessagingActions = {
   /** The live owner whose newly presented activities can play a cue. */
   soundOwnerId?: string | null;
+  /** Private friend and spar notices. Opening a row rechecks its current state. */
+  social?: { load(cursor?: string): Promise<FriendsPage>; open(row: FriendRow): void };
   /** Watch uses the shared server clock; the popover closes before open is called. */
   watch?: { kept(note: GameNotification): boolean; open(note: GameNotification): void };
   /** The messages, each patch note with its patch number (null when it has none, or the numbers read failed). */

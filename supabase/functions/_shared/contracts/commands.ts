@@ -1,6 +1,7 @@
 import type { Appearance } from '../domain/appearance.ts';
 import type { FeedbackCategory, FeedbackDetails } from './reads.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
+import type { FriendCommand } from './friends.ts';
 
 /** Wire values are plain JSON. Boundary validators enforce safe integer ranges and UUIDs. */
 export type GladiatorId = string;
@@ -31,7 +32,8 @@ export type Equipment = Record<EquipmentSlot, string | null>;
  * day (`daily-limit`).
  */
 export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'processing' | 'insufficient-funds' | 'inventory-full' | 'sold' | 'expired' | 'not-found' | 'rate-limited' | 'unavailable' | 'daily-limit'
-  | 'level-required' | 'action-limit' | 'owned' | 'redeemed' | 'paused';
+  | 'level-required' | 'action-limit' | 'owned' | 'redeemed' | 'paused'
+  | 'player-unavailable' | 'friends-full' | 'requests-full' | 'replay-expired';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 /**
  * The answer to a free change (wear-title, change-appearance, set-tournament-opt-in, set-looks; S-01, 2.0): a command result, or, when the
@@ -96,7 +98,7 @@ export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; d
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
 export type ForgeValue = { itemId: string; upgrade: number; salvageSpent: number; salvageLeft: number };
 /** Actor identity is supplied by a verified session, never by any command field. */
-export type GameCommand = Operation & (
+export type GameCommand = FriendCommand | (Operation & (
   // `appearance` is the look chosen at creation (supabase/functions/_shared/domain/appearance.ts). Absent (an older open tab): the
   // gladiator is stored with no appearance, the legacy look.
   | { kind: 'create-character'; name: string; classId: ClassId; allocation: Attributes; appearance?: Appearance }
@@ -134,7 +136,7 @@ export type GameCommand = Operation & (
   | { kind: 'buy-bag-slots' }
   | { kind: 'redeem-coupon'; code: string }
   | { kind: 'set-looks'; banner: 'none' | 'arena' | 'supporter'; pet: 'none' | 'camp-dog' }
-);
+));
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
 export type DrinkStaminaCommand = Extract<GameCommand, { kind: 'drink-stamina-potion' }>;
 export type SalvageItemCommand = Extract<GameCommand, { kind: 'salvage-item' }>;

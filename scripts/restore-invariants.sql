@@ -14,6 +14,8 @@
 --     seasonAwardsUnique         one award per (season, character), per (season, league, place) and per receipt
 --     foreignKeys                no orphan row under any public or private foreign key (the data load bypasses them)
 --     guardsIntact               the grant and ownership guard triggers exist and no public/private trigger is disabled
+--     friendPairsConsistent      the social tables are present as a set; links are canonical, bound to their players and unblocked
+--     friendlySparReplaysConsistent  spar ownership, consent, frozen inputs and seven-day lifetime agree. Pending invites require an unblocked pair.
 -- It is read-only, so tests/db/restore-world.test.ts also runs it against the local database.
 with tables as (
   select n.nspname||'.'||c.relname as name, format('%I.%I',n.nspname,c.relname) as ident
@@ -47,6 +49,55 @@ with tables as (
   left join (select l.gladiator_id,sum(l.money_delta) as money,sum(l.renown_delta) as renown from public.wallet_ledger l group by l.gladiator_id) l
     on l.gladiator_id=w.gladiator_id
   where w.money<>coalesce(cp.money,0)+coalesce(l.money,0) or w.renown<>coalesce(cp.renown,0)+coalesce(l.renown,0)
+), social_schema as (
+  select count(*) as present from tables where name in
+    ('private.friend_links','private.friend_blocks','private.friend_spars','private.social_send_limits')
+), social_state as (
+  -- Older backups have none of these tables. Counts still compare against the export manifest, and a partial set fails.
+  select case when present=0 then 0 when present<>4 then 1 else
+    (xpath('/row/n/text()',query_to_xml($friend_links$
+      select
+        (select count(*) from private.friend_links f
+         left join public.gladiators s on s.id=f.sender_gladiator_id
+         left join public.gladiators r on r.id=f.recipient_gladiator_id
+         where f.owner_low>=f.owner_high or f.sender_id not in (f.owner_low,f.owner_high)
+           or s.owner_id is distinct from f.sender_id
+           or r.owner_id is distinct from case when f.sender_id=f.owner_low then f.owner_high else f.owner_low end
+           or f.expires_at<=f.created_at or (f.accepted_at is not null and (f.accepted_at<f.created_at or f.accepted_at>=f.expires_at))
+           or exists (select 1 from private.friend_blocks b
+             where (b.blocker_id,b.blocked_id) in ((f.owner_low,f.owner_high),(f.owner_high,f.owner_low))))
+        +(select count(*)-count(distinct (owner_low,owner_high)) from private.friend_links)
+        +(select count(*)-count(distinct (blocker_id,blocked_id)) from private.friend_blocks)
+        +(select count(*) from private.friend_blocks where blocker_id=blocked_id) as n
+    $friend_links$,false,true,'')))[1]::text::bigint end as friend_pairs_consistent,
+    case when present<>4 then 0 else
+    (xpath('/row/n/text()',query_to_xml($friend_spars$
+      select count(*) + (select count(*) from (values ('guard_friend_spar')) expected(trigger_name)
+        where not exists(select 1 from pg_catalog.pg_trigger
+          where tgrelid='private.friend_spars'::regclass and tgname=expected.trigger_name and tgenabled<>'D')) as n
+      from private.friend_spars f
+      left join public.gladiators s on s.id=f.sender_gladiator_id
+      left join public.gladiators r on r.id=f.recipient_gladiator_id
+      where f.sender_id=f.recipient_id or s.owner_id is distinct from f.sender_id or r.owner_id is distinct from f.recipient_id
+        or f.expires_at<=f.created_at
+        or (f.accepted_at is null and
+          (f.replay_expires_at is not null or f.recipe is not null or f.rules_version is not null or f.seed is not null
+           or f.log is not null or f.ready_at is not null))
+        or (f.accepted_at is not null and
+          (f.accepted_at<f.created_at or f.accepted_at>=f.expires_at
+           or f.replay_expires_at is distinct from f.accepted_at+interval '168 hours'
+           or (case when jsonb_typeof(f.recipe)='array' then jsonb_array_length(f.recipe)<>2 else true end)
+           or f.recipe->0->>'gladiatorId' is distinct from f.sender_gladiator_id::text
+           or f.recipe->1->>'gladiatorId' is distinct from f.recipient_gladiator_id::text
+           or f.rules_version is null or f.rules_version not in ('v1','v3')
+           or f.seed is null or f.seed!~'^[0-9a-f]{64}$'))
+        or (f.log is null)<>(f.ready_at is null)
+        or (f.log is not null and (f.ready_at<f.accepted_at or f.ready_at>=f.replay_expires_at
+          or f.log->>'battleId' is distinct from f.id::text or f.log->>'rulesVersion' is distinct from f.rules_version))
+        or (f.accepted_at is null and exists (select 1 from private.friend_blocks b
+          where (b.blocker_id,b.blocked_id) in ((f.sender_id,f.recipient_id),(f.recipient_id,f.sender_id))))
+    $friend_spars$,false,true,'')))[1]::text::bigint end as friendly_spar_replays_consistent
+  from social_schema
 ), v as (
   select
     (select (count(*)-count(distinct (gladiator_id,slot_index)))+(count(*)-count(distinct activity_id))+(count(*)-count(distinct receipt_id))
@@ -87,5 +138,7 @@ select jsonb_build_object(
     'inventoryCap',jsonb_build_object('ok',inventory_cap=0,'violations',inventory_cap),
     'seasonAwardsUnique',jsonb_build_object('ok',season_awards_unique=0,'violations',season_awards_unique),
     'foreignKeys',jsonb_build_object('ok',foreign_keys=0,'violations',foreign_keys),
-    'guardsIntact',jsonb_build_object('ok',guards_intact=0,'violations',guards_intact)))::text as restore_check
-from v;
+    'guardsIntact',jsonb_build_object('ok',guards_intact=0,'violations',guards_intact),
+    'friendPairsConsistent',jsonb_build_object('ok',friend_pairs_consistent=0,'violations',friend_pairs_consistent),
+    'friendlySparReplaysConsistent',jsonb_build_object('ok',friendly_spar_replays_consistent=0,'violations',friendly_spar_replays_consistent)))::text as restore_check
+from v cross join social_state;

@@ -11,7 +11,7 @@ $Cli = Join-Path $Design 'node_modules\@supabase\cli-windows-x64\bin\supabase.ex
 $Functions = @('payment-checkout', 'payment-webhook', 'payment-reconcile', 'game-command')
 $SecretsPath = Join-Path $Workdir '.env.staging.local'
 
-if ($args.Count -ne 0 -or $PSScriptRoot -ine (Join-Path $Design 'scripts\staging') -or (Get-Location).Path -ine $Workdir) {
+if ($PSScriptRoot -ine (Join-Path $Design 'scripts\staging') -or (Get-Location).Path -ine $Workdir) {
     throw 'Run the Design copy of deploy.ps1 without arguments from the staging workdir.'
 }
 for ($directory = Get-Item -LiteralPath $Workdir -Force; $null -ne $directory; $directory = $directory.Parent) {

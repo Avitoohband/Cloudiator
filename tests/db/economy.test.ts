@@ -82,12 +82,18 @@ async function reapply(source: string) {
  * commands (batch-2 ruling R4), which re-committing SQL34 rolls back, and later sections restate SQL24's, SQL28's, SQL33's, SQL34's and
  * SQL35's functions. It is reapplicable: its tables, indexes and look columns are created if absent, its policies and trigger dropped and
  * created, its price list and checkout switch seeded only when absent (a reapply never turns checkout on or changes a price).
+ * SQL37 restates the action-cap kinds again. Restore only its replacement definitions here so the historical fixture
+ * does not reapply Friends' tables, policies, worker or retention setup.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
+  const social = readFileSync(new URL('37-friends.sql', folder), 'utf8');
+  const restatements = social.match(/-- BEGIN SQL37 RESTATEMENTS\r?\n([\s\S]+?)-- END SQL37 RESTATEMENTS/);
+  if (!restatements) throw Error('Missing SQL37 historical replay definitions');
+  await reapply(restatements[1]);
 }
 
 const ROLLBACK = new Error('rollback-only');
@@ -1208,8 +1214,7 @@ describe('the Arena banner', () => {
     const infoBefore = await gameInfo();
     try {
       await reapplyEconomy();
-      // The chain ends with SQL36 (2.0 payments), whose section 1 restates SQL34's receipted_command_kinds with the payments commands
-      // (batch-2 ruling R4): re-committing SQL34 alone would take the action cap back to SQL34's 20 kinds.
+      // SQL37 restores the social command kinds after SQL36 restores the payment commands.
       expect((await sql`select private.receipted_command_kinds() as kinds`)[0].kinds).toEqual([...RECEIPTED_KINDS].sort());
       // SQL36 section 3 restores the entitlements in the owner read after SQL35's fixed-capacity view.
       expect(await ownerState(owner)).toMatchObject({ inventoryCapacity: 70, looks: { bagSlotsBought: 1 } });

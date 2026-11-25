@@ -1,0 +1,115 @@
+.panel {
+  position: absolute;
+  inset: 64px auto auto 458px;
+  z-index: 10;
+  width: 520px;
+  height: var(--friends-height, 644px);
+  max-height: calc(100% - 76px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ink);
+  background: rgba(24, 23, 32, .985);
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  box-shadow: 0 16px 36px #0b0b159e;
+  font-size: 13.5px;
+}
+
+.panel[hidden],
+.notice[hidden] { display: none; }
+
+.panel button,
+.profileActions button,
+.confirmation button {
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid #484552;
+  border-radius: 8px;
+  color: var(--ink);
+  background: #282632;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.panel button:hover:not(:disabled),
+.profileActions button:hover:not(:disabled),
+.confirmation button:hover:not(:disabled) { border-color: var(--accent); }
+.panel button:disabled,
+.profileActions button:disabled,
+.confirmation button:disabled { cursor: default; opacity: .55; }
+
+.panel button.primary,
+.profileActions button.primary {
+  color: #2a1d05;
+  border-color: #f6ce76;
+  background: var(--accent);
+}
+
+.head, .tabs, .body, .foot { padding-inline: 16px; }
+.head, .tabs, .foot { flex: none; }
+.head {
+  min-height: 58px;
+  padding-block: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #373642;
+}
+.head h2 { margin: 0; font-size: 19px; }
+.head h2:focus { outline: none; }
+.head .close { width: 36px; padding-inline: 0; font-size: 21px; line-height: 1; }
+.tabs { display: flex; gap: 8px; padding-block: 11px; border-bottom: 1px solid #343341; }
+.tabs button[aria-selected='true'] { color: #ffdb91; background: #3a3020; border-color: #7c633c; }
+.body { flex: 1 1 auto; min-height: 0; padding-block: 16px; overflow: auto; overscroll-behavior: contain; }
+.foot { padding-block: 12px; border-top: 1px solid #353444; }
+.group + .group { margin-top: 16px; }
+.group h3 { margin: 0 0 10px; color: var(--accent); text-transform: uppercase; font-size: 11px; letter-spacing: .12em; }
+.list { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #3e3b4a;
+  border-radius: 10px;
+  background: #252331;
+}
+.copy { flex: 1 1 150px; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.actions, .profileActions > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.empty, .choice p, .confirmation p { color: var(--muted); max-width: 40ch; }
+.empty p + p { margin-top: 10px; }
+.notice, .choice, .confirmation {
+  padding: 14px;
+  border: 1px solid #3e3b4a;
+  border-radius: 10px;
+  background: #252331;
+}
+.notice { margin: 0 0 12px; color: var(--accent); }
+.choice { display: grid; gap: 14px; }
+.choice h3, .choice p, .confirmation h3, .confirmation p { margin: 0; }
+.profileActions { width: 100%; }
+.profileActions p { margin: 0 0 6px; }
+.confirmation { width: min(360px, calc(100% - 20px)); color: var(--ink); }
+.confirmation > * + * { margin-top: 12px; }
+.confirmation::backdrop { background: #0b0b1566; }
+
+@media (hover: none), (max-width: 480px) {
+  .panel {
+    inset: 64px 10px 10px;
+    width: auto;
+    max-width: 520px;
+    height: auto;
+    max-height: none;
+    margin-inline: auto;
+  }
+  .head, .tabs, .body, .foot { padding-inline: 12px; }
+  .tabs button { flex: 1 1 0; padding-inline: 5px; }
+  .copy { flex-basis: 100%; }
+  .panel button, .profileActions button, .confirmation button { min-height: 44px; }
+  .head .close { width: 44px; }
+}

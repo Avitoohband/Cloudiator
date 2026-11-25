@@ -1,5 +1,6 @@
 import type { ActivityId, ApiErrorCode, CommandResult, GameCommand, GladiatorId, LeagueId, PresenceResult } from '@contracts/commands';
 import type { BattleLog, PartyBattleLog, RevealedTimeline } from '@contracts/events';
+import { isFriendCommandKind, type FriendProfile, type FriendsPage, type FriendsPageOptions, type FriendsPane, type FriendsRead, type FriendSparReplay } from '@contracts/friends';
 import type { Appearance } from '@domain/appearance';
 import type { HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
@@ -42,6 +43,9 @@ export interface GameGateway {
    * each null when missing or malformed.
    */
   profile(id: GladiatorId): Promise<ProfileRead>;
+  friends?(pane: FriendsPane, options?: FriendsPageOptions): Promise<FriendsPage>;
+  friendProfile?(gladiatorId: GladiatorId): Promise<FriendProfile>;
+  sparReplay?(sparId: string): Promise<FriendSparReplay>;
   /**
    * One page of open fixed-price offers, newest listing first, at most 50 rows; `cursor` is a page's `nextCursor`, and
    * `seller` keeps only that gladiator's offers. A malformed cursor or seller is `unavailable`. Loaded on demand: offers
@@ -164,7 +168,8 @@ export interface GameGateway {
 type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
 
 const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'conflict', 'processing', 'insufficient-funds', 'inventory-full', 'sold', 'expired',
-  'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required', 'action-limit', 'owned', 'redeemed', 'paused'] satisfies readonly ApiErrorCode[];
+  'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required', 'action-limit', 'owned', 'redeemed', 'paused',
+  'player-unavailable', 'friends-full', 'requests-full', 'replay-expired'] satisfies readonly ApiErrorCode[];
 /**
  * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
  * day; over it they answer `daily-limit`.
@@ -235,18 +240,35 @@ export function createLiveGateway(): GameGateway {
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand): Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean }> {
+  async function post(input: GameCommand | FriendsRead): Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
     try {
       const { data, error } = await client.auth.getSession();
       if (error || !data.session || (data.session.expires_at ?? 0) * 1000 <= Date.now()) return { sent: false, refusal: { ok: false, code: 'unauthenticated' } };
       const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/game-command`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, Authorization: `Bearer ${data.session.access_token}` },
+        method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, Authorization: `Bearer ${data.session.access_token}` },
         body: JSON.stringify(input),
       });
       return { sent: true, result: await response.json() as unknown, httpOk: response.ok };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
+  }
+  function readFriends<T>(input: FriendsRead): Promise<T> {
+    return read(async () => {
+      const answer = await post(input);
+      if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
+      const { result, httpOk } = answer;
+      if (result && typeof result === 'object') {
+        if (httpOk && 'ok' in result && result.ok === true && 'value' in result && result.value && typeof result.value === 'object') return result.value as T;
+        if (isRefusal(result)) {
+          const code = result.code;
+          if (code === 'unauthenticated' || code === 'not-found' || code === 'expired' || code === 'replay-expired' || code === 'processing' || code === 'rate-limited') {
+            throw new GatewayReadError(code);
+          }
+        }
+      }
+      throw new GatewayReadError('unavailable');
+    });
   }
   /**
    * A public read: a visitor and a signed-in reader see the same projections, so it needs no session. `account` is the
@@ -271,6 +293,9 @@ export function createLiveGateway(): GameGateway {
     throw new GatewayReadError('unavailable');
   }
   return {
+    friends: (pane, options = {}) => readFriends<FriendsPage>({ kind: 'read-friends', pane, ...options }),
+    friendProfile: targetId => readFriends<FriendProfile>({ kind: 'read-friends', pane: 'profile', targetId }),
+    sparReplay: sparId => readFriends<FriendSparReplay>({ kind: 'read-spar-replay', sparId }),
     subscribeSession(listener) {
       const client = getBrowserClient();
       if (!client) return () => {};
@@ -285,7 +310,7 @@ export function createLiveGateway(): GameGateway {
     },
     async command<T>(input: GameCommand): Promise<CommandResult<T>> {
       // A presence has no receipt: it goes through `sendPresence`.
-      if (!['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
+      if (!isFriendCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };

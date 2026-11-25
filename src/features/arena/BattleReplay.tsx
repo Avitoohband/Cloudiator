@@ -36,6 +36,7 @@ import { ReplayBar, type BarStep } from '../replay/ReplayBar';
 import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
 import { potionDrunk } from '../../game/replay-potions';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
+import { FRIENDLY_SPAR, SPAR_NO_REWARDS } from '../friends/friend-text';
 import {
   FIGHT_AGAIN, PRACTICE_CHIP, PRACTICE_NOTE, PRACTICE_RESULT, PRACTICE_TAG, RESULT_HINT, againLabel, boutEyebrow, chapterLabel, counterText, nextLabel, rewardChips,
   roundPips, upNextText, verdictText, type RoundPip,
@@ -186,7 +187,7 @@ function useReplayTime(clock: DisplayClock | null | undefined, view: ReplayView,
  * nowhere; `league` is a tournament bracket's (its eyebrow names it, and a bracket's bouts show no rewards).
  */
 export function BattleReplay({ view, bridge, headingLevel = 1, clock, viewerId, looks, titles, onRetry, chapters = null, nav = null, back = null, takeFocus = false, league = null, endActions = 'navigation',
-  practice = null, bandLeague = null }: {
+  practice = null, bandLeague = null, friendly = false }: {
   view: ReplayView; bridge?: SceneBridge; headingLevel?: HeadingLevel; clock?: DisplayClock | null; viewerId?: string | null;
   /**
    * Where the fighters' looks come from: the looks the caller already holds (its world actors) and a reader for the rest. The
@@ -207,6 +208,8 @@ export function BattleReplay({ view, bridge, headingLevel = 1, clock, viewerId, 
   endActions?: 'again' | 'navigation';
   /** A practice fight's words and actions (Patch 1.9 Task 18); null for every fight the server ran. */
   practice?: ReplayPractice | null;
+  /** A mutually accepted spar uses the shared player with its own plain result. */
+  friendly?: boolean;
   /**
    * Patch 1.9 Task 27 fix round 1: a tournament run's league, for its gold band's words only ("TOURNAMENT · BRONZE · FINAL"): a run's timeline
    * names none (History knows it). Unlike `league` (a bracket's), it changes no chips, rewards or chapters.
@@ -229,7 +232,7 @@ export function BattleReplay({ view, bridge, headingLevel = 1, clock, viewerId, 
   // The whole view's fighters (every encounter of an expedition), whichever battles are shown yet: read once for the replay.
   return <ReplayBattles battle={battles[selected]} summary={summary} keptUntil={keptUntil} bridge={bridge} level={headingLevel} viewerId={viewerId}
     looks={looks} titles={titles} lookIds={lookIdsFor(...view.battles.map(b => b.log))} chapters={chapters} nav={nav ?? (chapters ? chaptersNav(chapters) : null)}
-    back={back} takeFocus={takeFocus} league={league} last={selected === battles.length - 1} endActions={endActions} practice={practice} bandLeague={bandLeague} />;
+    back={back} takeFocus={takeFocus} league={league} last={selected === battles.length - 1} endActions={endActions} practice={practice} bandLeague={bandLeague} friendly={friendly} />;
 }
 
 /** A chapters-only nav: ⏮ and ⏭ step through the chapters, and the last one has no next. */
@@ -381,7 +384,7 @@ function ActivityChapters({ view, clock, queue, activityId, stageId, onChapter, 
 function ReplayBattles({ battle, looks, lookIds, ...rest }: {
   battle: ReplayBattle; summary: ActivitySummary | null; keptUntil: number | null; bridge?: SceneBridge; level: HeadingLevel; viewerId?: string | null;
   looks?: LookSource; titles?: TitleLookup; lookIds: readonly string[]; chapters: ReplayChapters | null; nav: ReplayNav | null; back: ReplayBack | null; takeFocus: boolean;
-  league: LeagueId | null; last: boolean; endActions: 'again' | 'navigation'; practice: ReplayPractice | null; bandLeague: LeagueId | null;
+  league: LeagueId | null; last: boolean; endActions: 'again' | 'navigation'; practice: ReplayPractice | null; bandLeague: LeagueId | null; friendly: boolean;
 }) {
   // One look read for the whole replay: choosing another chapter of the same view reuses it and never waits again.
   const settledLooks = useSettledLooks(lookIds, looks);
@@ -415,7 +418,7 @@ function useSettledLooks(ids: readonly string[], source: LookSource | undefined)
 const operates = (target: HTMLElement) => target.closest('button, a, summary, input, select, textarea, [contenteditable="true"]') !== null;
 
 function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, viewerId, titles, looks: settledLooks, chapters, nav, back, takeFocus, league, last, endActions,
-  practice, bandLeague }: {
+  practice, bandLeague, friendly }: {
   battle: ReplayBattle; summary: ActivitySummary | null;
   /** When the replay stops being kept, while it still is at the display time (else null: no note). */
   keptUntil: number | null;
@@ -429,6 +432,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
   last: boolean;
   endActions: 'again' | 'navigation';
   practice: ReplayPractice | null;
+  friendly: boolean;
   /** A tournament run's league for the band's words only (Task 27 fix round 1). */
   bandLeague: LeagueId | null;
 }) {
@@ -516,7 +520,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('blur', onBlur);
-    controller.play();
+    if (!friendly) controller.play();
     return () => {
       alive = false;
       cancelAnimationFrame(request);
@@ -524,7 +528,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('blur', onBlur);
     };
-  }, [controller, log.durationMs, playbackLog]);
+  }, [controller, friendly, log.durationMs, playbackLog]);
 
   // The scene over the camp: once the replay has loaded, ⏸ takes the focus if it is still on the scene's back button, or nowhere
   // (a chapter's remount drops it), never from a control the viewer has moved to (spec 2, "Opening").
@@ -606,13 +610,13 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
     if (p.gladiatorId === null || !titles) return null;
     try { return titles(p.gladiatorId); } catch { return null; }
   };
-  const closeUp = `Close-up of ${a.name} (left) fighting ${b.name} (right). The combat log below describes every action.`;
+  const closeUp = friendly ? FRIENDLY_SPAR : `Close-up of ${a.name} (left) fighting ${b.name} (right). The combat log below describes every action.`;
   const winner = frame.result ? log.participants.find(p => p.id === frame.result!.winnerId) : undefined;
   const loser = frame.result ? log.participants.find(p => p.id === frame.result!.loserId) : undefined;
   const tournament = stage.kind === 'bout' && (tournamentRound(stage.label) !== null || league !== null);
   const npc = stage.kind === 'bout' && log.participants.some(p => p.gladiatorId === null);
   const unranked = stage.kind === 'bout' && (stage.arenaMode === 'unranked' || summary?.arenaMode === 'unranked');
-  const eyebrow = practice ? practice.eyebrow : boutEyebrow(stage, { npc, league, compact, unranked }, clockMode);
+  const eyebrow = friendly ? FRIENDLY_SPAR : practice ? practice.eyebrow : boutEyebrow(stage, { npc, league, compact, unranked }, clockMode);
   // Patch 1.9 Task 27 (Avi: tournament battles "should be fancier, so people can distinguish"): a tournament bout's eyebrow and title sit in
   // a gold band (its words are still `boutEyebrow`'s), a run's rounds as pips, and the picture in a gold frame. Arena bouts, expeditions and
   // practice fights keep the plain header.
@@ -662,7 +666,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
           ? <BattleViewport log={log} looks={settledLooks} position={position} reducedMotion={reduced} bridge={bridge} label={closeUp} tournament={tournament} />
           : <BattleViewportWaiting label={closeUp} />}
         {/* The result card on the arena: at the end (after the victory poses) or on ⚑ Result; it never moves on by itself (Avi). */}
-        {ended && <div className={styles.endCard} data-end-card="">
+        {ended && !friendly && <div className={styles.endCard} data-end-card="">
           {!compact && <p className="eyebrow">{practice ? PRACTICE_RESULT : 'RESULT'}</p>}
           <p className={styles.endVerdict}>{verdict.verdict}</p>
           <p className={styles.endReason}>{verdict.reason}</p>
@@ -703,7 +707,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
         time={<span ref={time} data-replay-time="" />}
         tail={<>
           <button type="button" className={styles.barText} aria-label={`Speed ${REPLAY_SPEEDS[speed]}×`} title="Speed (F)" aria-keyshortcuts="F" onClick={cycleSpeed}>{REPLAY_SPEEDS[speed]}×</button>
-          <button type="button" className={styles.barText} aria-label="Skip to the result" title="Skip to the result (End)" aria-keyshortcuts="End" onClick={skip}>
+          <button type="button" className={styles.barText} aria-label={friendly ? 'Result' : 'Skip to the result'} title="Skip to the result (End)" aria-keyshortcuts="End" onClick={skip}>
             <span aria-hidden="true">⚑ Result</span>
           </button>
         </>} />
@@ -714,7 +718,15 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
         <button type="button" onClick={() => next.go()}><IconText text="⏭ Next bout" /></button>
       </div>}
 
-      <div className={styles.columns}>
+      {friendly && ended && <div className={styles.friendlyResult} data-end-card="">
+        <div role="status">
+          {winner && <Heading level={below(level)}>{winner.name} wins.</Heading>}
+          <p>{SPAR_NO_REWARDS}</p>
+        </div>
+        <div className={styles.endActions}><button type="button" onClick={restart}>Replay spar</button></div>
+      </div>}
+
+      {!friendly && <div className={styles.columns}>
         <section className={styles.card} role="region" aria-labelledby={resultId}>
           <Heading level={below(level)} id={resultId}>Result</Heading>
           {frame.result && winner && loser ? <div aria-live="polite">
@@ -744,7 +756,7 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
             <Heading level={below(level)} id={logId}>Combat log</Heading>
             {logBody}
           </section>}
-      </div>
+      </div>}
     </section>
   );
 }

@@ -9,7 +9,7 @@ $Workdir = 'C:\Avi\Studies\Projects\Cloudiator\staging-workdir'
 $ProjectRef = 'zfjmhzhpzmfomedkxbhl'
 $Cli = Join-Path $Design 'node_modules\@supabase\cli-windows-x64\bin\supabase.exe'
 
-if ($args.Count -ne 0 -or $PSScriptRoot -ine (Join-Path $Design 'scripts\staging')) {
+if ($PSScriptRoot -ine (Join-Path $Design 'scripts\staging')) {
     throw 'Run the Design copy of prepare.ps1 without arguments.'
 }
 foreach ($variable in Get-ChildItem Env:) {

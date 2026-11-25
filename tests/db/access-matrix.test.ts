@@ -159,10 +159,23 @@ const SERVICE_ROLE = [
   'column private.bots.gladiator_id: SELECT',
   'column private.bots.member_key: SELECT',
   'column private.bots.role: SELECT',
+  // SQL37: only acceptance, lease and replay completion fields can be updated on the social flows.
+  'column private.friend_links.accepted_at: UPDATE',
+  'column private.friend_spars.accepted_at: UPDATE',
+  'column private.friend_spars.attempts: UPDATE',
+  'column private.friend_spars.lease_expires_at: UPDATE',
+  'column private.friend_spars.lease_token: UPDATE',
+  'column private.friend_spars.log: UPDATE',
+  'column private.friend_spars.ready_at: UPDATE',
+  'column private.friend_spars.recipe: UPDATE',
+  'column private.friend_spars.replay_expires_at: UPDATE',
+  'column private.friend_spars.rules_version: UPDATE',
+  'column private.friend_spars.seed: UPDATE',
   // 2.0 payments (SQL36 section 7): a later settled outcome can replace an audit-only outcome for the same event id.
   'column private.payment_events.audit_at_ms: UPDATE',
   'column private.payment_events.outcome_kind: UPDATE',
   'column private.payment_events.received_at_ms: UPDATE',
+  'column private.social_send_limits.created_at: UPDATE',
   // Patch 1.9 (M34): the backend answers feedback (public.review_feedback moves an item to read or answered, and records its answer)
   // and posts the team reply itself (only the columns a reply sets); a buy back marks its sale bought back.
   'column public.feedback.answer: UPDATE',
@@ -232,6 +245,12 @@ const SERVICE_ROLE = [
   'function private.expire_seller_listings(uuid, bigint): EXECUTE',
   'function private.founder_cutoff_ms(): EXECUTE',
   'function private.freeze_bot_duty(bigint): EXECUTE',
+  'function private.friend_eligible(uuid): EXECUTE',
+  'function private.friend_pair_blocked(uuid, uuid): EXECUTE',
+  'function private.friend_rows(uuid, text, timestamp with time zone): EXECUTE',
+  'function private.friend_send_allowed(uuid, uuid, text, timestamp with time zone): EXECUTE',
+  'function private.friend_spar_build(uuid): EXECUTE',
+  'function private.friends_are_accepted(uuid, uuid): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): the health-potion share and units frozen into an activity snapshot at its cutoff (v3).
   'function private.frozen_health_potion(uuid, text): EXECUTE',
   'function private.grouping_input(bigint, text, text): EXECUTE',
@@ -280,6 +299,7 @@ const SERVICE_ROLE = [
   'function private.project_changed_character(): EXECUTE',
   'function private.project_character(uuid): EXECUTE',
   'function private.projection_changed(): EXECUTE',
+  'function private.prune_friend_social(): EXECUTE',
   'function private.publish_tournaments(bigint): EXECUTE',
   'function private.receipted_command_kinds(): EXECUTE',
   // Titles (M28): the ownership measures, recomputed by the item triggers inside the backend's writes.
@@ -338,10 +358,12 @@ const SERVICE_ROLE = [
   'function public.change_appearance(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M39): the command claim-daily-reward, backend only like buy_back.
   'function public.claim_daily_reward(uuid, uuid, jsonb): EXECUTE',
+  'function public.claim_friend_spars(integer): EXECUTE',
   'function public.claim_jobs(uuid, text, integer): EXECUTE',
   // 2.0 payments (SQL36 section 7): the payment Edge functions' verified rate budget and bounded reconciliation and retention.
   'function public.cleanup_payment_records(): EXECUTE',
   'function public.commit_expedition_plan(uuid, uuid, jsonb): EXECUTE',
+  'function public.complete_friend_spar(uuid, uuid, jsonb): EXECUTE',
   'function public.complete_job(uuid, uuid, jsonb): EXECUTE',
   'function public.consume_command_rate(uuid, boolean): EXECUTE',
   // S-03 (2.0): the Game Info MCP credential's own rate budget, charged by the game-info Edge function.
@@ -361,6 +383,9 @@ const SERVICE_ROLE = [
   'function public.fail_job(uuid, uuid, text): EXECUTE',
   // Patch 2.0 (M40): the command forge-upgrade, backend only like drink_stamina_potion.
   'function public.forge_upgrade(uuid, uuid, jsonb): EXECUTE',
+  'function public.friend_spar_replay(uuid, uuid): EXECUTE',
+  'function public.friends_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.friends_read(uuid, text, text, uuid): EXECUTE',
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
@@ -418,6 +443,9 @@ const SERVICE_ROLE = [
   'relation private.expedition_plans: DELETE,INSERT,SELECT',
   // S-01 (2.0, M38): each account's free-change budget (game day and count), upserted by private.charge_free_change.
   'relation private.free_changes: INSERT,SELECT,UPDATE',
+  'relation private.friend_blocks: DELETE,INSERT,SELECT',
+  'relation private.friend_links: DELETE,INSERT,SELECT',
+  'relation private.friend_spars: DELETE,INSERT,SELECT',
   // S-06 (2.0, M38): the Game Info audit trail, inserted by edit_game_info and review_feedback in the same transaction; the backend
   // never reads, changes or removes a row (guard_frozen refuses an update or a delete, even the owner's).
   'relation private.game_info_audit: INSERT',
@@ -448,6 +476,7 @@ const SERVICE_ROLE = [
   'relation private.season_awards: INSERT,SELECT',
   'relation private.season_epoch: SELECT',
   'relation private.settled_slots: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.social_send_limits: DELETE,INSERT,SELECT',
   'relation private.tournament_bouts: DELETE,INSERT,SELECT,UPDATE',
   'relation private.tournament_entries: DELETE,INSERT,SELECT',
   'relation private.tournament_results: DELETE,INSERT,SELECT',
@@ -1291,6 +1320,18 @@ describe('release access matrix', () => {
     expect({ added, removed }, 'service_role drifted from the pinned snapshot; change SERVICE_ROLE only deliberately')
       .toEqual({ added: [], removed: [] });
     expect(SERVICE_ROLE).toEqual([...SERVICE_ROLE].sort());
+  });
+
+  it('keeps every Friends table guarded by service-only RLS', async () => {
+    const tables = ['friend_blocks', 'friend_links', 'friend_spars', 'social_send_limits'];
+    expect(await sql`select c.relname as name,c.relrowsecurity as rls,
+        p.polname as policy,p.polcmd::text as command,
+        array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles,
+        pg_get_expr(p.polqual,p.polrelid) as predicate,pg_get_expr(p.polwithcheck,p.polrelid) as with_check
+      from pg_class c left join pg_policy p on p.polrelid=c.oid
+      where c.relnamespace='private'::regnamespace and c.relname=any(${tables}) order by c.relname`)
+      .toEqual(tables.map(name => ({ name, rls: true, policy: 'backend_only', command: '*', roles: ['service_role'], predicate: 'true', with_check: 'true' })));
+    expect((await audit()).filter(row => /^private\.(friend_|social_send_limits)/.test(row.object) && CLIENT_ROLES.includes(row.grantee))).toEqual([]);
   });
 
   it('denies direct writes and private RPCs through the Data API as owner, other account and visitor', { timeout: 120_000 }, async () => {

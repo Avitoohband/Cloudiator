@@ -37,6 +37,7 @@ import Link from 'next/link';
 import type { ActivitySummary, RevealedTimeline } from '@contracts/events';
 import type { OwnerState, PublicActor } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
+import { useSoundScene } from '../audio/sound';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import {
   EXPEDITION_ENCOUNTERS, EXPEDITION_MS, expeditionRevealMarks, isFinal, renderExpeditionStage, timelineGladiator, type ExpeditionSceneState, type JourneyPoint,
@@ -48,6 +49,8 @@ import { ExpeditionViewport } from '../../game/ExpeditionViewport';
 import { createSceneBridge } from '../../game/bridge';
 import { lookFor } from '../../game/actors';
 import { prefersReducedMotion } from '../../game/webgl';
+import { useLiveCombatSounds } from '../audio/useLiveCombatSounds';
+import { useLiveRewardSound } from '../audio/use-owner-sound';
 import { useClockMode, type ClockMode } from '../../lib/clock-setting';
 import { slotTimeText } from '../schedule/slot-time';
 import { restingGain } from '../schedule/rest-stamina';
@@ -314,7 +317,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
    * The signed-in viewer's own gladiator, or null (a visitor, or an owner still loading). Its stamina and current activity tell the
    * Resting chapter's stamina, the owner's only.
    */
-  owner: (Pick<OwnerState, 'gladiatorId' | 'name'> & Partial<Pick<OwnerState, 'appearance' | 'stamina' | 'currentActivity' | 'pendingBuild'>>) | null;
+  owner: (Pick<OwnerState, 'gladiatorId' | 'name'> & Partial<Pick<OwnerState, 'appearance' | 'stamina' | 'currentActivity' | 'pendingBuild' | 'progression'>>) | null;
   /** The viewer's own gladiator is still being read: the next-slot Rest is asked only once it is known (its own Rest may answer). */
   ownerLoading?: boolean;
   /** Over the camp: Watch replay opens the replay scene (at an encounter's stage), and there is no Camp link. */
@@ -568,6 +571,9 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   const frame = tripMode && plan ? tripFrame(plan, within(positionMs, 0, capMs ?? plan.totalMs)) : null;
   const shownMs = frame ? frame.displayMs : tripMode ? departureMs : null;
   const shown = useMemo(() => (shownMs !== null && timeline ? renderExpeditionStage(timeline, shownMs) : state), [shownMs, state, timeline]);
+  useLiveCombatSounds((!tripMode || playing) && shown?.route?.then === 'fight' ? shown.battle : null, tripMode ? 'trip' : 'live');
+  useLiveRewardSound(!fixture && !failure && !tripMode && isOwner ? owner : null,
+    activityId, !!state?.progress && !state.complete, state?.complete ? state.summary : null);
   /** The display time the scene draws (and the test hook reports): the replay's, the departure's while it is prepared, or now. */
   const drawn = useRef<{ trip: boolean; departureMs: number | null }>({ trip: false, departureMs: null });
   useEffect(() => { drawn.current = { trip: tripMode, departureMs }; }, [departureMs, tripMode]);
@@ -652,6 +658,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
     return () => { delete window.__cloudiatorExpedition; };
   }, [bridge, count, drawnMs, environment, hold, name, now, isOwner, position]);
 
+  useSoundScene(!failure && state && shown && (state.stages.length > 0 || byActivity) ? 'expedition' : null);
   if (failure) return <ExpeditionUnavailable fixture={fixture} reason={failure} overCamp={!!overCamp} />;
   if (!timeline || !state || !shown) return <p role="status">Loading the expedition…</p>;
   // Cleanup has removed every stage of an expedition whose replays are no longer kept (Task 22.5): its saved outcome only.

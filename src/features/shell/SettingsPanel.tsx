@@ -2,13 +2,14 @@
 
 // The Settings menu (Patch 1.9, the approved mockup). Its first section, Menu, holds the two device preferences for the menu
 // rail: keep it open (a switch) and which edge it sits on (a three-way choice ordered by where the menu goes: left, bottom,
-// right). Those are for the pointer layout; Lists and Menu size (2.0) are available on every layout. The second,
+// right). Those are for the pointer layout; Lists and Menu size (2.0) are available on every layout. After Sound,
 // "Names and titles" (Task 11), chooses when the camp shows names and worn titles over heads: Off, When zoomed in (the camp
 // before Patch 1.9) or Always, each with a line saying what it does; it works on phones too. With Names Off, Titles is
 // greyed out with a note (its choice is kept for when names come back). Everything applies at once and is saved in this
 // browser only. Patch 1.9 (Task 23, the approved feedback mockup): a signed-in account of the live game gets a last section, Help, with
 // "Send feedback" and Send…, which opens the same dialog as the Messages panel's footer.
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { SoundSettings } from '../audio/SoundControls';
 import { FeedbackDialog } from '../messages/FeedbackDialog';
 import { FEEDBACK_ANSWER_LATER, type FeedbackActions } from '../messages/feedback';
 import type { LabelMode, LabelPrefs, MenuPlace, MenuPrefs } from './menu-prefs';
@@ -132,6 +133,7 @@ export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, feed
           <p className={styles.settingsHelp} id={`${id}-width-help`}>More room for items and cards on large screens.</p>
         </div>}
       </section>
+      <SoundSettings />
       <section aria-labelledby={`${id}-labels`} className={styles.settingsSection}>
         <h3 id={`${id}-labels`} className={styles.settingsHeading}>Names and titles</h3>
         <ModeChoice id={`${id}-names`} label="Names" value={labels.names} onChange={names => onLabels({ names })}

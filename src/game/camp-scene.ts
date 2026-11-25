@@ -12,6 +12,7 @@
 import type * as PhaserNS from 'phaser';
 import type { WorldSnapshot, PublicActor, TournamentView } from '@contracts/reads';
 import type { BattleLog, RevealedTimeline } from '@contracts/events';
+import { campCombatPriority, createReplaySoundCursor, type CombatCue } from '../features/audio/replay-sound';
 import type { ActionId, AnimationDef, AssetManifest, Direction, MapData, TilePoint } from './assets';
 import { campAtlasKeys } from './assets';
 import { petPose, type PetPose } from './pets';
@@ -45,6 +46,8 @@ export type CampSceneDeps = {
   assetBase: string;
   world: WorldSnapshot | null;
   bridge: SceneBridge;
+  /** The newly presented cue of the visible Arena ring. */
+  onCombatSound?(cue: CombatCue): void;
   /** Estimated server time in ms. */
   now: () => number;
   /** Gladiator to centre on when the first world arrives (the owner); the arena otherwise. */
@@ -83,6 +86,8 @@ export type CampSceneHandle = {
   setLabelPrefs(prefs: LabelPrefs): void;
   /** Closes the speech bubble (Escape); true when one was open. */
   endTalk(): boolean;
+  /** Drop the combat sampling position when a scene covers camp. */
+  resetCombatSound(): void;
   /** Removes the scene's bridge listeners. Idempotent; also runs when the game destroys the scene. */
   dispose(): void;
   debug(): CampDebugState;
@@ -301,6 +306,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
   let ready = false;
   let disposed = false;
+  const combatSound = deps.onCombatSound && createReplaySoundCursor(deps.onCombatSound);
+  const resetCombatSound = () => { combatSound?.sample(null, 0); };
   let failed = false;
   let reducedMotion = !!deps.reducedMotion;
   let world = deps.world;
@@ -381,6 +388,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     init() {
       // Game.destroy emits DESTROY (never SHUTDOWN); the host also calls dispose() directly.
       this.events.once(P.Scenes.Events.DESTROY, dispose);
+      if (combatSound) {
+        document.addEventListener('visibilitychange', resetCombatSound);
+        window.addEventListener('blur', resetCombatSound);
+      }
       // Render textures come back empty after a WebGL context restore; repaint the baked ground.
       const repaint = () => this.paintGround();
       this.renderer.on(P.Renderer.Events.RESTORE_WEBGL, repaint);
@@ -1179,6 +1190,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       // Fights: poses, effects and (for the focused fight only) damage labels, all from the logs at the bout's real
       // time. What was drawn is kept in reused arrays for debug(), which builds its report only when asked.
       const focus = following ?? selected;
+      const audible = combatSound && document.visibilityState === 'visible' && document.hasFocus();
+      const viewport = this.cameras.main.worldView;
+      let soundPriority = Infinity;
+      let soundFight: { log: BattleLog; elapsedMs: number; source: 'live' } | null = null;
       let effects = 0;
       let labels = 0;
       drawnCount = 0;
@@ -1190,6 +1205,14 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         if (!plan) { plan = planStage(fight.log, manifest); plans.set(fight.battleId, plan); }
         const feet: StageLayout['feet'] = [worldToScreen(r.a.x + 0.5, r.a.y + 0.5), worldToScreen(r.b.x + 0.5, r.b.y + 0.5)];
         const frame = stageAt(plan, positionMs, { width: 0, height: 0, scale: 1, backdropX: 0, backdropY: 0, feet }, { reducedMotion });
+        // Keep the final impact on the transition into Result, then let other rings be heard.
+        if (audible && positionMs <= plan.log.durationMs + 100) {
+          const priority = campCombatPriority(feet, viewport, focus !== null && fight.fighters.includes(focus));
+          if (priority < soundPriority) {
+            soundPriority = priority;
+            soundFight = { log: plan.log, elapsedMs: positionMs, source: 'live' };
+          }
+        }
         drawnIds[drawnCount] = fight.battleId;
         drawnFrames[drawnCount] = frame;
         drawnCount += 1;
@@ -1225,6 +1248,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           labels += 1;
         }
       }
+      combatSound?.sample(soundFight, performance.now());
       for (let k = effects; k < effectPool.length; k += 1) if (effectPool[k].visible) effectPool[k].setVisible(false);
       for (let k = labels; k < labelPool.length; k += 1) if (labelPool[k].visible) labelPool[k].setVisible(false);
       labelsShown = labels;
@@ -1581,6 +1605,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   function dispose() {
     if (disposed) return;
     disposed = true;
+    if (combatSound) {
+      document.removeEventListener('visibilitychange', resetCombatSound);
+      window.removeEventListener('blur', resetCombatSound);
+    }
     for (const off of unsubscribe.splice(0)) off();
     for (const pet of pets.values()) pet.sprite.destroy();
     pets.clear();
@@ -1604,6 +1632,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   }
 
   const handle: CampSceneHandle = {
+    resetCombatSound,
     setWorld(next) {
       world = next;
       if (live()) scene.applyWorld(next);

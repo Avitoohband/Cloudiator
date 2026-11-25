@@ -253,8 +253,8 @@ const TABS: readonly { id: ResultsTab; label: string }[] = [{ id: 'mine', label:
 const OWNER_TABS = [...TABS, { id: 'rewards', label: 'Your rewards' } as const];
 const EMPTY_NOTES: readonly GameNotification[] = [];
 
-function DungeonRewards({ load, clock, onWatch }: {
-  load: GameGateway['notifications']; clock: DisplayClock; onWatch(activityId: string): void;
+function DungeonRewards({ load, clock, onWatch, ownerId, seenThroughMs }: {
+  load: GameGateway['notifications']; clock: DisplayClock; onWatch(activityId: string): void; ownerId: string | null; seenThroughMs?: number;
 }) {
   const { value, failed, reload } = useLoaded(load, true);
   const notes = useMemo(() => value?.items.filter(note => note.kind === 'dungeon') ?? EMPTY_NOTES, [value]);
@@ -262,7 +262,7 @@ function DungeonRewards({ load, clock, onWatch }: {
   const now = useServerTime(clock, expiries);
   return <>
     {failed && <div className={styles.failed} role="alert"><p>Dungeon rewards could not be loaded right now.</p><button type="button" onClick={reload}>Try again</button></div>}
-    {value ? <DungeonRewardsView notes={notes} serverNowMs={now} onWatch={onWatch} />
+    {value ? <DungeonRewardsView notes={notes} serverNowMs={now} onWatch={onWatch} ownerId={ownerId} seenThroughMs={seenThroughMs} />
       : !failed && <p className="muted" role="status">Loading dungeon rewards…</p>}
   </>;
 }
@@ -304,10 +304,11 @@ export function ResultsTabs({ view, onView, unwatched, children, rewards = false
 }
 
 /** A player's Results: the tabs, My bouts (with the chip) or Everyone, and the count of bouts not watched. */
-function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, filter, onFilter, onWatchBout, loadRewards, loadRested, rules }: {
+function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, filter, onFilter, onWatchBout, loadRewards, loadRested, rules, soundSeenThroughMs }: {
   reads: ResultsReader; viewerId: string | null; clock: DisplayClock; onWatch: WatchResult;
   loadRewards?: GameGateway['notifications'];
   loadRested?: GameGateway['rested'];
+  soundSeenThroughMs?: number;
   rules?: Rules;
   bouts: BoutsStore; view: ResultsTab; onView(view: ResultsTab): void; filter: BoutFilter; onFilter(filter: BoutFilter): void;
   onWatchBout(bout: MyBout, filter: BoutFilter, round?: number): void;
@@ -322,7 +323,7 @@ function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, f
     {view === 'mine'
       ? <MyBouts store={bouts} filter={filter} onFilter={onFilter} nowMs={nowMs} onOpen={(bout, round) => onWatchBout(bout, filter, round)} />
       : view === 'rewards' && loadRewards
-        ? <DungeonRewards key={viewerId} load={loadRewards} clock={clock} onWatch={id => onWatch(id, 'dungeon', 'rewards')} />
+        ? <DungeonRewards key={viewerId} load={loadRewards} clock={clock} onWatch={id => onWatch(id, 'dungeon', 'rewards')} ownerId={viewerId} seenThroughMs={soundSeenThroughMs} />
         : <EveryoneResults reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} loadRested={loadRested} rules={rules} />}
   </ResultsTabs>;
 }
@@ -330,7 +331,7 @@ function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, f
 const ignore = () => {};
 
 export function ResultsPanel({ reads, viewerId, clock, onWatch, bouts = null, view = 'mine', onView = ignore, filter = 'all', onFilter = ignore,
-  onWatchBout = ignore, loadRewards, loadRested, rules }: {
+  onWatchBout = ignore, loadRewards, loadRested, rules, soundSeenThroughMs }: {
   reads: ResultsReader;
   /** Patch 1.9 Task 29: the owner's own rests that replaced a planned activity (owner only). */
   loadRested?: GameGateway['rested'];
@@ -341,6 +342,7 @@ export function ResultsPanel({ reads, viewerId, clock, onWatch, bouts = null, vi
   /** Watches a result's kept replay. */
   onWatch: WatchResult;
   loadRewards?: GameGateway['notifications'];
+  soundSeenThroughMs?: number;
   /** The owner's My bouts lists: null for a visitor or a player without a gladiator, who see Everyone alone, with no tabs. */
   bouts?: BoutsStore | null;
   /** The tab shown, and the chip of My bouts (the shell's, so a scene's Back and a reload open them again). */
@@ -355,5 +357,6 @@ export function ResultsPanel({ reads, viewerId, clock, onWatch, bouts = null, vi
   const ownerRead = viewerId ? loadRewards : undefined;
   return <PlayerResults reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} bouts={bouts}
     view={view === 'rewards' && !ownerRead ? 'everyone' : view} onView={onView}
-    filter={filter} onFilter={onFilter} onWatchBout={onWatchBout} loadRewards={ownerRead} loadRested={viewerId ? loadRested : undefined} rules={rules} />;
+    filter={filter} onFilter={onFilter} onWatchBout={onWatchBout} loadRewards={ownerRead} loadRested={viewerId ? loadRested : undefined}
+    rules={rules} soundSeenThroughMs={soundSeenThroughMs} />;
 }

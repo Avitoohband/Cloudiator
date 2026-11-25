@@ -19,6 +19,7 @@ import dynamic from 'next/dynamic';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { GameUiState } from '../character/useGameState';
 import { ActivityReplay, BattleReplay } from '../arena/BattleReplay';
+import { SoundSpeaker } from '../audio/SoundControls';
 import { ExpeditionUnavailable, ExpeditionView, type ExpeditionReads } from '../character/ExpeditionView';
 import { appearancesOf } from '../../game/replay-looks';
 import { titleLookupOf } from '../titles/title-text';
@@ -168,8 +169,9 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
       onCancel={event => { event.preventDefault(); closeRef.current(); }}
       onClose={() => { if (!leaving.current && !dialog.current?.open) closeRef.current(); }}>
       <div className={styles.sceneTop} data-testid="scene-top">
-        <button ref={back} type="button" className={styles.sceneBack} data-scene-back="" aria-label={`Back to ${label}`} onClick={onClose}><span aria-hidden="true">←</span> {label}</button>
+        <button ref={back} type="button" className={styles.sceneBack} data-scene-back="" data-sound-click="" aria-label={`Back to ${label}`} onClick={onClose}><span aria-hidden="true">←</span> {label}</button>
         <span ref={setCounterHost} className={styles.sceneCounter} />
+        <SoundSpeaker className={styles.sceneSpeaker} />
       </div>
       <div className={styles.sceneBody}>
         {named === null

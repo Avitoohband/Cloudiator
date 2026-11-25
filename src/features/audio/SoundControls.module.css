@@ -1,0 +1,116 @@
+.speaker,
+.action {
+  min-width: var(--sound-target, 44px);
+  min-height: var(--sound-target, 44px);
+  border: 1px solid var(--glass-line, #7a674f);
+  border-radius: 10px;
+  background: var(--glass, #201b1d);
+  color: var(--ink, #f5e9d9);
+  cursor: pointer;
+}
+
+.speaker {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+
+.speaker[data-sounding='true'],
+.speaker[data-blocked='true'] {
+  color: var(--accent, #f2c66b);
+  border-color: #a7854e;
+}
+
+.speaker[data-blocked='true'] { background: #342819; }
+.speaker:hover,
+.action:hover { border-color: var(--accent, #f2c66b); }
+
+.speaker:focus-visible,
+.action:focus-visible,
+.channel input:focus-visible {
+  outline: 2px solid var(--accent, #f2c66b);
+  outline-offset: 2px;
+}
+
+.settings {
+  /* The panel zooms typography and layout. Keep the rendered control targets full size. */
+  --sound-target: calc(44px / var(--menu-zoom, 1));
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-block: 1px solid var(--glass-line);
+  font-size: 14px;
+}
+
+.settings h3 {
+  margin: 0;
+  color: var(--accent);
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.master,
+.channelHead,
+.note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.action {
+  flex: none;
+  padding: 4px 10px;
+  font-weight: 650;
+}
+
+.primary {
+  background: #433220;
+  color: #ffe3a5;
+  border-color: #a7854e;
+}
+
+.note {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #342819;
+  color: #ffe3a5;
+}
+
+.note p { margin: 0; }
+.emptyNote { display: contents; }
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.channel {
+  padding: 4px 8px 1px;
+  border-radius: 8px;
+  background: #12131b80;
+}
+
+.channel label { margin-inline-end: auto; font-weight: 650; }
+.channel span { color: #e8c77f; font-variant-numeric: tabular-nums; }
+
+.channel input {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.channel[data-muted='true'] input { accent-color: #a7a1a0; }
+
+@media (hover: none), (max-width: 480px) {
+  .channel input { height: var(--sound-target); }
+}

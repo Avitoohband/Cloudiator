@@ -122,10 +122,29 @@ describe('dated dungeon party commands', () => {
     expect(await command(friend, { ...joined, decision: 'decline' })).toMatchObject({ ok: false, code: 'conflict' });
     expect((await read(friend)).party).toMatchObject({ id: invitation.partyId });
     expect(await sql`select version,schedule from public.schedules where gladiator_id=${friend.gid}`).toEqual(repeatingBefore);
+
+    // The live party fixture is several slots behind. Schedule writes require catch-up, while a receipt can replay either way.
     const change = operation('edit-day-schedule', { expectedVersion: 1, day: { ...TTR, afternoon: { kind: 'rest' } } });
-    expect(await rpc('edit_day_schedule', { actor_id: friend.id, operation_id: change.operationId,
-      input: { command: change, prepared: null } })).toMatchObject({ ok: true, value: { version: 2 } });
-    expect((await read(friend)).party).toMatchObject({ id: invitation.partyId });
+    const currentSlot = slotIndex - 1;
+    await rollback(async tx => {
+      await replaceClock(tx, `${currentSlot * SLOT + 1}::bigint`);
+      const input = tx.json({ command: change, prepared: null } as never);
+      const save = async () => (await tx`select public.edit_day_schedule(${friend.id},${change.operationId},${input}) as r`)[0].r;
+      expect(await save()).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+      expect(await tx`select receipt_id from public.operation_receipts where owner_id=${friend.id} and operation_id=${change.operationId}`)
+        .toEqual([]);
+
+      await tx`update public.gladiators set processed_slot_index=${currentSlot} where id=${friend.gid}`;
+      const saved = await save();
+      expect(saved).toMatchObject({ ok: true, value: { version: 2 } });
+      expect(await tx`select version::int as version,schedule->'afternoon' as afternoon from public.schedules where gladiator_id=${friend.gid}`)
+        .toEqual([{ version: 2, afternoon: { kind: 'rest' } }]);
+      const [{ r }] = await tx`select public.dungeon_parties_read(${friend.id}) as r`;
+      expect(r).toMatchObject({ ok: true, value: { party: { id: invitation.partyId } } });
+
+      await tx`update public.gladiators set processed_slot_index=${currentSlot - 1} where id=${friend.gid}`;
+      expect(await save()).toEqual(saved);
+    });
   });
 
   it('validates the exact afternoon, dungeon level, and active participation before sending', async () => {

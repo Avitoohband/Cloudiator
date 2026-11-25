@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { FriendSparReplay } from '@contracts/friends';
 import type { ReplayView } from '../../game/replay';
 import { BattleReplay } from '../arena/BattleReplay';
+import { SoundSpeaker } from '../audio/SoundControls';
 import shell from '../shell/shell.module.css';
 import { FRIENDLY_SPAR } from './friend-text';
 
@@ -25,7 +26,8 @@ export function FriendSparScene({ replay, onClose }: { replay: FriendSparReplay;
   return <dialog ref={dialog} className={shell.scene} aria-label={FRIENDLY_SPAR}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className={shell.sceneTop}>
-      <button ref={back} type="button" className={shell.sceneBack} data-scene-back="" onClick={onClose}>← Friends</button>
+      <button ref={back} type="button" className={shell.sceneBack} data-scene-back="" data-sound-click="" onClick={onClose}>← Friends</button>
+      <SoundSpeaker className={shell.sceneSpeaker} />
     </div>
     <div className={shell.sceneBody}>
       <BattleReplay view={view} headingLevel={2} viewerId={null} looks={looks} takeFocus friendly />

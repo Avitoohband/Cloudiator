@@ -36,6 +36,8 @@ export function messagesRequestFor(request: MessagesRequest | null, account: Req
  * Both reject when the mark or the re-read fails, and the panel then asks again the next time the same thing happens.
  */
 export type MessagingActions = {
+  /** The live owner whose newly presented activities can play a cue. */
+  soundOwnerId?: string | null;
   /** Private friend and spar notices. Opening a row rechecks its current state. */
   social?: { load(cursor?: string): Promise<FriendsPage>; open(row: FriendRow): void };
   /** The same owner-only invitation rows used by Schedule. Opening one rechecks it. */

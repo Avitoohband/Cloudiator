@@ -7,6 +7,7 @@
 // revision and reads the owner once (Task 23.4, C6): no world, which it never shows.
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { SoundSpeaker } from '../../features/audio/SoundControls';
 import { useSearchParams } from 'next/navigation';
 import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
 import { useGameState } from '../../features/character/useGameState';
@@ -48,7 +49,10 @@ function ReplayShell() {
   return <div className="game-shell">
     <header className="topbar">
       <Link className="brand" href="/">CLOUDIATOR <span>CHRONICLES OF THE ARENA</span></Link>
-      <Link className="back-link" href={fixture ? '/game/?mode=fixture' : '/game/'}>Back to camp</Link>
+      <div className="scene-top-actions">
+        <Link className="back-link" href={fixture ? '/game/?mode=fixture' : '/game/'} data-sound-click="">Back to camp</Link>
+        <SoundSpeaker />
+      </div>
     </header>
     {fixture && <p className="fixture-banner" role="status">Fixture mode — sample replays from the local preview</p>}
     {requested && !fixture && <p className="notice" role="status">Fixture preview is unavailable in this build.</p>}

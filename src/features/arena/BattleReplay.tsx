@@ -22,6 +22,8 @@ import type { GameGateway } from '../../lib/api/gateway';
 import { useClockMode } from '../../lib/clock-setting';
 import { replayKept } from '../../lib/replay-retention';
 import { readReplaySpeed, saveReplaySpeed } from '../../lib/replay-speed';
+import { createReplaySoundCursor } from '../audio/replay-sound';
+import { playSound, useSoundScene } from '../audio/sound';
 import { tournamentRound } from '../../lib/tournament-id';
 import { titleLookupOf, type TitleLookup } from '../titles/title-text';
 import { BotTag } from '../character/BotTag';
@@ -435,11 +437,14 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
   bandLeague: LeagueId | null;
 }) {
   const { log, stage } = battle;
+  useSoundScene(stage.kind === 'encounter' ? 'expedition' : 'arena');
   // Rewards to come are promised only to a fighter in the bout (or when the viewer is not known).
   const fighter = viewerId === undefined || (viewerId !== null && log.participants.some(p => p.gladiatorId === viewerId));
   const [bridge] = useState(() => external ?? createSceneBridge());
   // Each replay starts at the speed this device remembers (spec 2).
-  const [controller] = useState(() => createReplayController(log, { speed: readReplaySpeed() }));
+  const [{ controller, playbackLog }] = useState(() => ({
+    controller: createReplayController(log, { speed: readReplaySpeed() }), playbackLog: log,
+  }));
   useController(controller);
   const compact = useCompact();
   const clockMode = useClockMode();
@@ -471,7 +476,9 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
   useEffect(() => {
     let alive = true;
     let last: number | null = null;
+    let soundDiscontinuity = true;
     let request = 0;
+    const sounds = createReplaySoundCursor(playSound);
     activeLoops += 1;
     const total = clockText(controller.endMs);
     const show = () => {
@@ -481,7 +488,15 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
     const step = (now: number) => {
       if (!alive) return;
       // Long gaps (a busy main thread) count as at most a quarter second of viewing.
-      if (last !== null) controller.tick(Math.min(250, now - last));
+      if (last !== null) {
+        const elapsed = now - last;
+        const beforeMs = controller.frame.throughMs;
+        controller.tick(Math.min(250, elapsed));
+        if (!soundDiscontinuity && elapsed <= 250 && document.visibilityState === 'visible' && document.hasFocus()) {
+          sounds.advance(playbackLog, beforeMs, controller.frame.throughMs, now, REPLAY_SPEEDS[controller.speed]);
+        }
+      }
+      soundDiscontinuity = false;
       last = now;
       const input = slider.current;
       if (input && !dragging.current) {
@@ -493,7 +508,9 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
     };
     show();
     request = requestAnimationFrame(step);
+    const onBlur = () => { soundDiscontinuity = true; };
     const onVisibility = () => {
+      soundDiscontinuity = true;
       if (document.visibilityState === 'hidden') {
         if (controller.playing) { autoPaused.current = true; controller.pause(); }
       } else {
@@ -502,14 +519,16 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
     if (!friendly) controller.play();
     return () => {
       alive = false;
       cancelAnimationFrame(request);
       activeLoops -= 1;
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
     };
-  }, [controller, friendly, log.durationMs]);
+  }, [controller, friendly, log.durationMs, playbackLog]);
 
   // The scene over the camp: once the replay has loaded, ⏸ takes the focus if it is still on the scene's back button, or nowhere
   // (a chapter's remount drops it), never from a control the viewer has moved to (spec 2, "Opening").

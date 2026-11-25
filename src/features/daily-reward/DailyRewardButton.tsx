@@ -7,6 +7,7 @@ import { DAILY_REWARDS, dailyRewardOf } from '@domain/daily-reward';
 import type { DisplayClock } from '../../game/display-clock';
 import { attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
 import { useClockMode, type ClockMode } from '../../lib/clock-setting';
+import { progressSound } from '../audio/use-owner-sound';
 import { AtlasIcon } from '../shops/ShopArt';
 import { claimedNote, claimedWords, claimRefusalText, dailyButtonName, PREVIEW_TEXT, readyNote, rewardWords, shownClaim, tileOf } from './daily-reward-text';
 import styles from './daily-reward.module.css';
@@ -15,6 +16,7 @@ export type DailyRewardActions = {
   claim(command: ClaimDailyRewardCommand): Promise<CommandResult<DailyRewardValue>>;
   refresh(): Promise<void>;
   preview: boolean;
+  ownerId?: string;
 };
 
 /** Pure card markup, shared by the live button and the static rendering tests. */
@@ -109,6 +111,7 @@ export function DailyRewardButton({ reward, actions, displayClock, open, panelId
       if (result.ok) {
         attempt.current = null;
         setClaimedNow(result.value);
+        if (actions.ownerId) progressSound.confirmDaily(actions.ownerId, result.value.nextDayAtMs);
       } else {
         if (!keepsAttempt(result.code)) attempt.current = null;
         setMessage({ nextDayAtMs: current.nextDayAtMs, text: claimRefusalText(result.code) });

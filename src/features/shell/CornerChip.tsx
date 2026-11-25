@@ -26,6 +26,7 @@ import { useNewFeedback } from '../game-info/new-feedback';
 import { CurrencyIcon } from '../shops/ShopArt';
 import { MessagesButton } from '../messages/MessagesButton';
 import { DailyRewardButton, type DailyRewardActions } from '../daily-reward/DailyRewardButton';
+import { SoundSpeaker } from '../audio/SoundControls';
 import { badgeText, type MessagesRequest, type MessagingActions } from '../messages/messages';
 import type { NoticeTitles } from '../messages/TitleNotices';
 import { ClockSwitch } from './ClockSwitch';
@@ -183,7 +184,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   }, [messagesRequest, account, showMessages, infoDirty]);
 
   const infoBadge = badgeText(newFeedback.count);
-  const infoToggle = <button ref={infoButton} type="button" className={styles.infoToggle}
+  const infoToggle = <button ref={infoButton} type="button" className={styles.infoToggle} data-sound-click=""
     aria-expanded={popover === 'game-info'} aria-controls={popover === 'game-info' ? infoId : undefined} aria-haspopup="dialog"
     aria-label={infoBadge ? `Game Info, ${newFeedback.count} new feedback` : undefined}
     tabIndex={open ? -1 : undefined}
@@ -205,7 +206,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
           <GoogleMark />
           {google.busy ? <span>Opening Google…</span>
             : <><span className={styles.wide}>Sign in with Google to join</span><span className={styles.narrow}>Sign in to join</span></>}
-        </button>}{infoToggle}</div>
+        </button>}{infoToggle}<SoundSpeaker /></div>
       {google.failed && <p className={styles.chipAlert} role="alert">{SIGN_IN_NOT_STARTED}</p>}
       {infoPanel}
     </div>;
@@ -224,7 +225,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
           friendNotices={socialKey ? friendNotices : undefined}
           onToggle={() => { if (allowDiscard()) { setRequestedTab(null); setHistory(undefined); setPopover(value => (value === 'messages' ? null : 'messages')); } }} onClose={closeMessages} buttonRef={messagesButton}
           history={history} latestPatch={latestPatch} titles={titles} />}
-        <button ref={toggle} type="button" className={styles.chipButton} data-account-button="" aria-expanded={open} aria-controls={menuId}
+        <button ref={toggle} type="button" className={styles.chipButton} data-account-button="" data-sound-click="" aria-expanded={open} aria-controls={menuId}
           onClick={() => { if (allowDiscard()) { setHistory(undefined); setPopover(value => (value === 'account' ? null : 'account')); } }}>
           {owner ? <>
             <b data-testid="chip-name">{owner.name}</b>
@@ -238,6 +239,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
           </> : <span>Signed in</span>}
         </button>
         {infoToggle}
+        <SoundSpeaker />
       </div>
       {infoPanel}
       {open && (

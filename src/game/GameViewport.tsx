@@ -26,6 +26,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { BattleLog, RevealedTimeline } from '@contracts/events';
 import type { GameGateway } from '../lib/api/gateway';
+import { playSound } from '../features/audio/sound';
 import type { Point } from './iso';
 import type { ArenaFightSummary, SceneBridge, SceneEventName, SceneEvents } from './bridge';
 import type { CampDebugState, CampSceneHandle, PropDebug, TalkFrame } from './camp-scene';
@@ -397,6 +398,7 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
         reducedMotion: prefersReducedMotion(),
         labels: labelPrefs.current,
         onTalk: frame => talkSink.current?.(frame),
+        onCombatSound: playSound,
         now: () => clock.current.now(),
         onReady: () => { if (!cancelled) setStatus({ kind: 'ready' }); },
         onError: (reason, message) => fail(reason, reason === 'assets' ? `The camp art could not load (${message}). Management panels still work.` : `The camp view stopped: ${message}`),
@@ -469,8 +471,10 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
   useEffect(() => {
     const game = running.current?.game;
     if (!game || status.kind !== 'ready') return;
-    if (paused) game.pause();
-    else game.resume();
+    if (paused) {
+      handle.current?.resetCombatSound();
+      game.pause();
+    } else game.resume();
   }, [paused, status.kind]);
 
   /** Starts the camp again after it could not start (R13); the keyboard stays on the camp view, never on <body>. */

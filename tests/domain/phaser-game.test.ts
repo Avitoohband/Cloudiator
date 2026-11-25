@@ -45,6 +45,11 @@ const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 describe('startGame', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it('leaves audio context creation to the shared opt-in audio controller', () => {
+    const { game } = setup();
+    expect(game.config.audio?.noAudio).toBe(true);
+  });
+
   it('removes the visibility listener and restores the window handlers on destroy', async () => {
     const { doc, handle, game } = setup();
     game.start();

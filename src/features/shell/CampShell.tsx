@@ -48,6 +48,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { DailyRewardValue, Phase, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
 import type { DailyRewardActions } from '../daily-reward/DailyRewardButton';
+import { usePresentOwnerLevel } from '../audio/use-owner-sound';
 import type { PublicActivitySummary } from '@contracts/events';
 import type { OwnerState } from '@contracts/reads';
 import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
@@ -130,6 +131,7 @@ import { useCampClicks } from './useCampClicks';
 import { useFocusRescue } from './useFocusRescue';
 import { useJoining } from './useJoining';
 import { useSceneHistory } from './useSceneHistory';
+import { useSoundScene } from '../audio/sound';
 import { PracticeLayer, usePractice } from '../practice/usePractice';
 import { FriendsPanel, type FriendGateway } from '../friends/FriendsPanel';
 import { FriendSparScene } from '../friends/FriendSparScene';
@@ -224,20 +226,21 @@ function SampleLink({ view, label, onOpen }: { view: Exclude<SceneView, { kind: 
 }
 
 /** Results: the recent results (a player's My bouts first), and in fixture mode the sample replays and expeditions below them, opened as scenes. */
-function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, onWatch, onOpen, bouts, choice, onChoose, onWatchBout, rules }: {
+function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, onWatch, onOpen, bouts, choice, onChoose, onWatchBout, rules, soundSeenThroughMs }: {
   fixture: boolean; samples: Samples; previewFailed: boolean; reads: GameGateway | null; viewerId: string | null; clock: DisplayClock;
   onWatch(activityId: string, kind: PublicActivitySummary['resolvedKind'], origin?: 'rewards'): void;
   onOpen(view: SceneView): void;
   bouts: BoutsStore | null; choice: ResultsChoice; onChoose(next: Partial<Pick<ResultsChoice, 'view' | 'filter'>>): void;
   onWatchBout(bout: MyBout, filter: BoutFilter): void;
   rules: Rules;
+  soundSeenThroughMs?: number;
 }) {
   // The sample rows sit in the Results menu, which stays open beneath the scene: Back says Results.
   const sample = (view: Exclude<SceneView, { kind: 'bout' }>): Exclude<SceneView, { kind: 'bout' }> => ({ ...view, from: 'results' });
   return <>
     {reads ? <ResultsPanel reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} bouts={bouts} view={choice.view} onView={view => onChoose({ view })}
       filter={choice.filter} onFilter={filter => onChoose({ filter })} onWatchBout={onWatchBout} loadRewards={reads.notifications}
-      loadRested={reads.rested ? ids => reads.rested!(ids) : undefined} rules={rules} />
+      loadRested={reads.rested ? ids => reads.rested!(ids) : undefined} rules={rules} soundSeenThroughMs={soundSeenThroughMs} />
       : <p role="status">{previewFailed ? 'The fixture preview could not be loaded.' : 'Loading local preview…'}</p>}
     {fixture && samples.replays.length > 0 && <nav className="sample-replays" aria-label="Sample replays">
       <p className="eyebrow">SAMPLE REPLAYS</p>
@@ -301,6 +304,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // One sync controller, display clock and owner state for the camp and every menu (the fixture gateway once loaded).
   const game = useGameState(reads, { fixture, previewAs });
   const { owner, world: publicWorld, clock, viewer } = game;
+  const ownerId = owner?.gladiatorId ?? null;
   const world = useMemo(() => withOwnerLooks(publicWorld, owner), [publicWorld, owner]);
   // The owner's league now (Task 16 fix round 1: the season-end notice shows while its gladiator fights in the league it moved down to).
   const ownLeague = owner?.progression.league ?? null;
@@ -506,6 +510,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // Practice fights (Task 18): the owner's; while one is shown the camp is paused beneath it, and its banner and away button wait, as under a scene.
   const practice = usePractice(viewer === 'player' ? owner : null, game.rules);
   const practising = practice.fight !== null;
+  const viewingCamp = scene === null && !practising && friends.replay === null;
+  useSoundScene(viewingCamp ? 'camp' : null);
   // Patch 1.9 Task 23c: ⇄ Compare with mine on a profile card. Its on/off lives here, not in the card (a card is re-created for each gladiator), so it
   // stays on while other cards open; it resets on reload and nothing is saved or sent. Offered to a player with a gladiator only, like ⚔ Spar a copy.
   const [comparing, setComparing] = useState(false);
@@ -589,8 +595,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // opens the same message or tab again.
   const { refreshOwner } = game;
   const daily = useMemo<DailyRewardActions | undefined>(() => game.viewer === 'player' ? {
-    claim: command => gateway.command<DailyRewardValue>(command), refresh: refreshOwner, preview: fixture,
-  } : undefined, [game.viewer, gateway, refreshOwner, fixture]);
+    claim: command => gateway.command<DailyRewardValue>(command), refresh: refreshOwner, preview: fixture, ownerId: ownerId ?? undefined,
+  } : undefined, [game.viewer, gateway, refreshOwner, fixture, ownerId]);
   // Patch 1.9: Feedback, for a signed-in account of the live game only (a visitor and the fixture preview show no feedback entry): the
   // account's own feedback and one `send-feedback` through the live gateway, on the shared clock (the game day is server time).
   const feedbackOn = !fixture && game.session.status === 'signed-in';
@@ -607,6 +613,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       items: partyRead.invites,
       open: invite => { closeCard(false); show('schedule'); openParty({ kind: 'invite', invite }); },
     } : undefined,
+    soundOwnerId: fixture ? null : ownerId,
     social: socialGateway ? {
       load: cursor => socialGateway.friends('notifications', cursor ? { cursor } : undefined),
       open: row => {
@@ -649,8 +656,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       if (!result.ok) throw new Error(result.code);
       await refreshOwner();
     },
-  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey, socialGateway, openFriends, show, send,
-    requestAccount, choiceKey, partyRead, openParty, closeCard]);
+  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey,
+    fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey, partyRead, openParty, closeCard]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).
   const openMyFeedback = useCallback(() => {
     send('escape');
@@ -736,6 +743,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     blocked: !!game.ownerError || modal || scene !== null || practising || practice.dialogOpen || joining.creating || lookOpen || titleOpen || game.sceneStatus === 'loading',
   });
   const summaryOpen = returned.summary !== null;
+  usePresentOwnerLevel(!fixture && viewer === 'player' && viewingCamp && !modal && !summaryOpen ? owner : null);
   function closeAwaySummary(action: AwaySummaryAction) {
     const mark = returned.summary?.seenUpToMs, spend = returned.summary?.pointsToSpend === true;
     returned.dismiss();
@@ -837,7 +845,6 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const sceneUnavailable = game.sceneStatus === 'unavailable';
   // `?perf=1` measures per phase: a new one when the camp gets ready and at each scene open or close (Task 24.1b).
   const perfPhase = perfPhaseOf(game.sceneStatus, scene);
-  const ownerId = owner?.gladiatorId ?? null;
   // The arrival banner (Patch A item 2): not while the viewer is still loading (the owner's own welcome would flash as an announcement),
   // not while a scene covers the camp. Find is the Gladiators list's Find: the camp view's centre, the menu closed, the camp keyboard.
   const arrivals = useArrivals(world, ownerId);
@@ -891,7 +898,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         refresh={fixture ? undefined : game.refreshOwner} syncError={game.syncError} viewer={viewer} publishedSlotIndex={game.publishedSlotIndex} rules={game.rules}
         onWatchBout={(tournamentId, boutId) => openScene({ kind: 'bout', tournamentId, boutId, from: 'tournaments' })} />;
       case 'results': return <ResultsMenu fixture={fixture} samples={samples} previewFailed={previewError} reads={reads} viewerId={ownerId} clock={clock}
-        onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules} />;
+        onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules}
+        soundSeenThroughMs={!fixture && viewingCamp && !modal && !summaryOpen ? owner?.inbox.notificationsSeenMs : undefined} />;
       case 'settings': return <SettingsPanel prefs={savedPrefs} onChange={setPrefs} labels={labels} onLabels={setLabels} compact={compact} feedback={feedback}
         onSeeMine={viewer === 'player' && owner?.inbox ? openMyFeedback : undefined} noGladiator={viewer === 'no-gladiator'} />;
       case 'gladiators': return <RosterPanel world={world} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
@@ -981,7 +989,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           if (start && isClick(event.clientX - start.x, event.clientY - start.y)) { send('camp-click'); closeCard(false); }
         }}>
         <GameViewport chrome="none" world={world} bridge={bridge} focusGladiatorId={ownerId} clock={clock} timelines={reads} tournaments={reads}
-          onStatus={game.setSceneStatus} paused={scene !== null || practising || friends.replay !== null} labels={labels} talkInsets={talkInsets} />
+          onStatus={game.setSceneStatus} paused={!viewingCamp} labels={labels} talkInsets={talkInsets} />
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
         onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName} />}

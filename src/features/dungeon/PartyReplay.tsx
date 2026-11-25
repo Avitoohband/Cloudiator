@@ -10,6 +10,9 @@ import { planPartyStage } from '../../game/party-stage';
 import { REPLAY_SPEEDS } from '../../game/replay';
 import { potionDrunk } from '../../game/replay-potions';
 import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
+import { createReplaySoundCursor } from '../audio/replay-sound';
+import { playSound, useSoundScene } from '../audio/sound';
+import { SoundSpeaker } from '../audio/SoundControls';
 import { clockText } from '../../game/trip-replay';
 import { prefersReducedMotion } from '../../game/webgl';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -250,9 +253,11 @@ export function PartyReplayView({ log, positionMs, playing, speed, onToggle, onS
 }
 
 function PartyReplay({ log, ...options }: PartyReplayOptions & { log: PartyBattleLog }) {
+  useSoundScene('dungeon');
   const [positionMs, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<PartySpeed>('normal');
+  const [sounds] = useState(() => createReplaySoundCursor(playSound));
   const position = useRef(0);
   const seek = (ms: number) => {
     setPlaying(false);
@@ -264,17 +269,31 @@ function PartyReplay({ log, ...options }: PartyReplayOptions & { log: PartyBattl
     if (!playing) return;
     let request: number;
     let previous: number | undefined;
+    let soundDiscontinuity = true;
+    const resetSound = () => { soundDiscontinuity = true; };
     const tick = (now: number) => {
-      const elapsed = previous === undefined ? 0 : Math.min(100, now - previous);
+      const delta = previous === undefined ? 0 : now - previous;
+      const elapsed = Math.min(100, delta);
       previous = now;
-      position.current = Math.min(log.durationMs, position.current + elapsed * REPLAY_SPEEDS[speed]);
+      const beforeMs = position.current;
+      position.current = Math.min(log.durationMs, beforeMs + elapsed * REPLAY_SPEEDS[speed]);
       setPosition(position.current);
+      if (!soundDiscontinuity && delta <= 100 && document.visibilityState === 'visible' && document.hasFocus()) {
+        sounds.advance(log, beforeMs, position.current, now, REPLAY_SPEEDS[speed]);
+      }
+      soundDiscontinuity = false;
       if (position.current < log.durationMs) request = requestAnimationFrame(tick);
       else setPlaying(false);
     };
+    document.addEventListener('visibilitychange', resetSound);
+    window.addEventListener('blur', resetSound);
     request = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(request);
-  }, [log.durationMs, playing, speed]);
+    return () => {
+      cancelAnimationFrame(request);
+      document.removeEventListener('visibilitychange', resetSound);
+      window.removeEventListener('blur', resetSound);
+    };
+  }, [log, playing, sounds, speed]);
 
   return <PartyReplayView {...options} log={log} positionMs={positionMs} playing={playing} speed={speed}
     onToggle={() => {
@@ -321,7 +340,10 @@ export function PartyFightReplay({ gateway, fight, onBack, backLabel = 'Back', .
   gateway: FightGateway; fight: FightRef; onBack?: () => void; backLabel?: string;
 }) {
   return <div className={styles.shell}>
-    {onBack && <button type="button" className={styles.button} onClick={onBack}>{backLabel}</button>}
+    {onBack && <div className={styles.top}>
+      <button type="button" className={styles.button} data-sound-click="" onClick={onBack}>{backLabel}</button>
+      <SoundSpeaker />
+    </div>}
     <LoadPartyFight key={`${fight.runId}:${fight.ordinal}`} gateway={gateway} fight={fight} {...options} />
   </div>;
 }

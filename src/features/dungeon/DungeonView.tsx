@@ -12,6 +12,9 @@ import { loadAssetManifest } from '../../game/assets';
 import { journeyMap, legPath } from '../../game/expedition-path';
 import { pathLength } from '../../game/paths';
 import { BotTag } from '../character/BotTag';
+import { useLiveCombatSounds } from '../audio/useLiveCombatSounds';
+import { useLiveRewardSound } from '../audio/use-owner-sound';
+import { useSoundScene } from '../audio/sound';
 import { TripBar } from '../character/TripBar';
 import { TripMarks } from '../character/TripMarks';
 import { notificationLines } from '../messages/notifications';
@@ -197,6 +200,9 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   const frame = play && plan ? tripFrame(plan, position) : null;
   const state = timeline && frame ? renderDungeonStage(timeline, frame.displayMs, logs) : live;
   const isPlaying = playback.startedAt !== null && position < cap;
+  useLiveCombatSounds(!detail && !expired && (!play || isPlaying) && state?.route?.then === 'fight' ? state.fight : null, play ? 'trip' : 'live');
+  useLiveRewardSound(!fixture && !play && !detail ? owner : null,
+    activityId, running && current?.id === activityId, state?.summary ?? null);
   const allowed = plan ? firstLocked(plan, running ? cap : null) : 0;
   const appearances = useMemo(() => new Map(world?.actors.map(item => [item.gladiatorId, item.appearance])), [world]);
 
@@ -218,6 +224,7 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   };
   const closeFight = () => { restoreFocus.current = true; setDetail(null); };
 
+  useSoundScene(value && dungeon && state && live ? 'dungeon' : null);
   if (!value) return failed ? <section className={styles.view}><p role="alert">Could not load the dungeon.</p><button type="button" onClick={reload}>Try again</button></section>
     : <p role="status">Loading the dungeon…</p>;
   if (!dungeon || !state || !live) return <DungeonUnavailable overCamp={overCamp} />;

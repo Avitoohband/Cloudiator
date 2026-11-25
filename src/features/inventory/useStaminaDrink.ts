@@ -5,6 +5,7 @@ import type { DrinkStaminaCommand, DrinkStaminaValue } from '@contracts/commands
 import type { OwnerState } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
 import { keepsAttempt } from '../../lib/api/command-attempt';
+import { progressSound } from '../audio/use-owner-sound';
 import { drankText, drinkRefusal } from './potion-text';
 
 /** The bar's drink uses the same receipt on Retry and rereads the owner before showing a decided outcome. */
@@ -21,6 +22,7 @@ export function useStaminaDrink(owner: OwnerState, gateway: GameGateway, refresh
       const result = await gateway.command<DrinkStaminaValue>(command);
       if (!mounted.current) return;
       if (result.ok) {
+        progressSound.confirmPotion(owner.gladiatorId, command.operationId);
         await refresh();
         if (!mounted.current) return;
         attempt.current = null;

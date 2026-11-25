@@ -60,7 +60,7 @@ export function ReplayBar({ label, play, previous, next, chapters, track, time, 
   return (
     <div role="group" aria-label={label} className={styles.bar} data-track={track ? '' : undefined}>
       {previous && <StepButton step={previous} icon="⏮" />}
-      <button ref={play.buttonRef} type="button" className={`${styles.icon} ${styles.play}`} {...named(play.playing ? 'Pause' : 'Play', play.shortcut)} onClick={play.onToggle}>
+      <button ref={play.buttonRef} type="button" data-sound-click className={`${styles.icon} ${styles.play}`} {...named(play.playing ? 'Pause' : 'Play', play.shortcut)} onClick={play.onToggle}>
         <span aria-hidden="true">{play.playing ? '⏸' : '▶'}</span>
       </button>
       {next && <StepButton step={next} icon="⏭" />}

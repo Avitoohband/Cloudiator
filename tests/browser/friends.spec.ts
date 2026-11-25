@@ -235,6 +235,10 @@ test.describe('Friends and free spar from the live camp', () => {
     const replay = page.getByRole('dialog', { name: 'Friendly spar', exact: true });
     await expect(replay).toBeVisible();
     await expect(button(replay, 'Play')).toBeVisible();
+    const sound = replay.getByTestId('sound-speaker');
+    await expect(sound).toHaveAccessibleName('Turn sound on');
+    await sound.click();
+    await expect(sound).toHaveAccessibleName(/^(Turn sound off|Start sound)$/);
     const result = button(replay, 'Result');
     await result.click();
     const card = replay.locator('[data-end-card]');
@@ -248,6 +252,7 @@ test.describe('Friends and free spar from the live camp', () => {
     await page.goBack();
     await expect(replay).toHaveCount(0);
     await expect(watch).toBeFocused();
+    await expect(page.getByTestId('corner-chip').getByTestId('sound-speaker')).toHaveAccessibleName(/^(Turn sound off|Start sound)$/);
     await watch.click();
     await expect(replay).toBeVisible();
     await page.keyboard.press('Escape');

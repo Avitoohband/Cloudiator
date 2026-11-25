@@ -57,7 +57,7 @@ export function MenuRail({ menus, state, send, onToggle, zoom, place = 'left' }:
   const settings = menus.find(menu => menu.id === 'settings');
   const iconButton = (menu: MenuDef) => (
     <button key={menu.id} type="button" className={styles.railButton} aria-label={menu.label} aria-expanded={state.open === menu.id}
-      aria-controls={`menu-${menu.id}`} data-menu-icon={menu.id} onClick={() => onToggle(menu.id)}
+      aria-controls={`menu-${menu.id}`} data-menu-icon={menu.id} data-sound-click="" onClick={() => onToggle(menu.id)}
       onPointerEnter={name(menu.label)} onFocus={name(menu.label)} onPointerLeave={() => setTip(null)}>
       <span aria-hidden="true">{menu.icon}</span>
     </button>
@@ -66,7 +66,7 @@ export function MenuRail({ menus, state, send, onToggle, zoom, place = 'left' }:
   return <>
     <div className={styles.edge} data-place={place} onPointerEnter={enter} onPointerLeave={leave} aria-hidden="true" />
     <div className={styles.grip} data-place={place} onPointerEnter={enter} onPointerLeave={leave} data-testid="menu-grip" aria-hidden="true" />
-    <button type="button" className={styles.burger} aria-label="Menus" aria-expanded={state.revealed} aria-controls={railId} data-menu-burger=""
+    <button type="button" className={styles.burger} aria-label="Menus" aria-expanded={state.revealed} aria-controls={railId} data-menu-burger="" data-sound-click=""
       onClick={() => send(state.revealed ? 'leave-timeout' : 'edge-enter')}><span aria-hidden="true">☰</span></button>
     <div ref={rail} id={railId} className={styles.rail} data-revealed={state.revealed} data-place={place} data-testid="menu-rail"
       onPointerEnter={enter} onPointerLeave={event => { setTip(null); leave(event); }} onFocus={() => send('focus-in')} onBlur={focusOut}>

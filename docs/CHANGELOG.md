@@ -49,10 +49,10 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 ### Planned
 
-- Menu width starts at Standard. Choose Wide in Settings to fit more items and give cards more room on large screens in Inventory and shops, My gladiator and Marketplace.
-- Open Friends from Gladiators and invite a friend to a free spar. The fight uses both builds at acceptance, and both players can watch the replay for seven days. Spars give no rewards or rating changes.
-- Invite accepted friends to a dungeon party for one afternoon. The party enters automatically at the cutoff, and a hired fighter fills the third seat for a pair. Automatic grouping is still available.
-- Sound starts off. Use the speaker in camp and scene headers to toggle it. Music starts at 30% and effects at 60%, with separate volume and mute controls in Settings.
+- Choose Wide in Settings for more room on large screens in Inventory and shops, My gladiator and Marketplace. Sound starts off. Use the speaker or control music (30%) and effects (60%) separately in Settings.
+- Open Friends from Gladiators. Free spars use builds at acceptance. Replays last seven days. Spars give no rewards or rating changes. Invite friends to an afternoon dungeon. A hired fighter fills a duo's third seat. Auto grouping stays.
+- Pet cats, dogs, rabbits and birds in camp. Townsfolk gather behind Arena spectators every evening. From December 1–31 UTC, camp has Christmas snow, lights, a tree and wreaths. Turn decorations off in Settings.
+- Level caps at 20 and base points at 100. Gear and class bonuses are extra. The 28-day Season pass has a free track and a $4.99 cosmetic track, with rewards at 7 and 21 claimed days. Daily reward is separate.
 
 ## 1.9.2 — Spending attribute points (2026-11-20)
 

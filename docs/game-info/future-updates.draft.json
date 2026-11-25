@@ -32,7 +32,8 @@
     {
       "id": "progression-cap",
       "title": "Level and attribute caps",
-      "body": "The planned maximum is level 20 and 100 total base points across the five attributes. Gear and class bonuses are applied separately. Each existing character will get one optional free respec with the cap update."
+      "body": "Level 20 is the maximum. You can earn up to 100 base points across the five attributes. Gear and class bonuses are added on top. Level 20 opens more room to earn points through Training. Gladiators above either cap will be adjusted and keep their Arena league and history. Existing gladiators get one optional free attribute reset. The cap and combat changes share that reset if they arrive together. Look for class tips in Messages.",
+      "patch": "2.0"
     },
     {
       "id": "forge",
@@ -69,12 +70,14 @@
     {
       "id": "camp-life",
       "title": "More life in camp",
-      "body": "Talking NPCs arrive in 1.9. More NPCs, a small rotating crowd behind the Arena spectators every evening, and pettable cats, dogs, rabbits, and birds are also planned."
+      "body": "Cats, dogs, rabbits and birds wander the camp. Tap or click one to pet it and see a short line and pose. Petting gives no reward. A small crowd gathers behind the Arena spectators every evening and changes each game day. Up to four animals and four townsfolk appear at once on desktop, and up to two of each on phones.",
+      "patch": "2.0"
     },
     {
       "id": "seasonal",
       "title": "Events and seasonal camp themes",
-      "body": "Look for timed events and changes to camp for holidays such as Halloween and Christmas."
+      "body": "From December 1 through 31 (UTC) each year, camp gets snow on the ground, steady lights, a Christmas tree and wreaths. Decorations are on by default. Turn them off in Settings. Halloween decorations and timed events are planned for later.",
+      "patch": "2.0"
     },
     {
       "id": "audio",
@@ -161,7 +164,8 @@
     {
       "id": "season-pass",
       "title": "Seasonal pass",
-      "body": "A seasonal pass with a free daily-reward track and cosmetic rewards is planned once payments open."
+      "body": "Each season lasts 28 days. Everyone can use the free track to earn the Oak and Pine banners. The cosmetic track costs $4.99 USD once per season and offers the Ember banner and Ember hound. Claim one season day at a time, separately from Daily reward. Missed days do not reset your progress. Earn rewards at 7 and 21 claimed days. Sales stop 48 hours before the season ends. Claim earned rewards for up to 7 days after the season ends.",
+      "patch": "2.0"
     },
     {
       "id": "menu-options",

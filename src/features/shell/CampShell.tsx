@@ -97,6 +97,7 @@ import type { NoticeTitles } from '../messages/TitleNotices';
 import { GameViewport } from '../../game/GameViewport';
 import type { TalkInsets } from '../../game/TalkBubble';
 import type { DisplayClock } from '../../game/display-clock';
+import { NO_SEASONAL_THEME, SEASONAL_CALENDAR, watchSeasonalTheme, type SeasonalTheme } from '../../game/seasonal';
 import { appearancesOf } from '../../game/replay-looks';
 import { useClockMode } from '../../lib/clock-setting';
 import { PATCH, noticeFor } from '../../lib/patch';
@@ -108,6 +109,7 @@ import { isClick } from '../../game/camera';
 import { CornerChip } from './CornerChip';
 import { MenuRail } from './MenuRail';
 import { SettingsPanel } from './SettingsPanel';
+import { setSeasonalDecorations, useSeasonalDecorations } from './seasonal-preference';
 import type { FeedbackActions } from '../messages/feedback';
 import { DEFAULT_MENU_PREFS, useLabelPrefs, useMenuPrefs } from './menu-prefs';
 import { MenuSurface } from './MenuSurface';
@@ -304,6 +306,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // One sync controller, display clock and owner state for the camp and every menu (the fixture gateway once loaded).
   const game = useGameState(reads, { fixture, previewAs });
   const { owner, world: publicWorld, clock, viewer } = game;
+  const seasonalEnabled = useSeasonalDecorations();
+  const [seasonalTheme, setSeasonalTheme] = useState<SeasonalTheme | null>(null);
+  useEffect(() => watchSeasonalTheme(SEASONAL_CALENDAR, clock, document, setSeasonalTheme), [clock]);
   const ownerId = owner?.gladiatorId ?? null;
   const world = useMemo(() => withOwnerLooks(publicWorld, owner), [publicWorld, owner]);
   // The owner's league now (Task 16 fix round 1: the season-end notice shows while its gladiator fights in the league it moved down to).
@@ -901,6 +906,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules}
         soundSeenThroughMs={!fixture && viewingCamp && !modal && !summaryOpen ? owner?.inbox.notificationsSeenMs : undefined} />;
       case 'settings': return <SettingsPanel prefs={savedPrefs} onChange={setPrefs} labels={labels} onLabels={setLabels} compact={compact} feedback={feedback}
+        seasonal={{ enabled: seasonalEnabled, availability: seasonalTheme?.availability ?? NO_SEASONAL_THEME, onChange: setSeasonalDecorations }}
         onSeeMine={viewer === 'player' && owner?.inbox ? openMyFeedback : undefined} noGladiator={viewer === 'no-gladiator'} />;
       case 'gladiators': return <RosterPanel world={world} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         following={following} bridge={bridge} onDone={handBack}
@@ -989,6 +995,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           if (start && isClick(event.clientX - start.x, event.clientY - start.y)) { send('camp-click'); closeCard(false); }
         }}>
         <GameViewport chrome="none" world={world} bridge={bridge} focusGladiatorId={ownerId} clock={clock} timelines={reads} tournaments={reads}
+          compact={compact} seasonalTheme={seasonalEnabled ? seasonalTheme?.id ?? null : null} ambientBlocked={open !== null || !!card || modal || summaryOpen}
           onStatus={game.setSceneStatus} paused={!viewingCamp} labels={labels} talkInsets={talkInsets} />
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}

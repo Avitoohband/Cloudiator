@@ -11,7 +11,7 @@ export type DisplayClock = {
   /** Holds the clock at a time (null lets it run on from there). Server reads never move a frozen clock. */
   freeze(ms: number | null): void;
   frozen(): number | null;
-  /** Called after a freeze or release, so views can redraw at once. */
+  /** Called when the clock anchors, moves forward, freezes or releases. */
   subscribe(listener: () => void): () => void;
 };
 
@@ -26,7 +26,10 @@ export function createDisplayClock(perf: () => number = () => performance.now(),
     synced: () => anchor !== null,
     sync(serverNowMs) {
       if (!Number.isFinite(serverNowMs) || frozenAt !== null) return;
-      if (!anchor || serverNowMs > running()) anchor = { serverMs: serverNowMs, at: perf() };
+      if (!anchor || serverNowMs > running()) {
+        anchor = { serverMs: serverNowMs, at: perf() };
+        for (const listener of [...listeners]) listener();
+      }
     },
     freeze(ms) {
       if (ms === null) {

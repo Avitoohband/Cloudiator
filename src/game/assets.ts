@@ -7,6 +7,8 @@ import creaturesAtlas from '../../public/assets/actors/creatures.json';
 import petsAtlas from '../../public/assets/actors/pets.json';
 import campTilesAtlas from '../../public/assets/camp/tiles.json';
 import campPropsAtlas from '../../public/assets/camp/props.json';
+import campAnimalsAtlas from '../../public/assets/camp/animals.json';
+import campChristmasAtlas from '../../public/assets/camp/christmas.json';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
 import outpostAtlas from '../../public/assets/expeditions/outpost.json';
 import mountainAtlas from '../../public/assets/expeditions/mountain.json';
@@ -73,6 +75,18 @@ export type MapData = {
 };
 export type ProvenanceRecord = { file: string; sha256: string; bytes: number; source: string; generator: string; inputs: string[]; command: string; license: string };
 export type MapFile = { id: MapId; data: string; tilesAtlas: string; propsAtlas: string };
+export type CampAnimalId = 'cat' | 'dog' | 'rabbit' | 'bird';
+export type CampAnimalAction = 'idle' | 'move' | 'react';
+export type CampAnimalRoute = { id: CampAnimalId; priority: number; points: TilePoint[] };
+export type CampCrowdPost = TilePoint & { facing: Direction };
+export type CampLifeArt = {
+  atlas: string;
+  animals: { id: CampAnimalId; animations: Record<CampAnimalAction, Required<DirectionalAnimation>> }[];
+  routes: CampAnimalRoute[];
+  crowdPosts: CampCrowdPost[];
+  crowdNpcIds: string[];
+};
+export type CampSeasonalArt = { atlas: string; props: MapProp[] };
 
 export type AssetManifest = {
   version: number;
@@ -101,6 +115,8 @@ export type AssetManifest = {
     id: string; name: string; atlas: string; anchor: { x: number; y: number };
     animations: ActorAnimations<'idle' | 'walk' | 'sit'>; walk: { tilesPerSecond: number };
   }[];
+  campLife: CampLifeArt;
+  campSeasonal: Record<string, CampSeasonalArt>;
   /** Side-on close-up fight view: backdrops (in art pixels) drawn at an integer scale behind two fighters. */
   closeups: {
     atlas: string; width: number; height: number; scale: number;
@@ -132,6 +148,7 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'actors/gladiators.json': gladiatorsAtlas, 'actors/npcs.json': npcsAtlas, 'actors/creatures.json': creaturesAtlas,
   'actors/pets.json': petsAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
+  'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas,
   'expeditions/woodland.json': woodlandAtlas, 'expeditions/outpost.json': outpostAtlas, 'expeditions/mountain.json': mountainAtlas,
   'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'battle/closeups.json': closeupsAtlas,
 };
@@ -174,9 +191,11 @@ export function loadAssetManifest(): AssetManifest {
   return cached;
 }
 
-/** All textures the camp can draw, including the optional cosmetic companions. */
+/** Bootstrap textures. A seasonal image is requested separately when its theme is active. */
 export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
-  return [...new Set([manifest.actors.gladiator.atlas, 'npcs', 'effects', map.tilesAtlas, map.propsAtlas, ...manifest.pets.map(pet => pet.atlas)])];
+  const keys = [manifest.actors.gladiator.atlas, 'npcs', 'effects', map.tilesAtlas, map.propsAtlas, ...manifest.pets.map(pet => pet.atlas)];
+  if (map.id === 'camp') keys.push(manifest.campLife.atlas);
+  return [...new Set(keys)];
 }
 
 // ------------------------------------------------------------------ validators

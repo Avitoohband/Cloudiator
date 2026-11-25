@@ -299,6 +299,45 @@ export function buildCamp(propMeta) {
   return b.build({ spawn: { x: 38, y: 22 }, arena: { centre: CAMP.arenaCentre, radius: ARENA.radius }, paths: { nodes, edges } });
 }
 
+// Optional artwork lives beside the base map layout. It never changes the map's
+// ground, lights, station allocations, graph or walkability.
+const CHRISTMAS_PLACEMENTS = [
+  { frame: 'christmas-tree', x: 13, y: 26 },
+  { frame: 'christmas-snow-bank-ne', x: 13, y: 28 },
+  { frame: 'christmas-snow-bank-ne', x: 28, y: 30 },
+  { frame: 'christmas-snow-bank-se', x: 22, y: 34 },
+  { frame: 'christmas-snow-bank-se', x: 35, y: 29 },
+  { frame: 'christmas-snow-patch-small', x: 15, y: 28 },
+  { frame: 'christmas-snow-patch-wide', x: 31, y: 28 },
+  { frame: 'christmas-lights-ne', x: 3, y: 17, host: 'palisade-y' },
+  { frame: 'christmas-lights-ne', x: 3, y: 22, host: 'palisade-y' },
+  { frame: 'christmas-lights-se', x: 18, y: 42, host: 'palisade-x' },
+  { frame: 'christmas-wreath-ne', x: 3, y: 20, host: 'palisade-y' },
+  { frame: 'christmas-wreath-se', x: 21, y: 42, host: 'palisade-x' },
+];
+
+export function campChristmasProps(map, propMeta) {
+  return CHRISTMAS_PLACEMENTS.map(({ frame, x, y, host }) => {
+    const { footprint: { w, d }, sortY, layer, occludes, walkable } = propMeta[frame];
+    const fence = map.props.find(prop => prop.x === x && prop.y === y && prop.frame === host);
+    if (host && !fence) throw new Error(`Missing Christmas decoration host ${host} at ${x},${y}`);
+    return { id: `${frame}@${x},${y}`, frame, x, y, w, d, sortY: fence?.sortY ?? sortY, layer, occludes, walkable };
+  });
+}
+
+// These four-cell loops start at their rest points. Posts sit beyond the player
+// spectator band (Arena radius + 2.6 in src/game/tournament-camp.ts).
+export const CAMP_LIFE_LAYOUT = {
+  routes: [
+    { id: 'cat', points: [[24, 32], [24, 31], [25, 31], [25, 32]] },
+    { id: 'dog', points: [[29, 31], [30, 31], [30, 32], [29, 32]] },
+    { id: 'rabbit', points: [[11, 26], [11, 25], [12, 25], [12, 26]] },
+    { id: 'bird', points: [[33, 27], [33, 28], [34, 28], [34, 27]] },
+  ].map(({ id, points }, priority) => ({ id, priority, points: points.map(([x, y]) => ({ x, y })) })),
+  crowdPosts: [[14, 28], [14, 19], [15, 16], [29, 15]].map(([x, y]) => ({ x, y, facing: faceToward([x, y], CAMP.arenaCentre) })),
+  crowdNpcIds: ['water-carrier', 'healer', 'cook', 'porter', 'armorer'],
+};
+
 const ROUTES = {
   woodland: [[3, 11], [8, 7], [14, 12], [20, 9], [26, 14], [32, 9], [38, 12], [42, 10]],
   outpost: [[3, 10], [9, 13], [15, 8], [21, 12], [27, 7], [33, 12], [39, 9], [42, 11]],

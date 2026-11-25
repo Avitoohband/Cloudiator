@@ -58,10 +58,11 @@ function ModeChoice({ id, label, value, onChange, disabled = false, help }: {
   );
 }
 
-export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, feedback, onSeeMine, noGladiator = false }: {
+export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, seasonal, feedback, onSeeMine, noGladiator = false }: {
   prefs: MenuPrefs; onChange(change: Partial<MenuPrefs>): void;
   labels: LabelPrefs; onLabels(change: Partial<LabelPrefs>): void;
   compact: boolean;
+  seasonal: { enabled: boolean; availability: string; onChange(enabled: boolean): void };
   /** Patch 1.9: Feedback (a signed-in account of the live game only); absent shows no Help section. */
   feedback?: FeedbackActions;
   /** "See my feedback" once sent: Settings closes and Messages opens on My feedback (absent without a gladiator, which has no Messages). */
@@ -142,6 +143,18 @@ export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, feed
           help={namesOff
             ? <p className={styles.settingsNote}>Titles show only where names show. Turn Names on to choose.</p>
             : <p className={styles.settingsHelp}>{TITLE_HELP[labels.titles]}</p>} />
+      </section>
+      <section aria-labelledby={`${id}-seasonal`} className={styles.settingsSection}>
+        <div className={styles.settingsRow}>
+          <div>
+            <h3 id={`${id}-seasonal`} className={styles.settingsHeading}>Seasonal decorations</h3>
+            <p className={styles.settingsHelp} id={`${id}-seasonal-help`}>Show holiday decorations in camp.</p>
+            <p className={styles.settingsHelp} id={`${id}-seasonal-calendar`} aria-live="polite">{seasonal.availability}</p>
+          </div>
+          <button type="button" className={`${styles.settingsSwitch} ${styles.settingsSeasonalSwitch}`} role="switch"
+            aria-checked={seasonal.enabled} aria-labelledby={`${id}-seasonal`} aria-describedby={`${id}-seasonal-help ${id}-seasonal-calendar`}
+            onClick={() => seasonal.onChange(!seasonal.enabled)} />
+        </div>
       </section>
       {feedback && <section aria-labelledby={`${id}-help`} className={`${styles.settingsSection} ${styles.settingsHelpSection}`}>
         <h3 id={`${id}-help`} className={styles.settingsHeading}>Help</h3>

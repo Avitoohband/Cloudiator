@@ -15,7 +15,7 @@
 --     foreignKeys                no orphan row under any public or private foreign key (the data load bypasses them)
 --     guardsIntact               the grant and ownership guard triggers exist and no public/private trigger is disabled
 --     friendPairsConsistent      the social tables are present as a set; links are canonical, bound to their players and unblocked
---     friendlySparReplaysConsistent  spar ownership, consent, frozen inputs and seven-day lifetime agree
+--     friendlySparReplaysConsistent  spar ownership, consent, frozen inputs and seven-day lifetime agree. Pending invites require an unblocked pair.
 -- It is read-only, so tests/db/restore-world.test.ts also runs it against the local database.
 with tables as (
   select n.nspname||'.'||c.relname as name, format('%I.%I',n.nspname,c.relname) as ident
@@ -94,8 +94,8 @@ with tables as (
         or (f.log is null)<>(f.ready_at is null)
         or (f.log is not null and (f.ready_at<f.accepted_at or f.ready_at>=f.replay_expires_at
           or f.log->>'battleId' is distinct from f.id::text or f.log->>'rulesVersion' is distinct from f.rules_version))
-        or exists (select 1 from private.friend_blocks b
-          where (b.blocker_id,b.blocked_id) in ((f.sender_id,f.recipient_id),(f.recipient_id,f.sender_id)))
+        or (f.accepted_at is null and exists (select 1 from private.friend_blocks b
+          where (b.blocker_id,b.blocked_id) in ((f.sender_id,f.recipient_id),(f.recipient_id,f.sender_id))))
     $friend_spars$,false,true,'')))[1]::text::bigint end as friendly_spar_replays_consistent
   from social_schema
 ), v as (

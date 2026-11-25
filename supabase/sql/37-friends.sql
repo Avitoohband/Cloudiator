@@ -342,8 +342,8 @@ begin
         insert into private.friend_blocks(blocker_id,blocked_id,created_at) values(actor_id,peer_owner,at_time) returning id into row_id;
       end if;
       delete from private.friend_links f where f.id=link_row.id;
-      -- Revoking prior replay access also removes the frozen recipe and log.
-      delete from private.friend_spars s where s.owner_low=owner_a and s.owner_high=owner_b;
+      -- Blocked pairs lose their open invites. The accepted recipe and log age out at their original expiry.
+      delete from private.friend_spars s where s.owner_low=owner_a and s.owner_high=owner_b and s.accepted_at is null;
       status:='blocked';
 
     when 'unblock-player' then
@@ -438,6 +438,7 @@ language plpgsql volatile security invoker set search_path='' as $$
 declare
   actor_gladiator uuid; other_owner uuid; profile_status text:='available'; request_id uuid;
   at_time timestamptz:=clock_timestamp(); page jsonb; row_count integer; next_cursor text; cursor_ms bigint; cursor_id uuid;
+  actor_joined_ms bigint; unread_notices jsonb;
 begin
   if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
   if pane is null or pane not in ('friends','requests','spars','blocked','notifications','profile')
@@ -451,7 +452,7 @@ begin
     cursor_ms:=split_part(cursor,':',1)::bigint;
     cursor_id:=split_part(cursor,':',2)::uuid;
   end if;
-  select g.id into actor_gladiator from public.gladiators g where g.owner_id=actor_id;
+  select g.id,g.created_at_ms into actor_gladiator,actor_joined_ms from public.gladiators g where g.owner_id=actor_id;
   if not private.friend_eligible(actor_gladiator) then return jsonb_build_object('ok',false,'code','not-found'); end if;
   if pane='profile' then
     select g.owner_id into other_owner from public.gladiators g where g.id=target_id;
@@ -491,8 +492,15 @@ begin
         jsonb_build_object('openSpar',jsonb_build_object('id',open_invite.id,'direction',open_invite.direction)) end
       order by v.ordinal)
     filter(where v.ordinal<=20),'[]'::jsonb),
-    count(*),max(v.row_ms::text||':'||v.row_id::text) filter(where v.ordinal=20)
-    into page,row_count,next_cursor from visible v
+    count(*),max(v.row_ms::text||':'||v.row_id::text) filter(where v.ordinal=20),
+    case when pane='notifications' and cursor is null and target_id is null then (
+      select jsonb_build_object('count',count(*),'newestAtMs',max(unread_row.row_ms))
+      from scoped unread_row
+      where unread_row.row_ms>greatest(actor_joined_ms,coalesce((
+        select seen_mark.seen_ms from public.notification_marks seen_mark where seen_mark.owner_id=actor_id
+      ),0))
+    ) end
+    into page,row_count,next_cursor,unread_notices from visible v
     left join lateral (
       -- Surface the live invite beside each friend even when it is beyond the current Spars page.
       select spar.id,case when spar.sender_id=actor_id then 'outgoing' else 'incoming' end as direction
@@ -501,7 +509,8 @@ begin
         and spar.accepted_at is null and spar.expires_at>at_time
     ) open_invite on true;
   if target_id is not null and row_count=0 then return jsonb_build_object('ok',false,'code','expired'); end if;
-  return jsonb_build_object('ok',true,'value',jsonb_build_object('rows',page,'nextCursor',case when row_count>20 then next_cursor end));
+  return jsonb_build_object('ok',true,'value',jsonb_build_object('rows',page,'nextCursor',case when row_count>20 then next_cursor end)
+    || case when unread_notices is null then '{}'::jsonb else jsonb_build_object('notificationUnread',unread_notices) end);
 end $$;
 
 -- Bounded cleanup runs on the same worker tick as claims. Live reads and responses enforce expiry without waiting for cleanup.
@@ -523,6 +532,7 @@ begin
     order by spent.created_at,spent.id limit 500 for update skip locked);
 end $$;
 
+-- The private worker can finish an accepted spar while either player blocks the other. Reads enforce the block.
 create or replace function public.claim_friend_spars(batch_limit integer) returns jsonb
 language plpgsql volatile security invoker set search_path='' as $$
 declare work_row private.friend_spars%rowtype; at_time timestamptz; claimed jsonb:='[]'::jsonb; token uuid;
@@ -536,7 +546,7 @@ begin
     order by s.attempts,s.accepted_at,s.id limit batch_limit for update skip locked
   loop
     at_time:=clock_timestamp();
-    continue when work_row.replay_expires_at<=at_time or private.friend_pair_blocked(work_row.sender_id,work_row.recipient_id);
+    continue when work_row.replay_expires_at<=at_time;
     token:=gen_random_uuid();
     update private.friend_spars s set lease_token=token,lease_expires_at=at_time+interval '120 seconds',attempts=s.attempts+1
       where s.id=work_row.id;
@@ -555,8 +565,7 @@ begin
   select s.* into work_row from private.friend_spars s where s.id=spar_id for update;
   at_time:=clock_timestamp();
   if work_row.accepted_at is null or work_row.log is not null or lease_token is null
-    or work_row.lease_token is distinct from lease_token or work_row.lease_expires_at<=at_time or work_row.replay_expires_at<=at_time
-    or private.friend_pair_blocked(work_row.sender_id,work_row.recipient_id) then
+    or work_row.lease_token is distinct from lease_token or work_row.lease_expires_at<=at_time or work_row.replay_expires_at<=at_time then
     return jsonb_build_object('ok',false,'code','lease-lost');
   end if;
   if jsonb_typeof(result) is distinct from 'object' or pg_column_size(result)>1000000

@@ -29,7 +29,9 @@ export type FriendPlayer = { gladiatorId: GladiatorId; name: string };
 export type FriendRow = { id: string; player: FriendPlayer; createdAtMs: number;
   openSpar?: { id: string; direction: 'incoming' | 'outgoing' };
   status: 'friend' | 'blocked' | 'incoming-request' | 'outgoing-request' | 'incoming-spar' | 'outgoing-spar' | 'preparing' | 'replay-ready' | 'replay-failed' };
-export type FriendsPage = { rows: FriendRow[]; nextCursor: string | null };
+export type FriendsPage = { rows: FriendRow[]; nextCursor: string | null;
+  /** The complete unread total and its latest timestamp, returned on the first Notifications page. */
+  notificationUnread?: { count: number; newestAtMs: number | null } };
 export type FriendProfile = { status: 'available' | 'unavailable' | 'friend' | 'blocked' | 'incoming-request' | 'outgoing-request'; requestId: string | null };
 export type FriendSparReplay = { id: string; log: BattleLog; looks: Record<GladiatorId, Appearance | null> };
 export type FriendsReadResult = { ok: true; value: FriendsPage | FriendProfile | FriendSparReplay }

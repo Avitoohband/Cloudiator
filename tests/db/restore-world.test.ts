@@ -198,11 +198,18 @@ describe('Task 22.4: the restore-check world and its invariants', () => {
     expect(result.counts['private.friend_spars']).toBe(1);
   });
 
-  it('flags a blocked pair with surviving social state and a replay that lost its guard', () => rollback(async tx => {
+  it('flags a blocked pair with surviving open invites and keeps the accepted replay valid', () => rollback(async tx => {
     const { senderId, recipientId, sparId } = world.social;
     await tx`insert into private.friend_blocks(blocker_id,blocked_id,created_at) values(${senderId},${recipientId},clock_timestamp())`;
+    expect(await violations(tx)).toMatchObject({ friendPairsConsistent: 1, friendlySparReplaysConsistent: 0 });
+    await tx`insert into private.friend_spars(sender_id,recipient_id,sender_gladiator_id,recipient_gladiator_id,created_at,expires_at)
+      select sender_id,recipient_id,sender_gladiator_id,recipient_gladiator_id,clock_timestamp(),clock_timestamp()+interval '24 hours'
+      from private.friend_spars where id=${sparId}`;
     expect(await violations(tx)).toMatchObject({ friendPairsConsistent: 1, friendlySparReplaysConsistent: 1 });
-    await tx`delete from private.friend_blocks where blocker_id=${senderId} and blocked_id=${recipientId}`;
+  }));
+
+  it('flags a kept replay that lost its guard or no longer matches the participants', () => rollback(async tx => {
+    const { sparId } = world.social;
     await tx`alter table private.friend_spars disable trigger guard_friend_spar`;
     expect(await violations(tx)).toMatchObject({ friendPairsConsistent: 0, friendlySparReplaysConsistent: 1 });
     await tx`update private.friend_spars set recipe=jsonb_build_array(jsonb_build_object('gladiatorId',gen_random_uuid()),recipe->1)

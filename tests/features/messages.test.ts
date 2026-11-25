@@ -9,6 +9,7 @@ import {
   sentToday, textProblem, unseenAnswers,
 } from '../../src/features/messages/feedback';
 import { nextGameDayMs, waitText } from '../../src/lib/game-day';
+import { friendNoticeUnreadCount } from '../../src/features/friends/useFriendNotices';
 
 // The pure rules behind the messages button and panel (spec "Decisions": badge, unread, tags, dates), and when a list the panel holds no
 // longer agrees with the owner's inbox (the world revision does not carry the list, so the panel reloads it when the inbox says so).
@@ -42,6 +43,14 @@ it('names the button with the count it shows, never "9+"', () => {
   // The badge counts the unread messages and the new notifications together, with no cap on the sum.
   expect(newCount(inbox({ unread: 2, newNotifications: 25 }))).toBe(27);
   expect(newCount(inbox())).toBe(0);
+});
+
+it('uses the server unread total even when the first social page is capped', () => {
+  const page = { rows: [], nextCursor: '499:next', notificationUnread: { count: 21, newestAtMs: 500 } };
+  expect(friendNoticeUnreadCount(page, 499)).toBe(21);
+  // An owner refresh can confirm the mark before the next first-page response arrives.
+  expect(friendNoticeUnreadCount(page, 500)).toBe(0);
+  expect(friendNoticeUnreadCount({ rows: [], nextCursor: null }, 499)).toBe(0);
 });
 
 it('counts a message unread only when it came after the gladiator and has not been read: the server\'s rule', () => {

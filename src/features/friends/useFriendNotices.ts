@@ -10,6 +10,7 @@ const EMPTY: FriendRow[] = [];
 
 export type FriendNoticeFeed = {
   rows: FriendRow[];
+  unreadCount: number;
   ready: boolean;
   failed: boolean;
   cursor: string | null;
@@ -17,7 +18,13 @@ export type FriendNoticeFeed = {
   more(): Promise<void>;
 };
 
-export function useFriendNotices(owner: string | null, load?: Load): FriendNoticeFeed {
+export function friendNoticeUnreadCount(first: FriendsPage | undefined, seenThroughMs: number): number {
+  const unread = first?.notificationUnread;
+  // An owner read confirming a mark can arrive before the next social read.
+  return unread && unread.newestAtMs !== null && unread.newestAtMs > seenThroughMs ? unread.count : 0;
+}
+
+export function useFriendNotices(owner: string | null, load: Load | undefined, seenThroughMs: number): FriendNoticeFeed {
   const [state, setState] = useState<Kept | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef<{ ticket: symbol; owner: string } | null>(null);
@@ -53,7 +60,8 @@ export function useFriendNotices(owner: string | null, load?: Load): FriendNotic
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [owner, load, refresh]);
+    // Re-read the server total immediately when the owner read advances the shared mark.
+  }, [owner, load, refresh, seenThroughMs]);
 
   const kept = state?.owner === owner ? state : null;
   const cursor = kept ? nextOf(kept) : null;
@@ -69,5 +77,6 @@ export function useFriendNotices(owner: string | null, load?: Load): FriendNotic
   }, [owner, cursor, load]);
 
   return { rows: kept ? kept.tail ? [...kept.first.rows, ...kept.tail.rows] : kept.first.rows : EMPTY,
+    unreadCount: friendNoticeUnreadCount(kept?.first, seenThroughMs),
     ready: !!kept, failed: error !== null && error === owner, cursor, refresh, more };
 }

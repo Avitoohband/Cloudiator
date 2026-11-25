@@ -167,7 +167,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const inbox = owner?.inbox;
   const showMessages = !!(messaging && inbox);
   const socialKey = editorAccount && owner && messaging?.social ? `${editorAccount}:${owner.gladiatorId}` : null;
-  const friendNotices = useFriendNotices(socialKey, messaging?.social?.load);
+  const friendNotices = useFriendNotices(socialKey, messaging?.social?.load, inbox?.notificationsSeenMs ?? 0);
   const showDaily = viewer === 'player' && !!daily && !!owner?.dailyReward;
   useEffect(() => {
     if ((popover === 'account' && !account) || (popover === 'messages' && (!account || !showMessages)) || (popover === 'daily' && !showDaily)) setPopover(null);

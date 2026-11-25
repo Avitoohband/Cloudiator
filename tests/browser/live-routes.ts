@@ -410,7 +410,8 @@ function emptyFriends(route: Route) {
   const request = route.request();
   if (!readerOf(request)) return json(route, { ok: false, code: 'unauthenticated' }, 401);
   const { pane } = request.postDataJSON() as { pane?: string };
-  const value = pane === 'profile' ? { status: 'unavailable', requestId: null } : { rows: [], nextCursor: null };
+  const value = pane === 'profile' ? { status: 'unavailable', requestId: null } : { rows: [], nextCursor: null,
+    ...(pane === 'notifications' ? { notificationUnread: { count: 0, newestAtMs: null } } : {}) };
   return json(route, { ok: true, value });
 }
 

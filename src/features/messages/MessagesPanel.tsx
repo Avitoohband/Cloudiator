@@ -142,15 +142,17 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
 }) {
   const root = useRef<HTMLElement>(null);
   const ids = useId();
+  const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0);
   // Open on what is new: Notifications when only results are, else Messages.
   // (Opened on Patch history, it stays on Messages beneath it: the results are marked seen only once their tab is shown.)
   const [tab, setTab] = useState<Tab>(() => (initialTab === 'feedback' ? 'messages'
-    : initialTab ?? (!history && inbox.unread === 0 && (inbox.newNotifications > 0 ||
-      friendNotices?.rows.some(row => row.createdAtMs > inbox.notificationsSeenMs)) ? 'notifications' : 'messages')));
+    : initialTab ?? (!history && inbox.unread === 0 && newNotifications > 0 ? 'notifications' : 'messages')));
   // Patch 1.9: My feedback, a view under "Back to messages" (only with the feedback actions), and the Send feedback dialog over the panel.
   const [mine, setMine] = useState(initialTab === 'feedback' && !!feedback && !history);
   const [writing, setWriting] = useState(false);
   useEffect(() => {
+    // When mount effects run again, the restored notification action may already hold focus.
+    if (root.current?.contains(document.activeElement)) return;
     if (initialTab === 'feedback') root.current?.querySelector<HTMLElement>('[data-feedback-back]')?.focus();
     else if (initialTab) root.current?.querySelector<HTMLElement>('[data-tab="' + initialTab + '"]')?.focus();
   }, [initialTab]);
@@ -445,7 +447,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   };
   const tabs: readonly { id: Tab; label: string; count: number }[] = [
     { id: 'messages', label: 'Messages', count: inbox.unread },
-    { id: 'notifications', label: 'Notifications', count: inbox.newNotifications + (socialItems ?? []).filter(row => row.createdAtMs > inbox.notificationsSeenMs).length },
+    { id: 'notifications', label: 'Notifications', count: newNotifications },
   ];
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length

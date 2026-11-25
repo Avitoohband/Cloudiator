@@ -31,6 +31,11 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
   let spar = initial === 'invite' ? 'incoming-spar' : '';
   let replayFail = false;
   let saveFail = false;
+  let seenMs = ownerFixture.inbox?.notificationsSeenMs ?? 0;
+  const unread = (rows: { createdAtMs: number }[]) => {
+    const fresh = rows.filter(notice => notice.createdAtMs > seenMs);
+    return { count: fresh.length, newestAtMs: fresh[0]?.createdAtMs ?? null };
+  };
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
   const notices = initial === 'many' ? Array.from({ length: 21 }, (_, index) => {
     const id = `40000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
@@ -48,7 +53,7 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
         requestId: lucilla === 'outgoing-request' ? REQUEST : null });
       if (input.pane === 'notifications' && notices.length) {
         if (input.cursor === noticeCursor) return ok({ rows: notices.slice(20), nextCursor: null });
-        return ok({ rows: notices.slice(0, 20), nextCursor: noticeCursor });
+        return ok({ rows: notices.slice(0, 20), nextCursor: noticeCursor, notificationUnread: unread(notices) });
       }
       const pages = {
         friends: [...(cassia === 'friend' ? [{ ...row(CASSIA.gladiatorId, people.friends, 'friend'),
@@ -65,15 +70,17 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
       const rows = pages[input.pane as keyof typeof pages] ?? [];
       const selected = input.targetId ? rows.filter(row => row.id === input.targetId) : rows;
       if (input.targetId && selected.length === 0) return reply({ ok: false, code: 'expired' }, 409);
-      return ok({ rows: selected, nextCursor: null });
+      return ok({ rows: selected, nextCursor: null,
+        ...(input.pane === 'notifications' && !input.cursor && !input.targetId ? { notificationUnread: unread(rows) } : {}) });
     }
     if (input.kind === 'read-spar-replay') {
       if (replayFail) { replayFail = false; return reply({ ok: false, code: 'unavailable' }, 503); }
       return ok({ id: SPAR, log: battle, looks: { [ownerFixture.gladiatorId]: null, [CASSIA.gladiatorId]: null } });
     }
     if (input.kind === 'see-notifications') {
-      live.setOwner({ ...ownerFixture, inbox: { ...ownerFixture.inbox!, notificationsSeenMs: Number(input.upToMs) } });
-      return ok({ seenMs: Number(input.upToMs) });
+      seenMs = Math.max(seenMs, Number(input.upToMs));
+      live.setOwner({ ...ownerFixture, inbox: { ...ownerFixture.inbox!, notificationsSeenMs: seenMs } });
+      return ok({ seenMs });
     }
     if (typeof input.kind !== 'string' || !/(friend|spar|block-player)/.test(input.kind)) return route.fallback();
     sends.push(input);
@@ -160,17 +167,28 @@ test.describe('Friends and free spar from the live camp', () => {
 
   test('reads the next private notification page through the existing pager', async ({ page, context }) => {
     await social(context, page, 'many');
-    await expect(button(page, 'Messages, 20 new')).toBeVisible();
+    await expect(button(page, 'Messages, 21 new')).toBeVisible();
     const panel = await openNotifications(page);
     await expect(button(panel, /^See request.*Friend 1$/)).toBeVisible();
     const pager = panel.getByRole('navigation', { name: 'Pages', exact: true });
+    await pager.getByRole('combobox', { name: 'Rows per page' }).selectOption('10');
+    await expect(button(panel, 'See request · Friend 10')).toBeVisible();
     const next = button(pager, 'Next page');
     await next.click();
-    await expect(button(panel, /^See request.*Friend 8$/)).toBeVisible();
-    await next.click();
-    await expect(button(panel, /^See request.*Friend 15$/)).toBeVisible();
-    await expect(button(panel, /^See request.*Friend 21$/)).toBeVisible();
+    await expect(button(panel, 'See request · Friend 11')).toBeVisible();
+    await expect(button(panel, 'See request · Friend 20')).toBeVisible();
+    const [continuation] = await Promise.all([
+      page.waitForRequest(request => {
+        if (request.method() !== 'POST' || !request.url().endsWith('/functions/v1/game-command')) return false;
+        const input = request.postDataJSON();
+        return input.kind === 'read-friends' && input.pane === 'notifications' && typeof input.cursor === 'string';
+      }),
+      next.click(),
+    ]);
+    expect(continuation.postDataJSON().cursor).toBe(`${AT - 19}:40000000-0000-4000-8000-000000000020`);
+    await expect(button(panel, 'See request · Friend 21')).toBeVisible();
     await expect(next).toHaveAttribute('aria-disabled', 'true');
+    await expect(button(page, 'Messages')).toBeVisible();
   });
 
   test('rechecks a notification shortcut if the request expired', async ({ page, context }) => {
@@ -268,6 +286,12 @@ test.describe('Friends and free spar from the live camp', () => {
     await shortcut.click();
     await expect(button(pane(page), /^Accept Galen/)).toBeFocused();
     await page.goBack();
+    await expect(pane(page)).toHaveCount(0);
+    await expect(shortcut).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(button(pane(page), /^Accept Galen/)).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(pane(page)).toHaveCount(0);
     await expect(shortcut).toBeFocused();
   });

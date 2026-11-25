@@ -279,6 +279,34 @@ describe('Friends and free spar (SQL37)', () => {
     });
   });
 
+  it('counts all unread social notices using the existing seen mark, independent of the page size', async () => {
+    const recipient = await fighter();
+    await rollback(async tx => {
+      const authors = await peers(tx, 23);
+      const recent = authors.slice(0, 21).map(player => player.gid);
+      await tx`insert into private.friend_links(owner_low,owner_high,sender_id,sender_gladiator_id,recipient_gladiator_id,created_at,expires_at)
+        select least(${recipient.id}::uuid,g.owner_id),greatest(${recipient.id}::uuid,g.owner_id),g.owner_id,g.id,${recipient.gid},
+          stamp.created_at,stamp.created_at+interval '168 hours'
+        from public.gladiators g
+        cross join lateral (select case when g.id=any(${recent}::uuid[]) then clock_timestamp()
+          when g.id=${authors[21].gid} then clock_timestamp()-interval '2 days'
+          else clock_timestamp()-interval '8 days' end as created_at) stamp
+        where g.id=any(${authors.map(player => player.gid)}::uuid[])`;
+      const page = async (cursor: string | null = null): Promise<FriendsPage> =>
+        (await tx`select public.friends_read(${recipient.id},'notifications',${cursor}::text) as reply`)[0].reply.value;
+      const first = await page();
+      expect(first.rows).toHaveLength(20);
+      expect(first.nextCursor).toEqual(expect.any(String));
+      expect(first.notificationUnread).toEqual({ count: 21, newestAtMs: first.rows[0].createdAtMs });
+      const second = await page(first.nextCursor);
+      expect(second.rows).toHaveLength(2);
+      expect(second).not.toHaveProperty('notificationUnread');
+      const [{ marked }] = await tx`select public.see_notifications(${recipient.id},9007199254740991) as marked`;
+      expect(marked).toMatchObject({ ok: true });
+      expect(await page()).toMatchObject({ notificationUnread: { count: 0, newestAtMs: null }, rows: first.rows });
+    });
+  });
+
   it('limits a sender to five spars per day, a recipient to ten open invites, and an owner to 500 blocks', async () => {
     const [sender, recipient] = await Promise.all([fighter(), fighter()]);
     await makeFriends(sender, recipient);
@@ -383,18 +411,66 @@ describe('Friends and free spar (SQL37)', () => {
       expect(JSON.stringify(first)).not.toMatch(/health-potion|potionUsed|ratingChange|renownReward/);
       success(await target(sender, 'remove-friend', recipient), 'closed');
       expect(await replay(sender, id)).toEqual(first);
+      const stored = () => sql`select replay_expires_at,recipe,log from private.friend_spars where id=${id}`;
+      const beforeBlock = await stored();
+      expect(beforeBlock).toHaveLength(1);
       success(await target(recipient, 'block-player', sender), 'blocked');
-      expect(await replay(sender, id)).toEqual(failed('replay-expired'));
-      expect(await replay(recipient, id)).toEqual(failed('replay-expired'));
-      expect(await read(sender, 'spars')).toMatchObject({ rows: [] });
-      expect(await read(sender, 'notifications')).toMatchObject({ rows: [] });
+      expect(await stored()).toEqual(beforeBlock);
+      for (const player of [sender, recipient]) {
+        expect(await replay(player, id)).toEqual(failed('replay-expired'));
+        expect(await read(player, 'spars')).toMatchObject({ rows: [] });
+        expect(await read(player, 'notifications')).toMatchObject({ rows: [] });
+      }
       expect(await command(recipient, accept)).toEqual(accepted);
       expect(await replay(recipient, id)).toEqual(failed('replay-expired'));
+      success(await target(sender, 'block-player', recipient), 'blocked');
       success(await target(recipient, 'unblock-player', sender), 'unblocked');
       expect(await replay(sender, id)).toEqual(failed('replay-expired'));
+      success(await target(sender, 'unblock-player', recipient), 'unblocked');
+      expect(await replay(sender, id)).toEqual(first);
+      expect(await replay(recipient, id)).toEqual(second);
+      expect(await stored()).toEqual(beforeBlock);
+      expect(await read(sender, 'friends')).toMatchObject({ rows: [] });
     } finally {
       await useRules(String(previous));
     }
+  });
+
+  it('cancels pending invites on a block and finishes accepted spars privately until their original expiry', async () => {
+    const [sender, recipient] = await Promise.all([fighter(), fighter()]);
+    await makeFriends(sender, recipient);
+    const acceptSpar = async () => {
+      const id = success(await target(sender, 'send-spar-invite', recipient), 'pending');
+      success(await answer(recipient, 'respond-to-spar-invite', id, 'accept'), 'accepted');
+      return id;
+    };
+    const inFlight = await acceptSpar();
+    const [claim] = await rpc<{ id: string; leaseToken: string }[]>('claim_friend_spars', { batch_limit: 1 });
+    expect(claim.id).toBe(inFlight);
+    const unclaimed = await acceptSpar();
+    const pending = success(await target(sender, 'send-spar-invite', recipient), 'pending');
+    success(await target(recipient, 'block-player', sender), 'blocked');
+    expect(await sql`select id from private.friend_spars where id=${pending}`).toEqual([]);
+    expect(await answer(recipient, 'respond-to-spar-invite', pending, 'accept')).toEqual(failed('expired'));
+    expect(await rpc('complete_friend_spar', {
+      spar_id: inFlight, lease_token: claim.leaseToken, result: simulateFriendSpar(claim),
+    })).toEqual({ ok: true });
+    expect(await runFriendSpars(worker)).toEqual({ claimed: 1, completed: 1, unrecorded: 0 });
+    expect(await sql`select id from private.friend_spars where log is not null order by id`)
+      .toEqual([inFlight, unclaimed].sort().map(id => ({ id })));
+    for (const player of [sender, recipient]) {
+      expect(await read(player, 'spars')).toMatchObject({ rows: [] });
+      expect(await read(player, 'notifications')).toMatchObject({ rows: [] });
+      expect(await replay(player, inFlight)).toEqual(failed('replay-expired'));
+    }
+    // A retained recipe already beyond its original lifetime is pruned even if the pair is still blocked.
+    const [{ id: expired }] = await sql`insert into private.friend_spars(
+      sender_id,recipient_id,sender_gladiator_id,recipient_gladiator_id,created_at,expires_at,accepted_at,replay_expires_at,rules_version,seed,recipe)
+      select sender_id,recipient_id,sender_gladiator_id,recipient_gladiator_id,
+        created_at-interval '169 hours',expires_at-interval '169 hours',accepted_at-interval '169 hours',
+        replay_expires_at-interval '169 hours',rules_version,seed,recipe from private.friend_spars where id=${inFlight} returning id`;
+    expect(await runFriendSpars(worker)).toEqual({ claimed: 0, completed: 0, unrecorded: 0 });
+    expect(await sql`select id from private.friend_spars where id=${expired}`).toEqual([]);
   });
 
   it('fences completion to the live lease, rejects an unrelated result, and physically purges expired replay inputs', async () => {

@@ -38,7 +38,7 @@ export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNot
   onClose(): void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
-  const count = newCount(inbox) + (friendNotices?.rows.filter(row => row.createdAtMs > inbox.notificationsSeenMs).length ?? 0);
+  const count = newCount(inbox) + (friendNotices?.unreadCount ?? 0);
   const shown = badgeText(count);
   // A count that rises is announced as the button's own name; the first count (the page loading) and any fall are not.
   const before = useRef(count);

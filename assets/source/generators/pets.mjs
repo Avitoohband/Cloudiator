@@ -32,7 +32,7 @@ const FAR_FUR = shade('leather2', 'leather3', 'wood4');
 const CREAM = shade('canvas1', 'sand1', 'sand2');
 const EAR = shade('leather1', 'leather2', 'leather3');
 
-function drawDog(pose, dir) {
+export function drawDog(pose, dir, collar = true) {
   const c = new PixelCanvas(FRAME, FRAME);
   const m = () => new Mask(FRAME, FRAME);
   const rear = dir === 'ne';
@@ -70,10 +70,12 @@ function drawDog(pose, dir) {
 
   const hx = pose.seated ? 40 : 42;
   const hy = pose.seated ? 39 : shoulder[1] - (rear ? 4 : 5);
-  // A red collar and a gold tag, a short cream muzzle and floppy ears distinguish the camp dog.
+  // The Supporter follower has a red collar and gold tag. Camp wildlife shares the plain rig.
   c.stamp(m().limb(shoulder[0], shoulder[1] - 3, hx - 1, hy + 3, 5, 5), FUR);
-  c.stamp(m().line(hx - 5, hy + 4, hx, hy + 5, 2), shade('crimson1', 'crimson2', 'crimson3'));
-  if (!rear) c.set(hx, hy + 7, 'gold2');
+  if (collar) {
+    c.stamp(m().line(hx - 5, hy + 4, hx, hy + 5, 2), shade('crimson1', 'crimson2', 'crimson3'));
+    if (!rear) c.set(hx, hy + 7, 'gold2');
+  }
   c.stamp(m().ellipse(hx + 1, hy - 1, 3, 4.2), EAR);
   if (rear) c.stamp(m().ellipse(hx + 4, hy, 3, 2.2), CREAM);
   c.stamp(m().ellipse(hx, hy, 4.8, 4.5), FUR);

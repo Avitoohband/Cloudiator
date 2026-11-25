@@ -10,20 +10,22 @@ vi.mock('react', async original => ({ ...await original<typeof import('react')>(
 afterEach(() => { hooks.reset(); vi.unstubAllGlobals(); });
 
 type Props = { children?: ReactNode; id?: string; role?: string; value?: string; checked?: boolean; title?: string;
-  'aria-label'?: string; 'aria-labelledby'?: string; 'aria-describedby'?: string; 'data-menu-width'?: string; onChange?(): void; onClick?(): void };
+  'aria-label'?: string; 'aria-labelledby'?: string; 'aria-describedby'?: string; 'aria-checked'?: boolean; 'aria-live'?: string;
+  'data-menu-width'?: string; onChange?(): void; onClick?(): void };
 function elements(node: ReactNode): ReactElement<Props>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!isValidElement<Props>(node)) return [];
   return [node, ...elements(node.props.children)];
 }
 const render = (component: () => ReactNode) => { hooks.start(); return elements(component()); };
+const seasonal = { enabled: true, availability: 'No seasonal theme right now.', onChange() {} };
 
 it('omits the pointer-only note on phones while keeping Lists and Menu size (menus review M1)', () => {
   const draw = (compact: boolean) => render(() => SettingsPanel({ prefs: DEFAULT_MENU_PREFS, onChange() {},
-    labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact }));
+    labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact, seasonal }));
   const phone = draw(true);
   expect(phone.some(node => node.props.children === 'Menu options are available with a mouse or trackpad.')).toBe(false);
-  expect(phone.some(node => node.props.role === 'switch')).toBe(false);
+  expect(phone.some(node => node.props.children === 'Keep the menu open')).toBe(false);
   expect(phone.some(node => node.props.children === 'Menu position')).toBe(false);
   expect(phone.some(node => node.props.children === 'Lists')).toBe(true);
   expect(phone.some(node => node.props.children === 'Menu size')).toBe(true);
@@ -34,10 +36,29 @@ it('omits the pointer-only note on phones while keeping Lists and Menu size (men
   expect(desktop.some(node => node.props.children === 'Menu position')).toBe(true);
 });
 
+it('offers the same seasonal switch and politely reports calendar availability on both layouts', () => {
+  for (const compact of [false, true]) {
+    hooks.reset();
+    const onSeasonal = vi.fn();
+    const tree = render(() => SettingsPanel({ prefs: DEFAULT_MENU_PREFS, onChange() {}, labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact,
+      seasonal: { enabled: false, availability: 'Christmas decorations are available December 1–31 (UTC).', onChange: onSeasonal } }));
+    const name = tree.find(node => node.props.children === 'Seasonal decorations');
+    expect(name?.props.id).toBeDefined();
+    const control = tree.find(node => node.props.role === 'switch' && node.props['aria-labelledby'] === name?.props.id)!;
+    expect(control.props['aria-checked']).toBe(false);
+    const describedBy = control.props['aria-describedby']?.split(' ');
+    expect(tree.filter(node => node.props.id && describedBy?.includes(node.props.id)).map(node => node.props.children))
+      .toEqual(['Show holiday decorations in camp.', 'Christmas decorations are available December 1–31 (UTC).']);
+    expect(tree.find(node => node.props['aria-live'] === 'polite')?.props.children).toBe('Christmas decorations are available December 1–31 (UTC).');
+    control.props.onClick!();
+    expect(onSeasonal).toHaveBeenCalledWith(true);
+  }
+});
+
 it('switches Menu width independently in the labelled desktop Settings group', () => {
   let prefs: MenuPrefs = { ...DEFAULT_MENU_PREFS, lists: 'pages', size: 'small' };
   const draw = () => render(() => SettingsPanel({ prefs, onChange: change => { prefs = { ...prefs, ...change }; },
-    labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact: false }));
+    labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact: false, seasonal }));
   const tree = draw();
   const heading = tree.find(node => node.props.children === 'Menu width');
   expect(heading).toBeDefined();
@@ -67,7 +88,7 @@ it('shows Lists and Menu size on every layout and saves them (menus 2.0)', () =>
     hooks.reset();
     let prefs = { ...DEFAULT_MENU_PREFS };
     const draw = () => render(() => SettingsPanel({ prefs, onChange: change => { prefs = { ...prefs, ...change }; },
-      labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact }));
+      labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact, seasonal }));
     for (const [label, values] of [['Lists', ['scroll', 'pages']], ['Menu size', ['small', 'medium', 'large']]] as const) {
       const tree = draw();
       const heading = tree.find(node => node.props.children === label);

@@ -360,7 +360,7 @@ end $$;
 
 -- The feed redacts peer eligibility and reads only the actor's own published assignment.
 create or replace function public.dungeon_parties_read(actor_id uuid,target_id uuid default null) returns jsonb
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql volatile security invoker set search_path='' as $$
 declare
   now_ms bigint:=private.planning_now_ms();
   next_slot bigint:=private.schedule_effective_slot('afternoon',now_ms);

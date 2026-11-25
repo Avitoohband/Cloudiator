@@ -15,9 +15,11 @@ import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
 import { PETS, renderPets } from './generators/pets.mjs';
+import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
+import { renderChristmasProps } from './generators/christmas.mjs';
 import { renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
-import { CAMP, arenaSegmentAnchors, buildCamp, buildExpedition } from './generators/maps.mjs';
+import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
 import { renderSeasonBanners, SEASON_LOOKS } from './generators/season-looks.mjs';
 import { CLOSEUP, CLOSEUP_THEMES, renderCloseups } from './generators/closeups.mjs';
@@ -109,6 +111,11 @@ addAtlas('camp-props', 'camp/props.png', propFrames(campProps), 'props', src('ge
 const meta = list => Object.fromEntries(list.map(({ name, canvas, anchorX, anchorY, ...m }) => [name, m]));
 const camp = buildCamp(meta(campProps));
 emitJson('camp/map.json', camp, src('generators/maps.mjs'), [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs')]);
+const christmas = renderChristmasProps();
+addAtlas('camp-christmas', 'camp/christmas.png', propFrames(christmas), 'props', src('generators/christmas.mjs'), { padding: 2, maxWidth: 256 }, [src('generators/props.mjs')]);
+const campAnimals = renderCampAnimals();
+addAtlas('camp-animals', 'camp/animals.png', actorFrames(campAnimals.frames), 'actor', src('generators/camp-animals.mjs'), { columns: 8 }, [src('generators/pets.mjs'), src('generators/rig.mjs')]);
+Object.assign(animations, campAnimals.animations);
 
 // ----------------------------------------------------------------- expeditions
 const expeditionMaps = {};
@@ -182,6 +189,14 @@ const manifest = {
     animations: actionMap(`pet-${p.id}`, ['idle', 'walk', 'sit'], ['idle', 'walk', 'sit']),
     walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
   })),
+  campSeasonal: {
+    christmas: { atlas: 'camp-christmas', props: campChristmasProps(camp, meta(christmas)) },
+  },
+  campLife: {
+    atlas: 'camp-animals',
+    animals: CAMP_ANIMAL_IDS.map(id => ({ id, animations: actionMap(`camp-animal-${id}`, CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_ACTIONS) })),
+    ...CAMP_LIFE_LAYOUT,
+  },
   /** Catalog template id (prefix of a catalog variant id such as 'sword:1:common') to gladiator layer id; null = not drawn. */
   equipmentLayers: {
     sword: 'weapon-sword', axe: 'weapon-axe', spear: 'weapon-spear', bow: 'weapon-bow', 'round-shield': 'offhand-shield',

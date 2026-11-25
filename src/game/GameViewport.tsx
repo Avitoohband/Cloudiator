@@ -30,6 +30,8 @@ import { playSound } from '../features/audio/sound';
 import type { Point } from './iso';
 import type { ArenaFightSummary, SceneBridge, SceneEventName, SceneEvents } from './bridge';
 import type { CampDebugState, CampSceneHandle, PropDebug, TalkFrame } from './camp-scene';
+import type { AnimalControl } from './camp-life-scene';
+import { CAMP_ANIMAL_COPY, CAMP_ANIMAL_IDS, type CampAnimalId } from './camp-life';
 import { DEFAULT_LABEL_PREFS, type LabelPrefs } from './labels';
 import { TalkBubble, type TalkInsets } from './TalkBubble';
 import { arenaFightButton, arenaPartnersShown, arenaReadsDue, type ArenaRead } from './arena-layout';
@@ -124,7 +126,7 @@ declare global {
 }
 
 export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sharedClock, timelines = null, tournaments = null, onStatus, chrome = 'framed', paused = false,
-  labels = DEFAULT_LABEL_PREFS, talkInsets }: {
+  labels = DEFAULT_LABEL_PREFS, talkInsets, seasonalTheme = null, compact = false, ambientBlocked = false }: {
   world: WorldSnapshot | null;
   bridge: SceneBridge;
   focusGladiatorId?: string | null;
@@ -157,9 +159,13 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
   labels?: LabelPrefs;
   /** What a speech bubble keeps clear of at the view's sides and bottom: the page's pinned menu rail (Task 11). */
   talkInsets?: TalkInsets;
+  seasonalTheme?: string | null;
+  compact?: boolean;
+  ambientBlocked?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<CampSceneHandle | null>(null);
+  const animalControls = useRef<Partial<Record<CampAnimalId, HTMLButtonElement>>>({});
   const latestWorld = useRef(world);
   const focus = useRef(focusGladiatorId);
   const [ownClock] = useState(() => createDisplayClock());
@@ -187,6 +193,18 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
   // The Settings choices apply at once, to a running scene and to the next one.
   const labelPrefs = useRef(labels);
   useEffect(() => { labelPrefs.current = labels; handle.current?.setLabelPrefs(labels); }, [labels]);
+  const seasonal = useRef(seasonalTheme);
+  useEffect(() => { seasonal.current = seasonalTheme; handle.current?.setSeasonalTheme(seasonalTheme); }, [seasonalTheme]);
+  const compactView = useRef(compact);
+  useEffect(() => { compactView.current = compact; handle.current?.setCompact(compact); }, [compact]);
+  const blocked = useRef(ambientBlocked || paused);
+  useEffect(() => {
+    blocked.current = ambientBlocked || paused;
+    const update = () => handle.current?.setAmbientBlocked(blocked.current || document.hidden);
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, [ambientBlocked, paused]);
   /** Where the scene hands the talking NPC's bubble (`TalkBubble` listens while mounted). */
   const talkSink = useRef<((frame: TalkFrame | null) => void) | null>(null);
   const statusListener = useRef(onStatus);
@@ -388,6 +406,26 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
     (async () => {
       const [P, assets, campScene] = await Promise.all([import('phaser'), import('./assets'), import('./camp-scene')]);
       if (cancelled || !host.current) return;
+      const updateAnimalControl = (control: AnimalControl) => {
+        const button = animalControls.current[control.id];
+        if (!button) return;
+        if (!control.visible) {
+          if (document.activeElement === button) host.current?.focus({ preventScroll: true });
+          if (!button.hidden) button.hidden = true;
+          return;
+        }
+        const size = Math.round(control.size);
+        const x = Math.round(control.x - size / 2);
+        const y = Math.round(control.y - size / 2);
+        if (button.hidden) button.hidden = false;
+        if (button.dataset.x === String(x) && button.dataset.y === String(y) && button.dataset.size === String(size)) return;
+        button.dataset.x = String(x);
+        button.dataset.y = String(y);
+        button.dataset.size = String(size);
+        button.style.transform = `translate(${x}px, ${y}px)`;
+        button.style.width = `${size}px`;
+        button.style.height = `${size}px`;
+      };
       const created = campScene.createCampScene(P, {
         manifest: assets.loadAssetManifest(),
         atlasData: assets.ATLAS_DATA,
@@ -397,9 +435,14 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
         focusId: () => focus.current,
         reducedMotion: prefersReducedMotion(),
         labels: labelPrefs.current,
+        seasonalTheme: seasonal.current,
+        compact: compactView.current,
+        ambientBlocked: blocked.current || document.hidden,
+        onAnimalControl: updateAnimalControl,
         onTalk: frame => talkSink.current?.(frame),
         onCombatSound: playSound,
         now: () => clock.current.now(),
+        clockSynced: () => clock.current.synced(),
         onReady: () => { if (!cancelled) setStatus({ kind: 'ready' }); },
         onError: (reason, message) => fail(reason, reason === 'assets' ? `The camp art could not load (${message}). Management panels still work.` : `The camp view stopped: ${message}`),
       });
@@ -484,7 +527,7 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
     setAttempt(n => n + 1);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return; // leave browser zoom and shortcuts alone
     // Escape closes an NPC's speech bubble first (and nothing else then: the shell's Escape stands down).
     if (event.key === 'Escape' && handle.current?.endTalk()) { event.preventDefault(); return; }
@@ -512,6 +555,12 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
           // Phaser cancels the default pointerdown, so focus the host ourselves for the arrow keys.
           onPointerDown={() => host.current?.focus({ preventScroll: true })}
         />
+        {!unavailable && CAMP_ANIMAL_IDS.map(id => (
+          <button key={id} type="button" className={styles.animalControl} hidden aria-label={CAMP_ANIMAL_COPY[id].action}
+            ref={element => { if (element) animalControls.current[id] = element; else delete animalControls.current[id]; }}
+            onFocus={() => handle.current?.focusAnimal(id)} onBlur={() => handle.current?.focusAnimal(null)}
+            onClick={() => handle.current?.petAnimal(id)} onKeyDown={onKeyDown} />
+        ))}
         {framed && !unavailable && (
           <div className={styles.controls} role="group" aria-label="Camera controls">
             <button type="button" onClick={() => bridge.emit('camera-zoom', { direction: 'in' })} aria-label="Zoom in">+</button>

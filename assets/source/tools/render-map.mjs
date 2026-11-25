@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Offline map renderer for art review: composes ground, props and sample actors exactly as the
 // manifest describes (projection, anchors, sortY), writing a PNG.
-//   node assets/source/tools/render-map.mjs <mapId> <out.png> [scale] [--actors]
+//   node assets/source/tools/render-map.mjs <mapId> <out.png> [scale] [--actors] [--camp-scenery]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ const withActors = process.argv.includes('--actors');
 const manifest = JSON.parse(readFileSync(join(ASSETS, 'manifest.json'), 'utf8'));
 const entry = manifest.maps.find(m => m.id === mapId);
 const map = JSON.parse(readFileSync(join(ASSETS, entry.data), 'utf8'));
+const campScenery = mapId === 'camp' && process.argv.includes('--camp-scenery');
 
 const sheets = {};
 function atlas(key) {
@@ -64,14 +65,36 @@ for (let y = 0; y < map.height; y += 1) for (let x = 0; x < map.width; x += 1) {
   draw(map.tilesAtlas, map.groundFrames[map.ground[y * map.width + x]], sx, sy);
 }
 const items = [];
-for (const p of map.props) {
-  const [sx, sy] = toScreen(p.x, p.y);
-  const f = atlas(map.propsAtlas).frames[p.frame];
-  const slices = drawSlices(p, { w: f.frame.w, anchorX: f.anchorPx.x });
-  for (const slice of slices) {
-    const whole = slices.length === 1 && slice.width === f.frame.w;
-    items.push({ depth: sy + slice.depthOffset, draw: () => draw(map.propsAtlas, p.frame, sx, sy, false, null, whole ? null : slice) });
+function addProps(key, props) {
+  for (const p of props) {
+    const [sx, sy] = toScreen(p.x, p.y);
+    const f = atlas(key).frames[p.frame];
+    const slices = drawSlices(p, { w: f.frame.w, anchorX: f.anchorPx.x });
+    for (const slice of slices) {
+      const whole = slices.length === 1 && slice.width === f.frame.w;
+      items.push({ depth: sy + slice.depthOffset, draw: () => draw(key, p.frame, sx, sy, false, null, whole ? null : slice) });
+    }
   }
+}
+addProps(map.propsAtlas, map.props);
+if (campScenery) {
+  const christmas = manifest.campSeasonal.christmas;
+  addProps(christmas.atlas, christmas.props);
+  const life = manifest.campLife;
+  const idleAt = (atlasKey, idle, { x, y, facing = 'se' }) => {
+    const { source, flipX } = manifest.directions[facing];
+    const name = manifest.animations[idle[source]].frames[0];
+    const [sx, sy] = toScreen(x + 0.5, y + 0.5);
+    items.push({ depth: sy, draw: () => draw(atlasKey, name, sx, sy, flipX) });
+  };
+  for (const route of life.routes) {
+    const animal = life.animals.find(a => a.id === route.id);
+    idleAt(life.atlas, animal.animations.idle, route.points[0]);
+  }
+  life.crowdPosts.forEach((post, index) => {
+    const npc = manifest.actors.npcs.find(n => n.id === life.crowdNpcIds[index]);
+    idleAt(npc.atlas, npc.animations.idle, post);
+  });
 }
 if (withActors) {
   const g = manifest.actors.gladiator;

@@ -167,6 +167,20 @@
    "height": 240,
    "kind": "props"
   },
+  "camp-christmas": {
+   "image": "camp/christmas.7ad003a417.png",
+   "data": "camp/christmas.json",
+   "width": 255,
+   "height": 103,
+   "kind": "props"
+  },
+  "camp-animals": {
+   "image": "camp/animals.b37df2ba70.png",
+   "data": "camp/animals.json",
+   "width": 512,
+   "height": 512,
+   "kind": "actor"
+  },
   "woodland": {
    "image": "expeditions/woodland.12029727ad.png",
    "data": "expeditions/woodland.json",
@@ -2580,6 +2594,322 @@
    ],
    "loop": true
   },
+  "camp-animal-cat/idle/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-cat/idle/se/0",
+    "camp-animal-cat/idle/se/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-cat/idle/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-cat/idle/ne/0",
+    "camp-animal-cat/idle/ne/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-cat/move/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-cat/move/se/0",
+    "camp-animal-cat/move/se/1",
+    "camp-animal-cat/move/se/2",
+    "camp-animal-cat/move/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true
+  },
+  "camp-animal-cat/move/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-cat/move/ne/0",
+    "camp-animal-cat/move/ne/1",
+    "camp-animal-cat/move/ne/2",
+    "camp-animal-cat/move/ne/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true
+  },
+  "camp-animal-cat/react/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-cat/react/se/0",
+    "camp-animal-cat/react/se/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
+  "camp-animal-cat/react/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-cat/react/ne/0",
+    "camp-animal-cat/react/ne/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
+  "camp-animal-dog/idle/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-dog/idle/se/0",
+    "camp-animal-dog/idle/se/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-dog/idle/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-dog/idle/ne/0",
+    "camp-animal-dog/idle/ne/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-dog/move/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-dog/move/se/0",
+    "camp-animal-dog/move/se/1",
+    "camp-animal-dog/move/se/2",
+    "camp-animal-dog/move/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true
+  },
+  "camp-animal-dog/move/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-dog/move/ne/0",
+    "camp-animal-dog/move/ne/1",
+    "camp-animal-dog/move/ne/2",
+    "camp-animal-dog/move/ne/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true
+  },
+  "camp-animal-dog/react/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-dog/react/se/0",
+    "camp-animal-dog/react/se/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
+  "camp-animal-dog/react/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-dog/react/ne/0",
+    "camp-animal-dog/react/ne/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
+  "camp-animal-rabbit/idle/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-rabbit/idle/se/0",
+    "camp-animal-rabbit/idle/se/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-rabbit/idle/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-rabbit/idle/ne/0",
+    "camp-animal-rabbit/idle/ne/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-rabbit/move/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-rabbit/move/se/0",
+    "camp-animal-rabbit/move/se/1",
+    "camp-animal-rabbit/move/se/2",
+    "camp-animal-rabbit/move/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true
+  },
+  "camp-animal-rabbit/move/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-rabbit/move/ne/0",
+    "camp-animal-rabbit/move/ne/1",
+    "camp-animal-rabbit/move/ne/2",
+    "camp-animal-rabbit/move/ne/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true
+  },
+  "camp-animal-rabbit/react/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-rabbit/react/se/0",
+    "camp-animal-rabbit/react/se/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
+  "camp-animal-rabbit/react/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-rabbit/react/ne/0",
+    "camp-animal-rabbit/react/ne/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
+  "camp-animal-bird/idle/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-bird/idle/se/0",
+    "camp-animal-bird/idle/se/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-bird/idle/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-bird/idle/ne/0",
+    "camp-animal-bird/idle/ne/1"
+   ],
+   "durationsMs": [
+    730,
+    240
+   ],
+   "loop": true
+  },
+  "camp-animal-bird/move/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-bird/move/se/0",
+    "camp-animal-bird/move/se/1",
+    "camp-animal-bird/move/se/2"
+   ],
+   "durationsMs": [
+    190,
+    150,
+    190
+   ],
+   "loop": true
+  },
+  "camp-animal-bird/move/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-bird/move/ne/0",
+    "camp-animal-bird/move/ne/1",
+    "camp-animal-bird/move/ne/2"
+   ],
+   "durationsMs": [
+    190,
+    150,
+    190
+   ],
+   "loop": true
+  },
+  "camp-animal-bird/react/se": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-bird/react/se/0",
+    "camp-animal-bird/react/se/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
+  "camp-animal-bird/react/ne": {
+   "atlas": "camp-animals",
+   "frames": [
+    "camp-animal-bird/react/ne/0",
+    "camp-animal-bird/react/ne/1"
+   ],
+   "durationsMs": [
+    180,
+    1820
+   ],
+   "loop": false
+  },
   "prop-camp-props-torch": {
    "atlas": "camp-props",
    "frames": [
@@ -3456,6 +3786,349 @@
    }
   }
  ],
+ "campSeasonal": {
+  "christmas": {
+   "atlas": "camp-christmas",
+   "props": [
+    {
+     "id": "christmas-tree@13,26",
+     "frame": "christmas-tree",
+     "x": 13,
+     "y": 26,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "object",
+     "occludes": true,
+     "walkable": true
+    },
+    {
+     "id": "christmas-snow-bank-ne@13,28",
+     "frame": "christmas-snow-bank-ne",
+     "x": 13,
+     "y": 28,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "floor",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-snow-bank-ne@28,30",
+     "frame": "christmas-snow-bank-ne",
+     "x": 28,
+     "y": 30,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "floor",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-snow-bank-se@22,34",
+     "frame": "christmas-snow-bank-se",
+     "x": 22,
+     "y": 34,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "floor",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-snow-bank-se@35,29",
+     "frame": "christmas-snow-bank-se",
+     "x": 35,
+     "y": 29,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "floor",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-snow-patch-small@15,28",
+     "frame": "christmas-snow-patch-small",
+     "x": 15,
+     "y": 28,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "floor",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-snow-patch-wide@31,28",
+     "frame": "christmas-snow-patch-wide",
+     "x": 31,
+     "y": 28,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "floor",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-lights-ne@3,17",
+     "frame": "christmas-lights-ne",
+     "x": 3,
+     "y": 17,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "object",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-lights-ne@3,22",
+     "frame": "christmas-lights-ne",
+     "x": 3,
+     "y": 22,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "object",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-lights-se@18,42",
+     "frame": "christmas-lights-se",
+     "x": 18,
+     "y": 42,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "object",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-wreath-ne@3,20",
+     "frame": "christmas-wreath-ne",
+     "x": 3,
+     "y": 20,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "object",
+     "occludes": false,
+     "walkable": true
+    },
+    {
+     "id": "christmas-wreath-se@21,42",
+     "frame": "christmas-wreath-se",
+     "x": 21,
+     "y": 42,
+     "w": 1,
+     "d": 1,
+     "sortY": 32,
+     "layer": "object",
+     "occludes": false,
+     "walkable": true
+    }
+   ]
+  }
+ },
+ "campLife": {
+  "atlas": "camp-animals",
+  "animals": [
+   {
+    "id": "cat",
+    "animations": {
+     "idle": {
+      "se": "camp-animal-cat/idle/se",
+      "ne": "camp-animal-cat/idle/ne"
+     },
+     "move": {
+      "se": "camp-animal-cat/move/se",
+      "ne": "camp-animal-cat/move/ne"
+     },
+     "react": {
+      "se": "camp-animal-cat/react/se",
+      "ne": "camp-animal-cat/react/ne"
+     }
+    }
+   },
+   {
+    "id": "dog",
+    "animations": {
+     "idle": {
+      "se": "camp-animal-dog/idle/se",
+      "ne": "camp-animal-dog/idle/ne"
+     },
+     "move": {
+      "se": "camp-animal-dog/move/se",
+      "ne": "camp-animal-dog/move/ne"
+     },
+     "react": {
+      "se": "camp-animal-dog/react/se",
+      "ne": "camp-animal-dog/react/ne"
+     }
+    }
+   },
+   {
+    "id": "rabbit",
+    "animations": {
+     "idle": {
+      "se": "camp-animal-rabbit/idle/se",
+      "ne": "camp-animal-rabbit/idle/ne"
+     },
+     "move": {
+      "se": "camp-animal-rabbit/move/se",
+      "ne": "camp-animal-rabbit/move/ne"
+     },
+     "react": {
+      "se": "camp-animal-rabbit/react/se",
+      "ne": "camp-animal-rabbit/react/ne"
+     }
+    }
+   },
+   {
+    "id": "bird",
+    "animations": {
+     "idle": {
+      "se": "camp-animal-bird/idle/se",
+      "ne": "camp-animal-bird/idle/ne"
+     },
+     "move": {
+      "se": "camp-animal-bird/move/se",
+      "ne": "camp-animal-bird/move/ne"
+     },
+     "react": {
+      "se": "camp-animal-bird/react/se",
+      "ne": "camp-animal-bird/react/ne"
+     }
+    }
+   }
+  ],
+  "routes": [
+   {
+    "id": "cat",
+    "priority": 0,
+    "points": [
+     {
+      "x": 24,
+      "y": 32
+     },
+     {
+      "x": 24,
+      "y": 31
+     },
+     {
+      "x": 25,
+      "y": 31
+     },
+     {
+      "x": 25,
+      "y": 32
+     }
+    ]
+   },
+   {
+    "id": "dog",
+    "priority": 1,
+    "points": [
+     {
+      "x": 29,
+      "y": 31
+     },
+     {
+      "x": 30,
+      "y": 31
+     },
+     {
+      "x": 30,
+      "y": 32
+     },
+     {
+      "x": 29,
+      "y": 32
+     }
+    ]
+   },
+   {
+    "id": "rabbit",
+    "priority": 2,
+    "points": [
+     {
+      "x": 11,
+      "y": 26
+     },
+     {
+      "x": 11,
+      "y": 25
+     },
+     {
+      "x": 12,
+      "y": 25
+     },
+     {
+      "x": 12,
+      "y": 26
+     }
+    ]
+   },
+   {
+    "id": "bird",
+    "priority": 3,
+    "points": [
+     {
+      "x": 33,
+      "y": 27
+     },
+     {
+      "x": 33,
+      "y": 28
+     },
+     {
+      "x": 34,
+      "y": 28
+     },
+     {
+      "x": 34,
+      "y": 27
+     }
+    ]
+   }
+  ],
+  "crowdPosts": [
+   {
+    "x": 14,
+    "y": 28,
+    "facing": "se"
+   },
+   {
+    "x": 14,
+    "y": 19,
+    "facing": "se"
+   },
+   {
+    "x": 15,
+    "y": 16,
+    "facing": "se"
+   },
+   {
+    "x": 29,
+    "y": 15,
+    "facing": "sw"
+   }
+  ],
+  "crowdNpcIds": [
+   "water-carrier",
+   "healer",
+   "cook",
+   "porter",
+   "armorer"
+  ]
+ },
  "equipmentLayers": {
   "sword": "weapon-sword",
   "axe": "weapon-axe",
@@ -3792,6 +4465,84 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
+   "file": "camp/animals.b37df2ba70.png",
+   "sha256": "b37df2ba7008ed1792a1e9d61e037bc8c50d0b05f063d6b449d97cf274c66245",
+   "bytes": 8445,
+   "source": "generated",
+   "generator": "assets/source/generators/camp-animals.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pets.mjs",
+    "assets/source/generators/rig.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "camp/animals.json",
+   "sha256": "a9f7ee16d60d57e003004330c965e1db197d5bcbad8add51cdf39ea6fc070915",
+   "bytes": 14762,
+   "source": "generated",
+   "generator": "assets/source/generators/camp-animals.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pets.mjs",
+    "assets/source/generators/rig.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "camp/christmas.7ad003a417.png",
+   "sha256": "7ad003a417aaeb0627189fa2b955f0ffd4ad6ebe9ef968e91b4d635337171832",
+   "bytes": 1975,
+   "source": "generated",
+   "generator": "assets/source/generators/christmas.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "camp/christmas.json",
+   "sha256": "321b2f54e093f93ad198a773f842dc453ff04bc4ad81c788bbc36fe845c65cf1",
+   "bytes": 3310,
+   "source": "generated",
+   "generator": "assets/source/generators/christmas.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
    "file": "camp/map.json",
    "sha256": "3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66",
    "bytes": 105226,
@@ -4099,8 +4850,8 @@
   },
   {
    "file": "gallery.html",
-   "sha256": "75fa262ad2db6ea7ad0c36877e1cf0a8e47651d3e8639df1faeafd1c6196235e",
-   "bytes": 14992,
+   "sha256": "54f6a3e1b3209688a27a2ed360419983e9b7c56dda6b5d5eb463e12a4191a78e",
+   "bytes": 17003,
    "source": "hand-written inspection tool",
    "generator": "assets/source/README.md",
    "inputs": [],

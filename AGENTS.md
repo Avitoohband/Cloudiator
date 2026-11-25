@@ -319,6 +319,17 @@ skip; tested fix `fb98bf0` (46 skipped; the `722a0f1` gate passed 12/12). The
 task-check run is adopted, not yet tested on a new task. See
 [the gate guide](docs/operations/verification-gates.md#fixture-only-browser-cases-in-the-production-run).
 
+Avi approved on 2026-11-25 (M43 lesson): when CPU-heavy jobs run on the host
+(simulations, builds or test runs in other worktrees), a browser case that
+fails in the default parallel run is not yet product evidence. Rerun the same
+specs serially (`--workers=1`) and run the failing cases alone; keep every log.
+Report a product failure only if the case also fails serially. Observed: the
+M43 dev stage failed three `dungeon.spec.ts` map cases twice in parallel (map
+not ready within 5 s) while a Codex balance simulation ran; tested: the cases
+passed alone and the serial run passed 50/50. The rule as a general practice
+is adopted, not separately tested. See
+[the gate guide](docs/operations/verification-gates.md#parallel-browser-failures-under-host-load).
+
 # React effects/state (async data) — persistent project override
 
 Avi approved this correctness supplement to `vercel:react-best-practices` on
@@ -332,6 +343,19 @@ stale conflict alert on the next background version. Tested fix `6dc5047` scopes
 the guard to the command's expected version; the ordered
 [planning regression](tests/browser/planning.spec.ts) failed before the fix and
 passed afterward on desktop and mobile.
+
+Avi approved on 2026-11-25 (**Client-Side Data Fetching**, season pass lesson):
+a stale response must never overwrite a verified final status (paid, refunded)
+for the same record, while a newer replacement record can still take over.
+Test both orders: the stale read arriving after the final status, and a
+replacement record arriving during a check. Observed: an independent review of
+the season pass shop found that a stale `pending` order read could hide
+**Continue to PayPal** after a verified refund. Tested fix (season pass branch
+`3c8bc83`): the regressions `keeps a verified refund settled when a stale
+pending snapshot arrives for the same order` and `checks a replacement pending
+order discovered by a mounted shop read` failed first and pass with the fix
+(unit level; the DB and browser runs were still pending). The rule as a
+general practice is adopted, not separately tested.
 
 # Verification modes and offline checks — persistent project overrides
 

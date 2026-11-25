@@ -45,7 +45,6 @@ const UNCHANGED_OUTPUTS = {
   'expeditions/woodland-map.json': 'aecc44d800798de7a8c8917608038f0c76576bb24df5fecc11319723b2f93481',
   'expeditions/woodland.12029727ad.png': '12029727ada5adb9cb0dc28b7d28cd5858d49ad4492c97dc60dc8ecea65c44fb',
   'expeditions/woodland.json': '41cf6e94729ba6a051a2a0907a300e950b4e9f582473ef1649074acbe04d168d',
-  'gallery.html': '75fa262ad2db6ea7ad0c36877e1cf0a8e47651d3e8639df1faeafd1c6196235e',
 };
 
 async function pets() {
@@ -196,7 +195,7 @@ describe('Supporter icons and existing art', () => {
     expect(hash.digest('hex')).toBe('f7e2d04df0ce5c5a82825be01e3130ba68ab06746392319f26650d58e9652452');
   });
 
-  it('preserves the bytes of all other pre-existing outputs', () => {
+  it('preserves the bytes of the pre-existing atlases and maps', () => {
     for (const [file, hash] of Object.entries(UNCHANGED_OUTPUTS)) expect(sha256(readFileSync(join(PUBLIC, file))), file).toBe(hash);
   });
 });

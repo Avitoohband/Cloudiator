@@ -11,6 +11,8 @@
 //   node assets/source/tools/review-sheets.mjs --pets [dir]
 // With --season-pass it writes the banner art, reward icons, and hound in all facings at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --season-pass [dir]
+// With --camp-scenery it writes the optional holiday props, animal poses and civilian samples at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --camp-scenery [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -40,8 +42,12 @@ const petFlag = process.argv.indexOf('--pets');
 const PETS = petFlag >= 0;
 const seasonFlag = process.argv.indexOf('--season-pass');
 const SEASON_PASS = seasonFlag >= 0;
+const sceneryFlag = process.argv.indexOf('--camp-scenery');
+const SCENERY = sceneryFlag >= 0;
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = SEASON_PASS
+const OUT = SCENERY
+  ? resolve(suppliedDir(sceneryFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'camp-scenery'))
+  : SEASON_PASS
   ? resolve(suppliedDir(seasonFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'season-pass'))
   : PETS
   ? resolve(suppliedDir(petFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'pets'))
@@ -88,6 +94,28 @@ const loadouts = {
   'bow-light': [['body', 'cloth', 'hair', 'armor-light', 'accent', 'weapon-bow', 'held'], [0x7a5038, 0x6a4fb8, 0xe6c06a]],
 };
 const tintKey = new Map(g.layers.map(l => [l.id, l.tint]));
+
+// Wildlife columns: idle, move, react. Each species has one row per authored facing.
+// Civilian row: the idle frame reused for each member of the evening crowd.
+if (SCENERY) {
+  const { atlas, animals, crowdNpcIds } = manifest.campLife;
+  const wildlife = animals.flatMap(animal => ['se', 'ne'].map(dir => ['idle', 'move', 'react'].flatMap(action =>
+    manifest.animations[animal.animations[action][dir]].frames.map(name => frame(atlas, name)))));
+  const civilians = crowdNpcIds.map(id => {
+    const npc = manifest.actors.npcs.find(entry => entry.id === id);
+    return frame(npc.atlas, manifest.animations[npc.animations.idle.se].frames[0]);
+  });
+  const life = grid([...wildlife, civilians], [64, 64], ['grass2', 'grass3']);
+  const season = manifest.campSeasonal.christmas;
+  const props = [...new Set(season.props.map(p => p.frame))].map(name => frame(season.atlas, name));
+  const centered = props.map(img => new PixelCanvas(80, 80).blit(img, Math.floor((80 - img.width) / 2), 76 - img.height));
+  const christmas = grid([centered.slice(0, 3), centered.slice(3, 6), centered.slice(6)], [80, 80], ['grass2', 'grass3']);
+  for (const [name, sheet] of [['camp-life', life], ['christmas', christmas]]) {
+    save(`${name}-1x.png`, sheet, 1);
+    save(`${name}-4x.png`, sheet, 4);
+  }
+  process.exit(0);
+}
 
 // ----------------------------------------------------------------- companion and cosmetic checkpoints
 if (PETS || SEASON_PASS) {

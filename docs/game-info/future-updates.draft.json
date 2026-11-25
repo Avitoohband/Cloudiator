@@ -9,12 +9,14 @@
     {
       "id": "parties",
       "title": "Choose your dungeon party",
-      "body": "Invite the teammates you want for a specific dungeon run. Eligible players who accept can enter together. Automatic grouping will still be available."
+      "body": "From Schedule, invite friends you have already added to a dungeon party for one afternoon at a time. Your party enters automatically when the afternoon starts. If two of you enter together, a hired fighter fills the third seat. You can still use automatic grouping.",
+      "patch": "2.0"
     },
     {
       "id": "friends",
       "title": "Friends and friend requests",
-      "body": "Send friend requests and keep a friends list. Invite a friend to a free spar that costs no stamina and no schedule slot."
+      "body": "Open Friends from Gladiators to send and accept friend requests or invite a friend to a free spar. The fight uses both builds as they are when your friend accepts. You can both watch the same replay for seven days. Spars cost no stamina or schedule slot and give no rewards or rating changes.",
+      "patch": "2.0"
     },
     {
       "id": "homes",
@@ -24,7 +26,8 @@
     {
       "id": "wider-menus",
       "title": "Wider menus",
-      "body": "Menus can grow wider on large screens, so more rows and bigger cards fit on a page."
+      "body": "Menu width starts at Standard. Choose Wide in Settings to fit more items and give cards more room in Inventory and shops, My gladiator and Marketplace on large screens.",
+      "patch": "2.0"
     },
     {
       "id": "progression-cap",
@@ -76,7 +79,8 @@
     {
       "id": "audio",
       "title": "Music and sound effects",
-      "body": "Adjust music and sound effects separately, with volume and mute controls for each. Settings will be remembered on each device."
+      "body": "Sound starts off. Use the speaker in camp and scene headers to turn it on or off. Music starts at 30% and sound effects at 60%. Adjust and mute them separately in Settings, with your choices remembered on each device. The music and licensed effects pack will be chosen with Avi before any downloads, using his own Suno songs for the music.",
+      "patch": "2.0"
     },
     {
       "id": "cosmetics",

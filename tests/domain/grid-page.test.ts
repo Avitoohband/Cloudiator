@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { GRID_PAGE } from '../../src/features/paging/paging';
-import { NARROW_GRID_PX, gridColumns, gridLayout, rowFill } from '../../src/features/inventory/grid-page';
+import { gridColumns, readGridPage, rowFill } from '../../src/features/inventory/grid-page';
 import { GLADIATOR_SECTIONS } from '../../src/features/character/CharacterPanel';
 import { INVENTORY_SECTIONS } from '../../src/features/inventory/InventoryPanel';
 
@@ -9,20 +9,25 @@ import { INVENTORY_SECTIONS } from '../../src/features/inventory/InventoryPanel'
 // shops open as named sections.
 
 describe('the grid page', () => {
-  it('holds four rows of six on a desktop panel and three rows of five on a phone or a narrow panel', () => {
-    expect(GRID_PAGE.desktop % 6).toBe(0);
-    expect(GRID_PAGE.phone % 5).toBe(0);
-    expect(gridLayout(false, 676)).toBe('desktop');
-    expect(gridLayout(false, NARROW_GRID_PX + 1)).toBe('desktop');
-    expect(gridLayout(false, NARROW_GRID_PX)).toBe('phone');
-    expect(gridLayout(false, 352)).toBe('phone');
-    // The touch layout has five columns at any width (a wide tablet too).
-    expect(gridLayout(true, 740)).toBe('phone');
+  it('fits whole rows according to the rendered tracks and ignores a hidden grid', () => {
+    let columns = '54px 54px 54px 54px 54px 54px 54px 54px';
+    let width = 396;
+    const grid = { currentCSSZoom: 0.8, getBoundingClientRect: () => ({ width }) } as unknown as HTMLElement;
+    vi.stubGlobal('getComputedStyle', () => ({ gridTemplateColumns: columns }));
+    try {
+      expect(readGridPage(grid)).toBe(32);
+      columns = '60px 60px 60px 60px 60px 60px';
+      expect(readGridPage(grid)).toBe(24);
+      columns = '55px 55px 55px 55px 55px';
+      expect(readGridPage(grid)).toBe(15);
+      width = 0;
+      expect(readGridPage(grid)).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
   });
 
-  it('matches the stylesheet: five columns in a panel up to NARROW_GRID_PX wide and, for the paged grids only, in the touch layout', () => {
+  it('keeps five columns at 370 px and, for the paged grids only, in the touch layout', () => {
     const css = readFileSync('src/features/inventory/InventoryPanel.module.css', 'utf8');
-    expect(css).toContain(`@container (max-width: ${NARROW_GRID_PX}px) {\n  .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }`);
+    expect(css).toContain('@container (max-width: 370px) {\n  .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }');
     // Fix round 1 (review Important 2): the touch layout's five columns and the growing box are the paged grids' (`paged`), never the
     // Marketplace's "Item to list" box, which keeps its fixed 254 / 194 px.
     expect(css).toContain('.grid.paged { grid-template-columns: repeat(5, minmax(0, 1fr)); }');
@@ -32,7 +37,9 @@ describe('the grid page', () => {
   });
 
   it('finishes a page\'s last row with empty cells, a whole row when the page has no tile (fix round 1)', () => {
-    expect([gridColumns(GRID_PAGE.desktop), gridColumns(GRID_PAGE.phone)]).toEqual([6, 5]);
+    expect([gridColumns(GRID_PAGE.desktop), gridColumns(GRID_PAGE.phone), gridColumns(GRID_PAGE.wide)]).toEqual([6, 5, 8]);
+    expect(rowFill(32, 8)).toBe(0);
+    expect(rowFill(29, 8)).toBe(3);
     expect(rowFill(24, 6)).toBe(0);
     expect(rowFill(3, 6)).toBe(3);
     expect(rowFill(12, 5)).toBe(3);

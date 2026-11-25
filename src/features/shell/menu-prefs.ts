@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_LABEL_PREFS, LABEL_MODES, type LabelMode, type LabelPrefs } from '../../game/labels';
 
-// The Settings panel's device preferences: the menu's pin, edge, list style and size, and when the camp shows names and titles.
+// The Settings panel's device preferences: the menu's pin, edge, list style, size and width, and when the camp shows names and titles.
 // Kept on this device only (never on the account), each under
 // its own key, read and written inside try/catch, with the page's own memory as the fallback; a missing or invalid value
 // means the default (the menu on the left, unpinned; names and titles When zoomed in). A change reaches every reader at once.
@@ -9,10 +9,11 @@ import { DEFAULT_LABEL_PREFS, LABEL_MODES, type LabelMode, type LabelPrefs } fro
 export type MenuPlace = 'left' | 'right' | 'bottom';
 export type MenuLists = 'scroll' | 'pages';
 export type MenuSize = 'small' | 'medium' | 'large';
-export type MenuPrefs = { pinned: boolean; place: MenuPlace; lists: MenuLists; size: MenuSize };
+export type MenuWidth = 'standard' | 'wide';
+export type MenuPrefs = { pinned: boolean; place: MenuPlace; lists: MenuLists; size: MenuSize; width: MenuWidth };
 export const MENU_PLACES: readonly MenuPlace[] = ['left', 'right', 'bottom'];
 export const MENU_SIZES: readonly MenuSize[] = ['small', 'medium', 'large'];
-export const DEFAULT_MENU_PREFS: MenuPrefs = { pinned: false, place: 'left', lists: 'scroll', size: 'medium' };
+export const DEFAULT_MENU_PREFS: MenuPrefs = { pinned: false, place: 'left', lists: 'scroll', size: 'medium', width: 'standard' };
 export function nextMenuSize(size: MenuSize): MenuSize {
   return MENU_SIZES[(MENU_SIZES.indexOf(size) + 1) % MENU_SIZES.length];
 }
@@ -35,12 +36,13 @@ function savedObject(raw: string | null): Record<string, unknown> | null {
 export function parseMenuPrefs(raw: string | null): MenuPrefs {
   const value = savedObject(raw);
   if (!value) return DEFAULT_MENU_PREFS;
-  const { pinned, place, lists, size } = value;
+  const { pinned, place, lists, size, width } = value;
   return {
     pinned: pinned === true,
     place: MENU_PLACES.includes(place as MenuPlace) ? (place as MenuPlace) : DEFAULT_MENU_PREFS.place,
     lists: lists === 'scroll' || lists === 'pages' ? lists : DEFAULT_MENU_PREFS.lists,
     size: MENU_SIZES.includes(size as MenuSize) ? size as MenuSize : DEFAULT_MENU_PREFS.size,
+    width: width === 'wide' ? width : DEFAULT_MENU_PREFS.width,
   };
 }
 

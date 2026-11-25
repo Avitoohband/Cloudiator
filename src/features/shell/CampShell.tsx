@@ -859,7 +859,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         </div>
       </div>
       {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
-      {menus.map(menu => (menu.id === open || menu.id === 'arena') && (
+      {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
         <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={covering && menu.id === open} paged={PAGED_MENUS.has(menu.id)} onClose={() => close(menu.id)}>{content(menu.id)}</MenuSurface>
       ))}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}

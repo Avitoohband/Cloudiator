@@ -161,10 +161,11 @@
 /* ---- Panels: beside the rail, below the chip row, one at a time, scrolling internally. */
 .surface {
   --menu-zoom: 1;
+  --menu-side-inset: 66px;
   --menu-height-limit: 100%;
   zoom: var(--menu-zoom);
   position: absolute;
-  left: 66px;
+  left: var(--menu-side-inset);
   top: 64px;
   width: min(380px, calc(100vw - 96px));
   max-height: min(calc(var(--menu-height-limit) / var(--menu-zoom)), calc(100% - 88px));
@@ -194,6 +195,18 @@
   .shell[data-owner-menu] .surface:is([data-menu-surface='inventory'], [data-menu-surface='gladiator']),
   .shell .surface[data-menu-surface='market'] {
     width: 704px;
+  }
+
+  .shell[data-owner-menu] .surface:is([data-menu-surface='inventory'], [data-menu-surface='gladiator'])[data-menu-width='wide'],
+  .shell .surface[data-menu-surface='market'][data-menu-width='wide'] {
+    /* The fixed shell fills the viewport. Convert its available rendered width to local menu pixels. */
+    --camp-space: calc(100vw - 240px);
+    --rail-space: calc(100vw - var(--menu-side-inset) * var(--menu-zoom) - 32px);
+    width: clamp(704px, calc(min(var(--camp-space), var(--rail-space)) / var(--menu-zoom)), 960px);
+  }
+
+  .shell[data-owner-menu] .surface[data-menu-surface='gladiator'][data-menu-width='wide'] [data-section='overview'] {
+    max-width: 674px;
   }
 }
 
@@ -1553,14 +1566,16 @@
   }
 
   .shell[data-menu-place='right'] .surface {
+    --menu-side-inset: 78px;
     left: auto;
-    right: 78px;
+    right: var(--menu-side-inset);
     top: var(--menu-clear-top, 148px);
     max-height: min(calc(var(--menu-height-limit) / var(--menu-zoom)), calc(100% - var(--menu-clear-top, 148px) - 12px));
     animation-name: popRight;
   }
 
   .shell[data-menu-place='bottom'] .surface {
+    --menu-side-inset: 0px;
     left: 0;
     right: 0;
     margin-inline: auto;

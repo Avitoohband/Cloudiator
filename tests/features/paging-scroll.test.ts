@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.stubGlobal('HTMLElement', Box);
   vi.stubGlobal('getComputedStyle', () => ({ overflowY: 'auto' }));
   keyListeners = new Set();
-  vi.stubGlobal('document', { activeElement: {}, addEventListener: (_event: string, listener: (event: unknown) => void) => keyListeners.add(listener),
+  vi.stubGlobal('document', { activeElement: {}, body: {}, addEventListener: (_event: string, listener: (event: unknown) => void) => keyListeners.add(listener),
     removeEventListener: (_event: string, listener: (event: unknown) => void) => keyListeners.delete(listener) });
   observers = [];
   visibleTargets = new WeakMap();
@@ -66,14 +66,22 @@ beforeEach(() => {
 afterEach(() => { hooks.reset(); vi.unstubAllGlobals(); });
 const frame = () => { const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback(0)); };
 
-function listHost(count = 30, options: PagedListOptions = { size: 8 }, offset = 0, endOnly = false) {
+function listHost(count = 30, options: PagedListOptions<number> = { size: 8 }, offset = 0, endOnly = false) {
   const scroll = new Box();
   const box = new Box(); box.parentElement = scroll;
+  const header = vi.fn();
+  Object.assign(box, { querySelector: () => ({ focus: header }) });
+  const focus = (element: unknown) => {
+    Object.assign(document, { activeElement: element });
+    keyListeners.forEach(listener => listener({}));
+  };
   const endMarker = new Box();
   const values = new Map<number, number[]>();
   const rows = Array.from({ length: 100 }, (_, i) => {
     const row = new Box();
+    Object.defineProperty(row, 'isConnected', { get: () => box.children.includes(row) });
     return Object.assign(row, {
+      contains: (element: unknown) => element === row,
       getBoundingClientRect: () => ({ top: offset + box.children.indexOf(row) * 10 - scroll.scrollTop, bottom: offset + (box.children.indexOf(row) + 1) * 10 - scroll.scrollTop }),
       focus: vi.fn(),
       scrollIntoView: vi.fn(() => { scroll.scrollTo(box.children.indexOf(row) * 10); }),
@@ -86,6 +94,10 @@ function listHost(count = 30, options: PagedListOptions = { size: 8 }, offset = 
     if (!values.has(total)) values.set(total, Array.from({ length: total }, (_, i) => i));
     const paged = usePagedList(values.get(total)!, options);
     box.children = paged.rows.map(i => rows[i]);
+    const active: unknown = document.activeElement;
+    if (active instanceof Box && rows.some(row => row === active) && !box.children.includes(active)) {
+      Object.assign(document, { activeElement: document.body });
+    }
     paged.listRef.current = endOnly ? null : box as unknown as HTMLElement;
     if (paged.endRef) paged.endRef.current = endOnly ? endMarker as unknown as HTMLElement : null;
     hooks.flush();
@@ -95,7 +107,7 @@ function listHost(count = 30, options: PagedListOptions = { size: 8 }, offset = 
     visibleTargets.set(o.target!, visible);
     o.run([{ target: o.target!, isIntersecting: visible }]);
   });
-  return { render, rows, scroll, box, end, endMarker };
+  return { render, rows, scroll, box, end, endMarker, focus, header };
 }
 
 it('shows every row on one page with no bar in Scroll mode (menus 2.0)', () => {
@@ -195,6 +207,83 @@ it('Pages mode is unchanged (menus 2.0)', () => {
   expect(host.rows[8].focus).toHaveBeenCalledWith({ preventScroll: true });
   host.render().goToIndex(25); host.render();
   expect(host.rows[25].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+});
+
+it('keeps a selected tile visible when its grid page gets smaller', () => {
+  writeMenuPrefs({ lists: 'pages' });
+  const options = { size: 32, reflow: { key: (item: number) => item, selected: 30 } };
+  const host = listHost(60, options);
+  expect(host.render().rows).toContain(30);
+  options.size = 24;
+  expect(host.render()).toMatchObject({ page: 2 });
+  expect(host.render().rows).toContain(30);
+  expect(host.rows[30].scrollIntoView).toHaveBeenCalled();
+  expect(host.rows[30].focus).not.toHaveBeenCalled();
+});
+
+it('anchors grid reflow to the first visible tile when the selection is on another page', () => {
+  writeMenuPrefs({ lists: 'pages' });
+  const options = { size: 32, reflow: { key: (item: number) => item, selected: 0 } };
+  const host = listHost(70, options);
+  host.render().go(2);
+  host.render();
+  host.scroll.scrollTo(180);
+  frame();
+  options.size = 24;
+  expect(host.render()).toMatchObject({ page: 3 });
+  expect(host.rows[50].scrollIntoView).toHaveBeenCalled();
+});
+
+it('anchors Scroll reflow on the first visible tile even when a later tile in view is selected', () => {
+  const options = { size: 32, reflow: { key: (item: number) => item, selected: 2 } };
+  const host = listHost(60, options);
+  expect(host.render().rows).toHaveLength(60);
+  options.size = 24;
+  expect(host.render().rows).toHaveLength(60);
+  expect(host.rows[0].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(host.rows[2].scrollIntoView).not.toHaveBeenCalled();
+});
+
+it('keeps offscreen keyboard focus without scrolling away from the visible tiles during Scroll reflow', () => {
+  const options = { size: 32, reflow: { key: (item: number) => item, selected: 1 } };
+  const host = listHost(60, options);
+  host.render();
+  host.focus(host.rows[1]);
+  host.scroll.scrollTo(100);
+  frame();
+  options.size = 24;
+  host.render();
+  expect(document.activeElement).toBe(host.rows[1]);
+  expect(host.rows[1].scrollIntoView).not.toHaveBeenCalled();
+  expect(host.rows[10].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+});
+
+it('returns lost tile focus to the menu header if that tile disappears during reflow', () => {
+  writeMenuPrefs({ lists: 'pages' });
+  const options = { size: 32, reflow: { key: (item: number) => item, selected: 2 } };
+  const host = listHost(32, options);
+  host.render();
+  host.focus(host.rows[30]);
+  options.size = 24;
+  host.render(28);
+  expect(host.header).toHaveBeenCalledWith({ preventScroll: true });
+  expect(host.rows[2].focus).not.toHaveBeenCalled();
+});
+
+it('keeps the previous visible tile when CSS reflows before the grid size commits', () => {
+  let drawnSize = 32;
+  const options = { size: 32, reflow: { key: (item: number) => item, readSize: () => drawnSize } };
+  const host = listHost(60, options);
+  host.render();
+  host.scroll.scrollTo(100);
+  frame();
+  drawnSize = 24;
+  host.scroll.scrollTo(180);
+  frame();
+  options.size = 24;
+  host.render();
+  expect(host.rows[10].scrollIntoView).toHaveBeenCalled();
+  expect(host.rows[18].scrollIntoView).not.toHaveBeenCalled();
 });
 
 it('keeps reading filtered batches with no matches until an older match arrives (menus 2.0 review)', async () => {

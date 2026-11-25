@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('the menu preferences (pin and position)', () => {
   it('start on the left, unpinned, and a missing or bad value means that', () => {
-    expect(DEFAULT_MENU_PREFS).toEqual({ pinned: false, place: 'left', lists: 'scroll', size: 'medium' });
+    expect(DEFAULT_MENU_PREFS).toEqual({ pinned: false, place: 'left', lists: 'scroll', size: 'medium', width: 'standard' });
     for (const raw of [null, '', 'nope', '{', '[]', '"right"', '{"pinned":"yes","place":"top"}', '{"pinned":1}']) {
       expect(parseMenuPrefs(raw), String(raw)).toEqual(DEFAULT_MENU_PREFS);
     }
@@ -24,13 +24,16 @@ describe('the menu preferences (pin and position)', () => {
     const data = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } });
     expect(readMenuPrefs()).toEqual(DEFAULT_MENU_PREFS);
-    writeMenuPrefs({ pinned: true, place: 'right' });
+    writeMenuPrefs({ pinned: true, place: 'right', width: 'wide' });
     expect(data.has(MENU_PREFS_KEY)).toBe(true);
-    expect(readMenuPrefs()).toEqual({ ...DEFAULT_MENU_PREFS, pinned: true, place: 'right' });
+    expect(readMenuPrefs()).toEqual({ ...DEFAULT_MENU_PREFS, pinned: true, place: 'right', width: 'wide' });
+    expect(JSON.parse(data.get(MENU_PREFS_KEY)!)).toMatchObject({ width: 'wide' });
     const boom = () => { throw new Error('blocked'); };
     vi.stubGlobal('localStorage', { getItem: boom, setItem: boom });
     expect(readMenuPrefs()).toEqual(DEFAULT_MENU_PREFS);
-    expect(() => writeMenuPrefs({ pinned: false, place: 'left' })).not.toThrow();
+    expect(() => writeMenuPrefs({ width: 'wide' })).not.toThrow();
+    expect(readMenuPrefs().width).toBe('wide');
+    writeMenuPrefs({ width: 'standard' });
   });
 });
 

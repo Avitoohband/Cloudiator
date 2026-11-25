@@ -111,14 +111,14 @@ export function createPageController() {
 
   return {
     /** The latest rows and options, each render. No listeners run during a render. */
-    sync(next: PageInput, nextLoad: (() => Promise<unknown>) | null = null) {
+    sync(next: PageInput, nextLoad: (() => Promise<unknown>) | null = null, resizeIndex?: number) {
       if (synced && !Object.is(next.resetKey, input.resetKey)) {
         asked = 1;
         failed = false;
         jump = null;
         read = null;
       } else if (synced && next.size !== input.size) {
-        asked = pageOfIndex(jump ?? (shown() - 1) * input.size, next.size);
+        asked = pageOfIndex(resizeIndex ?? jump ?? (shown() - 1) * input.size, next.size);
       }
       synced = true;
       input = next;

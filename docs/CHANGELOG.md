@@ -47,6 +47,13 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Dungeon bosses are tougher, fight longer and grow with the party's armor. Hired helpers are stronger and boss rewards are larger. Troll Hall hits hard: bring medium or heavy armor.
 - Every gladiator gets one free attribute reset with 2.0: in Plan a build choose Use free reset and place your points again. Your class stays.
 
+### Planned
+
+- Menu width starts at Standard. Choose Wide in Settings to fit more items and give cards more room on large screens in Inventory and shops, My gladiator and Marketplace.
+- Open Friends from Gladiators and invite a friend to a free spar. The fight uses both builds at acceptance, and both players can watch the replay for seven days. Spars give no rewards or rating changes.
+- Invite accepted friends to a dungeon party for one afternoon. The party enters automatically at the cutoff, and a hired fighter fills the third seat for a pair. Automatic grouping is still available.
+- Sound starts off. Use the speaker in camp and scene headers to toggle it. Music starts at 30% and effects at 60%, with separate volume and mute controls in Settings.
+
 ## 1.9.2 — Spending attribute points (2026-11-20)
 
 - On a computer, the build planner works again while a Worn equipment slot’s list is open: +1, +5 and Queue build respond, and a click or Tab outside the list closes it.

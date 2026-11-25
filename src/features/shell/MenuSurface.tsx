@@ -22,7 +22,8 @@ export function MenuSurface({ menu, open, covered = false, paged = false, onClos
   covered?: boolean;
   onClose(): void; children: ReactNode;
 }) {
-  const [{ lists, size }, setPrefs] = useMenuPrefs();
+  const [{ lists, size, width }, setPrefs] = useMenuPrefs();
+  const supportsWide = menu.id === 'inventory' || menu.id === 'gladiator' || menu.id === 'market';
   const surface = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -41,6 +42,7 @@ export function MenuSurface({ menu, open, covered = false, paged = false, onClos
   return (
     <section ref={holdPanel} id={`menu-${menu.id}`} className={styles.surface} role="dialog" aria-label={menu.label} tabIndex={-1} hidden={!open}
       data-menu-surface={menu.id} data-menu-size={size} data-sheet-expanded={sheetExpanded ? '' : undefined}
+      data-menu-width={supportsWide ? width : undefined}
       data-sheet-tall={paged ? '' : undefined} data-paged={paged && lists === 'pages' ? '' : undefined}
       data-covered={covered ? '' : undefined} inert={covered || undefined}>
       <div className={styles.top}

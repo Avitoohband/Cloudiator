@@ -119,6 +119,18 @@ export function SettingsPanel({ prefs, onChange, labels, onLabels, compact, feed
             ))}
           </div>
         </div>
+        {!compact && <div className={styles.settingsField}>
+          <span className={styles.settingsLabel} id={`${id}-width`}>Menu width</span>
+          <div className={styles.settingsSeg} role="radiogroup" aria-labelledby={`${id}-width`} aria-describedby={`${id}-width-help`}>
+            {(['standard', 'wide'] as const).map(width => (
+              <label key={width}>
+                <input type="radio" name={`${id}-width`} value={width} checked={prefs.width === width} onChange={() => onChange({ width })} />
+                <span>{width === 'standard' ? 'Standard' : 'Wide'}</span>
+              </label>
+            ))}
+          </div>
+          <p className={styles.settingsHelp} id={`${id}-width-help`}>More room for items and cards on large screens.</p>
+        </div>}
       </section>
       <section aria-labelledby={`${id}-labels`} className={styles.settingsSection}>
         <h3 id={`${id}-labels`} className={styles.settingsHeading}>Names and titles</h3>

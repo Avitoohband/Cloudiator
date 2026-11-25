@@ -12,14 +12,19 @@ export const RAIL_HIDE_MS = 300;
  */
 export const COMPACT_QUERY = '(hover: none), (max-width: 480px)';
 
-export type RailState = { revealed: boolean; open: MenuId | null };
+export type RailState = { revealed: boolean; open: MenuId | null; inventoryBehindSettings?: true };
 export type RailEvent = 'edge-enter' | 'leave' | 'leave-timeout' | 'focus-in' | 'focus-out' | { toggle: MenuId } | 'escape' | 'camp-click';
 
 /** Whether the rail is shown: pinned (pointer layout), or revealed by the pointer, the focus or an open panel. */
 export const railVisible = (state: RailState, pinned: boolean): boolean => pinned || state.revealed;
 
-const same = (state: RailState, revealed: boolean, open: MenuId | null): RailState =>
-  state.revealed === revealed && state.open === open ? state : { revealed, open };
+function same(state: RailState, revealed: boolean, open: MenuId | null): RailState {
+  if (state.revealed === revealed && state.open === open) return state;
+  // Keep the Inventory subtree during a Settings visit, including closing Settings before returning to it.
+  const keepInventory = (open === 'settings' && state.open === 'inventory')
+    || (state.inventoryBehindSettings && (open === 'settings' || open === null));
+  return keepInventory ? { revealed, open, inventoryBehindSettings: true } : { revealed, open };
+}
 
 /**
  * - `edge-enter` (the pointer near the edge, over the grip or the rail) and `focus-in` reveal the rail.

@@ -177,6 +177,18 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+@media (hover: hover) and (min-width: 1220px) {
+  :global([data-menu-surface='inventory'][data-menu-width='wide']) .gridScroll.paged {
+    container-type: inline-size;
+    container-name: menu-grid;
+  }
+
+  /* Eight 54 px slots and seven 9 px gaps, measured inside the grid's own frame. */
+  @container menu-grid (min-width: 495px) {
+    .grid.paged { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  }
+}
+
 @media (hover: none), (max-width: 480px) {
   .gridScroll.paged { min-height: 194px; }
   /* Five columns in the touch layout at any width, so a page of 15 is three whole rows (`grid-page.ts`). */

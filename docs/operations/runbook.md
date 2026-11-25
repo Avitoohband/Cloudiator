@@ -251,12 +251,20 @@ and later ones wait for the switch's commit and are created under `v3` without a
 `public.attribute_resets` row for every gladiator then in camp that is not a bot, in the same transaction. A player uses it
 through Plan a build; it is spent when that build takes effect at its boundary.
 
-Conditions, all required (batch-2 ruling R1, balance plan decision D9):
-1. M40 and M41 applied; then `game-command` and `game-worker` deployed from code whose `DEFAULT_EXECUTORS` holds `v3` beside
-   `v1` and `v2` (a worker without the v3 executors fails the first v3 boundary's jobs with `unsupported-rules`); then the
-   2.0 client live.
-2. Avi's explicit go naming the rules switch.
-3. A quiet window with no open boundary: `select count(*) from private.boundaries where status <> 'complete';` is `0`.
+Conditions for the rules switch (batch-2 ruling R1, balance plan decision D9).
+
+1. Apply M40, M41 and M42 in order, each with its own `db push --dry-run --skip-vault --agent no --output-format json`.
+   Require `dryRun` true, `upToDate` false, exactly the expected migration file, and empty `seeds` and `roles`.
+   With Avi's go, push each migration with `--skip-vault` and verify linked history before proceeding.
+   See the [M42 release order](migrations.md#payments-m42-verified-locally-only).
+2. Deploy `game-command`, `game-worker`, `payment-checkout`, `payment-webhook` and `payment-reconcile`. Verify the
+   worker's `DEFAULT_EXECUTORS` holds `v3` alongside `v1` and `v2` so the first v3 boundary can run. Avi sets the
+   required Edge and Vault secrets. Explicitly set the hosted `payment_settings.environment` to match Edge
+   `PAYPAL_ENV` and keep checkout closed. Before switching environments, pause checkout, settle in-flight orders
+   and review outstanding cases in the old environment. [Payments runbook](payments.md#checkout-and-prices)
+3. Release the 2.0 client.
+4. Get Avi's explicit go naming the rules switch.
+5. Use a quiet window after `select count(*) from private.boundaries where status <> 'complete';` returns `0`.
 
 Before the switch, run this read-only aggregate and record the result in the release record. It counts non-bot gladiators
 whose v3 index league is above their current league.
@@ -291,12 +299,16 @@ A deadlock or foreign-key abort changes nothing; run it again (the grant
 insert share-locks every gladiator row until commit, so a concurrent `select … for update` waits, a command locking two gladiators
 can deadlock with it (40P01), and an account deletion committed meanwhile aborts it (23503)). The next boundary records
 `v3`, while the jobs, snapshots and tournaments of earlier boundaries keep `v2` and complete with the v2 executors, so keep
-`v1` and `v2` deployed (step 4 above).
+`v1` and `v2` deployed. [Retained-rule procedure](#retained-rule-deployments)
 
 Players notice nothing at the switch itself but the free attribute reset, which the 2.0 client offers from the next owner
 read (My gladiator's Overview and Plan a build): a dungeon choice and a salvage sale answer the same under `v2` and `v3` (a
 salvage sale prepared under `v2` that waits across the switch answers `unavailable` once and is prepared again). An open
 older tab words the rules by its version until it is reloaded.
+
+After the rules switch and the PayPal sandbox test pass, open live checkout only with Avi's explicit go. Verify that
+the hosted environment matches the live PayPal configuration before enabling checkout.
+[Sandbox test procedure](payments.md#fake-and-sandbox-environments)
 
 ### Exception: the launch feedback rules changed in place (M23)
 

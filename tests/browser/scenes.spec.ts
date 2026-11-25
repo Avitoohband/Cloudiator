@@ -452,14 +452,17 @@ test.describe('replays and expeditions over the camp (fixture preview)', () => {
     // Expanded details keep enough page below the controls to exercise focus obscured by the sticky header.
     for (const name of ['Fighters at the start', 'Combat log']) await replayScene.getByRole('group', { name, exact: true }).locator('summary').click();
     const back = backTo(page, 'Results');
-    // The control after Back in the Tab order.
+    const speaker = replayScene.getByTestId('scene-top').getByTestId('sound-speaker');
     await back.focus();
+    await page.keyboard.press('Tab');
+    await expect(speaker).toBeFocused();
+    // The first control reached after the entire sticky header.
     await page.keyboard.press('Tab');
     await page.evaluate(() => document.activeElement!.setAttribute('data-tab-probe', ''));
     const probe = page.locator('[data-tab-probe]');
     expect(await probe.count()).toBe(1);
-    // Scrolled so that control sits under the bar (its top 12 px below the window's), with the focus back on Back.
-    await back.focus();
+    // Put the control under the bar (its top 12 px below the window's) with focus on the last header button.
+    await speaker.focus();
     await replayScene.evaluate(element => { element.scrollTop += element.querySelector('[data-tab-probe]')!.getBoundingClientRect().top - 12; });
     await nextFrames(page);
     const bar = (await page.getByTestId('scene-top').boundingBox())!;

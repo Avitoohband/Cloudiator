@@ -14,7 +14,7 @@ import type { NoticeTitles } from './TitleNotices';
 import styles from './messages.module.css';
 
 export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, open, panelId, onToggle, onClose, buttonRef, history, initialTab, initialRow, watch,
-  latestPatch = null, titles, feedback, rules, demotions }: MessagingActions & {
+  latestPatch = null, titles, feedback, rules, demotions, soundOwnerId }: MessagingActions & {
   inbox: Inbox;
   /** The owner's titles and the Wear and "Choose a title" actions for the Notifications tab (patch 1.7). */
   titles?: NoticeTitles;
@@ -56,6 +56,6 @@ export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNot
     <span role="status" className={styles.sr} data-testid="messages-live">{announcement}</span>
     {open && <MessagesPanel id={panelId} inbox={inbox} load={load} loadReceipts={loadReceipts} receiptsKey={receiptsKey} loadNotifications={loadNotifications} loadPatches={loadPatches} read={read}
       seeNotifications={seeNotifications} initialTab={initialTab} initialRow={initialRow} watch={watch} changeLook={changeLook} onClose={onClose} history={history} latestPatch={latestPatch}
-      titles={titles} feedback={feedback} rules={rules} demotions={demotions} />}
+      titles={titles} feedback={feedback} rules={rules} demotions={demotions} soundOwnerId={soundOwnerId} />}
   </>;
 }

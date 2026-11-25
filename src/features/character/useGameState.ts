@@ -5,6 +5,7 @@
 // The camp and the panels only consume it. Fixture previews read the fixture gateway the same way, with the demo crowd.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OwnerState, WorldSnapshot } from '@contracts/reads';
+import { useSoundOwner } from '../audio/use-owner-sound';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import { refreshSession, signOut, useSession, type SessionState } from '../../lib/api/session';
@@ -331,6 +332,7 @@ export function useGameState(gateway: GameGateway | null, options: { fixture: bo
   else if (session.status === 'unavailable') viewer = 'unavailable';
   else if (session.status === 'signed-out') viewer = 'visitor';
   else viewer = owner ? 'player' : read?.missing ? 'no-gladiator' : read?.failed ? 'unavailable' : 'loading';
+  useSoundOwner(!fixture && viewer === 'player' ? owner : null, clock, clock.synced());
 
   return {
     viewer, session, world, owner, ownerError: read?.failed ? 'unavailable' : null, syncError, revision, slotIndex, publishedSlotIndex, latestPatch, rules, ownResting, clock,

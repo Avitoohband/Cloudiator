@@ -51,7 +51,12 @@ export function startGame(P: typeof PhaserNS, config: PhaserNS.Types.Core.GameCo
     // Never outlive the synchronous start-up, whatever Phaser does.
     queueMicrotask(restore);
   };
-  const game = new P.Game({ ...config, callbacks: { ...config.callbacks, postBoot: g => { postBoot?.(g); captureNextVisibilityListener(); } } });
+  const game = new P.Game({
+    ...config,
+    // Cloudiator's sound controller creates the audio context when the player opts in.
+    audio: { ...config.audio, noAudio: true },
+    callbacks: { ...config.callbacks, postBoot: g => { postBoot?.(g); captureNextVisibilityListener(); } },
+  });
   return {
     game,
     destroy() {

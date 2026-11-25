@@ -17,6 +17,8 @@
 //   line and in the badge (the server's `newNotifications`), and the tab is marked seen up to the newest of its results and notices.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import type { GameMessage, GameNotification, Inbox, MessageBlock, OwnFeedback } from '@contracts/reads';
+import { presentedActivity } from '../audio/progress-sound';
+import { progressSound } from '../audio/use-owner-sound';
 import { PATCH } from '../../lib/patch';
 import { NOTIFICATIONS_PAGE } from '../../lib/api/reads';
 import { notificationEntries, notificationsSummary, resultTitleRows, titleNotices, type TitleNotice } from '../titles/title-notices';
@@ -119,7 +121,7 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
 export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
-  titles, feedback, rules = RULES_V2, demotions }: MessagingActions & {
+  titles, feedback, rules = RULES_V2, demotions, soundOwnerId }: MessagingActions & {
   id: string;
   inbox: Inbox;
   /** The owner's titles, the title worn now and the Wear and "Choose a title" actions (patch 1.7); absent shows no title. */
@@ -313,6 +315,12 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
     if (found) { pendingRow.current = null; found.focus(); }
   });
   const detail = current === null ? null : merged.find(message => message.id === current) ?? null;
+  useEffect(() => {
+    if (tab !== 'notifications' || detail || mine || patches || initialRow || !soundOwnerId) return;
+    const shown = notesPaged.rows.flatMap(entry => entry.kind === 'result' && !isRested(entry.result)
+      ? [presentedActivity(entry.result.summary, entry.result.levelAfter)] : []);
+    progressSound.presentActivities(soundOwnerId, shown, seenAtOpen);
+  }, [tab, detail, mine, patches, initialRow, soundOwnerId, notesPaged.rows, seenAtOpen]);
   // My feedback: opened from the footer (or a request), closed by "Back to messages", which gives the focus back to My feedback.
   const mineBack = useRef(false);
   const openMine = () => { rowToFocus.current = null; setCurrent(null); setPatches(null); setMine(true); };

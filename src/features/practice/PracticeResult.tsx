@@ -10,6 +10,7 @@ import type { Appearance } from '@domain/appearance';
 import type { BattleLog } from '@contracts/events';
 import type { ReplayView } from '../../game/replay';
 import { BattleReplay } from '../arena/BattleReplay';
+import { SoundSpeaker } from '../audio/SoundControls';
 import { practiceEyebrow } from '../bouts/bout-text';
 import type { PracticeFight } from './practice';
 import shell from '../shell/shell.module.css';
@@ -59,9 +60,10 @@ export function PracticeResult({ fight, back, again, change }: {
       // Escape goes back through the history entry; the dialog stays open until the shell unmounts it.
       onCancel={event => { event.preventDefault(); backRef.current.go(); }}>
       <div className={shell.sceneTop}>
-        <button ref={backButton} type="button" className={shell.sceneBack} data-scene-back="" aria-label={`Back to ${back.label}`} onClick={() => back.go()}>
+        <button ref={backButton} type="button" className={shell.sceneBack} data-scene-back="" data-sound-click="" aria-label={`Back to ${back.label}`} onClick={() => back.go()}>
           <span aria-hidden="true">←</span> {back.label}
         </button>
+        <SoundSpeaker className={shell.sceneSpeaker} />
       </div>
       <div className={shell.sceneBody}>
         <BattleReplay key={fight.seed} view={view} headingLevel={2} viewerId={null} looks={{ known: looks }} takeFocus practice={practice} />

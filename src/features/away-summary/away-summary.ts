@@ -7,6 +7,7 @@ import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
 import type { RestedActivity } from '../../lib/api/reads';
 import { ratingText } from '../bouts/bout-text';
+import { presentedActivity, type PresentedActivity } from '../audio/progress-sound';
 import { xpView } from '../character/xp-progress';
 import { dungeonOutcome } from '../dungeon/dungeon-text';
 import { isUnread } from '../messages/messages';
@@ -57,6 +58,7 @@ export type AwaySummaryInput = {
 export type AwaySummary = {
   duration: string;
   resultCount: number;
+  activities: PresentedActivity[];
   levelBefore: number | null;
   level: number;
   xpGained: number;
@@ -264,6 +266,7 @@ export function buildAwaySummary({ owner, rules, sinceMs, nowMs, results, rests,
   const messageCount = owner.inbox.unread;
   return {
     duration: awayTimeText(nowMs - sinceMs), resultCount: recent.length, level: owner.progression.level, ...after, xpGained, gold, renown,
+    activities: recent.map(result => presentedActivity(result.summary, result.levelAfter)),
     lines, titles, rested, items: newItems(recent), messageCount, seenUpToMs,
     teamReply: messageCount > 0 && messages.some(message => message.kind === 'team-reply' && isUnread(message, owner.inbox)),
     pointsToSpend: pointsWait(byKind.training, owner.progression.unspentAttributePoints),

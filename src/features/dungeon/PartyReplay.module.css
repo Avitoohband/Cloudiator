@@ -6,6 +6,13 @@
   color: var(--ink, #f5e9d9);
 }
 
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .heading {
   display: flex;
   align-items: center;

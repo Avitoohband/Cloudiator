@@ -1,0 +1,79 @@
+# Choose your dungeon party
+
+Draft for Avi’s 2026-11-25 Patch 2.0 design review. [Clickable mockup](../../../.superpowers/design/2026-11-25-parties/index.html)
+
+## Why
+
+Avi’s idea #1 was “Party for pve dungeons and run system for the dengine majors for expeditions working sumoners and keep it balance”. On 2026-10-29 Avi said “yes, and your recommendations, go” to automatic grouping and hired fighters first, invitations later, and visibility of a friend’s planned dungeon only within the party. This is that invitation pass. [Ideas log](2026-10-29-next-patch-ideas.md) · [Original dungeon design](2026-10-29-party-dungeons-design.md)
+
+Future Updates says “Invite the teammates you want for a specific dungeon run. Eligible players who accept can enter together. Automatic grouping will still be available.” The Wiki’s player terms are **Schedule**, **afternoon**, **party**, and **hired fighters**. [Future Updates](../../game-info/future-updates.draft.json) · [Wiki draft](../../game-info/wiki.draft.json) · [Roadmap](../../ROADMAP.md)
+
+**Goals.** Let a player choose up to two friends for one afternoon, let each friend explicitly agree to enter, and keep eligible teammates together at departure. The ordinary Schedule remains a complete way to enter a dungeon. Give everyone enough information to know when they leave and why a planned seat might fall through.
+
+**Non-goals.** Persistent parties or saved lineups, roles and group chat, cross-dungeon parties, public group browsing, a manual launch or a different combat/reward system. Players may be offline at departure under the existing scheduled-activity participation rules.
+
+## Approaches
+
+1. **Recommended · One afternoon on acceptance.** Create a dated party from Schedule. Inviting commits the leader for that afternoon and accepting commits the recipient. A one-time dungeon choice is explicit and leaves the repeating day intact. A player can join even if they normally train in the afternoon.
+2. **Matching schedules only.** Attach the party to the selected slot and require everybody to save the same repeating dungeon first. Simpler scheduling, with extra steps for a single run and the risk of unintentionally repeating the dungeon.
+3. **Confirm the roster after invites.** Require the leader to return and lock the accepted players. Gives control over the final roster and adds a failure point when the leader is away.
+
+## Player flow
+
+1. **Recommended · Open from Schedule.** The afternoon Dungeon choice shows **Party**, **Auto grouping** and **Choose party**. Place this beside the chosen dungeon’s start time, making the dated run distinct from **Repeating schedule**. Choosing a dungeon in an unsaved draft is enough to open the party panel. Creating a party sets that one afternoon only. **Save schedule** remains the action that saves the repeating day.
+2. **Recommended · Invite up to two friends.** **Choose party** shows the dungeon, its unlock level, the start time in the player’s clock and the current rule’s base cost. Show accepted Friends with public gladiator names and levels. Mark a low-level friend with **Level {level} needed**. The first **Invite** makes the inviter the leader and creates their one-time choice. A pending invitation holds one of two invite places until it is accepted, declined, withdrawn, or expires. **Cancel invite** frees it. A repeat click returns the same invitation.
+3. **Recommended · Let recipients choose.** Put actionable invites in the existing header’s Notifications entry and the invitee’s Schedule. The prompt shows exactly one dungeon, one next afternoon, who invited them and the normal stamina cost. **Accept** replaces their planned activity for that afternoon only. **Decline** leaves their plan intact. If already accepted into a different party at that time, leave it first. Pending invitations show the inviter and proposed run. After acceptance, members see the party roster and whether each seat has been accepted. Their stash, stamina total and other activities stay private.
+4. **Recommended · Show the roster until the cutoff.** **Party full** means three accepted players, including the leader. **Leave party** releases an accepted seat and restores that player’s underlying afternoon choice. **Cancel party** restores everyone’s underlying choices and withdraws pending invitations. A save to the repeating plan updates the underlying choice and keeps the dated party, with the scheduled override visible. The full panel still shows the existing level and stamina conditions.
+5. **Recommended · Let the afternoon boundary launch.** A full eligible party enters together. An eligible pair stays together and can receive an eligible bot or hired fighter. A single eligible member joins ordinary automatic grouping for that dungeon. Anyone who cannot afford the activity follows the existing Rest fallback. Before the boundary publishes, show **Getting your party ready…**. Read the committed assignment before showing **Your party is entering {dungeon}.** and the existing **Watch live** action. A solo member who falls back to automatic grouping receives a private explanation. The existing dungeon view, Results, scheduled departure and replays cover the activity.
+
+## Exact player text
+
+Braces indicate a value filled with existing catalog, player or clock data. The highlighted strings in the mockup use Troll Hall at 19:20 and illustrative gladiators. The game already has **Schedule**, **Troll Hall**, **40 base stamina**, **Notifications**, **Watch live**, **Camp**, **Try again**, and the named Rest fallback. Keep their existing meaning and copy.
+
+| Place | New copy |
+| --- | --- |
+| Schedule and choice | **Party** · **Auto grouping** · **Choose party** · **Next afternoon · {time}** · **For this run only. Your repeating schedule stays the same.** · **Friends** · **Invite** · **Level {level} needed** · **No friends can join this run.** |
+| Leader’s roster | **Dungeon party** · **Leader** · **Invite sent** · **Accepted** · **Open seat** · **Cancel invite** · **Invite players** · **Cancel party** · **Back to Schedule** |
+| Invitation | **Dungeon invite** · **{name} invited you to {dungeon}.** · **If you accept, you’ll do this dungeon for one afternoon.** · **Your repeating schedule stays the same.** · **Accept** · **Decline** · **Invite declined.** · **This invite is no longer available.** |
+| Accepted or full | **You’re in the party.** · **Leave party** · **Party full** · **Your party enters when the afternoon starts.** · **Entry depends on level and stamina.** |
+| Start and fallback | **Getting your party ready…** · **Your party is entering {dungeon}.** · **Your party could not enter together. You joined automatic grouping.** |
+| Other command outcomes | **You’re already in a party for this afternoon. Leave it to join another.** · **This afternoon has already started.** · **This party changed. Review it and try again.** · **{name} can’t join this run.** · **This party was cancelled. Your repeating schedule applies.** · **You’ve sent too many invites. Try again later.** |
+
+The last row and empty-state message are implementation copy for edge cases. The standard invite questions, acceptance, full roster, start and fallback are all in the mockup.
+
+## Data and commands
+
+**Recommended · Proposed SQL38, after M42.** Use a new source such as `supabase/sql/38-dungeon-parties.sql` after the Friends source, with a fresh migration after M42 and after the Friends migration. SQL numbers are provisional until the implementation branches join. Keep the party entities separate from the retained combat rules and run records. There are no changes to `24-dungeons.sql`, `35-balance.sql` or any historical migration. Feature-enable only after the database, worker and command service all support the new payload, then enable the client entry point. An old queue item continues to use its frozen input. [Migration guide](../../operations/migrations.md)
+
+| Private data | Use |
+| --- | --- |
+| `dungeon_parties` | Party ID, leader gladiator, dungeon ID, exact afternoon slot, state and revision. One active party a leader can manage per slot. Party IDs are opaque. |
+| `dungeon_party_members` | Party and invitee gladiator, owning account, same afternoon slot, state, invitation timestamp and response timestamp. Leader is an accepted member created in the same transaction as the first invitation. A partial unique constraint allows at most one active accepted seat per gladiator/slot across parties. Enforce the three-seat bound under the party lock. Pending invites count toward the two friend places. Index player/slot and pending invites by recipient. |
+| Boundary and readback | At cutoff, retain the one-time consent with the immutable activity input, privately. Keep the existing requested activity shape, ordinary schedule revision and public timeline shape. Put only the validated activity IDs in the private grouping job. Derive the private “getting ready”, “entering”, or regrouped state from boundary and assignment. |
+
+**Recommended · Commands.** Authenticated `create-dungeon-party` takes the dungeon, exact next afternoon slot, and first recipient. `invite-to-dungeon-party`, `answer-dungeon-party-invite`, `cancel-dungeon-party-invite`, `leave-dungeon-party` and `cancel-dungeon-party` take an opaque invite or party reference and a revision where needed. Reuse idempotent operation receipts. Retry an unconfirmed response with the same operation ID and arguments. Refresh a stale revision before sending a new operation. Process participant reads through owner- and role-scoped server paths. Use existing game clock preference for display and server time for the cutoff.
+
+**Recommended · Guard writes.** Resolve owner and gladiator server-side. Enforce level, active human account, accepted Friends relationship with the leader, same slot, supported dungeon, open party, pending recipient and cutoff on create/invite/accept as appropriate. Hold a short slot guard shared with the boundary, then party and membership locks in a stable order. Sample server time after locks and reject mutations at or after the exact slot cutoff even during catch-up. Use the same slot guard for any block operation affecting a current party, with a consistent lock order. Concurrent acceptance into two parties yields one seat. Simultaneous accept and cancellation resolve once. Keep the committed receipt replay separate from fresh authorization. Rate-limit before writing: start at 6 sends per owner per game day and one pending invitation for the same recipient, party and slot. Back off duplicates, throttle inbox fan-out and use the shared Friends block check. Omit private eligibility details about other players. Deny direct client table writes and unrelated reads. Age out resolved/expired invitations after seven days under the existing cleanup job. Keep durable run history on existing paths.
+
+**Recommended · Friendship changes.** Removing a friend closes an unaccepted invitation. An already accepted seat records consent for this run. A block before cutoff revokes any outstanding direct invitation between the two accounts. If both are already accepted, cancel the selected party and restore members’ repeating choices with a generic cancellation. The block covers direct invitations and private party views. Ordinary public game matchmaking follows its existing rules.
+
+## Boundary and rule fit
+
+- **Recommended · Freeze on the existing timeline.** A party targets one `slot_index` in the afternoon. At the authoritative cutoff freeze dated consents. Phase 5, `private.boundary_snapshot`, reads the effective repeating revision and applies the accepted override to the chosen activity before health potions and cost inputs are frozen. Keep the original revision for provenance and a separate private reference for the override. Retain ordinary builds, level gates, actual stamina including overload, potion limits and idle participation. Phase 6, `boundary_check_stamina`, resolves unaffordable entries to Rest as it does now.
+- **Recommended · Pin only eligible entrants.** In phase 7, `grouping_input` attaches a versioned optional field of disjoint sets of two or three accepted activity IDs that survived the preceding phases in the same slot and dungeon. A single survivor stays in the ordinary pool. The worker’s `groupDungeon` handles pinned sets first as fixed rosters, then uses the current deterministic `partitionByStrength` for the remaining entrants. Every human appears exactly once. For the optional bot seat, preserve hardest-dungeon ordering, unique bot assignment and the global `3 × ceil(eligible humans / 3) − eligible humans` cap. Keep automatic groups first in the order that consumes the fixed bot pool. Remaining vacancies in either path use existing role-based hired fighters. Keep deterministic run IDs and seeds, with stable sorting of pinned groups and seat 0 assigned to the eligible leader where present.
+- **Recommended · Verify at the existing commit point.** Extend `accept_grouping` to validate set membership against the frozen input, prove each pinned set shares one run, prevent extra auto humans in a pinned pair, and retain all existing identity/build/one-activity-per-run checks before writing any runs. Keep optional-input semantics compatible with previously queued jobs. Phase 8 owns stamina debit and publication. A party never writes a second run or starts settlement. The existing committed assignment feeds the existing viewer, fights, rewards, titles, and replays. Existing rules versions and balance remain authoritative (40 base stamina in the current rules, Wolf Den 3, Raider Stronghold 7, Troll Hall 12). [Dungeon SQL](../../../supabase/sql/24-dungeons.sql) · [Current balance SQL](../../../supabase/sql/35-balance.sql) · [Grouping domain](../../../supabase/functions/_shared/domain/dungeon-grouping.ts) · [Schedule](../../../src/features/schedule/SchedulePanel.tsx) · [Run view](../../../src/features/dungeon/DungeonView.tsx)
+
+**Later implementation verification.** Exercise two competing accepts, a blocked or withdrawn seat, a contender waiting across the cutoff, low stamina and inactive characters, mixed auto/duo/full cohorts, stable bot/hireling allocation, retained job replay and duplicate start/settlement. Compare migrations-only replay against source, run the access audit and verify recipient-only reads. Class new tables in the capacity model and check that historical SQL replay helpers preserve the new definitions.
+
+## Phone and desktop
+
+**Recommended · Desktop.** Keep the Schedule visible. Open the party panel beside it where space permits and use the existing adjacent-panel spacing and focus behavior. Add a party invite entry to the owner’s existing notifications panel. Wide-menu and pinning preferences can shift the location. Tab through friends and actions, use Escape to close, and return focus to the action that opened the panel.
+
+**Recommended · Phone.** Show the party panel as a stacked sheet that returns to the afternoon card. Keep heading, time and invite action reachable at 360 px, with 44 px action targets, room for wrapped names and an internally scrolling member list. No action depends on hover. Announce invitation, seat or entry changes once through status text and keep focus with the action on a refused command.
+
+## Open questions for Avi
+
+1. **Who can be invited?** **Recommended · Accepted Friends.** Or allow invites from any public gladiator card.
+2. **What should acceptance schedule?** **Recommended · One afternoon only.** Or require the same dungeon in each player’s repeating Schedule.
+3. **Who fills the third seat of a duo?** **Recommended · An eligible bot or a hired fighter.** Or try an eligible automatic player before helpers.
+4. **Does the leader confirm the roster?** **Recommended · The party enters when the afternoon starts.** Or require the leader to confirm before the cutoff.

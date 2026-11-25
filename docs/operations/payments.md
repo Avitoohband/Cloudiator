@@ -295,8 +295,135 @@ return action with the local test session. Keep approval URLs and buyer or card 
 
 The harness appends each case to `C:\Avi\Studies\Projects\Cloudiator\logs\p20-payments-sandbox-20261125\results.jsonl`
 when writable, with fallback to `codex-evidence/payments-sandbox/results.jsonl` in Design. Keep the order UUID for the
-refund step and record the guest card option separately. Part B verifies actual signed webhook delivery against a
-public HTTPS endpoint after Avi chooses staging or a tunnel and registers the webhook.
+refund step and record the guest card option separately.
+
+### Task 15 Part B (staging)
+
+Use Avi's free Frankfurt project `zfjmhzhpzmfomedkxbhl` and the same **PayPal Sandbox REST app** as Part A. The isolated
+Supabase workdir is `C:\Avi\Studies\Projects\Cloudiator\staging-workdir`. `cloudiator` is production. Never link Design
+or use the `claude` worktree for this run. Keep passwords, keys, approval URLs and webhook payloads out of chat and saved
+terminal logs.
+
+1. Claude prepares the workspace from Design (`claude/2.0`, `6c33959` or later with the M01–M42 migration set), using
+   the installed CLI 2.120.0. Run these in the same PowerShell session and stop if any step fails.
+
+   ```powershell
+   $Design = 'C:\Avi\Studies\Projects\Cloudiator\design'
+   $Stage = 'C:\Avi\Studies\Projects\Cloudiator\staging-workdir'
+   $StageRef = 'zfjmhzhpzmfomedkxbhl'
+   $Cli = Join-Path $Design 'node_modules\@supabase\cli-windows-x64\bin\supabase.exe'
+   Set-Location -LiteralPath $Design
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\staging\prepare.ps1
+   ```
+
+2. Claude runs the printed link command. Avi enters the **staging** database password at the CLI prompt if prompted.
+   Leave the password out of the command and environment.
+
+   ```powershell
+   & $Cli link --project-ref zfjmhzhpzmfomedkxbhl --workdir $Stage --profile supabase
+   ```
+
+3. Avi opens the PayPal Developer Dashboard, switches to **Sandbox**, opens the Part A REST app and adds this webhook:
+   `https://zfjmhzhpzmfomedkxbhl.supabase.co/functions/v1/payment-webhook`.
+   The merged handler accepts these events. Subscribe to the matching entries offered by PayPal for that app.
+
+   - `CHECKOUT.ORDER.APPROVED`
+   - `PAYMENT.CAPTURE.COMPLETED`
+   - `PAYMENT.CAPTURE.PENDING`
+   - `PAYMENT.CAPTURE.DENIED`
+   - `PAYMENT.CAPTURE.DECLINED`
+   - `PAYMENT.CAPTURE.REFUNDED`
+   - `PAYMENT.CAPTURE.REVERSED`
+   - `CUSTOMER.DISPUTE.CREATED`
+
+   Avi copies the new webhook ID and enters it privately. Node 22.19 or later is required. The generator reads the
+   Part A `.env.edge.sandbox.local` in memory, writes the eight staging settings and prints their names. Supabase
+   supplies the hosted URL and keys. Keep the generated file for the reconcile step. Its bearer is fresh on each generation.
+
+   ```powershell
+   $WebhookId = Read-Host 'PayPal Sandbox webhook ID'
+   node .\scripts\staging\make-staging-secrets.mjs $WebhookId
+   Remove-Variable WebhookId
+   ```
+
+4. Claude deploys from the linked staging workdir with Docker Desktop running for Edge bundling. The script checks the
+   staging link, requires all 42 exact migration filenames and empty seeds and roles in the structured dry run, pushes
+   the migrations, deploys the four staged functions using `verify_jwt = false` from `config.toml`, and sets the Edge
+   secrets. A non-pristine or partially applied project stops the migration gate. Keep the reconcile Vault URL and
+   secret unset so the signed webhook proof runs independently of scheduled reconciliation.
+
+   ```powershell
+   Set-Location -LiteralPath $Stage
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Design\scripts\staging\deploy.ps1"
+   ```
+
+5. Claude opens checkout on staging. Expect one row with `sandbox` and `checkout_enabled: true`. The harness uses
+   staging's legacy `anon` and `service_role` API keys and hosted email Auth. It creates its disposable test user
+   through Auth Admin, installs its Google test identity through the linked Management API, and creates the test
+   gladiator through `game-command`.
+
+   ```powershell
+   & $Cli db query --linked --workdir $Stage --project-ref $StageRef --profile supabase --agent no --output-format json "update public.payment_settings set checkout_enabled=true, environment='sandbox' where singleton and environment='fake' and not checkout_enabled returning environment, checkout_enabled"
+   Set-Location -LiteralPath $Design
+   node .\scripts\sandbox-purchase.mjs --target staging buy supporter-banner
+   ```
+
+6. Avi approves the purchase as the sandbox buyer. When redirected to `https://example.com`, leave the harness paused.
+   A placeholder or missing page at the return URL is fine.
+   In the **staging** Supabase SQL Editor, Claude or Avi runs the following readback with the printed Cloudiator order
+   UUID. Wait for `paid`, one active grant and one `completed_events` before pressing Enter. In PayPal Sandbox Webhook
+   Events, Avi checks the `PAYMENT.CAPTURE.COMPLETED` delivery to staging returned 2xx, resends **that same event**, and
+   checks for another 2xx. Rerun the readback and require the same single completed event and single active grant.
+   Press Enter to finish the buy. Use real sandbox deliveries for this check.
+
+   ```sql
+   select o.status,
+     (select count(*) from public.entitlements e where e.order_id=o.id and e.status='active') as active_grants,
+     (select count(*) from public.entitlements e where e.order_id=o.id and e.status='revoked'
+        and e.revoke_reason='refund') as refunded_grants,
+     (select count(*) from private.payment_events e where e.order_id=o.id and e.environment=o.environment
+        and e.event_type='PAYMENT.CAPTURE.COMPLETED' and e.outcome_kind='completed') as completed_events,
+     (select count(*) from private.payment_events e where e.order_id=o.id and e.environment=o.environment
+        and e.event_type='PAYMENT.CAPTURE.REFUNDED' and e.outcome_kind='full-refund') as refund_events
+   from public.payment_orders o
+   where o.environment='sandbox' and o.id='<printed Cloudiator order UUID>'::uuid;
+   ```
+
+7. Claude runs the remaining purchases and cancellation one at a time. For each buy, Avi approves and presses Enter
+   after the redirect. On `cancel`, Avi cancels before approval. Expect `paid` and one active entitlement for each buy,
+   and `cancelled` and zero entitlements for the cancellation.
+
+   ```powershell
+   node .\scripts\sandbox-purchase.mjs --target staging buy camp-dog
+   node .\scripts\sandbox-purchase.mjs --target staging buy bag-slots
+   node .\scripts\sandbox-purchase.mjs --target staging cancel
+   ```
+
+8. Avi issues a **full refund** in the PayPal Sandbox seller account for the Supporter Banner purchase. Match PayPal's
+   invoice reference to its printed Cloudiator order UUID. Require a 2xx `PAYMENT.CAPTURE.REFUNDED` delivery and rerun
+   the staging SQL readback **before** invoking reconciliation. Expect `refunded`, zero active grants, one refunded
+   grant and one `refund_events`. Then run the refund-check and forged case. The forgery must receive the handler's
+   HTTP `400 invalid` response and leave the payment rows unchanged. Wait for outstanding legitimate deliveries to
+   settle before taking the before and after snapshots.
+
+   ```powershell
+   $OrderId = Read-Host 'Cloudiator order UUID for the refunded Supporter Banner'
+   node .\scripts\sandbox-purchase.mjs --target staging refund-check $OrderId
+   node .\scripts\sandbox-purchase.mjs --target staging forged-webhook
+   ```
+
+9. Claude closes staging checkout and confirms the returned row is `sandbox` with `checkout_enabled: false`. Record
+   the sanitized results with Cloudiator order UUIDs and case outcomes. Remove the temporary secrets file when finished.
+
+   ```powershell
+   & $Cli db query --linked --workdir $Stage --project-ref $StageRef --profile supabase --agent no --output-format json "update public.payment_settings set checkout_enabled=false where singleton and environment='sandbox' returning environment, checkout_enabled"
+   Remove-Item -LiteralPath (Join-Path $Stage '.env.staging.local')
+   ```
+
+10. Avi decides whether to retain staging. If deleting, Avi removes this staging URL from the PayPal Sandbox app and
+    opens the Supabase dashboard for `zfjmhzhpzmfomedkxbhl`. In that project's **Settings → General**, confirm the ref
+    and choose **Delete project**. Leave the project named `cloudiator` alone. After deletion the isolated local workdir
+    can be removed.
 
 ## Payment secret rotation
 

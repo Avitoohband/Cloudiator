@@ -22,6 +22,18 @@ test('rejects invalid input without repeating it', () => {
   }
 });
 
+test('targets only the fixed staging backend and requires staging for the forged webhook case', () => {
+  assert.deepEqual(parseArgs(['--target', 'staging', 'buy', 'camp-dog']),
+    { target: 'staging', case: 'buy', sku: 'camp-dog' });
+  assert.deepEqual(parseArgs(['--target', 'staging', 'refund-check', orderId]),
+    { target: 'staging', case: 'refund-check', orderId });
+  assert.deepEqual(parseArgs(['--target', 'staging', 'forged-webhook']), { target: 'staging', case: 'forged-webhook' });
+  for (const args of [['--target', 'production', 'buy', 'camp-dog'], ['forged-webhook'],
+    ['--target', 'staging', 'forged-webhook', 'extra'], ['--target', 'staging', 'cancel', '--target', 'staging']]) {
+    assert.throws(() => parseArgs(args), /^Error: Usage: node scripts\/sandbox-purchase\.mjs /);
+  }
+});
+
 test('outputs only allowlisted checkout and ledger data, even with fake credentials in input', () => {
   const fakeEnv = {
     ANON_KEY: 'fake-anon-example', PAYMENT_RECONCILE_SECRET: 'fake-reconcile-example',

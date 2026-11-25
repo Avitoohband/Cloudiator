@@ -30,15 +30,15 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 ### Built
 
-- Your look, worn title and tournament entry can change up to 200 times a game day in all. Choosing what you already have changes nothing and is not counted.
+- Change your look, worn title and tournament entry up to 200 times a game day in all. Unchanged choices don’t count. Each account gets up to 1,000 saved actions a game day. After that, you’ll see "Too many actions today. Try again tomorrow."
 - Buying from other players on the Marketplace unlocks when your gladiator reaches level 3. Selling, listing and the shops are open from the start, and new gladiators still get 100 gold.
 - Tournaments: dates under the leagues (Latest and Earlier) open each league's past seven days: brackets, placements and bout replays. Finished tournaments say when replays expire and which round you were eliminated in.
 - Daily reward: the gift button by Messages has a gold dot when ready. Claim once a day from 00:00 UTC: Days 1 to 6 give 10 to 20 gold; Day 7 gives 1 salvage and 2 renown (full bag: 4 gold for the salvage). Miss a day: back to Day 1.
-- Each account can make up to 1,000 saved actions a game day (purchases, sales, listings, schedule and build changes and the like). Past that the game says "Too many actions today. Try again tomorrow."
-- Potions: the Healer sells stamina for 20 gold (+30 stamina, up to 2 a game day) and health for 15 in Shops › Potions; 10 of a kind share a bag slot. Click the Healer in camp. Drink stamina from its Inventory card or My gladiator's bar.
-- A health potion is drunk by itself in any fight when health falls below the share you set next to Stance (40% for a new gladiator). It restores 40% of health, one a fight, and the replay shows the drink.
+- The Healer sells stamina potions for 20 gold (+30 stamina, max 2 a game day) and health potions for 15. Stacks hold up to 10. Below the Stance threshold (40% default), a health potion heals 40% automatically once per fight. Replays show it.
 - Salvage unused gear from its card, even account-bound gear: 1, 2 or 3 salvage by item level, plus 1 for uncommon and 2 for rare. Salvage cannot be undone.
 - The Forge, the third section of Inventory and shops, upgrades a weapon with salvage: +1, +2 and +3 cost 2, 4 and 6, and each adds damage. Upgrades stay with the weapon, and every card names it, such as Sword +2.
+- Supporter shop, a new section of Inventory and shops: the Supporter Banner ($2.99), a camp dog that follows your gladiator ($3.99) and +10 bag slots ($1.99 or 300 renown, up to 90). Pay on PayPal's page; a card works without an account.
+- Choose your banner and pet under Looks in My gladiator › Worn equipment. Redeem each giveaway code once per account in the Supporter shop. Nothing paid gives a combat bonus, and a fully refunded item is taken back.
 - ✦ Showoff card on every gladiator's card opens a big card: the gladiator in its worn gear, its title, its titles and four achievements. It shows nothing private.
 - Menus are smaller and scroll by default. Switch between one scrolling list and pages, and between Small, Medium and Large menus, from the two buttons at the top of any menu or in Settings.
 - Combat: critical hits are rarer but stronger, and Precision raises their damage (up to double). In the Arena, health is 123 + 3.25 per Vitality, each weapon plays its own way, Spear and Bow beat sword and shield, renown weapons aim better.

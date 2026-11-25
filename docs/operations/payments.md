@@ -1,5 +1,161 @@
 # Payments runbook
 
+Use a private database-owner session against the intended project. Confirm the environment before acting and get Avi's explicit
+go for hosted writes or live money. Follow the [deployment roles and safety rules](deployment.md#roles-and-safety-rules).
+Keep incident notes to order references, statuses, times and corrective actions. Keep raw provider responses, webhook bodies,
+buyer details, approval links, request keys and credentials out of incident evidence.
+
+## Checkout and prices
+
+Checkout starts closed. Pausing stops new PayPal orders. Capture, webhook handling, reconciliation and refunds continue
+for existing orders. The selected database environment must match Edge `PAYPAL_ENV`. Before switching environments, pause
+checkout, settle in-flight orders and review outstanding cases in the old environment. The payment functions only act on
+the configured environment. Avi opens live checkout only after the seller checks and release approval.
+
+```sql
+select environment, checkout_enabled from public.payment_settings where singleton;
+
+-- Pause checkout in the confirmed project.
+update public.payment_settings set checkout_enabled = false
+where singleton returning environment, checkout_enabled;
+
+-- Open after approval. Match the confirmed target to the Edge PAYPAL_ENV.
+update public.payment_settings set checkout_enabled = true
+where singleton and environment = '<confirmed-environment>' returning environment, checkout_enabled;
+```
+
+The catalog owns the USD price in cents. For example, an approved change from $2.99 to $3.49 would use the following
+comparison against the expected old price. An empty result calls for a readback before any retry. Existing reserved orders
+keep their original price and currency. New reservations use the new price, so coordinate public price copy with the change.
+
+```sql
+update public.paid_catalog set amount_minor = 349
+where sku = 'supporter-banner' and currency = 'USD' and amount_minor = 299
+returning sku, amount_minor, currency;
+```
+
+## Order states
+
+Read `status` for the current state. The order can retain payment or close times from an earlier state. Repeated deliveries
+for the same settled event and capture cannot grant twice.
+
+| State | What it means |
+|---|---|
+| `created` | Cloudiator reserved the order and froze its price. The PayPal order has yet to be attached. |
+| `open` | The PayPal order is attached and can be approved or cancelled. |
+| `capturing` | A capture has started. Reconcile using the stored PayPal order and stable request key. |
+| `pending` | PayPal reported a pending capture. Wait for the provider outcome. |
+| `paid` | The verified capture granted one entitlement. |
+| `failed` | PayPal declined the attempt. A later confirmed capture can require review. |
+| `cancelled` | An unpaid order was closed. A later confirmed capture can require review. |
+| `review` | Investigate the PayPal outcome. A previously granted entitlement stays active on a partial refund or dispute. A new payable reservation for the same account, SKU and environment is blocked. |
+| `refunded` | PayPal confirmed a full refund. Any active entitlement from that order was revoked. |
+| `reversed` | PayPal confirmed a reversal. Any active entitlement from that order was revoked. |
+
+The transition rules below follow the settled implementation, including the ledger's early-refund decision.
+
+| Verified outcome | From | Result |
+|---|---|---|
+| Completed capture | `created`, `open`, `capturing`, `pending` | `paid` and one grant in the lowest free slot. A refund or reversal tombstone takes precedence and prevents a grant. An existing grant for the order or a full SKU allowance sends it to `review` without a new grant. |
+| Completed capture | `cancelled`, `failed` | `review` without a grant, or `refunded` / `reversed` if the capture has a matching tombstone. |
+| Completed capture | `paid`, `review`, `refunded`, `reversed` | Unchanged for a matching capture. |
+| Pending | `created`, `open`, `capturing` | `pending`. |
+| Declined | `open`, `capturing`, `pending` | `failed`. |
+| Buyer has yet to approve | `capturing` | `open`. |
+| Cancelled | `created`, `open` | `cancelled`. |
+| Full refund or reversal | `created`, `open`, `capturing`, `pending`, `paid`, `review` | `refunded` / `reversed`. Record a tombstone and revoke the order's active entitlement, if any. |
+| Full refund or reversal | `cancelled`, `failed`, `refunded`, `reversed` | Status stays as it was. Record the tombstone and keep a newly reported capture linked for accounting. |
+| Partial refund or dispute | `created`, `open`, `capturing`, `pending`, `paid` | `review`. An existing grant stays active. |
+| Partial refund or dispute | `cancelled`, `failed` | Status and grants stay as they were. A verified webhook leaves event metadata for investigation. |
+| Mismatch requiring review | `created`, `open`, `capturing`, `pending`, with no entitlement | `review` without a grant. A mismatch on an already granted or other-state order is audit-only. |
+
+Other valid outcomes leave status unchanged. A usable conflict with a verified event ID can leave an audit-only event.
+Without an event ID it can stamp `first_conflict_at_ms`. A valid later delivery can still settle an audit-only event.
+The settlement function rejects facts that fail its environment, order, capture or price checks.
+
+## Review and incidents
+
+Find open review cases and check the exact order's events and entitlement. Use `environment` to choose the correct PayPal
+dashboard. Compare the stored order, invoice reference (the Cloudiator order UUID), capture ID, payee, currency and original
+amount with PayPal. Read only the columns needed for the case.
+
+```sql
+select o.id, o.sku, o.amount_minor, o.currency, o.environment, o.status, o.updated_at_ms,
+       p.provider_order_id, p.capture_id, p.checked_at_ms, p.first_conflict_at_ms,
+       e.id as entitlement_id, e.status as entitlement_status
+from public.payment_orders o
+left join private.payment_provider_orders p on p.order_id = o.id
+left join public.entitlements e on e.order_id = o.id
+where o.status = 'review' and o.environment = '<confirmed-environment>'
+order by o.updated_at_ms, o.id limit 50;
+
+select event_id, event_type, outcome_kind, received_at_ms, audit_at_ms
+from private.payment_events
+where environment = '<confirmed-environment>' and order_id = '<order-id>'::uuid
+order by received_at_ms desc limit 50;
+```
+
+Use an order recheck whenever PayPal has new facts. The function queues a request after commit and returns its `pg_net`
+request ID. `NULL` means the Vault pair is unconfigured. A queued request or successful HTTP response alone proves neither
+a status change nor a refund. Check the reconciler's result counts, then read back the exact order and entitlement. Use the
+provider-backed transition and leave the order and entitlement guards enabled.
+
+```sql
+select private.recheck_payment_order('<order-id>'::uuid) as request_id;
+
+-- After commit, read the HTTP status and only the reconciler's result fields.
+with response as (
+  select status_code, timed_out,
+         case when status_code = 200 and content is json object then content::jsonb end as result
+  from net._http_response where id = <request-id>
+)
+select status_code, timed_out, result->>'checked' as checked, result->>'changed' as changed,
+       result->>'failed' as failed, result->>'cleanupOk' as cleanup_ok
+from response;
+
+select o.status, p.capture_id, p.checked_at_ms, e.status as entitlement_status, e.revoke_reason
+from public.payment_orders o
+left join private.payment_provider_orders p on p.order_id = o.id
+left join public.entitlements e on e.order_id = o.id
+where o.id = '<order-id>'::uuid and o.environment = '<confirmed-environment>';
+```
+
+- **Bag-slot order stuck in `review`.** Check the capture, the order's entitlement and the account's active `bag-slots`
+  grants across PayPal, renown and coupons. If PayPal collected an extra charge and the seller approves the refund, refund
+  the extra capture in PayPal. If the capture was partially refunded, refund the approved remaining balance and verify that
+  PayPal reports a full refund. Recheck the order. A verified full refund or reversal closes the reviewed order and frees
+  its checkout block. A partial refund keeps it in review. If the operator cannot verify the charge or the appropriate
+  outcome, leave it in review and escalate to Avi. Keep other valid grants in place. A slot taken back lowers capacity by ten
+  and existing items stay in the bag. New rows can be added once there is room.
+- **Partial refund or dispute on a `cancelled` or `failed` order.** Expect the verified webhook's event metadata and an
+  unchanged order, with no grant from that outcome. Check PayPal using the provider order and event IDs if the local
+  capture field is empty. Record the PayPal case reference and disposition in the restricted accounting record. Recheck
+  after the provider resolves it. A subsequent verified full refund or reversal records and links a tombstone even if
+  the terminal status stays the same.
+- **Seller wins a dispute.** Record the PayPal case result and recheck the capture. A completed capture leaves `review`
+  in place. Verify whether an entitlement is already active. The same-SKU checkout hold remains. Escalate to Avi if it
+  needs to be cleared while keeping the payment. An operator “resolve as paid” action would require a change to
+  `private.guard_payment_order` and a settlement path that verifies the capture and available entitlement slot.
+- **Refunds and chargebacks.** Issue approved refunds in the matching PayPal account and environment. Manage disputes
+  and chargebacks in PayPal. Recheck or verify delivery of the relevant webhook. A full refund or reversal revokes the
+  affected order's active grant and clears its equipped Supporter Banner or camp dog if present. Partial refunds and open
+  disputes can hold the order for review while a prior grant remains active. Revoking a grant in Cloudiator moves no money.
+- **Webhook failures.** Check the endpoint URL, registered event types, PayPal app and `PAYPAL_WEBHOOK_ID`, then compare
+  PayPal's delivery status with the Edge response code. Structural/header failures give `400`, a bad signature gives
+  `401`, the shared verified limit gives `429`, and retryable verification or reconciliation failures can give `503`.
+  After correcting the cause, use PayPal redelivery and recheck the affected order if needed. The sweep is a fallback
+  for recent captures. Use actual sandbox events to check signature handling.
+- **Stuck `capturing` order.** Look up the PayPal order before retrying anything, then request `recheck_payment_order`.
+  The reconciler looks for a matching capture first and retries an approved order with the same capture key. If PayPal
+  reports that approval never occurred, the reconciler can restore `open` and close an expired or voided order. If it
+  stays stuck, check the cron, Vault/Edge match, reconciler `failed` count and PayPal status. Escalate with the order
+  reference and timestamps. Keep the buyer on the original case until it resolves.
+- **Duplicate charge.** Confirm that PayPal shows two distinct captures that moved money. Identify the legitimate
+  capture and the duplicate, and check any grants by exact order ID. Pause new checkout if more than one order is
+  affected or the cause is still active. If both captures appear under a single provider order, escalate the case to
+  Avi before refunding. The ledger expects one capture per order. For separate orders, refund the verified duplicate
+  in PayPal with Avi's approval, then recheck and confirm that the legitimate grant remains active.
+
 ## Coupon operations
 
 Run issuance from a private terminal with the intended database owner's `CLOUDIATOR_DB_URL` set as in
@@ -14,6 +170,17 @@ issues a generated code that expires in seven days:
 ```powershell
 $couponExpiry = [DateTimeOffset]::UtcNow.AddDays(7).ToUnixTimeMilliseconds()
 node scripts/issue-coupon.mjs --sku camp-dog --max-redemptions 25 --expires-at-ms $couponExpiry --note 'Event giveaway'
+```
+
+The script calls this operator-only SQL with bound parameters. Passing `NULL` generates a code and the query returns it
+once. Use the script for issuance so the generated output stays in the private terminal.
+
+```sql
+select coupon_id, code from private.create_coupon(
+  null::text, 'camp-dog', 25,
+  floor(extract(epoch from (clock_timestamp() + interval '7 days')) * 1000)::bigint,
+  'Event giveaway'
+);
 ```
 
 For an existing code, enter it at PowerShell's hidden prompt and pass it over stdin:
@@ -61,3 +228,105 @@ equipped look or lower bag capacity. Items already in an over-capacity bag stay 
 ```sql
 select private.revoke_entitlement('<entitlement-id>'::uuid);
 ```
+
+Verify the entitlement status and revoke reason against that ID. Use PayPal separately for any approved money refund.
+
+## Reconciliation and webhook budgets
+
+- `cloudiator-payments-reconcile` runs every ten minutes. It calls `private.dispatch_payment_reconcile()`, which dispatches
+  nothing until Vault `payment_reconcile_url` and `payment_reconcile_secret` are set. `pg_net` allows 75 seconds. The Edge
+  gives order checks a 60-second deadline and still attempts cleanup. Each PayPal request has at most 15 seconds and also
+  observes the run deadline. The response exposes `checked`, `changed`, `failed` and `cleanupOk`.
+- A scheduled run selects up to 20 orders in the current environment. Unfinished orders become due after ten minutes.
+  Oldest eligible checks go first in each group. Up to ten places are reserved for `paid` or `review` captures within
+  180 days of the last order status change. Acknowledged sweep rows wait a day. The first scheduled tick each hour can
+  run only the sweep if its oldest capture is already at least an hour overdue. Orders skipped or interrupted by the
+  deadline keep their place. A sustained delay calls for checking the backlog, cron and Edge results.
+- The webhook has two budgets. Structurally valid, supported requests reach a per-isolate PayPal verification bucket
+  of 30 admissions, with one token returned every two seconds. Exhaustion returns `503` with a retry delay. Only a
+  verified signature reaches the shared database budget of 120 verified requests per rolling minute. Exhaustion there
+  returns `429` with a retry delay. The independent capture sweep can catch missed refunds and reversals.
+
+## Fake and sandbox environments
+
+Use the Design worktree that serves the local Cloudiator stack. For the fake, `node scripts/make-fake-payment-env.mjs`
+copies non-payment Edge settings in memory and writes `.env.edge.fake.local` with fake payment settings. It prints names
+only and preserves `.env.edge.local`. Both files are git-ignored. Use the same generated file for the fake server, Edge
+and test harness. Regenerating it creates fresh fake credentials, so restart both servers if it changes.
+
+1. Start `node tests/fixtures/fake-paypal.mjs --fake-env` on port 54399 and verify `/health` is reachable from the local
+   database container via `host.docker.internal:54399`.
+2. Serve Edge with `--env-file .env.edge.fake.local` and use database `payment_settings.environment = 'fake'`.
+   In the DB test shell set `$env:CLOUDIATOR_EDGE_ENV = '.env.edge.fake.local'` before `npm run test:db`.
+3. **Before the Task 15 sandbox test**, stop the fake and re-serve Edge with `--env-file .env.edge.local` using
+   [local runtime recovery](local-runtime.md). Clear the test override with
+   `Remove-Item -LiteralPath Env:CLOUDIATOR_EDGE_ENV -ErrorAction SilentlyContinue`. Avi sets sandbox credentials and
+   `PAYPAL_ENV=sandbox` in `.env.edge.local`. Set the local database environment to `sandbox` and verify that both runtime
+   and test harness use the sandbox setup before opening local checkout. The fake integration suite uses the fake setup.
+
+## Payment secret rotation
+
+- **PayPal client secret.** Avi creates a new secret on the intended PayPal REST app. Avi installs it as
+  `PAYPAL_CLIENT_SECRET` with `npx.cmd --offline --no-install supabase secrets set --env-file <private-file> --project-ref <ref>`
+  using the private-file handling in the [worker rotation procedure](runbook.md#secret-rotation). Recheck a known
+  capture on a fresh Edge instance so it requests a PayPal access token with the new configuration. Confirm a
+  successful check before revoking the old secret. Clear temporary files and clipboard after use. Keep the secret
+  out of shell arguments, logs and chat.
+- **Reconciler bearer.** Rotate Edge `PAYMENT_RECONCILE_SECRET` and Vault `payment_reconcile_secret` together in the
+  same approved window. Avi first installs the new value as `PAYMENT_RECONCILE_SECRET_NEXT` on the Edge (at least 32
+  characters). Once Edge accepts both, Avi updates the Vault secret to the same new value. Check a dispatch end to end.
+  Then set the current Edge name to the new value, confirm dispatch again and remove the `_NEXT` name. A `401` from
+  reconcile calls calls for checking whether the two sides match. Keep `payment_reconcile_url` pointing at the intended
+  `/functions/v1/payment-reconcile` endpoint. If restoring to a new project, provision both Vault names before relying
+  on cron, since the database export excludes Vault secrets. Verify names and request results without printing values.
+
+## Privacy and retention
+
+Cloudiator stores the following payment records. PayPal is a separate controller for the buyer data it collects.
+Confirm the privacy notice and operating procedure against Israel's Privacy Protection Law and the GDPR before launch.
+
+| Record | Stored data |
+|---|---|
+| Order | Owner account UUID, SKU, amount, currency, environment, status and timestamps. The private provider row holds PayPal order and capture IDs, stable request keys, the approval link and check/audit times. |
+| Event | Event ID, type, environment, local order reference, outcome kind and receipt/audit times. |
+| Entitlement | Owner account UUID, SKU, slot, source, the order or redemption reference where applicable, status, grant/revoke times and revoke reason. |
+| Coupon | A SHA-256 digest of the normalized code, SKU, redemption limits/count and timestamps, plus an operator note. Redemptions link the coupon and the owner account. |
+
+Cloudiator never stores or logs the buyer's PayPal payer name, email, address, payer ID or card data from a payment.
+Keep coupon plaintext out of records and logs. Retain only the references needed for accounting and incident follow-up.
+
+| Record | Retention |
+|---|---|
+| Paid/accounting orders and entitlements | Seven-year accounting policy for Avi to confirm with his accountant. Automatic cleanup has no seven-year purge. |
+| Payment events | 180 days from receipt. The reconciler's cleanup removes up to 500 older events per pass. |
+| Unpaid orders | 90 days from last update for `cancelled` or `failed` rows without an entitlement or linked refund/reversal tombstone. Cleanup removes up to 500 eligible orders per pass. Their private provider rows cascade. |
+| Coupon failure budget | Ten failed attempts per account per UTC day. The per-account row holds only the last failure day and its count. The next day's first failure overwrites the old counter. There is no nightly deletion. |
+| `private.payment_reversals` | Keep indefinitely. Each tombstone records environment, capture ID, full-refund or reversal kind and time. It prevents a late completion from granting after that capture was refunded or reversed, even after event cleanup. Partial refunds and disputes do not make tombstones. |
+
+### Account erasure
+
+Keep `NO ACTION` on the accounting foreign keys to the account and keep the owner UUID and payment fields needed for
+accounting. Use an operator-assisted Auth soft-delete and pseudonymization path. Cloudiator has no self-serve account
+erasure action. In a disposable test account on the deployed Auth version, verify these steps before first use.
+
+1. Verify the requester's identity and account. Review unsettled charges, refunds and disputes. Keep account references
+   in the restricted case record and confirm which accounting fields must be retained.
+2. Block sign-in and revoke sessions through Auth. Verify how long issued access tokens remain valid. After Avi approves
+   the erasure, use Supabase Auth's server-side `auth.admin.deleteUser(accountId, true)` soft-delete option. Verify that
+   the identity is pseudonymized, access is disabled and the referenced `auth.users` row and payment records remain.
+3. Identify and remove or pseudonymize remaining personal identifiers in game-facing profile data as applicable.
+   Verify signed-out public views as well as the Auth and payment records. Track any unresolved profile cleanup with Avi.
+   Direct requests about PayPal-held buyer data to PayPal.
+
+**Open for Avi.** Should Cloudiator ever support hard deletion? That would need a separate design that preserves
+pseudonymous accounting links and addresses the Auth foreign keys and order/entitlement guards.
+
+## Seller checks before live checkout
+
+- Confirm PayPal Business eligibility for digital goods, the ability to receive USD and that “PayPal Account Optional” is
+  enabled. Verify whether a buyer can check out by card without a PayPal account before publishing that promise.
+- Confirm PayPal fees and ask about micropayment pricing for sales from $1.99 to $3.99.
+- Confirm with the accountant the Israeli tax invoice or receipt for each sale, VAT and income reporting, accounting
+  retention and treatment of EU VAT for digital services sold to EU consumers. PayPal's confirmation email is separate
+  from the seller's tax invoice or receipt. Confirm UK digital-service sales treatment if offered.
+- Confirm the published refund policy, Terms of Use, privacy wording and the support address buyers should use.

@@ -87,20 +87,20 @@
     },
     {
       "id": "cosmetics",
-      "title": "Cosmetic companions and gear looks",
-      "body": "The first paid looks are a Supporter Banner and a camp dog that follows your gladiator. Choose them under Looks in My gladiator. Weapon and armor dyes and skins come with 2.0 too. These are appearance items with no combat or progression bonuses.",
+      "title": "Original skins, banners and pets",
+      "body": "Buy original anime-style skins for $2.99 USD each in the Supporter shop. Choose a skin under Looks in My gladiator alongside your banner and pet. Skins change your gladiator's appearance in camp, the Arena, replays and Showoff cards, with no combat or progression bonuses. Look for the Supporter Banner, Camp dog and weapon and armor dyes in 2.0 too.",
       "patch": "2.0"
     },
     {
       "id": "showoff-card",
       "title": "Showoff card",
-      "body": "A \"Showoff card\" button on every gladiator's card opens a big card: the gladiator drawn large in its gear, with its banner and pet, its title, and its titles and achievements. It shows nothing private, such as gold or loot. Skins and dyes will show too.",
+      "body": "A \"Showoff card\" button on every gladiator's card opens a big card with the gladiator's equipped look, banner, pet, titles and achievements. In 2.0, it shows the skin you own and wear. It shows nothing private, such as gold or loot. Dyes will show too.",
       "patch": "2.0"
     },
     {
       "id": "crossovers",
-      "title": "Crossover skins and titles",
-      "body": "Special events made together with other games, YouTube creators or brands: skins in their style and a title you can earn during the event. Skins change looks only, with no combat bonuses. This comes after 2.0, once skins are in the game."
+      "title": "Licensed crossover skins and titles",
+      "body": "After 2.0, we want to work with other games, creators and brands on licensed crossover events. Each event can offer a skin to buy for a limited time and may include a title to earn. Skins change appearance only, with no combat bonuses. Every crossover needs the rights holder's or creator's permission."
     },
     {
       "id": "daily-reward",

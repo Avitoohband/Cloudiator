@@ -51,8 +51,8 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 - Choose Wide in Settings for more room on large screens in Inventory and shops, My gladiator and Marketplace. Sound starts off. Use the speaker or control music (30%) and effects (60%) separately in Settings.
 - Open Friends from Gladiators. Free spars use builds at acceptance. Replays last seven days. Spars give no rewards or rating changes. Invite friends to an afternoon dungeon. A hired fighter fills a duo's third seat. Auto grouping stays.
-- Pet cats, dogs, rabbits and birds in camp. Townsfolk gather behind Arena spectators every evening. From December 1–31 UTC, camp has Christmas snow, lights, a tree and wreaths. Turn decorations off in Settings.
-- Level caps at 20 and base points at 100. Gear and class bonuses are extra. The 28-day Season pass has a free track and a $4.99 cosmetic track, with rewards at 7 and 21 claimed days. Daily reward is separate.
+- Pet cats, dogs, rabbits and birds. Townsfolk gather behind Arena spectators every evening. Hide the Dec 1–31 UTC Christmas snow, lights, tree and wreaths in Settings. Level caps at 20 and base points at 100, plus gear and class bonuses.
+- The 28-day Season pass has free and $4.99 cosmetic tracks, with rewards at 7 and 21 claimed days. Daily reward is separate. Buy original anime-style skins for $2.99 each in the Supporter shop. Choose one under Looks for appearance only.
 
 ## 1.9.2 — Spending attribute points (2026-11-20)
 

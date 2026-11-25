@@ -392,6 +392,32 @@
   font-weight: 700;
 }
 
+.friendlyResult {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  background: #1b2336;
+  border: 1px solid #414b61;
+}
+
+.friendlyResult :is(h2, h3, h4, p) {
+  margin: 0;
+}
+
+.friendlyResult :is(h2, h3, h4) {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+
+.friendlyResult .endActions {
+  margin-top: 0;
+}
+
+.friendlyResult .endActions button {
+  min-height: 44px;
+}
+
 .endActions button:focus-visible,
 .barText:focus-visible {
   outline: 3px solid #ffe48f;

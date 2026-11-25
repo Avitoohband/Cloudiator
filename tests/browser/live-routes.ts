@@ -5,7 +5,7 @@
 // A visitor's Google sign-in goes through the same test-only consent page as identity.spec.ts (Approve or Cancel test
 // Google), and its PKCE exchange signs in `LiveTransport.googleUser`.
 import { createHash, randomUUID } from 'node:crypto';
-import type { BrowserContext, Request, Route } from '@playwright/test';
+import type { BrowserContext, Page, Request, Route } from '@playwright/test';
 import type { ActivitySummary, RevealedTimeline } from '../../supabase/functions/_shared/contracts/events';
 import type { GameMessage, MarketListing, OwnFeedback, OwnerState, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
@@ -282,6 +282,12 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
   const failing = new Set<string>();
   const google: GoogleSignIn = { user: data.googleUser ?? testUser('google@example.invalid'), challenges: new Map() };
   users.set(google.user.id, google.user);
+  // The envelope can read private notices in the background. Keep fixture reads out of a spec's command handlers;
+  // a social spec can supply its own later page route. Context routing below also covers the first request of a new page.
+  const socialRoute = (page: Page) => page.route(`${SUPABASE_URL}/functions/v1/game-command`,
+    route => isFriendsRead(route.request()) ? emptyFriends(route) : route.fallback());
+  await Promise.all(context.pages().map(socialRoute));
+  context.on('page', page => { void socialRoute(page); });
   await context.route(`${SUPABASE_URL}/**`, async route => {
     const request = route.request(), url = new URL(request.url());
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
@@ -308,6 +314,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       presences.push({ operationId: command.operationId, reader: readerOf(request) });
       return readerOf(request) === null ? json(route, { ok: false, code: 'unauthenticated' }, 401) : json(route, { ok: true });
     }
+    if (url.pathname === '/functions/v1/game-command' && isFriendsRead(request)) return emptyFriends(route);
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
     if (url.pathname === '/functions/v1/payment-checkout' && request.method() === 'POST') {
       if (readerOf(request) === null) return json(route, { ok: false, code: 'unauthenticated' }, 401);
@@ -391,7 +398,21 @@ export function isPresence(request: Request): boolean {
   try { return (request.postDataJSON() as { kind?: unknown } | null)?.kind === 'presence'; } catch { return false; }
 }
 
+/** Read-only Friends traffic belongs to the default live harness unless a case supplies social fixture data. */
+function isFriendsRead(request: Request): boolean {
+  if (request.method() !== 'POST') return false;
+  try { return (request.postDataJSON() as { kind?: unknown } | null)?.kind === 'read-friends'; } catch { return false; }
+}
+
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
+
+function emptyFriends(route: Route) {
+  const request = route.request();
+  if (!readerOf(request)) return json(route, { ok: false, code: 'unauthenticated' }, 401);
+  const { pane } = request.postDataJSON() as { pane?: string };
+  const value = pane === 'profile' ? { status: 'unavailable', requestId: null } : { rows: [], nextCursor: null };
+  return json(route, { ok: true, value });
+}
 
 const bearerOf = (request: Request) => /^Bearer (.+)$/.exec(request.headers().authorization ?? '')?.[1];
 /** A user id from the bearer token, or null for a visitor (the publishable key, or no token). */

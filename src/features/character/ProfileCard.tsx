@@ -41,6 +41,7 @@ import { ItemIcon } from '../inventory/ItemPresentation';
 import { profileBanner } from './looks';
 import type { ProfileRead } from '../../lib/api/reads';
 import type { Rules } from '@domain/types';
+import { FriendProfileActions, type ProfileFriends } from '../friends/FriendProfileActions';
 import type { Point } from '../../game/iso';
 import { useClockMode } from '../../lib/clock-setting';
 import type { MenuPlace } from '../shell/menu-prefs';
@@ -104,7 +105,7 @@ const RARITY_CLASS = { common: styles.rCommon, uncommon: styles.rUncommon, rare:
 export type CompareProp = { mine: CompareSide; on: boolean; onToggle(): void };
 
 export function ProfileCard({ actor, profile, profileFailed = false, own, ownPlace = null, record = null, followReason = null, following = false, nowMs, onFollow,
-  onWatch, onOpenMenu, onSpar, compare, history = null, onWatchHistory, initialHistory, rules }: {
+  onWatch, onOpenMenu, onSpar, compare, history = null, onWatchHistory, initialHistory, rules, friends }: {
   actor: PublicActor;
   /** The active rules: under v3 (2.0) the stats, their help and a spar's copy are v3's (`cardStats`). */
   rules?: Rules;
@@ -131,6 +132,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   onOpenMenu(id: MenuId): void;
   /** ⚔ Spar a copy (Patch 1.9 Task 19): a player's only; without it the card offers none. */
   onSpar?(copy: PracticeSide): void;
+  friends?: ProfileFriends;
   /** ⇄ Compare with mine: a player's only, and never on their own card (Patch 1.9 Task 23c); without it the card offers none. */
   compare?: CompareProp;
   /** The card's history (Patch 1.9 Task 27): its lists, counts and (own card) rewards; without it the card offers no History. */
@@ -289,6 +291,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
         <span aria-hidden="true">📜</span> History
       </button>}
       {bout && onWatch && <button type="button" onClick={() => onWatch(bout)}>Watch bout</button>}
+      {friends && !own && !actor.botTeam && <FriendProfileActions player={{ gladiatorId: actor.gladiatorId, name: actor.name }} {...friends} />}
     </div>
     {showoffOpen && <ShowoffCard profile={showoffProfileOf(actor, profile)} onClose={() => setShowoffOpen(false)} />}
   </>;
@@ -369,7 +372,7 @@ function followReasonOf(actor: PublicActor, roster: Roster | null, sceneStatus: 
 
 /** The profile card over the camp: resolves the actor, loads the public profile and places the card. */
 export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, roster, sceneStatus, following, nowMs, menuPlace = 'left', onFollow, onWatch, onOpenMenu, onClose,
-  onCover, onSpar, compare, onWatchHistory, rules }: {
+  onCover, onSpar, compare, onWatchHistory, rules, friends }: {
   target: ProfileTarget;
   /** The active rules (the card's stats and help; `ProfileCard`). */
   rules?: Rules;
@@ -396,6 +399,7 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
   onCover?(covers: boolean): void;
   /** ⚔ Spar a copy: a player's (Patch 1.9 Task 19). */
   onSpar?(copy: PracticeSide): void;
+  friends?: ProfileFriends;
   /** ⇄ Compare with mine: a player's (Patch 1.9 Task 23c); the state is the shell's. */
   compare?: CompareProp;
   /** ▶ Watch on a history row (Patch 1.9 Task 27): the shell opens the scene (its origin this card's History), told the gladiator's name. */
@@ -459,7 +463,7 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
       {actor ? (
         <ProfileCard key={id} actor={actor} profile={loaded?.profile ?? null} profileFailed={loaded?.failed ?? false} own={ownerId === id} ownPlace={ownPlace} record={target.record}
           followReason={followReasonOf(actor, roster, sceneStatus)} following={following === id} nowMs={nowMs} onFollow={onFollow}
-          onWatch={activityId => onWatch(activityId, id)} onOpenMenu={onOpenMenu} onSpar={onSpar} compare={compare} history={history} initialHistory={target.history} rules={rules}
+          onWatch={activityId => onWatch(activityId, id)} onOpenMenu={onOpenMenu} onSpar={onSpar} compare={compare} history={history} initialHistory={target.history} rules={rules} friends={friends}
           onWatchHistory={(view, kind) => onWatchHistory?.(withHistoryOrigin(view, { gladiatorId: id, kind }), actor.name)} />
       ) : <div className={styles.body} data-testid="profile-body">
         <div className={styles.headPlain}><h2 className={styles.name}>{name}</h2></div>

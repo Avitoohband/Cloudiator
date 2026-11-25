@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { checkHostedTarget, filterHostedList, HOSTED_RESTORE_DATA } from '../../scripts/restore-compare.mjs';
+import { checkHostedTarget, filterHostedList, HOSTED_RESTORE_DATA, INVARIANTS } from '../../scripts/restore-compare.mjs';
 
 // Task 24.10: the comparison module's hosted-restore part behind scripts/restore-hosted.ps1, tested with no Docker.
 
@@ -139,8 +139,7 @@ describe('restore-compare.mjs hosted commands', () => {
     const sha = (text: string) => createHash('sha256').update(text).digest('hex');
     writeFileSync(join(backup, 'manifest.json'), JSON.stringify({ ...manifest, createdAt: '2026-10-24T00:24:00Z', source: 'remote', commit: 'c'.repeat(40),
       files: { 'schema.dump': sha('schema'), 'data.dump': sha('data') } }));
-    const invariants = Object.fromEntries(['settledSlotsUnique', 'completedActivitiesGuarded', 'ledgerReceiptsUnique', 'walletReconciliation',
-      'itemsSingleOwner', 'inventoryCap', 'seasonAwardsUnique', 'foreignKeys', 'guardsIntact'].map(name => [name, { ok: true, violations: 0 }]));
+    const invariants = Object.fromEntries(INVARIANTS.map(name => [name, { ok: true, violations: 0 }]));
     writeFileSync(join(work, 'invariants.json'), JSON.stringify({ counts: manifest.tables, invariants }));
     writeFileSync(join(work, 'data-left-out.json'), JSON.stringify([{ id: 4820, type: 'TABLE DATA', schema: 'cron', name: 'job' }]));
     // The data dump's own COPY counts (auth.identities is not in the manifest) and the project's facts after the load.

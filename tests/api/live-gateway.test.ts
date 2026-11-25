@@ -39,6 +39,38 @@ test('sends the three item commands to the command endpoint', async () => {
   expect(sent).toEqual(commands.map(body => ({ url: expect.stringMatching(/\/functions\/v1\/game-command$/), body, authorization: 'Bearer first' })));
 });
 
+test('reads private Friends data with the current bearer and rechecks a kept replay each time', async () => {
+  const tables = api({ user: { id: 'first' }, access_token: 'first', expires_at: Math.floor(Date.now() / 1000) + 3600 } as Session);
+  const sent: unknown[] = [];
+  const page = { rows: [], nextCursor: null };
+  const replay = { id: LISTING, log: { battleId: LISTING }, looks: {} };
+  const answers = [{ ok: true, value: page }, { ok: true, value: replay }, { ok: false, code: 'replay-expired' }];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    sent.push({ body: JSON.parse(String(init.body)), authorization: new Headers(init.headers).get('Authorization'), cache: init.cache });
+    const answer = answers.shift()!;
+    return new Response(JSON.stringify(answer), { status: answer.ok ? 200 : 409 });
+  });
+  const gateway = createLiveGateway();
+  await expect(gateway.friends!('requests', { targetId: LISTING })).resolves.toEqual(page);
+  await expect(gateway.sparReplay!(LISTING)).resolves.toEqual(replay);
+  await expect(gateway.sparReplay!(LISTING)).rejects.toMatchObject({ code: 'replay-expired' });
+  expect(tables).toEqual([]);
+  expect(sent).toEqual([
+    { kind: 'read-friends', pane: 'requests', targetId: LISTING },
+    { kind: 'read-spar-replay', sparId: LISTING }, { kind: 'read-spar-replay', sparId: LISTING },
+  ].map(body => ({ body, authorization: 'Bearer first', cache: 'no-store' })));
+});
+
+test('discards a social read when the active account changes before it resolves', async () => {
+  const expires_at = Math.floor(Date.now() / 1000) + 3600;
+  api({ user: { id: 'first' }, access_token: 'first', expires_at } as Session);
+  vi.stubGlobal('fetch', async () => {
+    vi.mocked(holder.client!.auth.getSession).mockResolvedValue({ data: { session: { user: { id: 'second' }, access_token: 'second', expires_at } as Session }, error: null });
+    return new Response(JSON.stringify({ ok: true, value: { rows: [], nextCursor: null } }));
+  });
+  await expect(createLiveGateway().friends!('notifications')).rejects.toMatchObject({ code: 'unauthenticated' });
+});
+
 test('keeps a whole upgrade of 1 to 3 in a market offer and drops another upgrade (forge)', async () => {
   for (const upgrade of [1, 2, 3, 7, 0, -1, 1.5, '2', null, undefined]) {
     const client = createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false },

@@ -87,6 +87,15 @@ describe('compareRestore', () => {
     expect(contradicting.invariants.inventoryCap).toEqual({ ok: false, violations: 2 });
   });
 
+  it('requires the Friends and spar invariants even when the table counts match', () => {
+    const invariants: Record<string, { ok: boolean; violations: number }> = { ...passing(), friendPairsConsistent: { ok: false, violations: 1 } };
+    delete invariants.friendlySparReplaysConsistent;
+    expect(compareRestore(manifest, observed({ invariants }))).toMatchObject({ ok: false, mismatches: [], invariants: {
+      friendPairsConsistent: { ok: false, violations: 1 },
+      friendlySparReplaysConsistent: { ok: false, violations: null },
+    } });
+  });
+
   it('requires a replayed resume with no duplicate grant and no lost item when a resume is given', () => {
     expect(compareRestore(manifest, observed({ resume: replayed }))).toMatchObject({ ok: true, resume: { ...replayed, ok: true,
       probes: { secondSettlement: { ok: true }, deleteSettledSlot: { ok: true }, deleteReceipt: { ok: true } } } });

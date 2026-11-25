@@ -44,6 +44,13 @@ describe('Task 23.3: capacity projections', () => {
     expect([...classes].sort()).toEqual(['detail', 'operational', 'permanent', 'player', 'season', 'singleton', 'summary']);
   });
 
+  it('classifies bounded friendships and blocks and the rolling spar and send records', () => {
+    expect(TABLE_CLASSES['private.friend_links']).toEqual({ retention: 'player' });
+    expect(TABLE_CLASSES['private.friend_blocks']).toEqual({ retention: 'player' });
+    expect(TABLE_CLASSES['private.friend_spars']).toEqual({ retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay });
+    expect(TABLE_CLASSES['private.social_send_limits']).toEqual({ retention: 'operational', windowSlots: RETENTION.slotsPerDay });
+  });
+
   it('keeps measured guide, draft and editor storage fixed across projected time', () => {
     const tables = Object.fromEntries(['public.game_info_reads', 'private.game_info_drafts', 'private.game_info_editors']
       .map((name, index) => [name, { regularRows: 0, tournamentRows: 0, rows: 2, bytesPerRow: 100, totalBytes: (index + 1) * 200 }]));

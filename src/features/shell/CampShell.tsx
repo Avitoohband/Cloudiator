@@ -128,6 +128,9 @@ import { useFocusRescue } from './useFocusRescue';
 import { useJoining } from './useJoining';
 import { useSceneHistory } from './useSceneHistory';
 import { PracticeLayer, usePractice } from '../practice/usePractice';
+import { FriendsPanel, type FriendGateway } from '../friends/FriendsPanel';
+import { FriendSparScene } from '../friends/FriendSparScene';
+import { useFriendsLayer, type FriendTab } from '../friends/useFriendsLayer';
 import styles from './shell.module.css';
 
 /** How a Google sign-in that did not complete came back (`AuthCallback`, plan Decision 6). */
@@ -376,6 +379,27 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   }, [send]);
 
   const { card, cardRef, openRow, openHistory, closeCard, shop } = useCampClicks({ bridge, open, viewer, world, show, focusCamp });
+  const socialGateway = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' &&
+    gateway.friends && gateway.friendProfile && gateway.sparReplay
+    ? gateway as FriendGateway & Required<Pick<GameGateway, 'friendProfile'>> : null;
+  const focusFriendsEntry = useCallback(() => {
+    requestAnimationFrame(() => {
+      const entry = document.querySelector<HTMLElement>('[data-friends-entry]');
+      if (entry && shown(entry)) entry.focus({ preventScroll: true });
+    });
+  }, []);
+  const friends = useFriendsLayer(socialGateway ? `${requestAccount}:${owner?.gladiatorId}` : null, focusFriendsEntry);
+  const friendsOpen = open === 'gladiators' && friends.view !== null;
+  const openFriends = useCallback((tab: FriendTab = 'friends', rowId?: string, watch?: boolean, restore?: () => void) => {
+    closeCard(false);
+    show('gladiators');
+    friends.open(tab, rowId, watch, restore);
+  }, [closeCard, show, friends.open]);
+  const [friendsCover, setFriendsCover] = useState(false);
+  const closeFriends = friends.close;
+  const dismissFriends = friends.dismiss;
+  useEffect(() => { if (open !== 'gladiators') dismissFriends(); }, [open, dismissFriends]);
+  const profileRequestFocus = useRef<{ gladiatorId: string; requestId: string } | null>(null);
   const [inventorySection, setInventorySection] = useState<'inventory' | 'supporter'>('inventory');
   const [supporterMerchant, setSupporterMerchant] = useState<number | undefined>(undefined);
   const [inventoryRequest, setInventoryRequest] = useState(0);
@@ -545,6 +569,19 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows((await reads.supporterShop()).orders, clock)) : undefined, [reads, clock, receiptsKey]);
   const messaging = useMemo<MessagingActions | undefined>(() => reads ? {
     feedback,
+    social: socialGateway ? {
+      load: cursor => socialGateway.friends('notifications', cursor ? { cursor } : undefined),
+      open: row => {
+        const menu = openRef.current;
+        const restore = () => {
+          if (menu) show(menu);
+          else send('escape');
+          setMessagesRequest({ tab: 'notifications', n: ++messageRequests.current, account: requestAccount, owner: choiceKey, row: `social:${row.id}` });
+        };
+        if (row.status === 'incoming-request') openFriends('requests', row.id, false, restore);
+        else if (row.status === 'incoming-spar' || row.status === 'replay-ready') openFriends('spars', row.id, row.status === 'replay-ready', restore);
+      },
+    } : undefined,
     watch: {
       kept: note => clock.synced() && replayKept(note.summary.replayExpiry, clock.now()),
       open: note => {
@@ -574,7 +611,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       if (!result.ok) throw new Error(result.code);
       await refreshOwner();
     },
-  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey]);
+  } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey, socialGateway, openFriends, show, send, requestAccount, choiceKey]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).
   const openMyFeedback = useCallback(() => {
     send('escape');
@@ -819,7 +856,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onSeeMine={viewer === 'player' && owner?.inbox ? openMyFeedback : undefined} noGladiator={viewer === 'no-gladiator'} />;
       case 'gladiators': return <RosterPanel world={world} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         following={following} bridge={bridge} onDone={handBack}
-        onProfile={gladiatorId => openRow(gladiatorId)} />;
+        onProfile={gladiatorId => openRow(gladiatorId)} onFriends={socialGateway ? () => openFriends() : undefined} />;
     }
   };
 
@@ -860,14 +897,36 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       </div>
       {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
-        <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={covering && menu.id === open} paged={PAGED_MENUS.has(menu.id)} onClose={() => close(menu.id)}>{content(menu.id)}</MenuSurface>
+        <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)))}
+          paged={PAGED_MENUS.has(menu.id)} onClose={() => close(menu.id)}>{content(menu.id)}</MenuSurface>
       ))}
+      {friendsOpen && friends.view && socialGateway && <FriendsPanel key={friends.view.serial} view={friends.view} gateway={socialGateway} compact={compact}
+        menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
+        step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         nowMs={nowMs}
         following={following} menuPlace={prefs.place} onClose={() => closeCard(true)} onCover={setCardCovers} onOpenMenu={id => { closeCard(false); show(id); }}
         onFollow={id => { bridge.emit('follow-character', { gladiatorId: following === id ? null : id }); closeCard(false); handBack(); }}
         onWatch={(activityId, gladiatorId) => { closeCard(false); bridge.emit('open-arena', { activityId, gladiatorId }); }}
         onSpar={viewer === 'player' && owner ? practice.spar : undefined} compare={compare} rules={game.rules}
+        friends={socialGateway && open === 'gladiators' ? {
+          gateway: socialGateway,
+          openBlocked: () => openFriends('blocked', undefined, false, () => {
+            requestAnimationFrame(() => {
+              card.returnTo?.focus({ preventScroll: true });
+              openRow(card.gladiatorId, card.record, card.name);
+            });
+          }),
+          restoreRequestFocus: profileRequestFocus.current?.gladiatorId === card.gladiatorId ? profileRequestFocus.current.requestId : undefined,
+          onRestoredFocus: () => { profileRequestFocus.current = null; },
+          openRequests: id => openFriends('requests', id, false, () => {
+            requestAnimationFrame(() => {
+              card.returnTo?.focus({ preventScroll: true });
+              profileRequestFocus.current = { gladiatorId: card.gladiatorId, requestId: id };
+              openRow(card.gladiatorId, card.record, card.name);
+            });
+          }),
+        } : undefined}
         onWatchHistory={(view, name) => { if (view.kind !== 'bout' && view.card) historyNames.current.set(view.card.gladiatorId, name); openScene(view); }} />}
       <main id="main" className={styles.camp} data-camp-view="" tabIndex={-1}
         onPointerDown={event => { press.current = { x: event.clientX, y: event.clientY }; }}
@@ -879,7 +938,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           if (start && isClick(event.clientX - start.x, event.clientY - start.y)) { send('camp-click'); closeCard(false); }
         }}>
         <GameViewport chrome="none" world={world} bridge={bridge} focusGladiatorId={ownerId} clock={clock} timelines={reads} tournaments={reads}
-          onStatus={game.setSceneStatus} paused={scene !== null || practising} labels={labels} talkInsets={talkInsets} />
+          onStatus={game.setSceneStatus} paused={scene !== null || practising || friends.replay !== null} labels={labels} talkInsets={talkInsets} />
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
         onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName} />}
@@ -890,6 +949,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         <ChangeLookDialog key={owner.gladiatorId} owner={owner} gateway={reads} refresh={refreshLook} preview={fixture} onClose={closeLook} />
       )}
       <PracticeLayer practice={practice} owner={viewer === 'player' ? owner : null} rules={game.rules} />
+      {friends.replay && <FriendSparScene replay={friends.replay} onClose={closeFriends} />}
       {titleOpen && pickerOwner && reads && (
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}
           onClose={closeTitle} />

@@ -32,7 +32,7 @@ import styles from './CharacterPanel.module.css';
 /** The scene's last `roster` event: who is drawn in the camp, and who is away. */
 export type Roster = { inCamp: readonly string[]; away: readonly { gladiatorId: string; name: string; location: string }[] };
 
-export function RosterPanel({ world, ownerId, ownPlace = null, roster, sceneStatus, following, bridge, onDone, onProfile }: {
+export function RosterPanel({ world, ownerId, ownPlace = null, roster, sceneStatus, following, bridge, onDone, onProfile, onFriends }: {
   world: WorldSnapshot | null;
   /** The player's own gladiator, or null for a visitor. */
   ownerId: string | null;
@@ -47,6 +47,7 @@ export function RosterPanel({ world, ownerId, ownPlace = null, roster, sceneStat
   onDone(): void;
   /** Opens a gladiator's profile card, as a click on them in the camp does. */
   onProfile(gladiatorId: string): void;
+  onFriends?(): void;
 }) {
   const [filter, setFilter] = useState('');
   const clock = useClockMode();
@@ -145,6 +146,7 @@ export function RosterPanel({ world, ownerId, ownPlace = null, roster, sceneStat
           <button type="button" disabled={mineDisabled} aria-describedby={mineDescribedBy} onClick={() => findMine(ownerId)}>Find my gladiator</button>
           <button type="button" disabled={mineDisabled} aria-describedby={mineDescribedBy} aria-pressed={following === ownerId && !mineDisabled}
             onClick={() => follow(ownerId)}>Follow my gladiator</button>
+          {onFriends && <button type="button" data-friends-entry="" onClick={onFriends}>Friends</button>}
         </div>
         {ownerAway && <p id={awayId} className={styles.reason}>{ownResting ? ownLine : 'Your gladiator is away from the camp.'}</p>}
       </>}

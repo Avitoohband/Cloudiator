@@ -9,6 +9,7 @@
 // gladiator, it offers "Create your gladiator" beside the account button (Task 13.6). Names render as React text. A player also has the
 // messages button left of the pill (Task 6) and the daily gift left of Messages (2.0): the chip shows one popover at a time.
 import { useEffect, useId, useRef, useState } from 'react';
+import { useFriendNotices } from '../friends/useFriendNotices';
 import type { OwnerState } from '@contracts/reads';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -165,6 +166,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   // The messages button belongs to a player with a gladiator whose owner read carries an inbox.
   const inbox = owner?.inbox;
   const showMessages = !!(messaging && inbox);
+  const socialKey = editorAccount && owner && messaging?.social ? `${editorAccount}:${owner.gladiatorId}` : null;
+  const friendNotices = useFriendNotices(socialKey, messaging?.social?.load);
   const showDaily = viewer === 'player' && !!daily && !!owner?.dailyReward;
   useEffect(() => {
     if ((popover === 'account' && !account) || (popover === 'messages' && (!account || !showMessages)) || (popover === 'daily' && !showDaily)) setPopover(null);
@@ -214,8 +217,10 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
         {showDaily && daily && owner?.dailyReward && <DailyRewardButton key={owner.gladiatorId} reward={owner.dailyReward} actions={daily}
           displayClock={clock} open={popover === 'daily'} panelId={dailyId} buttonRef={dailyButton} onClose={closeDaily}
           onToggle={() => { if (allowDiscard()) setPopover(value => value === 'daily' ? null : 'daily'); }} />}
-        {messaging && inbox && <MessagesButton key={requestedTab?.n ?? 'ordinary'} initialTab={requestedTab?.tab} initialRow={requestedTab?.row} inbox={inbox} {...messaging}
+        {messaging && inbox && <MessagesButton key={`${owner?.gladiatorId}:${requestedTab?.n ?? 'ordinary'}`} initialTab={requestedTab?.tab} initialRow={requestedTab?.row} inbox={inbox} {...messaging}
           watch={messaging.watch ? { kept: messaging.watch.kept, open: note => { setPopover(null); messaging.watch!.open(note); } } : undefined} changeLook={onChangeLook} open={popover === 'messages'} panelId={messagesId}
+          social={messaging.social ? { load: messaging.social.load, open: row => { setPopover(null); messaging.social!.open(row); } } : undefined}
+          friendNotices={socialKey ? friendNotices : undefined}
           onToggle={() => { if (allowDiscard()) { setRequestedTab(null); setHistory(undefined); setPopover(value => (value === 'messages' ? null : 'messages')); } }} onClose={closeMessages} buttonRef={messagesButton}
           history={history} latestPatch={latestPatch} titles={titles} />}
         <button ref={toggle} type="button" className={styles.chipButton} data-account-button="" aria-expanded={open} aria-controls={menuId}

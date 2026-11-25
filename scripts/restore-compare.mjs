@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 /** Invariant names scripts/restore-invariants.sql reports. A missing one fails the comparison (fail closed). */
 export const INVARIANTS = Object.freeze(['settledSlotsUnique', 'completedActivitiesGuarded', 'ledgerReceiptsUnique', 'walletReconciliation',
-  'itemsSingleOwner', 'inventoryCap', 'seasonAwardsUnique', 'foreignKeys', 'guardsIntact']);
+  'itemsSingleOwner', 'inventoryCap', 'seasonAwardsUnique', 'foreignKeys', 'guardsIntact', 'friendPairsConsistent', 'friendlySparReplaysConsistent']);
 
 /**
  * Table data the export leaves out (pg_dump --exclude-table-data), recorded in every manifest:

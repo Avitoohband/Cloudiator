@@ -566,6 +566,8 @@ extensions, never resets the stack and downloads nothing. Steps:
    item names its owner, pending builds and open listings hold only their own character's items, one open listing per item;
    at most 90 items per character (bag-slot refunds keep items above the reduced capacity); season awards unique;
    no orphan under any public or private foreign key; the grant and ownership guard triggers present and no trigger disabled.
+   For backups with Friends data, the audit also checks relationship ownership and block consistency, and verifies that kept spars
+   have both frozen participants, a guarded result and a seven-day replay lifetime. The report gives only counts and verdicts.
 5. `scripts/restore-resume.sql` (it refuses to run in any database but `cloudiator_restore_check`):
    - **Structural replay** (`"replayCheck":"structural"`): it takes the coordinator lease exactly as
      `public.coordinate_work()` does, calls `public.advance_boundary(published_slot, token)` and releases the lease. It must

@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FriendCommand, FriendCommandValue, FriendsRead, FriendsReadResult } from '../contracts/friends.ts';
+import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
@@ -172,6 +174,27 @@ export function prepareCreation(command: Creation) {
 }
 export function createDatabase(client: SupabaseClient) {
   return {
+    async friendsCommand(actor: Actor, original: FriendCommand): Promise<CommandResult<FriendCommandValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      if ('targetGladiatorId' in command) command.targetGladiatorId = command.targetGladiatorId.toLowerCase();
+      if ('requestId' in command) command.requestId = command.requestId.toLowerCase();
+      if ('sparId' in command) command.sparId = command.sparId.toLowerCase();
+      const { data, error } = await client.rpc('friends_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('friends-command-unavailable');
+      }
+      return data as CommandResult<FriendCommandValue>;
+    },
+    async friendsRead(actor: Actor, request: FriendsRead): Promise<FriendsReadResult> {
+      const { data, error } = request.kind === 'read-spar-replay'
+        ? await client.rpc('friend_spar_replay', { actor_id: actor.userId, spar_id: request.sparId })
+        : await client.rpc('friends_read', { actor_id: actor.userId, pane: request.pane,
+          cursor: request.cursor ?? null, target_id: request.targetId ?? null });
+      if (error) throw new Error('friends-read-unavailable');
+      return data as FriendsReadResult;
+    },
     /** Null admits, -1 refuses system identities, and a positive result is the retry delay in milliseconds. */
     async consumeRateLimit(actor: Actor, isCreation: boolean): Promise<number | null> {
       const { data, error } = await client.rpc('consume_command_rate', { actor_id: actor.userId, is_creation: isCreation });
@@ -463,7 +486,7 @@ export type ExecutorRegistry = Readonly<Record<string, Partial<Record<Exclude<Jo
 /** `sleep` waits between coordination retries (default: a real timer) and `random` draws their jitter in [0, 1) (default: Math.random); tests inject both. */
 export type WorkerDependencies = { database: WorkerDatabase; workerId: string; executors?: ExecutorRegistry; now?: () => number; cpuNow?: () => number;
   sleep?: (ms: number) => Promise<void>; random?: () => number };
-export function createWorkerDatabase(client: SupabaseClient): WorkerDatabase {
+export function createWorkerDatabase(client: SupabaseClient): WorkerDatabase & FriendSparWorkerDatabase {
   async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const { data, error } = await client.rpc(name, args);
     // Never forward driver/provider messages: they can carry connection details.
@@ -471,6 +494,8 @@ export function createWorkerDatabase(client: SupabaseClient): WorkerDatabase {
     return data as T;
   }
   return {
+    claimFriendSpars: limit => rpc('claim_friend_spars', { batch_limit: limit }),
+    completeFriendSpar: (sparId, token, log) => rpc('complete_friend_spar', { spar_id: sparId, lease_token: token, result: log }),
     coordinate: () => rpc('coordinate_work', {}),
     claim: (workerId, kind, limit) => rpc('claim_jobs', { worker_id: workerId, kind, batch_limit: limit }),
     renew: (jobId, token) => rpc('renew_job', { job_id: jobId, lease_token: token }),

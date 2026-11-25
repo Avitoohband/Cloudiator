@@ -7,6 +7,7 @@ import { recordMeasurement } from '../fixtures/measurements.ts';
 import { createDatabase, createWorkerDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import type { WorkerDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { runWorker } from '../../supabase/functions/_shared/backend/jobs.ts';
+import { runFriendSpars } from '../../supabase/functions/_shared/backend/friend-spars.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
 import type { CoordinatorReport } from '../../supabase/functions/_shared/domain/types.ts';
@@ -140,7 +141,7 @@ async function catchUp(present: number) {
   }
 }
 
-let world: { gids: string[]; listedItem: string };
+let world: { gids: string[]; listedItem: string; social: { senderId: string; recipientId: string; sparId: string } };
 
 describe('Task 22.4: the restore-check world and its invariants', () => {
   beforeAll(async () => {
@@ -150,8 +151,21 @@ describe('Task 22.4: the restore-check world and its invariants', () => {
       const all = await Promise.all([fighter(ARENA), fighter(ARENA), fighter(every({ kind: 'expedition', expeditionId: 'woodland' })),
         fighter(every({ kind: 'training' }))]);
       const listedItem = await listAt(all[3], 'spear:1:common', at(FIRST - 1));
-      world = { gids: all.map(f => f.gid), listedItem };
       await catchUp(at(PRESENT));
+      const [sender, recipient] = all;
+      const from = { userId: sender.id }, to = { userId: recipient.id };
+      const request = await commands.friendsCommand(from, { kind: 'send-friend-request', targetGladiatorId: recipient.gid, operationId: randomUUID() });
+      if (!request.ok) throw Error(`restore friend request: ${request.code}`);
+      expect(await commands.friendsCommand(to, { kind: 'respond-to-friend-request', requestId: request.value.id, decision: 'accept',
+        operationId: randomUUID() })).toMatchObject({ ok: true });
+      const invite = await commands.friendsCommand(from, { kind: 'send-spar-invite', targetGladiatorId: recipient.gid, operationId: randomUUID() });
+      if (!invite.ok) throw Error(`restore spar invite: ${invite.code}`);
+      const sparId = invite.value.id;
+      expect(await commands.friendsCommand(to, { kind: 'respond-to-spar-invite', sparId, decision: 'accept',
+        operationId: randomUUID() })).toMatchObject({ ok: true });
+      await runFriendSpars(workerDatabase);
+      expect(await commands.friendsRead(from, { kind: 'read-spar-replay', sparId })).toMatchObject({ ok: true });
+      world = { gids: all.map(f => f.gid), listedItem, social: { senderId: sender.id, recipientId: recipient.id, sparId } };
     });
   }, 900_000);
   // No reset: the world stays for the export and restore check (see the header). Only the connection pool closes.
@@ -180,7 +194,28 @@ describe('Task 22.4: the restore-check world and its invariants', () => {
     expect(Object.keys(result.counts).sort()).toEqual([...(tables as string[]), 'auth.users'].sort());
     expect(result.counts['public.gladiators']).toBe(world.gids.length);
     expect(result.counts['private.settled_slots']).toBe(world.gids.length * (PRESENT - FIRST + 1));
+    expect(result.counts['private.friend_links']).toBe(1);
+    expect(result.counts['private.friend_spars']).toBe(1);
   });
+
+  it('flags a blocked pair with surviving open invites and keeps the accepted replay valid', () => rollback(async tx => {
+    const { senderId, recipientId, sparId } = world.social;
+    await tx`insert into private.friend_blocks(blocker_id,blocked_id,created_at) values(${senderId},${recipientId},clock_timestamp())`;
+    expect(await violations(tx)).toMatchObject({ friendPairsConsistent: 1, friendlySparReplaysConsistent: 0 });
+    await tx`insert into private.friend_spars(sender_id,recipient_id,sender_gladiator_id,recipient_gladiator_id,created_at,expires_at)
+      select sender_id,recipient_id,sender_gladiator_id,recipient_gladiator_id,clock_timestamp(),clock_timestamp()+interval '24 hours'
+      from private.friend_spars where id=${sparId}`;
+    expect(await violations(tx)).toMatchObject({ friendPairsConsistent: 1, friendlySparReplaysConsistent: 1 });
+  }));
+
+  it('flags a kept replay that lost its guard or no longer matches the participants', () => rollback(async tx => {
+    const { sparId } = world.social;
+    await tx`alter table private.friend_spars disable trigger guard_friend_spar`;
+    expect(await violations(tx)).toMatchObject({ friendPairsConsistent: 0, friendlySparReplaysConsistent: 1 });
+    await tx`update private.friend_spars set recipe=jsonb_build_array(jsonb_build_object('gladiatorId',gen_random_uuid()),recipe->1)
+      where id=${sparId}`;
+    expect(await violations(tx)).toMatchObject({ friendPairsConsistent: 0, friendlySparReplaysConsistent: 2 });
+  }));
 
   it('accepts 90 items after a bag-slot refund and reports 91', () => rollback(async tx => {
     const [gid] = world.gids;

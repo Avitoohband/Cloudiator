@@ -203,7 +203,8 @@ export function marketErrorText(code: ApiErrorCode, kind: MarketKind): string {
     // 2.0 (SQL34 A1): the account's 1,000 receipted commands of the game day are sent; nothing was written.
     case 'action-limit': return ACTION_LIMIT_TEXT;
     // Patch 1.9: `daily-limit` is feedback's refusal; a market command never answers it, so it reads as unconfirmed.
-    case 'unavailable': case 'daily-limit': case 'owned': case 'redeemed': case 'paused': return 'This request could not be confirmed. Retry the same request.';
+    case 'unavailable': case 'daily-limit': case 'owned': case 'redeemed': case 'paused':
+    case 'player-unavailable': case 'friends-full': case 'requests-full': case 'replay-expired': return 'This request could not be confirmed. Retry the same request.';
     case 'rate-limited': return 'Too many requests right now. Wait a moment, then retry the same request.';
     case 'unauthenticated': return 'Your session has ended. Sign in again to trade.';
     case 'insufficient-funds': return 'Not enough available gold for this purchase. Held fees cannot be spent.';

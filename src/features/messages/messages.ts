@@ -8,6 +8,7 @@ import type { PatchEntry } from '../../lib/patch';
 import type { FeedbackActions } from './feedback';
 import type { Rules } from '@domain/types';
 import type { ReceiptRow } from './receipts';
+import type { FriendRow, FriendsPage } from '@contracts/friends';
 export type { ShownMessage } from '../../lib/api/reads';
 
 /** Undefined while identity loads, null for a known visitor or missing gladiator. */
@@ -34,6 +35,8 @@ export function messagesRequestFor(request: MessagesRequest | null, account: Req
  * Both reject when the mark or the re-read fails, and the panel then asks again the next time the same thing happens.
  */
 export type MessagingActions = {
+  /** Private friend and spar notices. Opening a row rechecks its current state. */
+  social?: { load(cursor?: string): Promise<FriendsPage>; open(row: FriendRow): void };
   /** Watch uses the shared server clock; the popover closes before open is called. */
   watch?: { kept(note: GameNotification): boolean; open(note: GameNotification): void };
   /** The messages, each patch note with its patch number (null when it has none, or the numbers read failed). */

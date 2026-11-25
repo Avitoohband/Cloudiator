@@ -170,6 +170,11 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL36 section 6: the coupon definitions and successful redemptions are kept; the failure counter applies to one UTC day.
   'private.coupons': { retention: 'permanent' }, 'private.coupon_redemptions': { retention: 'permanent' },
   'private.coupon_failures': { retention: 'operational', windowSlots: RETENTION.slotsPerDay },
+  // SQL37: at most 100 accepted friends, 20 sent plus 40 received open requests, and 500 blocks per account.
+  'private.friend_links': { retention: 'player' }, 'private.friend_blocks': { retention: 'player' },
+  // Up to one day awaiting acceptance and seven days keeping a replay. Send and cooldown events each last one day.
+  'private.friend_spars': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  'private.social_send_limits': { retention: 'operational', windowSlots: RETENTION.slotsPerDay },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
   // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).

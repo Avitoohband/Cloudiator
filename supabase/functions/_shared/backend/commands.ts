@@ -11,6 +11,7 @@ import { validateCreationAllocation } from '../domain/build.ts';
 import { choiceAllowedInPhase } from '../domain/schedule-choice.ts';
 import { isFeedbackCategory, validFeedbackDetails, validFeedbackText } from '../domain/feedback.ts';
 import { jsonResponse, preflightResponse, readCommandBody, statusFor } from './http.ts';
+import { FRIENDS_PANES, isFriendCommandKind, type FriendsRead } from '../contracts/friends.ts';
 
 const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -92,8 +93,33 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'buy-bag-slots': valid = shape(); break;
     case 'redeem-coupon': valid = shape('code') && typeof value.code === 'string' && /^[A-Za-z0-9 -]{4,40}$/.test(value.code); break;
     case 'set-looks': valid = shape('banner', 'pet') && oneOf(value.banner, ['none', 'arena', 'supporter']) && oneOf(value.pet, ['none', 'camp-dog']); break;
+    case 'send-friend-request': case 'remove-friend': case 'block-player': case 'unblock-player': case 'send-spar-invite':
+      valid = shape('targetGladiatorId') && uuid(value.targetGladiatorId); break;
+    case 'respond-to-friend-request':
+      valid = shape('requestId', 'decision') && uuid(value.requestId) && oneOf(value.decision, ['accept', 'decline']); break;
+    case 'cancel-friend-request': valid = shape('requestId') && uuid(value.requestId); break;
+    case 'respond-to-spar-invite':
+      valid = shape('sparId', 'decision') && uuid(value.sparId) && oneOf(value.decision, ['accept', 'decline']); break;
+    case 'cancel-spar-invite': valid = shape('sparId') && uuid(value.sparId); break;
   }
   return valid ? value as GameCommand : null;
+}
+
+function parseFriendsRead(value: unknown): FriendsRead | null {
+  if (!record(value)) return null;
+  if (value.kind === 'read-spar-replay') {
+    return exact(value, ['kind', 'sparId']) && uuid(value.sparId) ? value as FriendsRead : null;
+  }
+  if (value.kind !== 'read-friends') return null;
+  if (value.pane === 'profile') {
+    return exact(value, ['kind', 'pane', 'targetId']) && uuid(value.targetId) ? value as FriendsRead : null;
+  }
+  if (!oneOf(value.pane, FRIENDS_PANES)) return null;
+  const shape = (...keys: string[]): boolean => exact(value, ['kind', 'pane', ...keys]);
+  const cursor = typeof value.cursor === 'string' && value.cursor.match(/^([0-9]{1,16}):(.+)$/);
+  const valid = shape() || (shape('cursor') && cursor && integer(Number(cursor[1])) && uuid(cursor[2]))
+    || (shape('targetId') && uuid(value.targetId));
+  return valid ? value as FriendsRead : null;
 }
 
 /**
@@ -106,6 +132,8 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
   'buy-back': true, 'claim-daily-reward': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
+  'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
+  'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
@@ -118,7 +146,7 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead'>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -142,12 +170,21 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       if (retryCreation === -1) return jsonResponse({ ok: false, code: 'unauthenticated' }, 401, origin);
       if (retryCreation !== null) return jsonResponse({ ok: false, code: 'rate-limited', retryAfterMs: retryCreation }, 429, origin);
     }
+    const friendsRead = parseFriendsRead(body);
+    if (friendsRead) {
+      const result = await deps.database.friendsRead(actor, friendsRead);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
     const command = parseCommand(body);
     if (!command) return jsonResponse({ ok: false, code: 'invalid' }, 400, origin);
     if (!COMMAND_KINDS.includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     // Task 23.8: the rate check above recorded the owner's activity signal (consume_command_rate). Presence writes nothing
     // else: no operation receipt, which would be permanent.
     if (command.kind === 'presence') return jsonResponse({ ok: true }, 200, origin);
+    if (isFriendCommandKind(command.kind)) {
+      const result = await deps.database.friendsCommand(actor, command as Extract<GameCommand, { kind: typeof command.kind }>);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
     const result = command.kind === 'create-character' ? await deps.database.createGladiator(actor, command)
       : command.kind === 'set-tournament-opt-in' ? await deps.database.setTournamentOptIn(actor, command as OptInCommand)
         : command.kind === 'change-appearance' ? await deps.database.changeAppearance(actor, command as AppearanceCommand)

@@ -1,0 +1,34 @@
+'use client';
+
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { FriendSparReplay } from '@contracts/friends';
+import type { ReplayView } from '../../game/replay';
+import { BattleReplay } from '../arena/BattleReplay';
+import shell from '../shell/shell.module.css';
+import { FRIENDLY_SPAR } from './friend-text';
+
+export function FriendSparScene({ replay, onClose }: { replay: FriendSparReplay; onClose(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (!element.open) element.showModal();
+    back.current?.focus({ preventScroll: true });
+    return () => { if (element.open) element.close(); };
+  }, []);
+  const looks = useMemo(() => ({ known: new Map(Object.entries(replay.looks)) }), [replay.looks]);
+  const view = useMemo<ReplayView>(() => ({
+    kind: 'replay', selected: 0, summary: null,
+    battles: [{ stage: { id: replay.id, kind: 'bout', revealedAtMs: 0, startedAtMs: 0, endsAtMs: replay.log.durationMs, label: FRIENDLY_SPAR }, log: replay.log }],
+  }), [replay]);
+  return <dialog ref={dialog} className={shell.scene} aria-label={FRIENDLY_SPAR}
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <div className={shell.sceneTop}>
+      <button ref={back} type="button" className={shell.sceneBack} data-scene-back="" onClick={onClose}>← Friends</button>
+    </div>
+    <div className={shell.sceneBody}>
+      <BattleReplay view={view} headingLevel={2} viewerId={null} looks={looks} takeFocus friendly />
+    </div>
+  </dialog>;
+}

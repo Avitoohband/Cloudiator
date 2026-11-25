@@ -19,7 +19,7 @@ import { patchSortKey, type PatchEntry } from '../patch';
 import { ownerLooksOf, publicLooksOf } from './looks';
 
 export class GatewayReadError extends Error {
-  constructor(public readonly code: 'unavailable' | 'not-found' | 'unauthenticated') { super(code); }
+  constructor(public readonly code: 'unavailable' | 'not-found' | 'unauthenticated' | 'expired' | 'replay-expired' | 'processing' | 'rate-limited') { super(code); }
 }
 function checked<T>(result: { data: T | null; error: { code?: string } | null; status?: number }): NonNullable<T> {
   if (result.error) throw new GatewayReadError(result.status === 401 || result.status === 403 || ['PGRST301', 'PGRST302', 'PGRST303', '42501'].includes(result.error.code ?? '') ? 'unauthenticated' : 'unavailable');

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type MouseEvent } from 'react';
 import type { OwnerState, PublicActor } from '@contracts/reads';
+import { progressSound } from '../audio/use-owner-sound';
 import { ActorPortrait } from '../character/ActorPortrait';
 import { title } from '../character/actor-text';
 import { ItemIcon } from '../inventory/ItemPresentation';
@@ -97,6 +98,10 @@ export function AwaySummaryDialog({ summary, owner, actor, compact, onClose }: {
       else focusCamp();
     };
   }, []);
+
+  useEffect(() => {
+    if (dialog.current?.open) progressSound.presentActivities(owner.gladiatorId, summary.activities, 0, summary);
+  }, [owner.gladiatorId, summary]);
 
   function finish(action: AwaySummaryAction) {
     if (finished.current) return;

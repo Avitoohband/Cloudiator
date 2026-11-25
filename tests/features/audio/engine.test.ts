@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createAudioEngine } from '../../../src/features/audio/engine';
+import { DEFAULT_AUDIO_PREFERENCES } from '../../../src/features/audio/preferences';
+import { SOUND_MANIFEST } from '../../../src/features/audio/sound-manifest';
+
+const mix = { ...DEFAULT_AUDIO_PREFERENCES, soundOn: true };
+const configured = {
+  ...SOUND_MANIFEST,
+  'camp-music': { ...SOUND_MANIFEST['camp-music'], file: '/audio/camp.1.ogg' },
+  'arena-music': { ...SOUND_MANIFEST['arena-music'], file: '/audio/arena.1.ogg' },
+  'dungeon-music': { ...SOUND_MANIFEST['dungeon-music'], file: '/audio/dungeon.1.ogg' },
+  hit: { ...SOUND_MANIFEST.hit, file: '/audio/hit.1.ogg' },
+};
+
+function gain() {
+  return { gain: { value: 1, setTargetAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() };
+}
+
+function source() {
+  return { loop: false, buffer: null, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: null as (() => void) | null };
+}
+
+function fakeAudio() {
+  const gains: ReturnType<typeof gain>[] = [];
+  const sources: ReturnType<typeof source>[] = [];
+  const rawContext = {
+    destination: {}, currentTime: 0,
+    createGain: () => { const node = gain(); gains.push(node); return node; },
+    createBufferSource: () => { const node = source(); sources.push(node); return node; },
+    decodeAudioData: vi.fn(async () => ({ duration: 1 }) as AudioBuffer),
+  };
+  const request = vi.fn<typeof fetch>(async () => new Response(new ArrayBuffer(1)));
+  return { context: rawContext as unknown as AudioContext, rawContext, gains, sources, request };
+}
+
+async function flushLoads() {
+  for (let step = 0; step < 14; step++) await Promise.resolve();
+}
+
+describe('audio engine', () => {
+  it('stays silent with the shipped catalog and never asks for missing files', async () => {
+    const { context, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, SOUND_MANIFEST, request);
+    expect(Object.values(SOUND_MANIFEST)).toHaveLength(9);
+    expect(Object.values(SOUND_MANIFEST).every(sound => sound.file === null)).toBe(true);
+    engine.sync(mix, 'camp', true);
+    engine.play('potion');
+    engine.sync(mix, 'arena', true);
+    engine.sync(mix, 'dungeon', true);
+    await flushLoads();
+    expect(request).not.toHaveBeenCalled();
+    expect(sources).toHaveLength(0);
+  });
+
+  it('loads only audible channels and keeps the gains independent', async () => {
+    const { context, request, gains, sources } = fakeAudio();
+    const engine = createAudioEngine(context, configured, request);
+    engine.sync({ ...mix, musicMuted: true, effectsVolume: 0 }, 'camp', true);
+    engine.play('hit');
+    expect(request).not.toHaveBeenCalled();
+    engine.sync(mix, 'camp', true);
+    await flushLoads();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(gains[0].gain.setTargetAtTime).toHaveBeenLastCalledWith(0.3, 0, expect.any(Number));
+    expect(gains[1].gain.setTargetAtTime).toHaveBeenLastCalledWith(0.6, 0, expect.any(Number));
+    expect(sources[0].loop).toBe(true);
+    engine.sync({ ...mix, effectsMuted: true }, 'camp', true);
+    expect(gains[0].gain.setTargetAtTime).toHaveBeenLastCalledWith(0.3, 0, expect.any(Number));
+    expect(gains[1].gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 0, expect.any(Number));
+    expect(sources[0].stop).not.toHaveBeenCalled();
+  });
+
+  it('aborts obsolete loads and waits for the outgoing loop before playing the latest scene', async () => {
+    const { context, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, configured, request);
+    engine.sync(mix, 'camp', true);
+    const oldRequest = request.mock.calls[0][1]?.signal;
+    engine.sync(mix, 'arena', true);
+    expect(oldRequest?.aborted).toBe(true);
+    await flushLoads();
+    expect(sources).toHaveLength(1);
+    engine.sync(mix, 'camp', true);
+    engine.sync(mix, 'dungeon', true);
+    await flushLoads();
+    expect(sources[0].stop).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(1);
+    sources[0].onended?.();
+    await flushLoads();
+    expect(request.mock.calls.map(([file]) => file)).toEqual(['/audio/camp.1.ogg', '/audio/arena.1.ogg', '/audio/camp.1.ogg', '/audio/dungeon.1.ogg']);
+    expect(sources).toHaveLength(2);
+    expect(sources[1].loop).toBe(true);
+  });
+
+  it('drops uncached cues and caps effects at four active voices without replaying a backlog', async () => {
+    const { context, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, configured, request);
+    engine.sync(mix, 'expedition', true);
+    engine.play('hit');
+    engine.play('hit');
+    await flushLoads();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(0);
+    for (let count = 0; count < 6; count++) engine.play('hit');
+    expect(sources).toHaveLength(4);
+    engine.sync(mix, 'expedition', false);
+    expect(sources.every(voice => voice.stop.mock.calls.length === 1)).toBe(true);
+    engine.play('hit');
+    engine.sync(mix, 'expedition', true);
+    expect(sources).toHaveLength(4);
+    engine.play('hit');
+    expect(sources).toHaveLength(5);
+  });
+
+  it('handles unavailable media and failed decoding once per cue', async () => {
+    const { context, request, rawContext, sources } = fakeAudio();
+    request.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    rawContext.decodeAudioData.mockRejectedValueOnce(new Error('codec'));
+    const engine = createAudioEngine(context, configured, request);
+    engine.sync(mix, 'camp', true);
+    engine.play('hit');
+    await flushLoads();
+    engine.sync(mix, 'camp', true);
+    engine.play('hit');
+    await flushLoads();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(sources).toHaveLength(0);
+  });
+
+  it('cancels in-flight effect loads when leaving a scene', async () => {
+    const { context, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, { ...configured, 'dungeon-music': SOUND_MANIFEST['dungeon-music'] }, request);
+    engine.sync(mix, 'expedition', true);
+    engine.play('hit');
+    const previous = request.mock.calls[0][1]?.signal;
+    engine.sync(mix, 'dungeon', true);
+    expect(previous?.aborted).toBe(true);
+    engine.play('hit');
+    await flushLoads();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(sources).toHaveLength(0);
+    engine.play('hit');
+    expect(sources).toHaveLength(1);
+  });
+});

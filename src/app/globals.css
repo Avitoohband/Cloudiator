@@ -18,6 +18,8 @@ main[tabindex="-1"]:focus { outline: none; }
 .brand { color: var(--gold); font-family: Georgia, serif; font-size: 1.65rem; font-weight: 900; letter-spacing: .08em; line-height: 1.2; }
 .brand span { display: block; font: 500 .6rem/2 system-ui, sans-serif; color: var(--muted); letter-spacing: .24em; }
 .topbar { padding: 1.4rem max(1.5rem, calc((100vw - 1280px)/2)); display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); background: #151c2c; }
+.topbar:has(> .scene-top-actions) { flex-wrap: wrap; }
+.scene-top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
 .fixture-banner, .notice { margin: 0; padding: .65rem 1.5rem; text-align: center; background: #473623; color: #ffe1a3; font-size: .85rem; border-bottom: 1px solid #88683d; }
 .eyebrow { color: var(--gold); font-size: .65rem; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; margin-bottom: .5rem; }
 .section-title { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }

@@ -16,6 +16,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
 import type { RevealedTimeline } from '@contracts/events';
 import type { OwnerState, PublicProfile, WorldSnapshot } from '@contracts/reads';
+import { useLiveRewardSound } from '../audio/use-owner-sound';
+import { useModalOpen } from '../shell/modal';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { SceneBridge } from '../../game/bridge';
 import type { DisplayClock } from '../../game/display-clock';
@@ -131,9 +133,9 @@ export function ArenaCardView({ model, onWatch, onClose, headingRef }: { model: 
 }
 
 /** Live card: reads the timeline on open, again at the reveal marks, every 30 s while results are missing and on focus. */
-function ArenaCard({ selection, focusRequest, bridge, reads, owner, world, clock, fixture, onClose, onRead, hook }: {
+function ArenaCard({ selection, focusRequest, bridge, reads, owner, world, clock, fixture, presented, onClose, onRead, hook }: {
   selection: ArenaSelection; focusRequest: number; bridge: SceneBridge; reads: ArenaReads; owner: OwnerState | null; world: WorldSnapshot | null; clock: DisplayClock;
-  fixture: boolean; onClose(): void; onRead(): void; hook: { current: ArenaTestHook['state'] | null };
+  fixture: boolean; presented: boolean; onClose(): void; onRead(): void; hook: { current: ArenaTestHook['state'] | null };
 }) {
   const [timeline, setTimeline] = useState<RevealedTimeline | null>(null);
   const [failure, setFailure] = useState<'unavailable' | 'not-found' | null>(null);
@@ -179,6 +181,9 @@ function ArenaCard({ selection, focusRequest, bridge, reads, owner, world, clock
   // A card the viewer does not own is drawn from the public timeline only: its stages and public completion.
   const visible = timeline && !isOwner && timeline.summary ? { ...timeline, summary: undefined } : timeline;
   const state = visible ? renderArenaStage(visible, now, { entrantId: selection.gladiatorId, owner: isOwner }) : null;
+  const modal = useModalOpen();
+  useLiveRewardSound(presented && !modal && !fixture && isOwner ? owner : null, activityId,
+    state !== null && owner?.currentActivity?.id === activityId && owner.currentActivity.status !== 'completed', state?.summary ?? null);
 
   // A fresh read once the clock passes minute 60 or 80 (the reveal marks), and every 30 s while the bout or the
   // results are missing. Marks are recomputed after every render, so a clock moved back and forward reads again.
@@ -292,13 +297,14 @@ function RecentBouts({ store, clock, onWatch, onAll }: { store: BoutsStore; cloc
  * activity (only with an owner), and from the fixture samples. `owner` is null for a spectator. Without a reader it
  * says that the card is not available in this build yet; a real read failure keeps the temporary "right now" message.
  */
-export function ArenaPanel({ bridge, reads, owner, world, clock, fixture, samples = [], bouts, onWatchBout, onAllBouts }: {
+export function ArenaPanel({ bridge, reads, owner, world, clock, fixture, presented = true, samples = [], bouts, onWatchBout, onAllBouts }: {
   bridge: SceneBridge;
   reads: ArenaReads | null;
   owner: OwnerState | null;
   world: WorldSnapshot | null;
   clock: DisplayClock;
   fixture: boolean;
+  presented?: boolean;
   samples?: readonly ArenaSample[];
   bouts?: BoutsStore | null;
   onWatchBout?(bout: MyBout, round?: number): void;
@@ -342,7 +348,7 @@ export function ArenaPanel({ bridge, reads, owner, world, clock, fixture, sample
       )}
       {!selection ? <p className="muted">Select a gladiator in the arena, or one of its bout buttons, to follow that bout here.</p>
         : !reads ? <p className={styles.detail} role="status">{arenaUnavailableText('build')}</p>
-          : <ArenaCard key={selection.activityId} selection={selection} focusRequest={selection.focus} bridge={bridge} reads={reads} owner={owner} world={world} clock={clock} fixture={fixture}
+          : <ArenaCard key={selection.activityId} selection={selection} focusRequest={selection.focus} bridge={bridge} reads={reads} owner={owner} world={world} clock={clock} fixture={fixture} presented={presented}
             onClose={() => setSelection(null)} onRead={onRead} hook={cardState} />}
     </section>
   );

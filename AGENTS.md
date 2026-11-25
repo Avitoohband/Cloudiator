@@ -543,3 +543,20 @@ folder), keep the failing log and rerun the unchanged command once with `VITEST_
 verdict on that complete run. Observed 2026-11-24 (Codex, design-g, the review polish batch): earlier
 parallel runs hit the race; the one-worker rerun passed 3,906/3,906. Adopted; not yet tested elsewhere.
 Evidence: parent `logs/p20-codex-polish-20261124/codex-evidence/README.md`.
+
+# PL/pgSQL record names and table aliases — persistent project override
+
+Avi approved this supplement on 2026-11-25 for the `supabase:supabase` skill's **Making and Committing
+Schema Changes**. Keep vendor skill caches unchanged.
+
+Inside a PL/pgSQL function, never give a table or subquery alias the same name as a record variable of
+that function (for example `p` for both a `record` and `public.paid_catalog p`). Every code branch a
+change adds or edits gets its own direct database test that executes it; a clean apply of the source
+proves nothing about branches that never ran.
+
+Observed 2026-11-25 (payments Task 5 review fixes): the SQL36 source applied cleanly, but the new
+ownership recheck in `begin_payment_capture` raised `record "p" has no field "max_per_account"` at run
+time, so every checkout start answered 503 (33 of 162 focused DB tests failed). Tested fix: the alias
+clash was removed and a direct case for an open bag-slot order with fewer than three slots was added; the
+focused run passed 163/163 and the full DB suite 889/889. The rule as general practice is adopted, not
+separately tested.

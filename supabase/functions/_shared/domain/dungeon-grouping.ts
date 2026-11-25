@@ -11,6 +11,8 @@ export type DungeonEntrant = DeepReadonly<{
 }>;
 export type DungeonGroupingInput = DeepReadonly<{
   kind: 'dungeon-grouping'; slotIndex: number; dungeonId: DungeonId; rulesVersion: string; entrants: DungeonEntrant[]; bots?: DungeonBot[];
+  /** Frozen eligible members only. Older jobs omit this entirely. */
+  pinnedParties?: { version: 1; groups: { activityIds: string[]; leaderActivityId: string | null }[] };
 }>;
 export type DungeonRunAssignment = DeepReadonly<{ runId: string; seats: DungeonSeat[] }>;
 export type DungeonGroupingResult = { runs: DungeonRunAssignment[] };
@@ -36,6 +38,34 @@ export function partitionByStrength(cents: readonly number[], ratio: number): nu
     }
   }
   return groups;
+}
+
+function takePinnedGroups(pinned: DungeonGroupingInput['pinnedParties'], unpinned: Map<string, DungeonEntrant>): DungeonEntrant[][] {
+  if (pinned === undefined) return [];
+  if (!pinned || pinned.version !== 1 || !Array.isArray(pinned.groups)) {
+    throw new RangeError('Invalid pinned dungeon roster version');
+  }
+  const groups = Array.from(pinned.groups, group => {
+    if (!group || !Array.isArray(group.activityIds) || group.activityIds.length < 2 || group.activityIds.length > SEATS.length
+      || !group.activityIds.every(nonEmpty)
+      || (group.leaderActivityId !== null && !group.activityIds.includes(group.leaderActivityId))) {
+      throw new RangeError('Invalid pinned dungeon roster');
+    }
+    const activityIds = [...group.activityIds].sort(compareIds);
+    const key = activityIds[0];
+    if (group.leaderActivityId !== null) {
+      activityIds.splice(activityIds.indexOf(group.leaderActivityId), 1);
+      activityIds.unshift(group.leaderActivityId);
+    }
+    const humans = activityIds.map(activityId => {
+      const entrant = unpinned.get(activityId);
+      if (!entrant) throw new RangeError('Unmatched or repeated pinned dungeon activity');
+      unpinned.delete(activityId);
+      return entrant;
+    });
+    return { key, humans };
+  });
+  return groups.sort((a, b) => compareIds(a.key, b.key)).map(group => group.humans);
 }
 
 /** Group one frozen slot and dungeon. SQL derives each run's seed when accepting its assignment. */
@@ -75,16 +105,19 @@ export function groupDungeon(input: DungeonGroupingInput, seed: Seed, rules: Rul
     activities.add(bot.activityId);
   }
 
-  const groups = partitionByStrength(ranked.map(candidate => candidate.cents), retained.matchmaking.maximumStrengthRatio);
+  const unpinned = new Map(ranked.map(({ entrant }) => [entrant.activityId, entrant]));
+  const pinned = takePinnedGroups(input.pinnedParties, unpinned);
+  const automatic = ranked.filter(({ entrant }) => unpinned.has(entrant.activityId));
+  const autoBands = partitionByStrength(automatic.map(candidate => candidate.cents), retained.matchmaking.maximumStrengthRatio);
+  const groups = [...pinned, ...autoBands.map(band => band.map(position => automatic[position].entrant))];
   let nextBot = 0;
-  return { runs: groups.map((group, index) => {
-    const humans = group.map(position => ranked[position].entrant);
+  return { runs: groups.map((humans, index) => {
     const seats: DungeonSeat[] = humans.map(({ gladiatorId, activityId, name, level, build }, seat) => ({
       seat: SEATS[seat], kind: 'human', gladiatorId, activityId, name, level, build: structuredClone(build),
     }));
     for (const role of hiredRolesFor(humans.map(human => human.build.stance))) {
       const seat = SEATS[seats.length];
-      if (nextBot < bots.length) {
+      if (index >= pinned.length && nextBot < bots.length) {
         const { gladiatorId, activityId, name, level, role: botRole } = bots[nextBot++];
         seats.push({ seat, kind: 'bot', gladiatorId, activityId, name, level, role: botRole });
       } else seats.push({ seat, kind: 'hireling', role });

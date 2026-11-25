@@ -160,6 +160,12 @@ const SERVICE_ROLE = [
   'column private.bots.member_key: SELECT',
   'column private.bots.role: SELECT',
   // SQL37: only acceptance, lease and replay completion fields can be updated on the social flows.
+  'column private.dungeon_parties.cancelled_at_ms: UPDATE',
+  'column private.dungeon_parties.status: UPDATE',
+  'column private.dungeon_parties.version: UPDATE',
+  'column private.dungeon_party_members.accepted_at_ms: UPDATE',
+  'column private.dungeon_party_members.resolved_at_ms: UPDATE',
+  'column private.dungeon_party_members.status: UPDATE',
   'column private.friend_links.accepted_at: UPDATE',
   'column private.friend_spars.accepted_at: UPDATE',
   'column private.friend_spars.attempts: UPDATE',
@@ -233,11 +239,14 @@ const SERVICE_ROLE = [
   'function private.charge_command_day(uuid): EXECUTE',
   // S-01 (2.0, M38): the free changes' shared budget, charged by wear_title, change_appearance and set_tournament_opt_in.
   'function private.charge_free_change(uuid): EXECUTE',
+  'function private.close_dungeon_party(uuid, bigint): EXECUTE',
   'function private.close_season(bigint, bigint): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): settlement takes the drunk health potions from the stacks still held.
   'function private.consume_health_potions(uuid, integer): EXECUTE',
   'function private.coupon_code_digest(text): EXECUTE',
   'function private.dependencies_ready(uuid): EXECUTE',
+  'function private.dungeon_party_active(uuid, bigint): EXECUTE',
+  'function private.dungeon_party_required_level(text): EXECUTE',
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
   'function private.economy_tournament_slot(bigint): EXECUTE',
   'function private.evening_rating_gain(bigint, bigint): EXECUTE',
@@ -290,8 +299,10 @@ const SERVICE_ROLE = [
   'function private.inventory_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
   'function private.league_rank(text): EXECUTE',
+  'function private.lock_dungeon_party_slot(bigint, boolean): EXECUTE',
   'function private.market_close_listing(uuid, text, uuid): EXECUTE',
   'function private.market_command(uuid, uuid, jsonb, text): EXECUTE',
+  'function private.on_dungeon_party_friendship_change(uuid, uuid, boolean, bigint): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
   'function private.planning_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.planning_now_ms(): EXECUTE',
@@ -375,6 +386,8 @@ const SERVICE_ROLE = [
   'function public.discard_item(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command drink-stamina-potion, backend only like claim_daily_reward.
   'function public.drink_stamina_potion(uuid, uuid, jsonb): EXECUTE',
+  'function public.dungeon_parties_read(uuid, uuid): EXECUTE',
+  'function public.dungeon_party_command(uuid, uuid, jsonb): EXECUTE',
   // Launch feedback (M23): the whole day saved in one command, backend only like edit_schedule.
   'function public.edit_day_schedule(uuid, uuid, jsonb): EXECUTE',
   'function public.edit_game_info(uuid, boolean, jsonb): EXECUTE',
@@ -437,6 +450,8 @@ const SERVICE_ROLE = [
   'relation private.coupon_redemptions: INSERT,SELECT',
   'relation private.coupons: SELECT,UPDATE',
   'relation private.dispatch_log: SELECT',
+  'relation private.dungeon_parties: DELETE,INSERT,SELECT',
+  'relation private.dungeon_party_members: DELETE,INSERT,SELECT',
   'relation private.dungeon_results: DELETE,INSERT,SELECT',
   'relation private.dungeon_run_members: DELETE,INSERT,SELECT',
   'relation private.dungeon_runs: DELETE,INSERT,SELECT',
@@ -1332,6 +1347,21 @@ describe('release access matrix', () => {
       where c.relnamespace='private'::regnamespace and c.relname=any(${tables}) order by c.relname`)
       .toEqual(tables.map(name => ({ name, rls: true, policy: 'backend_only', command: '*', roles: ['service_role'], predicate: 'true', with_check: 'true' })));
     expect((await audit()).filter(row => /^private\.(friend_|social_send_limits)/.test(row.object) && CLIENT_ROLES.includes(row.grantee))).toEqual([]);
+  });
+
+  it('exposes dated dungeon party data and RPCs only to the service role', async () => {
+    const tables = ['private.dungeon_parties', 'private.dungeon_party_members'];
+    const endpoints = ['public.dungeon_parties_read(uuid, uuid)', 'public.dungeon_party_command(uuid, uuid, jsonb)'];
+    const rows = await audit();
+    expect(rows.filter(row => CLIENT_ROLES.includes(row.grantee)
+      && (tables.includes(relationOf(row.object)) || endpoints.includes(row.object)))).toEqual([]);
+    for (const table of tables) {
+      expect(await sql`select c.relrowsecurity as rls,p.polname as policy,pg_get_expr(p.polqual,p.polrelid) as predicate,
+        pg_get_expr(p.polwithcheck,p.polrelid) as with_check,
+        array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
+        from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
+        .toEqual([{ rls: true, policy: 'backend_only', predicate: 'true', with_check: 'true', roles: ['service_role'] }]);
+    }
   });
 
   it('denies direct writes and private RPCs through the Data API as owner, other account and visitor', { timeout: 120_000 }, async () => {

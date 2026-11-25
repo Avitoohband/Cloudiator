@@ -21,6 +21,7 @@ import { presentedActivity } from '../audio/progress-sound';
 import { progressSound } from '../audio/use-owner-sound';
 import { friendNotice } from '../friends/friend-text';
 import type { FriendNoticeFeed } from '../friends/useFriendNotices';
+import { partyInviteText } from '../dungeon/party-text';
 import { PATCH } from '../../lib/patch';
 import { NOTIFICATIONS_PAGE } from '../../lib/api/reads';
 import { notificationEntries, notificationsSummary, resultTitleRows, titleNotices, type TitleNotice } from '../titles/title-notices';
@@ -123,7 +124,7 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
 export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
-  titles, feedback, rules = RULES_V2, demotions, social, friendNotices, soundOwnerId }: MessagingActions & {
+  titles, feedback, rules = RULES_V2, demotions, social, friendNotices, dungeonInvites, soundOwnerId }: MessagingActions & {
   id: string;
   inbox: Inbox;
   /** The owner's titles, the title worn now and the Wear and "Choose a title" actions (patch 1.7); absent shows no title. */
@@ -144,7 +145,9 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
 }) {
   const root = useRef<HTMLElement>(null);
   const ids = useId();
-  const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0);
+  const invites = dungeonInvites?.items;
+  const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0)
+    + (invites?.filter(row => row.createdAtMs > inbox.notificationsSeenMs).length ?? 0);
   // Open on what is new: Notifications when only results are, else Messages.
   // (Opened on Patch history, it stays on Messages beneath it: the results are marked seen only once their tab is shown.)
   const [tab, setTab] = useState<Tab>(() => (initialTab === 'feedback' ? 'messages'
@@ -199,11 +202,12 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
       const copy = friendNotice(row);
       return copy ? [{ kind: 'social' as const, row, copy }] : [];
     });
-    const combined = [...results, ...socials];
-    const at = (entry: typeof combined[number]) => entry.kind === 'social' ? entry.row.createdAtMs :
+    const parties = (invites ?? []).map(row => ({ kind: 'dungeon-invite' as const, row }));
+    const combined = [...results, ...socials, ...parties];
+    const at = (entry: typeof combined[number]) => entry.kind === 'social' || entry.kind === 'dungeon-invite' ? entry.row.createdAtMs :
       entry.kind === 'notice' ? entry.notice.atMs : entry.result.settledAtMs;
     return combined.sort((a, b) => at(b) - at(a));
-  }, [noteRows, noteItems, notices, socialItems]);
+  }, [noteRows, noteItems, notices, socialItems, invites]);
   const listedNotices = useMemo(() => entries.flatMap(entry => (entry.kind === 'notice' ? [entry.notice] : [])), [entries]);
   const wear = useNoticeWear(titles);
   // Patch 1.9 Task 31: Messages and Notifications, 7 rows a page each. The hooks live here, so Back from a message or Patch history returns to the
@@ -409,8 +413,9 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   // (the server takes any time up to its now and never moves the mark back; the badge never counted the rests).
   const listedRests = noteRows ? noteRows.filter(isRested) : NO_RESTED_ROWS;
   const newestRest = listedRests.length ? Math.max(...listedRests.map(rest => rest.settledAtMs)) : null;
-  const newestRow = Math.max(notes.value?.newestSettledMs ?? -Infinity, newestRest ?? -Infinity, ...(socialItems ?? []).map(row => row.createdAtMs));
-  const mark = notes.value || socialItems ? notificationsMark(Number.isFinite(newestRow) ? newestRow : null, listedNotices) : null;
+  const newestRow = Math.max(notes.value?.newestSettledMs ?? -Infinity, newestRest ?? -Infinity,
+    ...(socialItems ?? []).map(row => row.createdAtMs), ...(invites ?? []).map(row => row.createdAtMs));
+  const mark = notes.value || socialItems || invites ? notificationsMark(Number.isFinite(newestRow) ? newestRow : null, listedNotices) : null;
   useEffect(() => {
     if (tab !== 'notifications' || mark === null || mark <= inbox.notificationsSeenMs || mark <= seenUpTo.current) return;
     const before = seenUpTo.current;
@@ -469,7 +474,9 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   const tabId = (t: Tab) => `${ids}-tab-${t}`;
   const messageCount = merged.length;
   const freshSocial = (socialItems ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
-  const freshNotes = freshNotifications(noteItems ?? [], listedNotices, seenAtOpen) + listedRests.filter(rest => rest.settledAtMs > seenAtOpen).length + freshSocial;
+  const freshInvites = (invites ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
+  const freshNotes = freshNotifications(noteItems ?? [], listedNotices, seenAtOpen)
+    + listedRests.filter(rest => rest.settledAtMs > seenAtOpen).length + freshSocial + freshInvites;
   // "Choose a title": the panel closes (the focus back on the Messages button) and the picker opens on My gladiator, with the focus in it.
   const chooseTitle = () => { onClose(); titles?.choose(); };
 
@@ -587,6 +594,20 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                   </p>}
                   <ul className={styles.list} ref={notesPaged.listRef as RefObject<HTMLUListElement | null>}>
                     {notesPaged.rows.map(entry => {
+                      if (entry.kind === 'dungeon-invite') {
+                        const { row } = entry;
+                        const fresh = row.createdAtMs > seenAtOpen;
+                        return <li key={`dungeon-invite:${row.id}`} className={styles.card} data-page-row="" tabIndex={-1} data-notification data-unread={fresh ? '' : undefined}>
+                          <span className={styles.rowTop}>
+                            <strong className={fresh ? styles.titleNew : styles.title} data-notification-title>
+                              {fresh && <span className={styles.dot} data-unread-dot aria-hidden="true" />}
+                              {partyInviteText(row.inviterName, row.dungeonId)}
+                            </strong>
+                            <span className={styles.date}>{messageDate(row.createdAtMs)}</span>
+                          </span>
+                          <button type="button" className={styles.noteWatch} onClick={() => dungeonInvites?.open(row)}>Dungeon invite</button>
+                        </li>;
+                      }
                       if (entry.kind === 'social') {
                         const { row, copy } = entry;
                         const fresh = row.createdAtMs > seenAtOpen;

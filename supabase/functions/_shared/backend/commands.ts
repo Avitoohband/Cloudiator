@@ -12,6 +12,7 @@ import { choiceAllowedInPhase } from '../domain/schedule-choice.ts';
 import { isFeedbackCategory, validFeedbackDetails, validFeedbackText } from '../domain/feedback.ts';
 import { jsonResponse, preflightResponse, readCommandBody, statusFor } from './http.ts';
 import { FRIENDS_PANES, isFriendCommandKind, type FriendsRead } from '../contracts/friends.ts';
+import { isDungeonPartyCommandKind, type DungeonPartiesReadRequest } from '../contracts/parties.ts';
 
 const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -101,6 +102,25 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'respond-to-spar-invite':
       valid = shape('sparId', 'decision') && uuid(value.sparId) && oneOf(value.decision, ['accept', 'decline']); break;
     case 'cancel-spar-invite': valid = shape('sparId') && uuid(value.sparId); break;
+    case 'create-dungeon-party': {
+      const { phases, slotMs } = RULES_V1.clock;
+      const { slotIndex } = value;
+      valid = shape('dungeonId', 'slotIndex', 'targetGladiatorId') && uuid(value.targetGladiatorId)
+        && oneOf(value.dungeonId, Object.keys(CATALOG_V1.dungeons))
+        && typeof slotIndex === 'number' && integer(slotIndex, 0, Math.floor(Number.MAX_SAFE_INTEGER / slotMs) - 1)
+        && phases[slotIndex % phases.length] === 'afternoon'; break;
+    }
+    case 'invite-to-dungeon-party':
+      valid = shape('partyId', 'expectedVersion', 'targetGladiatorId') && uuid(value.partyId)
+        && integer(value.expectedVersion, 1) && uuid(value.targetGladiatorId); break;
+    case 'answer-dungeon-party-invite':
+      valid = shape('inviteId', 'expectedVersion', 'decision') && uuid(value.inviteId)
+        && integer(value.expectedVersion, 1) && oneOf(value.decision, ['accept', 'decline']); break;
+    case 'cancel-dungeon-party-invite':
+      valid = shape('partyId', 'inviteId', 'expectedVersion') && uuid(value.partyId) && uuid(value.inviteId)
+        && integer(value.expectedVersion, 1); break;
+    case 'leave-dungeon-party': case 'cancel-dungeon-party':
+      valid = shape('partyId', 'expectedVersion') && uuid(value.partyId) && integer(value.expectedVersion, 1); break;
   }
   return valid ? value as GameCommand : null;
 }
@@ -122,6 +142,13 @@ function parseFriendsRead(value: unknown): FriendsRead | null {
   return valid ? value as FriendsRead : null;
 }
 
+function parseDungeonPartiesRead(value: unknown): DungeonPartiesReadRequest | null {
+  if (!record(value) || value.kind !== 'read-dungeon-parties') return null;
+  const targetId = value.targetId;
+  return exact(value, ['kind']) || (uuid(targetId) && exact(value, ['kind', 'targetId']))
+    ? value as DungeonPartiesReadRequest : null;
+}
+
 /**
  * Every kind `handleCommand` serves. A record of every `GameCommand` kind, so a new kind does not compile until it is listed here, and
  * so joins RECEIPTED_KINDS below unless it writes no receipt.
@@ -134,6 +161,8 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
   'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
   'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
+  'create-dungeon-party': true, 'invite-to-dungeon-party': true, 'answer-dungeon-party-invite': true,
+  'cancel-dungeon-party-invite': true, 'leave-dungeon-party': true, 'cancel-dungeon-party': true,
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
@@ -146,7 +175,7 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -175,6 +204,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       const result = await deps.database.friendsRead(actor, friendsRead);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
+    const dungeonPartiesRead = parseDungeonPartiesRead(body);
+    if (dungeonPartiesRead) {
+      const result = await deps.database.dungeonPartiesRead(actor, dungeonPartiesRead);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
     const command = parseCommand(body);
     if (!command) return jsonResponse({ ok: false, code: 'invalid' }, 400, origin);
     if (!COMMAND_KINDS.includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
@@ -183,6 +217,10 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     if (command.kind === 'presence') return jsonResponse({ ok: true }, 200, origin);
     if (isFriendCommandKind(command.kind)) {
       const result = await deps.database.friendsCommand(actor, command as Extract<GameCommand, { kind: typeof command.kind }>);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (isDungeonPartyCommandKind(command.kind)) {
+      const result = await deps.database.dungeonPartyCommand(actor, command as Extract<GameCommand, { kind: typeof command.kind }>);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     const result = command.kind === 'create-character' ? await deps.database.createGladiator(actor, command)

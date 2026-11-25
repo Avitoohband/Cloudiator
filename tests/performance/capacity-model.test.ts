@@ -51,6 +51,12 @@ describe('Task 23.3: capacity projections', () => {
     expect(TABLE_CLASSES['private.social_send_limits']).toEqual({ retention: 'operational', windowSlots: RETENTION.slotsPerDay });
   });
 
+  it('classifies dated dungeon parties and their seats as operational data', () => {
+    for (const name of ['private.dungeon_parties', 'private.dungeon_party_members']) {
+      expect(TABLE_CLASSES[name]).toEqual({ retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay });
+    }
+  });
+
   it('keeps measured guide, draft and editor storage fixed across projected time', () => {
     const tables = Object.fromEntries(['public.game_info_reads', 'private.game_info_drafts', 'private.game_info_editors']
       .map((name, index) => [name, { regularRows: 0, tournamentRows: 0, rows: 2, bytesPerRow: 100, totalBytes: (index + 1) * 200 }]));

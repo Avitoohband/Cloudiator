@@ -1,0 +1,42 @@
+import type { ActivityId, ApiErrorCode, DungeonId, GladiatorId, OperationId } from './commands.ts';
+
+export const DUNGEON_PARTY_COMMAND_KINDS = [
+  'create-dungeon-party', 'invite-to-dungeon-party', 'answer-dungeon-party-invite',
+  'cancel-dungeon-party-invite', 'leave-dungeon-party', 'cancel-dungeon-party',
+] as const;
+type DungeonPartyCommandKind = typeof DUNGEON_PARTY_COMMAND_KINDS[number];
+type PartyRevision = { partyId: string; expectedVersion: number };
+
+export type DungeonPartyCommand = { operationId: OperationId } & (
+  | { kind: 'create-dungeon-party'; dungeonId: DungeonId; slotIndex: number; targetGladiatorId: GladiatorId }
+  | ({ kind: 'invite-to-dungeon-party'; targetGladiatorId: GladiatorId } & PartyRevision)
+  | { kind: 'answer-dungeon-party-invite'; inviteId: string; expectedVersion: number; decision: 'accept' | 'decline' }
+  | ({ kind: 'cancel-dungeon-party-invite'; inviteId: string } & PartyRevision)
+  | ({ kind: 'leave-dungeon-party' } & PartyRevision)
+  | ({ kind: 'cancel-dungeon-party' } & PartyRevision)
+);
+export type DungeonPartyCommandValue = { id: string; status: 'pending' | 'accepted' | 'closed' | 'cancelled' };
+
+export type DungeonPartiesReadRequest = { kind: 'read-dungeon-parties'; targetId?: string };
+export type DungeonPartyFriend = { gladiatorId: GladiatorId; name: string; level: number };
+export type DungeonPartyMember = { inviteId: string; gladiatorId: GladiatorId; name: string; status: 'leader' | 'pending' | 'accepted' };
+export type DungeonParty = {
+  id: string; dungeonId: DungeonId; slotIndex: number; version: number; members: DungeonPartyMember[];
+};
+export type DungeonPartyInvite = {
+  id: string; partyId: string; dungeonId: DungeonId; slotIndex: number; version: number; inviterName: string; createdAtMs: number;
+};
+export type DungeonPartyDeparture = {
+  dungeonId: DungeonId; slotIndex: number; activityId: ActivityId | null;
+  status: 'preparing' | 'entering' | 'regrouped' | 'rest' | 'cancelled';
+};
+export type DungeonPartiesRead = {
+  slotIndex: number; party: DungeonParty | null; invites: DungeonPartyInvite[];
+  friends: DungeonPartyFriend[]; departure: DungeonPartyDeparture | null;
+};
+export type DungeonPartiesReadResult = { ok: true; value: DungeonPartiesRead }
+  | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
+
+export function isDungeonPartyCommandKind(kind: string): kind is DungeonPartyCommandKind {
+  return (DUNGEON_PARTY_COMMAND_KINDS as readonly string[]).includes(kind);
+}

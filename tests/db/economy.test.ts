@@ -84,16 +84,20 @@ async function reapply(source: string) {
  * created, its price list and checkout switch seeded only when absent (a reapply never turns checkout on or changes a price).
  * SQL37 restates the action-cap kinds again. Restore only its replacement definitions here so the historical fixture
  * does not reapply Friends' tables, policies, worker or retention setup.
+ * SQL38 restores the party-aware boundary and action-cap definitions after SQL24, SQL35 and SQL37. Its tables, indexes,
+ * constraints and cleanup setup are already present and stay outside historical replay.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
-  const social = readFileSync(new URL('37-friends.sql', folder), 'utf8');
-  const restatements = social.match(/-- BEGIN SQL37 RESTATEMENTS\r?\n([\s\S]+?)-- END SQL37 RESTATEMENTS/);
-  if (!restatements) throw Error('Missing SQL37 historical replay definitions');
-  await reapply(restatements[1]);
+  for (const [number, name] of [[37, 'friends'], [38, 'parties']] as const) {
+    const source = readFileSync(new URL(`${number}-${name}.sql`, folder), 'utf8');
+    const restatements = source.match(new RegExp(`-- BEGIN SQL${number} RESTATEMENTS\\r?\\n([\\s\\S]+?)-- END SQL${number} RESTATEMENTS`));
+    if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);
+    await reapply(restatements[1]);
+  }
 }
 
 const ROLLBACK = new Error('rollback-only');

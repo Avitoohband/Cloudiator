@@ -16,6 +16,7 @@
 --     guardsIntact               the grant and ownership guard triggers exist and no public/private trigger is disabled
 --     friendPairsConsistent      the social tables are present as a set; links are canonical, bound to their players and unblocked
 --     friendlySparReplaysConsistent  spar ownership, consent, frozen inputs and seven-day lifetime agree. Pending invites require an unblocked pair.
+--     dungeonPartiesConsistent   party ownership, cutoff consent, unique active seats, capacity and private relation grants agree
 -- It is read-only, so tests/db/restore-world.test.ts also runs it against the local database.
 with tables as (
   select n.nspname||'.'||c.relname as name, format('%I.%I',n.nspname,c.relname) as ident
@@ -98,6 +99,40 @@ with tables as (
           where (b.blocker_id,b.blocked_id) in ((f.sender_id,f.recipient_id),(f.recipient_id,f.sender_id))))
     $friend_spars$,false,true,'')))[1]::text::bigint end as friendly_spar_replays_consistent
   from social_schema
+), party_schema as (
+  select count(*) as present from tables where name in ('private.dungeon_parties','private.dungeon_party_members')
+), party_state as (
+  select case when present=0 then 0 when present<>2 then 1 else
+    (xpath('/row/n/text()',query_to_xml($dungeon_parties$
+      select
+        (select count(*) from private.dungeon_parties party
+         left join public.gladiators leader on leader.id=party.leader_gladiator_id
+         where leader.owner_id is distinct from party.leader_owner_id or party.slot_index%3<>1
+           or party.created_at_ms>=party.slot_index*4800000
+           or (party.status='open' and (
+             (select count(*) from private.dungeon_party_members member where member.party_id=party.id
+               and member.gladiator_id=party.leader_gladiator_id and member.status='accepted')<>1
+             or (select count(*) from private.dungeon_party_members member where member.party_id=party.id
+               and member.status in ('pending','accepted'))>3))
+           or (party.status='cancelled' and exists(select 1 from private.dungeon_party_members member
+             where member.party_id=party.id and member.status in ('pending','accepted'))))
+        +(select count(*) from private.dungeon_party_members member
+          join private.dungeon_parties party on party.id=member.party_id
+          left join public.gladiators gladiator on gladiator.id=member.gladiator_id
+          where gladiator.owner_id is distinct from member.owner_id or member.slot_index<>party.slot_index
+            or member.invited_at_ms<party.created_at_ms or member.invited_at_ms>=member.slot_index*4800000
+            or (member.status='accepted' and member.accepted_at_ms is null)
+            or (member.accepted_at_ms is not null and (member.accepted_at_ms<member.invited_at_ms
+              or member.accepted_at_ms>=member.slot_index*4800000)))
+        +(select count(*)-count(distinct (gladiator_id,slot_index)) from private.dungeon_party_members where status='accepted')
+        +(select count(*) from pg_catalog.pg_class relation
+          where relation.oid in ('private.dungeon_parties'::regclass,'private.dungeon_party_members'::regclass)
+            and (not relation.relrowsecurity or has_table_privilege('anon',relation.oid,'SELECT,INSERT,UPDATE,DELETE')
+              or has_table_privilege('authenticated',relation.oid,'SELECT,INSERT,UPDATE,DELETE')
+              or has_any_column_privilege('anon',relation.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+              or has_any_column_privilege('authenticated',relation.oid,'SELECT,INSERT,UPDATE,REFERENCES'))) as n
+    $dungeon_parties$,false,true,'')))[1]::text::bigint end as dungeon_parties_consistent
+  from party_schema
 ), v as (
   select
     (select (count(*)-count(distinct (gladiator_id,slot_index)))+(count(*)-count(distinct activity_id))+(count(*)-count(distinct receipt_id))
@@ -140,5 +175,6 @@ select jsonb_build_object(
     'foreignKeys',jsonb_build_object('ok',foreign_keys=0,'violations',foreign_keys),
     'guardsIntact',jsonb_build_object('ok',guards_intact=0,'violations',guards_intact),
     'friendPairsConsistent',jsonb_build_object('ok',friend_pairs_consistent=0,'violations',friend_pairs_consistent),
-    'friendlySparReplaysConsistent',jsonb_build_object('ok',friendly_spar_replays_consistent=0,'violations',friendly_spar_replays_consistent)))::text as restore_check
-from v cross join social_state;
+    'friendlySparReplaysConsistent',jsonb_build_object('ok',friendly_spar_replays_consistent=0,'violations',friendly_spar_replays_consistent),
+    'dungeonPartiesConsistent',jsonb_build_object('ok',dungeon_parties_consistent=0,'violations',dungeon_parties_consistent)))::text as restore_check
+from v cross join social_state cross join party_state;

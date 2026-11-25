@@ -1,0 +1,242 @@
+'use client';
+
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { DungeonId } from '@contracts/commands';
+import type { DungeonPartiesRead, DungeonPartyCommand, DungeonPartyInvite } from '@contracts/parties';
+import { CATALOG_V1 } from '@domain/catalog-v1';
+import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
+import { keepsAttempt } from '../../lib/api/command-attempt';
+import type { DisplayClock } from '../../game/display-clock';
+import { useClockMode } from '../../lib/clock-setting';
+import { placeCard } from '../character/ProfileCard';
+import { useMinuteNow } from '../schedule/use-minute-now';
+import type { MenuPlace } from '../shell/menu-prefs';
+import { afternoonText, dungeonName, INVITE_CLOSED, PARTY_CANCELLED, PARTY_CHANGED, partyInviteText, partyRefusal } from './party-text';
+import styles from './DungeonPartyPanel.module.css';
+
+export type PartyEntry = { kind: 'invite'; invite: DungeonPartyInvite }
+  | { kind: 'pick' | 'roster'; dungeonId: DungeonId; slotIndex: number };
+export type ScheduleParties = { read: DungeonPartiesRead; open(entry: PartyEntry, opener: HTMLElement): void };
+
+type Unsent<T> = T extends DungeonPartyCommand ? Omit<T, 'operationId'> : never;
+type Flight = { command: DungeonPartyCommand; name: string | null };
+type InviteRead = { kind: 'ready'; invite: DungeonPartyInvite } | { kind: 'expired' | 'failed' };
+const SEAT_LABEL = { leader: 'Leader', pending: 'Invite sent', accepted: 'Accepted' } as const;
+
+function Seat({ name, status, level, action }: { name: string; status?: string; level?: number; action?: ReactNode }) {
+  return <li className={styles.seat}><strong>{name}{level !== undefined && <small>Level {level}</small>}</strong>
+    {status && <span className={styles.seatState}>{status}</span>}{action}</li>;
+}
+
+export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, clock, compact, menuPlace, onCover, onClose, onWatch, refresh }: {
+  entry: PartyEntry; data: DungeonPartiesRead; owner: { gladiatorId: string; name: string }; baseStamina: number;
+  gateway: GameGateway; clock: DisplayClock; compact: boolean; menuPlace: MenuPlace;
+  onCover(value: boolean): void; onClose(): void; onWatch(activityId: string): void;
+  refresh(): Promise<DungeonPartiesRead | null>;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [position, setPosition] = useState<CSSProperties>();
+  const [view, setView] = useState(entry.kind);
+  const [inviteRead, setInviteRead] = useState<InviteRead | null>(null);
+  const [lookup, setLookup] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [completed, setCompleted] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState<Flight | null>(null);
+  const [refreshNeeded, setRefreshNeeded] = useState(false);
+  const [seatAnnouncement, setSeatAnnouncement] = useState('');
+  const previousParty = useRef<DungeonPartiesRead['party']>(null);
+  const mounted = useRef(false);
+  const inFlight = useRef(false);
+  const clockMode = useClockMode();
+  const now = useMinuteNow(clock);
+  const chosen = entry.kind === 'invite' ? entry.invite : entry;
+  const dungeon = CATALOG_V1.dungeons[chosen.dungeonId];
+  const time = afternoonText(chosen.slotIndex, now, clockMode);
+  const party = data.party?.slotIndex === chosen.slotIndex && data.party.dungeonId === chosen.dungeonId ? data.party : null;
+  const departure = data.departure?.slotIndex === chosen.slotIndex && data.departure.dungeonId === chosen.dungeonId ? data.departure : null;
+  const leader = party?.members.some(member => member.status === 'leader' && member.gladiatorId === owner.gladiatorId) ?? false;
+  const inviteId = entry.kind === 'invite' ? entry.invite.id : null;
+  const currentInvite = data.invites.find(invite => invite.id === inviteId);
+  const invite = inviteRead?.kind === 'ready' && currentInvite
+    ? currentInvite.version >= inviteRead.invite.version ? currentInvite : inviteRead.invite : undefined;
+  const expired = inviteRead?.kind === 'expired' || (inviteRead?.kind === 'ready' && !currentInvite);
+  const title = view === 'invite' ? 'Dungeon invite' : view === 'pick' ? 'Choose party' : 'Dungeon party';
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    const previous = previousParty.current;
+    previousParty.current = party;
+    if (!party || party.version === previous?.version && party.id === previous.id) return;
+    const changed = party.members.filter(member => member.status !== 'leader' &&
+      !previous?.members.some(old => old.inviteId === member.inviteId && old.status === member.status));
+    if (changed.length) setSeatAnnouncement(changed.map(member => `${member.name} · ${SEAT_LABEL[member.status]}`).join(' · '));
+    else if (previous && party.members.length < previous.members.length) setSeatAnnouncement('Open seat');
+  }, [party]);
+
+  useLayoutEffect(() => {
+    const schedule = document.querySelector<HTMLElement>('[data-menu-surface="schedule"]');
+    if (compact || !schedule) { onCover(compact); setPosition(undefined); return; }
+    const update = () => {
+      const rect = schedule.getBoundingClientRect();
+      const height = Math.min(530, window.innerHeight - 76);
+      const position = placeCard(null, { width: 405, height }, { width: window.innerWidth, height: window.innerHeight }, { place: menuPlace, panel: rect });
+      const top = Math.max(position.top, Math.min(160, window.innerHeight - height - 16));
+      setPosition({ left: position.left, top, width: position.width });
+      onCover(!!position.covers);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(schedule);
+    window.addEventListener('resize', update);
+    return () => { observer.disconnect(); window.removeEventListener('resize', update); };
+  }, [compact, menuPlace, onCover]);
+
+  useLayoutEffect(() => {
+    body.current?.scrollTo({ top: 0 });
+    heading.current?.focus({ preventScroll: true });
+    // Schedule itself takes opening focus in an effect when opened from Notifications.
+    const frame = requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [view]);
+
+  useEffect(() => {
+    if (!inviteId || view !== 'invite' || !gateway.dungeonParties) return;
+    let visible = true;
+    void gateway.dungeonParties(inviteId).then(value => {
+      if (!visible) return;
+      const wanted = value.invites.find(item => item.id === inviteId);
+      setInviteRead(wanted ? { kind: 'ready', invite: wanted } : { kind: 'expired' });
+    }, error => {
+      if (!visible) return;
+      setInviteRead({ kind: error instanceof GatewayReadError && (error.code === 'expired' || error.code === 'not-found') ? 'expired' : 'failed' });
+    });
+    return () => { visible = false; };
+  }, [gateway, inviteId, lookup, view]);
+
+  const changeView = (next: typeof view) => { setNotice(''); setRetry(null); setView(next); };
+  const run = async (flight: Flight) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setNotice('');
+    setRetry(null);
+    try {
+      const result = await gateway.command(flight.command);
+      if (!mounted.current) { void refresh(); return; }
+      if (!result.ok) {
+        setNotice(partyRefusal(result.code, flight.name));
+        if (keepsAttempt(result.code)) setRetry(flight);
+        if (result.code === 'conflict' || result.code === 'expired' || result.code === 'afternoon-started') await refresh();
+        return;
+      }
+      const { command } = flight;
+      const next = await refresh();
+      if (!mounted.current) return;
+      if (command.kind === 'leave-dungeon-party') { onClose(); return; }
+      if (command.kind === 'cancel-dungeon-party') setCompleted(PARTY_CANCELLED);
+      else if (command.kind === 'answer-dungeon-party-invite' && command.decision === 'decline') setCompleted('Invite declined.');
+      else {
+        if (!next) setRefreshNeeded(true);
+        setView('roster');
+      }
+    } catch {
+      if (mounted.current) { setNotice(PARTY_CHANGED); setRetry(flight); }
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const send = (command: Unsent<DungeonPartyCommand>, name: string | null = null) =>
+    void run({ command: { ...command, operationId: crypto.randomUUID() }, name });
+  const back = <button type="button" onClick={onClose}>Back to Schedule</button>;
+  const action = (label: string, send: () => void, options?: { primary?: boolean; name?: string }) =>
+    <button type="button" className={options?.primary ? styles.primary : undefined} aria-label={options?.name} aria-disabled={busy || undefined}
+      onClick={() => { if (!busy) send(); }}>{label}</button>;
+  const context = <p className={styles.context}>{dungeon.name} · {time}</p>;
+  let content: ReactNode;
+  let announcement = '';
+  if (completed) {
+    announcement = completed;
+    content = <><p className={styles.note}>{completed}</p><footer className={styles.foot}>{back}</footer></>;
+  } else if (view === 'invite') {
+    if (expired) announcement = INVITE_CLOSED;
+    content = expired ? <><p className={styles.note}>{INVITE_CLOSED}</p><footer className={styles.foot}>{back}</footer></>
+      : inviteRead?.kind === 'failed' ? <footer className={styles.foot}><button type="button" onClick={() => { setInviteRead(null); setLookup(value => value + 1); }}>Try again</button>{back}</footer>
+      : <>
+        <p className={styles.context}>{entry.kind === 'invite' && partyInviteText(entry.invite.inviterName, dungeon.id)}</p>
+        <p>{time}</p><p>{baseStamina} base stamina</p>
+        <p className={styles.copy}>If you accept, you’ll do this dungeon for one afternoon.</p>
+        <p className={styles.copy}>Your repeating schedule stays the same.</p>
+        <footer className={styles.foot}>{invite && <>
+          {action('Accept', () => send({ kind: 'answer-dungeon-party-invite', inviteId: invite.id, expectedVersion: invite.version, decision: 'accept' }, owner.name), { primary: true })}
+          {action('Decline', () => send({ kind: 'answer-dungeon-party-invite', inviteId: invite.id, expectedVersion: invite.version, decision: 'decline' }))}
+        </>}</footer>
+      </>;
+  } else if (departure && (view === 'roster' || party)) {
+    const watch = departure.activityId && (departure.status === 'entering' || departure.status === 'regrouped') ? departure.activityId : null;
+    const lines = {
+      preparing: 'Getting your party ready…',
+      entering: `Your party is entering ${dungeon.name}.`,
+      regrouped: 'Your party could not enter together. You joined automatic grouping.',
+      cancelled: PARTY_CANCELLED,
+      rest: 'Resting',
+    };
+    announcement = lines[departure.status];
+    content = <>{departure.status === 'preparing' && context}<p className={styles.note}>{announcement}</p>
+      {departure.status !== 'preparing' && <footer className={styles.foot}>{watch && action('Watch live', () => onWatch(watch), { primary: true })}{back}</footer>}</>;
+  } else if (view === 'pick') {
+    const friends = data.friends.filter(friend => !party?.members.some(member => member.gladiatorId === friend.gladiatorId));
+    const hasRoom = !party || (leader && party.members.length < 3);
+    content = <>{context}<p>Level {dungeon.requiredLevel} · {baseStamina} base stamina</p>
+      <p className={styles.copy}>For this run only. Your repeating schedule stays the same.</p>
+      <h3>Friends</h3>
+      <ul>{friends.map(friend => <Seat key={friend.gladiatorId} name={friend.name} level={friend.level}
+        status={friend.level < dungeon.requiredLevel ? `Level ${dungeon.requiredLevel} needed` : undefined}
+        action={hasRoom && friend.level >= dungeon.requiredLevel ? action('Invite', () => send(party
+          ? { kind: 'invite-to-dungeon-party', partyId: party.id, expectedVersion: party.version, targetGladiatorId: friend.gladiatorId }
+          : { kind: 'create-dungeon-party', dungeonId: dungeon.id, slotIndex: chosen.slotIndex, targetGladiatorId: friend.gladiatorId }, friend.name),
+        { name: `Invite ${friend.name}`, primary: true }) : undefined} />)}</ul>
+      {(!hasRoom || !friends.some(friend => friend.level >= dungeon.requiredLevel)) && <p className={styles.copy}>No friends can join this run.</p>}
+      <footer className={styles.foot}>{back}</footer></>;
+  } else if (party) {
+    const full = party.members.filter(member => member.status !== 'pending').length === 3;
+    announcement = full ? 'Party full' : leader ? seatAnnouncement : 'You’re in the party.';
+    content = <>{context}
+      {!leader && <p className={styles.note}>You’re in the party.</p>}
+      {full && <p className={styles.note}>Party full</p>}
+      <ul>{party.members.map(member => <Seat key={member.gladiatorId} name={member.name} status={SEAT_LABEL[member.status]}
+        action={leader && member.status === 'pending' ? action('Cancel invite', () => send({ kind: 'cancel-dungeon-party-invite',
+          partyId: party.id, inviteId: member.inviteId, expectedVersion: party.version }), { name: `Cancel invite for ${member.name}` }) : undefined} />)}
+        {Array.from({ length: Math.max(0, 3 - party.members.length) }, (_, index) => <Seat key={index} name="Open seat" />)}</ul>
+      <p className={styles.copy}>Your party enters when the afternoon starts.</p>
+      <p className={styles.copy}>Entry depends on level and stamina.</p>
+      <footer className={styles.foot}>
+        {leader && party.members.length < 3 && action('Invite players', () => changeView('pick'), { primary: true })}
+        {leader ? action('Cancel party', () => send({ kind: 'cancel-dungeon-party', partyId: party.id, expectedVersion: party.version }))
+          : action('Leave party', () => send({ kind: 'leave-dungeon-party', partyId: party.id, expectedVersion: party.version }))}
+      </footer></>;
+  } else {
+    announcement = refreshNeeded ? PARTY_CHANGED : 'Getting your party ready…';
+    content = <>{context}<p className={styles.note}>{announcement}</p>
+      {refreshNeeded && <footer className={styles.foot}>{action('Try again', () => void refresh().then(value => { if (value && mounted.current) setRefreshNeeded(false); }))}{back}</footer>}</>;
+  }
+
+  return <section className={styles.panel} style={position} role="dialog" aria-labelledby={id} data-dungeon-party=""
+    onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
+    <header className={styles.head}><h2 tabIndex={-1} ref={heading} id={id}>{title}</h2>
+      <button className={styles.close} type="button" aria-label="Back to Schedule" onClick={onClose}>×</button></header>
+    <div className={styles.body} ref={body}>
+      {content}
+      <p className={styles.sr} role="status">{notice || announcement}</p>
+      {notice && <p className={styles.note}>{notice}</p>}
+      {retry && action('Try again', () => void run(retry))}
+    </div>
+  </section>;
+}

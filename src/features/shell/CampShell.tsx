@@ -76,6 +76,8 @@ import { activityCosts, partVerdicts } from '../schedule/rest-stamina';
 import { nextSlotNotice, restingNowPopup } from '../schedule/stamina-text';
 import { useRunningRest } from '../schedule/use-running-rest';
 import { useMinuteNow } from '../schedule/use-minute-now';
+import { DungeonPartyPanel, type PartyEntry } from '../dungeon/DungeonPartyPanel';
+import { useDungeonParties } from '../dungeon/useDungeonParties';
 import { InventoryPanel } from '../inventory/InventoryPanel';
 import { clearPayPalReturn, readPayPalReturn } from '../supporter/paypal-return';
 import { coalescedRead, type PayPalReturn } from '../supporter/useCheckout';
@@ -99,6 +101,7 @@ import { appearancesOf } from '../../game/replay-looks';
 import { useClockMode } from '../../lib/clock-setting';
 import { PATCH, noticeFor } from '../../lib/patch';
 import { RULES_V1 } from '@domain/rules-v1';
+import { hasV2Economy } from '@domain/rules';
 import type { Rules } from '@domain/types';
 import { createSceneBridge, type ArenaFightSummary } from '../../game/bridge';
 import { isClick } from '../../game/camera';
@@ -386,6 +389,37 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const socialGateway = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' &&
     gateway.friends && gateway.friendProfile && gateway.sparReplay
     ? gateway as FriendGateway & Required<Pick<GameGateway, 'friendProfile'>> : null;
+  const partyOwner = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' && hasV2Economy(game.rules)
+    ? `${requestAccount}:${owner.gladiatorId}` : null;
+  const { read: partyRead, refresh: refreshParties } = useDungeonParties(partyOwner, gateway.dungeonParties, open === 'schedule', game.slotIndex);
+  const [partyRequest, setPartyRequest] = useState<{ owner: string; serial: number; entry: PartyEntry } | null>(null);
+  const [partyCovers, setPartyCovers] = useState(false);
+  const partySerial = useRef(0);
+  const partyOpener = useRef<HTMLElement | null>(null);
+  const partyOpen = open === 'schedule' && partyRequest?.owner === partyOwner ? partyRequest : null;
+  const openParty = useCallback((entry: PartyEntry, opener: HTMLElement | null = null) => {
+    if (!partyOwner) return;
+    partyOpener.current = opener;
+    setPartyCovers(false);
+    setPartyRequest({ owner: partyOwner, serial: ++partySerial.current, entry });
+  }, [partyOwner]);
+  const closeParty = useCallback(() => {
+    const opener = partyOpener.current;
+    partyOpener.current = null;
+    setPartyCovers(false);
+    setPartyRequest(null);
+    requestAnimationFrame(() => {
+      const schedule = document.querySelector<HTMLElement>('[data-menu-surface="schedule"]');
+      (opener?.isConnected ? opener : schedule?.querySelector<HTMLElement>('[data-party-trigger]') ?? schedule)?.focus({ preventScroll: true });
+    });
+  }, []);
+  useEffect(() => {
+    if (partyRequest && !partyOpen) {
+      partyOpener.current = null;
+      setPartyRequest(null);
+      setPartyCovers(false);
+    }
+  }, [partyRequest, partyOpen]);
   const focusFriendsEntry = useCallback(() => {
     requestAnimationFrame(() => {
       const entry = document.querySelector<HTMLElement>('[data-friends-entry]');
@@ -575,6 +609,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows((await reads.supporterShop()).orders, clock)) : undefined, [reads, clock, receiptsKey]);
   const messaging = useMemo<MessagingActions | undefined>(() => reads ? {
     feedback,
+    dungeonInvites: partyRead ? {
+      items: partyRead.invites,
+      open: invite => { closeCard(false); show('schedule'); openParty({ kind: 'invite', invite }); },
+    } : undefined,
     soundOwnerId: fixture ? null : ownerId,
     social: socialGateway ? {
       load: cursor => socialGateway.friends('notifications', cursor ? { cursor } : undefined),
@@ -619,7 +657,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       await refreshOwner();
     },
   } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey,
-    fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey]);
+    fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey, partyRead, openParty, closeCard]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).
   const openMyFeedback = useCallback(() => {
     send('escape');
@@ -839,7 +877,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           fromOwnHistory.current = owner.gladiatorId;
           openScene(withHistoryOrigin(view, { gladiatorId: owner.gladiatorId, kind }));
         } } : undefined} />}</OwnShowoff>;
-      case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules} />
+      case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
+        parties={partyRead ? { read: partyRead, open: openParty } : undefined} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}
@@ -906,12 +945,15 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       </div>
       {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
-        <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)))}
+        <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
           paged={PAGED_MENUS.has(menu.id)} onClose={() => close(menu.id)}>{content(menu.id)}</MenuSurface>
       ))}
       {friendsOpen && friends.view && socialGateway && <FriendsPanel key={friends.view.serial} view={friends.view} gateway={socialGateway} compact={compact}
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
+        {partyOpen && partyRead && owner && hasV2Economy(game.rules) && <DungeonPartyPanel key={partyOpen.serial} entry={partyOpen.entry} data={partyRead} owner={owner} gateway={gateway}
+          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty} refresh={refreshParties}
+        onWatch={activityId => openScene({ kind: 'dungeon', activityId, from: 'schedule' })} />}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         nowMs={nowMs}
         following={following} menuPlace={prefs.place} onClose={() => closeCard(true)} onCover={setCardCovers} onOpenMenu={id => { closeCard(false); show(id); }}

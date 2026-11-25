@@ -221,6 +221,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
         {messaging && inbox && <MessagesButton key={`${owner?.gladiatorId}:${requestedTab?.n ?? 'ordinary'}`} initialTab={requestedTab?.tab} initialRow={requestedTab?.row} inbox={inbox} {...messaging}
           watch={messaging.watch ? { kept: messaging.watch.kept, open: note => { setPopover(null); messaging.watch!.open(note); } } : undefined} changeLook={onChangeLook} open={popover === 'messages'} panelId={messagesId}
           social={messaging.social ? { load: messaging.social.load, open: row => { setPopover(null); messaging.social!.open(row); } } : undefined}
+          dungeonInvites={messaging.dungeonInvites ? { items: messaging.dungeonInvites.items, open: invite => { setPopover(null); messaging.dungeonInvites!.open(invite); } } : undefined}
           friendNotices={socialKey ? friendNotices : undefined}
           onToggle={() => { if (allowDiscard()) { setRequestedTab(null); setHistory(undefined); setPopover(value => (value === 'messages' ? null : 'messages')); } }} onClose={closeMessages} buttonRef={messagesButton}
           history={history} latestPatch={latestPatch} titles={titles} />}

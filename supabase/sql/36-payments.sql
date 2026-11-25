@@ -1818,7 +1818,7 @@ returns table(coupon_id uuid, code text)
 language plpgsql security invoker set search_path='' as $$
 declare
   alphabet constant text:='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  random_bits bit(80); bit_offset integer; candidate text; digest bytea;
+  random_bits bit(80); candidate text; digest bytea;
 begin
   -- Match complete code tokens in prose, including a code surrounded by punctuation. Retired coupons still count.
   if exists(select 1

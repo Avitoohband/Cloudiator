@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { CheckoutRequest, CheckoutResult, Sku } from '@contracts/payments';
+import { isSkinSku } from '@domain/skins';
 import type { GameGateway } from '@/lib/api/gateway';
 import type { SupporterShopRead } from '@/lib/api/payments';
 import { openApproval, type readPayPalReturn } from './paypal-return';
@@ -13,11 +14,12 @@ type ShopOrder = SupporterShopRead['orders'][number];
 type LooksOwner = { looks?: { owned: readonly Sku[]; bagSlotsBought: number }; inventoryCapacity: number };
 export function cardState(sku: Sku, owner: LooksOwner, orders: readonly ShopOrder[]): CardState {
   const latest = orders.filter(order => order.sku === sku).sort((a, b) => b.createdAtMs - a.createdAtMs || b.id.localeCompare(a.id))[0];
+  if (isSkinSku(sku) && owner.looks?.owned.includes(sku)) return 'owned';
   if (latest?.status === 'review') return 'error';
   if (sku !== 'bag-slots' && owner.looks?.owned.includes(sku)) return 'owned';
   if (latest?.status === 'pending') return 'pending';
   if (latest?.status === 'capturing') return 'confirming';
-  if (latest?.status === 'paid' && !owner.looks && sku !== 'bag-slots') return 'owned';
+  if (latest?.status === 'paid' && !owner.looks && sku !== 'bag-slots' && !isSkinSku(sku)) return 'owned';
   return 'idle';
 }
 type FlowDeps = { checkout(request: CheckoutRequest): Promise<CheckoutResult>; read(): Promise<SupporterShopRead>;
@@ -58,9 +60,13 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     activate() { alive = true; if (tracking && value.state === 'confirming' && !polling) { if (!until) until = Date.now() + 60_000; polling = true; poll(revision); } },
     sync(state: CardState, orderId?: string) {
-      if (busy || ['confirm', 'opening', 'cancelled', 'failed'].includes(value.state)) return;
-      if (value.state === 'confirming' && polling && Date.now() < until) return;
-      if (value.state === 'error' && value.code !== 'review' && state !== 'error') return;
+      if (busy) return;
+      const nowOwnsSkin = isSkinSku(sku) && state === 'owned';
+      if (!nowOwnsSkin) {
+        if (['confirm', 'opening', 'cancelled', 'failed'].includes(value.state)) return;
+        if (value.state === 'confirming' && polling && Date.now() < until) return;
+        if (value.state === 'error' && value.code !== 'review' && state !== 'error') return;
+      }
       // The current return/poll owns its confirmation; a new mount derives only the bag's count from a paid read.
       if (sku === 'bag-slots' && value.state === 'owned' && state === 'idle' && tracking === orderId) return;
       if (state === value.state && (state !== 'error' || value.code === 'review')) return;
@@ -71,15 +77,19 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
       if (!persisted || !alive || value.state !== 'opening') return;
       revision++; busy = false; stop(); put({ state: 'idle' }); void refresh();
     },
-    confirm() { if (!busy) put({ state: 'confirm' }); },
+    confirm() { if (!busy && !(isSkinSku(sku) && value.state === 'owned')) put({ state: 'confirm' }); },
     dismiss() { if (!busy) put({ state: 'idle' }); },
     async create() {
-      if (busy || !alive) return;
+      if (busy || !alive || (isSkinSku(sku) && value.state === 'owned')) return;
       busy = true; const ticket = ++revision; stop(); put({ state: 'opening' });
       try {
         const result = await deps.checkout({ action: 'create', sku });
         if (!alive || ticket !== revision) return;
-        if (!result.ok) { put({ state: 'error', code: result.code }); return; }
+        if (!result.ok) {
+          put({ state: 'error', code: result.code });
+          if (result.code === 'owned' && isSkinSku(sku)) void refresh();
+          return;
+        }
         tracking = result.orderId;
         if (result.approvalUrl && result.status === 'open') {
           if (!deps.navigate(result.approvalUrl)) put({ state: 'error', code: 'unavailable' });

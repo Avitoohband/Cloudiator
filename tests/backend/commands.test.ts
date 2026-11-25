@@ -105,10 +105,35 @@ const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], v
     drinkStaminaPotion: async () => ({ ok: false, code: 'unavailable' }), salvageItem: async () => ({ ok: false, code: 'unavailable' }),
     forgeUpgrade: async () => ({ ok: false, code: 'unavailable' }), buyBagSlots: async () => ({ ok: false, code: 'unavailable' }),
     redeemCoupon: async () => ({ ok: false, code: 'unavailable' }), setLooks: async () => ({ ok: false, code: 'unavailable' }),
+    supporterShopRead: async () => ({ ok: false, code: 'not-found' }),
     friendsCommand: async () => ({ ok: false, code: 'unavailable' }), friendsRead: async () => ({ ok: false, code: 'unavailable' }),
     dungeonPartyCommand: async () => ({ ok: false, code: 'unavailable' }), dungeonPartiesRead: async () => ({ ok: false, code: 'unavailable' }) } };
 function req(body: unknown, origin = 'http://127.0.0.1:3000') { return new Request('http://local', { method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }); }
+
+it('binds the new Supporter shop read to the verified actor and rejects supplied identity', async () => {
+  const requests: { method: string; body: unknown }[] = [];
+  const projection = { checkout_enabled: false, catalog: [], orders: [] };
+  const client = createClient('http://local.supabase.test', 'service-role-test-only', {
+    auth: { persistSession: false },
+    global: { fetch: async (input, init) => {
+      const method = new URL(String(input)).pathname.split('/').at(-1)!;
+      requests.push({ method, body: JSON.parse(String(init?.body)) });
+      return Response.json(method === 'supporter_shop_v2' ? projection : null);
+    } },
+  });
+  const routed = { ...deps, database: createDatabase(client) };
+  const result = await handleCommand(req({ kind: 'read-supporter-shop' }), routed);
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual({ ok: true, value: projection });
+  const forged = await handleCommand(req({ kind: 'read-supporter-shop', actorId: crypto.randomUUID() }), routed);
+  expect(forged.status).toBe(400);
+  expect(requests).toEqual([
+    { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+    { method: 'supporter_shop_v2', body: { actor_id: operationId } },
+    { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+  ]);
+});
 
 it('still accepts a BOM-prefixed command exactly like the original JSON reader (Round 2 Info)', async () => {
   const command = { kind: 'create-character', operationId, name: 'BOM Fighter', classId: 'guardian', allocation: { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 } };
@@ -129,6 +154,7 @@ it('rejects missing identity before any command executes', async () => {
       drinkStaminaPotion: async () => { throw new Error('must not execute'); }, salvageItem: async () => { throw new Error('must not execute'); },
       forgeUpgrade: async () => { throw new Error('must not execute'); }, buyBagSlots: async () => { throw new Error('must not execute'); },
       redeemCoupon: async () => { throw new Error('must not execute'); }, setLooks: async () => { throw new Error('must not execute'); },
+      supporterShopRead: async () => { throw new Error('must not execute'); },
       friendsCommand: async () => { throw new Error('must not execute'); }, friendsRead: async () => { throw new Error('must not execute'); },
       dungeonPartyCommand: async () => { throw new Error('must not execute'); }, dungeonPartiesRead: async () => { throw new Error('must not execute'); } },
   });
@@ -1237,7 +1263,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   };
   // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead'];
+  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead', 'supporterShopRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
   expect(statusFor('action-limit')).toBe(409);

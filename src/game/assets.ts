@@ -102,6 +102,7 @@ export type AssetManifest = {
   actors: {
     gladiator: {
       atlas: string; anchor: { x: number; y: number }; layers: GladiatorLayer[];
+      skinLayers: Record<string, { male: string; female: string }>;
       animations: ActorAnimations<ActionId | AttackVariant>; attackVariants: Record<string, AttackVariant>; notes: string;
       walk: { tilesPerSecond: number };
     };

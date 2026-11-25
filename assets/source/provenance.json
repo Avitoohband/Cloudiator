@@ -50,9 +50,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "actors/gladiators.24d6c39284.png",
-      "sha256": "24d6c39284be05eb68a4b0c008f5d49f2762886479c65848ee6b30f17a9b7e57",
-      "bytes": 172050,
+      "file": "actors/gladiators.f18be36107.png",
+      "sha256": "f18be36107b52f750f0a6b5474700f607b3f3ea65d3fac46e08efc813ec18f2f",
+      "bytes": 235616,
       "source": "generated",
       "generator": "assets/source/generators/gladiator.mjs",
       "inputs": [
@@ -60,6 +60,7 @@
         "assets/source/generators/outfits.mjs",
         "assets/source/generators/poses.mjs",
         "assets/source/generators/rig.mjs",
+        "assets/source/generators/skins.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
@@ -72,8 +73,8 @@
     },
     {
       "file": "actors/gladiators.json",
-      "sha256": "9564a6e4195b271bf6785976b87918fea5cc2ea1ff6822739efdfe65e4c1f1f8",
-      "bytes": 312867,
+      "sha256": "d4920904c3bdc97cdfaf8a5e9be035fa7697f0c896bda215a62b517d026b7216",
+      "bytes": 417951,
       "source": "generated",
       "generator": "assets/source/generators/gladiator.mjs",
       "inputs": [
@@ -81,6 +82,7 @@
         "assets/source/generators/outfits.mjs",
         "assets/source/generators/poses.mjs",
         "assets/source/generators/rig.mjs",
+        "assets/source/generators/skins.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",

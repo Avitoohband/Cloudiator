@@ -26,6 +26,29 @@ function actor(i: number, location: CampLocation, overrides: Partial<PublicActor
   };
 }
 
+it('draws the equipped costume over every gear silhouette while sleeping and staging in the arena', () => {
+  const worn = actor(1, 'arena', { equipmentSilhouettes: ['weapon-bow', 'head-helmet', 'armor-heavy', 'offhand-shield'],
+    looks: { banner: null, pet: null, skin: 'bellgrove-guardian' } });
+  const routine = planActorRoutine(worn, SLOT);
+  expect([...shownLayers(routine, 'idle')]).toEqual(['body', 'skin-bellgrove-guardian', 'hair', 'held']);
+  expect([...shownLayers(routine, 'sleep')]).toEqual(['body', 'skin-bellgrove-guardian', 'hair', 'held']);
+  expect(spriteLayers(routine)).toContain('skin-bellgrove-guardian');
+  expect(planActorRoutine({ ...worn, looks: { banner: null, pet: null, skin: null } }, SLOT).layers)
+    .toEqual(['body', 'cloth', 'armor-heavy', 'accent', 'head-helmet', 'head-helmet-crest', 'weapon-bow', 'held']);
+});
+
+it('uses the normal outfit for the whole camp animation if any worn costume frame is missing', () => {
+  const id = manifest.actors.gladiator.atlas, atlas = manifest.atlases[id];
+  const frames = { ...atlas.frames };
+  delete frames['skin-ashroad-ronin/walk/ne/2'];
+  const incomplete = { ...manifest, atlases: { ...manifest.atlases, [id]: { ...atlas, frames } } };
+  const worn = actor(1, 'arena', { looks: { banner: null, pet: null, skin: 'ashroad-ronin' } });
+  expect(planActorRoutine(worn, SLOT, incomplete).layers)
+    .toEqual(['body', 'cloth', 'hair', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
+  expect(planActorRoutine({ ...worn, looks: { banner: null, pet: null, skin: 'threadstep-ninja' } }, SLOT, incomplete).layers)
+    .toEqual(['body', 'skin-threadstep-ninja', 'hair', 'held']);
+});
+
 describe('isometric projection', () => {
   it('maps tile corners and centres with the manifest rule', () => {
     expect(worldToScreen(0, 0)).toEqual({ x: 0, y: 0 });

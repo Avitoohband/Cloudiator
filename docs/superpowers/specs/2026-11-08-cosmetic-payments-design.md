@@ -6,7 +6,7 @@
 
 Avi chose two one-time, account-bound cosmetics for the first release. The **Supporter Banner** is a distinct cosmetic with its own art and ownership. Founder remains a separate title and is unavailable through purchases. The **pet follower** is a visual companion with zero gameplay bonuses. Weapon and armor dyes and skins are follow-ups. Gold, renown, gear power, subscriptions, and trading paid items are outside this release.
 
-**Superseded 2026-11-25 for skins:** Avi chose original anime-style skins for 2.0 at $2.99 USD each in the Supporter shop, with a Skin slot under Looks. Licensed crossovers can follow after 2.0. See the proposed [skins design and mockup](2026-11-25-skins-design.md) for the extension to the payment and ownership flow.
+**Superseded 2026-11-25: Avi chose** three original skins for 2.0 at $2.99 USD each in the Supporter shop, with a Skin slot under Looks. Licensed crossovers can follow after 2.0, with lasting wear rights sought for buyers. See the approved [skins design and mockup](2026-11-25-skins-design.md) for the extension to the payment and ownership flow.
 
 The proposed shop lists the two items separately, each with a price, currency and purchase status. Players can equip an owned banner or pet from My Gladiator and remove it again. The pet needs approved pixel art and movement that fits camp paths. Its animation is presentation only. A verified full refund takes the affected paid item out of use, including when equipped. Show a clickable desktop and mobile mockup over real Cloudiator screenshots for Avi’s approval before implementing player-facing UI.
 

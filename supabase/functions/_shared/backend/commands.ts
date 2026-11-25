@@ -5,6 +5,7 @@ import { CATALOG_V1 } from '../domain/catalog-v1.ts';
 import { RULES_V1 } from '../domain/rules-v1.ts';
 import { RULES_V2 } from '../domain/rules-v2.ts';
 import { validAppearance } from '../domain/appearance.ts';
+import { isSkinId } from '../domain/skins.ts';
 import { titleById } from '../domain/titles.ts';
 import { HEALTH_POTION_SHARES, POTION_STACK, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
@@ -93,7 +94,14 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'salvage-item': case 'forge-upgrade': valid = shape('itemId') && uuid(value.itemId); break;
     case 'buy-bag-slots': valid = shape(); break;
     case 'redeem-coupon': valid = shape('code') && typeof value.code === 'string' && /^[A-Za-z0-9 -]{4,40}$/.test(value.code); break;
-    case 'set-looks': valid = shape('banner', 'pet') && oneOf(value.banner, ['none', 'arena', 'supporter']) && oneOf(value.pet, ['none', 'camp-dog']); break;
+    case 'set-looks': {
+      const slots = ['banner', 'pet', 'skin'].filter(slot => Object.hasOwn(value, slot));
+      valid = slots.length > 0 && shape(...slots)
+        && (!Object.hasOwn(value, 'banner') || oneOf(value.banner, ['none', 'arena', 'supporter']))
+        && (!Object.hasOwn(value, 'pet') || oneOf(value.pet, ['none', 'camp-dog']))
+        && (!Object.hasOwn(value, 'skin') || value.skin === null || isSkinId(value.skin));
+      break;
+    }
     case 'send-friend-request': case 'remove-friend': case 'block-player': case 'unblock-player': case 'send-spar-invite':
       valid = shape('targetGladiatorId') && uuid(value.targetGladiatorId); break;
     case 'respond-to-friend-request':
@@ -175,7 +183,7 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -207,6 +215,10 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     const dungeonPartiesRead = parseDungeonPartiesRead(body);
     if (dungeonPartiesRead) {
       const result = await deps.database.dungeonPartiesRead(actor, dungeonPartiesRead);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (exact(body, ['kind']) && body.kind === 'read-supporter-shop') {
+      const result = await deps.database.supporterShopRead(actor);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     const command = parseCommand(body);

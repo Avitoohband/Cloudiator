@@ -68,9 +68,9 @@ async function expectPublicLooks(gid: string, looks: PaidLooks) {
     anonymous.from('public_profile_reads').select('profile').eq('gladiator_id', gid).single(),
   ]);
   expect(world.error).toBeNull();
-  expect(world.data?.actor.looks).toEqual(looks);
+  expect(world.data?.actor.looks).toEqual({ ...looks, skin: null });
   expect(profile.error).toBeNull();
-  expect(profile.data?.profile.actor.looks).toEqual(looks);
+  expect(profile.data?.profile.actor.looks).toEqual({ ...looks, skin: null });
 }
 
 describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {

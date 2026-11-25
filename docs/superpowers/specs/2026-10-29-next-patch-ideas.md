@@ -273,4 +273,7 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
 112. **Purchasable skins (Avi, 2026-11-25).** “I want crossover skins to purchase”. Avi chose “ORIGINAL ANIME-STYLE skins” for
      2.0, sold for $2.99 USD each in the Supporter shop and worn under Looks. They change appearance only. Licensed crossover
      skins can follow later through timed partner events, optionally with an earned title. Placed in 2.0 and in Future Updates
-     under “cosmetics” and “crossovers”. The [design and mockup](2026-11-25-skins-design.md) await Avi's approval before implementation.
+     under “cosmetics” and “crossovers”. On 2026-11-25 Avi approved Ashroad Ronin, Threadstep Ninja and Bellgrove Guardian,
+     their prices and copy. **Superseded 2026-11-25: Avi chose** “skins shows over gear, a toggle to see gear can be showen in the gladiator card”.
+     A replay reads the current skin at open, over recorded gear. Seek lasting wear rights after partner events. See the approved
+     [design and mockup](2026-11-25-skins-design.md).

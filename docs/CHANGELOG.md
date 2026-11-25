@@ -39,7 +39,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - The Forge, the third section of Inventory and shops, upgrades a weapon with salvage: +1, +2 and +3 cost 2, 4 and 6, and each adds damage. Upgrades stay with the weapon, and every card names it, such as Sword +2.
 - Supporter shop, a new section of Inventory and shops: the Supporter Banner ($2.99), a camp dog that follows your gladiator ($3.99) and +10 bag slots ($1.99 or 300 renown, up to 90). Pay on PayPal's page; a card works without an account.
 - Choose your banner and pet under Looks in My gladiator › Worn equipment. Redeem each giveaway code once per account in the Supporter shop. Nothing paid gives a combat bonus, and a fully refunded item is taken back.
-- ✦ Showoff card on every gladiator's card opens a big card: the gladiator in its worn gear, its title, its titles and four achievements. It shows nothing private.
+- ✦ Showoff card on every gladiator's card opens a big card with the gladiator's portrait, worn gear, titles and four achievements. It shows nothing private.
 - Menus are smaller and scroll by default. Switch between one scrolling list and pages, and between Small, Medium and Large menus, from the two buttons at the top of any menu or in Settings.
 - Combat: critical hits are rarer but stronger, and Precision raises their damage (up to double). In the Arena, health is 123 + 3.25 per Vitality, each weapon plays its own way, Spear and Bow beat sword and shield, renown weapons aim better.
 - Arena evenings: each entry fights 3 bouts against 3 different opponents. Every bout pays renown (5 for a win and 1 for a loss against a player) and moves your rating half as much as before.
@@ -52,7 +52,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Choose Wide in Settings for more room on large screens in Inventory and shops, My gladiator and Marketplace. Sound starts off. Use the speaker or control music (30%) and effects (60%) separately in Settings.
 - Open Friends from Gladiators. Free spars use builds at acceptance. Replays last seven days. Spars give no rewards or rating changes. Invite friends to an afternoon dungeon. A hired fighter fills a duo's third seat. Auto grouping stays.
 - Pet cats, dogs, rabbits and birds. Townsfolk gather behind Arena spectators every evening. Hide the Dec 1–31 UTC Christmas snow, lights, tree and wreaths in Settings. Level caps at 20 and base points at 100, plus gear and class bonuses.
-- The 28-day Season pass has free and $4.99 cosmetic tracks, with rewards at 7 and 21 claimed days. Daily reward is separate. Buy original anime-style skins for $2.99 each in the Supporter shop. Choose one under Looks for appearance only.
+- The 28-day Season pass has free and $4.99 cosmetic tracks with rewards at 7 and 21 claimed days. Daily reward is separate. Buy $2.99 skins in the Supporter shop and equip under Looks. Use Show gear on the gladiator card.
 
 ## 1.9.2 — Spending attribute points (2026-11-20)
 

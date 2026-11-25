@@ -22,7 +22,8 @@ const battle: BattleLog = { ...baseLog, battleId: SPAR, participants: [
 
 async function social(context: BrowserContext, page: Page, initial: 'friend' | 'invite' | 'request' | 'empty' | 'many' = 'friend') {
   await seedSession(context);
-  const actors = [CASSIA, LUCILLA, GALEN].map(player => ({ ...worldFixture.actors[0], ...player }));
+  const actors = [CASSIA, LUCILLA, GALEN].map(player => ({ ...worldFixture.actors[0], ...player,
+    ...(initial === 'invite' && player === CASSIA ? { looks: { banner: null, pet: null, skin: 'threadstep-ninja' as const } } : {}) }));
   const live = await routeLiveReads(context, { world: { ...worldFixture, actors: [...worldFixture.actors, ...actors] }, owner: ownerFixture });
   const sends: Record<string, unknown>[] = [];
   let cassia = initial === 'empty' ? '' : 'friend';
@@ -235,6 +236,7 @@ test.describe('Friends and free spar from the live camp', () => {
     const replay = page.getByRole('dialog', { name: 'Friendly spar', exact: true });
     await expect(replay).toBeVisible();
     await expect(button(replay, 'Play')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorBattle?.debug()?.fighters[1]?.layers.some(layer => layer.id.startsWith('skin-threadstep-ninja')) ?? false)).toBe(true);
     const sound = replay.getByTestId('sound-speaker');
     await expect(sound).toHaveAccessibleName('Turn sound on');
     await sound.click();

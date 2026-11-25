@@ -56,6 +56,7 @@ import { ownRestingText } from './activity-status';
 import { badgeText, seasonName } from '../seasons/season-text';
 import { wornTitleText } from '../titles/title-text';
 import { ActorPortrait } from './ActorPortrait';
+import { useShowGear } from './useShowGear';
 import { useStatHints } from './stat-hints';
 import { ClassChips } from './ClassCard';
 import { attributeHelpFor, attributeRows, cardStats, compareStats, gearRows, overloadLine, pointsTotal, recordText, sinceText, statHelpFor, statRows, type CompareSide } from './profile-card';
@@ -144,6 +145,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
 }) {
   const reasonId = useId();
   const [showoffOpen, setShowoffOpen] = useState(false);
+  const { showGear, toggleShowGear } = useShowGear();
   // The History view (Task 27): open or not, and the chip chosen (kept while the card is open). The focus goes to ← when it opens and
   // back to what opened it (📜 History or See all) when it closes.
   const [shown, setShown] = useState<{ open: boolean; kind: HistoryKind }>({ open: initialHistory !== undefined, kind: initialHistory ?? 'arena' });
@@ -210,7 +212,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
   return <>
     <div ref={bodyRef} className={`${styles.body} ${comparing ? styles.comparing : ''}`} data-testid="profile-body" data-comparing={comparing ? '' : undefined}>
       <div className={styles.head}>
-        <ActorPortrait actor={actor} />
+        <ActorPortrait actor={actor} showGear={showGear} />
         <div className={styles.who}>
           {own && <p className="eyebrow">YOUR GLADIATOR</p>}
           {bot && <p className="eyebrow">Ludus Nimbus</p>}
@@ -219,6 +221,7 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
           {title && <p className={styles.title}>{title}</p>}
           <p className={styles.class}><ClassLine actor={actor} /></p>
           <button type="button" className={styles.showoff} onClick={() => setShowoffOpen(true)}>✦ Showoff card</button>
+          {actor.looks?.skin && <button type="button" className={styles.gearToggle} aria-pressed={showGear} onClick={toggleShowGear}>Show gear</button>}
           {bot && <p className={styles.class}>Unranked · Fixed build</p>}
           {duty && <p className={styles.class}>{duty}</p>}
           <ClassChips classId={actor.classId} />
@@ -406,7 +409,9 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
   onWatchHistory?(view: SceneView, name: string): void;
 }) {
   const card = useRef<HTMLElement>(null);
-  const [loaded, setLoaded] = useState<{ profile: ProfileRead | null; failed: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ profile: ProfileRead | null; failed: boolean; worldRevision: string | undefined } | null>(null);
+  const latestWorldRevision = useRef(world?.revision);
+  latestWorldRevision.current = world?.revision;
   const [place, setPlace] = useState<{ left: number; top: number; width?: number } | null>(null);
   // A card narrowed to fit beside a panel measures its narrow width; its natural one (CARD_WIDTH) is what it asks the room for.
   const narrowed = useRef(false);
@@ -421,7 +426,9 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
   useEffect(() => {
     if (!reads) return;
     let alive = true;
-    reads.profile(id).then(profile => { if (alive) setLoaded({ profile, failed: false }); }, () => { if (alive) setLoaded({ profile: null, failed: true }); });
+    const worldRevision = latestWorldRevision.current;
+    reads.profile(id).then(profile => { if (alive) setLoaded({ profile, failed: false, worldRevision }); },
+      () => { if (alive) setLoaded({ profile: null, failed: true, worldRevision }); });
     return () => { alive = false; };
   }, [reads, id]);
 
@@ -454,7 +461,13 @@ export function ProfileLayer({ target, world, reads, ownerId, ownPlace = null, r
     return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
   }, [screen, menuPlace]);
 
-  const actor = world?.actors.find(a => a.gladiatorId === id) ?? loaded?.profile?.actor ?? null;
+  const worldActor = world?.actors.find(a => a.gladiatorId === id);
+  // The on-demand read can see a revocation before the camp poll. A later world revision takes over.
+  const profileActor = loaded?.profile?.actor;
+  const freshLooks = ownerId !== id && loaded?.worldRevision === world?.revision ? profileActor?.looks : undefined;
+  const actor = worldActor && freshLooks?.skin !== undefined
+    ? { ...worldActor, looks: { ...(worldActor.looks ?? freshLooks), skin: freshLooks.skin } }
+    : worldActor ?? profileActor ?? null;
   const name = actor?.name ?? target.name;
   const style = place ? ({ '--card-left': `${place.left}px`, '--card-top': `${place.top}px`, ...(place.width ? { '--card-width': `${place.width}px` } : {}) } as CSSProperties) : undefined;
   return (

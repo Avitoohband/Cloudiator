@@ -27,6 +27,16 @@ function pendingRead() {
 }
 
 describe('replay looks: which fighters need one', () => {
+  it('restores recorded gear for a costume whose attack frame is missing', () => {
+    const id = manifest.actors.gladiator.atlas, atlas = manifest.atlases[id];
+    const frames = { ...atlas.frames };
+    delete frames['skin-ashroad-ronin-female/attack/se/2'];
+    const incomplete = { ...manifest, atlases: { ...manifest.atlases, [id]: { ...atlas, frames } } };
+    const looks: LookMap = new Map([[ASTER, { appearance: FEMALE, skin: 'ashroad-ronin' }]]);
+    const normal = planStage(pvp, manifest, new Map([[ASTER, FEMALE]])).looks[0];
+    expect(planStage(pvp, incomplete, looks).looks[0]).toEqual(normal);
+  });
+
   it('names the gladiator participants only, once each', () => {
     expect(lookIdsFor(pvp)).toEqual([ASTER, VARRO]);
     // An NPC fallback and a creature have no gladiator id and keep their own art.
@@ -64,6 +74,30 @@ describe('replay looks: waiting for the read', () => {
 
   it('waits at most 1.5 seconds', () => {
     expect(LOOKS_TIMEOUT_MS).toBe(1500);
+  });
+
+  it('uses a fresh skin for a known fighter and preserves the recorded weapon choreography', async () => {
+    const read = pendingRead(), settled = vi.fn();
+    loadLooks({ ids: [ASTER], known: new Map([[ASTER, FEMALE]]), refreshSkin: true, read: read.read, onSettled: settled });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read.calls).toEqual([[ASTER]]);
+    read.resolve(new Map([[ASTER, { appearance: FEMALE, skin: 'ashroad-ronin' }]]));
+    await vi.advanceTimersByTimeAsync(0);
+    const looks: LookMap = settled.mock.calls[0][0];
+    const spear = { ...pvp, participants: [{ ...pvp.participants[0], equipmentSilhouettes: ['weapon-spear', 'head-helmet', 'armor-heavy'] }, pvp.participants[1]] } as BattleLog;
+    const fighter = planStage(spear, manifest, looks).looks[0];
+    expect(fighter.layers.map(layer => layer.id)).toEqual(['body-female', 'skin-ashroad-ronin-female', 'hair-ponytail', 'held']);
+    expect(fighter.animations.attack).toBe('gladiator/thrust/se');
+  });
+
+  it('drops a known skin while waiting and keeps the saved normal appearance if the read fails', async () => {
+    const read = pendingRead(), settled = vi.fn();
+    loadLooks({ ids: [ASTER], known: new Map([[ASTER, { appearance: FEMALE, skin: 'threadstep-ninja' }]]), refreshSkin: true, read: read.read, onSettled: settled });
+    await vi.advanceTimersByTimeAsync(LOOKS_TIMEOUT_MS);
+    expect(settled.mock.calls[0][0].get(ASTER)).toEqual(FEMALE);
+    read.resolve(new Map([[ASTER, { appearance: FEMALE, skin: 'threadstep-ninja' }]]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toHaveBeenCalledTimes(1);
   });
 
   it('settles with the looks that arrive, and draws them', async () => {

@@ -1,31 +1,52 @@
 import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
+import { isSkinId, SKINS, type SkinId } from '@domain/skins';
+
+type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>;
+const skinIds = Object.keys(SKINS).filter(isSkinId);
 
 export function looksFor(owner: OwnerState) {
   const arena = owner.ownedCosmetics.some(item => item.catalogId === 'banner');
   const supporter = owner.looks?.owned.includes('supporter-banner') ?? false, dog = owner.looks?.owned.includes('camp-dog') ?? false;
   const chosen = owner.looks?.banner;
-  const banner: SetLooksCommand['banner'] = chosen === undefined || chosen === null ? arena ? 'arena' : 'none'
+  const banner: NonNullable<SetLooksCommand['banner']> = chosen === undefined || chosen === null ? arena ? 'arena' : 'none'
     : chosen === 'arena' && arena ? 'arena' : chosen === 'supporter' && supporter ? 'supporter' : 'none';
-  return { arena, supporter, dog, banner, pet: (owner.looks?.pet === 'camp-dog' && dog ? 'camp-dog' : 'none') as SetLooksCommand['pet'] };
+  const skins = skinIds.filter(id => owner.looks?.owned.includes(SKINS[id].sku));
+  const skin = owner.looks?.skin;
+  const pet = owner.looks?.pet === 'camp-dog' && dog ? 'camp-dog' : 'none';
+  return { arena, supporter, dog, banner, pet, skins, skin: isSkinId(skin) && skins.includes(skin) ? skin : null } as const;
 }
 /** A no-op or unowned choice never spends a command. SQL still enforces ownership and the action cap. */
-export function looksCommand(owner: OwnerState, choice: Partial<Pick<SetLooksCommand, 'banner' | 'pet'>>, operationId: string): SetLooksCommand | null {
-  const current = looksFor(owner), banner = choice.banner ?? current.banner, pet = choice.pet ?? current.pet;
-  if ((banner === current.banner && pet === current.pet) || (banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter) || (pet === 'camp-dog' && !current.dog)) return null;
-  return { kind: 'set-looks', operationId, banner, pet };
+export function looksCommand(owner: OwnerState, choice: LooksChoice, operationId: string): SetLooksCommand | null {
+  const current = looksFor(owner);
+  const { banner, pet, skin } = choice;
+  if ((banner === undefined || banner === current.banner) && (pet === undefined || pet === current.pet) && (skin === undefined || skin === current.skin)) return null;
+  if ((banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter) || (pet === 'camp-dog' && !current.dog)
+    || (skin != null && !current.skins.includes(skin))) return null;
+  // An older server requires both legacy fields and has no skin selection.
+  if (owner.looks?.skin === undefined && skin === undefined) {
+    return { kind: 'set-looks', operationId, banner: banner ?? current.banner, pet: pet ?? current.pet };
+  }
+  return { kind: 'set-looks', operationId, ...choice };
 }
 export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): PaidLooks['banner'] => looks === undefined ? legacy ? 'arena' : null : looks.banner;
 
-/** The next owner read can revoke a look before the public world catches up. Only the two equipped public fields cross. */
+/** The next owner read can revoke a look before the public world catches up. Only equipped public fields cross. */
 export function withOwnerLooks(world: WorldSnapshot | null, owner: OwnerState | null): WorldSnapshot | null {
   if (!world || !owner?.looks) return world;
   const equipped = looksFor(owner);
   const banner = equipped.banner === 'none' ? null : equipped.banner, pet = equipped.pet === 'none' ? null : equipped.pet;
   const own = world.actors.find(actor => actor.gladiatorId === owner.gladiatorId);
-  if (!own || (own.looks?.banner === banner && own.looks?.pet === pet)) return world;
+  if (!own) return world;
+  const skin = owner.looks.skin === undefined ? own.looks?.skin : equipped.skin;
+  if (own.looks?.banner === banner && own.looks?.pet === pet && own.looks?.skin === skin) return world;
   return { ...world, actors: world.actors.map(actor => actor.gladiatorId !== owner.gladiatorId ? actor : { ...actor,
-    looks: { banner, pet } }) };
+    looks: { banner, pet, ...(skin === undefined ? {} : { skin }) } }) };
+}
+
+export function skinRefundTransition(previous: { gladiatorId: string; skin: SkinId | null } | null, owner: OwnerState | null): boolean {
+  if (!previous?.skin || previous.gladiatorId !== owner?.gladiatorId || !owner.looks) return false;
+  return owner.looks.skin === null && owner.looks.refundedSkin === previous.skin && !owner.looks.owned.includes(SKINS[previous.skin].sku);
 }
 
 /** A confirmed save remains confirmed if its follow-up read is temporarily unavailable. */

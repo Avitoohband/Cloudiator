@@ -23,8 +23,6 @@ const OLD_ICONS = ['money', 'renown', 'stamina', 'xp', 'level', 'hp', 'training'
 const UNCHANGED_OUTPUTS = {
   'actors/creatures.7fb9aafcfb.png': '7fb9aafcfbc924f5066edbe8c38e4d084eee21fb76aec00a2a61b7ff7e38997a',
   'actors/creatures.json': '6c57e38b7c569c811fd069eb9f751cee75b92aa54593286edbe635d3df250286',
-  'actors/gladiators.24d6c39284.png': '24d6c39284be05eb68a4b0c008f5d49f2762886479c65848ee6b30f17a9b7e57',
-  'actors/gladiators.json': '9564a6e4195b271bf6785976b87918fea5cc2ea1ff6822739efdfe65e4c1f1f8',
   'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
   'battle/closeups.40286aa291.png': '40286aa291866656106e374b6bbf8550dbd2d2eff43849aff8b6d97c1ba81a89',
@@ -187,6 +185,27 @@ describe('Supporter icons and existing art', () => {
 
   it('preserves the bytes of the pre-existing atlases and maps', () => {
     for (const [file, hash] of Object.entries(UNCHANGED_OUTPUTS)) expect(sha256(readFileSync(join(PUBLIC, file))), file).toBe(hash);
+  });
+
+  it('preserves the pixels, placement and pivots of the 1,349 gladiator frames before skins', () => {
+    const manifest = readJson(join(PUBLIC, 'manifest.json'));
+    const atlas = manifest.atlases.gladiators;
+    const table = readJson(join(PUBLIC, atlas.data));
+    const image = decodePng(readFileSync(join(PUBLIC, atlas.image)));
+    const originalNames = Object.keys(table.frames).filter(name => !name.startsWith('skin-'));
+    expect(originalNames).toHaveLength(1349);
+    const hash = createHash('sha256');
+    for (const name of originalNames) {
+      const frame = table.frames[name];
+      hash.update(name);
+      hash.update(JSON.stringify(frame));
+      const { x, y, w, h } = frame.frame;
+      for (let row = y; row < y + h; row++) {
+        const start = (row * image.width + x) * 4;
+        hash.update(image.rgba.subarray(start, start + w * 4));
+      }
+    }
+    expect(hash.digest('hex')).toBe('8f30674146ead7032e75bbbee9cd4fe4a64ab4bf59c5508378cfd785cf337bd3');
   });
 });
 

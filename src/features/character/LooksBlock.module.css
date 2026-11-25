@@ -4,6 +4,7 @@
 .heading span, .foot { color: #c5bba8; font-size: .82rem; }
 .row { display: flex; align-items: flex-start; gap: .75rem; margin-bottom: 1rem; }
 .slot { display: grid; place-items: center; flex: 0 0 48px; min-height: 48px; border: 1px solid #76623d; border-radius: 4px; background: #211e19; }
+.skinSlot { flex-basis: 64px; overflow: hidden; }
 .content { min-width: 0; flex: 1; }
 .content h5 { margin: 0 0 .25rem; font-size: .9rem; }
 .content p { margin: .25rem 0 .5rem; font-size: .85rem; }

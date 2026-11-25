@@ -111,8 +111,8 @@ const TINT_KEY = new Map((rawManifest as unknown as { actors: { gladiator: { lay
  * from the silhouettes included, each tinted by the colour its manifest entry names, exactly as the scenes do. The `held` layer is left
  * out: it holds only what is carried and a sleeper's eye cover, and every idle frame of it is empty. The profile card's portrait draws these (Task 11c).
  */
-export function actorLayers(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[]): PreviewLayer[] {
-  const { layers, tint } = lookFor(appearance, gladiatorId, silhouettes);
+export function actorLayers(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown): PreviewLayer[] {
+  const { layers, tint } = lookFor(appearance, gladiatorId, silhouettes, skin);
   return layers.filter(id => id !== 'held').map(id => {
     const key = TINT_KEY.get(id) ?? null;
     return { id, tint: key ? tint[key] : null };

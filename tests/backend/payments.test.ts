@@ -24,7 +24,7 @@ function setup() {
     status: 'created' as const, createKey, providerOrderId: null as string | null, approvalUrl: null as string | null };
   const store = {
     settings: vi.fn(async () => ({ checkoutEnabled: true, environment: 'sandbox' as const })),
-    reserve: vi.fn(async () => ({ ok: true as const, order: { ...reserved } })),
+    reserve: vi.fn<PaymentStore['reserve']>(async () => ({ ok: true, order: { ...reserved } })),
     attach: vi.fn(async () => ({ ok: true as const, orderId, status: 'open' as const })),
     beginCapture: vi.fn(async (): Promise<CaptureStart> => ({ status: 'capturing', providerOrderId: 'ORDER1', captureKey })),
     facts: vi.fn(async (_id: string): Promise<PaymentRecord | null> => ({ ...order })),
@@ -195,6 +195,23 @@ describe('payments security Round 2', () => {
 });
 
 describe('checkout boundary', () => {
+  it('accepts all three configured skin SKUs and stops an owned refusal before creating a provider order', async () => {
+    for (const sku of ['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian']) {
+      const fixture = setup();
+      fixture.store.reserve.mockResolvedValueOnce({ ok: false, code: 'owned' });
+      expect(await bodyOf(await fixture.send({ action: 'create', sku }))).toEqual({ status: 409, body: { ok: false, code: 'owned' } });
+      expect(fixture.paypal.createOrder).not.toHaveBeenCalled();
+      expect(fixture.store.reserve).toHaveBeenCalledWith(actorId, sku);
+    }
+  });
+
+  it('rejects an unknown skin SKU or a browser-supplied price before reserving', async () => {
+    const fixture = setup();
+    for (const body of [{ action: 'create', sku: 'skin:unreleased' }, { action: 'create', sku: 'skin:ashroad-ronin', amountMinor: 1 }]) {
+      expect(await bodyOf(await fixture.send(body))).toEqual({ status: 400, body: { ok: false, code: 'invalid' } });
+    }
+    expect(fixture.store.reserve).not.toHaveBeenCalled();
+  });
   it('rejects foreign origins, absent identity and rate limits before store or provider access', async () => {
     const s = setup();
     expect((await s.send({ action: 'create', sku: 'camp-dog' }, 'https://foreign.example')).status).toBe(403);

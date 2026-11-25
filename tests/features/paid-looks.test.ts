@@ -40,7 +40,8 @@ describe('equipped paid Looks and legacy Arena ownership', () => {
     const html = renderToStaticMarkup(createElement(LooksBlock, props)).replace(/<!--.*?-->/g, '');
     expect(html).toContain('Looks'); expect(html).toContain('No combat bonus'); expect(html).toContain('No pet yet');
     expect(html).toContain('Supporter Banner: in the Supporter shop ›'); expect(html).toContain('Camp dog: in the Supporter shop ›');
-    expect(html).toContain('Choose None to take one off. Skins and dyes will join them here.'); expect(html).not.toContain('Open my Showoff card');
+    expect(html).toContain('Choose None to take one off.'); expect(html).not.toContain('Open my Showoff card');
+    expect(html).not.toContain('Skins and dyes will join them here.');
     expect(html).not.toContain('>Arena banner</button>');
     const owned = { ...arenaOwner, looks: { banner: 'supporter' as const, pet: 'camp-dog' as const, owned: ['supporter-banner', 'camp-dog'] as ('supporter-banner' | 'camp-dog')[], bagSlotsBought: 0 } };
     const worn = renderToStaticMarkup(createElement(LooksBlock, { ...props, owner: owned, openShowoff: () => {} })).replace(/<!--.*?-->/g, '');

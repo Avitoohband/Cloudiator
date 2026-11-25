@@ -15,6 +15,9 @@
 .name { margin: 0; font: 700 36px/1.1 Georgia, 'Palatino Linotype', serif; }
 .title { margin: 2px 0 4px; font: italic 700 20px Georgia, serif; color: var(--gold); }
 .classLine { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 14px; color: #d6dbe6; }
+.gearToggle { min-height: 44px; margin: 0 0 12px; padding: 0 12px; border: 1px solid #8a7140; border-radius: 8px; background: #191a20; color: #f3f0e5; font: inherit; cursor: pointer; }
+.gearToggle[aria-pressed='true'] { border-color: var(--gold); background: #3a3020; color: var(--gold); }
+.gearToggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .content h3 { margin: 0 0 6px; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
 .gear { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
 .gear li { display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0; text-align: center; }

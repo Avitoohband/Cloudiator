@@ -55,7 +55,7 @@ import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
 import type { LooksSample } from '../../lib/api/fixture-gateway';
 import { useGameState } from '../character/useGameState';
 import { CharacterPanel, PLAN_SECTION } from '../character/CharacterPanel';
-import { withOwnerLooks } from '../character/looks';
+import { skinRefundTransition, withOwnerLooks } from '../character/looks';
 import { receiptRows } from '../messages/receipts';
 import { ownRestingText } from '../character/activity-status';
 import { campViewReason } from '../character/actor-text';
@@ -311,9 +311,21 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   useEffect(() => watchSeasonalTheme(SEASONAL_CALENDAR, clock, document, setSeasonalTheme), [clock]);
   const ownerId = owner?.gladiatorId ?? null;
   const world = useMemo(() => withOwnerLooks(publicWorld, owner), [publicWorld, owner]);
+  const lastWornSkin = useRef<Parameters<typeof skinRefundTransition>[0]>(null);
+  const [skinRefundNotice, setSkinRefundNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const previous = lastWornSkin.current;
+    if (skinRefundTransition(previous, owner)) {
+      setSkinRefundNotice(ownerId);
+    } else if (previous?.gladiatorId !== ownerId || owner?.looks?.skin) {
+      setSkinRefundNotice(null);
+    }
+    lastWornSkin.current = ownerId ? { gladiatorId: ownerId, skin: owner?.looks?.skin ?? null } : null;
+  }, [owner, ownerId]);
+  const skinRefunded = skinRefundNotice !== null && skinRefundNotice === ownerId;
   // The owner's league now (Task 16 fix round 1: the season-end notice shows while its gladiator fights in the league it moved down to).
   const ownLeague = owner?.progression.league ?? null;
-  // The looks of the gladiators the camp holds as world actors: a tournament replay watched from here reads only the others.
+  // Saved appearance can fill in while a replay waits for the fighters' current skins.
   const knownLooks = useMemo(() => appearancesOf(world?.actors), [world]);
   // The titles those actors wear now: the brackets show them under the entrants' names.
   const worldTitles = useMemo(() => titleLookupOf(world?.actors), [world]);
@@ -943,6 +955,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
             <p role="status" data-testid="look-saved">{savedLook ?? ''}</p>
             {savedLook && <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setLookSaved(null)}>×</button>}
           </div>
+          <div className={skinRefunded ? styles.signInNotice : styles.sr}>
+            <p role="status">{skinRefunded ? 'Skin refunded. Your normal look is back.' : ''}</p>
+            {skinRefunded && <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setSkinRefundNotice(null)}>×</button>}
+          </div>
           {signInNotice && <div className={styles.signInNotice} role="status">
             <p>{SIGN_IN_MESSAGES[signInNotice]}</p>
             <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setSignInNotice(null)}>×</button>
@@ -1007,7 +1023,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         <ChangeLookDialog key={owner.gladiatorId} owner={owner} gateway={reads} refresh={refreshLook} preview={fixture} onClose={closeLook} />
       )}
       <PracticeLayer practice={practice} owner={viewer === 'player' ? owner : null} rules={game.rules} />
-      {friends.replay && <FriendSparScene replay={friends.replay} onClose={closeFriends} />}
+      {friends.replay && <FriendSparScene replay={friends.replay} readLooks={reads?.looks} onClose={closeFriends} />}
       {titleOpen && pickerOwner && reads && (
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}
           onClose={closeTitle} />

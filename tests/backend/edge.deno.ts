@@ -40,6 +40,7 @@ Deno.test('Edge runtime loads canonical domain modules and enforces the command 
       drinkStaminaPotion: async () => { throw new Error('Untrusted command reached mutation'); }, salvageItem: async () => { throw new Error('Untrusted command reached mutation'); },
       forgeUpgrade: async () => { throw new Error('Untrusted command reached mutation'); }, buyBagSlots: async () => { throw Error('Untrusted payment command'); },
       redeemCoupon: async () => { throw Error('Untrusted payment command'); }, setLooks: async () => { throw Error('Untrusted payment command'); },
+      supporterShopRead: async () => { throw Error('Untrusted Supporter shop read'); },
       friendsCommand: async () => { throw Error('Untrusted social command'); }, friendsRead: async () => { throw Error('Untrusted social read'); },
       dungeonPartyCommand: async () => { throw Error('Untrusted party command'); }, dungeonPartiesRead: async () => { throw Error('Untrusted party read'); } },
   });
@@ -78,7 +79,7 @@ Deno.test('Edge runtime routes wear-title to its own transaction and refuses an 
   const deps = { allowedOrigins: [], verifyActor: async () => ({ userId: id }),
     database: { plan: refuse, inventory: refuse, market: refuse, consumeRateLimit: async () => null, createGladiator: refuse, setTournamentOptIn: refuse,
       changeAppearance: refuse, readMessage: refuse, seeNotifications: refuse, sendFeedback: refuse, buyBack: refuse, claimDailyReward: refuse,
-      drinkStaminaPotion: refuse, salvageItem: refuse, forgeUpgrade: refuse, buyBagSlots: refuse, redeemCoupon: refuse, setLooks: refuse,
+      drinkStaminaPotion: refuse, salvageItem: refuse, forgeUpgrade: refuse, buyBagSlots: refuse, redeemCoupon: refuse, setLooks: refuse, supporterShopRead: refuse,
       friendsCommand: refuse, friendsRead: refuse, dungeonPartyCommand: refuse, dungeonPartiesRead: refuse,
       wearTitle: async (actor: unknown, command: unknown) => { calls.push({ actor, command }); return { ok: true as const, receiptId: id, value: { titleId: 'pathfinder', receivedAtMs: 1 } }; } } };
   const send = (body: unknown) => handleCommand(new Request('http://local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), deps);
@@ -102,7 +103,8 @@ Deno.test('Edge runtime returns a receipt-free set-looks success for an unchange
     plan: refuse, inventory: refuse, market: refuse, createGladiator: refuse, setTournamentOptIn: refuse,
     changeAppearance: refuse, wearTitle: refuse, readMessage: refuse, seeNotifications: refuse, sendFeedback: refuse,
     buyBack: refuse, claimDailyReward: refuse, drinkStaminaPotion: refuse, salvageItem: refuse, forgeUpgrade: refuse,
-    buyBagSlots: refuse, redeemCoupon: refuse, friendsCommand: refuse, friendsRead: refuse, dungeonPartyCommand: refuse, dungeonPartiesRead: refuse,
+    buyBagSlots: refuse, redeemCoupon: refuse, supporterShopRead: refuse,
+    friendsCommand: refuse, friendsRead: refuse, dungeonPartyCommand: refuse, dungeonPartiesRead: refuse,
     consumeRateLimit: async () => null,
     setLooks: async (actor, input) => {
       calls++;

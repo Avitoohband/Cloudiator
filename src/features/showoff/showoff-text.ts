@@ -1,4 +1,5 @@
 import { TITLES_V1 } from '@domain/titles';
+import { isSkinId, SKINS } from '@domain/skins';
 import type { Achievements } from '../../lib/api/reads';
 import type { ShowoffLooks } from './ShowoffCard';
 
@@ -14,6 +15,6 @@ export function achievementRows(value: Achievements | null): [string, string][] 
 }
 export function looksText(looks: ShowoffLooks): string | null {
   const names = [looks.banner === 'arena' ? 'Arena banner' : looks.banner === 'supporter-banner' ? 'Supporter Banner' : null,
-    looks.pet === 'camp-dog' ? 'Camp dog' : null].filter(Boolean);
-  return names.length ? `Looks: ${names.join(', ')}. Skins and dyes will show here too.` : null;
+    looks.pet === 'camp-dog' ? 'Camp dog' : null, isSkinId(looks.skin) ? SKINS[looks.skin].name : null].filter(Boolean);
+  return names.length ? `Looks: ${names.join(', ')}.` : null;
 }

@@ -1,6 +1,7 @@
 import type { Appearance } from '../domain/appearance.ts';
 import type { FeedbackCategory, FeedbackDetails } from './reads.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
+import type { SkinId } from '../domain/skins.ts';
 import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
 
@@ -137,7 +138,7 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | (Operation & (
   | { kind: 'forge-upgrade'; itemId: string }
   | { kind: 'buy-bag-slots' }
   | { kind: 'redeem-coupon'; code: string }
-  | { kind: 'set-looks'; banner: 'none' | 'arena' | 'supporter'; pet: 'none' | 'camp-dog' }
+  | { kind: 'set-looks'; banner?: 'none' | 'arena' | 'supporter'; pet?: 'none' | 'camp-dog'; skin?: SkinId | null }
 ));
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
 export type DrinkStaminaCommand = Extract<GameCommand, { kind: 'drink-stamina-potion' }>;

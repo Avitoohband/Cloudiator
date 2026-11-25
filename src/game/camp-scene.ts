@@ -722,7 +722,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       // The first world shows everyone where they are; later ones walk arrivals in from the gate.
       const initial = !worldApplied;
       worldApplied = true;
-      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, previous: placements });
+      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, previous: placements, manifest });
       placements = layout.placements;
       const now = deps.now();
       const seen = new Set<string>();

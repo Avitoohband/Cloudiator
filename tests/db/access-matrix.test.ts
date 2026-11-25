@@ -427,6 +427,7 @@ const SERVICE_ROLE = [
   'function public.set_tournament_opt_in(uuid, uuid, jsonb): EXECUTE',
   'function public.settle_activity(uuid, uuid): EXECUTE',
   'function public.settle_expedition(uuid, uuid, jsonb): EXECUTE',
+  'function public.supporter_shop_v2(uuid): EXECUTE',
   'function public.tournament_bout_input(uuid, uuid): EXECUTE',
   // Titles (M28): the command wear-title, the caller's own gladiator wearing an earned title or none, backend only like change_appearance.
   'function public.wear_title(uuid, uuid, jsonb): EXECUTE',
@@ -1124,9 +1125,8 @@ describe('release access matrix', () => {
     const clientLines = (relation: string) => lines(rows.filter(r => relationOf(r.object) === relation && r.grantee !== 'service_role'))
       .map(l => l.replace(/ md5:[0-9a-f]{32}$/, ''));
     const columns = (relation: string, names: string[]) => names.map(c => `column ${relation}.${c} authenticated SELECT`);
-    // A signed-in player reads exactly the columns the Supporter shop reads (src/lib/api/payments.ts, its order included): the whole
-    // price list, whether checkout is open (never the environment), and its own orders without the account, environment or update
-    // time; its own entitlements whole. Visitors and PUBLIC hold nothing on any of them, and no client role writes them.
+    // Direct reads preserve the legacy catalog and owner orders. Their columns never include the order's account, environment
+    // or update time. The signed-in player reads the checkout switch and its own entitlements as before.
     expect(clientLines('public.paid_catalog')).toEqual([...columns('public.paid_catalog', ['amount_minor', 'currency', 'max_per_account',
       'renown_price', 'sku', 'sort']), 'policy public.paid_catalog.player_read authenticated SELECT permissive'].sort());
     expect(clientLines('public.payment_settings')).toEqual([...columns('public.payment_settings', ['checkout_enabled']),
@@ -1139,17 +1139,18 @@ describe('release access matrix', () => {
       expect(rows.filter(r => relationOf(r.object) === relation && ['anon', 'PUBLIC'].includes(r.grantee)), relation).toEqual([]);
       expect(OPEN, relation).not.toContain(relation.slice('public.'.length));
     }
-    // The two owner reads are 01-identity's owner_id recipe (operation_receipts' policy text); the two signed-in reads are using (true).
+    // Versioned shop reads use the backend. Legacy reads still return exactly the original three products.
     const policies = await sql`select c.relname as table, p.polname as name, p.polcmd as command, p.polpermissive as permissive,
       p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
       from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid in ('public.paid_catalog'::regclass, 'public.payment_settings'::regclass,
       'public.payment_orders'::regclass, 'public.entitlements'::regclass) order by 1`;
     const [{ recipe }] = await sql`select pg_get_expr(polqual, polrelid) as recipe from pg_policy
       where polrelid='public.operation_receipts'::regclass and polname='owner_read'`;
+    const legacy = "(sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text, 'bag-slots'::text]))";
     expect(policies.map(p => ({ ...p }))).toEqual([
       { table: 'entitlements', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
-      { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true },
-      { table: 'payment_orders', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
+      { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: legacy, rls: true },
+      { table: 'payment_orders', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: `(${recipe} AND ${legacy})`, rls: true },
       { table: 'payment_settings', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true }]);
     // The private tables have row security on and exactly one backend_only policy (privileges also pinned in SERVICE_ROLE).
     for (const [table, privileges] of [['private.payment_provider_orders', ['INSERT', 'SELECT', 'UPDATE']],
@@ -1181,11 +1182,18 @@ describe('release access matrix', () => {
     }
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal order by t.tgname`).toEqual([
+      { tgname: 'clear_revoked_skin', enabled: 'O',
+        definition: 'CREATE TRIGGER clear_revoked_skin AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
+          + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND starts_with(new.sku, 'skin:'::text))) "
+          + 'EXECUTE FUNCTION private.clear_revoked_skin()' },
       { tgname: 'guard_entitlement', enabled: 'O',
         definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' },
       { tgname: 'project_changed_character', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_changed_character '
         + 'AFTER INSERT OR UPDATE ON public.entitlements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW '
         + "WHEN ((new.sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text]))) EXECUTE FUNCTION private.project_changed_character()" },
+      { tgname: 'project_changed_skin', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_changed_skin '
+        + 'AFTER INSERT OR UPDATE ON public.entitlements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW '
+        + "WHEN (starts_with(new.sku, 'skin:'::text)) EXECUTE FUNCTION private.project_changed_character()" },
     ]);
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.owned_cosmetics'::regclass and t.tgname='project_changed_character' and not t.tgisinternal`).toEqual([
@@ -1201,7 +1209,7 @@ describe('release access matrix', () => {
           + 'FOR EACH ROW EXECUTE FUNCTION private.guard_payment_order()' },
       { table: 'payment_provider_orders', tgname: 'guard_payment_provider_order', enabled: 'O', definition: 'CREATE TRIGGER guard_payment_provider_order '
         + 'BEFORE INSERT OR UPDATE ON private.payment_provider_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_provider_order()' }]);
-    // The gladiator's two look columns add no grant: a signed-in player reads its own row whole, as before.
+    // The gladiator's look columns add no grant: a signed-in player reads its own row whole, as before.
     expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
   });
 
@@ -1210,6 +1218,7 @@ describe('release access matrix', () => {
     for (const [signature, volatility] of [
       ['private.bag_capacity(uuid)', 's'], ['private.bag_slots_committed(uuid)', 's'],
       ['public.buy_bag_slots(uuid, uuid, jsonb)', 'v'], ['public.set_looks(uuid, uuid, jsonb)', 'v'],
+      ['public.supporter_shop_v2(uuid)', 's'],
     ]) {
       expect(lines(rows.filter(r => r.section === 'function' && r.object === signature)), signature)
         .toEqual([`function ${signature} service_role EXECUTE`]);
@@ -1236,7 +1245,7 @@ describe('release access matrix', () => {
         .toEqual([`function ${signature} service_role EXECUTE`]);
     }
     for (const signature of ['private.create_coupon(text, text, integer, bigint, text)', 'private.revoke_coupon(uuid)',
-      'private.revoke_entitlement(uuid)']) {
+      'private.revoke_entitlement(uuid)', 'private.clear_revoked_skin()']) {
       expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
         where p.oid=to_regprocedure(${signature})`, signature).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
       expect(rows.filter(r => r.section === 'function' && r.object === signature), signature).toEqual([]);

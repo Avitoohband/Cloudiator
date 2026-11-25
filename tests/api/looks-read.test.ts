@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Appearance } from '@domain/appearance';
+import type { ReplayLook } from '../../src/game/replay-looks';
 // No browser client by default (no backend configured); a test may install one over a fake Data API.
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
@@ -48,14 +49,26 @@ test('reads the looks of several gladiators in one public read of the actor proj
   const looks = await readLooks(client, [ASTER, VARRO, CASSIA]);
   expect(requests).toHaveLength(1);
   expect(requests[0].table).toBe('world_actor_reads');
-  // Only the id and the look cross, never the whole actor.
-  expect(requests[0].query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title');
+  expect(requests[0].query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin');
   expect(requests[0].query.get('gladiator_id')).toBe(`in.(${ASTER},${VARRO},${CASSIA})`);
   expect(looks).toBeInstanceOf(Map);
   expect(looks.get(ASTER)).toEqual(FEMALE);
   expect(looks.get(VARRO)).toBeNull();
   // A gladiator the projection does not know is absent, so the replay draws it as legacy.
   expect(looks.has(CASSIA)).toBe(false);
+});
+
+test('replay looks contain only configured current skins and explicit normal fallback', async () => {
+  const { client } = api(() => json([
+    { gladiator_id: ASTER, appearance: FEMALE, skin: 'ashroad-ronin' },
+    { gladiator_id: VARRO, appearance: FEMALE, skin: null },
+    { gladiator_id: CASSIA, appearance: null, skin: 'retired-or-invalid' },
+  ]));
+  expect(await readLooks(client, [ASTER, VARRO, CASSIA])).toEqual(new Map<string, ReplayLook>([
+    [ASTER, { appearance: FEMALE, skin: 'ashroad-ronin' }],
+    [VARRO, { appearance: FEMALE, skin: null }],
+    [CASSIA, { appearance: null, skin: null }],
+  ]));
 });
 
 test('bounds, dedupes and checks the ids before any query is built', async () => {

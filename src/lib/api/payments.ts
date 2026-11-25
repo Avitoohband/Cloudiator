@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderStatus, Sku } from '@contracts/payments';
-import { isPaymentUuid, isSku, ORDER_STATUSES } from '@contracts/payments';
+import { isLegacySku, isPaymentUuid, isSku, ORDER_STATUSES } from '@contracts/payments';
+import { isSkinSku } from '@domain/skins';
 import { GatewayReadError } from './reads';
 
 export type SupporterShopRead = {
@@ -14,7 +15,28 @@ function timestamp(value: unknown): number {
   if (typeof value !== 'number' && !(typeof value === 'string' && /^\d{1,16}$/.test(value))) throw new GatewayReadError('unavailable');
   const number = Number(value); if (!integer(number)) throw new GatewayReadError('unavailable'); return number;
 }
-/** Owner RLS protects orders; every select deliberately excludes provider metadata and the settings environment. */
+export function parseSupporterShop(value: unknown, knownSku: (sku: unknown) => sku is Sku = isSku): SupporterShopRead {
+  if (!record(value) || typeof value.checkout_enabled !== 'boolean' || !Array.isArray(value.catalog) || !Array.isArray(value.orders)) {
+    throw new GatewayReadError('unavailable');
+  }
+  return { checkoutOpen: value.checkout_enabled,
+    catalog: value.catalog.map((value: unknown) => {
+      if (!record(value) || !knownSku(value.sku) || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
+        || (value.renown_price !== null && (!integer(value.renown_price) || value.renown_price < 1))
+        || !integer(value.max_per_account) || value.max_per_account < 1 || value.max_per_account > 3
+        || (isSkinSku(value.sku) && (value.renown_price !== null || value.max_per_account !== 1))) throw new GatewayReadError('unavailable');
+      return { sku: value.sku, amountMinor: value.amount_minor, currency: 'USD', renownPrice: value.renown_price as number | null, maxPerAccount: value.max_per_account };
+    }),
+    orders: value.orders.slice(0, 20).map((value: unknown) => {
+      if (!record(value) || !isPaymentUuid(value.id) || !knownSku(value.sku) || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
+        || !ORDER_STATUSES.includes(value.status as OrderStatus)) throw new GatewayReadError('unavailable');
+      return { id: value.id, sku: value.sku, amountMinor: value.amount_minor, currency: value.currency, status: value.status as OrderStatus,
+        createdAtMs: timestamp(value.created_at_ms), paidAtMs: value.paid_at_ms === null ? null : timestamp(value.paid_at_ms),
+        closedAtMs: value.closed_at_ms === null ? null : timestamp(value.closed_at_ms) };
+    }),
+  };
+}
+/** Compatibility for pre-Skins servers. Legacy RLS keeps the data on the three original catalog items. */
 export async function readSupporterShop(client: SupabaseClient): Promise<SupporterShopRead> {
   const [catalog, settings, orders] = await Promise.all([
     client.from('paid_catalog').select('sku,amount_minor,currency,renown_price,max_per_account').order('sort', { ascending: true }),
@@ -22,23 +44,8 @@ export async function readSupporterShop(client: SupabaseClient): Promise<Support
     client.from('payment_orders').select('id,sku,amount_minor,currency,status,created_at_ms,paid_at_ms,closed_at_ms')
       .order('created_at_ms', { ascending: false }).order('id', { ascending: false }).limit(20),
   ]);
-  if (catalog.error || settings.error || orders.error || !Array.isArray(catalog.data) || !record(settings.data)
-    || typeof settings.data.checkout_enabled !== 'boolean' || !Array.isArray(orders.data)) throw new GatewayReadError('unavailable');
-  return { checkoutOpen: settings.data.checkout_enabled,
-    catalog: catalog.data.map((value: unknown) => {
-      if (!record(value) || !isSku(value.sku) || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
-        || (value.renown_price !== null && (!integer(value.renown_price) || value.renown_price < 1))
-        || !integer(value.max_per_account) || value.max_per_account < 1 || value.max_per_account > 3) throw new GatewayReadError('unavailable');
-      return { sku: value.sku, amountMinor: value.amount_minor, currency: 'USD', renownPrice: value.renown_price as number | null, maxPerAccount: value.max_per_account };
-    }),
-    orders: orders.data.slice(0, 20).map((value: unknown) => {
-      if (!record(value) || !isPaymentUuid(value.id) || !isSku(value.sku) || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
-        || !ORDER_STATUSES.includes(value.status as OrderStatus)) throw new GatewayReadError('unavailable');
-      return { id: value.id, sku: value.sku, amountMinor: value.amount_minor, currency: value.currency, status: value.status as OrderStatus,
-        createdAtMs: timestamp(value.created_at_ms), paidAtMs: value.paid_at_ms === null ? null : timestamp(value.paid_at_ms),
-        closedAtMs: value.closed_at_ms === null ? null : timestamp(value.closed_at_ms) };
-    }),
-  };
+  if (catalog.error || settings.error || orders.error || !record(settings.data)) throw new GatewayReadError('unavailable');
+  return parseSupporterShop({ checkout_enabled: settings.data.checkout_enabled, catalog: catalog.data, orders: orders.data }, isLegacySku);
 }
 /** Display only. The backend catalog and order snapshot always determine the charged price. */
 export function formatPrice(amountMinor: number, currency: 'USD'): string {

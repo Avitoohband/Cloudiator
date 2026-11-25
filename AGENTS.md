@@ -344,6 +344,19 @@ the guard to the command's expected version; the ordered
 [planning regression](tests/browser/planning.spec.ts) failed before the fix and
 passed afterward on desktop and mobile.
 
+Avi approved on 2026-11-25 (**Client-Side Data Fetching**, season pass lesson):
+a stale response must never overwrite a verified final status (paid, refunded)
+for the same record, while a newer replacement record can still take over.
+Test both orders: the stale read arriving after the final status, and a
+replacement record arriving during a check. Observed: an independent review of
+the season pass shop found that a stale `pending` order read could hide
+**Continue to PayPal** after a verified refund. Tested fix (season pass branch
+`3c8bc83`): the regressions `keeps a verified refund settled when a stale
+pending snapshot arrives for the same order` and `checks a replacement pending
+order discovered by a mounted shop read` failed first and pass with the fix
+(unit level; the DB and browser runs were still pending). The rule as a
+general practice is adopted, not separately tested.
+
 # Verification modes and offline checks — persistent project overrides
 
 Avi approved these supplements on 2026-11-01 for Verification Before Completion,

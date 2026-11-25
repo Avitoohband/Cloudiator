@@ -132,10 +132,9 @@ where o.id = '<order-id>'::uuid and o.environment = '<confirmed-environment>';
   capture field is empty. Record the PayPal case reference and disposition in the restricted accounting record. Recheck
   after the provider resolves it. A subsequent verified full refund or reversal records and links a tombstone even if
   the terminal status stays the same.
-- **Seller wins a dispute.** Record the PayPal case result and recheck the capture. A completed capture leaves `review`
-  in place. Verify whether an entitlement is already active. The same-SKU checkout hold remains. Escalate to Avi if it
-  needs to be cleared while keeping the payment. An operator “resolve as paid” action would require a change to
-  `private.guard_payment_order` and a settlement path that verifies the capture and available entitlement slot.
+- **Seller wins a dispute.** Avi decided on 2026-11-25 to keep these orders in `review`. Record the PayPal case result,
+  recheck the capture and verify whether an entitlement is already active. The same-SKU checkout hold stays in place.
+  There is no operator “resolve as paid” path.
 - **Refunds and chargebacks.** Issue approved refunds in the matching PayPal account and environment. Manage disputes
   and chargebacks in PayPal. Recheck or verify delivery of the relevant webhook. A full refund or reversal revokes the
   affected order's active grant and clears its equipped Supporter Banner or camp dog if present. Partial refunds and open
@@ -305,9 +304,10 @@ Keep coupon plaintext out of records and logs. Retain only the references needed
 
 ### Account erasure
 
-Keep `NO ACTION` on the accounting foreign keys to the account and keep the owner UUID and payment fields needed for
-accounting. Use an operator-assisted Auth soft-delete and pseudonymization path. Cloudiator has no self-serve account
-erasure action. In a disposable test account on the deployed Auth version, verify these steps before first use.
+Avi approved operator-assisted erasure through Auth soft-delete and pseudonymization on 2026-11-25. Keep `NO ACTION`
+on the accounting foreign keys. Retain the owner UUID and payment fields needed for accounting without the player's
+name. Auth soft-delete is the approved erasure path, with hard deletion out of scope for now. Verify these steps on a
+disposable test account on the deployed Auth version before first use.
 
 1. Verify the requester's identity and account. Review unsettled charges, refunds and disputes. Keep account references
    in the restricted case record and confirm which accounting fields must be retained.
@@ -317,9 +317,6 @@ erasure action. In a disposable test account on the deployed Auth version, verif
 3. Identify and remove or pseudonymize remaining personal identifiers in game-facing profile data as applicable.
    Verify signed-out public views as well as the Auth and payment records. Track any unresolved profile cleanup with Avi.
    Direct requests about PayPal-held buyer data to PayPal.
-
-**Open for Avi.** Should Cloudiator ever support hard deletion? That would need a separate design that preserves
-pseudonymous accounting links and addresses the Auth foreign keys and order/entitlement guards.
 
 ## Seller checks before live checkout
 

@@ -373,6 +373,31 @@ See the [gate guide](docs/operations/verification-gates.md) and
 is a separate install stage, using the frozen config/lock and existing pinned
 entrypoints, requiring its own applicable authorization.
 
+## Vitest runs that must avoid dotenv files
+
+Avi approved this supplement on 2026-11-25 for `superpowers:verification-before-completion`,
+**The Gate Function**. Keep vendor skill caches unchanged.
+
+When a Vitest run must avoid loading `.env` files, create a temporary `.mjs`
+wrapper in the worktree root that imports the normal config and sets `envDir: false`.
+Run the requested tests with the installed runner, then remove the wrapper.
+
+```js
+import config from './vitest.config.ts';
+export default { ...config, envDir: false };
+```
+
+Use `npx.cmd --offline --no-install vitest run <test-files> --config <wrapper> --configLoader runner --cache=false`.
+Check the entry point and tests for any separate dotenv reads. The wrapper controls Vite's loader.
+
+Observed during payments Task 13 by inspecting installed Vite 8.3.4: the default
+loader checks `.env`, `.env.local` and the mode-specific variants. The npm offline
+flags control package resolution and leave that loader active. Tested fix: Vite's
+`envDir: false` takes the empty-list branch for dotenv paths, and the temporary
+wrapper preserved the normal config for Vitest 5.0.3. The Task 13 run for docs
+commit `706120f` passed `tests/domain/patch.test.ts` (6/6) and
+`tests/patch-statement.test.ts` (3/3). Adopted, not yet tested elsewhere.
+
 # Managed Windows unit retries — persistent project override
 
 Avi approved this supplement on 2026-11-07 for `superpowers:verification-before-completion`,

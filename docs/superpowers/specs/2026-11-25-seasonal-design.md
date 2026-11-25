@@ -1,6 +1,6 @@
 # Christmas in camp (Cloudiator 2.0)
 
-Proposal for Avi’s 2026-11-25 mockup review. [Clickable mockup](../../../.superpowers/design/2026-11-25-seasonal/mockup.html)
+Avi approved the mockup and the Christmas camp theme for Patch 2.0 on 2026-11-25. [Clickable mockup](../../../.superpowers/design/2026-11-25-seasonal/mockup.html)
 
 ## Why
 
@@ -15,12 +15,12 @@ Camp is the first place players and visitors see. A decorated tree, snow along t
 
 ## What players do
 
-1. **Recommended** · From **December 1 at 00:00 UTC** through **December 31**, camp opens with a Christmas tree at the edge of the practice yard, light runs on nearby fences, two wreaths and small snow banks and patches along the grass. Use an exclusive end of **January 1 at 00:00 UTC**. Repeat this window each year. The decorations are visible after the base camp opens, without interrupting its controls.
-2. **Recommended** · Open **Settings** and find **Seasonal decorations** after **Names and titles**, before **Help** where present. Switch it off to return to the ordinary camp at once. Leave Settings open to turn the art back on, or close it and carry on from the same camera position. The switch describes the preference. The line beneath it describes the calendar window, even when the switch is off.
-3. **Recommended** · The switch is on by default in a new browser and stays available all year. An off choice stays off on that browser during later seasons. A fresh browser and a visitor can both use it. Changing it outside the window only changes the saved choice.
-4. **Recommended** · An open camp follows the UTC boundary and updates when a hidden tab becomes visible. It returns to the usual scene if the seasonal art is unavailable. No popup or HUD badge is needed for the change, and Settings remains available throughout.
+1. From **December 1 at 00:00 UTC** through **December 31**, camp opens with a Christmas tree at the edge of the practice yard, light runs on nearby fences, two wreaths and small snow banks and patches along the grass. Use an exclusive end of **January 1 at 00:00 UTC**. Repeat this window each year. The decorations are visible after the base camp opens, without interrupting its controls.
+2. Open **Settings** and find **Seasonal decorations** after **Names and titles**, before **Help** where present. Switch it off to return to the ordinary camp at once. Leave Settings open to turn the art back on, or close it and carry on from the same camera position. The switch describes the preference. The line beneath it describes the calendar window, even when the switch is off.
+3. The switch is on by default in a new browser and stays available all year. An off choice stays off on that browser during later seasons. A fresh browser and a visitor can both use it. Changing it outside the window only changes the saved choice.
+4. An open camp follows the UTC boundary and updates when a hidden tab becomes visible. It returns to the usual scene if the seasonal art is unavailable. The scene updates silently and Settings remains available throughout.
 
-### Exact proposed player text
+### Exact player text
 
 | Place | Text |
 | --- | --- |
@@ -54,20 +54,19 @@ Start with twelve prop placements. Reuse the camp tint for evening and keep warm
 
 ## Data, clock and server
 
-- **Recommended** · Ship a manifest keyed by theme ID with `startMonthDayUtc`, exclusive `endMonthDayUtc`, `enabled`, label/date copy, atlas key and prop references. Validate real dates, cross-year windows and unique non-overlapping enabled windows. Decide current theme from UTC, using the existing [display clock](../../../src/game/display-clock.ts) anchored to server time when available. The normal unsynced fallback uses device time. Recheck at activation, next boundary, clock reconciliation and tab resume. Use one active layer, with the ordinary camp as the fallback if configuration is invalid.
-- **Recommended** · Use browser key `cloudiator.seasonalDecorations.v1` with a validated boolean and default `true`. Share changes with the current scene at once and via the storage event across tabs. Fall back to in-memory state when storage is unavailable. No new account field or entitlement is necessary.
-- **Recommended** · Keep the atlas out of the required camp preload. After the camp is ready, request it only for an active enabled theme with the switch on. Before attaching it, check that the scene, selected theme and preference are still current. Remove the layer immediately on opt-out or expiry, restore the existing optional layer after WebGL context recovery if eligible, and allow an explicit off/on or a later scene mount to retry an optional load failure. Avoid retries on every tick. The existing camp remains available if optional art cannot load.
-- **Recommended** · The shipped-manifest approach needs no SQL source or migration after M42. It uses the existing trusted clock read where available. It introduces no write path and no dependency on the Arena season, season pass or game-day counter.
-- **Alternative for Avi** · If live schedule edits become important, provisionally use `supabase/sql/39-seasonal-themes.sql` and generate a migration **after M42**. Confirm numbering alongside other approved features. Keep rows for `theme_id`, `starts_at`, `ends_at` and `enabled`. Author UTC intervals with `starts_at < ends_at` and an exclusion of overlapping enabled intervals. Expose only the published bounded schedule through the existing versioned read pattern and restrict administration to the release path. Resolve the theme ID against bundled art to prevent remote asset URLs. Keep the same local switch and safe fallback.
+- Ship a manifest keyed by theme ID with `startMonthDayUtc`, exclusive `endMonthDayUtc`, `enabled`, label/date copy, atlas key and prop references. Validate real dates, cross-year windows and unique non-overlapping enabled windows. Decide current theme from UTC, using the existing [display clock](../../../src/game/display-clock.ts) anchored to server time when available. The normal unsynced fallback uses device time. Recheck at activation, next boundary, clock reconciliation and tab resume. Use one active layer, with the ordinary camp as the fallback if configuration is invalid.
+- Use browser key `cloudiator.seasonalDecorations.v1` with a validated boolean and default `true`. Share changes with the current scene at once and via the storage event across tabs. Fall back to in-memory state when storage is unavailable.
+- Keep the atlas out of the required camp preload. After the camp is ready, request it only for an active enabled theme with the switch on. Before attaching it, check that the scene, selected theme and preference are still current. Remove the layer immediately on opt-out or expiry, restore the existing optional layer after WebGL context recovery if eligible, and allow an explicit off/on or a later scene mount to retry an optional load failure. Avoid retries on every tick. The existing camp remains available if optional art cannot load.
+- The shipped manifest uses the existing trusted clock read where available and requires no migration.
 - Halloween reuses the manifest, active-window check, opt-out, renderer and fallback. A later release adds one non-overlapping October entry and its own atlas/placement review. After Halloween ends camp goes back to normal until the December start. A browser that opted out in either season stays opted out for both.
 
-### Verification after mockup approval
+### Verification before release
 
 Check the second before and the exact second of both UTC boundaries, the year rollover, an open tab resuming from sleep, off/on while art is loading, returning to camp after a failure, and the saved preference on reload. Check a new browser, a visitor, two open tabs and denied storage. Confirm Halloween and Christmas cannot overlap. Use the asset builder’s `--check`, review the generated images and verify that paths, click targets, zoom and frame time remain usable with the layer on and off at 360 px and on desktop.
 
-## Avi’s decisions
+## Superseded options
 
-1. **Recommended** · Run December 1–31 UTC each year. Or start December 15 UTC and keep the same end.
-2. **Recommended** · Default on with one browser-wide switch for every season. Or default off and let players turn it on in Settings.
-3. **Recommended** · Ship a sparse layout with one tree, steady lights, two wreaths and snow on the ground. Or review a fuller layout with falling snow as a separate art pass.
-4. **Recommended** · Ship dates with the game. Or authorize the server-managed calendar if dates need to change without a client release.
+- Superseded 2026-11-25: Avi chose December 1–31 UTC each year over a December 15 start.
+- Superseded 2026-11-25: Avi chose decorations on by default with one browser-wide Settings switch over an opt-in default.
+- Superseded 2026-11-25: Avi chose sparse static decorations over a fuller layout with falling snow.
+- Superseded 2026-11-25: Avi chose to ship the calendar with the game over a server-managed calendar and the proposed `39-seasonal-themes.sql` migration.

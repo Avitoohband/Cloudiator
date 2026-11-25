@@ -78,7 +78,8 @@ More from Avi, 2026-10-29:
 
 22. **A respec offered in a message**, with an explanation of which attributes suit which class, coming with a video: "respec
     option for attributes in messages with explanation about which attrubutes good for which class. it will come with video."
-    (Like 1.3's free look change from a patch note. It fits the gear-requirement change, ideas 19-21.)
+    (Like 1.3's free look change from a patch note. It fits the gear-requirement change, ideas 19-21.) Avi approved a class
+    guide in the 2.0 cap release message on 2026-11-25 (idea 110).
 23. **New classes ahead, maybe**: "maybe new classes ahead" (summoners are already noted as a future class).
 24. **A suggested spread per class in the attributes section**: "the attributes section should have suggestion for spread
     attributes for each class". Built in 1.4 (Patch A Task 5): the class card's "of every 10 points" split on My gladiator, and
@@ -196,7 +197,7 @@ evenings. Placement and recommendations are in the [roadmap](../../ROADMAP.md).
 70. **PvE roles with abilities.** "pve roles, builds, and abilites (roles: tank, summoner, buffer, adc)" and "parties roles. Tank, etc" (later).
 71. **Check damage against the block share.** Avi, in Hebrew: check that the damage calculation against the block percentage is correct. Checked 2026-11-12 by reading the code: one formula, min(2% per armour point, 70%), in combat and on the card; the card does not show the Arena's renown armour bonus (shown in 1.9).
 72. **Checks for balance.** "check about the 2 handed advanted of one handed", "check about the weapons from renown", "check for the arena algorithm, matches" (1.9 simulations, 2.0 balance; the Arena matching is the 2.0 Arena evenings).
-73. **Pets?** Already planned: the paid pet follower (2.0 payments) and pettable camp animals (later).
+73. **Pets?** The paid pet follower is in 2.0 payments. Avi approved pettable camp animals for 2.0 on 2026-11-25 (idea 109).
 74. **Drop-only gear above level 10.** Avi, 2026-11-12: "I want also items in game, but items that cannot be bought in the store. Items above level 10, like level 12, 15, and more. New armors, new weapons, and all of those." Placed: level 12 tier from dungeon boss chests in 2.0; levels 15-30 with the 2.1 content; shops keep levels 1, 5 and 10.
 75. **Security first.** Avi, 2026-11-12: "add also to do before next patch (after 1.9), security measures, pt testing and all derives from those". Placed: a security pass and penetration test after 1.9 and before 2.0 work starts (ROADMAP "Before 2.0").
 76. **2.0 is the full release.** Avi, 2026-11-12: "next patch is generally payments and balances, so anything related to payments should be included next as well (dyts, skins, pets and so on.) but for this one, anything non related payments and balance, should be in. next patch might be 2 instead of 1.10 beause it would be the release patch (from open beta to open.) also would consider pay for cloudflrare and supabase for scaling and supporting mass pplayers income". Placed: the payments patch is 2.0 (1.11 is 2.1); Feedback and Buy back move into 1.9 (his choice); dyes, skins and pets join 2.0; scaling prep joins the pre-2.0 security pass. Numbers in ideas above were renamed (1.10 to 2.0, 1.11 to 2.1).
@@ -248,3 +249,20 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
 107. **Choose your dungeon party (Avi, 2026-11-25).** Avi approved the [mockup](2026-11-25-parties-design.md) for 2.0.
      Invite accepted friends for one afternoon at a time. A hired fighter fills the third seat for a pair. The party enters
      automatically at the cutoff, and automatic grouping remains available. This follows the party dungeon work in idea 1.
+108. **Christmas camp theme (Avi, 2026-11-25).** Avi approved the [design and mockup](2026-11-25-seasonal-design.md) for
+     2.0. Christmas decorations appear December 1–31 UTC. They are “on by default, with a Settings switch” and use a sparse,
+     static layout with a tree, lights, wreaths and ground snow. The calendar ships with the game.
+109. **More life in camp (Avi, 2026-11-25).** Avi approved the [design and mockup](2026-11-25-camp-life-design.md) for 2.0.
+     Pettable cats, dogs, rabbits and birds wander the camp. Avi chose “petting shows a short line and a pose” and “the crowd
+     appears every evening.” Up to four animals and four townsfolk appear at once on desktop, two of each on phones. The
+     townsfolk rotate behind the Arena spectators. This puts the camp animals from idea 73 in 2.0.
+110. **Level and attribute caps (Avi, 2026-11-25).** Avi approved the [design and mockup](2026-11-25-progression-cap-design.md)
+     for 2.0. Cap gladiators at level 20 and 100 base points across five attributes. Apply class and gear bonuses separately.
+     Open extra Training room at level 20. Adjust characters above the caps while preserving their leagues and history.
+     Avi chose “one shared free reset if both ship together” for the cap and combat balance (idea 98). Include a class guide
+     in the release message (idea 22) and run a balance simulation before release.
+111. **Season pass (Avi, 2026-11-25).** Avi approved the [design and mockup](2026-11-25-season-pass-design.md) for 2.0,
+     with “$4.99 once per season for the cosmetic track” and a free track for all players. The free track offers Oak and
+     Pine banners. The cosmetic track offers the Ember banner and Ember hound. A season lasts 28 days, with milestones
+     at 7 and 21 claimed days and claims separate from the Daily reward. Sales stop 48 hours before the season ends.
+     Earned rewards can be claimed for seven more days. The approved reward list replaces the earlier suggestion of potions.

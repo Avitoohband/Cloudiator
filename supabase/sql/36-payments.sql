@@ -20,7 +20,7 @@
 --      owner_read recipe, column by column: exactly what the Supporter shop reads (never the account, environment or update time).
 --      private.payment_provider_orders: the order's PayPal record (PayPal order and capture ids, unique per environment; the stable
 --      create and capture keys sent as PayPal-Request-Id; the approval link; the reconciler's check time). private.payment_events
---      (verified webhook events: id, type, order and time only) and private.payment_reversals (a refund or reversal PayPal reported
+--      (verified webhook events: id, type, order, outcome kind and times) and private.payment_reversals (a refund or reversal PayPal reported
 --      for a capture, kept for a capture that completes later). The three are backend only (no client role, a backend_only policy).
 --    - public.entitlements: the ledger of paid items (source paypal with its order, renown, or coupon with its redemption): at most one
 --      active entitlement per account, SKU and slot (slot 1 for a cosmetic, 1 to 3 for bag slots), one per order. Owner-read like the
@@ -52,7 +52,8 @@
 --      known environment and updated_at_ms >= created_at_ms; the known environment of the PayPal records, events and reversals; an
 --      entitlement's revoke_reason exactly when revoked and revoked_at_ms >= granted_at_ms), and begin_payment_capture's environment check.
 -- 2. One settlement transition (Task 2).
---    - private.guard_payment_order (before update of public.payment_orders): the account, item, frozen price and environment never
+--    - private.guard_payment_order (before insert, update or delete of public.payment_orders): a new order starts created without
+--      payment or close times, and only eligible cancelled/failed orders can be deleted (section 7). The account, item, price and environment never
 --      change, nor the payment time once set; the status moves only as the table below allows (refunded and reversed are final; only
 --      created, open, capturing and pending reach paid). private.guard_payment_provider_order (before insert or update of
 --      private.payment_provider_orders): the order, environment and two stable keys never change, nor the PayPal order id, capture id
@@ -63,12 +64,12 @@
 --      PaymentOutcome {environment, orderId, providerOrderId, captureId, eventId, eventType, kind, amountMinor, currency}, kind one of
 --      the merged Edge's 11 (the plan's 9 plus mismatch and conflict); anything else raises, writing nothing. In one transaction:
 --      1) an unknown order: {ok:false, code:'not-found'}; 2) the account advisory lock, then the order and its PayPal record for update,
---      then database time; 3) a known (environment, eventId): its current status, nothing written; 4) refused with
+--      then database time; 3) a settled (environment, eventId) for this order: its current status, nothing written; 4) refused with
 --      {ok:false, code:'conflict'} and nothing written: another environment or PayPal order than the order's, another capture than the
 --      order's own or a capture bound to another order, a capture outcome (completed, refunds, reversal, dispute) without a capture id,
 --      a completion without the frozen amount and currency, or any outcome but mismatch and conflict naming another amount or
 --      currency; 5) the gladiator (for no key update) and the account's entitlements (for update) are locked, and the event row is
---      written (a concurrent delivery of the same event then answers as known); 6) the transition, its grant checked under the lock
+--      written (a concurrent delivery of a settled event then answers as known); 6) the transition, its grant checked under the lock
 --      by the order's entitlement (any status), never by the order's status alone:
 --        completed      created/open/capturing/pending -> refunded/reversed when payment_reversals holds the capture; review when the
 --                       order already has an entitlement or the account holds max_per_account active ones (an owned cosmetic, 3 bag
@@ -84,10 +85,11 @@
 --                       cancelled/failed/refunded/reversed: unchanged.
 --        partial-refund, dispute   created/open/capturing/pending/paid -> review (a grant stays active).
 --        mismatch       created/open/capturing/pending with no entitlement -> review (no grant); otherwise an audit as conflict.
---        conflict       an audit only: the event row (when there is one); no status, entitlement, look or capture change.
+--        conflict       an audit only (section 7); no status, entitlement, look or capture change.
 --        anything else  unchanged (the event row is still kept).
 --      A status change stamps updated_at_ms, paid_at_ms (to paid) and closed_at_ms (to cancelled, failed, refunded, reversed) with
---      database time, never backwards, and binds the outcome's capture to an order that has none. Answer {ok:true, orderId (the
+--      database time, never backwards, and binds the outcome's capture to an order that has none. A verified full refund or reversal
+--      also binds the capture when a cancelled/failed status stays unchanged, so its accounting record survives cleanup. Answer {ok:true, orderId (the
 --      outcome's, verbatim), status}.
 -- 3. Bag capacity and the owner's Looks (Task 3).
 --    - Active bag-slot entitlements add ten slots each to the base 60. Refunds keep the inventory intact. New rows require room,
@@ -104,6 +106,10 @@
 --    - Redemption locks the account, gladiator and coupon in that order, then checks expiry and the UTC-day failure budget.
 --    - A grant closes the account's created or open PayPal order for that SKU when it fills the SKU's allowance.
 --    - Operator functions issue and revoke coupons, and take back individual entitlements and their equipped looks.
+-- 7. Reconciliation and record retention (Task 8).
+--    - Retry unfinished orders, and rotate paid/review captures within 180 days of the last status change. The Edge acknowledges a
+--      checked row explicitly. Conflicts are visible as audit-only, and a later real delivery of the same event can still settle.
+--    - A rolling verified webhook budget and bounded cleanup, plus operator-only dispatch through Vault and pg_net.
 begin;
 
 -- 1. Paid catalog, orders, entitlements and order functions.
@@ -176,7 +182,7 @@ drop policy if exists owner_read on public.payment_orders;
 create policy owner_read on public.payment_orders for select to authenticated using (owner_id = (select auth.uid()));
 
 -- The order's PayPal record: provider order and capture ids (unique per environment), the stable request keys, the approval link and
--- the reconciler's last check.
+-- the reconciler's last check. A conflict without a webhook event id leaves only its first observation time here.
 create table if not exists private.payment_provider_orders (
   order_id uuid primary key references public.payment_orders(id) on delete cascade,
   environment text not null,
@@ -189,6 +195,7 @@ create table if not exists private.payment_provider_orders (
   unique (environment, provider_order_id),
   unique (environment, capture_id)
 );
+alter table private.payment_provider_orders add column if not exists first_conflict_at_ms bigint;
 -- A known environment (Task 2, Minor 3); section 2's guard holds it equal to its order's.
 alter table private.payment_provider_orders drop constraint if exists payment_provider_orders_environment_check;
 alter table private.payment_provider_orders add constraint payment_provider_orders_environment_check check (environment in ('fake','sandbox','live'));
@@ -198,7 +205,7 @@ grant select,insert,update on private.payment_provider_orders to service_role;
 drop policy if exists backend_only on private.payment_provider_orders;
 create policy backend_only on private.payment_provider_orders to service_role using (true) with check (true);
 
--- Verified provider events, once per environment and event id: its type, its order and when it arrived, nothing else.
+-- Verified provider events, once per environment and event id. A conflict is an audit, and preserves the first audit time on settlement.
 create table if not exists private.payment_events (
   environment text,
   event_id text,
@@ -207,11 +214,16 @@ create table if not exists private.payment_events (
   received_at_ms bigint not null,
   primary key (environment, event_id)
 );
+alter table private.payment_events add column if not exists outcome_kind text, add column if not exists audit_at_ms bigint;
+alter table private.payment_events drop constraint if exists payment_events_outcome_kind_check;
+alter table private.payment_events add constraint payment_events_outcome_kind_check check (outcome_kind in
+  ('completed','pending','declined','not-approved','cancelled','full-refund','partial-refund','reversal','dispute','mismatch','conflict'));
 alter table private.payment_events drop constraint if exists payment_events_environment_check;
 alter table private.payment_events add constraint payment_events_environment_check check (environment in ('fake','sandbox','live'));
 alter table private.payment_events enable row level security;
 revoke all on private.payment_events from public,anon,authenticated,service_role;
 grant select,insert,delete on private.payment_events to service_role;
+grant update (outcome_kind,audit_at_ms,received_at_ms) on private.payment_events to service_role;
 drop policy if exists backend_only on private.payment_events;
 create policy backend_only on private.payment_events to service_role using (true) with check (true);
 
@@ -430,12 +442,27 @@ grant execute on function private.receipted_command_kinds() to service_role;
 
 -- 2. One settlement transition (Task 2).
 
--- An order keeps its account, item, frozen price and environment, and its payment time once paid; its status moves only along the
--- transition table (the header's section 2), so nothing moves an order to paid except from created, open, capturing or pending.
+-- An order starts created and moves only along the transition table. Keep the account, item, frozen price, environment and payment
+-- time once paid. Only retainable unpaid terminal orders may be deleted (section 7).
 -- Creation and update times are left to the functions (greatest(...)) and the table's check, so operator SQL may still age an order.
 create or replace function private.guard_payment_order() returns trigger
 language plpgsql security invoker set search_path='' as $$
 begin
+  if tg_op = 'INSERT' then
+    if new.status is distinct from 'created' or new.paid_at_ms is not null or new.closed_at_ms is not null then
+      raise exception 'a payment order starts created without payment or close times';
+    end if;
+    return new;
+  end if;
+  if tg_op = 'DELETE' then
+    if old.status not in ('cancelled','failed')
+      or old.updated_at_ms >= floor(extract(epoch from clock_timestamp())*1000)::bigint - 7776000000
+      or exists (select 1 from private.payment_provider_orders p join private.payment_reversals r
+        on r.environment=p.environment and r.capture_id=p.capture_id where p.order_id=old.id) then
+      raise exception 'only unpaid cancelled or failed payment orders older than 90 days can be deleted';
+    end if;
+    return old;
+  end if;
   if (new.id,new.owner_id,new.sku,new.amount_minor,new.currency,new.environment)
       is distinct from (old.id,old.owner_id,old.sku,old.amount_minor,old.currency,old.environment)
     or (old.paid_at_ms is not null and new.paid_at_ms is distinct from old.paid_at_ms) then
@@ -453,12 +480,17 @@ begin
       else false end) then
     raise exception 'payment order % cannot move from % to %', old.id, old.status, new.status;
   end if;
+  if (new.paid_at_ms is distinct from old.paid_at_ms and new.status <> 'paid')
+    or (new.closed_at_ms is distinct from old.closed_at_ms and new.status not in ('cancelled','failed','refunded','reversed')) then
+    raise exception 'a payment order can record payment or close times only in the corresponding state';
+  end if;
   return new;
 end $$;
 revoke all on function private.guard_payment_order() from public,anon,authenticated;
 grant execute on function private.guard_payment_order() to service_role;
 drop trigger if exists guard_payment_order on public.payment_orders;
-create trigger guard_payment_order before update on public.payment_orders for each row execute function private.guard_payment_order();
+create trigger guard_payment_order before insert or update or delete on public.payment_orders
+  for each row execute function private.guard_payment_order();
 
 -- An order's PayPal record keeps its order, environment and stable keys, and its PayPal order id, capture id and approval link once
 -- set; on every insert and update its environment is its order's (which never changes). checked_at_ms is the reconciler's (Task 8).
@@ -490,7 +522,7 @@ create or replace function public.apply_payment_outcome(outcome jsonb) returns j
 language plpgsql volatile security invoker set search_path='' as $$
 declare fact_kind text; fact_capture text; fact_event text; account uuid; o public.payment_orders%rowtype;
   p private.payment_provider_orders%rowtype; c public.paid_catalog%rowtype; now_ms bigint; next_status text; recorded_kind text;
-  granted boolean; free_slot smallint; revoked_sku text;
+  prior_event private.payment_events%rowtype; event_outcome text; granted boolean; free_slot smallint; revoked_sku text;
 begin
   -- Exactly a PaymentOutcome (supabase/functions/_shared/contracts/payments.ts).
   if jsonb_typeof(outcome) is distinct from 'object' or (select count(*) from jsonb_object_keys(outcome)) <> 9
@@ -517,12 +549,19 @@ begin
   -- account's entitlements); database time is sampled after the lock.
   perform pg_advisory_xact_lock(hashtextextended(account::text,0));
   select * into o from public.payment_orders x where x.id=(outcome->>'orderId')::uuid for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
   select * into p from private.payment_provider_orders x where x.order_id=o.id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
   now_ms := floor(extract(epoch from clock_timestamp())*1000)::bigint;
-  -- A known event: the order's status, nothing written.
-  if fact_event is not null and exists (select 1 from private.payment_events x
-      where x.environment=outcome->>'environment' and x.event_id=fact_event) then
-    return jsonb_build_object('ok',true,'orderId',outcome->>'orderId','status',o.status);
+  -- Only a settled event for this order can short-circuit. Rows from before section 7 have no kind and are re-evaluated.
+  if fact_event is not null and outcome->>'environment'=o.environment then
+    select * into prior_event from private.payment_events x where x.environment=o.environment and x.event_id=fact_event;
+    if found then
+      if prior_event.order_id is distinct from o.id then return jsonb_build_object('ok',false,'code','conflict'); end if;
+      if prior_event.outcome_kind <> 'conflict' then
+        return jsonb_build_object('ok',true,'orderId',outcome->>'orderId','status',o.status);
+      end if;
+    end if;
   end if;
   -- Refused, nothing written: another environment or PayPal order; another capture than the order's own, or one bound to another
   -- order; a capture outcome without its capture; a completion without the order's frozen amount and currency, or any outcome naming
@@ -541,15 +580,29 @@ begin
   end if;
   perform 1 from public.gladiators g where g.owner_id=account for no key update;
   perform 1 from public.entitlements e where e.owner_id=account order by e.id for update;
-  -- The event, once per environment and id: a delivery of the same event that waited on its key answers as a known event.
-  if fact_event is not null then
-    insert into private.payment_events(environment,event_id,event_type,order_id,received_at_ms)
-      values(o.environment,fact_event,outcome->>'eventType',o.id,now_ms) on conflict do nothing;
-    if not found then return jsonb_build_object('ok',true,'orderId',outcome->>'orderId','status',o.status); end if;
-  end if;
-  select * into c from public.paid_catalog k where k.sku=o.sku;
-  -- The grant check, under the lock: any entitlement of this order (a review order can keep one), not its status.
+  -- The grant check, under the lock: any entitlement of this order (a review order can keep one), regardless of its status.
   granted := exists (select 1 from public.entitlements e where e.order_id=o.id);
+  event_outcome := case when fact_kind='mismatch' and (granted or o.status not in ('created','open','capturing','pending'))
+    then 'conflict' else fact_kind end;
+  -- An audit can be promoted by a real outcome for the same event and order; retain its first audit time. A concurrent delivery
+  -- for another order never claims this id, even if it passed the initial read before the first insert committed.
+  if fact_event is not null then
+    insert into private.payment_events as e(environment,event_id,event_type,order_id,received_at_ms,outcome_kind,audit_at_ms)
+      values(o.environment,fact_event,outcome->>'eventType',o.id,now_ms,event_outcome,case when event_outcome='conflict' then now_ms end)
+      on conflict (environment,event_id) do update set outcome_kind=excluded.outcome_kind, received_at_ms=excluded.received_at_ms,
+        audit_at_ms=coalesce(e.audit_at_ms,excluded.audit_at_ms)
+      where e.order_id=excluded.order_id and (e.outcome_kind is null or (e.outcome_kind='conflict' and excluded.outcome_kind<>'conflict'));
+    if not found then
+      if not exists (select 1 from private.payment_events e where e.environment=o.environment and e.event_id=fact_event and e.order_id=o.id) then
+        return jsonb_build_object('ok',false,'code','conflict');
+      end if;
+      return jsonb_build_object('ok',true,'orderId',outcome->>'orderId','status',o.status);
+    end if;
+  elsif event_outcome='conflict' and p.first_conflict_at_ms is null then
+    update private.payment_provider_orders x set first_conflict_at_ms=now_ms where x.order_id=o.id;
+  end if;
+  if event_outcome='conflict' then return jsonb_build_object('ok',true,'orderId',outcome->>'orderId','status',o.status); end if;
+  select * into c from public.paid_catalog k where k.sku=o.sku;
   next_status := o.status;
   if fact_kind = 'completed' then
     if o.status in ('created','open','capturing','pending','cancelled','failed') then
@@ -593,7 +646,7 @@ begin
   elsif fact_kind in ('partial-refund','dispute') then
     if o.status in ('created','open','capturing','pending','paid') then next_status := 'review'; end if;
   elsif fact_kind = 'mismatch' then
-    if o.status in ('created','open','capturing','pending') and not granted then next_status := 'review'; end if;
+    next_status := 'review';
   end if;
   if next_status <> o.status then
     update public.payment_orders x set status=next_status, updated_at_ms=greatest(x.updated_at_ms,now_ms),
@@ -601,10 +654,10 @@ begin
       closed_at_ms=case when next_status in ('cancelled','failed','refunded','reversed') then greatest(x.updated_at_ms,now_ms)
         else x.closed_at_ms end
       where x.id=o.id;
-    -- The order's own capture, once known, is bound to it (never another order's, never in place of its own).
-    if fact_capture is not null and p.capture_id is null then
-      update private.payment_provider_orders x set capture_id=fact_capture where x.order_id=o.id;
-    end if;
+  end if;
+  -- Reported full refunds and reversals must still be retained for accounting when the cancelled/failed status does not change.
+  if fact_capture is not null and p.capture_id is null and (next_status <> o.status or fact_kind in ('full-refund','reversal')) then
+    update private.payment_provider_orders x set capture_id=fact_capture where x.order_id=o.id;
   end if;
   return jsonb_build_object('ok',true,'orderId',outcome->>'orderId','status',next_status);
 end $$;
@@ -1806,6 +1859,152 @@ begin
   end if;
 end $$;
 revoke all on function private.revoke_entitlement(uuid) from public,anon,authenticated,service_role;
+
+-- 7. Reconciliation and record retention.
+
+create index if not exists payment_orders_reconcile_idx on public.payment_orders(environment,updated_at_ms)
+  where status in ('created','open','capturing','pending','paid','review');
+create index if not exists payment_orders_cleanup_idx on public.payment_orders(updated_at_ms,id)
+  where status in ('cancelled','failed');
+create index if not exists payment_events_cleanup_idx on private.payment_events(received_at_ms,environment,event_id);
+
+-- Oldest eligible check first, reserving up to ten sweep slots so a full unfinished batch does not crowd out refunds.
+-- An acknowledged capture waits a day before it is eligible again, giving the rest of that lane a turn. At ten completed sweep
+-- checks per cron tick, 1,440 captures fit in a day. A backlog of N older eligible sweep rows takes ceil(N / 10) ticks at that rate.
+-- The Edge prioritizes unfinished orders within its 60-second run. If a capture waits over an hour past its one-day cooldown,
+-- reserve the first cron tick each hour for the sweep alone, so persistently slow unfinished checks cannot starve it. At one
+-- acknowledgement per such tick, N older eligible rows take at most N hourly ticks once they are overdue (if the stack responds).
+-- Selection does not advance a row skipped by the deadline or cap; only mark_payment_checked does.
+create or replace function public.payment_orders_due(batch integer) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare now_ms bigint:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  row_limit integer:=greatest(0,least(coalesce(batch,0),20));
+begin
+  return (with current_settings as materialized (
+      select s.environment from public.payment_settings s where s.singleton
+    ), sweep as materialized (
+      select o.id, coalesce(p.checked_at_ms,o.updated_at_ms) as due_at_ms
+      from public.payment_orders o join private.payment_provider_orders p on p.order_id=o.id
+      where o.environment=(select environment from current_settings) and o.status in ('paid','review') and p.capture_id is not null
+        and o.updated_at_ms>now_ms-15552000000 and coalesce(p.checked_at_ms,o.updated_at_ms)<=now_ms-86400000
+      order by due_at_ms,o.id
+      limit least(10,greatest(1,row_limit/2),row_limit)
+    ), unfinished as (
+      select o.id, coalesce(p.checked_at_ms,o.updated_at_ms) as due_at_ms
+      from public.payment_orders o join private.payment_provider_orders p on p.order_id=o.id
+      where o.environment=(select environment from current_settings) and o.status in ('created','open','capturing','pending')
+        and coalesce(p.checked_at_ms,o.updated_at_ms)<=now_ms-600000
+        and not (now_ms%3600000<600000 and exists (select 1 from sweep where due_at_ms<=now_ms-90000000))
+      order by due_at_ms,o.id
+      limit (row_limit-(select count(*) from sweep))
+    ), due as (
+      select * from unfinished union all select * from sweep
+    )
+    select coalesce(jsonb_agg(jsonb_build_object('orderId',o.id,'ownerId',o.owner_id,'sku',o.sku,'status',o.status,
+        'amountMinor',o.amount_minor,'currency',o.currency,'environment',o.environment,'providerOrderId',p.provider_order_id,
+        'captureId',p.capture_id,'createdAtMs',o.created_at_ms,'captureKey',p.capture_key) order by d.due_at_ms,d.id),'[]'::jsonb)
+    from due d join public.payment_orders o on o.id=d.id join private.payment_provider_orders p on p.order_id=d.id);
+end $$;
+revoke all on function public.payment_orders_due(integer) from public,anon,authenticated,service_role;
+grant execute on function public.payment_orders_due(integer) to service_role;
+
+create or replace function public.mark_payment_checked(order_id uuid) returns void
+language sql volatile security invoker set search_path='' as $$
+  update private.payment_provider_orders p
+    set checked_at_ms=greatest(p.checked_at_ms,floor(extract(epoch from clock_timestamp())*1000)::bigint)
+    from public.payment_settings s where p.order_id=$1 and s.singleton and p.environment=s.environment;
+$$;
+revoke all on function public.mark_payment_checked(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.mark_payment_checked(uuid) to service_role;
+
+create table if not exists private.webhook_attempts (
+  id bigint generated always as identity primary key,
+  attempted_at timestamptz not null default clock_timestamp()
+);
+create index if not exists webhook_attempts_time_idx on private.webhook_attempts(attempted_at);
+alter table private.webhook_attempts enable row level security;
+revoke all on private.webhook_attempts from public,anon,authenticated,service_role;
+grant select,insert,delete on private.webhook_attempts to service_role;
+drop policy if exists backend_only on private.webhook_attempts;
+create policy backend_only on private.webhook_attempts to service_role using (true) with check (true);
+
+-- The Edge applies its own pre-verification budget and only true reaches this shared budget. Reject false or null before locking
+-- or writing, so unverified attempts cannot consume any of these 120 verified admissions in a rolling minute.
+create or replace function public.consume_webhook_rate(verified boolean) returns integer
+language plpgsql volatile security invoker set search_path='' as $$
+declare now_at timestamptz; oldest timestamptz; attempts integer;
+begin
+  if verified is distinct from true then return 60000; end if;
+  perform pg_advisory_xact_lock(hashtextextended('cloudiator:payments:webhook-verified',1));
+  now_at := clock_timestamp();
+  delete from private.webhook_attempts a where a.attempted_at<=now_at-interval '1 minute';
+  select count(*), min(a.attempted_at) into attempts, oldest from private.webhook_attempts a;
+  if attempts>=120 then return greatest(1,ceil(extract(epoch from (oldest+interval '1 minute'-now_at))*1000)::integer); end if;
+  insert into private.webhook_attempts(attempted_at) values(now_at);
+  return null;
+end $$;
+revoke all on function public.consume_webhook_rate(boolean) from public,anon,authenticated,service_role;
+grant execute on function public.consume_webhook_rate(boolean) to service_role;
+
+-- Provider records cascade only from eligible orders. Orders linked to an entitlement or a recorded refund/reversal are accounting
+-- records and survive. Keep paid/accounting rows and entitlements for the seven-year accounting policy; this job never purges them.
+-- Keep reversal tombstones indefinitely: while an order can be completed later, deleting that capture fact could permit a grant.
+grant delete on public.payment_orders to service_role;
+create or replace function public.cleanup_payment_records() returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare now_ms bigint:=floor(extract(epoch from clock_timestamp())*1000)::bigint; orders_deleted integer; events_deleted integer;
+begin
+  with stale_orders as (
+    select o.id from public.payment_orders o
+    where o.status in ('cancelled','failed') and o.updated_at_ms<now_ms-7776000000
+      and not exists (select 1 from public.entitlements e where e.order_id=o.id)
+      and not exists (select 1 from private.payment_provider_orders p join private.payment_reversals r
+        on r.environment=p.environment and r.capture_id=p.capture_id where p.order_id=o.id)
+    order by o.updated_at_ms,o.id limit 500 for update of o skip locked
+  )
+  delete from public.payment_orders o using stale_orders s where o.id=s.id;
+  get diagnostics orders_deleted = row_count;
+  with stale_events as (
+    select e.environment,e.event_id from private.payment_events e where e.received_at_ms<now_ms-15552000000
+    order by e.received_at_ms,e.environment,e.event_id limit 500 for update of e skip locked
+  )
+  delete from private.payment_events e using stale_events s where e.environment=s.environment and e.event_id=s.event_id;
+  get diagnostics events_deleted = row_count;
+  return jsonb_build_object('eventsDeleted',events_deleted,'ordersDeleted',orders_deleted);
+end $$;
+revoke all on function public.cleanup_payment_records() from public,anon,authenticated,service_role;
+grant execute on function public.cleanup_payment_records() to service_role;
+
+-- Owner only. The HTTP timeout leaves room for the Edge's 60-second run and final cleanup. Never return credentials.
+create or replace function private.dispatch_payment_reconcile() returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare url text; secret text; request_id bigint;
+begin
+  select decrypted_secret into url from vault.decrypted_secrets where name='payment_reconcile_url';
+  select decrypted_secret into secret from vault.decrypted_secrets where name='payment_reconcile_secret';
+  if nullif(url,'') is null or nullif(secret,'') is null then
+    return jsonb_build_object('ok',true,'dispatched',0,'reason','unconfigured');
+  end if;
+  request_id := net.http_post(url,'{}'::jsonb,'{}'::jsonb,
+    jsonb_build_object('Authorization','Bearer '||secret,'Content-Type','application/json'),75000);
+  return jsonb_build_object('ok',true,'dispatched',1,'requestId',request_id);
+end $$;
+revoke all on function private.dispatch_payment_reconcile() from public,anon,authenticated,service_role;
+
+create or replace function private.recheck_payment_order(order_id uuid) returns bigint
+language plpgsql volatile security invoker set search_path='' as $$
+declare url text; secret text;
+begin
+  if order_id is null then raise exception 'missing payment order id'; end if;
+  select decrypted_secret into url from vault.decrypted_secrets where name='payment_reconcile_url';
+  select decrypted_secret into secret from vault.decrypted_secrets where name='payment_reconcile_secret';
+  if nullif(url,'') is null or nullif(secret,'') is null then return null; end if;
+  return net.http_post(url,jsonb_build_object('orderId',order_id),'{}'::jsonb,
+    jsonb_build_object('Authorization','Bearer '||secret,'Content-Type','application/json'),75000);
+end $$;
+revoke all on function private.recheck_payment_order(uuid) from public,anon,authenticated,service_role;
+
+select cron.schedule('cloudiator-payments-reconcile','*/10 * * * *','select private.dispatch_payment_reconcile()');
 
 select public.refresh_projections();
 

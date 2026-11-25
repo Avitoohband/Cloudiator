@@ -159,6 +159,10 @@ const SERVICE_ROLE = [
   'column private.bots.gladiator_id: SELECT',
   'column private.bots.member_key: SELECT',
   'column private.bots.role: SELECT',
+  // 2.0 payments (SQL36 section 7): a later settled outcome can replace an audit-only outcome for the same event id.
+  'column private.payment_events.audit_at_ms: UPDATE',
+  'column private.payment_events.outcome_kind: UPDATE',
+  'column private.payment_events.received_at_ms: UPDATE',
   // Patch 1.9 (M34): the backend answers feedback (public.review_feedback moves an item to read or answered, and records its answer)
   // and posts the team reply itself (only the columns a reply sets); a buy back marks its sale bought back.
   'column public.feedback.answer: UPDATE',
@@ -335,11 +339,14 @@ const SERVICE_ROLE = [
   // Patch 2.0 (M39): the command claim-daily-reward, backend only like buy_back.
   'function public.claim_daily_reward(uuid, uuid, jsonb): EXECUTE',
   'function public.claim_jobs(uuid, text, integer): EXECUTE',
+  // 2.0 payments (SQL36 section 7): the payment Edge functions' verified rate budget and bounded reconciliation and retention.
+  'function public.cleanup_payment_records(): EXECUTE',
   'function public.commit_expedition_plan(uuid, uuid, jsonb): EXECUTE',
   'function public.complete_job(uuid, uuid, jsonb): EXECUTE',
   'function public.consume_command_rate(uuid, boolean): EXECUTE',
   // S-03 (2.0): the Game Info MCP credential's own rate budget, charged by the game-info Edge function.
   'function public.consume_mcp_rate(): EXECUTE',
+  'function public.consume_webhook_rate(boolean): EXECUTE',
   'function public.coordinate_work(): EXECUTE',
   'function public.create_gladiator(uuid, uuid, jsonb): EXECUTE',
   'function public.create_listing(uuid, uuid, jsonb): EXECUTE',
@@ -357,7 +364,9 @@ const SERVICE_ROLE = [
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
+  'function public.mark_payment_checked(uuid): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
+  'function public.payment_orders_due(integer): EXECUTE',
   'function public.queue_build(uuid, uuid, jsonb): EXECUTE',
   // Game messages (M25): marking a message read, backend only and without a receipt. post_message, hide_message and
   // valid_message_body (the table's CHECK, run as the owner) are operator-only: no client role and not service_role.
@@ -444,6 +453,7 @@ const SERVICE_ROLE = [
   'relation private.tournament_results: DELETE,INSERT,SELECT',
   'relation private.tournaments: DELETE,INSERT,SELECT',
   'relation private.wallet_checkpoints: SELECT',
+  'relation private.webhook_attempts: DELETE,INSERT,SELECT',
   'relation public.activities: DELETE,INSERT,SELECT,UPDATE',
   'relation public.activity_stages: DELETE,INSERT,SELECT',
   'relation public.arena_standing_reads: SELECT',
@@ -494,7 +504,7 @@ const SERVICE_ROLE = [
   // only (no client role and not service_role), like post_message.
   'relation public.patch_features: SELECT',
   'relation public.patches: SELECT',
-  'relation public.payment_orders: INSERT,SELECT,UPDATE',
+  'relation public.payment_orders: DELETE,INSERT,SELECT,UPDATE',
   'relation public.payment_settings: SELECT',
   'relation public.pending_build_items: DELETE,INSERT,SELECT,UPDATE',
   // Patch 2.0 (M40, SQL34 Task 9b): the health potions an activity set aside at its cutoff, written by the boundary, kept to what its
@@ -1097,25 +1107,33 @@ describe('release access matrix', () => {
       { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true },
       { table: 'payment_orders', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
       { table: 'payment_settings', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true }]);
-    // The three private tables: row security on, one backend_only policy, the backend's privileges only (also pinned in SERVICE_ROLE).
+    // The private tables have row security on and exactly one backend_only policy (privileges also pinned in SERVICE_ROLE).
     for (const [table, privileges] of [['private.payment_provider_orders', ['INSERT', 'SELECT', 'UPDATE']],
-      ['private.payment_events', ['DELETE', 'INSERT', 'SELECT']], ['private.payment_reversals', ['INSERT', 'SELECT']]] as const) {
+      ['private.payment_events', ['DELETE', 'INSERT', 'SELECT']], ['private.payment_reversals', ['INSERT', 'SELECT']],
+      ['private.webhook_attempts', ['DELETE', 'INSERT', 'SELECT']]] as const) {
+      const updates = table === 'private.payment_events'
+        ? ['audit_at_ms', 'outcome_kind', 'received_at_ms'].map(column => `column ${table}.${column} service_role UPDATE`) : [];
       expect(lines(rows.filter(r => relationOf(r.object) === table)).map(l => l.split(' md5:')[0]), table).toEqual([
-        `policy ${table}.backend_only service_role ALL permissive`, ...privileges.map(p => `relation ${table} service_role ${p}`)]);
+        ...updates, `policy ${table}.backend_only service_role ALL permissive`, ...privileges.map(p => `relation ${table} service_role ${p}`)]);
       expect(await sql`select p.polname as name, p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using,
         pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
         where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
     }
-    // The four order functions, the settlement transition (section 2) and the three guards: invoker, volatile, an empty search path,
-    // the backend's alone. The ledger's guard runs before every update and delete, the order's before every update,
-    // and the PayPal record's before every insert and update.
-    for (const fn of ['public.reserve_payment_order(uuid,text)', 'public.attach_payment_order(uuid,text,text)', 'public.begin_payment_capture(uuid,uuid)',
+    // Order, settlement and reconciliation functions and guards: invoker, volatile, empty search path, callable by the backend.
+    for (const fn of ['public.reserve_payment_order(uuid, text)', 'public.attach_payment_order(uuid, text, text)', 'public.begin_payment_capture(uuid, uuid)',
       'public.payment_order_facts(uuid)', 'public.apply_payment_outcome(jsonb)', 'private.guard_entitlement()', 'private.guard_payment_order()',
-      'private.guard_payment_provider_order()']) {
+      'private.guard_payment_provider_order()', 'public.cleanup_payment_records()', 'public.consume_webhook_rate(boolean)',
+      'public.mark_payment_checked(uuid)', 'public.payment_orders_due(integer)']) {
       expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
         has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
         from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility: 'v', config: ['search_path=""'],
         acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    }
+    for (const fn of ['private.dispatch_payment_reconcile()', 'private.recheck_payment_order(uuid)']) {
+      expect(rows.filter(r => r.section === 'function' && r.object === fn), fn).toEqual([]);
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility: 'v',
+        config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
     }
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal order by t.tgname`).toEqual([
@@ -1135,7 +1153,8 @@ describe('release access matrix', () => {
       join pg_class c on c.oid=t.tgrelid where t.tgrelid in ('public.payment_orders'::regclass, 'private.payment_provider_orders'::regclass)
       and not t.tgisinternal order by 1`).toEqual([
       { table: 'payment_orders', tgname: 'guard_payment_order', enabled: 'O',
-        definition: 'CREATE TRIGGER guard_payment_order BEFORE UPDATE ON public.payment_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_order()' },
+        definition: 'CREATE TRIGGER guard_payment_order BEFORE INSERT OR DELETE OR UPDATE ON public.payment_orders '
+          + 'FOR EACH ROW EXECUTE FUNCTION private.guard_payment_order()' },
       { table: 'payment_provider_orders', tgname: 'guard_payment_provider_order', enabled: 'O', definition: 'CREATE TRIGGER guard_payment_provider_order '
         + 'BEFORE INSERT OR UPDATE ON private.payment_provider_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_provider_order()' }]);
     // The gladiator's two look columns add no grant: a signed-in player reads its own row whole, as before.
@@ -1431,8 +1450,9 @@ describe('release access matrix', () => {
       // 2.0 payments (SQL36 section 1): a paid PayPal order and its entitlement (owner-only by account). The order's readable columns
       // hold no account id, so its id joins the ids its owner must see (as an activity's does).
       const orderId = randomUUID();
-      await sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms,paid_at_ms)
-        values(${orderId},${ownerId},'camp-dog',399,'USD','fake','paid',0,0,0)`;
+      await sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
+        values(${orderId},${ownerId},'camp-dog',399,'USD','fake','created',0,0)`;
+      await sql`update public.payment_orders set status='paid', paid_at_ms=0 where id=${orderId}`;
       await sql`insert into public.entitlements(owner_id,sku,slot,source,order_id,granted_at_ms) values(${ownerId},'camp-dog',1,'paypal',${orderId},0)`;
       return [activityId, orderId];
     };

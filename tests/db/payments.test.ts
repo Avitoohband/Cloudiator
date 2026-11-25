@@ -195,8 +195,10 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
     // Ten orders a rolling 24 hours: nine in the window and one just outside it (operator SQL), so the reservation is the tenth.
     const g = await fighter(), now = await dbNow();
     for (const [k, createdAt] of [...Array.from({ length: 9 }, (_, k) => now - (k + 1) * HOUR), now - 24 * HOUR - 60_000].entries()) {
-      await sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms,closed_at_ms)
-        values(${randomUUID()},${g.id},${k % 2 ? 'camp-dog' : 'supporter-banner'},299,'USD','fake','cancelled',${createdAt},${createdAt},${createdAt})`;
+      const orderId = randomUUID();
+      await sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
+        values(${orderId},${g.id},${k % 2 ? 'camp-dog' : 'supporter-banner'},299,'USD','fake','created',${createdAt},${createdAt})`;
+      await sql`update public.payment_orders set status='cancelled', closed_at_ms=updated_at_ms where id=${orderId}`;
     }
     const tenth = await reserved(g.id, 'supporter-banner');
     await sql`update public.payment_orders set status='cancelled', closed_at_ms=updated_at_ms where id=${tenth.id}`;
@@ -227,7 +229,7 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
       where o.owner_id=${f.id}`).toEqual([{ records: 2 }]);
     // The database holds at most one order in flight per account and SKU, whatever writes it.
     await expect(sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
-      values(${randomUUID()},${f.id},'camp-dog',399,'USD','fake','pending',0,0)`).rejects.toMatchObject({ code: '23505' });
+      values(${randomUUID()},${f.id},'camp-dog',399,'USD','fake','created',0,0)`).rejects.toMatchObject({ code: '23505' });
   });
 
   it('cancels a stale open order on the next reservation, never a capturing one', async () => {
@@ -745,16 +747,20 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
     expect(await store.apply(outcome(open, 'mismatch', { amountMinor: 199, currency: 'EUR' }))).toEqual(answer(open, 'review'));
     expect(await orderRow(open.id)).toEqual({ status: 'review', paid_at: false, closed_at: false, capture_id: null });
     // A conflict about a paid order: an audit only. The event is kept; the order, its grant and the worn pet are unchanged; the
-    // answer is the unchanged state. Again (same event, no event): nothing more.
+    // answer is the unchanged state. Eventless conflicts also leave one durable observation time per order.
     const dog = await paid(f.id, 'camp-dog', 'CAPH2');
     await sql`update public.gladiators set look_pet='camp-dog' where id=${f.gid}`;
     const before = await paymentRows();
     const conflict = fact(dog, 'conflict', 'CAPH2', { amountMinor: 1, currency: 'EUR', ...event('EVENTH2', 'PAYMENT.CAPTURE.REFUNDED') });
     expect(await store.apply(conflict)).toEqual(answer(dog, 'paid'));
     const audited = await paymentRows();
-    expect(audited).toEqual({ ...before, events: [...before.events, expect.objectContaining({ event_id: 'EVENTH2', event_type: 'PAYMENT.CAPTURE.REFUNDED', order_id: dog.id })] });
+    expect(audited).toEqual({ ...before, events: [...before.events, expect.objectContaining({ event_id: 'EVENTH2',
+      event_type: 'PAYMENT.CAPTURE.REFUNDED', order_id: dog.id, outcome_kind: 'conflict', audit_at_ms: expect.any(Number) })] });
     expect(await store.apply(conflict)).toEqual(answer(dog, 'paid'));
+    expect(await paymentRows()).toEqual(audited);
     expect(await store.apply({ ...conflict, eventId: null, eventType: null })).toEqual(answer(dog, 'paid'));
+    expect(await paymentRows()).toEqual({ ...audited, providers: audited.providers.map((provider: { order_id: string }) =>
+      provider.order_id === dog.id ? { ...provider, first_conflict_at_ms: expect.any(Number) } : provider) });
     // A mismatch about a granted order (paid, or review with its grant kept) is an audit too: never review, never a revoke.
     expect(await store.apply(fact(dog, 'mismatch', 'CAPH2', { amountMinor: 1 }))).toEqual(answer(dog, 'paid'));
     expect(await store.apply(fact(dog, 'partial-refund', 'CAPH2'))).toEqual(answer(dog, 'review'));
@@ -814,7 +820,7 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
     for (const [amount, currency, environment, created, updated] of [[0, 'USD', 'fake', 1, 1], [199, 'EUR', 'fake', 1, 1],
       [199, 'USD', 'staging', 1, 1], [199, 'USD', 'fake', 2, 1]] as const) {
       await expect(sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
-        values(${randomUUID()},${other.id},'supporter-banner',${amount},${currency},${environment},'cancelled',${created},${updated})`,
+        values(${randomUUID()},${other.id},'supporter-banner',${amount},${currency},${environment},'created',${created},${updated})`,
         `${amount} ${currency} ${environment} ${created}/${updated}`).rejects.toMatchObject({ code: '23514' });
     }
     await expect(sql`update public.payment_orders set updated_at_ms=created_at_ms-1 where id=${direct}`).rejects.toMatchObject({ code: '23514' });

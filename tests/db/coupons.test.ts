@@ -45,12 +45,16 @@ const receipts = (owner: Fighter) => sql`select request, request_digest, result 
   where owner_id=${owner.id} and request->>'kind'='redeem-coupon'`;
 const failures = (owner: Fighter) => sql`select utc_day::int, failures from private.coupon_failures where owner_id=${owner.id}`;
 
-async function seedPayPalOrder(owner: Fighter, sku: Sku, status: 'created' | 'open' | 'capturing' | 'pending') {
+async function seedPayPalOrder(owner: Fighter, sku: Sku, status: 'created' | 'open' | 'capturing' | 'pending' | 'paid') {
   const id = randomUUID();
   const now = await dbNow();
   await sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
-    select ${id},${owner.id},p.sku,p.amount_minor,p.currency,'fake',${status},${now},${now}
+    select ${id},${owner.id},p.sku,p.amount_minor,p.currency,'fake','created',${now},${now}
     from public.paid_catalog p where p.sku=${sku}`;
+  if (status === 'capturing') await sql`update public.payment_orders set status='open' where id=${id}`;
+  if (status !== 'created') {
+    await sql`update public.payment_orders set status=${status},paid_at_ms=${status === 'paid' ? now : null} where id=${id}`;
+  }
   return id;
 }
 
@@ -257,12 +261,9 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
 
   it('counts active renown and PayPal bag slots and a pending PayPal slot against coupon grants', async () => {
     const owner = await fighter();
+    const paidOrder = await seedPayPalOrder(owner, 'bag-slots', 'paid');
+    const pendingOrder = await seedPayPalOrder(owner, 'bag-slots', 'pending');
     const now = await dbNow();
-    const paidOrder = randomUUID();
-    const pendingOrder = randomUUID();
-    await sql`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms,paid_at_ms)
-      values(${paidOrder},${owner.id},'bag-slots',199,'USD','fake','paid',${now},${now},${now}),
-        (${pendingOrder},${owner.id},'bag-slots',199,'USD','fake','pending',${now},${now},null)`;
     await sql`insert into public.entitlements(owner_id,sku,slot,source,order_id,granted_at_ms)
       values(${owner.id},'bag-slots',1,'renown',null,${now}),(${owner.id},'bag-slots',2,'paypal',${paidOrder},${now})`;
     const third = await issue('bag-slots');

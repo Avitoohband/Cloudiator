@@ -134,7 +134,7 @@ describe('Task 23.3: capacity projections', () => {
     expect(projected.bytesPerSlot).toBe(1_602);
     const at = (days: number) => projected.atDays(days);
     const receipts = (s: number) => Math.min(s, 1_620) * 500 + Math.max(0, s - 1_620) * 200;
-    const operational = 36 * 2 + 7 * (1_440 + 24) * 1;
+    const operational = 36 * 2 + 7 * (1_440 + 24 + 144) * 1;
     const fixed = 1_000 + 5_000 + 10 * 10;
     expect(at(90).bytes).toBe(fixed + 126 * 1_000 + 1_620 * 100 + receipts(slots(90)) + operational);
     expect(at(365).bytes).toBe(fixed + 126 * 1_000 + 1_620 * 100 + receipts(slots(365)) + operational);

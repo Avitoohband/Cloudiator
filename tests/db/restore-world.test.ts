@@ -186,8 +186,9 @@ describe('Task 22.4: the restore-check world and its invariants', () => {
     const [gid] = world.gids;
     const [{ owner_id: ownerId }] = await tx`select owner_id from public.gladiators where id=${gid}`;
     const orderId = randomUUID(), providerOrderId = randomUUID(), captureId = randomUUID();
-    await tx`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms,paid_at_ms)
-      values(${orderId},${ownerId},'bag-slots',199,'USD','fake','paid',${CREATED_AT},${CREATED_AT},${CREATED_AT})`;
+    await tx`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
+      values(${orderId},${ownerId},'bag-slots',199,'USD','fake','created',${CREATED_AT},${CREATED_AT})`;
+    await tx`update public.payment_orders set status='paid', paid_at_ms=${CREATED_AT} where id=${orderId}`;
     await tx`insert into private.payment_provider_orders(order_id,environment,provider_order_id,capture_id,create_key,capture_key)
       values(${orderId},'fake',${providerOrderId},${captureId},gen_random_uuid(),gen_random_uuid())`;
     await tx`insert into public.entitlements(owner_id,sku,slot,source,order_id,granted_at_ms) values

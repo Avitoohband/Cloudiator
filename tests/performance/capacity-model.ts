@@ -25,8 +25,8 @@ export const RETENTION = Object.freeze({
   operationsEventSlots: 2_592_000_000 / SLOT_MS,
   slotsPerDay: DAY_MS / SLOT_MS,
 });
-/** pg_cron's run log, kept seven days by cleanup: the coordinator every minute and cleanup every hour. */
-const CRON_ROWS_KEPT = 7 * (24 * 60 + 24);
+/** pg_cron's seven-day run log: coordination every minute, cleanup every hour, and payment reconciliation every ten minutes. */
+const CRON_ROWS_KEPT = 7 * (24 * 60 + 24 + 24 * 6);
 
 /** The most v1 tournament slots (Wednesdays and Saturdays) any run of `days` consecutive days contains. */
 export function tournamentsIn(days: number): number {
@@ -164,9 +164,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // record, and the entitlement ledger (at most one active entitlement per account, item and slot: 5 today), all kept with the player.
   'public.payment_orders': { retention: 'player' }, 'private.payment_provider_orders': { retention: 'player' },
   'public.entitlements': { retention: 'player' },
-  // The verified PayPal events and the refunds or reversals reported for a capture: kept 180 days (the plan's cleanup, Task 8).
+  // SQL36 section 7: verified PayPal events are kept 180 days. Refund/reversal markers stay permanently to block late grants.
   'private.payment_events': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
-  'private.payment_reversals': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
+  'private.payment_reversals': { retention: 'permanent' },
   // SQL36 section 6: the coupon definitions and successful redemptions are kept; the failure counter applies to one UTC day.
   'private.coupons': { retention: 'permanent' }, 'private.coupon_redemptions': { retention: 'permanent' },
   'private.coupon_failures': { retention: 'operational', windowSlots: RETENTION.slotsPerDay },
@@ -174,6 +174,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
   // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).
   'private.mcp_attempts': { retention: 'operational', windowSlots: 1 },
+  // SQL36 section 7: the webhook budget's one-minute rolling window.
+  'private.webhook_attempts': { retention: 'operational', windowSlots: 1 },
   'private.operations_events': { retention: 'operational', windowSlots: RETENTION.operationsEventSlots },
   // The operator registers at most five fixed bots, and their 630 routine cells are seeded once.
   'private.bots': { retention: 'singleton' }, 'private.bot_routines': { retention: 'singleton' },

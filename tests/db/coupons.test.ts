@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import type { RedeemCouponCommand } from '../../supabase/functions/_shared/contracts/commands.ts';
 import type { Sku } from '../../supabase/functions/_shared/contracts/payments.ts';
-import { account, admin, anonymous, creation, resetIdentity, sql } from '../fixtures/db.ts';
+import { account, admin, anonymous, creation, directEdge, resetIdentity, sql } from '../fixtures/db.ts';
 
 const database = createDatabase(admin);
 const UTC_DAY_MS = 86_400_000;
@@ -41,9 +41,9 @@ const redeem = (owner: Fighter, coupon: Coupon, operationId?: string) =>
 const granted = (sku: Sku, bagSlotsBought = 0, capacity = 60) =>
   ({ ok: true, receiptId: expect.any(String), value: { sku, bagSlotsBought, capacity } });
 const uses = (coupon: Coupon) => sql`select redemptions from private.coupons where id=${coupon.id}`;
-const receipts = (owner: Fighter) => sql`select request, request_digest, result from public.operation_receipts
+const receipts = (owner: Pick<Fighter, 'id'>) => sql`select request, request_digest, result from public.operation_receipts
   where owner_id=${owner.id} and request->>'kind'='redeem-coupon'`;
-const failures = (owner: Fighter) => sql`select utc_day::int, failures from private.coupon_failures where owner_id=${owner.id}`;
+const failures = (owner: Pick<Fighter, 'id'>) => sql`select utc_day::int, failures from private.coupon_failures where owner_id=${owner.id}`;
 
 async function seedPayPalOrder(owner: Fighter, sku: Sku, status: 'created' | 'open' | 'capturing' | 'pending' | 'paid') {
   const id = randomUUID();
@@ -162,6 +162,30 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await receipts(owner)).toEqual([]);
   });
 
+  it('enforces the coupon failure budget through authenticated game-command before gladiator creation', async () => {
+    const owner = await account();
+    const valid = await issue();
+    const untilMidnight = UTC_DAY_MS - (await dbNow()) % UTC_DAY_MS;
+    if (untilMidnight < 12_000) await new Promise(resolve => setTimeout(resolve, untilMidnight + 50));
+    const today = Math.floor(await dbNow() / UTC_DAY_MS);
+    const tryCode = (code: string) => directEdge(owner.token, redeemCommand(code));
+    // The Edge parser admits this string, although its normalized form is invalid.
+    const malformedCode = '- A B C -';
+    const attempts = [valid.code, testCode(), malformedCode, ...Array.from({ length: 7 }, testCode)];
+
+    expect(await sql`select id from public.gladiators where owner_id=${owner.id}`).toEqual([]);
+    for (const [index, code] of attempts.entries()) {
+      expect(tryCode(code)).toEqual({ status: 404, origin: expect.any(String), body: notFound });
+      expect(await failures(owner)).toEqual([{ utc_day: today, failures: index + 1 }]);
+    }
+    for (const code of [testCode(), valid.code, malformedCode]) {
+      expect(tryCode(code)).toEqual({ status: 409, origin: expect.any(String), body: { ok: false, code: 'daily-limit' } });
+    }
+    expect(await failures(owner)).toEqual([{ utc_day: today, failures: 10 }]);
+    expect(await uses(valid)).toEqual([{ redemptions: 0 }]);
+    expect(await receipts(owner)).toEqual([]);
+  }, 35_000);
+
   it('grants one redemption of a one-use code to two concurrent accounts', async () => {
     const [first, second] = await Promise.all([fighter(), fighter()]);
     const coupon = await issue('bag-slots');
@@ -243,6 +267,23 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
       return found ? `${schemaname}.${tablename}` : null;
     }));
     expect(leaked.filter(Boolean)).toEqual([]);
+  });
+
+  it('refuses a note token matching a different stored coupon digest', async () => {
+    const existing = await issue();
+    await sql`select private.revoke_coupon(${existing.id})`;
+    const newCode = testCode();
+    const note = `Copied from a prior campaign (${existing.code.toLowerCase()}).`;
+    const expiresAt = await dbNow() + 3_600_000;
+    const rollback = Error('discard operator note fixture');
+    const error: unknown = await sql.begin(async tx => {
+      await tx`select 1 from private.create_coupon(${newCode},'camp-dog',1,${expiresAt},${note})`;
+      // Keep the fixture out of committed rows even if the implementation incorrectly accepts it.
+      throw rollback;
+    }).catch((reason: unknown) => reason);
+    expect(error instanceof Error && error.message === 'coupon note contains a stored code').toBe(true);
+    const digest = createHash('sha256').update(newCode, 'utf8').digest();
+    expect(await sql`select id from private.coupons where code_digest=${digest}`).toEqual([]);
   });
 
   it('generates 1,000 distinct codes matching ^CAMP(-[0-9A-HJKMNP-TV-Z]{4}){4}$', async () => {

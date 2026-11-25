@@ -35,6 +35,10 @@ restore. In Git Bash the equivalent is
 copy button, clear the clipboard. If a connection string ever reached a command line, delete that line from the history file
 and rotate the database password in the dashboard.
 
+## Payments
+
+See [Coupon operations](payments.md#coupon-operations) to issue a coupon or revoke a coupon or entitlement.
+
 ## Health check
 
 ```powershell

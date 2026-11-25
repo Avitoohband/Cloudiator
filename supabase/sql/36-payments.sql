@@ -40,7 +40,8 @@
 --      * public.attach_payment_order(order_id, provider_order_id, approval_url): created to open with the PayPal order id (^[A-Za-z0-9_-]
 --        {1,128}$, unique per environment) and approval link; the same values again answer {ok:true}; anything else raises.
 --      * public.begin_payment_capture(order_id, actor_id default null): a non-null actor must own the order and an unknown order is
---        {ok:false, code:'not-found'}; open to capturing answers {providerOrderId, captureKey, amountMinor, currency} once; any other
+--        {ok:false, code:'not-found'}; an open order for an owned cosmetic or a full bag-slot allowance is cancelled before capture;
+--        open to capturing answers {providerOrderId, captureKey, amountMinor, currency} once; any other
 --        status answers {status} only (a second start never gets the key; the reconciler resumes with the key its due rows carry), and
 --        so does an open order of another environment than payment_settings' (Task 2), which is never captured here.
 --      * public.payment_order_facts(order_id): the order's OrderFacts {orderId, ownerId, sku, status, amountMinor, currency, environment,
@@ -103,9 +104,11 @@
 --    - The public actor shows only owned looks. Ownership changes and the gladiator's stored choices are published at commit.
 -- 6. Coupons (Task 5).
 --    - Only the normalized code's SHA-256 digest is stored. A redemption receipt keeps only the command kind and operation id.
---    - Redemption locks the account, gladiator and coupon in that order, then checks expiry and the UTC-day failure budget.
+--    - Redemption locks the account and checks the UTC-day failure budget. Every submitted code counts as a miss when the
+--      account has no gladiator, without looking up the code. Otherwise lock the gladiator and then the coupon before granting.
 --    - A grant closes the account's created or open PayPal order for that SKU when it fills the SKU's allowance.
---    - Operator functions issue and revoke coupons, and take back individual entitlements and their equipped looks.
+--    - Operator issuance returns the code once and rejects notes containing a stored code. Operators can revoke coupons and
+--      take back individual entitlements and their equipped looks.
 -- 7. Reconciliation and record retention (Task 8).
 --    - Retry unfinished orders, and rotate paid/review captures within 180 days of the last status change. The Edge acknowledges a
 --      checked row explicitly. Conflicts are visible as audit-only, and a later real delivery of the same event can still settle.
@@ -387,9 +390,9 @@ revoke all on function public.attach_payment_order(uuid,text,text) from public,a
 grant execute on function public.attach_payment_order(uuid,text,text) to service_role;
 
 -- public.begin_payment_capture(order_id, actor_id): the checkout's capture step (actor: the signed-in buyer) or the server's (no actor:
--- the webhook or the reconciler). Open to capturing once, answering the stored PayPal order id, the stable capture key and the frozen
--- price; any other status, or an open order of another environment than payment_settings' (Task 2, Minor 4: it is never captured here,
--- so it stays open for reserve to cancel), answers {status} only. Another account's or an unknown order is not-found.
+-- the webhook or the reconciler). Cancel an owned SKU under the account lock before returning a capture key. Open to capturing
+-- once, answering the stored PayPal order id, the stable capture key and the frozen price. Other statuses and an open order of
+-- another environment (which reserve may cancel) answer {status} only. Another account's or an unknown order is not-found.
 create or replace function public.begin_payment_capture(order_id uuid, actor_id uuid default null) returns jsonb
 language plpgsql volatile security invoker set search_path='' as $$
 declare account uuid; o public.payment_orders%rowtype; p private.payment_provider_orders%rowtype; now_ms bigint;
@@ -400,8 +403,19 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(account::text,0));
   select * into o from public.payment_orders x where x.id=begin_payment_capture.order_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
   if o.status <> 'open' or o.environment is distinct from (select s.environment from public.payment_settings s where s.singleton) then
     return jsonb_build_object('status',o.status);
+  end if;
+  -- A coupon can grant while capture is in progress. If PayPal reopens the order, check ownership again before another capture.
+  -- bag_slots_committed counts capturing and pending orders, so this open order is not included.
+  if (case when o.sku='bag-slots' then private.bag_slots_committed(account)>=(
+      select catalog.max_per_account from public.paid_catalog catalog where catalog.sku=o.sku)
+    else exists(select 1 from public.entitlements e where e.owner_id=account and e.sku=o.sku and e.status='active') end) then
+    now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+    update public.payment_orders x set status='cancelled',updated_at_ms=greatest(x.updated_at_ms,now_ms),
+      closed_at_ms=greatest(x.updated_at_ms,now_ms) where x.id=o.id;
+    return jsonb_build_object('status','cancelled');
   end if;
   select * into p from private.payment_provider_orders x where x.order_id=o.id for update;
   if p.provider_order_id is null then raise exception 'open payment order % has no provider order', o.id; end if;
@@ -1727,11 +1741,11 @@ begin
     return jsonb_build_object('ok',false,'code','invalid');
   end if;
   digest:=private.coupon_code_digest(raw_code);
-  if digest is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
   request:=jsonb_build_object('kind','redeem-coupon','operationId',operation_id);
 
   perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
-  select r.* into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=redeem_coupon.operation_id;
+  select r.* into prior from public.operation_receipts r
+    where digest is not null and r.owner_id=actor_id and r.operation_id=redeem_coupon.operation_id;
   if found then
     if prior.request is distinct from request or prior.request_digest is distinct from digest then
       return jsonb_build_object('ok',false,'code','conflict');
@@ -1741,17 +1755,20 @@ begin
 
   -- An exhausted account need not look up a coupon. The account lock serializes access to its failure counter.
   select f.utc_day,f.failures into failure_day,failures_today from private.coupon_failures f where f.owner_id=actor_id;
-  if failures_today=10 and failure_day=floor(extract(epoch from clock_timestamp())/86400)::bigint then
+  if digest is not null and failures_today=10 and failure_day=floor(extract(epoch from clock_timestamp())/86400)::bigint then
     return jsonb_build_object('ok',false,'code','daily-limit');
   end if;
+  -- No gladiator means a miss regardless of the code. Skip its lookup, including any wait on a matching row.
   select g.id into gid from public.gladiators g where g.owner_id=actor_id for no key update;
-  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
-  select c.* into coupon from private.coupons c where c.code_digest=digest for update;
+  if gid is not null then
+    if digest is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    select c.* into coupon from private.coupons c where c.code_digest=digest for update;
+  end if;
   -- Another account or the operator may have held the coupon lock past its expiry or midnight.
   now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
   today:=now_ms/86400000;
   if failures_today=10 and failure_day=today then return jsonb_build_object('ok',false,'code','daily-limit'); end if;
-  if coupon.id is null or coupon.expires_at_ms<=now_ms or coupon.revoked_at_ms is not null
+  if gid is null or coupon.id is null or coupon.expires_at_ms<=now_ms or coupon.revoked_at_ms is not null
     or coupon.redemptions>=coupon.max_redemptions then
     insert into private.coupon_failures as f(owner_id,utc_day,failures) values(actor_id,today,1)
       on conflict (owner_id) do update set utc_day=excluded.utc_day,
@@ -1795,7 +1812,7 @@ end $$;
 revoke all on function public.redeem_coupon(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.redeem_coupon(uuid,uuid,jsonb) to service_role;
 
--- Operator only. Return the canonical code once, so it can be used directly in the Edge command's raw input.
+-- Operator only. Use scripts/issue-coupon.mjs to bind inputs. Return the canonical code once.
 create or replace function private.create_coupon(provided_code text, sku text, max_redemptions integer, expires_at_ms bigint, note text)
 returns table(coupon_id uuid, code text)
 language plpgsql security invoker set search_path='' as $$
@@ -1803,6 +1820,12 @@ declare
   alphabet constant text:='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
   random_bits bit(80); bit_offset integer; candidate text; digest bytea;
 begin
+  -- Match complete code tokens in prose, including a code surrounded by punctuation. Retired coupons still count.
+  if exists(select 1
+    from regexp_split_to_table(create_coupon.note collate "C",'[^A-Za-z0-9-]+') as t(token)
+    join private.coupons c on c.code_digest=private.coupon_code_digest(btrim(t.token,'-'))) then
+    raise exception 'coupon note contains a stored code';
+  end if;
   loop
     candidate:=upper(replace(btrim(provided_code),' ','') collate "C");
     if candidate is null then

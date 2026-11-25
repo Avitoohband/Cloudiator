@@ -340,6 +340,17 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
     expect((await rpc('attach_payment_order', { order_id: third.id, provider_order_id: 'ORDERT7', approval_url: approval('ORDERT7') })).error).not.toBeNull();
   });
 
+  it('starts an open PayPal bag-slot order with two active slots and returns its stored capture details', async () => {
+    const f = await fighter();
+    await sql`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
+      values(${f.id},'bag-slots',1,'renown',0),(${f.id},'bag-slots',2,'renown',0)`;
+    const order = await opened(f.id, 'bag-slots');
+    const [{ capture_key: captureKey }] = await sql`select capture_key from private.payment_provider_orders where order_id=${order.id}`;
+    expect(await rpc('begin_payment_capture', { order_id: order.id, actor_id: f.id })).toEqual({ error: null,
+      data: { providerOrderId: order.providerOrderId, captureKey, amountMinor: 199, currency: 'USD' } });
+    expect(await orderRow(order.id)).toEqual({ status: 'capturing', paid_at: false, closed_at: false, capture_id: null });
+  });
+
   it('lets a player read only its own orders and entitlements and no provider record, event or reversal', async () => {
     const f = await fighter(), other = await fighter();
     const order = await opened(f.id, 'supporter-banner', 'ORDERT8');

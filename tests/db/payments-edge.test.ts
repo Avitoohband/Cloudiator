@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { account, admin, creation, directEdge, resetIdentity, sql } from '../fixtures/db.ts';
 import { FAKE_PAYER_EMAIL } from '../fixtures/fake-paypal.mjs';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
-import { createPaymentStore } from '../../supabase/functions/_shared/backend/payments.ts';
+import { createCheckoutHandler, createPaymentStore } from '../../supabase/functions/_shared/backend/payments.ts';
 import { makePayPalClient } from '../../supabase/functions/_shared/backend/paypal.ts';
 import type { CheckoutRequest, CheckoutResult, OrderStatus, PaymentOutcome, Sku } from '../../supabase/functions/_shared/contracts/payments.ts';
 
@@ -32,6 +32,8 @@ async function fakeJson<T>(path: string, body?: object): Promise<T> {
 const control = <T = { ok: boolean }>(input: object) => fakeJson<T>('/__test/control', input);
 const requests = () => fakeJson<FakeRequest[]>('/__test/requests');
 const webhook = (input: object) => control<Delivery>(input);
+const fakePayPalClient = () => makePayPalClient({ env: 'fake', apiBase: fakeOrigin, checkoutOrigin: fakeOrigin, returnOrigin: gameOrigin,
+  clientId: 'fake-client', clientSecret: clientSecret!, webhookId: 'fake-webhook', merchantId: merchant }, fetch);
 
 async function fighter() {
   const owner = await account();
@@ -153,6 +155,56 @@ describe.skipIf(process.env.LOCAL_FAKE_PAYPAL !== 'true')('payments on the local
     }
   });
 
+  it.each(['buyer return', 'reconcile'] as const)('cancels a reopened order for a coupon-owned cosmetic on %s before capture', async route => {
+    const buyer = await fighter(), order = opened(buyer.token, 'camp-dog');
+    const [{ code }] = await sql<{ code: string }[]>`select code from private.create_coupon(null,'camp-dog',1,
+      floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Payment regression fixture')`;
+    const paypal = fakePayPalClient();
+    const capturePosts = async () => (await requests()).filter(call =>
+      call.method === 'POST' && call.path === `/v2/checkout/orders/${order.providerOrderId}/capture`);
+    const attempt = createCheckoutHandler({ env: 'fake', store, allowedOrigins: [gameOrigin],
+      verifyActor: async () => ({ userId: buyer.id }), consumeRate: async () => null,
+      paypal: { ...paypal, async captureOrder(providerOrderId, captureKey, signal) {
+        // Let the buyer claim the cosmetic after the checkout obtains its key and before the first provider call.
+        expect((await orderRow(order)).status).toBe('capturing');
+        const redeemed = await commands.redeemCoupon({ userId: buyer.id }, { kind: 'redeem-coupon', operationId: randomUUID(), code });
+        expect(redeemed).toMatchObject({ ok: true, value: { sku: 'camp-dog' } });
+        const outcome = await paypal.captureOrder(providerOrderId, captureKey, signal);
+        expect(outcome).toBe('not-approved');
+        return outcome;
+      } },
+    });
+    const beforeApproval = await attempt(new Request(gameOrigin, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'capture', orderId: order.orderId }) }));
+    expect({ status: beforeApproval.status, body: await beforeApproval.json() }).toEqual(result(order, 'open'));
+    expect(await capturePosts()).toHaveLength(1);
+
+    const action = await returnFromFake(order, 'approve');
+    if (route === 'buyer return') expect(checkout(buyer.token, action)).toMatchObject(result(order, 'cancelled'));
+    else expect(reconcile({ orderId: order.orderId })).toMatchObject({ status: 200, body: { checked: 1, changed: 1, failed: 0 } });
+
+    expect(await orderRow(order)).toMatchObject({ status: 'cancelled', capture_id: null });
+    expect(await capturePosts()).toHaveLength(1);
+    expect(await grants(order)).toEqual([]);
+    expect(await sql`select sku,source,status from public.entitlements where owner_id=${buyer.id}`)
+      .toEqual([{ sku: 'camp-dog', source: 'coupon', status: 'active' }]);
+  });
+
+  it.each([{ active: 2, status: 'paid', captures: 1 }, { active: 3, status: 'cancelled', captures: 0 }] as const)(
+    'settles an approved bag-slot order as $status with $active active slots', async ({ active, status, captures }) => {
+      const buyer = await fighter(), order = opened(buyer.token, 'bag-slots');
+      // Establish the active grants after reservation so the test independently exercises the capture-time check.
+      await sql`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
+        select ${buyer.id},'bag-slots',slot,'renown',floor(extract(epoch from clock_timestamp())*1000)::bigint
+        from generate_series(1,${active}::int) slot`;
+      const action = await returnFromFake(order, 'approve');
+      expect(checkout(buyer.token, action)).toMatchObject(result(order, status));
+      expect((await orderRow(order)).status).toBe(status);
+      expect((await requests()).filter(call => call.path === `/v2/checkout/orders/${order.providerOrderId}/capture`)).toHaveLength(captures);
+      expect(await grants(order)).toEqual(captures === 1 ? [{ ...activeGrant('bag-slots'), slot: 3 }] : []);
+    },
+  );
+
   it('still captures and grants an open order after checkout is paused; a new create is paused', async () => {
     const buyer = await fighter(), order = opened(buyer.token, 'camp-dog');
     const action = await returnFromFake(order, 'approve');
@@ -201,8 +253,7 @@ describe.skipIf(process.env.LOCAL_FAKE_PAYPAL !== 'true')('payments on the local
     await returnFromFake(dog, 'approve');
     const start = await store.beginCapture(dog.orderId, buyer.id);
     if ('ok' in start || !start.captureKey) throw Error('SQL did not hand out a capture key');
-    const paypal = makePayPalClient({ env: 'fake', apiBase: fakeOrigin, checkoutOrigin: fakeOrigin, returnOrigin: gameOrigin,
-      clientId: 'fake-client', clientSecret: clientSecret!, webhookId: 'fake-webhook', merchantId: merchant }, fetch);
+    const paypal = fakePayPalClient();
     const captured = await paypal.captureOrder(dog.providerOrderId, start.captureKey);
     if (typeof captured !== 'object' || captured.status !== 'COMPLETED') throw Error('Fake did not capture the approved order');
     expect(await webhook({ action: 'refund', captureId: captured.captureId })).toEqual({ status: 200, body: { ok: true } });

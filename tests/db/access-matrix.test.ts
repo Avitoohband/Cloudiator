@@ -239,6 +239,7 @@ const SERVICE_ROLE = [
   'function private.charge_command_day(uuid): EXECUTE',
   // S-01 (2.0, M38): the free changes' shared budget, charged by wear_title, change_appearance and set_tournament_opt_in.
   'function private.charge_free_change(uuid): EXECUTE',
+  'function private.clear_unowned_season_looks(uuid): EXECUTE',
   'function private.close_dungeon_party(uuid, bigint): EXECUTE',
   'function private.close_season(bigint, bigint): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): settlement takes the drunk health potions from the stacks still held.
@@ -303,6 +304,7 @@ const SERVICE_ROLE = [
   'function private.market_close_listing(uuid, text, uuid): EXECUTE',
   'function private.market_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.on_dungeon_party_friendship_change(uuid, uuid, boolean, bigint): EXECUTE',
+  'function private.owns_payment_look(uuid, text): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
   'function private.planning_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.planning_now_ms(): EXECUTE',
@@ -327,6 +329,7 @@ const SERVICE_ROLE = [
   'function private.schedule_effective_slot(text, bigint): EXECUTE',
   'function private.season_bounds(bigint): EXECUTE',
   'function private.season_index(bigint): EXECUTE',
+  'function private.season_pass_now(): EXECUTE',
   'function private.season_prizes(text, text): EXECUTE',
   'function private.season_rules(): EXECUTE',
   'function private.seeded_first_draw(text): EXECUTE',
@@ -418,6 +421,8 @@ const SERVICE_ROLE = [
   'function public.review_feedback(uuid, boolean, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command salvage-item, backend only like drink_stamina_potion.
   'function public.salvage_item(uuid, uuid, jsonb): EXECUTE',
+  'function public.season_pass_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.season_pass_state(uuid): EXECUTE',
   // Notifications (M25): marking the player's own results seen, backend only and without a receipt, like read_message.
   'function public.see_notifications(uuid, bigint): EXECUTE',
   'function public.sell_item(uuid, uuid, jsonb): EXECUTE',
@@ -490,6 +495,10 @@ const SERVICE_ROLE = [
   'relation private.scheduler: SELECT',
   'relation private.season_awards: INSERT,SELECT',
   'relation private.season_epoch: SELECT',
+  'relation private.season_pass_days: INSERT,SELECT',
+  'relation private.season_pass_milestones: SELECT',
+  'relation private.season_pass_reward_claims: INSERT,SELECT',
+  'relation private.season_passes: SELECT',
   'relation private.settled_slots: DELETE,INSERT,SELECT,UPDATE',
   'relation private.social_send_limits: DELETE,INSERT,SELECT',
   'relation private.tournament_bouts: DELETE,INSERT,SELECT,UPDATE',
@@ -1139,7 +1148,7 @@ describe('release access matrix', () => {
       expect(rows.filter(r => relationOf(r.object) === relation && ['anon', 'PUBLIC'].includes(r.grantee)), relation).toEqual([]);
       expect(OPEN, relation).not.toContain(relation.slice('public.'.length));
     }
-    // The two owner reads are 01-identity's owner_id recipe (operation_receipts' policy text); the two signed-in reads are using (true).
+    // The owner reads keep 01-identity's owner_id recipe. The general catalog contains the three existing shop products.
     const policies = await sql`select c.relname as table, p.polname as name, p.polcmd as command, p.polpermissive as permissive,
       p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
       from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid in ('public.paid_catalog'::regclass, 'public.payment_settings'::regclass,
@@ -1148,7 +1157,8 @@ describe('release access matrix', () => {
       where polrelid='public.operation_receipts'::regclass and polname='owner_read'`;
     expect(policies.map(p => ({ ...p }))).toEqual([
       { table: 'entitlements', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
-      { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true },
+      { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'],
+        using: "(sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text, 'bag-slots'::text]))", rls: true },
       { table: 'payment_orders', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
       { table: 'payment_settings', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true }]);
     // The private tables have row security on and exactly one backend_only policy (privileges also pinned in SERVICE_ROLE).
@@ -1185,7 +1195,7 @@ describe('release access matrix', () => {
         definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' },
       { tgname: 'project_changed_character', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_changed_character '
         + 'AFTER INSERT OR UPDATE ON public.entitlements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW '
-        + "WHEN ((new.sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text]))) EXECUTE FUNCTION private.project_changed_character()" },
+        + "WHEN ((new.sku <> 'bag-slots'::text)) EXECUTE FUNCTION private.project_changed_character()" },
     ]);
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.owned_cosmetics'::regclass and t.tgname='project_changed_character' and not t.tgisinternal`).toEqual([
@@ -1203,6 +1213,30 @@ describe('release access matrix', () => {
         + 'BEFORE INSERT OR UPDATE ON private.payment_provider_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_provider_order()' }]);
     // The gladiator's two look columns add no grant: a signed-in player reads its own row whole, as before.
     expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
+  });
+
+  it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {
+    const rows = await audit();
+    for (const [signature, volatility, grants] of [
+      ['public.season_pass_command(uuid,uuid,jsonb)', 'v', true], ['public.season_pass_state(uuid)', 's', true],
+      ['private.season_pass_now()', 'v', true], ['private.owns_payment_look(uuid,text)', 's', true],
+      ['private.clear_unowned_season_looks(uuid)', 'v', true], ['private.guard_season_pass()', 'v', false],
+      ['private.guard_season_pass_track()', 'v', false],
+    ] as const) {
+      expect(await sql`select p.prosecdef as definer,p.provolatile as volatility,p.proconfig as config,p.proacl::text as acl
+        from pg_proc p where p.oid=to_regprocedure(${signature})`, signature).toEqual([
+        { definer: false, volatility, config: ['search_path=""'], acl: grants ? '{postgres=X/postgres,service_role=X/postgres}' : '{postgres=X/postgres}' },
+      ]);
+    }
+    for (const [table, privileges] of [
+      ['private.entitlement_products', []], ['private.season_passes', ['SELECT']], ['private.season_pass_tracks', []],
+      ['private.season_pass_milestones', ['SELECT']], ['private.season_pass_days', ['INSERT', 'SELECT']],
+      ['private.season_pass_reward_claims', ['INSERT', 'SELECT']],
+    ] as const) {
+      const entries = lines(rows.filter(r => relationOf(r.object) === table && r.section !== 'policy'));
+      expect(entries, table).toEqual(privileges.map(privilege => `relation ${table} service_role ${privilege}`));
+      expect(await sql`select relrowsecurity from pg_class where oid=${table}::regclass`, table).toEqual([{ relrowsecurity: true }]);
+    }
   });
 
   it('keeps bag capacity, committed slots, and the Looks and bag-slot commands callable only by the backend (2.0 payments, SQL36)', async () => {

@@ -1,11 +1,11 @@
 import type { ApiErrorCode } from '../contracts/commands.ts';
 
-export function jsonResponse(value: unknown, status: number, origin: string | null): Response {
+export function jsonResponse(value: unknown, status: number, origin: string | null, methods = 'POST, OPTIONS'): Response {
   const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' });
   if (origin) {
     headers.set('Access-Control-Allow-Origin', origin);
     headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, x-client-info');
-    headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    headers.set('Access-Control-Allow-Methods', methods);
   }
   return new Response(status === 204 ? null : JSON.stringify(value), { status, headers });
 }
@@ -14,8 +14,8 @@ export function jsonResponse(value: unknown, status: number, origin: string | nu
  * every preflight is a billed function invocation, so a granted preflight may be cached for 7200 s (Chrome's maximum);
  * without an allowed origin there is no grant and nothing to cache.
  */
-export function preflightResponse(origin: string | null): Response {
-  const response = jsonResponse(null, 204, origin);
+export function preflightResponse(origin: string | null, methods = 'POST, OPTIONS'): Response {
+  const response = jsonResponse(null, 204, origin, methods);
   if (origin) response.headers.set('Access-Control-Max-Age', '7200');
   return response;
 }

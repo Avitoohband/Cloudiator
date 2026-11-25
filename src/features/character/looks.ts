@@ -1,18 +1,23 @@
 import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
+import { isSeasonBanner } from '@/lib/api/season-pass';
 
 export function looksFor(owner: OwnerState) {
   const arena = owner.ownedCosmetics.some(item => item.catalogId === 'banner');
-  const supporter = owner.looks?.owned.includes('supporter-banner') ?? false, dog = owner.looks?.owned.includes('camp-dog') ?? false;
-  const chosen = owner.looks?.banner;
+  const owned = owner.looks?.owned ?? [];
+  const supporter = owned.includes('supporter-banner'), dog = owned.includes('camp-dog'), hound = owned.includes('ember-hound');
+  const seasonBanners = owned.filter(isSeasonBanner);
+  const chosen = owner.looks?.banner, chosenPet = owner.looks?.pet;
   const banner: SetLooksCommand['banner'] = chosen === undefined || chosen === null ? arena ? 'arena' : 'none'
-    : chosen === 'arena' && arena ? 'arena' : chosen === 'supporter' && supporter ? 'supporter' : 'none';
-  return { arena, supporter, dog, banner, pet: (owner.looks?.pet === 'camp-dog' && dog ? 'camp-dog' : 'none') as SetLooksCommand['pet'] };
+    : (chosen === 'arena' && arena) || (chosen === 'supporter' && supporter) || (isSeasonBanner(chosen) && seasonBanners.includes(chosen)) ? chosen : 'none';
+  const pet: SetLooksCommand['pet'] = (chosenPet === 'camp-dog' && dog) || (chosenPet === 'ember-hound' && hound) ? chosenPet : 'none';
+  return { arena, supporter, dog, hound, seasonBanners, banner, pet };
 }
 /** A no-op or unowned choice never spends a command. SQL still enforces ownership and the action cap. */
 export function looksCommand(owner: OwnerState, choice: Partial<Pick<SetLooksCommand, 'banner' | 'pet'>>, operationId: string): SetLooksCommand | null {
   const current = looksFor(owner), banner = choice.banner ?? current.banner, pet = choice.pet ?? current.pet;
-  if ((banner === current.banner && pet === current.pet) || (banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter) || (pet === 'camp-dog' && !current.dog)) return null;
+  if ((banner === current.banner && pet === current.pet) || (banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter)
+    || (isSeasonBanner(banner) && !current.seasonBanners.includes(banner)) || (pet === 'camp-dog' && !current.dog) || (pet === 'ember-hound' && !current.hound)) return null;
   return { kind: 'set-looks', operationId, banner, pet };
 }
 export const profileBanner = (looks: PaidLooks | undefined, legacy: boolean): PaidLooks['banner'] => looks === undefined ? legacy ? 'arena' : null : looks.banner;

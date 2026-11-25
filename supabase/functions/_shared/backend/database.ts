@@ -3,6 +3,7 @@ import type { FriendCommand, FriendCommandValue, FriendsRead, FriendsReadResult 
 import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyCommand, DungeonPartyCommandValue } from '../contracts/parties.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
+import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { Actor } from './auth.ts';
@@ -405,6 +406,17 @@ export function createDatabase(client: SupabaseClient) {
         throw new Error('daily-reward-unavailable');
       }
       return data as CommandResult<DailyRewardValue>;
+    },
+    async seasonPassCommand(actor: Actor, original: SeasonPassCommand): Promise<CommandResult<SeasonPassValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase(),
+        seasonId: original.seasonId.toLowerCase(), gladiatorId: original.gladiatorId.toLowerCase() };
+      const { data, error } = await client.rpc('season_pass_command', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('season-pass-unavailable');
+      }
+      return data as CommandResult<SeasonPassValue>;
     },
     async drinkStaminaPotion(actor: Actor, original: DrinkStaminaCommand): Promise<CommandResult<DrinkStaminaValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };

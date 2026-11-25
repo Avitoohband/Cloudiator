@@ -26,8 +26,9 @@ export const MENUS: readonly MenuDef[] = [
 export const PAGED_MENUS: ReadonlySet<MenuId> = new Set<MenuId>(['gladiators', 'arena', 'tournaments', 'results', 'market', 'inventory', 'gladiator']);
 
 /** A player's menus: all nine. Every other viewer (a visitor, no gladiator yet, loading, unavailable): the seven public ones. */
-export function menusFor(viewer: Viewer): MenuDef[] {
-  return MENUS.filter(menu => viewer === 'player' || menu.visitor);
+export function menusFor(viewer: Viewer, seasonalShop = false): MenuDef[] {
+  return MENUS.flatMap(menu => viewer === 'player' || menu.visitor ? [menu]
+    : seasonalShop && menu.id === 'inventory' ? [{ ...menu, label: 'Supporter shop', visitor: true }] : []);
 }
 
 /**

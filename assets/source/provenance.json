@@ -134,9 +134,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "actors/pets.e3dfedecbf.png",
-      "sha256": "e3dfedecbf592b5c8a0fe07593acdf0d4312f700494f5a7e0de3a5675680cdea",
-      "bytes": 3689,
+      "file": "actors/pets.6bd3eea5d1.png",
+      "sha256": "6bd3eea5d1832d39881ccf962ad1ce307ff2ff3bc063f7ad27706c081f63b891",
+      "bytes": 7139,
       "source": "generated",
       "generator": "assets/source/generators/pets.mjs",
       "inputs": [
@@ -154,8 +154,8 @@
     },
     {
       "file": "actors/pets.json",
-      "sha256": "81d6dce3c5402418e1a221feaab40fab55635626dcba23a5e25d45d6c3556bdb",
-      "bytes": 5681,
+      "sha256": "bac9ddd582da2bd095bea40cb66fc6ceb7d47a05ef83c7af92002cf4da871cda",
+      "bytes": 11311,
       "source": "generated",
       "generator": "assets/source/generators/pets.mjs",
       "inputs": [
@@ -524,11 +524,49 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.06cddc4253.png",
-      "sha256": "06cddc4253786ea73c199d854a3cdeb3c2453f1001a112afe4452c1899d7c23a",
-      "bytes": 2903,
+      "file": "ui/icons.65e515057d.png",
+      "sha256": "65e515057d66808450d662dad6bdb881ea0df759b1dc3f0ca74844e9f0bacdb6",
+      "bytes": 3230,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/season-looks.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "ui/icons.json",
+      "sha256": "58144ff074fc73c549b4a7eef0e844b5c2466de213a235501aa5b5717c2d5987",
+      "bytes": 9579,
+      "source": "generated",
+      "generator": "assets/source/generators/effects.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/season-looks.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "ui/looks.160ed25510.png",
+      "sha256": "160ed25510c950da7b4a24a304506eea9d0ca10d932db107f797c3000791f4df",
+      "bytes": 614,
+      "source": "generated",
+      "generator": "assets/source/generators/season-looks.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
         "assets/source/tools/atlas.mjs",
@@ -542,11 +580,11 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.json",
-      "sha256": "85392fa43848b584dd10f32a9116fbff6b3e884fb694a1145589fd898874207a",
-      "bytes": 8725,
+      "file": "ui/looks.json",
+      "sha256": "7dc8e24bb6d7a586d7a30aefa31eaccf78336f262c914917c26328aaa88a53cd",
+      "bytes": 844,
       "source": "generated",
-      "generator": "assets/source/generators/effects.mjs",
+      "generator": "assets/source/generators/season-looks.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
         "assets/source/tools/atlas.mjs",

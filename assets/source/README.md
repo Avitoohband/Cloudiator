@@ -20,6 +20,7 @@ was replaced by this route on purpose. Task 11 records this as an approved devia
 | `node assets/source/tools/review-sheets.mjs` | Rewrite the review images in `docs/operations/art-review/`. |
 | `node assets/source/tools/review-sheets.mjs --appearance [dir]` | Write only the appearance sheets (male and female bodies with each hair style, idle and walk, 1× and 4×, three colour sets, armour alignment) to `dir`, by default `node_modules/.cache/appearance-sheets/` (not committed). |
 | `node assets/source/tools/review-sheets.mjs --pets [dir]` | Write the camp dog's idle, walk and sit frames in all four directions beside a gladiator, and the Supporter Banner and dog icons, at 1× and 4× to `dir` (default `docs/operations/art-review/pets/`). |
+| `node assets/source/tools/review-sheets.mjs --season-pass [dir]` | Write the Ember hound's idle, walk and sit frames in all four directions beside a gladiator, all four reward icons and the three equipped banners, at 1× and 4× to `dir` (default `docs/operations/art-review/season-pass/`). |
 | `node assets/source/tools/render-map.mjs <map> <out.png> [scale] [--actors]` | Render one map offline. |
 | Open `/assets/gallery.html` on any static server | Play every animation live, with layer toggles and tints. |
 
@@ -61,7 +62,8 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
   (short, long, ponytail, bun), armor, head gear, weapons, shield, held props (barbell, bowl, jug, the night watch's torch) and the sleeper's eye cover,
   NPC clothing, the porter's shoulder crate and troll features.
 - `generators/gladiator.mjs`, `npcs.mjs`, `creatures.mjs`: actor packages.
-- `generators/pets.mjs`: camp companions, starting with the camp dog (idle, walk and sit, SE/NE plus mirrored SW/NW, at the gladiator's walk speed).
+- `generators/pets.mjs`: the camp dog and Ember hound (idle, walk and sit, SE/NE plus mirrored SW/NW, at the gladiator's walk speed).
+- `generators/season-looks.mjs`: Season pass reward icons, equipped Showoff banners and manifest look IDs. Oak uses leaf-green cloth and an oak emblem, Pine uses teal cloth and a conifer, and Ember uses red cloth and a flame.
 - `generators/tiles.mjs`: corner-based 64×32 isometric autotiles. There are 16 masks per environment.
 - `generators/props.mjs`: camp and expedition props, and the 16 arena wall segments.
 - `generators/maps.mjs`: camp and expedition layouts, covering zones, stations, walkability, path

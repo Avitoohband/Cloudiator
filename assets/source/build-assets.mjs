@@ -19,6 +19,7 @@ import { renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
 import { CAMP, arenaSegmentAnchors, buildCamp, buildExpedition } from './generators/maps.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
+import { renderSeasonBanners, SEASON_LOOKS } from './generators/season-looks.mjs';
 import { CLOSEUP, CLOSEUP_THEMES, renderCloseups } from './generators/closeups.mjs';
 import { ATTACK_VARIANTS, CREATURE_ACTIONS, REQUIRED_ACTIONS, WALK_TILES_PER_SECOND } from './generators/poses.mjs';
 import { ANCHOR } from './generators/rig.mjs';
@@ -129,7 +130,8 @@ const effects = renderEffects();
 addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('generators/effects.mjs'), { columns: 8 });
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
-addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects.mjs'), { columns: 12 });
+addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects.mjs'), { columns: 12 }, [src('generators/season-looks.mjs')]);
+addAtlas('looks', 'ui/looks.png', renderSeasonBanners(), 'looks', src('generators/season-looks.mjs'));
 
 // ----------------------------------------------------------------- close-up battle backdrops
 addAtlas('closeups', 'battle/closeups.png', renderCloseups(), 'backdrop', src('generators/closeups.mjs'), { columns: 1 });
@@ -195,6 +197,7 @@ const manifest = {
     notes: 'Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions.',
   },
   icons: icons.icons,
+  looks: SEASON_LOOKS,
   maps: [
     { id: 'camp', data: 'camp/map.json', tilesAtlas: 'camp', propsAtlas: 'camp-props' },
     ...['woodland', 'outpost', 'mountain'].map(id => ({ id, data: `expeditions/${id}-map.json`, tilesAtlas: id, propsAtlas: id })),

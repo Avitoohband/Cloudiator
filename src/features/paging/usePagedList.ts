@@ -30,11 +30,11 @@ export function pageRowsOf(box: HTMLElement): HTMLElement[] {
   return marked.length > 0 ? marked : [...box.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
 }
 
-/** Focuses a row without the browser's own jump, then brings it just into view. */
-function focusRow(row: HTMLElement) {
+/** Focuses a row without the browser's own jump, then brings it into view for an ordinary page turn. */
+function focusRow(row: HTMLElement, reveal = true) {
   if (!row.hasAttribute('tabindex')) row.tabIndex = -1;
   row.focus({ preventScroll: true });
-  row.scrollIntoView?.({ block: 'nearest' });
+  if (reveal) row.scrollIntoView?.({ block: 'nearest' });
 }
 
 /**
@@ -45,7 +45,7 @@ type RowKey = string | number;
 export type PagedListOptions<T> = ({ list: ListId; size?: number } | { list?: never; size: number }) & {
   resetKey?: string | number;
   more?: { hasMore: boolean; load(): Promise<unknown>; /** Raw cursor progress when visible rows can stay unchanged. */ key?: unknown };
-  /** Local grids reflow around the focused, selected or first visible item when their capacity changes. */
+  /** Local grids reflow around the current page or the first visible Scroll item when their capacity changes. */
   reflow?: { key(item: T): RowKey; selected?: RowKey; readSize?(): number | null };
 };
 
@@ -63,21 +63,20 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions<T>)
   const size = fixed ?? chosen;
   const [controller] = useState(createPageController);
   const firstVisible = useRef<{ index: number; key?: RowKey } | null>(null);
-  const visibleSelection = useRef<RowKey | undefined>(undefined);
   const focused = useRef<{ key: RowKey; element: Element } | null>(null);
   const previousGrid = useRef<{ size: number; resetKey: unknown; lists: string; rows: readonly T[] } | null>(null);
   const previous = previousGrid.current;
   const resizing = reflow && previous && previous.size !== size && previous.resetKey === resetKey && previous.lists === lists;
   const previousFocus = resizing ? focused.current : null;
   let resizeIndex: number | undefined;
-  let restoresFocus = false;
   if (resizing) {
-    const selectedWasShown = scrolling ? visibleSelection.current === reflow.selected : previous.rows.some(item => reflow.key(item) === reflow.selected);
-    const anchors = [previousFocus?.key, selectedWasShown ? reflow.selected : undefined, firstVisible.current?.key];
+    const first = firstVisible.current?.key;
+    const selectedWasOnPage = !scrolling && previous.rows.some(item => reflow.key(item) === reflow.selected);
+    const anchors = scrolling ? [first] : [previousFocus?.key, selectedWasOnPage ? reflow.selected : undefined, first];
     for (const key of anchors) {
       if (key === undefined) continue;
       const index = all.findIndex(item => reflow.key(item) === key);
-      if (index >= 0) { resizeIndex = index; restoresFocus = key === previousFocus?.key; break; }
+      if (index >= 0) { resizeIndex = index; break; }
     }
   }
   controller.sync({ total: all.length, size, hasMore: !!more?.hasMore, resetKey: resetKey ?? '' }, more ? () => more.load() : null, resizeIndex);
@@ -106,12 +105,15 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions<T>)
     previousGrid.current = reflow ? { size, resetKey, lists, rows } : null;
     const box = listRef.current;
     if (!resizing || !box) return;
-    const anchor = resizeIndex === undefined ? undefined : pageRowsOf(box)[resizeIndex - (scrolling ? 0 : (view.page - 1) * size)];
+    const offset = scrolling ? 0 : (view.page - 1) * size;
+    const shown = pageRowsOf(box);
     if (previousFocus && !previousFocus.element.isConnected && document.activeElement === document.body) {
-      if (anchor && restoresFocus) { focusRow(anchor); return; }
-      box.closest('[data-menu-surface]')?.querySelector<HTMLElement>('[data-menu-close]')?.focus({ preventScroll: true });
+      const focusIndex = rows.findIndex(item => reflow.key(item) === previousFocus.key);
+      const replacement = shown[focusIndex];
+      if (replacement) focusRow(replacement, false);
+      else box.closest('[data-menu-surface]')?.querySelector<HTMLElement>('[data-menu-close]')?.focus({ preventScroll: true });
     }
-    anchor?.scrollIntoView?.({ block: 'nearest' });
+    if (resizeIndex !== undefined) shown[resizeIndex - offset]?.scrollIntoView?.({ block: 'nearest' });
   });
   const previousLists = useRef(lists);
   useLayoutEffect(() => {
@@ -164,9 +166,7 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions<T>)
     const scroll = scroller(box, true);
     const offset = scrolling ? 0 : (view.page - 1) * size;
     const rowKey = reflow?.key;
-    const selected = reflow?.selected;
     const readSize = reflow?.readSize;
-    const selectedAt = scrolling && rowKey && selected !== undefined ? all.findIndex(item => rowKey(item) === selected) : -1;
     const remember = () => {
       // Keep the last committed anchor while CSS has reflowed but the observer's new size has yet to render.
       if (readSize && readSize() !== size) return;
@@ -177,10 +177,7 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions<T>)
         const rect = row.getBoundingClientRect();
         return rect.bottom > top + 2 && rect.top < bottom - 2;
       };
-      const rows = pageRowsOf(box);
-      const at = rows.findIndex(visible);
-      const selectedRow = rows[selectedAt];
-      visibleSelection.current = selectedRow && visible(selectedRow) ? selected : undefined;
+      const at = pageRowsOf(box).findIndex(visible);
       const index = offset + at;
       firstVisible.current = at < 0 ? null : { index, key: rowKey && index < all.length ? rowKey(all[index]) : undefined };
     };
@@ -204,7 +201,7 @@ export function usePagedList<T>(all: readonly T[], options: PagedListOptions<T>)
       scroll?.removeEventListener('scroll', schedule);
       if (rowKey) document.removeEventListener('focusin', rememberFocus);
     };
-  }, [all, scrolling, view.page, size, resetKey, reflow?.key, reflow?.selected, reflow?.readSize]);
+  }, [all, scrolling, view.page, size, resetKey, reflow?.key, reflow?.readSize]);
 
   useEffect(() => {
     const box = listRef.current;

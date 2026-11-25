@@ -234,14 +234,28 @@ it('anchors grid reflow to the first visible tile when the selection is on anoth
   expect(host.rows[50].scrollIntoView).toHaveBeenCalled();
 });
 
-it('keeps a visible selected tile in view when the scrolling grid reflows', () => {
+it('anchors Scroll reflow on the first visible tile even when a later tile in view is selected', () => {
   const options = { size: 32, reflow: { key: (item: number) => item, selected: 2 } };
   const host = listHost(60, options);
   expect(host.render().rows).toHaveLength(60);
   options.size = 24;
   expect(host.render().rows).toHaveLength(60);
-  expect(host.rows[2].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
-  expect(host.rows[0].scrollIntoView).not.toHaveBeenCalled();
+  expect(host.rows[0].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(host.rows[2].scrollIntoView).not.toHaveBeenCalled();
+});
+
+it('keeps offscreen keyboard focus without scrolling away from the visible tiles during Scroll reflow', () => {
+  const options = { size: 32, reflow: { key: (item: number) => item, selected: 1 } };
+  const host = listHost(60, options);
+  host.render();
+  host.focus(host.rows[1]);
+  host.scroll.scrollTo(100);
+  frame();
+  options.size = 24;
+  host.render();
+  expect(document.activeElement).toBe(host.rows[1]);
+  expect(host.rows[1].scrollIntoView).not.toHaveBeenCalled();
+  expect(host.rows[10].scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
 });
 
 it('returns lost tile focus to the menu header if that tile disappears during reflow', () => {

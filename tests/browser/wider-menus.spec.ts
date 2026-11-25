@@ -59,6 +59,33 @@ test('Settings starts at Standard, switches width with the radio keys, and remem
   await expect(inventory.getByRole('radio', { name: 'Wide', exact: true })).toHaveCount(0);
 });
 
+test('changing width in Settings keeps the same selected Inventory tile on its new page', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Wide applies to the desktop layout.');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await roomyBagCamp(page);
+  const menu = await openMenu(page, 'Inventory and shops');
+  const grid = menu.getByTestId('inventory-grid');
+  const pager = menu.getByRole('navigation', { name: 'Pages', exact: true });
+  await expect(grid.getByRole('button')).toHaveCount(24);
+  await pager.getByRole('button', { name: 'Go to page 2', exact: true }).click();
+  await expect(pager).toContainText('Page 2 of 2');
+
+  // The 29th tile is on Standard's second page and Wide's first page.
+  const selectedId = (await grid.getByRole('button').nth(4).getAttribute('data-testid'))!;
+  const selected = grid.getByTestId(selectedId);
+  await selected.click();
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+
+  for (const [width, pageNumber] of [['Wide', 1], ['Standard', 2]] as const) {
+    const settings = await openMenu(page, 'Settings');
+    await widthChoices(settings).getByRole('radio', { name: width, exact: true }).check();
+    await openMenu(page, 'Inventory and shops');
+    await expect(pager).toContainText(`Page ${pageNumber} of 2`);
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
+    await expect(selected).toBeInViewport({ ratio: 0.5 });
+  }
+});
+
 test('Wide fits 32 Inventory tiles in Pages and keeps the selected tile through viewport reflow', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Wide applies to the desktop layout.');
   await page.setViewportSize({ width: 1280, height: 720 });

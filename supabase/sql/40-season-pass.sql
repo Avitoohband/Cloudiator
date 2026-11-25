@@ -855,7 +855,7 @@ end $$;
 
 -- One read snapshot. The Edge verifies the owner, and sends null for a visitor. Only sanitized metadata leaves either path.
 create function public.season_pass_state(actor_id uuid) returns jsonb
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql volatile security invoker set search_path='' as $$
 declare season private.season_passes%rowtype; at_time timestamptz:=private.season_pass_now();
   today date; phase text; day_count integer:=0; remaining integer:=0; claimed_today boolean:=false;
   access text; available boolean; catalog public.paid_catalog%rowtype; ready_character boolean;

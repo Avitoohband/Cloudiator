@@ -17,7 +17,7 @@ import { isActivityId } from '../character/expedition-query';
  * `bouts-won` / `bouts-lost` for the chip it was under), of Everyone's results, the Arena card, a notification, a tournament
  * bracket or the Gladiators list. No origin: the camp itself (a camp button, a shared link, a clicked gladiator).
  */
-export type SceneFrom = 'bouts' | 'bouts-won' | 'bouts-lost' | 'results' | 'rewards' | 'arena' | 'notifications' | 'tournaments' | 'gladiators' | 'history';
+export type SceneFrom = 'bouts' | 'bouts-won' | 'bouts-lost' | 'results' | 'rewards' | 'arena' | 'notifications' | 'tournaments' | 'gladiators' | 'schedule' | 'history';
 /**
  * Patch 1.9 Task 27 fix round 1: the gladiator card's History a scene was opened from (`from=history&who=<gladiator>&chip=<kind>`), so Back
  * (the button, Escape and the browser's) reopens that card on its History at that chip.
@@ -40,7 +40,7 @@ export type SceneView =
 export type SceneAddress = SceneView | { kind: SceneView['kind']; activityId: null };
 
 /** The origins a `from` names by itself; `history` also needs its gladiator and chip (`historyOf`). */
-const ORIGINS: readonly SceneFrom[] = ['bouts', 'bouts-won', 'bouts-lost', 'results', 'rewards', 'arena', 'notifications', 'tournaments', 'gladiators'];
+const ORIGINS: readonly SceneFrom[] = ['bouts', 'bouts-won', 'bouts-lost', 'results', 'rewards', 'arena', 'notifications', 'tournaments', 'gladiators', 'schedule'];
 const SCENE_PARAMS = ['view', 'activity', 'stage', 'play', 'tournament', 'bout', 'from', 'league', 'who', 'chip'] as const;
 const LEAGUE_IDS: readonly string[] = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'champion'] satisfies LeagueId[];
 const HISTORY_KINDS: readonly string[] = ['arena', 'tournament', 'expedition'] satisfies HistoryKind[];
@@ -167,7 +167,7 @@ export function campHref(href: string): string {
 }
 
 /** The name on a scene's back button: the menu it goes back to, or the camp. */
-export function backLabel(from: SceneFrom | undefined): 'My bouts' | 'Results' | 'Your rewards' | 'Arena' | 'Notifications' | 'Tournaments' | 'Gladiators' | 'History' | 'Camp' {
+export function backLabel(from: SceneFrom | undefined): 'My bouts' | 'Results' | 'Your rewards' | 'Arena' | 'Notifications' | 'Tournaments' | 'Gladiators' | 'Schedule' | 'History' | 'Camp' {
   switch (from) {
     case 'bouts': case 'bouts-won': case 'bouts-lost': return 'My bouts';
     case 'results': return 'Results';
@@ -176,6 +176,7 @@ export function backLabel(from: SceneFrom | undefined): 'My bouts' | 'Results' |
     case 'notifications': return 'Notifications';
     case 'tournaments': return 'Tournaments';
     case 'gladiators': return 'Gladiators';
+    case 'schedule': return 'Schedule';
     // The overlay names whose History when it knows (`historyBackLabel`).
     case 'history': return 'History';
     default: return 'Camp';

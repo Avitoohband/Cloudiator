@@ -10,6 +10,9 @@ import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
 import { useOutcomeFocus } from '../shell/focus-lost';
+import type { ScheduleParties, PartyEntry } from '../dungeon/DungeonPartyPanel';
+import { afternoonText, dungeonName, partyInviteText } from '../dungeon/party-text';
+import partyStyles from '../dungeon/DungeonPartyPanel.module.css';
 import { RestGainText } from './RestGainText';
 import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
@@ -46,8 +49,9 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * how far the point cap lets Training go, Arena says tournament entry is free, a Rest's number allows for the daily Training limit, and a
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
-export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1 }: {
+export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
+  parties?: ScheduleParties;
   /** The active rules (`displayRules` of the latest revision read's version). */
   rules?: Rules;
 }) {
@@ -166,6 +170,28 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const hintFor = (phase: Phase) => draft[phase].kind === 'rest'
     ? <RestGainText text={restHint(slot === null ? null : projectRest({ phase, nowMs: slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn }))} />
     : choiceHint(draft[phase], clockMode, rules, room);
+  const partyRows = () => {
+    if (!parties) return null;
+    const { read, open } = parties;
+    const openButton = (label: string, entry: PartyEntry) => <button type="button" className={partyStyles.primary} data-party-trigger=""
+      onClick={event => open(entry, event.currentTarget)}>{label}</button>;
+    const scheduled = read.party ?? read.departure;
+    const pick = draft.afternoon.kind === 'dungeon' && !read.party ? draft.afternoon : null;
+    return <>
+      {scheduled && <div className={partyStyles.entry}>
+        <div><strong>Party</strong><small>{dungeonName(scheduled.dungeonId)} · {afternoonText(scheduled.slotIndex, nowMs, clockMode)}</small></div>
+        {openButton('Dungeon party', { kind: 'roster', dungeonId: scheduled.dungeonId, slotIndex: scheduled.slotIndex })}
+      </div>}
+      {pick && <div className={partyStyles.entry}>
+        <div><strong>Party</strong><small>Auto grouping</small></div>
+        {openButton('Choose party', { kind: 'pick', dungeonId: pick.dungeonId, slotIndex: read.slotIndex })}
+      </div>}
+      {read.invites.map(invite => <div key={invite.id} className={partyStyles.entry}>
+        <div><strong>{partyInviteText(invite.inviterName, invite.dungeonId)}</strong><small>{afternoonText(invite.slotIndex, nowMs, clockMode)}</small></div>
+        {openButton('Dungeon invite', { kind: 'invite', invite })}
+      </div>)}
+    </>;
+  };
   return <div className="planning-form">
     <h2>Repeating schedule</h2>
     <p className="muted">Edits apply to the next occurrence that has not started. Your current activity continues.</p>
@@ -207,6 +233,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         <p id={hintLine} className="slot-hint">{hintFor(phase)}</p>
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}
+        {phase === 'afternoon' && partyRows()}
         {estimate(phase)}
       </article>;
     })}</div>

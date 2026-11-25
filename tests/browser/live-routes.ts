@@ -285,7 +285,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
   // The envelope can read private notices in the background. Keep fixture reads out of a spec's command handlers;
   // a social spec can supply its own later page route. Context routing below also covers the first request of a new page.
   const socialRoute = (page: Page) => page.route(`${SUPABASE_URL}/functions/v1/game-command`,
-    route => isFriendsRead(route.request()) ? emptyFriends(route) : route.fallback());
+    route => socialRead(route) ?? route.fallback());
   await Promise.all(context.pages().map(socialRoute));
   context.on('page', page => { void socialRoute(page); });
   await context.route(`${SUPABASE_URL}/**`, async route => {
@@ -314,7 +314,10 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       presences.push({ operationId: command.operationId, reader: readerOf(request) });
       return readerOf(request) === null ? json(route, { ok: false, code: 'unauthenticated' }, 401) : json(route, { ok: true });
     }
-    if (url.pathname === '/functions/v1/game-command' && isFriendsRead(request)) return emptyFriends(route);
+    if (url.pathname === '/functions/v1/game-command') {
+      const social = socialRead(route);
+      if (social) return social;
+    }
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
     if (url.pathname === '/functions/v1/payment-checkout' && request.method() === 'POST') {
       if (readerOf(request) === null) return json(route, { ok: false, code: 'unauthenticated' }, 401);
@@ -398,10 +401,14 @@ export function isPresence(request: Request): boolean {
   try { return (request.postDataJSON() as { kind?: unknown } | null)?.kind === 'presence'; } catch { return false; }
 }
 
-/** Read-only Friends traffic belongs to the default live harness unless a case supplies social fixture data. */
-function isFriendsRead(request: Request): boolean {
-  if (request.method() !== 'POST') return false;
-  try { return (request.postDataJSON() as { kind?: unknown } | null)?.kind === 'read-friends'; } catch { return false; }
+/** Private social reads belong to the default harness unless a case supplies its own fixture data. */
+function socialRead(route: Route): Promise<void> | undefined {
+  const request = route.request();
+  if (request.method() !== 'POST') return;
+  let kind: unknown;
+  try { kind = (request.postDataJSON() as { kind?: unknown } | null)?.kind; } catch { return; }
+  if (kind === 'read-friends') return emptyFriends(route);
+  if (kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
 }
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });

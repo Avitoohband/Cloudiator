@@ -175,6 +175,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // Up to one day awaiting acceptance and seven days keeping a replay. Send and cooldown events each last one day.
   'private.friend_spars': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.social_send_limits': { retention: 'operational', windowSlots: RETENTION.slotsPerDay },
+  // SQL38: one upcoming afternoon plus a seven-day window for resolved parties and their invitations.
+  'private.dungeon_parties': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  'private.dungeon_party_members': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
   // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).

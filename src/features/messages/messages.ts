@@ -9,6 +9,7 @@ import type { FeedbackActions } from './feedback';
 import type { Rules } from '@domain/types';
 import type { ReceiptRow } from './receipts';
 import type { FriendRow, FriendsPage } from '@contracts/friends';
+import type { DungeonPartyInvite } from '@contracts/parties';
 export type { ShownMessage } from '../../lib/api/reads';
 
 /** Undefined while identity loads, null for a known visitor or missing gladiator. */
@@ -37,6 +38,8 @@ export function messagesRequestFor(request: MessagesRequest | null, account: Req
 export type MessagingActions = {
   /** Private friend and spar notices. Opening a row rechecks its current state. */
   social?: { load(cursor?: string): Promise<FriendsPage>; open(row: FriendRow): void };
+  /** The same owner-only invitation rows used by Schedule. Opening one rechecks it. */
+  dungeonInvites?: { items: readonly DungeonPartyInvite[]; open(invite: DungeonPartyInvite): void };
   /** Watch uses the shared server clock; the popover closes before open is called. */
   watch?: { kept(note: GameNotification): boolean; open(note: GameNotification): void };
   /** The messages, each patch note with its patch number (null when it has none, or the numbers read failed). */

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FriendCommand, FriendCommandValue, FriendsRead, FriendsReadResult } from '../contracts/friends.ts';
+import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyCommand, DungeonPartyCommandValue } from '../contracts/parties.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
@@ -194,6 +195,26 @@ export function createDatabase(client: SupabaseClient) {
           cursor: request.cursor ?? null, target_id: request.targetId ?? null });
       if (error) throw new Error('friends-read-unavailable');
       return data as FriendsReadResult;
+    },
+    async dungeonPartyCommand(actor: Actor, original: DungeonPartyCommand): Promise<CommandResult<DungeonPartyCommandValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      if ('targetGladiatorId' in command) command.targetGladiatorId = command.targetGladiatorId.toLowerCase();
+      if ('partyId' in command) command.partyId = command.partyId.toLowerCase();
+      if ('inviteId' in command) command.inviteId = command.inviteId.toLowerCase();
+      const { data, error } = await client.rpc('dungeon_party_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('dungeon-party-command-unavailable');
+      }
+      return data as CommandResult<DungeonPartyCommandValue>;
+    },
+    async dungeonPartiesRead(actor: Actor, request: DungeonPartiesReadRequest): Promise<DungeonPartiesReadResult> {
+      const { data, error } = await client.rpc('dungeon_parties_read', {
+        actor_id: actor.userId, target_id: request.targetId?.toLowerCase() ?? null,
+      });
+      if (error) throw new Error('dungeon-parties-read-unavailable');
+      return data as DungeonPartiesReadResult;
     },
     /** Null admits, -1 refuses system identities, and a positive result is the retry delay in milliseconds. */
     async consumeRateLimit(actor: Actor, isCreation: boolean): Promise<number | null> {

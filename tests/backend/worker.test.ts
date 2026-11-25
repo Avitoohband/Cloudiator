@@ -1064,6 +1064,27 @@ describe('dungeon jobs beside retained Arena jobs', () => {
     }]]);
   });
 
+  it('completes a retained v3 lease with a pinned duo and an independent automatic run', async () => {
+    const entrants = ['a', 'b', 'c'].map((suffix, i) => ({ ...grouping.entrants[0],
+      gladiatorId: `human-${suffix}`, activityId: `activity-${suffix}`, name: `Fighter ${i + 1}`,
+      build: { ...human.build, rulesVersion: 'v3' as const },
+    }));
+    const [member, automatic, leader] = entrants;
+    const job = claimed('pair', { ...grouping, rulesVersion: 'v3', entrants,
+      pinnedParties: { version: 1, groups: [{ activityIds: [member.activityId, leader.activityId], leaderActivityId: leader.activityId }] },
+    }, 'v3');
+    const { database, calls } = port({ pair: [job] });
+    expect(await runWorker({ database, workerId, cpuNow: () => 0 })).toMatchObject({ completed: 1, failed: 0 });
+    expect(calls.filter(c => c.name === 'complete').map(c => c.args)).toEqual([[job.id, job.token, {
+      runs: [
+        { runId: run.runId, seats: [{ ...leader, kind: 'human', seat: 0 }, { ...member, kind: 'human', seat: 1 },
+          { seat: 2, kind: 'hireling', role: 'guard' }] },
+        { runId: 'dungeon:1:wolf-den:2', seats: [{ ...automatic, kind: 'human', seat: 0 },
+          { seat: 1, kind: 'hireling', role: 'guard' }, { seat: 2, kind: 'hireling', role: 'striker' }] },
+      ],
+    }]]);
+  });
+
   it('completes a v2 dungeon simulation lease with the plan from its private run seed', async () => {
     const job = claimed('simulation', run);
     const { database, calls } = port({ simulation: [job] });
@@ -1081,6 +1102,8 @@ describe('dungeon jobs beside retained Arena jobs', () => {
       snapshot: { ...run, rulesVersion: 'v1' }, code: 'unsupported-rules' },
     { reason: 'a malformed grouping snapshot', kind: 'pair', version: 'v2',
       snapshot: { ...grouping, entrants: null }, code: 'invalid-input' },
+    { reason: 'an unsupported pinned party payload', kind: 'pair', version: 'v2',
+      snapshot: { ...grouping, pinnedParties: { version: 2, groups: [] } }, code: 'invalid-input' },
     { reason: 'a malformed simulation snapshot', kind: 'simulation', version: 'v2',
       snapshot: { ...run, seats: [] }, code: 'invalid-input' },
     { reason: 'a run with a start that disagrees with its slot', kind: 'simulation', version: 'v2',

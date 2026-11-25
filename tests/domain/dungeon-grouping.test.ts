@@ -5,6 +5,7 @@ import type { FighterSnapshot } from '@domain/types.ts';
 import { seededRandom } from '@domain/random.ts';
 import { RULES_V1 } from '@domain/rules-v1.ts';
 import { RULES_V2 } from '@domain/rules-v2.ts';
+import { RULES_V3 } from '@domain/rules-v3.ts';
 import { hiredFighter, planDungeonRun, type DungeonRunInput } from '@domain/dungeon.ts';
 import { CATALOG_V1 } from '@domain/catalog-v1.ts';
 import { representativeBuild } from '../fixtures/dungeon-builds.ts';
@@ -65,6 +66,60 @@ describe('dungeon grouping', () => {
     expect(placed.runs.flatMap(run => run.seats.filter(seat => seat.kind === 'bot')))
       .toEqual([{ ...tullia, kind: 'bot', seat: 1 }, { ...pip, kind: 'bot', seat: 2 }]);
     expect(groupDungeon(input([]), 'empty', RULES_V2).runs).toEqual([]);
+  });
+
+  it.each([RULES_V2, RULES_V3])('pins eligible rosters before auto grouping under $version', rules => {
+    const entrants = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => {
+      const human = entrant(id, id === 'f' ? 1_000 : 0);
+      return { ...human, build: { ...human.build, rulesVersion: rules.version } };
+    });
+    const groups = [
+      { activityIds: ['activity-e', 'activity-c', 'activity-b'], leaderActivityId: 'activity-e' },
+      { activityIds: ['activity-f', 'activity-a'], leaderActivityId: 'activity-f' },
+    ];
+    const snapshot: DungeonGroupingInput = { ...input(entrants), rulesVersion: rules.version,
+      bots: [], pinnedParties: { version: 1, groups } };
+    const result = groupDungeon(snapshot, 'selected', rules);
+    expect(result.runs.map(({ runId, seats }) => [runId, seats.map(seat =>
+      seat.kind === 'human' ? seat.gladiatorId : seat.kind)])).toEqual([
+      ['dungeon:1:wolf-den:1', ['f', 'a', 'hireling']],
+      ['dungeon:1:wolf-den:2', ['e', 'b', 'c']],
+      ['dungeon:1:wolf-den:3', ['d', 'hireling', 'hireling']],
+    ]);
+    expect(groupDungeon({ ...snapshot, entrants: [...entrants].reverse(), pinnedParties: { version: 1,
+      groups: [...groups].reverse().map(group => ({ ...group, activityIds: [...group.activityIds].reverse() })) } }, 'selected', rules)).toEqual(result);
+  });
+
+  it('leaves available bots for the automatic groups and seats a duo with a hired fighter when its leader dropped', () => {
+    const snapshot: DungeonGroupingInput = { ...input(['a', 'b', 'c', 'd'].map(id => entrant(id))), bots: [tullia],
+      pinnedParties: { version: 1, groups: [{ activityIds: ['activity-c', 'activity-b'], leaderActivityId: null }] } };
+    const { runs } = groupDungeon(snapshot, 'with-bot', RULES_V2);
+    expect(runs[0].seats.map(seat => seat.kind === 'human' ? seat.gladiatorId : seat.kind)).toEqual(['b', 'c', 'hireling']);
+    expect(runs[0].seats[2]).toEqual({ seat: 2, kind: 'hireling', role: 'striker' });
+    expect(runs[1].seats[2]).toEqual({ ...tullia, seat: 2, kind: 'bot' });
+  });
+
+  it('keeps legacy automatic assignments when the optional roster payload is absent or empty', () => {
+    const snapshot = { ...input(['a', 'b', 'c', 'd'].map(id => entrant(id))), bots: [tullia] };
+    expect(groupDungeon({ ...snapshot, pinnedParties: { version: 1, groups: [] } }, 'old-job', RULES_V2))
+      .toEqual(groupDungeon(snapshot, 'old-job', RULES_V2));
+  });
+
+  const duo = { activityIds: ['activity-a', 'activity-b'], leaderActivityId: 'activity-b' };
+  it.each([
+    { name: 'unsupported version', payload: { version: 2, groups: [duo] } },
+    { name: 'missing groups', payload: { version: 1 } },
+    { name: 'malformed group', payload: { version: 1, groups: [null] } },
+    { name: 'unknown leader', payload: { version: 1, groups: [{ ...duo, leaderActivityId: 'activity-d' }] } },
+    { name: 'missing leader marker', payload: { version: 1, groups: [{ activityIds: duo.activityIds }] } },
+    { name: 'duplicate member', payload: { version: 1, groups: [{ ...duo, activityIds: ['activity-b', 'activity-b'] }] } },
+    { name: 'excluded activity', payload: { version: 1, groups: [{ ...duo, activityIds: ['activity-b', tullia.activityId] }] } },
+    { name: 'single seat', payload: { version: 1, groups: [{ ...duo, activityIds: ['activity-b'] }] } },
+    { name: 'four seats', payload: { version: 1, groups: [{ ...duo, activityIds: ['activity-a', 'activity-b', 'activity-c', 'activity-d'] }] } },
+    { name: 'overlapping groups', payload: { version: 1, groups: [duo, { activityIds: ['activity-b', 'activity-c'], leaderActivityId: null }] } },
+  ])('rejects pinned input with $name', ({ payload }) => {
+    const snapshot = { ...input(['a', 'b', 'c', 'd'].map(id => entrant(id))), bots: [tullia], pinnedParties: payload };
+    expect(() => groupDungeon(snapshot as DungeonGroupingInput, 'bad-pins', RULES_V2)).toThrow(RangeError);
   });
 
   it.each([[tullia, tullia], [tullia, { ...pip, role: 'leader' }], [tullia, { ...pip, level: 2 }]])(

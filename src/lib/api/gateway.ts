@@ -1,6 +1,7 @@
 import type { ActivityId, ApiErrorCode, CommandResult, GameCommand, GladiatorId, LeagueId, PresenceResult } from '@contracts/commands';
 import type { BattleLog, PartyBattleLog, RevealedTimeline } from '@contracts/events';
 import { isFriendCommandKind, type FriendProfile, type FriendsPage, type FriendsPageOptions, type FriendsPane, type FriendsRead, type FriendSparReplay } from '@contracts/friends';
+import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonPartiesReadRequest } from '@contracts/parties';
 import type { Appearance } from '@domain/appearance';
 import type { HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
@@ -46,6 +47,7 @@ export interface GameGateway {
   friends?(pane: FriendsPane, options?: FriendsPageOptions): Promise<FriendsPage>;
   friendProfile?(gladiatorId: GladiatorId): Promise<FriendProfile>;
   sparReplay?(sparId: string): Promise<FriendSparReplay>;
+  dungeonParties?(targetId?: string): Promise<DungeonPartiesRead>;
   /**
    * One page of open fixed-price offers, newest listing first, at most 50 rows; `cursor` is a page's `nextCursor`, and
    * `seller` keeps only that gladiator's offers. A malformed cursor or seller is `unavailable`. Loaded on demand: offers
@@ -169,7 +171,7 @@ type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
 
 const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'conflict', 'processing', 'insufficient-funds', 'inventory-full', 'sold', 'expired',
   'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required', 'action-limit', 'owned', 'redeemed', 'paused',
-  'player-unavailable', 'friends-full', 'requests-full', 'replay-expired'] satisfies readonly ApiErrorCode[];
+  'player-unavailable', 'friends-full', 'requests-full', 'replay-expired', 'already-in-party', 'afternoon-started'] satisfies readonly ApiErrorCode[];
 /**
  * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
  * day; over it they answer `daily-limit`.
@@ -240,7 +242,7 @@ export function createLiveGateway(): GameGateway {
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand | FriendsRead): Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean }> {
+  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest): Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
     try {
@@ -253,7 +255,7 @@ export function createLiveGateway(): GameGateway {
       return { sent: true, result: await response.json() as unknown, httpOk: response.ok };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
   }
-  function readFriends<T>(input: FriendsRead): Promise<T> {
+  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest): Promise<T> {
     return read(async () => {
       const answer = await post(input);
       if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
@@ -293,9 +295,15 @@ export function createLiveGateway(): GameGateway {
     throw new GatewayReadError('unavailable');
   }
   return {
-    friends: (pane, options = {}) => readFriends<FriendsPage>({ kind: 'read-friends', pane, ...options }),
-    friendProfile: targetId => readFriends<FriendProfile>({ kind: 'read-friends', pane: 'profile', targetId }),
-    sparReplay: sparId => readFriends<FriendSparReplay>({ kind: 'read-spar-replay', sparId }),
+    friends: (pane, options = {}) => readSocial<FriendsPage>({ kind: 'read-friends', pane, ...options }),
+    friendProfile: targetId => readSocial<FriendProfile>({ kind: 'read-friends', pane: 'profile', targetId }),
+    sparReplay: sparId => readSocial<FriendSparReplay>({ kind: 'read-spar-replay', sparId }),
+    async dungeonParties(targetId) {
+      const value = await readSocial<DungeonPartiesRead>({ kind: 'read-dungeon-parties', ...(targetId ? { targetId } : {}) });
+      if (!Number.isSafeInteger(value.slotIndex) || !Array.isArray(value.invites) || !Array.isArray(value.friends)
+        || (value.party !== null && !Array.isArray(value.party?.members)) || value.departure === undefined) throw new GatewayReadError('unavailable');
+      return value;
+    },
     subscribeSession(listener) {
       const client = getBrowserClient();
       if (!client) return () => {};
@@ -310,7 +318,7 @@ export function createLiveGateway(): GameGateway {
     },
     async command<T>(input: GameCommand): Promise<CommandResult<T>> {
       // A presence has no receipt: it goes through `sendPresence`.
-      if (!isFriendCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
+      if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };

@@ -22,7 +22,7 @@ describe('the paging arithmetic', () => {
     expect([PAGE_SIZES.tournaments, PAGE_SIZES.tournamentBouts, PAGE_SIZES.placements]).toEqual([6, 6, 6]);
     // Final review M4: Your rewards and the editor's Feedback list each keep a Show choice of their own (not Everyone's, not the player's own feedback's).
     expect([PAGE_SIZES.rewards, PAGE_SIZES.feedbackReview]).toEqual([8, 6]);
-    expect(GRID_PAGE).toEqual({ desktop: 24, phone: 15 });
+    expect(GRID_PAGE).toEqual({ desktop: 24, phone: 15, wide: 32 });
     expect(SHOW_CHOICES).toEqual([10, 25, 50]);
     expect(MAX_DOTS).toEqual({ desktop: 12, phone: 9, narrow: 7 });
   });

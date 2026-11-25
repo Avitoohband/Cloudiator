@@ -9,8 +9,8 @@ export const PAGE_SIZES = { gladiators: 7, standings: 10, tournaments: 6, result
   /** Final review M4 (add-only): Your rewards (Results) and the editor's Feedback list keep a Show choice of their own (not Everyone's, nor the player's own feedback's). */
   rewards: 8, feedbackReview: 6 } as const;
 export type ListId = keyof typeof PAGE_SIZES;
-/** A grid's page: whole rows of tiles, 6x4 on desktop and 5x3 on a phone. */
-export const GRID_PAGE = { desktop: 24, phone: 15 } as const;
+/** A grid's page: whole rows of tiles, 6x4 on desktop, 5x3 on a phone and 8x4 in Wide. */
+export const GRID_PAGE = { desktop: 24, phone: 15, wide: 32 } as const;
 /** The Show choices above Fit. */
 export const SHOW_CHOICES = [10, 25, 50] as const;
 /** The most circles a bar shows: desktop, phone, and a screen under 360 px (9 phone circles of 32 px do not fit 320 px). */

@@ -146,13 +146,13 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   if (shownMerchant.current !== merchantRequest) { shownMerchant.current = merchantRequest; if (initialMerchant && section !== SHOPS) setSection(SHOPS); }
   const sectionsRef = useRef<HTMLDivElement>(null);
   useSectionChange(section, sectionsRef, merchantRequest);
-  // The grid shows one page of whole rows (24 or 15 tiles, `useGridPage`). Fix round 1 (the coordinator's ruling): the tiles page, and only the
+  // The grid shows one page of whole rows (`useGridPage`). The tiles page, and only the
   // last page is padded with free slots to whole rows, so no page holds free slots only (the "N / 60 slots" line says the bag). Search, sort
   // and the chips go back to page 1; the chosen piece stays chosen across pages, and when a change keeps it on another page, that page shows
   // (as the chosen piece was brought into view in the grid before the pages, never moving the focus).
-  const panelRef = useRef<HTMLDivElement>(null);
-  const gridPage = useGridPage(panelRef);
-  const paged = usePagedList(visibleTiles, { size: gridPage, resetKey: `${filter}|${query}|${sort}` });
+  const { size: gridPage, gridRef, readSize, canReflow } = useGridPage();
+  const paged = usePagedList(visibleTiles, { size: gridPage, resetKey: `${filter}|${query}|${sort}`,
+    reflow: canReflow ? { key: tile => tile.key, selected: selected?.key, readSize } : undefined });
   // The free slots that finish the page's last row: no more than the bag's free slots in All, as before the pages.
   const fill = rowFill(paged.rows.length, gridColumns(gridPage));
   const freeCells = filter === 'All' && !query.trim() ? Math.min(fill, Math.max(0, owner.inventoryCapacity - visibleCount)) : fill;
@@ -473,7 +473,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   }
   // The strip sits outside the panel's own box, so the panel's large button style (`.inventory-panel button`) leaves its circles alone.
   return <><SectionStrip sections={sections} index={section} onGo={setSection} />
-  <div ref={panelRef} className={`inventory-panel ${styles.panel}`}>
+  <div className={`inventory-panel ${styles.panel}`}>
     <div ref={sectionsRef} className={styles.sections}>
     <div className={styles.section} data-section="inventory" hidden={section !== 0}>
     {/* The strip names the section; the heading stays for the outline and screen readers. */}
@@ -491,7 +491,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
           {visibleTiles.length === 0 && query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter={hiddenBy} />
             /* The page's container (`listRef`): a turn gives the focus to its first tile. `data-arrow-keys` (review Minor 7): the grid has no arrow
                keys of its own (it never had), and ← → on a tile must not move the section from under the player either, as in the shop grid. */
-            : <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div className={`${styles.grid} ${styles.paged}`} data-testid="inventory-grid" role="group" aria-label="Your items" data-arrow-keys="">
+            : <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div ref={gridRef} className={`${styles.grid} ${styles.paged}`} data-testid="inventory-grid" role="group" aria-label="Your items" data-arrow-keys="">
             {paged.rows.map(tile => {
               const item = tile.items[0], count = isMaterial(item) ? item.quantity : tile.items.length;
               const badge = wearBadge(owner, item), listed = item.reservation?.kind === 'listing';
@@ -565,7 +565,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {place === 'trade' && section === SHOPS && outcomes}
     {section === SHOPS && heldAt('trade')}
     <ShopPanel key={merchantRequest} initialMerchant={initialMerchant} owner={owner} busy={busy || selling !== null} preview={preview} buy={(catalogId, quantity) => void send({ kind: 'buy-shop', catalogId, catalogVersion: CATALOG_V1.version, quantity })}
-      clock={clock} rules={rules} buyBack={buyBack} buyBackOutcome={place === 'buyback' ? <>{outcomes}{heldAt('buyback')}</> : heldAt('buyback') || null} buyBackRequest={buyBackRequest} gridPage={gridPage} active={section === SHOPS} />
+      clock={clock} rules={rules} buyBack={buyBack} buyBackOutcome={place === 'buyback' ? <>{outcomes}{heldAt('buyback')}</> : heldAt('buyback') || null} buyBackRequest={buyBackRequest} active={section === SHOPS} />
     </div>
     <div className={styles.section} data-section="forge" hidden={section !== FORGE}>
       <ForgePanel owner={owner} rules={rules} busy={locked} preview={preview} outcome={place === 'forge' ? <>{outcomes}{heldAt('forge')}</> : heldAt('forge') || null}

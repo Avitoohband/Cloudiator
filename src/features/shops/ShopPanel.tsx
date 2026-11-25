@@ -12,12 +12,12 @@ import type { DisplayClock } from '../../game/display-clock';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { MatchCount, ItemSearch, NoMatch } from '../inventory/ItemSearch';
 import { SHOP_SORTS, queryItems, type SortKey } from '../inventory/item-query';
-import { gridColumns, rowFill } from '../inventory/grid-page';
+import { gridColumns, rowFill, useGridPage } from '../inventory/grid-page';
 import { useCloseOnTurn, usePhoneCard } from '../inventory/phone-card';
 import inventory from '../inventory/InventoryPanel.module.css';
 import { Pager } from '../paging/Pager';
 import { PanelFooter } from '../paging/PanelFooter';
-import { GRID_PAGE, pageOfIndex } from '../paging/paging';
+import { pageOfIndex } from '../paging/paging';
 import { usePagedList } from '../paging/usePagedList';
 import { BuyBackCard } from './BuyBackCard';
 import { AtlasIcon, BannerArt, CurrencyIcon } from './ShopArt';
@@ -49,23 +49,21 @@ type ShopView = ShopFilter | 'Buy back';
  * brings the shops into view and puts the focus on the chip. `buyBackOutcome` is what the last buy back said (shown above the card). An owner
  * read without the list (an older server, before M34) shows no Buy back chip at all (final fix wave).
  *
- * Patch 1.9 Task 33 (menus with Back and Next): the Shops are the menu's second section. The grid shows one page of whole rows (`gridPage`:
- * 24 tiles, or 15 where it has five columns), and Buy back too (fix round 1, the coordinator's ruling: it is the shop's grid, so no Show
+ * The Shops are the menu's second section. The grid shows one page of whole rows (`gridPage`), as does Buy back (it uses the same grid, so no Show
  * choice); the last page is padded with empty cells to whole rows. A filter, the currency, a search or a sort goes back to page 1, and when
  * the chosen cell is kept on another page, that page shows. The chosen cell stays chosen across pages, and the grid's one Tab stop is always
  * on the page shown. The bar is the section's bottom bar while the section shows (`active`). On a phone the chosen cell's card opens over
  * the grid (fix round 1, `usePhoneCard`).
  */
-export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, buyBack, buyBackOutcome, buyBackRequest = 0, gridPage = GRID_PAGE.desktop, active = true, rules = RULES_V1 }: {
+export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, buyBack, buyBackOutcome, buyBackRequest = 0, active = true, rules = RULES_V1 }: {
   owner: OwnerState; busy: boolean; preview: boolean; buy(catalogId: string, quantity: number): void; initialMerchant?: Merchant;
   clock: DisplayClock; buyBack(entry: BuyBackEntry): void; buyBackOutcome?: ReactNode; buyBackRequest?: number;
-  /** Tiles a grid page holds (the inventory's `useGridPage`). */
-  gridPage?: number;
   /** The Shops section shows: its bar is the menu's bottom bar. */
   active?: boolean;
   rules?: Rules;
 }) {
-  const section = useRef<HTMLElement>(null), grid = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const { size: gridPage, grid, gridRef, readSize, canReflow } = useGridPage();
   const backChip = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState<ShopView>(merchantFilter(initialMerchant));
   const [currency, setCurrency] = useState<ShopCurrency>('money');
@@ -113,8 +111,10 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
   const chosen: ShopChoice | undefined = back ? undefined : choices.find(choice => choice.id === chosenKey);
   const chosenSale = back ? backCells.find(entry => cellId(entry) === chosenKey) : undefined;
   // The pages: the shop's cells and Buy back's sales, each in whole rows of the grid; the last page is padded with empty cells to whole rows.
-  const shopPaged = usePagedList(choices, { size: gridPage, resetKey: `${view}|${currency}|${query}|${sort}` });
-  const backPaged = usePagedList(backCells, { size: gridPage, resetKey: `${query}|${backSort}` });
+  const shopPaged = usePagedList(choices, { size: gridPage, resetKey: `${view}|${currency}|${query}|${sort}`,
+    reflow: canReflow && !back ? { key: choice => choice.id, selected: chosenKey, readSize } : undefined });
+  const backPaged = usePagedList(backCells, { size: gridPage, resetKey: `${query}|${backSort}`,
+    reflow: canReflow && back ? { key: cellId, selected: chosenKey, readSize } : undefined });
   const paged: { listRef: RefObject<HTMLElement | null>; goToIndex(index: number): void; rows: readonly unknown[] } = back ? backPaged : shopPaged;
   // A page the grid turns under an open phone card closes the card, and the new page's first cell takes the focus (`useCloseOnTurn`).
   useCloseOnTurn(phoneCard, `${back ? 'back' : 'shop'}|${back ? backPaged.page : shopPaged.page}`, paged.listRef);
@@ -145,10 +145,10 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
   }
   /** The arrow keys move the focus a cell (left, right) or a row (up, down) at a time; Home and End go to the ends. */
   function move(event: KeyboardEvent<HTMLDivElement>) {
-    const cells = Array.from(grid.current?.querySelectorAll<HTMLButtonElement>('[data-shop-cell]') ?? []);
+    const cells = Array.from(grid?.querySelectorAll<HTMLButtonElement>('[data-shop-cell]') ?? []);
     const index = cells.indexOf(event.target as HTMLButtonElement);
     if (index < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const columns = grid.current ? getComputedStyle(grid.current).gridTemplateColumns.split(' ').length : 1;
+    const columns = gridColumns(gridPage);
     const steps: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, ArrowDown: index + columns, ArrowUp: index - columns, Home: 0, End: cells.length - 1 };
     const next = steps[event.key];
     if (next === undefined) return;
@@ -224,7 +224,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
           aria-label={back ? 'Items to buy back' : 'Shop items'} data-arrow-keys="" onKeyDown={move}>
           {back && sales.length === 0 ? <div className={styles.empty}><span><AtlasIcon frame="inventory" size={40} /></span><p>{BUY_BACK_EMPTY}</p></div>
             : count === 0 ? <NoMatch query={query} clear={() => setQuery('')} filter={hiddenBy} />
-              : <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div ref={grid} className={`${inventory.grid} ${inventory.paged}`}>
+              : <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div ref={gridRef} className={`${inventory.grid} ${inventory.paged}`}>
                 {back ? backPaged.rows.map(saleCell) : shopPaged.rows.map(cell)}
                 {Array.from({ length: fill }, (_, n) => <span key={`empty-${n}`} className={inventory.emptyCell} aria-hidden="true" />)}
               </div></div>}

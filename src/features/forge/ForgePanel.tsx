@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useState, type ReactNode, type RefObject } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import { FORGE, forgedDamage, isWeapon, upgradeCost, upgradeOf } from '@domain/forge';
 import type { Rules } from '@domain/types';
@@ -26,8 +26,9 @@ export function ForgePanel({ owner, rules, busy, preview, outcome, upgrade, goTo
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const chosen = weapons.find(item => item.id === selectedId) ?? weapons[0];
   if (chosen && chosen.id !== selectedId) setSelectedId(chosen.id);
-  const panel = useRef<HTMLElement>(null), detailsId = `${useId()}-forge`;
-  const size = useGridPage(panel), paged = usePagedList(weapons, { size });
+  const detailsId = `${useId()}-forge`;
+  const { size, gridRef, readSize, canReflow } = useGridPage();
+  const paged = usePagedList(weapons, { size, reflow: canReflow ? { key: item => item.id, selected: chosen?.id, readSize } : undefined });
   const phoneCard = usePhoneCard(weapons.length > 0);
   useEffect(() => { if (!active) phoneCard.close(false); }, [active, phoneCard.close]);
   useCloseOnTurn(phoneCard, paged.page, paged.listRef as RefObject<HTMLElement | null>);
@@ -40,14 +41,14 @@ export function ForgePanel({ owner, rules, busy, preview, outcome, upgrade, goTo
   const step = Math.round((next - now) * 100) / 100;
   // As on every card (and the approved mockup's "Spear"), only an upgrade adds "+n" to the name.
   const name = chosen ? itemName(chosen) : '';
-  return <section ref={panel} className={styles.panel} aria-label="Forge">
+  return <section className={styles.panel} aria-label="Forge">
     <p className={styles.head}><span><AtlasIcon frame="salvage" size={14} /> Salvage <b>{have}</b></span><span>The Weaponsmith runs the forge.</span></p>
     <p className={`muted ${styles.intro}`}>Upgrade a weapon with salvage. Each upgrade adds damage, up to +3.</p>
     {!inCard && outcome}
     <div ref={phoneCard.hostRef} className={inventory.columns} data-card={phoneCard.phone && weapons.length ? phoneCard.open ? 'open' : 'closed' : undefined}>
       <div inert={phoneCard.open}>
         <div ref={phoneCard.anchorRef} className={`${inventory.gridScroll} ${inventory.paged}`}>
-          <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div className={`${inventory.grid} ${inventory.paged}`} role="group" aria-label="Your weapons" data-arrow-keys="">
+          <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div ref={gridRef} className={`${inventory.grid} ${inventory.paged}`} role="group" aria-label="Your weapons" data-arrow-keys="">
             {paged.rows.map(item => {
               // The Inventory's tile words: a short mark for the eye ("Worn", "Next", "Listed"), the full status in the tile's name.
               const badge = wearBadge(owner, item), listed = item.reservation?.kind === 'listing';

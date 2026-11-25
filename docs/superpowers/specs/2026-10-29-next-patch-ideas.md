@@ -163,16 +163,16 @@ Avi, 2026-11-01, added to the future gear/inventory plan:
 Avi, 2026-11-01, added a standalone social feature after the economy patch:
 
 46. **Friends list and friend requests.** "Also need to add friends list and friend request". Avi chose to ship this as a
-    standalone feature after the economy patch (1.6), rather than bundle it with party invitations. Link its design to the
-    later [friend-party invitations](2026-10-29-party-dungeons-design.md) so that work can build on the Friends feature.
-    The request lifecycle, discovery, privacy and interface still need their design pass; no specific patch or migration
-    number is assigned yet.
+    standalone feature after the economy patch (1.6). Avi approved the [Friends and free spars mockup](2026-11-25-friends-design.md)
+    on 2026-11-25 for 2.0. Open Friends from Gladiators to manage requests and invite an accepted friend to spar (idea 67).
+    Both builds are frozen when the friend accepts. Both players can watch the same replay for seven days. Spars cost no
+    stamina or schedule slot and give no rewards or rating changes. Dungeon party invitations (idea 107) build on accepted friendships.
 
 47. **Game music, sound effects and Audio settings (Avi, 2026-11-01).** Add music and sound effects, with separate Music
     and SFX volume sliders and independent mute controls in a Settings menu. Avi chose to remember these preferences per
-    device, so phone and desktop can differ. Handle [browser autoplay restrictions](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay#autoplay_availability)
-    when starting sound. Music/SFX assets, default levels, sound coverage and the concrete interface need their design
-    pass; no release number or asset generation/download is assigned or authorized by this planning entry.
+    device, so phone and desktop can differ. Avi approved the [Sound mockup](2026-11-25-audio-design.md) on 2026-11-25 for 2.0.
+    Sound starts off. When turned on, music defaults to 30% and effects to 60%. A speaker button toggles sound in camp and
+    scene headers. Choose Avi's own Suno songs and a licensed effects pack together with Avi before any download.
 
 Avi's list of 2026-11-12 (pasted), with "compare it with yours, make sure everything is noted ... anything can be included in 1.9
 should be in" and "next patch should be a big one, implementing payment as well", then "skip questions, do recommendations".
@@ -190,7 +190,7 @@ evenings. Placement and recommendations are in the [roadmap](../../ROADMAP.md).
 64. **Less luck, more strategy.** "make the battles not RNG only based ... people could interfier with the battle, strategy wise" (later design; the 2.0 potion setting comes first).
 65. **Lower critical chance.** "down the crit rate" (2.0 balance, after the 1.9 simulations).
 66. **Feedback.** "feedback mechanism" (moved into 1.9 by Avi on 2026-11-12 and built there, with ideas 30 and 39; idea 76).
-67. **Spar a chosen player.** "invite specific player for spar battle (stamina free and slot free)?" (1.9 spars a copy of a gladiator; invitations come with Friends).
+67. **Spar a chosen player.** "invite specific player for spar battle (stamina free and slot free)?" (1.9 spars a copy of a gladiator.) Avi approved mutual spar invitations with Friends on 2026-11-25 for 2.0 (idea 46).
 68. **Build-test dummy.** "add option to fight with dummy that I choose stats, for checking my build (stamina free)" (1.9 practice fights).
 69. **Bag slots for real money or coupons.** "bad slots for real money coupons", read as bag slots (2.0 payments).
 70. **PvE roles with abilities.** "pve roles, builds, and abilites (roles: tank, summoner, buffer, adc)" and "parties roles. Tank, etc" (later).
@@ -241,3 +241,10 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
 103. **A huge dragon: a dungeon and a save-the-prince quest.** Avi, 2026-11-21: "Huge dragon save the prince quest." and "Huge dragon dungeon". Placed: later, patch not chosen; Future Updates says it without a patch.
 104. **Maximus title.** Avi, 2026-11-21: "Maximus title". How to earn it is open. Placed: later, patch not chosen.
 105. **Crossover examples.** Avi, 2026-11-21: "Crossover skins? And titles / Bleach crossover / Lion fair skin". Adds to idea on crossovers (2026-11-14): a Bleach crossover needs a licence from its rights holder before it can be planned; "lion fair skin" to confirm with Avi. Placed: later (crossovers), no patch.
+
+106. **Wider menus (Avi, 2026-11-25).** Avi picked Wider menus from Future Updates and approved the [mockup](2026-11-25-wider-menus-design.md)
+     for 2.0. Standard is the default. Choose Wide only in Settings for Inventory and shops, My gladiator and Marketplace
+     on large screens. Wide fits more tiles and gives the cards more room. Builds on the size and list choices in idea 102.
+107. **Choose your dungeon party (Avi, 2026-11-25).** Avi approved the [mockup](2026-11-25-parties-design.md) for 2.0.
+     Invite accepted friends for one afternoon at a time. A hired fighter fills the third seat for a pair. The party enters
+     automatically at the cutoff, and automatic grouping remains available. This follows the party dungeon work in idea 1.

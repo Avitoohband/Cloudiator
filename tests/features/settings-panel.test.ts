@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { SettingsPanel } from '@/features/shell/SettingsPanel';
 import { MenuSurface } from '@/features/shell/MenuSurface';
-import { DEFAULT_LABEL_PREFS, DEFAULT_MENU_PREFS, MENU_PREFS_KEY, readMenuPrefs } from '@/features/shell/menu-prefs';
+import { DEFAULT_LABEL_PREFS, DEFAULT_MENU_PREFS, MENU_PREFS_KEY, readMenuPrefs, type MenuPrefs } from '@/features/shell/menu-prefs';
 import { MENUS } from '@/features/shell/menus';
 import { hooks } from '../fixtures/hook-runtime';
 
@@ -10,7 +10,7 @@ vi.mock('react', async original => ({ ...await original<typeof import('react')>(
 afterEach(() => { hooks.reset(); vi.unstubAllGlobals(); });
 
 type Props = { children?: ReactNode; id?: string; role?: string; value?: string; checked?: boolean; title?: string;
-  'aria-label'?: string; 'aria-labelledby'?: string; onChange?(): void; onClick?(): void };
+  'aria-label'?: string; 'aria-labelledby'?: string; 'aria-describedby'?: string; 'data-menu-width'?: string; onChange?(): void; onClick?(): void };
 function elements(node: ReactNode): ReactElement<Props>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!isValidElement<Props>(node)) return [];
@@ -27,10 +27,39 @@ it('omits the pointer-only note on phones while keeping Lists and Menu size (men
   expect(phone.some(node => node.props.children === 'Menu position')).toBe(false);
   expect(phone.some(node => node.props.children === 'Lists')).toBe(true);
   expect(phone.some(node => node.props.children === 'Menu size')).toBe(true);
+  expect(phone.some(node => node.props.children === 'Menu width')).toBe(false);
   hooks.reset();
   const desktop = draw(false);
   expect(desktop.some(node => node.props.role === 'switch')).toBe(true);
   expect(desktop.some(node => node.props.children === 'Menu position')).toBe(true);
+});
+
+it('switches Menu width independently in the labelled desktop Settings group', () => {
+  let prefs: MenuPrefs = { ...DEFAULT_MENU_PREFS, lists: 'pages', size: 'small' };
+  const draw = () => render(() => SettingsPanel({ prefs, onChange: change => { prefs = { ...prefs, ...change }; },
+    labels: DEFAULT_LABEL_PREFS, onLabels() {}, compact: false }));
+  const tree = draw();
+  const heading = tree.find(node => node.props.children === 'Menu width');
+  expect(heading).toBeDefined();
+  const group = tree.find(node => node.props.role === 'radiogroup' && node.props['aria-labelledby'] === heading!.props.id)!;
+  expect(tree.find(node => node.props.id === group.props['aria-describedby'])?.props.children).toBe('More room for items and cards on large screens.');
+  const choices = elements(group).filter(node => node.type === 'input');
+  expect(choices.map(node => [node.props.value, node.props.checked])).toEqual([['standard', true], ['wide', false]]);
+  choices[1].props.onChange!();
+  expect(prefs).toMatchObject({ lists: 'pages', size: 'small', width: 'wide' });
+  draw().find(node => node.type === 'input' && node.props.value === 'standard')!.props.onChange!();
+  expect(prefs.width).toBe('standard');
+});
+
+it('offers Wide on only the approved menu surfaces, with no header control', () => {
+  vi.stubGlobal('localStorage', { getItem: () => '{"width":"wide"}' });
+  const wide = MENUS.filter(menu => {
+    hooks.reset();
+    const tree = render(() => MenuSurface({ menu, open: true, onClose() {}, children: null }));
+    expect(tree.some(node => node.props['aria-label']?.includes('Menu width'))).toBe(false);
+    return tree[0].props['data-menu-width'] === 'wide';
+  });
+  expect(wide.map(menu => menu.id)).toEqual(['gladiator', 'inventory', 'market']);
 });
 
 it('shows Lists and Menu size on every layout and saves them (menus 2.0)', () => {
@@ -73,6 +102,6 @@ it('names the header buttons by the current choice and changes them (menus 2.0)'
   expect(size.props.children).toBe('M');
   size.props.onClick!();
   expect(draw().find(node => node.props['aria-label'] === 'Menu size: Large')!.props.children).toBe('L');
-  expect(JSON.parse(data.get(MENU_PREFS_KEY)!)).toEqual({ pinned: false, place: 'left', lists: 'pages', size: 'large' });
+  expect(JSON.parse(data.get(MENU_PREFS_KEY)!)).toEqual({ pinned: false, place: 'left', lists: 'pages', size: 'large', width: 'standard' });
   expect(readMenuPrefs().size).toBe('large');
 });

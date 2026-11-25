@@ -373,6 +373,17 @@ See the [gate guide](docs/operations/verification-gates.md) and
 is a separate install stage, using the frozen config/lock and existing pinned
 entrypoints, requiring its own applicable authorization.
 
+Avi approved this extension on 2026-11-25 for `superpowers:verification-before-completion`,
+**The Gate Function**. Put workspace-local Deno caches in a dot-prefixed folder,
+such as `.deno-cache`, and point `DENO_DIR` to it.
+
+In the Sound run, TypeScript included 189 dependency declaration files from
+`deno-cache` in its project file list. After renaming the folder to `.deno-cache`
+and pointing `DENO_DIR` to it, TypeScript found zero files under the evidence
+directory and `npm run typecheck` passed with all six Edge tests. Adopted, not
+yet tested elsewhere. See the [Sound run log](../logs/p20-sound-20261125/codex-run.log)
+and [typecheck log](../logs/p20-sound-20261125/codex-evidence/typecheck.log).
+
 ## Vitest runs that must avoid dotenv files
 
 Avi approved this supplement on 2026-11-25 for `superpowers:verification-before-completion`,
@@ -397,6 +408,27 @@ flags control package resolution and leave that loader active. Tested fix: Vite'
 wrapper preserved the normal config for Vitest 5.0.3. The Task 13 run for docs
 commit `706120f` passed `tests/domain/patch.test.ts` (6/6) and
 `tests/patch-statement.test.ts` (3/3). Adopted, not yet tested elsewhere.
+
+## Restricted unit runs
+
+Avi approved this supplement on 2026-11-25 for `superpowers:verification-before-completion`,
+**The Gate Function**. Keep vendor skill caches unchanged.
+
+Before a sandboxed or offline unit run, or a run with the `.env` loader off,
+list the cases that start subprocesses such as Playwright, open loopback
+sockets, or read dotenv fixtures. Exclude them by name from the restricted run
+and run them separately where allowed. Report each exclusion by name with its
+reason and the result of its separate run if it was run.
+
+The Friends and Parties suites included release-gate tests that invoke
+Playwright, server tests that bind loopback sockets, and tests that read dotenv
+fixtures directly. Both runs used test-name filters and `envDir: false`. The
+restricted Friends run passed 3,917 with 19 named exclusions. The restricted
+Parties run passed 3,937 with 22 named exclusions, and an earlier Parties run
+also exercised the local loopback fixtures. The saved runners list the filters.
+Adopted, not yet tested elsewhere. See the
+[Friends evidence](../logs/p20-friends-20261125/codex-evidence/README.md) and
+[Parties evidence](../logs/p20-parties-20261125/codex-evidence/README.md).
 
 # Managed Windows unit retries — persistent project override
 
@@ -552,15 +584,25 @@ Avi approved this supplement on 2026-11-24 for `superpowers:verification-before-
 In a side worktree whose `node_modules` is a junction to the Design worktree's, run the unit suite as
 `npx.cmd --offline --no-install vitest run --cache=false --configLoader runner`, with `TEMP` and `TMP` inside
 the task's evidence folder and a process-local `safe.directory` for that worktree (`GIT_CONFIG_COUNT=1`,
-`GIT_CONFIG_KEY_0=safe.directory`, `GIT_CONFIG_VALUE_0=<worktree path>`). Run `npm run typecheck` after the
-unit suite, never overlapping it. Never modify the junction or its target to make a run pass.
+`GIT_CONFIG_KEY_0=safe.directory`, `GIT_CONFIG_VALUE_0=C:/Avi/Studies/Projects/Cloudiator/<worktree>`).
+Run `npm run typecheck` after the unit suite, never overlapping it. Never modify the junction or its
+target to make a run pass.
 
 Observed 2026-11-24 (Codex, design-g, the Showoff looks change): Vitest's default bundled config loader
 tried to write under the read-only junction and failed before collection; a restore-manifest test's Git
 subprocess rejected the worktree's ownership; an overlapping typecheck lost its temporary inputs. Tested
 fix: with the runner loader, the disabled cache and the process-local safe.directory, the unchanged full
-suite passed 3,877/3,877, and the serialized typecheck passed. Adopted for side worktrees; not yet tested in
-another worktree. Evidence: parent `logs/p20-showoff-looks-20261124/codex-evidence/README.md`.
+suite passed 3,877/3,877, and the serialized typecheck passed. Evidence: parent
+`logs/p20-showoff-looks-20261124/codex-evidence/README.md`.
+
+Avi approved this extension on 2026-11-25 for `superpowers:verification-before-completion`,
+**The Gate Function**. Use forward slashes in the Windows `safe.directory` value
+shown above. In the Sound and Parties runs, Git rejected the backslash form for
+the restore-manifest ownership check. With the process-local forward-slash
+value, the Sound unit suite passed 3,963/3,963 and the Parties capacity and
+restore retry passed 31/31. Adopted, not yet tested elsewhere. See the
+[Sound handoff](../logs/p20-sound-20261125/codex-last.txt) and
+[Parties evidence](../logs/p20-parties-20261125/codex-evidence/README.md).
 
 Avi approved this extension on 2026-11-24. If a parallel unit run fails because a fixture removed a
 temporary directory while the reporter was still discovering files (`ENOENT` under the run's temporary
@@ -568,6 +610,24 @@ folder), keep the failing log and rerun the unchanged command once with `VITEST_
 verdict on that complete run. Observed 2026-11-24 (Codex, design-g, the review polish batch): earlier
 parallel runs hit the race; the one-worker rerun passed 3,906/3,906. Adopted; not yet tested elsewhere.
 Evidence: parent `logs/p20-codex-polish-20261124/codex-evidence/README.md`.
+
+# Per-instance failure counters in browser test doubles — persistent project override
+
+Avi approved this supplement on 2026-11-25 for `superpowers:test-driven-development`,
+**Good Tests**. Keep vendor skill caches unchanged.
+
+When several components can call the same browser API, such as
+`AudioContext.resume()`, keep the test double's simulated failure count per API
+instance. A shared counter lets one component use up another's simulated failure.
+
+In the Sound run, Phaser's audio manager consumed one of the shared denials
+when Settings opened. Cloudiator's first retry then succeeded and the **Start
+sound** action disappeared. The fix disabled Phaser's unused audio manager and
+made the double reject the first `resume()` for each audio context in
+`tests/browser/sound.spec.ts:168`. The browser rerun passed 169 tests with one
+skipped, including the recovery case on desktop and mobile. Adopted, not yet
+tested elsewhere. See the [Sound fix handoff](../logs/p20-sound-20261125/codex-fix1-last.txt)
+and [browser log](../logs/p20-sound-20261125/browser-fix1.log).
 
 # PL/pgSQL record names and table aliases — persistent project override
 

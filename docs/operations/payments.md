@@ -489,3 +489,13 @@ disposable test account on the deployed Auth version before first use.
   retention and treatment of EU VAT for digital services sold to EU consumers. PayPal's confirmation email is separate
   from the seller's tax invoice or receipt. Confirm UK digital-service sales treatment if offered.
 - Confirm the published refund policy, Terms of Use, privacy wording and the support address buyers should use.
+
+### Sandbox end-to-end evidence (Task 15), 2026-11-25
+
+Order references only; no keys, tokens or personal data.
+
+**Part A (local Edge on the sandbox API):** Supporter Banner `bddd09af` (PayPal balance), camp dog `88586026` (test Visa in the buyer's account) and bag slots `fb70ac44` each paid and granted once; a cancel on PayPal (`a00c3c6a`) left the order cancelled with nothing granted; an approval whose tab was closed (`de76c47f`) was captured by `payment-reconcile`; a full refund of that order in the sandbox seller dashboard revoked the item (`refund-check` passed). Result: pass.
+
+**Part B (staging project `zfjmhzhpzmfomedkxbhl`, webhook `6NJ426387B3267455`, 8 event types):** a guest **"Pay with Debit or Credit Card"** payment without a PayPal account (`eb740294`, sandbox test card) was offered and worked; PayPal's `CHECKOUT.ORDER.APPROVED` webhook reached staging and the server captured the order before the buyer's return; the return then changed nothing (one grant); `PAYMENT.CAPTURE.COMPLETED` was recorded; a full dashboard refund delivered `PAYMENT.CAPTURE.REFUNDED`, which set the order to refunded and revoked the banner; an unsigned forged webhook was refused with HTTP 400 and changed no rows. Staging checkout was switched off afterwards. Result: pass.
+
+The PayPal checkout shows the shop name "Cloudiator" on the cancel link.

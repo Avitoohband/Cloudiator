@@ -509,8 +509,11 @@ describe('Friends and free spar (SQL37)', () => {
         created_at-interval '169 hours',expires_at-interval '169 hours',accepted_at-interval '169 hours',
         replay_expires_at-interval '169 hours',rules_version,seed,recipe from private.friend_spars where id=${id} returning id`;
     expect(await replay(sender, expired as string)).toEqual(failed('replay-expired'));
+    const ruleReferences = () => sql`select id,rules_version as version from private.friend_spars order by id`;
+    const version = log.rulesVersion;
+    expect(await ruleReferences()).toEqual([id, expired].sort().map(id => ({ id, version })));
     expect(await claim()).toEqual([]);
-    expect(await sql`select id from private.friend_spars order by id`).toEqual([{ id }]);
+    expect(await ruleReferences()).toEqual([{ id, version }]);
 
     const exhausted = success(await target(sender, 'send-spar-invite', recipient), 'pending');
     success(await answer(recipient, 'respond-to-spar-invite', exhausted, 'accept'), 'accepted');

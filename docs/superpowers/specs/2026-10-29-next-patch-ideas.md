@@ -293,3 +293,7 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
         **Batch 2, later:** Raids and The dragon, Plan several game days ahead, and the crossover event system and Maximus title.
 
      Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).
+
+Avi's promotion plan of 2026-11-26.
+
+114. **Campaign welcome and visit counts.** The welcome shipped in 1.9.4 on 2026-11-26. Campaign links open the live camp with a dismissible welcome designed for phones. Play free in your browser starts Google sign-in, Explore the camp keeps browsing open, and signed-in players enter directly. The browser keeps the first approved campaign source for 30 days, including through the Google round trip. Weekly landing requests by source depend on confirming the live Pages metric without a tracker. Attributing new gladiators to campaign sources remains planned for 2.0. [Design](2026-11-26-front-door-design.md) and [promotion links and reporting](../../operations/promo-sources.md).

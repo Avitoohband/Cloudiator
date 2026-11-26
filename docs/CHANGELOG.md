@@ -54,6 +54,14 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Enter The Deep, a weekly solo delve from level 15. Try harder party runs and solo or party raids. Rescue a prince in a dragon dungeon for parties. Guild raids follow guilds. Plan multiday rotations for Training, fights, trips and Rest.
 - Timed crossover events offer skins to buy and titles to earn. Licensed events arrive once partners grant permission. Buyers can keep wearing their skins after the event. How to earn the new Maximus title will be announced.
 
+## 1.9.4 — A welcome for new visitors (2026-11-26)
+
+- Campaign links open the camp with a welcome designed for phones. Choose Play free in your browser to sign in with Google, or Explore the camp to keep watching. Already signed in? Go straight to camp.
+
+## 1.9.3 — Camp Life on YouTube (2026-11-26)
+
+- Game Info links to the Camp Life series on YouTube.
+
 ## 1.9.2 — Spending attribute points (2026-11-20)
 
 - On a computer, the build planner works again while a Worn equipment slot’s list is open: +1, +5 and Queue build respond, and a click or Tab outside the list closes it.

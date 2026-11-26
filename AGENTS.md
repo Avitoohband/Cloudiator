@@ -282,12 +282,42 @@ once and fixed, the rules as general practice adopted, not separately tested):
   list and catalog filter that names the set, and keep historical migration tests
   pinned to the set they shipped with. Observed: the Pioneer title's release
   source broke two awards tests, fixed by updating the live lists while the
-  historical pins stayed.
+  historical pins stayed. Avi extended this rule on 2026-11-26: it covers database
+  CHECK constraints that list ids, levels or tiers too. Observed: PvE-30's item
+  levels 15-30 broke `public.item_firsts_catalog_id_check` (it admitted levels 1,
+  5 and 10), so a level-30 drop failed its settlement job. Tested fix: SQL42
+  widens the check, and `tests/db/pve30.test.ts` "admits every v2 item tier"
+  failed first and passes.
 - **Parenthesize JSON extraction before subtracting keys.** In SQL, `-` binds
   before `->`, so `a->'k' - 'x'` subtracts from the text `'k'`. Write
   `(a->'k') - 'x'`. Observed: `planning_command` failed to parse a schedule save
   that set a dungeon mode. Tested fix (`01c120f`): the extraction is
   parenthesized, and an offline check guards the source.
+
+Avi approved three more rules on 2026-11-26 (PvE-30 DB run lessons; each
+observed once and fixed, the rules as general practice adopted, not separately
+tested):
+- **Row locks need update rights.** A locking clause (`FOR UPDATE`,
+  `FOR UPDATE SKIP LOCKED` and the other `FOR ...` locks) needs UPDATE on at
+  least one column of the locked table, in addition to SELECT. When the role that
+  runs the statement holds no UPDATE there, drop the lock or grant a narrow
+  column UPDATE on purpose, and run each new cleanup in a DB test as the role that
+  calls it. Observed: SQL42's cleanup of old The Deep attempts locked
+  `private.deep_attempts`, where `service_role` holds SELECT, INSERT and DELETE
+  only, and every Friends spar claim failed with 42501. Tested fix: the subquery
+  has no lock, and the Friends and restore-world tests passed 23/23.
+- **Fire deferred triggers in tests that roll back.** A fixture that rolls back
+  and then reads what a deferred constraint trigger writes must run
+  `set constraints all immediate` first, because deferred triggers fire only at
+  commit. Observed: the level-30 activation test read the rules version that the
+  SQL21 mirror trigger copies at commit. Tested fix: the test sets constraints
+  immediate and passes.
+- **Seed every new owner-readable table in the access test.** Each table a
+  signed-in player can read gets a seeded row for both accounts in the access
+  matrix's owner-isolation case, so the check that one account never sees
+  another's rows is not vacuous. Observed: `public.pve30_adjustments` had no
+  seed, so the case failed by name. Tested fix: a seeded row; the access matrix
+  passed 42/42.
 
 # Postgres concurrency — persistent project override
 

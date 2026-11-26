@@ -251,6 +251,14 @@ and the capacity model lacked the two new tables. Tested fix: the chain ends
 with `28-feedback-buyback.sql`, both tables are classed, and the rerun passed
 662/662. Also: a CASE inside a plpgsql IF condition needs parentheses. The
 rule as a general practice is adopted, not separately tested.
+Avi approved on 2026-11-26 (season pass lesson): DB test fixtures pass
+structured values to `jsonb` parameters with Postgres.js `q.json(object)`,
+never `JSON.stringify(...)`, which Postgres.js serializes again into a JSON
+string. Observed: the first Design run of `tests/db/season-pass.test.ts`
+failed 11 of 14 cases (commands returned `invalid`, settlement raised
+`invalid payment outcome`) because its helpers double-encoded payloads.
+Tested fix `81d2a32`: the helpers use `q.json`, and the rerun passed 14/14.
+The rule as a general practice is adopted, not separately tested.
 
 # Postgres concurrency — persistent project override
 

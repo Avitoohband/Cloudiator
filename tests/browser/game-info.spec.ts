@@ -352,6 +352,9 @@ test.describe('Wiki guide cards', () => {
 // Patch 1.9 Task 31 (menus with Back and Next): Wiki topics 5 a page, Future Updates entries 8 a page; the article keeps its scroll.
 test.describe('Game Info by the page', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The drafts and the intercepted transport are development-only.');
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (isMobile) await page.setViewportSize({ width: 360, height: 740 });
+  });
   const draft = (name: string) => JSON.parse(readFileSync(`docs/game-info/${name}.draft.json`, 'utf8')) as { entries: { id: string; title: string }[] };
   const pagesBar = (panel: Locator) => panel.getByRole('navigation', { name: 'Pages' });
 
@@ -426,32 +429,43 @@ test.describe('Game Info by the page', () => {
     const list = panel.getByRole('listbox', { name: 'Wiki topics' });
     const bar = pagesBar(panel);
     const label = bar.locator('b').first();
-    const activeOnPage = async () => {
+    const activeOnPage = async (title?: string) => {
+      await expect(list).toBeFocused();
       const id = await list.getAttribute('aria-activedescendant');
       expect(id, 'an active descendant').toBeTruthy();
-      await expect(list.locator(`[id="${id}"]`)).toHaveCount(1);
+      const active = list.locator(`[id="${id}"]`);
+      await expect(active).toHaveCount(1);
+      if (title !== undefined) {
+        await expect(active).toContainText(title);
+        await expect(active).toHaveAttribute('aria-selected', 'true');
+        await expect(panel.getByRole('article', { name: title, exact: true })).toBeVisible();
+      }
     };
     await bar.getByRole('button', { name: 'Go to page 1', exact: true }).click();
-    await expect(list).toBeFocused();
+    await activeOnPage();
+    const size = await list.getByRole('option').count();
+    expect(size).toBeGreaterThan(0);
+    const pages = Math.ceil(wiki.entries.length / size);
+    const pageLabel = (number: number) => `Page ${number} of ${pages}`;
+    expect(pages, 'End jumps beyond page 2').toBeGreaterThan(2);
+    await expect(label).toHaveText(pageLabel(1));
     await bar.getByRole('button', { name: 'Next page', exact: true }).click();
-    await expect(label).toHaveText('Page 2 of 4');
-    await expect(list).toBeFocused();
+    await expect(label).toHaveText(pageLabel(2));
     await activeOnPage();
-    // End goes to the last topic, on page 4: across the boundary, the focus stays on the listbox.
+    // End jumps to the last topic, keeping focus on the listbox.
     await page.keyboard.press('End');
-    await expect(label).toHaveText('Page 4 of 4');
-    await expect(list).toBeFocused();
-    await expect(panel.getByRole('article', { name: wiki.entries.at(-1)!.title })).toBeVisible();
-    await activeOnPage();
-    await page.keyboard.press('ArrowUp');
-    await expect(panel.getByRole('article', { name: wiki.entries.at(-2)!.title })).toBeVisible();
-    await expect(list).toBeFocused();
-    await activeOnPage();
-    // ArrowUp chose the second-last topic (15), which sits on page 3; PageUp turns back to page 2, the focus stays and the active option is on the page.
-    await expect(label).toHaveText('Page 3 of 4');
+    await expect(label).toHaveText(pageLabel(pages));
+    await activeOnPage(wiki.entries.at(-1)!.title);
+    // Walk through the final page and across its upper boundary. The number of topics on the last page can change.
+    const previousPageEnd = (pages - 1) * size - 1;
+    for (let index = wiki.entries.length - 2; index >= previousPageEnd; index--) {
+      await page.keyboard.press('ArrowUp');
+      await expect(label).toHaveText(pageLabel(Math.floor(index / size) + 1));
+      await activeOnPage(wiki.entries[index].title);
+    }
+    // PageUp moves back once more and keeps focus and the active option in the listbox.
     await page.keyboard.press('PageUp');
-    await expect(label).toHaveText('Page 2 of 4');
-    await expect(list).toBeFocused();
+    await expect(label).toHaveText(pageLabel(pages - 2));
     await activeOnPage();
   });
 

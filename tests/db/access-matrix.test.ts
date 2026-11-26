@@ -1218,7 +1218,7 @@ describe('release access matrix', () => {
   it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {
     const rows = await audit();
     for (const [signature, volatility, grants] of [
-      ['public.season_pass_command(uuid,uuid,jsonb)', 'v', true], ['public.season_pass_state(uuid)', 's', true],
+      ['public.season_pass_command(uuid,uuid,jsonb)', 'v', true], ['public.season_pass_state(uuid)', 'v', true],
       ['private.season_pass_now()', 'v', true], ['private.owns_payment_look(uuid,text)', 's', true],
       ['private.clear_unowned_season_looks(uuid)', 'v', true], ['private.guard_season_pass()', 'v', false],
       ['private.guard_season_pass_track()', 'v', false],

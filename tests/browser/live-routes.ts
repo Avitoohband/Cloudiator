@@ -10,7 +10,7 @@ import type { ActivitySummary, RevealedTimeline } from '../../supabase/functions
 import type { GameMessage, MarketListing, OwnFeedback, OwnerState, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
-import { parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
+import { isLegacySku, isSeasonPassSku, parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
 import type { PatchEntry } from '../../src/lib/patch';
 import { DUNGEON_FIXTURES, type DungeonFightRow, type DungeonFixtureKey } from '../fixtures/dungeons';
@@ -187,7 +187,7 @@ export type PresenceRequest = { operationId: string; reader: string | null };
 export type LiveTransport = {
   readonly checkouts: readonly CheckoutRequest[];
   setPayments(payments: SupporterShopRead): void;
-  /** Every Data API request so far, with the reader: a user id, or null for a visitor. */
+  /** Every Data API or versioned shop read so far, with the reader: a user id, or null for a visitor. */
   readonly requests: readonly LiveRequest[];
   /** Every presence so far (answered `{ ok: true }`, as the Edge function answers a signed-in owner's). */
   readonly presences: readonly PresenceRequest[];
@@ -315,10 +315,27 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       return readerOf(request) === null ? json(route, { ok: false, code: 'unauthenticated' }, 401) : json(route, { ok: true });
     }
     if (url.pathname === '/functions/v1/game-command') {
+      if (commandKind(request) === 'read-supporter-shop') {
+        const reader = readerOf(request);
+        requests.push({ table: 'supporter_shop_v2', reader, query: url.searchParams, at: Date.now() });
+        if (reader === null || reader === INVALID_READER || (rejecting && !renewed.has(bearerOf(request) ?? ''))) {
+          return json(route, { ok: false, code: 'unauthenticated' }, 401);
+        }
+        const ownsRows = data.ownerAccountId === undefined || reader === data.ownerAccountId;
+        const orders = paymentOrderRows(data, ownsRows);
+        return json(route, { ok: true, value: { checkout_enabled: data.payments?.checkoutOpen ?? true,
+          catalog: paymentCatalogRows(data).map(({ sort: _sort, ...row }) => row), orders: orders.slice(0, 20),
+          unresolved_orders: orders.filter(order => isSeasonPassSku(order.sku) && ['created', 'open', 'capturing', 'pending', 'review'].includes(order.status)).slice(0, 20),
+        } });
+      }
       const social = socialRead(route);
       if (social) return social;
     }
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
+    if (url.pathname === '/functions/v1/season-pass' && request.method() === 'GET') {
+      return json(route, { ok: true, value: { phase: 'empty', utcDay: new Date(now()).toISOString().slice(0, 10),
+        remainingDays: 0, checkoutOpen: false, season: null, progress: null } });
+    }
     if (url.pathname === '/functions/v1/payment-checkout' && request.method() === 'POST') {
       if (readerOf(request) === null) return json(route, { ok: false, code: 'unauthenticated' }, 401);
       if (data.ownerAccountId && readerOf(request) !== data.ownerAccountId) return json(route, { ok: false, code: 'not-found' }, 404);
@@ -402,13 +419,25 @@ export function isPresence(request: Request): boolean {
 }
 
 /** Private social reads belong to the default harness unless a case supplies its own fixture data. */
+function commandBody(request: Request): { kind?: unknown; pane?: unknown } | null {
+  if (request.method() !== 'POST') return null;
+  try { return request.postDataJSON() as { kind?: unknown; pane?: unknown } | null; } catch { return null; }
+}
+
+function commandKind(request: Request): unknown {
+  return commandBody(request)?.kind;
+}
+
 function socialRead(route: Route): Promise<void> | undefined {
   const request = route.request();
-  if (request.method() !== 'POST') return;
-  let kind: unknown;
-  try { kind = (request.postDataJSON() as { kind?: unknown } | null)?.kind; } catch { return; }
-  if (kind === 'read-friends') return emptyFriends(route);
-  if (kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
+  const body = commandBody(request);
+  if (body?.kind === 'read-friends') return emptyFriends(route);
+  if (body?.kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
+  if (body?.kind === 'read-homes' && body.pane === 'notifications') {
+    const reader = readerOf(request);
+    if (!reader || reader === INVALID_READER) return json(route, { ok: false, code: 'unauthenticated' }, 401);
+    return json(route, { ok: true, value: { rows: [], nextCursor: null, unread: { count: 0, latestAtMs: null } } });
+  }
 }
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
@@ -490,6 +519,17 @@ export function liveRows(table: string, params: URLSearchParams, state: LiveStat
   return source.private && state.reader === null ? 'refused' : query(source.rows, params);
 }
 
+function paymentCatalogRows(data: LiveData) {
+  return (data.payments?.catalog ?? PAYMENT_CATALOG).map((item, index) => ({ sku: item.sku, amount_minor: item.amountMinor,
+    currency: item.currency, renown_price: item.renownPrice, max_per_account: item.maxPerAccount, sort: index + 1 }));
+}
+
+function paymentOrderRows(data: LiveData, ownsRows: boolean) {
+  return ownsRows ? [...(data.payments?.orders ?? [])].sort((a, b) => b.createdAtMs - a.createdAtMs || b.id.localeCompare(a.id))
+    .map(order => ({ id: order.id, sku: order.sku, amount_minor: order.amountMinor, currency: order.currency,
+      status: order.status, created_at_ms: order.createdAtMs, paid_at_ms: order.paidAtMs, closed_at_ms: order.closedAtMs })) : [];
+}
+
 /** The Data API objects the app reads, as rows, with their reveal-time row filters applied at the server time `now`. */
 function tables({ world, owner, now, reader, data }: LiveState): Record<string, Table> {
   const ownsRows = data.ownerAccountId === undefined || reader === data.ownerAccountId;
@@ -532,11 +572,9 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
   const seasons: SeasonView[] = data.seasons ? [...data.seasons] : [...new Map(pages.filter(page => page.seasonId !== '').map(page => [page.seasonId, page.archived] as const))]
     .map(([seasonId, archived]) => ({ seasonId, startsAtMs: 0, endsAtMs: RULES_V1.seasons.durationMs, closedAtMs: archived ? RULES_V1.seasons.durationMs : null }));
   return {
-    paid_catalog: { private: true, rows: (data.payments?.catalog ?? PAYMENT_CATALOG).map((item, index) => ({ sku: item.sku, amount_minor: item.amountMinor,
-      currency: item.currency, renown_price: item.renownPrice, max_per_account: item.maxPerAccount, sort: index + 1 })) },
+    paid_catalog: { private: true, rows: paymentCatalogRows(data).filter(item => isLegacySku(item.sku)) },
     payment_settings: { private: true, rows: [{ singleton: true, checkout_enabled: data.payments?.checkoutOpen ?? true }] },
-    payment_orders: { private: true, rows: ownsRows ? (data.payments?.orders ?? []).map(order => ({ id: order.id, sku: order.sku, amount_minor: order.amountMinor, currency: order.currency,
-      status: order.status, created_at_ms: order.createdAtMs, paid_at_ms: order.paidAtMs, closed_at_ms: order.closedAtMs })) : [] },
+    payment_orders: { private: true, rows: paymentOrderRows(data, ownsRows).filter(order => isLegacySku(order.sku)) },
     entitlements: { private: true, rows: ownsRows ? (owner?.looks?.owned ?? []).map(sku => ({ sku, status: 'active' })) : [] },
     world_revision: { rows: [{ revision: world.revision, server_now_ms: now, slot_index: Math.floor(now / SLOT_MS),
       published_slot_index: data.publishedSlotIndex ? data.publishedSlotIndex(now) : Math.floor(now / SLOT_MS), latest_patch: data.latestPatch ?? null,

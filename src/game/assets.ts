@@ -9,12 +9,15 @@ import campTilesAtlas from '../../public/assets/camp/tiles.json';
 import campPropsAtlas from '../../public/assets/camp/props.json';
 import campAnimalsAtlas from '../../public/assets/camp/animals.json';
 import campChristmasAtlas from '../../public/assets/camp/christmas.json';
+import campHomesAtlas from '../../public/assets/camp/homes.json';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
 import outpostAtlas from '../../public/assets/expeditions/outpost.json';
 import mountainAtlas from '../../public/assets/expeditions/mountain.json';
 import effectsAtlas from '../../public/assets/effects/combat.json';
 import iconsAtlas from '../../public/assets/ui/icons.json';
+import looksAtlas from '../../public/assets/ui/looks.json';
 import closeupsAtlas from '../../public/assets/battle/closeups.json';
+import homesAtlas from '../../public/assets/homes/room.json';
 import campMap from '../../public/assets/camp/map.json';
 import woodlandMap from '../../public/assets/expeditions/woodland-map.json';
 import outpostMap from '../../public/assets/expeditions/outpost-map.json';
@@ -35,7 +38,7 @@ export type PropMeta = {
   light?: { radius: number; color: string };
 };
 export type FrameRect = { x: number; y: number; w: number; h: number; anchorX: number; anchorY: number; meta?: PropMeta };
-export type AtlasKind = 'actor' | 'tiles' | 'props' | 'environment' | 'effects' | 'icons' | 'backdrop';
+export type AtlasKind = 'actor' | 'tiles' | 'props' | 'environment' | 'effects' | 'icons' | 'looks' | 'backdrop';
 /** A close-up backdrop: the Arena, the tournament arena (Task 28) or an expedition. */
 export type CloseupTheme = 'arena' | 'tournament' | 'woodland' | 'outpost' | 'mountain';
 export type AtlasDef = { key: string; image: string; data: string; width: number; height: number; kind: AtlasKind; frames: Record<string, FrameRect> };
@@ -54,8 +57,8 @@ export type MapProp = {
   layer: PropMeta['layer']; occludes: boolean; walkable: boolean; animation?: string;
   /** Explicit depth slices (arena wall segments); see src/game/depth.ts. */
   slices?: { left: number; width: number; depthOffset: number }[];
-  /** Click target: opens a shop or the expedition gate panel. */
-  interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate';
+  /** Click target for a shared camp landmark. */
+  interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate' | 'home';
 };
 export type MapLight = { x: number; y: number; radius: number; color: string; kind: string };
 export type TilePoint = { x: number; y: number };
@@ -87,6 +90,17 @@ export type CampLifeArt = {
   crowdNpcIds: string[];
 };
 export type CampSeasonalArt = { atlas: string; props: MapProp[] };
+export type HomeSpotArt = TilePoint & { spot: number; standX: number; standY: number };
+export type HomeArt = {
+  atlas: string;
+  width: number;
+  height: number;
+  trophies: Record<string, string>;
+  sleep: TilePoint;
+  visitor: TilePoint;
+  entrance: { atlas: string; prop: MapProp };
+  tiers: { backdrop: string; stand: string | null; spots: HomeSpotArt[] }[];
+};
 
 export type AssetManifest = {
   version: number;
@@ -102,6 +116,7 @@ export type AssetManifest = {
   actors: {
     gladiator: {
       atlas: string; anchor: { x: number; y: number }; layers: GladiatorLayer[];
+      skinLayers: Record<string, { male: string; female: string }>;
       animations: ActorAnimations<ActionId | AttackVariant>; attackVariants: Record<string, AttackVariant>; notes: string;
       walk: { tilesPerSecond: number };
     };
@@ -117,6 +132,7 @@ export type AssetManifest = {
   }[];
   campLife: CampLifeArt;
   campSeasonal: Record<string, CampSeasonalArt>;
+  homes: HomeArt;
   /** Side-on close-up fight view: backdrops (in art pixels) drawn at an integer scale behind two fighters. */
   closeups: {
     atlas: string; width: number; height: number; scale: number;
@@ -133,6 +149,7 @@ export type AssetManifest = {
   /** Data file of each map, for provenance checks. */
   mapFiles: MapFile[];
   icons: Record<string, string>;
+  looks: Record<string, { icon: string; banner?: string; pet?: string }>;
   maps: MapData[];
   provenance: ProvenanceRecord[];
 };
@@ -148,9 +165,10 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'actors/gladiators.json': gladiatorsAtlas, 'actors/npcs.json': npcsAtlas, 'actors/creatures.json': creaturesAtlas,
   'actors/pets.json': petsAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
-  'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas,
+  'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
   'expeditions/woodland.json': woodlandAtlas, 'expeditions/outpost.json': outpostAtlas, 'expeditions/mountain.json': mountainAtlas,
-  'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'battle/closeups.json': closeupsAtlas,
+  'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'battle/closeups.json': closeupsAtlas,
+  'homes/room.json': homesAtlas,
 };
 const MAP_DATA: Record<string, unknown> = {
   'camp/map.json': campMap, 'expeditions/woodland-map.json': woodlandMap,
@@ -194,7 +212,7 @@ export function loadAssetManifest(): AssetManifest {
 /** Bootstrap textures. A seasonal image is requested separately when its theme is active. */
 export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
   const keys = [manifest.actors.gladiator.atlas, 'npcs', 'effects', map.tilesAtlas, map.propsAtlas, ...manifest.pets.map(pet => pet.atlas)];
-  if (map.id === 'camp') keys.push(manifest.campLife.atlas);
+  if (map.id === 'camp') keys.push(manifest.campLife.atlas, manifest.homes.entrance.atlas);
   return [...new Set(keys)];
 }
 
@@ -261,6 +279,7 @@ export function validateAnimations(manifest: AssetManifest): string[] {
     ...Object.entries(manifest.actors.gladiator.animations),
     ...manifest.actors.npcs.flatMap(n => Object.entries(n.animations).map(([a, d]) => [`${n.id}/${a}`, d] as [string, DirectionalAnimation | undefined])),
     ...manifest.actors.creatures.flatMap(c => Object.entries(c.animations).map(([a, d]) => [`${c.id}/${a}`, d] as [string, DirectionalAnimation | undefined])),
+    ...manifest.pets.flatMap(pet => Object.entries(pet.animations).map(([action, dirs]) => [`${pet.id}/${action}`, dirs] as [string, DirectionalAnimation])),
   ];
   for (const [name, dirs] of refs) {
     if (!dirs) { errors.push(`${name}: missing directional animation`); continue; }
@@ -269,6 +288,11 @@ export function validateAnimations(manifest: AssetManifest): string[] {
   for (const action of manifest.actions) if (!manifest.actors.gladiator.animations[action]) errors.push(`gladiator lacks ${action}`);
   for (const [id, key] of Object.entries(manifest.effects)) if (!manifest.animations[key]) errors.push(`effect ${id}: unknown animation ${key}`);
   for (const [id, frame] of Object.entries(manifest.icons)) if (!manifest.atlases.icons?.frames[frame]) errors.push(`icon ${id}: missing frame ${frame}`);
+  for (const [id, look] of Object.entries(manifest.looks)) {
+    if (!manifest.icons[look.icon]) errors.push(`look ${id}: unknown icon ${look.icon}`);
+    if (look.banner && !manifest.atlases.looks?.frames[look.banner]) errors.push(`look ${id}: missing banner frame ${look.banner}`);
+    if (look.pet && !manifest.pets.some(pet => pet.id === look.pet)) errors.push(`look ${id}: unknown companion ${look.pet}`);
+  }
   const g = manifest.actors.gladiator;
   const gFrames = manifest.atlases[g.atlas]?.frames ?? {};
   for (const name of Object.keys(gFrames).filter(n => n.startsWith('body/'))) {

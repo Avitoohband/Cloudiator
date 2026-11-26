@@ -1,5 +1,7 @@
 import { TITLES_V1 } from '@domain/titles';
+import { isSkinId, SKINS } from '@domain/skins';
 import type { Achievements } from '../../lib/api/reads';
+import { isSeasonReward, SEASON_REWARDS } from '../../lib/api/season-pass';
 import type { ShowoffLooks } from './ShowoffCard';
 
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -13,7 +15,9 @@ export function achievementRows(value: Achievements | null): [string, string][] 
     ['Dungeon clears', value ? String(value.dungeonClears) : '—'], ['Expeditions won', value ? String(value.expeditionsWon) : '—']];
 }
 export function looksText(looks: ShowoffLooks): string | null {
-  const names = [looks.banner === 'arena' ? 'Arena banner' : looks.banner === 'supporter-banner' ? 'Supporter Banner' : null,
-    looks.pet === 'camp-dog' ? 'Camp dog' : null].filter(Boolean);
-  return names.length ? `Looks: ${names.join(', ')}. Skins and dyes will show here too.` : null;
+  const banner = looks.banner === 'arena' ? 'Arena banner' : looks.banner === 'supporter-banner' ? 'Supporter Banner' : looks.banner;
+  const pet = looks.pet === 'camp-dog' ? 'Camp dog' : looks.pet;
+  const names = [banner, pet].filter(Boolean).map(value => isSeasonReward(value) ? SEASON_REWARDS[value].name : value);
+  if (isSkinId(looks.skin)) names.push(SKINS[looks.skin].name);
+  return names.length ? `Looks: ${names.join(', ')}.` : null;
 }

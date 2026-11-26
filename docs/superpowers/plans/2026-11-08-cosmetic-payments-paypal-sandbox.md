@@ -13,6 +13,7 @@
 ## Global Constraints
 
 - Build both one-time, account-bound cosmetics: Supporter Banner and a visual pet with zero gameplay bonuses. Founder and existing in-game banner ownership are separate. Weapon and armor dyes and skins are follow-ups.
+  **Superseded 2026-11-25 for release placement:** Avi chose $2.99 original anime-style skins for 2.0. The original sandbox scope is historical, and the proposed extension is in the [skins design](../specs/2026-11-25-skins-design.md).
 - Keep this separate from 1.8 and M31. Select the next free SQL source slot and generate the migration only when the sandbox branch's base is settled. Never edit a committed migration. No production writes, live merchant access, account creation, package downloads, or public checkout activation in this plan.
 - Use a branch and isolated worktree with installed tools. Use `npx --offline --no-install` when a binary is needed. Use existing auth and Fetch APIs. Use only local test doubles until an existing PayPal sandbox, server-side credentials, and an isolated callback origin have been approved and supplied. Keep test credentials, seller responses and buyer data out of Git, logs and screenshots.
 - `supporter-banner` and `camp-pet` are internal SKU keys. Tests use fixture-only prices of 199 and 399 in USD minor units. The sale prices, currency and pet species are still open. Treat any preview prices and pet art as examples for Avi’s decision.

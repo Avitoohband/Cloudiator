@@ -5,7 +5,8 @@ import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
   TournamentBout, TournamentEntrant, TournamentPlacement, TournamentView, WorldSnapshot,
 } from '@contracts/reads';
-import { validAppearance, type Appearance } from '@domain/appearance';
+import { validAppearance } from '@domain/appearance';
+import { isSkinId } from '@domain/skins';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { DAY_MS } from '@domain/daily-reward';
 import { isFeedbackCategory } from '@domain/feedback';
@@ -17,6 +18,7 @@ import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournamen
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
 import { patchSortKey, type PatchEntry } from '../patch';
 import { ownerLooksOf, publicLooksOf } from './looks';
+import type { ReplayLook } from '../../game/replay-looks';
 
 export class GatewayReadError extends Error {
   constructor(public readonly code: 'unavailable' | 'not-found' | 'unauthenticated' | 'expired' | 'replay-expired' | 'processing' | 'rate-limited') { super(code); }
@@ -405,21 +407,21 @@ export function parseMarketRead(cursor?: string | null, seller?: string | null):
 /** The most gladiator ids one look read asks for (a battle has two participants; a tournament view may pass a few). */
 export const MAX_LOOK_READ = 16;
 /**
- * The looks (the look chosen at creation, null for the legacy look) of up to `MAX_LOOK_READ` gladiators, in one public read
- * of the actor projection (`world_actor_reads`, readable as `anon`); only the id and the `appearance` cross, never the whole
- * actor. Ids are lowercased, deduped and checked before any query is built (the column is a uuid: a text value would fail the
- * whole read), and a gladiator the projection does not know is absent from the map. A stored value that is not a valid look
- * reads as the legacy look. `onTitles` is given the worn title of each (a known id, else null) from the same request. The replay waits for this read (`loadLooks`) and treats a failure as the legacy look.
+ * One public actor projection batch for up to `MAX_LOOK_READ` gladiators. Each returned row has a saved appearance
+ * (null for the legacy body) and an effective skin (null for normal gear). Both fields default to null if absent or invalid.
+ * IDs are normalized before querying the UUID column. An unknown gladiator is absent from the map.
+ * The worn title goes to `onTitles` from the same request. Replays use their saved normal-appearance fallback if the read fails.
  */
-export async function readLooks(client: SupabaseClient, ids: readonly string[], onTitles?: (titles: Record<string, string | null>) => void): Promise<Map<string, Appearance | null>> {
+export async function readLooks(client: SupabaseClient, ids: readonly string[], onTitles?: (titles: Record<string, string | null>) => void): Promise<Map<string, ReplayLook>> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === 'string' && GLADIATOR_ID.test(id)).map(id => id.toLowerCase()))].slice(0, MAX_LOOK_READ);
-  const looks = new Map<string, Appearance | null>();
+  const looks = new Map<string, ReplayLook>();
   if (wanted.length === 0) return looks;
-  const rows = checked(await client.from('world_actor_reads').select('gladiator_id,appearance:actor->appearance,title:actor->>title').in('gladiator_id', wanted)
-    .limit(wanted.length)) as unknown as { gladiator_id: string; appearance: unknown; title?: unknown }[];
+  const rows = checked(await client.from('world_actor_reads').select('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin').in('gladiator_id', wanted)
+    .limit(wanted.length)) as unknown as { gladiator_id: string; appearance?: unknown; title?: unknown; skin?: unknown }[];
   const titles: Record<string, string | null> = {};
   for (const row of rows) {
-    looks.set(row.gladiator_id, validAppearance(row.appearance) ? row.appearance : null);
+    const appearance = validAppearance(row.appearance) ? row.appearance : null;
+    looks.set(row.gladiator_id, { appearance, skin: isSkinId(row.skin) ? row.skin : null });
     titles[row.gladiator_id] = knownTitleId(row.title);
   }
   // The same request carries the worn titles (Patch 1.7), so a replay page makes one read for both; an unknown id is no title.
@@ -1345,6 +1347,7 @@ export function partyLogEventsFit(events: readonly unknown[], partyUnits: number
 /** Check the public log's structure before caching or replaying it. The server already projects the log's allowed keys. */
 function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleLog {
   if (!record(value) || value.battleId !== `${ref.runId}:fight:${ref.ordinal}` || typeof value.rulesVersion !== 'string' || !value.rulesVersion
+    || Object.hasOwn(value, 'dungeonTargetingVersion')
     || !count(value.durationMs) || value.durationMs > 120_000 || (value.winnerSide !== 0 && value.winnerSide !== 1)
     || !VICTORY_REASONS.includes(value.victoryReason) || (value.tieBreakReason !== null && !TIE_BREAKS.includes(value.tieBreakReason))
     || (value.victoryReason === 'tie-break') !== (value.tieBreakReason !== null)
@@ -1356,7 +1359,7 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
   const sideSizes = [0, 0];
   for (const [index, player] of value.participants.entries()) {
     const hp: unknown = value.finalHp[index];
-    if (!record(player) || typeof player.id !== 'string' || !player.id || participants.has(player.id)
+    if (!record(player) || typeof player.id !== 'string' || !player.id || participants.has(player.id) || Object.hasOwn(player, 'targetPriority')
       || typeof player.name !== 'string' || !player.name || (player.gladiatorId !== null && typeof player.gladiatorId !== 'string')
       || (player.side !== 0 && player.side !== 1) || (player.seat !== null && player.seat !== 0 && player.seat !== 1 && player.seat !== 2)
       || !PARTY_CLASSES.includes(player.classId) || !PARTY_STANCES.includes(player.stance)
@@ -1379,8 +1382,11 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
   if (sideSizes.some(size => size < 1 || size > 6) || !partyLogEventsFit(value.events, sideSizes[0])) return false;
   let elapsed = 0;
   const drank = new Set<string>();
+  const marked = new Set<string>();
   for (const [index, event] of value.events.entries()) {
     if (!record(event) || event.sequence !== index || !count(event.elapsedMs) || event.elapsedMs < elapsed || event.elapsedMs > value.durationMs) return false;
+    const hasTargetReason = Object.hasOwn(event, 'targetReason');
+    if (hasTargetReason && event.kind !== 'attack') return false;
     elapsed = event.elapsedMs;
     if (index === value.events.length - 1) {
       if (event.kind !== 'victory' || elapsed !== value.durationMs || event.winnerSide !== value.winnerSide || event.reason !== value.victoryReason) return false;
@@ -1398,6 +1404,11 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
         || !count(event.damage) || !count(event.healthBefore) || !count(event.healthAfter)) return false;
       const attacker = participants.get(event.attackerId), defender = participants.get(event.defenderId);
       if (!attacker || !defender || attacker.side === defender.side || (event.sweep && attacker.role !== 'major')) return false;
+      if (hasTargetReason) {
+        if (value.rulesVersion !== 'v3' || attacker.role !== 'gladiator' || sideSizes[1] < 2 || marked.has(event.attackerId)
+          || (event.targetReason !== 'hardest-hitter' && event.targetReason !== 'fastest-attacker')) return false;
+        marked.add(event.attackerId);
+      }
     }
   }
   // As on the server, only a unit that drank can finish above its encounter's starting health.

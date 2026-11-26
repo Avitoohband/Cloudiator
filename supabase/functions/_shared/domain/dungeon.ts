@@ -9,6 +9,7 @@ import { simulateSkirmish, type SkirmishUnit } from './party-combat.ts';
 import { participantPotion } from './potions.ts';
 import { seededRandom } from './random.ts';
 import { hasV2Economy, isRulesV3, requireRetained } from './rules.ts';
+import { isTargetPriority, type TargetPriority } from './strategy.ts';
 import { freezeDomain, type BuildSnapshot, type Catalog, type DeepReadonly, type Dungeon, type DungeonMonster,
   type Attributes, type EquipmentSlot, type FighterSnapshot, type HiredRole, type ItemInstance, type Rules,
   type FrozenHealthPotion, type RulesV3, type Seed, type Stance } from './types.ts';
@@ -18,13 +19,13 @@ type Ordinal = 1 | 2 | 3 | 4;
 export type DungeonBot = Readonly<{ gladiatorId: string; activityId: string; name: string; level: number; role: HiredRole }>;
 export type DungeonSeat = DeepReadonly<
   { seat: Seat; kind: 'human'; gladiatorId: string; activityId: string; name: string; level: number; build: BuildSnapshot;
-    healthPotion?: FrozenHealthPotion }
+    healthPotion?: FrozenHealthPotion; targetPriority?: TargetPriority }
   | (DungeonBot & { seat: Seat; kind: 'bot' })
   | { seat: Seat; kind: 'hireling'; role: HiredRole }
 >;
 type HumanSeat = Extract<DungeonSeat, { kind: 'human' }>;
 export type DungeonRunInput = DeepReadonly<{ kind: 'dungeon'; runId: string; slotIndex: number; rulesVersion: string;
-  dungeonId: DungeonId; startsAtMs: number; seats: DungeonSeat[] }>;
+  dungeonId: DungeonId; startsAtMs: number; seats: DungeonSeat[]; dungeonTargetingVersion?: 1 }>;
 export type DungeonFight = DeepReadonly<{ ordinal: Ordinal; kind: 'room' | 'major'; offsetMs: number; log: PartyBattleLog; won: boolean }>;
 export type DungeonMemberOutcome = DeepReadonly<{ gladiatorId: string; activityId: string; result: 'victory' | 'defeat';
   success: boolean; entered: number[]; won: number[]; overLevel: boolean; rewards: { xp: number; money: number; loot: LootGrant[] } }>;
@@ -210,10 +211,11 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
   if (!input || input.kind !== 'dungeon' || input.rulesVersion !== retained.version || !nonempty(seed)
     || !nonempty(input.runId) || !nonnegativeInt(input.slotIndex) || !nonnegativeInt(input.startsAtMs)
     || !Number.isSafeInteger(input.startsAtMs + slotMs) || !nonempty(input.dungeonId)
-    || !Object.hasOwn(CATALOG_V1.dungeons, input.dungeonId) || !Array.isArray(input.seats) || input.seats.length !== seats) {
+    || !Object.hasOwn(CATALOG_V1.dungeons, input.dungeonId) || !Array.isArray(input.seats) || input.seats.length !== seats
+    || (input.dungeonTargetingVersion !== undefined && (!isRulesV3(retained) || input.dungeonTargetingVersion !== 1))) {
     throw new RangeError('Invalid dungeon run input');
   }
-  const { runId, dungeonId, startsAtMs } = input;
+  const { runId, dungeonId, startsAtMs, dungeonTargetingVersion } = input;
   const dungeon = CATALOG_V1.dungeons[dungeonId];
   const reward = dungeonReward(retained, dungeonId);
   const humans: HumanSeat[] = [];
@@ -221,17 +223,19 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
   let party: SkirmishUnit[] = [];
   for (const [index, seat] of (input.seats as readonly DungeonSeat[]).entries()) {
     if (!seat || seat.seat !== index) throw new RangeError('Invalid dungeon seat order');
+    if (seat.kind !== 'human' && 'targetPriority' in seat) throw new RangeError('Invalid dungeon seat priority');
     if (seat.kind === 'human') {
       if (index !== humans.length || !nonempty(seat.gladiatorId) || !nonempty(seat.activityId) || !nonempty(seat.name)
         || ids.has(seat.gladiatorId) || activities.has(seat.activityId) || !Number.isSafeInteger(seat.level)
-        || seat.level < dungeon.requiredLevel || seat.level > retained.attributes.maximumLevel) {
+        || seat.level < dungeon.requiredLevel || seat.level > retained.attributes.maximumLevel
+        || (dungeonTargetingVersion === 1 ? !isTargetPriority(seat.targetPriority) : seat.targetPriority !== undefined)) {
         throw new RangeError('Invalid dungeon member');
       }
       humans.push(seat);
       ids.add(seat.gladiatorId);
       activities.add(seat.activityId);
       party.push({ id: seat.gladiatorId, gladiatorId: seat.gladiatorId, name: seat.name, side: 0, role: 'gladiator',
-        seat: seat.seat, snapshot: frozenDungeonHumanFighter(seat.build, seat.level, retained) });
+        seat: seat.seat, snapshot: frozenDungeonHumanFighter(seat.build, seat.level, retained), targetPriority: seat.targetPriority });
     } else if (seat.kind === 'bot') {
       if (humans.length === 0 || party.some(unit => unit.role === 'hireling')
         || !validDungeonBot(seat, dungeon.requiredLevel, retained.attributes.maximumLevel)
@@ -271,7 +275,7 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     const enemies = monsters.map((monster, index): SkirmishUnit => ({ id: `creature:${monster.creature}:${ordinal}:${index + 1}`,
       gladiatorId: null, name: monster.name, side: 1, role: kind === 'major' ? 'major' : 'monster', seat: null,
       snapshot: monsterFighter(monster, retained) }));
-    const log = simulateSkirmish({ battleId: `${runId}:fight:${ordinal}`, rulesVersion: retained.version, rules: retained,
+    const log = simulateSkirmish({ battleId: `${runId}:fight:${ordinal}`, rulesVersion: retained.version, rules: retained, dungeonTargetingVersion,
       units: [...party.map(unit => {
         const human = humans.find(seat => seat.gladiatorId === unit.id);
         if (!human) return unit;

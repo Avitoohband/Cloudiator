@@ -10,6 +10,7 @@
 // messages button left of the pill (Task 6) and the daily gift left of Messages (2.0): the chip shows one popover at a time.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useFriendNotices } from '../friends/useFriendNotices';
+import { useHomeNotices } from '../homes/useHomeNotices';
 import type { OwnerState } from '@contracts/reads';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -25,7 +26,10 @@ import { GameInfoPanel } from '../game-info/GameInfoPanel';
 import { useNewFeedback } from '../game-info/new-feedback';
 import { CurrencyIcon } from '../shops/ShopArt';
 import { MessagesButton } from '../messages/MessagesButton';
-import { DailyRewardButton, type DailyRewardActions } from '../daily-reward/DailyRewardButton';
+import { DailyRewardButton, type DailyRewardActions, type GiftSeason, type GiftSeasonRequest } from '../daily-reward/DailyRewardButton';
+import { SeasonPassDialog } from '../season-pass/SeasonPassCard';
+import type { SeasonPassView } from '../season-pass/useSeasonPass';
+import type { SeasonTrack } from '@/lib/api/season-pass';
 import { SoundSpeaker } from '../audio/SoundControls';
 import { badgeText, type MessagesRequest, type MessagingActions } from '../messages/messages';
 import type { NoticeTitles } from '../messages/TitleNotices';
@@ -75,7 +79,7 @@ function Countdown({ seconds, testId = 'chip-countdown' }: { seconds: number; te
   </span>;
 }
 
-export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, messaging, daily, messagesRequest, latestPatch = null, onChangeLook, onOpenMenu, onCreate, titles, rules = RULES_V2, location = null }: {
+export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, messaging, daily, season, visitorSeason, onOpenSeasonSheet, messagesRequest, latestPatch = null, onChangeLook, onOpenMenu, onCreate, titles, rules = RULES_V2, location = null }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -85,6 +89,9 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   /** The messages button's lists and marks (the shell's); a player without it, or a visitor, has no messages button. */
   messaging?: MessagingActions;
   daily?: DailyRewardActions;
+  season?: GiftSeason;
+  visitorSeason?: { view: SeasonPassView; request: GiftSeasonRequest | null; onShop(): void };
+  onOpenSeasonSheet?(): void;
   /** Opens the messages panel on Notifications, or (patch 1.9) on My feedback. */
   messagesRequest?: Pick<MessagesRequest, 'tab' | 'n' | 'row'> | null;
   /** The server's newest patch (the sync's): ahead of this build, the menu offers Reload. */
@@ -116,6 +123,9 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const toggle = useRef<HTMLButtonElement>(null);
   const messagesButton = useRef<HTMLButtonElement>(null);
   const dailyButton = useRef<HTMLButtonElement>(null);
+  const visitorButton = useRef<HTMLButtonElement>(null);
+  const handledSeasonRequest = useRef<number | null>(null);
+  const [visitorTrack, setVisitorTrack] = useState<SeasonTrack>('free');
   const infoButton = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const messagesId = useId();
@@ -140,7 +150,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   // a modal dialog is open (the creation dialog can open over this menu), Escape is the dialog's (13.6 review I1). Escape and
   // the panel's own Close give the focus back to the button that opened it; a press elsewhere takes it where it went.
   const closeMessages = () => { setPopover(null); (history ? toggle : messagesButton).current?.focus(); };
-  const closeDaily = () => { setPopover(null); dailyButton.current?.focus(); };
+  const closeDaily = () => { setPopover(null); (dailyButton.current ?? visitorButton.current ?? toggle.current)?.focus(); };
   const allowDiscard = () => !infoDirty || window.confirm('Discard unsaved Game Info edits?');
   const closeInfo = () => { if (allowDiscard()) { setPopover(null); infoButton.current?.focus(); } };
   useEffect(() => {
@@ -156,7 +166,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
       event.preventDefault();
       if (infoDirty) return;
       setPopover(null);
-      const trigger = popover === 'daily' ? dailyButton : popover === 'game-info' ? infoButton : popover === 'messages' && !history ? messagesButton : toggle;
+      const trigger = popover === 'daily' ? dailyButton.current ? dailyButton : visitorButton.current ? visitorButton : toggle
+        : popover === 'game-info' ? infoButton : popover === 'messages' && !history ? messagesButton : toggle;
       trigger.current?.focus();
     };
     const onPress = (event: PointerEvent) => { if (!infoDirty && !chip.current?.contains(event.target as Node)) setPopover(null); };
@@ -169,10 +180,21 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const showMessages = !!(messaging && inbox);
   const socialKey = editorAccount && owner && messaging?.social ? `${editorAccount}:${owner.gladiatorId}` : null;
   const friendNotices = useFriendNotices(socialKey, messaging?.social?.load, inbox?.notificationsSeenMs ?? 0);
+  const homeKey = editorAccount && owner && inbox && messaging?.homeInvites ? `${editorAccount}:${owner.gladiatorId}` : null;
+  const homeNotices = useHomeNotices(homeKey, messaging?.homeInvites?.load, inbox?.notificationsSeenMs ?? 0);
   const showDaily = viewer === 'player' && !!daily && !!owner?.dailyReward;
+  const showVisitorSeason = !!visitorSeason && (viewer === 'visitor' || viewer === 'no-gladiator' || viewer === 'unavailable');
+  const seasonRequest = showDaily ? season?.request : showVisitorSeason ? visitorSeason?.request : null;
   useEffect(() => {
-    if ((popover === 'account' && !account) || (popover === 'messages' && (!account || !showMessages)) || (popover === 'daily' && !showDaily)) setPopover(null);
-  }, [account, popover, showMessages, showDaily]);
+    if (infoDirty || !seasonRequest || handledSeasonRequest.current === seasonRequest.id) return;
+    handledSeasonRequest.current = seasonRequest.id;
+    if (seasonRequest.from === 'shop') setVisitorTrack('cosmetic');
+    setPopover('daily');
+  }, [infoDirty, seasonRequest]);
+  useEffect(() => {
+    if ((popover === 'account' && !account) || (popover === 'messages' && (!account || !showMessages))
+      || (popover === 'daily' && !showDaily && !showVisitorSeason)) setPopover(null);
+  }, [account, popover, showMessages, showDaily, showVisitorSeason]);
 
   // Do not consume Back while the owner's inbox is still loading. The shell scopes requests to its owner lifecycle.
   useEffect(() => {
@@ -194,6 +216,9 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const infoPanel = popover === 'game-info' && <GameInfoPanel key={editorAccount ?? 'reader'} id={infoId} onClose={closeInfo} fixture={fixture} editorAccount={editorAccount}
     onDirty={setInfoDirty} allowDiscard={allowDiscard} onEditorProbe={newFeedback.probed}
     update={latestPatch && isBehind(latestPatch) ? { number: latestPatch, reload: reloadPage } : undefined} />;
+  const visitorPassPanel = popover === 'daily' && showVisitorSeason && visitorSeason && <SeasonPassDialog id={dailyId} view={visitorSeason.view}
+    track={visitorTrack} selectTrack={setVisitorTrack} onClose={closeDaily}
+    onShop={() => { setPopover(null); visitorSeason.onShop(); }} restore={visitorSeason.request?.id} />;
 
   if (!account) {
     const note = fixture ? (previewAs === 'visitor' ? null : viewer === 'unavailable' ? 'The fixture preview could not be loaded.' : 'Loading local preview…')
@@ -202,13 +227,14 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
     const live = !fixture && session.status === 'signed-out';
     return <div ref={chip} className={styles.chip} data-testid="corner-chip" data-popover={popover ?? undefined}>
       <div className={styles.chipRow}>{note ? <p className={styles.chipNote} role="status">{note}</p>
-        : <button type="button" className={styles.join} disabled={google.busy} onClick={() => (live ? void google.begin() : onOpenMenu('gladiator'))}>
+        : <button ref={visitorButton} type="button" className={styles.join} disabled={google.busy} onClick={() => (live ? void google.begin() : onOpenMenu('gladiator'))}>
           <GoogleMark />
           {google.busy ? <span>Opening Google…</span>
             : <><span className={styles.wide}>Sign in with Google to join</span><span className={styles.narrow}>Sign in to join</span></>}
         </button>}{infoToggle}<SoundSpeaker /></div>
       {google.failed && <p className={styles.chipAlert} role="alert">{SIGN_IN_NOT_STARTED}</p>}
       {infoPanel}
+      {visitorPassPanel}
     </div>;
   }
   return (
@@ -217,12 +243,19 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
         {viewer === 'no-gladiator' && <button type="button" className={styles.create} data-create-offer="" onClick={() => { if (allowDiscard()) { setPopover(null); onCreate(); } }}>Create your gladiator</button>}
         {showDaily && daily && owner?.dailyReward && <DailyRewardButton key={owner.gladiatorId} reward={owner.dailyReward} actions={daily}
           displayClock={clock} open={popover === 'daily'} panelId={dailyId} buttonRef={dailyButton} onClose={closeDaily}
-          onToggle={() => { if (allowDiscard()) setPopover(value => value === 'daily' ? null : 'daily'); }} />}
+          season={season ? { ...season, onShop: () => { setPopover(null); season.onShop(); }, onLooks: () => { setPopover(null); season.onLooks(); } } : undefined}
+          onToggle={() => {
+            if (!allowDiscard()) return;
+            if (popover !== 'daily') onOpenSeasonSheet?.();
+            setPopover(popover === 'daily' ? null : 'daily');
+          }} />}
         {messaging && inbox && <MessagesButton key={`${owner?.gladiatorId}:${requestedTab?.n ?? 'ordinary'}`} initialTab={requestedTab?.tab} initialRow={requestedTab?.row} inbox={inbox} {...messaging}
           watch={messaging.watch ? { kept: messaging.watch.kept, open: note => { setPopover(null); messaging.watch!.open(note); } } : undefined} changeLook={onChangeLook} open={popover === 'messages'} panelId={messagesId}
           social={messaging.social ? { load: messaging.social.load, open: row => { setPopover(null); messaging.social!.open(row); } } : undefined}
           dungeonInvites={messaging.dungeonInvites ? { items: messaging.dungeonInvites.items, open: invite => { setPopover(null); messaging.dungeonInvites!.open(invite); } } : undefined}
           friendNotices={socialKey ? friendNotices : undefined}
+          homeInvites={messaging.homeInvites ? { load: messaging.homeInvites.load, open: invite => { setPopover(null); messaging.homeInvites!.open(invite); } } : undefined}
+          homeNotices={homeKey ? homeNotices : undefined}
           onToggle={() => { if (allowDiscard()) { setRequestedTab(null); setHistory(undefined); setPopover(value => (value === 'messages' ? null : 'messages')); } }} onClose={closeMessages} buttonRef={messagesButton}
           history={history} latestPatch={latestPatch} titles={titles} />}
         <button ref={toggle} type="button" className={styles.chipButton} data-account-button="" data-sound-click="" aria-expanded={open} aria-controls={menuId}
@@ -242,6 +275,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
         <SoundSpeaker />
       </div>
       {infoPanel}
+      {visitorPassPanel}
       {open && (
         <div id={menuId} className={styles.chipMenu} role="group" aria-label="Account">
           {owner && <>

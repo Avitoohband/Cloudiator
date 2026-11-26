@@ -21,6 +21,7 @@ import { presentedActivity } from '../audio/progress-sound';
 import { progressSound } from '../audio/use-owner-sound';
 import { friendNotice } from '../friends/friend-text';
 import type { FriendNoticeFeed } from '../friends/useFriendNotices';
+import type { HomeNoticeFeed } from '../homes/useHomeNotices';
 import { partyInviteText } from '../dungeon/party-text';
 import { PATCH } from '../../lib/patch';
 import { NOTIFICATIONS_PAGE } from '../../lib/api/reads';
@@ -124,12 +125,13 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
 export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
-  titles, feedback, rules = RULES_V2, demotions, social, friendNotices, dungeonInvites, soundOwnerId }: MessagingActions & {
+  titles, feedback, rules = RULES_V2, demotions, social, friendNotices, dungeonInvites, homeInvites, homeNotices, soundOwnerId }: MessagingActions & {
   id: string;
   inbox: Inbox;
   /** The owner's titles, the title worn now and the Wear and "Choose a title" actions (patch 1.7); absent shows no title. */
   titles?: NoticeTitles;
   friendNotices?: FriendNoticeFeed;
+  homeNotices?: HomeNoticeFeed;
   /** Explicit origin return overrides the ordinary unread-count choice; `feedback` opens on My feedback (patch 1.9). */
   initialTab?: Tab | 'feedback';
   /** Patch 1.9 Task 31: the result (its activity id) a Watch left from; Notifications opens on the page that holds it. */
@@ -146,7 +148,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   const root = useRef<HTMLElement>(null);
   const ids = useId();
   const invites = dungeonInvites?.items;
-  const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0)
+  const newNotifications = inbox.newNotifications + (friendNotices?.unreadCount ?? 0) + (homeNotices?.unreadCount ?? 0)
     + (invites?.filter(row => row.createdAtMs > inbox.notificationsSeenMs).length ?? 0);
   // Open on what is new: Notifications when only results are, else Messages.
   // (Opened on Patch history, it stays on Messages beneath it: the results are marked seen only once their tab is shown.)
@@ -196,6 +198,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   // Fix round 1: while the results fill their page, a rest older than the oldest result is left out, and only the results bound the page.
   const noteRows = useMemo(() => (noteItems ? notificationRows(noteItems, restedRows(restedItems), NOTIFICATIONS_PAGE) : null), [noteItems, restedItems]);
   const socialItems = friendNotices?.rows;
+  const homeItems = homeNotices?.rows;
   const entries = useMemo(() => {
     const results = noteRows && noteItems ? notificationEntries(noteRows, notices, NOTIFICATIONS_PAGE, noteItems) : [];
     const socials = (socialItems ?? []).flatMap(row => {
@@ -203,39 +206,48 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
       return copy ? [{ kind: 'social' as const, row, copy }] : [];
     });
     const parties = (invites ?? []).map(row => ({ kind: 'dungeon-invite' as const, row }));
-    const combined = [...results, ...socials, ...parties];
-    const at = (entry: typeof combined[number]) => entry.kind === 'social' || entry.kind === 'dungeon-invite' ? entry.row.createdAtMs :
-      entry.kind === 'notice' ? entry.notice.atMs : entry.result.settledAtMs;
+    const homes = (homeItems ?? []).map(row => ({ kind: 'home-invite' as const, row }));
+    const combined = [...results, ...socials, ...parties, ...homes];
+    const at = (entry: typeof combined[number]) => entry.kind === 'home-invite' ? entry.row.sentAtMs
+      : entry.kind === 'social' || entry.kind === 'dungeon-invite' ? entry.row.createdAtMs
+      : entry.kind === 'notice' ? entry.notice.atMs : entry.result.settledAtMs;
     return combined.sort((a, b) => at(b) - at(a));
-  }, [noteRows, noteItems, notices, socialItems, invites]);
+  }, [noteRows, noteItems, notices, socialItems, invites, homeItems]);
   const listedNotices = useMemo(() => entries.flatMap(entry => (entry.kind === 'notice' ? [entry.notice] : [])), [entries]);
   const wear = useNoticeWear(titles);
   // Patch 1.9 Task 31: Messages and Notifications, 7 rows a page each. The hooks live here, so Back from a message or Patch history returns to the
   // page it left; a tab change goes back to page 1 (and only the shown tab's list and bar are mounted).
   const messagesPaged = usePagedList(merged, { list: 'messages', resetKey: tab });
-  const notesPaged = usePagedList(entries, { list: 'notifications', resetKey: tab, more: friendNotices?.cursor ? {
-    hasMore: true, key: friendNotices.cursor, load: friendNotices.more,
-  } : undefined });
+  const friendCursor = friendNotices?.cursor;
+  const homeCursor = homeNotices?.cursor;
+  // Continue whichever private feed has the newer tail in the combined list.
+  const homeNext = homeCursor && (!friendCursor || (homeItems?.at(-1)?.sentAtMs ?? 0) >= (socialItems?.at(-1)?.createdAtMs ?? 0));
+  const moreNotes = homeNotices && homeNext ? { hasMore: true, key: `home:${homeCursor}`, load: homeNotices.more }
+    : friendNotices && friendCursor ? { hasMore: true, key: `social:${friendCursor}`, load: friendNotices.more } : undefined;
+  const notesPaged = usePagedList(entries, { list: 'notifications', resetKey: tab, more: moreNotes });
   // A Watch's return lands on the page that holds the result it left from, once the list is read (once).
   const rowWanted = useRef(initialRow ?? null);
-  const socialFocus = useRef<string | null>(null);
+  const noticeFocus = useRef<string | null>(null);
   useEffect(() => {
-    if (rowWanted.current === null || tab !== 'notifications') return;
-    const socialRow = rowWanted.current.startsWith('social:');
-    const at = entries.findIndex(entry => socialRow ? entry.kind === 'social' && `social:${entry.row.id}` === rowWanted.current
-      : entry.kind === 'result' && entry.result.activityId === rowWanted.current);
+    const token = rowWanted.current;
+    if (token === null || tab !== 'notifications') return;
+    const socialRow = token.startsWith('social:');
+    const homeRow = token.startsWith('home:');
+    const at = entries.findIndex(entry => socialRow ? entry.kind === 'social' && `social:${entry.row.id}` === token
+      : homeRow ? entry.kind === 'home-invite' && `home:${entry.row.id}` === token
+      : entry.kind === 'result' && entry.result.activityId === token);
     if (at < 0) {
-      if (socialRow ? friendNotices?.ready : noteItems !== null) rowWanted.current = null;
+      if (socialRow ? friendNotices?.ready : homeRow ? homeNotices?.ready : noteItems !== null) rowWanted.current = null;
       return;
     }
-    if (socialRow) socialFocus.current = rowWanted.current.slice('social:'.length);
+    if (socialRow || homeRow) noticeFocus.current = token;
     rowWanted.current = null;
     notesPaged.goToIndex(at);
   });
   useEffect(() => {
-    if (!socialFocus.current || tab !== 'notifications') return;
-    const action = root.current?.querySelector<HTMLButtonElement>(`[data-social-notification="${CSS.escape(socialFocus.current)}"] button`);
-    if (action) { socialFocus.current = null; action.focus({ preventScroll: true }); }
+    if (!noticeFocus.current || tab !== 'notifications') return;
+    const action = root.current?.querySelector<HTMLButtonElement>(`[data-notification-token="${CSS.escape(noticeFocus.current)}"] button`);
+    if (action) { noticeFocus.current = null; action.focus({ preventScroll: true }); }
   });
 
   // Read a list again when the inbox says it is stale, once per change of what the inbox says about it (a list that stays stale, such as
@@ -414,8 +426,9 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   const listedRests = noteRows ? noteRows.filter(isRested) : NO_RESTED_ROWS;
   const newestRest = listedRests.length ? Math.max(...listedRests.map(rest => rest.settledAtMs)) : null;
   const newestRow = Math.max(notes.value?.newestSettledMs ?? -Infinity, newestRest ?? -Infinity,
-    ...(socialItems ?? []).map(row => row.createdAtMs), ...(invites ?? []).map(row => row.createdAtMs));
-  const mark = notes.value || socialItems || invites ? notificationsMark(Number.isFinite(newestRow) ? newestRow : null, listedNotices) : null;
+    ...(socialItems ?? []).map(row => row.createdAtMs), ...(invites ?? []).map(row => row.createdAtMs),
+    ...(homeItems ?? []).map(row => row.sentAtMs));
+  const mark = notes.value || socialItems || invites || homeItems ? notificationsMark(Number.isFinite(newestRow) ? newestRow : null, listedNotices) : null;
   useEffect(() => {
     if (tab !== 'notifications' || mark === null || mark <= inbox.notificationsSeenMs || mark <= seenUpTo.current) return;
     const before = seenUpTo.current;
@@ -476,7 +489,9 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   const freshSocial = (socialItems ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
   const freshInvites = (invites ?? []).filter(row => row.createdAtMs > seenAtOpen).length;
   const freshNotes = freshNotifications(noteItems ?? [], listedNotices, seenAtOpen)
-    + listedRests.filter(rest => rest.settledAtMs > seenAtOpen).length + freshSocial + freshInvites;
+    + listedRests.filter(rest => rest.settledAtMs > seenAtOpen).length + freshSocial + freshInvites
+    + (homeItems ?? []).filter(row => row.sentAtMs > seenAtOpen).length;
+  const privateNoticesPending = [friendNotices, homeNotices].some(feed => feed && !feed.failed && !feed.ready);
   // "Choose a title": the panel closes (the focus back on the Messages button) and the picker opens on My gladiator, with the focus in it.
   const chooseTitle = () => { onClose(); titles?.choose(); };
 
@@ -574,12 +589,15 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
         ) : (
           <div role="tabpanel" id={`${ids}-panel-notifications`} aria-labelledby={tabId('notifications')}>
             {demotion && <DemotionCard notice={demotion} rules={rules} />}
-            {friendNotices?.failed && <Failed what="Notifications" retry={friendNotices.refresh} />}
+            {(friendNotices?.failed || homeNotices?.failed) && <Failed what="Notifications" retry={() => {
+              if (friendNotices?.failed) friendNotices.refresh();
+              if (homeNotices?.failed) homeNotices.refresh();
+            }} />}
             {noteItems === null && entries.length === 0 ? (notes.failed ? <Failed what="Notifications" retry={notes.reload} /> : <p role="status" className={styles.state}>Loading notifications…</p>)
               : <>
                 {notes.failed && <Failed what="Notifications" retry={notes.reload} />}
-                {friendNotices && !friendNotices.failed && !friendNotices.ready && entries.length === 0 && <p role="status" className={styles.state}>Loading notifications…</p>}
-                {entries.length === 0 ? ((!friendNotices || friendNotices.ready || friendNotices.failed) && <p className={styles.state}>No results yet. What your training and expeditions earn shows here.</p>) : <>
+                {privateNoticesPending && entries.length === 0 && <p role="status" className={styles.state}>Loading notifications…</p>}
+                {entries.length === 0 ? (!privateNoticesPending && <p className={styles.state}>No results yet. What your training and expeditions earn shows here.</p>) : <>
                   <div className={styles.summary}>
                     <span className={styles.summaryText}>{noteRows?.length || listedNotices.length ? notificationsSummary(noteRows?.length ?? 0, listedNotices.length, freshNotes)
                       : freshNotes > 0 ? `${freshNotes} new` : 'nothing new'}</span>
@@ -594,6 +612,23 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                   </p>}
                   <ul className={styles.list} ref={notesPaged.listRef as RefObject<HTMLUListElement | null>}>
                     {notesPaged.rows.map(entry => {
+                      if (entry.kind === 'home-invite') {
+                        const { row } = entry;
+                        const fresh = row.sentAtMs > seenAtOpen;
+                        const titleId = `${ids}-home-invite-${row.id}`;
+                        return <li key={`home:${row.id}`} className={styles.card} data-page-row="" tabIndex={-1} data-notification
+                          data-notification-token={`home:${row.id}`} data-unread={fresh ? '' : undefined}>
+                          <span className={styles.rowTop}>
+                            <strong id={titleId} className={fresh ? styles.titleNew : styles.title} data-notification-title>
+                              {fresh && <span className={styles.dot} data-unread-dot aria-hidden="true" />}
+                              {row.hostName} invited you to visit their home.
+                            </strong>
+                            <span className={styles.date}>{messageDate(row.sentAtMs)}</span>
+                          </span>
+                          <button type="button" className={styles.noteWatch} aria-describedby={titleId}
+                            onClick={() => homeInvites?.open(row)}>Open invitation</button>
+                        </li>;
+                      }
                       if (entry.kind === 'dungeon-invite') {
                         const { row } = entry;
                         const fresh = row.createdAtMs > seenAtOpen;
@@ -612,7 +647,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                         const { row, copy } = entry;
                         const fresh = row.createdAtMs > seenAtOpen;
                         return <li key={`social:${row.id}`} className={styles.card} data-page-row="" tabIndex={-1} data-notification
-                          data-social-notification={row.id} data-unread={fresh ? '' : undefined}>
+                          data-social-notification={row.id} data-notification-token={`social:${row.id}`} data-unread={fresh ? '' : undefined}>
                           <span className={styles.rowTop}>
                             <strong className={fresh ? styles.titleNew : styles.title} data-notification-title>
                               {fresh && <span className={styles.dot} data-unread-dot aria-hidden="true" />}

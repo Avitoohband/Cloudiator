@@ -1,18 +1,23 @@
 import type { ActivityChoice, GameCommand, Attributes, Phase } from '../contracts/commands.ts';
+import { BANNER_LOOKS, PET_LOOKS, SEASON_REWARDS } from '../contracts/commands.ts';
 import type { Actor } from './auth.ts';
 import type { AppearanceCommand, BuyBackCommand, CommandDatabase, InventoryCommand, MarketCommand, OptInCommand, PlanningCommand, ReadMessageCommand, SeeNotificationsCommand, SendFeedbackCommand, WearTitleCommand } from './database.ts';
 import { CATALOG_V1 } from '../domain/catalog-v1.ts';
 import { RULES_V1 } from '../domain/rules-v1.ts';
 import { RULES_V2 } from '../domain/rules-v2.ts';
 import { validAppearance } from '../domain/appearance.ts';
+import { isSkinId } from '../domain/skins.ts';
 import { titleById } from '../domain/titles.ts';
 import { HEALTH_POTION_SHARES, POTION_STACK, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
+import { isTargetPriority } from '../domain/strategy.ts';
 import { choiceAllowedInPhase } from '../domain/schedule-choice.ts';
 import { isFeedbackCategory, validFeedbackDetails, validFeedbackText } from '../domain/feedback.ts';
 import { jsonResponse, preflightResponse, readCommandBody, statusFor } from './http.ts';
 import { FRIENDS_PANES, isFriendCommandKind, type FriendsRead } from '../contracts/friends.ts';
 import { isDungeonPartyCommandKind, type DungeonPartiesReadRequest } from '../contracts/parties.ts';
+import { isHomeCommandKind, type HomeCommand, type HomeRead } from '../contracts/homes.ts';
+import { isHomeTrophyId } from '../domain/homes.ts';
 
 const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -52,11 +57,12 @@ export function parseCommand(value: unknown): GameCommand | null {
       valid = shape('expectedVersion', 'day') && integer(value.expectedVersion, 1) && exact(day, [...RULES_V1.clock.phases])
         && RULES_V1.clock.phases.every(phase => { const choice = day[phase]; return choiceShape(choice) && choiceAllowedInPhase(phase, choice, RULES_V2); }); break;
     }
-    // The optional health-potion share (one of the shares) and the optional free reset (2.0 balance: exactly true), each alone or both.
+    // Optional build choices have closed wire shapes and can be omitted by older tabs.
     case 'queue-build': {
-      const optional = ['healthPotionBelow', 'freeReset'].filter(key => Object.hasOwn(value, key));
+      const optional = ['healthPotionBelow', 'targetPriority', 'freeReset'].filter(key => Object.hasOwn(value, key));
       valid = shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment', ...optional)
         && (!optional.includes('healthPotionBelow') || HEALTH_POTION_SHARES.some(share => share === value.healthPotionBelow))
+        && (!optional.includes('targetPriority') || isTargetPriority(value.targetPriority))
         && (!optional.includes('freeReset') || value.freeReset === true) && integer(value.expectedVersion, 1)
         && oneOf(value.classId, Object.keys(RULES_V1.classes)) && oneOf(value.stance, Object.keys(RULES_V1.stances)) && allocation(value.allocation)
         && exact(value.equipment, ['weapon', 'offHand', 'head', 'body', 'feet']) && Object.values(value.equipment).every(id => id === null || uuid(id)); break;
@@ -89,11 +95,21 @@ export function parseCommand(value: unknown): GameCommand | null {
     // Patch 1.9: one of the caller's own sales by its id; SQL decides whether it is still there to buy back.
     case 'buy-back': valid = shape('saleId') && integer(value.saleId, 1); break;
     case 'claim-daily-reward': valid = shape(); break;
+    case 'claim-season-day': valid = shape('gladiatorId', 'seasonId') && uuid(value.gladiatorId) && uuid(value.seasonId); break;
+    case 'claim-season-reward': valid = shape('gladiatorId', 'seasonId', 'milestoneId')
+      && uuid(value.gladiatorId) && uuid(value.seasonId) && oneOf(value.milestoneId, SEASON_REWARDS); break;
     case 'drink-stamina-potion': valid = shape(); break;
     case 'salvage-item': case 'forge-upgrade': valid = shape('itemId') && uuid(value.itemId); break;
     case 'buy-bag-slots': valid = shape(); break;
     case 'redeem-coupon': valid = shape('code') && typeof value.code === 'string' && /^[A-Za-z0-9 -]{4,40}$/.test(value.code); break;
-    case 'set-looks': valid = shape('banner', 'pet') && oneOf(value.banner, ['none', 'arena', 'supporter']) && oneOf(value.pet, ['none', 'camp-dog']); break;
+    case 'set-looks': {
+      const slots = ['banner', 'pet', 'skin'].filter(slot => Object.hasOwn(value, slot));
+      valid = slots.length > 0 && shape(...slots)
+        && (!Object.hasOwn(value, 'banner') || oneOf(value.banner, BANNER_LOOKS))
+        && (!Object.hasOwn(value, 'pet') || oneOf(value.pet, PET_LOOKS))
+        && (!Object.hasOwn(value, 'skin') || value.skin === null || isSkinId(value.skin));
+      break;
+    }
     case 'send-friend-request': case 'remove-friend': case 'block-player': case 'unblock-player': case 'send-spar-invite':
       valid = shape('targetGladiatorId') && uuid(value.targetGladiatorId); break;
     case 'respond-to-friend-request':
@@ -102,6 +118,16 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'respond-to-spar-invite':
       valid = shape('sparId', 'decision') && uuid(value.sparId) && oneOf(value.decision, ['accept', 'decline']); break;
     case 'cancel-spar-invite': valid = shape('sparId') && uuid(value.sparId); break;
+    case 'build-home': case 'upgrade-home':
+      valid = shape('expectedTier', 'quoteRevision') && integer(value.quoteRevision, 1) &&
+        (value.kind === 'build-home' ? value.expectedTier === 0 : integer(value.expectedTier, 1, 2)); break;
+    case 'edit-home-trophy':
+      valid = integer(value.expectedRevision) && integer(value.spot, 1, 6) && (value.action === 'put-away'
+        ? shape('expectedRevision', 'action', 'spot')
+        : shape('expectedRevision', 'action', 'spot', 'trophyId') && oneOf(value.action, ['place', 'move', 'swap']) && isHomeTrophyId(value.trophyId)); break;
+    case 'set-home-invitations': valid = shape('enabled') && typeof value.enabled === 'boolean'; break;
+    case 'send-home-invite': valid = shape('targetGladiatorId') && uuid(value.targetGladiatorId); break;
+    case 'decline-home-invite': case 'revoke-home-invite': valid = shape('inviteId') && uuid(value.inviteId); break;
     case 'create-dungeon-party': {
       const { phases, slotMs } = RULES_V1.clock;
       const { slotIndex } = value;
@@ -149,6 +175,16 @@ function parseDungeonPartiesRead(value: unknown): DungeonPartiesReadRequest | nu
     ? value as DungeonPartiesReadRequest : null;
 }
 
+function parseHomeRead(value: unknown): HomeRead | null {
+  if (!record(value) || value.kind !== 'read-homes') return null;
+  if (value.pane === 'visit') return exact(value, ['kind', 'pane', 'targetId']) && uuid(value.targetId) ? value as HomeRead : null;
+  if (value.pane === 'owner') return exact(value, ['kind', 'pane']) ? value as HomeRead : null;
+  if (value.pane !== 'notifications') return null;
+  if (!Object.hasOwn(value, 'cursor')) return exact(value, ['kind', 'pane']) ? value as HomeRead : null;
+  return exact(value, ['kind', 'pane', 'cursor']) && typeof value.cursor === 'string'
+    && value.cursor.length <= 128 && value.cursor.length > 0 ? value as HomeRead : null;
+}
+
 /**
  * Every kind `handleCommand` serves. A record of every `GameCommand` kind, so a new kind does not compile until it is listed here, and
  * so joins RECEIPTED_KINDS below unless it writes no receipt.
@@ -158,11 +194,14 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true,
   'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
   'buy-back': true, 'claim-daily-reward': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
+  'claim-season-day': true, 'claim-season-reward': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
   'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
   'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
   'create-dungeon-party': true, 'invite-to-dungeon-party': true, 'answer-dungeon-party-invite': true,
   'cancel-dungeon-party-invite': true, 'leave-dungeon-party': true, 'cancel-dungeon-party': true,
+  'build-home': true, 'upgrade-home': true, 'edit-home-trophy': true, 'set-home-invitations': true,
+  'send-home-invite': true, 'decline-home-invite': true, 'revoke-home-invite': true,
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
@@ -175,7 +214,10 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle'
+    | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
+    | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
+    & Partial<Pick<CommandDatabase, 'homeCommand' | 'homeRead'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -187,13 +229,24 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
   try { actor = await deps.verifyActor(request); } catch { return jsonResponse({ ok: false, code: 'unauthenticated' }, 401, origin); }
   // All authenticated attempts count, including malformed bodies. Creation's separate budget is charged after parsing its kind.
   try {
+    let body: unknown;
+    let invalidStatus: number | null = null;
+    if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') invalidStatus = 415;
+    else {
+      try { body = await readCommandBody(request); }
+      catch (error) { invalidStatus = error instanceof RangeError ? 413 : 400; }
+    }
+    const homeRead = parseHomeRead(body);
+    if (homeRead && deps.database.homeRead) {
+      // SQL44 shares the attempt budget without marking the visitor active or changing their game state.
+      const result = await deps.database.homeRead(actor, homeRead);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
     const retry = await deps.database.consumeRateLimit(actor, false);
     if (retry === -1) return jsonResponse({ ok: false, code: 'unauthenticated' }, 401, origin);
     if (retry !== null) return jsonResponse({ ok: false, code: 'rate-limited', retryAfterMs: retry }, 429, origin);
-    if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return jsonResponse({ ok: false, code: 'invalid' }, 415, origin);
-    let body: unknown;
-    try { body = await readCommandBody(request); }
-    catch (error) { return jsonResponse({ ok: false, code: 'invalid' }, error instanceof RangeError ? 413 : 400, origin); }
+    if (invalidStatus !== null) return jsonResponse({ ok: false, code: 'invalid' }, invalidStatus, origin);
+    if (homeRead) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     if (record(body) && body.kind === 'create-character') {
       const retryCreation = await deps.database.consumeRateLimit(actor, true);
       if (retryCreation === -1) return jsonResponse({ ok: false, code: 'unauthenticated' }, 401, origin);
@@ -209,6 +262,10 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       const result = await deps.database.dungeonPartiesRead(actor, dungeonPartiesRead);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
+    if (exact(body, ['kind']) && body.kind === 'read-supporter-shop') {
+      const result = await deps.database.supporterShopRead(actor);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
     const command = parseCommand(body);
     if (!command) return jsonResponse({ ok: false, code: 'invalid' }, 400, origin);
     if (!COMMAND_KINDS.includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
@@ -221,6 +278,15 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     }
     if (isDungeonPartyCommandKind(command.kind)) {
       const result = await deps.database.dungeonPartyCommand(actor, command as Extract<GameCommand, { kind: typeof command.kind }>);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (isHomeCommandKind(command.kind)) {
+      if (!deps.database.homeCommand) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+      const result = await deps.database.homeCommand(actor, command as HomeCommand);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (command.kind === 'claim-season-day' || command.kind === 'claim-season-reward') {
+      const result = await deps.database.seasonPassCommand(actor, command);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     const result = command.kind === 'create-character' ? await deps.database.createGladiator(actor, command)

@@ -401,7 +401,7 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await looks()).toEqual([{ look_banner: 'none', look_pet: 'camp-dog' }]);
     const { data, error } = await anonymous.from('public_profile_reads').select('profile').eq('gladiator_id', owner.gid).single();
     expect(error).toBeNull();
-    expect(data?.profile.actor.looks).toEqual({ banner: null, pet: 'camp-dog' });
+    expect(data?.profile.actor.looks).toEqual({ banner: null, pet: 'camp-dog', skin: null });
     await sql`select private.revoke_entitlement(${dogId})`;
     await sql`select private.revoke_entitlement(${dogId})`;
     expect(await looks()).toEqual([{ look_banner: 'none', look_pet: null }]);

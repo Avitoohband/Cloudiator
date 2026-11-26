@@ -4,11 +4,10 @@
 // only the addressed, decided bout asks for a log, through the gateway's session cache. No owner summary is read here.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BattleLog } from '@contracts/events';
-import type { Appearance } from '@domain/appearance';
 import type { TournamentView } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
-import { loadLooks, lookIdsFor, type LookMap } from '../../game/replay-looks';
+import { loadLooks, lookIdsFor, type LookMap, type ReplayLookValue } from '../../game/replay-looks';
 import { processingRetryDelay, renderTournament, tournamentRevealMarks, withTournamentLogs, withoutTournamentLogs } from '../../game/tournament-stage';
 import { tournamentEndsAtMs, tournamentReplayKept } from '../../lib/replay-retention';
 import { BattleReplay } from '../arena/BattleReplay';
@@ -35,7 +34,7 @@ export function BracketReplay({ reads, tournamentId, boutId, clock, viewerId, kn
   const clockMode = useClockMode();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
-  const looksCache = useRef<{ source: Source; map: Map<string, Appearance | null> } | null>(null);
+  const looksCache = useRef<{ source: Source; map: Map<string, ReplayLookValue> } | null>(null);
   const schedule = useRef({ source: identity, marks: [] as number[], lastRead: -Infinity, retries: 0, pending: false });
   useEffect(() => {
     if (!clock || heldAtMs !== null) return;
@@ -94,7 +93,8 @@ export function BracketReplay({ reads, tournamentId, boutId, clock, viewerId, kn
     if (!source?.view || !chosen || expired) return;
     let active = true;
     let cancelLooks: (() => void) | undefined;
-    if (looksCache.current?.source !== identity) looksCache.current = { source: identity, map: new Map(known) };
+    if (looksCache.current?.source !== identity) looksCache.current = { source: identity, map: new Map() };
+    const settled = looksCache.current.map;
     const view = source.view;
     reads.tournamentLog(boutId).then(log => {
       if (!active) return;
@@ -106,11 +106,12 @@ export function BracketReplay({ reads, tournamentId, boutId, clock, viewerId, kn
       }
       setSelected({ source: identity, boutId, attempt, log, looks: null, failed: false });
       const ids = lookIdsFor(log);
-      const load = loadLooks({ ids, known: looksCache.current?.map, read: reads.looks?.bind(reads), onSettled: looks => {
+      const pending = ids.filter(id => !settled.has(id));
+      const load = loadLooks({ ids: pending, known, read: reads.looks?.bind(reads), refreshSkin: true, onSettled: looks => {
         if (!active) return;
         // Missing/timeout looks settle as legacy once for this viewer, including later chapters with the same fighter.
-        for (const id of ids) looksCache.current!.map.set(id, looks.get(id) ?? null);
-        setSelected({ source: identity, boutId, attempt, log, looks, failed: false });
+        for (const id of pending) settled.set(id, looks.get(id) ?? null);
+        setSelected({ source: identity, boutId, attempt, log, looks: new Map(ids.map(id => [id, settled.get(id) ?? null])), failed: false });
       } });
       cancelLooks = load.cancel;
     }, () => { if (active) setSelected({ source: identity, boutId, attempt, log: null, looks: null, failed: true }); });

@@ -31,6 +31,19 @@ const line = (r: Row) => [r.section, r.object, r.grantee, r.privilege, r.detail]
 const lines = (rows: Row[]) => rows.map(line).sort();
 const toRows = (result: unknown) => [...(result as Row[])];
 const audit = async () => toRows(await sql.unsafe(AUDIT));
+it('keeps the strategy rollout mirror an owner-only invoker trigger', async () => {
+  expect(await sql`select p.prosecdef as definer,p.proconfig as config,
+    has_function_privilege('anon',p.oid,'EXECUTE') as anon,
+    has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated,
+    has_function_privilege('service_role',p.oid,'EXECUTE') as service
+    from pg_proc p where p.oid=to_regprocedure('private.mirror_dungeon_targeting_release()')`)
+    .toEqual([{ definer: false, config: ['search_path=""'], anon: false, authenticated: false, service: false }]);
+  for (const role of ['anon', 'authenticated']) {
+    expect(await sql`select has_column_privilege(${role},'private.coordinator','dungeon_targeting_from_slot','SELECT') as read,
+      has_column_privilege(${role},'public.world_revision_state','dungeon_targeting_from_slot','UPDATE') as update`)
+      .toEqual([{ read: false, update: false }]);
+  }
+});
 it('pins the two worker-only SELECT policies on the bot registry and routine', async () => {
   const policies = (await audit()).filter(r => r.section === 'policy' &&
     /^(private\.bot_routines|private\.bots)\./.test(r.object));
@@ -177,6 +190,10 @@ const SERVICE_ROLE = [
   'column private.friend_spars.replay_expires_at: UPDATE',
   'column private.friend_spars.rules_version: UPDATE',
   'column private.friend_spars.seed: UPDATE',
+  'column private.home_invites.expires_at: UPDATE',
+  'column private.homes.invitations_enabled: UPDATE',
+  'column private.homes.revision: UPDATE',
+  'column private.homes.tier: UPDATE',
   // 2.0 payments (SQL36 section 7): a later settled outcome can replace an audit-only outcome for the same event id.
   'column private.payment_events.audit_at_ms: UPDATE',
   'column private.payment_events.outcome_kind: UPDATE',
@@ -239,6 +256,7 @@ const SERVICE_ROLE = [
   'function private.charge_command_day(uuid): EXECUTE',
   // S-01 (2.0, M38): the free changes' shared budget, charged by wear_title, change_appearance and set_tournament_opt_in.
   'function private.charge_free_change(uuid): EXECUTE',
+  'function private.clear_unowned_season_looks(uuid): EXECUTE',
   'function private.close_dungeon_party(uuid, bigint): EXECUTE',
   'function private.close_season(bigint, bigint): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): settlement takes the drunk health potions from the stacks still held.
@@ -292,6 +310,7 @@ const SERVICE_ROLE = [
   'function private.health_potion_most(text, integer): EXECUTE',
   'function private.health_potion_spare(uuid): EXECUTE',
   // Task 23.8 (M22): RULES_V1.idle, restated for boundary phase 3.
+  'function private.home_display(uuid): EXECUTE',
   'function private.idle_rules(): EXECUTE',
   // 2.0 balance (SQL35 section 5, M41): the v3 index league (leagueFor under RULES_V3), read by a v3 season close for a cap's lift.
   'function private.index_league_v3(bigint, bigint, numeric): EXECUTE',
@@ -299,10 +318,12 @@ const SERVICE_ROLE = [
   'function private.inventory_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
   'function private.league_rank(text): EXECUTE',
+  'function private.live_home_invites(uuid, boolean, timestamp with time zone): EXECUTE',
   'function private.lock_dungeon_party_slot(bigint, boolean): EXECUTE',
   'function private.market_close_listing(uuid, text, uuid): EXECUTE',
   'function private.market_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.on_dungeon_party_friendship_change(uuid, uuid, boolean, bigint): EXECUTE',
+  'function private.owns_payment_look(uuid, text): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
   'function private.planning_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.planning_now_ms(): EXECUTE',
@@ -327,6 +348,7 @@ const SERVICE_ROLE = [
   'function private.schedule_effective_slot(text, bigint): EXECUTE',
   'function private.season_bounds(bigint): EXECUTE',
   'function private.season_index(bigint): EXECUTE',
+  'function private.season_pass_now(): EXECUTE',
   'function private.season_prizes(text, text): EXECUTE',
   'function private.season_rules(): EXECUTE',
   'function private.seeded_first_draw(text): EXECUTE',
@@ -402,6 +424,8 @@ const SERVICE_ROLE = [
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
+  'function public.homes_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.homes_read(uuid, text, text, uuid): EXECUTE',
   'function public.mark_payment_checked(uuid): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
   'function public.payment_orders_due(integer): EXECUTE',
@@ -418,6 +442,8 @@ const SERVICE_ROLE = [
   'function public.review_feedback(uuid, boolean, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command salvage-item, backend only like drink_stamina_potion.
   'function public.salvage_item(uuid, uuid, jsonb): EXECUTE',
+  'function public.season_pass_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.season_pass_state(uuid): EXECUTE',
   // Notifications (M25): marking the player's own results seen, backend only and without a receipt, like read_message.
   'function public.see_notifications(uuid, bigint): EXECUTE',
   'function public.sell_item(uuid, uuid, jsonb): EXECUTE',
@@ -427,6 +453,7 @@ const SERVICE_ROLE = [
   'function public.set_tournament_opt_in(uuid, uuid, jsonb): EXECUTE',
   'function public.settle_activity(uuid, uuid): EXECUTE',
   'function public.settle_expedition(uuid, uuid, jsonb): EXECUTE',
+  'function public.supporter_shop_v2(uuid): EXECUTE',
   'function public.tournament_bout_input(uuid, uuid): EXECUTE',
   // Titles (M28): the command wear-title, the caller's own gladiator wearing an earned title or none, backend only like change_appearance.
   'function public.wear_title(uuid, uuid, jsonb): EXECUTE',
@@ -466,6 +493,12 @@ const SERVICE_ROLE = [
   'relation private.game_info_audit: INSERT',
   'relation private.game_info_drafts: SELECT,UPDATE',
   'relation private.game_info_editors: SELECT',
+  'relation private.home_invites: DELETE,INSERT,SELECT',
+  'relation private.home_placements: DELETE,INSERT,SELECT',
+  'relation private.home_settings: SELECT',
+  'relation private.home_tiers: SELECT',
+  'relation private.home_trophies: SELECT',
+  'relation private.homes: INSERT,SELECT',
   'relation private.job_attempts: DELETE,INSERT,SELECT,UPDATE',
   'relation private.job_dependencies: DELETE,INSERT,SELECT',
   'relation private.jobs: DELETE,INSERT,SELECT,UPDATE',
@@ -490,6 +523,10 @@ const SERVICE_ROLE = [
   'relation private.scheduler: SELECT',
   'relation private.season_awards: INSERT,SELECT',
   'relation private.season_epoch: SELECT',
+  'relation private.season_pass_days: INSERT,SELECT',
+  'relation private.season_pass_milestones: SELECT',
+  'relation private.season_pass_reward_claims: INSERT,SELECT',
+  'relation private.season_passes: SELECT',
   'relation private.settled_slots: DELETE,INSERT,SELECT,UPDATE',
   'relation private.social_send_limits: DELETE,INSERT,SELECT',
   'relation private.tournament_bouts: DELETE,INSERT,SELECT,UPDATE',
@@ -1124,9 +1161,8 @@ describe('release access matrix', () => {
     const clientLines = (relation: string) => lines(rows.filter(r => relationOf(r.object) === relation && r.grantee !== 'service_role'))
       .map(l => l.replace(/ md5:[0-9a-f]{32}$/, ''));
     const columns = (relation: string, names: string[]) => names.map(c => `column ${relation}.${c} authenticated SELECT`);
-    // A signed-in player reads exactly the columns the Supporter shop reads (src/lib/api/payments.ts, its order included): the whole
-    // price list, whether checkout is open (never the environment), and its own orders without the account, environment or update
-    // time; its own entitlements whole. Visitors and PUBLIC hold nothing on any of them, and no client role writes them.
+    // Direct reads preserve the legacy catalog and owner orders. Their columns never include the order's account, environment
+    // or update time. The signed-in player reads the checkout switch and its own entitlements as before.
     expect(clientLines('public.paid_catalog')).toEqual([...columns('public.paid_catalog', ['amount_minor', 'currency', 'max_per_account',
       'renown_price', 'sku', 'sort']), 'policy public.paid_catalog.player_read authenticated SELECT permissive'].sort());
     expect(clientLines('public.payment_settings')).toEqual([...columns('public.payment_settings', ['checkout_enabled']),
@@ -1139,17 +1175,18 @@ describe('release access matrix', () => {
       expect(rows.filter(r => relationOf(r.object) === relation && ['anon', 'PUBLIC'].includes(r.grantee)), relation).toEqual([]);
       expect(OPEN, relation).not.toContain(relation.slice('public.'.length));
     }
-    // The two owner reads are 01-identity's owner_id recipe (operation_receipts' policy text); the two signed-in reads are using (true).
+    // Versioned shop reads use the backend. Legacy reads still return exactly the original three products.
     const policies = await sql`select c.relname as table, p.polname as name, p.polcmd as command, p.polpermissive as permissive,
       p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
       from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid in ('public.paid_catalog'::regclass, 'public.payment_settings'::regclass,
       'public.payment_orders'::regclass, 'public.entitlements'::regclass) order by 1`;
     const [{ recipe }] = await sql`select pg_get_expr(polqual, polrelid) as recipe from pg_policy
       where polrelid='public.operation_receipts'::regclass and polname='owner_read'`;
+    const legacy = "(sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text, 'bag-slots'::text]))";
     expect(policies.map(p => ({ ...p }))).toEqual([
       { table: 'entitlements', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
-      { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true },
-      { table: 'payment_orders', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: recipe, rls: true },
+      { table: 'paid_catalog', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: legacy, rls: true },
+      { table: 'payment_orders', name: 'owner_read', command: 'r', permissive: true, roles: ['authenticated'], using: `(${recipe} AND ${legacy})`, rls: true },
       { table: 'payment_settings', name: 'player_read', command: 'r', permissive: true, roles: ['authenticated'], using: 'true', rls: true }]);
     // The private tables have row security on and exactly one backend_only policy (privileges also pinned in SERVICE_ROLE).
     for (const [table, privileges] of [['private.payment_provider_orders', ['INSERT', 'SELECT', 'UPDATE']],
@@ -1181,11 +1218,15 @@ describe('release access matrix', () => {
     }
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.entitlements'::regclass and not t.tgisinternal order by t.tgname`).toEqual([
+      { tgname: 'clear_revoked_skin', enabled: 'O',
+        definition: 'CREATE TRIGGER clear_revoked_skin AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
+          + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND starts_with(new.sku, 'skin:'::text))) "
+          + 'EXECUTE FUNCTION private.clear_revoked_skin()' },
       { tgname: 'guard_entitlement', enabled: 'O',
         definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' },
       { tgname: 'project_changed_character', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_changed_character '
         + 'AFTER INSERT OR UPDATE ON public.entitlements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW '
-        + "WHEN ((new.sku = ANY (ARRAY['supporter-banner'::text, 'camp-dog'::text]))) EXECUTE FUNCTION private.project_changed_character()" },
+        + "WHEN ((new.sku <> 'bag-slots'::text)) EXECUTE FUNCTION private.project_changed_character()" },
     ]);
     expect(await sql`select t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
       where t.tgrelid='public.owned_cosmetics'::regclass and t.tgname='project_changed_character' and not t.tgisinternal`).toEqual([
@@ -1201,8 +1242,32 @@ describe('release access matrix', () => {
           + 'FOR EACH ROW EXECUTE FUNCTION private.guard_payment_order()' },
       { table: 'payment_provider_orders', tgname: 'guard_payment_provider_order', enabled: 'O', definition: 'CREATE TRIGGER guard_payment_provider_order '
         + 'BEFORE INSERT OR UPDATE ON private.payment_provider_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_provider_order()' }]);
-    // The gladiator's two look columns add no grant: a signed-in player reads its own row whole, as before.
+    // The gladiator's look columns add no grant: a signed-in player reads its own row whole, as before.
     expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
+  });
+
+  it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {
+    const rows = await audit();
+    for (const [signature, volatility, grants] of [
+      ['public.season_pass_command(uuid,uuid,jsonb)', 'v', true], ['public.season_pass_state(uuid)', 'v', true],
+      ['private.season_pass_now()', 'v', true], ['private.owns_payment_look(uuid,text)', 's', true],
+      ['private.clear_unowned_season_looks(uuid)', 'v', true], ['private.guard_season_pass()', 'v', false],
+      ['private.guard_season_pass_track()', 'v', false],
+    ] as const) {
+      expect(await sql`select p.prosecdef as definer,p.provolatile as volatility,p.proconfig as config,p.proacl::text as acl
+        from pg_proc p where p.oid=to_regprocedure(${signature})`, signature).toEqual([
+        { definer: false, volatility, config: ['search_path=""'], acl: grants ? '{postgres=X/postgres,service_role=X/postgres}' : '{postgres=X/postgres}' },
+      ]);
+    }
+    for (const [table, privileges] of [
+      ['private.entitlement_products', []], ['private.season_passes', ['SELECT']], ['private.season_pass_tracks', []],
+      ['private.season_pass_milestones', ['SELECT']], ['private.season_pass_days', ['INSERT', 'SELECT']],
+      ['private.season_pass_reward_claims', ['INSERT', 'SELECT']],
+    ] as const) {
+      const entries = lines(rows.filter(r => relationOf(r.object) === table && r.section !== 'policy'));
+      expect(entries, table).toEqual(privileges.map(privilege => `relation ${table} service_role ${privilege}`));
+      expect(await sql`select relrowsecurity from pg_class where oid=${table}::regclass`, table).toEqual([{ relrowsecurity: true }]);
+    }
   });
 
   it('keeps bag capacity, committed slots, and the Looks and bag-slot commands callable only by the backend (2.0 payments, SQL36)', async () => {
@@ -1210,6 +1275,7 @@ describe('release access matrix', () => {
     for (const [signature, volatility] of [
       ['private.bag_capacity(uuid)', 's'], ['private.bag_slots_committed(uuid)', 's'],
       ['public.buy_bag_slots(uuid, uuid, jsonb)', 'v'], ['public.set_looks(uuid, uuid, jsonb)', 'v'],
+      ['public.supporter_shop_v2(uuid)', 's'],
     ]) {
       expect(lines(rows.filter(r => r.section === 'function' && r.object === signature)), signature)
         .toEqual([`function ${signature} service_role EXECUTE`]);
@@ -1236,7 +1302,7 @@ describe('release access matrix', () => {
         .toEqual([`function ${signature} service_role EXECUTE`]);
     }
     for (const signature of ['private.create_coupon(text, text, integer, bigint, text)', 'private.revoke_coupon(uuid)',
-      'private.revoke_entitlement(uuid)']) {
+      'private.revoke_entitlement(uuid)', 'private.clear_revoked_skin()']) {
       expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
         where p.oid=to_regprocedure(${signature})`, signature).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
       expect(rows.filter(r => r.section === 'function' && r.object === signature), signature).toEqual([]);
@@ -1361,6 +1427,25 @@ describe('release access matrix', () => {
         array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
         from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
         .toEqual([{ rls: true, policy: 'backend_only', predicate: 'true', with_check: 'true', roles: ['service_role'] }]);
+    }
+  });
+
+  it('exposes home tables and procedures only to the service role', async () => {
+    const tables = ['private.home_invites','private.home_placements','private.home_settings',
+      'private.home_tiers','private.home_trophies','private.homes'];
+    const endpoints = ['public.homes_command(uuid, uuid, jsonb)','public.homes_read(uuid, text, text, uuid)',
+      'private.home_display(uuid)','private.live_home_invites(uuid, boolean, timestamp with time zone)'];
+    expect((await audit()).filter(row => CLIENT_ROLES.includes(row.grantee)
+      && (tables.includes(relationOf(row.object)) || endpoints.includes(row.object)))).toEqual([]);
+    for (const table of tables) {
+      expect(await sql`select c.relrowsecurity as rls,p.polname as policy,
+        array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
+        from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
+        .toEqual([{ rls: true, policy: 'backend_only', roles: ['service_role'] }]);
+    }
+    for (const signature of endpoints) {
+      expect(await sql`select prosecdef as definer,proconfig as config from pg_proc where oid=to_regprocedure(${signature})`)
+        .toEqual([{ definer: false, config: ['search_path=""'] }]);
     }
   });
 

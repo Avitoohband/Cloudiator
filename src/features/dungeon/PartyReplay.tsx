@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PartyAttack, PartyBattleLog, RevealedStage } from '@contracts/events';
-import type { Appearance } from '@domain/appearance';
 import { loadAssetManifest, type FrameRect } from '../../game/assets';
 import { fighterLook, frameIndex, IMPACT_FRAME, type CombatAction } from '../../game/battle-stage';
 import { groupPartyReplay, reducePartyReplay, type PartyReplayFrame } from '../../game/party-replay';
 import { planPartyStage } from '../../game/party-stage';
 import { REPLAY_SPEEDS } from '../../game/replay';
 import { potionDrunk } from '../../game/replay-potions';
+import { loadLooks, lookIdsFor, type LookMap } from '../../game/replay-looks';
 import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
 import { createReplaySoundCursor } from '../audio/replay-sound';
 import { playSound, useSoundScene } from '../audio/sound';
@@ -18,9 +18,10 @@ import { prefersReducedMotion } from '../../game/webgl';
 import type { GameGateway } from '../../lib/api/gateway';
 import { BotTag } from '../character/BotTag';
 import { ReplayBar } from '../replay/ReplayBar';
+import { COMPACT_QUERY } from '../shell/rail-reveal';
 import styles from './PartyReplay.module.css';
 
-type PartyReplayOptions = { title?: string; headingLevel?: 1 | 2; appearances?: ReadonlyMap<string, Appearance | null> };
+type PartyReplayOptions = { title?: string; headingLevel?: 1 | 2; appearances?: LookMap };
 type PartySpeed = 'normal' | 'double';
 type PartyReplayViewProps = PartyReplayOptions & {
   log: PartyBattleLog; positionMs: number; playing: boolean; speed: PartySpeed;
@@ -28,10 +29,40 @@ type PartyReplayViewProps = PartyReplayOptions & {
 };
 type Viewport = { width: number; height: number };
 type FightRef = NonNullable<RevealedStage['fight']>;
-type FightGateway = Pick<GameGateway, 'dungeonFight'>;
+type FightGateway = Pick<GameGateway, 'dungeonFight'> & Partial<Pick<GameGateway, 'looks'>>;
 const REACTION_MS = 440;
 const SWEEP_MS = 620;
 const MAJOR_TINT = 0xffbd94;
+
+const readCompactLog = () => window.matchMedia?.(COMPACT_QUERY).matches ?? false;
+function subscribeCompactLog(onChange: () => void) {
+  const query = window.matchMedia?.(COMPACT_QUERY);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+
+const TARGET_REASON = { 'hardest-hitter': 'hardest hitter', 'fastest-attacker': 'fastest attacker' } as const;
+
+function TargetLog({ log, appliedEvents, headingLevel }: { log: PartyBattleLog; appliedEvents: number; headingLevel: 1 | 2 }) {
+  const compact = useSyncExternalStore(subscribeCompactLog, readCompactLog, () => false);
+  const rows = useMemo(() => {
+    const names = new Map(log.participants.map(unit => [unit.id, unit.name]));
+    return log.events.flatMap(event => {
+      if (event.kind !== 'attack' || !event.targetReason) return [];
+      const fighter = names.get(event.attackerId), enemy = names.get(event.defenderId);
+      return fighter && enemy ? [{ ...event, fighter, enemy, reason: TARGET_REASON[event.targetReason] }] : [];
+    });
+  }, [log]);
+  const reached = rows.filter(row => row.sequence < appliedEvents);
+  if (!reached.length) return null;
+  const list = <ol>{reached.map(row => <li key={row.sequence}>
+    <time dateTime={`PT${row.elapsedMs / 1000}S`}>{clockText(row.elapsedMs)}</time>
+    <span>{row.fighter} targets {row.enemy} ({row.reason}).</span>
+  </li>)}</ol>;
+  if (compact) return <details className={styles.targetLog}><summary>Combat log</summary>{list}</details>;
+  const Heading = headingLevel === 1 ? 'h2' : 'h3';
+  return <div className={styles.targetLog}><Heading>Combat log</Heading>{list}</div>;
+}
 
 function subscribeMotion(onChange: () => void) {
   const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -240,6 +271,7 @@ export function PartyReplayView({ log, positionMs, playing, speed, onToggle, onS
           <button type="button" aria-label="Restart" onClick={onRestart}>Restart</button>
           <button type="button" aria-label="Skip to the result" onClick={onSkip}>Skip</button>
         </span>} />
+      <TargetLog log={log} appliedEvents={frame.appliedEvents} headingLevel={headingLevel} />
       <div role="status" className={styles.result}>
         {result && <>
           <strong>{result.winnerSide === 0 ? 'Party victory' : 'Party defeat'}</strong>
@@ -304,27 +336,33 @@ function PartyReplay({ log, ...options }: PartyReplayOptions & { log: PartyBattl
     onRestart={() => seek(0)} onSkip={() => seek(log.durationMs)} />;
 }
 
-type FightRead = { gateway: FightGateway; attempt: number; log: PartyBattleLog | null };
+type FightRead = { gateway: FightGateway; attempt: number; log: PartyBattleLog | null; looks?: LookMap };
 
 function LoadPartyFight({ gateway, fight: { runId, ordinal }, title, ...options }: PartyReplayOptions & { gateway: FightGateway; fight: FightRef }) {
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<FightRead | null>(null);
   const focus = useRef<HTMLDivElement>(null);
+  const known = useRef(options.appearances);
   const current = read?.gateway === gateway && read.attempt === attempt ? read : null;
   useEffect(() => {
     let cancelled = false;
+    let cancelLooks: (() => void) | undefined;
     void Promise.resolve().then(async () => {
       if (cancelled) return;
       let log: PartyBattleLog | null;
       try { log = await gateway.dungeonFight(runId, ordinal); }
       catch { log = null; }
-      if (!cancelled) setRead({ gateway, attempt, log });
+      if (cancelled) return;
+      if (!log) { setRead({ gateway, attempt, log }); return; }
+      const load = loadLooks({ ids: lookIdsFor(log), known: known.current, read: gateway.looks, refreshSkin: true,
+        onSettled: looks => setRead({ gateway, attempt, log, looks }) });
+      cancelLooks = load.cancel;
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; cancelLooks?.(); };
   }, [attempt, gateway, ordinal, runId]);
 
   return <div ref={focus} tabIndex={-1}>
-    {current?.log ? <PartyReplay log={current.log} title={title ?? (ordinal < 4 ? `Room ${ordinal}` : undefined)} {...options} />
+    {current?.log ? <PartyReplay log={current.log} title={title ?? (ordinal < 4 ? `Room ${ordinal}` : undefined)} {...options} appearances={current.looks} />
       : current ? <div className={styles.message}>
         <p role="status">Fight replay unavailable. The fight may still be unrevealed or no longer kept.</p>
         <button type="button" className={styles.button} onClick={() => {

@@ -101,7 +101,8 @@ export async function resetIdentity() {
   // 2.0 payments (SQL36 section 1): the orders (the cascade empties their PayPal records and the entitlements that name an order),
   // the entitlements and the provider events and reversals, all keyed by the account or the environment, outside the gladiators cascade.
   await sql`truncate public.payment_orders cascade`;
-  await sql`truncate public.entitlements, private.payment_events, private.payment_reversals`;
+  // SQL40 links each seasonal reward claim to its initial access entitlement and its reward grant back to that claim.
+  await sql`truncate public.entitlements, private.season_pass_reward_claims, private.payment_events, private.payment_reversals`;
   // SQL36 section 6: redemption and failure records are keyed by the account, outside the gladiators cascade.
   await sql`truncate private.coupon_redemptions, private.coupon_failures`;
   // Season rows and the standings archive have no foreign key to characters (Task 21), so the cascade does not reach them.

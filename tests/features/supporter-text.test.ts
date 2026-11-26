@@ -17,6 +17,25 @@ const shop = (status: SupporterShopRead['orders'][number]['status']): SupporterS
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('approved Supporter shop words', () => {
+  it('offers the three published skins with gear-free preview controls and replaces buy with the Looks shortcut for an owned skin', () => {
+    const data: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [
+      { sku: 'skin:ashroad-ronin', amountMinor: 299, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+      { sku: 'skin:threadstep-ninja', amountMinor: 299, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+      { sku: 'skin:bellgrove-guardian', amountMinor: 299, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+    ] };
+    const owner = { ...ownerFixture, looks: { ...ownerFixture.looks!, owned: ['skin:ashroad-ronin' as const] } };
+    const html = renderToStaticMarkup(createElement(SupporterShop, { owner, gateway: {} as GameGateway,
+      refresh: async () => {}, initialShop: data, openLooks: () => {} }));
+    expect(html).toContain('>Skins</h2>');
+    expect(html).toContain('Looks only. No combat bonuses.');
+    expect(html).toContain('View in Looks');
+    expect(html).not.toContain('aria-label="Buy Ashroad Ronin for $2.99"');
+    for (const name of ['Ashroad Ronin', 'Threadstep Ninja', 'Bellgrove Guardian']) {
+      expect(html).toContain(`aria-label="Preview ${name}"`);
+    }
+    for (const name of ['Threadstep Ninja', 'Bellgrove Guardian']) expect(html).toContain(`aria-label="Buy ${name} for $2.99"`);
+    expect(pendingText('skin:ashroad-ronin')).toBe('PayPal is still checking this payment. Your skin arrives when PayPal confirms it.');
+  });
   it('renders server-catalog prices, named controls and the coupon form without a browser', () => {
     const data: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [{ sku: 'supporter-banner', amountMinor: 349, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
       { sku: 'camp-dog', amountMinor: 399, currency: 'USD', renownPrice: null, maxPerAccount: 1 }, { sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 }] };
@@ -81,6 +100,20 @@ describe('approved Supporter shop words', () => {
 });
 
 describe('checkout card state and lifecycle', () => {
+  it('closes a skin confirmation when another device purchases it and the owned list refreshes', async () => {
+    const checkout = vi.fn(), controller = createCheckoutFlow('skin:ashroad-ronin', { checkout,
+      read: async () => shop('paid'), refresh: async () => {}, navigate: () => false });
+    controller.confirm();
+    expect(controller.snapshot().state).toBe('confirm');
+    controller.sync('owned');
+    expect(controller.snapshot().state).toBe('owned');
+    await controller.create();
+    expect(checkout).not.toHaveBeenCalled();
+  });
+  it('does not treat a paid historical skin receipt as current ownership on a legacy owner read', () => {
+    const { looks: _looks, ...legacyOwner } = ownerFixture;
+    expect(cardState('skin:ashroad-ronin', legacyOwner, [{ ...order('paid'), sku: 'skin:ashroad-ronin' }])).toBe('idle');
+  });
   it('derives ownership from active entitlements and does not revive a refunded cosmetic', () => {
     const owner = { ...ownerFixture, looks: { banner: null, pet: null, owned: ['camp-dog'] as const, bagSlotsBought: 0 } };
     const { looks: _looks, ...legacyOwner } = ownerFixture;

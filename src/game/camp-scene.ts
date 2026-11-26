@@ -280,6 +280,7 @@ type ActorView = {
 
 type PropGroup = Omit<PlacedImage, 'slices'> & {
   id: string;
+  atlas: string;
   frame: string;
   x: number;
   y: number;
@@ -333,6 +334,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let placements = new Map<string, Placement>();
   const views = new Map<string, ActorView>();
   const pets = new Map<string, { sprite: Sprite; pose: PetPose }>();
+  const petDefinitions = new Map(manifest.pets.map(pet => [pet.id, pet]));
   let campLife: CampLifeScene | null = null;
   let compact = !!deps.compact;
   let ambientBlocked = !!deps.ambientBlocked;
@@ -505,7 +507,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const slices = drawSlices(p, { w: f.w, anchorX: f.anchorX });
       const whole = slices.length === 1 && slices[0].left === -f.anchorX && slices[0].width === f.w;
       const group: PropGroup = {
-        id: p.id, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, images: [],
+        id: p.id, atlas, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, images: [],
         left: s.x - f.anchorX, top: s.y - f.anchorY, width: f.w, height: f.h, slices: [],
       };
       for (const slice of slices) {
@@ -519,25 +521,31 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     buildProps() {
-      for (const p of map.props) {
-        const group = this.makeProp(p, map.propsAtlas);
+      const entrance = manifest.homes.entrance;
+      const props = [...map.props.map(prop => ({ prop, atlas: map.propsAtlas })), entrance];
+      for (const { prop: p, atlas } of props) {
+        const group = this.makeProp(p, atlas);
         propGroups.push(group);
         if (p.animation) {
           const anim = manifest.animations[`prop-${map.propsAtlas}-${p.animation}`];
           if (anim) for (const image of group.images) animatedProps.push({ image, anim, index: -1 });
         }
-        if (p.interact === 'merchant-weapons' || p.interact === 'merchant-armor') {
-          const merchant = p.interact === 'merchant-weapons' ? 'weapons' : 'armor';
-          const f = manifest.atlases[map.propsAtlas].frames[p.frame];
+        const interaction = p.interact;
+        if (interaction === 'merchant-weapons' || interaction === 'merchant-armor' || interaction === 'home') {
+          const f = manifest.atlases[atlas].frames[p.frame];
           group.images.forEach((image, i) => {
             // Each slice answers only on its own drawn pixels (its crop of the frame, where opaque), so a click on the merchant
             // standing in front of the stall reaches the merchant, who talks (Task 11); the stall itself opens the shop.
             const area = new P.Geom.Rectangle(group.slices[i].left + f.anchorX, 0, group.slices[i].width, f.h);
             image.setInteractive({
               hitArea: area, useHandCursor: true,
-              hitAreaCallback: (rect: PhaserNS.Geom.Rectangle, x: number, y: number) => P.Geom.Rectangle.Contains(rect, x, y) && this.opaqueAt(p.frame, x, y),
+              hitAreaCallback: (rect: PhaserNS.Geom.Rectangle, x: number, y: number) => P.Geom.Rectangle.Contains(rect, x, y) && this.opaqueAt(p.frame, x, y, atlas),
             });
-            image.on('pointerup', (pointer: PhaserNS.Input.Pointer) => { if (!dragged(pointer)) deps.bridge.emit('open-merchant', { merchant }); });
+            image.on('pointerup', (pointer: PhaserNS.Input.Pointer) => {
+              if (dragged(pointer)) return;
+              if (interaction === 'home') deps.bridge.emit('open-home', {});
+              else deps.bridge.emit('open-merchant', { merchant: interaction === 'merchant-weapons' ? 'weapons' : 'armor' });
+            });
           });
         }
       }
@@ -722,7 +730,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       // The first world shows everyone where they are; later ones walk arrivals in from the gate.
       const initial = !worldApplied;
       worldApplied = true;
-      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, previous: placements });
+      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, previous: placements, manifest });
       placements = layout.placements;
       const now = deps.now();
       const seen = new Set<string>();
@@ -768,6 +776,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const focusId = initial ? deps.focusId?.() : null;
       const owner = focusId ? views.get(focusId) : undefined;
       if (owner) this.centerOnActor(owner);
+      deps.bridge.emit('home-rest-overflow', { slotIndex: next.slotIndex, actorIds: layout.sleepOverflow });
       deps.bridge.emit('roster', {
         inCamp: [...placements.keys()],
         away: layout.away.map(a => ({ gladiatorId: a.gladiatorId, name: a.name, location: a.location })),
@@ -1033,24 +1042,26 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
     /** Draw companions after all actor positions are current; tile occupancy includes other companions. */
     updatePets(now: number) {
-      const dog = manifest.pets.find(pet => pet.id === 'camp-dog'), wanted = new Set<string>();
-      const owners = (world?.actors ?? []).filter(actor => actor.looks?.pet === 'camp-dog');
+      const wanted = new Set<string>();
+      const owners = (world?.actors ?? []).filter(actor => actor.looks?.pet);
       if (!owners.length && !pets.size) return;
       const occupiedPets: TilePoint[] = [];
-      if (dog) for (const actor of owners.sort((a, b) => a.gladiatorId.localeCompare(b.gladiatorId))) {
+      for (const actor of owners.sort((a, b) => a.gladiatorId.localeCompare(b.gladiatorId))) {
+        const definition = petDefinitions.get(actor.looks?.pet ?? '');
         const v = views.get(actor.gladiatorId), placement = placements.get(actor.gladiatorId);
-        if (actor.looks?.pet !== 'camp-dog' || !v || !placement || v.walk?.remove) continue;
+        if (!definition || !v || !placement || v.walk?.remove) continue;
         const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);
         const pose = petPose({ ...placement, action: v.action === 'sleep' || v.action === 'sit' ? v.action : 'idle', facing: v.facing, position: { x: v.x, y: v.y }, occupied,
           walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace } : null }, map, now);
         if (!pose) continue;
         occupiedPets.push(pose); wanted.add(actor.gladiatorId);
-        const direction = manifest.directions[pose.dir], directional = dog.animations[pose.action];
+        const direction = manifest.directions[pose.dir], directional = definition.animations[pose.action];
         const animation = manifest.animations[direction.source === 'ne' ? directional.ne ?? directional.se : directional.se];
         const frame = animation.frames[reducedMotion ? 0 : frameIndex(animation, now + placement.routine.offsetMs)];
         let pet = pets.get(actor.gladiatorId);
-        if (!pet) { pet = { sprite: this.add.sprite(0, 0, dog.atlas, frame), pose }; pets.set(actor.gladiatorId, pet); }
-        const anchor = manifest.atlases[dog.atlas].frames[frame], point = worldToScreen(pose.x, pose.y), view = this.cameras.main.worldView;
+        if (!pet) { pet = { sprite: this.add.sprite(0, 0, definition.atlas, frame), pose }; pets.set(actor.gladiatorId, pet); }
+        else if (pet.sprite.texture.key !== definition.atlas) pet.sprite.setTexture(definition.atlas, frame);
+        const anchor = manifest.atlases[definition.atlas].frames[frame], point = worldToScreen(pose.x, pose.y), view = this.cameras.main.worldView;
         pet.pose = pose;
         pet.sprite.setFrame(frame).setOrigin(anchor.anchorX / anchor.w, anchor.anchorY / anchor.h).setFlipX(direction.flipX)
           .setPosition(point.x, point.y).setDepth(point.y + 0.01)
@@ -1431,7 +1442,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const feet = worldToScreen(fv.x, fv.y);
         for (const g of propGroups) {
           if (!g.occludes || feet.x < g.left - 8 || feet.x >= g.left + g.width + 8 || feet.y - 40 >= g.top + g.height || feet.y <= g.top) continue;
-          const mask = this.alphaMask(g.frame);
+          const mask = this.alphaMask(g.frame, g.atlas);
           if (hidesActor(g, (x, y) => mask.alpha[y * mask.width + x], feet)) hiding.add(g);
         }
       }

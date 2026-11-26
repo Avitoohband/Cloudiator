@@ -54,6 +54,27 @@ describe('dungeon grouping', () => {
   const tullia = { gladiatorId: 'tullia', activityId: 'bot-tullia', name: 'Tullia', level: 12, role: 'guard' } as const;
   const pip = { gladiatorId: 'pip', activityId: 'bot-pip', name: 'Pip', level: 3, role: 'skirmisher' } as const;
 
+  it('keeps each frozen human priority through a stamped v3 assignment', () => {
+    const humans = ['a', 'b'].map(id => {
+      const human = entrant(id);
+      return { ...human, build: { ...human.build, rulesVersion: 'v3' } };
+    });
+    const old = { ...input(humans), rulesVersion: 'v3' };
+    const entrants = humans.map((human, index) => ({ ...human,
+      targetPriority: index === 0 ? 'hardest-hitter' as const : 'fastest-attacker' as const }));
+    const active = { ...old, entrants, dungeonTargetingVersion: 1 as const };
+    const legacy = groupDungeon(old, 'strategy-group', RULES_V3).runs[0];
+    const picked = groupDungeon(active, 'strategy-group', RULES_V3).runs[0];
+    expect(legacy).not.toHaveProperty('dungeonTargetingVersion');
+    expect(picked).toHaveProperty('dungeonTargetingVersion', 1);
+    expect(picked.seats.map(seat => seat.kind === 'human' ? [seat.activityId, seat.targetPriority] : seat.kind))
+      .toEqual(legacy.seats.map(seat => seat.kind === 'human'
+        ? [seat.activityId, entrants.find(candidate => candidate.activityId === seat.activityId)!.targetPriority] : seat.kind));
+    expect(() => groupDungeon({ ...active, entrants: humans }, 'bad', RULES_V3)).toThrow(RangeError);
+    expect(() => groupDungeon({ ...old, entrants }, 'bad', RULES_V3)).toThrow(RangeError);
+    expect(() => groupDungeon({ ...active, dungeonTargetingVersion: 2 } as unknown as DungeonGroupingInput, 'bad', RULES_V3)).toThrow(RangeError);
+  });
+
   it('preserves the human groups and seats and fills only the frozen pool in run order', () => {
     const snapshot = input([entrant('a'), entrant('b'), entrant('c', 500), entrant('d', 1200)]);
     const baseline = groupDungeon(snapshot, 'bot-cap', RULES_V2);

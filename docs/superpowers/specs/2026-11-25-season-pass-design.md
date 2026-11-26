@@ -52,7 +52,7 @@ Reuse **Daily reward**, **Supporter shop**, **Continue to PayPal**, **Close**, *
 
 ## Data, server and anti-abuse
 
-**Recommended source 42 (`supabase/sql/42-season-pass.sql`), in the requested 39+ range.** Assign its migration identifier during implementation and sequence it after M42 payments and the actual intervening release migrations. The baseline SQL36 **M42** hardcodes the first three paid SKUs, limits grants to `paypal`, `renown` and `coupon`, and has Looks checks for the launch variants. Account locks, command receipts, provider reconciliation and owner-only entitlements already exist. [M42 payments source](../../../supabase/sql/36-payments.sql) · [Daily reward source](../../../supabase/sql/33-daily-reward.sql) · [Payments runbook](../../operations/payments.md).
+**Superseded 2026-11-25: Avi chose SQL40 for the season pass** (`supabase/sql/40-season-pass.sql`). Assign its migration identifier during implementation and sequence it after M42 payments and the actual intervening release migrations. The baseline SQL36 **M42** hardcodes the first three paid SKUs, limits grants to `paypal`, `renown` and `coupon`, and has Looks checks for the launch variants. Account locks, command receipts, provider reconciliation and owner-only entitlements already exist. [M42 payments source](../../../supabase/sql/36-payments.sql) · [Daily reward source](../../../supabase/sql/33-daily-reward.sql) · [Payments runbook](../../operations/payments.md).
 
 | Proposed record | Fields and integrity |
 | --- | --- |

@@ -52,7 +52,7 @@ it('shows the Health potion select under Stance with the four choices and its he
   const tree = form(owner).render();
   const fieldset = elements(tree).find(node => node.type === 'fieldset')!;
   const markup = html(fieldset);
-  expect(markup).toContain('<legend>Class and battle plan</legend>');
+  expect(markup).toMatch(/<legend(?: [^>]*)?>Class and battle plan<\/legend>/);
   expect(markup).toContain('<label for="build-potion">Health potion</label>');
   expect(elements(fieldset).filter(node => node.type === 'select').map(node => node.props.id)).toEqual(['build-stance', 'build-potion']);
   expect(markup).toMatch(/<option value="0">Never drink one<\/option>.*<option value="25">Below 25% health<\/option>.*<option value="40">Below 40% health<\/option>.*<option value="60" selected="">Below 60% health<\/option>/);

@@ -12,15 +12,18 @@ import { packAtlas, phaserAtlasJson } from './tools/atlas.mjs';
 import { decodePng, encodePng } from './tools/png.mjs';
 import { PALETTE } from './tools/palette.mjs';
 import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
+import { COSTUME_LAYERS } from './generators/skins.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
 import { PETS, renderPets } from './generators/pets.mjs';
 import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
+import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
 import { renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
+import { renderSeasonBanners, SEASON_LOOKS } from './generators/season-looks.mjs';
 import { CLOSEUP, CLOSEUP_THEMES, renderCloseups } from './generators/closeups.mjs';
 import { ATTACK_VARIANTS, CREATURE_ACTIONS, REQUIRED_ACTIONS, WALK_TILES_PER_SECOND } from './generators/poses.mjs';
 import { ANCHOR } from './generators/rig.mjs';
@@ -88,7 +91,7 @@ const propFrames = list => list.map(({ name, canvas, anchorX, anchorY, ...meta }
 // ----------------------------------------------------------------- actors
 const gladiator = renderGladiator();
 const RIG = [src('generators/rig.mjs'), src('generators/poses.mjs'), src('generators/outfits.mjs')];
-addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 32 }, RIG);
+addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 32 }, [...RIG, src('generators/skins.mjs')]);
 Object.assign(animations, gladiator.animations);
 const npcs = renderNpcs();
 addAtlas('npcs', 'actors/npcs.png', actorFrames(npcs.frames), 'actor', src('generators/npcs.mjs'), { columns: 24 }, RIG);
@@ -136,10 +139,22 @@ const effects = renderEffects();
 addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('generators/effects.mjs'), { columns: 8 });
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
-addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects.mjs'), { columns: 12 });
+addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects.mjs'), { columns: 12 }, [src('generators/season-looks.mjs')]);
+addAtlas('looks', 'ui/looks.png', renderSeasonBanners(), 'looks', src('generators/season-looks.mjs'));
 
 // ----------------------------------------------------------------- close-up battle backdrops
 addAtlas('closeups', 'battle/closeups.png', renderCloseups(), 'backdrop', src('generators/closeups.mjs'), { columns: 1 });
+
+// ----------------------------------------------------------------- homes
+const HOME_SOURCE = src('generators/homes.mjs');
+const homes = renderHomes();
+const entrance = renderHomeEntrance();
+addAtlas('camp-homes', 'camp/homes.png', propFrames([entrance]), 'props', HOME_SOURCE, { columns: 1 }, [src('generators/props.mjs')]);
+const homeEntrance = { atlas: 'camp-homes', prop: {
+  id: 'home-entrance@29,35', frame: entrance.name, x: 29, y: 35, w: entrance.footprint.w, d: entrance.footprint.d,
+  sortY: entrance.sortY, layer: entrance.layer, occludes: entrance.occludes, walkable: entrance.walkable, interact: 'home',
+} };
+addAtlas(homes.art.atlas, 'homes/room.png', homes.frames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 710 }, [src('generators/props.mjs')]);
 
 // ----------------------------------------------------------------- manifest
 const actionMap = (prefix, actions, ne) => Object.fromEntries(actions.map(a => [a, {
@@ -173,10 +188,11 @@ const manifest = {
       atlas: 'gladiators',
       anchor: { x: ANCHOR.x, y: ANCHOR.y },
       layers: GLADIATOR_LAYERS,
+      skinLayers: COSTUME_LAYERS,
       animations: actionMap('gladiator', [...REQUIRED_ACTIONS, ...Object.values(ATTACK_VARIANTS)], ['idle', 'walk']),
       attackVariants: ATTACK_VARIANTS,
       walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
-      notes: 'Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body, or body-female for a female body) with its clothes (cloth, or cloth-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Two-handed weapons hide offhand-shield; head gear hides every hair layer; head-helmet-crest only with head-helmet; accent and held are always drawn (held holds what is carried and the sleeper\'s eye cover). Frames stand on anchor, except the sleep frames, which carry their own (each frame\'s anchorPx and pivot: the bed\'s head tile centre, so the body lies along the bed); place every frame by its own pivot.',
+      notes: 'Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin draws its costume layer from skinLayers in place of clothes, accent, and equipment. Both looks draw held for carried props and the sleeper\'s eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed\'s head tile centre; place each frame by its own pivot.',
     },
     npcs: NPCS.map(n => ({ id: n.id, name: n.name, role: n.role, atlas: 'npcs', animations: actionMap(`npc-${n.id}`, ['idle', 'walk', 'talk', 'tend'], ['idle', 'walk']) })),
     creatures: CREATURES.map(c => ({ id: c.id, name: c.name, expedition: c.expedition, atlas: 'creatures', animations: actionMap(`creature-${c.id}`, CREATURE_ACTIONS, []) })),
@@ -190,6 +206,7 @@ const manifest = {
   campSeasonal: {
     christmas: { atlas: 'camp-christmas', props: campChristmasProps(camp, meta(christmas)) },
   },
+  homes: { ...homes.art, entrance: homeEntrance },
   campLife: {
     atlas: 'camp-animals',
     animals: CAMP_ANIMAL_IDS.map(id => ({ id, animations: actionMap(`camp-animal-${id}`, CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_ACTIONS) })),
@@ -210,6 +227,7 @@ const manifest = {
     notes: 'Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions.',
   },
   icons: icons.icons,
+  looks: SEASON_LOOKS,
   maps: [
     { id: 'camp', data: 'camp/map.json', tilesAtlas: 'camp', propsAtlas: 'camp-props' },
     ...['woodland', 'outpost', 'mountain'].map(id => ({ id, data: `expeditions/${id}-map.json`, tilesAtlas: id, propsAtlas: id })),

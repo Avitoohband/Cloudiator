@@ -47,7 +47,7 @@
 // (Task 19). Task 19: a player's profile cards offer ⚔ Spar a copy, which starts a spar at once.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { DailyRewardValue, Phase, SendFeedbackValue, WearTitleValue } from '@contracts/commands';
-import type { DailyRewardActions } from '../daily-reward/DailyRewardButton';
+import type { DailyRewardActions, GiftSeasonRequest } from '../daily-reward/DailyRewardButton';
 import { usePresentOwnerLevel } from '../audio/use-owner-sound';
 import type { PublicActivitySummary } from '@contracts/events';
 import type { OwnerState } from '@contracts/reads';
@@ -55,7 +55,7 @@ import { createLiveGateway, type GameGateway } from '../../lib/api/gateway';
 import type { LooksSample } from '../../lib/api/fixture-gateway';
 import { useGameState } from '../character/useGameState';
 import { CharacterPanel, PLAN_SECTION } from '../character/CharacterPanel';
-import { withOwnerLooks } from '../character/looks';
+import { skinRefundTransition, withOwnerLooks } from '../character/looks';
 import { receiptRows } from '../messages/receipts';
 import { ownRestingText } from '../character/activity-status';
 import { campViewReason } from '../character/actor-text';
@@ -82,6 +82,8 @@ import { InventoryPanel } from '../inventory/InventoryPanel';
 import { clearPayPalReturn, readPayPalReturn } from '../supporter/paypal-return';
 import { coalescedRead, type PayPalReturn } from '../supporter/useCheckout';
 import { supporterReadKey } from '../supporter/supporter-text';
+import { VisitorSeasonShop } from '../season-pass/SeasonPassShop';
+import { useSeasonPass } from '../season-pass/useSeasonPass';
 import { MarketPanel } from '../market/MarketPanel';
 import { ArenaMenu } from '../arena/ArenaMenu';
 import type { ArenaSample } from '../arena/ArenaPanel';
@@ -135,6 +137,9 @@ import { useJoining } from './useJoining';
 import { useSceneHistory } from './useSceneHistory';
 import { useSoundScene } from '../audio/sound';
 import { PracticeLayer, usePractice } from '../practice/usePractice';
+import type { HomeNotice } from '@contracts/homes';
+import { HomeGuestDialog } from '../homes/HomeGuestDialog';
+import { HomeOwnerPanel } from '../homes/HomeOwnerPanel';
 import { FriendsPanel, type FriendGateway } from '../friends/FriendsPanel';
 import { FriendSparScene } from '../friends/FriendSparScene';
 import { useFriendsLayer, type FriendTab } from '../friends/useFriendsLayer';
@@ -311,16 +316,27 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   useEffect(() => watchSeasonalTheme(SEASONAL_CALENDAR, clock, document, setSeasonalTheme), [clock]);
   const ownerId = owner?.gladiatorId ?? null;
   const world = useMemo(() => withOwnerLooks(publicWorld, owner), [publicWorld, owner]);
+  const lastWornSkin = useRef<Parameters<typeof skinRefundTransition>[0]>(null);
+  const [skinRefundNotice, setSkinRefundNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const previous = lastWornSkin.current;
+    if (skinRefundTransition(previous, owner)) {
+      setSkinRefundNotice(ownerId);
+    } else if (previous?.gladiatorId !== ownerId || owner?.looks?.skin) {
+      setSkinRefundNotice(null);
+    }
+    lastWornSkin.current = ownerId ? { gladiatorId: ownerId, skin: owner?.looks?.skin ?? null } : null;
+  }, [owner, ownerId]);
+  const skinRefunded = skinRefundNotice !== null && skinRefundNotice === ownerId;
   // The owner's league now (Task 16 fix round 1: the season-end notice shows while its gladiator fights in the league it moved down to).
   const ownLeague = owner?.progression.league ?? null;
-  // The looks of the gladiators the camp holds as world actors: a tournament replay watched from here reads only the others.
+  // Saved appearance can fill in while a replay waits for the fighters' current skins.
   const knownLooks = useMemo(() => appearancesOf(world?.actors), [world]);
   // The titles those actors wear now: the brackets show them under the entrants' names.
   const worldTitles = useMemo(() => titleLookupOf(world?.actors), [world]);
   // The display time the owner's resting line shows its return against (Task 23.10): it follows the shared clock by the minute.
   const nowMs = useMinuteNow(clock);
   const clockMode = useClockMode();
-  const menus = menusFor(viewer);
   // My bouts' lists: one store per reader and owner, a player's only (a visitor, or an account without a gladiator, sees Everyone alone).
   const boutsOwner = viewer === 'player' ? owner?.gladiatorId ?? null : null;
   const bouts = useMemo(() => (reads && boutsOwner ? createBoutsStore(reads) : null), [reads, boutsOwner]);
@@ -330,6 +346,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // Auth identity can change while both gladiator reads are still loading. Only the initial unknown session may adopt an account.
   const requestAccount = fixture ? (previewAs === 'visitor' ? null : 'fixture')
     : game.session.status === 'loading' ? undefined : game.session.status === 'signed-in' ? game.session.userId : null;
+  const homeGateway = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' && gateway.homeOwner && gateway.homeNotices && gateway.homeVisit
+    ? gateway as GameGateway & Required<Pick<GameGateway, 'homeOwner' | 'homeNotices' | 'homeVisit'>> : null;
+  const homeKey = homeGateway && owner ? requestAccount + ':' + owner.gladiatorId : null;
+  const seasonScope = !fixture && requestAccount !== undefined ? requestAccount ?? 'visitor' : null;
+  const season = useSeasonPass(seasonScope, gateway.seasonPass, nowMs, supporterReadKey(owner));
+  const menus = menusFor(viewer, { seasonalShop: season.pass?.phase === 'sale', homes: !!homeGateway });
   const [messagesRequest, setMessagesRequest] = useState<MessagesRequest | null>(null);
   const messageRequests = useRef(0);
   /** The result a Watch from Notifications opened (Task 31): the panel comes back on the page that holds it. */
@@ -438,6 +460,19 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     show('gladiators');
     friends.open(tab, rowId, watch, restore);
   }, [closeCard, show, friends.open]);
+  const [homeOverflow, setHomeOverflow] = useState<{ slotIndex: number; actorIds: string[] } | null>(null);
+  const [homeRequest, setHomeRequest] = useState<{ key: string; notice: HomeNotice } | null>(null);
+  const shownHomeRequest = homeRequest?.key === homeKey ? homeRequest : null;
+  useEffect(() => bridge.on('home-rest-overflow', setHomeOverflow), [bridge]);
+  useEffect(() => bridge.on('open-home', () => {
+    if (homeGateway) { closeCard(false); show('home'); }
+  }), [bridge, closeCard, show, homeGateway]);
+  const closeHomeVisit = useCallback((restore: boolean) => {
+    setHomeRequest(null);
+    if (restore && shownHomeRequest) {
+      setMessagesRequest({ tab: 'notifications', n: ++messageRequests.current, account: requestAccount, owner: choiceKey, row: 'home:' + shownHomeRequest.notice.id });
+    } else focusMessages();
+  }, [shownHomeRequest, requestAccount, choiceKey]);
   const [friendsCover, setFriendsCover] = useState(false);
   const closeFriends = friends.close;
   const dismissFriends = friends.dismiss;
@@ -446,14 +481,27 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const [inventorySection, setInventorySection] = useState<'inventory' | 'supporter'>('inventory');
   const [supporterMerchant, setSupporterMerchant] = useState<number | undefined>(undefined);
   const [inventoryRequest, setInventoryRequest] = useState(0);
+  const [seasonShopFocus, setSeasonShopFocus] = useState(false);
+  const [seasonGift, setSeasonGift] = useState<GiftSeasonRequest | null>(null);
+  const seasonRequests = useRef(0);
   const [paymentReturn, setPaymentReturn] = useState<{ reference: PayPalReturn; account: typeof requestAccount } | null>(null);
   const openedPayment = useRef<string | null>(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search), reference = readPayPalReturn(params);
     if (params.has('supporter')) clearPayPalReturn();
     if (reference) setPaymentReturn({ reference, account: undefined });
+    if (!reference && params.has('season-pass')) setSeasonGift({ id: ++seasonRequests.current, from: 'link' });
   }, []);
-  const openSupporter = useCallback(() => { setSupporterMerchant(shop?.request); setInventorySection('supporter'); setInventoryRequest(n => n + 1); show('inventory'); }, [show, shop?.request]);
+  const openSupporter = useCallback((seasonal = false) => {
+    setSeasonShopFocus(seasonal); setSupporterMerchant(shop?.request); setInventorySection('supporter'); setInventoryRequest(n => n + 1); show('inventory');
+  }, [show, shop?.request]);
+  const openSeasonShop = useCallback(() => { openSupporter(true); void season.refresh(); }, [openSupporter, season.refresh]);
+  const openSeasonGift = useCallback(() => {
+    setSeasonShopFocus(false);
+    send('escape');
+    setSeasonGift({ id: ++seasonRequests.current, from: 'shop' });
+    void season.refresh();
+  }, [send, season.refresh]);
   const sectionRequestHandled = useCallback((request: number) => { if (request === inventoryRequest) setInventorySection('inventory'); }, [inventoryRequest]);
   const returnHandled = useCallback((orderId: string) => {
     setPaymentReturn(current => current?.reference.orderId === orderId ? null : current);
@@ -502,12 +550,13 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         }
         if (!current) return;
         event.preventDefault();
-        close(current);
+        if (current === 'inventory' && seasonShopFocus) openSeasonGift();
+        else close(current);
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [close, closeCard]);
+  }, [close, closeCard, openSeasonGift, seasonShopFocus]);
 
   const shellRef = useRef<HTMLDivElement>(null);
   useFocusRescue(shellRef, focusCamp);
@@ -614,6 +663,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows((await reads.supporterShop()).orders, clock)) : undefined, [reads, clock, receiptsKey]);
   const messaging = useMemo<MessagingActions | undefined>(() => reads ? {
     feedback,
+    homeInvites: homeGateway && homeKey ? {
+      load: homeGateway.homeNotices,
+      open: notice => { closeCard(false); setHomeRequest({ key: homeKey, notice }); },
+    } : undefined,
     dungeonInvites: partyRead ? {
       items: partyRead.invites,
       open: invite => { closeCard(false); show('schedule'); openParty({ kind: 'invite', invite }); },
@@ -662,7 +715,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       await refreshOwner();
     },
   } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey,
-    fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey, partyRead, openParty, closeCard]);
+    fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey, partyRead, openParty, closeCard, homeGateway, homeKey]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).
   const openMyFeedback = useCallback(() => {
     send('escape');
@@ -868,6 +921,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // Where the owner's gladiator is in the world (`expedition:<id>` while away): the destination of a running expedition, for the XP bar.
   const ownActor = world?.actors.find(actor => actor.gladiatorId === ownerId);
   const ownLocation = ownActor?.location ?? null;
+  const openLooks = () => {
+    setGladiatorSection(3);
+    show('gladiator');
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false }));
+  };
+  const seasonShop = { pass: season.pass, failed: season.failed, focused: seasonShopFocus, refreshPass: season.refresh, onBack: openSeasonGift };
   const content = (id: MenuId) => {
     switch (id) {
       case 'gladiator': return <OwnShowoff actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
@@ -889,7 +948,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}
         initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} onSectionRequestHandled={sectionRequestHandled}
         paymentReturn={shownPaymentReturn} onReturnHandled={returnHandled}
-        openLooks={() => { setGladiatorSection(3); show('gladiator'); }} /> : null;
+        openLooks={openLooks} seasonShop={seasonScope ? seasonShop : undefined} />
+        : season.pass?.phase === 'sale' ? <VisitorSeasonShop season={seasonShop} /> : null;
       // Anyone browses; the command gateway is a player's only, so a visitor's or a new account's panel cannot send one.
       case 'market': return reads ? <MarketPanel key={ownerId ?? viewer} reads={reads} gateway={viewer === 'player' ? gateway : null} owner={owner} viewer={viewer}
         clock={clock} refreshOwner={game.refreshOwner} fixture={fixture} rules={game.rules} onProfile={(gladiatorId, name) => openRow(gladiatorId, null, name)} />
@@ -905,6 +965,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'results': return <ResultsMenu fixture={fixture} samples={samples} previewFailed={previewError} reads={reads} viewerId={ownerId} clock={clock}
         onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules}
         soundSeenThroughMs={!fixture && viewingCamp && !modal && !summaryOpen ? owner?.inbox.notificationsSeenMs : undefined} />;
+      case 'home': return homeGateway && <HomeOwnerPanel key={homeKey} gateway={homeGateway}
+        sleeper={ownActor && homeOverflow?.slotIndex === game.slotIndex && homeOverflow.actorIds.includes(ownActor.gladiatorId) ? ownActor : undefined}
+        onFriends={() => openFriends()} onPurchase={() => { void refreshOwner(); }} />;
       case 'settings': return <SettingsPanel prefs={savedPrefs} onChange={setPrefs} labels={labels} onLabels={setLabels} compact={compact} feedback={feedback}
         seasonal={{ enabled: seasonalEnabled, availability: seasonalTheme?.availability ?? NO_SEASONAL_THEME, onChange: setSeasonalDecorations }}
         onSeeMine={viewer === 'player' && owner?.inbox ? openMyFeedback : undefined} noGladiator={viewer === 'no-gladiator'} />;
@@ -923,6 +986,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       <MenuRail menus={menus} state={{ revealed: railShown, open }} place={prefs.place} send={send} onToggle={id => send({ toggle: id })}
         zoom={sceneUnavailable ? null : direction => bridge.emit('camera-zoom', { direction })} />
       <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={messaging} daily={daily} messagesRequest={currentMessagesRequest}
+        season={seasonScope && owner && viewer === 'player' ? { view: season, scope: seasonScope, gladiatorId: owner.gladiatorId, gateway,
+          request: seasonGift, onShop: openSeasonShop, onLooks: openLooks } : undefined}
+        visitorSeason={seasonScope ? { view: season, request: seasonGift, onShop: openSeasonShop } : undefined}
+        onOpenSeasonSheet={compact && season.pass?.season ? () => { send('escape'); setSeasonShopFocus(false); } : undefined}
         latestPatch={game.latestPatch} onChangeLook={openLook} onOpenMenu={show} onCreate={joining.offer} titles={noticeTitles} rules={game.rules} location={ownLocation} />
       {fixture && <p className={styles.pill} role="status">Fixture mode — progress is not saved online</p>}
       {fixtureRefused && <p className={styles.pill} role="status">Fixture preview is unavailable in this build.</p>}
@@ -943,6 +1010,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
             <p role="status" data-testid="look-saved">{savedLook ?? ''}</p>
             {savedLook && <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setLookSaved(null)}>×</button>}
           </div>
+          <div className={skinRefunded ? styles.signInNotice : styles.sr}>
+            <p role="status">{skinRefunded ? 'Skin refunded. Your normal look is back.' : ''}</p>
+            {skinRefunded && <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setSkinRefundNotice(null)}>×</button>}
+          </div>
           {signInNotice && <div className={styles.signInNotice} role="status">
             <p>{SIGN_IN_MESSAGES[signInNotice]}</p>
             <button type="button" className={styles.dismiss} aria-label="Dismiss" onClick={() => setSignInNotice(null)}>×</button>
@@ -952,8 +1023,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
         <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
-          paged={PAGED_MENUS.has(menu.id)} onClose={() => close(menu.id)}>{content(menu.id)}</MenuSurface>
+          paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'}
+          onClose={() => menu.id === 'inventory' && seasonShopFocus ? openSeasonGift() : close(menu.id)}>{content(menu.id)}</MenuSurface>
       ))}
+      {shownHomeRequest && homeGateway && <HomeGuestDialog key={shownHomeRequest.notice.id} notice={shownHomeRequest.notice}
+        gateway={homeGateway} visitor={ownActor} onClose={closeHomeVisit} />}
       {friendsOpen && friends.view && socialGateway && <FriendsPanel key={friends.view.serial} view={friends.view} gateway={socialGateway} compact={compact}
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
@@ -1007,7 +1081,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         <ChangeLookDialog key={owner.gladiatorId} owner={owner} gateway={reads} refresh={refreshLook} preview={fixture} onClose={closeLook} />
       )}
       <PracticeLayer practice={practice} owner={viewer === 'player' ? owner : null} rules={game.rules} />
-      {friends.replay && <FriendSparScene replay={friends.replay} onClose={closeFriends} />}
+      {friends.replay && <FriendSparScene replay={friends.replay} readLooks={reads?.looks} onClose={closeFriends} />}
       {titleOpen && pickerOwner && reads && (
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}
           onClose={closeTitle} />

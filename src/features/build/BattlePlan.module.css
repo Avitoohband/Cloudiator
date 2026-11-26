@@ -1,0 +1,93 @@
+.legend {
+  max-width: 100%;
+}
+
+.defaultPlan {
+  display: inline-block;
+  margin-inline-start: 0.45rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid #927149;
+  border-radius: 0.35rem;
+  color: #ffdf97;
+  font-size: 0.75rem;
+  font-weight: 650;
+  vertical-align: middle;
+}
+
+.selectors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.battlePlan .targetChoices {
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.targetLegend {
+  padding-inline: 0 0.45rem;
+  font-weight: 700;
+}
+
+.targetLegend > span {
+  margin-inline-end: 0.35rem;
+  vertical-align: text-bottom;
+}
+
+.help,
+.timing {
+  margin: 0.45rem 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.battlePlan .targetChoice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  margin: 0.4rem 0 0;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--field-line);
+  border-radius: 0.35rem;
+  background: #111b2d;
+  cursor: pointer;
+  text-transform: none;
+}
+
+.targetChoice[data-selected='true'] {
+  border-color: #a58552;
+  background: #292323;
+}
+
+.targetChoice input[type='radio'] {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--gold);
+}
+
+.targetCopy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.55rem;
+  overflow-wrap: anywhere;
+}
+
+.targetCopy > span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 480px) {
+  .selectors { grid-template-columns: 1fr; gap: 0; }
+  .targetCopy { display: grid; }
+}

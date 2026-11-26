@@ -178,6 +178,11 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL38: one upcoming afternoon plus a seven-day window for resolved parties and their invitations.
   'private.dungeon_parties': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.dungeon_party_members': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  // SQL44: fixed settings and catalogs, one home and up to six placements per player, and 48-hour invitations.
+  'private.home_settings': { retention: 'singleton' }, 'private.home_tiers': { retention: 'singleton' },
+  'private.home_trophies': { retention: 'singleton' }, 'private.homes': { retention: 'player' },
+  'private.home_placements': { retention: 'player' },
+  'private.home_invites': { retention: 'operational', windowSlots: 2 * RETENTION.slotsPerDay },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
   // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).
@@ -193,7 +198,12 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.economy_switches': { retention: 'singleton' },
   // 2.0 balance (SQL35 section 1, M41): one record per rules switch (today only v3), likewise.
   'private.rules_switches': { retention: 'singleton' },
-  // 2.0 payments (SQL36 section 1): the three-item price list and the one-row checkout switch, changed by the operator only.
+  // Season pass audit records are bounded at 28 UTC days and four cosmetic grants per owner and published pass.
+  'private.season_pass_days': { retention: 'player' }, 'private.season_pass_reward_claims': { retention: 'player' },
+  // The release definitions and normalized entitlement catalog only grow with operator-published content.
+  'private.season_passes': { retention: 'singleton' }, 'private.season_pass_tracks': { retention: 'singleton' },
+  'private.season_pass_milestones': { retention: 'singleton' }, 'private.entitlement_products': { retention: 'singleton' },
+  // 2.0 payments (SQL36 section 1): the price list and the one-row checkout switch, changed by the operator only.
   'public.paid_catalog': { retention: 'singleton' }, 'public.payment_settings': { retention: 'singleton' },
 });
 

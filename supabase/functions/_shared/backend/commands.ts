@@ -2,8 +2,9 @@ import type { ActivityChoice, GameCommand, Attributes, Phase } from '../contract
 import type { Actor } from './auth.ts';
 import type { AppearanceCommand, BuyBackCommand, CommandDatabase, InventoryCommand, MarketCommand, OptInCommand, PlanningCommand, ReadMessageCommand, SeeNotificationsCommand, SendFeedbackCommand, WearTitleCommand } from './database.ts';
 import { CATALOG_V1 } from '../domain/catalog-v1.ts';
+import { CATALOG_V2, DEEP_DEPTHS, isNewDungeonId } from '../domain/catalog-v2.ts';
 import { RULES_V1 } from '../domain/rules-v1.ts';
-import { RULES_V2 } from '../domain/rules-v2.ts';
+import { RULES_V4 } from '../domain/rules-v4.ts';
 import { validAppearance } from '../domain/appearance.ts';
 import { titleById } from '../domain/titles.ts';
 import { HEALTH_POTION_SHARES, POTION_STACK, isPotion } from '../domain/potions.ts';
@@ -19,11 +20,16 @@ const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const exact = (v: unknown, keys: string[]): v is Record<string, unknown> => record(v) && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k));
 const integer = (v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
 const oneOf = (v: unknown, values: readonly string[]) => typeof v === 'string' && values.includes(v);
+const afternoonIndex = (v: unknown) => typeof v === 'number' && integer(v, 0, Math.floor(Number.MAX_SAFE_INTEGER / RULES_V1.clock.slotMs) - 1)
+  && RULES_V1.clock.phases[v % RULES_V1.clock.phases.length] === 'afternoon';
+const dungeonShape = (id: unknown, mode: unknown) => typeof id === 'string' && Object.hasOwn(CATALOG_V2.dungeons, id)
+  && (mode === undefined || mode === 'standard' || mode === 'challenge' && isNewDungeonId(id));
 /** Exact scheduled choice and a known destination. The active version and level are checked in SQL. */
 const choiceShape = (choice: unknown): choice is ActivityChoice => record(choice)
   && ((exact(choice, ['kind']) && oneOf(choice.kind, ['training', 'rest', 'arena']))
-    || (exact(choice, ['kind', 'expeditionId']) && choice.kind === 'expedition' && oneOf(choice.expeditionId, Object.keys(CATALOG_V1.expeditions)))
-    || (exact(choice, ['kind', 'dungeonId']) && choice.kind === 'dungeon' && oneOf(choice.dungeonId, Object.keys(CATALOG_V1.dungeons))));
+    || (exact(choice, ['kind', 'expeditionId']) && choice.kind === 'expedition' && oneOf(choice.expeditionId, Object.keys(CATALOG_V2.expeditions)))
+    || ((exact(choice, ['kind', 'dungeonId']) || exact(choice, ['kind', 'dungeonId', 'dungeonMode']))
+      && choice.kind === 'dungeon' && dungeonShape(choice.dungeonId, choice.dungeonMode)));
 const attributeKeys = ['strength', 'agility', 'vitality', 'endurance', 'precision'];
 const allocation = (v: unknown) => exact(v, attributeKeys) && Object.values(v).every(n => integer(n, 0, RULES_V1.attributes.maximumPoints))
   && Object.values(v).reduce<number>((sum, n) => sum + (n as number), 0) <= RULES_V1.attributes.maximumPoints;
@@ -44,13 +50,13 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'edit-schedule': {
       const choice = value.choice;
       valid = shape('expectedVersion', 'phase', 'choice') && integer(value.expectedVersion, 1) && oneOf(value.phase, RULES_V1.clock.phases)
-        && choiceShape(choice) && choiceAllowedInPhase(value.phase as Phase, choice, RULES_V2); break;
+        && choiceShape(choice) && choiceAllowedInPhase(value.phase as Phase, choice, RULES_V4); break;
     }
     // The whole day in one save: exactly the three parts, each a valid choice its part allows.
     case 'edit-day-schedule': {
       const day = value.day;
       valid = shape('expectedVersion', 'day') && integer(value.expectedVersion, 1) && exact(day, [...RULES_V1.clock.phases])
-        && RULES_V1.clock.phases.every(phase => { const choice = day[phase]; return choiceShape(choice) && choiceAllowedInPhase(phase, choice, RULES_V2); }); break;
+        && RULES_V1.clock.phases.every(phase => { const choice = day[phase]; return choiceShape(choice) && choiceAllowedInPhase(phase, choice, RULES_V4); }); break;
     }
     // The optional health-potion share (one of the shares) and the optional free reset (2.0 balance: exactly true), each alone or both.
     case 'queue-build': {
@@ -103,12 +109,17 @@ export function parseCommand(value: unknown): GameCommand | null {
       valid = shape('sparId', 'decision') && uuid(value.sparId) && oneOf(value.decision, ['accept', 'decline']); break;
     case 'cancel-spar-invite': valid = shape('sparId') && uuid(value.sparId); break;
     case 'create-dungeon-party': {
-      const { phases, slotMs } = RULES_V1.clock;
-      const { slotIndex } = value;
-      valid = shape('dungeonId', 'slotIndex', 'targetGladiatorId') && uuid(value.targetGladiatorId)
-        && oneOf(value.dungeonId, Object.keys(CATALOG_V1.dungeons))
-        && typeof slotIndex === 'number' && integer(slotIndex, 0, Math.floor(Number.MAX_SAFE_INTEGER / slotMs) - 1)
-        && phases[slotIndex % phases.length] === 'afternoon'; break;
+      const fields = ['dungeonId', 'slotIndex', 'targetGladiatorId'];
+      if (Object.hasOwn(value, 'dungeonMode')) fields.push('dungeonMode');
+      valid = shape(...fields) && uuid(value.targetGladiatorId) && dungeonShape(value.dungeonId, value.dungeonMode)
+        && afternoonIndex(value.slotIndex); break;
+    }
+    case 'plan-deep': case 'cancel-deep': {
+      const fields = value.kind === 'plan-deep' ? ['slotIndex', 'depth'] : ['slotIndex'];
+      if (Object.hasOwn(value, 'expectedVersion')) fields.push('expectedVersion');
+      valid = shape(...fields) && afternoonIndex(value.slotIndex)
+        && (value.expectedVersion === undefined || integer(value.expectedVersion, 1))
+        && (value.kind === 'cancel-deep' || typeof value.depth === 'number' && Object.hasOwn(DEEP_DEPTHS, value.depth)); break;
     }
     case 'invite-to-dungeon-party':
       valid = shape('partyId', 'expectedVersion', 'targetGladiatorId') && uuid(value.partyId)
@@ -163,6 +174,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
   'create-dungeon-party': true, 'invite-to-dungeon-party': true, 'answer-dungeon-party-invite': true,
   'cancel-dungeon-party-invite': true, 'leave-dungeon-party': true, 'cancel-dungeon-party': true,
+  'plan-deep': true, 'cancel-deep': true,
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
@@ -175,7 +187,8 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
+    & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -209,6 +222,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       const result = await deps.database.dungeonPartiesRead(actor, dungeonPartiesRead);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
+    if (exact(body, ['kind']) && body.kind === 'read-deep') {
+      const result = await deps.database.deepRead?.(actor);
+      return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
+        : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+    }
     const command = parseCommand(body);
     if (!command) return jsonResponse({ ok: false, code: 'invalid' }, 400, origin);
     if (!COMMAND_KINDS.includes(command.kind)) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
@@ -222,6 +240,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     if (isDungeonPartyCommandKind(command.kind)) {
       const result = await deps.database.dungeonPartyCommand(actor, command as Extract<GameCommand, { kind: typeof command.kind }>);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (command.kind === 'plan-deep' || command.kind === 'cancel-deep') {
+      const result = await deps.database.deepCommand?.(actor, command);
+      return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
+        : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     }
     const result = command.kind === 'create-character' ? await deps.database.createGladiator(actor, command)
       : command.kind === 'set-tournament-opt-in' ? await deps.database.setTournamentOptIn(actor, command as OptInCommand)

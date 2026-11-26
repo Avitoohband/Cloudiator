@@ -1,6 +1,7 @@
 import type { ItemReward } from '@contracts/events';
 import type { GameMessage, GameNotification, HistoryEntry, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { trainingDailyLimit } from '@domain/economy';
 import { applyXp } from '@domain/inventory';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -131,7 +132,7 @@ function expeditionLines(expeditions: readonly GameNotification[]): AwayLine[] {
 function dungeonLine(result: GameNotification): AwayLine {
   const outcome = dungeonOutcome(result.summary, 'you');
   const dungeon = result.summary.dungeon;
-  const label = result.destination ?? (dungeon ? CATALOG_V1.dungeons[dungeon.id]?.name : null) ?? 'Dungeon';
+  const label = result.destination ?? (dungeon ? CATALOG_V2.dungeons[dungeon.id]?.name : null) ?? 'Dungeon';
   const prefix = `${label}: `;
   const main = dungeon?.partyWon && dungeon.terminalFight === 4 && result.summary.success ? 'your party won'
     : outcome?.startsWith(prefix) ? outcome.slice(prefix.length) : outcome ?? 'finished';
@@ -199,7 +200,8 @@ function xpSummary(owner: OwnerState, rules: Rules, nowMs: number, xpGained: num
   const view = xpView(owner, rules, nowMs);
   let levelBefore: number | null = null;
   let gainedFill = 0;
-  if (trusted && xpGained > 0) {
+  // At the level cap result XP is still reported, so subtracting gross awards cannot recover a prior level.
+  if (trusted && xpGained > 0 && !(rules.version === 'v4' && view.max)) {
     const level = owner.progression.level;
     const earned = view.xp + rules.progression.xpPerCurrentLevel * (level * (level - 1) / 2);
     if (Number.isSafeInteger(earned) && earned >= xpGained) {
@@ -234,7 +236,7 @@ export function buildAwaySummary({ owner, rules, sinceMs, nowMs, results, rests,
 
   const totals = { xpGained: 0, gold: 0, renown: 0, overflowItems: 0, overflowGold: 0 };
   let canCountOverflow = true;
-  const byKind: Record<GameNotification['kind'], GameNotification[]> = { arena: [], tournament: [], expedition: [], dungeon: [], training: [] };
+  const byKind: Record<GameNotification['kind'], GameNotification[]> = { arena: [], tournament: [], expedition: [], dungeon: [], deep: [], training: [] };
   for (const result of recent) {
     const reward = result.summary.rewards;
     totals.xpGained += reward.xp;
@@ -255,6 +257,7 @@ export function buildAwaySummary({ owner, rules, sinceMs, nowMs, results, rests,
     ...tournamentLines(byKind.tournament, history),
     ...expeditionLines(byKind.expedition),
     ...dungeonLines(byKind.dungeon),
+    ...byKind.deep.map((run): AwayLine => ({ kind: 'deep', label: 'The Deep', main: run.summary.success ? 'Delve cleared' : 'Delve ended' })),
     trainingLine(byKind.training, owner.progression.unspentAttributePoints),
   ].filter((line): line is AwayLine => line !== null);
   if (overflowGold > 0) lines.push({ kind: 'overflow', label: 'Bag full',

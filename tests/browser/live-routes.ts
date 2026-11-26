@@ -409,6 +409,7 @@ function socialRead(route: Route): Promise<void> | undefined {
   try { kind = (request.postDataJSON() as { kind?: unknown } | null)?.kind; } catch { return; }
   if (kind === 'read-friends') return emptyFriends(route);
   if (kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
+  if (kind === 'read-deep') return json(route, { ok: false, code: 'unavailable' }, 503);
 }
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });

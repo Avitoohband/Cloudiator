@@ -15,11 +15,12 @@ const MINUTE_MS = 60_000;
 /** A planned activity that can become a Rest: every kind but Rest itself. */
 export type PlannedKind = Exclude<ActivityChoice['kind'], 'rest'>;
 /** Why a planned activity became a Rest: its cost was more than the stamina it found, or it was a Training past the day's limit. */
-export type RestReason = 'stamina' | 'limit';
+export type RestReason = 'stamina' | 'limit' | 'deep';
+const DEEP_RESTED = 'You rested instead. Your attempt is still available.';
 
-const KIND: Record<PlannedKind, string> = { training: 'Training', expedition: 'Expedition', arena: 'Arena', dungeon: 'Dungeon' };
+const KIND: Record<PlannedKind, string> = { training: 'Training', expedition: 'Expedition', arena: 'Arena', dungeon: 'Dungeon', deep: 'The Deep' };
 /** "an Expedition", "a Dungeon", "Arena", "Training": the kind as the running note names it. */
-const ARTICLED: Record<PlannedKind, string> = { training: 'Training', expedition: 'an Expedition', arena: 'Arena', dungeon: 'a Dungeon' };
+const ARTICLED: Record<PlannedKind, string> = { training: 'Training', expedition: 'an Expedition', arena: 'Arena', dungeon: 'a Dungeon', deep: 'The Deep' };
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The daily Training limit of `rules` (v2's when `rules` has none: only v2 has a limit, so only v2 ever gives this reason). */
 const limitOf = (rules: Rules) => trainingDailyLimit(rules) ?? trainingDailyLimit(RULES_V2)!;
@@ -71,6 +72,7 @@ const reasonText = (reason: RestReason, rules: Rules) => (reason === 'stamina' ?
  */
 export function runningRestLines({ planned, destination, reason, had, needed }: { planned: PlannedKind; destination: string | null; reason: RestReason; had: number | null; needed: number | null },
   rules: Rules): { what: string; instead: string; planned: string } {
+  if (reason === 'deep') return { what: 'Resting', instead: DEEP_RESTED, planned: 'The Deep' };
   const numbers = reason === 'stamina' && had !== null && needed !== null ? ` (had ${had}, needed ${needed})` : '';
   return { what: 'Resting', instead: `instead of ${KIND[planned]}: ${reasonText(reason, rules)}`,
     planned: `Planned: ${KIND[planned]}${destination ? ` · ${destination}` : ''}${numbers}` };
@@ -82,6 +84,7 @@ export function runningRestLines({ planned, destination, reason, had, needed }: 
  * (`slotTimeText`); one that cannot be shown ('') is left out.
  */
 export function runningRestNotice({ phase, planned, reason, ends, next }: { phase: Phase; planned: PlannedKind; reason: RestReason; ends: string; next: string }, rules: Rules): string {
+  if (reason === 'deep') return DEEP_RESTED;
   const at = (time: string) => (/^\d/.test(time) ? `at ${time}` : time);
   return `${capital(phase)} is resting now instead of ${ARTICLED[planned]} (${reasonText(reason, rules)}).${ends ? ` It ends ${ends}.` : ''}`
     + ` A change to the ${phase} starts with the next ${phase}${next ? `, ${at(next)}` : ''}.`;
@@ -101,11 +104,12 @@ export function restedActivityName({ planned, destination }: { planned: PlannedK
 export function restedNoteLines(rest: { planned: PlannedKind; destination: string | null; reason: RestReason }, name: string | null,
   rules: Rules): { title: string; lines: string[] } {
   return { title: `${name ?? 'Your gladiator'} rested instead of ${restedActivityName(rest)}`,
-    lines: [rest.reason === 'stamina' ? 'Not enough stamina' : `Training limit: ${limitOf(rules)} a game day`] };
+    lines: [rest.reason === 'deep' ? DEEP_RESTED : rest.reason === 'stamina' ? 'Not enough stamina' : `Training limit: ${limitOf(rules)} a game day`] };
 }
 
 /** The owner's own Results line for such a rest: "Aster rested instead of Expedition: not enough stamina" (others still read "finished resting"). */
 export function restedResultText(name: string, { planned, reason }: { planned: PlannedKind; reason: RestReason }, rules: Rules): string {
+  if (reason === 'deep') return DEEP_RESTED;
   return `${name} rested instead of ${KIND[planned]}: ${reason === 'stamina' ? 'not enough stamina' : `Training limit, ${limitOf(rules)} a game day`}`;
 }
 
@@ -118,6 +122,7 @@ export function restedResultText(name: string, { planned, reason }: { planned: P
 export function restingNowText({ name, planned, destination, reason, had, needed }: {
   name: string; planned: PlannedKind; destination: string | null; reason: RestReason; had: number | null; needed: number | null;
 }, rules: Rules): { heading: string; text: string } {
+  if (reason === 'deep') return { heading: 'The Deep', text: DEEP_RESTED };
   if (reason === 'limit') return { heading: 'Training limit', text: `${name} is resting instead of Training: ${limitOf(rules)} Trainings a game day.` };
   const what = planned === 'expedition' || planned === 'dungeon'
     ? destination ? `the ${destination} ${planned}` : planned === 'expedition' ? 'an expedition' : 'a dungeon'

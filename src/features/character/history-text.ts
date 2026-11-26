@@ -6,6 +6,7 @@
 // row and no longer names its opponent. Times go through the shared formatter in the form the device's clock setting asks for.
 import type { HistoryCounts, HistoryEntry, HistoryKind } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import type { ClockMode } from '../../lib/clock-setting';
 import type { OwnRewards } from '../../lib/api/reads';
 import { replayKept } from '../../lib/replay-retention';
@@ -79,7 +80,7 @@ function ordinal(n: number): string {
 }
 /** A catalog item's name ("Iron helmet", "Salvage"), with its count when more than one. */
 function itemText(item: { catalogId: string; quantity: number }): string {
-  const name = item.catalogId === 'salvage' ? CATALOG_V1.salvage.name : CATALOG_V1.items[item.catalogId]?.name ?? capital(item.catalogId.split(':')[0].replace(/-/g, ' '));
+  const name = item.catalogId === 'salvage' ? CATALOG_V1.salvage.name : CATALOG_V2.items[item.catalogId]?.name ?? capital(item.catalogId.split(':')[0].replace(/-/g, ' '));
   return item.quantity > 1 ? `${name} ×${item.quantity}` : name;
 }
 /**
@@ -101,8 +102,8 @@ function rewardParts(entry: HistoryEntry, rewards: OwnRewards | null | undefined
 }
 
 /** The destination's name, or "Expedition" for one this client does not know. */
-const expeditionName = (id: string | null) => (id !== null && Object.hasOwn(CATALOG_V1.expeditions, id)
-  ? CATALOG_V1.expeditions[id as keyof typeof CATALOG_V1.expeditions].name : 'Expedition');
+const expeditionName = (id: string | null) => (id !== null && Object.hasOwn(CATALOG_V2.expeditions, id)
+  ? CATALOG_V2.expeditions[id as keyof typeof CATALOG_V2.expeditions].name : 'Expedition');
 
 /**
  * One row of the history. Kept: ▶ Watch and the opponent while the server's time is before its expiry; gone: dimmed, no opponent, "replay

@@ -16,7 +16,7 @@ afterEach(() => { for (const directory of directories.splice(0)) rmSync(director
 function exportedSite(content = '<main>Cloudiator</main>', headers: string | null = headersFile(null)) {
   const directory = mkdtempSync(join(tmpdir(), 'cloudiator-static-'));
   directories.push(directory);
-  for (const route of ['', 'game', 'auth/callback', 'replay', 'expedition', 'dungeon']) {
+  for (const route of ['', 'game', 'auth/callback', 'replay', 'expedition', 'dungeon', 'deep']) {
     mkdirSync(join(directory, route), { recursive: true });
     writeFileSync(join(directory, route, 'index.html'), content);
   }

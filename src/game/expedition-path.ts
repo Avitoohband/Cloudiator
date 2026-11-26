@@ -3,7 +3,7 @@
 // progress from the stage core (src/game/expedition-stage.ts). Movement uses the manifest walking
 // speed, so the feet keep pace with the walk cycle; it is a function of display time alone.
 import type { Direction, MapData, TilePoint } from './assets';
-import { EXPEDITION_ENCOUNTERS, JOURNEY, type JourneyPoint, type RouteProgress } from './expedition-stage';
+import { journeyPoints, type EncounterCount, type JourneyPoint, type RouteProgress } from './expedition-stage';
 import { facingFor, findPath, gridFromMap, pathLength, pointAlong, type Grid } from './paths';
 
 export type EncounterSpot = { gladiator: TilePoint; enemy: TilePoint; facing: Direction; enemyFacing: Direction; creature: string };
@@ -21,8 +21,9 @@ export type JourneyMap = {
   map: MapData;
   grid: Grid;
   points: Record<JourneyPoint, TilePoint>;
-  /** Encounters 1 to 3, in order. */
+  /** The route's encounters, in order. */
   encounters: EncounterSpot[];
+  legs: [JourneyPoint, JourneyPoint][];
   /** Cached walkable paths between journey points. */
   paths: Map<string, TilePoint[] | null>;
   /** Cached wander points around each search spot. */
@@ -71,25 +72,32 @@ export const REST_PATTERN = { sitMs: 120_000, sleepMs: 240_000 } as const;
 export const SEARCH_PATTERN = { crouchMs: 2_500, lookMs: 2_500, reach: 1.5 } as const;
 
 /** Every leg the journey walks: the route in order, and from each encounter back to the safe point after a defeat. */
-const LEGS: [JourneyPoint, JourneyPoint][] = [
-  ...JOURNEY.slice(1).map((to, i): [JourneyPoint, JourneyPoint] => [JOURNEY[i], to]),
-  ...Array.from({ length: EXPEDITION_ENCOUNTERS }, (_, i): [JourneyPoint, JourneyPoint] => [`encounter-${i + 1}` as JourneyPoint, 'safe']),
-];
+function routeLegs(count: EncounterCount): JourneyMap['legs'] {
+  const points = journeyPoints(count);
+  return [
+    ...points.slice(1).map((to, i): [JourneyPoint, JourneyPoint] => [points[i], to]),
+    ...Array.from({ length: count }, (_, i): [JourneyPoint, JourneyPoint] => [`encounter-${i + 1}` as JourneyPoint, 'safe']),
+  ];
+}
 
 export function journeyMap(map: MapData): JourneyMap {
   const e = map.expedition;
-  if (!e || e.encounters.length !== 3 || e.searchSpots.length !== 4) throw new Error(`${map.id} is not an expedition map`);
+  const count = e?.encounters.length;
+  if (!e || (count !== 3 && count !== 4) || e.searchSpots.length !== count + 1) throw new Error(`${map.id} is not an expedition map`);
+  const fourth = e.encounters[3];
   const points = {
     start: e.start, end: e.end, safe: e.safePoint,
     'search-1': e.searchSpots[0], 'search-2': e.searchSpots[1], 'search-3': e.searchSpots[2], 'search-4': e.searchSpots[3],
     'encounter-1': { x: e.encounters[0].x, y: e.encounters[0].y },
     'encounter-2': { x: e.encounters[1].x, y: e.encounters[1].y },
     'encounter-3': { x: e.encounters[2].x, y: e.encounters[2].y },
+    'encounter-4': fourth ? { x: fourth.x, y: fourth.y } : e.end,
+    'search-5': e.searchSpots[4] ?? e.end,
   } satisfies Record<JourneyPoint, TilePoint>;
   const encounters = [...e.encounters].sort((a, b) => a.index - b.index).map(enc => ({
     gladiator: { x: enc.x, y: enc.y }, enemy: { x: enc.enemyX, y: enc.enemyY }, facing: enc.facing, enemyFacing: enc.enemyFacing, creature: enc.creature,
   }));
-  return { map, grid: gridFromMap(map), points, encounters, paths: new Map(), wander: new Map() };
+  return { map, grid: gridFromMap(map), points, encounters, legs: routeLegs(count), paths: new Map(), wander: new Map() };
 }
 
 /** The walkable path between two journey points (null if the map has none). */
@@ -115,7 +123,7 @@ export function wanderPoints(journey: JourneyMap, spot: JourneyPoint): WanderPoi
   for (const p of journey.map.props) for (let y = p.y; y < p.y + p.d; y += 1) for (let x = p.x; x < p.x + p.w; x += 1) avoid.add(`${x},${y}`);
   for (const e of journey.encounters) avoid.add(key(e.gladiator)).add(key(e.enemy));
   for (const [name, p] of Object.entries(journey.points)) if (name !== spot) avoid.add(key(p));
-  for (const [from, to] of LEGS) if (from !== spot && to !== spot) for (const p of legPath(journey, from, to) ?? []) avoid.add(key(p));
+  for (const [from, to] of journey.legs) if (from !== spot && to !== spot) for (const p of legPath(journey, from, to) ?? []) avoid.add(key(p));
   const candidates: { wander: WanderPoint; sx: number; sy: number }[] = [];
   for (let dy = -1; dy <= 1; dy += 1) {
     for (let dx = -1; dx <= 1; dx += 1) {

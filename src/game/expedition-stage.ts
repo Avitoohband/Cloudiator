@@ -16,12 +16,15 @@ export const EXPEDITION_MS = RULES_V1.clock.slotMs;
 /** Encounters on every expedition (the catalog's `encounters`); after the last one the gladiator heads home. */
 export const EXPEDITION_ENCOUNTERS = 3;
 export const ENCOUNTER_INTERVAL_MS = EXPEDITION_MS / (EXPEDITION_ENCOUNTERS + 1);
+export type EncounterCount = 3 | 4;
 /** The gladiator leaves its search spot this long before the next encounter is due, to wait at the spot. */
 export const EXPEDITION_APPROACH_MS = 45_000;
 
 /** Named points of the journey, in route order; the scene resolves them on the expedition map. */
 export const JOURNEY = ['start', 'search-1', 'encounter-1', 'search-2', 'encounter-2', 'search-3', 'encounter-3', 'search-4', 'end'] as const;
-export type JourneyPoint = (typeof JOURNEY)[number] | 'safe';
+export type JourneyPoint = (typeof JOURNEY)[number] | 'encounter-4' | 'search-5' | 'safe';
+const DEEP_JOURNEY: readonly JourneyPoint[] = [...JOURNEY.slice(0, -1), 'encounter-4', 'search-5', 'end'];
+export const journeyPoints = (count: EncounterCount): readonly JourneyPoint[] => count === 4 ? DEEP_JOURNEY : JOURNEY;
 
 export type ExpeditionPhase = 'depart' | 'exploration' | 'encounter' | 'safe-return' | 'returning' | 'arrived' | 'preparing' | 'settled';
 
@@ -80,6 +83,7 @@ export type ExpeditionBattle = {
 
 export type ExpeditionSceneState = {
   readonly activityId: string;
+  readonly encounterCount?: 4;
   readonly displayNowMs: number;
   readonly phase: ExpeditionPhase;
   /** Revealed stages in order, for the activity log. */
@@ -88,8 +92,8 @@ export type ExpeditionSceneState = {
   /** Position on the 80-minute strip; null until the departure is revealed. */
   readonly progress: { readonly startMs: number; readonly endMs: number; readonly fraction: number; readonly minute: number } | null;
   readonly route: RouteProgress | null;
-  /** The search spot (1 to 4) the gladiator is heading to or searching at. */
-  readonly searchSpot: 1 | 2 | 3 | 4 | null;
+  /** The current route's search spot. */
+  readonly searchSpot: 1 | 2 | 3 | 4 | 5 | null;
   /** The latest revealed encounter that has a battle log, for playback in the scene. */
   readonly battle: ExpeditionBattle | null;
   /** The gladiator's health, read from the latest battle log (running health during a fight). */
@@ -159,7 +163,7 @@ export function encounterOutcome(stage: RevealedStage, next: RevealedStage | und
 
 export const isFinal = (stage: RevealedStage) => stage.kind === 'settlement' || (stage.kind === 'return' && stage.endsAtMs <= stage.startedAtMs);
 const point = (name: string) => name as JourneyPoint;
-const segmentOf = (from: JourneyPoint) => Math.max(0, JOURNEY.indexOf(from as (typeof JOURNEY)[number]));
+const segmentOf = (from: JourneyPoint, count: EncounterCount) => Math.max(0, journeyPoints(count).indexOf(from));
 
 /** A leg the journey walks: the gladiator sets off from `from` for `to` at `atMs` (display time). */
 export type StageWalk = { readonly atMs: number; readonly from: JourneyPoint; readonly to: JourneyPoint };
@@ -171,11 +175,11 @@ export type StageWalk = { readonly atMs: number; readonly from: JourneyPoint; re
  * (`approach`, from `stage.endsAtMs - EXPEDITION_APPROACH_MS`, never before `leave`). `journeyAt` follows these legs and
  * `stageWalks` lists them, so the rule lives here once and the two cannot drift.
  */
-function legsOf(stage: RevealedStage, last: RevealedStage | undefined, n: number) {
+function legsOf(stage: RevealedStage, last: RevealedStage | undefined, n: number, count: EncounterCount) {
   const here = point(n ? `encounter-${n}` : 'start');
   const leave = last ? last.endsAtMs + REPLAY_OUTRO_MS : stage.startedAtMs;
   const spot = point(`search-${n + 1}`);
-  const next = point(n >= EXPEDITION_ENCOUNTERS ? 'end' : `encounter-${n + 1}`);
+  const next = point(n >= count ? 'end' : `encounter-${n + 1}`);
   const search: StageWalk = { atMs: leave, from: here, to: spot };
   const approach: StageWalk = { atMs: Math.max(leave, stage.endsAtMs - EXPEDITION_APPROACH_MS), from: spot, to: next };
   return { here, leave, search, approach };
@@ -190,12 +194,12 @@ function legsOf(stage: RevealedStage, last: RevealedStage | undefined, n: number
  * gladiator leaves the scene from where it waited (the trail's end) or rested (the safe point), in the
  * pose it had there.
  */
-function journeyAt(t: number, stage: RevealedStage, current: VisibleStage, upToCurrent: RevealedStage[], encounterOf: Map<RevealedStage, number>, failed: boolean): RouteProgress {
+function journeyAt(t: number, stage: RevealedStage, current: VisibleStage, upToCurrent: RevealedStage[], encounterOf: Map<RevealedStage, number>, failed: boolean, count: EncounterCount): RouteProgress {
   const go = (from: JourneyPoint, to: JourneyPoint, since: number, then: RouteProgress['then']): RouteProgress =>
-    ({ segment: segmentOf(from), from, to, walkedMs: Math.max(0, t - since), then });
+    ({ segment: segmentOf(from, count), from, to, walkedMs: Math.max(0, t - since), then });
   const last = [...upToCurrent].reverse().find(s => s.kind === 'encounter');
   const n = last ? encounterOf.get(last)! : 0;
-  const { here, leave, search, approach } = legsOf(stage, last, n);
+  const { here, leave, search, approach } = legsOf(stage, last, n, count);
   if (current.final) {
     if (!failed) return go('end', 'end', stage.startedAtMs, 'leave');
     // It has rested at the safe point since the walk back that began after its defeat (or with the return stage).
@@ -221,7 +225,7 @@ function journeyAt(t: number, stage: RevealedStage, current: VisibleStage, upToC
  * listed, and a search's wander time is part of the search, not of any walk. The same goes for a fight, its result poses and a
  * rest, which stay where they are.
  */
-export function stageWalks(timeline: RevealedTimeline): StageWalk[] {
+export function stageWalks(timeline: RevealedTimeline, count: EncounterCount = EXPEDITION_ENCOUNTERS): StageWalk[] {
   const walks: StageWalk[] = [];
   const { stages } = timeline;
   let encounters = 0;
@@ -230,7 +234,7 @@ export function stageWalks(timeline: RevealedTimeline): StageWalk[] {
     if (stage.kind === 'encounter') { last = stage; encounters += 1; return; }
     if (isFinal(stage)) return;
     // The same legs as `journeyAt` follows (`legsOf`).
-    const { here, leave, search, approach } = legsOf(stage, last, Math.min(encounters, EXPEDITION_ENCOUNTERS));
+    const { here, leave, search, approach } = legsOf(stage, last, Math.min(encounters, count), count);
     if (stage.kind === 'return') { walks.push({ atMs: leave, from: here, to: 'safe' }); return; }
     // The stage is current until the next one starts; a leg that no display time reaches while it is current is not walked.
     const until = stages[i + 1]?.startedAtMs ?? Infinity;
@@ -240,7 +244,7 @@ export function stageWalks(timeline: RevealedTimeline): StageWalk[] {
   return walks;
 }
 
-export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: number): ExpeditionSceneState {
+export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: number, count: EncounterCount = EXPEDITION_ENCOUNTERS): ExpeditionSceneState {
   const t = displayNowMs;
   const revealed = timeline.stages.filter(stage => stage.revealedAtMs <= t);
   const summary = timeline.summary && timeline.summary.settledAtMs <= t ? structuredClone(timeline.summary) : null;
@@ -259,7 +263,7 @@ export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: 
     const outcome = encounter !== null && !inProgress ? encounterOutcome(stage, revealed[i + 1]) : null;
     return {
       id: stage.id, kind: stage.kind,
-      label: inProgress ? `Encounter ${encounter}` : stage.label,
+      label: inProgress ? count === 4 ? stage.label.replace(/:\s*(victory|defeat)\s*$/i, '') : `Encounter ${encounter}` : stage.label,
       startedAtMs: stage.startedAtMs, endsAtMs: stage.endsAtMs,
       encounter, inProgress, outcome,
       replay: encounter !== null && !inProgress && !!stage.battleLog && !replayExpired,
@@ -304,8 +308,8 @@ export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: 
   // Journey.
   const outcomes = stages.filter(s => s.encounter !== null && s.outcome !== null);
   const failed = outcomes.some(s => s.outcome === 'defeat') || revealed.some(s => s.kind === 'return' && !isFinal(s));
-  const route = currentStage && current ? journeyAt(t, currentStage, current, revealed.slice(0, index + 1), encounterOf, failed) : null;
-  const searchSpot = route && route.to.startsWith('search-') ? (Number(route.to.slice('search-'.length)) as 1 | 2 | 3 | 4) : null;
+  const route = currentStage && current ? journeyAt(t, currentStage, current, revealed.slice(0, index + 1), encounterOf, failed, count) : null;
+  const searchSpot = route && route.to.startsWith('search-') ? (Number(route.to.slice('search-'.length)) as 1 | 2 | 3 | 4 | 5) : null;
 
   const outcome: ExpeditionSceneState['outcome'] = !complete ? null : summary ? (summary.success ? 'success' : 'failure') : failed ? 'failure' : 'success';
   const progress = startMs === null ? null : (() => {
@@ -315,6 +319,7 @@ export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: 
 
   return freeze({
     activityId: timeline.activityId,
+    ...(count === 4 ? { encounterCount: count } : {}),
     displayNowMs: t,
     phase,
     stages,
@@ -340,7 +345,9 @@ export function renderExpeditionStage(timeline: RevealedTimeline, displayNowMs: 
 export function expeditionRevealMarks(state: ExpeditionSceneState): number[] {
   if (state.complete || !state.progress) return [];
   // Each encounter's start, and the arrival after the last one.
-  const marks = Array.from({ length: EXPEDITION_ENCOUNTERS + 1 }, (_, i) => state.progress!.startMs + (i + 1) * ENCOUNTER_INTERVAL_MS);
+  const count = state.encounterCount ?? EXPEDITION_ENCOUNTERS;
+  const interval = EXPEDITION_MS / (count + 1);
+  const marks = Array.from({ length: count + 1 }, (_, i) => state.progress!.startMs + (i + 1) * interval);
   if (state.current) marks.push(state.current.endsAtMs);
   return [...new Set(marks)].filter(mark => mark > state.displayNowMs).sort((a, b) => a - b);
 }

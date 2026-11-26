@@ -95,7 +95,7 @@ describe('RULES_V2', () => {
 
 describe('retained rules', () => {
   it('retains v1 and v2, frozen, and Arena re-exports the same registry', () => {
-    expect(Object.keys(RETAINED_RULES)).toEqual(['v1', 'v2', 'v3']);
+    expect(Object.keys(RETAINED_RULES)).toEqual(['v1', 'v2', 'v3', 'v4']);
     expect(RETAINED_RULES.v1).toBe(RULES_V1);
     expect(RETAINED_RULES.v2).toBe(RULES_V2);
     expect(Object.isFrozen(RETAINED_RULES)).toBe(true);
@@ -105,7 +105,7 @@ describe('retained rules', () => {
   it('answers a retained version and refuses any other', () => {
     expect(retainedRules('v1')).toBe(RULES_V1);
     expect(retainedRules('v2')).toBe(RULES_V2);
-    for (const version of ['v4', 'V2', '', 'toString', '__proto__', 'constructor', 2, null, undefined, {}]) {
+    for (const version of ['v5', 'V2', '', 'toString', '__proto__', 'constructor', 2, null, undefined, {}]) {
       expect(() => retainedRules(version), String(version)).toThrow(new RangeError('Unsupported rules version'));
     }
   });

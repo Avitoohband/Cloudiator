@@ -14,16 +14,17 @@ import styles from './shell.module.css';
 /** A sheet closes when its top is dragged down at least this far. */
 const SWIPE_PX = 50;
 
-export function MenuSurface({ menu, open, covered = false, paged = false, onClose, children }: {
+export function MenuSurface({ menu, open, covered = false, paged = false, wide = false, onClose, children }: {
   menu: MenuDef; open: boolean;
   /** A menu of pages (Task 30): the phone sheet opens tall. */
   paged?: boolean;
+  wide?: boolean;
   /** A profile card replaces the panel while it is open (no room beside it, Task 21): hidden and inert until the card closes. */
   covered?: boolean;
   onClose(): void; children: ReactNode;
 }) {
   const [{ lists, size, width }, setPrefs] = useMenuPrefs();
-  const supportsWide = menu.id === 'inventory' || menu.id === 'gladiator' || menu.id === 'market';
+  const supportsWide = wide || menu.id === 'inventory' || menu.id === 'gladiator' || menu.id === 'market';
   const surface = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);

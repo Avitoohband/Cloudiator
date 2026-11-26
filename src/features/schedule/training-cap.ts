@@ -2,7 +2,7 @@
 // The point cap and the daily allowance come from economy.ts's accessors (`trainingCap`, `trainingDailyLimit`), never from numbers
 // written here: under v1 there is no cap and no daily limit, and the Schedule keeps its old words.
 import type { Schedule } from '@contracts/commands';
-import { trainingCap, trainingDailyLimit } from '@domain/economy';
+import { maximumProgressionLevel, trainingCap, trainingDailyLimit } from '@domain/economy';
 import type { Rules } from '@domain/types';
 
 /**
@@ -10,7 +10,7 @@ import type { Rules } from '@domain/types';
  * cap at its level, whether Training is full (gives no point), and the first level whose cap is above its points (`nextLevel`: the
  * next level while there is room). Null when the rules have no cap (v1) or the numbers are not safe integers (level ≥ 1, earned ≥ 0).
  */
-export type TrainingRoom = { earned: number; cap: number; level: number; full: boolean; nextLevel: number } | null;
+export type TrainingRoom = { earned: number; cap: number; level: number; full: boolean; nextLevel: number; finalLevel?: boolean } | null;
 
 const count = (value: unknown, minimum: number): value is number => Number.isSafeInteger(value) && (value as number) >= minimum;
 
@@ -19,6 +19,12 @@ export function trainingRoom(progression: { level: number; earnedAttributePoints
   if (!count(level, 1) || !count(earned, 0)) return null;
   const cap = trainingCap(rules, level);
   if (cap === null) return null;
+  if (rules.version === 'v4') {
+    const max = maximumProgressionLevel(rules);
+    let nextLevel = level + 1;
+    while (nextLevel <= max && (trainingCap(rules, nextLevel) ?? 0) <= earned) nextLevel++;
+    return { earned, cap, level, full: earned >= cap, nextLevel: Math.min(nextLevel, max), finalLevel: nextLevel > max };
+  }
   if (earned < cap) return { earned, cap, level, full: false, nextLevel: level + 1 };
   // The cap is base + perLevel × level (economy.ts): the first level whose cap is above `earned` is ⌊(earned − base) / perLevel⌋ + 1.
   const perLevel = trainingCap(rules, 2)! - trainingCap(rules, 1)!, base = trainingCap(rules, 1)! - perLevel;
@@ -35,6 +41,7 @@ const whenRuns = (cost: number) => (cost === 0 ? 'When Training runs, it costs n
  */
 export function trainingHint(room: TrainingRoom, cost: number): string {
   if (!room) return `Practice yard: builds experience. ${costs(cost)}`;
+  if (room.finalLevel) return `${room.full ? 'Training gives no more attribute points.' : 'Training still earns points, up to 140.'} ${whenRuns(cost)}`;
   if (!room.full) return `Practice yard: +1 attribute point, up to ${room.cap} at level ${room.level} (you have ${room.earned}). ${whenRuns(cost)}`;
   return `Training is full: ${room.earned} points, and level ${room.level} allows ${room.cap}. It gives nothing until level ${room.nextLevel}. ${whenRuns(cost)}`;
 }

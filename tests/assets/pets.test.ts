@@ -21,14 +21,10 @@ const LEAGUE_ICONS = ['platinum', 'diamond'];
 // Captured from 99d4e89 before adding the pet or appending icons.
 const OLD_ICONS = ['money', 'renown', 'stamina', 'xp', 'level', 'hp', 'training', 'rest', 'expedition', 'arena', 'tournament', 'market', 'schedule', 'clock', 'inventory', 'salvage', 'morning', 'afternoon', 'evening', 'sword', 'axe', 'spear', 'bow', 'shield', 'armor-light', 'armor-heavy', 'hood', 'helmet', 'boots-light', 'boots-heavy', 'berserker', 'guardian', 'duelist', 'bronze', 'silver', 'gold', 'champion'];
 const UNCHANGED_OUTPUTS = {
-  'actors/creatures.7fb9aafcfb.png': '7fb9aafcfbc924f5066edbe8c38e4d084eee21fb76aec00a2a61b7ff7e38997a',
-  'actors/creatures.json': '6c57e38b7c569c811fd069eb9f751cee75b92aa54593286edbe635d3df250286',
   'actors/gladiators.24d6c39284.png': '24d6c39284be05eb68a4b0c008f5d49f2762886479c65848ee6b30f17a9b7e57',
   'actors/gladiators.json': '9564a6e4195b271bf6785976b87918fea5cc2ea1ff6822739efdfe65e4c1f1f8',
   'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
-  'battle/closeups.40286aa291.png': '40286aa291866656106e374b6bbf8550dbd2d2eff43849aff8b6d97c1ba81a89',
-  'battle/closeups.json': 'd96e56548d06136b28cfbde75402d920d794ae7429e5e145ea9ba2c83be04d77',
   'camp/map.json': '3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66',
   'camp/props.b2b178ef35.png': 'b2b178ef35165fbc9060971260a48b36f1e21c0e1d25fe0575930090bc14ed2b',
   'camp/props.json': 'df207616073ceea9ad943d6163d1bf74bc0f64d6dd6a084736f2f056197cf599',
@@ -187,6 +183,31 @@ describe('Supporter icons and existing art', () => {
 
   it('preserves the bytes of the pre-existing atlases and maps', () => {
     for (const [file, hash] of Object.entries(UNCHANGED_OUTPUTS)) expect(sha256(readFileSync(join(PUBLIC, file))), file).toBe(hash);
+  });
+
+  it('preserves all retained frame pixels and geometry when extending the PvE atlases', () => {
+    // Hashes of the former frames in the 3735a30 asset package, in packed order.
+    const retained = [
+      ['creatures', 174, '93756f2f078325e983c370d016945b1091cfafb6d09a1195ff9a0f80cd3bf7f9'],
+      ['closeups', 5, 'aa465f6f86285a42a04b39b553214c4b122d64beea6eebe79ca5673f39232638'],
+      ['icons', 41, '89ced680383593025602a906f516a8a14dcc00e25afa9b5d0f0de392b196658b'],
+    ] as const;
+    const manifest = readJson(join(PUBLIC, 'manifest.json'));
+    for (const [key, count, expected] of retained) {
+      const atlas = manifest.atlases[key];
+      const table = readJson(join(PUBLIC, atlas.data));
+      const image = decodePng(readFileSync(join(PUBLIC, atlas.image)));
+      const hash = createHash('sha256');
+      const names = Object.keys(table.frames);
+      expect(names.length, key).toBeGreaterThan(count);
+      for (const name of names.slice(0, count)) {
+        const frame = table.frames[name];
+        const rect = frame.frame;
+        hash.update(name).update(JSON.stringify(frame));
+        for (let y = rect.y; y < rect.y + rect.h; y++) hash.update(image.rgba.subarray((y * image.width + rect.x) * 4, (y * image.width + rect.x + rect.w) * 4));
+      }
+      expect(hash.digest('hex'), key).toBe(expected);
+    }
   });
 });
 

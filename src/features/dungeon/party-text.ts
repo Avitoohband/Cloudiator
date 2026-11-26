@@ -1,14 +1,14 @@
-import type { ApiErrorCode, DungeonId } from '@contracts/commands';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import type { ApiErrorCode, DungeonSiteId } from '@contracts/commands';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { RULES_V1 } from '@domain/rules-v1';
 import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 import type { ClockMode } from '../../lib/clock-setting';
 import { slotTimeText } from '../schedule/slot-time';
 
-export const dungeonName = (id: DungeonId): string => CATALOG_V1.dungeons[id].name;
+export const dungeonName = (id: DungeonSiteId): string => CATALOG_V2.dungeons[id].name;
 export const afternoonText = (slot: number, nowMs: number, clock: ClockMode): string =>
   `Next afternoon · ${slotTimeText(slot * RULES_V1.clock.slotMs, nowMs, clock)}`;
-export const partyInviteText = (name: string, dungeon: DungeonId) => `${name} invited you to ${dungeonName(dungeon)}.`;
+export const partyInviteText = (name: string, dungeon: DungeonSiteId) => `${name} invited you to ${dungeonName(dungeon)}.`;
 export const INVITE_CLOSED = 'This invite is no longer available.';
 export const PARTY_CANCELLED = 'This party was cancelled. Your repeating schedule applies.';
 export const PARTY_CHANGED = 'This party changed. Review it and try again.';

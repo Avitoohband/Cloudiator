@@ -1,7 +1,8 @@
 import { RULES_V1 } from '../domain/rules-v1.ts';
 import { RULES_V2 } from '../domain/rules-v2.ts';
 import { RULES_V3 } from '../domain/rules-v3.ts';
-import { hasV2Economy, isRulesV3, requireRetained } from '../domain/rules.ts';
+import { RULES_V4 } from '../domain/rules-v4.ts';
+import { hasV2Economy, isRulesV3, isRulesV4, requireRetained } from '../domain/rules.ts';
 import { trainingDailyLimit, trainingPoints } from '../domain/economy.ts';
 import { validateBuild } from '../domain/build.ts';
 import { activityCost, deriveStats } from '../domain/stats.ts';
@@ -40,7 +41,7 @@ export const COORDINATION_RETRY = Object.freeze({ attempts: 3, delayMs: 250, jit
 export { WorkerFailure } from './failure.ts';
 export type { FailureCode } from './failure.ts';
 
-const ACTIVITY_KINDS: readonly Exclude<ActivityKind, 'dungeon'>[] = ['training', 'rest', 'expedition', 'arena', 'tournament'];
+const ACTIVITY_KINDS: readonly Exclude<ActivityKind, 'dungeon' | 'deep'>[] = ['training', 'rest', 'expedition', 'arena', 'tournament'];
 /*
  * Patch 1.6 (spec "Worker"): every executor is written once over `rules`, the retained constant of the job's own version
  * (`RULES_V1`, `RULES_V2`) passed by reference, never a copy (`requireRetained` refuses one with its own message). Each refuses
@@ -72,6 +73,7 @@ export function prepareActivity(input: PreparationInput, rules: Rules): Preparat
   const derived = deriveStats(validation.snapshot, rules);
   const costs = Object.fromEntries(ACTIVITY_KINDS.map(kind => [kind, activityCost(rules.activityStamina[kind], derived.overload)])) as ActivityCosts;
   if (hasV2Economy(rules)) costs.dungeon = activityCost(rules.activityStamina.dungeon, derived.overload);
+  if (isRulesV4(rules)) costs.deep = activityCost(rules.activityStamina.deep, derived.overload);
   const arenaFighter = makeFighter(validation.snapshot, 'arena', rules);
   return { rulesVersion: rules.version, snapshot: structuredClone(validation.snapshot) as PreparationResult['snapshot'], derived,
     // The level and earned points were validated above (safe integers, level ≥ 1, earned ≥ the creation points).
@@ -332,7 +334,7 @@ function simulate(rules: Rules): JobExecutor {
           return io.database.tournamentBoutInput(job.id, job.token)
             .then(read => simulateTournamentBout(input as TournamentBoutInput, read, job.seed, rules));
         }
-      } else if ((input as { choice?: { kind?: unknown } }).choice?.kind === 'expedition') {
+      } else if (['expedition', 'deep'].includes((input as { choice?: { kind?: string } }).choice?.kind ?? '')) {
         // Both the snapshot and its build were frozen under the job's version, or the trip is mixed: refused, never planned.
         const trip = input as { rulesVersion?: unknown; build?: { rulesVersion?: unknown } | null };
         if (trip.rulesVersion !== rules.version || trip.build?.rulesVersion !== rules.version) throw new WorkerFailure('unsupported-rules');
@@ -361,7 +363,8 @@ export function executorsFor(rules: Rules): Readonly<Partial<Record<Exclude<JobK
  * under v1 settles on v1 after the switch to v2 (spec "Rules versioning"). Both stay until a later patch proves no v1 job is
  * left (runbook, "Retained-rule deployments").
  */
-export const DEFAULT_EXECUTORS: ExecutorRegistry = Object.freeze({ v1: executorsFor(RULES_V1), v2: executorsFor(RULES_V2), v3: executorsFor(RULES_V3) });
+export const DEFAULT_EXECUTORS: ExecutorRegistry = Object.freeze({ v1: executorsFor(RULES_V1), v2: executorsFor(RULES_V2),
+  v3: executorsFor(RULES_V3), v4: executorsFor(RULES_V4) });
 
 /**
  * One bounded invocation: settle, then prepare, then pair, then reveal (≤20 simple), then any pairing its own coordination

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ActivityId, Attributes, ClassId, DungeonId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
+import type { ActivityId, Attributes, ClassId, DungeonSiteId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
 import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
@@ -7,11 +7,13 @@ import type {
 } from '@contracts/reads';
 import { validAppearance, type Appearance } from '@domain/appearance';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { DAY_MS } from '@domain/daily-reward';
 import { isFeedbackCategory } from '@domain/feedback';
 import { applyXp } from '@domain/inventory';
 import { STAMINA_POTION } from '@domain/potions';
 import { RULES_V1 } from '@domain/rules-v1';
+import { RULES_V4 } from '@domain/rules-v4';
 import { TITLES_V1, titleById } from '@domain/titles';
 import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournament-id';
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
@@ -262,8 +264,8 @@ export async function readProfile(client: SupabaseClient, id: GladiatorId): Prom
 }
 
 type DungeonFightRef = NonNullable<RevealedStage['fight']>;
-const dungeonIdOf = (value: unknown): DungeonId | null =>
-  typeof value === 'string' && Object.hasOwn(CATALOG_V1.dungeons, value) ? value as DungeonId : null;
+const dungeonIdOf = (value: unknown): DungeonSiteId | null =>
+  typeof value === 'string' && Object.hasOwn(CATALOG_V2.dungeons, value) ? value as DungeonSiteId : null;
 const fightOrdinal = (value: unknown): value is DungeonFightRef['ordinal'] => value === 1 || value === 2 || value === 3 || value === 4;
 /** A run key is `dungeon:<slot>:<catalog id>:<positive run number>`, not a member's activity UUID. */
 export function parseDungeonFightRef(runId: unknown, ordinal: unknown): DungeonFightRef | null {
@@ -276,10 +278,11 @@ function dungeonOutcome(value: unknown): NonNullable<PublicActivitySummary['dung
   if (!record(value)) return null;
   const id = dungeonIdOf(value.id);
   return id && fightOrdinal(value.terminalFight) && typeof value.partyWon === 'boolean'
-    ? { id, terminalFight: value.terminalFight, partyWon: value.partyWon } : null;
+    ? { id, terminalFight: value.terminalFight, partyWon: value.partyWon,
+      ...(value.dungeonMode === 'standard' || value.dungeonMode === 'challenge' ? { dungeonMode: value.dungeonMode } : {}) } : null;
 }
 
-const RESULT_KINDS: readonly unknown[] = ['training', 'rest', 'expedition', 'arena', 'tournament', 'dungeon'];
+const RESULT_KINDS: readonly unknown[] = ['training', 'rest', 'expedition', 'arena', 'tournament', 'dungeon', 'deep'];
 const RESULTS: readonly unknown[] = ['completed', 'victory', 'defeat'];
 /** Public completions contain only outcome and replay metadata, even when a signed-in owner reads them. */
 function publicCompletion(value: unknown): PublicActivitySummary | undefined {
@@ -292,7 +295,9 @@ function publicCompletion(value: unknown): PublicActivitySummary | undefined {
   const { activityId, success, settledAtMs } = value;
   const resolvedKind = value.resolvedKind as PublicActivitySummary['resolvedKind'], result = value.result as PublicActivitySummary['result'];
   const dungeon = resolvedKind === 'dungeon' ? dungeonOutcome(value.dungeon) : null;
+  const depth = resolvedKind === 'deep' && record(value.deep) ? value.deep.depth : null;
   return { activityId, resolvedKind, result, success, settledAtMs, replayExpiry,
+    ...((depth === 15 || depth === 20 || depth === 25 || depth === 30) ? { deep: { depth } } : {}),
     ...(dungeon ? { dungeon } : {}), ...(resolvedKind === 'arena' && value.arenaMode === 'unranked' ? { arenaMode: 'unranked' } : {}) };
 }
 
@@ -602,7 +607,7 @@ export type NotificationsRead = {
   rested?: RestedActivity[];
 };
 type NotificationRow = { id: unknown; settled_at_ms: unknown; summary: unknown; destination: unknown; gladiators?: unknown };
-const NOTIFICATION_KINDS: readonly string[] = ['training', 'expedition', 'arena', 'tournament', 'dungeon'];
+const NOTIFICATION_KINDS: readonly string[] = ['training', 'expedition', 'arena', 'tournament', 'dungeon', 'deep'];
 const NOTIFICATION_SELECT = 'id,slot_index,settled_at_ms,summary,destination:requested->>expeditionId,gladiators(level,xp,newer:activities(count))';
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 /**
@@ -668,9 +673,9 @@ function gameNotifications(shown: readonly ReturnType<typeof notificationRowOf>[
     if (!row) return [];
     const kind = row.summary.resolvedKind as GameNotification['kind'];
     const dungeon = kind === 'dungeon' ? dungeonOutcome(row.summary.dungeon) : null;
-    const destination = dungeon ? CATALOG_V1.dungeons[dungeon.id].name
-      : kind === 'expedition' && typeof row.destination === 'string' && Object.hasOwn(CATALOG_V1.expeditions, row.destination)
-        ? CATALOG_V1.expeditions[row.destination as keyof typeof CATALOG_V1.expeditions].name : null;
+    const destination = dungeon ? CATALOG_V2.dungeons[dungeon.id].name : kind === 'deep' ? 'The Deep'
+      : kind === 'expedition' && typeof row.destination === 'string' && Object.hasOwn(CATALOG_V2.expeditions, row.destination)
+        ? CATALOG_V2.expeditions[row.destination as keyof typeof CATALOG_V2.expeditions].name : null;
     return [{ activityId: row.id, kind, settledAtMs: row.settledAtMs, summary: row.summary, destination, levelAfter: levels[i] }];
   });
 }
@@ -698,7 +703,9 @@ export async function readNotifications(client: SupabaseClient): Promise<Notific
   const page = rows.slice(0, NOTIFICATIONS_PAGE);
   const fetchedAt = page.map(row => Number(row.settled_at_ms)).filter(Number.isSafeInteger);
   const newestSettledMs = fetchedAt.length ? Math.max(...fetchedAt) : null;
-  const progress = notificationProgress(page.map(row => row.gladiators).find(value => value !== null && value !== undefined));
+  const current = notificationProgress(page.map(row => row.gladiators).find(value => value !== null && value !== undefined));
+  // Capped XP still appears on results. Those gross awards cannot reconstruct level transitions.
+  const progress = clock.rulesVersion === RULES_V4.version && current?.level === RULES_V4.progressionPolicy.levelCap ? null : current;
   return { items: gameNotifications(page.map(notificationRowOf), progress), newestSettledMs };
 }
 
@@ -722,7 +729,7 @@ export function parseResultsSince(gladiatorId: string, sinceMs: number): string 
  */
 export async function readResultsSince(client: SupabaseClient, gladiatorId: GladiatorId, sinceMs: number): Promise<ResultsSinceRead> {
   const id = parseResultsSince(gladiatorId, sinceMs);
-  const { serverNowMs } = await readRevision(client);
+  const { serverNowMs, rulesVersion } = await readRevision(client);
   if (!whole(serverNowMs)) throw new GatewayReadError('unavailable');
 
   const rows: (NotificationRow & { slot_index: unknown })[] = [];
@@ -748,7 +755,8 @@ export async function readResultsSince(client: SupabaseClient, gladiatorId: Glad
   const within = rows.map(row => wholeOf(row.settled_at_ms)).map(time => time !== null && time > sinceMs && time <= serverNowMs ? time : null);
   const shown = rows.map((row, index) => within[index] === null ? null : notificationRowOf(row));
   const settled = within.filter((time): time is number => time !== null);
-  const now = notificationProgress(rows[0]?.gladiators);
+  const current = notificationProgress(rows[0]?.gladiators);
+  const now = rulesVersion === RULES_V4.version && current?.level === RULES_V4.progressionPolicy.levelCap ? null : current;
   const totalXp = shown.reduce((sum, row) => sum + (row?.summary.rewards.xp ?? 0), 0);
   const earned = now && whole(now.level) && now.level >= 1 && whole(now.xp) && now.xp < now.level * RULES_V1.progression.xpPerCurrentLevel
     ? xpEarned(now.level, now.xp) : null;
@@ -766,25 +774,25 @@ export async function readResultsSince(client: SupabaseClient, gladiatorId: Glad
  * gladiator's name. Owner only: other players never see a reason or the planned activity.
  */
 export type RestedActivity = {
-  activityId: string; settledAtMs: number | null; planned: 'training' | 'expedition' | 'arena' | 'dungeon'; destination: string | null;
-  reason: 'stamina' | 'limit'; name: string | null;
+  activityId: string; settledAtMs: number | null; planned: 'training' | 'expedition' | 'arena' | 'dungeon' | 'deep'; destination: string | null;
+  reason: 'stamina' | 'limit' | 'deep'; name: string | null;
 };
 type RestedRow = { id?: unknown; settled_at_ms?: unknown; fallback?: unknown; planned?: unknown; expedition?: unknown; dungeon?: unknown; gladiators?: unknown };
-const PLANNED: readonly string[] = ['training', 'expedition', 'arena', 'dungeon'];
+const PLANNED: readonly string[] = ['training', 'expedition', 'arena', 'dungeon', 'deep'];
 /** How many rests one read asks for (the Notifications tab's page, and at most one Results page's own rows by id). */
 const RESTED_PAGE = 50;
 function restedOf(row: RestedRow): RestedActivity | null {
   if (typeof row.id !== 'string' || typeof row.planned !== 'string' || !PLANNED.includes(row.planned) || typeof row.fallback !== 'boolean') return null;
   const planned = row.planned as RestedActivity['planned'];
   // The daily limit makes a Rest of a Training only, with no stamina fallback; any other kind becomes a Rest only for lack of stamina.
-  const reason = row.fallback ? 'stamina' : planned === 'training' ? 'limit' : null;
+  const reason = row.fallback ? planned === 'deep' ? 'deep' : 'stamina' : planned === 'training' ? 'limit' : null;
   if (!reason) return null;
   const settled = row.settled_at_ms === null || row.settled_at_ms === undefined ? null : Number(row.settled_at_ms);
   if (settled !== null && !Number.isSafeInteger(settled)) return null;
-  const destination = planned === 'expedition' && typeof row.expedition === 'string' && Object.hasOwn(CATALOG_V1.expeditions, row.expedition)
-    ? CATALOG_V1.expeditions[row.expedition as keyof typeof CATALOG_V1.expeditions].name
-    : planned === 'dungeon' && typeof row.dungeon === 'string' && Object.hasOwn(CATALOG_V1.dungeons, row.dungeon)
-      ? CATALOG_V1.dungeons[row.dungeon as keyof typeof CATALOG_V1.dungeons].name : null;
+  const destination = planned === 'expedition' && typeof row.expedition === 'string' && Object.hasOwn(CATALOG_V2.expeditions, row.expedition)
+    ? CATALOG_V2.expeditions[row.expedition as keyof typeof CATALOG_V2.expeditions].name
+    : planned === 'dungeon' && typeof row.dungeon === 'string' && Object.hasOwn(CATALOG_V2.dungeons, row.dungeon)
+      ? CATALOG_V2.dungeons[row.dungeon as keyof typeof CATALOG_V2.dungeons].name : null;
   const gladiator = row.gladiators as { name?: unknown } | null | undefined;
   return { activityId: row.id, settledAtMs: settled, planned, destination, reason, name: typeof gladiator?.name === 'string' ? gladiator.name : null };
 }

@@ -1,5 +1,5 @@
-import type { ActivityId, Attributes, ClassId, DailyRewardValue, DungeonId, Equipment, GladiatorId, LeagueId, Phase, Schedule, Stance } from './commands.ts';
-import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, RevealedStage, BattleLog } from './events.ts';
+import type { ActivityId, ApiErrorCode, Attributes, ClassId, DailyRewardValue, DeepDepth, DungeonSiteId, Equipment, ExpeditionId, GladiatorId, LeagueId, Phase, Schedule, Stance } from './commands.ts';
+import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, ItemTier, RevealedStage, BattleLog } from './events.ts';
 import type { Appearance } from '../domain/appearance.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
 import type { Sku } from './payments.ts';
@@ -15,7 +15,7 @@ export type PendingBuildView = { build: BuildView; effectiveSlotIndex: number; r
   freeReset?: true };
 export type ItemInstance = {
   id: string; ownerId: GladiatorId; catalogId: string; catalogVersion: string;
-  tier: 1 | 5 | 10; rarity: ItemRarity; stats: ItemStats; quantity: number;
+  tier: ItemTier; rarity: ItemRarity; stats: ItemStats; quantity: number;
   origin: 'starter' | 'shop' | 'expedition' | 'renown';
   binding: 'bound' | 'tradable';
   /** Weapon upgrade 1..3; absent means 0. The rolled stats stay unchanged. */
@@ -23,10 +23,16 @@ export type ItemInstance = {
   reservation: { kind: 'equipment' | 'pending-build' | 'listing'; referenceId: string } | null;
 };
 export type CurrentActivity = {
-  id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon';
+  id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep';
   status: 'queued' | 'active' | 'processing' | 'completed';
-  startsAtMs: number; endsAtMs: number; label: string;
+  startsAtMs: number; endsAtMs: number; label: string; depth?: DeepDepth; deepRested?: boolean;
 };
+/** Dated weekly booking and attempt state. Only the signed-in owner may read it. */
+export type DeepRead = { slotIndex: number; weekStartMs: number; attemptUsed: boolean;
+  booking: { depth: DeepDepth; slotIndex: number; version: number; status: 'planned' | 'started' | 'rested' } | null };
+export type DeepReadResult = { ok: true; value: DeepRead } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
+/** Immutable result of a dated booking mutation. The current weekly state is a separate read. */
+export type DeepBookingReceipt = { depth: DeepDepth; slotIndex: number; version: number; status: 'planned' | 'cancelled' };
 /** Today's claim's day, or the day a claim now pays; the server decides the UTC day and streak. */
 export type DailyRewardState = { day: number; missed: boolean; nextDayAtMs: number; claimed: DailyRewardValue | null };
 /** Authenticated owner-only management DTO. No private activity planning inputs. */
@@ -44,6 +50,8 @@ export type OwnerState = {
   looks?: OwnerLooks;
   ownedCosmetics: { catalogId: string; catalogVersion: string; binding: 'bound' }[];
   progression: { level: number; xp: number; earnedAttributePoints: number; unspentAttributePoints: number; league: LeagueId; peakStrength: number; rating: number };
+  rulesVersion?: string;
+  progressionCapAdjustment?: { oldLevel?: number; oldEarned?: number; adjustedAllocation: boolean; removedGear: boolean; canceledBuild: boolean };
   stamina: { current: number; maximum: number };
   /** Patch 2.0: absent from an older server's owner read. */
   staminaPotions?: { drunkToday: number; nextGameDayAtMs: number };
@@ -153,7 +161,7 @@ export type Inbox = { unread: number; readIds: number[]; sinceMs: number; newNot
  * proved from stored data (the XP credited by this and later results and the level now); otherwise null, never a guess.
  */
 export type GameNotification = {
-  activityId: string; kind: 'training' | 'expedition' | 'arena' | 'tournament' | 'dungeon'; settledAtMs: number; summary: ActivitySummary;
+  activityId: string; kind: 'training' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep'; settledAtMs: number; summary: ActivitySummary;
   destination: string | null; levelAfter: number | null;
 };
 /** One block of a message body: a paragraph or a bullet item, plain text only (never markup). */
@@ -169,7 +177,7 @@ export type GameMessage = {
 };
 /** Whitelisted public projection: never spread an OwnerState into this shape. */
 export type CampLocation = 'orientation' | 'camp' | 'training' | 'rest' | 'arena' | 'tournament'
-  | 'expedition:woodland' | 'expedition:outpost' | 'expedition:mountain' | `dungeon:${DungeonId}`;
+  | `expedition:${ExpeditionId}` | `dungeon:${DungeonSiteId}` | 'deep' | `deep:${DeepDepth}`;
 export type EquipmentSilhouette = 'weapon-sword' | 'weapon-axe' | 'weapon-spear' | 'weapon-bow' | 'offhand-shield' | 'armor-light' | 'armor-heavy' | 'head-hood' | 'head-helmet' | 'feet-light' | 'feet-heavy';
 export type PublicActor = {
   gladiatorId: GladiatorId; name: string; classId: ClassId; equipmentSilhouettes: EquipmentSilhouette[];

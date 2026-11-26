@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { leagueFor } from '../../supabase/functions/_shared/domain/arena.ts';
+import { validateBuild } from '../../supabase/functions/_shared/domain/build.ts';
+import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { makeFighter } from '../../supabase/functions/_shared/domain/combat.ts';
+import { groupDungeon } from '../../supabase/functions/_shared/domain/dungeon-grouping.ts';
+import { planDungeonRun } from '../../supabase/functions/_shared/domain/dungeon.ts';
+import { dungeonReward, expeditionReward, trainingCap, trainingPoints } from '../../supabase/functions/_shared/domain/economy.ts';
+import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
+import { historicalGearScore, applyXp, planInventoryGrant } from '../../supabase/functions/_shared/domain/inventory.ts';
+import { retainedRules } from '../../supabase/functions/_shared/domain/rules.ts';
+import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs.ts';
+import { parseCommand } from '../../supabase/functions/_shared/backend/commands.ts';
+import { simulateFriendSpar } from '../../supabase/functions/_shared/backend/friend-spars.ts';
+import type { ActivitySnapshot, BuildInput, BuildSnapshot, ItemInstance, JobLease } from '../../supabase/functions/_shared/domain/types.ts';
+
+const empty = { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 };
+const siltBlade = { id: 'siltgate-blade', catalogId: 'siltgate-blade:17:common', catalogVersion: 'v2', tier: 17, rarity: 'common',
+  ownerId: 'owner', origin: 'expedition', quantity: 1, binding: 'bound', reservation: null,
+  stats: { damage: 18, intervalMs: 1000, armor: 0, weight: 4, attributes: empty } } as const satisfies ItemInstance;
+const gear = { weapon: null, offHand: null, head: null, body: null, feet: null } as const;
+
+describe('the retained PvE 30 policy', () => {
+  it('activates only on the v4 rule version', () => {
+    expect(() => retainedRules('v4')).not.toThrow();
+    expect(applyXp(30, 0, 30, retainedRules('v3'))).toEqual({ level: 30, xp: 30 });
+  });
+
+  it('settles multi-level XP and clears the visible meter only at 30 under v4', () => {
+    const rules = retainedRules('v4');
+    expect(applyXp(29, 0, 2899, rules)).toEqual({ level: 29, xp: 2899 });
+    expect(applyXp(29, 0, 2900, rules)).toEqual({ level: 30, xp: 0 });
+    expect(applyXp(29, 0, 2901, rules)).toEqual({ level: 30, xp: 0 });
+    expect(applyXp(28, 0, 5810, rules)).toEqual({ level: 30, xp: 0 });
+    expect(applyXp(30, 123, 100, rules)).toEqual({ level: 30, xp: 0 });
+  });
+
+  it('grants up to 140 points through Training at level 30', () => {
+    const rules = retainedRules('v4');
+    expect(trainingCap(rules, 29)).toBe(126);
+    expect(trainingPoints(rules, 29, 126)).toBe(0);
+    expect(trainingCap(rules, 30)).toBe(140);
+    expect(trainingPoints(rules, 30, 139)).toBe(1);
+    expect(trainingPoints(rules, 30, 140)).toBe(0);
+  });
+
+  it('admits the legal Champion points and gear index at 108', () => {
+    const rules = retainedRules('v4');
+    expect(leagueFor(30, 140, 199.99, rules)).toBe('diamond');
+    expect(leagueFor(30, 140, 200, rules)).toBe('champion');
+    expect(leagueFor(30, 140, 207.29, retainedRules('v3'))).toBe('diamond');
+  });
+});
+
+describe('versioned PvE gear and rewards', () => {
+  it('keeps unspent points banked and checks cap and catalog identity at equip', () => {
+    const input: BuildInput = { classId: 'guardian', stance: 'defensive', allocation: { ...empty, strength: 126 },
+      equipment: { ...gear, weapon: siltBlade.id } };
+    expect(validateBuild(input, [siltBlade], 140, 30, retainedRules('v4'))).toMatchObject({ ok: true, unspentPoints: 14 });
+    expect(validateBuild(input, [siltBlade], 141, 30, retainedRules('v4'))).toMatchObject({ ok: false });
+    expect(validateBuild(input, [siltBlade], 140, 16, retainedRules('v4'))).toEqual({ ok: false, reason: 'level' });
+    expect(validateBuild(input, [siltBlade], 140, 30, retainedRules('v3'))).toMatchObject({ ok: false });
+  });
+
+  it('scores immutable drop stats and uses tier-10 weapon stats for Arena', () => {
+    const rules = retainedRules('v4');
+    const build: BuildSnapshot = { rulesVersion: 'v4', classId: 'guardian', stance: 'balanced', allocations: empty,
+      equipment: { ...gear, weapon: { ...siltBlade, upgrade: 1 } } };
+    expect(makeFighter(build, 'expedition', rules).weaponDamage).toBe(21);
+    expect(makeFighter(build, 'arena', rules).weaponDamage).toBe(16);
+    expect(historicalGearScore([siltBlade], 0)).toBe(72);
+  });
+
+  it('does not lose Vitality or Precision at the 131-point Arena transition', () => {
+    const rules = retainedRules('v4');
+    const build: BuildSnapshot = { rulesVersion: 'v4', classId: 'guardian', stance: 'defensive',
+      allocations: { strength: 26, agility: 26, vitality: 26, endurance: 26, precision: 26 }, equipment: gear };
+    const next = { ...build, allocations: { ...build.allocations, strength: 27 } };
+    expect(makeFighter(next, 'arena', rules)).toEqual(makeFighter(build, 'arena', rules));
+    expect(makeFighter(next, 'expedition', rules).attributes.strength).toBe(32);
+  });
+
+  it('uses the approved new expedition chances and room/boss XP', () => {
+    const rules = retainedRules('v4');
+    expect(expeditionReward(rules, 'slatewater-ford')).toMatchObject({ xp: 300, gearChance: .40 });
+    expect(expeditionReward(rules, 'cinderstep-pass')).toMatchObject({ xp: 500, gearChance: .39 });
+    expect(dungeonReward(rules, 'skychain-bastion', 'challenge')).toMatchObject({ room: { xp: 315 }, major: { xp: 387 } });
+    expect(() => expeditionReward(retainedRules('v3'), 'slatewater-ford')).toThrow(RangeError);
+  });
+
+  it('converts a full-bag v2 gear drop into units of the retained Salvage stack', () => {
+    const salvage: ItemInstance = { ...siltBlade, id: 'salvage', catalogId: 'salvage', catalogVersion: 'v1', tier: 1,
+      origin: 'expedition', stats: CATALOG_V1.salvage.stats, binding: 'tradable', quantity: 10 };
+    const grant = { catalogId: siltBlade.catalogId, catalogVersion: 'v2', quantity: 1, origin: 'expedition' } as const;
+    const plan = planInventoryGrant([salvage], [grant], CATALOG_V1, retainedRules('v4'), 1);
+    expect(plan.stacked).toEqual([{ itemId: 'salvage', quantity: 3 }]);
+    expect(plan.overflowMoney).toBe(0);
+    expect(plan.boundOverflow).toEqual([{ catalogId: 'siltgate-blade:17:common', catalogVersion: 'v2', salvage: 3 }]);
+  });
+});
+
+const adventurer: BuildSnapshot = { rulesVersion: 'v4', classId: 'guardian', stance: 'defensive',
+  allocations: { strength: 45, agility: 35, vitality: 40, endurance: 10, precision: 10 },
+  equipment: { ...gear, weapon: { ...siltBlade, upgrade: 3 } } };
+const solo: ActivitySnapshot = { activityId: 'run', gladiatorId: 'player', slotIndex: 1, cutoffMs: 4_800_000,
+  rulesVersion: 'v4', choice: { kind: 'deep', depth: 15 }, scheduleVersion: 1, build: adventurer,
+  derived: {} as ActivitySnapshot['derived'], costs: { arena: 25, expedition: 30, tournament: 25, rest: 0, training: 20, dungeon: 40, deep: 45 },
+  trainingPoints: 0, trainingAllowed: true,
+  starting: { stamina: { current: 100, maximum: 100 }, level: 30, xp: 0, earnedPoints: 140, unspentPoints: 0,
+    league: 'champion', rating: 1000, peakStrength: 200, tournamentOptIn: false } };
+
+describe('PvE jobs freeze content and variants', () => {
+  it('lets a v4 friend spar freeze a projected drop-only loadout', () => {
+    const side = (gladiatorId: string) => ({ gladiatorId, name: 'Guardian', appearance: null, level: 30, earnedPoints: 140,
+      build: { classId: 'guardian', stance: 'defensive', allocations: adventurer.allocations,
+        equipment: { ...gear, weapon: siltBlade.id } }, items: [siltBlade] });
+    const log = simulateFriendSpar({ id: 'ffeeddcc-bbaa-4123-8aa9-001122334455', rulesVersion: 'v4', seed: '0123456789abcdef',
+      sides: [side('0feeddcc-bbaa-4123-8aa9-001122334455'), side('1feeddcc-bbaa-4123-8aa9-001122334455')] });
+    expect(log.rulesVersion).toBe('v4');
+    expect(log.participants[0].weaponDamage).toBe(13);
+    expect(log.participants[0].equipmentSilhouettes).toEqual(['siltgate-blade:17:common']);
+  });
+
+  it('replays four Deep fights at the sixteen-minute cadence and pays each won stage once', () => {
+    const rules = retainedRules('v4');
+    const plan = planExpedition(solo, 'deep-proof', rules);
+    expect(plan.expeditionId).toBe('deep-15');
+    expect(plan.catalogVersion).toBe('v2');
+    expect(plan.encounters.map(fight => fight.revealOffsetMs)).toEqual([960_000, 1_920_000, 2_880_000, 3_840_000]);
+    expect(plan.rewards).toMatchObject({ xp: 625, money: 34 });
+    expect(plan.rewards.loot).toContainEqual({ catalogVersion: 'v1', catalogId: 'salvage', quantity: 6, origin: 'expedition' });
+    expect(planExpedition(solo, 'deep-proof', rules)).toEqual(plan);
+    expect(() => planExpedition({ ...solo, starting: { ...solo.starting, level: 14 } }, 'deep-proof', rules)).toThrow(RangeError);
+  });
+
+  it('runs a new expedition through the registered v4 worker and keeps legacy work under its own version', async () => {
+    const snapshot = { ...solo, choice: { kind: 'expedition', expeditionId: 'slatewater-ford' } } as const;
+    const job: JobLease = { id: 'job', token: 'fence', expiresAtMs: 100_000, kind: 'simulation', activityId: 'run',
+      gladiatorId: 'player', slotIndex: 1, rulesVersion: 'v4', snapshot, seed: 'ford-proof', attempt: 1 };
+    expect(await DEFAULT_EXECUTORS.v4?.simulation?.(job)).toMatchObject({ expeditionId: 'slatewater-ford', catalogVersion: 'v2' });
+    expect(() => planExpedition({ ...snapshot, rulesVersion: 'v3', build: { ...adventurer, rulesVersion: 'v3' } }, 'ford-proof', retainedRules('v3'))).toThrow(RangeError);
+  });
+
+  it('splits four challenge entrants into two consenting duos and rejects a solo challenge run', () => {
+    const rules = retainedRules('v4');
+    const entrants = ['a', 'b', 'c', 'd'].map(id => ({ gladiatorId: id, activityId: `activity-${id}`, name: id, level: 30, build: adventurer }));
+    const grouping = { kind: 'dungeon-grouping', slotIndex: 1, dungeonId: 'siltgate-cistern',
+      dungeonMode: 'challenge', rulesVersion: 'v4', entrants } as const;
+    const result = groupDungeon(grouping, 'group-proof', rules);
+    expect(result.runs.map(run => run.seats.filter(seat => seat.kind === 'human').length)).toEqual([2, 2]);
+    expect(result.runs[0]).toMatchObject({ runId: 'dungeon:1:siltgate-cistern:challenge:1', dungeonMode: 'challenge' });
+    const single = groupDungeon({ ...grouping, entrants: entrants.slice(0, 1) }, 'group-proof', rules);
+    expect(single.runs[0]).toMatchObject({ dungeonMode: 'standard' });
+    const run = { ...result.runs[0], kind: 'dungeon', slotIndex: 1, dungeonId: 'siltgate-cistern', startsAtMs: 4_800_000,
+      rulesVersion: 'v4' } as const;
+    expect(planDungeonRun(run, 'fight-proof', rules)).toMatchObject({ dungeonMode: 'challenge', catalogVersion: 'v2' });
+    expect(() => planDungeonRun({ ...run, seats: single.runs[0].seats }, 'fight-proof', rules)).toThrow(RangeError);
+  });
+});
+
+describe('PvE command syntax', () => {
+  const operationId = 'ffeeddcc-bbaa-4123-8aa9-001122334455';
+
+  it('accepts only one of the four Deep depths in a dated afternoon', () => {
+    const plan = { kind: 'plan-deep', operationId, depth: 20, slotIndex: 4 };
+    expect(parseCommand(plan)).toEqual(plan);
+    expect(parseCommand({ ...plan, slotIndex: 5 })).toBeNull();
+    expect(parseCommand({ ...plan, depth: 19 })).toBeNull();
+    expect(parseCommand({ ...plan, weekStartMs: 0 })).toBeNull();
+  });
+
+  it('allows the new repeatable sites and keeps The Deep out of a repeating schedule', () => {
+    const command = { kind: 'edit-schedule', operationId, expectedVersion: 1, phase: 'afternoon',
+      choice: { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'challenge' } };
+    expect(parseCommand(command)).toEqual(command);
+    expect(parseCommand({ ...command, phase: 'morning' })).toBeNull();
+    expect(parseCommand({ ...command, choice: { ...command.choice, dungeonId: 'troll-hall' } })).toBeNull();
+    expect(parseCommand({ ...command, choice: { kind: 'deep', depth: 20 } })).toBeNull();
+  });
+});

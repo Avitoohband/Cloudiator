@@ -2,6 +2,7 @@
 // Everything here derives from the public actor and (gladiatorId, slotIndex); no rewards or private data are involved.
 import type { PublicActor } from '@contracts/reads';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance, type HairId } from '@domain/appearance';
+import manifest from '../../public/assets/manifest.json';
 import type { ActionId, Direction, MapData, MapStation } from './assets';
 
 export type RoutineKind = 'training' | 'rest' | 'arena' | 'tournament' | 'away' | 'orientation' | 'idle';
@@ -43,7 +44,7 @@ export function hashString(text: string): number {
 /** Contract CampLocation ids ('camp' means idling about camp), with a keyword fallback for older display labels. */
 export function locationKind(location: string): RoutineKind {
   const l = location.toLowerCase();
-  if (l.startsWith('expedition') || l.startsWith('dungeon:')) return 'away';
+  if (l.startsWith('expedition') || l.startsWith('dungeon:') || l.startsWith('deep:')) return 'away';
   if (l === 'training' || /train|practice|yard/.test(l)) return 'training';
   if (l === 'rest' || /rest|sleep|quarters/.test(l)) return 'rest';
   if (l === 'tournament' || /tournament/.test(l)) return 'tournament';
@@ -89,12 +90,8 @@ export const HAIR_TINTS: readonly number[] = HAIR_COLOURS.map(({ tint }) => tint
 /** Multiplied over the light base skin: light, tan, olive, brown, deep brown. */
 export const SKIN_TINTS: readonly number[] = SKIN_TONES.map(({ tint }) => tint);
 
-/** Must equal manifest.equipmentLayers (tested). Catalog template id to layer id. */
-export const EQUIPMENT_LAYERS: Record<string, string | null> = {
-  sword: 'weapon-sword', axe: 'weapon-axe', spear: 'weapon-spear', bow: 'weapon-bow', 'round-shield': 'offhand-shield',
-  'leather-hood': 'head-hood', 'iron-helmet': 'head-helmet', 'light-armor': 'armor-light', 'heavy-armor': 'armor-heavy',
-  'light-boots': null, 'heavy-boots': null,
-};
+/** The generated catalog template-to-layer mapping shared by camp and replays. */
+export const EQUIPMENT_LAYERS: Readonly<Record<string, string | null>> = manifest.equipmentLayers;
 
 /** Must equal the manifest's gladiator layer order (tested): the male and female body, clothes and hair layers share their place. */
 export const LAYER_ORDER = ['body', 'body-female', 'cloth', 'cloth-female', 'hair', 'hair-long', 'hair-ponytail', 'armor-light', 'armor-heavy', 'accent', 'head-hood', 'head-helmet', 'head-helmet-crest', 'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield', 'held'];

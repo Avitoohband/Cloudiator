@@ -1,7 +1,8 @@
 import type { BattlePotion, PartyAttack, PartyBattleLog, PartyCombatant, PartyRole, PartyVictory } from '../contracts/events.ts';
+import type { NewDungeonId } from '../contracts/commands.ts';
 import { attackHitProbability, criticalProbability, roundedDamage, validFighter, validParticipantPotion } from './combat.ts';
 import { seededRandom } from './random.ts';
-import { hasV2Economy } from './rules.ts';
+import { hasV2Economy, isRulesV4 } from './rules.ts';
 import { freezeDomain, type DeepReadonly, type FighterSnapshot, type ParticipantPotion, type Rules, type Seed } from './types.ts';
 
 export type SkirmishUnit = DeepReadonly<{
@@ -33,17 +34,17 @@ function publicParticipant(unit: SkirmishUnit): PartyCombatant {
   return { id, gladiatorId, name, classId, stance, attributes: { strength, agility, vitality, endurance, precision },
     maxHealth, initialHealth: startingHealth ?? maxHealth, armor, weaponDamage, attackIntervalMs,
     efficiencyBasisPoints: Math.round(efficiency * 10_000), equipmentSilhouettes: [...equipmentSilhouettes], side, role, seat,
-    ...(snapshot.rulesVersion === 'v3' ? { arenaHitBonus: snapshot.arenaHitBonus! } : {}) };
+    ...(snapshot.arenaHitBonus === undefined ? {} : { arenaHitBonus: snapshot.arenaHitBonus }) };
 }
 
 /** Simulate a v2 party fight with a separate log and seeded stream. Unit order stays stable within each side. */
-export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleLog {
+export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewDungeonId): PartyBattleLog {
   if (!input) throw new RangeError('Invalid party combat input');
   const { battleId, rulesVersion, rules } = input;
   if (typeof battleId !== 'string' || !battleId || !rules || !hasV2Economy(rules) || rulesVersion !== rules.version
     || !rules.dungeon || !positiveInteger(rules.combat?.minimumIntervalMs) || !positiveInteger(rules.combat?.maximumDurationMs)
     || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER
-    || !Array.isArray(input.units) || input.units.length < 2 || input.units.length > 12) {
+    || (policy !== undefined && !isRulesV4(rules)) || !Array.isArray(input.units) || input.units.length < 2 || input.units.length > 12) {
     throw new RangeError('Invalid party combat input');
   }
   const units: readonly SkirmishUnit[] = input.units;
@@ -64,6 +65,7 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleL
   const drunk = units.map(() => false);
   const next = units.map(unit => unit.snapshot.attackIntervalMs);
   const turns = units.map(() => 0);
+  const halfTurns = units.map(() => 0);
   const limit = rules.combat.maximumDurationMs;
   let durationMs = limit;
   while (Math.min(...next) <= limit) {
@@ -76,9 +78,18 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleL
         if (next[index] !== elapsedMs) continue;
         const unit = units[index];
         const attacker = unit.snapshot;
-        const sweep = unit.role === 'major' && ++turns[index] % sweepEvery === 0;
+        const boss = unit.role === 'major';
+        if (boss) turns[index]++;
+        const atHalf = boss && groupHp[index] * 2 <= attacker.maxHealth;
+        const sweep = boss && (policy === 'ashvault-foundry' ? atHalf && ++halfTurns[index] % 3 === 0 : turns[index] % sweepEvery === 0);
+        const focus = boss && policy === 'skychain-bastion' && turns[index] > sweepEvery && turns[index] % sweepEvery === 1;
         let targets: readonly number[];
         if (sweep) targets = enemies;
+        else if (focus) targets = [enemies.reduce((lowest, enemy) => {
+          const share = groupHp[enemy] * units[lowest].snapshot.maxHealth;
+          const previous = groupHp[lowest] * units[enemy].snapshot.maxHealth;
+          return share < previous || share === previous && units[enemy].seat! < units[lowest].seat! ? enemy : lowest;
+        })];
         else if (unit.side === 0) targets = [enemies.reduce((lowest, enemy) => groupHp[enemy] < groupHp[lowest] ? enemy : lowest)];
         else if (enemies.length === 1) targets = enemies;
         else {
@@ -94,7 +105,8 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed): PartyBattleL
           const hit = random() < attackHitProbability(attacker, defender, rules);
           const criticalRoll = random();
           const critical = hit && criticalRoll < criticalProbability(attacker.attributes.precision, rules);
-          const damage = hit ? roundedDamage(attacker, defender, rules, critical, sweep ? sweepFactor : 1) : 0;
+          const cap = boss && policy ? Math.floor(defender.maxHealth * .30) : Infinity;
+          const damage = hit ? Math.min(cap, roundedDamage(attacker, defender, rules, critical, sweep ? sweepFactor : 1)) : 0;
           if (!Number.isSafeInteger(damage) || damage < 0) throw new RangeError('Unsafe combat damage');
           const healthBefore = hp[target];
           const healthAfter = Math.max(0, healthBefore - damage);

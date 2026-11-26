@@ -8,6 +8,7 @@ import { skeleton } from '../../assets/source/generators/rig.mjs';
 import { GLADIATOR_ACTIONS } from '../../assets/source/generators/poses.mjs';
 import {
   ACTIONS,
+  PVE_MAP_IDS,
   loadAssetManifest,
   validateAnimations,
   validateFrameBounds,
@@ -18,7 +19,7 @@ import {
 import * as depthTs from '@/game/depth';
 import { frontEdgeY, needsSlices } from '@/game/depth';
 import * as depthMjs from '../../assets/source/tools/depth.mjs';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { worldToScreen } from '@/game/iso';
 
 const ROOT = join(__dirname, '..', '..');
@@ -52,8 +53,8 @@ function opaqueCount(pixels: number[]) {
 }
 
 describe('asset manifest contract', () => {
-  it('declares the four maps and the complete action set', () => {
-    expect(manifest.maps.map(m => m.id)).toEqual(['camp', 'woodland', 'outpost', 'mountain']);
+  it('declares the retained and level-30 PvE maps and the complete action set', () => {
+    expect(manifest.maps.map(m => m.id)).toEqual(['camp', 'woodland', 'outpost', 'mountain', ...PVE_MAP_IDS]);
     expect(manifest.actions).toEqual(expect.arrayContaining(['idle', 'walk', 'weights', 'practice', 'spar', 'sit', 'eat', 'sleep', 'search', 'attack', 'hit', 'defend', 'evade', 'defeat', 'victory']));
     expect([...ACTIONS].sort()).toEqual([...manifest.actions].sort());
   });
@@ -248,12 +249,15 @@ describe('gladiator animation package', () => {
   it('keeps a transparent border and never clips art against it in any actor atlas', () => {
     const size = 64;
     for (const atlasKey of ['gladiators', 'npcs', 'creatures']) {
-      for (const name of Object.keys(manifest.atlases[atlasKey].frames)) {
-        const px = framePixels(atlasKey, name);
-        const alpha = (x: number, y: number) => px[(y * size + x) * 4 + 3];
+      const atlas = manifest.atlases[atlasKey];
+      const { width, rgba } = image(atlas.image);
+      for (const [name, frame] of Object.entries(atlas.frames)) {
+        const alpha = (x: number, y: number) => rgba[((frame.y + y) * width + frame.x + x) * 4 + 3];
+        const border: string[] = [];
         for (let i = 0; i < size; i += 1) {
-          for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]]) expect(alpha(x, y), `${atlasKey}:${name} border ${x},${y}`).toBe(0);
+          for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]]) if (alpha(x, y)) border.push(`${x},${y}`);
         }
+        expect(border, `${atlasKey}:${name} opaque border pixels`).toEqual([]);
         // Art reaching the second row/column means the 1px border cleared part of a shape.
         let clipped = 0;
         for (let i = 1; i < size - 1; i += 1) for (const [x, y] of [[i, 1], [i, size - 2], [1, i], [size - 2, i]]) if (alpha(x, y)) clipped += 1;
@@ -314,9 +318,10 @@ describe('world actors', () => {
     }
   });
 
-  it('provides two fighting creature variants for each expedition and assigns one per encounter', () => {
-    expect(manifest.actors.creatures.map(c => c.expedition)).toEqual(['woodland', 'woodland', 'outpost', 'outpost', 'mountain', 'mountain']);
-    for (const [expedition, ids] of Object.entries(manifest.actors.encounterCreatures)) {
+  it('preserves the two fighting variants on each retained expedition and links every creature to its animations', () => {
+    expect(manifest.actors.creatures.slice(0, 6).map(c => c.expedition)).toEqual(['woodland', 'woodland', 'outpost', 'outpost', 'mountain', 'mountain']);
+    for (const expedition of ['woodland', 'outpost', 'mountain'] as const) {
+      const ids = manifest.actors.encounterCreatures[expedition];
       expect(ids).toHaveLength(3);
       for (const id of ids) expect(manifest.actors.creatures.find(c => c.id === id)?.expedition, `${expedition} ${id}`).toBe(expedition);
       expect(new Set(ids).size, expedition).toBe(2);
@@ -353,7 +358,7 @@ describe('camp and expedition maps', () => {
   });
 
   it('maps every catalog equipment template to a layer', () => {
-    const templates = new Set(Object.values(CATALOG_V1.items).map((item: { templateId: string }) => item.templateId));
+    const templates = new Set(Object.values(CATALOG_V2.items).map((item: { templateId: string }) => item.templateId));
     expect(new Set(Object.keys(manifest.equipmentLayers))).toEqual(templates);
     for (const layer of Object.values(manifest.equipmentLayers)) if (layer) expect(manifest.actors.gladiator.layers.some(l => l.id === layer), layer).toBe(true);
   });
@@ -474,7 +479,7 @@ describe('camp and expedition maps', () => {
 
 describe('close-up battle backdrops', () => {
   const closeups = manifest.closeups;
-  const ids = ['arena', 'tournament', 'woodland', 'outpost', 'mountain'] as const;
+  const ids = ['arena', 'tournament', 'woodland', 'outpost', 'mountain', ...PVE_MAP_IDS] as const;
   const names = new Map(Object.entries(manifest.palette).map(([name, hex]) => [hex.toLowerCase(), name]));
   /** Palette name of every pixel of a backdrop, row by row. */
   function backdrop(id: (typeof ids)[number]) {

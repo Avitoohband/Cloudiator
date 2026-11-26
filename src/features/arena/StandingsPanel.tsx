@@ -542,7 +542,7 @@ export function StandingsPanel({ reads, owner, clock, revision, onProfile, timeZ
     : mine && mine.id === ownerId && mine.league === ownLeague ? mine.season : { status: 'loading' };
   const archived = current ? current.archived : listedSeason ? listedSeason.closedAtMs !== null : false;
   // Task 16 fix round 1: a finished season opened under v3 marks its moves down (one read per season and league; a failure marks none).
-  const marksKey = archived && seasonId && listedSeason?.rulesVersion === 'v3' && reads?.seasonDemotions ? `${seasonId}|${league}` : null;
+  const marksKey = archived && seasonId && isRulesV3(displayRules(listedSeason?.rulesVersion)) && reads?.seasonDemotions ? `${seasonId}|${league}` : null;
   useEffect(() => {
     if (!marksKey || !reads?.seasonDemotions || marks?.key === marksKey) return;
     let alive = true;

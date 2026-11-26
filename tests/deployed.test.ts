@@ -53,9 +53,9 @@ describe('the environment', () => {
 });
 
 describe('the fixed routes', () => {
-  it('are the release scan\'s six routes, as URL paths', () => {
-    expect(FIXED_ROUTES).toEqual(['index.html', 'game/index.html', 'auth/callback/index.html', 'replay/index.html', 'expedition/index.html', 'dungeon/index.html']);
-    expect(ROUTES).toEqual(['/', '/game/', '/auth/callback/', '/replay/', '/expedition/', '/dungeon/']);
+  it('are the release scan\'s routes, as URL paths', () => {
+    expect(FIXED_ROUTES).toEqual(['index.html', 'game/index.html', 'auth/callback/index.html', 'replay/index.html', 'expedition/index.html', 'dungeon/index.html', 'deep/index.html']);
+    expect(ROUTES).toEqual(['/', '/game/', '/auth/callback/', '/replay/', '/expedition/', '/dungeon/', '/deep/']);
   });
 
   it('name a status other than 200 as a problem, so a check goes on to its evidence line (fix round 1)', () => {

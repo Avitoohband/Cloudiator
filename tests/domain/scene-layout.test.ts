@@ -145,6 +145,7 @@ describe('actor routines', () => {
     expect(locationKind('arena')).toBe('arena');
     expect(locationKind('tournament')).toBe('tournament');
     expect(locationKind('expedition:woodland')).toBe('away');
+    expect(locationKind('deep:25')).toBe('away');
     expect(locationKind('orientation')).toBe('orientation');
     expect(locationKind('somewhere unknown')).toBe('idle');
   });
@@ -165,6 +166,8 @@ describe('actor routines', () => {
     // Battle logs still carry catalog ids; the replay maps them through the same table.
     expect(layersFor(['sword:1:common', 'light-armor:1:common', 'round-shield:5:rare', 'light-boots:1:common']))
       .toEqual(['body', 'cloth', 'hair', 'armor-light', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
+    expect(layersFor(['siltgate-blade:17:uncommon', 'sluiceplate', 'mooring-boots']))
+      .toEqual(['body', 'cloth', 'hair', 'armor-heavy', 'accent', 'weapon-sword', 'held']);
     expect(EQUIPMENT_LAYERS).toEqual(manifest.equipmentLayers);
     const twoHanded = planActorRoutine(actor(4, 'rest', { equipmentSilhouettes: ['weapon-bow', 'offhand-shield'] }), SLOT);
     expect(twoHanded.layers).not.toContain('offhand-shield');

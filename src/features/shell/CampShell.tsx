@@ -259,8 +259,9 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
   </>;
 }
 
-export function CampShell({ fixture, previewAs, previewResting = false, previewAway, previewBag, previewRules, previewLooks, fixtureRefused = false, signInResult = null, scene = null, perf = false }: {
+export function CampShell({ fixture, previewAs, previewResting = false, previewAway, previewBag, previewRules, previewLooks, fixtureRefused = false, signInResult = null, scene = null, perf = false, deepLink = false }: {
   fixture: boolean;
+  deepLink?: boolean;
   previewAs?: 'visitor' | 'player';
   /** `?as=resting` (fixture mode only): the player's gladiator rests at home (Task 23.9). */
   previewResting?: boolean;
@@ -527,6 +528,14 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
 
   // Scenes over the camp: a history entry each; the bridge opens and closes them.
   const { open: openScene, close: closeScene, replace: replaceScene } = useSceneHistory();
+  const [deepRequest, setDeepRequest] = useState(0);
+  const openedDeepLink = useRef(false);
+  useEffect(() => {
+    if (!deepLink || !owner || game.rules.version !== 'v4' || openedDeepLink.current) return;
+    openedDeepLink.current = true;
+    setDeepRequest(request => request + 1);
+    show('schedule');
+  }, [deepLink, owner, game.rules.version, show]);
   useEffect(() => bridge.on('view-replay', ({ activityId, stageId, from }) => openScene({ kind: 'replay', activityId, ...(stageId ? { stageId } : {}), ...(from ? { from } : {}) })),
     [bridge, openScene]);
   useEffect(() => bridge.on('view-expedition', ({ activityId, from }) => openScene({ kind: 'expedition', activityId, ...(from ? { from } : {}) })), [bridge, openScene]);
@@ -883,7 +892,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           openScene(withHistoryOrigin(view, { gladiatorId: owner.gladiatorId, kind }));
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
-        parties={partyRead ? { read: partyRead, open: openParty } : undefined} />
+        parties={partyRead ? { read: partyRead, open: openParty } : undefined} deepRequest={deepRequest}
+        onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}
@@ -952,7 +962,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
         <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
-          paged={PAGED_MENUS.has(menu.id)} onClose={() => close(menu.id)}>{content(menu.id)}</MenuSurface>
+          paged={PAGED_MENUS.has(menu.id)} wide={menu.id === 'schedule' && game.rules.version === 'v4'}
+          onClose={() => { if (menu.id === 'schedule') setDeepRequest(0); close(menu.id); }}>{content(menu.id)}</MenuSurface>
       ))}
       {friendsOpen && friends.view && socialGateway && <FriendsPanel key={friends.view.serial} view={friends.view} gateway={socialGateway} compact={compact}
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
@@ -999,7 +1010,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           onStatus={game.setSceneStatus} paused={!viewingCamp} labels={labels} talkInsets={talkInsets} />
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
-        onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName} />}
+        onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName}
+        onBackToDeep={owner ? () => { cameFrom.current = 'schedule'; setDeepRequest(request => request + 1); show('schedule'); closeScene(); } : undefined} />}
       {joining.creating && (
         <CreateCharacter key={account ?? 'none'} gateway={gateway} onCreated={joining.created} onDismiss={joining.dismiss} onFocusLost={focusOffer} rules={game.rules} />
       )}

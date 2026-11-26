@@ -2,12 +2,16 @@ import type { BattleLog, RevealedStage } from '../contracts/events.ts';
 import type { ActivitySnapshot, Catalog, DeepReadonly, Expedition, FighterSnapshot, Rules, Seed } from './types.ts';
 import type { LootGrant } from './inventory.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
+import { CATALOG_V2, DEEP_DEPTHS, isNewExpeditionId, PVE_EXPEDITIONS } from './catalog-v2.ts';
+import type { DeepDepth, NewExpeditionId } from '../contracts/commands.ts';
 import { expeditionReward } from './economy.ts';
 import { makeFighter, simulateBattle } from './combat.ts';
 import { seededRandom } from './random.ts';
-import { isRulesV3, RETAINED_RULES, requireRetained } from './rules.ts';
+import { isRulesV3, isRulesV4, RETAINED_RULES, requireRetained } from './rules.ts';
 import { freezeDomain } from './types.ts';
 import { participantPotion } from './potions.ts';
+import { pveGearLoot, salvageLoot } from './pve-loot.ts';
+import { frozenDungeonHumanFighter, monsterFighter } from './dungeon.ts';
 
 export type ExpeditionEncounter = { index: number; dependsOn: number | null; revealOffsetMs: number;
   playerStartingHp: number; battleLog: BattleLog; success: boolean };
@@ -45,9 +49,19 @@ export function expeditionLoot(entry: Expedition, catalog: Catalog, rules: Rules
 export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Rules): ExpeditionPlan {
   if (!Object.hasOwn(RETAINED_RULES, rules.version)) throw new RangeError('Unsupported expedition snapshot');
   requireRetained(rules);
-  if (snapshot.rulesVersion !== rules.version || snapshot.build.rulesVersion !== rules.version
-    || snapshot.choice.kind !== 'expedition' || !Object.hasOwn(CATALOG_V1.expeditions, snapshot.choice.expeditionId)) throw new RangeError('Unsupported expedition snapshot');
-  const id = snapshot.choice.expeditionId, catalog = CATALOG_V1, base = catalog.expeditions[id];
+  if (snapshot.rulesVersion !== rules.version || snapshot.build.rulesVersion !== rules.version) throw new RangeError('Unsupported expedition snapshot');
+  const choice = snapshot.choice;
+  if (choice.kind === 'deep') {
+    if (!isRulesV4(rules) || !Object.hasOwn(DEEP_DEPTHS, choice.depth)) throw new RangeError('Unsupported Deep snapshot');
+    return planNewSolo(snapshot, seed, rules, deepTrip(choice.depth));
+  }
+  if (choice.kind !== 'expedition') throw new RangeError('Unsupported expedition snapshot');
+  if (isNewExpeditionId(choice.expeditionId)) {
+    if (!isRulesV4(rules)) throw new RangeError('Unsupported expedition snapshot');
+    return planNewSolo(snapshot, seed, rules, expeditionTrip(choice.expeditionId));
+  }
+  if (!Object.hasOwn(CATALOG_V1.expeditions, choice.expeditionId)) throw new RangeError('Unsupported expedition snapshot');
+  const id = choice.expeditionId, catalog = CATALOG_V1, base = catalog.expeditions[id];
   const entry: Expedition = { ...base, rewards: expeditionReward(rules, id) };
   if (snapshot.starting.level < entry.requiredLevel) throw new RangeError('Locked expedition');
   const player = makeFighter(snapshot.build, 'expedition', rules), enemy = entry.enemy;
@@ -86,4 +100,64 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
     : { xp: 0, money: 0, loot: [] };
   return freezeDomain({ activityId: snapshot.activityId, rulesVersion: rules.version, catalogVersion: catalog.version,
     expeditionId: id, success, encounters, stages, rewards });
+}
+
+function deepTrip(depth: DeepDepth) {
+  const route = DEEP_DEPTHS[depth];
+  return { id: `deep-${depth}`, name: 'The Deep', level: depth, enemies: route.enemies, deep: true, interval: 960_000, recovery: .15,
+    room: route.room, boss: route.boss, rarity: { common: .30, uncommon: .50, rare: .20 } };
+}
+
+function expeditionTrip(id: NewExpeditionId) {
+  const route = PVE_EXPEDITIONS[id];
+  const enemies = [.90, 1, 1.10].map((scale, index) => ({ ...route.enemy, name: route.names[index],
+    creature: route.names[index].toLowerCase().replaceAll(' ', '-'), maxHp: Math.round(route.enemy.maxHp * scale),
+    damage: Math.round(route.enemy.damage * scale) }));
+  return { id, name: route.name, level: route.requiredLevel, enemies, deep: false, interval: 1_200_000, recovery: .20,
+    room: { xp: 0, money: 0 }, boss: route.rewards, rarity: { common: .70, uncommon: .25, rare: .05 }, weights: route.weights };
+}
+
+function planNewSolo(snapshot: ActivitySnapshot, seed: Seed, rules: Rules,
+  trip: ReturnType<typeof deepTrip> | ReturnType<typeof expeditionTrip>): ExpeditionPlan {
+  if (snapshot.starting.level < trip.level) throw new RangeError('Locked trip');
+  const player = frozenDungeonHumanFighter(snapshot.build, snapshot.starting.level, rules);
+  const encounters: ExpeditionEncounter[] = [], stages: RevealedStage[] = [];
+  const { activityId, gladiatorId, cutoffMs } = snapshot;
+  const stage = (kind: RevealedStage['kind'], offset: number, end: number, label: string, battleLog?: BattleLog) => {
+    stages.push({ id: `${activityId}:${stages.length}`, kind, revealedAtMs: cutoffMs + offset, startedAtMs: cutoffMs + offset,
+      endsAtMs: cutoffMs + end, label, ...(battleLog ? { battleLog } : {}) });
+  };
+  const slotMs = rules.clock.slotMs;
+  stage('depart', 0, trip.interval, trip.name);
+  let hp = player.maxHealth, xp = 0, money = 0, success = false;
+  let left = snapshot.healthPotion?.count ?? 0;
+  for (const [index, enemy] of trip.enemies.entries()) {
+    const last = index + 1 === trip.enemies.length;
+    const offset = (index + 1) * trip.interval;
+    const potion = participantPotion(player, snapshot.healthPotion, left, rules);
+    const log = simulateBattle({ battleId: `${activityId}:encounter:${index + 1}`, rulesVersion: rules.version, rules,
+      fighters: [{ id: gladiatorId, gladiatorId, name: 'Gladiator', snapshot: player, startingHealth: hp, ...(potion ? { potion } : {}) },
+        { id: `creature:${enemy.creature}:${index + 1}`, gladiatorId: null, name: enemy.name, snapshot: monsterFighter(enemy, rules) }] },
+    `${seed}:encounter:${index + 1}`, trip.deep && last ? 'deep-final' : undefined);
+    left -= log.events.filter(event => event.kind === 'potion' && event.drinkerId === gladiatorId).length;
+    const won = log.winnerId === gladiatorId, end = offset + log.durationMs;
+    encounters.push({ index: index + 1, dependsOn: index ? index : null, revealOffsetMs: offset,
+      playerStartingHp: hp, battleLog: log, success: won });
+    stage('encounter', offset, end, enemy.name, log);
+    if (won) {
+      const pay = last ? trip.boss : trip.room;
+      xp += pay.xp;
+      money += pay.money;
+    }
+    success = last && won;
+    if (success) { stage('travel', end, slotMs, 'Return to camp'); break; }
+    if (!won || (trip.deep && log.finalHp[0] === 0)) { stage('return', end, slotMs, 'Rest at the safe return point'); break; }
+    hp = Math.min(player.maxHealth, log.finalHp[0] + Math.floor(player.maxHealth * trip.recovery));
+    stage('exploration', end, offset + trip.interval, 'Recover and continue exploring');
+  }
+  stage('return', slotMs, slotMs, 'Arrive at camp');
+  const loot = success ? [salvageLoot(trip.boss.salvageQuantity), ...pveGearLoot(trip.level, trip.boss.gearChance,
+    trip.rarity, seededRandom(`${seed}:loot`), 'weights' in trip ? trip.weights : undefined)] : [];
+  return freezeDomain({ activityId, rulesVersion: rules.version, catalogVersion: CATALOG_V2.version,
+    expeditionId: trip.id, success, encounters, stages, rewards: { xp, money, loot } });
 }

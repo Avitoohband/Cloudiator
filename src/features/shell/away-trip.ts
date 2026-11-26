@@ -26,9 +26,9 @@ const DUNGEON_FIGHT_MINUTES = [16, 32, 48, 64] as const;
 type FightMinute = typeof FIGHT_MINUTES[number] | typeof DUNGEON_FIGHT_MINUTES[number];
 
 export type AwayState =
-  | { kind: 'running'; activityId: string; name: string; destination: string | null; minute: number; nextFight: FightMinute | null; dungeon?: true; defeated?: true }
+  | { kind: 'running'; activityId: string; name: string; destination: string | null; minute: number; nextFight: FightMinute | null; dungeon?: true; deep?: true; defeated?: true }
   | { kind: 'back'; activityId: string; name: string; destination: string | null; result: 'success' | 'defeat' | 'processing'; rewards: { money: number; xp: number } | null;
-      dungeon?: true; terminal?: ActivitySummary['dungeon'] }
+      dungeon?: true; deep?: true; terminal?: ActivitySummary['dungeon'] }
   | { kind: 'bout'; activityId: string; name: string; opponent: string; won: boolean; rewards: { renown: number; ratingDelta: number | null } | null };
 
 const slotOf = (ms: number) => Math.floor(ms / SLOT_MS);
@@ -52,7 +52,7 @@ export function boutAway({ owner, timeline, nowMs, closed }: {
 const settled = (name: string, trip: GameNotification, fallback: string | null): AwayState => ({ kind: 'back', activityId: trip.activityId, name,
   destination: trip.destination ?? fallback, result: trip.summary.success ? 'success' : 'defeat',
   rewards: { money: trip.summary.rewards.money, xp: trip.summary.rewards.xp },
-  ...(trip.kind === 'dungeon' ? { dungeon: true, terminal: trip.summary.dungeon } : {}) });
+  ...(trip.kind === 'dungeon' ? { dungeon: true, terminal: trip.summary.dungeon } : trip.kind === 'deep' ? { deep: true } : {}) });
 
 /** A due safe-point return ends the dungeon's fights, including when the party won the room but nobody stood. */
 export function dungeonSafeReturn(timeline: RevealedTimeline, nowMs: number): boolean {
@@ -80,13 +80,13 @@ export function awayState(input: {
 }): AwayState | null {
   const { owner, destination, nowMs, latestTrip, defeated, closed } = input;
   const current = owner.currentActivity;
-  const trip = latestTrip?.kind === 'expedition' || latestTrip?.kind === 'dungeon' ? latestTrip : null;
-  if (current?.kind === 'expedition' || current?.kind === 'dungeon') {
+  const trip = latestTrip?.kind === 'expedition' || latestTrip?.kind === 'dungeon' || latestTrip?.kind === 'deep' ? latestTrip : null;
+  if (current?.kind === 'expedition' || current?.kind === 'dungeon' || current?.kind === 'deep') {
     const isDungeon = current.kind === 'dungeon';
-    const location = isDungeon ? { dungeon: true as const } : {};
+    const location = isDungeon ? { dungeon: true as const } : current.kind === 'deep' ? { deep: true as const } : {};
     if (current.startsAtMs <= nowMs && nowMs < current.endsAtMs) {
       const minute = Math.floor((nowMs - current.startsAtMs) / MINUTE_MS);
-      const fights = isDungeon ? DUNGEON_FIGHT_MINUTES : FIGHT_MINUTES;
+      const fights = current.kind === 'expedition' ? FIGHT_MINUTES : DUNGEON_FIGHT_MINUTES;
       const nextFight = defeated ? null : fights.find(fight => fight > minute) ?? null;
       // Patch 1.9 Task 29: after a lost fight on an expedition the gladiator rests at the safe return point until the slot ends.
       return { kind: 'running', activityId: current.id, name: owner.name, destination, minute, nextFight, ...location, ...(defeated && !isDungeon ? { defeated: true as const } : {}) };
@@ -122,7 +122,7 @@ export function awayText(state: AwayState, compact: boolean): AwayText {
     }
     case 'running': {
       const minute = `Minute ${state.minute} of ${TRIP_MINUTES}`;
-      const title = state.dungeon
+      const title = state.deep ? ' · The Deep' : state.dungeon
         ? compact ? ` · ${state.destination ?? 'in a dungeon'}` : ` is in ${state.destination ?? 'a dungeon'}`
         : compact ? ` · ${state.destination ?? 'on an expedition'}` : ` is on ${place(state.destination)}`;
       return {
@@ -135,6 +135,11 @@ export function awayText(state: AwayState, compact: boolean): AwayText {
     }
     case 'back': {
       const action = compact ? '▶ Replay' : '▶ Watch the whole trip';
+      if (state.deep) return { name: state.name, title: ' · The Deep', action,
+        sub: state.result === 'processing' ? 'Processing results…' : [
+          state.result === 'success' ? 'Delve cleared' : 'Delve ended',
+          state.rewards?.money ? `+${state.rewards.money} gold` : '', state.rewards?.xp ? `+${state.rewards.xp} XP` : '',
+        ].filter(Boolean).join(' · ') };
       if (state.dungeon) {
         const title = `${compact ? ' · back from' : ' is back from'} ${state.destination ?? 'a dungeon'}`;
         const result = state.terminal?.partyWon
@@ -160,8 +165,8 @@ export function awayText(state: AwayState, compact: boolean): AwayText {
 /** The scene the button opens: the live view while the trip runs, the whole-trip replay once it is over. */
 export function awayScene(state: AwayState): SceneView {
   switch (state.kind) {
-    case 'running': return { kind: state.dungeon ? 'dungeon' : 'expedition', activityId: state.activityId };
-    case 'back': return { kind: state.dungeon ? 'dungeon' : 'expedition', activityId: state.activityId, play: 'trip' };
+    case 'running': return { kind: state.deep ? 'deep' : state.dungeon ? 'dungeon' : 'expedition', activityId: state.activityId };
+    case 'back': return { kind: state.deep ? 'deep' : state.dungeon ? 'dungeon' : 'expedition', activityId: state.activityId, play: 'trip' };
     case 'bout': return { kind: 'replay', activityId: state.activityId };
   }
 }

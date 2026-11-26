@@ -8,6 +8,7 @@
 import type { ActivityChoice, LeagueId } from '@contracts/commands';
 import type { ActivitySummary } from '@contracts/events';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { tournamentPlacements } from '@domain/economy';
 import { leaguesFor } from '@domain/leagues';
 import { hasV2Economy, isRulesV3 } from '@domain/rules';
@@ -139,7 +140,7 @@ export function registrationNote(displayNowMs: number, clock: ClockMode, timeZon
 /** The owner's evening choice, with a note when it is not Arena (no tournament entry). */
 export function eveningText(choice: ActivityChoice): string {
   if (choice.kind === 'arena') return 'Arena';
-  const name = choice.kind === 'expedition' ? `Expedition: ${CATALOG_V1.expeditions[choice.expeditionId]?.name ?? choice.expeditionId}`
+  const name = choice.kind === 'expedition' ? `Expedition: ${CATALOG_V2.expeditions[choice.expeditionId]?.name ?? choice.expeditionId}`
     : choice.kind === 'training' ? 'Training' : 'Rest';
   return `${name} (not Arena)`;
 }

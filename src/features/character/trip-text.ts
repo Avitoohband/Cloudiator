@@ -3,8 +3,9 @@
 // Pure: every time of day is a slot time against the view's display time (`slotTimeText`, in the form the clock setting asks for),
 // and nothing here reads a clock. A mark tells only what the state at the display time holds: a fight still being fought is
 // "now", never won or lost, and a fight not yet revealed is its due time.
+import type { RevealedTimeline } from '@contracts/events';
 import type { ClockMode } from '../../lib/clock-setting';
-import { ENCOUNTER_INTERVAL_MS, EXPEDITION_ENCOUNTERS, EXPEDITION_MS, type ExpeditionSceneState } from '../../game/expedition-stage';
+import { EXPEDITION_ENCOUNTERS, EXPEDITION_MS, type ExpeditionSceneState } from '../../game/expedition-stage';
 import { slotTimeText } from '../schedule/slot-time';
 
 /**
@@ -16,6 +17,16 @@ export type TripMark = { id: string; text: string; fight: 1 | 2 | 3 | 4 | null; 
 /** A camp chapter of the replay: leaving through the gate, back through it, and the rest after it. */
 export type CampKind = 'leaving' | 'back' | 'resting';
 
+/** A live actor for this trip or its revealed departure supplies the kind before the settled projection exists. */
+export function matchesSoloTrip(deep: boolean, timeline: RevealedTimeline | null, location: string | null): boolean {
+  const kind = timeline?.summary?.resolvedKind ?? timeline?.completion?.resolvedKind;
+  if (kind) return kind === (deep ? 'deep' : 'expedition');
+  if (location?.startsWith('deep:')) return deep;
+  if (location?.startsWith('expedition:')) return !deep;
+  const departure = timeline?.stages.find(stage => stage.kind === 'depart');
+  return departure ? (departure.label === 'The Deep') === deep : true;
+}
+
 const named = (label: string, time: string) => (time ? `${label} · ${time}` : label);
 
 /**
@@ -23,17 +34,19 @@ const named = (label: string, time: string) => (time ? `${label} · ${time}` : l
  * each fight ("▶ Fight 1 · won", "▶ Fight 2 · lost", "Fight 2 · now", "Fight 2 · 1:00 AM" while it is due, "Fight 3 · not fought"
  * after a revealed defeat, and "Fight 1 · won" as plain text once its log is no longer kept), and "Back in camp · 1:40 AM".
  */
-export function tripMarks(state: ExpeditionSceneState, departureMs: number, clock: ClockMode): TripMark[] {
+export function tripMarks(state: ExpeditionSceneState, departureMs: number, clock: ClockMode, names?: readonly string[]): TripMark[] {
   const at = (ms: number) => slotTimeText(ms, state.displayNowMs, clock);
   const defeated = state.stages.some(stage => stage.outcome === 'defeat' || (stage.kind === 'return' && !stage.final));
-  const fights = Array.from({ length: EXPEDITION_ENCOUNTERS }, (_, i): TripMark => {
-    const n = (i + 1) as 1 | 2 | 3;
+  const total = state.encounterCount ?? EXPEDITION_ENCOUNTERS;
+  const fights = Array.from({ length: total }, (_, i): TripMark => {
+    const n = (i + 1) as 1 | 2 | 3 | 4;
     const id = `fight-${n}`;
+    const label = names?.[i] ?? `Fight ${n}`;
     const stage = state.stages.find(candidate => candidate.encounter === n);
-    if (!stage) return { id, fight: n, replay: false, text: defeated ? `Fight ${n} · not fought` : named(`Fight ${n}`, at(departureMs + n * ENCOUNTER_INTERVAL_MS)) };
-    if (stage.inProgress) return { id, fight: n, replay: false, text: `Fight ${n} · now` };
+    if (!stage) return { id, fight: n, replay: false, text: defeated ? `${label} · not fought` : named(label, at(departureMs + n * EXPEDITION_MS / (total + 1))) };
+    if (stage.inProgress) return { id, fight: n, replay: false, text: `${label} · now` };
     const result = stage.outcome === 'victory' ? 'won' : stage.outcome === 'defeat' ? 'lost' : null;
-    const text = result ? `Fight ${n} · ${result}` : named(`Fight ${n}`, at(stage.startedAtMs));
+    const text = result ? `${label} · ${result}` : named(label, at(stage.startedAtMs));
     return { id, fight: n, replay: stage.replay, text: stage.replay ? `▶ ${text}` : text };
   });
   return [

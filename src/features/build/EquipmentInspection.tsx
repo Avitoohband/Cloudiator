@@ -6,6 +6,7 @@ import type { ItemInstance, OwnerState } from '@contracts/reads';
 import type { BuildInput, Rules } from '@domain/types';
 import { validateBuild } from '@domain/build';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { catalogItem } from '@domain/catalog';
 import { RULES_V1 } from '@domain/rules-v1';
 import { deriveStats } from '@domain/stats';
 import { ItemIcon, ItemStats } from '../inventory/ItemPresentation';
@@ -16,7 +17,7 @@ const slotNames = { weapon: 'Weapon', offHand: 'Off hand', head: 'Head', body: '
 export const equipmentSlots = Object.keys(slotNames) as EquipmentSlot[];
 
 const itemMeta = (item: ItemInstance) => `Level ${item.tier} · ${item.rarity}`;
-const twoHanded = (item: ItemInstance | undefined) => !!item && CATALOG_V1.items[item.catalogId]?.hands === 2;
+const twoHanded = (item: ItemInstance | undefined) => !!item && catalogItem(item.catalogVersion, item.catalogId)?.hands === 2;
 const slotItem = (equipment: Equipment, inventory: ItemInstance[], slot: EquipmentSlot) => inventory.find(item => item.id === equipment[slot]);
 const slotItemName = (item: ItemInstance | undefined, id: string | null) => item ? itemName(item) : id ? 'Unavailable' : 'Empty';
 
@@ -98,7 +99,7 @@ export function BuildEquipment({ draft, owner, busy, reviewId, onChange, rules }
   const useButton = useRef<HTMLButtonElement>(null);
   const locked = twoHanded(slotItem(draft.equipment, inventory, 'weapon'));
   const openSlot = activeSlot === 'offHand' && locked ? undefined : activeSlot;
-  const replacements = openSlot ? inventory.filter(item => CATALOG_V1.items[item.catalogId]?.slot === openSlot
+  const replacements = openSlot ? inventory.filter(item => catalogItem(item.catalogVersion, item.catalogId)?.slot === openSlot
     && (item.id !== draft.equipment[openSlot] || choiceProblem(item, progression.level) !== undefined)) : [];
   const options = [...replacements, ...(openSlot && draft.equipment[openSlot] ? [undefined] : [])];
   const chosen = replacements.find(item => item.id === chosenId);

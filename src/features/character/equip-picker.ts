@@ -5,6 +5,7 @@
 import type { Equipment, EquipmentSlot } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { catalogItem } from '@domain/catalog';
 import { forgedDamage } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import { deriveStats } from '@domain/stats';
@@ -22,7 +23,7 @@ export { itemName };
 export const itemLabel = (item: ItemInstance) => `${itemName(item)}, level ${item.tier} ${item.rarity}`;
 /** "Sword, level 1 · common": the Inventory's "Next:" words. */
 export const nextLabel = (item: ItemInstance) => `${itemName(item)}, level ${item.tier} · ${item.rarity}`;
-export const isTwoHanded = (item: ItemInstance | undefined) => !!item && CATALOG_V1.items[item.catalogId]?.hands === 2;
+export const isTwoHanded = (item: ItemInstance | undefined) => !!item && catalogItem(item.catalogVersion, item.catalogId)?.hands === 2;
 
 /** The inspected tile names the comparison; when its preview ends (or disappears), the chosen tile does again. */
 export function pickerDisplayKey(keys: readonly string[], chosen: string | null, peek: string | null): string | null {
@@ -32,7 +33,7 @@ export function pickerDisplayKey(keys: readonly string[], chosen: string | null,
 
 /** The pieces that fit `slot`, one tile per stack of identical free pieces, in the bag's order. */
 export function slotTiles(owner: OwnerState, slot: EquipmentSlot): StackTile[] {
-  return groupStacks(owner.inventory.filter(item => CATALOG_V1.items[item.catalogId]?.slot === slot), item => isStackable(owner, item));
+  return groupStacks(owner.inventory.filter(item => catalogItem(item.catalogVersion, item.catalogId)?.slot === slot), item => isStackable(owner, item));
 }
 
 /**
@@ -133,7 +134,7 @@ export function compareChoice(owner: OwnerState, slot: EquipmentSlot, choice: It
     rows.push(numberRow('Damage', value(current, item => forgedDamage(item, rules)), value(chosen, item => forgedDamage(item, rules)), false));
     rows.push(numberRow('Attack interval', value(current, item => item.stats.intervalMs), value(chosen, item => item.stats.intervalMs), true, intervalText, true));
     if (isTwoHanded(current) || isTwoHanded(chosen)) {
-      const hands = (item: ItemInstance | undefined) => (item ? String(CATALOG_V1.items[item.catalogId]?.hands ?? 1) : '–');
+      const hands = (item: ItemInstance | undefined) => (item ? String(catalogItem(item.catalogVersion, item.catalogId)?.hands ?? 1) : '–');
       rows.push({ label: 'Hands', before: hands(current), after: hands(chosen), change: '', tone: 'same' });
     }
   } else rows.push(numberRow('Armor', value(current, item => item.stats.armor), value(chosen, item => item.stats.armor), false));

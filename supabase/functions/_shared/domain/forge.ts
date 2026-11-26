@@ -1,12 +1,12 @@
 import type { ItemInstance } from '../contracts/reads.ts';
-import { CATALOG_V1 } from './catalog-v1.ts';
+import { catalogItem } from './catalog.ts';
 import { freezeDomain, type Rules } from './types.ts';
 
 export const SALVAGE_YIELD = freezeDomain({ byTier: { 1: 1, 5: 2, 10: 3 }, byRarity: { common: 0, uncommon: 1, rare: 2 } });
 export const FORGE = freezeDomain({ maxUpgrade: 3, salvageCosts: [2, 4, 6] });
 
-export function isWeapon(item: Pick<ItemInstance, 'catalogId'>): boolean {
-  return Object.hasOwn(CATALOG_V1.items, item.catalogId) && CATALOG_V1.items[item.catalogId].slot === 'weapon';
+export function isWeapon(item: Pick<ItemInstance, 'catalogId'> & Partial<Pick<ItemInstance, 'catalogVersion'>>): boolean {
+  return catalogItem(item.catalogVersion ?? 'v1', item.catalogId)?.slot === 'weapon';
 }
 
 /** Salvage the forge took for a weapon's upgrades (+1 2, +2 6, +3 12); salvaging the weapon returns it. */
@@ -17,10 +17,11 @@ export function upgradeRefund(item: Pick<ItemInstance, 'upgrade'>): number {
 }
 
 /** Level and rarity yield (SALVAGE_YIELD) plus the salvage its upgrades cost (upgradeRefund). */
-export function salvageYield(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'rarity' | 'upgrade'>): number | null {
-  if (!Object.hasOwn(CATALOG_V1.items, item.catalogId)) return null;
-  const entry = CATALOG_V1.items[item.catalogId];
-  return SALVAGE_YIELD.byTier[item.tier] + (entry.renownPrice !== null ? 0 : SALVAGE_YIELD.byRarity[item.rarity]) + upgradeRefund(item);
+export function salvageYield(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'rarity' | 'upgrade'> & Partial<Pick<ItemInstance, 'catalogVersion'>>): number | null {
+  const entry = catalogItem(item.catalogVersion ?? 'v1', item.catalogId);
+  if (!entry) return null;
+  return SALVAGE_YIELD.byTier[item.tier >= 10 ? 10 : item.tier as 1 | 5]
+    + (entry.renownPrice !== null ? 0 : SALVAGE_YIELD.byRarity[item.rarity]) + upgradeRefund(item);
 }
 
 export function upgradeOf(item: Pick<ItemInstance, 'upgrade'>): 0 | 1 | 2 | 3 {
@@ -34,12 +35,12 @@ export function upgradeCost(upgrade: number): number | null {
   return FORGE.salvageCosts[upgrade] ?? null;
 }
 
-export function forgeDamage(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'upgrade'>, rules: Rules): number {
-  const perUpgrade = (rules as { forge?: { damagePerUpgrade: Record<1 | 5 | 10, number> } }).forge?.damagePerUpgrade?.[item.tier] ?? 0;
+export function forgeDamage(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'upgrade'> & Partial<Pick<ItemInstance, 'catalogVersion'>>, rules: Rules): number {
+  const perUpgrade = (rules as { forge?: { damagePerUpgrade: Partial<Record<ItemInstance['tier'], number>> } }).forge?.damagePerUpgrade[item.tier] ?? 0;
   return perUpgrade === 0 || !isWeapon(item) ? 0 : perUpgrade * upgradeOf(item);
 }
 
-export function forgedDamage(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'upgrade' | 'stats'>, rules: Rules): number {
+export function forgedDamage(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'upgrade' | 'stats'> & Partial<Pick<ItemInstance, 'catalogVersion'>>, rules: Rules): number {
   const extra = forgeDamage(item, rules);
   if (extra === 0) return item.stats.damage;
   return (Math.round(item.stats.damage * 100) + Math.round(extra * 100)) / 100;

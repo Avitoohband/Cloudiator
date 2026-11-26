@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { WorldSnapshot } from '@contracts/reads';
+import type { DungeonSiteId } from '@contracts/commands';
 import type { Dungeon } from '@domain/types';
 import { createSceneBridge } from '../../game/bridge';
 import type { DungeonSceneDebug, DungeonSceneHandle } from '../../game/dungeon-scene';
@@ -14,7 +15,7 @@ import { useReducedMotion } from '../character/LookPreview';
 import styles from './DungeonViewport.module.css';
 
 type Props = {
-  dungeon: Dungeon;
+  dungeon: Dungeon<DungeonSiteId>;
   state: DungeonSceneState;
   departure: string | null;
   world: WorldSnapshot | null;

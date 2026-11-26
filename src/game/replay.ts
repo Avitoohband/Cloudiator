@@ -86,6 +86,7 @@ export function reduceReplay(log: BattleLog, throughMs: number): ReplayFrame {
     for (const event of groups[g].events) {
       appliedEvents += 1;
       if (event.kind === 'victory') { victory = event; continue; }
+      if (event.kind === 'ability') continue;
       const target = event.kind === 'potion' ? event.drinkerId : event.defenderId;
       hp[target === first.id ? 0 : 1] = event.healthAfter;
     }
@@ -202,7 +203,7 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
 /** One plain-text line per log event, with the logged names and numbers. */
 export function replayLines(log: BattleLog): ReplayLine[] {
   const name = (id: string) => log.participants.find(p => p.id === id)?.name ?? id;
-  return groupReplay(log).flatMap(group => group.events.map(event => {
+  return groupReplay(log).flatMap(group => group.events.filter(event => event.kind !== 'ability').map(event => {
     const at = `${seconds(event.elapsedMs)} · `;
     if (event.kind === 'potion') {
       const drinker = name(event.drinkerId), max = log.participants.find(p => p.id === event.drinkerId)!.maxHealth;

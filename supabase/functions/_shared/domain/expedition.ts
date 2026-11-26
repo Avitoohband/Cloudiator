@@ -1,5 +1,5 @@
 import type { BattleLog, RevealedStage } from '../contracts/events.ts';
-import type { ActivitySnapshot, Catalog, DeepReadonly, Expedition, FighterSnapshot, Rules, Seed } from './types.ts';
+import type { ActivitySnapshot, BattleInput, Catalog, DeepReadonly, Expedition, FighterSnapshot, Rules, Seed } from './types.ts';
 import type { LootGrant } from './inventory.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
 import { expeditionReward } from './economy.ts';
@@ -8,6 +8,9 @@ import { seededRandom } from './random.ts';
 import { isRulesV3, RETAINED_RULES, requireRetained } from './rules.ts';
 import { freezeDomain } from './types.ts';
 import { participantPotion } from './potions.ts';
+import { simulatePveExpeditionFight } from './party-combat.ts';
+import { buildElementProfile, effectivePveBuild, expeditionElementProfile, hasPveBow } from './pve-profile.ts';
+import { frozenDungeonHumanFighter } from './dungeon.ts';
 
 export type ExpeditionEncounter = { index: number; dependsOn: number | null; revealOffsetMs: number;
   playerStartingHp: number; battleLog: BattleLog; success: boolean };
@@ -50,7 +53,12 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
   const id = snapshot.choice.expeditionId, catalog = CATALOG_V1, base = catalog.expeditions[id];
   const entry: Expedition = { ...base, rewards: expeditionReward(rules, id) };
   if (snapshot.starting.level < entry.requiredLevel) throw new RangeError('Locked expedition');
-  const player = makeFighter(snapshot.build, 'expedition', rules), enemy = entry.enemy;
+  const pve = snapshot.pve;
+  const build = pve === undefined ? snapshot.build : effectivePveBuild(pve, snapshot.build, snapshot.starting.level);
+  const player = pve?.build === undefined ? makeFighter(build, 'expedition', rules) : frozenDungeonHumanFighter(build, snapshot.starting.level, rules);
+  const options = pve === undefined ? undefined : { pveRole: pve.role ?? undefined,
+    elements: buildElementProfile(build), hasBow: hasPveBow(build) };
+  const enemy = entry.enemy;
   const template: FighterSnapshot = { rulesVersion: rules.version, classId: null, stance: enemy.stance, attributes: enemy.attributes,
     maxHealth: enemy.maxHp, armor: enemy.armor, weaponDamage: enemy.damage, baseDamage: enemy.damage,
     attackIntervalMs: enemy.intervalMs, efficiency: 1, equipmentSilhouettes: [],
@@ -66,10 +74,13 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
   for (let i = 0; i < 3; i++) {
     const offset = (i + 1) * 1_200_000;
     const potion = participantPotion(player, snapshot.healthPotion, potionsLeft, rules);
-    const battleLog = simulateBattle({ battleId: `${snapshot.activityId}:encounter:${i + 1}`, rulesVersion: rules.version, rules,
+    const fight: BattleInput = { battleId: `${snapshot.activityId}:encounter:${i + 1}`, rulesVersion: rules.version, rules,
       fighters: [{ id: snapshot.gladiatorId, gladiatorId: snapshot.gladiatorId, name: 'Gladiator', snapshot: player, startingHealth: hp,
         ...(potion ? { potion } : {}) },
-        { id: `creature:${CREATURES[id][i]}:${i + 1}`, gladiatorId: null, name: enemy.name, snapshot: template }] }, `${seed}:encounter:${i + 1}`);
+        { id: `creature:${CREATURES[id][i]}:${i + 1}`, gladiatorId: null, name: enemy.name, snapshot: template }] };
+    const fightSeed = `${seed}:encounter:${i + 1}`;
+    const battleLog = options === undefined ? simulateBattle(fight, fightSeed)
+      : simulatePveExpeditionFight(fight, fightSeed, options, expeditionElementProfile(id, i + 1));
     potionsLeft -= battleLog.events.filter(event => event.kind === 'potion' && event.drinkerId === snapshot.gladiatorId).length;
     // Canonical seeded tie-breaks remain wins, including simultaneous defeat at zero HP.
     success = battleLog.winnerId === snapshot.gladiatorId;

@@ -842,7 +842,14 @@ function wolfOutcome(plan: DungeonRunPlan, terminal: 1 | 3 | 4, partyWon: boolea
     const participants = fight.log.participants.filter(p => keep(p.id));
     const finalHp = fight.log.participants.flatMap((p, index) => !keep(p.id) ? []
       : [p.id === fallen || (allDown && p.side === 0) || p.side !== winnerSide ? 0 : fight.log.finalHp[index]]);
-    const events = fight.log.events.filter(e => e.kind === 'victory' || (e.kind === 'potion' ? keep(e.drinkerId) : keep(e.attackerId) && keep(e.defenderId)))
+    const events = fight.log.events.filter(e => {
+      switch (e.kind) {
+        case 'victory': return true;
+        case 'potion': return keep(e.drinkerId);
+        case 'ability': return keep(e.casterId) && (e.targetId === undefined || keep(e.targetId));
+        case 'attack': return keep(e.attackerId) && keep(e.defenderId);
+      }
+    })
       .map((e, sequence) => e.kind === 'victory' ? { ...e, sequence, winnerSide, reason: victoryReason } : { ...e, sequence });
     return { ...fight, won, log: { ...fight.log, participants, events, finalHp, winnerSide, victoryReason,
       tieBreakReason: allDown ? 'simultaneous-defeat' as const : null } };

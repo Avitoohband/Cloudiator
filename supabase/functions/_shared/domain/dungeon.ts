@@ -7,6 +7,8 @@ import { dungeonReward, type DungeonReward } from './economy.ts';
 import type { LootGrant } from './inventory.ts';
 import { simulateSkirmish, type SkirmishUnit } from './party-combat.ts';
 import { participantPotion } from './potions.ts';
+import { buildElementProfile, dungeonElementProfile, effectivePveBuild, hasPveBow, isPveVersion, pveDungeonTuning,
+  type PveSnapshot, type PVE_VERSION } from './pve-profile.ts';
 import { seededRandom } from './random.ts';
 import { hasV2Economy, isRulesV3, requireRetained } from './rules.ts';
 import { isTargetPriority, type TargetPriority } from './strategy.ts';
@@ -19,13 +21,13 @@ type Ordinal = 1 | 2 | 3 | 4;
 export type DungeonBot = Readonly<{ gladiatorId: string; activityId: string; name: string; level: number; role: HiredRole }>;
 export type DungeonSeat = DeepReadonly<
   { seat: Seat; kind: 'human'; gladiatorId: string; activityId: string; name: string; level: number; build: BuildSnapshot;
-    healthPotion?: FrozenHealthPotion; targetPriority?: TargetPriority }
+    healthPotion?: FrozenHealthPotion; targetPriority?: TargetPriority; pve?: PveSnapshot }
   | (DungeonBot & { seat: Seat; kind: 'bot' })
   | { seat: Seat; kind: 'hireling'; role: HiredRole }
 >;
 type HumanSeat = Extract<DungeonSeat, { kind: 'human' }>;
 export type DungeonRunInput = DeepReadonly<{ kind: 'dungeon'; runId: string; slotIndex: number; rulesVersion: string;
-  dungeonId: DungeonId; startsAtMs: number; seats: DungeonSeat[]; dungeonTargetingVersion?: 1 }>;
+  dungeonId: DungeonId; startsAtMs: number; seats: DungeonSeat[]; dungeonTargetingVersion?: 1; pveVersion?: typeof PVE_VERSION }>;
 export type DungeonFight = DeepReadonly<{ ordinal: Ordinal; kind: 'room' | 'major'; offsetMs: number; log: PartyBattleLog; won: boolean }>;
 export type DungeonMemberOutcome = DeepReadonly<{ gladiatorId: string; activityId: string; result: 'victory' | 'defeat';
   success: boolean; entered: number[]; won: number[]; overLevel: boolean; rewards: { xp: number; money: number; loot: LootGrant[] } }>;
@@ -78,7 +80,8 @@ function medianHumanKit(builds: readonly BuildSnapshot[]): ArmorKit {
 }
 
 /** v3 may use the human entry builds to adapt M1 armor. Bot seats use the same dungeon-only helper recipe. */
-export function hiredFighter(dungeon: Dungeon, role: HiredRole, rules: Rules, humans: readonly BuildSnapshot[] = []): FighterSnapshot {
+export function hiredFighter(dungeon: Dungeon, role: HiredRole, rules: Rules, humans: readonly BuildSnapshot[] = [],
+  pveVersion?: typeof PVE_VERSION): FighterSnapshot {
   const retained = dungeonRules(rules);
   if (!Object.hasOwn(dungeon.hired, role)) throw new RangeError('Unknown hired fighter role');
   let { classId, stance, allocations, equipment } = dungeon.hired[role];
@@ -103,8 +106,11 @@ export function hiredFighter(dungeon: Dungeon, role: HiredRole, rules: Rules, hu
   if (!isRulesV3(retained)) return freezeDomain({ ...fighter, maxHealth: stockHealth, baseDamage: stockDamage });
   const recipe = retained.dungeon.helpers[dungeon.id];
   const adjustedHealth = multiply(decimal(stockHealth), decimal(recipe.healthFactor));
+  const intervalBasisPoints = pveVersion === undefined ? undefined : pveDungeonTuning(dungeon.id, humans.length)?.helperIntervalBasisPoints;
+  const attackIntervalMs = intervalBasisPoints === undefined ? fighter.attackIntervalMs
+    : Math.floor((fighter.attackIntervalMs * intervalBasisPoints + 5000) / 10_000);
   return freezeDomain({ ...fighter, maxHealth: Math.max(1, Number(adjustedHealth.numerator / adjustedHealth.denominator)),
-    baseDamage: fractionValue(multiply(decimal(stockDamage), decimal(recipe.damageFactor))) });
+    baseDamage: fractionValue(multiply(decimal(stockDamage), decimal(recipe.damageFactor))), attackIntervalMs });
 }
 
 /** One to three counted entry seats: all seats for M1, humans only for M2. */
@@ -212,10 +218,11 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     || !nonempty(input.runId) || !nonnegativeInt(input.slotIndex) || !nonnegativeInt(input.startsAtMs)
     || !Number.isSafeInteger(input.startsAtMs + slotMs) || !nonempty(input.dungeonId)
     || !Object.hasOwn(CATALOG_V1.dungeons, input.dungeonId) || !Array.isArray(input.seats) || input.seats.length !== seats
-    || (input.dungeonTargetingVersion !== undefined && (!isRulesV3(retained) || input.dungeonTargetingVersion !== 1))) {
+    || (input.dungeonTargetingVersion !== undefined && (!isRulesV3(retained) || input.dungeonTargetingVersion !== 1))
+    || (input.pveVersion !== undefined && !isPveVersion(input.pveVersion, retained.version))) {
     throw new RangeError('Invalid dungeon run input');
   }
-  const { runId, dungeonId, startsAtMs, dungeonTargetingVersion } = input;
+  const { runId, dungeonId, startsAtMs, dungeonTargetingVersion, pveVersion } = input;
   const dungeon = CATALOG_V1.dungeons[dungeonId];
   const reward = dungeonReward(retained, dungeonId);
   const humans: HumanSeat[] = [];
@@ -223,19 +230,22 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
   let party: SkirmishUnit[] = [];
   for (const [index, seat] of (input.seats as readonly DungeonSeat[]).entries()) {
     if (!seat || seat.seat !== index) throw new RangeError('Invalid dungeon seat order');
-    if (seat.kind !== 'human' && 'targetPriority' in seat) throw new RangeError('Invalid dungeon seat priority');
+    if (seat.kind !== 'human' && ('targetPriority' in seat || 'pve' in seat)) throw new RangeError('Invalid dungeon helper options');
     if (seat.kind === 'human') {
       if (index !== humans.length || !nonempty(seat.gladiatorId) || !nonempty(seat.activityId) || !nonempty(seat.name)
         || ids.has(seat.gladiatorId) || activities.has(seat.activityId) || !Number.isSafeInteger(seat.level)
         || seat.level < dungeon.requiredLevel || seat.level > retained.attributes.maximumLevel
-        || (dungeonTargetingVersion === 1 ? !isTargetPriority(seat.targetPriority) : seat.targetPriority !== undefined)) {
+        || (dungeonTargetingVersion === 1 ? !isTargetPriority(seat.targetPriority) : seat.targetPriority !== undefined)
+        || (pveVersion === undefined ? seat.pve !== undefined : seat.pve?.version !== pveVersion)) {
         throw new RangeError('Invalid dungeon member');
       }
       humans.push(seat);
       ids.add(seat.gladiatorId);
       activities.add(seat.activityId);
+      const build = seat.pve ? effectivePveBuild(seat.pve, seat.build, seat.level) : seat.build;
       party.push({ id: seat.gladiatorId, gladiatorId: seat.gladiatorId, name: seat.name, side: 0, role: 'gladiator',
-        seat: seat.seat, snapshot: frozenDungeonHumanFighter(seat.build, seat.level, retained), targetPriority: seat.targetPriority });
+        seat: seat.seat, snapshot: frozenDungeonHumanFighter(build, seat.level, retained), targetPriority: seat.targetPriority,
+        ...(seat.pve ? { pveRole: seat.pve.role ?? undefined, elements: buildElementProfile(build), hasBow: hasPveBow(build) } : {}) });
     } else if (seat.kind === 'bot') {
       if (humans.length === 0 || party.some(unit => unit.role === 'hireling')
         || !validDungeonBot(seat, dungeon.requiredLevel, retained.attributes.maximumLevel)
@@ -243,10 +253,10 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
       ids.add(seat.gladiatorId);
       activities.add(seat.activityId);
       party.push({ id: seat.gladiatorId, gladiatorId: seat.gladiatorId, name: seat.name, side: 0, role: 'bot',
-        seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained, humans.map(h => h.build)) });
+        seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained, humans.map(h => h.build), pveVersion) });
     } else if (seat.kind === 'hireling' && typeof seat.role === 'string' && Object.hasOwn(HIRED_NAME, seat.role)) {
       party.push({ id: `hired:${seat.seat}`, gladiatorId: null, name: `Hired ${HIRED_NAME[seat.role]}`, side: 0,
-        role: 'hireling', seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained, humans.map(h => h.build)) });
+        role: 'hireling', seat: seat.seat, snapshot: hiredFighter(dungeon, seat.role, retained, humans.map(h => h.build), pveVersion) });
     } else throw new RangeError('Invalid dungeon seat');
   }
   if (humans.length === 0) throw new RangeError('A dungeon party requires a human member');
@@ -257,7 +267,11 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     const source = retained.dungeon.bosses[dungeonId].armorSource === 'human-entry-seats'
       ? party.filter(unit => unit.role === 'gladiator').map(unit => unit.snapshot.armor) : entry;
     const averageArmor = entryArmor(source, retained);
-    return { entryArmor: entry, averageArmor, ...armorBoss(dungeon, averageArmor, retained) };
+    const scaled = armorBoss(dungeon, averageArmor, retained);
+    const healthReduction = pveVersion === undefined ? undefined : pveDungeonTuning(dungeonId, humans.length)?.bossHealthReduction;
+    const maxHp = healthReduction === undefined ? scaled.maxHp
+      : Math.max(retained.dungeon.bosses[dungeonId].minimumHealth, scaled.maxHp - healthReduction);
+    return { entryArmor: entry, averageArmor, ...scaled, maxHp };
   })() : undefined;
 
   const fights: DungeonFight[] = [], stages: RevealedStage[] = [];
@@ -274,8 +288,8 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     const monsters = ordinal === 4 ? [major] : dungeon.rooms[ordinal - 1];
     const enemies = monsters.map((monster, index): SkirmishUnit => ({ id: `creature:${monster.creature}:${ordinal}:${index + 1}`,
       gladiatorId: null, name: monster.name, side: 1, role: kind === 'major' ? 'major' : 'monster', seat: null,
-      snapshot: monsterFighter(monster, retained) }));
-    const log = simulateSkirmish({ battleId: `${runId}:fight:${ordinal}`, rulesVersion: retained.version, rules: retained, dungeonTargetingVersion,
+      snapshot: monsterFighter(monster, retained), ...(pveVersion === undefined ? {} : { elements: dungeonElementProfile(dungeonId, ordinal, index + 1) }) }));
+    const log = simulateSkirmish({ battleId: `${runId}:fight:${ordinal}`, rulesVersion: retained.version, rules: retained, dungeonTargetingVersion, pveVersion,
       units: [...party.map(unit => {
         const human = humans.find(seat => seat.gladiatorId === unit.id);
         if (!human) return unit;

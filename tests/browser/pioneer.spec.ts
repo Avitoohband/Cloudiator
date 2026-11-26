@@ -30,7 +30,7 @@ test.describe('2.0 Pioneer', () => {
 
   test('announces the release grant, preserves Founder until Wear, and shows worn Pioneer on Showoff', async ({ page, context }, testInfo) => {
     const user = await seedSession(context);
-    const owner = withAsterTitles(structuredClone(ownerFixture));
+    let owner = withAsterTitles(structuredClone(ownerFixture));
     owner.titles = [...owner.titles, { id: 'pioneer', earnedAtMs: worldFixture.serverNowMs, activityId: null, source: 'release', detail: null }];
     const actor = { ...worldFixture.actors[0], title: 'founder' };
     const world = { ...worldFixture, actors: [actor, ...worldFixture.actors.slice(1)] };
@@ -41,14 +41,24 @@ test.describe('2.0 Pioneer', () => {
       localStorage.setItem('cloudiator.titles-seen.v1', JSON.stringify({ [id]: held }));
     }, { id: owner.gladiatorId, held: ASTER_TITLES.map(title => title.id) });
 
+    const seenMarks: number[] = [];
     const worn: string[] = [];
     await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
       if (route.request().method() !== 'POST') return route.fallback();
       const command = route.request().postDataJSON();
+      if (command.kind === 'see-notifications') {
+        const seenMs = Math.max(owner.inbox!.notificationsSeenMs, Math.min(command.upToMs, live.serverNowMs()));
+        owner = { ...owner, inbox: { ...owner.inbox!, notificationsSeenMs: seenMs } };
+        live.setOwner(owner);
+        await route.fulfill({ status: 200, headers: CORS, json: { ok: true, value: { seenMs } } });
+        seenMarks.push(command.upToMs);
+        return;
+      }
       if (command.kind !== 'wear-title') return route.fallback();
       worn.push(command.titleId);
       actor.title = command.titleId;
-      live.setOwner({ ...owner, wornTitle: command.titleId });
+      owner = { ...owner, wornTitle: command.titleId };
+      live.setOwner(owner);
       live.setWorld({ ...world, revision: 'pioneer-worn' });
       return route.fulfill({ status: 200, headers: CORS, json: { ok: true, receiptId: randomUUID(),
         value: { titleId: command.titleId, receivedAtMs: live.serverNowMs() } } });
@@ -63,8 +73,9 @@ test.describe('2.0 Pioneer', () => {
     await expect(notice.locator('[data-notice-title]')).toHaveText('New title: Pioneer');
     await expect(notice.locator('[data-title-line="pioneer"]')).toContainText(RULE);
     await expect(notice.getByRole('button', { name: 'Wear Pioneer', exact: true })).toHaveAttribute('aria-pressed', 'false');
-    await page.reload();
-    await expectOwnerShown(page, owner.name);
+    await expect.poll(() => seenMarks).toEqual([worldFixture.serverNowMs]);
+    await messages.getByRole('button', { name: 'Close messages', exact: true }).click();
+    await expect(messages).toBeHidden();
 
     const picker = await openPicker(page);
     const special = picker.getByRole('group', { name: 'Special', exact: true });

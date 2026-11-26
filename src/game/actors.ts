@@ -3,7 +3,6 @@
 import type { PublicActor } from '@contracts/reads';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance, type HairId } from '@domain/appearance';
 import { isSkinId, SKINS } from '@domain/skins';
-import art from '../../public/assets/manifest.json';
 import type { ActionId, AssetManifest, Direction, MapData, MapStation } from './assets';
 
 export type RoutineKind = 'training' | 'rest' | 'arena' | 'tournament' | 'away' | 'orientation' | 'idle';
@@ -98,7 +97,10 @@ export const EQUIPMENT_LAYERS: Record<string, string | null> = {
   'light-boots': null, 'heavy-boots': null,
 };
 
-const COSTUMES: Record<string, Partial<Record<Appearance['body'], string>>> = art.actors.gladiator.skinLayers;
+// Browser helpers also use actor routines. Derive the layer IDs from the catalog here.
+// Scenes pass the loaded manifest to lookFor when they need frame validation.
+const COSTUMES = Object.fromEntries(Object.entries(SKINS).map(([id, { artKey }]) =>
+  [id, { male: artKey, female: `${artKey}-female` }] as const));
 
 /** Must equal the manifest's gladiator layer order (tested): bodies, normal clothes, costumes, hair, gear and held props. */
 export const LAYER_ORDER = ['body', 'body-female', 'cloth', 'cloth-female', ...Object.values(COSTUMES).flatMap(figure => Object.values(figure)), 'hair', 'hair-long', 'hair-ponytail', 'armor-light', 'armor-heavy', 'accent', 'head-hood', 'head-helmet', 'head-helmet-crest', 'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield', 'held'];
@@ -121,8 +123,7 @@ export function equippedWeapon(silhouettes: readonly string[]): string | undefin
 
 export function skinLayerFor(appearance: Appearance | null, skin: unknown): string | null {
   if (!isSkinId(skin)) return null;
-  const outfit = COSTUMES[skin];
-  return outfit?.male === SKINS[skin].artKey ? outfit[appearance?.body ?? 'male'] ?? null : null;
+  return COSTUMES[skin][appearance?.body ?? 'male'];
 }
 
 const completeCostumes = new WeakMap<AssetManifest, ReadonlySet<string>>();

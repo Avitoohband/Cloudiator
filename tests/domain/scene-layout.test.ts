@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { CLICK_TRAVEL_PX, clampView, isClick, stepZoom, zoomAround, ZOOM_LIMITS, ZOOM_STEP } from '@/game/camera';
 import { findPath, gridFromMap } from '@/game/paths';
 import { BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance } from '@domain/appearance';
-import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
+import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, skinLayerFor, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
 import { drawSlices, frontEdgeY, hidesActor, propSlices } from '@/game/depth';
 import { NPC_ROUTINES, NPC_WALK_TILES_PER_SECOND, npcPostTiles, planNpcPosition, routineSlack, type NpcPosition } from '@/game/npcs';
 import { phaseLighting } from '@/game/lighting';
@@ -231,6 +231,11 @@ describe('actor routines', () => {
   it('keeps the layer draw order equal to the manifest layer order, new layers included', () => {
     expect(LAYER_ORDER).toEqual(manifest.actors.gladiator.layers.map(l => l.id));
     for (const id of ['body-female', 'cloth-female', 'hair-long', 'hair-ponytail']) expect(LAYER_ORDER, id).toContain(id);
+    for (const [id, costume] of Object.entries(manifest.actors.gladiator.skinLayers)) {
+      for (const body of BODIES) {
+        expect(skinLayerFor({ ...legacyAppearance(id), body }, id)).toBe(costume[body]);
+      }
+    }
   });
 
   it('draws the legacy look, today\'s layers and hash colours, for a gladiator with no appearance', () => {

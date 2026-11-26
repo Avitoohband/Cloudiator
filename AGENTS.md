@@ -269,6 +269,26 @@ looks read return `{ appearance, skin }` (a legacy gladiator gives
 is pinned for found, legacy and missing gladiators, and the consumers were
 audited. The rule as a general practice is adopted, not separately tested.
 
+Avi approved three more rules on 2026-11-26 (2.0 merge lessons; each observed
+once and fixed, the rules as general practice adopted, not separately tested):
+- **A new foreign key means checking the test resets.** When a table gets a
+  foreign key to another table, audit every test reset or `TRUNCATE` helper that
+  empties the referenced table and reset both. Observed: Homes added
+  `home_invites`, and all 16 Friends DB tests failed at setup because the
+  Friends reset truncated only the referenced table. Tested fix in the Homes
+  merge: the reset empties both tables.
+- **A new category means checking the live lists.** When a change adds a title
+  source, an activity kind or another enumerated category, update every live enum
+  list and catalog filter that names the set, and keep historical migration tests
+  pinned to the set they shipped with. Observed: the Pioneer title's release
+  source broke two awards tests, fixed by updating the live lists while the
+  historical pins stayed.
+- **Parenthesize JSON extraction before subtracting keys.** In SQL, `-` binds
+  before `->`, so `a->'k' - 'x'` subtracts from the text `'k'`. Write
+  `(a->'k') - 'x'`. Observed: `planning_command` failed to parse a schedule save
+  that set a dungeon mode. Tested fix (`01c120f`): the extraction is
+  parenthesized, and an offline check guards the source.
+
 # Postgres concurrency — persistent project override
 
 Avi approved this supplement on 2026-10-13 for the
@@ -381,6 +401,12 @@ pending snapshot arrives for the same order` and `checks a replacement pending
 order discovered by a mounted shop read` failed first and pass with the fix
 (unit level; the DB and browser runs were still pending). The rule as a
 general practice is adopted, not separately tested.
+
+Avi approved on 2026-11-26 (skins lesson): when a background refresh can remove
+or replace a control that has keyboard focus, test where focus goes next, and
+test that a refresh never moves focus the player has already moved elsewhere.
+Observed in the skins refund flow, where it was fixed. The rule as a general
+practice is adopted, not separately tested.
 
 # Verification modes and offline checks — persistent project overrides
 
@@ -513,6 +539,14 @@ any difference discards the run. Observed: a PvE-30 filter missed nested suites,
 so Playwright-reporter and dotenv fixtures ran; that result was discarded and the
 corrected run passed 3,912 with 107 verified exclusions. The rule as a general
 practice is adopted, not separately tested.
+
+Avi approved on 2026-11-26 (Windows probe lesson): put the test-name exclusion
+regexes in the temporary Vitest config, not on the command line, because `npx`
+on Windows strips regex anchors such as `^` from arguments. Probe the filter
+with `vitest list --no-staticParse` against that same config before the run.
+Observed during a 2.0 restricted run: the anchors were stripped from
+command-line regexes. The rule as a general practice is adopted, not separately
+tested.
 
 # Managed Windows unit retries — persistent project override
 
@@ -729,3 +763,13 @@ time, so every checkout start answered 503 (33 of 162 focused DB tests failed). 
 clash was removed and a direct case for an open bag-slot order with fewer than three slots was added; the
 focused run passed 163/163 and the full DB suite 889/889. The rule as general practice is adopted, not
 separately tested.
+
+# Forward-ports into the hash-based CSP export — persistent project override
+
+Avi approved this supplement on 2026-11-26 for `superpowers:verification-before-completion`,
+**The Gate Function**. When a forward-port (a release line merged into the next
+version) adds pages to the static export, check that every exported page's
+inline-script hashes appear in its Content-Security-Policy and that the header
+stays within the host's size limit. Observed: the 1.9.4 front-door pages merged
+into 2.0 (`750bf4e`) added pages to the hash-based CSP export. The rule as a
+general practice is adopted, not separately tested.

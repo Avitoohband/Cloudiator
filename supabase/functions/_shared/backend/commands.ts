@@ -10,6 +10,7 @@ import { isSkinId } from '../domain/skins.ts';
 import { titleById } from '../domain/titles.ts';
 import { HEALTH_POTION_SHARES, POTION_STACK, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
+import { isTargetPriority } from '../domain/strategy.ts';
 import { choiceAllowedInPhase } from '../domain/schedule-choice.ts';
 import { isFeedbackCategory, validFeedbackDetails, validFeedbackText } from '../domain/feedback.ts';
 import { jsonResponse, preflightResponse, readCommandBody, statusFor } from './http.ts';
@@ -54,11 +55,12 @@ export function parseCommand(value: unknown): GameCommand | null {
       valid = shape('expectedVersion', 'day') && integer(value.expectedVersion, 1) && exact(day, [...RULES_V1.clock.phases])
         && RULES_V1.clock.phases.every(phase => { const choice = day[phase]; return choiceShape(choice) && choiceAllowedInPhase(phase, choice, RULES_V2); }); break;
     }
-    // The optional health-potion share (one of the shares) and the optional free reset (2.0 balance: exactly true), each alone or both.
+    // Optional build choices have closed wire shapes and can be omitted by older tabs.
     case 'queue-build': {
-      const optional = ['healthPotionBelow', 'freeReset'].filter(key => Object.hasOwn(value, key));
+      const optional = ['healthPotionBelow', 'targetPriority', 'freeReset'].filter(key => Object.hasOwn(value, key));
       valid = shape('expectedVersion', 'classId', 'stance', 'allocation', 'equipment', ...optional)
         && (!optional.includes('healthPotionBelow') || HEALTH_POTION_SHARES.some(share => share === value.healthPotionBelow))
+        && (!optional.includes('targetPriority') || isTargetPriority(value.targetPriority))
         && (!optional.includes('freeReset') || value.freeReset === true) && integer(value.expectedVersion, 1)
         && oneOf(value.classId, Object.keys(RULES_V1.classes)) && oneOf(value.stance, Object.keys(RULES_V1.stances)) && allocation(value.allocation)
         && exact(value.equipment, ['weapon', 'offHand', 'head', 'body', 'feet']) && Object.values(value.equipment).every(id => id === null || uuid(id)); break;

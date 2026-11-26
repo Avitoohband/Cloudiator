@@ -93,6 +93,17 @@ it('accepts queue-build with or without a health-potion share of 0, 25, 40 or 60
   for (const healthPotionBelow of [50, -1, 25.5, '40', null, undefined, true]) expect(parseCommand({ ...potionBuildCommand, healthPotionBelow })).toBeNull();
 });
 
+it('accepts only the three target priorities on the canonical build command', () => {
+  for (const targetPriority of ['lowest-health', 'hardest-hitter', 'fastest-attacker']) {
+    const command = { ...potionBuildCommand, targetPriority, healthPotionBelow: 60, freeReset: true };
+    expect(parseCommand(command)).toEqual(command);
+    expect(parseCommand({ ...command, targetId: operationId })).toBeNull();
+  }
+  for (const targetPriority of ['boss', 'Fastest attacker', null, undefined, 1, { enemy: 'wolf' }]) {
+    expect(parseCommand({ ...potionBuildCommand, targetPriority })).toBeNull();
+  }
+});
+
 // 2.0 balance Task 15 (ruling R12): queue-build takes the free reset, exactly true, alone and together with the health-potion share.
 it('accepts queue-build with freeReset: true, alone and with a health-potion share, and nothing else for it (free reset)', () => {
   const reset = { ...potionBuildCommand, freeReset: true as const };

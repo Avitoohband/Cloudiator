@@ -1,6 +1,7 @@
 import type { Appearance } from '../domain/appearance.ts';
 import type { FeedbackCategory, FeedbackDetails } from './reads.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
+import type { TargetPriority } from '../domain/strategy.ts';
 import type { SkinId } from '../domain/skins.ts';
 import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
@@ -114,7 +115,7 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | (Operation & (
   | { kind: 'edit-schedule'; expectedVersion: number; phase: Phase; choice: ActivityChoice }
   | { kind: 'edit-day-schedule'; expectedVersion: number; day: Schedule }
   // 2.0 balance: `freeReset` uses the gladiator's one free attribute reset (points may go down, the class stays); spent when the build takes effect.
-  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment; healthPotionBelow?: HealthPotionBelow; freeReset?: true }
+  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment; healthPotionBelow?: HealthPotionBelow; targetPriority?: TargetPriority; freeReset?: true }
   | { kind: 'cancel-build'; expectedVersion: number }
   | { kind: 'buy-shop'; catalogId: string; catalogVersion: string; quantity: number }
   | { kind: 'sell-item'; itemId: string; quantity: number }

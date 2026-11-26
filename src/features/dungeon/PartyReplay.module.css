@@ -203,6 +203,54 @@
 .message { margin: 0; }
 .message p { margin: 0 0 8px; }
 
+.targetLog {
+  min-width: 0;
+  border: 1px solid #625142;
+  border-radius: 6px;
+  background: #211c22;
+  font-size: 0.85rem;
+}
+
+.targetLog :is(h2, h3, summary) {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  color: #f5ddaf;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.targetLog summary {
+  min-height: 44px;
+  padding-block: 0.75rem;
+  cursor: pointer;
+}
+
+.targetLog summary:focus-visible {
+  outline: 2px solid #ffe48f;
+  outline-offset: -2px;
+}
+
+.targetLog ol {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0.7rem 0.6rem;
+  list-style: none;
+}
+
+.targetLog li {
+  display: grid;
+  grid-template-columns: minmax(2rem, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.targetLog time {
+  color: #d4c6b7;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (hover: none), (max-width: 480px) {
   .button,
   .actions button { min-height: 44px; }

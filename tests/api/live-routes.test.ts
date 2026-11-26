@@ -1,0 +1,50 @@
+import type { BrowserContext, Route } from '@playwright/test';
+import { expect, test, vi } from 'vitest';
+import { emptyWorld, routeLiveReads, SUPABASE_URL } from '../browser/live-routes';
+
+test('the shared browser transport serves an absent pass at the fixture UTC day', async () => {
+  const now = Date.UTC(2026, 11, 7);
+  const register = vi.fn<(pattern: string, handler: (route: Route) => Promise<void>) => Promise<void>>();
+  const context = { pages: () => [], on: vi.fn(), route: register } as unknown as BrowserContext;
+  const live = await routeLiveReads(context, { world: emptyWorld(now), serverNowMs: () => now });
+  const [[pattern, dispatch]] = register.mock.calls;
+  expect(pattern).toBe(`${SUPABASE_URL}/**`);
+
+  const fulfill = vi.fn();
+  const call = (method: string) => dispatch({
+    request: () => ({ method: () => method, url: () => `${SUPABASE_URL}/functions/v1/season-pass` }), fulfill,
+  } as unknown as Route);
+  await call('GET');
+  expect(fulfill).toHaveBeenCalledWith(expect.objectContaining({
+    status: 200, headers: expect.objectContaining({ 'access-control-allow-origin': '*' }), contentType: 'application/json',
+  }));
+  expect(JSON.parse(fulfill.mock.calls[0][0].body)).toEqual({ ok: true, value: {
+    phase: 'empty', utcDay: '2026-12-07', remainingDays: 0, checkoutOpen: false, season: null, progress: null,
+  } });
+  expect(live.requests).toEqual([]);
+  await expect(call('POST')).rejects.toThrow('Unexpected live transport request POST /functions/v1/season-pass');
+});
+
+test('the shared browser transport answers background home notices and leaves room reads to the feature fixture', async () => {
+  const register = vi.fn<(pattern: string, handler: (route: Route) => Promise<void>) => Promise<void>>();
+  const context = { pages: () => [], on: vi.fn(), route: register } as unknown as BrowserContext;
+  const live = await routeLiveReads(context, { world: emptyWorld() });
+  const [[, dispatch]] = register.mock.calls;
+  const token = 'fixture.' + Buffer.from(JSON.stringify({ sub: 'account-id' })).toString('base64url') + '.fixture';
+  const call = async (pane: string, bearer?: string) => {
+    const fulfill = vi.fn<(response: { status: number; body: string }) => Promise<void>>(async () => {});
+    await dispatch({ request: () => ({
+      method: () => 'POST', url: () => SUPABASE_URL + '/functions/v1/game-command',
+      headers: () => bearer ? { authorization: 'Bearer ' + bearer } : {},
+      postDataJSON: () => ({ kind: 'read-homes', pane }),
+    }), fulfill } as unknown as Route);
+    return { status: fulfill.mock.calls[0][0].status, body: JSON.parse(fulfill.mock.calls[0][0].body) };
+  };
+  expect(await call('notifications', token)).toEqual({ status: 200, body: { ok: true, value: {
+    rows: [], nextCursor: null, unread: { count: 0, latestAtMs: null },
+  } } });
+  expect(await call('notifications')).toEqual({ status: 401, body: { ok: false, code: 'unauthenticated' } });
+  expect(await call('notifications', 'invalid')).toEqual({ status: 401, body: { ok: false, code: 'unauthenticated' } });
+  await expect(call('owner', token)).rejects.toThrow('Unexpected live transport request POST /functions/v1/game-command');
+  expect(live.requests).toEqual([]);
+});

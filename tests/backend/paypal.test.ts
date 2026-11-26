@@ -111,6 +111,19 @@ describe('PayPal security review regressions', () => {
 });
 
 describe('fetch-only PayPal client', () => {
+  it('creates the approved skin line item using the reserved price snapshot', async () => {
+    const config = configuration();
+    let providerBody: { purchase_units?: unknown[] } | undefined;
+    const paypal = makePayPalClient(config, async (input, init) => {
+      if (String(input).endsWith('/token')) return json({ access_token: crypto.randomUUID(), expires_in: 3600 });
+      providerBody = JSON.parse(String(init?.body));
+      return json({ id: 'ORDER1', purchase_units: [{ custom_id: orderId, invoice_id: orderId, amount: { value: '2.99', currency_code: 'USD' },
+        payee: { merchant_id: config.merchantId } }], links: [{ rel: 'payer-action', href: config.checkoutOrigin + '/checkoutnow' }] });
+    });
+    await paypal.createOrder({ id: orderId, sku: 'skin:bellgrove-guardian', amountMinor: 299, currency: 'USD', createKey: crypto.randomUUID() });
+    expect(providerBody?.purchase_units?.[0]).toMatchObject({ items: [{ name: 'Bellgrove Guardian', sku: 'skin:bellgrove-guardian',
+      unit_amount: { value: '2.99', currency_code: 'USD' }, quantity: '1' }] });
+  });
   it('creates the exact server-owned order, reuses OAuth and request ids, and rejects a foreign approval link', async () => {
     const config = configuration();
     const token = crypto.randomUUID();

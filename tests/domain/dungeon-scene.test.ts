@@ -27,6 +27,28 @@ test('keeps the three departure seats in order and takes bot identity and appear
   expect(dungeonDepartureParty(wolf, 'Enter Wolf Den with Aster, Grit and Stone', null).map(unit => unit.role)).toEqual(['gladiator', 'gladiator', 'gladiator']);
 });
 
+test('draws the live dungeon leader in the effective world skin and uses the fixed replay look when available', async () => {
+  const { dungeonLeaderLook } = await scene();
+  const actor = { ...world.actors[0], name: 'Aster', looks: { banner: null, pet: null, skin: 'threadstep-ninja' as const } };
+  const dressed = { ...world, actors: [actor] };
+  const departure = 'Enter Wolf Den with Aster';
+  expect(dungeonLeaderLook(wolf, departure, dressed, null).layers).toContain('skin-threadstep-ninja-female');
+  const snapshot = new Map([[actor.gladiatorId, { appearance: actor.appearance, skin: null }]]);
+  expect(dungeonLeaderLook(wolf, departure, dressed, null, snapshot).layers).toContain('cloth-female');
+  expect(dungeonLeaderLook(wolf, departure, dressed, null, snapshot).layers).not.toContain('skin-threadstep-ninja-female');
+});
+
+test('waits to read dungeon replay skins until a partial world roster is completed by a revealed log', async () => {
+  const { dungeonReplayLookIds } = await scene();
+  const fixture = DUNGEON_FIXTURES['full-victory'];
+  const log = fixture.fights[0].log;
+  const [leader, partner, bot] = log.participants.slice(0, 3);
+  const departure = `Enter ${wolf.name} with ${leader.name}, ${partner.name} and ${bot.name}`;
+  const partial = { ...world, actors: [{ ...world.actors[0], gladiatorId: leader.gladiatorId!, name: leader.name }] };
+  expect(dungeonReplayLookIds(wolf, departure, partial)).toBeNull();
+  expect(dungeonReplayLookIds(wolf, departure, partial, log)).toEqual([leader.gladiatorId, partner.gladiatorId, bot.gladiatorId].filter(Boolean));
+});
+
 test('leads with seat zero, trails in both walking directions and keeps the logged combat rows distinct', async () => {
   const { dungeonFormation } = await scene();
   const origin = { x: 350, y: 120 };

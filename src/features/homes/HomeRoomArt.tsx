@@ -6,7 +6,7 @@ import { lookFor } from '@/game/actors';
 import { loadAssetManifest, type FrameRect, type TilePoint } from '@/game/assets';
 
 export type HomeArtTier = 0 | 1 | 2 | 3;
-type HomeActor = Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes'>;
+type HomeActor = Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes' | 'looks' | 'botTeam'>;
 type HomePlacement = { spot: number; trophyId: string };
 
 const assets = loadAssetManifest();
@@ -19,6 +19,11 @@ export const HOME_ART_HEIGHT = room.height;
 
 export function homeArtSpots(tier: HomeArtTier) {
   return room.tiers[tier].spots;
+}
+
+export function homeActorLook(actor: HomeActor) {
+  const skin = actor.botTeam === 'ludus-nimbus' ? null : actor.looks?.skin;
+  return lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes, skin, assets);
 }
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -45,7 +50,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, image: CanvasImageSource, f: F
 function drawGladiator(
   ctx: CanvasRenderingContext2D, image: HTMLImageElement, actor: HomeActor, at: TilePoint, sleeping: boolean,
 ) {
-  const look = lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes);
+  const look = homeActorLook(actor);
   const layers = sleeping ? look.sleepLayers : look.layers;
   // Both source poses face SE. The home cot is mirrored so it runs down-left.
   const action = sleeping ? 'sleep' : 'idle';

@@ -7,9 +7,10 @@
 // Busy command buttons must remain focusable with aria-disabled and guard activation in their handlers.
 // When the observer finds lost focus, it uses:
 // 0. the outcome of a command the player sent by keyboard from that control (`useOutcomeFocus` marks it), else
-// 1. the nearest container around it that takes the focus (a menu panel, a profile card), else
-// 2. the first control of the nearest part of the page that still has one (the corner chip's sign-in button), else
-// 3. the open modal dialog's first focusable element, or the camp view (`fallback`).
+// 1. the disappearing control's explicit fallback by ID, inside the current focus scope, else
+// 2. the nearest container around it that takes the focus (a menu panel, a profile card), else
+// 3. the first control of the nearest part of the page that still has one (the corner chip's sign-in button), else
+// 4. the open modal dialog's first focusable element, or the camp view (`fallback`).
 // A press on the page itself moves the focus to <body> on purpose, so it is left alone; so is a focus that leaves the
 // page for the browser (its control is still there), and one inside a dialog that has closed (the dialog gives it back).
 // Components that know a better place (a trade's outcome, a closed menu's icon) still move the focus themselves: they
@@ -42,7 +43,7 @@ export function useFocusRescue(root: RefObject<HTMLElement | null>, fallback: ()
       if ((active && active !== document.body) || !lost) return;
       // The control is still there and usable: the focus left it on purpose (a press elsewhere, the window).
       if (usable(lost.element)) return;
-      const { ancestors } = lost;
+      const { element, ancestors } = lost;
       lost = null;
       // A dialog that has closed gives the focus back itself (natively, or its owner on unmount): leave it to it.
       const dialog = ancestors.find(el => el instanceof HTMLDialogElement);
@@ -55,6 +56,13 @@ export function useFocusRescue(root: RefObject<HTMLElement | null>, fallback: ()
       // A command the player sent by keyboard marks its outcome as the place to go (`useOutcomeFocus`); it scrolls into view.
       const outcome = near.map(el => el.querySelector('[data-focus-target]')).find((el): el is HTMLElement => !!el && usable(el));
       if (outcome) { outcome.focus(); return; }
+      // A removed choice can name its surviving sibling, such as Normal look when a skin is refunded.
+      const fallbackId = element.getAttribute('data-focus-fallback');
+      const replacement = fallbackId ? document.getElementById(fallbackId) : null;
+      if (replacement && scope.contains(replacement) && usable(replacement)) {
+        replacement.focus({ preventScroll: true });
+        return;
+      }
       const target = near.find(container)
         ?? near.map(el => [...el.querySelectorAll(CONTROLS)].find(tabbable)).find((el): el is HTMLElement => !!el)
         ?? (modal ? [...modal.querySelectorAll(CONTROLS)].find(el => usable(el)) as HTMLElement | undefined : undefined);

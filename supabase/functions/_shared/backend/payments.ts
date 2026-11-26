@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Actor } from './auth.ts';
 import type { ApiErrorCode } from '../contracts/commands.ts';
 import type { CaptureFacts, CheckoutResult, LocalOrder, OrderFacts, OrderStatus, PayEnv, PaymentOutcome, Sku } from '../contracts/payments.ts';
-import { isPaymentUuid, parseCheckoutRequest, ORDER_STATUSES } from '../contracts/payments.ts';
+import { isPaymentUuid, isSeasonPassSku, parseCheckoutRequest, ORDER_STATUSES } from '../contracts/payments.ts';
 import type { PayPalClient } from './paypal.ts';
 import { approvedPayPalUrl, captureMatchesOrder, outcomeOf } from './paypal.ts';
 import { bearerMatches, jsonResponse, preflightResponse, readJsonBody, readTextBody, statusFor } from './http.ts';
@@ -70,6 +70,8 @@ async function capture(deps: Dependencies, order: PaymentRecord, actorId: string
   signal?.throwIfAborted();
   if ('ok' in started) return started;
   if (started.status !== 'capturing') return { ok: true, orderId: order.orderId, status: started.status };
+  // A seasonal retry must obtain a fresh capture authorization from SQL, including when reconciliation has a stored key.
+  if (isSeasonPassSku(order.sku) && !started.captureKey) return { ok: true, orderId: order.orderId, status: 'capturing' };
   const providerOrderId = started.providerOrderId ?? order.providerOrderId, key = started.captureKey ?? order.captureKey;
   if (!providerOrderId || providerOrderId !== order.providerOrderId || order.environment !== deps.env) throw Error('payment-capture-state');
   // A status-only answer means another request already started capture. The buyer can safely wait; only the
@@ -110,6 +112,9 @@ export function createCheckoutHandler(deps: Dependencies & {
         if (!reserved.ok) return reply(reserved, origin);
         const order = reserved.order;
         if (order.environment !== deps.env) return unavailable(origin);
+        if (isSeasonPassSku(order.sku) && order.status !== 'open' && order.status !== 'created') {
+          return reply({ ok: true, orderId: order.id, status: order.status }, origin);
+        }
         if (order.approvalUrl) {
           if (!approvedPayPalUrl(order.approvalUrl, deps.paypal.config)) return unavailable(origin);
           return reply({ ok: true, orderId: order.id, status: order.status, approvalUrl: order.approvalUrl }, origin);
@@ -122,6 +127,9 @@ export function createCheckoutHandler(deps: Dependencies & {
       const order = await deps.store.facts(body.orderId);
       if (!order || order.ownerId !== actor.userId) return reply(refused('not-found'), origin);
       if (order.environment !== deps.env) return unavailable(origin);
+      if (isSeasonPassSku(order.sku)) return reply(await recheckOrder(deps, order, AbortSignal.timeout(20_000),
+        { actorId: actor.userId, action: body.action }), origin);
+      if (body.action === 'check') return reply(refused('invalid'), origin);
       if (body.action === 'capture') return reply(await capture(deps, order, actor.userId), origin);
       if (!order.providerOrderId) return reply(await deps.store.apply(transition(order, 'cancelled')), origin);
       const remote = await deps.paypal.getOrder(order.providerOrderId);
@@ -231,7 +239,8 @@ export function createWebhookHandler(deps: Dependencies & { consumeVerification?
   };
 }
 
-async function recheckOrder(deps: Dependencies, order: PaymentRecord, signal: AbortSignal): Promise<CheckoutResult> {
+async function recheckOrder(deps: Dependencies, order: PaymentRecord, signal: AbortSignal,
+  ownerAction?: { actorId: string; action: 'capture' | 'cancel' | 'check' }): Promise<CheckoutResult> {
   signal.throwIfAborted();
   if (order.environment !== deps.env) throw Error('payment-environment');
   const age = order.createdAtMs === undefined ? null : Date.now() - order.createdAtMs;
@@ -243,6 +252,7 @@ async function recheckOrder(deps: Dependencies, order: PaymentRecord, signal: Ab
     return settleCapture(deps, order, facts);
   }
   if (order.status === 'created') {
+    if (ownerAction?.action === 'cancel') return deps.store.apply(transition(order, 'cancelled'));
     if (age === null) throw Error('payment-order-age');
     return age > 3600_000 ? deps.store.apply(transition(order, 'cancelled')) : success(order);
   }
@@ -263,12 +273,12 @@ async function recheckOrder(deps: Dependencies, order: PaymentRecord, signal: Ab
     const restored = await deps.store.apply(transition(order, 'not-approved'));
     if (!restored.ok || restored.status !== 'open') return restored;
     signal.throwIfAborted();
-    return remote.status === 'VOIDED' || (age !== null && age > 3 * 3600_000)
+    return ownerAction?.action === 'cancel' || remote.status === 'VOIDED' || (age !== null && age > 3 * 3600_000)
       ? deps.store.apply(transition(order, 'cancelled')) : restored;
   }
-  if (remote.status === 'APPROVED') return capture(deps, order, null, undefined, signal);
+  if (remote.status === 'APPROVED') return capture(deps, order, ownerAction?.actorId ?? null, undefined, signal);
   if (order.status === 'open') {
-    if (remote.status === 'VOIDED' || (age !== null && age > 3 * 3600_000)) return deps.store.apply(transition(order, 'cancelled'));
+    if (ownerAction?.action === 'cancel' || remote.status === 'VOIDED' || (age !== null && age > 3 * 3600_000)) return deps.store.apply(transition(order, 'cancelled'));
     if (age === null) throw Error('payment-order-age');
   }
   return success(order);

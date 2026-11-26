@@ -25,8 +25,9 @@ where singleton and environment = '<confirmed-environment>' returning environmen
 ```
 
 The catalog owns the USD price in cents. For example, an approved change from $2.99 to $3.49 would use the following
-comparison against the expected old price. An empty result calls for a readback before any retry. Existing reserved orders
-keep their original price and currency. New reservations use the new price, so coordinate public price copy with the change.
+comparison against the expected old price. An empty result calls for a readback before any retry. Order snapshots retain
+the recorded price and currency for settlement. Seasonal orders awaiting buyer approval are superseded when their
+terms differ from the current catalog. New reservations use the current price, so coordinate public price copy with the change.
 
 ```sql
 update public.paid_catalog set amount_minor = 349
@@ -154,6 +155,31 @@ where o.id = '<order-id>'::uuid and o.environment = '<confirmed-environment>';
   affected or the cause is still active. If both captures appear under a single provider order, escalate the case to
   Avi before refunding. The ledger expects one capture per order. For separate orders, refund the verified duplicate
   in PayPal with Avi's approval, then recheck and confirm that the legitimate grant remains active.
+- **Season pass capture after claims close.** Reconciliation sends a newly confirmed capture to `review` with no season grant.
+  Compare the season claim deadline, the local order and the verified PayPal capture. Escalate the order to Avi for refund
+  approval, then refund the full capture in the matching PayPal environment. Recheck and confirm the order's refunded status
+  and absence of a grant. A full refund or reversal of a previously granted pass removes effective ownership of the season's
+  paid Looks and clears any equipped paid reward from that pass. Free rewards and claim history remain available.
+
+## Publishing the Winter pass
+
+SQL40 seeds a dormant **Winter pass** with the `season-pass-winter` SKU at 499 USD minor units. After Avi gives the production go
+and supplies the UTC start date, keep checkout paused and publish the draft using the approved date in place of the placeholder.
+
+```sql
+with launch as (select date '<approved UTC date>'::timestamp at time zone 'UTC' as starts_at)
+update private.season_passes pass
+set starts_at=launch.starts_at, sales_end_at=launch.starts_at+interval '624 hours',
+  ends_at=launch.starts_at+interval '672 hours', claims_end_at=launch.starts_at+interval '840 hours', status='published'
+from launch
+where pass.access_sku='season-pass-winter' and pass.status='draft'
+returning pass.id, pass.access_sku, pass.status, pass.starts_at, pass.sales_end_at, pass.ends_at, pass.claims_end_at;
+```
+
+Require one returned row and verify the four UTC boundaries, then confirm the Season pass reads and the separate Daily reward
+before enabling checkout through the approved payments procedure. Dates, track definitions and reward IDs are fixed once published.
+The ended pass remains readable after grace. Removing that preview is an operator change to `status='hidden'` after `claims_end_at`.
+A future pass needs its own approved name, product and unique reward variants.
 
 ## Coupon operations
 

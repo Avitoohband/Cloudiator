@@ -25,9 +25,10 @@ export const MENUS: readonly MenuDef[] = [
  */
 export const PAGED_MENUS: ReadonlySet<MenuId> = new Set<MenuId>(['gladiators', 'arena', 'tournaments', 'results', 'market', 'inventory', 'gladiator']);
 
-/** A player's menus: all nine. Every other viewer (a visitor, no gladiator yet, loading, unavailable): the seven public ones. */
-export function menusFor(viewer: Viewer, homes = false): MenuDef[] {
-  const shown = MENUS.filter(menu => viewer === 'player' || menu.visitor);
+/** Add Home to the player's menus when available and the Supporter shop to the public menus during a sale. */
+export function menusFor(viewer: Viewer, { seasonalShop = false, homes = false } = {}): MenuDef[] {
+  const shown = MENUS.flatMap(menu => viewer === 'player' || menu.visitor ? [menu]
+    : seasonalShop && menu.id === 'inventory' ? [{ ...menu, label: 'Supporter shop', visitor: true }] : []);
   if (viewer === 'player' && homes) shown.splice(shown.length - 1, 0, { id: 'home', icon: '⌂', label: 'Home', visitor: false });
   return shown;
 }

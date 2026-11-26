@@ -369,6 +369,7 @@ describe.skipIf(process.env.LOCAL_FAKE_PAYPAL !== 'true')('payments on the local
   });
 
   it('bounds due rows to the active environment, returns stored keys, and rotates only acknowledged rows', async () => {
+    const batchSize = 20;
     const owners = await Promise.all(Array.from({ length: 8 }, () => account()));
     const seeded = await sql<{ id: string; environment: string; created_at_ms: string }[]>`
       insert into public.payment_orders (id, owner_id, sku, amount_minor, currency, environment, status, created_at_ms, updated_at_ms)
@@ -377,22 +378,24 @@ describe.skipIf(process.env.LOCAL_FAKE_PAYPAL !== 'true')('payments on the local
       from unnest(${sql.array(owners.map(owner => owner.id))}::uuid[]) with ordinality as o(owner_id, owner_number)
       cross join public.paid_catalog p
       cross join lateral (select floor(extract(epoch from statement_timestamp())*1000)::bigint - 660000 - (10*o.owner_number + p.sort)*1000 as stamp) t
-      where o.owner_number<8 or p.sku='camp-dog'
+      where p.sku=any(${sql.array([...skus])}::text[]) and (o.owner_number<8 or p.sku='camp-dog')
       returning id, environment, created_at_ms`;
     const keys = await sql<{ order_id: string; capture_key: string }[]>`
       insert into private.payment_provider_orders (order_id, environment, create_key, capture_key)
       select id, environment, gen_random_uuid(), gen_random_uuid() from public.payment_orders
+      where id=any(${sql.array(seeded.map(order => order.id))}::uuid[])
       returning order_id, capture_key`;
     const expected = seeded.filter(order => order.environment === 'fake').sort((a, b) => Number(a.created_at_ms) - Number(b.created_at_ms));
+    expect(expected).toHaveLength(batchSize + 1);
     const [{ due }] = await sql`select public.payment_orders_due(999) as due`;
-    const firstPage = expected.slice(0, 20);
+    const firstPage = expected.slice(0, batchSize);
     expect(due.map((row: { orderId: string }) => row.orderId)).toEqual(firstPage.map(row => row.id));
     for (const [index, row] of firstPage.entries()) {
       expect(due[index]).toMatchObject({ environment: 'fake', createdAtMs: Number(row.created_at_ms), captureKey: keys.find(key => key.order_id === row.id)?.capture_key });
     }
     expect(await sql`select order_id from private.payment_provider_orders where checked_at_ms is not null`).toEqual([]);
     await store.checked(firstPage[0].id);
-    expect((await store.due(20)).map(row => row.orderId)).toEqual(expected.slice(1).map(row => row.id));
+    expect((await store.due(batchSize)).map(row => row.orderId)).toEqual(expected.slice(1, batchSize + 1).map(row => row.id));
     expect(await sql`select order_id from private.payment_provider_orders where checked_at_ms is not null`).toEqual([{ order_id: firstPage[0].id }]);
 
     const paidIds: string[] = [];
@@ -407,10 +410,10 @@ describe.skipIf(process.env.LOCAL_FAKE_PAYPAL !== 'true')('payments on the local
           values (${id}, 'fake', gen_random_uuid(), gen_random_uuid(), ${'ORDER' + id}, ${'CAPTURE' + id})`;
       }
     });
-    const dueWithSweep = await store.due(20);
+    const dueWithSweep = await store.due(batchSize);
     expect(dueWithSweep.map(order => order.orderId)).toEqual([...paidIds.slice(0, 10), ...expected.slice(1, 11).map(order => order.id)]);
     await store.checked(paidIds[0]);
-    expect((await store.due(20)).filter(order => order.status === 'paid').map(order => order.orderId)).toEqual(paidIds.slice(1));
+    expect((await store.due(batchSize)).filter(order => order.status === 'paid').map(order => order.orderId)).toEqual(paidIds.slice(1));
   });
 
   it('finds a recent paid order refund on the slow sweep without its webhook and leaves older orders alone', async () => {

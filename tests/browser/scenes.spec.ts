@@ -564,7 +564,7 @@ test.describe('replays and expeditions over the live camp for a visitor', () => 
     const world: WorldSnapshot = { ...emptyWorld(now), revision: 'scenes-1', actors: [awayActor(timeline)] };
     const live = await routeLiveReads(context, { world, timelines: { [timeline.activityId]: timeline } });
     const commands: string[] = [];
-    page.on('request', request => { if (request.url().includes('/functions/v1/')) commands.push(request.url()); });
+    page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/functions/v1/')) commands.push(request.url()); });
     await openCamp(page, '/game/');
     const gladiators = await openMenu(page, 'Gladiators');
     const row = gladiators.getByRole('listitem').filter({ hasText: 'Varro' });

@@ -198,7 +198,12 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.economy_switches': { retention: 'singleton' },
   // 2.0 balance (SQL35 section 1, M41): one record per rules switch (today only v3), likewise.
   'private.rules_switches': { retention: 'singleton' },
-  // 2.0 payments (SQL36 section 1): the three-item price list and the one-row checkout switch, changed by the operator only.
+  // Season pass audit records are bounded at 28 UTC days and four cosmetic grants per owner and published pass.
+  'private.season_pass_days': { retention: 'player' }, 'private.season_pass_reward_claims': { retention: 'player' },
+  // The release definitions and normalized entitlement catalog only grow with operator-published content.
+  'private.season_passes': { retention: 'singleton' }, 'private.season_pass_tracks': { retention: 'singleton' },
+  'private.season_pass_milestones': { retention: 'singleton' }, 'private.entitlement_products': { retention: 'singleton' },
+  // 2.0 payments (SQL36 section 1): the price list and the one-row checkout switch, changed by the operator only.
   'public.paid_catalog': { retention: 'singleton' }, 'public.payment_settings': { retention: 'singleton' },
 });
 

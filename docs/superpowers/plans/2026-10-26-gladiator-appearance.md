@@ -170,6 +170,8 @@ Supabase Postgres 17 (CLI 2.120.0), Node asset generators (`assets/source`), Vit
 - Consumes: Task 4 `fighterLook(p, manifest, looks)`; Task 3 actor reads.
 - Produces: `readLooks(ids: readonly string[]): Promise<Map<string, Appearance | null>>`; `BattleViewport` prop
   `looks: ReadonlyMap<string, Appearance | null>`.
+  Cloudiator 2.0's [Skins design](../specs/2026-11-25-skins-design.md#where-it-appears) replaces the batch read value with
+  `{ appearance, skin }` for every found gladiator. The renderer still accepts appearance-only snapshots.
 
 - [ ] **Step 1: Failing tests**: the replay mounts after the looks arrive and draws them; `mounts with the legacy look when
   the read times out` (1.5 s) or fails; ids already known from the caller are not read; a viewport unmounted during the read

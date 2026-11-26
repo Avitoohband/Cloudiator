@@ -6,6 +6,7 @@ import { campAtlasKeys, loadAssetManifest, type AtlasDef } from '@/game/assets';
 import { layoutCamp, planActorRoutine } from '@/game/actors';
 import { createDemoWorld } from '@/game/demo-world';
 import { npcPostTiles } from '@/game/npcs';
+import { homeActorLook } from '@/features/homes/HomeRoomArt';
 
 const assets = loadAssetManifest();
 const camp = assets.maps.find(map => map.id === 'camp')!;
@@ -24,6 +25,18 @@ function pixelsOf(atlas: AtlasDef) {
 }
 
 describe('generated Homes art', () => {
+  it('selects the equipped skin for visitors and sleepers, with normal looks after removal', () => {
+    const base = createDemoWorld(1_791_592_800_000, 1, 0).actors[0];
+    const actor = { ...base, appearance: null, looks: { banner: null, pet: null, skin: 'ashroad-ronin' as const } };
+    const worn = homeActorLook(actor);
+    expect(worn.layers).toContain('skin-ashroad-ronin');
+    expect(worn.sleepLayers).toContain('skin-ashroad-ronin');
+    const normal = homeActorLook({ ...actor, looks: { ...actor.looks, skin: null } });
+    expect(normal.layers).toContain('cloth');
+    expect(normal.sleepLayers).toContain('cloth');
+    expect(normal.layers).not.toContain('skin-ashroad-ronin');
+  });
+
   it('ships four distinct, opaque room backdrops and stable, nested trophy spots', () => {
     expect(assets.homes, 'the home scene metadata is bundled').toBeDefined();
     const { atlas, width, height, tiers } = assets.homes;

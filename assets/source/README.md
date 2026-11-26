@@ -20,6 +20,7 @@ was replaced by this route on purpose. Task 11 records this as an approved devia
 | `node assets/source/tools/review-sheets.mjs` | Rewrite the review images in `docs/operations/art-review/`. |
 | `node assets/source/tools/review-sheets.mjs --appearance [dir]` | Write only the appearance sheets (male and female bodies with each hair style, idle and walk, 1× and 4×, three colour sets, armour alignment) to `dir`, by default `node_modules/.cache/appearance-sheets/` (not committed). |
 | `node assets/source/tools/review-sheets.mjs --pets [dir]` | Write the camp dog's idle, walk and sit frames in all four directions beside a gladiator, and the Supporter Banner and dog icons, at 1× and 4× to `dir` (default `docs/operations/art-review/pets/`). |
+| `node assets/source/tools/review-sheets.mjs --season-pass [dir]` | Write the Ember hound's idle, walk and sit frames in all four directions beside a gladiator, all four reward icons and the three equipped banners, at 1× and 4× to `dir` (default `docs/operations/art-review/season-pass/`). |
 | `node assets/source/tools/review-sheets.mjs --camp-scenery [dir]` | Write animal poses, town silhouettes and every Christmas prop at 1× and 4× to `dir` (default `docs/operations/art-review/camp-scenery/`). |
 | `node assets/source/tools/render-map.mjs <map> <out.png> [scale] [--actors]` | Render one map offline. |
 | `node assets/source/tools/render-map.mjs camp <out.png> 1 --actors --camp-scenery` | Review the Christmas anchors, each animal's rest point and the four rear crowd posts with the sample camp actors. |
@@ -63,7 +64,9 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
   (short, long, ponytail, bun), armor, head gear, weapons, shield, held props (barbell, bowl, jug, the night watch's torch) and the sleeper's eye cover,
   NPC clothing, the porter's shoulder crate and troll features.
 - `generators/gladiator.mjs`, `npcs.mjs`, `creatures.mjs`: actor packages.
-- `generators/pets.mjs`: camp companions, starting with the camp dog (idle, walk and sit, SE/NE plus mirrored SW/NW, at the gladiator's walk speed).
+- `generators/skins.mjs`: the original Ashroad Ronin, Threadstep Ninja and Bellgrove Guardian costumes. The fixed palettes, sleeves, split hems, boots and details follow the same pose and depth slots in both body fits. Each costume frame shares its body frame's anchor. Costume cells are packed after the existing gladiator cells.
+- `generators/pets.mjs`: the camp dog and Ember hound (idle, walk and sit, SE/NE plus mirrored SW/NW, at the gladiator's walk speed).
+- `generators/season-looks.mjs`: Season pass reward icons, equipped Showoff banners and manifest look IDs. Oak uses leaf-green cloth and an oak emblem, Pine uses teal cloth and a conifer, and Ember uses red cloth and a flame.
 - `generators/camp-animals.mjs`: original camp wildlife poses and the plain-coated dog rig variant.
 - `generators/christmas.mjs`: static Christmas tree, ground snow, palisade lights and wreaths.
 - `generators/tiles.mjs`: corner-based 64×32 isometric autotiles. There are 16 masks per environment.
@@ -132,6 +135,7 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
 - Multiply-tint every layer that has a `tint` key (`skin`, `cloth` or `hair`) with that player's
   colour. The `accent` sash, the front flap and the helmet crest share the cloth colour, so
   players stay recognisable under heavy armour.
+- An equipped skin draws the body, one untinted costume from `actors.gladiator.skinLayers`, the saved hair and the held-prop layer. Gear silhouettes and attack variants still come from the equipped or recorded gear. The gladiator card's gear toggle restores the normal drawing layers in that portrait.
 - Map equipment with `manifest.equipmentLayers`, keyed by the catalog template id (the part of
   `sword:1:common` before the first colon). When the gladiator holds a two-handed weapon (spear or
   bow), hide `offhand-shield`. When it wears head gear, hide every hair layer. Draw `head-helmet-crest`

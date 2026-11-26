@@ -88,7 +88,7 @@ test('a visitor’s live camp reads Arena timelines and tournaments anonymously,
   const world: WorldSnapshot = { ...emptyWorld(at), revision: 'live-tournament', actors: [...tournamentCampActors('completed'), ...entrants] };
   const live = await routeLiveReads(context, { world, tournaments: [view], timelines, serverNowMs: () => at });
   const commands: string[] = [];
-  page.on('request', request => { if (request.url().includes('/functions/v1/')) commands.push(request.url()); });
+  page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/functions/v1/')) commands.push(request.url()); });
   await page.goto('/game/');
   await waitForCamp(page, world.actors.length);
   // The camp stages the Arena pair's bout and the final (with the earlier rounds' bouts, long over), each from public reads.

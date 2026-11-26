@@ -88,12 +88,13 @@ alter table private.social_send_limits add constraint social_send_limits_kind_ch
   check (kind in ('friend','spar','dungeon-party','home-invite'));
 
 -- BEGIN SQL44 RESTATEMENTS
--- SQL38 is the latest source available in this checkout. At integration retain the union with other 2.0 receipted actions.
+-- SQL40 adds Season pass claims to the action cap. Preserve them when registering Homes commands.
 create or replace function private.receipted_command_kinds() returns text[]
 language sql immutable security invoker set search_path='' as $$
   select array['answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-listing','buy-shop',
     'cancel-build','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-spar-invite',
-    'change-appearance','claim-daily-reward','create-character','create-dungeon-party','create-listing','decline-home-invite',
+    'change-appearance','claim-daily-reward','claim-season-day','claim-season-reward',
+    'create-character','create-dungeon-party','create-listing','decline-home-invite',
     'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','forge-upgrade',
     'invite-to-dungeon-party','leave-dungeon-party','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
     'respond-to-spar-invite','revoke-home-invite','salvage-item','sell-item','send-feedback','send-friend-request','send-home-invite',

@@ -7,6 +7,7 @@ import { createDatabase, prepareCreation } from '../../supabase/functions/_share
 import { handleCommand } from '../../supabase/functions/_shared/backend/commands.ts';
 import { BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance } from '../../supabase/functions/_shared/domain/appearance.ts';
 import { readLooks, readOwner, readProfile, readWorld } from '../../src/lib/api/reads.ts';
+import type { ReplayLook } from '../../src/game/replay-looks.ts';
 
 // Gladiator appearance (2026-10-26, M24; spec "Decisions": Storage, Command, Reads). The look chosen at creation is stored in
 // public.gladiators.appearance (null = the legacy look), checked by private.valid_appearance (SQL's restatement of
@@ -94,14 +95,17 @@ describe('gladiator appearance', () => {
   });
 
   // Final review item 3: the replay's batched look read (readLooks) against the real Data API, as a visitor.
-  it("reads a chosen look and a legacy gladiator's null in one visitor read, leaving out an unknown id", async () => {
+  it('reads chosen and legacy appearances with no skin in one visitor read, leaving out an unknown id', async () => {
     const chosen = await account(), legacy = await account();
     const [withLook, without] = [await send(chosen.token, { ...creation('Look Read'), appearance: LOOK }), await send(legacy.token, creation('Look Read Legacy'))];
     expect([withLook.ok, without.ok]).toEqual([true, true]);
     const gid: string = withLook.value.gladiatorId, legacyGid: string = without.value.gladiatorId;
     // An id in upper case and a repeated one are the same gladiator; an id the projection does not know is absent.
     const looks = await readLooks(anonymous, [gid, legacyGid.toUpperCase(), randomUUID(), gid]);
-    expect(looks).toEqual(new Map<string, Appearance | null>([[gid, LOOK], [legacyGid, null]]));
+    expect(looks).toEqual(new Map<string, ReplayLook>([
+      [gid, { appearance: LOOK, skin: null }],
+      [legacyGid, { appearance: null, skin: null }],
+    ]));
   });
 
   it('refuses every invalid look past the parser as invalid, leaving no gladiator and no receipt', async () => {

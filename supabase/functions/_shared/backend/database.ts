@@ -4,8 +4,10 @@ import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyC
 import type { HomeCommand, HomeCommandValue, HomeRead, HomeReadResult } from '../contracts/homes.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
+import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
+import type { SupporterShopReadResult } from '../contracts/payments.ts';
 import type { Actor } from './auth.ts';
 import { WorkerFailure } from './failure.ts';
 import { CATALOG_V1 } from '../domain/catalog-v1.ts';
@@ -182,8 +184,8 @@ export function createDatabase(client: SupabaseClient) {
       if ('inviteId' in command) command.inviteId = command.inviteId.toLowerCase();
       const { data, error } = await client.rpc('homes_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
       if (error) {
-        if (error.code === 'CLCAP') return { ok: false, code: 'action-limit' };
-        if (error.code === '40001' || error.code === '40P01' || error.code === '55P03') return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code) || error.code === '55P03') return { ok: false, code: 'processing', retryAfterMs: 1000 };
         throw new Error('home-command-unavailable');
       }
       return data as FreeChangeResult<HomeCommandValue>;
@@ -194,6 +196,12 @@ export function createDatabase(client: SupabaseClient) {
         target_id: request.pane === 'visit' ? request.targetId.toLowerCase() : null });
       if (error) throw new Error('home-read-unavailable');
       return data as HomeReadResult;
+    },
+    async supporterShopRead(actor: Actor): Promise<SupporterShopReadResult> {
+      const { data, error } = await client.rpc('supporter_shop_v2', { actor_id: actor.userId });
+      if (error?.code === 'PGRST202') return { ok: false, code: 'not-found' };
+      if (error || data === null) throw Error('supporter-shop-unavailable');
+      return { ok: true, value: data };
     },
     async friendsCommand(actor: Actor, original: FriendCommand): Promise<CommandResult<FriendCommandValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
@@ -426,6 +434,17 @@ export function createDatabase(client: SupabaseClient) {
       }
       return data as CommandResult<DailyRewardValue>;
     },
+    async seasonPassCommand(actor: Actor, original: SeasonPassCommand): Promise<CommandResult<SeasonPassValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase(),
+        seasonId: original.seasonId.toLowerCase(), gladiatorId: original.gladiatorId.toLowerCase() };
+      const { data, error } = await client.rpc('season_pass_command', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('season-pass-unavailable');
+      }
+      return data as CommandResult<SeasonPassValue>;
+    },
     async drinkStaminaPotion(actor: Actor, original: DrinkStaminaCommand): Promise<CommandResult<DrinkStaminaValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('drink_stamina_potion', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
@@ -476,7 +495,7 @@ export function createDatabase(client: SupabaseClient) {
       }
       return data as CommandResult<unknown>;
     },
-    async setLooks(actor: Actor, original: SetLooksCommand): Promise<FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet'>>> {
+    async setLooks(actor: Actor, original: SetLooksCommand): Promise<FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('set_looks', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
       if (error) {
@@ -484,7 +503,7 @@ export function createDatabase(client: SupabaseClient) {
         if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
         throw Error('looks-unavailable');
       }
-      return data as FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet'>>;
+      return data as FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>>;
     },
     /** Future build commands must use this actor-scoped inventory, never a player-supplied owned list. */
     async loadOwnedInventory(actor: Actor): Promise<ItemInstance[]> {

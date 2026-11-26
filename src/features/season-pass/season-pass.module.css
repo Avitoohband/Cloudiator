@@ -1,0 +1,145 @@
+.panel {
+  /* The corner controls can span two rows. Include the 8 px panel gap and the bottom safe area. */
+  --gift-clearance: max(88px, calc(var(--chip-bottom, 0px) + 8px + max(12px, env(safe-area-inset-bottom))));
+  width: min(420px, calc(100vw - 24px));
+  border-color: #63543b;
+  background: #1a1820;
+}
+.panelHead { align-items: center; padding: 4px 6px 0 12px; }
+.panelHead h2 { margin: 0; }
+.giftTabs, .trackTabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+}
+.giftTabs button, .trackTabs button {
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #c6ccda;
+  font: 700 13px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+.giftTabs button[aria-selected='true'] {
+  color: #ffe1a1;
+  border-bottom-color: #e6b450;
+}
+.trackTabs { gap: 7px; }
+.trackTabs button {
+  border: 1px solid #555360;
+  border-radius: 6px;
+  background: #222330;
+}
+.trackTabs button[aria-selected='true'] {
+  color: #f9d78e;
+  border-color: #ae8744;
+  background: #3b2d20;
+}
+.content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.passHead {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 12px 14px 8px;
+}
+.passHead h2, .body h2 { margin: 0; font: 700 21px/1.2 Georgia, 'Palatino Linotype', serif; }
+.passHead p, .body p, .trackDetails p, .signIn p, .shop p { margin: 0; }
+.passHead > p, .muted { color: #c3cad5; }
+.progress {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid #485267;
+  border-left: 3px solid #e6b450;
+  border-radius: 6px;
+  background: #141b29;
+}
+.progress strong, .price { color: #ffe1a1; }
+.progress progress { width: 100%; height: 8px; accent-color: #e6b450; }
+.progress p { font-size: 12px; }
+.body {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 14px max(14px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+.body:has(h2) { display: grid; gap: 8px; padding-top: 12px; }
+.body:has(> p):not(:has(.rewards)) { padding-top: 12px; }
+.rewards { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reward {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  min-height: 60px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #3c4252;
+  border-radius: 7px;
+  background: #1d2230;
+  overflow-wrap: anywhere;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border: 1px solid #525462;
+  border-radius: 5px;
+  background: #141722;
+}
+.rewardAction { display: grid; justify-items: end; text-align: right; font-size: 12px; }
+.rewardAction .button { padding-inline: 7px; font-size: 12px; }
+.claimed { color: #ade2af; }
+.trackDetails, .signIn { display: grid; justify-items: start; gap: 7px; margin-top: 9px; }
+.button, .link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid #555360;
+  border-radius: 7px;
+  background: #292d3a;
+  color: #f4eee5;
+  font: 700 14px/1.25 system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+.link { padding-inline: 4px; border-color: transparent; background: transparent; color: #f6cf82; }
+.primary { border-color: #e6b450; background: #e6b450; color: #211a11; }
+.button[aria-disabled='true'] { opacity: .65; cursor: wait; }
+.panel button:focus-visible, .shop button:focus-visible { outline: 2px solid #f5c56a; outline-offset: 2px; }
+.notice, .claimOutcome { color: #ffe2a6; }
+.claimOutcome { flex: none; margin: 0; padding: 7px 14px; }
+.shop {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #63543b;
+  border-radius: 9px;
+  background: #1a1820;
+  color: #f4eee5;
+}
+.shop h3 { margin: 0; font: 700 20px/1.2 Georgia, 'Palatino Linotype', serif; }
+.shop .rewards { width: 100%; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 480px) {
+  .passHead { padding-left: 12px; padding-right: 12px; }
+  .body { padding-left: 12px; padding-right: 12px; }
+  .shop { padding: 11px; }
+}
+@media (max-height: 560px) {
+  /* Leave enough scroll room for a whole reward and its 44 px button when the header takes most of the sheet. */
+  .body { flex: none; overflow: visible; }
+  .content { overscroll-behavior: contain; }
+}

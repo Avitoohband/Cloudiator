@@ -1,0 +1,68 @@
+import { PixelCanvas } from '../tools/canvas.mjs';
+
+const shade = PixelCanvas.shade;
+const BRASS = shade('gold1', 'gold2', 'gold3');
+const BANNERS = {
+  'oak-banner': {
+    cloth: ['grass2', 'grass3', 'leaf2'], emblem: ['grass1', 'gold1'],
+    hem: [[13, 14], [9, 12], [5, 14]],
+    glyph: ['0011100', '0111110', '1111111', '1111111', '0111110', '0001000', '0011100'],
+  },
+  'pine-banner': {
+    cloth: ['teal2', 'teal3', 'teal4'], emblem: ['teal1', 'steel1'],
+    hem: [[13, 12], [9, 15], [5, 12]],
+    glyph: ['0001000', '0011100', '0111110', '0011100', '0111110', '1111111', '0001000'],
+  },
+  'ember-banner': {
+    cloth: ['crimson1', 'crimson3', 'crimson4'], emblem: ['fire3', 'fire1'],
+    hem: [[13, 14], [11, 13], [9, 11], [7, 13], [5, 14]],
+    glyph: ['0001000', '0001100', '0101110', '0111210', '1112211', '0112210', '0011100'],
+  },
+};
+
+export const SEASON_LOOKS = {
+  ...Object.fromEntries(Object.keys(BANNERS).map(id => [id, { icon: id, banner: id }])),
+  'ember-hound': { icon: 'ember-hound', pet: 'ember-hound' },
+};
+
+function paintEmblem(canvas, { glyph, emblem }, left, top, scale) {
+  for (const [y, row] of glyph.entries()) for (const [x, mark] of [...row].entries()) {
+    if (mark !== '0') canvas.paint(canvas.mask().rect(left + x * scale, top + y * scale, scale, scale), emblem[Number(mark) - 1]);
+  }
+}
+
+export const SEASON_ICONS = {
+  ...Object.fromEntries(Object.entries(BANNERS).map(([id, design]) => [id, (c, m) => {
+    c.stamp(m().rect(3, 2, 1, 12), shade('wood1', 'wood2', 'wood3'));
+    c.stamp(m().polygon([[5, 3], [13, 3], ...design.hem]), shade(...design.cloth));
+    paintEmblem(c, design, 5, 4, 1);
+    c.stamp(m().rect(3, 1, 11, 1), BRASS);
+  }])),
+  'ember-hound': (c, m) => {
+    c.stamp(m().polygon([[3, 2], [7, 6], [10, 5], [13, 1], [13, 8], [11, 11], [5, 10], [3, 7]]), shade('leather1', 'crimson3', 'leather3'));
+    c.stamp(m().ellipse(8, 8.5, 4, 4.5), shade('fire3', 'wood2', 'leather3'));
+    c.stamp(m().ellipse(10.5, 10.5, 3, 2), shade('fire2', 'fire3', 'leather2'));
+    c.paint(m().line(5, 13, 10, 14, 1), 'teal3');
+    c.set(10, 14, 'gold1');
+    c.set(8, 8, 'outline');
+    c.set(8, 7, 'fire1');
+    c.set(12, 10, 'outline');
+  },
+};
+
+/** The Showoff card uses native 32×48 art at integer scale beside the actor portrait. */
+export function renderSeasonBanners() {
+  return Object.entries(BANNERS).map(([name, design]) => {
+    const canvas = new PixelCanvas(32, 48);
+    const m = () => canvas.mask();
+    const hem = design.hem.map(([x, y]) => [x * 2 + 1, (y - 3) * 2 + 7]);
+    const cloth = m().polygon([[11, 7], [27, 7], ...hem]);
+    canvas.stamp(m().rect(7, 4, 2, 41), shade('wood1', 'wood2', 'wood3'));
+    canvas.stamp(m().ellipse(8, 45, 4, 1.5), shade('stone2', 'stone3', 'stone4'));
+    canvas.stamp(cloth, shade(...design.cloth, { depth: 2 }));
+    canvas.paint(m().line(13, 8, 13, 25).intersect(cloth), design.cloth[0]);
+    paintEmblem(canvas, design, 13, 10, 2);
+    canvas.stamp(m().rect(6, 5, 23, 2).ellipse(8, 3, 1.5, 2), BRASS);
+    return { name, canvas, anchorX: 8, anchorY: 46 };
+  });
+}

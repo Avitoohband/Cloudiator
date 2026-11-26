@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { DailyRewardValue } from '@contracts/commands';
 import type { DailyRewardState } from '@contracts/reads';
-import { DailyRewardCard } from '../../src/features/daily-reward/DailyRewardButton';
+import { DailyRewardButton, DailyRewardCard, type GiftSeason } from '../../src/features/daily-reward/DailyRewardButton';
 import { claimedNote, claimRefusalText, dailyButtonName, PREVIEW_TEXT, shownClaim, tileOf, untilText } from '../../src/features/daily-reward/daily-reward-text';
+import { createDisplayClock } from '../../src/game/display-clock';
+import { createFixtureGateway } from '../../src/lib/api/fixture-gateway';
 
 const nextDayAtMs = Date.UTC(2026, 10, 17), nowMs = nextDayAtMs - 462 * 60_000;
 const ready: DailyRewardState = { day: 3, missed: false, nextDayAtMs, claimed: null };
@@ -14,6 +16,22 @@ function card(state = ready, shown: DailyRewardValue | null = state.claimed, mes
     timeZone: 'Asia/Jerusalem', titleId: 'daily-title', panelId: 'daily-panel', onClaim() {}, onClose() {} }));
 }
 const text = (html: string) => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+
+it('keeps the requested Season pass tab reachable from Daily reward after the initial read fails', () => {
+  const season: GiftSeason = { view: { pass: null, failed: true, refresh: async () => null },
+    scope: 'player', gladiatorId: 'gladiator', gateway: createFixtureGateway(), request: { id: 1, from: 'link' }, onShop() {}, onLooks() {} };
+  const renderDaily = (season: GiftSeason) => renderToStaticMarkup(createElement(DailyRewardButton, {
+    season, reward: ready, actions: { claim: async () => ({ ok: false, code: 'unavailable' } as const), refresh: async () => {}, preview: false },
+    displayClock: createDisplayClock(), open: true, panelId: 'daily-panel', onToggle() {}, onClose() {},
+  }));
+
+  const daily = renderDaily(season);
+  expect(daily).toMatch(/role="tab" aria-selected="false"[^>]*>Season pass<\/button>/);
+  expect(daily).toContain('Day 3 of 7');
+  expect(renderDaily({ ...season, request: null })).not.toContain('role="tab"');
+  const emptyPass = { phase: 'empty', utcDay: '2026-11-16', remainingDays: 0, checkoutOpen: false, season: null, progress: null } as const;
+  expect(renderDaily({ ...season, view: { ...season.view, pass: emptyPass, failed: false } })).not.toContain('role="tab"');
+});
 
 it('shows Day 3 ready: head, seven tiles, Claim 15 gold and the note (daily reward)', () => {
   const html = card();

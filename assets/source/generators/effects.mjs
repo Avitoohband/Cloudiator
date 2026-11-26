@@ -1,6 +1,7 @@
 // Combat effects (48x48 frames, anchored at the centre) and 16x16 interface icons.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom } from '../tools/random.mjs';
+import { SEASON_ICONS } from './season-looks.mjs';
 
 const shade = PixelCanvas.shade;
 const FX = 48;
@@ -195,6 +196,7 @@ const ICONS = {
     c.paint(m().line(7, 9, 11, 9, 1).line(9, 7, 9, 11, 1), 'crimson2');
     c.paint(m().line(5, 12, 11, 12, 1), 'leather2');
   },
+  ...SEASON_ICONS,
 };
 
 export function renderIcons() {

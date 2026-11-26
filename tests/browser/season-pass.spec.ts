@@ -1,0 +1,329 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from './fixtures';
+import { PAYMENT_CATALOG, SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
+import { campReady, expectOwnerShown, openMenu } from './shell-helpers';
+import { noHorizontalScroll } from './a11y-helpers';
+import { openSection } from './section-helpers';
+import { watchSyncPoll } from './sync-poll';
+import { ownerFixture, worldFixture } from '../fixtures/domain';
+import type { OrderStatus } from '../../supabase/functions/_shared/contracts/payments';
+import type { SupporterShopRead } from '../../src/lib/api/payments';
+
+const DAY = 86_400_000, START = Date.UTC(2026, 11, 1), END = START + 28 * DAY;
+const id = 'c7f25250-fe5a-48a2-9d3d-7ce2b869131f';
+const sku = 'season-pass-winter';
+const iso = (time: number) => new Date(time).toISOString();
+const rewards = [
+  { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
+  { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
+  { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+  { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
+];
+const gift = (page: Page) => page.locator('[data-daily-reward-button]');
+const panel = (page: Page) => page.locator('[data-daily-reward-panel]');
+const tab = (page: Page, name: string) => panel(page).getByRole('tab', { name, exact: true });
+const payPal = `${SUPABASE_URL}/season-paypal`;
+
+async function setup(page: Page, options: { progress?: number; now?: number; visitor?: boolean; empty?: boolean; readError?: boolean;
+  failDay?: boolean; dailyDone?: boolean; status?: OrderStatus; paused?: boolean; url?: string; name?: string; equipped?: boolean } = {}) {
+  const context = page.context(), user = options.visitor ? null : await seedSession(context);
+  const now = options.now ?? START + 6 * DAY, orderId = randomUUID(), nextDayAtMs = now + DAY;
+  const owner = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(now / 4_800_000) };
+  if (options.name) owner.name = options.name;
+  owner.inbox.notificationsSeenMs = now;
+  owner.dailyReward = { day: 3, missed: false, nextDayAtMs, claimed: options.dailyDone
+    ? { day: 3, nextDayAtMs, gold: 15, renown: 0, salvage: 0, salvageSoldFor: 0 } : null };
+  owner.looks = { banner: null, pet: null, owned: [], bagSlotsBought: 0 };
+  let claimedDays = options.progress ?? 6, claimedToday = false, failDay = options.failDay, readError = options.readError;
+  let status = options.status;
+  const catalog: SupporterShopRead['catalog'] = [...PAYMENT_CATALOG, { sku, amountMinor: 499, currency: 'USD', maxPerAccount: 1, renownPrice: null }];
+  const payments = (): SupporterShopRead => ({ catalog, checkoutOpen: !options.paused, orders: status ? [
+    { id: orderId, sku, status, amountMinor: 499, currency: 'USD', createdAtMs: now, paidAtMs: status === 'paid' ? now : null, closedAtMs: null },
+  ] : [] });
+  const claimed = new Set<string>();
+  if (status === 'refunded') {
+    claimed.add('oak-banner'); claimed.add('ember-banner'); owner.looks.owned = ['oak-banner'];
+  }
+  const world = emptyWorld(now);
+  if (options.equipped) {
+    ['oak-banner', 'ember-banner', 'ember-hound'].forEach(reward => claimed.add(reward));
+    owner.looks = { banner: 'ember-banner', pet: 'ember-hound', owned: ['oak-banner', 'ember-banner', 'ember-hound'], bagSlotsBought: 0 };
+    world.actors = [{ ...structuredClone(worldFixture.actors[0]), gladiatorId: owner.gladiatorId, name: owner.name,
+      location: 'camp', activityId: null, activityStatus: 'idle', startsAtMs: null, endsAtMs: null, visibleStage: null, resting: false,
+      looks: { banner: 'ember-banner', pet: 'ember-hound' } }];
+  }
+  let returnUrl = '';
+  const live = await routeLiveReads(context, { owner: user ? owner : null, ownerAccountId: user?.id, world,
+    serverNowMs: () => now, payments: payments(), checkout: request => {
+      if (request.action === 'create') {
+        if (request.sku !== sku) return { ok: false, code: 'invalid' };
+        returnUrl = new URL(`/game/?supporter=return&order=${orderId}&token=PROVIDER&PayerID=PROVIDER`, page.url()).href;
+        setStatus('open');
+        return { ok: true, orderId, status: 'open', approvalUrl: payPal };
+      }
+      if (request.orderId !== orderId) return { ok: false, code: 'not-found' };
+      const next = request.action === 'capture' ? 'pending' : request.action === 'check' ? 'paid' : 'cancelled';
+      setStatus(next);
+      return { ok: true, orderId, status: next };
+    } });
+  function setStatus(next: OrderStatus) {
+    status = next;
+    live.setPayments(payments());
+    if (next === 'refunded') {
+      owner.looks = { banner: 'none', pet: null, owned: ['oak-banner'], bagSlotsBought: 0 };
+      // A new revision triggers the owner read. Keep the old public actor to exercise the owner fallback during propagation.
+      live.setOwner(structuredClone(owner));
+      live.setWorld({ ...world, revision: `${world.revision}-refunded` });
+    }
+  }
+  await context.route(payPal, route => route.fulfill({ contentType: 'text/html',
+    body: `<a data-provider-return href="${returnUrl.replaceAll('&', '&amp;')}">Return to Cloudiator</a>` }));
+  const commands: Record<string, unknown>[] = [];
+  const requests: string[] = [];
+  const answer = { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } };
+  await context.route(`${SUPABASE_URL}/functions/v1/season-pass`, route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ ...answer, status: 204 });
+    const utcDay = iso(now).slice(0, 10);
+    requests.push(utcDay);
+    if (readError) return route.fulfill({ ...answer, status: 503, json: { message: 'Unavailable' } });
+    const phase = now < END - 2 * DAY ? 'sale' : now < END ? 'active' : now < END + 7 * DAY ? 'grace' : 'archived';
+    const season = { id, title: 'Winter pass', sku, startsAt: iso(START), salesEndAt: iso(END - 2 * DAY),
+      endsAt: iso(END), claimsEndAt: iso(END + 7 * DAY), amountMinor: 499, currency: 'USD', rewards };
+    const progress = user && { claimedDays, claimedToday, dayClaimable: now < END && !claimedToday,
+      access: status === 'paid' ? 'active' : status === 'refunded' ? 'revoked' : 'none',
+      rewards: rewards.map(reward => ({ ...reward, claimed: claimed.has(reward.milestoneId) && (reward.track === 'free' || status === 'paid'),
+        claimable: phase !== 'archived' && (reward.track === 'free' || status === 'paid') && !claimed.has(reward.milestoneId)
+          && reward.requiredDays <= claimedDays })) };
+    return route.fulfill({ ...answer, status: 200, json: { ok: true, value: { phase: options.empty ? 'empty' : phase, utcDay,
+      checkoutOpen: !options.paused, remainingDays: options.empty ? 0 : Math.max(0, (END - now) / DAY) - Number(claimedToday && now < END),
+      season: options.empty ? null : season, progress: options.empty ? null : progress } } });
+  });
+  await context.route(`${SUPABASE_URL}/functions/v1/game-command`, route => {
+    if (route.request().method() !== 'POST' || isPresence(route.request())) return route.fallback();
+    const command = route.request().postDataJSON(); commands.push(command);
+    const success = (value: unknown) => route.fulfill({ ...answer, status: 200, json: { ok: true, receiptId: command.operationId, value } });
+    if (command.kind === 'claim-season-day') {
+      if (failDay) { failDay = false; return route.fulfill({ ...answer, status: 503, json: { ok: false, code: 'unavailable' } }); }
+      if (!claimedToday) { claimedDays++; claimedToday = true; }
+      return success({ seasonId: id });
+    }
+    if (command.kind === 'claim-season-reward' && command.milestoneId === 'oak-banner') {
+      claimed.add('oak-banner'); owner.looks!.owned = ['oak-banner']; live.setOwner(structuredClone(owner));
+      return success({ seasonId: id, milestoneId: 'oak-banner' });
+    }
+    if (command.kind === 'set-looks' && command.banner === 'oak-banner') {
+      owner.looks!.banner = 'oak-banner'; live.setOwner(structuredClone(owner));
+      return success({ banner: command.banner, pet: command.pet });
+    }
+    return route.fallback();
+  });
+  await page.goto(options.url ?? '/game/');
+  await campReady(page);
+  if (user) await expectOwnerShown(page, owner.name);
+  await expect.poll(() => requests.length).toBeGreaterThan(0);
+  return { commands, owner, live, orderId, setStatus, allowRead: () => { readError = false; }, failRead: () => { readError = true; } };
+}
+
+test.describe('Season pass in the live camp', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses the development-only Supabase transport.');
+
+  test('the single gift remembers the panel, retries the same claim and sends claimed rewards to Looks', async ({ page }) => {
+    const server = await setup(page, { dailyDone: true, failDay: true });
+    await expect(gift(page)).toHaveAccessibleName('Season pass ready to claim');
+    await expect(gift(page).getByTestId('daily-reward-dot')).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+    await gift(page).click();
+    await expect(tab(page, 'Daily reward')).toHaveAttribute('aria-selected', 'true');
+    await tab(page, 'Daily reward').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab(page, 'Season pass')).toHaveAttribute('aria-selected', 'true');
+    await expect(panel(page)).toContainText('6 of 28 days claimed');
+    const day = panel(page).getByRole('button', { name: 'Claim today' });
+    await day.click();
+    await expect(panel(page).getByRole('alert')).toHaveText('We couldn’t confirm your claim. Try again.');
+    await expect(day).toBeFocused();
+    await day.click();
+    await expect(panel(page)).toContainText('7 of 28 days claimed');
+    const dayCommands = server.commands.filter(command => command.kind === 'claim-season-day');
+    expect(dayCommands).toHaveLength(2);
+    expect(dayCommands[0]).toEqual({ kind: 'claim-season-day', gladiatorId: server.owner.gladiatorId, seasonId: id, operationId: expect.any(String) });
+    expect(dayCommands[1]).toEqual(dayCommands[0]);
+    await expect(gift(page).getByTestId('daily-reward-dot')).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Claim reward, Oak banner' }).click();
+    await expect(gift(page).getByTestId('daily-reward-dot')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(gift(page)).toBeFocused();
+    await gift(page).click();
+    await expect(tab(page, 'Season pass')).toHaveAttribute('aria-selected', 'true');
+    await panel(page).getByRole('button', { name: 'In Looks', exact: true }).click();
+    const banner = page.getByRole('group', { name: 'Banner', exact: true }).getByRole('button', { name: 'Oak banner' });
+    await expect(banner).toHaveAttribute('aria-pressed', 'false');
+    await banner.click();
+    await expect(banner).toHaveAttribute('aria-pressed', 'true');
+    expect(server.commands.some(command => command.kind === 'claim-daily-reward')).toBe(false);
+  });
+
+  test('a pending season order can be checked and returns to the unlocked track at 360 px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await setup(page, { progress: 13, now: START + 20 * DAY, status: 'pending' });
+    await gift(page).click();
+    await tab(page, 'Season pass').click();
+    await panel(page).getByRole('tab', { name: 'Cosmetic track', exact: true }).click();
+    await expect(panel(page)).toContainText('Sales end 27 December, 00:00 UTC');
+    const product = panel(page).getByRole('button', { name: 'Get cosmetic track' });
+    await product.click();
+    await expect(panel(page)).toHaveCount(0);
+    const shop = page.getByRole('region', { name: 'Supporter shop' });
+    await expect(shop).toContainText('You can still reach day 21.');
+    await expect(shop).toContainText('Payment pending. Check again in a moment.');
+    await shop.getByRole('button', { name: 'Check payment' }).click();
+    await expect(shop).toContainText('Cosmetic track unlocked.');
+    await shop.getByRole('button', { name: 'Back to Season pass' }).click();
+    await expect(panel(page).getByRole('button', { name: 'Claim reward, Ember banner' })).toBeVisible();
+    await expect(panel(page).getByRole('tab', { name: 'Cosmetic track', exact: true })).toBeFocused();
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('the scrollable pass fits under wrapped corner controls at 360 px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 455 });
+    await setup(page, { name: 'Maximilian Wyrmward XIV' });
+    await gift(page).click();
+    await tab(page, 'Season pass').click();
+    await tab(page, 'Cosmetic track').click();
+    const chip = page.getByTestId('corner-chip');
+    const openerBottom = await chip.evaluate(element => element.getBoundingClientRect().bottom);
+    expect(openerBottom).toBeGreaterThan(82);
+    const body = panel(page).getByRole('tabpanel', { name: 'Season pass', exact: true });
+    const buy = body.getByRole('button', { name: 'Get cosmetic track' });
+    await expect.poll(() => body.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+    await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    const card = (await panel(page).boundingBox())!;
+    expect(card.y).toBeGreaterThanOrEqual(openerBottom);
+    expect(card.y + card.height).toBeLessThanOrEqual(455 - 12);
+    await expect(buy).toBeInViewport({ ratio: 1 });
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('real provider return resumes the seasonal article until verified payment', async ({ page }) => {
+    const server = await setup(page, { progress: 7 });
+    await gift(page).click();
+    await tab(page, 'Season pass').click();
+    await tab(page, 'Cosmetic track').click();
+    await panel(page).getByRole('button', { name: 'Get cosmetic track' }).click();
+    const shop = page.getByRole('region', { name: 'Supporter shop' });
+    await shop.getByRole('button', { name: 'Continue to PayPal' }).click();
+    await expect(page).toHaveURL(payPal);
+    await page.locator('[data-provider-return]').click();
+    await expect(page).toHaveURL(/\/game\/$/);
+    const product = shop.getByRole('article', { name: 'Winter pass cosmetic track' });
+    await expect(product).toContainText('Payment pending. Check again in a moment.');
+    await expect(product.getByText('Cosmetic track unlocked.')).toHaveCount(0);
+    expect(server.live.checkouts).toEqual([{ action: 'create', sku }, { action: 'capture', orderId: server.orderId }]);
+    await product.getByRole('button', { name: 'Check payment' }).click();
+    await expect(product).toContainText('Cosmetic track unlocked.');
+    expect(server.live.checkouts.at(-1)).toEqual({ action: 'check', orderId: server.orderId });
+    await product.getByRole('button', { name: 'Back to Season pass' }).click();
+    await expect(panel(page).getByRole('button', { name: 'Claim reward, Ember banner' })).toBeVisible();
+  });
+
+  test('a live refund removes both equipped Ember Looks and the camp companion', async ({ page }) => {
+    await page.clock.install();
+    const sync = await watchSyncPoll(page);
+    const server = await setup(page, { progress: 21, status: 'paid', equipped: true, now: START + 21 * DAY });
+    const looks = (await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment')).getByRole('region', { name: 'Looks', exact: true });
+    await expect(looks.getByRole('button', { name: 'Ember banner' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(looks.getByRole('button', { name: 'Ember hound' })).toHaveAttribute('aria-pressed', 'true');
+    const hound = () => page.evaluate(() => window.__cloudiatorCamp?.state()?.pets.some(pet => pet.frame.startsWith('pet-ember-hound/')) ?? false);
+    await expect.poll(hound).toBe(true);
+    await looks.getByRole('button', { name: /Open my Showoff card/ }).click();
+    const showoff = page.locator('[data-showoff]');
+    await expect(showoff.locator('[data-showoff-banner="ember-banner"]')).toBeVisible();
+    await expect(showoff.locator('[data-showoff-pet="ember-hound"]')).toBeVisible();
+    await showoff.getByRole('button', { name: 'Close' }).click();
+
+    const ownerReads = server.live.count('owner_state');
+    server.setStatus('refunded');
+    await sync.nextSyncPoll();
+    await expect.poll(() => server.live.count('owner_state')).toBeGreaterThan(ownerReads);
+    await expect(looks.getByRole('button', { name: 'Ember banner' })).toHaveCount(0);
+    await expect(looks.getByRole('button', { name: 'Ember hound' })).toHaveCount(0);
+    await expect(looks.getByRole('button', { name: 'Oak banner' })).toBeVisible();
+    await expect.poll(hound).toBe(false);
+    await looks.getByRole('button', { name: /Open my Showoff card/ }).click();
+    await expect(showoff.locator('[data-showoff-banner]')).toHaveCount(0);
+    await expect(showoff.locator('[data-showoff-pet]')).toHaveCount(0);
+  });
+
+  for (const shortcut of ['Supporter Banner', 'Camp dog']) {
+    test(`the ${shortcut} shortcut opens the regular shop during a pass sale`, async ({ page }) => {
+      await setup(page);
+      const looks = (await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment')).getByRole('region', { name: 'Looks', exact: true });
+      await looks.getByRole('button', { name: `${shortcut}: in the Supporter shop ›`, exact: true }).click();
+      const shop = page.getByRole('region', { name: 'Supporter shop' });
+      await expect(shop.getByRole('article', { name: 'Supporter Banner', exact: true })).toBeVisible();
+      await expect(shop.getByRole('article', { name: 'Camp dog', exact: true })).toBeVisible();
+    });
+  }
+
+  test('the selected product keeps its details, retry and return after a refresh fails', async ({ page }) => {
+    const server = await setup(page, { progress: 7 });
+    await gift(page).click();
+    await tab(page, 'Season pass').click();
+    await tab(page, 'Cosmetic track').click();
+    server.failRead();
+    await panel(page).getByRole('button', { name: 'Get cosmetic track' }).click();
+    const product = page.getByRole('article', { name: 'Winter pass cosmetic track' });
+    await expect(product).toContainText('Couldn’t load the season pass. Try again.');
+    await expect(product).toContainText('Sales end 27 December, 00:00 UTC');
+    await expect(product).toContainText('Ember hound');
+    await expect(product.getByRole('button', { name: 'Back to Season pass' })).toBeVisible();
+    await expect(product.getByRole('button', { name: 'Continue to PayPal' })).toHaveCount(0);
+    server.allowRead();
+    await product.getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(product.getByRole('button', { name: 'Continue to PayPal' })).toBeVisible();
+    await product.getByRole('button', { name: 'Back to Season pass' }).click();
+    await expect(tab(page, 'Cosmetic track')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('grace permits earned rewards but the archived pass leaves them read-only', async ({ page }) => {
+    await setup(page, { progress: 7, now: END, url: '/game/?season-pass' });
+    await expect(panel(page)).toContainText('Season ended. Claim earned rewards by 5 January 2027, 00:00 UTC.');
+    await expect(panel(page).getByRole('button', { name: 'Claim today' })).toHaveCount(0);
+    await expect(panel(page).getByRole('button', { name: 'Claim reward, Oak banner' })).toBeVisible();
+  });
+
+  test('refunded paid looks are unavailable, with free Looks still present after grace', async ({ page }) => {
+    await setup(page, { progress: 21, now: END + 7 * DAY, status: 'refunded', url: '/game/?season-pass' });
+    await expect(panel(page)).toContainText('Season ended. Claims are closed.');
+    await panel(page).getByRole('tab', { name: 'Cosmetic track', exact: true }).click();
+    await expect(panel(page)).toContainText('Cosmetic track access removed after a refund or reversal.');
+    await expect(panel(page).getByRole('button', { name: 'Claim reward, Ember banner' })).toHaveCount(0);
+    await panel(page).getByRole('tab', { name: 'Free track', exact: true }).click();
+    await panel(page).getByRole('button', { name: 'In Looks', exact: true }).click();
+    const banner = page.getByRole('group', { name: 'Banner', exact: true });
+    await expect(banner.getByRole('button', { name: 'Oak banner' })).toBeVisible();
+    await expect(banner.getByRole('button', { name: 'Ember banner' })).toHaveCount(0);
+  });
+
+  test('a visitor previews the offered rewards and sign-in when checkout is paused', async ({ page }) => {
+    await setup(page, { visitor: true, paused: true });
+    const shop = await openMenu(page, 'Supporter shop');
+    await expect(shop).toContainText('Winter pass cosmetic track');
+    await expect(shop).toContainText('Ember hound');
+    await expect(shop).toContainText('Checkout is paused.');
+    await expect(shop).toContainText('Sign in to claim rewards.');
+    await expect(shop.getByRole('button', { name: 'Sign in with Google', exact: true })).toBeVisible();
+    await expect(shop.getByRole('button', { name: 'Continue to PayPal' })).toHaveCount(0);
+  });
+
+  test('a saved link shows empty and a failed read leaves Daily reward available', async ({ page }) => {
+    const server = await setup(page, { readError: true, empty: true, url: '/game/?season-pass' });
+    await expect(panel(page)).toContainText('Couldn’t load the season pass. Try again.');
+    await tab(page, 'Daily reward').click();
+    await expect(panel(page)).toContainText('Day 3 of 7');
+    server.allowRead();
+    await tab(page, 'Season pass').click();
+    await panel(page).getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(panel(page)).toContainText('No season pass right now.');
+  });
+});

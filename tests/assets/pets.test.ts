@@ -23,8 +23,6 @@ const OLD_ICONS = ['money', 'renown', 'stamina', 'xp', 'level', 'hp', 'training'
 const UNCHANGED_OUTPUTS = {
   'actors/creatures.7fb9aafcfb.png': '7fb9aafcfbc924f5066edbe8c38e4d084eee21fb76aec00a2a61b7ff7e38997a',
   'actors/creatures.json': '6c57e38b7c569c811fd069eb9f751cee75b92aa54593286edbe635d3df250286',
-  'actors/gladiators.24d6c39284.png': '24d6c39284be05eb68a4b0c008f5d49f2762886479c65848ee6b30f17a9b7e57',
-  'actors/gladiators.json': '9564a6e4195b271bf6785976b87918fea5cc2ea1ff6822739efdfe65e4c1f1f8',
   'actors/npcs.7e743ff82c.png': '7e743ff82cabd316758b44787fb048d83799aba53ffcf6707e35128a301e0b80',
   'actors/npcs.json': 'b95d43f289edc3bf8798f251ad82363c193d351476640058b84fb836208a72a2',
   'battle/closeups.40286aa291.png': '40286aa291866656106e374b6bbf8550dbd2d2eff43849aff8b6d97c1ba81a89',
@@ -68,12 +66,12 @@ function assertPalette(canvas: PixelCanvas, name: string) {
 describe('camp dog art', () => {
   it('renders every idle, walk and sit frame in both source directions deterministically', async () => {
     const { PETS, renderPets } = await pets();
-    expect(PETS).toEqual([{ id: 'camp-dog', name: 'Camp dog' }]);
+    expect(PETS).toContainEqual({ id: 'camp-dog', name: 'Camp dog' });
     const first = renderPets();
     const second = renderPets();
     const names = Object.entries(ACTIONS).flatMap(([action, count]) => DIRECTIONS.flatMap(dir =>
       Array.from({ length: count }, (_, i) => `pet-camp-dog/${action}/${dir}/${i}`)));
-    expect(first.frames.map((f: { name: string }) => f.name)).toEqual(names);
+    expect(first.frames.map((f: { name: string }) => f.name).filter((name: string) => name.startsWith('pet-camp-dog/'))).toEqual(names);
     expect(second.animations).toEqual(first.animations);
     for (const [i, frame] of first.frames.entries()) {
       expect(frame.canvas.isBlank(), frame.name).toBe(false);
@@ -83,7 +81,7 @@ describe('camp dog art', () => {
 
   it('keeps every frame palette-locked, small, grounded and clear of the transparent border', async () => {
     const { renderPets } = await pets();
-    for (const frame of renderPets().frames) {
+    for (const frame of renderPets().frames.filter((frame: { name: string }) => frame.name.startsWith('pet-camp-dog/'))) {
       const { canvas, name } = frame;
       expect([canvas.width, canvas.height, frame.anchorX, frame.anchorY], name).toEqual([64, 64, 32, 58]);
       assertPalette(canvas, name);
@@ -116,8 +114,7 @@ describe('camp dog art', () => {
 
   it('ships a content-addressed pet atlas with complete loops, mirrored directions and gladiator walk speed', () => {
     const manifest = readJson(join(PUBLIC, 'manifest.json'));
-    expect(manifest.pets).toHaveLength(1);
-    const pet = manifest.pets[0];
+    const pet = manifest.pets.find((pet: { id: string }) => pet.id === 'camp-dog');
     expect(pet).toMatchObject({ id: 'camp-dog', name: 'Camp dog', atlas: 'pets', anchor: { x: 32, y: 58 }, walk: manifest.actors.gladiator.walk });
     const atlas = manifest.atlases.pets;
     expect(atlas.kind).toBe('actor');
@@ -140,7 +137,17 @@ describe('camp dog art', () => {
         allFrames.push(name);
       }
     }
-    expect(Object.keys(table.frames)).toEqual(allFrames);
+    expect(Object.keys(table.frames).filter(name => name.startsWith('pet-camp-dog/'))).toEqual(allFrames);
+    // Preserve camp dog pixels, pivots and atlas cells from ef9dc41 when appending a companion.
+    const hash = createHash('sha256');
+    for (const name of allFrames) {
+      const frame = table.frames[name];
+      hash.update(name);
+      hash.update(JSON.stringify(frame));
+      const rect = frame.frame;
+      for (let row = rect.y; row < rect.y + rect.h; row++) hash.update(image.rgba.subarray((row * image.width + rect.x) * 4, (row * image.width + rect.x + rect.w) * 4));
+    }
+    expect(hash.digest('hex')).toBe('8518f0cdf5d5bccdca6aaafa55e60ddba40be2b2b00d34010b0ea905ede9b8e0');
     expect(manifest.directions.sw).toEqual({ source: 'se', flipX: true });
     expect(manifest.directions.nw).toEqual({ source: 'ne', flipX: true });
     expect(loadAssetManifest().atlases.pets.image).toBe(atlas.image);
@@ -151,7 +158,8 @@ describe('Supporter icons and existing art', () => {
   it('appends two deterministic 16px palette icons with gold and blue cloth on the banner', () => {
     const first = renderIcons();
     const second = renderIcons();
-    expect(Object.keys(first.icons)).toEqual([...OLD_ICONS, ...LEAGUE_ICONS, ...NEW_ICONS, 'battle-plan']);
+    const earlier = [...OLD_ICONS, ...LEAGUE_ICONS, ...NEW_ICONS, 'battle-plan'];
+    expect(Object.keys(first.icons).slice(0, earlier.length)).toEqual(earlier);
     const table = readJson(join(PUBLIC, 'ui/icons.json'));
     for (const id of NEW_ICONS) {
       const frame = first.frames.find((f: { name: string }) => f.name === id)!;
@@ -187,6 +195,27 @@ describe('Supporter icons and existing art', () => {
 
   it('preserves the bytes of the pre-existing atlases and maps', () => {
     for (const [file, hash] of Object.entries(UNCHANGED_OUTPUTS)) expect(sha256(readFileSync(join(PUBLIC, file))), file).toBe(hash);
+  });
+
+  it('preserves the pixels, placement and pivots of the 1,349 gladiator frames before skins', () => {
+    const manifest = readJson(join(PUBLIC, 'manifest.json'));
+    const atlas = manifest.atlases.gladiators;
+    const table = readJson(join(PUBLIC, atlas.data));
+    const image = decodePng(readFileSync(join(PUBLIC, atlas.image)));
+    const originalNames = Object.keys(table.frames).filter(name => !name.startsWith('skin-'));
+    expect(originalNames).toHaveLength(1349);
+    const hash = createHash('sha256');
+    for (const name of originalNames) {
+      const frame = table.frames[name];
+      hash.update(name);
+      hash.update(JSON.stringify(frame));
+      const { x, y, w, h } = frame.frame;
+      for (let row = y; row < y + h; row++) {
+        const start = (row * image.width + x) * 4;
+        hash.update(image.rgba.subarray(start, start + w * 4));
+      }
+    }
+    expect(hash.digest('hex')).toBe('8f30674146ead7032e75bbbee9cd4fe4a64ab4bf59c5508378cfd785cf337bd3');
   });
 });
 

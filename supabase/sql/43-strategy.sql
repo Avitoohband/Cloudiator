@@ -1105,7 +1105,7 @@ begin
   return false;
 end $$;
 
--- 36-payments.sql: expose the release capability on the existing invoker owner view.
+-- 41-skins.sql: retain season and skin ownership while exposing the strategy capability.
 create or replace view public.owner_state with (security_invoker=true) as
 select g.owner_id,jsonb_build_object(
   'gladiatorId',g.id,'name',g.name,'appearance',g.appearance,'currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
@@ -1113,7 +1113,8 @@ select g.owner_id,jsonb_build_object(
   'reservedFees',jsonb_build_object('money',coalesce((select sum(r.money) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0),
     'renown',coalesce((select sum(r.renown) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0)),
   'inventory',coalesce((select jsonb_agg(i.item order by i.id) from public.item_instances i where i.gladiator_id=g.id),'[]'::jsonb),'inventoryCapacity',60+10*entitled.bag_slots,
-  'looks',jsonb_build_object('banner',g.look_banner,'pet',g.look_pet,'owned',entitled.owned,'bagSlotsBought',entitled.bag_slots),
+  'looks',jsonb_build_object('banner',g.look_banner,'pet',g.look_pet,'owned',entitled.owned,'bagSlotsBought',entitled.bag_slots,
+    'skin',case when entitled.owned ? ('skin:'||g.look_skin) then g.look_skin end,'refundedSkin',g.look_skin_refund),
   'buyBack',coalesce((select jsonb_agg(jsonb_build_object('saleId',x.id,'item',x.item,'price',x.price,'soldAtMs',x.sold_at_ms,
       'expiresAtMs',x.sold_at_ms-x.sold_at_ms%14400000+14400000) order by x.id desc)
     from (select n.id,n.item,n.price,n.sold_at_ms,n.bought_back_at_ms from public.npc_sales n where n.gladiator_id=g.id
@@ -1179,7 +1180,10 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
   left join public.attribute_resets ar on ar.gladiator_id=g.id
   cross join lateral (
     select (count(*) filter (where e.sku='bag-slots'))::integer as bag_slots,
-      coalesce(jsonb_agg(e.sku order by e.sku collate "C") filter (where e.sku in ('supporter-banner','camp-dog')),'[]'::jsonb) as owned
+      coalesce(jsonb_agg(e.sku order by e.sku collate "C") filter (where (e.sku in
+        ('supporter-banner','camp-dog','oak-banner','pine-banner','ember-banner','ember-hound') or starts_with(e.sku,'skin:'))
+        and (e.requires_access_sku is null or exists(select 1 from public.entitlements active_access
+          where active_access.owner_id=e.owner_id and active_access.sku=e.requires_access_sku and active_access.status='active'))),'[]'::jsonb) as owned
     from public.entitlements e where e.owner_id=g.owner_id and e.status='active'
   ) entitled;
 

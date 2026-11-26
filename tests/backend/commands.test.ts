@@ -13,6 +13,54 @@ const operationId = '8d2f0216-c41a-4056-89aa-8f0c1da612e0';
 const create = { kind: 'create-character', operationId, name: 'Avi Fighter', classId: 'guardian',
   allocation: { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 } };
 
+const seasonDay = { kind: 'claim-season-day' as const, operationId, seasonId: operationId, gladiatorId: operationId };
+const seasonReward = { ...seasonDay, kind: 'claim-season-reward' as const, milestoneId: 'oak-banner' as const };
+
+it('accepts only exact Season pass claim shapes and counts both actions against the receipt budget', () => {
+  for (const command of [seasonDay, seasonReward]) {
+    expect(parseCommand(command)).toEqual(command);
+    expect(RECEIPTED_KINDS).toContain(command.kind);
+    for (const extra of [{ ownerId: operationId }, { utcDay: '2026-12-02' }, { claimedDays: 21 }, { sku: 'ember-hound' }]) {
+      expect(parseCommand({ ...command, ...extra })).toBeNull();
+    }
+    for (const key of ['seasonId', 'gladiatorId', 'operationId']) {
+      expect(parseCommand({ ...command, [key]: 'invalid' })).toBeNull();
+    }
+  }
+  expect(parseCommand({ ...seasonReward, milestoneId: 'unknown-reward' })).toBeNull();
+  expect(parseCommand({ ...seasonDay, milestoneId: 'oak-banner' })).toBeNull();
+});
+
+it('routes a Season pass claim to its RPC only after the verified actor passes the rate limit', async () => {
+  const fetches: { name: string; body: unknown }[] = [];
+  const value = { seasonId: seasonDay.seasonId, milestoneId: seasonReward.milestoneId };
+  const answer = { ok: true, receiptId: operationId, value };
+  let rpcError: string | null = null;
+  const client = createClient('https://db.example', 'test-key', { auth: { persistSession: false }, global: {
+    fetch: async (url, init) => {
+      fetches.push({ name: new URL(String(url)).pathname.split('/').at(-1)!, body: JSON.parse(String(init?.body)) });
+      return rpcError ? Response.json({ code: rpcError, message: 'test error' }, { status: 400 }) : Response.json(answer);
+    },
+  } });
+  const database = createDatabase(client);
+  const actor = { userId: 'b5838cf6-ef3d-4a88-9b12-be9dac5cb33e' };
+  const command = { ...seasonReward, operationId: operationId.toUpperCase(), gladiatorId: operationId.toUpperCase() };
+  const routed = { ...deps, verifyActor: async () => actor, database: { ...deps.database,
+    seasonPassCommand: database.seasonPassCommand, consumeRateLimit: async () => null,
+  } };
+  const response = await handleCommand(req(command), routed);
+  expect([response.status, await response.json()]).toEqual([200, answer]);
+  expect(fetches).toEqual([{ name: 'season_pass_command', body: { actor_id: actor.userId,
+    operation_id: operationId, input: { command: seasonReward } } }]);
+  rpcError = ACTION_CAP_SQLSTATE;
+  expect(await database.seasonPassCommand(actor, seasonDay)).toEqual({ ok: false, code: 'action-limit' });
+  rpcError = '40001';
+  expect(await database.seasonPassCommand(actor, seasonDay)).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+  const count = fetches.length;
+  expect((await handleCommand(req(command), { ...routed, database: { ...routed.database, consumeRateLimit: async () => 300 } })).status).toBe(429);
+  expect(fetches).toHaveLength(count);
+});
+
 const itemCommands = [
   { kind: 'drink-stamina-potion' as const, operationId },
   { kind: 'salvage-item' as const, operationId, itemId: operationId },
@@ -113,13 +161,39 @@ const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], v
     seeNotifications: async () => ({ ok: false, code: 'unavailable' }),
     sendFeedback: async () => ({ ok: false, code: 'unavailable' }), buyBack: async () => ({ ok: false, code: 'unavailable' }),
     claimDailyReward: async () => ({ ok: false, code: 'unavailable' }),
+    seasonPassCommand: async () => ({ ok: false, code: 'unavailable' }),
     drinkStaminaPotion: async () => ({ ok: false, code: 'unavailable' }), salvageItem: async () => ({ ok: false, code: 'unavailable' }),
     forgeUpgrade: async () => ({ ok: false, code: 'unavailable' }), buyBagSlots: async () => ({ ok: false, code: 'unavailable' }),
     redeemCoupon: async () => ({ ok: false, code: 'unavailable' }), setLooks: async () => ({ ok: false, code: 'unavailable' }),
+    supporterShopRead: async () => ({ ok: false, code: 'not-found' }),
     friendsCommand: async () => ({ ok: false, code: 'unavailable' }), friendsRead: async () => ({ ok: false, code: 'unavailable' }),
     dungeonPartyCommand: async () => ({ ok: false, code: 'unavailable' }), dungeonPartiesRead: async () => ({ ok: false, code: 'unavailable' }) } };
 function req(body: unknown, origin = 'http://127.0.0.1:3000') { return new Request('http://local', { method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }); }
+
+it('binds the new Supporter shop read to the verified actor and rejects supplied identity', async () => {
+  const requests: { method: string; body: unknown }[] = [];
+  const projection = { checkout_enabled: false, catalog: [], orders: [] };
+  const client = createClient('http://local.supabase.test', 'service-role-test-only', {
+    auth: { persistSession: false },
+    global: { fetch: async (input, init) => {
+      const method = new URL(String(input)).pathname.split('/').at(-1)!;
+      requests.push({ method, body: JSON.parse(String(init?.body)) });
+      return Response.json(method === 'supporter_shop_v2' ? projection : null);
+    } },
+  });
+  const routed = { ...deps, database: createDatabase(client) };
+  const result = await handleCommand(req({ kind: 'read-supporter-shop' }), routed);
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual({ ok: true, value: projection });
+  const forged = await handleCommand(req({ kind: 'read-supporter-shop', actorId: crypto.randomUUID() }), routed);
+  expect(forged.status).toBe(400);
+  expect(requests).toEqual([
+    { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+    { method: 'supporter_shop_v2', body: { actor_id: operationId } },
+    { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+  ]);
+});
 
 it('still accepts a BOM-prefixed command exactly like the original JSON reader (Round 2 Info)', async () => {
   const command = { kind: 'create-character', operationId, name: 'BOM Fighter', classId: 'guardian', allocation: { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 } };
@@ -137,9 +211,11 @@ it('rejects missing identity before any command executes', async () => {
       seeNotifications: async () => { throw new Error('must not execute'); },
       sendFeedback: async () => { throw new Error('must not execute'); }, buyBack: async () => { throw new Error('must not execute'); },
       claimDailyReward: async () => { throw new Error('must not execute'); },
+      seasonPassCommand: async () => { throw new Error('must not execute'); },
       drinkStaminaPotion: async () => { throw new Error('must not execute'); }, salvageItem: async () => { throw new Error('must not execute'); },
       forgeUpgrade: async () => { throw new Error('must not execute'); }, buyBagSlots: async () => { throw new Error('must not execute'); },
       redeemCoupon: async () => { throw new Error('must not execute'); }, setLooks: async () => { throw new Error('must not execute'); },
+      supporterShopRead: async () => { throw new Error('must not execute'); },
       friendsCommand: async () => { throw new Error('must not execute'); }, friendsRead: async () => { throw new Error('must not execute'); },
       dungeonPartyCommand: async () => { throw new Error('must not execute'); }, dungeonPartiesRead: async () => { throw new Error('must not execute'); } },
   });
@@ -1236,6 +1312,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     sendFeedback: () => database.sendFeedback(actor, { kind: 'send-feedback', operationId: OPERATION, category: 'idea', text: 'A good idea here.', details: null }),
     buyBack: () => database.buyBack(actor, { kind: 'buy-back', operationId: OPERATION, saleId: 1 }),
     claimDailyReward: () => database.claimDailyReward(actor, { kind: 'claim-daily-reward', operationId: OPERATION }),
+    seasonPassCommand: () => database.seasonPassCommand(actor, seasonDay),
     drinkStaminaPotion: () => database.drinkStaminaPotion(actor, { kind: 'drink-stamina-potion', operationId: OPERATION }),
     salvageItem: () => database.salvageItem(actor, { kind: 'salvage-item', operationId: OPERATION, itemId: ITEM }),
     forgeUpgrade: () => database.forgeUpgrade(actor, { kind: 'forge-upgrade', operationId: OPERATION, itemId: ITEM }),
@@ -1248,7 +1325,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   };
   // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead'];
+  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead', 'supporterShopRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
   expect(statusFor('action-limit')).toBe(409);
@@ -1258,10 +1335,10 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 41 served, 38 receipted (every mutation except presence and the two read marks)', () => {
+it('lists the receipted kinds: 43 served, 40 receipted (every mutation except presence and the two read marks)', () => {
   const receipted = ['answer-dungeon-party-invite', 'block-player', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
-    'cancel-listing', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward',
+    'cancel-listing', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward',
     'create-character', 'create-dungeon-party', 'create-listing', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-schedule', 'forge-upgrade',
     'invite-to-dungeon-party', 'leave-dungeon-party', 'queue-build',
     'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'salvage-item', 'sell-item', 'send-feedback',
@@ -1269,5 +1346,5 @@ it('lists the receipted kinds: 41 served, 38 receipted (every mutation except pr
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(41);
+  expect(new Set(COMMAND_KINDS).size).toBe(43);
 });

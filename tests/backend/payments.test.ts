@@ -24,7 +24,7 @@ function setup() {
     status: 'created' as const, createKey, providerOrderId: null as string | null, approvalUrl: null as string | null };
   const store = {
     settings: vi.fn(async () => ({ checkoutEnabled: true, environment: 'sandbox' as const })),
-    reserve: vi.fn(async () => ({ ok: true as const, order: { ...reserved } })),
+    reserve: vi.fn<PaymentStore['reserve']>(async () => ({ ok: true, order: { ...reserved } })),
     attach: vi.fn(async () => ({ ok: true as const, orderId, status: 'open' as const })),
     beginCapture: vi.fn(async (): Promise<CaptureStart> => ({ status: 'capturing', providerOrderId: 'ORDER1', captureKey })),
     facts: vi.fn(async (_id: string): Promise<PaymentRecord | null> => ({ ...order })),
@@ -56,6 +56,69 @@ function setup() {
 }
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 const bodyOf = async (response: Response) => ({ status: response.status, body: await response.json() });
+
+describe('Season pass checkout', () => {
+  const sku = 'season-pass-winter';
+
+  it('uses the seasonal order snapshot and rejects grant-only SKUs and client prices', async () => {
+    const s = setup();
+    s.store.reserve.mockResolvedValue({ ok: true, order: { ...s.reserved, sku, amountMinor: 499 } });
+    expect((await s.send({ action: 'create', sku: 'oak-banner' })).status).toBe(400);
+    expect((await s.send({ action: 'create', sku, amountMinor: 1 })).status).toBe(400);
+    expect((await s.send({ action: 'create', sku: 'season-pass-' })).status).toBe(400);
+    expect(s.store.reserve).not.toHaveBeenCalled();
+    expect((await s.send({ action: 'create', sku })).status).toBe(200);
+    expect(s.store.reserve).toHaveBeenCalledExactlyOnceWith(actorId, sku);
+    expect(s.paypal.createOrder).toHaveBeenCalledWith(expect.objectContaining({ sku, amountMinor: 499, currency: 'USD' }));
+  });
+
+  it.each(['capturing', 'pending', 'review'] as const)('does not reopen PayPal for a seasonal %s order', async status => {
+    const s = setup();
+    s.store.reserve.mockResolvedValue({ ok: true, order: { ...s.reserved, sku, status,
+      approvalUrl: s.paypal.config.checkoutOrigin + '/checkoutnow?token=ORDER1' } });
+    expect(await bodyOf(await s.send({ action: 'create', sku }))).toEqual({ status: 200, body: { ok: true, orderId, status } });
+    expect(s.paypal.createOrder).not.toHaveBeenCalled();
+  });
+
+  it('checks a verified seasonal capture while checkout is paused and guards the order owner', async () => {
+    const s = setup();
+    const order = { ...s.order, sku, amountMinor: 499, status: 'pending', captureId: 'CAPTURE1' } as const;
+    s.store.settings.mockResolvedValue({ checkoutEnabled: false, environment: 'sandbox' });
+    s.store.facts.mockResolvedValueOnce({ ...order, ownerId: crypto.randomUUID() });
+    expect((await s.send({ action: 'check', orderId })).status).toBe(404);
+    expect(s.paypal.getCapture).not.toHaveBeenCalled();
+    s.store.facts.mockResolvedValue(order);
+    s.paypal.getCapture.mockResolvedValue({ ...s.capture, amountMinor: 499 });
+    expect(await bodyOf(await s.send({ action: 'check', orderId }))).toEqual({ status: 200, body: { ok: true, orderId, status: 'paid' } });
+    expect(s.store.apply).toHaveBeenCalledWith(expect.objectContaining({ kind: 'completed', orderId, amountMinor: 499 }));
+    expect(s.paypal.captureOrder).not.toHaveBeenCalled();
+  });
+
+  it('does not reuse a cached capture key after SQL stops authorizing seasonal capture', async () => {
+    const s = setup();
+    s.store.facts.mockResolvedValue({ ...s.order, sku, status: 'capturing' });
+    s.store.beginCapture.mockResolvedValue({ status: 'capturing' });
+    await s.recheck({ orderId });
+    expect(s.paypal.captureOrder).not.toHaveBeenCalled();
+    s.store.beginCapture.mockResolvedValue({ status: 'capturing', providerOrderId: 'ORDER1', captureKey: s.captureKey });
+    await s.recheck({ orderId });
+    expect(s.paypal.captureOrder).toHaveBeenCalledWith('ORDER1', s.captureKey, expect.any(AbortSignal));
+  });
+
+  it.each(['capture', 'cancel'])('re-reads a reported provider capture before handling the seasonal %s return', async action => {
+    const s = setup();
+    const capture = { ...s.capture, amountMinor: 499 };
+    s.store.facts.mockResolvedValue({ ...s.order, sku, amountMinor: 499 });
+    s.paypal.getOrder.mockResolvedValue({ status: 'COMPLETED', captures: [capture] });
+    s.paypal.getCapture.mockResolvedValue(capture);
+    s.store.apply.mockResolvedValue({ ok: true, orderId, status: 'review' });
+    expect(await bodyOf(await s.send({ action, orderId }))).toEqual({ status: 200, body: { ok: true, orderId, status: 'review' } });
+    expect(s.paypal.getOrder).toHaveBeenCalledTimes(1);
+    expect(s.paypal.getCapture).toHaveBeenCalledWith('CAPTURE1', expect.any(AbortSignal));
+    expect(s.store.apply).toHaveBeenCalledWith(expect.objectContaining({ kind: 'completed', orderId, amountMinor: 499 }));
+    expect(s.store.beginCapture).not.toHaveBeenCalled();
+  });
+});
 
 describe('payments security Round 2', () => {
   it.each(['json', 'headers', 'shape', 'unknown-without-headers', 'oversize'])('rejects structural %s with 400 invalid and zero database-client calls (M1)', async kind => {
@@ -195,6 +258,23 @@ describe('payments security Round 2', () => {
 });
 
 describe('checkout boundary', () => {
+  it('accepts all three configured skin SKUs and stops an owned refusal before creating a provider order', async () => {
+    for (const sku of ['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian']) {
+      const fixture = setup();
+      fixture.store.reserve.mockResolvedValueOnce({ ok: false, code: 'owned' });
+      expect(await bodyOf(await fixture.send({ action: 'create', sku }))).toEqual({ status: 409, body: { ok: false, code: 'owned' } });
+      expect(fixture.paypal.createOrder).not.toHaveBeenCalled();
+      expect(fixture.store.reserve).toHaveBeenCalledWith(actorId, sku);
+    }
+  });
+
+  it('rejects an unknown skin SKU or a browser-supplied price before reserving', async () => {
+    const fixture = setup();
+    for (const body of [{ action: 'create', sku: 'skin:unreleased' }, { action: 'create', sku: 'skin:ashroad-ronin', amountMinor: 1 }]) {
+      expect(await bodyOf(await fixture.send(body))).toEqual({ status: 400, body: { ok: false, code: 'invalid' } });
+    }
+    expect(fixture.store.reserve).not.toHaveBeenCalled();
+  });
   it('rejects foreign origins, absent identity and rate limits before store or provider access', async () => {
     const s = setup();
     expect((await s.send({ action: 'create', sku: 'camp-dog' }, 'https://foreign.example')).status).toBe(403);
@@ -409,16 +489,17 @@ describe('payment security review regressions', () => {
 });
 
 describe('signature-verified webhook', () => {
-  it('runs checkout, approval, capture, verified refund and tamper refusal through the real REST client and in-process fake', async () => {
+  it.each([['supporter-banner', 299], ['season-pass-winter', 499]] as const)(
+    'runs %s checkout, approval, capture, verified refund and tamper refusal through the real REST client and in-process fake', async (sku, amountMinor) => {
     const s = setup(), fake = createFakePayPal({ get: name => name === 'PAYMENT_RETURN_ORIGIN' ? origin : undefined });
     const paypal = makePayPalClient(fake.config, fake.fetch);
     s.store.settings.mockResolvedValue({ checkoutEnabled: true, environment: 'fake' as 'sandbox' });
-    s.store.reserve.mockResolvedValue({ ok: true, order: { ...s.reserved, environment: 'fake' as 'sandbox' } });
-    s.store.facts.mockResolvedValue({ ...s.order, environment: 'fake' });
+    s.store.reserve.mockResolvedValue({ ok: true, order: { ...s.reserved, sku, amountMinor, environment: 'fake' } });
+    s.store.facts.mockResolvedValue({ ...s.order, sku, amountMinor, environment: 'fake' });
     const deps = { ...s, env: 'fake' as const, paypal };
     const checkout = createCheckoutHandler(deps), webhook = createWebhookHandler(deps);
     const send = (body: unknown) => checkout(new Request('https://api.example', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
-    const created = await (await send({ action: 'create', sku: 'supporter-banner' })).json();
+    const created = await (await send({ action: 'create', sku })).json();
     await fake.fetch(created.approvalUrl + '&action=approve');
     expect((await send({ action: 'capture', orderId })).status).toBe(200); expect(s.store.apply.mock.lastCall?.[0].kind).toBe('completed');
     const refund = await fake.refund('CAPTURE1');

@@ -5,11 +5,11 @@
 // missing, the host shows a note and the replay controls, result and log keep working.
 import { useEffect, useRef, useState } from 'react';
 import type { BattleLog } from '@contracts/events';
-import type { Appearance } from '@domain/appearance';
 import type { SceneBridge } from './bridge';
 import type { BattleDebugState, BattleSceneHandle } from './battle-scene';
 import { supportsWebGL } from './webgl';
 import { startGame } from './phaser-game';
+import type { LookMap } from './replay-looks';
 import styles from './BattleViewport.module.css';
 
 type Status = { kind: 'loading' } | { kind: 'ready' } | { kind: 'unavailable'; message: string };
@@ -39,7 +39,7 @@ export function BattleViewport({ log, looks, position, reducedMotion, bridge, la
    * The fighters' looks, settled before this mounts (`loadLooks`: at most 1.5 s, the legacy look for an unknown one). The scene
    * draws them once and never swaps them mid-play, so a later value of this prop is not drawn.
    */
-  looks: ReadonlyMap<string, Appearance | null>;
+  looks: LookMap;
   /** Replay position in log milliseconds. */
   position: () => number;
   reducedMotion: boolean;

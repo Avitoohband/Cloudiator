@@ -26,7 +26,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 1.6.** The 5 Nov film covers all ten 1.6 bullets. Patches 1.7, 1.7.1 and 1.8 are new since.
 
-## 1.9.4 — A welcome for new visitors
+## 1.9.4 — A welcome for new visitors (2026-11-26)
 
 - Campaign links open the camp with a welcome designed for phones. Choose Play free in your browser to sign in with Google, or Explore the camp to keep watching. Already signed in? Go straight to camp.
 

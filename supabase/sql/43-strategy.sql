@@ -919,8 +919,8 @@ begin
             then jsonb_build_object('healthPotion',potion_snapshot.snapshot->'healthPotion') else '{}'::jsonb end order by potion_seat.n),'[]'::jsonb)
             from jsonb_array_elements(run.assignment->'seats') with ordinality potion_seat(value,n)
             left join private.activity_snapshots potion_snapshot on potion_seat.value->>'kind'='human' and potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid))
-        ||case when run.assignment ? 'dungeonTargetingVersion' then
-          jsonb_build_object('dungeonTargetingVersion',run.assignment->'dungeonTargetingVersion') else '{}'::jsonb end
+        || (case when run.assignment ? 'dungeonTargetingVersion' then
+          jsonb_build_object('dungeonTargetingVersion',run.assignment->'dungeonTargetingVersion') else '{}'::jsonb end)
       or jsonb_typeof(result) is distinct from 'object' or result->'runId' is distinct from to_jsonb(run.run_id)
       or result->'rulesVersion' is distinct from to_jsonb(anchor.rules_version)
       or result->'dungeonId' is distinct from to_jsonb(run.dungeon_id) or result->>'catalogVersion' is distinct from 'v1'

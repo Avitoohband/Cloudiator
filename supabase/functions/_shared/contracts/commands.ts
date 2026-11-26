@@ -1,9 +1,11 @@
 import type { Appearance } from '../domain/appearance.ts';
 import type { FeedbackCategory, FeedbackDetails } from './reads.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
+import type { TargetPriority } from '../domain/strategy.ts';
 import type { SkinId } from '../domain/skins.ts';
 import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
+import type { HomeCommand } from './homes.ts';
 
 export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound'] as const;
 export type SeasonRewardSku = typeof SEASON_REWARDS[number];
@@ -41,7 +43,8 @@ export type Equipment = Record<EquipmentSlot, string | null>;
 export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'processing' | 'insufficient-funds' | 'inventory-full' | 'sold' | 'expired' | 'not-found' | 'rate-limited' | 'unavailable' | 'daily-limit'
   | 'level-required' | 'action-limit' | 'owned' | 'redeemed' | 'paused'
   | 'player-unavailable' | 'friends-full' | 'requests-full' | 'replay-expired'
-  | 'already-in-party' | 'afternoon-started';
+  | 'already-in-party' | 'afternoon-started'
+  | 'trophy-unavailable' | 'invite-limit' | 'invite-pair-limit' | 'invite-open-limit' | 'disabled';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 /**
  * The answer to a free change (wear-title, change-appearance, set-tournament-opt-in, set-looks; S-01, 2.0): a command result, or, when the
@@ -107,14 +110,14 @@ export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; d
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
 export type ForgeValue = { itemId: string; upgrade: number; salvageSpent: number; salvageLeft: number };
 /** Actor identity is supplied by a verified session, never by any command field. */
-export type GameCommand = FriendCommand | DungeonPartyCommand | (Operation & (
+export type GameCommand = FriendCommand | DungeonPartyCommand | HomeCommand | (Operation & (
   // `appearance` is the look chosen at creation (supabase/functions/_shared/domain/appearance.ts). Absent (an older open tab): the
   // gladiator is stored with no appearance, the legacy look.
   | { kind: 'create-character'; name: string; classId: ClassId; allocation: Attributes; appearance?: Appearance }
   | { kind: 'edit-schedule'; expectedVersion: number; phase: Phase; choice: ActivityChoice }
   | { kind: 'edit-day-schedule'; expectedVersion: number; day: Schedule }
   // 2.0 balance: `freeReset` uses the gladiator's one free attribute reset (points may go down, the class stays); spent when the build takes effect.
-  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment; healthPotionBelow?: HealthPotionBelow; freeReset?: true }
+  | { kind: 'queue-build'; expectedVersion: number; classId: ClassId; stance: Stance; allocation: Attributes; equipment: Equipment; healthPotionBelow?: HealthPotionBelow; targetPriority?: TargetPriority; freeReset?: true }
   | { kind: 'cancel-build'; expectedVersion: number }
   | { kind: 'buy-shop'; catalogId: string; catalogVersion: string; quantity: number }
   | { kind: 'sell-item'; itemId: string; quantity: number }

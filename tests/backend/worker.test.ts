@@ -27,6 +27,15 @@ const SECRET = 'unit-worker-secret-0123456789abcdef0123456789';
 const gid = '0d5f8471-d919-428f-9ab7-058c95821757';
 
 describe('v3 worker version plumbing', () => {
+  it('copies only the frozen known priority from the prepared build', () => {
+    const legacy = preparation({ rulesVersion: 'v3', trainingActivitiesEarlierInDay: 0 });
+    expect(prepareActivity(legacy, RULES_V3).snapshot).not.toHaveProperty('targetPriority');
+    const input = { ...legacy, build: { ...legacy.build, targetPriority: 'hardest-hitter' as const } };
+    expect(prepareActivity(input, RULES_V3).snapshot).toHaveProperty('targetPriority', 'hardest-hitter');
+    const bad = { ...input, build: { ...input.build, targetPriority: null } } as unknown as PreparationInput;
+    expect(() => prepareActivity(bad, RULES_V3)).toThrow(expect.objectContaining({ code: 'invalid-input' }));
+  });
+
   it.each([RULES_V2, RULES_V3])('routes $version preparation to its retained executors', async rules => {
     const input = preparation({ rulesVersion: rules.version, trainingActivitiesEarlierInDay: 0 });
     const job = lease('prepare', { rulesVersion: rules.version, snapshot: input });

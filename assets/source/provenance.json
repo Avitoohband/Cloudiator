@@ -288,6 +288,44 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
+      "file": "camp/homes.44bc87ae42.png",
+      "sha256": "44bc87ae42ac2f31741c5f928ff33623296ef89ed32816467b4b49c2cc86a8a6",
+      "bytes": 501,
+      "source": "generated",
+      "generator": "assets/source/generators/homes.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/props.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "camp/homes.json",
+      "sha256": "06897e28eed6039460ca48faff71635f4573705f3823319a066b7f8ad1d5bde5",
+      "bytes": 498,
+      "source": "generated",
+      "generator": "assets/source/generators/homes.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/props.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
       "file": "camp/map.json",
       "sha256": "3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66",
       "bytes": 105226,
@@ -604,9 +642,47 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.65e515057d.png",
-      "sha256": "65e515057d66808450d662dad6bdb881ea0df759b1dc3f0ca74844e9f0bacdb6",
-      "bytes": 3230,
+      "file": "homes/room.92763ce924.png",
+      "sha256": "92763ce924565563d6f7bb444de71eb11ceaf1688692de68b99f561944b53924",
+      "bytes": 19858,
+      "source": "generated",
+      "generator": "assets/source/generators/homes.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/props.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "homes/room.json",
+      "sha256": "e86f69c5dabb73304a36a42ff7cd295f8c7a253f874f3c01b60d894f33a5bd08",
+      "bytes": 3151,
+      "source": "generated",
+      "generator": "assets/source/generators/homes.mjs",
+      "inputs": [
+        "assets/source/build-assets.mjs",
+        "assets/source/generators/props.mjs",
+        "assets/source/tools/atlas.mjs",
+        "assets/source/tools/canvas.mjs",
+        "assets/source/tools/content-names.mjs",
+        "assets/source/tools/palette.mjs",
+        "assets/source/tools/png.mjs",
+        "assets/source/tools/random.mjs"
+      ],
+      "command": "node assets/source/build-assets.mjs",
+      "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+    },
+    {
+      "file": "ui/icons.ad7d1f6fd5.png",
+      "sha256": "ad7d1f6fd5fb6725d8a59b79c462106c29057b11581295df0274cd199dc09d92",
+      "bytes": 3279,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
@@ -624,8 +700,8 @@
     },
     {
       "file": "ui/icons.json",
-      "sha256": "58144ff074fc73c549b4a7eef0e844b5c2466de213a235501aa5b5717c2d5987",
-      "bytes": 9579,
+      "sha256": "2ae4092e2fd9e1cb5458330c9ebbaca1b2d2bda9a76c411b2fa703d7acdc1732",
+      "bytes": 9793,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [

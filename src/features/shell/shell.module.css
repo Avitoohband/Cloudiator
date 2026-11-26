@@ -180,6 +180,10 @@
   animation: pop 0.16s ease;
 }
 
+@media (min-width: 761px) {
+  .surface[data-menu-surface='home'] { width: min(960px, calc(100vw - 144px)); }
+}
+
 .surface[data-menu-size='small'] {
   --menu-zoom: 0.8;
   --menu-height-limit: 440px;

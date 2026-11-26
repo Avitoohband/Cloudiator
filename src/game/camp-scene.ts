@@ -280,6 +280,7 @@ type ActorView = {
 
 type PropGroup = Omit<PlacedImage, 'slices'> & {
   id: string;
+  atlas: string;
   frame: string;
   x: number;
   y: number;
@@ -506,7 +507,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const slices = drawSlices(p, { w: f.w, anchorX: f.anchorX });
       const whole = slices.length === 1 && slices[0].left === -f.anchorX && slices[0].width === f.w;
       const group: PropGroup = {
-        id: p.id, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, images: [],
+        id: p.id, atlas, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, images: [],
         left: s.x - f.anchorX, top: s.y - f.anchorY, width: f.w, height: f.h, slices: [],
       };
       for (const slice of slices) {
@@ -520,25 +521,31 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     buildProps() {
-      for (const p of map.props) {
-        const group = this.makeProp(p, map.propsAtlas);
+      const entrance = manifest.homes.entrance;
+      const props = [...map.props.map(prop => ({ prop, atlas: map.propsAtlas })), entrance];
+      for (const { prop: p, atlas } of props) {
+        const group = this.makeProp(p, atlas);
         propGroups.push(group);
         if (p.animation) {
           const anim = manifest.animations[`prop-${map.propsAtlas}-${p.animation}`];
           if (anim) for (const image of group.images) animatedProps.push({ image, anim, index: -1 });
         }
-        if (p.interact === 'merchant-weapons' || p.interact === 'merchant-armor') {
-          const merchant = p.interact === 'merchant-weapons' ? 'weapons' : 'armor';
-          const f = manifest.atlases[map.propsAtlas].frames[p.frame];
+        const interaction = p.interact;
+        if (interaction === 'merchant-weapons' || interaction === 'merchant-armor' || interaction === 'home') {
+          const f = manifest.atlases[atlas].frames[p.frame];
           group.images.forEach((image, i) => {
             // Each slice answers only on its own drawn pixels (its crop of the frame, where opaque), so a click on the merchant
             // standing in front of the stall reaches the merchant, who talks (Task 11); the stall itself opens the shop.
             const area = new P.Geom.Rectangle(group.slices[i].left + f.anchorX, 0, group.slices[i].width, f.h);
             image.setInteractive({
               hitArea: area, useHandCursor: true,
-              hitAreaCallback: (rect: PhaserNS.Geom.Rectangle, x: number, y: number) => P.Geom.Rectangle.Contains(rect, x, y) && this.opaqueAt(p.frame, x, y),
+              hitAreaCallback: (rect: PhaserNS.Geom.Rectangle, x: number, y: number) => P.Geom.Rectangle.Contains(rect, x, y) && this.opaqueAt(p.frame, x, y, atlas),
             });
-            image.on('pointerup', (pointer: PhaserNS.Input.Pointer) => { if (!dragged(pointer)) deps.bridge.emit('open-merchant', { merchant }); });
+            image.on('pointerup', (pointer: PhaserNS.Input.Pointer) => {
+              if (dragged(pointer)) return;
+              if (interaction === 'home') deps.bridge.emit('open-home', {});
+              else deps.bridge.emit('open-merchant', { merchant: interaction === 'merchant-weapons' ? 'weapons' : 'armor' });
+            });
           });
         }
       }
@@ -769,6 +776,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const focusId = initial ? deps.focusId?.() : null;
       const owner = focusId ? views.get(focusId) : undefined;
       if (owner) this.centerOnActor(owner);
+      deps.bridge.emit('home-rest-overflow', { slotIndex: next.slotIndex, actorIds: layout.sleepOverflow });
       deps.bridge.emit('roster', {
         inCamp: [...placements.keys()],
         away: layout.away.map(a => ({ gladiatorId: a.gladiatorId, name: a.name, location: a.location })),
@@ -1434,7 +1442,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const feet = worldToScreen(fv.x, fv.y);
         for (const g of propGroups) {
           if (!g.occludes || feet.x < g.left - 8 || feet.x >= g.left + g.width + 8 || feet.y - 40 >= g.top + g.height || feet.y <= g.top) continue;
-          const mask = this.alphaMask(g.frame);
+          const mask = this.alphaMask(g.frame, g.atlas);
           if (hidesActor(g, (x, y) => mask.alpha[y * mask.width + x], feet)) hiding.add(g);
         }
       }

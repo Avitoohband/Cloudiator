@@ -93,6 +93,17 @@ it('accepts queue-build with or without a health-potion share of 0, 25, 40 or 60
   for (const healthPotionBelow of [50, -1, 25.5, '40', null, undefined, true]) expect(parseCommand({ ...potionBuildCommand, healthPotionBelow })).toBeNull();
 });
 
+it('accepts only the three target priorities on the canonical build command', () => {
+  for (const targetPriority of ['lowest-health', 'hardest-hitter', 'fastest-attacker']) {
+    const command = { ...potionBuildCommand, targetPriority, healthPotionBelow: 60, freeReset: true };
+    expect(parseCommand(command)).toEqual(command);
+    expect(parseCommand({ ...command, targetId: operationId })).toBeNull();
+  }
+  for (const targetPriority of ['boss', 'Fastest attacker', null, undefined, 1, { enemy: 'wolf' }]) {
+    expect(parseCommand({ ...potionBuildCommand, targetPriority })).toBeNull();
+  }
+});
+
 // 2.0 balance Task 15 (ruling R12): queue-build takes the free reset, exactly true, alone and together with the health-potion share.
 it('accepts queue-build with freeReset: true, alone and with a health-potion share, and nothing else for it (free reset)', () => {
   const reset = { ...potionBuildCommand, freeReset: true as const };
@@ -1331,12 +1342,13 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     redeemCoupon: () => database.redeemCoupon(actor, { kind: 'redeem-coupon', operationId: OPERATION, code: 'camp test' }),
     setLooks: () => database.setLooks(actor, { kind: 'set-looks', operationId: OPERATION, banner: 'none', pet: 'none' }),
     friendsCommand: () => database.friendsCommand(actor, { kind: 'send-friend-request', operationId: OPERATION, targetGladiatorId: LISTING }),
+    homeCommand: () => database.homeCommand(actor, { kind: 'build-home', operationId, expectedTier: 0, quoteRevision: 1 }),
     dungeonPartyCommand: () => database.dungeonPartyCommand(actor, { kind: 'create-dungeon-party', operationId: OPERATION,
       dungeonId: 'wolf-den', slotIndex: 1, targetGladiatorId: LISTING }),
   };
   // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead', 'supporterShopRead'];
+  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead', 'homeRead', 'supporterShopRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
   expect(statusFor('action-limit')).toBe(409);
@@ -1346,16 +1358,16 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 43 served, 40 receipted (every mutation except presence and the two read marks)', () => {
-  const receipted = ['answer-dungeon-party-invite', 'block-player', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build',
+it('lists the receipted kinds: 50 served, 47 receipted (every mutation except presence and the two read marks)', () => {
+  const receipted = ['answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
     'cancel-listing', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward',
-    'create-character', 'create-dungeon-party', 'create-listing', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-schedule', 'forge-upgrade',
+    'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'forge-upgrade',
     'invite-to-dungeon-party', 'leave-dungeon-party', 'queue-build',
-    'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'salvage-item', 'sell-item', 'send-feedback',
-    'send-friend-request', 'send-spar-invite', 'set-looks', 'set-tournament-opt-in', 'unblock-player', 'wear-title'];
+    'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'sell-item', 'send-feedback',
+    'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-home-invitations', 'set-looks', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'wear-title'];
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(43);
+  expect(new Set(COMMAND_KINDS).size).toBe(50);
 });

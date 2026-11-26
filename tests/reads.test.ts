@@ -712,6 +712,24 @@ describe('v3 logs keep the Arena aim', () => {
       defend: false, evade: false, damage: 145, healthBefore: 145, healthAfter: 0, sweep: false },
     { kind: 'victory', sequence: 1, elapsedMs: 4_000, winnerSide: 0, reason: 'defeat' }] });
 
+  it('reads one allowed v3 attack reason per human and refuses malformed or private strategy fields', async () => {
+    const fight = party(0), [attack, victory] = fight.events;
+    const marked = { ...attack, targetReason: 'fastest-attacker' };
+    const another = { ...fight.participants[1], id: 'creature:wolf:1:2' };
+    const reveal = { ...fight, finalHp: [...fight.finalHp, 0], participants: [...fight.participants, another], events: [marked, victory] };
+    const read = (log: unknown) => readDungeonFight(serve({ dungeon_fights: { log } }), run, 1);
+    expect(await read(reveal)).toEqual(reveal);
+    for (const log of [
+      { ...reveal, rulesVersion: 'v2' },
+      { ...reveal, dungeonTargetingVersion: 1 },
+      { ...reveal, participants: [{ ...reveal.participants[0], targetPriority: 'fastest-attacker' }, ...reveal.participants.slice(1)] },
+      { ...reveal, events: [{ ...marked, targetReason: 'lowest-health' }, victory] },
+      { ...reveal, events: [{ ...marked, attackerId: attack.defenderId, defenderId: attack.attackerId }, victory] },
+      { ...reveal, events: [marked, { ...marked, sequence: 1 }, { ...victory, sequence: 2 }] },
+      { ...reveal, events: [marked, { ...victory, targetReason: 'hardest-hitter' }] },
+    ]) await expect(read(log)).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
   it('parses a v3 log with arenaHitBonus 0.0165 and keeps it', async () => {
     const id = 'tournament:301:bronze:1:0', log = duel(id);
     expect(await readTournamentLog(serve({ tournament_bout_results: { battleLog: log } }), id)).toEqual(log);

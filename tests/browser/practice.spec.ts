@@ -651,7 +651,10 @@ test.describe('practice in the live camp', () => {
     const presences: string[] = [], commands: string[] = [], writes: string[] = [];
     await context.route(/\/functions\/v1\/game-command$/, async route => {
       const request = route.request();
-      if (request.method() === 'POST') (isPresence(request) ? presences : commands).push(request.postData() ?? '');
+      if (request.method() === 'POST') {
+        if (isPresence(request)) presences.push(request.postData() ?? '');
+        else if (typeof request.postDataJSON()?.operationId === 'string') commands.push(request.postData() ?? '');
+      }
       return route.fallback();
     });
     page.on('request', request => {

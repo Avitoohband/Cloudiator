@@ -319,7 +319,9 @@ export type LayoutOptions = {
  * A gladiator resting at home (Task 23.9; Task 23.8's PublicActor.resting) is neither placed nor away: it is not drawn in the
  * camp, and its previous spot is not kept for it.
  */
-export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, options: LayoutOptions = {}): { placements: Map<string, Placement>; away: PublicActor[] } {
+export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, options: LayoutOptions = {}): {
+  placements: Map<string, Placement>; away: PublicActor[]; sleepOverflow: string[];
+} {
   const actors = all.filter(actor => !actor.resting);
   const placements = new Map<string, Placement>();
   const away: PublicActor[] = [];
@@ -414,5 +416,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
     }
     if (list.length % 2 === 1) placeSolo(list[list.length - 1].routine, zone, FALLBACK[zone][0]);
   }
-  return { placements, away };
+  const sleepOverflow = routines.filter(({ gladiatorId, variant }) =>
+    variant === 'sleep' && !placements.get(gladiatorId)?.stationId?.startsWith('sleep-')).map(routine => routine.gladiatorId);
+  return { placements, away, sleepOverflow };
 }

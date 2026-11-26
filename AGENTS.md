@@ -824,3 +824,21 @@ inline-script hashes appear in its Content-Security-Policy and that the header
 stays within the host's size limit. Observed: the 1.9.4 front-door pages merged
 into 2.0 (`750bf4e`) added pages to the hash-based CSP export. The rule as a
 general practice is adopted, not separately tested.
+
+# Screenshot-backed mockups — persistent project override
+
+Avi approved these two supplements on 2026-11-26 for `superpowers:brainstorming`,
+**Visual Companion**, and `superpowers:verification-before-completion`, **The Gate
+Function** (suggested by Codex from the 2.0 batch-2 designs). Keep vendor skill
+caches unchanged.
+
+- **Mask what the design replaces.** In a mockup drawn over a real app screenshot,
+  cover every label, health bar or control that the new design removes or renames,
+  then check the result at both target widths (1280 × 720 and 360 px). Observed:
+  old battle labels showed through the new raid viewer until they were masked.
+- **Check the real phone width.** When capturing a 360 px view in headless Chrome,
+  read the page's actual viewport width; if the browser clamps it, render the page
+  inside a fixed-width 360 px frame. Observed: a cropped phone capture of the
+  rotations mockup, corrected with a fixed-width frame.
+
+Both rules as general practice are adopted, not separately tested.

@@ -69,7 +69,7 @@
     {
       "id": "rotations",
       "title": "Plan several game days ahead",
-      "body": "Build repeating rotations across multiple game days so you can decide when to train, fight, explore, and rest. Unlock requirements are still in design.",
+      "body": "Plan a three-game-day rotation that repeats, and change single slots when you need to. The Deep and booked dungeon parties take priority on their afternoon. Rotations unlock at level 5.",
       "patch": "2.0"
     },
     {
@@ -105,7 +105,7 @@
     {
       "id": "crossovers",
       "title": "Limited-time skins and titles",
-      "body": "In 2.0, limited-time events can offer skins to buy and titles to earn. Licensed crossovers with other games, creators, and brands can follow once a partner agrees. You can keep wearing any skin you buy after its event ends. Skins change appearance only.",
+      "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. Licensed crossovers can follow once a partner agrees. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
       "patch": "2.0"
     },
     {
@@ -159,13 +159,13 @@
     {
       "id": "more-content",
       "title": "Higher levels and more content",
-      "body": "The level cap is 30. New expeditions open at levels 15, 20, 25, and 30, and new dungeons at levels 17, 22, and 27. Gear for levels 15–30, including new weapons and armor, comes only from drops.",
+      "body": "The level cap is 30. New expeditions open at levels 15, 20, 25, and 30, and new dungeons at levels 17, 22, and 27, each on a map of its own. Gear for levels 15–30, including new weapons and armor, comes only from drops.",
       "patch": "2.0"
     },
     {
       "id": "raids",
       "title": "Raids",
-      "body": "Take on raids solo or with a party in 2.0. Guild raids are planned for after guilds arrive.",
+      "body": "Ironwake Redoubt is a level-27 raid you can take on solo or with a party. It takes your afternoon and evening for one stamina cost. You get two starts and one reward chest a week. Guild raids are planned for after guilds arrive.",
       "patch": "2.0"
     },
     {
@@ -183,13 +183,13 @@
     {
       "id": "dragon",
       "title": "The dragon",
-      "body": "A huge dragon is coming: a dragon dungeon for parties, and a quest to save the prince it holds.",
+      "body": "The Cinder Aerie is a level-30 party dungeon: fight the dragon Veyr and rescue Prince Tavin. The quest starts after you win at Skychain Bastion, and level-30 friends can join you without it. One boss chest a week, and you can keep helping friends after.",
       "patch": "2.0"
     },
     {
       "id": "maximus-title",
       "title": "The Maximus title",
-      "body": "A new title, Maximus. How to earn it will be announced.",
+      "body": "Earn the Maximus title by clearing The Deep at depth 30.",
       "patch": "2.0"
     },
     {

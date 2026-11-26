@@ -19,6 +19,7 @@ import { validateBuild, validateCreationAllocation } from '@domain/build';
 import { deriveStats } from '@domain/stats';
 import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
 import { useSession } from '../../lib/api/session';
+import { clearSignupSource, readSignupSource } from '../../lib/api/signup-source';
 import {
   ATTRIBUTE_KEYS, CLASS_SUGGESTIONS, EMPTY_ALLOCATION, attributeHintsFor, cappedNote, pointsLeft, pointsSpent, setPoints,
 } from './creation-points';
@@ -33,7 +34,7 @@ const title = (value: string) => value[0].toUpperCase() + value.slice(1);
 const storageKey = 'cloudiator.creation-draft.v1';
 type Creation = Extract<GameCommand, { kind: 'create-character' }>;
 type Draft = { version: 2; name: string; classId: ClassId; allocation: Attributes; appearance: Appearance;
-  attempt?: { account: string; command: Creation } };
+  attempt?: { account: string; command: Creation; sourceCapturedAtMs?: number } };
 /** Shown for the one frame before the saved draft is read (the controls are off until then); never saved or sent. */
 const initialDraft: Draft = { version: 2, name: '', classId: 'berserker', allocation: { ...EMPTY_ALLOCATION }, appearance: { body: 'male', hair: 'short', skin: 0, hairColor: 0, cloth: 0 } };
 /** A new draft: nothing typed yet, and a random valid look, so new gladiators are not all alike. */
@@ -74,6 +75,8 @@ function readDraft(): { draft: Draft; randomLook: boolean } {
       && validAppearance(attempt.command.appearance) && sameLook(attempt.command.appearance, clean.appearance)) clean.attempt = {
         account: attempt.account, command: { kind: 'create-character', operationId: attempt.command.operationId,
           name: clean.name.trim(), classId: clean.classId, allocation: { ...clean.allocation }, appearance: { ...clean.appearance } },
+        sourceCapturedAtMs: typeof attempt.sourceCapturedAtMs === 'number' && Number.isSafeInteger(attempt.sourceCapturedAtMs)
+          && attempt.sourceCapturedAtMs >= 0 ? attempt.sourceCapturedAtMs : undefined,
       };
     return { draft: clean, randomLook: !savedLook };
   } catch { return { draft: freshDraft(), randomLook: true }; }
@@ -172,20 +175,26 @@ export function CreateCharacter({ gateway, onCreated, onDismiss, onFocusLost, ru
     const name = draft.name.trim();
     if (!/^[A-Za-z0-9 _-]{3,20}$/.test(name)) { setError(NAME_RULE); return; }
     if (!preview) { setError(POINTS_RULE); return; }
-    const command: Creation = draft.attempt?.account === accountId ? draft.attempt.command : {
+    const previous = draft.attempt?.account === accountId ? draft.attempt : undefined;
+    const command: Creation = previous?.command ?? {
       kind: 'create-character', operationId: crypto.randomUUID(), name, classId: draft.classId, allocation: { ...draft.allocation },
       appearance: { ...draft.appearance },
     };
-    const attempted: Draft = { ...draft, attempt: { account: accountId, command } };
+    const source = readSignupSource();
+    // The draft already contains the account. Keep only a reference to the capture time here so the code stays in its own record.
+    const sourceCapturedAtMs = previous ? previous.sourceCapturedAtMs : source?.capturedAtMs;
+    const attempted: Draft = { ...draft, attempt: { account: accountId, command, sourceCapturedAtMs } };
     // Save the immutable payload before sending, including the UUID needed after an unknown outcome.
     setDraft(attempted); setStorageAvailable(persist(attempted));
     sending.current = true; setBusy(true); setError(null);
     try {
-      const result = await gateway.command<{ gladiatorId: string }>(command);
+      const result = await gateway.command<{ gladiatorId: string }>(source && source.capturedAtMs === sourceCapturedAtMs
+        ? { ...command, sourceCode: source.code } : command);
       if (result.ok || result.code === 'conflict') {
         try {
           const owner = await gateway.owner();
           if (mounted.current) {
+            clearSignupSource();
             try { localStorage.removeItem(storageKey); } catch { /* Successful online authority remains available. */ }
             onCreated?.(owner);
           }

@@ -80,9 +80,10 @@ describe('the titles catalog and awarding', () => {
     const [{ rules, volatility, definer, config }] = await sql`select private.title_rules() as rules, p.provolatile as volatility,
       p.prosecdef as definer, p.proconfig as config from pg_proc p where p.oid='private.title_rules()'::regprocedure`;
     expect(rules).toEqual(TITLES_V1.map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
-    // Includes the two hand-given rules after Bannerman and the four dungeon rules.
-    expect(rules).toHaveLength(37);
-    expect(rules.slice(2, 5)).toEqual([{ id: 'bannerman', measure: 'banner', threshold: 1, tier: null },
+    // Pioneer is a release rule after Founder. The two hand-given rules still follow Bannerman.
+    expect(rules).toHaveLength(38);
+    expect(rules[1]).toEqual({ id: 'pioneer', measure: 'pioneer-release', threshold: 1, tier: null });
+    expect(rules.slice(3, 6)).toEqual([{ id: 'bannerman', measure: 'banner', threshold: 1, tier: null },
       { id: 'game-master', measure: 'award', threshold: 1, tier: null }, { id: 'high-ground', measure: 'award', threshold: 1, tier: null }]);
     expect({ volatility, definer, config }).toEqual({ volatility: 'i', definer: false, config: ['search_path=""'] });
   });

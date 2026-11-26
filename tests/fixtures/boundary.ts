@@ -22,6 +22,10 @@ export async function resetWorld(published: number | null) {
   await resetIdentity();
   await sql`truncate private.boundaries, private.boundary_work, private.dispatch_log`;
   await sql`update private.coordinator set published_slot=${published}, lease_token=null, lease_until_ms=0, last_error=null where singleton`;
+  // Historical fixtures may run on a pre-Pioneer schema. With SQL45 present, reset its launch marker with the world.
+  if ((await sql`select to_regclass('private.pioneer_launch') is not null as present`)[0].present) {
+    await sql`truncate private.pioneer_launch`;
+  }
   await sql`update private.rules_versions set active=false where version<>'v1'`;
   await sql`delete from private.rules_versions where version not in ('v1','v2')`;
   await sql`update private.rules_versions set active=true where version='v1'`;

@@ -280,6 +280,28 @@ it('refuses an invalid appearance over HTTP and never reaches creation', async (
   expect(created).toEqual(create);
 });
 
+it('passes a creation source outside the canonical command to the database', async () => {
+  const calls: unknown[] = [];
+  const spy: CommandDependencies = { ...deps, database: { ...deps.database,
+    createGladiator: async (_actor, command, sourceCode) => {
+      calls.push([command, sourceCode]);
+      return { ok: true, receiptId: operationId, value: { gladiatorId: operationId } };
+    },
+  } };
+  for (const sourceCode of ['yt-trailer', 'abc-unknown', 'yt-trailer\n', 'ig--bio', 'a'.repeat(41), 1, { code: 'ig-bio' }]) {
+    const response = await handleCommand(req({ ...create, sourceCode }), spy);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, receiptId: operationId, value: { gladiatorId: operationId } });
+  }
+  expect(calls).toEqual([
+    [create, 'yt-trailer'], [create, 'abc-unknown'], [create, undefined], [create, undefined], [create, undefined], [create, undefined], [create, undefined],
+  ]);
+  expect(parseCommand({ ...create, sourceCode: 'yt-trailer' })).toBeNull();
+  expect((await handleCommand(req({ ...create, sourceCode: 'yt-trailer', ownerId: operationId }), spy)).status).toBe(400);
+  expect((await handleCommand(req({ kind: 'presence', operationId, sourceCode: 'yt-trailer' }), spy)).status).toBe(400);
+  expect(calls).toHaveLength(7);
+});
+
 // Change look (2026-10-28): the free, unlimited look change of the player's own gladiator.
 const look: Appearance = { body: 'female', hair: 'ponytail', skin: 3, hairColor: 5, cloth: 11 };
 const change = { kind: 'change-appearance' as const, operationId, appearance: look };

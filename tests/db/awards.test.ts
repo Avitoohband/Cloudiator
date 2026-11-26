@@ -12,6 +12,7 @@ import type { OwnerState } from '../../supabase/functions/_shared/contracts/read
 // trigger or back-fill produces the measure, so private.award_titles never grants them. Only the owner's private.give_title
 // gives one: the account lock, then the gladiator row; the title row once (source 'award', at the database time); the title worn
 // at once; the deferred projector republishes the gladiator at commit. A second call for the same pair changes nothing.
+// SQL45 adds Pioneer (measure `pioneer-release`, source 'release'). Its separate 2.0 cutover grants it once and preserves wear.
 const commands = createDatabase(admin);
 beforeEach(async () => { await resetIdentity(); await sql`update private.scheduler set enabled=false where singleton`; });
 afterAll(() => sql.end());
@@ -19,7 +20,8 @@ afterAll(() => sql.end());
 const DAY = 86_400_000;
 /** The two hand-given titles, in catalog order. */
 const GIVEN = TITLES_V1.filter(t => t.measure === 'award').map(t => t.id);
-const BY_PLAY = TITLES_V1.filter(t => t.measure !== 'award').map(t => t.id);
+const NON_PLAY_MEASURES = ['award', 'pioneer-release'];
+const BY_PLAY = TITLES_V1.filter(t => !NON_PLAY_MEASURES.includes(t.measure)).map(t => t.id);
 
 async function fighter() {
   const owner = await account();
@@ -168,10 +170,10 @@ describe('giving a title', () => {
       where p.titles_earned <> (select count(*) from public.gladiator_titles t where t.gladiator_id=p.gladiator_id)`).toEqual([{ n: 0 }]);
   });
 
-  it('refuses a title earned by play, an unknown id and an unknown gladiator, writing nothing', async () => {
+  it('refuses play and release titles, unknown ids and unknown gladiators, writing nothing', async () => {
     const f = await tiro();
     const titles = await titlesOf(f.gid), version = await rowVersion(f.gid), revision = await worldRevision();
-    for (const titleId of ['croesus', 'tiro', 'founder', 'bannerman', 'den-breaker', 'Game Master', 'GAME-MASTER', 'game-master ', '', null]) {
+    for (const titleId of ['croesus', 'tiro', 'founder', 'bannerman', 'den-breaker', 'pioneer', 'Game Master', 'GAME-MASTER', 'game-master ', '', null]) {
       expect(await failure(() => give(f.gid, titleId)), JSON.stringify(titleId)).toMatchObject({ code: '23514' });
     }
     for (const gid of [randomUUID(), null]) {
@@ -233,11 +235,11 @@ describe('giving a title', () => {
     expect([await titlesOf(f.gid), await wornOf(f.gid)]).toEqual([[], null]);
   });
 
-  it("allows the source 'award' and still refuses any other new source", async () => {
+  it("allows 'award' and 'release' alongside the existing sources and refuses unknown sources", async () => {
     const f = await fighter();
     expect(await sql`select pg_get_constraintdef(c.oid) as check from pg_constraint c
       where c.conrelid='public.gladiator_titles'::regclass and c.conname='gladiator_titles_source_check'`).toEqual([{ check:
-      "CHECK ((source = ANY (ARRAY['history'::text, 'result'::text, 'season'::text, 'shop'::text, 'market'::text, 'sale'::text, 'joined'::text, 'award'::text])))" }]);
+      "CHECK ((source = ANY (ARRAY['history'::text, 'result'::text, 'season'::text, 'shop'::text, 'market'::text, 'sale'::text, 'joined'::text, 'award'::text, 'release'::text])))" }]);
     expect(await failure(() => sql`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source)
       values(${f.gid},'game-master',0,'gift')`)).toMatchObject({ code: '23514' });
     // Given titles are kept forever like every title.
@@ -250,7 +252,7 @@ describe('giving a title', () => {
 });
 
 describe('never earned by play', () => {
-  it('never awards a hand-given title, whatever the measures', async () => {
+  it('never awards hand-given or release titles, even with matching counters', async () => {
     const f = await fighter(), created = await createdAt(f.gid);
     // Every measure far past every threshold: every stored counter, the banner, Season 1 and 400 days in camp.
     for (const counter of STORED_COUNTERS) await setCount(f.gid, counter, 1_000_000);
@@ -258,15 +260,21 @@ describe('never earned by play', () => {
     await sql`insert into public.seasons(season_index,starts_at_ms,ends_at_ms) values(0,${created - 2_419_200_000 + 1},${created + 1})`;
     const at = created + 400 * DAY;
     const [{ measures }] = await sql`select private.title_measures(${f.gid}, ${at}) as measures`;
-    expect(measures).not.toHaveProperty('award');
+    for (const measure of NON_PLAY_MEASURES) {
+      expect(measures).not.toHaveProperty(measure);
+      await setCount(f.gid, measure, 1_000_000);
+    }
+    // The counter table accepts these names. Even if such data exists, the ordinary evaluator must skip both categories.
+    const [{ injected }] = await sql`select private.title_measures(${f.gid}, ${at}) as injected`;
+    expect(injected).toMatchObject({ award: 1_000_000, 'pioneer-release': 1_000_000 });
     await award(f.gid, at);
-    // Every title earned by play, and neither hand-given one.
+    // Every ordinary title is still granted.
     expect(await idsOf(f.gid)).toEqual([...BY_PLAY].sort());
     expect(BY_PLAY).toHaveLength(35);
     expect(GIVEN).toEqual(['game-master', 'high-ground']);
   });
 
-  it('never awards one with a real settlement', async () => {
+  it('never awards hand-given or release titles with a real settlement', async () => {
     await resetWorld(299);
     const f = await placedFighter({ schedule: TRAINING });
     // Every counter far past its thresholds, Trainings one short of Tiro: the Training's settlement awards every title its
@@ -283,7 +291,7 @@ describe('never earned by play', () => {
     // Not vacuous: the settlement awarded titles with its result.
     expect(titles.filter(t => t.activity === id).map(t => t.id)).toContain('tiro');
     expect(titles.filter(t => t.activity === id).length).toBeGreaterThan(20);
-    expect(titles.filter(t => GIVEN.includes(t.id) || t.source === 'award')).toEqual([]);
+    expect(titles.filter(t => GIVEN.includes(t.id) || t.id === 'pioneer' || t.source === 'award' || t.source === 'release')).toEqual([]);
   }, 60_000);
 
   it('never back-fills one, and a back-fill replay keeps a given title', async () => {

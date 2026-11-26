@@ -87,9 +87,10 @@ async function reapply(source: string) {
  * SQL38 restores the party-aware boundary and action-cap definitions after SQL24, SQL35 and SQL37. SQL40 restores the
  * Season pass payment and Looks definitions. SQL41 follows SQL40 to restore the shared Looks reads, command and legacy
  * order policy. SQL42 preserves those Looks definitions while restoring the PvE boundary and progression logic.
- * SQL43 layers the frozen Battle Plan onto SQL42, and SQL44 adds Homes action-cap kinds and invitation pruning.
- * SQL45 and SQL46 restore the Pioneer and PvE roles definitions. The already installed tables, rollout metadata,
- * new triggers and seed data stay outside historical replay.
+ * SQL43 layers the frozen Battle Plan onto SQL42, SQL44 adds Homes action-cap kinds and invitation pruning, SQL45
+ * restores the Pioneer title source constraint, title rules, creation and cutover after SQL22-24 and SQL35, and SQL46
+ * restores the PvE roles definitions on top of SQL42-44 (SQL45 and SQL46 share no object). The already installed
+ * tables, constraints, rollout metadata, new triggers and seed data stay outside historical replay.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);

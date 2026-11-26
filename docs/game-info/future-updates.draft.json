@@ -33,7 +33,7 @@
     {
       "id": "progression-cap",
       "title": "Level and attribute caps",
-      "body": "Level 30 is the maximum. We’re still tuning how many base attribute points you can earn and how Training awards them. Gear and class bonuses are added on top. Gladiators above the limits will be adjusted and keep their history. Existing gladiators get one optional free attribute reset for the cap and combat changes. Look for class tips in Messages.",
+      "body": "Level 30 is the maximum. You can earn up to 140 base attribute points, and Training keeps earning them until you reach 140. Gear and class bonuses are added on top. Arena leagues move to fit level 30, so every league stays within reach. Gladiators above the limits will be adjusted and keep their history. Existing gladiators get one optional free attribute reset for the cap and combat changes. Look for class tips in Messages.",
       "patch": "2.0"
     },
     {
@@ -57,13 +57,13 @@
     {
       "id": "pve-roles",
       "title": "PvE builds and party roles",
-      "body": "Party roles such as tank, summoner, buffer, and ranged damage dealer, each with its own builds and abilities, plus elemental damage and defense for PvE and dungeons, and role levels that let players progress in a role.",
+      "body": "Choose a role for expeditions and dungeons: Tank, Summoner, Buffer or Ranger. Each role has its own abilities, gear presets and role levels to grow. Elemental damage and resistance come to PvE. Arena fights are not affected.",
       "patch": "2.0"
     },
     {
       "id": "expedition-xp",
       "title": "Tougher expeditions",
-      "body": "Take on higher-level expeditions, harder party challenges and The Deep, a solo delve. See how much XP each expedition pays.",
+      "body": "Take on higher-level expeditions and The Deep, a solo delve from level 15 that you can attempt once a week. The new dungeons add a Party challenge for parties with at least two players; a pair gets a hired fighter. See how much XP each expedition pays.",
       "patch": "2.0"
     },
     {
@@ -190,6 +190,12 @@
       "id": "maximus-title",
       "title": "The Maximus title",
       "body": "A new title, Maximus. How to earn it will be announced.",
+      "patch": "2.0"
+    },
+    {
+      "id": "pioneer-title",
+      "title": "The Pioneer title",
+      "body": "Create your gladiator before 2.0 launches, and it receives the Pioneer title when 2.0 arrives. Thank you for playing early.",
       "patch": "2.0"
     }
   ]

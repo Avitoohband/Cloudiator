@@ -97,7 +97,7 @@ function withBuyBack(state: OwnerState): OwnerState {
     && count(entry.expiresAtMs)) : [];
   return { ...state, buyBack };
 }
-const TITLE_SOURCES: readonly string[] = ['history', 'result', 'season', 'shop', 'market', 'sale', 'joined', 'award'];
+const TITLE_SOURCES: readonly string[] = ['history', 'result', 'season', 'shop', 'market', 'sale', 'joined', 'award', 'release'];
 /** The shown title of a published id: the id when this client's catalog knows it, else null (a newer server's id, junk, an older server's missing key). */
 export function knownTitleId(value: unknown): string | null {
   return typeof value === 'string' && titleById(value) ? value : null;

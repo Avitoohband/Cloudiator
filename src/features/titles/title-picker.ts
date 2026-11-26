@@ -14,8 +14,9 @@ export const NO_TITLE_LINE = 'Show your name only.';
 /** All's last line: the titles of the later patches. */
 export const LATER_TITLES = '4 more arrive later: 2 in the Deep, Outfitter with the new gear, and Legend-Bearer if a Legendary rarity ever comes.';
 
-/** The titles this owner sees: all of them, but a hand-given (`award`) one only when held (patch 1.7.1). */
-const shownTo = (held: ReadonlySet<string>) => TITLES_V1.filter(title => title.measure !== 'award' || held.has(title.id));
+/** Hand-given titles and Pioneer appear only to their holders. */
+const shownTo = (held: ReadonlySet<string>) => TITLES_V1.filter(title =>
+  (title.measure !== 'award' && title.measure !== 'pioneer-release') || held.has(title.id));
 
 /** The known title ids the owner holds. */
 const heldIds = (owner: Pick<OwnerState, 'titles'>): Set<string> => new Set(owner.titles.map(title => title.id).filter(id => titleById(id) !== null));
@@ -37,9 +38,10 @@ export function pickerGroups(owner: Pick<OwnerState, 'titles' | 'titleProgress' 
   })).filter(group => group.rows.length > 0);
 }
 
-/** The numbers on Earned and All: the titles held and the titles shown. A hand-given title counts for its holder. */
+/** The numbers on Earned and All are the titles held and the titles shown. */
 export function pickerCounts(owner: Pick<OwnerState, 'titles'>): { earned: number; all: number } {
-  return { earned: heldIds(owner).size, all: shownTo(heldIds(owner)).length };
+  const held = heldIds(owner);
+  return { earned: held.size, all: shownTo(held).length };
 }
 
 /** The status line after a wear: "You now wear {name}." or "You now wear no title." (an id this client does not know is none). */

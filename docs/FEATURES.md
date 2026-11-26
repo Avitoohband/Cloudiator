@@ -8,6 +8,10 @@ screen, and which video already showed it. Updated 2026-11-01: patch 1.5 is live
 
 The last video, `messages-look-and-beds-update` (2026-10-29), covered patch 1.3. Since then:
 
+**In progress: 1.9.4**
+
+- 1.9.4 · Open a campaign link on a phone as a visitor. Show the welcome, choose Explore the camp, then show how to sign in from the camp. The Camp Life link is in Game Info.
+
 **Out now**
 
 - 1.3.1 · Each attribute has +1 and +5 buttons at creation and in a build, on their own line on a phone.
@@ -257,6 +261,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Richer profile card | Click a gladiator's name to open a bigger card: their look, class bonuses, attributes, stats, gear with level and rarity, Arena record and days in camp. | 1.4 | Live | Fixture camp → Gladiators → a name (Lucilla has a sample build); a click on a gladiator in the camp opens it too | — |
 | Profile stat hints | Attack speed has a clear label, and each combat stat or attribute explains what it does when hovered, focused, or tapped. | 1.8.1 | Live | Fixture camp → Gladiators → Lucilla → Attack speed or Agility | — |
 | Game Info | Read the Wiki and upcoming patch plans from the camp. A Wiki topic with a video shows a guide card that opens it on YouTube; the others say the guide is coming soon. The owner can edit and publish both tabs, and add a guide link and length to each Wiki topic. | 1.9 | Built | Camp → Game Info → Wiki or Future Updates | — |
+| Camp Life playlist | Watch the Camp Life comedy series on YouTube from either Game Info tab. | 1.9.3 | Built | Camp → Game Info → Watch Camp Life on YouTube | — |
 | Arena banner on the profile | A bought Arena banner shows on your profile card. | 1.6 | Live | Fixture camp → Gladiators → Aster (she owns it): the 🚩 Arena banner pill under her name; Inventory → Armorer: the shop's banner lines | 1.6 update |
 | Bot gladiators | A named team of bot gladiators fills dungeon seats and lives in the camp. | 1.8 | Planned 1.8 | Being designed | — |
 

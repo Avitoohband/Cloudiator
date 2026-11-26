@@ -27,7 +27,22 @@ describe('the picker', () => {
     expect(pickerCounts(aster())).toEqual({ earned: 8, all: 35 });
     expect(pickerCounts({ titles: [] })).toEqual({ earned: 0, all: 35 });
     expect(pickerCounts(withAsterAward(aster()))).toEqual({ earned: 9, all: 36 });
-    expect(TITLES_V1).toHaveLength(37);
+    expect(TITLES_V1).toHaveLength(38);
+  });
+
+  it('lists Pioneer after Founder only when held, in both picker tabs and their counts', () => {
+    const nonholder = aster();
+    const holder: OwnerState = { ...nonholder, titles: [...nonholder.titles,
+      { id: 'pioneer', earnedAtMs: 1_796_000_000_000, activityId: null, source: 'release', detail: null }] };
+    for (const view of ['earned', 'all'] as const) {
+      expect(pickerGroups(nonholder, view).flatMap(group => group.rows).map(row => row.id)).not.toContain('pioneer');
+      expect(pickerGroups(holder, view)[0].rows.slice(0, 2)).toMatchObject([
+        { id: 'founder', earned: true },
+        { id: 'pioneer', name: 'Pioneer', rule: 'Created a gladiator before Cloudiator 2.0.', earned: true, progress: null, share: 1 },
+      ]);
+    }
+    expect(pickerCounts(nonholder)).toEqual({ earned: 8, all: 35 });
+    expect(pickerCounts(holder)).toEqual({ earned: 9, all: 36 });
   });
 
   it('shows a hand-given title only to its holder, in Earned and in All', () => {
@@ -64,7 +79,7 @@ describe('the picker', () => {
     const groups = pickerGroups(aster(6), 'all');
     expect(groups.map(g => g.family)).toEqual(['Special', 'Expeditions', 'Dungeons', 'Training', 'Arena', 'Tournaments', 'Seasons', 'Gear collection', 'Wealth']);
     const rows = groups.flatMap(g => g.rows);
-    expect(rows.map(r => r.id)).toEqual(TITLES_V1.map(t => t.id).filter(id => id !== 'game-master' && id !== 'high-ground'));
+    expect(rows.map(r => r.id)).toEqual(TITLES_V1.map(t => t.id).filter(id => !['game-master', 'high-ground', 'pioneer'].includes(id)));
     const row = (id: string) => rows.find(r => r.id === id)!;
     expect(row('pathfinder')).toEqual({ id: 'pathfinder', name: 'Pathfinder', rule: '50 expeditions won', earned: false, progress: '34 of 50', share: 0.68 });
     expect(row('troll-slayer').progress).toBe('Opens at level 10');

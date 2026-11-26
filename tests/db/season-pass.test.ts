@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { account, admin, anonymous, creation, resetIdentity, sql } from '../fixtures/db.ts';
+import { command, equip, settle } from '../fixtures/season-pass-db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 
 const sku = 'season-pass-winter';
@@ -49,12 +50,6 @@ const request = (owner: Awaited<ReturnType<typeof fighter>>, seasonId: string, m
   ...(milestoneId ? { milestoneId } : {}),
 });
 
-async function command(q: TransactionSql, actorId: string, command: ReturnType<typeof request>) {
-  const [row] = await q`select public.season_pass_command(${actorId}::uuid,${command.operationId}::uuid,
-    ${JSON.stringify({ command })}::jsonb) as result`;
-  return row.result;
-}
-
 async function state(q: TransactionSql, actorId: string | null = null) {
   const [row] = await q`select public.season_pass_state(${actorId}::uuid) as state`;
   return row.state;
@@ -93,19 +88,6 @@ async function openOrder(q: TransactionSql, actorId: string) {
   const captureId = `CAPTURE-${randomUUID()}`;
   expect(await attachOrder(q, orderId, providerOrderId)).toEqual({ ok: true });
   return { orderId, providerOrderId, captureId };
-}
-
-async function settle(q: TransactionSql, order: Awaited<ReturnType<typeof openOrder>>, kind: string) {
-  const fact = { ...order, environment: 'fake', kind, eventId: null, eventType: null, amountMinor: 499, currency: 'USD' };
-  const [row] = await q`select public.apply_payment_outcome(${JSON.stringify(fact)}::jsonb) as result`;
-  return row.result;
-}
-
-async function equip(q: TransactionSql, owner: Awaited<ReturnType<typeof fighter>>, banner: string, pet: string) {
-  const operationId = randomUUID();
-  const command = { kind: 'set-looks', operationId, banner, pet };
-  const [row] = await q`select public.set_looks(${owner.id}::uuid,${operationId}::uuid,${JSON.stringify({ command })}::jsonb) as result`;
-  return row.result;
 }
 
 const looks = async (q: TransactionSql, actorId: string) =>

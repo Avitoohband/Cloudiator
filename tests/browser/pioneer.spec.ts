@@ -9,7 +9,8 @@ import { SUPABASE_URL, emptyWorld, routeLiveReads, seedSession } from './live-ro
 import { cornerChip, creationDialog, expectOwnerShown, openMenu, quietArrivals, spendSuggestedPoints } from './shell-helpers';
 
 const RULE = 'Created a gladiator before Cloudiator 2.0.';
-const SOURCE_KEY = 'cloudiator.promo.source.v1';
+const SOURCE_KEY = 'cloudiator.signup-source.v1';
+const PROMO_TAB_KEY = 'cloudiator.promo.source.v1';
 const CORS = { 'access-control-allow-origin': '*' };
 
 async function openPicker(page: Page) {
@@ -127,7 +128,15 @@ test.describe('2.0 Pioneer', () => {
   test('retries with the stored 1.9.4 code and original operation before clearing it on confirmation', async ({ page, context }) => {
     const user = await seedSession(context);
     const live = await routeLiveReads(context, { world: emptyWorld(worldFixture.serverNowMs), owner: null, ownerAccountId: user.id, rulesVersion: 'v3' });
-    await context.addInitScript(key => sessionStorage.setItem(key, JSON.stringify({ v: 1, code: 'yt-trailer' })), SOURCE_KEY);
+    const source = { code: 'yt-trailer', capturedAtMs: Date.now() - 60_000 };
+    await context.addInitScript(({ source, sourceKey, tabKey }) => {
+      // Simulate the shipped front door once so the reload proves persistence.
+      const seeded = 'pioneer-test.source-seeded';
+      if (sessionStorage.getItem(seeded)) return;
+      sessionStorage.setItem(seeded, '1');
+      localStorage.setItem(sourceKey, JSON.stringify(source));
+      sessionStorage.setItem(tabKey, JSON.stringify({ v: 1, ...source }));
+    }, { source, sourceKey: SOURCE_KEY, tabKey: PROMO_TAB_KEY });
     const creates: unknown[] = [];
     await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
       if (route.request().method() !== 'POST') return route.fallback();
@@ -151,13 +160,14 @@ test.describe('2.0 Pioneer', () => {
     await dialog.getByRole('button', { name: 'Create gladiator', exact: true }).click();
     await expect.poll(() => creates.length).toBe(1);
     await expect(dialog.getByRole('button', { name: 'Create gladiator', exact: true })).toBeEnabled();
-    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null')?.code, SOURCE_KEY)).toBe('yt-trailer');
+    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), SOURCE_KEY)).toEqual(source);
     await page.reload();
     await creationDialog(page).getByRole('button', { name: 'Create gladiator', exact: true }).click();
     await expectOwnerShown(page, 'Later Fighter');
     expect(creates).toHaveLength(2);
     expect(creates[0]).toMatchObject({ kind: 'create-character', name: 'Later Fighter', sourceCode: 'yt-trailer' });
     expect(creates[1]).toEqual(creates[0]);
-    await expect.poll(() => page.evaluate(key => [localStorage.getItem(key), sessionStorage.getItem(key)], SOURCE_KEY)).toEqual([null, null]);
+    await expect.poll(() => page.evaluate(({ sourceKey, tabKey }) => [localStorage.getItem(sourceKey), sessionStorage.getItem(tabKey)],
+      { sourceKey: SOURCE_KEY, tabKey: PROMO_TAB_KEY })).toEqual([null, null]);
   });
 });

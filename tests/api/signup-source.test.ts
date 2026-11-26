@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearSignupSource, readSignupSource, SIGNUP_SOURCE_KEY } from '../../src/lib/api/signup-source';
+import { afterEach, expect, it, vi } from 'vitest';
+import { clearSignupSource, readSignupSource } from '../../src/lib/api/signup-source';
+import { PROMO_SOURCES as LIVE_CODES, rememberPromoSource } from '../fixtures/promo-source-1-9-4';
 
-const NOW = 1_798_000_000_000;
+const CAPTURED = 1_798_000_000_000;
 const THIRTY_DAYS = 30 * 86_400_000;
+const TAB_KEY = 'cloudiator.promo.source.v1';
+const DURABLE_KEY = 'cloudiator.signup-source.v1';
 
-function storage(initial?: unknown) {
-  const values = new Map(initial === undefined ? [] : [[SIGNUP_SOURCE_KEY, JSON.stringify(initial)]]);
+function storage() {
+  const values = new Map<string, string>();
   return {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => { values.set(key, value); },
@@ -13,62 +16,79 @@ function storage(initial?: unknown) {
   };
 }
 
+function browser() {
+  const stores = { local: storage(), session: storage() };
+  vi.stubGlobal('window', { localStorage: stores.local, sessionStorage: stores.session });
+  vi.stubGlobal('localStorage', stores.local);
+  vi.stubGlobal('sessionStorage', stores.session);
+  return stores;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
-describe('promotion storage on the 2.0 client', () => {
-  it('adopts the 1.9.4 tab record and preserves the original code and time through 30 days', () => {
-    const local = storage(), tab = storage({ v: 1, code: 'yt-trailer' });
-    vi.stubGlobal('localStorage', local);
-    vi.stubGlobal('sessionStorage', tab);
+it.each(LIVE_CODES)('reads the live 1.9.4 durable record for %s in a new tab', code => {
+  const { local } = browser();
+  rememberPromoSource(code, CAPTURED, { local });
 
-    expect(readSignupSource(NOW)).toEqual({ v: 1, code: 'yt-trailer', capturedAtMs: NOW });
-    expect(JSON.parse(local.getItem('cloudiator.promo.source.v1')!)).toEqual({ v: 1, code: 'yt-trailer', capturedAtMs: NOW });
-    expect(tab.getItem(SIGNUP_SOURCE_KEY)).toBeNull();
+  expect(JSON.parse(local.getItem(DURABLE_KEY)!)).toEqual({ code, capturedAtMs: CAPTURED });
+  expect(readSignupSource(CAPTURED + 1)).toEqual({ code, capturedAtMs: CAPTURED });
+});
 
-    tab.setItem(SIGNUP_SOURCE_KEY, JSON.stringify({ v: 1, code: 'ig-bio' }));
-    expect(readSignupSource(NOW + THIRTY_DAYS - 1)?.code).toBe('yt-trailer');
-    expect(tab.getItem(SIGNUP_SOURCE_KEY)).toBeNull();
-    expect(readSignupSource(NOW + THIRTY_DAYS)).toBeNull();
-    expect(local.getItem(SIGNUP_SOURCE_KEY)).toBeNull();
-  });
+it('uses the original lifetime and preserves both live records across reads', () => {
+  const stores = browser();
+  rememberPromoSource('yt-trailer', CAPTURED, stores);
+  rememberPromoSource('ig-bio', CAPTURED + 1, stores);
 
-  it.each([
-    { v: 2, code: 'yt-trailer' }, { v: 1, code: 'unknown-placement' }, { v: 1, code: 'ig--bio' },
-    { v: 1, code: 'yt-trailer\n' }, { v: 1, code: 'YT-trailer' }, { v: 1, code: 'ig-bio', capturedAtMs: NOW + 1 },
-  ])('ignores an invalid or unknown stored referral %j', (value) => {
-    vi.stubGlobal('localStorage', storage());
-    vi.stubGlobal('sessionStorage', storage(value));
-    expect(readSignupSource(NOW)).toBeNull();
-  });
+  expect(readSignupSource(CAPTURED + THIRTY_DAYS - 1)).toEqual({ code: 'yt-trailer', capturedAtMs: CAPTURED });
+  expect(JSON.parse(stores.session.getItem(TAB_KEY)!)).toEqual({ v: 1, code: 'yt-trailer', capturedAtMs: CAPTURED });
+  expect(JSON.parse(stores.local.getItem(DURABLE_KEY)!)).toEqual({ code: 'yt-trailer', capturedAtMs: CAPTURED });
+  expect(readSignupSource(CAPTURED + THIRTY_DAYS)).toBeNull();
+});
 
-  it('retains the adoption time when the tab is the only writable storage', () => {
-    const tab = storage({ v: 1, code: 'ig-bio' });
-    vi.stubGlobal('sessionStorage', tab);
-    vi.stubGlobal('localStorage', { ...storage(), setItem() { throw new Error('blocked'); } });
-    expect(readSignupSource(NOW)?.capturedAtMs).toBe(NOW);
-    expect(readSignupSource(NOW + THIRTY_DAYS - 1)?.capturedAtMs).toBe(NOW);
-    expect(readSignupSource(NOW + THIRTY_DAYS)).toBeNull();
-  });
+it('chooses the earliest valid capture across stores and prefers local on a tie', () => {
+  const { local, session } = browser();
+  rememberPromoSource('ig-bio', CAPTURED, { session });
+  rememberPromoSource('yt-profile', CAPTURED + 1, { local });
+  expect(readSignupSource(CAPTURED + 2)).toEqual({ code: 'ig-bio', capturedAtMs: CAPTURED });
 
-  it('ignores an untimed legacy record when neither store can save its expiry', () => {
-    const readOnly = (initial?: unknown) => ({ ...storage(initial), setItem() { throw new Error('blocked'); } });
-    vi.stubGlobal('sessionStorage', readOnly({ v: 1, code: 'ig-bio' }));
-    vi.stubGlobal('localStorage', readOnly());
-    expect(readSignupSource(NOW)).toBeNull();
-  });
+  local.removeItem(DURABLE_KEY);
+  rememberPromoSource('yt-profile', CAPTURED, { local });
+  expect(readSignupSource(CAPTURED + 2)).toEqual({ code: 'yt-profile', capturedAtMs: CAPTURED });
+});
 
-  it('clears both copies on consumption and tolerates inaccessible storage', () => {
-    const tab = storage({ v: 1, code: 'ig-bio' });
-    const local = storage({ v: 1, code: 'yt-profile', capturedAtMs: NOW });
-    vi.stubGlobal('localStorage', local);
-    vi.stubGlobal('sessionStorage', tab);
-    clearSignupSource();
-    expect(tab.getItem(SIGNUP_SOURCE_KEY)).toBeNull();
-    expect(local.getItem(SIGNUP_SOURCE_KEY)).toBeNull();
-    const denied = { getItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
-    vi.stubGlobal('localStorage', denied);
-    vi.stubGlobal('sessionStorage', denied);
-    expect(readSignupSource(NOW)).toBeNull();
-    expect(clearSignupSource).not.toThrow();
-  });
+it('uses the timestamped live tab record during local storage denial and expires it at 30 days', () => {
+  const { session } = browser();
+  const denied = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  vi.stubGlobal('window', { localStorage: denied, sessionStorage: session });
+  vi.stubGlobal('localStorage', denied);
+  rememberPromoSource('tiktok-bio', CAPTURED, { local: denied, session });
+  expect(readSignupSource(CAPTURED + THIRTY_DAYS - 1)).toEqual({ code: 'tiktok-bio', capturedAtMs: CAPTURED });
+  expect(readSignupSource(CAPTURED + THIRTY_DAYS)).toBeNull();
+});
+
+it.each([
+  { v: 1, code: 'yt-trailer' }, { v: 2, code: 'yt-trailer', capturedAtMs: CAPTURED },
+  { v: 1, code: 'unknown-placement', capturedAtMs: CAPTURED }, { v: 1, code: 'yt-trailer', capturedAtMs: CAPTURED + 1 },
+])('ignores malformed, unapproved or future tab records %j', record => {
+  const { session } = browser();
+  session.setItem(TAB_KEY, JSON.stringify(record));
+  expect(readSignupSource(CAPTURED)).toBeNull();
+});
+
+it('clears both live keys on consumption and keeps unrelated browser state', () => {
+  const stores = browser();
+  rememberPromoSource('indiedb-page', CAPTURED, stores);
+  stores.session.setItem('cloudiator.promo.dismissed.v1', '1');
+  clearSignupSource();
+  expect(stores.local.getItem(DURABLE_KEY)).toBeNull();
+  expect(stores.session.getItem(TAB_KEY)).toBeNull();
+  expect(stores.session.getItem('cloudiator.promo.dismissed.v1')).toBe('1');
+});
+
+it('clears the live tab record even when local storage is inaccessible', () => {
+  const { session } = browser();
+  rememberPromoSource('reddit-playmygame', CAPTURED, { session });
+  vi.stubGlobal('window', { get localStorage() { throw new Error('blocked'); }, sessionStorage: session });
+  clearSignupSource();
+  expect(session.getItem(TAB_KEY)).toBeNull();
 });

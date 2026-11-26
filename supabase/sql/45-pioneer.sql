@@ -29,7 +29,8 @@ drop policy if exists backend_only on private.signup_source_codes;
 create policy backend_only on private.signup_source_codes for select to service_role using (true);
 
 insert into private.signup_source_codes(code) values
-  ('yt-profile'),('yt-trailer'),('ig-bio'),('reddit-webgames-01'),('itch-page'),('reddit-ad-01')
+  ('yt-profile'),('yt-trailer'),('ig-bio'),('tiktok-bio'),('reddit-webgames-01'),
+  ('reddit-playmygame'),('itch-page'),('indiedb-page'),('reddit-ad-01')
 on conflict (code) do nothing;
 
 create table if not exists private.signup_sources (

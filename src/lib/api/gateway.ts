@@ -1,10 +1,10 @@
-import type { ActivityId, ApiErrorCode, CommandResult, GameCommand, GladiatorId, LeagueId, PresenceResult } from '@contracts/commands';
+import type { ActivityId, ApiErrorCode, CommandResult, DeepDepth, GameCommand, GladiatorId, LeagueId, PresenceResult } from '@contracts/commands';
 import type { BattleLog, PartyBattleLog, RevealedTimeline } from '@contracts/events';
 import { isFriendCommandKind, type FriendProfile, type FriendsPage, type FriendsPageOptions, type FriendsPane, type FriendsRead, type FriendSparReplay } from '@contracts/friends';
 import { isHomeCommandKind, type HomeGuest, type HomeNotices, type HomeOwner, type HomeRead } from '@contracts/homes';
 import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonPartiesReadRequest } from '@contracts/parties';
 import type { ReplayLook } from '../../game/replay-looks';
-import type { HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
+import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
 import type { CheckoutRequest, CheckoutResult, SupporterShopReadRequest } from '@contracts/payments';
@@ -19,6 +19,18 @@ import {
   type ProfileRead, type RestedActivity, type RevisionRead, type ShownMessage,
 } from './reads';
 export { GatewayReadError, type NotificationsRead, type ProfileRead, type RestedActivity, type ResultsSinceRead, type RevisionRead, type ShownMessage } from './reads';
+
+type DeepReadRequest = { kind: 'read-deep' };
+const validDepth = (depth: number): depth is DeepDepth => depth === 15 || depth === 20 || depth === 25 || depth === 30;
+const validIndex = (value: number) => Number.isSafeInteger(value) && value >= 0;
+function checkedDeep(value: DeepRead): DeepRead {
+  if (!validIndex(value.slotIndex) || !validIndex(value.weekStartMs) || typeof value.attemptUsed !== 'boolean'
+    || !(value.booking === null || value.booking && validDepth(value.booking.depth) && validIndex(value.booking.slotIndex)
+      && validIndex(value.booking.version) && ['planned', 'started', 'rested'].includes(value.booking.status))) {
+    throw new GatewayReadError('unavailable');
+  }
+  return value;
+}
 
 /**
  * Public projections (world, revision, timeline, profile, market offers, seasons, standings and one gladiator's standing,
@@ -51,6 +63,7 @@ export interface GameGateway {
   friendProfile?(gladiatorId: GladiatorId): Promise<FriendProfile>;
   sparReplay?(sparId: string): Promise<FriendSparReplay>;
   dungeonParties?(targetId?: string): Promise<DungeonPartiesRead>;
+  deep?(): Promise<DeepRead>;
   homeOwner?(): Promise<HomeOwner>;
   homeNotices?(cursor?: string): Promise<HomeNotices>;
   homeVisit?(inviteId: string): Promise<HomeGuest>;
@@ -248,7 +261,8 @@ export function createLiveGateway(): GameGateway {
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | HomeRead | SupporterShopReadRequest): Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean; status: number }> {
+  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | SupporterShopReadRequest):
+    Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean; status: number }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
     try {
@@ -261,7 +275,7 @@ export function createLiveGateway(): GameGateway {
       return { sent: true, result: await response.json() as unknown, httpOk: response.ok, status: response.status };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
   }
-  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | HomeRead): Promise<T> {
+  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead): Promise<T> {
     return read(async () => {
       const answer = await post(input);
       if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
@@ -314,6 +328,7 @@ export function createLiveGateway(): GameGateway {
         || (value.party !== null && !Array.isArray(value.party?.members)) || value.departure === undefined) throw new GatewayReadError('unavailable');
       return value;
     },
+    async deep() { return checkedDeep(await readSocial<DeepRead>({ kind: 'read-deep' })); },
     subscribeSession(listener) {
       const client = getBrowserClient();
       if (!client) return () => {};
@@ -330,7 +345,8 @@ export function createLiveGateway(): GameGateway {
       // A presence has no receipt: it goes through `sendPresence`.
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
-        'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'claim-season-day', 'claim-season-reward'].includes(input.kind)) {
+        'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'claim-season-day', 'claim-season-reward',
+        'plan-deep', 'cancel-deep'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
       }
       const answer = await post(input);

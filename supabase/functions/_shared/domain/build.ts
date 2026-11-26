@@ -1,7 +1,9 @@
 import type { Attributes, BuildInput, BuildValidation, ItemInstance, Rules } from './types.ts';
 import { freezeDomain } from './types.ts';
 import { RULES_V1 } from './rules-v1.ts';
-import { CATALOG_V1 } from './catalog-v1.ts';
+import { catalogItem } from './catalog.ts';
+import { maximumBasePoints, maximumProgressionLevel } from './economy.ts';
+import { isRulesV4 } from './rules.ts';
 
 const attributes = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
 const slots = ['weapon', 'offHand', 'head', 'body', 'feet'] as const;
@@ -17,10 +19,10 @@ function allocationTotal(value: unknown, rules: Rules): number | null {
   const allocation = value as Attributes;
   let total = 0;
   for (const key of attributes) {
-    if (!boundedInteger(allocation[key], rules.attributes.maximumPoints)) return null;
+    if (!boundedInteger(allocation[key], maximumBasePoints(rules))) return null;
     total += allocation[key];
   }
-  return total <= rules.attributes.maximumPoints ? total : null;
+  return total <= maximumBasePoints(rules) ? total : null;
 }
 function validInput(input: BuildInput, rules: Rules): boolean {
   return isRecord(input) && typeof input.classId === 'string' && Object.hasOwn(rules.classes, input.classId)
@@ -41,8 +43,8 @@ function validStats(item: ItemInstance, rules: Rules): boolean {
  * stances are `rules`' (default RULES_V1) and the snapshot is stamped `rules.version`; the catalog is CATALOG_V1 in every version.
  */
 export function validateBuild(input: BuildInput, owned: ItemInstance[], earnedPoints: number, level: number, rules: Rules = RULES_V1): BuildValidation {
-  if (!validInput(input, rules) || !boundedInteger(earnedPoints, rules.attributes.maximumPoints, rules.attributes.creationPoints)
-    || !boundedInteger(level, rules.attributes.maximumLevel, 1) || !Array.isArray(owned)) return { ok: false, reason: 'invalid-input' };
+  if (!validInput(input, rules) || !boundedInteger(earnedPoints, maximumBasePoints(rules), rules.attributes.creationPoints)
+    || !boundedInteger(level, maximumProgressionLevel(rules), 1) || !Array.isArray(owned)) return { ok: false, reason: 'invalid-input' };
   const total = allocationTotal(input.allocation, rules)!;
   if (total > earnedPoints) return { ok: false, reason: 'points' };
   const equipment: Record<typeof slots[number], ItemInstance | null> = { weapon: null, offHand: null, head: null, body: null, feet: null };
@@ -55,8 +57,9 @@ export function validateBuild(input: BuildInput, owned: ItemInstance[], earnedPo
     const matches = owned.filter(item => item?.id === id);
     if (matches.length !== 1) return { ok: false, reason: 'item' };
     const item = matches[0];
-    const entry = CATALOG_V1.items[item.catalogId];
-    if (!entry || item.catalogVersion !== CATALOG_V1.version || item.tier !== entry.tier || item.rarity !== entry.rarity
+    const entry = catalogItem(item.catalogVersion, item.catalogId);
+    if (!entry || (item.catalogVersion === 'v2' && (!isRulesV4(rules) || item.binding !== 'bound' || item.origin !== 'expedition'))
+      || item.tier !== entry.tier || item.rarity !== entry.rarity
       || item.quantity !== 1 || !validStats(item, rules) || (slot === 'weapon' && item.stats.intervalMs === 0)) return { ok: false, reason: 'item' };
     if (entry.slot !== slot) return { ok: false, reason: 'slot' };
     if (item.tier > level) return { ok: false, reason: 'level' };
@@ -65,7 +68,7 @@ export function validateBuild(input: BuildInput, owned: ItemInstance[], earnedPo
     equipment[slot] = structuredClone(item);
   }
   const weapon = equipment.weapon;
-  if (weapon && CATALOG_V1.items[weapon.catalogId].hands === 2 && equipment.offHand) return { ok: false, reason: 'two-handed' };
+  if (weapon && catalogItem(weapon.catalogVersion, weapon.catalogId)?.hands === 2 && equipment.offHand) return { ok: false, reason: 'two-handed' };
   return { ok: true, unspentPoints: earnedPoints - total,
     snapshot: freezeDomain({ rulesVersion: rules.version, classId: input.classId, stance: input.stance,
       allocations: { ...input.allocation }, equipment }) };

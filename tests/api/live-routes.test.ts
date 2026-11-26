@@ -25,6 +25,25 @@ test('the shared browser transport serves an absent pass at the fixture UTC day'
   await expect(call('POST')).rejects.toThrow('Unexpected live transport request POST /functions/v1/season-pass');
 });
 
+test('the shared browser transport handles the Deep read and leaves booking mutations to the spec', async () => {
+  const now = Date.UTC(2026, 11, 7);
+  const register = vi.fn<(pattern: string, handler: (route: Route) => Promise<void>) => Promise<void>>();
+  const context = { pages: () => [], on: vi.fn(), route: register } as unknown as BrowserContext;
+  const live = await routeLiveReads(context, { world: emptyWorld(now) });
+  const [[, dispatch]] = register.mock.calls;
+  const fulfill = vi.fn<Route['fulfill']>().mockResolvedValue(undefined);
+  const call = (kind: string) => dispatch({
+    request: () => ({ method: () => 'POST', url: () => `${SUPABASE_URL}/functions/v1/game-command`,
+      postDataJSON: () => ({ kind }) }), fulfill,
+  } as unknown as Route);
+  await call('read-deep');
+  expect(fulfill).toHaveBeenCalledWith(expect.objectContaining({
+    status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, code: 'unavailable' }),
+  }));
+  expect(live.requests).toEqual([]);
+  await expect(call('plan-deep')).rejects.toThrow('Unexpected live transport request POST /functions/v1/game-command');
+});
+
 test('the shared browser transport answers background home notices and leaves room reads to the feature fixture', async () => {
   const register = vi.fn<(pattern: string, handler: (route: Route) => Promise<void>) => Promise<void>>();
   const context = { pages: () => [], on: vi.fn(), route: register } as unknown as BrowserContext;

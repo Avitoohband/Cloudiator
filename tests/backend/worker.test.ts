@@ -880,11 +880,11 @@ describe('v2 jobs beside v1 (patch 1.6)', () => {
     expect(() => DEFAULT_EXECUTORS.v1.prepare!(lease('prepare', { snapshot: preparation({ rulesVersion: 'v2' }) }))).toThrow(refused);
   });
 
-  it('registers both versions', () => {
-    expect(Object.keys(DEFAULT_EXECUTORS)).toEqual(['v1', 'v2', 'v3']);
+  it('registers every retained version', () => {
+    expect(Object.keys(DEFAULT_EXECUTORS)).toEqual(['v1', 'v2', 'v3', 'v4']);
     expect(Object.keys(DEFAULT_EXECUTORS)).toEqual(Object.keys(RETAINED_RULES));
     expect(Object.isFrozen(DEFAULT_EXECUTORS)).toBe(true);
-    for (const version of ['v1', 'v2']) {
+    for (const version of ['v1', 'v2', 'v3', 'v4']) {
       expect(Object.keys(DEFAULT_EXECUTORS[version]).sort(), version).toEqual(['pair', 'prepare', 'reveal', 'simulation']);
       expect(Object.isFrozen(DEFAULT_EXECUTORS[version]), version).toBe(true);
     }
@@ -984,7 +984,7 @@ describe('v2 jobs beside v1 (patch 1.6)', () => {
   }
 
   it('settles a trip with its own salvage value', async () => {
-    for (const [version, unitValue] of [['v1', 10], ['v2', 4]] as const) {
+    for (const [version, unitValue] of [['v1', 10], ['v2', 4], ['v4', 4]] as const) {
       const { client, calls } = settlementClient(version);
       expect(await createWorkerDatabase(client).settle('activity-trip', 'token-trip'), version).toEqual({ ok: true });
       const prepared = calls.find(c => c.name === 'settle_expedition')?.args.prepared as { grant: PreparedGrant };
@@ -992,7 +992,7 @@ describe('v2 jobs beside v1 (patch 1.6)', () => {
       expect(prepared.grant.plan.overflowMoney, version).toBe(2 * unitValue);
     }
     // An unknown version is refused before anything is renewed or settled.
-    const { client, calls } = settlementClient('v4');
+    const { client, calls } = settlementClient('v5');
     await expect(createWorkerDatabase(client).settle('activity-trip', 'token-trip')).rejects.toThrow('unsupported-rules');
     await expect(createWorkerDatabase(client).settle('activity-trip', 'token-trip')).rejects.toMatchObject({ code: 'unsupported-rules' });
     expect(calls.map(c => c.name)).toEqual(['expedition_settlement_input', 'expedition_settlement_input']);
@@ -1006,7 +1006,7 @@ describe('v2 jobs beside v1 (patch 1.6)', () => {
     const v2Build = lease('simulation', { snapshot: { ...v1Trip, build: { ...v1Trip.build, rulesVersion: 'v2' } }, seed: 'success' });
     const settlement = lease('settlement');
     const { database, calls } = port({ settlement: [settlement] });
-    const unknown = createWorkerDatabase(settlementClient('v4').client);
+    const unknown = createWorkerDatabase(settlementClient('v5').client);
     expect(await runWorker({ database: { ...database, settle: unknown.settle }, workerId: 'worker-v3' })).toMatchObject({ claimed: 1, failed: 1 });
     const simulations = port({ simulation: [v1Build, v2Build] });
     expect(await runWorker({ database: simulations.database, workerId: 'worker-mixed' })).toMatchObject({ claimed: 2, failed: 2, completed: 0 });

@@ -1,15 +1,18 @@
-import type { ActivityId, Attributes, ClassId, DungeonId, GladiatorId, Stance } from './commands.ts';
+import type { ActivityId, Attributes, ClassId, DeepDepth, DungeonMode, DungeonSiteId, GladiatorId, Stance } from './commands.ts';
 import type { TargetReason } from '../domain/strategy.ts';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare';
 export type ItemStats = { damage: number; armor: number; weight: number; intervalMs: number; attributes: Attributes };
-export type ItemReward = { catalogId: string; catalogVersion: string; tier: 1 | 5 | 10; rarity: ItemRarity; quantity: number };
+export type ItemTier = 1 | 5 | 10 | 15 | 17 | 20 | 22 | 25 | 27 | 30;
+export type ItemReward = { catalogId: string; catalogVersion: string; tier: ItemTier; rarity: ItemRarity; quantity: number };
 /** Owner-only conversion details. Never included in public expedition stages or spectator projections. */
 export type CreditedOverflow = { catalogId: string; catalogVersion: string; quantity: number; unitValue: number; money: number };
-export type CreditedRewards = { money: number; renown: number; xp: number; attributePoints: number; items: ItemReward[]; overflowMoney: number; overflow?: CreditedOverflow[] };
+export type BoundDropConversion = { catalogId: string; catalogVersion: string; salvage: number };
+export type CreditedRewards = { money: number; renown: number; xp: number; attributePoints: number; items: ItemReward[]; overflowMoney: number;
+  overflow?: CreditedOverflow[]; overflowSalvage?: number; boundOverflow?: BoundDropConversion[] };
 export type ActivitySummary = {
   activityId: ActivityId;
-  resolvedKind: 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon';
+  resolvedKind: 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep';
   result: 'completed' | 'victory' | 'defeat';
   success: boolean;
   rewards: CreditedRewards;
@@ -19,7 +22,8 @@ export type ActivitySummary = {
   ratingDelta?: number;
   arenaMode?: 'unranked';
   /** The party's terminal fight, independent of this member's result. Retained after the replay expires. */
-  dungeon?: { id: DungeonId; terminalFight: 1 | 2 | 3 | 4; partyWon: boolean };
+  dungeon?: { id: DungeonSiteId; dungeonMode?: DungeonMode; challengeFallback?: boolean; terminalFight: 1 | 2 | 3 | 4; partyWon: boolean };
+  deep?: { depth: DeepDepth };
   /**
    * A v3 Arena evening's bouts in round order (2.0, SQL35 section 4); absent for a v1 or v2 bout and any other kind. The evening's
    * `result` is a victory when most of its bouts were won, its renown their sum and its `ratingDelta` the change applied once at
@@ -34,7 +38,7 @@ export type ActivitySummary = {
 export type EveningBoutSummary = { round: 1 | 2 | 3; kind: 'human' | 'npc' | 'bot'; result: 'victory' | 'defeat'; renown: number; ratingDelta: number };
 
 /** Safe completed result for spectators. Reward and receipt details remain owner-only. */
-export type PublicActivitySummary = Pick<ActivitySummary, 'activityId' | 'resolvedKind' | 'result' | 'success' | 'settledAtMs' | 'replayExpiry' | 'dungeon' | 'arenaMode'>;
+export type PublicActivitySummary = Pick<ActivitySummary, 'activityId' | 'resolvedKind' | 'result' | 'success' | 'settledAtMs' | 'replayExpiry' | 'dungeon' | 'deep' | 'arenaMode'>;
 
 /** These snapshots appear only inside an already-revealed battle log. */
 export type RevealedCombatant = {

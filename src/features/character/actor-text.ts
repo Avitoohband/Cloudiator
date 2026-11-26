@@ -1,7 +1,7 @@
 // Words for a gladiator's public actor (the shared world's whitelisted projection), used by the Gladiators list and the
 // profile card: where they are now, their class line and their equipped gear. Nothing here reads private state.
 import type { EquipmentSilhouette, PublicActor } from '@contracts/reads';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import type { ClockMode } from '../../lib/clock-setting';
 import { timeOfDay } from '../../lib/time-format';
 
@@ -15,11 +15,12 @@ const GEAR: Record<EquipmentSilhouette, string> = {
 
 export const title = (value: string) => (value ? value[0].toUpperCase() + value.slice(1) : value);
 /** Whether the gladiator is away from the camp on an expedition or in a dungeon. */
-export const isAway = (actor: Pick<PublicActor, 'location'>) => actor.location.startsWith('expedition:') || actor.location.startsWith('dungeon:');
+export const isAway = (actor: Pick<PublicActor, 'location'>) =>
+  actor.location.startsWith('expedition:') || actor.location.startsWith('dungeon:') || actor.location.startsWith('deep:');
 
 export function dungeonPlace(location: PublicActor['location']): string | null {
   if (!location.startsWith('dungeon:')) return null;
-  const dungeon = Object.values(CATALOG_V1.dungeons).find(entry => location === `dungeon:${entry.id}`);
+  const dungeon = Object.values(CATALOG_V2.dungeons).find(entry => location === `dungeon:${entry.id}`);
   return dungeon ? `In ${dungeon.name}` : 'In a dungeon';
 }
 /**
@@ -29,7 +30,7 @@ export function dungeonPlace(location: PublicActor['location']): string | null {
 export const restingText = (name: string) => `Resting at home: back when ${name}'s owner returns.`;
 /** Where the gladiator is now, from its public location (or that it rests at home). */
 export const placeOf = (actor: Pick<PublicActor, 'location' | 'name' | 'resting'>) => (actor.resting ? restingText(actor.name)
-  : dungeonPlace(actor.location) ?? (isAway(actor) ? 'On an expedition' : PLACE[actor.location] ?? 'At camp'));
+  : actor.location.startsWith('deep:') ? 'The Deep' : dungeonPlace(actor.location) ?? (isAway(actor) ? 'On an expedition' : PLACE[actor.location] ?? 'At camp'));
 /** "Guardian · Level 1 · Bronze league". */
 export const classLine = (actor: Pick<PublicActor, 'classId' | 'level' | 'league' | 'botTeam'>) =>
   `${title(actor.classId)} · Level ${actor.level}${actor.botTeam ? '' : ` · ${title(actor.league)} league`}`;

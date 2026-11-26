@@ -10,6 +10,7 @@
 import type { Attributes, Equipment, EquipmentSlot, GameCommand } from '@contracts/commands';
 import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { catalogItem } from '@domain/catalog';
 import { healthPotionBelowOf } from '@domain/potions';
 import { fixedClassAndPoints, pendingFreeReset } from '../build/fixed-build';
 import { targetPriorityOf } from '../build/target-priority';
@@ -35,7 +36,7 @@ export type GearCommand = Extract<GameCommand, { kind: 'queue-build' | 'cancel-b
 export type WearBadge = 'wearing' | 'wears-from' | 'off-at';
 
 const newOperation = () => crypto.randomUUID();
-const entryOf = (item: ItemInstance | undefined) => (item ? CATALOG_V1.items[item.catalogId] : undefined);
+const entryOf = (item: ItemInstance | undefined) => (item ? catalogItem(item.catalogVersion, item.catalogId) : undefined);
 const itemById = (owner: OwnerState, id: string | null) => (id === null ? undefined : owner.inventory.find(item => item.id === id));
 const twoHanded = (owner: OwnerState, id: string | null) => entryOf(itemById(owner, id))?.hands === 2;
 /** The build the next swap is based on: the queued one, else the current one. */

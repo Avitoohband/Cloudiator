@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { ActivitySummary, PartyBattleLog, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { OwnerState, WorldSnapshot } from '@contracts/reads';
+import { isNewDungeonId } from '@domain/catalog-v2';
 import type { GameGateway } from '../../lib/api/gateway';
 import { useClockMode } from '../../lib/clock-setting';
 import { replayKept } from '../../lib/replay-retention';
@@ -21,7 +22,7 @@ import { TripBar } from '../character/TripBar';
 import { TripMarks } from '../character/TripMarks';
 import { notificationLines } from '../messages/notifications';
 import { useLoaded } from '../messages/useLoadedList';
-import { dungeonFrom, dungeonOutcome, dungeonTripMarks, runAdvice } from './dungeon-text';
+import { dungeonFrom, dungeonOutcome, dungeonRoomName, dungeonTripMarks, runAdvice } from './dungeon-text';
 import { AtlasIcon } from '../shops/ShopArt';
 import type { Rules } from '@domain/types';
 import { PartyFightReplay } from './PartyReplay';
@@ -105,13 +106,20 @@ function useTripLooks(play: boolean, reads: DungeonReads, ids: readonly string[]
 }
 
 function Rewards({ summary, name }: { summary: ActivitySummary; name: string }) {
+  const [lootOpen, setLootOpen] = useState(false);
+  const modern = summary.dungeon && isNewDungeonId(summary.dungeon.id);
+  const lootId = useId();
   const { lines } = notificationLines({
     activityId: summary.activityId, kind: 'dungeon', summary, settledAtMs: summary.settledAtMs, destination: null, levelAfter: null,
   });
   return <section className={styles.result} aria-label="Your rewards">
     <h3>{dungeonOutcome(summary, name) ?? 'Dungeon result'}</h3>
+    {modern && summary.dungeon?.challengeFallback && <p>Too few players for the challenge. You entered the standard run.</p>}
+    {modern && <p>{summary.success ? 'Boss chest opened.' : 'You kept the rewards from rooms you fought in and won.'}</p>}
     <p className="eyebrow">YOUR REWARDS</p>
-    <ul>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
+    {modern && summary.success && <button type="button" aria-expanded={lootOpen} aria-controls={lootId}
+      onClick={() => setLootOpen(value => !value)}>View loot</button>}
+    <ul id={lootId} hidden={modern && summary.success && !lootOpen}>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
   </section>;
 }
 
@@ -293,14 +301,14 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
         : live.progress && <div className={styles.progress}>
           <p>Minute {Math.floor(live.progress.minute)} of 80</p>
           <progress max={1} value={live.progress.fraction} aria-label="Dungeon progress" />
-          <TripMarks marks={dungeonTripMarks(live, dungeon.major.name, clock)} fraction={live.progress.fraction} onFight={plan ? watchTrip : undefined} dungeon />
+          <TripMarks marks={dungeonTripMarks(live, dungeon.major.name, clock, dungeon.id)} fraction={live.progress.fraction} onFight={plan ? watchTrip : undefined} dungeon />
           {plan && <button ref={liveButton} type="button" onClick={() => watchTrip()}>Watch the whole trip</button>}
         </div>}
       {fightRows.length > 0 && <ol className={styles.fights} aria-label="Dungeon fights">{fightRows.map(stage => <li key={stage.id}>
         <span>{stage.label}</span>
         {stage.replay && stage.fight && <a href={partyReplayHref(stage.fight, fixture)}
-          onClick={event => showFight(event, stage.fight!, stage.ordinal === 4 ? dungeon.major.name : `Room ${stage.ordinal}`)}>
-          Watch {stage.ordinal === 4 ? dungeon.major.name : `Room ${stage.ordinal}`}
+          onClick={event => showFight(event, stage.fight!, stage.ordinal === 4 ? dungeon.major.name : dungeonRoomName(dungeon.id, stage.ordinal ?? 1))}>
+          Watch {stage.ordinal === 4 ? dungeon.major.name : dungeonRoomName(dungeon.id, stage.ordinal ?? 1)}
         </a>}
       </li>)}</ol>}
     </>}

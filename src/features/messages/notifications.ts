@@ -1,9 +1,10 @@
 // Words for the Notifications tab of the messages panel (spec "Added 2026-10-28: notifications"): what one of the player's own
 // settled activities earned, from its credited summary (the same data the result screens show, owner-only). Plain text lines only,
 // never markup. The currency is said as gold, the player-facing word for the `money` fields (the data keeps its field names).
-import type { EveningBoutSummary, ItemReward } from '@contracts/events';
+import type { BoundDropConversion, EveningBoutSummary, ItemReward } from '@contracts/events';
 import type { GameNotification } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { catalogItem } from '@domain/catalog';
 import { dungeonOutcome } from '../dungeon/dungeon-text';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -19,12 +20,19 @@ export const levelUpLine = (level: number): string => `Level up! Now level ${lev
 export function rewardItemName(item: ItemReward, includeTier = true): string {
   const template = item.catalogId.split(':')[0];
   if (template === CATALOG_V1.salvage.id) return CATALOG_V1.salvage.name;
-  const name = CATALOG_V1.items[item.catalogId]?.name ?? capital(template.replace(/-/g, ' '));
+  const name = catalogItem(item.catalogVersion, item.catalogId)?.name ?? capital(template.replace(/-/g, ' '));
   return `${capital(item.rarity)} ${name}${includeTier ? ` (tier ${item.tier})` : ''}`;
 }
 
 function itemLine(item: ItemReward): string {
   return `${rewardItemName(item)}${item.quantity > 1 ? ` ×${item.quantity}` : ''}`;
+}
+
+export function boundOverflowLines(overflow: readonly BoundDropConversion[] = []): string[] {
+  return overflow.flatMap(item => {
+    const name = catalogItem(item.catalogVersion, item.catalogId)?.name;
+    return name && Number.isSafeInteger(item.salvage) && item.salvage > 0 ? [`Bag full. ${name} became ${item.salvage} Salvage.`] : [];
+  });
 }
 
 const KIND_NAME = { expedition: 'Expedition', arena: 'Arena', tournament: 'Tournament', dungeon: 'Dungeon' } as const;
@@ -53,6 +61,7 @@ export function eveningBoutsLine(bouts: readonly EveningBoutSummary[]): string {
 
 function titleOf(n: GameNotification): string {
   if (n.kind === 'training') return 'Training finished';
+  if (n.kind === 'deep') return n.summary.success ? 'Delve cleared' : 'Delve ended';
   // 2.0: one notification an evening, "Arena evening: 2 of 3 won".
   const evening = eveningOf(n);
   if (evening) return `Arena evening: ${evening.filter(bout => bout.result === 'victory').length} of ${evening.length} won`;
@@ -65,7 +74,7 @@ function titleOf(n: GameNotification): string {
 /** The approved wide, phone and accessible Watch words; training has no replay. */
 export function watchLabel(note: GameNotification): { wide: string; narrow: string; name: string } | null {
   if (note.kind === 'training') return null;
-  const trip = note.kind === 'expedition' || note.kind === 'dungeon';
+  const trip = note.kind === 'expedition' || note.kind === 'dungeon' || note.kind === 'deep';
   return { wide: trip ? '▶ Watch the trip' : '▶ Watch', narrow: trip ? '▶ The trip' : '▶ Watch', name: `${trip ? 'Watch the trip' : 'Watch'}: ${titleOf(note)}` };
 }
 
@@ -90,6 +99,7 @@ export function notificationLines(n: GameNotification): { title: string; lines: 
     rating === undefined ? null : rating === 0 ? 'Rating unchanged' : `Rating ${rating > 0 ? '+' : '−'}${Math.abs(rating)}`,
     ...(eveningOf(n) ? [eveningBoutsLine(eveningOf(n)!)] : []),
     ...(r.items ?? []).map(itemLine),
+    ...boundOverflowLines(r.boundOverflow),
     r.overflowMoney ? `+${r.overflowMoney} gold for items that did not fit` : null,
   ].filter((line): line is string => line !== null);
   return { title: titleOf(n), lines: lines.length ? lines : ['No rewards'], levelUp: n.levelAfter };

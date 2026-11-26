@@ -22,9 +22,19 @@ export type Stance = 'offensive' | 'balanced' | 'defensive';
 export type LeagueId = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'champion';
 export type Attributes = { strength: number; agility: number; vitality: number; endurance: number; precision: number };
 export type DungeonId = 'wolf-den' | 'raider-stronghold' | 'troll-hall';
+export type NewDungeonId = 'siltgate-cistern' | 'ashvault-foundry' | 'skychain-bastion';
+export type DungeonSiteId = DungeonId | NewDungeonId;
+export type DungeonMode = 'standard' | 'challenge';
+export type LegacyExpeditionId = 'woodland' | 'outpost' | 'mountain';
+export type NewExpeditionId = 'slatewater-ford' | 'cinderstep-pass' | 'stormglass-ridge' | 'sunbreak-summit';
+export type ExpeditionId = LegacyExpeditionId | NewExpeditionId;
+export type DeepDepth = 15 | 20 | 25 | 30;
+export type DeepCommand = { operationId: OperationId; slotIndex: number; expectedVersion?: number }
+  & ({ kind: 'plan-deep'; depth: DeepDepth } | { kind: 'cancel-deep' });
 export type ActivityChoice = { kind: 'training' | 'rest' | 'arena' }
-  | { kind: 'expedition'; expeditionId: 'woodland' | 'outpost' | 'mountain' }
-  | { kind: 'dungeon'; dungeonId: DungeonId };
+  | { kind: 'expedition'; expeditionId: ExpeditionId }
+  | { kind: 'dungeon'; dungeonId: DungeonSiteId; dungeonMode?: DungeonMode }
+  | { kind: 'deep'; depth: DeepDepth };
 export type Schedule = Record<Phase, ActivityChoice>;
 export type EquipmentSlot = 'weapon' | 'offHand' | 'head' | 'body' | 'feet';
 export type Equipment = Record<EquipmentSlot, string | null>;
@@ -110,7 +120,7 @@ export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; d
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
 export type ForgeValue = { itemId: string; upgrade: number; salvageSpent: number; salvageLeft: number };
 /** Actor identity is supplied by a verified session, never by any command field. */
-export type GameCommand = FriendCommand | DungeonPartyCommand | HomeCommand | (Operation & (
+export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | HomeCommand | (Operation & (
   // `appearance` is the look chosen at creation (supabase/functions/_shared/domain/appearance.ts). Absent (an older open tab): the
   // gladiator is stored with no appearance, the legacy look.
   | { kind: 'create-character'; name: string; classId: ClassId; allocation: Attributes; appearance?: Appearance }

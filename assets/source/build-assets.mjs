@@ -23,6 +23,7 @@ import { renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
+import { PVE_ITEMS, PVE_THEMES, artId, renderPveIcons } from './generators/pve30.mjs';
 import { renderSeasonBanners, SEASON_LOOKS } from './generators/season-looks.mjs';
 import { CLOSEUP, CLOSEUP_THEMES, renderCloseups } from './generators/closeups.mjs';
 import { ATTACK_VARIANTS, CREATURE_ACTIONS, REQUIRED_ACTIONS, WALK_TILES_PER_SECOND } from './generators/poses.mjs';
@@ -97,7 +98,7 @@ const npcs = renderNpcs();
 addAtlas('npcs', 'actors/npcs.png', actorFrames(npcs.frames), 'actor', src('generators/npcs.mjs'), { columns: 24 }, RIG);
 Object.assign(animations, npcs.animations);
 const creatures = renderCreatures();
-addAtlas('creatures', 'actors/creatures.png', actorFrames(creatures.frames), 'actor', src('generators/creatures.mjs'), { columns: 24 }, RIG);
+addAtlas('creatures', 'actors/creatures.png', actorFrames(creatures.frames), 'actor', src('generators/creatures.mjs'), { columns: 24 }, [...RIG, src('generators/pve30.mjs')]);
 Object.assign(animations, creatures.animations);
 const pets = renderPets();
 addAtlas('pets', 'actors/pets.png', actorFrames(pets.frames), 'actor', src('generators/pets.mjs'), { columns: 12 }, [src('generators/rig.mjs')]);
@@ -121,14 +122,17 @@ Object.assign(animations, campAnimals.animations);
 
 // ----------------------------------------------------------------- expeditions
 const expeditionMaps = {};
-for (const id of ['woodland', 'outpost', 'mountain']) {
-  const props = renderExpeditionProps(id);
-  addAtlas(id, `expeditions/${id}.png`, [...renderTileset(id), ...propFrames(props)], 'environment', src('generators/props.mjs'), { padding: 2, maxWidth: 1024 }, [src('generators/tiles.mjs')]);
+const expeditionIds = ['woodland', 'outpost', 'mountain', ...Object.keys(PVE_THEMES)];
+for (const id of expeditionIds) {
+  const theme = PVE_THEMES[id];
+  const props = renderExpeditionProps(id, theme);
+  const inputs = [src('generators/tiles.mjs'), ...(theme ? [src('generators/pve30.mjs')] : [])];
+  addAtlas(id, `expeditions/${id}.png`, [...renderTileset(id), ...propFrames(props)], 'environment', src('generators/props.mjs'), { padding: 2, maxWidth: 1024 }, inputs);
   expeditionMaps[id] = buildExpedition(id, meta(props));
-  emitJson(`expeditions/${id}-map.json`, expeditionMaps[id], src('generators/maps.mjs'), [src('generators/props.mjs'), src('generators/tiles.mjs'), src('generators/creatures.mjs')]);
+  emitJson(`expeditions/${id}-map.json`, expeditionMaps[id], src('generators/maps.mjs'), [...inputs, src('generators/props.mjs'), src('generators/creatures.mjs')]);
 }
 for (const [id, def] of Object.entries(PROP_ANIMATIONS)) {
-  for (const key of ['camp-props', 'woodland', 'outpost', 'mountain']) {
+  for (const key of ['camp-props', ...expeditionIds]) {
     if (id === 'torch' && key !== 'camp-props') continue;
     animations[`prop-${key}-${id}`] = { atlas: key, frames: def.frames, durationsMs: def.durationsMs, loop: true };
   }
@@ -139,11 +143,13 @@ const effects = renderEffects();
 addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('generators/effects.mjs'), { columns: 8 });
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
-addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects.mjs'), { columns: 12 }, [src('generators/season-looks.mjs')]);
+const pveIcons = renderPveIcons();
+addAtlas('icons', 'ui/icons.png', [...icons.frames, ...pveIcons], 'icons', src('generators/effects.mjs'), { columns: 12 },
+  [src('generators/pve30.mjs'), src('generators/season-looks.mjs')]);
 addAtlas('looks', 'ui/looks.png', renderSeasonBanners(), 'looks', src('generators/season-looks.mjs'));
 
 // ----------------------------------------------------------------- close-up battle backdrops
-addAtlas('closeups', 'battle/closeups.png', renderCloseups(), 'backdrop', src('generators/closeups.mjs'), { columns: 1 });
+addAtlas('closeups', 'battle/closeups.png', renderCloseups(), 'backdrop', src('generators/closeups.mjs'), { columns: 1 }, [src('generators/pve30.mjs')]);
 
 // ----------------------------------------------------------------- homes
 const HOME_SOURCE = src('generators/homes.mjs');
@@ -196,7 +202,11 @@ const manifest = {
     },
     npcs: NPCS.map(n => ({ id: n.id, name: n.name, role: n.role, atlas: 'npcs', animations: actionMap(`npc-${n.id}`, ['idle', 'walk', 'talk', 'tend'], ['idle', 'walk']) })),
     creatures: CREATURES.map(c => ({ id: c.id, name: c.name, expedition: c.expedition, atlas: 'creatures', animations: actionMap(`creature-${c.id}`, CREATURE_ACTIONS, []) })),
-    encounterCreatures: ENCOUNTER_CREATURES,
+    encounterCreatures: { ...ENCOUNTER_CREATURES,
+      ...Object.fromEntries(Object.keys(PVE_THEMES).map(id => [id, expeditionMaps[id].expedition.encounters.map(encounter => encounter.creature)])) },
+    deepCreatures: Object.fromEntries([15, 20, 25, 30].map((depth, i) => [
+      depth, (i ? PVE_THEMES.deep.alternateRooms.slice((i - 1) * 4, i * 4) : PVE_THEMES.deep.rooms).map(artId),
+    ])),
   },
   pets: PETS.map(p => ({
     id: p.id, name: p.name, atlas: 'pets', anchor: { x: ANCHOR.x, y: ANCHOR.y },
@@ -217,6 +227,7 @@ const manifest = {
     sword: 'weapon-sword', axe: 'weapon-axe', spear: 'weapon-spear', bow: 'weapon-bow', 'round-shield': 'offhand-shield',
     'leather-hood': 'head-hood', 'iron-helmet': 'head-helmet', 'light-armor': 'armor-light', 'heavy-armor': 'armor-heavy',
     'light-boots': null, 'heavy-boots': null,
+    ...Object.fromEntries(PVE_ITEMS.map(item => [item.id, item.layer])),
   },
   depthRule: 'actors: depth = screen y of the feet. floor props: under all actors. foreground props: over all actors. props with explicit slices (arena wall segments): each slice draws its column range at anchor screen y + slice.depthOffset. other object props one tile wide: depth = anchor screen y + sortY - 0.5. wider object props: drawn as 32px vertical slices, each at the screen y of the footprint front edge under the slice centre - 0.5. The 0.5 bias means actors win ties. Implemented by drawSlices in src/game/depth.ts.',
   effects: effects.effects,
@@ -226,11 +237,11 @@ const manifest = {
     backdrops: Object.fromEntries(CLOSEUP_THEMES.map(theme => [theme, theme])),
     notes: 'Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions.',
   },
-  icons: icons.icons,
+  icons: { ...icons.icons, ...Object.fromEntries(pveIcons.map(frame => [frame.name, frame.name])) },
   looks: SEASON_LOOKS,
   maps: [
     { id: 'camp', data: 'camp/map.json', tilesAtlas: 'camp', propsAtlas: 'camp-props' },
-    ...['woodland', 'outpost', 'mountain'].map(id => ({ id, data: `expeditions/${id}-map.json`, tilesAtlas: id, propsAtlas: id })),
+    ...expeditionIds.map(id => ({ id, data: `expeditions/${id}-map.json`, tilesAtlas: id, propsAtlas: id })),
   ],
   provenance,
 };

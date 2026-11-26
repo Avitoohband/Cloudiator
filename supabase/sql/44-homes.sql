@@ -1,4 +1,4 @@
--- Cloudiator 2.0 homes. Apply after Friends (SQL37) and Parties (SQL38) on the integrated release head.
+-- Cloudiator 2.0 homes. Apply after PvE (SQL42) and Strategy (SQL43) on the integrated release head.
 begin;
 
 create table if not exists private.home_settings (
@@ -88,20 +88,20 @@ alter table private.social_send_limits add constraint social_send_limits_kind_ch
   check (kind in ('friend','spar','dungeon-party','home-invite'));
 
 -- BEGIN SQL44 RESTATEMENTS
--- SQL40 adds Season pass claims to the action cap. Preserve them when registering Homes commands.
+-- SQL42 retains Season pass claims and adds Deep commands. Preserve both when registering Homes commands.
 create or replace function private.receipted_command_kinds() returns text[]
 language sql immutable security invoker set search_path='' as $$
   select array['answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-listing','buy-shop',
-    'cancel-build','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-spar-invite',
+    'cancel-build','cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-spar-invite',
     'change-appearance','claim-daily-reward','claim-season-day','claim-season-reward',
     'create-character','create-dungeon-party','create-listing','decline-home-invite',
     'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','forge-upgrade',
-    'invite-to-dungeon-party','leave-dungeon-party','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
+    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
     'respond-to-spar-invite','revoke-home-invite','salvage-item','sell-item','send-feedback','send-friend-request','send-home-invite',
     'send-spar-invite','set-home-invitations','set-looks','set-tournament-opt-in','unblock-player','upgrade-home','wear-title']::text[]
 $$;
 
--- SQL38 retains the Friends/Parties sweep. Each pass also prunes a bounded page of expired invitations.
+-- SQL42 retains the social sweep and Deep attempt retention. Each pass also prunes a bounded page of expired invitations.
 create or replace function private.prune_friend_social() returns void
 language plpgsql volatile security invoker set search_path='' as $$
 declare at_time timestamptz:=clock_timestamp();
@@ -130,6 +130,18 @@ begin
     select stale.id from private.dungeon_party_members stale
     where (stale.status='pending' and stale.slot_index<=horizon_ms/4800000) or stale.resolved_at_ms<=horizon_ms
     order by stale.slot_index,stale.id limit 500 for update skip locked);
+  -- Keep attempts through all catch-up in their week and through the replay window.
+  delete from private.deep_bookings where id in (
+    select b.id from private.deep_bookings b where b.slot_index<
+      coalesce((select c.published_slot from private.coordinator c where c.singleton),0)-126
+      order by b.slot_index,b.id limit 250 for update skip locked);
+  -- No row lock in this subquery: a locking clause needs UPDATE, which service_role does not hold on deep_attempts (its rows
+  -- are never updated). A concurrent prune waits on the delete and then skips the rows it removed (observed 2026-11-26).
+  delete from private.deep_attempts where (owner_id,week_start_ms) in (
+    select a.owner_id,a.week_start_ms from private.deep_attempts a where
+      a.week_start_ms+604800000<coalesce((select c.published_slot from private.coordinator c where c.singleton),0)*4800000
+      and a.slot_index<coalesce((select c.published_slot from private.coordinator c where c.singleton),0)-126
+      order by a.slot_index,a.owner_id limit 250);
   delete from private.home_invites i where i.id in (
     select expired.id from private.home_invites expired where expired.expires_at<=at_time
     order by expired.expires_at,expired.id limit 250 for update skip locked);

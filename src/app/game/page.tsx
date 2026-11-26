@@ -34,7 +34,7 @@ function GameRoute() {
   // `?perf=1` shows the frame-rate overlay (plan Decision 2), in every build; nothing samples frames without it.
   const perf = search.get('perf') === '1';
   return <CampShell fixture={fixture} previewAs={previewAs} previewResting={previewResting} previewAway={previewAway} previewBag={previewBag} previewRules={previewRules} previewLooks={previewLooks} fixtureRefused={requested && !fixture} signInResult={signInResult}
-    scene={scene} perf={perf} />;
+    scene={scene} perf={perf} deepLink={search.get('deep') === '1'} />;
 }
 
 /** The full-screen camp. The site root renders this same page, so a shared link opens straight onto the camp. */

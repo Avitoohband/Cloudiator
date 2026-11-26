@@ -171,15 +171,19 @@ const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], v
 function req(body: unknown, origin = 'http://127.0.0.1:3000') { return new Request('http://local', { method: 'POST',
   headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }); }
 
-it('binds the new Supporter shop read to the verified actor and rejects supplied identity', async () => {
+it('routes Supporter shop and Deep reads and the Deep plan under the verified actor', async () => {
   const requests: { method: string; body: unknown }[] = [];
   const projection = { checkout_enabled: false, catalog: [], orders: [] };
+  const deep = { ok: true, value: { slotIndex: 4, weekStartMs: 0, attemptUsed: false, booking: null } };
+  const plan = { kind: 'plan-deep', operationId, slotIndex: 4, depth: 15 };
+  const receipt = { ok: true, receiptId: operationId, value: { slotIndex: 4, depth: 15, version: 1, status: 'planned' } };
   const client = createClient('http://local.supabase.test', 'service-role-test-only', {
     auth: { persistSession: false },
     global: { fetch: async (input, init) => {
       const method = new URL(String(input)).pathname.split('/').at(-1)!;
       requests.push({ method, body: JSON.parse(String(init?.body)) });
-      return Response.json(method === 'supporter_shop_v2' ? projection : null);
+      return Response.json(method === 'supporter_shop_v2' ? projection
+        : method === 'deep_read' ? deep : method === 'deep_command' ? receipt : null);
     } },
   });
   const routed = { ...deps, database: createDatabase(client) };
@@ -188,10 +192,20 @@ it('binds the new Supporter shop read to the verified actor and rejects supplied
   expect(await result.json()).toEqual({ ok: true, value: projection });
   const forged = await handleCommand(req({ kind: 'read-supporter-shop', actorId: crypto.randomUUID() }), routed);
   expect(forged.status).toBe(400);
+  const deepRead = await handleCommand(req({ kind: 'read-deep' }), routed);
+  expect([deepRead.status, await deepRead.json()]).toEqual([200, deep]);
+  expect((await handleCommand(req({ kind: 'read-deep', actorId: crypto.randomUUID() }), routed)).status).toBe(400);
+  const saved = await handleCommand(req(plan), routed);
+  expect([saved.status, await saved.json()]).toEqual([200, receipt]);
   expect(requests).toEqual([
     { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
     { method: 'supporter_shop_v2', body: { actor_id: operationId } },
     { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+    { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+    { method: 'deep_read', body: { actor_id: operationId } },
+    { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+    { method: 'consume_command_rate', body: { actor_id: operationId, is_creation: false } },
+    { method: 'deep_command', body: { actor_id: operationId, operation_id: operationId, input: plan } },
   ]);
 });
 
@@ -796,7 +810,7 @@ it('reads the active rules for a sale and keeps the version in the private RPC p
   expect(sent[2]).toEqual(rpc({ catalogId: 'salvage', catalogVersion: 'v1', unitValue: 4, rulesVersion: 'v2' }));
 
   // Unknown versions produce no preparation. The RPC still gets the original command and can replay its receipt.
-  rulesVersion = 'v4';
+  rulesVersion = 'v5';
   sent.length = 0;
   expect(await database.inventory({ userId: ACTOR }, salvageSale)).toEqual(stored);
   expect(sent[2]).toEqual(rpc(null));
@@ -1323,10 +1337,12 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     homeCommand: () => database.homeCommand(actor, { kind: 'build-home', operationId, expectedTier: 0, quoteRevision: 1 }),
     dungeonPartyCommand: () => database.dungeonPartyCommand(actor, { kind: 'create-dungeon-party', operationId: OPERATION,
       dungeonId: 'wolf-den', slotIndex: 1, targetGladiatorId: LISTING }),
+    deepCommand: () => database.deepCommand(actor, { kind: 'plan-deep', operationId: OPERATION, depth: 15, slotIndex: 1 }),
   };
   // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead', 'homeRead', 'supporterShopRead'];
+  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead',
+    'deepRead', 'homeRead', 'supporterShopRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
   expect(statusFor('action-limit')).toBe(409);
@@ -1336,16 +1352,16 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 50 served, 47 receipted (every mutation except presence and the two read marks)', () => {
-  const receipted = ['answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build',
+it('lists the receipted kinds: 52 served, 49 receipted (every mutation except presence and the two read marks)', () => {
+  const receipted = ['answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-deep',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
     'cancel-listing', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward',
     'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'forge-upgrade',
-    'invite-to-dungeon-party', 'leave-dungeon-party', 'queue-build',
+    'invite-to-dungeon-party', 'leave-dungeon-party', 'plan-deep', 'queue-build',
     'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'sell-item', 'send-feedback',
     'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-home-invitations', 'set-looks', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'wear-title'];
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(50);
+  expect(new Set(COMMAND_KINDS).size).toBe(52);
 });

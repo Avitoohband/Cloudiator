@@ -12,7 +12,7 @@
 // directly. In the whole-trip replay the same Phaser game also holds the camp's scene (src/game/trip-camp-scene.ts): this scene
 // sleeps while the camp's bookends play, and its bridge zoom and pan wait until it wakes.
 import type * as PhaserNS from 'phaser';
-import type { AnimationDef, AssetManifest, Direction, MapData } from './assets';
+import type { AnimationDef, AssetManifest, DeepArtDepth, Direction, MapData, MapId } from './assets';
 import type { SceneBridge } from './bridge';
 import type { ExpeditionSceneState } from './expedition-stage';
 import { REPLAY_OUTRO_MS, createReplayController, type ReplayController } from './replay';
@@ -29,7 +29,7 @@ type Sprite = PhaserNS.GameObjects.Sprite;
 type Container = PhaserNS.GameObjects.Container;
 type Text = PhaserNS.GameObjects.Text;
 
-export type ExpeditionEnvironment = 'woodland' | 'outpost' | 'mountain';
+export type ExpeditionEnvironment = Exclude<MapId, 'camp'>;
 /** How the gladiator is drawn outside fights: gladiator layers in draw order and the player's tints. */
 export type GladiatorLook = { key: string; name: string; layers: string[]; sleepLayers: string[]; tint: { skin: number; cloth: number; hair: number } };
 
@@ -38,6 +38,7 @@ export type ExpeditionSceneDeps = {
   atlasData: Record<string, unknown>;
   assetBase: string;
   environment: ExpeditionEnvironment;
+  deepDepth?: DeepArtDepth;
   /** The stage state at the display clock, read every frame. */
   state: () => ExpeditionSceneState | null;
   look: GladiatorLook;
@@ -129,6 +130,10 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
   if (!found?.expedition) throw new Error(`No expedition map for ${deps.environment}`);
   const map: MapData = found;
   const journey = journeyMap(map);
+  if (map.id === 'deep' && deps.deepDepth) {
+    const creatures = manifest.actors.deepCreatures[deps.deepDepth];
+    journey.encounters.forEach((encounter, index) => { encounter.creature = creatures[index] ?? encounter.creature; });
+  }
   const gladiator = manifest.actors.gladiator;
   const speed = gladiator.walk.tilesPerSecond;
 

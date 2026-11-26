@@ -1,10 +1,13 @@
 import type { ItemInstance } from '../contracts/reads.ts';
-import type { ItemStats } from '../contracts/events.ts';
+import type { BoundDropConversion, ItemStats } from '../contracts/events.ts';
 import type { Catalog, CatalogItem, PotionEntry, Rules, SalvageEntry } from './types.ts';
 import { RULES_V1 } from './rules-v1.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
-import { salvageSellValue } from './economy.ts';
+import { maximumProgressionLevel, salvageSellValue } from './economy.ts';
 import { isPotion } from './potions.ts';
+import { isRulesV4 } from './rules.ts';
+import { catalogItem, retainedCatalog } from './catalog.ts';
+import { salvageYield } from './forge.ts';
 
 /** Where a granted item comes from. Starter items are created only by character creation. */
 export type GrantOrigin = 'shop' | 'expedition' | 'renown';
@@ -23,6 +26,7 @@ export type OverflowConversion = { catalogId: string; quantity: number; unitValu
 export type InventoryGrantPlan = {
   retained: PlannedItem[]; stacked: SalvageStackAddition[]; overflow: OverflowConversion[];
   overflowMoney: number; rejected: LootGrant[]; slotsUsed: number;
+  overflowSalvage?: number; boundOverflow?: BoundDropConversion[];
 };
 export type Progression = { level: number; xp: number };
 export type Merchant = 'weaponsmith' | 'armorer' | 'healer';
@@ -50,7 +54,7 @@ function validGrant(grant: LootGrant, catalog: Catalog): CatalogItem | SalvageEn
     if (grant.origin !== 'shop') throw new RangeError('Potions come only from the shop');
     return catalog.potions[grant.catalogId];
   }
-  const entry = entryFor(catalog, grant.catalogId);
+  const entry = catalogItem(catalog.version, grant.catalogId);
   if (!entry) throw new RangeError('Unknown catalog item');
   const consistent = grant.origin === 'renown' ? entry.renownPrice !== null
     : grant.origin === 'shop' ? entry.moneyPrice !== null : entry.renownPrice === null;
@@ -74,7 +78,7 @@ export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: 
       || item.quantity > stackLimitFor(item.catalogId)) throw new RangeError('Invalid inventory quantity');
   }
   let free = Math.max(0, capacity - inventory.length);
-  const partial = inventory.filter(item => item.catalogVersion === catalog.version && item.quantity < stackLimitFor(item.catalogId) && item.reservation === null)
+  const partial = inventory.filter(item => item.catalogVersion === 'v1' && item.quantity < stackLimitFor(item.catalogId) && item.reservation === null)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map(item => ({ itemId: item.id, catalogId: item.catalogId, room: stackLimitFor(item.catalogId) - item.quantity }));
   const added = new Map<string, number>();
@@ -85,10 +89,7 @@ export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: 
     plan.overflowMoney += money;
     if (!Number.isSafeInteger(plan.overflowMoney)) throw new RangeError('Overflow money exceeds the safe integer range');
   };
-  for (const grant of rewards) {
-    const entry = validGrant(grant, catalog);
-    if ('stackLimit' in entry) {
-      const stackLimit = entry.stackLimit;
+  function placeStack(grant: LootGrant, entry: SalvageEntry | PotionEntry) {
       let remaining = grant.quantity;
       for (const stack of partial) {
         if (stack.catalogId !== entry.id) continue;
@@ -99,12 +100,12 @@ export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: 
       }
       for (const stack of plan.retained) {
         if (stack.catalogId !== entry.id || remaining === 0) continue;
-        const take = Math.min(stackLimit - stack.quantity, remaining);
+        const take = Math.min(entry.stackLimit - stack.quantity, remaining);
         stack.quantity += take; remaining -= take;
       }
       while (remaining > 0 && free > 0) {
-        const quantity = Math.min(stackLimit, remaining);
-        plan.retained.push({ catalogId: entry.id, catalogVersion: catalog.version, tier: entry.tier, rarity: entry.rarity,
+        const quantity = Math.min(entry.stackLimit, remaining);
+        plan.retained.push({ catalogId: entry.id, catalogVersion: 'v1', tier: entry.tier, rarity: entry.rarity,
           stats: structuredClone(entry.stats) as ItemStats, quantity, origin: grant.origin, binding: entry.binding });
         free -= 1; remaining -= quantity;
       }
@@ -112,17 +113,31 @@ export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: 
         if (grant.origin === 'expedition') convert(entry.id, remaining, salvageSellValue(rules));
         else plan.rejected.push({ ...grant, quantity: remaining });
       }
+  }
+  for (const grant of rewards) {
+    const grantCatalog = isRulesV4(rules) ? retainedCatalog(grant.catalogVersion) : catalog;
+    const entry = validGrant(grant, grantCatalog);
+    if ('stackLimit' in entry) {
+      if (grant.catalogVersion !== 'v1') throw new RangeError('Stackable items use the retained catalog');
+      placeStack(grant, entry);
       continue;
     }
     const fit = Math.min(free, grant.quantity);
     for (let i = 0; i < fit; i++) {
-      plan.retained.push({ catalogId: entry.id, catalogVersion: catalog.version, tier: entry.tier, rarity: entry.rarity,
+      plan.retained.push({ catalogId: entry.id, catalogVersion: grantCatalog.version, tier: entry.tier, rarity: entry.rarity,
         stats: structuredClone(entry.stats) as ItemStats, quantity: 1, origin: grant.origin, binding: entry.binding });
     }
     free -= fit;
     const rest = grant.quantity - fit;
     if (rest === 0) continue;
-    if (grant.origin === 'expedition') convert(entry.id, rest, entry.npcSellValue!);
+    if (grant.origin === 'expedition' && grantCatalog.version === 'v2') {
+      const unitYield = salvageYield({ catalogVersion: 'v2', catalogId: entry.id, tier: entry.tier, rarity: entry.rarity })!;
+      const quantity = safeProduct(rest, unitYield);
+      plan.overflowSalvage = (plan.overflowSalvage ?? 0) + quantity;
+      if (!Number.isSafeInteger(plan.overflowSalvage)) throw new RangeError('Overflow Salvage exceeds the safe integer range');
+      (plan.boundOverflow ??= []).push({ catalogId: entry.id, catalogVersion: 'v2', salvage: quantity });
+      placeStack({ catalogId: CATALOG_V1.salvage.id, catalogVersion: 'v1', origin: 'expedition', quantity }, CATALOG_V1.salvage);
+    } else if (grant.origin === 'expedition') convert(entry.id, rest, entry.npcSellValue!);
     else plan.rejected.push({ ...grant, quantity: rest });
   }
   plan.stacked = [...added].map(([itemId, quantity]) => ({ itemId, quantity }));
@@ -131,19 +146,19 @@ export function planInventoryGrant(inventory: readonly ItemInstance[], rewards: 
 }
 
 /** Spends `100 × current level` XP per level-up, repeatedly. Levels grant no attribute points and no stamina. */
-export function applyXp(level: number, xp: number, award: number): Progression {
-  const maximum = RULES_V1.attributes.maximumLevel;
+export function applyXp(level: number, xp: number, award: number, rules: Rules = RULES_V1): Progression {
+  const maximum = maximumProgressionLevel(rules);
   if (!Number.isSafeInteger(level) || level < 1 || level > maximum || !Number.isSafeInteger(xp) || xp < 0
     || !Number.isSafeInteger(award) || award < 0) throw new RangeError('Invalid progression input');
   let remaining = xp + award;
   if (!Number.isSafeInteger(remaining)) throw new RangeError('XP exceeds the safe integer range');
   let next = level;
   while (next < maximum) {
-    const cost = RULES_V1.progression.xpPerCurrentLevel * next;
+    const cost = rules.progression.xpPerCurrentLevel * next;
     if (remaining < cost) break;
     remaining -= cost; next += 1;
   }
-  return { level: next, xp: remaining };
+  return { level: next, xp: isRulesV4(rules) && next === maximum ? 0 : remaining };
 }
 
 /**
@@ -157,8 +172,7 @@ export function historicalGearScore(items: readonly ScoredItem[], previousMax: n
   const best = { oneHand: 0, twoHand: 0, offHand: 0, head: 0, body: 0, feet: 0 };
   const { gearDamageWeight, gearArmorWeight } = RULES_V1.leagues;
   for (const item of items) {
-    if (item.catalogVersion !== CATALOG_V1.version) continue;
-    const entry = entryFor(CATALOG_V1, item.catalogId);
+    const entry = catalogItem(item.catalogVersion, item.catalogId);
     if (!entry) continue;
     const { damage, armor, intervalMs } = item.stats;
     if (![damage, armor, intervalMs].every(value => Number.isFinite(value) && value >= 0)) throw new RangeError('Invalid item stats');
@@ -184,7 +198,7 @@ export function shopOffer(catalogId: string, catalog: Catalog): ShopOffer | null
     return { catalogId: entry.id, catalogVersion: catalog.version, requiredLevel: entry.tier, merchant: 'healer', currency: 'money', unitPrice: entry.moneyPrice };
   }
   const entry = entryFor(catalog, catalogId);
-  if (!entry) return null;
+  if (!entry || (entry.tier !== 1 && entry.tier !== 5 && entry.tier !== 10)) return null;
   const merchant: Merchant = entry.slot === 'weapon' ? 'weaponsmith' : 'armorer';
   const base = { catalogId: entry.id, catalogVersion: catalog.version, requiredLevel: entry.tier, merchant };
   if (entry.moneyPrice !== null) return { ...base, currency: 'money', unitPrice: entry.moneyPrice };

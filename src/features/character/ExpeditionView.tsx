@@ -38,7 +38,9 @@ import type { ActivitySummary, RevealedTimeline } from '@contracts/events';
 import type { OwnerState, PublicActor } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
 import { useSoundScene } from '../audio/sound';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { boundOverflowLines } from '../messages/notifications';
+import { deepAttemptStillUsed, DEEP_NEXT_ATTEMPT } from '../schedule/deep-schedule-state';
+import { CATALOG_V2, DEEP_DEPTHS } from '@domain/catalog-v2';
 import {
   EXPEDITION_ENCOUNTERS, EXPEDITION_MS, expeditionRevealMarks, isFinal, renderExpeditionStage, timelineGladiator, type ExpeditionSceneState, type JourneyPoint,
   type VisibleStage,
@@ -56,7 +58,7 @@ import { slotTimeText } from '../schedule/slot-time';
 import { restingGain } from '../schedule/rest-stamina';
 import { settledActivity } from './activity-status';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
-import { campBanner, campPhase, tripMarks } from './trip-text';
+import { campBanner, campPhase, matchesSoloTrip, tripMarks } from './trip-text';
 import { TripBar } from './TripBar';
 import { TripMarks } from './TripMarks';
 import styles from './ExpeditionView.module.css';
@@ -96,10 +98,10 @@ declare global {
   interface Window { __cloudiatorExpedition?: ExpeditionTestHook }
 }
 
-const ENVIRONMENTS: ExpeditionEnvironment[] = ['woodland', 'outpost', 'mountain'];
+const ENVIRONMENTS = Object.keys(CATALOG_V2.expeditions) as (keyof typeof CATALOG_V2.expeditions)[];
 const TICK_MS = 250;
 /** Encounter numbers in words: a health or phase text never repeats a log line's "Encounter N". */
-const ORDINALS = ['first', 'second', 'third'];
+const ORDINALS = ['first', 'second', 'third', 'fourth'];
 let activeLoops = 0;
 
 const day = (ms: number) => new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(ms);
@@ -121,13 +123,13 @@ function environmentOf(timeline: RevealedTimeline | null, actor: PublicActor | n
   const located = actor?.location.startsWith('expedition:') ? actor.location.slice('expedition:'.length) : null;
   if (located && (ENVIRONMENTS as string[]).includes(located)) return located as ExpeditionEnvironment;
   const departure = timeline?.stages.find(s => s.kind === 'depart')?.label.toLowerCase() ?? '';
-  return ENVIRONMENTS.find(id => departure.includes(CATALOG_V1.expeditions[id].name.toLowerCase())) ?? null;
+  return ENVIRONMENTS.find(id => departure.includes(CATALOG_V2.expeditions[id].name.toLowerCase())) ?? null;
 }
 
 /** 'light-boots:1:uncommon' → 'Light boots (tier 1, uncommon)'; 'salvage' → 'Salvage'. */
 function itemName(catalogId: string, tier: number, rarity: string): string {
   const template = catalogId.split(':')[0];
-  const base = CATALOG_V1.items[catalogId]?.name ?? capital(template.replace(/-/g, ' '));
+  const base = CATALOG_V2.items[catalogId]?.name ?? capital(template.replace(/-/g, ' '));
   return template === 'salvage' ? base : `${base} (tier ${tier}, ${rarity})`;
 }
 function rewardLines(summary: ActivitySummary): string[] {
@@ -138,6 +140,7 @@ function rewardLines(summary: ActivitySummary): string[] {
     r.renown ? `+${r.renown} renown` : null,
     r.attributePoints ? `+${r.attributePoints} attribute points` : null,
     ...r.items.map(item => `${itemName(item.catalogId, item.tier, item.rarity)} ×${item.quantity}`),
+    ...boundOverflowLines(r.boundOverflow),
     r.overflowMoney ? `+${r.overflowMoney} gold for items that did not fit` : null,
   ].filter((line): line is string => !!line);
 }
@@ -171,7 +174,7 @@ function healthText(state: ExpeditionSceneState): { label: string; recovers: boo
   return {
     label: `Health ${fight?.inProgress ? 'during' : 'after'} the ${which} encounter`,
     // After a won encounter that is not the last the server heals the gladiator before the next one.
-    recovers: fight?.outcome === 'victory' && state.hp.encounter < EXPEDITION_ENCOUNTERS,
+    recovers: fight?.outcome === 'victory' && state.hp.encounter < (state.encounterCount ?? EXPEDITION_ENCOUNTERS),
   };
 }
 
@@ -271,17 +274,17 @@ const sectionTag = (level: HeadingLevel) => (level === 1 ? 'h2' : 'h3');
  * settled `summary` still shows its outcome and credited rewards, and a spectator (no summary) is told the result stays in
  * the recent results.
  */
-export function ExpeditionUnavailable({ fixture, reason, overCamp = false, summary = null }: {
-  fixture: boolean; reason: 'not-found' | 'unavailable' | 'not-yet' | 'expired'; overCamp?: boolean; summary?: ActivitySummary | null;
+export function ExpeditionUnavailable({ fixture, reason, overCamp = false, summary = null, deep = false }: {
+  fixture: boolean; reason: 'not-found' | 'unavailable' | 'not-yet' | 'expired'; overCamp?: boolean; summary?: ActivitySummary | null; deep?: boolean;
 }) {
   const titleId = useId();
   const Title = titleTag(overCamp ? 2 : 1);
   return <section className={`${styles.card} ${styles.missing}`} aria-labelledby={titleId}>
-    <Title id={titleId}>{reason === 'not-yet' ? 'This expedition is not available yet' : reason === 'expired' ? 'This expedition’s replays are no longer kept'
+    <Title id={titleId}>{deep ? 'The Deep' : reason === 'not-yet' ? 'This expedition is not available yet' : reason === 'expired' ? 'This expedition’s replays are no longer kept'
       : 'This expedition is not available'}</Title>
     {reason === 'expired' && summary ? <>
-      <strong className={styles.verdict}>{summary.success ? 'Success' : 'Defeated'}</strong>
-      {summary.success ? <><p className={styles.note}>Credited rewards</p>
+      <strong className={styles.verdict}>{deep ? summary.success ? 'Delve cleared' : 'Delve ended' : summary.success ? 'Success' : 'Defeated'}</strong>
+      {summary.success || deep ? <><p className={styles.note}>{deep ? 'You kept the rewards from cleared encounters.' : 'Credited rewards'}</p>
         <ul className={styles.rewards}>{rewardLines(summary).map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ul></>
         : <p className={styles.note}>No rewards are credited after a defeat.</p>}
       <p>Detailed replays are kept for seven days; the result and the credited rewards stay in your history for 90 days.</p>
@@ -293,11 +296,14 @@ export function ExpeditionUnavailable({ fixture, reason, overCamp = false, summa
   </section>;
 }
 
-export function ExpeditionView({ reads, activityId, fixture, startMinute = null, play = null, onPlay, revision, world, worldFailed = false, owner, ownerLoading = false, overCamp }: {
+export function ExpeditionView({ reads, activityId, fixture, startMinute = null, play = null, onPlay, revision, world, worldFailed = false, owner, ownerLoading = false, overCamp,
+  deep = false, onBackToDeep }: {
   reads: ExpeditionReads;
   activityId: string;
   /** Fixture preview: links keep mode=fixture. */
   fixture: boolean;
+  deep?: boolean;
+  onBackToDeep?(): void;
   /** Fixture preview only: open at this minute of the expedition, then run in real time. */
   startMinute?: number | null;
   /**
@@ -323,6 +329,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   /** Over the camp: Watch replay opens the replay scene (at an encounter's stage), and there is no Camp link. */
   overCamp?: { onWatch(stageId: string): void };
 }) {
+  const encounterCount = deep ? 4 : 3;
   const [bridge] = useState(createSceneBridge);
   const clock = useRef<{ anchorMs: number; at: number; frozen: number | null } | null>(null);
   const now = useCallback(() => {
@@ -372,16 +379,21 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
     setDisplayMs(now());
   }, [now, startMinute, timeline]);
 
-  const state = useMemo(() => (timeline && displayMs !== null ? renderExpeditionStage(timeline, displayMs) : null), [timeline, displayMs]);
+  const state = useMemo(() => (timeline && displayMs !== null ? renderExpeditionStage(timeline, displayMs, encounterCount) : null), [timeline, displayMs, encounterCount]);
 
   // Identity (plan Review Focus 1): the world's actor on this activity, else the gladiator of the whole timeline as read (on the
   // live server that is known from the first fight's reveal, and the world names the gladiator before it), never the stages the
   // replay clock has revealed. Only the owner's timeline carries a summary; otherwise the owner's id is compared.
   const whole = useMemo(() => (timeline ? timelineGladiator(timeline) : null), [timeline]);
   const byActivity = world?.actors.find(a => a.activityId === activityId) ?? null;
+  const correctTrip = matchesSoloTrip(deep, timeline, byActivity?.location ?? null);
   const gladiatorId = byActivity?.gladiatorId ?? whole?.id ?? null;
   const byId = gladiatorId ? world?.actors.find(a => a.gladiatorId === gladiatorId) ?? null : null;
-  const environment = environmentOf(timeline, byActivity);
+  const environment = deep ? 'deep' : environmentOf(timeline, byActivity);
+  const activeDepth = owner?.currentActivity?.kind === 'deep' && owner.currentActivity.id === activityId ? owner.currentActivity.depth : null;
+  const depth = timeline?.summary?.deep?.depth ?? timeline?.completion?.deep?.depth
+    ?? activeDepth ?? Number(byActivity?.location.split(':')[1] ?? 0);
+  const depthInfo = depth === 15 || depth === 20 || depth === 25 || depth === 30 ? DEEP_DEPTHS[depth] : null;
   const isOwner = !!timeline?.summary || (!!owner && owner.gladiatorId === gladiatorId);
   const name = byActivity?.name ?? byId?.name ?? (isOwner ? owner?.name ?? null : null);
   const silhouettes = (byActivity?.equipmentSilhouettes ?? whole?.equipmentSilhouettes ?? []).join('|');
@@ -428,8 +440,8 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   const plan = useMemo(() => {
     if (!timeline || !walkMs || boundary === null) return null;
     const cut = { ...timeline, stages: timeline.stages.filter(stage => stage.revealedAtMs <= boundary) };
-    return planTrip(cut, { walkMs, resting, nowMs: boundary });
-  }, [boundary, resting, timeline, walkMs]);
+    return planTrip(cut, { walkMs, resting, nowMs: boundary, encounterCount });
+  }, [boundary, resting, timeline, walkMs, encounterCount]);
   const planRef = useRef(plan);
   useEffect(() => { planRef.current = plan; }, [plan]);
 
@@ -543,7 +555,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
       if (document.visibilityState !== 'visible' || !timelineRef.current || !clock.current) return;
       const t = now();
       setDisplayMs(t);
-      if (passedRevealMark(marks.current, renderExpeditionStage(timelineRef.current, t))) void read();
+      if (passedRevealMark(marks.current, renderExpeditionStage(timelineRef.current, t, encounterCount))) void read();
       const p = planRef.current;
       if (modeRef.current !== 'trip' || !p) return;
       const at = position();
@@ -556,7 +568,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
     };
     const timer = window.setInterval(tick, TICK_MS);
     return () => { window.clearInterval(timer); activeLoops -= 1; };
-  }, [limitOf, now, position, read, toLive]);
+  }, [limitOf, now, position, read, toLive, encounterCount]);
 
   // What the scene and the panels show: the display clock live, the replay clock's display time in the whole-trip replay. The
   // whole-trip replay is shown while the trip's replays are kept (an expired one is the live view's "no longer kept") and while it
@@ -570,9 +582,9 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   const capMs = plan && timeline && displayMs !== null ? capOf(plan, timeline, displayMs) : null;
   const frame = tripMode && plan ? tripFrame(plan, within(positionMs, 0, capMs ?? plan.totalMs)) : null;
   const shownMs = frame ? frame.displayMs : tripMode ? departureMs : null;
-  const shown = useMemo(() => (shownMs !== null && timeline ? renderExpeditionStage(timeline, shownMs) : state), [shownMs, state, timeline]);
-  useLiveCombatSounds((!tripMode || playing) && shown?.route?.then === 'fight' ? shown.battle : null, tripMode ? 'trip' : 'live');
-  useLiveRewardSound(!fixture && !failure && !tripMode && isOwner ? owner : null,
+  const shown = useMemo(() => (shownMs !== null && timeline ? renderExpeditionStage(timeline, shownMs, encounterCount) : state), [shownMs, state, timeline, encounterCount]);
+  useLiveCombatSounds(correctTrip && (!tripMode || playing) && shown?.route?.then === 'fight' ? shown.battle : null, tripMode ? 'trip' : 'live');
+  useLiveRewardSound(correctTrip && !fixture && !failure && !tripMode && isOwner ? owner : null,
     activityId, !!state?.progress && !state.complete, state?.complete ? state.summary : null);
   /** The display time the scene draws (and the test hook reports): the replay's, the departure's while it is prepared, or now. */
   const drawn = useRef<{ trip: boolean; departureMs: number | null }>({ trip: false, departureMs: null });
@@ -583,8 +595,8 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   }, [now, position]);
   const sceneState = useCallback(() => {
     const t = timelineRef.current;
-    return t && clock.current ? renderExpeditionStage(t, drawnMs()) : null;
-  }, [drawnMs]);
+    return t && clock.current ? renderExpeditionStage(t, drawnMs(), encounterCount) : null;
+  }, [drawnMs, encounterCount]);
   /** The camp chapter at the replay clock, read every frame by the viewport (Task 10: the camp's gate and beds draw it). */
   const vignetteNow = useCallback(() => {
     const p = planRef.current;
@@ -626,7 +638,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
       state: () => {
         const t = timelineRef.current;
         if (!t || !clock.current) return null;
-        const s = renderExpeditionStage(t, drawnMs());
+        const s = renderExpeditionStage(t, drawnMs(), encounterCount);
         return {
           activityId: s.activityId, phase: s.phase, displayNowMs: s.displayNowMs, minute: s.progress?.minute ?? null, labels: s.stages.map(x => x.label),
           current: s.current?.label ?? null, hp: s.hp, route: s.route, replays: s.stages.filter(x => x.replay).map(x => x.id), complete: s.complete,
@@ -656,16 +668,17 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
       seek: ms => hold(ms, true),
     };
     return () => { delete window.__cloudiatorExpedition; };
-  }, [bridge, count, drawnMs, environment, hold, name, now, isOwner, position]);
+  }, [bridge, count, drawnMs, environment, hold, name, now, isOwner, position, encounterCount]);
 
-  useSoundScene(!failure && state && shown && (state.stages.length > 0 || byActivity) ? 'expedition' : null);
-  if (failure) return <ExpeditionUnavailable fixture={fixture} reason={failure} overCamp={!!overCamp} />;
+  useSoundScene(correctTrip && !failure && state && shown && (state.stages.length > 0 || byActivity) ? 'expedition' : null);
+  if (!correctTrip) return <ExpeditionUnavailable fixture={fixture} reason="not-found" overCamp={!!overCamp} deep={deep} />;
+  if (failure) return <ExpeditionUnavailable fixture={fixture} reason={failure} overCamp={!!overCamp} deep={deep} />;
   if (!timeline || !state || !shown) return <p role="status">Loading the expedition…</p>;
   // Cleanup has removed every stage of an expedition whose replays are no longer kept (Task 22.5): its saved outcome only.
-  if (!state.stages.length && state.replayExpired) return <ExpeditionUnavailable fixture={fixture} reason="expired" summary={state.summary} overCamp={!!overCamp} />;
+  if (!state.stages.length && state.replayExpired) return <ExpeditionUnavailable fixture={fixture} reason="expired" summary={state.summary} overCamp={!!overCamp} deep={deep} />;
   // A guessed or unknown activity: nothing revealed, and nobody in the world on it (Review Focus 3).
   if (!state.stages.length && !byActivity) {
-    return world || worldFailed ? <ExpeditionUnavailable fixture={fixture} reason="not-yet" overCamp={!!overCamp} />
+    return world || worldFailed ? <ExpeditionUnavailable fixture={fixture} reason="not-yet" overCamp={!!overCamp} deep={deep} />
       : <p role="status">Loading the expedition…</p>;
   }
 
@@ -673,7 +686,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   const Title = titleTag(level);
   const Section = sectionTag(level);
   const campHref = fixture ? '/game/?mode=fixture' : '/game/';
-  const expedition = environment ? CATALOG_V1.expeditions[environment].name : 'Expedition';
+  const expedition = deep ? 'The Deep' : Object.values(CATALOG_V2.expeditions).find(route => route.id === environment)?.name ?? 'Expedition';
   const vignette = frame?.vignette ?? null;
   const ownerMaximum = gain ? gain.maximum : null;
   const text = vignette
@@ -700,7 +713,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
     <section className={styles.view} aria-labelledby={titleId}>
       <header className={styles.header}>
         <div className={styles.heading}>
-          <p className="eyebrow">{who ? `EXPEDITION · ${who}` : 'EXPEDITION'}</p>
+          <p className="eyebrow">{deep ? depthInfo && `Depth ${depthInfo.level}` : who ? `EXPEDITION · ${who}` : 'EXPEDITION'}</p>
           <Title id={titleId}>{expedition}</Title>
         </div>
         <div className={styles.modes}>
@@ -710,12 +723,12 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
               {offerTrip && <button ref={watchRef} type="button" className={styles.rewind} aria-label="Watch from the start" title="Watch from the start"
                 onClick={() => toTrip('leaving', true)}><span aria-hidden="true">⏪</span>{compact ? null : <span> Watch from the start</span>}</button>}
             </> : offerTrip ? <button ref={watchRef} type="button" className={styles.wholeTrip} onClick={() => toTrip('leaving', true)}>
-              <span aria-hidden="true">▶ </span>Watch the whole trip</button> : null}
+              <span aria-hidden="true">▶ </span>{deep ? 'Replay' : 'Watch the whole trip'}</button> : null}
         </div>
         {!overCamp && <Link className={styles.camp} href={campHref}>Camp</Link>}
       </header>
 
-      {environment ? <ExpeditionViewport environment={environment} state={sceneState} look={look} bridge={bridge} reducedMotion={reduced} banner={banner} wander={!frame}
+      {environment ? <ExpeditionViewport environment={environment} deepDepth={depthInfo?.level} state={sceneState} look={look} bridge={bridge} reducedMotion={reduced} banner={banner} wander={!frame}
         vignette={tripMode ? vignetteNow : undefined}
         label={`Isometric view of the ${expedition}. The gladiator travels automatically; drag or use the arrow keys to look around, plus and minus to zoom, F to follow.`} />
         : <div className={styles.placeholder}>The scene appears once the departure is revealed.</div>}
@@ -746,14 +759,23 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
             <span className={styles.trackFill} style={{ width: `${100 * (progress?.fraction ?? 0)}%` }} />
             <span className={styles.position} style={{ left: `${100 * (progress?.fraction ?? 0)}%` }} />
           </div>
-          {progress && <TripMarks marks={tripMarks(state, progress.startMs, clockMode)} fraction={progress.fraction}
+          {progress && <TripMarks marks={tripMarks(state, progress.startMs, clockMode, depthInfo?.names)} fraction={progress.fraction}
             onFight={tripRuledOut ? undefined : fight => toTrip(`fight-${fight}`, true)} />}
         </div>}
 
       <div className={styles.columns}>
         <section className={styles.card} role="region" aria-labelledby={resultId}>
           <Section id={resultId}>Result</Section>
-          {!resultShown ? (shown.phase === 'safe-return' ? <p>No rewards: a defeat ends the remaining encounters, and the gladiator keeps all gear.</p>
+          {deep ? <>
+            {resultShown && state.complete && <p className={styles.verdict}>{state.outcome === 'failure' ? 'Delve ended' : 'Delve cleared'}</p>}
+            {resultShown && state.complete && isOwner && summary && <>
+              <p>You kept the rewards from cleared encounters.</p>
+              <ul className={styles.rewards}>{rewardLines(summary).map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ul>
+              {deepAttemptStillUsed(departureMs, displayMs) && <p>{DEEP_NEXT_ATTEMPT}</p>}
+              {onBackToDeep ? <button type="button" onClick={onBackToDeep}>Back to The Deep</button>
+                : <Link href="/game/?menu=schedule&deep=1">Back to The Deep</Link>}
+            </>}
+          </> : !resultShown ? (shown.phase === 'safe-return' ? <p>No rewards: a defeat ends the remaining encounters, and the gladiator keeps all gear.</p>
             : <p className={styles.note}>The result is known when the expedition returns at minute 80.</p>)
             : state.phase === 'safe-return' ? <p>No rewards: a defeat ends the remaining encounters, and the gladiator keeps all gear.</p>
               : !state.complete ? <p className={styles.note}>The result is known when the expedition returns at minute 80.</p>

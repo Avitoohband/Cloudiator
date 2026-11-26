@@ -53,9 +53,9 @@ test('reads the owner\'s newest 20 settled results from the server\'s now, newes
   expect(requests.map(r => r.table)).toEqual(['world_revision', 'activities']);
   const query = requests[1].query;
   expect(query.get('select')).toBe('id,slot_index,settled_at_ms,summary,destination:requested->>expeditionId,gladiators(level,xp,newer:activities(count))');
-  // Completed and revealed (settled at or before the server's now), never a rest, in the five kinds that earn something, with a summary.
+  // Completed and revealed (settled at or before the server's now), never a rest, in the kinds that earn something, with a summary.
   expect(query.get('status')).toBe('eq.completed');
-  expect(query.get('resolved_kind')).toBe('in.(training,expedition,arena,tournament,dungeon)');
+  expect(query.get('resolved_kind')).toBe('in.(training,expedition,arena,tournament,dungeon,deep)');
   expect(query.get('summary')).toBe('not.is.null');
   expect(query.get('settled_at_ms')).toBe(`lte.${SERVER_NOW}`);
   expect(query.get('order')).toBe('settled_at_ms.desc,slot_index.desc');

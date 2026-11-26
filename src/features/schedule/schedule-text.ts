@@ -2,9 +2,11 @@
 // one costs and does, which part is running, and what a saved day says. Pure, so the panel only lays them out. The rules
 // come from the rules given (`RULES_V1` by default; the active rules' since Patch 1.6: stamina costs, the Arena bout's timing,
 // the tournament's days, hour and entry, the parts Arena and dungeons may take), never from numbers written here.
-import type { ActivityChoice, DayScheduleValue, Phase, Schedule } from '@contracts/commands';
+import type { ActivityChoice, DayScheduleValue, ExpeditionId, Phase, Schedule } from '@contracts/commands';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2, isNewDungeonId, PVE_DUNGEONS } from '@domain/catalog-v2';
 import { slotAt } from '@domain/clock';
+import { expeditionReward } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import { hasV2Economy, isRulesV3 } from '@domain/rules';
 import { choiceAllowedInPhase } from '@domain/schedule-choice';
@@ -31,23 +33,33 @@ const EXPEDITIONS = (Object.keys(CATALOG_V1.expeditions) as (keyof typeof CATALO
   .map((expeditionId): ActivityChoice => ({ kind: 'expedition', expeditionId }));
 const DUNGEONS = Object.values(CATALOG_V1.dungeons).map(({ id }): ActivityChoice => ({ kind: 'dungeon', dungeonId: id }));
 const CHOICES: ActivityChoice[] = [{ kind: 'training' }, { kind: 'rest' }, { kind: 'arena' }, ...EXPEDITIONS, ...DUNGEONS];
+function allChoices(rules: Rules): ActivityChoice[] {
+  if (rules.version !== 'v4') return CHOICES;
+  return [{ kind: 'training' }, { kind: 'rest' }, { kind: 'arena' },
+    ...(Object.keys(CATALOG_V2.expeditions) as ExpeditionId[]).map((id): ActivityChoice => ({ kind: 'expedition', expeditionId: id })),
+    ...Object.values(CATALOG_V2.dungeons).map(({ id }): ActivityChoice => ({ kind: 'dungeon', dungeonId: id }))];
+}
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function destination(choice: ActivityChoice) {
-  if (choice.kind === 'expedition') return CATALOG_V1.expeditions[choice.expeditionId];
-  if (choice.kind === 'dungeon') return CATALOG_V1.dungeons[choice.dungeonId];
+export function destination(choice: ActivityChoice) {
+  if (choice.kind === 'expedition') return CATALOG_V2.expeditions[choice.expeditionId];
+  if (choice.kind === 'dungeon') return CATALOG_V2.dungeons[choice.dungeonId];
   return null;
 }
 
 /** The select value also distinguishes two saved choices of the same kind. */
 export function choiceKey(choice: ActivityChoice): string {
   if (choice.kind === 'expedition') return `expedition:${choice.expeditionId}`;
-  if (choice.kind === 'dungeon') return `dungeon:${choice.dungeonId}`;
+  if (choice.kind === 'dungeon') return `dungeon:${choice.dungeonId}${choice.dungeonMode === 'challenge' ? ':challenge' : ''}`;
   return choice.kind;
 }
 
-export function choiceOf(value: string): ActivityChoice | undefined {
-  return CHOICES.find(choice => choiceKey(choice) === value);
+export function choiceOf(value: string, rules: Rules = RULES_V1): ActivityChoice | undefined {
+  if (rules.version === 'v4' && value.endsWith(':challenge')) {
+    const choice = allChoices(rules).find(choice => choiceKey(choice) === value.slice(0, -':challenge'.length));
+    return choice?.kind === 'dungeon' && isNewDungeonId(choice.dungeonId) ? { ...choice, dungeonMode: 'challenge' } : undefined;
+  }
+  return allChoices(rules).find(choice => choiceKey(choice) === value);
 }
 
 /**
@@ -55,7 +67,7 @@ export function choiceOf(value: string): ActivityChoice | undefined {
  * the level has opened and the phase permits.
  */
 export function choicesFor(phase: Phase, level: number, rules: Rules = RULES_V1): ActivityChoice[] {
-  return CHOICES.filter(choice => {
+  return allChoices(rules).filter(choice => {
     const place = destination(choice);
     return choiceAllowedInPhase(phase, choice, rules) && (place === null || level >= place.requiredLevel);
   });
@@ -63,7 +75,7 @@ export function choicesFor(phase: Phase, level: number, rules: Rules = RULES_V1)
 
 /** The destinations this phase permits that a player of `level` has yet to unlock. */
 export function lockedChoices(phase: Phase, level: number, rules: Rules = RULES_V1): ActivityChoice[] {
-  return CHOICES.filter(choice => {
+  return allChoices(rules).filter(choice => {
     const place = destination(choice);
     return place !== null && level < place.requiredLevel && choiceAllowedInPhase(phase, choice, rules);
   });
@@ -125,11 +137,11 @@ export function choiceHint(choice: ActivityChoice, clock: ClockMode, rules: Rule
     return hasV2Economy(rules) ? '3 rooms, then the boss. Players group first. Eligible bots and hired fighters fill open seats. '
       + `Costs ${rules.activityStamina.dungeon} base stamina.` : 'Dungeon';
   }
-  const cost = staminaText(rules.activityStamina[choice.kind]);
   switch (choice.kind) {
     case 'training': return trainingHint(room, rules.activityStamina.training);
-    case 'rest': return `Recovers stamina. ${cost}`;
-    case 'expedition': return `Gathers loot and gold over the slot. ${cost}`;
+    case 'rest': return `Recovers stamina. ${staminaText(rules.activityStamina.rest)}`;
+    case 'expedition': return `Gathers loot and gold over the slot. ${staminaText(rules.activityStamina.expedition)}`;
+    case 'deep': return '45 base stamina';
     case 'arena': {
       const { utcWeekdays, hourUtc, minuteUtc } = rules.tournament;
       const days = utcWeekdays.map(day => WEEKDAYS[day]).join(' and ');
@@ -138,6 +150,7 @@ export function choiceHint(choice: ActivityChoice, clock: ClockMode, rules: Rule
       const bout = bouts > 1
         ? `${bouts} bouts against ${bouts} different opponents, all revealed at minute ${rules.arena.revealAfterMs / MINUTE_MS}, rewards at ${rules.clock.slotMs / MINUTE_MS}.`
         : `Bout revealed at minute ${rules.arena.revealAfterMs / MINUTE_MS}, rewards at ${rules.clock.slotMs / MINUTE_MS}.`;
+      const cost = staminaText(rules.activityStamina.arena);
       const evening = bouts > 1 ? cost.replace(/\.$/, ' for the evening.') : cost;
       const tournament = `${days} ${utcClockText(hourUtc, minuteUtc, clock)}: the tournament.`;
       const entry = tournamentEntryText(rules);
@@ -153,7 +166,13 @@ export const TROLL_HALL_ADVICE = 'Troll Hall hits hard: bring medium or heavy ar
  * entry screen says so): `TROLL_HALL_ADVICE` for Troll Hall; null for any other choice and before v3.
  */
 export function dungeonAdvice(choice: ActivityChoice | { kind: 'dungeon'; dungeonId: string }, rules: Rules = RULES_V1): string | null {
-  return isRulesV3(rules) && choice.kind === 'dungeon' && choice.dungeonId === 'troll-hall' ? TROLL_HALL_ADVICE : null;
+  if (choice.kind !== 'dungeon') return null;
+  if (isNewDungeonId(choice.dungeonId)) return PVE_DUNGEONS[choice.dungeonId].hint;
+  return (isRulesV3(rules) || rules.version === 'v4') && choice.dungeonId === 'troll-hall' ? TROLL_HALL_ADVICE : null;
+}
+
+export function expeditionXpHint(choice: ActivityChoice, rules: Rules): string | null {
+  return rules.version === 'v4' && choice.kind === 'expedition' ? `Up to ${expeditionReward(rules, choice.expeditionId).xp.toLocaleString('en-US')} XP` : null;
 }
 
 /**

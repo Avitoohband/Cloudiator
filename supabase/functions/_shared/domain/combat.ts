@@ -4,8 +4,9 @@ import { freezeDomain } from './types.ts';
 import { deriveStats } from './stats.ts';
 import { seededRandom } from './random.ts';
 import { decimal, fractionValue, multiply } from './combat-math.ts';
-import { isRulesV3 } from './rules.ts';
-import { arenaWeaponProfile } from './arena-weapons.ts';
+import { isRulesV3, isRulesV4 } from './rules.ts';
+import { prorateArenaAllocation } from './progression.ts';
+import { arenaTier10Item, arenaWeaponProfile } from './arena-weapons.ts';
 
 export { decimal, fractionValue, multiply } from './combat-math.ts';
 export type { Fraction } from './combat-math.ts';
@@ -38,9 +39,13 @@ export function roundedDamage(attacker: FighterSnapshot, defender: FighterSnapsh
 export function makeFighter(build: BuildSnapshot, context: 'arena' | 'expedition', rules: Rules): FighterSnapshot {
   if (context !== 'arena' && context !== 'expedition') throw new RangeError('Unknown combat context');
   if (!Object.hasOwn(rules.stances, build.stance)) throw new RangeError('Unknown combat stance');
-  const stats = deriveStats(build, rules);
+  const projected: BuildSnapshot = context === 'arena' && isRulesV4(rules) ? {
+    ...build, allocations: prorateArenaAllocation(build.allocations, rules.progressionPolicy.arenaFullAllocation),
+    equipment: Object.fromEntries(Object.entries(build.equipment).map(([slot, item]) => [slot, item && arenaTier10Item(item)])) as BuildSnapshot['equipment'],
+  } : build;
+  const stats = deriveStats(projected, rules);
   const v3Arena = isRulesV3(rules) && context === 'arena';
-  const weapon = build.equipment.weapon;
+  const weapon = projected.equipment.weapon;
   const profile = v3Arena && weapon ? arenaWeaponProfile(weapon, rules) : undefined;
   const intervalMs = profile?.intervalMs ?? stats.weaponIntervalMs;
   // Only the weapon component gets the bound arena bonus; Strength does not.
@@ -101,7 +106,7 @@ function publicParticipant(p: BattleParticipant): RevealedCombatant {
     attributes: copyAttributes(s.attributes), maxHealth: s.maxHealth, initialHealth: p.startingHealth ?? s.maxHealth,
     armor: s.armor, weaponDamage: s.weaponDamage, attackIntervalMs: s.attackIntervalMs,
     efficiencyBasisPoints: Math.round(s.efficiency * 10_000), equipmentSilhouettes: [...s.equipmentSilhouettes],
-    ...(s.rulesVersion === 'v3' ? { arenaHitBonus: s.arenaHitBonus! } : {}) };
+    ...(s.arenaHitBonus === undefined ? {} : { arenaHitBonus: s.arenaHitBonus }) };
 }
 
 /** Spec §7 hit probability of an attacker's effective Precision against a defender's effective Agility. */
@@ -130,22 +135,23 @@ export function criticalMultiplier(precision: number, rules: Rules): number {
 }
 
 /** Both random draws occur for every scheduled attack, even a miss. No block/evade extra rolls. */
-function attack(attacker: FighterSnapshot, defender: FighterSnapshot, rules: Rules, random: () => number) {
+function attack(attacker: FighterSnapshot, defender: FighterSnapshot, rules: Rules, random: () => number, factor?: number, cap = Infinity) {
   const hit = random() < attackHitProbability(attacker, defender, rules);
   const criticalRoll = random();
   const critical = hit && criticalRoll < criticalProbability(attacker.attributes.precision, rules);
-  const damage = hit ? roundedDamage(attacker, defender, rules, critical) : 0;
+  const damage = hit ? Math.min(cap, roundedDamage(attacker, defender, rules, critical, factor)) : 0;
   if (!Number.isSafeInteger(damage) || damage < 0) throw new RangeError('Unsafe combat damage');
   return { hit, critical, damage, defend: hit && defender.stance === 'defensive', evade: !hit };
 }
 
 /** Pure v1 simulation: consume retained rules, never a mutable current-rules/catalog singleton. */
-export function simulateBattle(input: BattleInput, seed: Seed): BattleLog {
+export function simulateBattle(input: BattleInput, seed: Seed, policy?: 'deep-final'): BattleLog {
   const { rules, fighters } = input;
   if (input.rulesVersion !== rules.version || typeof input.battleId !== 'string' || !input.battleId
     || fighters.length !== 2 || fighters[0].id === fighters[1].id
     || !positiveInteger(rules.combat.minimumIntervalMs) || !positiveInteger(rules.combat.maximumDurationMs)
-    || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER) throw new RangeError('Invalid battle input');
+    || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER
+    || (policy !== undefined && (policy !== 'deep-final' || !isRulesV4(rules)))) throw new RangeError('Invalid battle input');
   fighters.forEach(p => validateParticipant(p, rules));
   const random = seededRandom(seed);
   const participants: [RevealedCombatant, RevealedCombatant] = [publicParticipant(fighters[0]), publicParticipant(fighters[1])];
@@ -156,11 +162,17 @@ export function simulateBattle(input: BattleInput, seed: Seed): BattleLog {
   const next = fighters.map(p => p.snapshot.attackIntervalMs);
   const limit = rules.combat.maximumDurationMs;
   let durationMs = limit;
+  let deepTurns = 0;
   while (Math.min(...next) <= limit) {
     const elapsedMs = Math.min(...next);
     const group = [0, 1].filter(i => next[i] === elapsedMs);
     // Calculate the entire group against the pre-group live fighters, before applying HP changes.
-    const resolved = group.map(i => ({ i, result: attack(fighters[i].snapshot, fighters[1 - i].snapshot, rules, random) }));
+    const resolved = group.map(i => {
+      const boss = policy === 'deep-final' && i === 1;
+      const boosted = boss && hp[i] * 2 <= fighters[i].snapshot.maxHealth && ++deepTurns % 4 === 0;
+      const cap = boss ? Math.floor(fighters[0].snapshot.maxHealth * .30) : Infinity;
+      return { i, result: attack(fighters[i].snapshot, fighters[1 - i].snapshot, rules, random, boosted ? 1.15 : undefined, cap) };
+    });
     for (const { i, result } of resolved) {
       const target = 1 - i;
       const healthBefore = hp[target];

@@ -12,9 +12,11 @@ import { trainingCap } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import { deriveStats } from '@domain/stats';
 import type { BuildSnapshot, FighterSnapshot, Rules } from '@domain/types';
 import type { PublicBuild, PublicGear } from '../../lib/api/reads';
+import { displayRules } from '../../lib/rules-version';
 import { cardRules, cardSnapshot, ownBuild } from '../character/profile-card';
 import { GEAR_SLOTS } from '../inventory/gear';
 
@@ -28,8 +30,8 @@ export type DummySetup = {
 
 /** The fights' rules before 2.0: what the profile card's fighters use (v2 combat is v1's). The active rules pick v1 or v3 (`cardRules`). */
 const RULES: Rules = RULES_V1;
-/** The retained rules a fighter snapshot was made under (a practice fight's sides share them): v3's or, before 2.0, v1's. */
-const rulesOf = (snapshot: FighterSnapshot): Rules => (snapshot.rulesVersion === RULES_V3.version ? RULES_V3 : RULES);
+/** Both practice sides share the retained combat rules their snapshots use. */
+const rulesOf = (snapshot: FighterSnapshot): Rules => cardRules(displayRules(snapshot.rulesVersion));
 /** The attribute shares in the order that ties break (the listed order is also the order the leftover points go in). */
 const SHARES = {
   balanced: [['strength', 20], ['agility', 20], ['vitality', 20], ['endurance', 20], ['precision', 20]],
@@ -96,7 +98,7 @@ export const pointsLeft = (setup: DummySetup): number =>
 /** A neutral class: no multiplier on any attribute, so the dummy's attributes are exactly base 5 plus its points. */
 const NEUTRAL = 'neutral' as ClassId;
 const neutral = (rules: Rules): Rules => ({ ...rules, classes: { ...rules.classes, [NEUTRAL]: { strength: 1, agility: 1, vitality: 1, endurance: 1, precision: 1 } } });
-const NEUTRAL_RULES: Readonly<Record<string, Rules>> = { [RULES.version]: neutral(RULES), [RULES_V3.version]: neutral(RULES_V3) };
+const NEUTRAL_RULES: Readonly<Record<string, Rules>> = Object.fromEntries([RULES, RULES_V3, RULES_V4].map(rules => [rules.version, neutral(rules)]));
 
 /** Whether the setup's weapon takes both hands (its off hand is then empty). */
 export const twoHanded = (setup: Pick<DummySetup, 'gear' | 'gearLevel'>): boolean =>

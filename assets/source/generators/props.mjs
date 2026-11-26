@@ -756,7 +756,57 @@ export function renderCampProps() {
   return list.map(([name, f]) => ({ name, ...f }));
 }
 
-export function renderExpeditionProps(id) {
+function pveLandmark({ landmark, colors: [dark, mid, light] }) {
+  const P = proto(1, 1, 44, 4);
+  const { c, m, g } = P;
+  const [x, y] = g(.5, .5);
+  const lit = shade(light, mid, dark);
+  if (landmark === 'gates') {
+    c.stamp(m().polygon([[x - 10, y], [x - 10, y - 28], [x, y - 34], [x + 11, y - 29], [x + 11, y - 4], [x, y + 2]]), lit);
+    c.paint(m().rect(x - 2, y - 25, 3, 23), dark);
+    c.set(x + 5, y - 22, light);
+  } else if (landmark === 'reeds') {
+    for (const [offset, height] of [[-6, 14], [-1, 22], [5, 18], [10, 9]]) {
+      c.stamp(m().line(x + offset, y, x + offset + 3, y - height, 1.4), lit, dark);
+      c.set(x + offset + 3, y - height - 1, light);
+    }
+  } else {
+    for (const [offset, height] of [[-7, 13], [0, 24], [8, 17]]) {
+      const top = landmark === 'vents' ? x + offset - 4 : x + offset + 2;
+      c.stamp(m().polygon([[x + offset - 5, y], [top, y - height], [x + offset + 5, y - 2]]), lit);
+    }
+  }
+  return finish(P, { walkable: true, occludes: true });
+}
+
+function caveFeature(kind) {
+  const P = proto(1, 1, 42, 5);
+  const { c, m, g } = P;
+  const [x, y] = g(.5, .5);
+  const stone = shade('stone3', 'stone4', 'stone5');
+  if (kind === 'pillar') {
+    c.stamp(m().polygon([[x - 11, y], [x - 7, y - 28], [x - 2, y - 36], [x + 4, y - 28], [x + 12, y], [x, y + 4]]), stone);
+    c.paint(m().line(x - 5, y - 18, x + 5, y - 14), 'violet2');
+    c.set(x + 4, y - 14, 'violet1');
+    return finish(P, { occludes: true });
+  }
+  if (kind === 'grate') {
+    c.stamp(m().polygon([[x - 13, y - 7], [x, y - 13], [x + 13, y - 7], [x, y]]), shade('steel3', 'steel4', 'outline'));
+    for (const d of [-5, 0, 5]) c.paint(m().line(x + d - 5, y - 8, x + d + 5, y - 4), 'water2');
+  } else if (kind === 'ward') {
+    c.stamp(m().polygon([[x - 9, y], [x - 7, y - 17], [x + 7, y - 17], [x + 9, y], [x, y + 3]]), stone);
+    c.paint(m().polygon([[x, y - 15], [x + 4, y - 10], [x, y - 5], [x - 4, y - 10]]), 'violet1');
+  } else if (kind === 'bridge') {
+    c.stamp(m().polygon([[x - 14, y - 3], [x - 6, y - 13], [x + 13, y - 3], [x + 5, y + 4]]), stone);
+    c.paint(m().line(x - 11, y - 5, x + 6, y + 2), 'water3');
+  } else {
+    c.stamp(m().rect(x - 2, y - 14, 4, 15), stone);
+    c.stamp(m().ellipse(x, y - 17, 4, 5), shade('fire1', 'fire2', 'fire3'));
+  }
+  return finish(P, { walkable: true, occludes: true, ...(kind === 'lantern' ? { light: { radius: 84, color: '#ffcb42' } } : {}) });
+}
+
+export function renderExpeditionProps(id, theme) {
   const props = {
     woodland: [
       ['tree-oak/0', treeOak(10)], ['tree-oak/1', treeOak(11)], ['tree-oak/2', treeOak(12)], ['tree-pine/0', treePine(3)], ['tree-pine/1', treePine(4)],
@@ -774,7 +824,11 @@ export function renderExpeditionProps(id) {
       ['boulder/0', rock(10, 1.2)], ['boulder/1', rock(11, 0.9)], ['rock-small', rock(12, 0.6)], ['crystal', crystal()], ['bones', bones()],
       ['dead-tree', deadTree()], ['tent-small', tentSmall('crimson')], ['campfire/0', campfire(0)], ['campfire/1', campfire(1)], ['campfire/2', campfire(2)],
     ],
-  }[id];
+  }[theme?.base ?? id];
+  if (theme) props.push(['pve-landmark', pveLandmark(theme)]);
+  if (theme?.landmark === 'cave') {
+    for (const kind of ['pillar', 'grate', 'ward', 'bridge', 'lantern']) props.push([`deep-${kind}`, caveFeature(kind)]);
+  }
   return props.map(([name, f]) => ({ name, ...f }));
 }
 

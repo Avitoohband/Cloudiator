@@ -1,5 +1,7 @@
 import type { ItemInstance } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
+import { catalogItem } from '@domain/catalog';
 import { HEALTH_POTION_HEAL_SHARE, isPotion, STAMINA_POTION } from '@domain/potions';
 import { forgedDamage, upgradeSuffix } from '@domain/forge';
 import { arenaWeaponProfile } from '@domain/arena-weapons';
@@ -9,8 +11,9 @@ import type { Rules } from '@domain/types';
 import atlas from '../../../public/assets/ui/icons.json' with { type: 'json' };
 
 /** One name on every item surface, including a weapon's permanent forge upgrade. */
-export const itemName = (item: Pick<ItemInstance, 'catalogId' | 'upgrade'>) => (item.catalogId === 'salvage' ? CATALOG_V1.salvage.name
-  : isPotion(item.catalogId) ? CATALOG_V1.potions[item.catalogId].name : CATALOG_V1.items[item.catalogId]?.name ?? item.catalogId) + upgradeSuffix(item);
+export const itemName = (item: Pick<ItemInstance, 'catalogId' | 'upgrade'> & Partial<Pick<ItemInstance, 'catalogVersion'>>) => (item.catalogId === 'salvage' ? CATALOG_V1.salvage.name
+  : isPotion(item.catalogId) ? CATALOG_V1.potions[item.catalogId].name : catalogItem(item.catalogVersion ?? 'v1', item.catalogId)?.name ?? item.catalogId)
+  + upgradeSuffix(item);
 
 export const itemDetail = (item: Pick<ItemInstance, 'tier' | 'rarity'>) => `Level ${item.tier} · ${item.rarity}`;
 
@@ -41,10 +44,11 @@ export const itemAtlas = {
 };
 
 export function itemIconFrame(catalogId: string) {
-  const template = CATALOG_V1.items[catalogId]?.templateId;
+  const template = CATALOG_V2.items[catalogId]?.templateId;
   const cosmetic = catalogId === 'supporter-banner' || catalogId === 'camp-dog' ? catalogId : catalogId === 'bag-slots' ? 'inventory' : undefined;
-  const name = cosmetic ?? (catalogId === 'salvage' ? 'salvage' : template ? itemFrames[template] : undefined);
-  return name ? { name, ...atlas.frames[name].frame } : null;
+  const name = cosmetic ?? (catalogId === 'salvage' ? 'salvage' : template ? itemFrames[template] ?? template : undefined);
+  const frame = name && atlas.frames[name as keyof typeof atlas.frames];
+  return frame && name ? { name, ...frame.frame } : null;
 }
 
 const attributeNames = {
@@ -52,12 +56,21 @@ const attributeNames = {
 } as const;
 const attributes = Object.keys(attributeNames) as (keyof typeof attributeNames)[];
 
-export type PresentedItem = Pick<ItemInstance, 'catalogId' | 'stats'> & Partial<Pick<ItemInstance, 'tier' | 'upgrade'>>;
+export type PresentedItem = Pick<ItemInstance, 'catalogId' | 'stats'> & Partial<Pick<ItemInstance, 'tier' | 'upgrade' | 'catalogVersion'>>;
+const dropSources: Readonly<Record<number, string>> = {
+  15: 'Slatewater Ford or The Deep', 17: 'Siltgate Cistern', 20: 'Cinderstep Pass or The Deep',
+  22: 'Ashvault Foundry', 25: 'Stormglass Ridge or The Deep', 27: 'Skychain Bastion', 30: 'Sunbreak Summit or The Deep',
+};
+export function dropOnlyItem(item: Pick<PresentedItem, 'catalogId' | 'catalogVersion' | 'tier'>) {
+  if (item.catalogVersion !== 'v2' || !item.tier || !dropSources[item.tier]) return null;
+  const entry = catalogItem(item.catalogVersion, item.catalogId);
+  return entry && entry.tier === item.tier ? { tier: item.tier, source: dropSources[item.tier] } : null;
+}
 export function itemStatLines(item: PresentedItem, rules?: Rules): [string, string][] {
   const { catalogId, stats } = item;
   if (catalogId === 'stamina-potion') return [['Restores', `+${STAMINA_POTION.restore} stamina`], ['Limit', `${STAMINA_POTION.perGameDay} a game day`]];
   if (isPotion(catalogId)) return [['Restores', `${Math.round(((rules as { potions?: { healthHealShare: number } })?.potions?.healthHealShare ?? HEALTH_POTION_HEAL_SHARE) * 100)}% of health`], ['Drunk', 'By itself in a fight']];
-  const entry = CATALOG_V1.items[catalogId];
+  const entry = catalogItem(item.catalogVersion ?? 'v1', catalogId);
   const lines: [string, string][] = [];
   if (entry?.slot === 'weapon' || stats.damage !== 0) lines.push(['Damage', String(rules ? forgedDamage({ ...item, tier: item.tier ?? entry?.tier ?? 1 }, rules) : stats.damage)]);
   if ((entry && entry.slot !== 'weapon') || stats.armor !== 0) lines.push(['Armor', String(stats.armor)]);
@@ -79,10 +92,10 @@ export const ARENA_WEAPON_NOTE = `Used in the Arena and tournaments. A renown we
  * interval 1.30 s", "Guard +15.6 armor", "Aim +0.05% to hit". Null before v3, and for anything that is not a known weapon.
  */
 export function arenaWeaponLines(item: PresentedItem & Partial<Pick<ItemInstance, 'rarity'>>, rules?: Rules): [string, string][] | null {
-  const entry = CATALOG_V1.items[item.catalogId];
+  const entry = catalogItem(item.catalogVersion ?? 'v1', item.catalogId);
   if (!rules || !isRulesV3(rules) || entry?.slot !== 'weapon') return null;
   const instance = { ...item, id: 'arena-card', ownerId: 'arena-card', tier: item.tier ?? entry.tier, rarity: item.rarity ?? entry.rarity,
-    catalogVersion: CATALOG_V1.version, quantity: 1, origin: item.catalogId.endsWith(':renown') ? 'renown' : 'shop', binding: entry.binding, reservation: null } as ItemInstance;
+    catalogVersion: item.catalogVersion ?? CATALOG_V1.version, quantity: 1, origin: item.catalogId.endsWith(':renown') ? 'renown' : 'shop', binding: entry.binding, reservation: null } as ItemInstance;
   const profile = arenaWeaponProfile(instance, rules);
   const renown = instance.origin === 'renown';
   const aim = profile.hitBonus + (renown ? rules.shops.renownHitBonus : 0);

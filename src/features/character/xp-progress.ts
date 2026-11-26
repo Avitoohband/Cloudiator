@@ -1,10 +1,10 @@
 // The XP bar's words and widths (Patch 1.9 Task 10; the approved xp-help mockup). Pure: My gladiator's bar and the corner chip's thin line
 // both read `xpView`. XP is `progression.xp`, the amount into the current level, and a level costs `xpPerCurrentLevel × level` (the
 // active rules; `applyXp` spends it). The expedition the hint speaks of pays its XP only on a win, so every line says "up to" and "can".
-import type { ActivityChoice } from '@contracts/commands';
+import type { ExpeditionId } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import { CATALOG_V1 } from '@domain/catalog-v1';
-import { expeditionReward, type ExpeditionId } from '@domain/economy';
+import { catalogForRules } from '@domain/catalog';
+import { expeditionReward, maximumProgressionLevel } from '@domain/economy';
 import { applyXp } from '@domain/inventory';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
@@ -36,12 +36,11 @@ export type XpView = {
 
 const count = (value: number) => value.toLocaleString('en-US');
 const PHASES = RULES_V1.clock.phases;
-const EXPEDITIONS = Object.values(CATALOG_V1.expeditions);
 
 /** The catalog id of an expedition location ("expedition:outpost"), or null for any other place or an unknown id. */
-function expeditionAt(location: string | null | undefined): ExpeditionId | null {
+function expeditionAt(location: string | null | undefined, rules: Rules): ExpeditionId | null {
   const id = location?.startsWith('expedition:') ? location.slice('expedition:'.length) : null;
-  return id !== null && Object.hasOwn(CATALOG_V1.expeditions, id) ? id as ExpeditionId : null;
+  return id !== null && Object.hasOwn(catalogForRules(rules).expeditions, id) ? id as ExpeditionId : null;
 }
 
 /**
@@ -49,27 +48,28 @@ function expeditionAt(location: string | null | undefined): ExpeditionId | null 
  * edited mid-slot; unknown while the world is not loaded), else the next one to run (the phases after the current slot, today's rest and then
  * tomorrow's, in the order they run), else the highest the level allows.
  */
-function nextExpedition(owner: Pick<OwnerState, 'progression' | 'schedule' | 'currentActivity'>, nowMs: number, location: string | null | undefined):
+function nextExpedition(owner: Pick<OwnerState, 'progression' | 'schedule' | 'currentActivity'>, nowMs: number, location: string | null | undefined, rules: Rules):
   { id: ExpeditionId | null; kind: 'current' | 'scheduled' | 'highest' } {
   const activity = owner.currentActivity;
   if (activity?.kind === 'expedition' && activity.status !== 'completed' && nowMs >= activity.startsAtMs && nowMs < activity.endsAtMs) {
-    return { id: expeditionAt(location), kind: 'current' };
+    return { id: expeditionAt(location, rules), kind: 'current' };
   }
   const current = Math.floor(nowMs / RULES_V1.clock.slotMs);
   for (let ahead = 1; ahead <= PHASES.length; ahead++) {
     const choice = owner.schedule[PHASES[(current + ahead) % PHASES.length]];
     if (choice.kind === 'expedition') return { id: choice.expeditionId, kind: 'scheduled' };
   }
-  return { id: highest(owner.progression.level), kind: 'highest' };
+  const highest = Object.values(catalogForRules(rules).expeditions).filter(route => route.requiredLevel <= owner.progression.level)
+    .sort((a, b) => b.requiredLevel - a.requiredLevel)[0];
+  return { id: (highest?.id as ExpeditionId | undefined) ?? null, kind: 'highest' };
 }
-
-const highest = (level: number): ExpeditionId => EXPEDITIONS.filter(e => e.requiredLevel <= level).sort((a, b) => b.requiredLevel - a.requiredLevel)[0].id as ExpeditionId;
 
 export function xpView(owner: Pick<OwnerState, 'progression' | 'schedule' | 'currentActivity'>, rules: Rules, nowMs: number, location?: string | null): XpView {
   const { level, xp } = owner.progression;
   const ruleText = `Each level costs ${rules.progression.xpPerCurrentLevel} × your level`;
   const levelText = `Level ${count(level)}`;
-  if (level >= RULES_V1.attributes.maximumLevel) {
+  const maximum = maximumProgressionLevel(rules);
+  if (level >= maximum) {
     return { max: true, levelText, valueText: 'Max level', toNextText: '', leftText: '', nextLevelText: '', ruleText, hint: null, crosses: false, fill: 1, ghost: 0, xp, need: 0 };
   }
   const need = rules.progression.xpPerCurrentLevel * level;
@@ -78,13 +78,14 @@ export function xpView(owner: Pick<OwnerState, 'progression' | 'schedule' | 'cur
     leftText: `${count(left)} XP`, nextLevelText: `Level ${count(level + 1)}`, ruleText, xp, need };
   const fill = Math.min(1, xp / need);
   try {
-    const next = nextExpedition(owner, nowMs, location);
+    const next = nextExpedition(owner, nowMs, location, rules);
     // A running expedition whose destination is not known yet is named, never guessed at: no number and no ghost.
     if (next.id === null) return { ...base, hint: 'Current expedition', crosses: false, fill, ghost: 0 };
     const award = expeditionReward(rules, next.id).xp;
-    const reached = applyXp(level, xp, award).level;
+    const reached = Math.min(maximum, applyXp(level, xp, award).level);
     const crosses = reached > level;
-    const name = next.kind === 'highest' ? `${CATALOG_V1.expeditions[next.id as keyof typeof CATALOG_V1.expeditions].name} ` : '';
+    const route = Object.values(catalogForRules(rules).expeditions).find(route => route.id === next.id);
+    const name = next.kind === 'highest' && route ? `${route.name} ` : '';
     const which = next.kind === 'current' ? 'current' : 'next';
     const hint = crosses ? `Your ${which} ${name}expedition (up to +${count(award)} XP) can level you up to Level ${count(reached)}`
       : `${which === 'current' ? 'Current' : 'Next'} ${name}expedition: up to +${count(award)} XP · ${count(left - award)} more to Level ${count(level + 1)}`;

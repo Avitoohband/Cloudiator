@@ -3,6 +3,7 @@ import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { FRAME, GROUND, clearBorder, flatten, renderLayers } from './rig.mjs';
 import { CREATURE_ACTIONS, GLADIATOR_ACTIONS } from './poses.mjs';
 import { RAMP, SKIN, body, hood, kilt, lightArmor, shield, tool, trollFeatures, weapon } from './outfits.mjs';
+import { PVE_CREATURES } from './pve30.mjs';
 
 export const CREATURES = [
   { id: 'dire-wolf', name: 'Dire Wolf', expedition: 'woodland' },
@@ -11,6 +12,7 @@ export const CREATURES = [
   { id: 'raider-archer', name: 'Raider Archer', expedition: 'outpost' },
   { id: 'rock-troll', name: 'Rock Troll', expedition: 'mountain' },
   { id: 'frost-troll', name: 'Frost Troll', expedition: 'mountain' },
+  ...PVE_CREATURES,
 ];
 
 /** Which creature appears at encounters 1, 2 and 3 of each expedition (visual variety only). */
@@ -120,8 +122,23 @@ function drawWolf(pose, palette = WOLF_PALETTES['dire-wolf']) {
   if (pose.closed) { c.set(hx + 1, hy - 1, 'outline'); c.set(hx + 2, hy - 1, 'outline'); }
   else if (pose.hurt) { c.set(hx + 1, hy - 1, 'outline'); c.set(hx + 2, hy - 2, 'outline'); }
   else { c.set(hx + 1.5, hy - 1.5, 'gold1'); c.set(hx + 1.5, hy - 0.5, 'outline'); }
+  if (palette.crest && !pose.closed) {
+    const x = bx + (palette.crest === 1 ? 3 : -2);
+    c.stamp(m().polygon([[x - 3, by - 4], [x, by - 11], [x + 5, by - 4]]), fur);
+  }
   clearBorder(c);
   return c;
+}
+
+function pveHumanoid({ colors: [dark, mid, light], boss, variant }) {
+  const ramp = { hi: light, mid, lo: dark, deep: 'outline' };
+  const skin = boss ? SKIN.stone : variant === 1 ? SKIN.tan : SKIN.dark;
+  if (boss) return { scale: 1.18, pose: { offhand: 'none' },
+    layers: [body(skin), kilt(ramp, .72), lightArmor(), trollFeatures(skin), tool('club')] };
+  const attacks = variant === 2 ? ['bow', 'shoot'] : variant === 1 ? ['spear', 'thrust'] : ['axe', null];
+  return { scale: 1, attack: attacks[1], pose: variant ? { offhand: 'none' } : {},
+    layers: [body(skin), kilt(ramp, .65), lightArmor(), hood(ramp), weapon(attacks[0]),
+      ...(variant ? [] : [shield(ramp, RAMP.steel, .88)])] };
 }
 
 export function renderCreatures() {
@@ -131,15 +148,18 @@ export function renderCreatures() {
     for (const action of CREATURE_ACTIONS) {
       let def;
       let names;
-      if (WOLF_PALETTES[creature.id]) {
+      const wolf = WOLF_PALETTES[creature.id] ?? (creature.beast && {
+        fur: [...creature.colors].reverse(), belly: 'stone2', crest: creature.variant + 1,
+      });
+      if (wolf) {
         def = WOLF_POSES[action];
         names = def.frames.map((pose, i) => {
           const name = `${creature.id}/${action}/se/${i}`;
-          frames.push({ name, canvas: drawWolf(pose, WOLF_PALETTES[creature.id]) });
+          frames.push({ name, canvas: drawWolf(pose, wolf) });
           return name;
         });
       } else {
-        const spec = HUMANOIDS[creature.id];
+        const spec = HUMANOIDS[creature.id] ?? pveHumanoid(creature);
         def = GLADIATOR_ACTIONS[action === 'attack' && spec.attack ? spec.attack : action];
         const painters = Object.fromEntries(spec.layers.map((p, i) => [`l${i}`, p]));
         names = def.frames.map((pose, i) => {

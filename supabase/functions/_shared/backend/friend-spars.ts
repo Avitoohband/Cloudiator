@@ -16,7 +16,7 @@ const uuid = (value: unknown): value is string => typeof value === 'string' && /
 
 /** Resolve the acceptance snapshot under its retained Arena rules, with no Arena assignment or outcome settlement. */
 export function simulateFriendSpar(claim: unknown): BattleLog {
-  if (!record(claim) || !uuid(claim.id) || (claim.rulesVersion !== 'v1' && claim.rulesVersion !== 'v3')
+  if (!record(claim) || !uuid(claim.id) || (claim.rulesVersion !== 'v1' && claim.rulesVersion !== 'v3' && claim.rulesVersion !== 'v4')
     || typeof claim.seed !== 'string' || !/^[a-f0-9]{16,64}$/i.test(claim.seed)
     || !Array.isArray(claim.sides) || claim.sides.length !== 2) throw new RangeError('Invalid spar recipe');
   const rules = retainedRules(claim.rulesVersion);

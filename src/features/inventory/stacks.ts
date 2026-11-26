@@ -23,7 +23,13 @@ export function isStackable(owner: OwnerState, item: ItemInstance): boolean {
  * The kind pieces stack by: the catalog id (which holds the level and the rarity) and its catalog version (pieces of two versions may
  * differ), the level and rarity themselves, and the binding.
  */
-const stackKind = (item: ItemInstance) => `${item.catalogId}|${item.catalogVersion}|${item.tier}|${item.rarity}|${item.binding}|${upgradeOf(item)}`;
+function stackKind(item: ItemInstance): string {
+  const kind = `${item.catalogId}|${item.catalogVersion}|${item.tier}|${item.rarity}|${item.binding}|${upgradeOf(item)}`;
+  if (item.catalogVersion !== 'v2') return kind;
+  const { damage, intervalMs, armor, weight, attributes } = item.stats;
+  const { strength, agility, vitality, endurance, precision } = attributes;
+  return `${kind}|${[damage, intervalMs, armor, weight, strength, agility, vitality, endurance, precision].join('|')}`;
+}
 
 /**
  * The tiles of `items`: stackable pieces of one kind (the catalog id and version, which hold the level and the rarity, and the binding)

@@ -6,6 +6,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { finished } from 'node:stream/promises';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { isNewDungeonId } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
 import { makeFighter, roundedDamage } from '../../supabase/functions/_shared/domain/combat.ts';
 import { hiredRolesFor, monsterFighter, planDungeonRun, type DungeonRunInput, type DungeonRunPlan, type DungeonSeat } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
@@ -54,7 +55,7 @@ function pin(out: string) {
 }
 
 function makeInput(row: DungeonTarget, prep: Prep): DungeonRunInput {
-  const dungeon = CATALOG_V1.dungeons[row.id as DungeonRunInput['dungeonId']];
+  const dungeon = CATALOG_V1.dungeons[row.id as keyof typeof CATALOG_V1.dungeons];
   const humans: DungeonSeat[] = row.classes.map((classId, seat) => {
     const level = prep.overLevel ? (dungeon.fullRewardsMaxLevel ?? dungeon.requiredLevel) + 1 : row.level;
     const build = buildAt(level, classId, 'sword', row.armor[seat]);
@@ -110,6 +111,7 @@ function metrics(result: DungeonRunPlan) {
       }
     }
   }
+  if (isNewDungeonId(result.dungeonId)) throw new Error('The v3 Strategy gate requires a retained dungeon');
   const reward = RULES_V3.dungeon.rewardsById[result.dungeonId];
   const seats = result.outcomes.map(outcome => ({ entered: outcome.entered, won: outcome.won, xp: outcome.rewards.xp,
     gold: outcome.rewards.money, loot: outcome.rewards.loot,

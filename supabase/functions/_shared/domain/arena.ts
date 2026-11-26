@@ -9,6 +9,7 @@ import { hasV2Economy, isRulesV3, RETAINED_RULES } from './rules.ts';
 import { seededRandom } from './random.ts';
 import { participantPotion } from './potions.ts';
 import { leaguesFor } from './leagues.ts';
+import { maximumBasePoints, maximumProgressionLevel } from './economy.ts';
 export { LEAGUES, leaguesFor } from './leagues.ts';
 
 /** Retained rules by version (rules.ts; also the tournament's registry). A fighter frozen under an unknown version fails closed. */
@@ -39,8 +40,8 @@ function sharedRules(fighters: readonly FighterSnapshot[]): Rules {
  */
 export function leagueFor(level: number, earnedPoints: number, gearHistory: number, rules: Rules = RULES_V1): LeagueId {
   const { attributes, leagues } = rules;
-  if (!Number.isSafeInteger(level) || level < 1 || level > attributes.maximumLevel
-    || !Number.isSafeInteger(earnedPoints) || earnedPoints < attributes.creationPoints || earnedPoints > attributes.maximumPoints
+  if (!Number.isSafeInteger(level) || level < 1 || level > maximumProgressionLevel(rules)
+    || !Number.isSafeInteger(earnedPoints) || earnedPoints < attributes.creationPoints || earnedPoints > maximumBasePoints(rules)
     || !Number.isFinite(gearHistory) || gearHistory < 0) throw new RangeError('Invalid league progression input');
   const index = leagues.levelWeight * level + Math.floor(earnedPoints / leagues.earnedPointsDivisor)
     + Math.floor(gearHistory / leagues.historicalGearDivisor);

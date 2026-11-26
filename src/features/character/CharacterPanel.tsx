@@ -22,6 +22,7 @@ import { menuZoom } from '../shell/menu-zoom';
 // shows, so a draft build or an open picker is kept; only History reads when it is first shown.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HistoryKind, OwnerState } from '@contracts/reads';
+import { maximumBasePoints, maximumProgressionLevel } from '@domain/economy';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -331,6 +332,20 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
         {drinking.message && <p role="status">{drinking.message}</p>}{drinking.error && <p role="alert">{drinking.error}</p>}
         {drinking.retry && <button type="button" aria-disabled={drinking.busy || undefined} onClick={() => void drinking.drink()}>Retry request</button>}
         <XpBar owner={owner} rules={rules} nowMs={now} location={location} />
+        {rules.version === 'v4' && <div className={styles.basePoints}>
+          <p><strong>Base points: {pointsTotal(owner.currentBuild.allocations)} / {maximumBasePoints(rules)}</strong></p>
+          <p className="muted">Class and gear bonuses are added separately.</p>
+          {owner.progression.level === maximumProgressionLevel(rules) &&
+            <p>{owner.progression.earnedAttributePoints >= maximumBasePoints(rules)
+              ? 'Training gives no more attribute points.' : 'Training still earns points, up to 140.'}</p>}
+        </div>}
+        {owner.progressionCapAdjustment && <div className={styles.basePoints}>
+          {owner.progressionCapAdjustment.oldLevel !== undefined && <p>Your gladiator is now level 30.</p>}
+          {(owner.progressionCapAdjustment.oldEarned !== undefined || owner.progressionCapAdjustment.adjustedAllocation) &&
+            <p>Your base points were adjusted to the new cap.</p>}
+          {owner.progressionCapAdjustment.removedGear && <p>Some gear was removed from your build. It’s still in Inventory.</p>}
+          {owner.progressionCapAdjustment.canceledBuild && <p>Your planned build was cancelled. Review it in My gladiator.</p>}
+        </div>}
       </SectionBox>
       <SectionBox id="attributes" at={at}>
         <BuildFacts owner={owner} hints={hints} onPractice={onPractice} toSpend={pointsToSpend(owner)} onSpend={fixture ? undefined : spend} rules={rules} />

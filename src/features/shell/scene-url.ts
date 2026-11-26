@@ -31,6 +31,7 @@ export type SceneView =
   | { kind: 'replay'; activityId: string; stageId?: string; league?: LeagueId; from?: SceneFrom; card?: HistoryOrigin }
   | { kind: 'expedition'; activityId: string; play?: 'trip'; from?: SceneFrom; card?: HistoryOrigin }
   | { kind: 'dungeon'; activityId: string; play?: 'trip'; from?: SceneFrom; card?: HistoryOrigin }
+  | { kind: 'deep'; activityId: string; play?: 'trip'; from?: SceneFrom; card?: HistoryOrigin }
   | { kind: 'bout'; tournamentId: string; boutId: string; from?: SceneFrom };
 /**
  * A scene the address names. As on the expedition page (`expeditionQuery`), its activity id must be UUID-shaped, and a
@@ -96,7 +97,7 @@ export function sceneOf(search: Pick<URLSearchParams, 'get'>): SceneAddress | nu
       ? { kind: 'bout', tournamentId, boutId, ...originOf(search) } : { kind: 'bout', activityId: null };
   }
   const activityId = search.get('activity');
-  if (!activityId || (view !== 'replay' && view !== 'expedition' && view !== 'dungeon')) return null;
+  if (!activityId || (view !== 'replay' && view !== 'expedition' && view !== 'dungeon' && view !== 'deep')) return null;
   if (!isActivityId(activityId)) return { kind: view, activityId: null };
   // Only `play=trip` names the whole-trip replay; any other value is ignored, so a mangled link still opens the live view.
   if (view !== 'replay') {
@@ -198,6 +199,6 @@ export function boutsFrom(filter: BoutFilter): Extract<SceneFrom, 'bouts' | 'bou
  * replay. Training and Rest have no replay (Tasks 7, 9), so none.
  */
 export function sceneForResult(activityId: string, kind: PublicActivitySummary['resolvedKind']): SceneView | null {
-  if (kind === 'expedition' || kind === 'dungeon') return { kind, activityId, play: 'trip' };
+  if (kind === 'expedition' || kind === 'dungeon' || kind === 'deep') return { kind, activityId, play: 'trip' };
   return kind === 'arena' || kind === 'tournament' ? { kind: 'replay', activityId } : null;
 }

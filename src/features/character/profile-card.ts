@@ -4,7 +4,7 @@
 import type { Attributes, ClassId, EquipmentSlot } from '@contracts/commands';
 import type { ItemRarity } from '@contracts/events';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { catalogItem } from '@domain/catalog';
 import { criticalMultiplier, criticalProbability, makeFighter } from '@domain/combat';
 import { isRulesV3 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -33,7 +33,7 @@ export type CardStats = { health: number; hit: number; intervalMs: number; armor
  * The rules the card words a build with: rules v3 (2.0) when the active rules are v3, else rules v1, as before 2.0 (v2's combat is v1's,
  * so every figure and sentence of a v1 or v2 world stays as it was).
  */
-export const cardRules = (rules: Rules = RULES_V1): Rules => (isRulesV3(rules) ? RULES_V3 : RULES_V1);
+export const cardRules = (rules: Rules = RULES_V1): Rules => (isRulesV3(rules) ? rules : RULES_V1);
 
 /** A published item in the shape the rules read: its published fields, and the rest as the rules need them (origin from its catalog id). */
 const itemOf = (slot: EquipmentSlot, gear: PublicBuild['equipment'][EquipmentSlot]): ItemInstance | null => gear && {
@@ -90,7 +90,7 @@ export function cardStats(classId: ClassId, build: PublicBuild, active: Rules = 
 export function statsNote(build: PublicBuild, active: Rules = RULES_V1): string | null {
   if (!isRulesV3(active)) return null;
   const weapon = build.equipment.weapon;
-  return `${weapon && CATALOG_V1.items[weapon.catalogId] ? `With your ${itemName(weapon)} (${weapon.rarity}). ` : ''}The Arena line shows where the Arena differs.`;
+  return `${weapon && catalogItem(weapon.catalogVersion, weapon.catalogId) ? `With your ${itemName(weapon)} (${weapon.rarity}). ` : ''}The Arena line shows where the Arena differs.`;
 }
 
 /** The owner's current build in the public shape the card reads (a worn piece is found in the bag; a missing one is an empty slot). */
@@ -232,11 +232,11 @@ export type GearRow = { slot: EquipmentSlot; label: string; name: string | null;
 export function gearRows(build: PublicBuild): GearRow[] | null {
   if (GEAR_SLOTS.every(slot => build.equipment[slot] === null)) return null;
   const weapon = build.equipment.weapon;
-  const twoHanded = weapon !== null && CATALOG_V1.items[weapon.catalogId]?.hands === 2;
+  const twoHanded = weapon !== null && catalogItem(weapon.catalogVersion, weapon.catalogId)?.hands === 2;
   return GEAR_SLOTS.map(slot => {
     const item = build.equipment[slot];
     if (!item) return { slot, label: SLOT_LABELS[slot], name: null, detail: null, rarity: null, note: slot === 'offHand' && twoHanded ? 'Two-handed weapon' : 'Empty' };
-    return { slot, label: SLOT_LABELS[slot], name: CATALOG_V1.items[item.catalogId] ? itemName(item) : 'Unknown item', detail: ` · Level ${item.tier} · ${item.rarity}`,
+    return { slot, label: SLOT_LABELS[slot], name: catalogItem(item.catalogVersion, item.catalogId) ? itemName(item) : 'Unknown item', detail: ` · Level ${item.tier} · ${item.rarity}`,
       rarity: item.rarity, note: null };
   });
 }

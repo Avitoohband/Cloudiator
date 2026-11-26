@@ -6,8 +6,8 @@ import { slotTimeText } from '../schedule/slot-time';
 export type ActivityStatus = 'scheduled' | 'in-progress' | 'processing' | 'preparing' | 'completed' | 'resting';
 
 /** The existing camp live viewer, only while this owner's expedition or dungeon is active. End is exclusive. */
-export function liveActivityScene(activity: OwnerState['currentActivity'], nowMs: number): { kind: 'expedition' | 'dungeon'; activityId: string } | null {
-  if (!activity || activity.status !== 'active' || (activity.kind !== 'expedition' && activity.kind !== 'dungeon')
+export function liveActivityScene(activity: OwnerState['currentActivity'], nowMs: number): { kind: 'expedition' | 'dungeon' | 'deep'; activityId: string } | null {
+  if (!activity || activity.status !== 'active' || (activity.kind !== 'expedition' && activity.kind !== 'dungeon' && activity.kind !== 'deep')
     || !(activity.startsAtMs <= nowMs && nowMs < activity.endsAtMs)) return null;
   return { kind: activity.kind, activityId: activity.id };
 }

@@ -20,6 +20,7 @@ const icons = {
   tournament: 'tournament',
   expedition: 'expedition',
   dungeon: 'expedition',
+  deep: 'expedition',
   training: 'training',
   overflow: 'inventory',
 } as const satisfies Record<SummaryLine['kind'], string>;

@@ -86,8 +86,8 @@ async function reapply(source: string) {
  * does not reapply Friends' tables, policies, worker or retention setup.
  * SQL38 restores the party-aware boundary and action-cap definitions after SQL24, SQL35 and SQL37. SQL40 restores the
  * Season pass payment and Looks definitions. SQL41 follows SQL40 to restore the shared Looks reads, command and legacy
- * order policy. SQL43 restores the frozen strategy predicates and owner view after those sources, and SQL44 restores the
- * Homes action-cap kinds and invitation pruning (SQL43 and SQL44 define no object in common). The already installed
+ * order policy. SQL42 preserves those Looks definitions while restoring the PvE boundary and progression logic.
+ * SQL43 layers the frozen Battle Plan onto SQL42, and SQL44 adds Homes action-cap kinds and invitation pruning. The already installed
  * tables, constraints, rollout metadata, new triggers and seed data stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -95,7 +95,8 @@ async function reapplyEconomy() {
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
-  for (const [number, name] of [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [43, 'strategy'], [44, 'homes']] as const) {
+  for (const [number, name] of [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [42, 'pve30'],
+    [43, 'strategy'], [44, 'homes']] as const) {
     const source = readFileSync(new URL(`${number}-${name}.sql`, folder), 'utf8');
     const restatements = source.match(new RegExp(`-- BEGIN SQL${number} RESTATEMENTS\\r?\\n([\\s\\S]+?)-- END SQL${number} RESTATEMENTS`));
     if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);

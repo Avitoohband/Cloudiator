@@ -36,7 +36,7 @@ it('shows no gold, renown, rating, schedule or stamina (showoff)', () => {
   expect(text(render())).not.toMatch(/gold|renown|rating|schedule|stamina|999|1001/i);
 });
 it('writes the looks line only with a banner (showoff)', () => {
-  expect(text(render())).toContain('Looks: Arena banner. Skins and dyes will show here too.');
+  expect(text(render())).toContain('Looks: Arena banner.');
   expect(text(render(PROFILE, null))).not.toContain('Looks:');
   expect(render(PROFILE, null)).not.toContain('data-showoff-banner');
 });
@@ -66,14 +66,24 @@ it.each([
 });
 
 it.each([
-  [{ banner: 'supporter-banner', pet: null }, 'Looks: Supporter Banner. Skins and dyes will show here too.'],
-  [{ banner: null, pet: 'camp-dog' }, 'Looks: Camp dog. Skins and dyes will show here too.'],
-  [{ banner: 'supporter-banner', pet: 'camp-dog' }, 'Looks: Supporter Banner, Camp dog. Skins and dyes will show here too.'],
-  [{ banner: 'arena', pet: 'camp-dog' }, 'Looks: Arena banner, Camp dog. Skins and dyes will show here too.'],
-  [{ banner: 'arena', pet: null }, 'Looks: Arena banner. Skins and dyes will show here too.'],
+  [{ banner: 'supporter-banner', pet: null }, 'Looks: Supporter Banner.'],
+  [{ banner: null, pet: 'camp-dog' }, 'Looks: Camp dog.'],
+  [{ banner: 'supporter-banner', pet: 'camp-dog' }, 'Looks: Supporter Banner, Camp dog.'],
+  [{ banner: 'arena', pet: 'camp-dog' }, 'Looks: Arena banner, Camp dog.'],
+  [{ banner: 'arena', pet: null }, 'Looks: Arena banner.'],
+  [{ banner: 'supporter-banner', pet: 'camp-dog', skin: 'bellgrove-guardian' }, 'Looks: Supporter Banner, Camp dog, Bellgrove Guardian.'],
   [{ banner: null, pet: null }, null],
 ] as const)('describes only the equipped public Looks: %j', (looks, expected) => {
   expect(looksText(looks)).toBe(expected);
+});
+
+it('shows the skin on the Looks line and the gear toggle when the visitor sees a worn skin', () => {
+  const profile = { ...PROFILE, actor: { ...PROFILE.actor, looks: { banner: null, pet: null, skin: 'bellgrove-guardian' as const } } };
+  const html = renderToStaticMarkup(createElement(ShowoffCard, { profile, onClose() {} }));
+  expect(html).toContain('Looks: Bellgrove Guardian.');
+  expect(html).toContain('Show gear');
+  expect(html).toContain('data-showoff-slot="weapon"');
+  expect(html).not.toContain('Skins and dyes will show here too.');
 });
 
 it('draws Supporter Banner atlas art instead of Arena art and the sitting camp dog beside the portrait', () => {
@@ -105,3 +115,12 @@ it.each([['oak-banner', 'Oak banner'], ['pine-banner', 'Pine banner'], ['ember-b
     expect(text(html)).toContain(`Looks: ${name}, Ember hound.`);
   },
 );
+
+it('keeps the season banner and seated pet visible alongside the worn skin and toggle', () => {
+  const profile = { ...PROFILE, actor: { ...PROFILE.actor, looks: { banner: 'ember-banner', pet: 'ember-hound', skin: 'threadstep-ninja' } as const } };
+  const html = renderToStaticMarkup(createElement(ShowoffCard, { profile, onClose() {} }));
+  expect(html).toContain('data-showoff-banner="ember-banner"');
+  expect(html).toContain('data-showoff-pet="ember-hound"');
+  expect(text(html)).toContain('Looks: Ember banner, Ember hound, Threadstep Ninja.');
+  expect(html).toContain('aria-pressed="false">Show gear');
+});

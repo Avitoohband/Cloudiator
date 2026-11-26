@@ -40,7 +40,8 @@ describe('equipped paid Looks and legacy Arena ownership', () => {
     const html = renderToStaticMarkup(createElement(LooksBlock, props)).replace(/<!--.*?-->/g, '');
     expect(html).toContain('Looks'); expect(html).toContain('No combat bonus'); expect(html).toContain('No pet yet');
     expect(html).toContain('Supporter Banner: in the Supporter shop ›'); expect(html).toContain('Camp dog: in the Supporter shop ›');
-    expect(html).toContain('Choose None to take one off. Skins and dyes will join them here.'); expect(html).not.toContain('Open my Showoff card');
+    expect(html).toContain('Choose None to take one off.'); expect(html).not.toContain('Open my Showoff card');
+    expect(html).not.toContain('Skins and dyes will join them here.');
     expect(html).not.toContain('>Arena banner</button>');
     const owned = { ...arenaOwner, looks: { banner: 'supporter' as const, pet: 'camp-dog' as const, owned: ['supporter-banner', 'camp-dog'] as ('supporter-banner' | 'camp-dog')[], bagSlotsBought: 0 } };
     const worn = renderToStaticMarkup(createElement(LooksBlock, { ...props, owner: owned, openShowoff: () => {} })).replace(/<!--.*?-->/g, '');
@@ -75,5 +76,19 @@ describe('equipped paid Looks and legacy Arena ownership', () => {
     expect(publicLooksOf({ banner: 'unknown', pet: 'unknown' })).toEqual({ banner: null, pet: null });
     expect(publicLooksOf(undefined)).toBeUndefined();
     expect(ownerLooksOf({ banner: 'supporter', pet: 'camp-dog', owned: ['unknown', 'camp-dog', 'camp-dog'], bagSlotsBought: 99 })).toEqual({ banner: 'none', pet: 'camp-dog', owned: ['camp-dog'], bagSlotsBought: 0 });
+  });
+  it('keeps an equipped season banner and hound when changing or refunding a skin', () => {
+    const raw = { banner: 'oak-banner', pet: 'ember-hound', skin: 'ashroad-ronin',
+      owned: ['oak-banner', 'ember-hound', 'skin:ashroad-ronin'], bagSlotsBought: 0 };
+    const owner = { ...ownerFixture, looks: ownerLooksOf(raw) };
+    expect(looksFor(owner)).toMatchObject({ banner: 'oak-banner', pet: 'ember-hound', skin: 'ashroad-ronin', seasonBanners: ['oak-banner'] });
+    expect(looksCommand(owner, { skin: null }, operationId)).toEqual({ kind: 'set-looks', operationId, skin: null });
+    expect(looksCommand(owner, { banner: 'pine-banner' }, operationId)).toBeNull();
+    expect(looksCommand(owner, { pet: 'none' }, operationId)).toEqual({ kind: 'set-looks', operationId, pet: 'none' });
+    const shown = { banner: 'oak-banner', pet: 'ember-hound', skin: 'ashroad-ronin' } as const;
+    expect(publicLooksOf(raw)).toEqual(shown);
+    const world = { ...worldFixture, actors: [{ ...worldFixture.actors[0], gladiatorId: owner.gladiatorId, looks: shown }] };
+    const refunded = { ...owner, looks: ownerLooksOf({ ...raw, skin: null, owned: ['oak-banner', 'ember-hound'], refundedSkin: 'ashroad-ronin' }) };
+    expect(withOwnerLooks(world, refunded)?.actors[0].looks).toEqual({ ...shown, skin: null });
   });
 });

@@ -44,7 +44,7 @@ version: `v2` starts at one operator switch, and everything frozen before it set
 ## Non-goals
 
 - **Later patches only, not in 1.6:** party dungeons and the bot team (patch **1.8**, on v2 rewards from the start); the
-  renown skins shop with dyes for clothes and weapons (**1.7 or 1.8**); new gear and attribute requirements (**a later
+  renown skins shop with dyes for clothes and weapons (**1.7 or 1.8**, superseded below); new gear and attribute requirements (**a later
   patch**); the Deep, the weekly solo delve (**after the dungeons**).
 - Item prices, NPC gear sale values, market fees, Arena renown, the XP curve (100 × level a level), leagues and the
 catalog do not change. Regular Arena remains 25 base stamina; the one stamina change is free v2 tournament entry. Gold a player keeps buys exactly what it bought before (apart from the quarter cut).
@@ -351,8 +351,8 @@ to him before the client tasks land; the server tasks do not wait for it.
 
 The banner (50 renown) can be bought but is shown nowhere. **Recommended and chosen: show it** on the gladiator's profile
 card (public, so every viewer sees the same card, as Avi asked for 1.4), and say so in the shop. Removing it from sale with
-a refund would take away something players chose, and the skins shop (1.7 or 1.8) plans to draw it in Arena bouts; this
-fix is the first half of that. Drawing it in the camp or in replays is not in 1.6.
+a refund would take away something players chose. This was the first part of the earlier proposal to show the banner
+in Arena bouts. Drawing it in camp or replays is outside 1.6. The earlier Renown skins shop proposal is superseded below.
 
 ## Player-facing copy (word for word)
 
@@ -500,8 +500,9 @@ stories; uploads and posts only on Avi's go. The release report reminds Avi of i
   `22-dungeons.sql`; friend parties M29). Its §3 adds keys to `RULES_V1` and pays v1-sized rewards; once 1.6 has made `v2`
   active, those keys and the proposal's v2 dungeon amounts belong in `RULES_V2`, and its monster numbers must be measured
   again against capped builds (up to 50 points at level 10). Revise its §3 and §8 before building it.
-- **1.7 or 1.8: the renown skins shop** with dyes for clothes and weapons (Avi, 2026-10-29); it can raise renown prizes by
-  league then.
+- **Superseded 2026-11-25:** Avi chose original anime-style skins in 2.0, sold for $2.99 USD each in the Supporter shop and
+  worn under Looks. The earlier 1.7/1.8 renown shop proposal and its planned Arena presentation do not govern skins.
+  [Skins design](2026-11-25-skins-design.md)
 - **A later patch: gear** (new items, attribute requirements set against the cap, one free respec message).
 - **After the dungeons: the Deep**, the weekly solo delve from level 15.
 

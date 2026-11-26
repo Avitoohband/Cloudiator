@@ -1,6 +1,7 @@
 // Gladiator layered animation package: one reusable body plus aligned equipment layers.
 import { renderLayers } from './rig.mjs';
 import { GLADIATOR_ACTIONS } from './poses.mjs';
+import { COSTUME_PAINTERS } from './skins.mjs';
 import { RAMP, SKIN, accent, body, chestWrap, heavyArmor, held, helmet, helmetCrest, hood, kilt, lightArmor, hair, shield, weapon, wristWraps } from './outfits.mjs';
 
 /**
@@ -14,6 +15,7 @@ export const GLADIATOR_LAYERS = [
   { id: 'body-female', slot: 'body', tintable: true, tint: 'skin' },
   { id: 'cloth', slot: 'cloth', tintable: true, tint: 'cloth' },
   { id: 'cloth-female', slot: 'cloth', tintable: true, tint: 'cloth' },
+  ...Object.keys(COSTUME_PAINTERS).map(id => ({ id, slot: 'costume', tintable: false })),
   { id: 'hair', slot: 'hair', tintable: true, tint: 'hair' },
   { id: 'hair-long', slot: 'hair', tintable: true, tint: 'hair' },
   { id: 'hair-ponytail', slot: 'hair', tintable: true, tint: 'hair' },
@@ -51,13 +53,14 @@ export const PAINTERS = {
   'weapon-bow': weapon('bow'),
   'offhand-shield': shield(RAMP.teal, RAMP.gold),
   held: held(),
+  ...COSTUME_PAINTERS,
 };
 
 const VIEW_DIR = { front: 'se', back: 'ne' };
 
 /** @returns {{ frames: { name: string, canvas: import('../tools/canvas.mjs').PixelCanvas }[], animations: Record<string, object> }} */
 export function renderGladiator() {
-  const frames = [];
+  const frames = [], costumes = [];
   const animations = {};
   for (const [action, def] of Object.entries(GLADIATOR_ACTIONS)) {
     for (const view of def.views) {
@@ -67,11 +70,14 @@ export function renderGladiator() {
       const anchor = def.anchor ? { anchorX: def.anchor.x, anchorY: def.anchor.y } : {};
       def.frames.forEach((pose, i) => {
         const layers = renderLayers(pose, view, PAINTERS);
-        for (const layer of GLADIATOR_LAYERS) frames.push({ name: `${layer.id}/${action}/${dir}/${i}`, canvas: layers[layer.id], ...anchor });
+        for (const layer of GLADIATOR_LAYERS) {
+          const atlasFrames = layer.slot === 'costume' ? costumes : frames;
+          atlasFrames.push({ name: `${layer.id}/${action}/${dir}/${i}`, canvas: layers[layer.id], ...anchor });
+        }
         names.push(`body/${action}/${dir}/${i}`);
       });
       animations[`gladiator/${action}/${dir}`] = { atlas: 'gladiators', frames: names, durationsMs: def.durations, loop: def.loop };
     }
   }
-  return { frames, animations };
+  return { frames: frames.concat(costumes), animations };
 }

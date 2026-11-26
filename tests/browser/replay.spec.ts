@@ -570,7 +570,7 @@ test.describe('battle-log replay', () => {
       await expect(page.getByText('Setting the stage…')).toBeVisible();
       const query = lookReads(live)[0].query;
       expect(query.get('gladiator_id')).toBe(`in.(${aster.gladiatorId},${cassia.gladiatorId})`);
-      expect(query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title');
+      expect(query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin');
       release();
       await sceneReady(page);
       const [left, right] = await fighters(page);
@@ -623,8 +623,8 @@ test.describe('battle-log replay', () => {
       expect(await replayState(page)).toMatchObject({ finished: true, hp: [...log.finalHp], winnerId: log.winnerId });
     });
 
-    test('a replay over the camp reads only the looks the camp does not already hold', async ({ page, context }) => {
-      // The world's actors carry Aster's look and Cassia is not in the world: only she is read, and she is drawn as legacy.
+    test('a replay over the camp reads both skins and keeps the fallback for a fighter with no row', async ({ page, context }) => {
+      // The camp already has Aster's appearance. Cassia has no row and is drawn with her legacy look.
       const live = await liveReplay(context, [actor(aster, FEMALE)]);
       await page.goto(`/game/?view=replay&activity=${activityId}`);
       await sceneReady(page);
@@ -633,21 +633,38 @@ test.describe('battle-log replay', () => {
       expect(tintOf(left.layers, 'body-female')).toBe(SKIN_TONES[4].tint);
       expectLegacy(right.layers, cassia.gladiatorId!);
       const reads = lookReads(live);
-      expect(reads, 'only the fighter the world does not hold is read').toHaveLength(1);
-      expect(reads[0].query.get('gladiator_id')).toBe(`in.(${cassia.gladiatorId})`);
+      expect(reads).toHaveLength(1);
+      expect(reads[0].query.get('gladiator_id')).toBe(`in.(${aster.gladiatorId},${cassia.gladiatorId})`);
       await page.evaluate(() => window.__cloudiatorReplay!.seek(1_000));
       await nextFrames(page);
       expect(await layersOf(page)).toEqual([left.layers, right.layers]);
     });
 
-    test('a replay over the camp reads nothing when the camp holds both fighters', async ({ page, context }) => {
+    test('a replay over the camp reads current skins once when the camp holds both fighters', async ({ page, context }) => {
       const live = await liveReplay(context, [actor(aster, FEMALE), actor(cassia, null)]);
       await page.goto(`/game/?view=replay&activity=${activityId}`);
       await sceneReady(page);
       const [left, right] = await fighters(page);
       expect(left.layers.map(l => l.id)).toContain('body-female');
       expectLegacy(right.layers, cassia.gladiatorId!);
-      expect(lookReads(live)).toHaveLength(0);
+      expect(lookReads(live)).toHaveLength(1);
+    });
+
+    test('holds the current skin during a replay and restores the normal outfit when reopened after revocation', async ({ page, context }) => {
+      const normal = { ...actor(aster, FEMALE), looks: { banner: null, pet: null, skin: null } };
+      const wearing: PublicActor = { ...normal, looks: { ...normal.looks, skin: 'ashroad-ronin' } };
+      const other = actor(cassia, BALD);
+      const live = await liveReplay(context, [wearing, other]);
+      await page.goto(livePage);
+      await sceneReady(page);
+      expect((await layersOf(page))[0].map(layer => layer.id)).toEqual(['body-female', 'skin-ashroad-ronin-female', 'hair-ponytail', 'held']);
+      live.setWorld({ ...worldFixture, revision: 'looks-2', actors: [normal, other] });
+      await expectLooksConstant(page);
+      await page.reload();
+      await sceneReady(page);
+      expect((await layersOf(page))[0].map(layer => layer.id)).toContain('cloth-female');
+      expect((await layersOf(page))[0].map(layer => layer.id)).not.toContain('skin-ashroad-ronin-female');
+      expect(lookReads(live)).toHaveLength(2);
     });
 
     test('the fixture preview reads looks from its own world, with no network', async ({ page }) => {
@@ -725,12 +742,12 @@ test.describe("fighters' titles in the replay header", () => {
     await expect(headerTitles(page)).toHaveText(['Lion of the Arena']);
   });
 
-  test('the replay over the camp shows the titles its world actors hold, with no extra read', async ({ page, context }) => {
+  test('the replay over the camp shows the titles its world actors hold, with no request beyond the skin look batch', async ({ page, context }) => {
     const live = await liveReplay(context, [actor(aster, 'founder'), actor(cassia, 'lion')]);
     await page.goto(`/game/?view=replay&activity=${activityId}`);
     await sceneReady(page);
     await expect(headerTitles(page)).toHaveText(['Founder', 'Lion of the Arena']);
-    expect(titleReads(live)).toHaveLength(0);
+    expect(titleReads(live)).toHaveLength(1);
   });
 
   test("the fixture preview shows Aster's title and an NPC fighter has none", async ({ page }) => {

@@ -119,7 +119,7 @@ test.describe('Showoff fixture preview', () => {
       const card = page.getByRole('dialog', { name: 'Aster, showoff card', exact: true });
       await expect(card.locator('[data-showoff-pet="camp-dog"][data-pet-frame="pet-camp-dog/sit/se/0"]')).toBeVisible();
       await expect(card.locator('[data-showoff-banner]')).toHaveCount(0);
-      await expect(card).toContainText('Looks: Camp dog. Skins and dyes will show here too.');
+      await expect(card).toContainText('Looks: Camp dog.');
     });
   }
 

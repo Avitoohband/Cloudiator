@@ -63,7 +63,7 @@ test.describe('payments UI review regressions', () => {
   test('shop reads once on mount and reloads for changed entitlement values only', async ({ page, context }) => {
     const flow = await supporterFlow(context); await page.clock.install(); const sync = await watchSyncPoll(page); await page.goto('/game/');
     const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
-    const count = () => flow.live.requests.filter(request => request.table === 'paid_catalog').length;
+    const count = () => flow.live.count('supporter_shop_v2');
     await expect(menu.getByRole('button', { name: 'Buy for $2.99', exact: true })).toBeVisible(); expect(count()).toBe(1);
     flow.owner.wallets.renown++; flow.publish(); await sync.nextSyncPoll(); await sync.idle();
     await expect(menu).toContainText('Available renown 26'); expect(count()).toBe(1);
@@ -73,7 +73,7 @@ test.describe('payments UI review regressions', () => {
   test('receipt reads do not repeat for unchanged owner values', async ({ page, context }) => {
     const flow = await supporterFlow(context, { status: 'paid' }); await page.clock.install(); const sync = await watchSyncPoll(page); await page.goto('/game/');
     await page.locator('[data-messages-button]').click(); const panel = page.getByRole('region', { name: 'Messages', exact: true });
-    const count = () => flow.live.requests.filter(request => request.table === 'paid_catalog').length;
+    const count = () => flow.live.count('supporter_shop_v2');
     await expect(panel.locator('[data-message-row]')).toContainText('Receipt: Supporter Banner'); expect(count()).toBe(1);
     for (let n = 0; n < 2; n++) { flow.owner.wallets.renown++; flow.publish(); await sync.nextSyncPoll(); await sync.idle(); }
     expect(count()).toBe(1);

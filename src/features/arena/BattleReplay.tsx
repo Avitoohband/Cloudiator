@@ -261,7 +261,7 @@ const opponentIn = (log: BattleLog, side: string | null) => (log.participants.fi
  */
 export function ActivityReplay({ reads, activityId, stageId = null, clock, headingLevel = 1, viewerId, known, titles, takeFocus = false, back = null, queue = null, onChapter, counterHost = null, endActions = 'navigation',
   bandLeague = null }: {
-  /** `looks` (when the gateway has it) reads the fighters' looks the caller does not already hold. */
+  /** `looks` (when the gateway has it) reads the fighters' current looks. */
   reads: (Pick<GameGateway, 'timeline'> & Partial<Pick<GameGateway, 'looks'>>) | null;
   activityId: string;
   stageId?: string | null;
@@ -269,7 +269,7 @@ export function ActivityReplay({ reads, activityId, stageId = null, clock, headi
   headingLevel?: HeadingLevel;
   /** The viewer's own gladiator, or null for a visitor (`BattleReplay`). */
   viewerId?: string | null;
-  /** The looks of the fighters the caller already holds as world actors (`appearancesOf`): they are not read. */
+  /** The normal looks the caller already holds as world actors (`appearancesOf`), used if the fresh read fails. */
   known?: LookMap | null;
   /** The worn titles the caller already holds (its world actors). Without them the replay reads the fighters' titles once, when it has a reader. */
   titles?: TitleLookup;
@@ -288,7 +288,7 @@ export function ActivityReplay({ reads, activityId, stageId = null, clock, headi
   const [loaded, setLoaded] = useState<{ reads: object; attempt: number; view: ReplayView } | null>(null);
   /** Each Try again reads the replay once more (Task 23.4). */
   const [attempt, setAttempt] = useState(0);
-  // The worn titles of the fighters the caller does not hold come back with their looks, in that same one request (no read of their own);
+  // The worn titles come back with current looks in the same request;
   // only this replay's own answer lands, and a failed read shows no titles.
   const [worn, setWorn] = useState<{ reads: object; activityId: string; lookup: TitleLookup } | null>(null);
   useEffect(() => {
@@ -398,8 +398,8 @@ function useController(controller: ReplayController) {
 }
 
 /**
- * The fighters' looks for one replay, settled once (`loadLooks`: the caller's known looks plus one batched read for the rest,
- * at most 1.5 s, the legacy look on a failure or a timeout), or null while they are awaited. The scene mounts only when this is
+ * The fighters' looks for one replay, settled once (`loadLooks`: one fresh batch, up to 1.5 s, then normal or legacy fallback),
+ * or null while awaited. The scene mounts only when this is
  * a map, so it is built with its final look and never re-skinned mid-play. The ids and the source are the ones the replay first
  * rendered with: a world refresh later never changes a replay already in play. Unmounting drops a late answer.
  */
@@ -408,7 +408,7 @@ function useSettledLooks(ids: readonly string[], source: LookSource | undefined)
   const [looks, setLooks] = useState<LookMap | null>(null);
   useEffect(() => {
     const { ids, source } = first.current;
-    const load = loadLooks({ ids, known: source?.known, read: source?.read, onSettled: setLooks });
+    const load = loadLooks({ ids, known: source?.known, read: source?.read, refreshSkin: !!source?.read, onSettled: setLooks });
     return () => load.cancel();
   }, []);
   return looks;

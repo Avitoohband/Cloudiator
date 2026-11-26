@@ -63,6 +63,7 @@ Economy and progression feedback from Avi, 2026-10-29 (collected; an economy des
 13. **Gold harder to get**, so it matches the tournament prizes: "about gold, it should be harder to get, so it match the
     trounements prises".
 14. **A skins shop for renown**: "about renown, start the skins shop".
+    **Superseded 2026-11-25:** Avi chose $2.99 each in the Supporter shop for the 2.0 launch skins (idea 112).
 15. **More PvE**: "we need to develop the pve aspect more".
 16. **Higher leagues, higher prizes**: "higher leagues have higher prises".
 17. **Lower prizes and lower expedition gold**: "again the prises should be lower and the gold from expeditions".
@@ -140,6 +141,7 @@ More from Avi, 2026-10-31 (a pasted list; items already listed are folded into 3
     Avi reiterated on 2026-11-01 that inventory item appearance is still wanted later; coordinate this with idea 45.
 38. **A look-change option.** "appearance look change option": change look from the menu at any time (today only from the 1.3
     patch note's one free change); maybe priced, or tied to the renown skins shop.
+    **Superseded 2026-11-25 for skins:** Avi chose a Skin slot under Looks and paid ownership through the Supporter shop (idea 112).
 39. **Support with triage.** Idea 30 plus "with jev to classify those issues": support requests are classified (bug, account,
     balance, idea…) automatically; Avi's word "jev" to confirm.
 40. **A world tournament with a statue for the winner.** "World tournament for statue for winner": a big all-leagues
@@ -227,6 +229,7 @@ Avi's additions of 2026-11-13, evening (not built; each needs a mockup first).
 Avi's addition of 2026-11-14 (not built; needs a mockup first).
 
 90. **Crossover skins and titles.** "i want in the future: Crossover skins? And Crossover titles". Timed crossover events with a partner (another game, a YouTube creator or a brand): skins in the partner's style and a title earned during the event. Placed: roadmap "Camp, social, and events" and Future Updates ("crossovers", no patch number); *recommended* after 2.0, when skins exist (titles are live since 1.7). Each crossover needs the partner's written permission for their characters, names or logos; skins change looks only.
+    **Superseded 2026-11-25:** Avi chose original skins for 2.0 and licensed crossover sales after 2.0. An event can optionally offer an earned title (idea 112).
 91. **While you were away.** "another thing I want to add, Total achivments pop on screen (exp,money,level, items , and more )from last entrance". A pop-up on return with what each gladiator gained since the last visit (XP and levels, gold and renown, items, fights, tournaments, expeditions). Placed: 1.9 (Avi, 2026-11-14, asked whether it waits for 2.0: "Inside 1.9, hold the gate"); mockup first, then plan Task 35. Future Updates was full (40/40): "Much harder dungeon bosses" and "Gear you cannot buy" were merged into one entry to make room.
 92. **A New mark on new titles.** "Have also a tiny new mark near new titles in the titles menu". A small "New" mark beside a newly earned title in the titles menu until the player has seen it. Placed: 1.9 (the patch in progress; client only, plan Task 36).
 93. **Watch any tournament.** "Also be able to watch tournament replays even if I not playing". Today a player sees only their own league's bracket (visitors pick a league). Players get the same league picker, opening on their own league, so they can watch any league's bouts. Placed: 1.9 (the patch in progress; client only, plan Task 37). Earlier tournaments within the seven-day replay window: planned for 2.0, the next patch (Avi, 2026-11-15: "yes, plan it for the next patch").
@@ -242,6 +245,7 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
 103. **A huge dragon: a dungeon and a save-the-prince quest.** Avi, 2026-11-21: "Huge dragon save the prince quest." and "Huge dragon dungeon". Placed: later, patch not chosen; Future Updates says it without a patch.
 104. **Maximus title.** Avi, 2026-11-21: "Maximus title". How to earn it is open. Placed: later, patch not chosen.
 105. **Crossover examples.** Avi, 2026-11-21: "Crossover skins? And titles / Bleach crossover / Lion fair skin". Adds to idea on crossovers (2026-11-14): a Bleach crossover needs a licence from its rights holder before it can be planned; "lion fair skin" to confirm with Avi. Placed: later (crossovers), no patch.
+     **Superseded 2026-11-25 for the launch:** Avi chose original anime-style archetypes. Named examples remain historical. Each future crossover needs permission and a license before it can be added (idea 112).
 
 106. **Wider menus (Avi, 2026-11-25).** Avi picked Wider menus from Future Updates and approved the [mockup](2026-11-25-wider-menus-design.md)
      for 2.0. Standard is the default. Choose Wide only in Settings for Inventory and shops, My gladiator and Marketplace
@@ -261,8 +265,31 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
      Open extra Training room at level 20. Adjust characters above the caps while preserving their leagues and history.
      Avi chose “one shared free reset if both ship together” for the cap and combat balance (idea 98). Include a class guide
      in the release message (idea 22) and run a balance simulation before release.
+     **Superseded 2026-11-26: Avi chose a level cap of 30** and a fresh cap and Arena placement tuning pass for 2.0 (idea 113).
 111. **Season pass (Avi, 2026-11-25).** Avi approved the [design and mockup](2026-11-25-season-pass-design.md) for 2.0,
      with “$4.99 once per season for the cosmetic track” and a free track for all players. The free track offers Oak and
      Pine banners. The cosmetic track offers the Ember banner and Ember hound. A season lasts 28 days, with milestones
      at 7 and 21 claimed days and claims separate from the Daily reward. Sales stop 48 hours before the season ends.
      Earned rewards can be claimed for seven more days. The approved reward list replaces the earlier suggestion of potions.
+112. **Purchasable skins (Avi, 2026-11-25).** “I want crossover skins to purchase”. Avi chose “ORIGINAL ANIME-STYLE skins” for
+     2.0, sold for $2.99 USD each in the Supporter shop and worn under Looks. They change appearance only. Licensed crossover
+     skins can follow later through timed partner events, optionally with an earned title. Placed in 2.0 and in Future Updates
+     under “cosmetics” and “crossovers”. On 2026-11-25 Avi approved Ashroad Ronin, Threadstep Ninja and Bellgrove Guardian,
+     their prices and copy. **Superseded 2026-11-25: Avi chose** “skins shows over gear, a toggle to see gear can be showen in the gladiator card”.
+     A replay reads the current skin at open, over recorded gear. Seek lasting wear rights after partner events. See the approved
+     [design and mockup](2026-11-25-skins-design.md).
+
+113. **Bring future game content into 2.0 (Avi, 2026-11-26).** “I want all game content (from future updates) to be in 2.0”.
+     This expands the 2.0 scope and moves the release out by weeks. Avi accepted four recommendations.
+
+     1. Set the level cap to 30 and build game content for levels 15–30. Retune the caps for level 30 and aim closer to 2.0’s own
+        Arena placements. The superseded level-20 build is preserved on `codex/2.0-caps` at `b77cf78`. A prior read-only check
+        of 21 human players against production data projected seven Gold players into Diamond under that build’s placement rules.
+     2. Ship the limited-time event system for skins and titles in 2.0, ready to switch on. Licensed content can follow once a
+        partner agrees. Buyers keep their skins after an event ends, as Avi decided on 2026-11-25 (ideas 90 and 112).
+     3. Put solo and party raids in 2.0. Guild raids follow guilds (idea 44).
+     4. Codex designs three to four features at a time. Avi approves each mockup before its build. **Batch 1, now:** PvE to 30
+        (Tougher expeditions and The Deep), PvE builds and party roles, More strategy in fights, and Homes and trophies.
+        **Batch 2, later:** Raids and The dragon, Plan several game days ahead, and the crossover event system and Maximus title.
+
+     Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).

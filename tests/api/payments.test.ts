@@ -70,8 +70,9 @@ describe('payment reads and checkout', () => {
       expect(await gateway.checkout({ action: 'capture', orderId })).toEqual({ ok: false, code: 'unavailable' });
     }
   });
-  it('reads only public catalog, checkout flag and the newest 20 own orders, with narrow fields', async () => {
+  it.each([{ code: 'invalid', status: 400 }, { code: 'not-found', status: 404 }])('reads only the legacy catalog, checkout flag and newest 20 own orders on a $status compatibility response', async ({ code, status }) => {
     const requests: URL[] = [];
+    vi.stubGlobal('fetch', async () => json({ ok: false, code }, status));
     setup(async input => {
       const url = new URL(String(input)); requests.push(url);
       if (url.pathname.endsWith('/paid_catalog')) return json([{ sku: 'supporter-banner', amount_minor: 299, currency: 'USD', renown_price: null, max_per_account: 1 }]);
@@ -89,11 +90,50 @@ describe('payment reads and checkout', () => {
     expect(requests.find(url => url.pathname.endsWith('/payment_settings'))!.searchParams.has('singleton')).toBe(false);
     for (const url of requests) expect(url.searchParams.get('select')).not.toMatch(/\*|payer|provider|capture|environment|secret/i);
   });
+  it('reads published skins and own receipts with one verified shop request and accepts no caller price or actor', async () => {
+    const dataApi = vi.fn(async () => json([]));
+    setup(dataApi);
+    const request = vi.fn(async (input: string, init: RequestInit) => {
+      expect(input).toBe(supabaseUrl + '/functions/v1/game-command');
+      expect(init.method).toBe('POST');
+      expect(new Headers(init.headers).get('authorization')).toMatch(/^Bearer /);
+      expect(JSON.parse(String(init.body))).toEqual({ kind: 'read-supporter-shop' });
+      return json({ ok: true, value: {
+        checkout_enabled: false,
+        catalog: [{ sku: 'skin:ashroad-ronin', amount_minor: 299, currency: 'USD', renown_price: null, max_per_account: 1 }],
+        orders: [{ id: orderId, sku: 'skin:ashroad-ronin', amount_minor: 299, currency: 'USD', status: 'refunded',
+          created_at_ms: 100, paid_at_ms: 200, closed_at_ms: 300 }],
+      } });
+    });
+    vi.stubGlobal('fetch', request);
+    expect(await createLiveGateway().supporterShop()).toEqual({ checkoutOpen: false,
+      catalog: [{ sku: 'skin:ashroad-ronin', amountMinor: 299, currency: 'USD', renownPrice: null, maxPerAccount: 1 }],
+      orders: [{ id: orderId, sku: 'skin:ashroad-ronin', amountMinor: 299, currency: 'USD', status: 'refunded', createdAtMs: 100, paidAtMs: 200, closedAtMs: 300 }],
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(dataApi).not.toHaveBeenCalled();
+  });
+  it.each([{ code: 'unauthenticated', status: 401 }, { code: 'invalid', status: 403 }, { code: 'unavailable', status: 503 }])(
+    'does not bypass a versioned shop $status refusal with legacy reads', async ({ code, status }) => {
+      const dataApi = vi.fn(async () => json([]));
+      setup(dataApi);
+      vi.stubGlobal('fetch', async () => json({ ok: false, code }, status));
+      await expect(createLiveGateway().supporterShop()).rejects.toMatchObject({ code: status === 401 ? 'unauthenticated' : 'unavailable' });
+      expect(dataApi).not.toHaveBeenCalled();
+    });
+  it.each([{ sku: 'skin:unreleased' }, { max_per_account: 2 }, { renown_price: 1 }])('rejects a versioned skin offer outside the published catalog contract: %j', async overrides => {
+    setup();
+    vi.stubGlobal('fetch', async () => json({ ok: true, value: { checkout_enabled: true, orders: [], catalog: [
+      { sku: 'skin:ashroad-ronin', amount_minor: 299, currency: 'USD', renown_price: null, max_per_account: 1, ...overrides },
+    ] } }));
+    await expect(createLiveGateway().supporterShop()).rejects.toMatchObject({ code: 'unavailable' });
+  });
   it('discards an owner read after a session switch', async () => {
     const api = setup(async input => {
       api.account(crypto.randomUUID());
       return String(input).includes('payment_settings') ? json({ checkout_enabled: false }) : json([]);
     });
+    vi.stubGlobal('fetch', async () => { api.account(crypto.randomUUID()); return json({ ok: false, code: 'not-found' }, 404); });
     await expect(createLiveGateway().supporterShop()).rejects.toMatchObject({ code: 'unauthenticated' });
   });
   it('returns the seeded fixture shop and refuses fixture checkout', async () => {

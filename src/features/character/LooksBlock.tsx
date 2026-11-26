@@ -3,25 +3,30 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
+import { SKINS } from '@domain/skins';
 import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT, keepsAttempt } from '@/lib/api/command-attempt';
+import { isSeasonBanner, SEASON_REWARDS } from '@/lib/api/season-pass';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { AtlasIcon } from '../shops/ShopArt';
-import { isSeasonBanner, SEASON_REWARDS } from '@/lib/api/season-pass';
+import { ActorPortrait } from './ActorPortrait';
 import { looksCommand, looksFor } from './looks';
 import styles from './LooksBlock.module.css';
 import { LOOK_PREVIEW } from './look-change';
 
 export function LooksBlock({ owner, send, openShop, openShowoff, preview = false }: { owner: OwnerState; send(command: SetLooksCommand): Promise<FreeChangeResult<unknown>>; openShop(): void; openShowoff?(): void; preview?: boolean }) {
   const looks = looksFor(owner), heading = useId(), attempt = useRef<SetLooksCommand | null>(null), lock = useRef(false), alive = useRef(false);
+  const normalId = useId();
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [previewNotice, setPreviewNotice] = useState(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  async function choose(choice: Partial<Pick<SetLooksCommand, 'banner' | 'pet'>>) {
+  async function choose(choice: Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>) {
     if (lock.current) return;
     if (preview) { setPreviewNotice(true); return; }
     const fresh = looksCommand(owner, choice, attempt.current?.operationId ?? crypto.randomUUID());
     if (!fresh) return;
-    const command = attempt.current?.banner === fresh.banner && attempt.current?.pet === fresh.pet ? attempt.current : { ...fresh, operationId: crypto.randomUUID() };
+    const previous = attempt.current;
+    const command = previous && previous.banner === fresh.banner && previous.pet === fresh.pet && previous.skin === fresh.skin
+      ? previous : previous ? { ...fresh, operationId: crypto.randomUUID() } : fresh;
     attempt.current = command; lock.current = true; setBusy(true); setError('');
     try {
       const result = await send(command);
@@ -37,10 +42,25 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
       if (alive.current) setError('Your Looks could not be saved. Try again.');
     } finally { lock.current = false; if (alive.current) setBusy(false); }
   }
-  const chip = (label: string, selected: boolean, choice: Partial<Pick<SetLooksCommand, 'banner' | 'pet'>>) =>
+  const chip = (label: string, selected: boolean, choice: Pick<SetLooksCommand, 'banner' | 'pet'>) =>
     <button key={label} type="button" aria-pressed={selected} aria-disabled={busy || undefined} onClick={() => void choose(choice)}>{label}</button>;
   return <section className={styles.looks} aria-labelledby={heading} aria-busy={busy || undefined}>
     <div className={styles.heading}><h4 id={heading} tabIndex={-1} data-looks-heading="">Looks</h4><span>No combat bonus</span></div>
+    <div className={styles.row}>
+      <div className={`${styles.slot} ${styles.skinSlot}`} aria-hidden="true">
+        <ActorPortrait actor={{ gladiatorId: owner.gladiatorId, appearance: owner.appearance, equipmentSilhouettes: [],
+          looks: { banner: null, pet: null, skin: looks.skin } }} previewScale={1} />
+      </div>
+      <div className={styles.content}><h5>Skin</h5>
+        <div className={styles.chips} role="group" aria-label="Skin">
+          <button id={normalId} type="button" aria-pressed={looks.skin === null} aria-disabled={busy || undefined}
+            onClick={() => void choose({ skin: null })}>Normal look</button>
+          {looks.skins.map(id => <button key={id} type="button" aria-pressed={looks.skin === id} aria-disabled={busy || undefined} data-focus-fallback={normalId}
+            onClick={() => void choose({ skin: id })}>{SKINS[id].name}</button>)}
+        </div>
+        <button className={styles.link} type="button" onClick={() => openShop()}>Supporter shop</button>
+      </div>
+    </div>
     <div className={styles.row}>
       <span className={styles.slot} aria-hidden="true">{looks.banner === 'supporter' ? <ItemIcon catalogId="supporter-banner" /> : looks.banner === 'arena' ? '🚩'
         : isSeasonBanner(looks.banner) ? <AtlasIcon frame={looks.banner} size={28} /> : '—'}</span>
@@ -70,7 +90,7 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
     </div>
     {error && <p role="alert">{error}</p>}
     {previewNotice && <p role="status">{LOOK_PREVIEW}</p>}
-    <p className={styles.foot}>Choose None to take one off. Skins and dyes will join them here.</p>
+    <p className={styles.foot}>Choose None to take one off.</p>
     {openShowoff && <button type="button" className={styles.showoff} onClick={openShowoff}>✦ Open my Showoff card</button>}
   </section>;
 }

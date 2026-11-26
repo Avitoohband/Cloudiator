@@ -288,7 +288,10 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     looks: async (ids, onTitles) => {
       const known = world.actors.filter(a => ids.includes(a.gladiatorId));
       onTitles?.(Object.fromEntries(known.map(a => [a.gladiatorId, a.title ?? null])));
-      return new Map(known.map(a => [a.gladiatorId, validAppearance(a.appearance) ? a.appearance : null] as const));
+      return new Map(known.map(a => [a.gladiatorId, {
+        appearance: validAppearance(a.appearance) ? a.appearance : null,
+        skin: a.looks?.skin ?? null,
+      }] as const));
     },
     // Whether a trip's next slot was a Rest (no network): true only for the Woodland sample, and a malformed argument is `unavailable`,
     // as the live read refuses it.

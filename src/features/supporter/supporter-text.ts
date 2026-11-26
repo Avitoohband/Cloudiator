@@ -1,5 +1,5 @@
-import type { CoreSku, Sku } from '@contracts/payments';
-import { skuName } from '@contracts/payments';
+import { skuName, type CoreSku, type Sku } from '@contracts/payments';
+import { isSkinSku } from '@domain/skins';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { Section } from '../paging/SectionPager';
 import type { OwnerState } from '@contracts/reads';
@@ -23,6 +23,8 @@ export const SUPPORTER_TEXT = {
   confirmed: '✓ Payment confirmed: it is yours. A receipt is in your Messages.', choose: 'Choose it in My gladiator ›',
   cancelled: 'Payment cancelled on PayPal. Nothing was charged.',
   pending: 'PayPal is still checking this payment. The banner arrives when PayPal confirms it; a message will tell you.',
+  skinHeading: 'Skins', skinIntro: 'Looks only. No combat bonuses.', skinLooks: 'View in Looks',
+  skinPending: 'PayPal is still checking this payment. Your skin arrives when PayPal confirms it.',
   failed: "The payment did not go through, and nothing was charged. Try again, or pay another way on PayPal's page.",
   paused: 'PayPal checkout is paused for now. Renown and coupons still work.',
   unreachable: 'PayPal could not be reached. Nothing was charged. Try again.',
@@ -34,6 +36,7 @@ export const SUPPORTER_TEXT = {
   renownTitle: 'Buy +10 bag slots', renownButton: (price: number) => `Buy for ${price} renown`,
 };
 export function pendingText(sku: Sku): string {
+  if (isSkinSku(sku)) return SUPPORTER_TEXT.skinPending;
   if (sku === 'supporter-banner') return SUPPORTER_TEXT.pending;
   return sku === 'camp-dog' ? 'PayPal is still checking this payment. The camp dog arrives when PayPal confirms it; a message will tell you.'
     : 'PayPal is still checking this payment. The bag slots arrive when PayPal confirms it; a message will tell you.';
@@ -48,7 +51,7 @@ export const renownConfirm = (available: number, capacity: number, price: number
 export function supporterReadKey(owner: OwnerState | null): string {
   return owner ? JSON.stringify([owner.gladiatorId, owner.inventoryCapacity, !!owner.looks, owner.looks?.bagSlotsBought ?? null, [...new Set(owner.looks?.owned ?? [])].sort()]) : 'none';
 }
-export function couponSuccess(sku: Sku, capacity: number): string {
+export function couponSuccess(sku: CoreSku, capacity: number): string {
   return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
     : `Coupon redeemed: ${skuName(sku)}. Choose it in My gladiator ›`;
 }

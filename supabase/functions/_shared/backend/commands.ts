@@ -11,6 +11,7 @@ import { HEALTH_POTION_SHARES, POTION_STACK, isPotion } from '../domain/potions.
 import { validateCreationAllocation } from '../domain/build.ts';
 import { choiceAllowedInPhase } from '../domain/schedule-choice.ts';
 import { isFeedbackCategory, validFeedbackDetails, validFeedbackText } from '../domain/feedback.ts';
+import { validSignupSourceCode } from '../domain/signup-source.ts';
 import { jsonResponse, preflightResponse, readCommandBody, statusFor } from './http.ts';
 import { FRIENDS_PANES, isFriendCommandKind, type FriendsRead } from '../contracts/friends.ts';
 import { isDungeonPartyCommandKind, type DungeonPartiesReadRequest } from '../contracts/parties.ts';
@@ -199,10 +200,15 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     let body: unknown;
     try { body = await readCommandBody(request); }
     catch (error) { return jsonResponse({ ok: false, code: 'invalid' }, error instanceof RangeError ? 413 : 400, origin); }
+    let sourceCode: string | undefined;
     if (record(body) && body.kind === 'create-character') {
       const retryCreation = await deps.database.consumeRateLimit(actor, true);
       if (retryCreation === -1) return jsonResponse({ ok: false, code: 'unauthenticated' }, 401, origin);
       if (retryCreation !== null) return jsonResponse({ ok: false, code: 'rate-limited', retryAfterMs: retryCreation }, 429, origin);
+      // The referral is optional metadata, outside the command whose shape and receipt are checked exactly.
+      const { sourceCode: candidate, ...command } = body;
+      if (validSignupSourceCode(candidate)) sourceCode = candidate;
+      body = command;
     }
     const friendsRead = parseFriendsRead(body);
     if (friendsRead) {
@@ -232,7 +238,7 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       const result = await deps.database.seasonPassCommand(actor, command);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
-    const result = command.kind === 'create-character' ? await deps.database.createGladiator(actor, command)
+    const result = command.kind === 'create-character' ? await deps.database.createGladiator(actor, command, sourceCode)
       : command.kind === 'set-tournament-opt-in' ? await deps.database.setTournamentOptIn(actor, command as OptInCommand)
         : command.kind === 'change-appearance' ? await deps.database.changeAppearance(actor, command as AppearanceCommand)
           : command.kind === 'wear-title' ? await deps.database.wearTitle(actor, command as WearTitleCommand)

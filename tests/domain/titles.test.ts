@@ -6,6 +6,7 @@ import { STORED_COUNTERS, TITLES_V1, TITLE_FAMILIES, titleById } from '@domain/t
 // tier]. The measure `award` is produced by no counter, trigger or back-fill: only the owner's private.give_title grants them.
 const SPEC_ROWS = [
   ['founder', 'Founder', 'special', 'Made in Season 1', 'founder', 1, null],
+  ['pioneer', 'Pioneer', 'special', 'Created a gladiator before Cloudiator 2.0.', 'pioneer-release', 1, null],
   ['old-guard', 'Old Guard', 'special', '100 days in camp', 'days-in-camp', 100, null],
   ['bannerman', 'Bannerman', 'special', 'Own the Arena banner', 'banner', 1, null],
   ['game-master', 'Game Master', 'special', "The game's Game Master", 'award', 1, null],
@@ -45,8 +46,8 @@ const SPEC_ROWS = [
 ];
 
 describe('the titles catalog', () => {
-  it('lists the 37 titles in the picker order', () => {
-    expect(TITLES_V1.map(t => t.id)).toEqual(['founder', 'old-guard', 'bannerman', 'game-master', 'high-ground', 'wanderer', 'pathfinder', 'trailblazer',
+  it('lists the 38 titles in the picker order', () => {
+    expect(TITLES_V1.map(t => t.id)).toEqual(['founder', 'pioneer', 'old-guard', 'bannerman', 'game-master', 'high-ground', 'wanderer', 'pathfinder', 'trailblazer',
       'wolfbane', 'raiders-bane', 'troll-slayer', 'den-breaker', 'warlords-end', 'kingslayer', 'dungeoneer',
       'tiro', 'disciplined', 'doctore', 'bloodied', 'crowd-pleaser', 'lion',
       'invictus', 'finalist', 'victor', 'triumphator', 'medalist', 'champion', 'thrice-crowned', 'collector', 'curator',
@@ -65,12 +66,12 @@ describe('the titles catalog', () => {
     expect(row('founder')).toEqual(['Founder', 'Made in Season 1', 'founder', 1, null]);
     expect(TITLES_V1.map(t => [t.id, t.name, t.family, t.rule, t.measure, t.threshold, t.tier])).toEqual(SPEC_ROWS);
   });
-  it('earns 35 by play and gives two by hand', () => {
+  it('has 35 ordinary rules, two hand-given titles and one release title', () => {
     expect(TITLES_V1.filter(t => t.measure === 'award').map(t => [t.id, t.name, t.rule])).toEqual([
       ['game-master', 'Game Master', "The game's Game Master"], ['high-ground', 'High Ground', 'Given by the Game Master']]);
-    expect(TITLES_V1.filter(t => t.measure !== 'award')).toHaveLength(35);
-    // No stored counter is named after the hand-given measure, so private.title_measures never yields it.
-    expect(STORED_COUNTERS).not.toContain('award');
+    expect(TITLES_V1.filter(t => t.measure === 'pioneer-release').map(t => t.id)).toEqual(['pioneer']);
+    expect(TITLES_V1.filter(t => t.measure !== 'award' && t.measure !== 'pioneer-release')).toHaveLength(35);
+    for (const measure of ['award', 'pioneer-release']) expect(STORED_COUNTERS).not.toContain(measure);
   });
   it('names unknown ids as nothing', () => { for (const id of ['', 'outfitter', 'Founder', null, 7]) expect(titleById(id)).toBeNull(); });
   it('stores exactly the spec counters', () => expect([...STORED_COUNTERS].sort()).toEqual(['arena-best-streak', 'arena-streak',

@@ -79,6 +79,7 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
   const { actor } = profile;
   const league = capital(actor.league), title = wornTitleText(actor.title, profile.prestige);
   const titles = showoffTitles(profile.titles, actor.title), lookLine = looksText(looks);
+  const titleTotal = TITLES_V1.filter(entry => entry.measure !== 'pioneer-release' || profile.titles.includes(entry.id)).length;
   const banner = looks.banner ? bannerFrames[looks.banner]?.frame : null;
   const pet = manifest.pets.find(entry => entry.id === looks.pet);
   const petFrame = pet ? petAnimations[pet.animations.sit.se]?.frames[0] : null;
@@ -107,7 +108,7 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
             {item ? <ItemIcon catalogId={item.catalogId} size={32} /> : <span aria-hidden="true">—</span>}</span>
             <b>{item ? itemName(item) : 'None'}</b><span className={styles.slot}>{slot === 'offHand' ? 'Off hand' : SLOT_LABELS[slot]}</span></li>;
         })}</ul>
-        <h3>Titles · {titles.length} of {TITLES_V1.length}</h3>
+        <h3>Titles · {titles.length} of {titleTotal}</h3>
         {titles.length ? <ul className={styles.titles}>{titles.map(title => <li key={title.id} data-worn={title.id === actor.title ? '' : undefined}>
           {title.id === actor.title ? '★ ' : ''}{title.name}</li>)}</ul> : <p className={styles.none}>No titles yet.</p>}
         <h3>Achievements</h3>

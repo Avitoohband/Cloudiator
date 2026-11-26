@@ -4,6 +4,7 @@ import { CATALOG_V1 } from '@domain/catalog-v1';
 import { itemFixture, ownerFixture, worldFixture } from '../fixtures/domain';
 import { readLooks, readOwner, readWorld } from '../../src/lib/api/reads';
 import { activityCosts, partVerdicts } from '../../src/features/schedule/rest-stamina';
+import { titleNotices } from '../../src/features/titles/title-notices';
 import { RULES_V2 } from '@domain/rules-v2';
 const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
@@ -189,6 +190,16 @@ test('keeps a hand-given title (source award)', async () => {
   const owner = await readOwner(api(() => ownerRow({ titles: [TIRO, given], wornTitle: 'game-master' })).client);
   expect(owner.titles.map(t => [t.id, t.source])).toEqual([['tiro', 'history'], ['game-master', 'award']]);
   expect(owner.wornTitle).toBe('game-master');
+});
+
+test('keeps the Pioneer release holding and renders the ordinary title notice with the approved rule', async () => {
+  const pioneer = { id: 'pioneer', earnedAtMs: 1_796_000_000_000, activityId: null, source: 'release', detail: null };
+  const owner = await readOwner(api(() => ownerRow({ titles: [TIRO, pioneer], wornTitle: 'tiro' })).client);
+  expect(owner.titles).toEqual([TIRO, pioneer]);
+  expect(owner.wornTitle).toBe('tiro');
+  expect(titleNotices(owner.titles).find(notice => notice.key === 'release:1796000000000')).toMatchObject({
+    heading: 'New title: Pioneer', rows: [{ id: 'pioneer', name: 'Pioneer', detail: 'Created a gladiator before Cloudiator 2.0.' }],
+  });
 });
 
 test('reads an unheld or unknown worn title as null', async () => {

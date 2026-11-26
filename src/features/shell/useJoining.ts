@@ -8,9 +8,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import type { Viewer } from '../character/useGameState';
 import type { MenuId } from './menus';
+import { clearSignupSource, readSignupSource } from '../../lib/api/signup-source';
 
-export function useJoining({ viewer, account, ownerCreated, show }: {
+export function useJoining({ viewer, account, fixture, ownerCreated, show }: {
   viewer: Viewer;
+  fixture: boolean;
   /** The signed-in account, or null. */
   account: string | null;
   /** Shows the created gladiator's owner state (`GameUiState.ownerCreated`). */
@@ -20,6 +22,11 @@ export function useJoining({ viewer, account, ownerCreated, show }: {
 }) {
   const [creating, setCreating] = useState(false);
   const offered = useRef<string | null>(null);
+  useEffect(() => {
+    if (fixture) return;
+    if (viewer === 'player') clearSignupSource();
+    else if (viewer === 'visitor' || viewer === 'no-gladiator') readSignupSource();
+  }, [viewer, account, fixture]);
   useEffect(() => {
     if (viewer === 'visitor') offered.current = null;
     if (viewer !== 'no-gladiator') { setCreating(false); return; }

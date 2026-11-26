@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PartyAttack, PartyBattleLog, RevealedStage } from '@contracts/events';
-import type { Appearance } from '@domain/appearance';
 import { loadAssetManifest, type FrameRect } from '../../game/assets';
 import { fighterLook, frameIndex, IMPACT_FRAME, type CombatAction } from '../../game/battle-stage';
 import { groupPartyReplay, reducePartyReplay, type PartyReplayFrame } from '../../game/party-replay';
 import { planPartyStage } from '../../game/party-stage';
 import { REPLAY_SPEEDS } from '../../game/replay';
 import { potionDrunk } from '../../game/replay-potions';
+import { loadLooks, lookIdsFor, type LookMap } from '../../game/replay-looks';
 import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
 import { createReplaySoundCursor } from '../audio/replay-sound';
 import { playSound, useSoundScene } from '../audio/sound';
@@ -20,7 +20,7 @@ import { BotTag } from '../character/BotTag';
 import { ReplayBar } from '../replay/ReplayBar';
 import styles from './PartyReplay.module.css';
 
-type PartyReplayOptions = { title?: string; headingLevel?: 1 | 2; appearances?: ReadonlyMap<string, Appearance | null> };
+type PartyReplayOptions = { title?: string; headingLevel?: 1 | 2; appearances?: LookMap };
 type PartySpeed = 'normal' | 'double';
 type PartyReplayViewProps = PartyReplayOptions & {
   log: PartyBattleLog; positionMs: number; playing: boolean; speed: PartySpeed;
@@ -28,7 +28,7 @@ type PartyReplayViewProps = PartyReplayOptions & {
 };
 type Viewport = { width: number; height: number };
 type FightRef = NonNullable<RevealedStage['fight']>;
-type FightGateway = Pick<GameGateway, 'dungeonFight'>;
+type FightGateway = Pick<GameGateway, 'dungeonFight'> & Partial<Pick<GameGateway, 'looks'>>;
 const REACTION_MS = 440;
 const SWEEP_MS = 620;
 const MAJOR_TINT = 0xffbd94;
@@ -304,27 +304,33 @@ function PartyReplay({ log, ...options }: PartyReplayOptions & { log: PartyBattl
     onRestart={() => seek(0)} onSkip={() => seek(log.durationMs)} />;
 }
 
-type FightRead = { gateway: FightGateway; attempt: number; log: PartyBattleLog | null };
+type FightRead = { gateway: FightGateway; attempt: number; log: PartyBattleLog | null; looks?: LookMap };
 
 function LoadPartyFight({ gateway, fight: { runId, ordinal }, title, ...options }: PartyReplayOptions & { gateway: FightGateway; fight: FightRef }) {
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<FightRead | null>(null);
   const focus = useRef<HTMLDivElement>(null);
+  const known = useRef(options.appearances);
   const current = read?.gateway === gateway && read.attempt === attempt ? read : null;
   useEffect(() => {
     let cancelled = false;
+    let cancelLooks: (() => void) | undefined;
     void Promise.resolve().then(async () => {
       if (cancelled) return;
       let log: PartyBattleLog | null;
       try { log = await gateway.dungeonFight(runId, ordinal); }
       catch { log = null; }
-      if (!cancelled) setRead({ gateway, attempt, log });
+      if (cancelled) return;
+      if (!log) { setRead({ gateway, attempt, log }); return; }
+      const load = loadLooks({ ids: lookIdsFor(log), known: known.current, read: gateway.looks, refreshSkin: true,
+        onSettled: looks => setRead({ gateway, attempt, log, looks }) });
+      cancelLooks = load.cancel;
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; cancelLooks?.(); };
   }, [attempt, gateway, ordinal, runId]);
 
   return <div ref={focus} tabIndex={-1}>
-    {current?.log ? <PartyReplay log={current.log} title={title ?? (ordinal < 4 ? `Room ${ordinal}` : undefined)} {...options} />
+    {current?.log ? <PartyReplay log={current.log} title={title ?? (ordinal < 4 ? `Room ${ordinal}` : undefined)} {...options} appearances={current.looks} />
       : current ? <div className={styles.message}>
         <p role="status">Fight replay unavailable. The fight may still be unrevealed or no longer kept.</p>
         <button type="button" className={styles.button} onClick={() => {

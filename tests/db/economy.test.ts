@@ -85,8 +85,9 @@ async function reapply(source: string) {
  * SQL37 restates the action-cap kinds again. Restore only its replacement definitions here so the historical fixture
  * does not reapply Friends' tables, policies, worker or retention setup.
  * SQL38 restores the party-aware boundary and action-cap definitions after SQL24, SQL35 and SQL37. SQL40 restores the
- * Season pass payment and Looks definitions, with Skins following it when present. SQL45 restores the Pioneer title source
- * constraint, title rules, creation and cutover after SQL22–24 and SQL35. New tables, indexes and seed data stay outside replay.
+ * Season pass payment and Looks definitions. SQL41 follows SQL40 to restore the shared Looks reads, command and legacy
+ * order policy. SQL45 restores the Pioneer title source constraint, title rules, creation and cutover after SQL22–24 and
+ * SQL35. The already installed tables, constraints, new triggers and seed data stay outside historical replay.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
@@ -94,9 +95,7 @@ async function reapplyEconomy() {
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
   for (const [number, name] of [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [45, 'pioneer']] as const) {
-    const path = new URL(`${number}-${name}.sql`, folder);
-    if (number === 41 && !existsSync(path)) continue;
-    const source = readFileSync(path, 'utf8');
+    const source = readFileSync(new URL(`${number}-${name}.sql`, folder), 'utf8');
     const restatements = source.match(new RegExp(`-- BEGIN SQL${number} RESTATEMENTS\\r?\\n([\\s\\S]+?)-- END SQL${number} RESTATEMENTS`));
     if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);
     await reapply(restatements[1]);
@@ -1184,7 +1183,7 @@ describe('the Arena banner', () => {
     expect(await sql`select renown::int from public.wallets where gladiator_id=${owner.gid}`).toEqual([{ renown: 0 }]);
     // Patch 1.7 (M28): the banner also earns Bannerman, its first title, worn at once; the profile shows the worn id and the count.
     expect(await profile(owner.gid)).toEqual({ ...beforeProfile, banner: true, titlesEarned: 1, titles: ['bannerman'],
-      actor: { ...beforeProfile.actor, title: 'bannerman', looks: { banner: 'arena', pet: null } } });
+      actor: { ...beforeProfile.actor, title: 'bannerman', looks: { banner: 'arena', pet: null, skin: null } } });
     expect((await profile(other.gid)).banner).toBe(false);
     expect(Number((await revision()).revision.split(':')[0])).toBeGreaterThan(Number(beforeRevision.revision.split(':')[0]));
     // Existing projection upserts must retain ownership without re-purchasing.

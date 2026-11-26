@@ -81,7 +81,10 @@
   padding-top: 2px;
 }
 .showoff { min-height: 32px; margin: 8px 0; padding: 0 12px; border: 1px solid var(--gold); border-radius: 999px; background: rgba(242, 198, 107, .1); color: var(--gold); font: 700 13px system-ui, sans-serif; cursor: pointer; }
-@media (hover: none), (max-width: 480px) { .showoff { min-height: 44px; } }
+/* Keep the measured touch target above 44px while the card translates into place. */
+@media (hover: none), (max-width: 480px) { .showoff { min-height: 45px; } }
+.gearToggle { display: block; min-height: 44px; margin: .2rem 0; padding: .35rem .65rem; color: #f2ce82; background: #29251e; border: 1px solid #817154; border-radius: 4px; font: inherit; cursor: pointer; }
+.gearToggle[aria-pressed="true"] { background: #d5ac59; color: #211a10; }
 
 .who :global(.eyebrow) {
   margin: 0 0 2px;

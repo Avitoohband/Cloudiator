@@ -126,6 +126,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Spend points | My gladiator's Attributes and stats says "48 points to spend" (or "1 point to spend") while points wait, with Spend points ›, which opens Worn equipment at Plan a build: its heading at the top of the menu, with the focus. While you were away's Open My gladiator opens there too when its Training line says "to spend". A queued build that spends them all hides the line. | 1.9.2 | Built | Test player with points to spend → My gladiator → Attributes and stats → Spend points › | — |
 | Free attribute reset | Every gladiator gets one free attribute reset with 2.0: in Plan a build choose Use free reset (once) and place the points again; the class stays, and the reset is spent when that build takes effect. | 2.0 | Built | Live (dev) mode with a test player after the 2.0 switch: My gladiator › Overview offer; Worn equipment › Plan a build › Use free reset (once) | — |
 | Looks and the camp dog | Choose your banner and pet under Looks. The Camp dog follows your gladiator in camp and sits beside it on the Showoff card. | 2.0 | Built | Fixture camp with `&looks=supporter` → My gladiator › Worn equipment › Looks, then ✦ Open my Showoff card | — |
+| Original skins | Preview or buy any of three original skins for $2.99 each. Choose a skin in Looks to cover gear in camp, the Arena, dungeons, replays and Showoff. The gladiator card has a Show gear toggle. | 2.0 | Planned | Signed-in Supporter shop › Skins, then My gladiator › Worn equipment › Looks | — |
 
 ### Schedule and stamina
 
@@ -229,7 +230,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Supporter shop | Buy the Supporter Banner for $2.99 or the Camp dog for $3.99 on PayPal’s page. A card works without a PayPal account. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop, with both cosmetic cards in view | — |
 | +10 bag slots | Buy +10 bag slots for $1.99 or 300 renown, up to 90 slots. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop › +10 bag slots, with both prices in view | — |
 | Coupons | Redeem giveaway and gift codes in the Supporter shop. Each code works once per account. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop › REDEEM A COUPON | — |
-| Showoff card | ✦ Showoff card on every gladiator's card opens a big card with the gladiator in its worn gear, its title, its titles and four achievements, showing nothing private. | 2.0 | Built | Fixture camp → any gladiator's card › ✦ Showoff card | — |
+| Showoff card | ✦ Showoff card on every gladiator's card opens a big card with the gladiator's portrait, worn gear, titles and four achievements. | 2.0 | Built | Fixture camp → any gladiator's card › ✦ Showoff card | — |
 | Salvage at 4 gold | Salvage sells to merchants for 4 gold instead of 10 (a game message warns a day before). | 1.6 | Live | A merchant sale after the economy switch | 1.6 update |
 | A new economy | When 1.6 goes live everyone's gold is cut to a quarter; levels, items, points and renown stay, and shop prices do not change. | 1.6 | Live | Not visual: the patch note says it | 1.6 update |
 

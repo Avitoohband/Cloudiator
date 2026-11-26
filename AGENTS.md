@@ -259,6 +259,15 @@ failed 11 of 14 cases (commands returned `invalid`, settlement raised
 `invalid payment outcome`) because its helpers double-encoded payloads.
 Tested fix `81d2a32`: the helpers use `q.json`, and the rerun passed 14/14.
 The rule as a general practice is adopted, not separately tested.
+Avi approved on 2026-11-26 for `supabase:supabase`, **Verify your work** (skins
+lesson): when a read returns JSON fields or objects that can be missing, test the
+read with explicit `null` values and with the missing path, and pin the exact
+shape every client consumer expects. Observed: the skins change made the visitor
+looks read return `{ appearance, skin }` (a legacy gladiator gives
+`{ appearance: null, skin: null }`, not `null`), which broke
+`tests/db/appearance.test.ts` in the full DB run. Tested fix `46ab2ef`: the shape
+is pinned for found, legacy and missing gladiators, and the consumers were
+audited. The rule as a general practice is adopted, not separately tested.
 
 # Postgres concurrency — persistent project override
 
@@ -338,6 +347,14 @@ passed alone and the serial run passed 50/50. The rule as a general practice
 is adopted, not separately tested. See
 [the gate guide](docs/operations/verification-gates.md#parallel-browser-failures-under-host-load).
 
+Avi approved on 2026-11-26 (1.9.4 lesson): keep logs, evidence and temporary
+files outside the whole `.next` folder (for example under the parent `logs/` or a
+dot folder at the worktree root), because a build or export may clear `.next`
+mid-run. Observed: the 1.9.4 front-door build kept files under `.next`, a nested
+export cleared the tree, and the run failed; tested fix: with the files moved
+outside `.next`, the rerun finished. The rule as a general practice is adopted,
+not separately tested.
+
 # React effects/state (async data) — persistent project override
 
 Avi approved this correctness supplement to `vercel:react-best-practices` on
@@ -383,6 +400,18 @@ isolated export. Tested correction: precise group guards retained development
 behavior and supported static checks. Full release evidence stays in the
 [gate handoff](docs/implementation/PATCH-1.5-GATE-2026-11-01.md).
 
+Avi approved this extension on 2026-11-26 (season pass lesson). When a change
+makes the camp start a new background request, update the shared browser fixture
+(`tests/browser/live-routes.ts`) with a default answer for it in the same change,
+then check wildcard routes that could swallow it and any counters that assert
+"no command was sent" (count only the command endpoint's POSTs). Run the specs
+that use strict live transports, not only the feature's own. Observed: the
+season pass's new `GET /functions/v1/season-pass` failed 62 cases in older specs
+("Unexpected live transport request"). Tested fix `8210fb4`: the shared fixture
+answers it, a management route matches only `game-command`, six specs count only
+POSTs; the rerun of ten specs passed 256 with 6 skipped. The rule as a general
+practice is adopted, not separately tested.
+
 ## Deno verification when downloads are not approved
 
 Use the project's `npm run typecheck`; a cache miss stops for separately approved
@@ -415,6 +444,19 @@ and pointing `DENO_DIR` to it, TypeScript found zero files under the evidence
 directory and `npm run typecheck` passed with all six Edge tests. Adopted, not
 yet tested elsewhere. See the [Sound run log](../logs/p20-sound-20261125/codex-run.log)
 and [typecheck log](../logs/p20-sound-20261125/codex-evidence/typecheck.log).
+
+Avi approved this extension on 2026-11-26 (homes build lesson). In a side worktree
+whose `node_modules` is a read-only junction to an installed worktree, if the
+typecheck's Deno step stops at a cached-only miss of an npm package that is
+already installed, rerun the same Deno checks and tests with
+`--node-modules-dir=manual --cached-only --frozen`, so Deno uses the installed
+modules and downloads nothing. Report both runs. If the package is not installed,
+the miss still stops for separately approved preparation. Observed: the homes
+build's `npm run typecheck` stopped at `@supabase/supabase-js` 2.117.3 in the
+automatic resolver. Tested once: the manual-mode rerun passed the six Edge
+entrypoint checks and all six Deno tests with no download. The rule as a general
+practice is adopted, not separately tested. See the
+[homes evidence](../design-h/.superpowers/homes-evidence/README.md).
 
 ## Vitest runs that must avoid dotenv files
 
@@ -461,6 +503,16 @@ also exercised the local loopback fixtures. The saved runners list the filters.
 Adopted, not yet tested elsewhere. See the
 [Friends evidence](../logs/p20-friends-20261125/codex-evidence/README.md) and
 [Parties evidence](../logs/p20-parties-20261125/codex-evidence/README.md).
+
+Avi approved this extension on 2026-11-26 (PvE to level 30 lesson). Before the
+full restricted run, probe the exclusion filter against nested `describe` groups
+(list the matched cases, for example with `--reporter=verbose` on a dry probe
+file or Vitest's list mode) and confirm every named exclusion is caught. After the
+run, compare the exact list of skipped or excluded cases with the planned list;
+any difference discards the run. Observed: a PvE-30 filter missed nested suites,
+so Playwright-reporter and dotenv fixtures ran; that result was discarded and the
+corrected run passed 3,912 with 107 verified exclusions. The rule as a general
+practice is adopted, not separately tested.
 
 # Managed Windows unit retries — persistent project override
 

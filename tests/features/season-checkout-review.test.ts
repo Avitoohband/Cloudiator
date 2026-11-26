@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { expect, it, vi } from 'vitest';
 import { createCheckoutFlow } from '../../src/features/supporter/useCheckout';
-import { readSupporterShop } from '../../src/lib/api/payments';
+import { parseSupporterShop, readSupporterShop } from '../../src/lib/api/payments';
 import type { CheckoutRequest, CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
 
 const sku = 'season-pass-winter';
@@ -41,6 +41,19 @@ it('keeps a verified refund settled when a stale pending snapshot arrives for th
   expect(flow.snapshot().state).toBe('pending');
   await flow.check();
   expect(checkout).toHaveBeenLastCalledWith(receiptRequest);
+});
+
+it('keeps a verified paid status over stale snapshots and still accepts a later refund for the same order', async () => {
+  const checkout = vi.fn(async (): Promise<CheckoutResult> => ({ ok: true, orderId: previousOrder, status: 'paid' }));
+  const flow = createCheckoutFlow(sku, dependencies(checkout), { state: 'pending', orderId: previousOrder });
+  await flow.check();
+  flow.sync('pending', previousOrder);
+  flow.sync('idle', previousOrder);
+  expect(flow.snapshot().state).toBe('owned');
+  flow.sync('revoked', previousOrder);
+  expect(flow.snapshot().state).toBe('revoked');
+  flow.sync('pending', currentOrder);
+  expect(flow.snapshot().state).toBe('pending');
 });
 
 it.each(['cancelled', 'failed'] as const)('keeps a replacement order read during a check that returns %s', async status => {
@@ -97,4 +110,19 @@ it('retains an older unresolved season order beside the bounded latest purchase 
   expect(unresolved?.get('sku')).toBe('like.season-pass-*');
   expect(unresolved?.get('status')).toBe('in.(created,open,capturing,pending,review)');
   expect(unresolved?.get('limit')).toBe('20');
+});
+
+it('keeps an older unresolved season order beside skins in the versioned shop response', () => {
+  const row = (id: string, kind: string, status: string, at: number) => ({
+    id, sku: kind, status, amount_minor: 499, currency: 'USD', created_at_ms: at, paid_at_ms: null, closed_at_ms: null,
+  });
+  const recent = Array.from({ length: 20 }, (_, n) => row(`00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    'skin:ashroad-ronin', 'paid', 200 - n));
+  const season = row(currentOrder, sku, 'pending', 100);
+  const returned = parseSupporterShop({ checkout_enabled: false, catalog: [
+    { sku: 'skin:ashroad-ronin', amount_minor: 299, currency: 'USD', renown_price: null, max_per_account: 1 },
+    { sku, amount_minor: 499, currency: 'USD', renown_price: null, max_per_account: 1 },
+  ], orders: recent, unresolved_orders: [season, season] });
+  expect(returned.catalog.map(item => item.sku)).toEqual(['skin:ashroad-ronin', sku]);
+  expect(returned.orders.map(order => order.id)).toEqual([...recent.map(order => order.id), currentOrder]);
 });

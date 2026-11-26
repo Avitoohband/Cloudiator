@@ -92,7 +92,7 @@ test('discloses an unranked Ludus Nimbus bout in Arena and its recorded replay',
   await expect(replay.getByRole('heading', { name: /Aster vs Grit/ }).getByText('BOT', { exact: true })).toBeVisible();
 });
 
-test('stages the public human-versus-bot Arena bout with a keyboard action for the human', { tag: '@render' }, async ({ page, context }) => {
+test('stages the public human-versus-bot Arena bout with a keyboard action and skin for the human', { tag: '@render' }, async ({ page, context }, testInfo) => {
   const activityId = 'd0700000-0000-4000-8000-000000000062';
   const start = Math.floor(Date.now() / SLOT) * SLOT;
   const foughtAt = start + 60 * MINUTE;
@@ -107,17 +107,20 @@ test('stages the public human-versus-bot Arena bout with a keyboard action for t
   ] };
   const entrant: PublicActor = {
     gladiatorId: human.gladiatorId!, name: human.name, classId: 'guardian', equipmentSilhouettes: ['weapon-sword', 'offhand-shield'],
+    looks: { banner: null, pet: null, skin: 'bellgrove-guardian' },
     appearance: null, league: 'bronze', level: 1, phase: 'morning', location: 'arena', activityId, activityStatus: 'active',
     startsAtMs: start, endsAtMs: start + SLOT, visibleStage: null, resting: false,
   };
   const opponent: PublicActor = {
     ...entrant, gladiatorId: bot.gladiatorId!, name: bot.name, classId: 'berserker', equipmentSilhouettes: ['weapon-axe'],
+    looks: { banner: null, pet: null, skin: null },
     activityId: null, botTeam: bot.botTeam, botDuty: 'on-duty', botReturnsAtMs: null,
   };
   const practice: PublicActor = { ...opponent, gladiatorId: 'd0700000-0000-4000-8000-000000000063', name: 'Mica' };
   const world = { ...emptyWorld(now), actors: [entrant, opponent, practice] };
   const live = await routeLiveReads(context, { world, serverNowMs: () => now, rulesVersion: 'v2', timelines: { [activityId]: timeline } });
 
+  if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/game/');
   await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
@@ -129,6 +132,9 @@ test('stages the public human-versus-bot Arena bout with a keyboard action for t
   await expect(group.getByRole('button')).toHaveCount(1);
   const scene = await page.evaluate(() => window.__cloudiatorCamp!.state()!);
   expect(scene.arena.fights).toMatchObject([{ fighters: [entrant.gladiatorId, opponent.gladiatorId], npc: null, status: 'fighting' }]);
+  const layers = scene.actors.find(actor => actor.id === entrant.gladiatorId)?.layers;
+  expect(layers).toContain('skin-bellgrove-guardian');
+  expect(layers).not.toContain('weapon-sword');
   expect(scene.actors.find(actor => actor.id === opponent.gladiatorId)?.marker).toBe('BOT');
 
   await button.focus();

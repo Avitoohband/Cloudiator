@@ -7,6 +7,8 @@ import type { GameGateway } from '../../lib/api/gateway';
 import { useClockMode } from '../../lib/clock-setting';
 import { replayKept } from '../../lib/replay-retention';
 import { DUNGEON_FIGHT_INTERVAL_MS, planDungeonTrip, renderDungeonStage, type DungeonFightOrdinal, type DungeonSceneState } from '../../game/dungeon-stage';
+import { dungeonReplayLookIds } from '../../game/dungeon-scene';
+import { appearancesOf, loadLooks, LOOKS_TIMEOUT_MS, type LookMap } from '../../game/replay-looks';
 import { firstLocked, tripFrame, tripPositionOf, type TripPlan } from '../../game/trip-replay';
 import { loadAssetManifest } from '../../game/assets';
 import { journeyMap, legPath } from '../../game/expedition-path';
@@ -27,11 +29,12 @@ import { partyReplayHref } from './replay-query';
 import { DungeonViewport } from './DungeonViewport';
 import styles from './DungeonView.module.css';
 
-export type DungeonReads = Pick<GameGateway, 'timeline' | 'dungeonFight'> & Partial<Pick<GameGateway, 'restAfter'>>;
+export type DungeonReads = Pick<GameGateway, 'timeline' | 'dungeonFight'> & Partial<Pick<GameGateway, 'restAfter' | 'looks'>>;
 type FightRef = NonNullable<RevealedStage['fight']>;
 type Playback = { chapterId: string; offsetMs: number; startedAt: number | null };
 const FIRST_CHAPTER: Playback = { chapterId: 'leaving', offsetMs: 0, startedAt: null };
 const NO_LOGS: ReadonlyMap<number, PartyBattleLog> = new Map();
+const NO_LOOKS: LookMap = new Map();
 const MINUTE = 60_000;
 
 function atPosition(plan: TripPlan, position: number, playing: boolean): Playback {
@@ -76,6 +79,29 @@ function useFightLogs(reads: DungeonReads, timeline: RevealedTimeline | null, no
     // The key changes only when a new due fight is known. A later timeline refresh also retries a transient failure.
   }, [reads, timeline, key]);
   return logs;
+}
+
+function useTripLooks(play: boolean, reads: DungeonReads, ids: readonly string[] | null, known: LookMap) {
+  const [looks, setLooks] = useState<LookMap | null>(null);
+  const source = useRef({ ids, known });
+  const openedAt = useRef<number | null>(null);
+  useLayoutEffect(() => { source.current = { ids, known }; }, [ids, known]);
+  const rosterReady = ids !== null;
+  useEffect(() => {
+    if (!play) { openedAt.current = null; setLooks(null); return; }
+    if (looks !== null) return;
+    const now = performance.now();
+    openedAt.current ??= now;
+    const remainingMs = Math.max(0, LOOKS_TIMEOUT_MS - (now - openedAt.current));
+    const next = source.current;
+    if (!next.ids) {
+      const wait = setTimeout(() => setLooks(source.current.known), remainingMs);
+      return () => clearTimeout(wait);
+    }
+    const load = loadLooks({ ids: next.ids, known: next.known, read: reads.looks, refreshSkin: true, timeoutMs: remainingMs, onSettled: setLooks });
+    return load.cancel;
+  }, [play, rosterReady, reads, looks]);
+  return looks;
 }
 
 function Rewards({ summary, name }: { summary: ActivitySummary; name: string }) {
@@ -204,7 +230,11 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   useLiveRewardSound(!fixture && !play && !detail ? owner : null,
     activityId, running && current?.id === activityId, state?.summary ?? null);
   const allowed = plan ? firstLocked(plan, running ? cap : null) : 0;
-  const appearances = useMemo(() => new Map(world?.actors.map(item => [item.gladiatorId, item.appearance])), [world]);
+  const appearances = useMemo(() => appearancesOf(world?.actors), [world]);
+  const tripIds = useMemo(() => play && dungeon ? dungeonReplayLookIds(dungeon, departure?.label ?? null, world, logs.get(1)) : null,
+    [play, dungeon, logs, departure?.label, world]);
+  const tripLooks = useTripLooks(!!play && !!dungeon, reads, tripIds, appearances);
+  const waitingForLooks = !!play && tripLooks === null;
 
   const setMode = (mode: 'trip' | null) => {
     onPlay(mode);
@@ -247,7 +277,8 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
     {advice && <p className={styles.advice} data-testid="dungeon-advice"><AtlasIcon frame="armor-heavy" size={18} /><span>{advice}</span></p>}
     {expired ? <p className="muted">Detailed replay no longer kept.</p> : <>
       <DungeonViewport dungeon={dungeon} state={state} departure={departure?.label ?? null} world={world}
-        vignette={frame?.vignette ?? null} replay={!!play} paused={detail !== null} />
+        vignette={frame?.vignette ?? null} replay={!!play} paused={detail !== null || waitingForLooks}
+        snapshot={play ? tripLooks ?? NO_LOOKS : undefined} waitingForLooks={waitingForLooks} />
       <p className={styles.phase} data-testid="dungeon-phase">{frame?.chapter.vignette ? frame.chapter.label : phaseText(state)}</p>
       {state.party.length > 0 && <ul className={styles.party} aria-label="Party health">{state.party.map(unit => <li key={unit.unitId}>
         <strong>{unit.name}{unit.role === 'bot' && <BotTag />}{unit.role === 'hireling' && <span className={styles.hired}>Hired</span>}</strong>
@@ -256,7 +287,7 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
       </li>)}</ul>}
       {play && plan && frame
         ? <TripBar plan={plan} index={frame.index} positionMs={position} allowed={allowed} catchUp={running} playing={isPlaying} playRef={playButton}
-            onToggle={() => setPlayback(atPosition(plan, position >= cap && !running ? 0 : position, !isPlaying))}
+            onToggle={() => { if (!waitingForLooks) setPlayback(atPosition(plan, position >= cap && !running ? 0 : position, !isPlaying)); }}
             onPrevious={() => chapter(frame.index - 1)} onNext={() => frame.index + 1 < allowed ? chapter(frame.index + 1) : setMode(null)}
             onChapter={chapter} onLive={() => setMode(null)} />
         : live.progress && <div className={styles.progress}>

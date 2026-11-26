@@ -7,7 +7,7 @@ import { locationKind, tintFor } from '../../src/game/actors';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES } from '../../supabase/functions/_shared/domain/appearance';
 import { NPC_ROUTINES, npcPostTiles, planNpcPosition } from '../../src/game/npcs';
 import { SLOT_MS } from '../../src/game/lighting';
-import type { MapData } from '../../src/game/assets';
+import type { AssetManifest, MapData } from '../../src/game/assets';
 import { createDemoWorld } from '../../src/game/demo-world';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { SLEEP_NAME_LIFT, ZZZ_FADE_MS } from '../../src/game/sleep-zzz';
@@ -45,8 +45,9 @@ type Zone = { id: string; bounds: { x: number; y: number; w: number; h: number }
 type Prop = { id: string; frame: string; x: number; y: number; w: number; d: number; sortY: number; layer: 'floor' | 'object' | 'foreground'; occludes: boolean; slices?: { left: number; width: number; depthOffset: number }[] };
 const campMap: { zones: Zone[]; props: Prop[] } = readJson('public/assets/camp/map.json');
 const propFrames: Record<string, { frame: { x: number; y: number; w: number; h: number }; anchorPx: { x: number; y: number } }> = readJson('public/assets/camp/props.json').frames;
+const manifest = readJson('public/assets/manifest.json');
 /** The camp props atlas image the manifest names (by its content: final review F1). */
-const propsImage: { width: number; rgba: Uint8Array } = decodePng(readFileSync(`public/assets/${readJson('public/assets/manifest.json').atlases['camp-props'].image}`));
+const propsImage: { width: number; rgba: Uint8Array } = decodePng(readFileSync(`public/assets/${manifest.atlases['camp-props'].image}`));
 /** Where each kind of public location belongs (spec §3.3), written independently of the scene code. */
 const EXPECTED_ZONE: Record<string, string> = { training: 'training', rest: 'rest', arena: 'arena', tournament: 'arena', orientation: 'expedition-gate', idle: 'merchants' };
 
@@ -418,14 +419,21 @@ test.describe('living isometric camp', () => {
   test('sorts every prop slice and actor by the shared depth rule', async ({ page }) => {
     await openCamp(page);
     const props = await page.evaluate(() => window.__cloudiatorCamp!.props());
-    expect(props).toHaveLength(campMap.props.length);
+    // The scene adds the Home entrance from the manifest using its own atlas.
+    const { atlas, prop: entrance }: AssetManifest['homes']['entrance'] = manifest.homes.entrance;
+    const homeFrames: typeof propFrames = readJson(`public/assets/${manifest.atlases[atlas].data}`).frames;
+    const expectedProps = [
+      ...campMap.props.map(prop => ({ prop, frames: propFrames })),
+      { prop: entrance, frames: homeFrames },
+    ];
+    expect(props).toHaveLength(expectedProps.length);
     const byId = new Map(props.map(p => [p.id, p]));
-    for (const p of campMap.props) {
-      const f = propFrames[p.frame];
+    for (const { prop: p, frames } of expectedProps) {
+      const f = frames[p.frame];
       const expected = drawSlices(p, { w: f.frame.w, anchorX: f.anchorPx.x });
       const anchorY = worldToScreen(p.x, p.y).y;
-      const drawn = byId.get(p.id)!;
-      expect(drawn.slices.map(s => [s.left, s.width, s.depth]), p.id).toEqual(expected.map(s => [s.left, s.width, anchorY + s.depthOffset]));
+      const drawn = byId.get(p.id);
+      expect(drawn?.slices.map(s => [s.left, s.width, s.depth]), p.id).toEqual(expected.map(s => [s.left, s.width, anchorY + s.depthOffset]));
     }
     const { actors } = await campState(page);
     for (const a of actors) expect(a.depth, a.id).toBeCloseTo(worldToScreen(a.x, a.y).y, 6);

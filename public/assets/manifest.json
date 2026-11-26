@@ -229,6 +229,20 @@
    "width": 320,
    "height": 640,
    "kind": "backdrop"
+  },
+  "camp-homes": {
+   "image": "camp/homes.44bc87ae42.png",
+   "data": "camp/homes.json",
+   "width": 46,
+   "height": 59,
+   "kind": "props"
+  },
+  "homes": {
+   "image": "homes/room.92763ce924.png",
+   "data": "homes/room.json",
+   "width": 706,
+   "height": 427,
+   "kind": "backdrop"
   }
  },
  "animations": {
@@ -3981,6 +3995,153 @@
    ]
   }
  },
+ "homes": {
+  "atlas": "homes",
+  "width": 352,
+  "height": 192,
+  "trophies": {
+   "wanderer": "trophy/wanderer",
+   "bloodied": "trophy/bloodied",
+   "den-breaker": "trophy/den-breaker",
+   "warlords-end": "trophy/warlords-end",
+   "kingslayer": "trophy/kingslayer",
+   "finalist": "trophy/finalist",
+   "victor": "trophy/victor"
+  },
+  "sleep": {
+   "x": 148,
+   "y": 62
+  },
+  "visitor": {
+   "x": 209,
+   "y": 159
+  },
+  "tiers": [
+   {
+    "backdrop": "room/0",
+    "stand": null,
+    "spots": []
+   },
+   {
+    "backdrop": "room/1",
+    "stand": "plinth/crimson",
+    "spots": [
+     {
+      "spot": 1,
+      "x": 154,
+      "y": 115,
+      "standX": 137,
+      "standY": 120
+     },
+     {
+      "spot": 2,
+      "x": 253,
+      "y": 113,
+      "standX": 238,
+      "standY": 117
+     }
+    ]
+   },
+   {
+    "backdrop": "room/2",
+    "stand": "plinth/crimson",
+    "spots": [
+     {
+      "spot": 1,
+      "x": 154,
+      "y": 115,
+      "standX": 137,
+      "standY": 120
+     },
+     {
+      "spot": 2,
+      "x": 253,
+      "y": 113,
+      "standX": 238,
+      "standY": 117
+     },
+     {
+      "spot": 3,
+      "x": 207,
+      "y": 82,
+      "standX": 193,
+      "standY": 89
+     },
+     {
+      "spot": 4,
+      "x": 235,
+      "y": 139,
+      "standX": 218,
+      "standY": 144
+     }
+    ]
+   },
+   {
+    "backdrop": "room/3",
+    "stand": "plinth/teal",
+    "spots": [
+     {
+      "spot": 1,
+      "x": 154,
+      "y": 115,
+      "standX": 137,
+      "standY": 120
+     },
+     {
+      "spot": 2,
+      "x": 253,
+      "y": 113,
+      "standX": 238,
+      "standY": 117
+     },
+     {
+      "spot": 3,
+      "x": 207,
+      "y": 82,
+      "standX": 193,
+      "standY": 89
+     },
+     {
+      "spot": 4,
+      "x": 235,
+      "y": 139,
+      "standX": 218,
+      "standY": 144
+     },
+     {
+      "spot": 5,
+      "x": 97,
+      "y": 130,
+      "standX": 113,
+      "standY": 142
+     },
+     {
+      "spot": 6,
+      "x": 185,
+      "y": 158,
+      "standX": 170,
+      "standY": 163
+     }
+    ]
+   }
+  ],
+  "entrance": {
+   "atlas": "camp-homes",
+   "prop": {
+    "id": "home-entrance@29,35",
+    "frame": "home-entrance",
+    "x": 29,
+    "y": 35,
+    "w": 1,
+    "d": 1,
+    "sortY": 32,
+    "layer": "object",
+    "occludes": true,
+    "walkable": true,
+    "interact": "home"
+   }
+  }
+ },
  "campLife": {
   "atlas": "camp-animals",
   "animals": [
@@ -4590,6 +4751,44 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
+   "file": "camp/homes.44bc87ae42.png",
+   "sha256": "44bc87ae42ac2f31741c5f928ff33623296ef89ed32816467b4b49c2cc86a8a6",
+   "bytes": 501,
+   "source": "generated",
+   "generator": "assets/source/generators/homes.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "camp/homes.json",
+   "sha256": "06897e28eed6039460ca48faff71635f4573705f3823319a066b7f8ad1d5bde5",
+   "bytes": 498,
+   "source": "generated",
+   "generator": "assets/source/generators/homes.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
    "file": "camp/map.json",
    "sha256": "3094df2b28f6a06b9d8e1ac55baa1b5246e4b09445b9e42f699b5397c0dbdb66",
    "bytes": 105226,
@@ -4903,6 +5102,44 @@
    "generator": "assets/source/README.md",
    "inputs": [],
    "command": "none (edit directly)",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "homes/room.92763ce924.png",
+   "sha256": "92763ce924565563d6f7bb444de71eb11ceaf1688692de68b99f561944b53924",
+   "bytes": 19858,
+   "source": "generated",
+   "generator": "assets/source/generators/homes.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "homes/room.json",
+   "sha256": "e86f69c5dabb73304a36a42ff7cd295f8c7a253f874f3c01b60d894f33a5bd08",
+   "bytes": 3151,
+   "source": "generated",
+   "generator": "assets/source/generators/homes.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {

@@ -178,6 +178,11 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL38: one upcoming afternoon plus a seven-day window for resolved parties and their invitations.
   'private.dungeon_parties': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.dungeon_party_members': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  // SQL44: fixed settings and catalogs, one home and up to six placements per player, and 48-hour invitations.
+  'private.home_settings': { retention: 'singleton' }, 'private.home_tiers': { retention: 'singleton' },
+  'private.home_trophies': { retention: 'singleton' }, 'private.homes': { retention: 'player' },
+  'private.home_placements': { retention: 'player' },
+  'private.home_invites': { retention: 'operational', windowSlots: 2 * RETENTION.slotsPerDay },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },
   'private.command_attempts': { retention: 'operational', windowSlots: 1 }, 'private.dispatch_log': { retention: 'operational', windowSlots: RETENTION.dispatchLogSlots },
   // S-03 (2.0, M38): the Game Info MCP credential's attempts of the last minute (at most 60; each call deletes those a minute old).

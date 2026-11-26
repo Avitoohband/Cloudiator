@@ -10,6 +10,7 @@
 // messages button left of the pill (Task 6) and the daily gift left of Messages (2.0): the chip shows one popover at a time.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useFriendNotices } from '../friends/useFriendNotices';
+import { useHomeNotices } from '../homes/useHomeNotices';
 import type { OwnerState } from '@contracts/reads';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -179,6 +180,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const showMessages = !!(messaging && inbox);
   const socialKey = editorAccount && owner && messaging?.social ? `${editorAccount}:${owner.gladiatorId}` : null;
   const friendNotices = useFriendNotices(socialKey, messaging?.social?.load, inbox?.notificationsSeenMs ?? 0);
+  const homeKey = editorAccount && owner && inbox && messaging?.homeInvites ? `${editorAccount}:${owner.gladiatorId}` : null;
+  const homeNotices = useHomeNotices(homeKey, messaging?.homeInvites?.load, inbox?.notificationsSeenMs ?? 0);
   const showDaily = viewer === 'player' && !!daily && !!owner?.dailyReward;
   const showVisitorSeason = !!visitorSeason && (viewer === 'visitor' || viewer === 'no-gladiator' || viewer === 'unavailable');
   const seasonRequest = showDaily ? season?.request : showVisitorSeason ? visitorSeason?.request : null;
@@ -251,6 +254,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
           social={messaging.social ? { load: messaging.social.load, open: row => { setPopover(null); messaging.social!.open(row); } } : undefined}
           dungeonInvites={messaging.dungeonInvites ? { items: messaging.dungeonInvites.items, open: invite => { setPopover(null); messaging.dungeonInvites!.open(invite); } } : undefined}
           friendNotices={socialKey ? friendNotices : undefined}
+          homeInvites={messaging.homeInvites ? { load: messaging.homeInvites.load, open: invite => { setPopover(null); messaging.homeInvites!.open(invite); } } : undefined}
+          homeNotices={homeKey ? homeNotices : undefined}
           onToggle={() => { if (allowDiscard()) { setRequestedTab(null); setHistory(undefined); setPopover(value => (value === 'messages' ? null : 'messages')); } }} onClose={closeMessages} buttonRef={messagesButton}
           history={history} latestPatch={latestPatch} titles={titles} />}
         <button ref={toggle} type="button" className={styles.chipButton} data-account-button="" data-sound-click="" aria-expanded={open} aria-controls={menuId}

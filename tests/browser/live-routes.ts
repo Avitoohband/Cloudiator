@@ -419,15 +419,25 @@ export function isPresence(request: Request): boolean {
 }
 
 /** Private social reads belong to the default harness unless a case supplies its own fixture data. */
+function commandBody(request: Request): { kind?: unknown; pane?: unknown } | null {
+  if (request.method() !== 'POST') return null;
+  try { return request.postDataJSON() as { kind?: unknown; pane?: unknown } | null; } catch { return null; }
+}
+
 function commandKind(request: Request): unknown {
-  if (request.method() !== 'POST') return;
-  try { return (request.postDataJSON() as { kind?: unknown } | null)?.kind; } catch { return; }
+  return commandBody(request)?.kind;
 }
 
 function socialRead(route: Route): Promise<void> | undefined {
-  const kind = commandKind(route.request());
-  if (kind === 'read-friends') return emptyFriends(route);
-  if (kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
+  const request = route.request();
+  const body = commandBody(request);
+  if (body?.kind === 'read-friends') return emptyFriends(route);
+  if (body?.kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
+  if (body?.kind === 'read-homes' && body.pane === 'notifications') {
+    const reader = readerOf(request);
+    if (!reader || reader === INVALID_READER) return json(route, { ok: false, code: 'unauthenticated' }, 401);
+    return json(route, { ok: true, value: { rows: [], nextCursor: null, unread: { count: 0, latestAtMs: null } } });
+  }
 }
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });

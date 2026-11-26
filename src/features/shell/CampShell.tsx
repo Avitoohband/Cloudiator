@@ -137,6 +137,9 @@ import { useJoining } from './useJoining';
 import { useSceneHistory } from './useSceneHistory';
 import { useSoundScene } from '../audio/sound';
 import { PracticeLayer, usePractice } from '../practice/usePractice';
+import type { HomeNotice } from '@contracts/homes';
+import { HomeGuestDialog } from '../homes/HomeGuestDialog';
+import { HomeOwnerPanel } from '../homes/HomeOwnerPanel';
 import { FriendsPanel, type FriendGateway } from '../friends/FriendsPanel';
 import { FriendSparScene } from '../friends/FriendSparScene';
 import { useFriendsLayer, type FriendTab } from '../friends/useFriendsLayer';
@@ -343,9 +346,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // Auth identity can change while both gladiator reads are still loading. Only the initial unknown session may adopt an account.
   const requestAccount = fixture ? (previewAs === 'visitor' ? null : 'fixture')
     : game.session.status === 'loading' ? undefined : game.session.status === 'signed-in' ? game.session.userId : null;
+  const homeGateway = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' && gateway.homeOwner && gateway.homeNotices && gateway.homeVisit
+    ? gateway as GameGateway & Required<Pick<GameGateway, 'homeOwner' | 'homeNotices' | 'homeVisit'>> : null;
+  const homeKey = homeGateway && owner ? requestAccount + ':' + owner.gladiatorId : null;
   const seasonScope = !fixture && requestAccount !== undefined ? requestAccount ?? 'visitor' : null;
   const season = useSeasonPass(seasonScope, gateway.seasonPass, nowMs, supporterReadKey(owner));
-  const menus = menusFor(viewer, season.pass?.phase === 'sale');
+  const menus = menusFor(viewer, { seasonalShop: season.pass?.phase === 'sale', homes: !!homeGateway });
   const [messagesRequest, setMessagesRequest] = useState<MessagesRequest | null>(null);
   const messageRequests = useRef(0);
   /** The result a Watch from Notifications opened (Task 31): the panel comes back on the page that holds it. */
@@ -454,6 +460,19 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     show('gladiators');
     friends.open(tab, rowId, watch, restore);
   }, [closeCard, show, friends.open]);
+  const [homeOverflow, setHomeOverflow] = useState<{ slotIndex: number; actorIds: string[] } | null>(null);
+  const [homeRequest, setHomeRequest] = useState<{ key: string; notice: HomeNotice } | null>(null);
+  const shownHomeRequest = homeRequest?.key === homeKey ? homeRequest : null;
+  useEffect(() => bridge.on('home-rest-overflow', setHomeOverflow), [bridge]);
+  useEffect(() => bridge.on('open-home', () => {
+    if (homeGateway) { closeCard(false); show('home'); }
+  }), [bridge, closeCard, show, homeGateway]);
+  const closeHomeVisit = useCallback((restore: boolean) => {
+    setHomeRequest(null);
+    if (restore && shownHomeRequest) {
+      setMessagesRequest({ tab: 'notifications', n: ++messageRequests.current, account: requestAccount, owner: choiceKey, row: 'home:' + shownHomeRequest.notice.id });
+    } else focusMessages();
+  }, [shownHomeRequest, requestAccount, choiceKey]);
   const [friendsCover, setFriendsCover] = useState(false);
   const closeFriends = friends.close;
   const dismissFriends = friends.dismiss;
@@ -644,6 +663,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows((await reads.supporterShop()).orders, clock)) : undefined, [reads, clock, receiptsKey]);
   const messaging = useMemo<MessagingActions | undefined>(() => reads ? {
     feedback,
+    homeInvites: homeGateway && homeKey ? {
+      load: homeGateway.homeNotices,
+      open: notice => { closeCard(false); setHomeRequest({ key: homeKey, notice }); },
+    } : undefined,
     dungeonInvites: partyRead ? {
       items: partyRead.invites,
       open: invite => { closeCard(false); show('schedule'); openParty({ kind: 'invite', invite }); },
@@ -692,7 +715,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       await refreshOwner();
     },
   } : undefined, [reads, refreshOwner, clock, openScene, feedback, game.rules, ownLeague, loadReceipts, receiptsKey,
-    fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey, partyRead, openParty, closeCard]);
+    fixture, ownerId, socialGateway, openFriends, show, send, requestAccount, choiceKey, partyRead, openParty, closeCard, homeGateway, homeKey]);
   // Settings → Help's "See my feedback": Settings closes and the messages panel opens on My feedback (a player with a gladiator only).
   const openMyFeedback = useCallback(() => {
     send('escape');
@@ -942,6 +965,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'results': return <ResultsMenu fixture={fixture} samples={samples} previewFailed={previewError} reads={reads} viewerId={ownerId} clock={clock}
         onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules}
         soundSeenThroughMs={!fixture && viewingCamp && !modal && !summaryOpen ? owner?.inbox.notificationsSeenMs : undefined} />;
+      case 'home': return homeGateway && <HomeOwnerPanel key={homeKey} gateway={homeGateway}
+        sleeper={ownActor && homeOverflow?.slotIndex === game.slotIndex && homeOverflow.actorIds.includes(ownActor.gladiatorId) ? ownActor : undefined}
+        onFriends={() => openFriends()} onPurchase={() => { void refreshOwner(); }} />;
       case 'settings': return <SettingsPanel prefs={savedPrefs} onChange={setPrefs} labels={labels} onLabels={setLabels} compact={compact} feedback={feedback}
         seasonal={{ enabled: seasonalEnabled, availability: seasonalTheme?.availability ?? NO_SEASONAL_THEME, onChange: setSeasonalDecorations }}
         onSeeMine={viewer === 'player' && owner?.inbox ? openMyFeedback : undefined} noGladiator={viewer === 'no-gladiator'} />;
@@ -997,9 +1023,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
         <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
-          paged={PAGED_MENUS.has(menu.id)}
+          paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'}
           onClose={() => menu.id === 'inventory' && seasonShopFocus ? openSeasonGift() : close(menu.id)}>{content(menu.id)}</MenuSurface>
       ))}
+      {shownHomeRequest && homeGateway && <HomeGuestDialog key={shownHomeRequest.notice.id} notice={shownHomeRequest.notice}
+        gateway={homeGateway} visitor={ownActor} onClose={closeHomeVisit} />}
       {friendsOpen && friends.view && socialGateway && <FriendsPanel key={friends.view.serial} view={friends.view} gateway={socialGateway} compact={compact}
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}

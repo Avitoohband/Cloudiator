@@ -1,6 +1,7 @@
 import type * as PhaserNS from 'phaser';
 import type { PartyAttack, PartyBattleLog, PartyCombatant, PartyRole } from '@contracts/events';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
+import type { DungeonSiteId } from '@contracts/commands';
 import type { Dungeon, HiredRole } from '@domain/types';
 import type { ActionId, AssetManifest, Direction, EffectId } from './assets';
 import { equippedWeapon, layersFor, lookFor, tintFor } from './actors';
@@ -20,6 +21,7 @@ import { lookIdsFor, replayLookOf, type LookMap, type ReplayLook } from './repla
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
+type ScenicDungeon = Dungeon<DungeonSiteId>;
 type SeatLook = { id: string; gladiatorId: string | null; name: string; role: PartyRole; seat: number | null;
   silhouettes: readonly string[] } & ReplayLook;
 type Unit = SeatLook & {
@@ -52,7 +54,7 @@ function partyLook(actor: PublicActor | undefined, gladiatorId: string | null, s
 }
 
 /** The public departure label is the only lineup before a fight log. Exact world matches supply appearance and the team marker. */
-export function dungeonDepartureParty(dungeon: Dungeon, departure: string | null, world: WorldSnapshot | null, snapshot?: LookMap): SeatLook[] {
+export function dungeonDepartureParty(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, snapshot?: LookMap): SeatLook[] {
   const prefix = `Enter ${dungeon.name} with `;
   if (!departure?.startsWith(prefix)) return [];
   const names = departure.slice(prefix.length).split(', '), tail = names.pop() ?? '';
@@ -75,7 +77,7 @@ export function dungeonDepartureParty(dungeon: Dungeon, departure: string | null
 }
 
 /** Later room logs can have fewer fighters. Wait for the first roster or a complete public departure match. */
-export function dungeonReplayLookIds(dungeon: Dungeon, departure: string | null, world: WorldSnapshot | null, firstFight?: PartyBattleLog): string[] | null {
+export function dungeonReplayLookIds(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, firstFight?: PartyBattleLog): string[] | null {
   if (firstFight) return lookIdsFor(firstFight);
   const seats = dungeonDepartureParty(dungeon, departure, world);
   if (seats.length === 0 || seats.some(seat => seat.role !== 'hireling' && !seat.gladiatorId)) return null;
@@ -89,11 +91,11 @@ export function dungeonFormation(origin: Point, facing: Direction, seat: number,
   return { x: origin.x + (right ? -1 : 1) * seat * 20, y: origin.y + (fighting || !down ? 1 : -1) * seat * 14 };
 }
 
-export function dungeonEnemyGroups(dungeon: Dungeon, journey: JourneyMap): EnemyGroup[] {
+export function dungeonEnemyGroups(dungeon: ScenicDungeon, journey: JourneyMap): EnemyGroup[] {
   return FIGHTS.map((point, i) => {
     const ordinal = (i + 1) as DungeonFightOrdinal, spot = journey.encounters[i];
     const major = ordinal === 4;
-    const tile = major ? journey.points['search-4'] : spot.enemy;
+    const tile = spot?.enemy ?? journey.points['search-4'];
     const anchor = tileCentre(tile.x, tile.y), facing = major ? 'sw' : spot.enemyFacing;
     const partyAnchor = major ? { x: anchor.x - 72, y: anchor.y } : tileCentre(spot.gladiator.x, spot.gladiator.y);
     const units = (major ? [dungeon.major] : dungeon.rooms[i]).map((monster, index): Enemy => ({
@@ -137,7 +139,7 @@ function animationFor(log: PartyBattleLog, frame: ReturnType<typeof reducePartyR
 }
 
 /** Derive a seekable map picture from published state. The camera and sprites only draw this picture. */
-export function dungeonFrame(dungeon: Dungeon, journey: JourneyMap, state: DungeonSceneState, departure: string | null,
+export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state: DungeonSceneState, departure: string | null,
   world: WorldSnapshot | null, speed: number, options: { reduced?: boolean; replay?: boolean; groups?: EnemyGroup[]; snapshot?: LookMap } = {}): DungeonFrame {
   const groups = options.groups ?? dungeonEnemyGroups(dungeon, journey);
   const { route, fight, displayNowMs: now } = state;
@@ -217,7 +219,7 @@ export function dungeonFrame(dungeon: Dungeon, journey: JourneyMap, state: Dunge
   return picture;
 }
 
-export function dungeonLeaderLook(dungeon: Dungeon, departure: string | null, world: WorldSnapshot | null, fight: DungeonSceneState['fight'], snapshot?: LookMap, manifest?: AssetManifest): GladiatorLook {
+export function dungeonLeaderLook(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, fight: DungeonSceneState['fight'], snapshot?: LookMap, manifest?: AssetManifest): GladiatorLook {
   const departureLead = dungeonDepartureParty(dungeon, departure, world, snapshot)[0];
   const recorded = fight?.log.participants.find(unit => unit.side === 0 && unit.seat === 0);
   const unit = recorded ? recordedLook(recorded, world, snapshot) : departureLead;
@@ -232,7 +234,7 @@ export type DungeonSceneDebug = DungeonFrame & { ready: boolean; phase: DungeonS
 type SceneInput = { state: DungeonSceneState; departure: string | null; world: WorldSnapshot | null; replay: boolean; paused: boolean; reduced: boolean; snapshot?: LookMap };
 export type DungeonSceneHandle = { dispose(): void; ready(): boolean; debug(): DungeonSceneDebug | null };
 type SceneDeps = {
-  manifest: AssetManifest; atlasData: Record<string, unknown>; assetBase: string; dungeon: Dungeon; input: () => SceneInput; bridge: SceneBridge;
+  manifest: AssetManifest; atlasData: Record<string, unknown>; assetBase: string; dungeon: ScenicDungeon; input: () => SceneInput; bridge: SceneBridge;
   onReady(): void; onError(reason: 'assets' | 'error', message: string): void;
 };
 
@@ -241,7 +243,10 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
   const { manifest, dungeon } = deps;
   const map = manifest.maps.find(item => item.id === dungeon.map);
   if (!map?.expedition) throw new Error(`Missing dungeon map ${dungeon.map}`);
-  const journey = journeyMap(map), groups = dungeonEnemyGroups(dungeon, journey), gladiator = manifest.actors.gladiator;
+  const journey = journeyMap(map);
+  // The party renderer's final approach was named search-4 when its boss used the final search spot.
+  if (journey.encounters.length === 4) journey.points['search-4'] = journey.points['encounter-4'];
+  const groups = dungeonEnemyGroups(dungeon, journey), gladiator = manifest.actors.gladiator;
   const sprites = new Map<string, Painted>(), effects: Sprite[] = [];
   let ready = false, disposed = false, failed = false, snap = true;
   let layer: MapLayer | null = null, current: SceneInput | null = null, frame: DungeonFrame | null = null;

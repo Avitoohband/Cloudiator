@@ -1,6 +1,6 @@
 import type { ActivitySummary, PartyBattleLog, PartyRole, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { PveRoleSummary } from '@contracts/roles';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { RULES_V2 } from '@domain/rules-v2';
 import { replayKept } from '../lib/replay-retention';
 import { EXPEDITION_APPROACH_MS, JOURNEY, isFinal, type JourneyPoint, type RouteProgress, type StageWalk } from './expedition-stage';
@@ -51,6 +51,8 @@ const ordinalOf = (stage: RevealedStage): DungeonFightOrdinal | null =>
 const outroEnd = (stage: RevealedStage) => stage.endsAtMs + REPLAY_OUTRO_MS;
 const dueStages = (timeline: RevealedTimeline, nowMs: number) =>
   timeline.stages.filter(stage => stage.revealedAtMs <= nowMs && stage.startedAtMs <= nowMs);
+const dungeonAtDeparture = (label: string) =>
+  Object.values(CATALOG_V2.dungeons).find(entry => label.startsWith(`Enter ${entry.name} with `));
 
 function publishedOutcome(stage: RevealedStage, next: RevealedStage | undefined): FightOutcome | null {
   const outcome = /: (victory|defeat)$/.exec(stage.label)?.[1];
@@ -80,7 +82,7 @@ function movementLegs(stage: RevealedStage, last: RevealedStage | undefined, saf
 
 function routeAt(stage: RevealedStage, last: RevealedStage | undefined, safe: boolean, nowMs: number): RouteProgress | null {
   const go = (from: JourneyPoint, to: JourneyPoint, atMs: number, then: RouteProgress['then']): RouteProgress => ({
-    segment: from === 'safe' ? 0 : DUNGEON_JOURNEY.indexOf(from), from, to, walkedMs: Math.max(0, nowMs - atMs), then,
+    segment: Math.max(0, DUNGEON_JOURNEY.findIndex(point => point === from)), from, to, walkedMs: Math.max(0, nowMs - atMs), then,
   });
   const from = FIGHT_POINTS[last ? ordinalOf(last) ?? 0 : 0];
   if (isFinal(stage)) {
@@ -97,6 +99,10 @@ function routeAt(stage: RevealedStage, last: RevealedStage | undefined, safe: bo
 /** A frame uses only stages that are due and logs that belong to those stages. */
 export function renderDungeonStage(timeline: RevealedTimeline, displayNowMs: number, logs: ReadonlyMap<number, PartyBattleLog>): DungeonSceneState {
   const revealed = dueStages(timeline, displayNowMs);
+  const departure = revealed.find(stage => stage.kind === 'depart');
+  const dungeon = departure && dungeonAtDeparture(departure.label);
+  const roomName = dungeon && 'roomNames' in dungeon ? (ordinal: DungeonFightOrdinal) =>
+    ordinal === 4 ? dungeon.major.name : dungeon.roomNames[ordinal - 1] : undefined;
   const summary = timeline.summary && timeline.summary.settledAtMs <= displayNowMs ? timeline.summary : null;
   const completion = timeline.completion && timeline.completion.settledAtMs <= displayNowMs ? timeline.completion : null;
   const expiry = summary?.replayExpiry ?? completion?.replayExpiry;
@@ -133,7 +139,7 @@ export function renderDungeonStage(timeline: RevealedTimeline, displayNowMs: num
     if (stage.kind === 'return' && !final) safe = true;
     return {
       id: stage.id, kind: stage.kind, startedAtMs: stage.startedAtMs, endsAtMs: stage.endsAtMs,
-      label: inProgress ? (stage.kind === 'major' ? 'Major' : ordinal === null ? 'Room' : `Room ${ordinal}`) : stage.label,
+      label: inProgress ? ((ordinal !== null && roomName?.(ordinal)) || (stage.kind === 'major' ? 'Major' : ordinal === null ? 'Room' : `Room ${ordinal}`)) : stage.label,
       ordinal, inProgress, outcome, final, fight: ref, replay: !!ref && !inProgress && replayAvailable,
     };
   });
@@ -149,7 +155,6 @@ export function renderDungeonStage(timeline: RevealedTimeline, displayNowMs: num
     if (current.kind === 'depart' || current.kind === 'exploration' || current.kind === 'room' || current.kind === 'major') phase = current.kind;
   }
 
-  const departure = revealed.find(stage => stage.kind === 'depart');
   const startMs = departure?.startedAtMs ?? 0;
   const elapsed = Math.min(SLOT_MS, Math.max(0, displayNowMs - startMs));
   return {
@@ -170,7 +175,7 @@ export function planDungeonTrip(timeline: RevealedTimeline, options: DungeonTrip
   if (!departure) return null;
   const departureMs = departure.startedAtMs;
   const endMs = departureMs + SLOT_MS;
-  const dungeon = Object.values(CATALOG_V1.dungeons).find(entry => departure.label.startsWith(`Enter ${entry.name} with `));
+  const dungeon = dungeonAtDeparture(departure.label);
   const walks: StageWalk[] = [];
   const fights = new Map<DungeonFightOrdinal, { stage: RevealedStage; outcome: FightOutcome | null; safe: boolean }>();
   let last: RevealedStage | undefined;
@@ -241,7 +246,8 @@ export function planDungeonTrip(timeline: RevealedTimeline, options: DungeonTrip
   for (const ordinal of ORDINALS) {
     const entry = fights.get(ordinal);
     const id = `fight-${ordinal}` as const;
-    const label = ordinal === 4 ? dungeon?.major.name ?? 'Major' : `Room ${ordinal}`;
+    const label = ordinal === 4 ? dungeon?.major.name ?? 'Major'
+      : dungeon && 'roomNames' in dungeon ? dungeon.roomNames[ordinal - 1] : `Room ${ordinal}`;
     if (!entry || !nextKnown) {
       chapter(id, label, dueAt(ordinal), dueAt(ordinal));
       nextKnown = false;

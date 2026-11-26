@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DungeonPartiesRead } from '@contracts/parties';
 import type { PveRolesState } from '@contracts/roles';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { itemFixture, ownerFixture, worldFixture } from '../fixtures/domain';
 import { STRATEGY_FIGHT } from '../fixtures/strategy';
 import { noHorizontalScroll } from './a11y-helpers';
@@ -139,14 +140,18 @@ test.describe('Scheduled PvE roles', () => {
     expect(writes[0].operationId).not.toBe(writes[1].operationId);
   });
 
-  test('saves a custom PvE bow build and leaves worn equipment untouched', async ({ page, context }) => {
+  for (const rulesVersion of ['v3', 'v4'] as const) test(`saves a custom PvE bow build under ${rulesVersion} and leaves worn equipment untouched`, async ({ page, context }) => {
     const user = await seedSession(context);
-    const [sword, shield, bow] = ['sword:1:common', 'round-shield:1:common', 'bow:1:common'].map(key => itemFixture(CATALOG_V1.items[key]));
+    const [sword, shield] = ['sword:1:common', 'round-shield:1:common'].map(key => itemFixture(CATALOG_V1.items[key]));
+    const bow = rulesVersion === 'v4'
+      ? { ...itemFixture(CATALOG_V2.items['reedstring-bow:15:common']), catalogVersion: 'v2', origin: 'expedition' as const }
+      : itemFixture(CATALOG_V1.items['bow:1:common']);
+    const level = rulesVersion === 'v4' ? 15 : 12;
     const worn = { ...ownerFixture.currentBuild.equipment, weapon: sword.id, offHand: shield.id };
     const owner = { ...ownerFixture, currentBuild: { ...ownerFixture.currentBuild, equipment: worn },
-      progression: { ...ownerFixture.progression, level: 12 }, inventory: [sword, shield, bow] };
-    await routeLiveReads(context, { world: worldFixture, owner, ownerAccountId: user.id, rulesVersion: 'v3' });
-    const value: PveRolesState = { revision: 0, level: 12, roleId: null, effectiveSlotIndex: null, presets: {}, progress: roleProgress };
+      progression: { ...ownerFixture.progression, level }, inventory: [sword, shield, bow] };
+    await routeLiveReads(context, { world: worldFixture, owner, ownerAccountId: user.id, rulesVersion });
+    const value: PveRolesState = { revision: 0, level, roleId: null, effectiveSlotIndex: null, presets: {}, progress: roleProgress };
     const writes: Record<string, unknown>[] = [];
     await page.route('**/functions/v1/game-command', async route => {
       if (route.request().method() !== 'POST') return route.fallback();

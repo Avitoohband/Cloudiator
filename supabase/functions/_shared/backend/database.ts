@@ -6,8 +6,8 @@ import type { PveRolesState, PveRolesReadResult, SavePveRoleCommand } from '../c
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
-import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
-import type { ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
+import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, DeepCommand, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
+import type { DeepBookingReceipt, DeepReadResult, ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { SupporterShopReadResult } from '../contracts/payments.ts';
 import type { Actor } from './auth.ts';
 import { WorkerFailure } from './failure.ts';
@@ -32,7 +32,8 @@ const PLANNING_RPC: Record<PlanningCommand['kind'], string> = {
   'queue-build': 'queue_build', 'cancel-build': 'cancel_build', 'edit-schedule': 'edit_schedule', 'edit-day-schedule': 'edit_day_schedule' };
 /** Canonical validation result with the exact server-read baseline SQL must lock and compare. */
 export function prepareBuild(command: Extract<PlanningCommand, { kind: 'queue-build' }>, state: OwnerState) {
-  const validation = validateBuild(command, state.inventory, state.progression.earnedAttributePoints, state.progression.level);
+  const rules = state.rulesVersion === 'v4' ? retainedRules('v4') : RULES_V1;
+  const validation = validateBuild(command, state.inventory, state.progression.earnedAttributePoints, state.progression.level, rules);
   if (!validation.ok) return null;
   // 2.0 balance (plan decision D7): the free reset needs one to use, available or pending (a revision of the queued reset build).
   // SQL checks the grant and the active version again.
@@ -50,7 +51,7 @@ export function prepareBuild(command: Extract<PlanningCommand, { kind: 'queue-bu
     inventory: [...state.inventory].sort((a, b) => a.id.localeCompare(b.id)) },
     // The free reset is free (lower points would be the old respec fee).
     fee: freeReset ? 0 : buildChangeFee(current, command),
-    staminaMaximum: deriveStats(validation.snapshot, RULES_V1).maxStamina,
+    staminaMaximum: deriveStats(validation.snapshot, rules).maxStamina,
     snapshot: validation.snapshot };
 }
 export type InventoryCommand = Extract<GameCommand, { kind: 'buy-shop' | 'sell-item' | 'discard-item' }>;
@@ -199,6 +200,21 @@ export function createDatabase(client: SupabaseClient) {
       }
       if (data === null) throw new Error('pve-role-command-unavailable');
       return data as FreeChangeResult<PveRolesState>;
+    },
+    async deepRead(actor: Actor): Promise<DeepReadResult> {
+      const { data, error } = await client.rpc('deep_read', { actor_id: actor.userId });
+      if (error) throw new Error('deep-read-unavailable');
+      return data as DeepReadResult;
+    },
+    async deepCommand(actor: Actor, original: DeepCommand): Promise<CommandResult<DeepBookingReceipt>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('deep_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('deep-command-unavailable');
+      }
+      return data as CommandResult<DeepBookingReceipt>;
     },
     async homeCommand(actor: Actor, original: HomeCommand): Promise<FreeChangeResult<HomeCommandValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
@@ -596,7 +612,7 @@ export function createWorkerDatabase(client: SupabaseClient): WorkerDatabase & F
         try { rules = retainedRules(input.rulesVersion); } catch { throw new WorkerFailure('unsupported-rules'); }
         const baseline = { level: input.state.progression.level, xp: input.state.progression.xp };
         const prepared = { rewards: input.rewards, grant: prepareGrant(input.state, input.rewards.loot, rules), progressionBaseline: baseline,
-          progression: applyXp(baseline.level, baseline.xp, input.rewards.xp) };
+          progression: applyXp(baseline.level, baseline.xp, input.rewards.xp, rules) };
         const renewed = await rpc<RenewOutcome>('renew_job', { job_id: input.jobId, lease_token: token });
         if (!renewed.ok) return renewed;
         const result = await rpc<JobOutcome>('settle_expedition', { activity_id: activityId, lease_token: token, prepared });

@@ -1,7 +1,7 @@
 import type { Equipment, EquipmentSlot, Stance } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import type { PveRolePreset, PveRolesState, SavePveRoleCommand } from '@contracts/roles';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { catalogItem } from '@domain/catalog';
 import { PVE_ABILITIES, type PveRoleId } from '@domain/pve-profile';
 import type { BuildSnapshot, Rules } from '@domain/types';
 import { isTwoHanded } from '../character/equip-picker';
@@ -20,7 +20,7 @@ export function presetFor(roleId: PveRoleId, drafts: PveRolesState['presets']): 
 }
 
 export function roleGear(owner: OwnerState, slot: EquipmentSlot): ItemInstance[] {
-  return owner.inventory.filter(item => item.ownerId === owner.gladiatorId && CATALOG_V1.items[item.catalogId]?.slot === slot
+  return owner.inventory.filter(item => item.ownerId === owner.gladiatorId && catalogItem(item.catalogVersion, item.catalogId)?.slot === slot
     && item.tier <= owner.progression.level && (!item.reservation || item.reservation.kind === 'equipment'));
 }
 

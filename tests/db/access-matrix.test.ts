@@ -172,6 +172,10 @@ const SERVICE_ROLE = [
   'column private.bots.gladiator_id: SELECT',
   'column private.bots.member_key: SELECT',
   'column private.bots.role: SELECT',
+  'column private.deep_bookings.created_at_ms: UPDATE',
+  'column private.deep_bookings.depth: UPDATE',
+  'column private.deep_bookings.status: UPDATE',
+  'column private.deep_bookings.version: UPDATE',
   // SQL37: only acceptance, lease and replay completion fields can be updated on the social flows.
   'column private.dungeon_parties.cancelled_at_ms: UPDATE',
   'column private.dungeon_parties.status: UPDATE',
@@ -299,6 +303,7 @@ const SERVICE_ROLE = [
   // table allows; its PayPal record keeps its order, environment, keys and ids (the two tables' guards, run by the backend's writes).
   'function private.guard_payment_order(): EXECUTE',
   'function private.guard_payment_provider_order(): EXECUTE',
+  'function private.guard_pve30_progression(): EXECUTE',
   'function private.guard_receipt(): EXECUTE',
   'function private.guard_reserved_item(): EXECUTE',
   'function private.guard_season(): EXECUTE',
@@ -333,6 +338,23 @@ const SERVICE_ROLE = [
   'function private.projection_changed(): EXECUTE',
   'function private.prune_friend_social(): EXECUTE',
   'function private.publish_tournaments(bigint): EXECUTE',
+  'function private.pve30_allocation_valid(jsonb, bigint): EXECUTE',
+  'function private.pve30_apply_xp(bigint, bigint, bigint): EXECUTE',
+  'function private.pve30_arena_allocations(jsonb): EXECUTE',
+  'function private.pve30_arena_attributes(jsonb): EXECUTE',
+  'function private.pve30_bind_deep(uuid, bigint): EXECUTE',
+  'function private.pve30_dungeon_level(text, text): EXECUTE',
+  'function private.pve30_dungeon_reward_valid(text, text, bigint, jsonb, jsonb): EXECUTE',
+  'function private.pve30_expedition_level(text, text): EXECUTE',
+  'function private.pve30_grant_valid(jsonb, jsonb): EXECUTE',
+  'function private.pve30_index_league(bigint, bigint, numeric): EXECUTE',
+  'function private.pve30_item_matches(jsonb): EXECUTE',
+  'function private.pve30_item_templates(): EXECUTE',
+  'function private.pve30_solo_plan_valid(uuid, jsonb, jsonb): EXECUTE',
+  'function private.pve30_training_allowance(bigint): EXECUTE',
+  'function private.pve30_valid_loot(jsonb, bigint, bigint, integer): EXECUTE',
+  'function private.pve30_weapon(jsonb): EXECUTE',
+  'function private.pve30_week_start(bigint): EXECUTE',
   'function private.receipted_command_kinds(): EXECUTE',
   // Titles (M28): the ownership measures, recomputed by the item triggers inside the backend's writes.
   'function private.refresh_item_counters(uuid): EXECUTE',
@@ -376,14 +398,14 @@ const SERVICE_ROLE = [
   'function private.pve_award_role_xp(activities): EXECUTE',
   'function private.pve_choice_for_slot(uuid, bigint): EXECUTE',
   'function private.pve_dungeon_roles(jsonb): EXECUTE',
-  'function private.pve_dungeon_roster_valid(jsonb, jsonb, jsonb, integer): EXECUTE',
+  'function private.pve_dungeon_roster_valid(jsonb, jsonb, jsonb, integer, text): EXECUTE',
   'function private.pve_dungeon_simulation_input(private.dungeon_runs, bigint, text): EXECUTE',
   'function private.pve_expedition_plan_valid(jsonb, activities, jsonb, text): EXECUTE',
-  'function private.pve_gear(uuid, jsonb, integer): EXECUTE',
+  'function private.pve_gear(uuid, jsonb, integer, text): EXECUTE',
   'function private.pve_log_has_extension(jsonb): EXECUTE',
   'function private.pve_role_for_choice(uuid, jsonb): EXECUTE',
   'function private.pve_role_level(integer): EXECUTE',
-  'function private.pve_snapshot(uuid, bigint, integer, jsonb): EXECUTE',
+  'function private.pve_snapshot(uuid, bigint, integer, jsonb, text): EXECUTE',
   'function private.pve_valid_role(jsonb): EXECUTE',
   'function private.safe_pve_log(jsonb, jsonb, boolean): EXECUTE',
   'function public.advance_boundary(bigint, uuid): EXECUTE',
@@ -418,6 +440,8 @@ const SERVICE_ROLE = [
   'function public.coordinate_work(): EXECUTE',
   'function public.create_gladiator(uuid, uuid, jsonb): EXECUTE',
   'function public.create_listing(uuid, uuid, jsonb): EXECUTE',
+  'function public.deep_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.deep_read(uuid): EXECUTE',
   'function public.discard_item(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command drink-stamina-potion, backend only like claim_daily_reward.
   'function public.drink_stamina_potion(uuid, uuid, jsonb): EXECUTE',
@@ -491,6 +515,8 @@ const SERVICE_ROLE = [
   'relation private.coupon_failures: INSERT,SELECT,UPDATE',
   'relation private.coupon_redemptions: INSERT,SELECT',
   'relation private.coupons: SELECT,UPDATE',
+  'relation private.deep_attempts: DELETE,INSERT,SELECT',
+  'relation private.deep_bookings: DELETE,INSERT,SELECT',
   'relation private.dispatch_log: SELECT',
   'relation private.dungeon_parties: DELETE,INSERT,SELECT',
   'relation private.dungeon_party_members: DELETE,INSERT,SELECT',
@@ -611,6 +637,7 @@ const SERVICE_ROLE = [
   'relation public.potion_set_asides: DELETE,INSERT,SELECT,UPDATE',
   'relation public.public_profile_reads: SELECT',
   'relation public.public_profiles: DELETE,INSERT,SELECT,UPDATE',
+  'relation public.pve30_adjustments: SELECT',
   'relation public.recent_results: DELETE,INSERT,SELECT,UPDATE',
   'relation public.reservations: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   // Patch 1.9 (M37): a settled Arena bout's or expedition's details, inserted once by the settlement's trigger (guard_frozen refuses an
@@ -1288,6 +1315,19 @@ describe('release access matrix', () => {
     }
   });
 
+  it('pins SQL42 helper volatility separately from its backend-only execution grants', async () => {
+    for (const [signature, volatility] of [
+      ['private.pve30_apply_xp(bigint,bigint,bigint)', 's'],
+      ['private.pve30_dungeon_reward_valid(text,text,bigint,jsonb,jsonb)', 's'],
+      ['private.pve30_grant_valid(jsonb,jsonb)', 's'],
+      ['private.pve30_valid_loot(jsonb,bigint,bigint,integer)', 's'],
+      ['public.deep_read(uuid)', 'v'],
+    ] as const) {
+      expect(await sql`select provolatile as volatility from pg_proc where oid=to_regprocedure(${signature})`, signature)
+        .toEqual([{ volatility }]);
+    }
+  });
+
   it('keeps bag capacity, committed slots, and the Looks and bag-slot commands callable only by the backend (2.0 payments, SQL36)', async () => {
     const rows = await audit();
     for (const [signature, volatility] of [
@@ -1684,6 +1724,9 @@ describe('release access matrix', () => {
         values(${orderId},${ownerId},'camp-dog',399,'USD','fake','created',0,0)`;
       await sql`update public.payment_orders set status='paid', paid_at_ms=0 where id=${orderId}`;
       await sql`insert into public.entitlements(owner_id,sku,slot,source,order_id,granted_at_ms) values(${ownerId},'camp-dog',1,'paypal',${orderId},0)`;
+      // 2.0 PvE to level 30 (SQL42): an activation's private adjustment record for this gladiator (owner-only by gladiator).
+      await sql`insert into public.pve30_adjustments(gladiator_id,adjustment) values(${gid},${sql.json({
+        oldLevel: 31, oldEarned: 150, adjustedAllocation: false, removedGear: false, canceledBuild: false })})`;
       return [activityId, orderId];
     };
     const [ownerActivities, otherActivities] = [await seed(owner.gid, owner.owner.id), await seed(other.gid, other.owner.id)];

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PartyBattleLog } from '@contracts/events.ts';
 import { simulatePveExpeditionFight, simulateSkirmish, type SkirmishInput, type SkirmishUnit } from '@domain/party-combat.ts';
 import { RULES_V3 } from '@domain/rules-v3.ts';
+import { RULES_V4 } from '@domain/rules-v4.ts';
 import { hiredRolesFor, planDungeonRun, type DungeonRunInput, type DungeonSeat } from '@domain/dungeon.ts';
 import type { FighterSnapshot } from '@domain/types.ts';
 import { dungeonElementProfile, expeditionElementProfile, gearElementProfile } from '@domain/pve-profile.ts';
@@ -108,6 +109,25 @@ describe('PvE combat profile', () => {
     expect(hits).toHaveLength(3);
     expect(hits.every(e => e.defenderId === 'guard' && e.damage === 16 && e.protection?.prevented === 4)).toBe(true);
     expect(log.events.find(e => e.kind === 'attack' && e.attackerId === 'enemy' && e.elapsedMs === 5000)).toMatchObject({ damage: 20 });
+  });
+
+  it('redirects the Chain Marshal’s ordinary attacks while its sweep and lowest-HP follow-up keep their targets', () => {
+    const guard = unit('guard', 0, { rulesVersion: 'v4', maxHealth: 400, attackIntervalMs: 2000 });
+    const ally = unit('ally', 0, { rulesVersion: 'v4', ...wait }, { seat: 1, startingHealth: 500 });
+    const boss = unit('chain-marshal', 1, { rulesVersion: 'v4' }, { role: 'major' });
+    const standFirm = { ...guard, pveRole: { id: 'tank', level: 1, ability: 'stand-firm' } } as const;
+    const run = (tank: SkirmishUnit) => simulateSkirmish({ battleId: 'skychain', rulesVersion: 'v4',
+      rules: { ...RULES_V4, combat: rules.combat }, units: [tank, ally, boss], pveVersion: 'pve-v1' },
+    'skychain-stand-firm-2', 'skychain-bastion');
+    const log = run(standFirm);
+    const bossAttacksAt = (fight: PartyBattleLog, elapsedMs: number) => attacksIn(fight)
+      .filter(event => event.attackerId === boss.id && event.elapsedMs === elapsedMs);
+
+    expect(log.events).toContainEqual(expect.objectContaining({ kind: 'ability', ability: 'stand-firm', elapsedMs: 4000 }));
+    expect(bossAttacksAt(log, 4000).map(event => [event.defenderId, event.sweep])).toEqual([['guard', true], ['ally', true]]);
+    expect(bossAttacksAt(log, 5000)).toEqual([expect.objectContaining({ defenderId: 'ally', sweep: false })]);
+    expect(bossAttacksAt(run(guard), 6000)).toEqual([expect.objectContaining({ defenderId: 'ally', sweep: false })]);
+    expect(bossAttacksAt(log, 6000)).toEqual([expect.objectContaining({ defenderId: 'guard', sweep: false })]);
   });
 
   it('uses Shield Line for the entire first enemy sweep', () => {

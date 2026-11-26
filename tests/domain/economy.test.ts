@@ -84,8 +84,8 @@ describe('economy accessors', () => {
 
   it('retains v1 and v2', () => {
     expect(retainedRules('v2')).toBe(RULES_V2);
-    expect(() => retainedRules('v4')).toThrow(RangeError);
-    expect(Object.keys(RETAINED_RULES)).toEqual(['v1', 'v2', 'v3']);
+    expect(() => retainedRules('v5')).toThrow(RangeError);
+    expect(Object.keys(RETAINED_RULES)).toEqual(['v1', 'v2', 'v3', 'v4']);
   });
 
   it('accepts only the retained constants themselves, never a copy', () => {

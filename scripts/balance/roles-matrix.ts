@@ -11,11 +11,13 @@ import type { ExpeditionPlan } from '../../supabase/functions/_shared/domain/exp
 import type { PveRole } from '../../supabase/functions/_shared/domain/pve-profile.ts';
 import type { ActivitySnapshot, BuildSnapshot, ClassId, Stance } from '../../supabase/functions/_shared/domain/types.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { isNewExpeditionId } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
 import { hiredRolesFor } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import { activityCost, deriveStats } from '../../supabase/functions/_shared/domain/stats.ts';
 import { buildAt } from './verify-v3.ts';
 import { wilson } from './sims.ts';
+import { deepCases, upperDungeons, upperExpeditions } from './roles-merge-cases.ts';
 
 type Armor = Parameters<typeof buildAt>[3] & string;
 type Weapon = Parameters<typeof buildAt>[2] & string;
@@ -23,13 +25,17 @@ type ExpeditionId = keyof typeof CATALOG_V1.expeditions;
 type Human = Extract<DungeonSeat, { kind: 'human' }>;
 type Filler = 'hireling' | 'automatic';
 type Variant = 'baseline' | 'candidate';
-type DungeonCase = Readonly<{
+export type DungeonCase = Readonly<{
   kind: 'dungeon'; label: string; legacy: DungeonRunInput; enabled: DungeonRunInput; filler: Filler;
   reference?: boolean; band?: readonly [number, number]; replacementOf?: string; compareRoleWith?: string;
+  winningBossRangeMs?: readonly [number, number];
 }>;
-type ExpeditionCase = Readonly<{ kind: 'expedition'; label: string; legacy: ActivitySnapshot; enabled: ActivitySnapshot }>;
+export type ExpeditionCase = Readonly<{ kind: 'expedition'; label: string; legacy: ActivitySnapshot; enabled: ActivitySnapshot;
+  band?: readonly [number, number] }>;
 type MatrixCase = DungeonCase | ExpeditionCase;
-type Group = 'reference' | 'troll-hall' | 'raider-stronghold' | 'wolf-den' | 'roles' | 'expedition' | 'extremes';
+type Group = 'reference' | 'troll-hall' | 'raider-stronghold' | 'wolf-den' | 'roles' | 'expedition' | 'extremes'
+  | 'upper' | 'skychain' | 'upper-expedition' | 'deep';
+type RuleVersion = 'v3' | 'v4';
 type SourceManifest = ReturnType<typeof registerSources>;
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const baseCommit = 'fc8976d97ae0b7870e2a4d8d3f5ceb97dc5e5e55';
@@ -57,21 +63,23 @@ function snapshot(out: string, file: string, bytes: Buffer) {
   return hash(bytes);
 }
 
-function registerSources(out: string) {
+function registerSources(out: string, version: RuleVersion = 'v3') {
   const head = git('rev-parse', 'HEAD').toString().trim();
-  if (git('merge-base', baseCommit, head).toString().trim() !== baseCommit) {
-    throw new Error(`Candidate commit ${head} does not descend from retained baseline ${baseCommit}`);
+  const control = version === 'v3' ? baseCommit : git('rev-parse', 'bdf5ca0').toString().trim();
+  const parent = version === 'v3' ? head : 'MERGE_HEAD';
+  if (git('merge-base', control, parent).toString().trim() !== control) {
+    throw new Error(`Candidate ${parent} does not descend from retained baseline ${control}`);
   }
-  const baseline = Object.fromEntries(git('ls-tree', '-r', '--name-only', baseCommit, domain, contracts).toString().trim()
-    .split(/\r?\n/).filter(file => file.endsWith('.ts')).map(file => [file, snapshot(resolve(out, 'baseline'), file, git('show', `${baseCommit}:${file}`))]));
+  const baseline = Object.fromEntries(git('ls-tree', '-r', '--name-only', control, domain, contracts).toString().trim()
+    .split(/\r?\n/).filter(file => file.endsWith('.ts')).map(file => [file, snapshot(resolve(out, 'baseline'), file, git('show', `${control}:${file}`))]));
   const candidate = Object.fromEntries([domain, contracts].flatMap(directory => readdirSync(resolve(root, directory))
     .filter(file => file.endsWith('.ts')).map(file => `${directory}/${file}`)).sort()
     .map(file => [file, snapshot(resolve(out, 'candidate'), file, readFileSync(resolve(root, file)))]));
   const setup = Object.fromEntries(['AGENTS.md', 'package.json', 'package-lock.json', 'tsconfig.json',
-    'docs/balance/2026-11-16-2.0-proposal.json', 'docs/superpowers/specs/2026-11-26-pve-roles-design.md',
+    'docs/balance/2026-11-16-2.0-proposal.json',
     ...readdirSync(resolve(root, 'scripts/balance')).filter(file => file.endsWith('.ts')).sort().map(file => `scripts/balance/${file}`),
   ].map(file => [file, snapshot(resolve(out, 'setup'), `${file}.source`, readFileSync(resolve(root, file)))]));
-  return { registeredAt: new Date().toISOString(), baseCommit, candidateCommit: head, node: process.version, baseline, candidate, setup };
+  return { registeredAt: new Date().toISOString(), baseCommit: control, candidateCommit: head, node: process.version, baseline, candidate, setup };
 }
 
 function checkSources(out: string, sources: SourceManifest) {
@@ -84,10 +92,11 @@ function checkSources(out: string, sources: SourceManifest) {
   }
 }
 
-async function loadEngine(out: string, variant: Variant) {
+async function loadEngine(out: string, variant: Variant, version: RuleVersion = 'v3') {
   const base = resolve(out, variant, domain);
   async function load<T>(name: string): Promise<T> { return import(pathToFileURL(resolve(base, `${name}.ts`)).href) as Promise<T>; }
-  const { RULES_V3: rules } = await load<typeof import('../../supabase/functions/_shared/domain/rules-v3.ts')>('rules-v3');
+  const rules = version === 'v4' ? (await load<typeof import('../../supabase/functions/_shared/domain/rules-v4.ts')>('rules-v4')).RULES_V4
+    : (await load<typeof import('../../supabase/functions/_shared/domain/rules-v3.ts')>('rules-v3')).RULES_V3;
   const { planDungeonRun: dungeon } = await load<typeof import('../../supabase/functions/_shared/domain/dungeon.ts')>('dungeon');
   const { planExpedition: expedition } = await load<typeof import('../../supabase/functions/_shared/domain/expedition.ts')>('expedition');
   const { groupDungeon: grouping } = await load<typeof import('../../supabase/functions/_shared/domain/dungeon-grouping.ts')>('dungeon-grouping');
@@ -196,6 +205,10 @@ function expeditionCase(id: ExpeditionId, level: number, classId: ClassId, weapo
 }
 
 function casesFor(group: Group): MatrixCase[] {
+  if (group === 'upper') return upperDungeons().filter(cell => !cell.label.startsWith('skychain-bastion'));
+  if (group === 'skychain') return upperDungeons().filter(cell => cell.label.startsWith('skychain-bastion'));
+  if (group === 'upper-expedition') return upperExpeditions();
+  if (group === 'deep') return deepCases();
   if (group === 'reference') return (Object.keys(CATALOG_V1.dungeons) as DungeonId[]).flatMap(referenceCases);
   if (group === 'roles') return roleCases();
   if (group === 'extremes') return extremeCases();
@@ -206,6 +219,20 @@ function casesFor(group: Group): MatrixCase[] {
       ...[...starterRoles, ...unlockedRoles].map((selected, index) => expeditionCase(id, Math.max(3, unlock + 2),
         classes[index % classes.length], selected.id === 'ranger' ? 'bow' : weapons[index % weapons.length], selected))];
   });
+}
+
+function underV4(cell: MatrixCase): MatrixCase {
+  const rulesVersion = 'v4';
+  if (cell.kind === 'expedition') {
+    const convert = (activity: ActivitySnapshot): ActivitySnapshot => ({
+      ...activity, rulesVersion, build: { ...activity.build, rulesVersion },
+    });
+    return { ...cell, legacy: convert(cell.legacy), enabled: convert(cell.enabled) };
+  }
+  const convert = (run: DungeonRunInput): DungeonRunInput => ({
+    ...run, rulesVersion, seats: run.seats.map(seat => seat.kind === 'human' ? { ...seat, build: { ...seat.build, rulesVersion } } : seat),
+  });
+  return { ...cell, legacy: convert(cell.legacy), enabled: convert(cell.enabled) };
 }
 
 function withAutomaticFiller(engine: Engine, input: DungeonRunInput, seed: string) {
@@ -234,6 +261,8 @@ function rewards(reward: Reward, stamina: number) {
 
 function measure(plan: DungeonRunPlan | ExpeditionPlan, input: DungeonRunInput | ActivitySnapshot, engine: Engine) {
   const boss = 'fights' in plan ? plan.fights.find(fight => fight.ordinal === 4) : undefined;
+  const deepFinal = 'choice' in input && input.choice.kind === 'deep' && 'encounters' in plan
+    ? plan.encounters.find(fight => fight.index === 4)?.battleLog : undefined;
   const logs = 'fights' in plan ? plan.fights.map(fight => fight.log) : plan.encounters.map(encounter => encounter.battleLog);
   const timeouts = logs.filter(log => log.durationMs === engine.rules.combat.maximumDurationMs).length;
   const maxBossHit = boss?.log.events.reduce((largest, event) => {
@@ -241,6 +270,10 @@ function measure(plan: DungeonRunPlan | ExpeditionPlan, input: DungeonRunInput |
     const attacker = boss.log.participants.find(unit => unit.id === event.attackerId);
     const target = boss.log.participants.find(unit => unit.id === event.defenderId);
     return attacker?.role === 'major' && target ? Math.max(largest, event.damage / target.maxHealth) : largest;
+  }, 0) ?? deepFinal?.events.reduce((largest, event) => {
+    const [player, enemy] = deepFinal.participants;
+    return event.kind === 'attack' && event.attackerId === enemy.id && event.defenderId === player.id
+      ? Math.max(largest, event.damage / player.maxHealth) : largest;
   }, 0) ?? 0;
   const attempts = [];
   const roleXp = [];
@@ -253,7 +286,9 @@ function measure(plan: DungeonRunPlan | ExpeditionPlan, input: DungeonRunInput |
       roleXp.push(seat.pve?.role && !outcome.overLevel ? outcome.won.reduce((sum, fight) => sum + (fight === 4 ? 4 : 2), 0) : 0);
     }
   } else if ('starting' in input && 'encounters' in plan) {
-    attempts.push(rewards(plan.rewards, input.costs.expedition));
+    const cost = input.choice.kind === 'deep' ? input.costs.deep : input.costs.expedition;
+    if (cost === undefined) throw new Error('Missing frozen solo stamina cost');
+    attempts.push(rewards(plan.rewards, cost));
     const { level } = input.starting;
     const eligible = plan.expeditionId === 'woodland' ? level >= 3 && level <= 8 : plan.expeditionId === 'outpost' ? level >= 5 && level <= 12 : level >= 10;
     roleXp.push(input.pve?.role && eligible ? plan.encounters.filter(encounter => encounter.success).length : 0);
@@ -273,6 +308,7 @@ function measure(plan: DungeonRunPlan | ExpeditionPlan, input: DungeonRunInput |
     elemental += event.elemental?.damage ?? 0;
   }
   return { clear: 'encounters' in plan ? plan.success : boss?.won ?? false, timeouts, maxBossHit, bossMs: boss?.log.durationMs ?? null,
+    winningBossMs: boss?.won ? boss.log.durationMs : null,
     healthCarry: logs.map(log => log.finalHp), roomsWon: 'fights' in plan ? plan.fights.filter(fight => fight.ordinal < 4 && fight.won).length : null,
     logBytes: logs.reduce((sum, log) => sum + Buffer.byteLength(JSON.stringify(log)), 0), abilityCasts, roleXp, attempts, attacks, hits,
     damage, mitigated, elemental, pots, overkill };
@@ -290,9 +326,11 @@ function trial(cell: MatrixCase, seed: string, v3: Engine, pve: Engine): Row {
   if (cell.kind === 'expedition') {
     const previous = v3.expedition(cell.legacy, seed, v3.rules);
     const retained = pve.expedition(cell.legacy, seed, pve.rules);
+    const defaulted = pve.expedition({ ...cell.legacy, build: { ...cell.legacy.build, targetPriority: 'lowest-health' } }, seed, pve.rules);
     const { value: current, ...timing } = timed(() => pve.expedition(cell.enabled, seed, pve.rules));
     return { seed, label: cell.label, baseline: measure(previous, cell.legacy, v3), candidate: measure(current, cell.enabled, pve),
-      parity: JSON.stringify(previous) === JSON.stringify(retained), digest: hash(JSON.stringify(current)), ...timing };
+      parity: JSON.stringify(previous) === JSON.stringify(retained) && JSON.stringify(retained) === JSON.stringify(defaulted),
+      digest: hash(JSON.stringify(current)), ...timing };
   }
   const legacy = cell.filler === 'automatic' ? withAutomaticFiller(v3, cell.legacy, seed) : cell.legacy;
   const enabled = cell.filler === 'automatic' ? withAutomaticFiller(pve, cell.enabled, seed) : cell.enabled;
@@ -307,9 +345,9 @@ function trial(cell: MatrixCase, seed: string, v3: Engine, pve: Engine): Row {
     digest: hash(JSON.stringify(current)), ...timing };
 }
 
-type Shard = { out: string; prefix: string; cells: MatrixCase[]; first: number; end: number };
+type Shard = { out: string; prefix: string; cells: MatrixCase[]; first: number; end: number; version?: RuleVersion };
 async function runShard(shard: Shard) {
-  const v3 = await loadEngine(shard.out, 'baseline'), pve = await loadEngine(shard.out, 'candidate');
+  const v3 = await loadEngine(shard.out, 'baseline', shard.version), pve = await loadEngine(shard.out, 'candidate', shard.version);
   const summaries = [];
   for (const cell of shard.cells) {
     const rows = Array.from({ length: shard.end - shard.first }, (_, offset) => trial(cell, `${shard.prefix}${shard.first + offset}`, v3, pve));
@@ -334,6 +372,11 @@ function queueShard(shard: Shard) {
 
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 const ranked = (values: number[], q: number) => values.length ? values.sort((a, b) => a - b)[Math.floor((values.length - 1) * q)] : null;
+function median(values: number[]) {
+  if (!values.length) return null;
+  values.sort((a, b) => a - b);
+  return (values[Math.floor((values.length - 1) / 2)] + values[Math.floor(values.length / 2)]) / 2;
+}
 function paired(values: number[]) {
   const mean = average(values);
   const error = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length * (values.length - 1)));
@@ -349,6 +392,7 @@ function summarize(rows: Row[], which: Variant) {
   const roleXp = average(runs.flatMap(run => run.roleXp));
   return { wins, clear: wins / rows.length, wilson95: wilson(wins, rows.length), bossReached: bossMs.length,
     bossMsP50: ranked(bossMs, .5), bossMsP95: ranked(bossMs, .95), timeouts: runs.reduce((sum, run) => sum + run.timeouts, 0),
+    winningBossMsP50: median(runs.flatMap(run => run.winningBossMs == null ? [] : [run.winningBossMs])),
     maxBossHit: Math.max(...runs.map(run => run.maxBossHit)), logP95Bytes: ranked(runs.map(run => run.logBytes), .95)!,
     meanStamina: stamina / payments.length, payoutPerStamina: Object.fromEntries(rewardKeys.map(key => [key,
       payments.reduce((sum, attempt) => sum + attempt[key], 0) / stamina])) as Record<typeof rewardKeys[number], number>,
@@ -365,7 +409,7 @@ function assess(cell: MatrixCase, rows: Map<string, Row[]>, replacementPolicy?: 
     if (value < lower || value > upper) failures.push(`${title} ${pct(value)} outside ${pct(lower)}–${pct(upper)}`);
     if (interval && [lower, upper].some(limit => interval[0] <= limit && interval[1] >= limit)) crossings.push(title);
   };
-  if (cell.kind === 'dungeon' && cell.band) check('Boss clear', current.clear, ...cell.band, current.wilson95);
+  if (cell.band) check(cell.kind === 'dungeon' ? 'Boss clear' : 'Solo clear', current.clear, ...cell.band, current.wilson95);
   if (cell.kind === 'expedition' && cell.enabled.pve?.role === null) check('Expedition clear change', diff.mean, -thresholds.expeditionDrift, thresholds.expeditionDrift, diff.interval);
   const comparison = cell.kind === 'dungeon' ? cell.replacementOf ?? cell.compareRoleWith : undefined;
   const before = comparison ? rows.get(comparison) : undefined;
@@ -385,7 +429,12 @@ function assess(cell: MatrixCase, rows: Map<string, Row[]>, replacementPolicy?: 
       check('Comparable replacement', change.mean, thresholds.replacementFloor, 1, change.interval);
     }
   }
-  if (cell.kind === 'dungeon' && cell.reference && old.bossMsP50 && current.bossMsP50) {
+  if (cell.kind === 'dungeon' && cell.winningBossRangeMs) {
+    const [low, high] = cell.winningBossRangeMs;
+    if (current.winningBossMsP50 === null || current.winningBossMsP50 < low || current.winningBossMsP50 > high) {
+      failures.push(`Winning boss median ${current.winningBossMsP50} ms outside ${low}–${high} ms`);
+    }
+  } else if (cell.kind === 'dungeon' && cell.reference && old.bossMsP50 && current.bossMsP50) {
     check('Boss median duration change', current.bossMsP50 / old.bossMsP50 - 1, -thresholds.fightPacing, thresholds.fightPacing);
   }
   const payoutDrift = Object.fromEntries(rewardKeys.map(key => {
@@ -407,9 +456,12 @@ function assess(cell: MatrixCase, rows: Map<string, Row[]>, replacementPolicy?: 
     }
     return [key, change];
   }));
-  if (current.timeouts > old.timeouts) failures.push(`New timeouts ${current.timeouts} compared with ${old.timeouts}`);
+  const upper = cell.kind === 'dungeon' ? cell.legacy.dungeonMode !== undefined
+    : cell.legacy.choice.kind === 'deep' || (cell.legacy.choice.kind === 'expedition' && isNewExpeditionId(cell.legacy.choice.expeditionId));
+  if (upper && current.timeouts > 0) failures.push(`Upper-route timeouts ${current.timeouts} exceed zero`);
+  else if (current.timeouts > old.timeouts) failures.push(`New timeouts ${current.timeouts} compared with ${old.timeouts}`);
   if (current.maxBossHit > thresholds.maxBossHit) failures.push(`Boss hit ${pct(current.maxBossHit)} exceeds ${pct(thresholds.maxBossHit)}`);
-  if (series.some(row => !row.parity)) failures.push('Legacy or default Battle plan differs from independently loaded v3');
+  if (series.some(row => !row.parity)) failures.push('Unprofiled replay or default Battle plan differs from its independent same-version control');
   const logGrowth = current.logP95Bytes / old.logP95Bytes - 1;
   if (logGrowth > thresholds.logP95Review) review.push(`p95 log growth ${pct(logGrowth)}`);
   const meanCpuMs = average(series.map(row => row.cpuMs));
@@ -433,11 +485,14 @@ function acceptRaw(out: string, prefix: string, batches: Raw[], rows: Map<string
 }
 
 async function main() {
-  const [group, id, workerLimit, samplePlan, ...extra] = process.argv.slice(2);
-  const allowed: readonly string[] = ['reference', 'troll-hall', 'raider-stronghold', 'wolf-den', 'roles', 'expedition', 'extremes'];
+  const [group, id, workerLimit, samplePlan, version = 'v3', ...extra] = process.argv.slice(2);
+  const expandedGroups = ['upper', 'skychain', 'upper-expedition', 'deep'] as const;
+  const allowed: readonly string[] = ['reference', 'troll-hall', 'raider-stronghold', 'wolf-den', 'roles', 'expedition', 'extremes', ...expandedGroups];
+  const expanded = (expandedGroups as readonly string[]).includes(group);
   if (!allowed.includes(group) || !/^[a-z0-9][a-z0-9-]{0,60}$/.test(id ?? '') || extra.length
-    || (samplePlan !== undefined && samplePlan !== 'full')) {
-    throw new Error(`Usage: roles-matrix.ts ${allowed.join('|')} <fresh-run-id> [worker-count] [full]`);
+    || (samplePlan !== undefined && samplePlan !== 'full' && samplePlan !== 'expand')
+    || (version !== 'v3' && version !== 'v4') || (expanded && version !== 'v4')) {
+    throw new Error(`Usage: roles-matrix.ts ${allowed.join('|')} <fresh-run-id> [worker-count] [full|expand] [v3|v4]`);
   }
   const count = workerLimit === undefined ? Math.min(4, availableParallelism()) : Number(workerLimit);
   if (!Number.isInteger(count) || count < 1 || count > 8) throw new Error('Worker count must be 1–8');
@@ -445,10 +500,11 @@ async function main() {
   const out = resolve(root, `.superpowers/roles-matrix-${id}`);
   mkdirSync(out, { recursive: false });
   const prefix = `cloudiator-roles-matrix-${id}-${group}-`;
-  const sources = registerSources(out);
+  const sources = registerSources(out, version);
   const sourceManifestSha256 = snapshot(out, 'source-manifest.json', Buffer.from(`${JSON.stringify(sources, null, 2)}\n`));
-  const cells = casesFor(group as Group);
-  const registration = { sourceManifestSha256, registeredAt: sources.registeredAt, seedPrefix: prefix, workers: count,
+  const defaultCases = casesFor(group as Group);
+  const cells = version === 'v4' && !expanded ? defaultCases.map(underV4) : defaultCases;
+  const registration = { sourceManifestSha256, registeredAt: sources.registeredAt, seedPrefix: prefix, workers: count, rulesVersion: version,
     firstRange: [0, initialCount - 1], reservedExtension: initialCount === maximumCount ? null : [initialCount, maximumCount - 1],
     thresholds, trollHallReplacementPolicy, cells,
     policy: samplePlan === 'full' ? 'Measure all registered seeds. Pair seeds across variants and comparable cells.'
@@ -460,8 +516,8 @@ async function main() {
   let first = 0, end = initialCount;
   do {
     const size = Math.ceil((end - first) / count);
-    const shards = [];
-    for (let index = first; index < end; index += size) shards.push({ out, prefix, cells, first: index, end: Math.min(index + size, end) });
+    const shards: Shard[] = [];
+    for (let index = first; index < end; index += size) shards.push({ out, prefix, cells, first: index, end: Math.min(index + size, end), version });
     const batches = (await Promise.all(shards.map(queueShard))).flat();
     acceptRaw(out, prefix, batches, rows);
     raw.push(...batches);
@@ -494,7 +550,7 @@ async function main() {
   process.exitCode = failures.length ? 1 : 0;
 }
 
-if (!isMainThread) parentPort!.postMessage(await runShard(workerData as Shard));
-else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (!isMainThread && workerData?.out && workerData?.cells) parentPort!.postMessage(await runShard(workerData as Shard));
+else if (isMainThread && process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
 
-export { acceptRaw, assess, checkSources, queueShard, registerSources, snapshot };
+export { acceptRaw, assess, checkSources, loadEngine, measure, queueShard, registerSources, snapshot };

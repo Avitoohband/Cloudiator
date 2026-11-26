@@ -3,6 +3,7 @@
 // Boundary noise vanishes on tile edges, so neighbouring tiles always meet seamlessly.
 import { PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom, hashSeed } from '../tools/random.mjs';
+import { PVE_THEMES } from './pve30.mjs';
 
 export const TILE_W = 64;
 export const TILE_H = 32;
@@ -23,15 +24,22 @@ const MATERIALS = {
   flagstone: null,
   rock: { base: 'stone2', marks: [['stone1', 0.04, 2], ['stone3', 0.05, 1], ['stone3', 0.015, 3]] },
   snow: { base: 'snow1', marks: [['white', 0.05, 2], ['snow2', 0.04, 1], ['snow2', 0.01, 3]] },
+  riverbed: { base: 'teal3', marks: [['water1', 0.035, 4], ['teal2', 0.05, 3], ['water3', 0.045, 3]] },
+  embers: { base: 'stone5', marks: [['crimson4', 0.06, 3], ['fire4', 0.025, 2], ['fire2', 0.008, 1]] },
+  glass: { base: 'steel4', marks: [['stone4', 0.05, 2], ['water2', 0.02, 1], ['water1', 0.009, 3]] },
+  sunstone: { base: 'sand4', marks: [['sand1', 0.04, 2], ['sand3', 0.07, 2], ['gold3', 0.015, 2]] },
+  basalt: { base: 'shadow', marks: [['violet2', 0.055, 2], ['teal3', 0.02, 1], ['stone4', 0.07, 3]] },
 };
 
-const EDGE = { sand: 'sand3', grass: 'grass3', forest: 'grass4', dirt: 'sand4', flagstone: 'stone4', dry: 'sand4', rock: 'stone4', snow: 'snow2' };
+const EDGE = { sand: 'sand3', grass: 'grass3', forest: 'grass4', dirt: 'sand4', flagstone: 'stone4', dry: 'sand4', rock: 'stone4', snow: 'snow2',
+  riverbed: 'teal4', embers: 'crimson4', glass: 'steel3', sunstone: 'gold3', basalt: 'outline' };
 
 export const TILESETS = {
   camp: { base: 'grass', top: 'sand' },
   woodland: { base: 'forest', top: 'dirt' },
   outpost: { base: 'dry', top: 'flagstone' },
   mountain: { base: 'rock', top: 'snow' },
+  ...Object.fromEntries(Object.entries(PVE_THEMES).map(([id, { ground, path }]) => [id, { base: ground, top: path }])),
 };
 
 function flagstone(x, y) {

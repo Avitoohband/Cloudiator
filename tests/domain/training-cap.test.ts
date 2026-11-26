@@ -31,6 +31,7 @@ describe('the Training cap line', () => {
   it('is the first level whose cap is above the points held', () => {
     for (const [level, earned] of [[1, 14], [1, 17], [1, 18], [3, 22], [3, 40], [12, 58], [20, 91]] as const) {
       const next = room(level, earned)!.nextLevel;
+      if (next === null) throw new Error('A retained v2 character always has a next Training allowance');
       expect(10 + 4 * next, `${level}/${earned}`).toBeGreaterThan(earned);
       expect(10 + 4 * (next - 1) <= earned || next === level + 1, `${level}/${earned}`).toBe(true);
     }

@@ -1,6 +1,6 @@
-import type { ActivityChoice, DungeonId } from '@contracts/commands';
+import type { ActivityChoice, DungeonSiteId } from '@contracts/commands';
 import type { RevealedCombatant } from '@contracts/events';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { dungeonElementProfile, expeditionElementProfile, type ElementProfile } from '@domain/pve-profile';
 import { AtlasIcon } from '../shops/ShopArt';
 import { elementLines } from './role-text';
@@ -42,8 +42,8 @@ export function ExpeditionElementPreview({ expeditionId }: { expeditionId: Exped
   return <EnemyElements enemies={[{ name, elements: expeditionElementProfile(expeditionId, 2) }]} />;
 }
 
-export function DungeonElementPreview({ dungeonId }: { dungeonId: DungeonId }) {
-  const { major, rooms } = CATALOG_V1.dungeons[dungeonId];
+export function DungeonElementPreview({ dungeonId }: { dungeonId: DungeonSiteId }) {
+  const { major, rooms } = CATALOG_V2.dungeons[dungeonId];
   const enemies = [{ name: major.name, elements: dungeonElementProfile(dungeonId, 4, 1) },
     ...rooms.flatMap((room, fight) => room.map((enemy, position) => ({
       name: enemy.name, elements: dungeonElementProfile(dungeonId, fight + 1, position + 1),

@@ -140,10 +140,10 @@
    "kind": "actor"
   },
   "creatures": {
-   "image": "actors/creatures.7fb9aafcfb.png",
+   "image": "actors/creatures.c06c945042.png",
    "data": "actors/creatures.json",
    "width": 1536,
-   "height": 512,
+   "height": 3520,
    "kind": "actor"
   },
   "pets": {
@@ -202,6 +202,62 @@
    "height": 145,
    "kind": "environment"
   },
+  "slatewater-ford": {
+   "image": "expeditions/slatewater-ford.5edfa2fd41.png",
+   "data": "expeditions/slatewater-ford.json",
+   "width": 1020,
+   "height": 183,
+   "kind": "environment"
+  },
+  "cinderstep-pass": {
+   "image": "expeditions/cinderstep-pass.b39e8ca26c.png",
+   "data": "expeditions/cinderstep-pass.json",
+   "width": 1012,
+   "height": 204,
+   "kind": "environment"
+  },
+  "stormglass-ridge": {
+   "image": "expeditions/stormglass-ridge.d11e8e0625.png",
+   "data": "expeditions/stormglass-ridge.json",
+   "width": 988,
+   "height": 145,
+   "kind": "environment"
+  },
+  "sunbreak-summit": {
+   "image": "expeditions/sunbreak-summit.be3776f764.png",
+   "data": "expeditions/sunbreak-summit.json",
+   "width": 988,
+   "height": 145,
+   "kind": "environment"
+  },
+  "siltgate-cistern": {
+   "image": "expeditions/siltgate-cistern.cb5ba197e1.png",
+   "data": "expeditions/siltgate-cistern.json",
+   "width": 1012,
+   "height": 204,
+   "kind": "environment"
+  },
+  "ashvault-foundry": {
+   "image": "expeditions/ashvault-foundry.539b43bfb1.png",
+   "data": "expeditions/ashvault-foundry.json",
+   "width": 1012,
+   "height": 204,
+   "kind": "environment"
+  },
+  "skychain-bastion": {
+   "image": "expeditions/skychain-bastion.b74803a915.png",
+   "data": "expeditions/skychain-bastion.json",
+   "width": 988,
+   "height": 145,
+   "kind": "environment"
+  },
+  "deep": {
+   "image": "expeditions/deep.d166518945.png",
+   "data": "expeditions/deep.json",
+   "width": 1012,
+   "height": 174,
+   "kind": "environment"
+  },
   "effects": {
    "image": "effects/combat.24a3bf1210.png",
    "data": "effects/combat.json",
@@ -210,10 +266,10 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.5ef2315eec.png",
+   "image": "ui/icons.967129f52e.png",
    "data": "ui/icons.json",
    "width": 192,
-   "height": 96,
+   "height": 144,
    "kind": "icons"
   },
   "looks": {
@@ -224,10 +280,10 @@
    "kind": "looks"
   },
   "closeups": {
-   "image": "battle/closeups.40286aa291.png",
+   "image": "battle/closeups.eadd73f9da.png",
    "data": "battle/closeups.json",
    "width": 320,
-   "height": 640,
+   "height": 1664,
    "kind": "backdrop"
   },
   "camp-homes": {
@@ -2416,6 +2472,4764 @@
    ],
    "loop": false
   },
+  "creature-reed-crawler/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/idle/se/0",
+    "reed-crawler/idle/se/1",
+    "reed-crawler/idle/se/2",
+    "reed-crawler/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-reed-crawler/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/walk/se/0",
+    "reed-crawler/walk/se/1",
+    "reed-crawler/walk/se/2",
+    "reed-crawler/walk/se/3",
+    "reed-crawler/walk/se/4",
+    "reed-crawler/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-reed-crawler/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/attack/se/0",
+    "reed-crawler/attack/se/1",
+    "reed-crawler/attack/se/2",
+    "reed-crawler/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-reed-crawler/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/hit/se/0",
+    "reed-crawler/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-reed-crawler/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/defend/se/0",
+    "reed-crawler/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-reed-crawler/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/evade/se/0",
+    "reed-crawler/evade/se/1",
+    "reed-crawler/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-reed-crawler/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/defeat/se/0",
+    "reed-crawler/defeat/se/1",
+    "reed-crawler/defeat/se/2",
+    "reed-crawler/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-reed-crawler/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "reed-crawler/victory/se/0",
+    "reed-crawler/victory/se/1",
+    "reed-crawler/victory/se/2",
+    "reed-crawler/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-ford-scavenger/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/idle/se/0",
+    "ford-scavenger/idle/se/1",
+    "ford-scavenger/idle/se/2",
+    "ford-scavenger/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-ford-scavenger/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/walk/se/0",
+    "ford-scavenger/walk/se/1",
+    "ford-scavenger/walk/se/2",
+    "ford-scavenger/walk/se/3",
+    "ford-scavenger/walk/se/4",
+    "ford-scavenger/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-ford-scavenger/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/attack/se/0",
+    "ford-scavenger/attack/se/1",
+    "ford-scavenger/attack/se/2",
+    "ford-scavenger/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-ford-scavenger/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/hit/se/0",
+    "ford-scavenger/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-ford-scavenger/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/defend/se/0",
+    "ford-scavenger/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-ford-scavenger/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/evade/se/0",
+    "ford-scavenger/evade/se/1",
+    "ford-scavenger/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-ford-scavenger/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/defeat/se/0",
+    "ford-scavenger/defeat/se/1",
+    "ford-scavenger/defeat/se/2",
+    "ford-scavenger/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-ford-scavenger/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ford-scavenger/victory/se/0",
+    "ford-scavenger/victory/se/1",
+    "ford-scavenger/victory/se/2",
+    "ford-scavenger/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-slateback/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/idle/se/0",
+    "slateback/idle/se/1",
+    "slateback/idle/se/2",
+    "slateback/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-slateback/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/walk/se/0",
+    "slateback/walk/se/1",
+    "slateback/walk/se/2",
+    "slateback/walk/se/3",
+    "slateback/walk/se/4",
+    "slateback/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-slateback/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/attack/se/0",
+    "slateback/attack/se/1",
+    "slateback/attack/se/2",
+    "slateback/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-slateback/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/hit/se/0",
+    "slateback/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-slateback/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/defend/se/0",
+    "slateback/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-slateback/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/evade/se/0",
+    "slateback/evade/se/1",
+    "slateback/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-slateback/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/defeat/se/0",
+    "slateback/defeat/se/1",
+    "slateback/defeat/se/2",
+    "slateback/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-slateback/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "slateback/victory/se/0",
+    "slateback/victory/se/1",
+    "slateback/victory/se/2",
+    "slateback/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-coal-runner/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/idle/se/0",
+    "coal-runner/idle/se/1",
+    "coal-runner/idle/se/2",
+    "coal-runner/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-coal-runner/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/walk/se/0",
+    "coal-runner/walk/se/1",
+    "coal-runner/walk/se/2",
+    "coal-runner/walk/se/3",
+    "coal-runner/walk/se/4",
+    "coal-runner/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-coal-runner/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/attack/se/0",
+    "coal-runner/attack/se/1",
+    "coal-runner/attack/se/2",
+    "coal-runner/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-coal-runner/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/hit/se/0",
+    "coal-runner/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-coal-runner/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/defend/se/0",
+    "coal-runner/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-coal-runner/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/evade/se/0",
+    "coal-runner/evade/se/1",
+    "coal-runner/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-coal-runner/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/defeat/se/0",
+    "coal-runner/defeat/se/1",
+    "coal-runner/defeat/se/2",
+    "coal-runner/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-coal-runner/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "coal-runner/victory/se/0",
+    "coal-runner/victory/se/1",
+    "coal-runner/victory/se/2",
+    "coal-runner/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-kiln-prowler/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/idle/se/0",
+    "kiln-prowler/idle/se/1",
+    "kiln-prowler/idle/se/2",
+    "kiln-prowler/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-kiln-prowler/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/walk/se/0",
+    "kiln-prowler/walk/se/1",
+    "kiln-prowler/walk/se/2",
+    "kiln-prowler/walk/se/3",
+    "kiln-prowler/walk/se/4",
+    "kiln-prowler/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-kiln-prowler/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/attack/se/0",
+    "kiln-prowler/attack/se/1",
+    "kiln-prowler/attack/se/2",
+    "kiln-prowler/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-kiln-prowler/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/hit/se/0",
+    "kiln-prowler/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-kiln-prowler/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/defend/se/0",
+    "kiln-prowler/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-kiln-prowler/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/evade/se/0",
+    "kiln-prowler/evade/se/1",
+    "kiln-prowler/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-kiln-prowler/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/defeat/se/0",
+    "kiln-prowler/defeat/se/1",
+    "kiln-prowler/defeat/se/2",
+    "kiln-prowler/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-kiln-prowler/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-prowler/victory/se/0",
+    "kiln-prowler/victory/se/1",
+    "kiln-prowler/victory/se/2",
+    "kiln-prowler/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-ashback/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/idle/se/0",
+    "ashback/idle/se/1",
+    "ashback/idle/se/2",
+    "ashback/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-ashback/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/walk/se/0",
+    "ashback/walk/se/1",
+    "ashback/walk/se/2",
+    "ashback/walk/se/3",
+    "ashback/walk/se/4",
+    "ashback/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-ashback/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/attack/se/0",
+    "ashback/attack/se/1",
+    "ashback/attack/se/2",
+    "ashback/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-ashback/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/hit/se/0",
+    "ashback/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-ashback/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/defend/se/0",
+    "ashback/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-ashback/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/evade/se/0",
+    "ashback/evade/se/1",
+    "ashback/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-ashback/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/defeat/se/0",
+    "ashback/defeat/se/1",
+    "ashback/defeat/se/2",
+    "ashback/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-ashback/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ashback/victory/se/0",
+    "ashback/victory/se/1",
+    "ashback/victory/se/2",
+    "ashback/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-ridge-prowler/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/idle/se/0",
+    "ridge-prowler/idle/se/1",
+    "ridge-prowler/idle/se/2",
+    "ridge-prowler/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-ridge-prowler/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/walk/se/0",
+    "ridge-prowler/walk/se/1",
+    "ridge-prowler/walk/se/2",
+    "ridge-prowler/walk/se/3",
+    "ridge-prowler/walk/se/4",
+    "ridge-prowler/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-ridge-prowler/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/attack/se/0",
+    "ridge-prowler/attack/se/1",
+    "ridge-prowler/attack/se/2",
+    "ridge-prowler/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-ridge-prowler/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/hit/se/0",
+    "ridge-prowler/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-ridge-prowler/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/defend/se/0",
+    "ridge-prowler/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-ridge-prowler/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/evade/se/0",
+    "ridge-prowler/evade/se/1",
+    "ridge-prowler/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-ridge-prowler/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/defeat/se/0",
+    "ridge-prowler/defeat/se/1",
+    "ridge-prowler/defeat/se/2",
+    "ridge-prowler/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-ridge-prowler/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ridge-prowler/victory/se/0",
+    "ridge-prowler/victory/se/1",
+    "ridge-prowler/victory/se/2",
+    "ridge-prowler/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-glasshorn/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/idle/se/0",
+    "glasshorn/idle/se/1",
+    "glasshorn/idle/se/2",
+    "glasshorn/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-glasshorn/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/walk/se/0",
+    "glasshorn/walk/se/1",
+    "glasshorn/walk/se/2",
+    "glasshorn/walk/se/3",
+    "glasshorn/walk/se/4",
+    "glasshorn/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-glasshorn/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/attack/se/0",
+    "glasshorn/attack/se/1",
+    "glasshorn/attack/se/2",
+    "glasshorn/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-glasshorn/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/hit/se/0",
+    "glasshorn/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-glasshorn/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/defend/se/0",
+    "glasshorn/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-glasshorn/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/evade/se/0",
+    "glasshorn/evade/se/1",
+    "glasshorn/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-glasshorn/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/defeat/se/0",
+    "glasshorn/defeat/se/1",
+    "glasshorn/defeat/se/2",
+    "glasshorn/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-glasshorn/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glasshorn/victory/se/0",
+    "glasshorn/victory/se/1",
+    "glasshorn/victory/se/2",
+    "glasshorn/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-gale-stalker/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/idle/se/0",
+    "gale-stalker/idle/se/1",
+    "gale-stalker/idle/se/2",
+    "gale-stalker/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-gale-stalker/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/walk/se/0",
+    "gale-stalker/walk/se/1",
+    "gale-stalker/walk/se/2",
+    "gale-stalker/walk/se/3",
+    "gale-stalker/walk/se/4",
+    "gale-stalker/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-gale-stalker/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/attack/se/0",
+    "gale-stalker/attack/se/1",
+    "gale-stalker/attack/se/2",
+    "gale-stalker/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-gale-stalker/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/hit/se/0",
+    "gale-stalker/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-gale-stalker/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/defend/se/0",
+    "gale-stalker/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-gale-stalker/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/evade/se/0",
+    "gale-stalker/evade/se/1",
+    "gale-stalker/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-gale-stalker/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/defeat/se/0",
+    "gale-stalker/defeat/se/1",
+    "gale-stalker/defeat/se/2",
+    "gale-stalker/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-gale-stalker/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gale-stalker/victory/se/0",
+    "gale-stalker/victory/se/1",
+    "gale-stalker/victory/se/2",
+    "gale-stalker/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-crest-runner/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/idle/se/0",
+    "crest-runner/idle/se/1",
+    "crest-runner/idle/se/2",
+    "crest-runner/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-crest-runner/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/walk/se/0",
+    "crest-runner/walk/se/1",
+    "crest-runner/walk/se/2",
+    "crest-runner/walk/se/3",
+    "crest-runner/walk/se/4",
+    "crest-runner/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-crest-runner/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/attack/se/0",
+    "crest-runner/attack/se/1",
+    "crest-runner/attack/se/2",
+    "crest-runner/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-crest-runner/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/hit/se/0",
+    "crest-runner/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-crest-runner/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/defend/se/0",
+    "crest-runner/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-crest-runner/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/evade/se/0",
+    "crest-runner/evade/se/1",
+    "crest-runner/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-crest-runner/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/defeat/se/0",
+    "crest-runner/defeat/se/1",
+    "crest-runner/defeat/se/2",
+    "crest-runner/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-crest-runner/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "crest-runner/victory/se/0",
+    "crest-runner/victory/se/1",
+    "crest-runner/victory/se/2",
+    "crest-runner/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-sunhorn/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/idle/se/0",
+    "sunhorn/idle/se/1",
+    "sunhorn/idle/se/2",
+    "sunhorn/idle/se/3"
+   ],
+   "durationsMs": [
+    300,
+    260,
+    300,
+    260
+   ],
+   "loop": true
+  },
+  "creature-sunhorn/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/walk/se/0",
+    "sunhorn/walk/se/1",
+    "sunhorn/walk/se/2",
+    "sunhorn/walk/se/3",
+    "sunhorn/walk/se/4",
+    "sunhorn/walk/se/5"
+   ],
+   "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": true
+  },
+  "creature-sunhorn/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/attack/se/0",
+    "sunhorn/attack/se/1",
+    "sunhorn/attack/se/2",
+    "sunhorn/attack/se/3"
+   ],
+   "durationsMs": [
+    110,
+    90,
+    130,
+    160
+   ],
+   "loop": false
+  },
+  "creature-sunhorn/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/hit/se/0",
+    "sunhorn/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-sunhorn/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/defend/se/0",
+    "sunhorn/defend/se/1"
+   ],
+   "durationsMs": [
+    150,
+    220
+   ],
+   "loop": false
+  },
+  "creature-sunhorn/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/evade/se/0",
+    "sunhorn/evade/se/1",
+    "sunhorn/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-sunhorn/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/defeat/se/0",
+    "sunhorn/defeat/se/1",
+    "sunhorn/defeat/se/2",
+    "sunhorn/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    180,
+    400
+   ],
+   "loop": false
+  },
+  "creature-sunhorn/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunhorn/victory/se/0",
+    "sunhorn/victory/se/1",
+    "sunhorn/victory/se/2",
+    "sunhorn/victory/se/3"
+   ],
+   "durationsMs": [
+    160,
+    200,
+    260,
+    420
+   ],
+   "loop": false
+  },
+  "creature-summit-sentinel/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/idle/se/0",
+    "summit-sentinel/idle/se/1",
+    "summit-sentinel/idle/se/2",
+    "summit-sentinel/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-summit-sentinel/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/walk/se/0",
+    "summit-sentinel/walk/se/1",
+    "summit-sentinel/walk/se/2",
+    "summit-sentinel/walk/se/3",
+    "summit-sentinel/walk/se/4",
+    "summit-sentinel/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-summit-sentinel/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/attack/se/0",
+    "summit-sentinel/attack/se/1",
+    "summit-sentinel/attack/se/2",
+    "summit-sentinel/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-summit-sentinel/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/hit/se/0",
+    "summit-sentinel/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-summit-sentinel/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/defend/se/0",
+    "summit-sentinel/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-summit-sentinel/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/evade/se/0",
+    "summit-sentinel/evade/se/1",
+    "summit-sentinel/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-summit-sentinel/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/defeat/se/0",
+    "summit-sentinel/defeat/se/1",
+    "summit-sentinel/defeat/se/2",
+    "summit-sentinel/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-summit-sentinel/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "summit-sentinel/victory/se/0",
+    "summit-sentinel/victory/se/1",
+    "summit-sentinel/victory/se/2",
+    "summit-sentinel/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-silt-runner/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/idle/se/0",
+    "silt-runner/idle/se/1",
+    "silt-runner/idle/se/2",
+    "silt-runner/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-silt-runner/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/walk/se/0",
+    "silt-runner/walk/se/1",
+    "silt-runner/walk/se/2",
+    "silt-runner/walk/se/3",
+    "silt-runner/walk/se/4",
+    "silt-runner/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-silt-runner/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/attack/se/0",
+    "silt-runner/attack/se/1",
+    "silt-runner/attack/se/2",
+    "silt-runner/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-silt-runner/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/hit/se/0",
+    "silt-runner/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-silt-runner/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/defend/se/0",
+    "silt-runner/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-silt-runner/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/evade/se/0",
+    "silt-runner/evade/se/1",
+    "silt-runner/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-silt-runner/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/defeat/se/0",
+    "silt-runner/defeat/se/1",
+    "silt-runner/defeat/se/2",
+    "silt-runner/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-silt-runner/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-runner/victory/se/0",
+    "silt-runner/victory/se/1",
+    "silt-runner/victory/se/2",
+    "silt-runner/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-gate-guard/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/idle/se/0",
+    "gate-guard/idle/se/1",
+    "gate-guard/idle/se/2",
+    "gate-guard/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-gate-guard/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/walk/se/0",
+    "gate-guard/walk/se/1",
+    "gate-guard/walk/se/2",
+    "gate-guard/walk/se/3",
+    "gate-guard/walk/se/4",
+    "gate-guard/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-gate-guard/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/attack/se/0",
+    "gate-guard/attack/se/1",
+    "gate-guard/attack/se/2",
+    "gate-guard/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "creature-gate-guard/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/hit/se/0",
+    "gate-guard/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-gate-guard/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/defend/se/0",
+    "gate-guard/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-gate-guard/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/evade/se/0",
+    "gate-guard/evade/se/1",
+    "gate-guard/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-gate-guard/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/defeat/se/0",
+    "gate-guard/defeat/se/1",
+    "gate-guard/defeat/se/2",
+    "gate-guard/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-gate-guard/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "gate-guard/victory/se/0",
+    "gate-guard/victory/se/1",
+    "gate-guard/victory/se/2",
+    "gate-guard/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-watercaller/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/idle/se/0",
+    "watercaller/idle/se/1",
+    "watercaller/idle/se/2",
+    "watercaller/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-watercaller/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/walk/se/0",
+    "watercaller/walk/se/1",
+    "watercaller/walk/se/2",
+    "watercaller/walk/se/3",
+    "watercaller/walk/se/4",
+    "watercaller/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-watercaller/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/attack/se/0",
+    "watercaller/attack/se/1",
+    "watercaller/attack/se/2",
+    "watercaller/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-watercaller/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/hit/se/0",
+    "watercaller/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-watercaller/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/defend/se/0",
+    "watercaller/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-watercaller/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/evade/se/0",
+    "watercaller/evade/se/1",
+    "watercaller/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-watercaller/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/defeat/se/0",
+    "watercaller/defeat/se/1",
+    "watercaller/defeat/se/2",
+    "watercaller/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-watercaller/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "watercaller/victory/se/0",
+    "watercaller/victory/se/1",
+    "watercaller/victory/se/2",
+    "watercaller/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-the-sluicekeeper/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/idle/se/0",
+    "the-sluicekeeper/idle/se/1",
+    "the-sluicekeeper/idle/se/2",
+    "the-sluicekeeper/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-the-sluicekeeper/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/walk/se/0",
+    "the-sluicekeeper/walk/se/1",
+    "the-sluicekeeper/walk/se/2",
+    "the-sluicekeeper/walk/se/3",
+    "the-sluicekeeper/walk/se/4",
+    "the-sluicekeeper/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-the-sluicekeeper/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/attack/se/0",
+    "the-sluicekeeper/attack/se/1",
+    "the-sluicekeeper/attack/se/2",
+    "the-sluicekeeper/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-the-sluicekeeper/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/hit/se/0",
+    "the-sluicekeeper/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-the-sluicekeeper/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/defend/se/0",
+    "the-sluicekeeper/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-the-sluicekeeper/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/evade/se/0",
+    "the-sluicekeeper/evade/se/1",
+    "the-sluicekeeper/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-the-sluicekeeper/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/defeat/se/0",
+    "the-sluicekeeper/defeat/se/1",
+    "the-sluicekeeper/defeat/se/2",
+    "the-sluicekeeper/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-the-sluicekeeper/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-sluicekeeper/victory/se/0",
+    "the-sluicekeeper/victory/se/1",
+    "the-sluicekeeper/victory/se/2",
+    "the-sluicekeeper/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-kiln-guard/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/idle/se/0",
+    "kiln-guard/idle/se/1",
+    "kiln-guard/idle/se/2",
+    "kiln-guard/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-kiln-guard/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/walk/se/0",
+    "kiln-guard/walk/se/1",
+    "kiln-guard/walk/se/2",
+    "kiln-guard/walk/se/3",
+    "kiln-guard/walk/se/4",
+    "kiln-guard/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-kiln-guard/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/attack/se/0",
+    "kiln-guard/attack/se/1",
+    "kiln-guard/attack/se/2",
+    "kiln-guard/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "creature-kiln-guard/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/hit/se/0",
+    "kiln-guard/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-kiln-guard/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/defend/se/0",
+    "kiln-guard/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-kiln-guard/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/evade/se/0",
+    "kiln-guard/evade/se/1",
+    "kiln-guard/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-kiln-guard/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/defeat/se/0",
+    "kiln-guard/defeat/se/1",
+    "kiln-guard/defeat/se/2",
+    "kiln-guard/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-kiln-guard/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-guard/victory/se/0",
+    "kiln-guard/victory/se/1",
+    "kiln-guard/victory/se/2",
+    "kiln-guard/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-embercaster/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/idle/se/0",
+    "embercaster/idle/se/1",
+    "embercaster/idle/se/2",
+    "embercaster/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-embercaster/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/walk/se/0",
+    "embercaster/walk/se/1",
+    "embercaster/walk/se/2",
+    "embercaster/walk/se/3",
+    "embercaster/walk/se/4",
+    "embercaster/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-embercaster/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/attack/se/0",
+    "embercaster/attack/se/1",
+    "embercaster/attack/se/2",
+    "embercaster/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-embercaster/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/hit/se/0",
+    "embercaster/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-embercaster/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/defend/se/0",
+    "embercaster/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-embercaster/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/evade/se/0",
+    "embercaster/evade/se/1",
+    "embercaster/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-embercaster/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/defeat/se/0",
+    "embercaster/defeat/se/1",
+    "embercaster/defeat/se/2",
+    "embercaster/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-embercaster/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "embercaster/victory/se/0",
+    "embercaster/victory/se/1",
+    "embercaster/victory/se/2",
+    "embercaster/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-the-bellows-heart/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/idle/se/0",
+    "the-bellows-heart/idle/se/1",
+    "the-bellows-heart/idle/se/2",
+    "the-bellows-heart/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-the-bellows-heart/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/walk/se/0",
+    "the-bellows-heart/walk/se/1",
+    "the-bellows-heart/walk/se/2",
+    "the-bellows-heart/walk/se/3",
+    "the-bellows-heart/walk/se/4",
+    "the-bellows-heart/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-the-bellows-heart/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/attack/se/0",
+    "the-bellows-heart/attack/se/1",
+    "the-bellows-heart/attack/se/2",
+    "the-bellows-heart/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-the-bellows-heart/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/hit/se/0",
+    "the-bellows-heart/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-the-bellows-heart/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/defend/se/0",
+    "the-bellows-heart/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-the-bellows-heart/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/evade/se/0",
+    "the-bellows-heart/evade/se/1",
+    "the-bellows-heart/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-the-bellows-heart/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/defeat/se/0",
+    "the-bellows-heart/defeat/se/1",
+    "the-bellows-heart/defeat/se/2",
+    "the-bellows-heart/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-the-bellows-heart/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-bellows-heart/victory/se/0",
+    "the-bellows-heart/victory/se/1",
+    "the-bellows-heart/victory/se/2",
+    "the-bellows-heart/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-chain-runner/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/idle/se/0",
+    "chain-runner/idle/se/1",
+    "chain-runner/idle/se/2",
+    "chain-runner/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-chain-runner/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/walk/se/0",
+    "chain-runner/walk/se/1",
+    "chain-runner/walk/se/2",
+    "chain-runner/walk/se/3",
+    "chain-runner/walk/se/4",
+    "chain-runner/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-chain-runner/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/attack/se/0",
+    "chain-runner/attack/se/1",
+    "chain-runner/attack/se/2",
+    "chain-runner/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-chain-runner/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/hit/se/0",
+    "chain-runner/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-chain-runner/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/defend/se/0",
+    "chain-runner/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-chain-runner/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/evade/se/0",
+    "chain-runner/evade/se/1",
+    "chain-runner/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-chain-runner/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/defeat/se/0",
+    "chain-runner/defeat/se/1",
+    "chain-runner/defeat/se/2",
+    "chain-runner/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-chain-runner/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "chain-runner/victory/se/0",
+    "chain-runner/victory/se/1",
+    "chain-runner/victory/se/2",
+    "chain-runner/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-anchor-guard/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/idle/se/0",
+    "anchor-guard/idle/se/1",
+    "anchor-guard/idle/se/2",
+    "anchor-guard/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-anchor-guard/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/walk/se/0",
+    "anchor-guard/walk/se/1",
+    "anchor-guard/walk/se/2",
+    "anchor-guard/walk/se/3",
+    "anchor-guard/walk/se/4",
+    "anchor-guard/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-anchor-guard/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/attack/se/0",
+    "anchor-guard/attack/se/1",
+    "anchor-guard/attack/se/2",
+    "anchor-guard/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "creature-anchor-guard/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/hit/se/0",
+    "anchor-guard/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-anchor-guard/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/defend/se/0",
+    "anchor-guard/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-anchor-guard/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/evade/se/0",
+    "anchor-guard/evade/se/1",
+    "anchor-guard/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-anchor-guard/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/defeat/se/0",
+    "anchor-guard/defeat/se/1",
+    "anchor-guard/defeat/se/2",
+    "anchor-guard/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-anchor-guard/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "anchor-guard/victory/se/0",
+    "anchor-guard/victory/se/1",
+    "anchor-guard/victory/se/2",
+    "anchor-guard/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-windcaller/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/idle/se/0",
+    "windcaller/idle/se/1",
+    "windcaller/idle/se/2",
+    "windcaller/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-windcaller/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/walk/se/0",
+    "windcaller/walk/se/1",
+    "windcaller/walk/se/2",
+    "windcaller/walk/se/3",
+    "windcaller/walk/se/4",
+    "windcaller/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-windcaller/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/attack/se/0",
+    "windcaller/attack/se/1",
+    "windcaller/attack/se/2",
+    "windcaller/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-windcaller/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/hit/se/0",
+    "windcaller/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-windcaller/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/defend/se/0",
+    "windcaller/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-windcaller/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/evade/se/0",
+    "windcaller/evade/se/1",
+    "windcaller/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-windcaller/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/defeat/se/0",
+    "windcaller/defeat/se/1",
+    "windcaller/defeat/se/2",
+    "windcaller/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-windcaller/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "windcaller/victory/se/0",
+    "windcaller/victory/se/1",
+    "windcaller/victory/se/2",
+    "windcaller/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-the-chain-marshal/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/idle/se/0",
+    "the-chain-marshal/idle/se/1",
+    "the-chain-marshal/idle/se/2",
+    "the-chain-marshal/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-the-chain-marshal/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/walk/se/0",
+    "the-chain-marshal/walk/se/1",
+    "the-chain-marshal/walk/se/2",
+    "the-chain-marshal/walk/se/3",
+    "the-chain-marshal/walk/se/4",
+    "the-chain-marshal/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-the-chain-marshal/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/attack/se/0",
+    "the-chain-marshal/attack/se/1",
+    "the-chain-marshal/attack/se/2",
+    "the-chain-marshal/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-the-chain-marshal/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/hit/se/0",
+    "the-chain-marshal/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-the-chain-marshal/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/defend/se/0",
+    "the-chain-marshal/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-the-chain-marshal/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/evade/se/0",
+    "the-chain-marshal/evade/se/1",
+    "the-chain-marshal/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-the-chain-marshal/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/defeat/se/0",
+    "the-chain-marshal/defeat/se/1",
+    "the-chain-marshal/defeat/se/2",
+    "the-chain-marshal/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-the-chain-marshal/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-chain-marshal/victory/se/0",
+    "the-chain-marshal/victory/se/1",
+    "the-chain-marshal/victory/se/2",
+    "the-chain-marshal/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-flooded-steps/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/idle/se/0",
+    "flooded-steps/idle/se/1",
+    "flooded-steps/idle/se/2",
+    "flooded-steps/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-flooded-steps/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/walk/se/0",
+    "flooded-steps/walk/se/1",
+    "flooded-steps/walk/se/2",
+    "flooded-steps/walk/se/3",
+    "flooded-steps/walk/se/4",
+    "flooded-steps/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-flooded-steps/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/attack/se/0",
+    "flooded-steps/attack/se/1",
+    "flooded-steps/attack/se/2",
+    "flooded-steps/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-flooded-steps/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/hit/se/0",
+    "flooded-steps/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-flooded-steps/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/defend/se/0",
+    "flooded-steps/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-flooded-steps/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/evade/se/0",
+    "flooded-steps/evade/se/1",
+    "flooded-steps/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-flooded-steps/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/defeat/se/0",
+    "flooded-steps/defeat/se/1",
+    "flooded-steps/defeat/se/2",
+    "flooded-steps/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-flooded-steps/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "flooded-steps/victory/se/0",
+    "flooded-steps/victory/se/1",
+    "flooded-steps/victory/se/2",
+    "flooded-steps/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-silt-guard/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/idle/se/0",
+    "silt-guard/idle/se/1",
+    "silt-guard/idle/se/2",
+    "silt-guard/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-silt-guard/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/walk/se/0",
+    "silt-guard/walk/se/1",
+    "silt-guard/walk/se/2",
+    "silt-guard/walk/se/3",
+    "silt-guard/walk/se/4",
+    "silt-guard/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-silt-guard/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/attack/se/0",
+    "silt-guard/attack/se/1",
+    "silt-guard/attack/se/2",
+    "silt-guard/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "creature-silt-guard/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/hit/se/0",
+    "silt-guard/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-silt-guard/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/defend/se/0",
+    "silt-guard/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-silt-guard/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/evade/se/0",
+    "silt-guard/evade/se/1",
+    "silt-guard/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-silt-guard/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/defeat/se/0",
+    "silt-guard/defeat/se/1",
+    "silt-guard/defeat/se/2",
+    "silt-guard/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-silt-guard/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "silt-guard/victory/se/0",
+    "silt-guard/victory/se/1",
+    "silt-guard/victory/se/2",
+    "silt-guard/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-stillwater-gallery/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/idle/se/0",
+    "stillwater-gallery/idle/se/1",
+    "stillwater-gallery/idle/se/2",
+    "stillwater-gallery/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-stillwater-gallery/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/walk/se/0",
+    "stillwater-gallery/walk/se/1",
+    "stillwater-gallery/walk/se/2",
+    "stillwater-gallery/walk/se/3",
+    "stillwater-gallery/walk/se/4",
+    "stillwater-gallery/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-stillwater-gallery/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/attack/se/0",
+    "stillwater-gallery/attack/se/1",
+    "stillwater-gallery/attack/se/2",
+    "stillwater-gallery/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-stillwater-gallery/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/hit/se/0",
+    "stillwater-gallery/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-stillwater-gallery/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/defend/se/0",
+    "stillwater-gallery/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-stillwater-gallery/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/evade/se/0",
+    "stillwater-gallery/evade/se/1",
+    "stillwater-gallery/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-stillwater-gallery/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/defeat/se/0",
+    "stillwater-gallery/defeat/se/1",
+    "stillwater-gallery/defeat/se/2",
+    "stillwater-gallery/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-stillwater-gallery/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillwater-gallery/victory/se/0",
+    "stillwater-gallery/victory/se/1",
+    "stillwater-gallery/victory/se/2",
+    "stillwater-gallery/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-the-undertow/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/idle/se/0",
+    "the-undertow/idle/se/1",
+    "the-undertow/idle/se/2",
+    "the-undertow/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-the-undertow/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/walk/se/0",
+    "the-undertow/walk/se/1",
+    "the-undertow/walk/se/2",
+    "the-undertow/walk/se/3",
+    "the-undertow/walk/se/4",
+    "the-undertow/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-the-undertow/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/attack/se/0",
+    "the-undertow/attack/se/1",
+    "the-undertow/attack/se/2",
+    "the-undertow/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-the-undertow/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/hit/se/0",
+    "the-undertow/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-the-undertow/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/defend/se/0",
+    "the-undertow/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-the-undertow/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/evade/se/0",
+    "the-undertow/evade/se/1",
+    "the-undertow/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-the-undertow/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/defeat/se/0",
+    "the-undertow/defeat/se/1",
+    "the-undertow/defeat/se/2",
+    "the-undertow/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-the-undertow/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-undertow/victory/se/0",
+    "the-undertow/victory/se/1",
+    "the-undertow/victory/se/2",
+    "the-undertow/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-cinder-landing/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/idle/se/0",
+    "cinder-landing/idle/se/1",
+    "cinder-landing/idle/se/2",
+    "cinder-landing/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-cinder-landing/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/walk/se/0",
+    "cinder-landing/walk/se/1",
+    "cinder-landing/walk/se/2",
+    "cinder-landing/walk/se/3",
+    "cinder-landing/walk/se/4",
+    "cinder-landing/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-cinder-landing/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/attack/se/0",
+    "cinder-landing/attack/se/1",
+    "cinder-landing/attack/se/2",
+    "cinder-landing/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-cinder-landing/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/hit/se/0",
+    "cinder-landing/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-cinder-landing/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/defend/se/0",
+    "cinder-landing/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-cinder-landing/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/evade/se/0",
+    "cinder-landing/evade/se/1",
+    "cinder-landing/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-cinder-landing/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/defeat/se/0",
+    "cinder-landing/defeat/se/1",
+    "cinder-landing/defeat/se/2",
+    "cinder-landing/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-cinder-landing/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "cinder-landing/victory/se/0",
+    "cinder-landing/victory/se/1",
+    "cinder-landing/victory/se/2",
+    "cinder-landing/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-kiln-warden/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/idle/se/0",
+    "kiln-warden/idle/se/1",
+    "kiln-warden/idle/se/2",
+    "kiln-warden/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-kiln-warden/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/walk/se/0",
+    "kiln-warden/walk/se/1",
+    "kiln-warden/walk/se/2",
+    "kiln-warden/walk/se/3",
+    "kiln-warden/walk/se/4",
+    "kiln-warden/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-kiln-warden/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/attack/se/0",
+    "kiln-warden/attack/se/1",
+    "kiln-warden/attack/se/2",
+    "kiln-warden/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "creature-kiln-warden/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/hit/se/0",
+    "kiln-warden/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-kiln-warden/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/defend/se/0",
+    "kiln-warden/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-kiln-warden/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/evade/se/0",
+    "kiln-warden/evade/se/1",
+    "kiln-warden/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-kiln-warden/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/defeat/se/0",
+    "kiln-warden/defeat/se/1",
+    "kiln-warden/defeat/se/2",
+    "kiln-warden/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-kiln-warden/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "kiln-warden/victory/se/0",
+    "kiln-warden/victory/se/1",
+    "kiln-warden/victory/se/2",
+    "kiln-warden/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-ember-gallery/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/idle/se/0",
+    "ember-gallery/idle/se/1",
+    "ember-gallery/idle/se/2",
+    "ember-gallery/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-ember-gallery/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/walk/se/0",
+    "ember-gallery/walk/se/1",
+    "ember-gallery/walk/se/2",
+    "ember-gallery/walk/se/3",
+    "ember-gallery/walk/se/4",
+    "ember-gallery/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-ember-gallery/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/attack/se/0",
+    "ember-gallery/attack/se/1",
+    "ember-gallery/attack/se/2",
+    "ember-gallery/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-ember-gallery/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/hit/se/0",
+    "ember-gallery/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-ember-gallery/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/defend/se/0",
+    "ember-gallery/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-ember-gallery/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/evade/se/0",
+    "ember-gallery/evade/se/1",
+    "ember-gallery/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-ember-gallery/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/defeat/se/0",
+    "ember-gallery/defeat/se/1",
+    "ember-gallery/defeat/se/2",
+    "ember-gallery/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-ember-gallery/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "ember-gallery/victory/se/0",
+    "ember-gallery/victory/se/1",
+    "ember-gallery/victory/se/2",
+    "ember-gallery/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-the-coal-crown/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/idle/se/0",
+    "the-coal-crown/idle/se/1",
+    "the-coal-crown/idle/se/2",
+    "the-coal-crown/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-the-coal-crown/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/walk/se/0",
+    "the-coal-crown/walk/se/1",
+    "the-coal-crown/walk/se/2",
+    "the-coal-crown/walk/se/3",
+    "the-coal-crown/walk/se/4",
+    "the-coal-crown/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-the-coal-crown/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/attack/se/0",
+    "the-coal-crown/attack/se/1",
+    "the-coal-crown/attack/se/2",
+    "the-coal-crown/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-the-coal-crown/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/hit/se/0",
+    "the-coal-crown/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-the-coal-crown/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/defend/se/0",
+    "the-coal-crown/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-the-coal-crown/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/evade/se/0",
+    "the-coal-crown/evade/se/1",
+    "the-coal-crown/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-the-coal-crown/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/defeat/se/0",
+    "the-coal-crown/defeat/se/1",
+    "the-coal-crown/defeat/se/2",
+    "the-coal-crown/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-the-coal-crown/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-coal-crown/victory/se/0",
+    "the-coal-crown/victory/se/1",
+    "the-coal-crown/victory/se/2",
+    "the-coal-crown/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-glass-stair/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/idle/se/0",
+    "glass-stair/idle/se/1",
+    "glass-stair/idle/se/2",
+    "glass-stair/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-glass-stair/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/walk/se/0",
+    "glass-stair/walk/se/1",
+    "glass-stair/walk/se/2",
+    "glass-stair/walk/se/3",
+    "glass-stair/walk/se/4",
+    "glass-stair/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-glass-stair/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/attack/se/0",
+    "glass-stair/attack/se/1",
+    "glass-stair/attack/se/2",
+    "glass-stair/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-glass-stair/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/hit/se/0",
+    "glass-stair/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-glass-stair/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/defend/se/0",
+    "glass-stair/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-glass-stair/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/evade/se/0",
+    "glass-stair/evade/se/1",
+    "glass-stair/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-glass-stair/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/defeat/se/0",
+    "glass-stair/defeat/se/1",
+    "glass-stair/defeat/se/2",
+    "glass-stair/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-glass-stair/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "glass-stair/victory/se/0",
+    "glass-stair/victory/se/1",
+    "glass-stair/victory/se/2",
+    "glass-stair/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-shale-warden/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/idle/se/0",
+    "shale-warden/idle/se/1",
+    "shale-warden/idle/se/2",
+    "shale-warden/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-shale-warden/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/walk/se/0",
+    "shale-warden/walk/se/1",
+    "shale-warden/walk/se/2",
+    "shale-warden/walk/se/3",
+    "shale-warden/walk/se/4",
+    "shale-warden/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-shale-warden/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/attack/se/0",
+    "shale-warden/attack/se/1",
+    "shale-warden/attack/se/2",
+    "shale-warden/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "creature-shale-warden/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/hit/se/0",
+    "shale-warden/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-shale-warden/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/defend/se/0",
+    "shale-warden/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-shale-warden/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/evade/se/0",
+    "shale-warden/evade/se/1",
+    "shale-warden/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-shale-warden/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/defeat/se/0",
+    "shale-warden/defeat/se/1",
+    "shale-warden/defeat/se/2",
+    "shale-warden/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-shale-warden/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "shale-warden/victory/se/0",
+    "shale-warden/victory/se/1",
+    "shale-warden/victory/se/2",
+    "shale-warden/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-echo-span/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/idle/se/0",
+    "echo-span/idle/se/1",
+    "echo-span/idle/se/2",
+    "echo-span/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-echo-span/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/walk/se/0",
+    "echo-span/walk/se/1",
+    "echo-span/walk/se/2",
+    "echo-span/walk/se/3",
+    "echo-span/walk/se/4",
+    "echo-span/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-echo-span/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/attack/se/0",
+    "echo-span/attack/se/1",
+    "echo-span/attack/se/2",
+    "echo-span/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-echo-span/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/hit/se/0",
+    "echo-span/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-echo-span/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/defend/se/0",
+    "echo-span/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-echo-span/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/evade/se/0",
+    "echo-span/evade/se/1",
+    "echo-span/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-echo-span/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/defeat/se/0",
+    "echo-span/defeat/se/1",
+    "echo-span/defeat/se/2",
+    "echo-span/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-echo-span/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "echo-span/victory/se/0",
+    "echo-span/victory/se/1",
+    "echo-span/victory/se/2",
+    "echo-span/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-the-hollow-gale/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/idle/se/0",
+    "the-hollow-gale/idle/se/1",
+    "the-hollow-gale/idle/se/2",
+    "the-hollow-gale/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-the-hollow-gale/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/walk/se/0",
+    "the-hollow-gale/walk/se/1",
+    "the-hollow-gale/walk/se/2",
+    "the-hollow-gale/walk/se/3",
+    "the-hollow-gale/walk/se/4",
+    "the-hollow-gale/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-the-hollow-gale/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/attack/se/0",
+    "the-hollow-gale/attack/se/1",
+    "the-hollow-gale/attack/se/2",
+    "the-hollow-gale/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-the-hollow-gale/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/hit/se/0",
+    "the-hollow-gale/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-the-hollow-gale/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/defend/se/0",
+    "the-hollow-gale/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-the-hollow-gale/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/evade/se/0",
+    "the-hollow-gale/evade/se/1",
+    "the-hollow-gale/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-the-hollow-gale/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/defeat/se/0",
+    "the-hollow-gale/defeat/se/1",
+    "the-hollow-gale/defeat/se/2",
+    "the-hollow-gale/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-the-hollow-gale/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-hollow-gale/victory/se/0",
+    "the-hollow-gale/victory/se/1",
+    "the-hollow-gale/victory/se/2",
+    "the-hollow-gale/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-sunless-landing/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/idle/se/0",
+    "sunless-landing/idle/se/1",
+    "sunless-landing/idle/se/2",
+    "sunless-landing/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-sunless-landing/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/walk/se/0",
+    "sunless-landing/walk/se/1",
+    "sunless-landing/walk/se/2",
+    "sunless-landing/walk/se/3",
+    "sunless-landing/walk/se/4",
+    "sunless-landing/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-sunless-landing/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/attack/se/0",
+    "sunless-landing/attack/se/1",
+    "sunless-landing/attack/se/2",
+    "sunless-landing/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-sunless-landing/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/hit/se/0",
+    "sunless-landing/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-sunless-landing/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/defend/se/0",
+    "sunless-landing/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-sunless-landing/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/evade/se/0",
+    "sunless-landing/evade/se/1",
+    "sunless-landing/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-sunless-landing/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/defeat/se/0",
+    "sunless-landing/defeat/se/1",
+    "sunless-landing/defeat/se/2",
+    "sunless-landing/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-sunless-landing/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "sunless-landing/victory/se/0",
+    "sunless-landing/victory/se/1",
+    "sunless-landing/victory/se/2",
+    "sunless-landing/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-vault-warden/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/idle/se/0",
+    "vault-warden/idle/se/1",
+    "vault-warden/idle/se/2",
+    "vault-warden/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-vault-warden/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/walk/se/0",
+    "vault-warden/walk/se/1",
+    "vault-warden/walk/se/2",
+    "vault-warden/walk/se/3",
+    "vault-warden/walk/se/4",
+    "vault-warden/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-vault-warden/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/attack/se/0",
+    "vault-warden/attack/se/1",
+    "vault-warden/attack/se/2",
+    "vault-warden/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "creature-vault-warden/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/hit/se/0",
+    "vault-warden/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-vault-warden/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/defend/se/0",
+    "vault-warden/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-vault-warden/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/evade/se/0",
+    "vault-warden/evade/se/1",
+    "vault-warden/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-vault-warden/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/defeat/se/0",
+    "vault-warden/defeat/se/1",
+    "vault-warden/defeat/se/2",
+    "vault-warden/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-vault-warden/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "vault-warden/victory/se/0",
+    "vault-warden/victory/se/1",
+    "vault-warden/victory/se/2",
+    "vault-warden/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-stillforge-bridge/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/idle/se/0",
+    "stillforge-bridge/idle/se/1",
+    "stillforge-bridge/idle/se/2",
+    "stillforge-bridge/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-stillforge-bridge/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/walk/se/0",
+    "stillforge-bridge/walk/se/1",
+    "stillforge-bridge/walk/se/2",
+    "stillforge-bridge/walk/se/3",
+    "stillforge-bridge/walk/se/4",
+    "stillforge-bridge/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-stillforge-bridge/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/attack/se/0",
+    "stillforge-bridge/attack/se/1",
+    "stillforge-bridge/attack/se/2",
+    "stillforge-bridge/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "creature-stillforge-bridge/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/hit/se/0",
+    "stillforge-bridge/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-stillforge-bridge/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/defend/se/0",
+    "stillforge-bridge/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-stillforge-bridge/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/evade/se/0",
+    "stillforge-bridge/evade/se/1",
+    "stillforge-bridge/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-stillforge-bridge/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/defeat/se/0",
+    "stillforge-bridge/defeat/se/1",
+    "stillforge-bridge/defeat/se/2",
+    "stillforge-bridge/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-stillforge-bridge/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "stillforge-bridge/victory/se/0",
+    "stillforge-bridge/victory/se/1",
+    "stillforge-bridge/victory/se/2",
+    "stillforge-bridge/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "creature-the-last-lantern/idle/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/idle/se/0",
+    "the-last-lantern/idle/se/1",
+    "the-last-lantern/idle/se/2",
+    "the-last-lantern/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "creature-the-last-lantern/walk/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/walk/se/0",
+    "the-last-lantern/walk/se/1",
+    "the-last-lantern/walk/se/2",
+    "the-last-lantern/walk/se/3",
+    "the-last-lantern/walk/se/4",
+    "the-last-lantern/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "creature-the-last-lantern/attack/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/attack/se/0",
+    "the-last-lantern/attack/se/1",
+    "the-last-lantern/attack/se/2",
+    "the-last-lantern/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "creature-the-last-lantern/hit/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/hit/se/0",
+    "the-last-lantern/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "creature-the-last-lantern/defend/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/defend/se/0",
+    "the-last-lantern/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "creature-the-last-lantern/evade/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/evade/se/0",
+    "the-last-lantern/evade/se/1",
+    "the-last-lantern/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "creature-the-last-lantern/defeat/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/defeat/se/0",
+    "the-last-lantern/defeat/se/1",
+    "the-last-lantern/defeat/se/2",
+    "the-last-lantern/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "creature-the-last-lantern/victory/se": {
+   "atlas": "creatures",
+   "frames": [
+    "the-last-lantern/victory/se/0",
+    "the-last-lantern/victory/se/1",
+    "the-last-lantern/victory/se/2",
+    "the-last-lantern/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
   "pet-camp-dog/idle/se": {
    "atlas": "pets",
    "frames": [
@@ -2982,6 +7796,118 @@
   },
   "prop-mountain-campfire": {
    "atlas": "mountain",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-slatewater-ford-campfire": {
+   "atlas": "slatewater-ford",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-cinderstep-pass-campfire": {
+   "atlas": "cinderstep-pass",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-stormglass-ridge-campfire": {
+   "atlas": "stormglass-ridge",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-sunbreak-summit-campfire": {
+   "atlas": "sunbreak-summit",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-siltgate-cistern-campfire": {
+   "atlas": "siltgate-cistern",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-ashvault-foundry-campfire": {
+   "atlas": "ashvault-foundry",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-skychain-bastion-campfire": {
+   "atlas": "skychain-bastion",
+   "frames": [
+    "campfire/0",
+    "campfire/1",
+    "campfire/2"
+   ],
+   "durationsMs": [
+    130,
+    150,
+    120
+   ],
+   "loop": true
+  },
+  "prop-deep-campfire": {
+   "atlas": "deep",
    "frames": [
     "campfire/0",
     "campfire/1",
@@ -3770,6 +8696,1254 @@
       "se": "creature-frost-troll/victory/se"
      }
     }
+   },
+   {
+    "id": "reed-crawler",
+    "name": "Reed crawler",
+    "expedition": "slatewater-ford",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-reed-crawler/idle/se"
+     },
+     "walk": {
+      "se": "creature-reed-crawler/walk/se"
+     },
+     "attack": {
+      "se": "creature-reed-crawler/attack/se"
+     },
+     "hit": {
+      "se": "creature-reed-crawler/hit/se"
+     },
+     "defend": {
+      "se": "creature-reed-crawler/defend/se"
+     },
+     "evade": {
+      "se": "creature-reed-crawler/evade/se"
+     },
+     "defeat": {
+      "se": "creature-reed-crawler/defeat/se"
+     },
+     "victory": {
+      "se": "creature-reed-crawler/victory/se"
+     }
+    }
+   },
+   {
+    "id": "ford-scavenger",
+    "name": "Ford scavenger",
+    "expedition": "slatewater-ford",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-ford-scavenger/idle/se"
+     },
+     "walk": {
+      "se": "creature-ford-scavenger/walk/se"
+     },
+     "attack": {
+      "se": "creature-ford-scavenger/attack/se"
+     },
+     "hit": {
+      "se": "creature-ford-scavenger/hit/se"
+     },
+     "defend": {
+      "se": "creature-ford-scavenger/defend/se"
+     },
+     "evade": {
+      "se": "creature-ford-scavenger/evade/se"
+     },
+     "defeat": {
+      "se": "creature-ford-scavenger/defeat/se"
+     },
+     "victory": {
+      "se": "creature-ford-scavenger/victory/se"
+     }
+    }
+   },
+   {
+    "id": "slateback",
+    "name": "Slateback",
+    "expedition": "slatewater-ford",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-slateback/idle/se"
+     },
+     "walk": {
+      "se": "creature-slateback/walk/se"
+     },
+     "attack": {
+      "se": "creature-slateback/attack/se"
+     },
+     "hit": {
+      "se": "creature-slateback/hit/se"
+     },
+     "defend": {
+      "se": "creature-slateback/defend/se"
+     },
+     "evade": {
+      "se": "creature-slateback/evade/se"
+     },
+     "defeat": {
+      "se": "creature-slateback/defeat/se"
+     },
+     "victory": {
+      "se": "creature-slateback/victory/se"
+     }
+    }
+   },
+   {
+    "id": "coal-runner",
+    "name": "Coal runner",
+    "expedition": "cinderstep-pass",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-coal-runner/idle/se"
+     },
+     "walk": {
+      "se": "creature-coal-runner/walk/se"
+     },
+     "attack": {
+      "se": "creature-coal-runner/attack/se"
+     },
+     "hit": {
+      "se": "creature-coal-runner/hit/se"
+     },
+     "defend": {
+      "se": "creature-coal-runner/defend/se"
+     },
+     "evade": {
+      "se": "creature-coal-runner/evade/se"
+     },
+     "defeat": {
+      "se": "creature-coal-runner/defeat/se"
+     },
+     "victory": {
+      "se": "creature-coal-runner/victory/se"
+     }
+    }
+   },
+   {
+    "id": "kiln-prowler",
+    "name": "Kiln prowler",
+    "expedition": "cinderstep-pass",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-kiln-prowler/idle/se"
+     },
+     "walk": {
+      "se": "creature-kiln-prowler/walk/se"
+     },
+     "attack": {
+      "se": "creature-kiln-prowler/attack/se"
+     },
+     "hit": {
+      "se": "creature-kiln-prowler/hit/se"
+     },
+     "defend": {
+      "se": "creature-kiln-prowler/defend/se"
+     },
+     "evade": {
+      "se": "creature-kiln-prowler/evade/se"
+     },
+     "defeat": {
+      "se": "creature-kiln-prowler/defeat/se"
+     },
+     "victory": {
+      "se": "creature-kiln-prowler/victory/se"
+     }
+    }
+   },
+   {
+    "id": "ashback",
+    "name": "Ashback",
+    "expedition": "cinderstep-pass",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-ashback/idle/se"
+     },
+     "walk": {
+      "se": "creature-ashback/walk/se"
+     },
+     "attack": {
+      "se": "creature-ashback/attack/se"
+     },
+     "hit": {
+      "se": "creature-ashback/hit/se"
+     },
+     "defend": {
+      "se": "creature-ashback/defend/se"
+     },
+     "evade": {
+      "se": "creature-ashback/evade/se"
+     },
+     "defeat": {
+      "se": "creature-ashback/defeat/se"
+     },
+     "victory": {
+      "se": "creature-ashback/victory/se"
+     }
+    }
+   },
+   {
+    "id": "ridge-prowler",
+    "name": "Ridge prowler",
+    "expedition": "stormglass-ridge",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-ridge-prowler/idle/se"
+     },
+     "walk": {
+      "se": "creature-ridge-prowler/walk/se"
+     },
+     "attack": {
+      "se": "creature-ridge-prowler/attack/se"
+     },
+     "hit": {
+      "se": "creature-ridge-prowler/hit/se"
+     },
+     "defend": {
+      "se": "creature-ridge-prowler/defend/se"
+     },
+     "evade": {
+      "se": "creature-ridge-prowler/evade/se"
+     },
+     "defeat": {
+      "se": "creature-ridge-prowler/defeat/se"
+     },
+     "victory": {
+      "se": "creature-ridge-prowler/victory/se"
+     }
+    }
+   },
+   {
+    "id": "glasshorn",
+    "name": "Glasshorn",
+    "expedition": "stormglass-ridge",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-glasshorn/idle/se"
+     },
+     "walk": {
+      "se": "creature-glasshorn/walk/se"
+     },
+     "attack": {
+      "se": "creature-glasshorn/attack/se"
+     },
+     "hit": {
+      "se": "creature-glasshorn/hit/se"
+     },
+     "defend": {
+      "se": "creature-glasshorn/defend/se"
+     },
+     "evade": {
+      "se": "creature-glasshorn/evade/se"
+     },
+     "defeat": {
+      "se": "creature-glasshorn/defeat/se"
+     },
+     "victory": {
+      "se": "creature-glasshorn/victory/se"
+     }
+    }
+   },
+   {
+    "id": "gale-stalker",
+    "name": "Gale stalker",
+    "expedition": "stormglass-ridge",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-gale-stalker/idle/se"
+     },
+     "walk": {
+      "se": "creature-gale-stalker/walk/se"
+     },
+     "attack": {
+      "se": "creature-gale-stalker/attack/se"
+     },
+     "hit": {
+      "se": "creature-gale-stalker/hit/se"
+     },
+     "defend": {
+      "se": "creature-gale-stalker/defend/se"
+     },
+     "evade": {
+      "se": "creature-gale-stalker/evade/se"
+     },
+     "defeat": {
+      "se": "creature-gale-stalker/defeat/se"
+     },
+     "victory": {
+      "se": "creature-gale-stalker/victory/se"
+     }
+    }
+   },
+   {
+    "id": "crest-runner",
+    "name": "Crest runner",
+    "expedition": "sunbreak-summit",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-crest-runner/idle/se"
+     },
+     "walk": {
+      "se": "creature-crest-runner/walk/se"
+     },
+     "attack": {
+      "se": "creature-crest-runner/attack/se"
+     },
+     "hit": {
+      "se": "creature-crest-runner/hit/se"
+     },
+     "defend": {
+      "se": "creature-crest-runner/defend/se"
+     },
+     "evade": {
+      "se": "creature-crest-runner/evade/se"
+     },
+     "defeat": {
+      "se": "creature-crest-runner/defeat/se"
+     },
+     "victory": {
+      "se": "creature-crest-runner/victory/se"
+     }
+    }
+   },
+   {
+    "id": "sunhorn",
+    "name": "Sunhorn",
+    "expedition": "sunbreak-summit",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-sunhorn/idle/se"
+     },
+     "walk": {
+      "se": "creature-sunhorn/walk/se"
+     },
+     "attack": {
+      "se": "creature-sunhorn/attack/se"
+     },
+     "hit": {
+      "se": "creature-sunhorn/hit/se"
+     },
+     "defend": {
+      "se": "creature-sunhorn/defend/se"
+     },
+     "evade": {
+      "se": "creature-sunhorn/evade/se"
+     },
+     "defeat": {
+      "se": "creature-sunhorn/defeat/se"
+     },
+     "victory": {
+      "se": "creature-sunhorn/victory/se"
+     }
+    }
+   },
+   {
+    "id": "summit-sentinel",
+    "name": "Summit sentinel",
+    "expedition": "sunbreak-summit",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-summit-sentinel/idle/se"
+     },
+     "walk": {
+      "se": "creature-summit-sentinel/walk/se"
+     },
+     "attack": {
+      "se": "creature-summit-sentinel/attack/se"
+     },
+     "hit": {
+      "se": "creature-summit-sentinel/hit/se"
+     },
+     "defend": {
+      "se": "creature-summit-sentinel/defend/se"
+     },
+     "evade": {
+      "se": "creature-summit-sentinel/evade/se"
+     },
+     "defeat": {
+      "se": "creature-summit-sentinel/defeat/se"
+     },
+     "victory": {
+      "se": "creature-summit-sentinel/victory/se"
+     }
+    }
+   },
+   {
+    "id": "silt-runner",
+    "name": "Silt Runner",
+    "expedition": "siltgate-cistern",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-silt-runner/idle/se"
+     },
+     "walk": {
+      "se": "creature-silt-runner/walk/se"
+     },
+     "attack": {
+      "se": "creature-silt-runner/attack/se"
+     },
+     "hit": {
+      "se": "creature-silt-runner/hit/se"
+     },
+     "defend": {
+      "se": "creature-silt-runner/defend/se"
+     },
+     "evade": {
+      "se": "creature-silt-runner/evade/se"
+     },
+     "defeat": {
+      "se": "creature-silt-runner/defeat/se"
+     },
+     "victory": {
+      "se": "creature-silt-runner/victory/se"
+     }
+    }
+   },
+   {
+    "id": "gate-guard",
+    "name": "Gate Guard",
+    "expedition": "siltgate-cistern",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-gate-guard/idle/se"
+     },
+     "walk": {
+      "se": "creature-gate-guard/walk/se"
+     },
+     "attack": {
+      "se": "creature-gate-guard/attack/se"
+     },
+     "hit": {
+      "se": "creature-gate-guard/hit/se"
+     },
+     "defend": {
+      "se": "creature-gate-guard/defend/se"
+     },
+     "evade": {
+      "se": "creature-gate-guard/evade/se"
+     },
+     "defeat": {
+      "se": "creature-gate-guard/defeat/se"
+     },
+     "victory": {
+      "se": "creature-gate-guard/victory/se"
+     }
+    }
+   },
+   {
+    "id": "watercaller",
+    "name": "Watercaller",
+    "expedition": "siltgate-cistern",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-watercaller/idle/se"
+     },
+     "walk": {
+      "se": "creature-watercaller/walk/se"
+     },
+     "attack": {
+      "se": "creature-watercaller/attack/se"
+     },
+     "hit": {
+      "se": "creature-watercaller/hit/se"
+     },
+     "defend": {
+      "se": "creature-watercaller/defend/se"
+     },
+     "evade": {
+      "se": "creature-watercaller/evade/se"
+     },
+     "defeat": {
+      "se": "creature-watercaller/defeat/se"
+     },
+     "victory": {
+      "se": "creature-watercaller/victory/se"
+     }
+    }
+   },
+   {
+    "id": "the-sluicekeeper",
+    "name": "The Sluicekeeper",
+    "expedition": "siltgate-cistern",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-the-sluicekeeper/idle/se"
+     },
+     "walk": {
+      "se": "creature-the-sluicekeeper/walk/se"
+     },
+     "attack": {
+      "se": "creature-the-sluicekeeper/attack/se"
+     },
+     "hit": {
+      "se": "creature-the-sluicekeeper/hit/se"
+     },
+     "defend": {
+      "se": "creature-the-sluicekeeper/defend/se"
+     },
+     "evade": {
+      "se": "creature-the-sluicekeeper/evade/se"
+     },
+     "defeat": {
+      "se": "creature-the-sluicekeeper/defeat/se"
+     },
+     "victory": {
+      "se": "creature-the-sluicekeeper/victory/se"
+     }
+    }
+   },
+   {
+    "id": "kiln-guard",
+    "name": "Kiln Guard",
+    "expedition": "ashvault-foundry",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-kiln-guard/idle/se"
+     },
+     "walk": {
+      "se": "creature-kiln-guard/walk/se"
+     },
+     "attack": {
+      "se": "creature-kiln-guard/attack/se"
+     },
+     "hit": {
+      "se": "creature-kiln-guard/hit/se"
+     },
+     "defend": {
+      "se": "creature-kiln-guard/defend/se"
+     },
+     "evade": {
+      "se": "creature-kiln-guard/evade/se"
+     },
+     "defeat": {
+      "se": "creature-kiln-guard/defeat/se"
+     },
+     "victory": {
+      "se": "creature-kiln-guard/victory/se"
+     }
+    }
+   },
+   {
+    "id": "embercaster",
+    "name": "Embercaster",
+    "expedition": "ashvault-foundry",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-embercaster/idle/se"
+     },
+     "walk": {
+      "se": "creature-embercaster/walk/se"
+     },
+     "attack": {
+      "se": "creature-embercaster/attack/se"
+     },
+     "hit": {
+      "se": "creature-embercaster/hit/se"
+     },
+     "defend": {
+      "se": "creature-embercaster/defend/se"
+     },
+     "evade": {
+      "se": "creature-embercaster/evade/se"
+     },
+     "defeat": {
+      "se": "creature-embercaster/defeat/se"
+     },
+     "victory": {
+      "se": "creature-embercaster/victory/se"
+     }
+    }
+   },
+   {
+    "id": "the-bellows-heart",
+    "name": "The Bellows Heart",
+    "expedition": "ashvault-foundry",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-the-bellows-heart/idle/se"
+     },
+     "walk": {
+      "se": "creature-the-bellows-heart/walk/se"
+     },
+     "attack": {
+      "se": "creature-the-bellows-heart/attack/se"
+     },
+     "hit": {
+      "se": "creature-the-bellows-heart/hit/se"
+     },
+     "defend": {
+      "se": "creature-the-bellows-heart/defend/se"
+     },
+     "evade": {
+      "se": "creature-the-bellows-heart/evade/se"
+     },
+     "defeat": {
+      "se": "creature-the-bellows-heart/defeat/se"
+     },
+     "victory": {
+      "se": "creature-the-bellows-heart/victory/se"
+     }
+    }
+   },
+   {
+    "id": "chain-runner",
+    "name": "Chain Runner",
+    "expedition": "skychain-bastion",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-chain-runner/idle/se"
+     },
+     "walk": {
+      "se": "creature-chain-runner/walk/se"
+     },
+     "attack": {
+      "se": "creature-chain-runner/attack/se"
+     },
+     "hit": {
+      "se": "creature-chain-runner/hit/se"
+     },
+     "defend": {
+      "se": "creature-chain-runner/defend/se"
+     },
+     "evade": {
+      "se": "creature-chain-runner/evade/se"
+     },
+     "defeat": {
+      "se": "creature-chain-runner/defeat/se"
+     },
+     "victory": {
+      "se": "creature-chain-runner/victory/se"
+     }
+    }
+   },
+   {
+    "id": "anchor-guard",
+    "name": "Anchor Guard",
+    "expedition": "skychain-bastion",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-anchor-guard/idle/se"
+     },
+     "walk": {
+      "se": "creature-anchor-guard/walk/se"
+     },
+     "attack": {
+      "se": "creature-anchor-guard/attack/se"
+     },
+     "hit": {
+      "se": "creature-anchor-guard/hit/se"
+     },
+     "defend": {
+      "se": "creature-anchor-guard/defend/se"
+     },
+     "evade": {
+      "se": "creature-anchor-guard/evade/se"
+     },
+     "defeat": {
+      "se": "creature-anchor-guard/defeat/se"
+     },
+     "victory": {
+      "se": "creature-anchor-guard/victory/se"
+     }
+    }
+   },
+   {
+    "id": "windcaller",
+    "name": "Windcaller",
+    "expedition": "skychain-bastion",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-windcaller/idle/se"
+     },
+     "walk": {
+      "se": "creature-windcaller/walk/se"
+     },
+     "attack": {
+      "se": "creature-windcaller/attack/se"
+     },
+     "hit": {
+      "se": "creature-windcaller/hit/se"
+     },
+     "defend": {
+      "se": "creature-windcaller/defend/se"
+     },
+     "evade": {
+      "se": "creature-windcaller/evade/se"
+     },
+     "defeat": {
+      "se": "creature-windcaller/defeat/se"
+     },
+     "victory": {
+      "se": "creature-windcaller/victory/se"
+     }
+    }
+   },
+   {
+    "id": "the-chain-marshal",
+    "name": "The Chain Marshal",
+    "expedition": "skychain-bastion",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-the-chain-marshal/idle/se"
+     },
+     "walk": {
+      "se": "creature-the-chain-marshal/walk/se"
+     },
+     "attack": {
+      "se": "creature-the-chain-marshal/attack/se"
+     },
+     "hit": {
+      "se": "creature-the-chain-marshal/hit/se"
+     },
+     "defend": {
+      "se": "creature-the-chain-marshal/defend/se"
+     },
+     "evade": {
+      "se": "creature-the-chain-marshal/evade/se"
+     },
+     "defeat": {
+      "se": "creature-the-chain-marshal/defeat/se"
+     },
+     "victory": {
+      "se": "creature-the-chain-marshal/victory/se"
+     }
+    }
+   },
+   {
+    "id": "flooded-steps",
+    "name": "Flooded steps",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-flooded-steps/idle/se"
+     },
+     "walk": {
+      "se": "creature-flooded-steps/walk/se"
+     },
+     "attack": {
+      "se": "creature-flooded-steps/attack/se"
+     },
+     "hit": {
+      "se": "creature-flooded-steps/hit/se"
+     },
+     "defend": {
+      "se": "creature-flooded-steps/defend/se"
+     },
+     "evade": {
+      "se": "creature-flooded-steps/evade/se"
+     },
+     "defeat": {
+      "se": "creature-flooded-steps/defeat/se"
+     },
+     "victory": {
+      "se": "creature-flooded-steps/victory/se"
+     }
+    }
+   },
+   {
+    "id": "silt-guard",
+    "name": "Silt Guard",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-silt-guard/idle/se"
+     },
+     "walk": {
+      "se": "creature-silt-guard/walk/se"
+     },
+     "attack": {
+      "se": "creature-silt-guard/attack/se"
+     },
+     "hit": {
+      "se": "creature-silt-guard/hit/se"
+     },
+     "defend": {
+      "se": "creature-silt-guard/defend/se"
+     },
+     "evade": {
+      "se": "creature-silt-guard/evade/se"
+     },
+     "defeat": {
+      "se": "creature-silt-guard/defeat/se"
+     },
+     "victory": {
+      "se": "creature-silt-guard/victory/se"
+     }
+    }
+   },
+   {
+    "id": "stillwater-gallery",
+    "name": "Stillwater gallery",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-stillwater-gallery/idle/se"
+     },
+     "walk": {
+      "se": "creature-stillwater-gallery/walk/se"
+     },
+     "attack": {
+      "se": "creature-stillwater-gallery/attack/se"
+     },
+     "hit": {
+      "se": "creature-stillwater-gallery/hit/se"
+     },
+     "defend": {
+      "se": "creature-stillwater-gallery/defend/se"
+     },
+     "evade": {
+      "se": "creature-stillwater-gallery/evade/se"
+     },
+     "defeat": {
+      "se": "creature-stillwater-gallery/defeat/se"
+     },
+     "victory": {
+      "se": "creature-stillwater-gallery/victory/se"
+     }
+    }
+   },
+   {
+    "id": "the-undertow",
+    "name": "The Undertow",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-the-undertow/idle/se"
+     },
+     "walk": {
+      "se": "creature-the-undertow/walk/se"
+     },
+     "attack": {
+      "se": "creature-the-undertow/attack/se"
+     },
+     "hit": {
+      "se": "creature-the-undertow/hit/se"
+     },
+     "defend": {
+      "se": "creature-the-undertow/defend/se"
+     },
+     "evade": {
+      "se": "creature-the-undertow/evade/se"
+     },
+     "defeat": {
+      "se": "creature-the-undertow/defeat/se"
+     },
+     "victory": {
+      "se": "creature-the-undertow/victory/se"
+     }
+    }
+   },
+   {
+    "id": "cinder-landing",
+    "name": "Cinder landing",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-cinder-landing/idle/se"
+     },
+     "walk": {
+      "se": "creature-cinder-landing/walk/se"
+     },
+     "attack": {
+      "se": "creature-cinder-landing/attack/se"
+     },
+     "hit": {
+      "se": "creature-cinder-landing/hit/se"
+     },
+     "defend": {
+      "se": "creature-cinder-landing/defend/se"
+     },
+     "evade": {
+      "se": "creature-cinder-landing/evade/se"
+     },
+     "defeat": {
+      "se": "creature-cinder-landing/defeat/se"
+     },
+     "victory": {
+      "se": "creature-cinder-landing/victory/se"
+     }
+    }
+   },
+   {
+    "id": "kiln-warden",
+    "name": "Kiln Warden",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-kiln-warden/idle/se"
+     },
+     "walk": {
+      "se": "creature-kiln-warden/walk/se"
+     },
+     "attack": {
+      "se": "creature-kiln-warden/attack/se"
+     },
+     "hit": {
+      "se": "creature-kiln-warden/hit/se"
+     },
+     "defend": {
+      "se": "creature-kiln-warden/defend/se"
+     },
+     "evade": {
+      "se": "creature-kiln-warden/evade/se"
+     },
+     "defeat": {
+      "se": "creature-kiln-warden/defeat/se"
+     },
+     "victory": {
+      "se": "creature-kiln-warden/victory/se"
+     }
+    }
+   },
+   {
+    "id": "ember-gallery",
+    "name": "Ember gallery",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-ember-gallery/idle/se"
+     },
+     "walk": {
+      "se": "creature-ember-gallery/walk/se"
+     },
+     "attack": {
+      "se": "creature-ember-gallery/attack/se"
+     },
+     "hit": {
+      "se": "creature-ember-gallery/hit/se"
+     },
+     "defend": {
+      "se": "creature-ember-gallery/defend/se"
+     },
+     "evade": {
+      "se": "creature-ember-gallery/evade/se"
+     },
+     "defeat": {
+      "se": "creature-ember-gallery/defeat/se"
+     },
+     "victory": {
+      "se": "creature-ember-gallery/victory/se"
+     }
+    }
+   },
+   {
+    "id": "the-coal-crown",
+    "name": "The Coal Crown",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-the-coal-crown/idle/se"
+     },
+     "walk": {
+      "se": "creature-the-coal-crown/walk/se"
+     },
+     "attack": {
+      "se": "creature-the-coal-crown/attack/se"
+     },
+     "hit": {
+      "se": "creature-the-coal-crown/hit/se"
+     },
+     "defend": {
+      "se": "creature-the-coal-crown/defend/se"
+     },
+     "evade": {
+      "se": "creature-the-coal-crown/evade/se"
+     },
+     "defeat": {
+      "se": "creature-the-coal-crown/defeat/se"
+     },
+     "victory": {
+      "se": "creature-the-coal-crown/victory/se"
+     }
+    }
+   },
+   {
+    "id": "glass-stair",
+    "name": "Glass stair",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-glass-stair/idle/se"
+     },
+     "walk": {
+      "se": "creature-glass-stair/walk/se"
+     },
+     "attack": {
+      "se": "creature-glass-stair/attack/se"
+     },
+     "hit": {
+      "se": "creature-glass-stair/hit/se"
+     },
+     "defend": {
+      "se": "creature-glass-stair/defend/se"
+     },
+     "evade": {
+      "se": "creature-glass-stair/evade/se"
+     },
+     "defeat": {
+      "se": "creature-glass-stair/defeat/se"
+     },
+     "victory": {
+      "se": "creature-glass-stair/victory/se"
+     }
+    }
+   },
+   {
+    "id": "shale-warden",
+    "name": "Shale Warden",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-shale-warden/idle/se"
+     },
+     "walk": {
+      "se": "creature-shale-warden/walk/se"
+     },
+     "attack": {
+      "se": "creature-shale-warden/attack/se"
+     },
+     "hit": {
+      "se": "creature-shale-warden/hit/se"
+     },
+     "defend": {
+      "se": "creature-shale-warden/defend/se"
+     },
+     "evade": {
+      "se": "creature-shale-warden/evade/se"
+     },
+     "defeat": {
+      "se": "creature-shale-warden/defeat/se"
+     },
+     "victory": {
+      "se": "creature-shale-warden/victory/se"
+     }
+    }
+   },
+   {
+    "id": "echo-span",
+    "name": "Echo span",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-echo-span/idle/se"
+     },
+     "walk": {
+      "se": "creature-echo-span/walk/se"
+     },
+     "attack": {
+      "se": "creature-echo-span/attack/se"
+     },
+     "hit": {
+      "se": "creature-echo-span/hit/se"
+     },
+     "defend": {
+      "se": "creature-echo-span/defend/se"
+     },
+     "evade": {
+      "se": "creature-echo-span/evade/se"
+     },
+     "defeat": {
+      "se": "creature-echo-span/defeat/se"
+     },
+     "victory": {
+      "se": "creature-echo-span/victory/se"
+     }
+    }
+   },
+   {
+    "id": "the-hollow-gale",
+    "name": "The Hollow Gale",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-the-hollow-gale/idle/se"
+     },
+     "walk": {
+      "se": "creature-the-hollow-gale/walk/se"
+     },
+     "attack": {
+      "se": "creature-the-hollow-gale/attack/se"
+     },
+     "hit": {
+      "se": "creature-the-hollow-gale/hit/se"
+     },
+     "defend": {
+      "se": "creature-the-hollow-gale/defend/se"
+     },
+     "evade": {
+      "se": "creature-the-hollow-gale/evade/se"
+     },
+     "defeat": {
+      "se": "creature-the-hollow-gale/defeat/se"
+     },
+     "victory": {
+      "se": "creature-the-hollow-gale/victory/se"
+     }
+    }
+   },
+   {
+    "id": "sunless-landing",
+    "name": "Sunless landing",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-sunless-landing/idle/se"
+     },
+     "walk": {
+      "se": "creature-sunless-landing/walk/se"
+     },
+     "attack": {
+      "se": "creature-sunless-landing/attack/se"
+     },
+     "hit": {
+      "se": "creature-sunless-landing/hit/se"
+     },
+     "defend": {
+      "se": "creature-sunless-landing/defend/se"
+     },
+     "evade": {
+      "se": "creature-sunless-landing/evade/se"
+     },
+     "defeat": {
+      "se": "creature-sunless-landing/defeat/se"
+     },
+     "victory": {
+      "se": "creature-sunless-landing/victory/se"
+     }
+    }
+   },
+   {
+    "id": "vault-warden",
+    "name": "Vault Warden",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-vault-warden/idle/se"
+     },
+     "walk": {
+      "se": "creature-vault-warden/walk/se"
+     },
+     "attack": {
+      "se": "creature-vault-warden/attack/se"
+     },
+     "hit": {
+      "se": "creature-vault-warden/hit/se"
+     },
+     "defend": {
+      "se": "creature-vault-warden/defend/se"
+     },
+     "evade": {
+      "se": "creature-vault-warden/evade/se"
+     },
+     "defeat": {
+      "se": "creature-vault-warden/defeat/se"
+     },
+     "victory": {
+      "se": "creature-vault-warden/victory/se"
+     }
+    }
+   },
+   {
+    "id": "stillforge-bridge",
+    "name": "Stillforge bridge",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-stillforge-bridge/idle/se"
+     },
+     "walk": {
+      "se": "creature-stillforge-bridge/walk/se"
+     },
+     "attack": {
+      "se": "creature-stillforge-bridge/attack/se"
+     },
+     "hit": {
+      "se": "creature-stillforge-bridge/hit/se"
+     },
+     "defend": {
+      "se": "creature-stillforge-bridge/defend/se"
+     },
+     "evade": {
+      "se": "creature-stillforge-bridge/evade/se"
+     },
+     "defeat": {
+      "se": "creature-stillforge-bridge/defeat/se"
+     },
+     "victory": {
+      "se": "creature-stillforge-bridge/victory/se"
+     }
+    }
+   },
+   {
+    "id": "the-last-lantern",
+    "name": "The Last Lantern",
+    "expedition": "deep",
+    "atlas": "creatures",
+    "animations": {
+     "idle": {
+      "se": "creature-the-last-lantern/idle/se"
+     },
+     "walk": {
+      "se": "creature-the-last-lantern/walk/se"
+     },
+     "attack": {
+      "se": "creature-the-last-lantern/attack/se"
+     },
+     "hit": {
+      "se": "creature-the-last-lantern/hit/se"
+     },
+     "defend": {
+      "se": "creature-the-last-lantern/defend/se"
+     },
+     "evade": {
+      "se": "creature-the-last-lantern/evade/se"
+     },
+     "defeat": {
+      "se": "creature-the-last-lantern/defeat/se"
+     },
+     "victory": {
+      "se": "creature-the-last-lantern/victory/se"
+     }
+    }
    }
   ],
   "encounterCreatures": {
@@ -3787,6 +9961,76 @@
     "rock-troll",
     "frost-troll",
     "rock-troll"
+   ],
+   "slatewater-ford": [
+    "reed-crawler",
+    "ford-scavenger",
+    "slateback"
+   ],
+   "cinderstep-pass": [
+    "coal-runner",
+    "kiln-prowler",
+    "ashback"
+   ],
+   "stormglass-ridge": [
+    "ridge-prowler",
+    "glasshorn",
+    "gale-stalker"
+   ],
+   "sunbreak-summit": [
+    "crest-runner",
+    "sunhorn",
+    "summit-sentinel"
+   ],
+   "siltgate-cistern": [
+    "silt-runner",
+    "gate-guard",
+    "watercaller",
+    "the-sluicekeeper"
+   ],
+   "ashvault-foundry": [
+    "coal-runner",
+    "kiln-guard",
+    "embercaster",
+    "the-bellows-heart"
+   ],
+   "skychain-bastion": [
+    "chain-runner",
+    "anchor-guard",
+    "windcaller",
+    "the-chain-marshal"
+   ],
+   "deep": [
+    "flooded-steps",
+    "silt-guard",
+    "stillwater-gallery",
+    "the-undertow"
+   ]
+  },
+  "deepCreatures": {
+   "15": [
+    "flooded-steps",
+    "silt-guard",
+    "stillwater-gallery",
+    "the-undertow"
+   ],
+   "20": [
+    "cinder-landing",
+    "kiln-warden",
+    "ember-gallery",
+    "the-coal-crown"
+   ],
+   "25": [
+    "glass-stair",
+    "shale-warden",
+    "echo-span",
+    "the-hollow-gale"
+   ],
+   "30": [
+    "sunless-landing",
+    "vault-warden",
+    "stillforge-bridge",
+    "the-last-lantern"
    ]
   }
  },
@@ -4345,7 +10589,49 @@
   "light-armor": "armor-light",
   "heavy-armor": "armor-heavy",
   "light-boots": null,
-  "heavy-boots": null
+  "heavy-boots": null,
+  "slatewater-axe": "weapon-axe",
+  "reedstring-bow": "weapon-bow",
+  "ford-buckler": "offhand-shield",
+  "silt-hood": "head-hood",
+  "ford-coat": "armor-light",
+  "reedwalk-boots": null,
+  "siltgate-blade": "weapon-sword",
+  "canal-pike": "weapon-spear",
+  "sluice-shield": "offhand-shield",
+  "cistern-helm": "head-helmet",
+  "sluiceplate": "armor-heavy",
+  "mooring-boots": null,
+  "cinderstep-axe": "weapon-axe",
+  "embercord-bow": "weapon-bow",
+  "ashwood-shield": "offhand-shield",
+  "kiln-hood": "head-hood",
+  "cinderweave-coat": "armor-light",
+  "cinderstep-boots": null,
+  "bellows-blade": "weapon-sword",
+  "ashvault-spear": "weapon-spear",
+  "clinker-shield": "offhand-shield",
+  "bellows-helm": "head-helmet",
+  "ashvault-plate": "armor-heavy",
+  "rivet-boots": null,
+  "stormglass-axe": "weapon-axe",
+  "ridgewire-bow": "weapon-bow",
+  "stormglass-shield": "offhand-shield",
+  "ridge-hood": "head-hood",
+  "windbreak-coat": "armor-light",
+  "ridgewalk-boots": null,
+  "chainward-blade": "weapon-sword",
+  "skychain-spear": "weapon-spear",
+  "bastion-shield": "offhand-shield",
+  "skychain-helm": "head-helmet",
+  "chainward-plate": "armor-heavy",
+  "chainstep-boots": null,
+  "sunbreak-blade": "weapon-sword",
+  "horizon-bow": "weapon-bow",
+  "summit-shield": "offhand-shield",
+  "sunbreak-helm": "head-helmet",
+  "summit-plate": "armor-heavy",
+  "crest-boots": null
  },
  "depthRule": "actors: depth = screen y of the feet. floor props: under all actors. foreground props: over all actors. props with explicit slices (arena wall segments): each slice draws its column range at anchor screen y + slice.depthOffset. other object props one tile wide: depth = anchor screen y + sortY - 0.5. wider object props: drawn as 32px vertical slices, each at the screen y of the footprint front edge under the slice centre - 0.5. The 0.5 bias means actors win ties. Implemented by drawSlices in src/game/depth.ts.",
  "effects": {
@@ -4373,7 +10659,15 @@
    "woodland": "woodland",
    "outpost": "outpost",
    "mountain": "mountain",
-   "tournament": "tournament"
+   "tournament": "tournament",
+   "slatewater-ford": "slatewater-ford",
+   "cinderstep-pass": "cinderstep-pass",
+   "stormglass-ridge": "stormglass-ridge",
+   "sunbreak-summit": "sunbreak-summit",
+   "siltgate-cistern": "siltgate-cistern",
+   "ashvault-foundry": "ashvault-foundry",
+   "skychain-bastion": "skychain-bastion",
+   "deep": "deep"
   },
   "notes": "Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions."
  },
@@ -4438,7 +10732,49 @@
   "pve-ability-split-shot": "pve-ability-split-shot",
   "pve-element-ember": "pve-element-ember",
   "pve-element-frost": "pve-element-frost",
-  "pve-element-storm": "pve-element-storm"
+  "pve-element-storm": "pve-element-storm",
+  "slatewater-axe": "slatewater-axe",
+  "reedstring-bow": "reedstring-bow",
+  "ford-buckler": "ford-buckler",
+  "silt-hood": "silt-hood",
+  "ford-coat": "ford-coat",
+  "reedwalk-boots": "reedwalk-boots",
+  "siltgate-blade": "siltgate-blade",
+  "canal-pike": "canal-pike",
+  "sluice-shield": "sluice-shield",
+  "cistern-helm": "cistern-helm",
+  "sluiceplate": "sluiceplate",
+  "mooring-boots": "mooring-boots",
+  "cinderstep-axe": "cinderstep-axe",
+  "embercord-bow": "embercord-bow",
+  "ashwood-shield": "ashwood-shield",
+  "kiln-hood": "kiln-hood",
+  "cinderweave-coat": "cinderweave-coat",
+  "cinderstep-boots": "cinderstep-boots",
+  "bellows-blade": "bellows-blade",
+  "ashvault-spear": "ashvault-spear",
+  "clinker-shield": "clinker-shield",
+  "bellows-helm": "bellows-helm",
+  "ashvault-plate": "ashvault-plate",
+  "rivet-boots": "rivet-boots",
+  "stormglass-axe": "stormglass-axe",
+  "ridgewire-bow": "ridgewire-bow",
+  "stormglass-shield": "stormglass-shield",
+  "ridge-hood": "ridge-hood",
+  "windbreak-coat": "windbreak-coat",
+  "ridgewalk-boots": "ridgewalk-boots",
+  "chainward-blade": "chainward-blade",
+  "skychain-spear": "skychain-spear",
+  "bastion-shield": "bastion-shield",
+  "skychain-helm": "skychain-helm",
+  "chainward-plate": "chainward-plate",
+  "chainstep-boots": "chainstep-boots",
+  "sunbreak-blade": "sunbreak-blade",
+  "horizon-bow": "horizon-bow",
+  "summit-shield": "summit-shield",
+  "sunbreak-helm": "sunbreak-helm",
+  "summit-plate": "summit-plate",
+  "crest-boots": "crest-boots"
  },
  "looks": {
   "oak-banner": {
@@ -4482,19 +10818,68 @@
    "data": "expeditions/mountain-map.json",
    "tilesAtlas": "mountain",
    "propsAtlas": "mountain"
+  },
+  {
+   "id": "slatewater-ford",
+   "data": "expeditions/slatewater-ford-map.json",
+   "tilesAtlas": "slatewater-ford",
+   "propsAtlas": "slatewater-ford"
+  },
+  {
+   "id": "cinderstep-pass",
+   "data": "expeditions/cinderstep-pass-map.json",
+   "tilesAtlas": "cinderstep-pass",
+   "propsAtlas": "cinderstep-pass"
+  },
+  {
+   "id": "stormglass-ridge",
+   "data": "expeditions/stormglass-ridge-map.json",
+   "tilesAtlas": "stormglass-ridge",
+   "propsAtlas": "stormglass-ridge"
+  },
+  {
+   "id": "sunbreak-summit",
+   "data": "expeditions/sunbreak-summit-map.json",
+   "tilesAtlas": "sunbreak-summit",
+   "propsAtlas": "sunbreak-summit"
+  },
+  {
+   "id": "siltgate-cistern",
+   "data": "expeditions/siltgate-cistern-map.json",
+   "tilesAtlas": "siltgate-cistern",
+   "propsAtlas": "siltgate-cistern"
+  },
+  {
+   "id": "ashvault-foundry",
+   "data": "expeditions/ashvault-foundry-map.json",
+   "tilesAtlas": "ashvault-foundry",
+   "propsAtlas": "ashvault-foundry"
+  },
+  {
+   "id": "skychain-bastion",
+   "data": "expeditions/skychain-bastion-map.json",
+   "tilesAtlas": "skychain-bastion",
+   "propsAtlas": "skychain-bastion"
+  },
+  {
+   "id": "deep",
+   "data": "expeditions/deep-map.json",
+   "tilesAtlas": "deep",
+   "propsAtlas": "deep"
   }
  ],
  "provenance": [
   {
-   "file": "actors/creatures.7fb9aafcfb.png",
-   "sha256": "7fb9aafcfbc924f5066edbe8c38e4d084eee21fb76aec00a2a61b7ff7e38997a",
-   "bytes": 46790,
+   "file": "actors/creatures.c06c945042.png",
+   "sha256": "c06c9450422fff2aabee67473780f158dc3c1c19fff2f2f813d066ba3b4110d4",
+   "bytes": 358198,
    "source": "generated",
    "generator": "assets/source/generators/creatures.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -4508,14 +10893,15 @@
   },
   {
    "file": "actors/creatures.json",
-   "sha256": "6c57e38b7c569c811fd069eb9f751cee75b92aa54593286edbe635d3df250286",
-   "bytes": 40343,
+   "sha256": "ad9c468f8f539e62ac2c13eafc5ab8870c77bb04d2a68d790f561de29ae33b48",
+   "bytes": 305585,
    "source": "generated",
    "generator": "assets/source/generators/creatures.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/poses.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -4652,13 +11038,14 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "battle/closeups.40286aa291.png",
-   "sha256": "40286aa291866656106e374b6bbf8550dbd2d2eff43849aff8b6d97c1ba81a89",
-   "bytes": 29033,
+   "file": "battle/closeups.eadd73f9da.png",
+   "sha256": "eadd73f9da5c2688cd7dd11c9006d8865b83765e4d6f40f16a709410187f038d",
+   "bytes": 41949,
    "source": "generated",
    "generator": "assets/source/generators/closeups.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -4671,12 +11058,13 @@
   },
   {
    "file": "battle/closeups.json",
-   "sha256": "d96e56548d06136b28cfbde75402d920d794ae7429e5e145ea9ba2c83be04d77",
-   "bytes": 1274,
+   "sha256": "aabf51c5c056c2cbce677b907deb8b1af25a1ea0a3a29ea59b0cf7475ad37d7e",
+   "bytes": 3113,
    "source": "generated",
    "generator": "assets/source/generators/closeups.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -4933,6 +11321,192 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
+   "file": "expeditions/ashvault-foundry-map.json",
+   "sha256": "023a30c6393be871be207cd8ea61d574ec7395e7fbe442f4d4b4c72d8581a8cb",
+   "bytes": 51222,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/ashvault-foundry.539b43bfb1.png",
+   "sha256": "539b43bfb1b256f2d4baab4fbca224d5bc67c4a3e5f5b29ff9ec00fbe1feb7d5",
+   "bytes": 13804,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/ashvault-foundry.json",
+   "sha256": "4dc59abf110397f6dfdca697dbdf81b66b393c6d17eeb64d93096c79de4da36c",
+   "bytes": 14877,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/cinderstep-pass-map.json",
+   "sha256": "b81af564f2f02c7ec769c84cbb031c8e192560ca3f8cef8ec9de2eaf1b4798ac",
+   "bytes": 51295,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/cinderstep-pass.b39e8ca26c.png",
+   "sha256": "b39e8ca26c85d71e8cc98e5c95c0049d99c83c24c528071a0ae498c8f3acf655",
+   "bytes": 15758,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/cinderstep-pass.json",
+   "sha256": "658ba955800c9d30a509bdd0c31716eaf01f1c07772bfce27c3ba0500057acb7",
+   "bytes": 14840,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/deep-map.json",
+   "sha256": "6d4a918fe026532eb63cbfe1d4dc2d929fe6e01ab6654e29e132073ae5491441",
+   "bytes": 49224,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/deep.d166518945.png",
+   "sha256": "d166518945766853f49da6a8ebf6f85926ee62f217648c062100529b84cc4e1b",
+   "bytes": 16071,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/deep.json",
+   "sha256": "84ac7bffffa78e311fcdfd9b6277d333ac2ac68c12af5c0b612039ca136b08fb",
+   "bytes": 14520,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
    "file": "expeditions/mountain-map.json",
    "sha256": "7f971e2c87594803f83e98c5da81337820ec609e87c131cef2c7dd5e9c4962c1",
    "bytes": 53348,
@@ -5039,6 +11613,316 @@
    "generator": "assets/source/generators/props.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/siltgate-cistern-map.json",
+   "sha256": "2344d9ad6f9539e49f2d0061cb6b6f66a142df3954bc67aa5ae110744d606038",
+   "bytes": 49936,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/siltgate-cistern.cb5ba197e1.png",
+   "sha256": "cb5ba197e1efb10561c87ec0a37452d08abf1690c77b782785ecac8657fa6015",
+   "bytes": 14460,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/siltgate-cistern.json",
+   "sha256": "218350554986fa1c9a03dce578e1bcc1539f8976f3e4ea368571013136f63151",
+   "bytes": 14849,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/skychain-bastion-map.json",
+   "sha256": "c8d499e21a45c86fd7321a2e1c97934a3f2b3a522da5b4cfc63a9f980e429b62",
+   "bytes": 51331,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/skychain-bastion.b74803a915.png",
+   "sha256": "b74803a915b057091143b64f5d94b89d4238c098671172a6be9eff2183e7c62b",
+   "bytes": 11300,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/skychain-bastion.json",
+   "sha256": "fdfefb10c6b95f70c4b927c95eeb1a657aebae77ff3f44741a3dbbd90a211184",
+   "bytes": 13251,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/slatewater-ford-map.json",
+   "sha256": "d8e63d9749e69284e06cb977c8d10d87a10b666805334a9028a9b077f6b70fc0",
+   "bytes": 63209,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/slatewater-ford.5edfa2fd41.png",
+   "sha256": "5edfa2fd419f47ce2a6ba1bc9fe78099794ac7fc408d844f378915bb970f2014",
+   "bytes": 16399,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/slatewater-ford.json",
+   "sha256": "5f0378dc0d22bbd4d8f8c4434b4075beb881b78c83691bbd1c209739ee17769d",
+   "bytes": 13920,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/stormglass-ridge-map.json",
+   "sha256": "e79699b44718b628a2454c7004897862e034d1991ac77c0fa3547c540c849a79",
+   "bytes": 55281,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/stormglass-ridge.d11e8e0625.png",
+   "sha256": "d11e8e062573cf5b49afa6fe7d7550c7822ea6c12ec4d3695b8ce69aa828e759",
+   "bytes": 13945,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/stormglass-ridge.json",
+   "sha256": "5a5a63ffe74673e36405313773b03bc4c85aca7b8febedb11c4487e04fa8317d",
+   "bytes": 13279,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/sunbreak-summit-map.json",
+   "sha256": "9151cb417bf39e0fb85f9b7811a584c1af4ac5ee2ca01b60f1fa322bfc8a2944",
+   "bytes": 53426,
+   "source": "generated",
+   "generator": "assets/source/generators/maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/creatures.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/sunbreak-summit.be3776f764.png",
+   "sha256": "be3776f764f7ddef60d0b8acb106998a6291fd502e1b12423a9fd7777cb7ed8b",
+   "bytes": 14689,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "expeditions/sunbreak-summit.json",
+   "sha256": "c605949f9c355ab82a028859e4fe59073999d8cab4201173f11e3ddc62ec8d3d",
+   "bytes": 13242,
+   "source": "generated",
+   "generator": "assets/source/generators/props.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/generators/tiles.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -5158,14 +12042,15 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.5ef2315eec.png",
-   "sha256": "5ef2315eecde8a404fdc7e488709af7967f31201e9d62f90278cad3a3d29e2b4",
-   "bytes": 4192,
+   "file": "ui/icons.967129f52e.png",
+   "sha256": "967129f52e0ae01ec7c62675e6043dc194ac159d93485065a5f73648758f1f48",
+   "bytes": 6378,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/pve-icons.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/generators/season-looks.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
@@ -5179,13 +12064,14 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "7dc471ffd545b7ff4f172e5b550e62253272415d2febe9a3d6d4394b0c898aaf",
-   "bytes": 13117,
+   "sha256": "bbdccbec6190a230f2b7e8d03f889cd47d7d3e2a44256c44a8f0db4adccbde62",
+   "bytes": 22181,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/pve-icons.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/generators/season-looks.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",

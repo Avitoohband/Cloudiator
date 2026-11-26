@@ -77,7 +77,7 @@ $$;
 -- Resolve only canonical owned rows. Unreserved bag items in a pending build are unavailable.
 -- Gear on the current build stays eligible, even when a pending build also references it.
 -- Return NULL on any missing/ineligible piece so the caller can fall back as a whole.
-create or replace function private.pve_gear(gid uuid, equipment jsonb, at_level integer) returns jsonb
+create or replace function private.pve_gear(gid uuid, equipment jsonb, at_level integer, rules text) returns jsonb
 language plpgsql stable security invoker set search_path='' as $$
 declare slot_names constant text[]:=array['weapon','offHand','head','body','feet'];
   uuid_pattern constant text:='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -101,27 +101,35 @@ begin
         and ((i.item->'reservation'='null'::jsonb and not exists(select 1 from public.pending_build_items p where p.item_id=i.id))
           or (i.item->'reservation'->>'kind'='equipment' and i.item->'reservation'->>'referenceId'=gid::text
             and worn->>slot_name=item_id));
-    if not found or item_row->>'catalogVersion' is distinct from 'v1' or item_row->'quantity' is distinct from '1'::jsonb
+    if not found or coalesce(item_row->>'catalogVersion','') not in ('v1','v2')
+      or item_row->'quantity' is distinct from '1'::jsonb
       or not private.safe_integer(item_row->'tier',1) or coalesce(item_row->>'catalogId','') !~ '^[a-z-]+:[1-9][0-9]*:(common|uncommon|rare|renown)$'
       then return null; end if;
     if (item_row->>'tier')::numeric>at_level or split_part(item_row->>'catalogId',':',2)<>item_row->>'tier' then return null; end if;
     template_id:=split_part(item_row->>'catalogId',':',1);
-    catalog_slot:=case
-      when template_id in ('sword','axe','spear','bow') then 'weapon'
-      when template_id='round-shield' then 'offHand'
-      when template_id in ('leather-hood','iron-helmet') then 'head'
-      when template_id in ('light-armor','heavy-armor') then 'body'
-      when template_id in ('light-boots','heavy-boots') then 'feet'
-    end;
+    if item_row->>'catalogVersion'='v2' then
+      if rules is distinct from 'v4' or not private.pve30_item_matches(item_row) then return null; end if;
+      select t.slot into catalog_slot from private.pve30_item_templates() t where t.template=template_id;
+    else
+      catalog_slot:=case
+        when template_id in ('sword','axe','spear','bow') then 'weapon'
+        when template_id='round-shield' then 'offHand'
+        when template_id in ('leather-hood','iron-helmet') then 'head'
+        when template_id in ('light-armor','heavy-armor') then 'body'
+        when template_id in ('light-boots','heavy-boots') then 'feet'
+      end;
+    end if;
     if catalog_slot is distinct from slot_name then return null; end if;
-    if slot_name='weapon' then two_handed:=template_id in ('spear','bow'); end if;
+    if slot_name='weapon' then
+      two_handed:=template_id ~ '(^|-)(bow|pike|spear)$';
+    end if;
     if slot_name='offHand' and two_handed then return null; end if;
     result:=result||jsonb_build_object(slot_name,item_row);
   end loop;
   return result;
 end $$;
 
-create or replace function private.pve_snapshot(gid uuid, target bigint, at_level integer, worn jsonb) returns jsonb
+create or replace function private.pve_snapshot(gid uuid, target bigint, at_level integer, worn jsonb, rules text) returns jsonb
 language plpgsql stable security invoker set search_path='' as $$
 declare choice jsonb; role jsonb; result jsonb; gear jsonb;
 begin
@@ -132,7 +140,7 @@ begin
   end if;
   result:=jsonb_build_object('version','pve-v1','role',role);
   if role is null or choice->>'gearMode'<>'custom' then return result; end if;
-  gear:=private.pve_gear(gid,choice->'equipment',at_level);
+  gear:=private.pve_gear(gid,choice->'equipment',at_level,rules);
   if gear is null then return result||'{"gearFallback":true}'::jsonb; end if;
   return result||jsonb_build_object('build',(worn-'targetPriority')||jsonb_build_object('equipment',gear,'stance',choice->'stance'));
 end $$;
@@ -212,7 +220,7 @@ begin
       where p.gladiator_id=owner_row.id and p.role_id=selected_role;
     selected_preset:=jsonb_build_object('abilityId',input->'abilityId','gearMode',input->'gearMode');
     if input->>'gearMode'='custom' then
-      if private.pve_gear(owner_row.id,input->'equipment',owner_row.level::integer) is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
+      if private.pve_gear(owner_row.id,input->'equipment',owner_row.level::integer,private.active_rules_version()) is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
       selected_preset:=selected_preset||jsonb_build_object('stance',input->'stance','equipment',input->'equipment');
     elsif old_preset ? 'equipment' then
       selected_preset:=selected_preset||jsonb_build_object('stance',old_preset->'stance','equipment',old_preset->'equipment');
@@ -244,7 +252,7 @@ begin
   return reply;
 end $$;
 
--- Reconstruct the exact recipe from the accepted roster, retaining the SQL43 Battle plan and SQL34 potion fields.
+-- Reconstruct the exact recipe from the accepted roster, retaining SQL43's dungeon mode, Battle plan and potion fields.
 -- The accepted assignment and the original activity snapshots are the authorities, including on job retry.
 create or replace function private.pve_dungeon_simulation_input(run private.dungeon_runs, starts_ms bigint, rules text) returns jsonb
 language sql stable security invoker set search_path='' as $$
@@ -258,6 +266,7 @@ language sql stable security invoker set search_path='' as $$
         then jsonb_build_object('pve',frozen.snapshot->'pve') else '{}'::jsonb end order by entry.n),'[]'::jsonb)
       from jsonb_array_elements((run).assignment->'seats') with ordinality entry(value,n)
       left join private.activity_snapshots frozen on entry.value->>'kind'='human' and frozen.activity_id=(entry.value->>'activityId')::uuid))
+    ||case when (run).dungeon_mode='challenge' then '{"dungeonMode":"challenge"}'::jsonb else '{}'::jsonb end
     ||case when (run).assignment ? 'dungeonTargetingVersion'
       then jsonb_build_object('dungeonTargetingVersion',(run).assignment->'dungeonTargetingVersion') else '{}'::jsonb end
     ||case when b.pve_version is not null then jsonb_build_object('pveVersion',b.pve_version) else '{}'::jsonb end
@@ -266,11 +275,11 @@ language sql stable security invoker set search_path='' as $$
 $$;
 
 revoke all on function private.pve_role_level(integer),private.pve_valid_role(jsonb),private.pve_choice_for_slot(uuid,bigint),
-  private.pve_role_for_choice(uuid,jsonb),private.pve_gear(uuid,jsonb,integer),private.pve_snapshot(uuid,bigint,integer,jsonb),
+  private.pve_role_for_choice(uuid,jsonb),private.pve_gear(uuid,jsonb,integer,text),private.pve_snapshot(uuid,bigint,integer,jsonb,text),
   private.pve_dungeon_simulation_input(private.dungeon_runs,bigint,text),
   public.pve_roles_read(uuid),public.pve_roles_command(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function private.pve_role_level(integer),private.pve_valid_role(jsonb),private.pve_choice_for_slot(uuid,bigint),
-  private.pve_role_for_choice(uuid,jsonb),private.pve_gear(uuid,jsonb,integer),private.pve_snapshot(uuid,bigint,integer,jsonb),
+  private.pve_role_for_choice(uuid,jsonb),private.pve_gear(uuid,jsonb,integer,text),private.pve_snapshot(uuid,bigint,integer,jsonb,text),
   private.pve_dungeon_simulation_input(private.dungeon_runs,bigint,text),
   public.pve_roles_read(uuid),public.pve_roles_command(uuid,uuid,jsonb) to service_role;
 
@@ -543,10 +552,11 @@ language sql immutable security invoker set search_path='' as $$
 $$;
 
 -- Fight one starts with the frozen roster. Subsequent fights keep exactly the survivors in seat order.
-create or replace function private.pve_dungeon_roster_valid(log jsonb,seats jsonb,previous_log jsonb,fight integer) returns boolean
+create or replace function private.pve_dungeon_roster_valid(log jsonb,seats jsonb,previous_log jsonb,fight integer,mode text) returns boolean
 language plpgsql stable security invoker set search_path='' as $$
 declare p jsonb; s jsonb; previous jsonb; seat_number integer; party_position integer:=0; remaining numeric;
   previous_seat integer:=-1; enemies_started boolean:=false;
+  recovery double precision:=case when mode='challenge' then .175 else .20 end;
 begin
   for p in select * from jsonb_array_elements(log->'participants') loop
     if p->>'side'='1' then
@@ -571,7 +581,7 @@ begin
         from jsonb_array_elements(previous_log->'participants') with ordinality prior(val,n)
         where prior.val->>'side'='0' and prior.val->'id'=p->'id' and (previous_log->'finalHp'->>(prior.n::integer-1))::numeric>0;
       if not found or (previous-array['initialHealth']) is distinct from (p-array['initialHealth']) then return false; end if;
-      if (p->>'initialHealth')::numeric<>least((p->>'maxHealth')::numeric,remaining+floor((p->>'maxHealth')::numeric*0.2))
+      if (p->>'initialHealth')::numeric<>least((p->>'maxHealth')::numeric,remaining+floor((p->>'maxHealth')::double precision*recovery)::numeric)
         then return false; end if;
     end if;
     previous_seat:=seat_number; party_position:=party_position+1;
@@ -587,6 +597,10 @@ language plpgsql stable security invoker set search_path='' as $$
 declare encounters jsonb:=value->'encounters'; stages jsonb:=value->'stages'; encounter jsonb; stage jsonb; bridge jsonb;
   log jsonb; p jsonb; previous jsonb; frozen_roles jsonb; won boolean;
   encounter_count integer; index integer:=0; expected_ms bigint; duration numeric; drinks integer:=0;
+  deep boolean:=activity.resolved_kind='deep'; fallen boolean;
+  interval_ms bigint:=case when deep then 960000 else 1200000 end;
+  expected_fights integer:=case when deep then 4 else 3 end;
+  recovery double precision:=case when deep then .15 else .20 end;
 begin
   if recipe->'pve'->>'version' is distinct from 'pve-v1' or not (recipe->'pve' ? 'role')
     or coalesce(rules,'') not in ('v3','v4') then return false; end if;
@@ -596,13 +610,13 @@ begin
   stage:=stages->0;
   if stage->>'id' is distinct from activity.id::text||':0' or stage->>'kind' is distinct from 'depart'
     or stage->'revealedAtMs' is distinct from to_jsonb(activity.starts_at_ms)
-    or stage->'endsAtMs' is distinct from to_jsonb(activity.starts_at_ms+1200000) or stage ? 'battleLog' then return false; end if;
+    or stage->'endsAtMs' is distinct from to_jsonb(activity.starts_at_ms+interval_ms) or stage ? 'battleLog' then return false; end if;
   for encounter in select * from jsonb_array_elements(encounters) loop
-    index:=index+1; expected_ms:=activity.starts_at_ms+index*1200000;
+    index:=index+1; expected_ms:=activity.starts_at_ms+index*interval_ms;
     stage:=stages->(2*index-1); bridge:=stages->(2*index);
     if encounter->'index' is distinct from to_jsonb(index) or encounter->'dependsOn' is distinct from
       (case when index=1 then 'null'::jsonb else to_jsonb(index-1) end)
-      or encounter->'revealOffsetMs' is distinct from to_jsonb(index*1200000)
+      or encounter->'revealOffsetMs' is distinct from to_jsonb(index*interval_ms)
       or jsonb_typeof(encounter->'success') is distinct from 'boolean'
       or stage->'battleLog' is distinct from encounter->'battleLog'
       or stage->>'kind' is distinct from 'encounter' or stage->>'id' is distinct from activity.id::text||':'||(2*index-1)
@@ -610,24 +624,27 @@ begin
     log:=private.safe_pve_log(encounter->'battleLog',frozen_roles,false);
     p:=log->'participants'->0; duration:=(log->>'durationMs')::numeric;
     won:=log->>'winnerId'=activity.gladiator_id::text;
+    fallen:=deep and log->'finalHp'->0='0'::jsonb;
     if log->>'battleId' is distinct from activity.id::text||':encounter:'||index or log->>'rulesVersion' is distinct from rules
       or p->>'id' is distinct from activity.gladiator_id::text
       or coalesce(log->'participants'->1->>'id','') !~ ('^creature:[a-z][a-z0-9-]*:'||index||'$')
       or log->'participants'->1->'gladiatorId' is distinct from 'null'::jsonb
       or log->'participants'->1->'initialHealth' is distinct from log->'participants'->1->'maxHealth'
       or encounter->'playerStartingHp' is distinct from p->'initialHealth'
-      or (index<encounter_count and not won) or encounter->'success' is distinct from to_jsonb(won)
-      or (index=encounter_count and (value->'success' is distinct from to_jsonb(won) or (won and index<>3)))
+      or (index<encounter_count and (not won or fallen)) or encounter->'success' is distinct from to_jsonb(won)
+      or (index=encounter_count and (value->'success' is distinct from to_jsonb(won and index=expected_fights)
+        or (won and not fallen and index<>expected_fights)))
       or stage->'endsAtMs' is distinct from to_jsonb(expected_ms+duration) then return false; end if;
     if previous is null then
       if p->'initialHealth' is distinct from p->'maxHealth' then return false; end if;
     elsif (p-'initialHealth') is distinct from ((previous->'participants'->0)-'initialHealth')
       or (p->>'initialHealth')::numeric<>least((p->>'maxHealth')::numeric,
-        (previous->'finalHp'->>0)::numeric+floor((p->>'maxHealth')::numeric*0.2)) then return false; end if;
+        (previous->'finalHp'->>0)::numeric+floor((p->>'maxHealth')::double precision*recovery)::numeric) then return false; end if;
     if bridge->>'id' is distinct from activity.id::text||':'||(2*index)
-      or bridge->>'kind' is distinct from (case when not won then 'return' when index=3 then 'travel' else 'exploration' end)
+      or bridge->>'kind' is distinct from (case when won and index=expected_fights then 'travel'
+        when not won or fallen then 'return' else 'exploration' end)
       or bridge->'revealedAtMs' is distinct from stage->'endsAtMs' or bridge ? 'battleLog'
-      or bridge->'endsAtMs' is distinct from to_jsonb((case when won and index<3 then expected_ms+1200000 else activity.ends_at_ms end))
+      or bridge->'endsAtMs' is distinct from to_jsonb((case when won and not fallen and index<expected_fights then expected_ms+interval_ms else activity.ends_at_ms end))
       then return false; end if;
     if exists(select 1 from jsonb_array_elements(log->'events') e where e->>'kind'='potion'
       and e->'belowPercent' is distinct from recipe->'healthPotion'->'belowPercent') then return false; end if;
@@ -646,7 +663,8 @@ end $$;
 create or replace function private.pve_award_role_xp(activity public.activities) returns jsonb
 language plpgsql volatile security invoker set search_path='' as $$
 declare entry private.activity_snapshots%rowtype; recipe jsonb; role jsonb; role_key text; entry_level numeric;
-  plan jsonb; wins jsonb; dungeon_id text; earned integer; previous integer; credited integer; next_level integer;
+  plan jsonb; wins jsonb; destination text; minimum_level integer; maximum_level integer;
+  earned integer; previous integer; credited integer; next_level integer;
 begin
   select * into entry from private.activity_snapshots s where s.activity_id=activity.id;
   if not found or entry.rules_version not in ('v3','v4') or entry.snapshot ? 'botDirective'
@@ -658,30 +676,37 @@ begin
   if recipe->>'version' is distinct from 'pve-v1' or not coalesce(private.pve_valid_role(role),false) then return null; end if;
   entry_level:=(entry.snapshot->'starting'->>'level')::numeric;
 
-  if activity.resolved_kind='expedition' then
+  if activity.resolved_kind in ('expedition','deep') then
+    if activity.resolved_kind='deep' then
+      if entry.rules_version<>'v4' or entry.snapshot->'choice'->'depth' not in ('15','20','25','30') then return null; end if;
+      minimum_level:=(entry.snapshot->'choice'->>'depth')::integer;
+      destination:='deep-'||minimum_level;
+    else
+      destination:=entry.snapshot->'choice'->>'expeditionId';
+      minimum_level:=private.pve30_expedition_level(destination,entry.rules_version);
+    end if;
     select p.plan into plan from private.expedition_plans p where p.activity_id=activity.id;
-    if plan->>'activityId' is distinct from activity.id::text or plan->>'rulesVersion' is distinct from entry.rules_version
-      or plan->>'expeditionId' is distinct from entry.snapshot->'choice'->>'expeditionId' then return null; end if;
-    if (plan->>'expeditionId'='woodland' and entry_level>8) or (plan->>'expeditionId'='outpost' and entry_level>12) then
+    if destination is null or minimum_level is null or entry_level<minimum_level
+      or plan->>'activityId' is distinct from activity.id::text or plan->>'rulesVersion' is distinct from entry.rules_version
+      or plan->>'expeditionId' is distinct from destination then return null; end if;
+    if (destination='woodland' and entry_level>8) or (destination='outpost' and entry_level>12) then
       return jsonb_build_object('tooEasy',true);
     end if;
-    if not coalesce((case plan->>'expeditionId' when 'woodland' then entry_level between 3 and 8
-      when 'outpost' then entry_level between 5 and 12 when 'mountain' then entry_level>=10 end),false) then return null; end if;
     select count(*) into earned from jsonb_array_elements(plan->'stages') s
       where s->>'kind'='encounter' and s->'battleLog'->>'pveVersion'='pve-v1'
         and s->'battleLog'->>'winnerId'=activity.gladiator_id::text;
   elsif activity.resolved_kind='dungeon' then
-    select d.plan,r.dungeon_id into plan,dungeon_id
+    select d.plan,r.dungeon_id into plan,destination
       from private.dungeon_run_members m join private.dungeon_results d on d.run_id=m.run_id
       join private.dungeon_runs r on r.run_id=m.run_id join private.jobs j on j.id=d.simulation_job_id
       where m.activity_id=activity.id and r.slot_index=activity.slot_index and j.input->>'pveVersion'='pve-v1';
     if not found or plan->>'rulesVersion' is distinct from entry.rules_version
-      or dungeon_id is distinct from entry.snapshot->'choice'->>'dungeonId' then return null; end if;
-    if (dungeon_id='wolf-den' and entry_level>8) or (dungeon_id='raider-stronghold' and entry_level>12) then
-      return jsonb_build_object('tooEasy',true);
-    end if;
-    if not coalesce((case dungeon_id when 'wolf-den' then entry_level between 3 and 8
-      when 'raider-stronghold' then entry_level between 7 and 12 when 'troll-hall' then entry_level>=12 end),false) then return null; end if;
+      or destination is distinct from entry.snapshot->'choice'->>'dungeonId' then return null; end if;
+    minimum_level:=private.pve30_dungeon_level(destination,entry.rules_version);
+    if minimum_level is null or entry_level<minimum_level then return null; end if;
+    maximum_level:=case destination when 'wolf-den' then 8 when 'raider-stronghold' then 12
+      when 'siltgate-cistern' then 21 when 'ashvault-foundry' then 26 when 'skychain-bastion' then 30 end;
+    if entry_level>maximum_level then return jsonb_build_object('tooEasy',true); end if;
     select o->'won' into wins from jsonb_array_elements(plan->'outcomes') o where o->>'activityId'=activity.id::text
       and o->>'gladiatorId'=activity.gladiator_id::text;
     select coalesce(sum(case when w='4'::jsonb then 4 else 2 end),0) into earned from jsonb_array_elements(wins) w;
@@ -700,10 +725,10 @@ begin
 end $$;
 
 revoke all on function private.pve_log_has_extension(jsonb),private.safe_pve_log(jsonb,jsonb,boolean),private.pve_dungeon_roles(jsonb),
-  private.pve_dungeon_roster_valid(jsonb,jsonb,jsonb,integer),private.pve_expedition_plan_valid(jsonb,public.activities,jsonb,text),
+  private.pve_dungeon_roster_valid(jsonb,jsonb,jsonb,integer,text),private.pve_expedition_plan_valid(jsonb,public.activities,jsonb,text),
   private.pve_award_role_xp(public.activities) from public,anon,authenticated;
 grant execute on function private.pve_log_has_extension(jsonb),private.safe_pve_log(jsonb,jsonb,boolean),private.pve_dungeon_roles(jsonb),
-  private.pve_dungeon_roster_valid(jsonb,jsonb,jsonb,integer),private.pve_expedition_plan_valid(jsonb,public.activities,jsonb,text),
+  private.pve_dungeon_roster_valid(jsonb,jsonb,jsonb,integer,text),private.pve_expedition_plan_valid(jsonb,public.activities,jsonb,text),
   private.pve_award_role_xp(public.activities) to service_role;
 
 -- BEGIN SQL46 RESTATEMENTS
@@ -728,7 +753,7 @@ begin
   rules:=private.active_rules_version();
   insert into private.boundaries(slot_index,cutoff_ms,rules_version,opened_at_ms,updated_at_ms,dungeon_targeting_version,pve_version)
     values(target_slot,target_slot*4800000,rules,now_ms,now_ms,
-      case when rules='v3' and target_slot>=c.dungeon_targeting_from_slot then 1 end,
+      case when rules in ('v3','v4') and target_slot>=c.dungeon_targeting_from_slot then 1 end,
       case when rules in ('v3','v4') and target_slot>=c.pve_roles_from_slot then 'pve-v1' end) on conflict do nothing;
   select * into b from private.boundaries where slot_index=target_slot for update;
   while b.phase<9 loop
@@ -757,7 +782,7 @@ end $$;
 -- SQL43: freeze the PvE choice after the accepted dated party, keeping the prepared worn build and prices.
 create or replace function private.boundary_snapshot(target bigint) returns text language plpgsql security invoker set search_path='' as $$
 declare b private.boundaries%rowtype; m record; g public.gladiators%rowtype; prep jsonb; preparation private.jobs%rowtype;
-  schedule_version bigint; choice jsonb; activity uuid; bot_directive text; potion jsonb; most integer; selected_party uuid; party_leader boolean; party_dungeon text;
+  schedule_version bigint; choice jsonb; activity uuid; bot_directive text; potion jsonb; most integer; selected_party uuid; party_leader boolean; party_dungeon text; party_mode text; booked private.deep_bookings%rowtype;
 begin
   select * into b from private.boundaries where slot_index=target;
   -- A multi-slot coordinator transaction can already hold an account guard from an earlier phase.
@@ -776,6 +801,7 @@ begin
     end if;
     select d.directive into bot_directive from private.bot_slot_duty d where d.slot_index=target and d.gladiator_id=m.gladiator_id;
     selected_party:=null;
+    booked:=null;
     if bot_directive is null then
       -- Historical authority: latest revision effective by this slot, never the mutable latest-plan row.
       select r.version,r.choice into schedule_version,choice from public.schedule_revisions r where r.gladiator_id=m.gladiator_id
@@ -788,11 +814,18 @@ begin
     end if;
     if schedule_version is null or prep is null then raise exception 'missing boundary input'; end if;
     if target%3=1 and bot_directive is null and private.rules_at_least_v2(b.rules_version) then
-      select p.id,p.leader_gladiator_id=m.gladiator_id,p.dungeon_id into selected_party,party_leader,party_dungeon
+      select p.id,p.leader_gladiator_id=m.gladiator_id,p.dungeon_id,p.dungeon_mode into selected_party,party_leader,party_dungeon,party_mode
       from private.dungeon_party_members consent join private.dungeon_parties p on p.id=consent.party_id
       where consent.slot_index=target and consent.gladiator_id=m.gladiator_id and consent.owner_id=m.owner_id
         and consent.status='accepted' and consent.accepted_at_ms<b.cutoff_ms and p.status='open';
-      if found then choice:=jsonb_build_object('kind','dungeon','dungeonId',party_dungeon); end if;
+      if found then
+        choice:=jsonb_build_object('kind','dungeon','dungeonId',party_dungeon)
+          ||case when b.rules_version='v4' then jsonb_build_object('dungeonMode',party_mode) else '{}'::jsonb end;
+      elsif b.rules_version='v4' then
+        select d.* into booked from private.deep_bookings d where d.owner_id=m.owner_id
+          and d.gladiator_id=m.gladiator_id and d.slot_index=target and d.status='planned' and d.created_at_ms<b.cutoff_ms;
+        if found then choice:=jsonb_build_object('kind','deep','depth',booked.depth); end if;
+      end if;
     end if;
     -- SQL34 B3: the build's health-potion share and the units held, frozen at the cutoff (v3 only, never a bot's).
     potion:=case when bot_directive is null then private.frozen_health_potion(m.gladiator_id,b.rules_version) end;
@@ -814,14 +847,17 @@ begin
         'earnedPoints',g.earned_points,'unspentPoints',g.unspent_points,'league',g.league,'rating',g.rating,
         'peakStrength',g.peak_strength,'tournamentOptIn',g.tournament_opt_in))
       ||case when private.rules_at_least_v2(b.rules_version) then jsonb_build_object('trainingAllowed',prep->'trainingAllowed') else '{}'::jsonb end
+      ||case when b.rules_version='v4' then jsonb_build_object('progressionPolicy','pve30',
+        'contentCatalogVersion','v2') else '{}'::jsonb end
+      ||case when booked.id is not null then jsonb_build_object('deepBookingId',booked.id,'deepWeekStartMs',booked.week_start_ms) else '{}'::jsonb end
       ||case when selected_party is not null then jsonb_build_object('dungeonPartyId',selected_party,
         'dungeonPartyLeader',party_leader) else '{}'::jsonb end
       ||case when bot_directive is not null then jsonb_build_object('botDirective',bot_directive) else '{}'::jsonb end
       ||case when bot_directive='arena' then jsonb_build_object('botArena',jsonb_build_object('name',g.name,
         'snapshot',prep->'arenaFighter','strengthCents',(prep->>'arenaStrength')::numeric*100)) else '{}'::jsonb end
       ||case when potion is not null then jsonb_build_object('healthPotion',potion) else '{}'::jsonb end
-      ||case when b.pve_version='pve-v1' and bot_directive is null and choice->>'kind' in ('expedition','dungeon')
-        then jsonb_build_object('pve',private.pve_snapshot(m.gladiator_id,target,g.level::integer,prep->'snapshot')) else '{}'::jsonb end
+      ||case when b.pve_version='pve-v1' and bot_directive is null and choice->>'kind' in ('expedition','dungeon','deep')
+        then jsonb_build_object('pve',private.pve_snapshot(m.gladiator_id,target,g.level::integer,prep->'snapshot',b.rules_version)) else '{}'::jsonb end
        ||case when b.dungeon_targeting_version=1 and bot_directive is null and choice->>'kind'='dungeon' then
          jsonb_build_object('dungeonTargetingVersion',1,'targetPriority',coalesce(prep->'snapshot'->'targetPriority','"lowest-health"'::jsonb))
          else '{}'::jsonb end,
@@ -844,7 +880,7 @@ declare a public.activities%rowtype; s private.activity_snapshots%rowtype; simul
 begin
   select * into a from public.activities where id=activity;
   select * into s from private.activity_snapshots where activity_id=activity;
-  if a.resolved_kind not in ('training','rest','expedition','arena','tournament','dungeon') then raise exception 'unsupported activity executor'; end if;
+  if a.resolved_kind not in ('training','rest','expedition','arena','tournament','dungeon','deep') then raise exception 'unsupported activity executor'; end if;
   -- SQL34 B3 (Task 9b): its kind (and a bracket's rounds) now known, the activity keeps set aside only what its fights may drink, and
   -- nothing when they drink none (a fallback to Rest). Its player cannot act in between: its commands answer processing until the slot
   -- starts.
@@ -857,7 +893,7 @@ begin
       jsonb_build_object('activityId',a.id,'gladiatorId',a.gladiator_id,'slotIndex',a.slot_index,'resolvedKind',a.resolved_kind,'endsAtMs',a.ends_at_ms),
       s.seed,s.rules_version,a.ends_at_ms) on conflict(dedupe_key) do nothing;
   select id into terminal from private.jobs where dedupe_key='settlement:'||a.id;
-  if a.resolved_kind='expedition' then
+  if a.resolved_kind in ('expedition','deep') then
     insert into private.jobs(kind,dedupe_key,slot_index,gladiator_id,activity_id,input,seed,rules_version,due_at_ms)
       values('simulation','expedition:'||a.id,a.slot_index,a.gladiator_id,a.id,s.snapshot,s.seed,s.rules_version,a.starts_at_ms)
       on conflict(dedupe_key) do nothing;
@@ -909,7 +945,7 @@ begin
               left join private.activity_snapshots potion_snapshot on potion_snapshot.activity_id=(potion_seat.value->>'activityId')::uuid)),
             'names',(select jsonb_agg(g.name order by e.ordinality) from jsonb_array_elements(x.assignment->'sides') with ordinality e(value,ordinality)
               join public.gladiators g on g.id=(e.value->>'gladiatorId')::uuid))
-            ||case when s.rules_version='v3' then jsonb_build_object('round',x.round) else '{}'::jsonb end,
+            ||case when s.rules_version in ('v3','v4') then jsonb_build_object('round',x.round) else '{}'::jsonb end,
           x.seed,s.rules_version,a.starts_at_ms)
         on conflict(dedupe_key) do nothing;
     end loop;
@@ -976,7 +1012,7 @@ begin
   end if;
 end $$;
 
--- SQL38: show bounded role previews to participants, and departure roles from the accepted run.
+-- SQL42: retain party mode and show bounded role previews and frozen departure roles.
 create or replace function public.dungeon_parties_read(actor_id uuid,target_id uuid default null) returns jsonb
 language plpgsql volatile security invoker set search_path='' as $$
 declare
@@ -1000,6 +1036,11 @@ begin
   where m.owner_id=actor_id and m.gladiator_id=actor_gladiator and m.slot_index=next_slot
     and m.status='pending' and p.status='open' and (target_id is null or m.id=target_id)
     and private.friends_are_accepted(actor_id,p.leader_owner_id);
+  if private.active_rules_version()='v4' then
+    select coalesce(jsonb_agg(i.value||jsonb_build_object('dungeonMode',p.dungeon_mode) order by i.n),'[]'::jsonb)
+      into invites from jsonb_array_elements(invites) with ordinality i(value,n)
+      join private.dungeon_parties p on p.id=(i.value->>'partyId')::uuid;
+  end if;
   if target_id is not null then
     if jsonb_array_length(invites)=0 then return jsonb_build_object('ok',false,'code','expired'); end if;
     return jsonb_build_object('ok',true,'value',jsonb_build_object(
@@ -1020,6 +1061,9 @@ begin
   where mine.owner_id=actor_id and mine.gladiator_id=actor_gladiator and mine.slot_index=next_slot
     and mine.status='accepted' and p.status='open' and not private.friend_pair_blocked(actor_id,p.leader_owner_id);
 
+  if private.active_rules_version()='v4' and party is not null then
+    party:=party||(select jsonb_build_object('dungeonMode',p.dungeon_mode) from private.dungeon_parties p where p.id=(party->>'id')::uuid);
+  end if;
   select coalesce(jsonb_agg(jsonb_build_object('gladiatorId',peer.id,'name',peer.name,'level',peer.level)
     order by lower(peer.name),peer.id),'[]'::jsonb) into candidates
   from private.friend_links f join public.gladiators peer
@@ -1069,20 +1113,20 @@ begin
       else '{}'::jsonb end);
 end $$;
 
--- SQL44: keep home and season operations in the shared daily action cap.
+-- SQL44: count role saves in the shared daily action cap alongside Deep, Homes and season commands.
 create or replace function private.receipted_command_kinds() returns text[]
 language sql immutable security invoker set search_path='' as $$
   select array['answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-listing','buy-shop',
-    'cancel-build','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-spar-invite',
+    'cancel-build','cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-spar-invite',
     'change-appearance','claim-daily-reward','claim-season-day','claim-season-reward',
     'create-character','create-dungeon-party','create-listing','decline-home-invite',
     'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','forge-upgrade',
-    'invite-to-dungeon-party','leave-dungeon-party','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
+    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
     'respond-to-spar-invite','revoke-home-invite','salvage-item','save-pve-role','sell-item','send-feedback','send-friend-request','send-home-invite',
     'send-spar-invite','set-home-invitations','set-looks','set-tournament-opt-in','unblock-player','upgrade-home','wear-title']::text[]
 $$;
 
--- SQL35 and SQL43 base DTOs explicitly reject the new extension on their legacy paths.
+-- SQL42: reject role extensions on the base duel DTO.
 create or replace function private.safe_battle_log(value jsonb) returns jsonb language plpgsql stable security invoker set search_path='' as $$
 declare result jsonb; participants jsonb:='[]'::jsonb; events jsonb:='[]'::jsonb; p jsonb; e jsonb; k text; projected jsonb;
   ids text[]:='{}'::text[]; maxima numeric[]:='{}'::numeric[]; drinkers text[]:='{}'::text[]; drinker integer; v3 boolean;
@@ -1099,7 +1143,7 @@ begin
   end loop;
   if value->>'victoryReason' not in ('defeat','health-fraction','tie-break')
     or value->'tieBreakReason' is null or value->'tieBreakReason' not in ('null'::jsonb,'"simultaneous-defeat"'::jsonb,'"equal-health-fraction"'::jsonb) then raise exception 'invalid battle log'; end if;
-  v3:=value->>'rulesVersion'='v3';
+  v3:=value->>'rulesVersion' in ('v3','v4');
   for p in select * from jsonb_array_elements(value->'participants') loop
     foreach k in array array['id','name','stance'] loop
       if jsonb_typeof(p->k) is distinct from 'string' then raise exception 'invalid battle log'; end if;
@@ -1171,6 +1215,7 @@ begin
   return result||jsonb_build_object('participants',participants,'events',events);
 end $$;
 
+-- SQL43: reject role extensions on the base party DTO.
 create or replace function private.safe_party_log(value jsonb) returns jsonb
 language plpgsql stable security invoker set search_path='' as $$
 declare
@@ -1216,7 +1261,7 @@ begin
   end if;
   duration:=(value->>'durationMs')::numeric;
   if duration>120000 then raise exception 'invalid party log' using errcode='22023'; end if;
-  v3:=value->>'rulesVersion'='v3';
+  v3:=value->>'rulesVersion' in ('v3','v4');
 
   for p in select * from jsonb_array_elements(value->'participants') loop
     foreach k in array array['id','name','stance','role'] loop
@@ -1393,7 +1438,7 @@ begin
 
   if j.kind='simulation' and j.input->>'kind'='dungeon' then
     targeting:=run.assignment->'dungeonTargetingVersion';
-    if (targeting is not null and (targeting<>'1'::jsonb or anchor.rules_version<>'v3'))
+    if (targeting is not null and (targeting<>'1'::jsonb or anchor.rules_version not in ('v3','v4')))
       or exists(select 1 from jsonb_array_elements(run.assignment->'seats') seat
         left join private.activity_snapshots frozen on seat->>'kind'='human' and frozen.activity_id=(seat->>'activityId')::uuid
         where seat->>'kind'='human' and (frozen.activity_id is null
@@ -1403,7 +1448,9 @@ begin
       or j.input is distinct from frozen_input
       or jsonb_typeof(result) is distinct from 'object' or result->'runId' is distinct from to_jsonb(run.run_id)
       or result->'rulesVersion' is distinct from to_jsonb(anchor.rules_version)
-      or result->'dungeonId' is distinct from to_jsonb(run.dungeon_id) or result->>'catalogVersion' is distinct from 'v1'
+      or result->'dungeonId' is distinct from to_jsonb(run.dungeon_id) or result->>'catalogVersion' is distinct from
+        (case when anchor.rules_version='v4' and private.pve30_dungeon_level(run.dungeon_id,'v4')>=17 then 'v2' else 'v1' end)
+      or coalesce(result->>'dungeonMode','standard') is distinct from run.dungeon_mode
       or jsonb_typeof(result->'fights') is distinct from 'array' or jsonb_typeof(result->'stages') is distinct from 'array'
       or jsonb_typeof(result->'outcomes') is distinct from 'array'
       or result ?| array['pve','pveVersion','roleXp'] then return false; end if;
@@ -1425,13 +1472,19 @@ begin
       if log->>'battleId'<>run.run_id||':fight:'||fight_ordinal or log->>'rulesVersion'<>anchor.rules_version
         or f->'won' is distinct from to_jsonb(log->'winnerSide'='0'::jsonb) then return false; end if;
       if pve_enabled then
-        if not private.pve_dungeon_roster_valid(log,frozen_input->'seats',previous_log,fight_ordinal)
+        if not private.pve_dungeon_roster_valid(log,frozen_input->'seats',previous_log,fight_ordinal,run.dungeon_mode)
           or (fight_ordinal<fight_count and not (f->'won'='true'::jsonb))
           or (fight_ordinal=fight_count and fight_count<4 and f->'won'='true'::jsonb and exists(
             select 1 from jsonb_array_elements(log->'participants') with ordinality fighter(val,n)
             where fighter.val->>'side'='0' and (log->'finalHp'->>(fighter.n::integer-1))::numeric>0)) then return false; end if;
         previous_log:=log;
       end if;
+      if fight_ordinal=4 and result->>'catalogVersion'='v2' and exists (
+        select 1 from jsonb_array_elements(log->'events') event
+        join jsonb_array_elements(log->'participants') attacker on attacker->'id'=event->'attackerId' and attacker->>'role'='major'
+        join jsonb_array_elements(log->'participants') defender on defender->'id'=event->'defenderId'
+        where event->>'kind'='attack' and (event->>'damage')::numeric>floor((defender->>'maxHealth')::numeric*.3))
+        then return false; end if;
       -- Every visible marker must match the human seat and that seat's immutable plan.
       if exists(select 1 from jsonb_array_elements(log->'events') attack where attack ? 'targetReason'
         and (targeting is null or not exists(select 1 from jsonb_array_elements(run.assignment->'seats') seat
@@ -1464,7 +1517,7 @@ begin
     -- seats only (its armorSource human-entry-seats), summed in seat order in double precision as the worker computes it; maxHp and
     -- damage are positive safe integers equal to the major's logged maxHealth and weaponDamage in fight 4 when the party reached it.
     -- Type and range guards precede the casts.
-    if anchor.rules_version='v3' then
+    if anchor.rules_version in ('v3','v4') then
       boss:=result->'boss';
       if jsonb_typeof(boss) is distinct from 'object'
         or (select array_agg(k order by k collate "C") from jsonb_object_keys(boss) k) is distinct from array['averageArmor','damage','entryArmor','maxHp']
@@ -1476,7 +1529,7 @@ begin
         or (boss->>'averageArmor')::numeric not between 0 and 35 then return false; end if;
       armor_total:=0; armor_count:=0;
       for unit in select p from jsonb_array_elements(result->'fights'->0->'log'->'participants') p
-        where p->'side'='0'::jsonb and (run.dungeon_id<>'troll-hall' or p->>'role'='gladiator') order by (p->>'seat')::numeric loop
+        where p->'side'='0'::jsonb and (run.dungeon_id in ('wolf-den','raider-stronghold') or p->>'role'='gladiator') order by (p->>'seat')::numeric loop
         armor_total:=armor_total+least(35::numeric,(unit->>'armor')::numeric)::double precision; armor_count:=armor_count+1;
       end loop;
       if armor_count=0 or (boss->>'averageArmor')::double precision<>armor_total/armor_count then return false; end if;
@@ -1563,9 +1616,12 @@ begin
           where p->>'role'='gladiator' and p->'gladiatorId'=outcome->'gladiatorId');
       if outcome->'entered' is distinct from entered or outcome->'won' is distinct from wins
         or outcome->'success' is distinct from to_jsonb(wins @> '[4]'::jsonb) then return false; end if;
+      if result->>'catalogVersion'='v2' and private.pve30_dungeon_reward_valid(run.dungeon_id,run.dungeon_mode,
+        (select (seat.value->>'level')::bigint from jsonb_array_elements(run.assignment->'seats') seat
+          where seat.value->>'activityId'=outcome->>'activityId'),wins,outcome) is not true then return false; end if;
       for loot in select * from jsonb_array_elements(reward->'loot') loop
         if jsonb_typeof(loot->'catalogId') is distinct from 'string' or loot->>'catalogId'=''
-          or loot->'catalogVersion' is distinct from result->'catalogVersion'
+          or loot->>'catalogVersion' is distinct from (case when loot->>'catalogId'='salvage' then 'v1' else result->>'catalogVersion' end)
           or loot->>'origin' is distinct from 'expedition' or not private.safe_integer(loot->'quantity',1) then return false; end if;
       end loop;
       members_seen:=array_append(members_seen,outcome->>'activityId');
@@ -1621,17 +1677,21 @@ begin
   return false;
 end $$;
 
--- SQL10 expedition acceptance verifies the exact private and revealed fight before persistence.
+-- SQL42: validate the exact private and revealed role logs for expeditions and The Deep.
 create or replace function private.accept_job_result(job uuid,result jsonb) returns boolean language plpgsql security invoker set search_path='' as $$
 declare j private.jobs%rowtype; a public.activities%rowtype; p jsonb; stage jsonb; ordinal integer:=0;
-  child uuid; previous uuid; terminal uuid; offset_ms bigint;
+  child uuid; previous uuid; terminal uuid; offset_ms bigint; new_content boolean; destination text;
   recipe jsonb; pve_enabled boolean; safe_log jsonb;
 begin
   select * into j from private.jobs where id=job;
   select * into a from public.activities where id=j.activity_id;
   if a.resolved_kind='arena' then return private.accept_arena_result(job,result); end if;
   if a.resolved_kind='tournament' then return private.accept_tournament_result(job,result); end if;
-  if a.resolved_kind is distinct from 'expedition' then return false; end if;
+  if a.resolved_kind is null or a.resolved_kind not in ('expedition','deep') then return false; end if;
+  if a.resolved_kind='deep' and j.rules_version<>'v4' then return false; end if;
+  destination:=case when a.resolved_kind='deep' then 'deep-'||(a.requested->>'depth') else a.requested->>'expeditionId' end;
+  if a.resolved_kind='expedition' and j.rules_version='v4' and private.pve30_expedition_level(destination,'v4') is null then return false; end if;
+  new_content:=j.rules_version='v4' and (a.resolved_kind='deep' or private.pve30_expedition_level(destination,'v4')>=15);
   select s.snapshot into recipe from private.activity_snapshots s where s.activity_id=a.id;
   pve_enabled:=coalesce(recipe ? 'pve',false);
   if pve_enabled and recipe->'pve'->>'version' is distinct from 'pve-v1' then return false; end if;
@@ -1639,15 +1699,17 @@ begin
     if (pve_enabled and j.input is distinct from recipe) or (not pve_enabled and j.input ? 'pve')
       or jsonb_typeof(result) is distinct from 'object' or result ?| array['pve','pveVersion','roleXp']
       or result->>'activityId' is distinct from a.id::text
-      or result->>'rulesVersion' is distinct from j.rules_version or result->>'catalogVersion' is distinct from 'v1'
-      or result->>'expeditionId' is distinct from j.input->'choice'->>'expeditionId'
+      or result->>'rulesVersion' is distinct from j.rules_version or result->>'catalogVersion' is distinct from (case when new_content then 'v2' else 'v1' end)
+      or result->>'expeditionId' is distinct from (case when new_content then destination else j.input->'choice'->>'expeditionId' end)
+      or (new_content and j.input->'choice' is distinct from a.requested)
       or jsonb_typeof(result->'success') is distinct from 'boolean' or jsonb_typeof(result->'encounters') is distinct from 'array'
       or jsonb_typeof(result->'stages') is distinct from 'array' or jsonb_typeof(result->'rewards') is distinct from 'object'
       or jsonb_typeof(result->'rewards'->'loot') is distinct from 'array'
       or not private.safe_integer(result->'rewards'->'money') or not private.safe_integer(result->'rewards'->'xp')
       then return false; end if;
-    if jsonb_array_length(result->'encounters') not between 1 and 3 or jsonb_array_length(result->'stages') not between 4 and 8 then return false; end if;
-    if result->'success'='false'::jsonb and result->'rewards'<>'{"money":0,"xp":0,"loot":[]}'::jsonb then return false; end if;
+    if jsonb_array_length(result->'encounters') not between 1 and (case when a.resolved_kind='deep' then 4 else 3 end) or jsonb_array_length(result->'stages') not between (case when a.resolved_kind='deep' then 3 else 4 end) and (case when a.resolved_kind='deep' then 10 else 8 end) then return false; end if;
+    if a.resolved_kind<>'deep' and result->'success'='false'::jsonb and result->'rewards'<>'{"money":0,"xp":0,"loot":[]}'::jsonb then return false; end if;
+    if new_content and private.pve30_solo_plan_valid(a.id,j.input->'choice',result) is not true then return false; end if;
     -- Validate the entire plan's stage schedule before any write, so invalid results cannot leave partial children.
     offset_ms:=-1;
     for stage in select * from jsonb_array_elements(result->'stages') loop
@@ -1699,7 +1761,7 @@ begin
   return false;
 end $$;
 
--- SQL34 settlement retains checkpoint and lease behavior and applies the owner-only role grant inside it.
+-- SQL42: keep the depth summary, inventory and payout, and grant role XP inside the same settlement checkpoint.
 create or replace function private.settle_activity_core(activity_id uuid,lease_token uuid,prepared jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare a public.activities%rowtype; j private.jobs%rowtype; owner uuid; now_ms bigint; receipt uuid:=gen_random_uuid();
@@ -1762,7 +1824,7 @@ begin
     update public.activities set status='completed',settled_at_ms=now_ms where id=a.id;
     outcome:=jsonb_build_object('ok',true,'activityId',a.id,'newGrants',0);
   else
-    if a.resolved_kind in ('expedition','dungeon') then
+    if a.resolved_kind in ('expedition','dungeon','deep') then
       if a.resolved_kind='dungeon' then settlement:=private.dungeon_rewards(a.id,prepared);
       else settlement:=private.expedition_rewards(a.id,prepared); end if;
       if settlement is null then
@@ -1775,9 +1837,12 @@ begin
       grant_id:=settlement->'placement'->>'id';
       if grant_id is null then raise exception 'missing placement grant'; end if;
     end if;
+    if a.resolved_kind='deep' then
+      settlement:=settlement||jsonb_build_object('deep',jsonb_build_object('depth',a.requested->'depth'));
+    end if;
     settlement:=private.safe_settlement(settlement);
     result_summary:=settlement||jsonb_build_object('activityId',a.id,'resolvedKind',a.resolved_kind,'receiptId',receipt,'settledAtMs',now_ms);
-    if a.resolved_kind in ('expedition','dungeon') then
+    if a.resolved_kind in ('expedition','dungeon','deep') then
       role_xp:=private.pve_award_role_xp(a);
       if role_xp ? 'tooEasy' then
         result_summary:=result_summary||jsonb_build_object('roleXpTooEasy',true);
@@ -1789,7 +1854,7 @@ begin
         result_summary:=result_summary||jsonb_build_object('pveGearFallback',true);
       end if;
     end if;
-    if a.resolved_kind in ('expedition','arena','tournament','dungeon') then
+    if a.resolved_kind in ('expedition','arena','tournament','dungeon','deep') then
       -- SQL34 B3: the health potions this activity's fights drank (in its stored logs) leave the bag, after the reward plan's
       -- inventory baseline was checked: from the unreserved stacks outside a pending build still held, never a listed one, never
       -- more than are held, never failing the settlement.

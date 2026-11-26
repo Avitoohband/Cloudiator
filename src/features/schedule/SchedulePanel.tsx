@@ -20,8 +20,11 @@ import { RestGainText } from './RestGainText';
 import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
 import { useRunningRest } from './use-running-rest';
-import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, dungeonAdvice, dungeonNote, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
+import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, destination, dungeonAdvice, dungeonNote, expeditionXpHint, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
 import { AtlasIcon } from '../shops/ShopArt';
+import { DeepSchedule } from './DeepSchedule';
+import { PvePicker } from './PvePicker';
+import styles from './PvePicker.module.css';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
 import { useMinuteNow } from './use-minute-now';
@@ -52,10 +55,12 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * how far the point cap lets Training go, Arena says tournament entry is free, a Rest's number allows for the daily Training limit, and a
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
-export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles }: {
+export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0 }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
+  onWatchDeep?: (id: string) => void;
+  deepRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
   rules?: Rules;
 }) {
@@ -66,6 +71,9 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   /** Whether the server refused the day's choices (not a retry or a reload answering a conflict): the changed parts are then marked invalid. */
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState<Phase | null>(null);
+  const [deep, setDeep] = useState(deepRequest > 0);
+  useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); } }, [deepRequest]);
   const panelId = useId(), outcomeId = `${panelId}-outcome`, noteId = `${panelId}-note`, warningId = `${panelId}-training-limit`;
   /** The shared clock's time to the minute, the "now" every time on this panel is shown against. */
   const nowMs = useMinuteNow(clock);
@@ -185,11 +193,13 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     return <>
       {scheduled && <div className={partyStyles.entry}>
         <div><strong>Party</strong><small>{dungeonName(scheduled.dungeonId)} · {afternoonText(scheduled.slotIndex, nowMs, clockMode)}</small></div>
-        {openButton('Dungeon party', { kind: 'roster', dungeonId: scheduled.dungeonId, slotIndex: scheduled.slotIndex })}
+        {openButton('Dungeon party', { kind: 'roster', dungeonId: scheduled.dungeonId, slotIndex: scheduled.slotIndex,
+          ...('dungeonMode' in scheduled && scheduled.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) })}
       </div>}
       {pick && <div className={partyStyles.entry}>
         <div><strong>Party</strong><small>Auto grouping</small></div>
-        {openButton('Choose party', { kind: 'pick', dungeonId: pick.dungeonId, slotIndex: read.slotIndex })}
+        {openButton('Choose party', { kind: 'pick', dungeonId: pick.dungeonId, slotIndex: read.slotIndex,
+          ...(pick.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) })}
       </div>}
       {pick && read.ownPveRole !== undefined && <div className={partyStyles.entry}>
         <div><strong>Your role</strong><small>{pveRoleLabel(read.ownPveRole)}</small></div>
@@ -222,6 +232,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       ];
       // Keep all dungeons after the expeditions, including locked expeditions.
       options.sort((a, b) => Number(a.choice.kind === 'dungeon') - Number(b.choice.kind === 'dungeon'));
+      const picked = draft[phase];
+      const modern = rules.version === 'v4';
+      const challenge = modern && picked.kind === 'dungeon' && (destination(picked)?.requiredLevel ?? 0) > 12;
+      const described = [arena ? arenaLine : '', dungeon ? dungeonLine : '', advice ? adviceLine : '', hintLine, mark ? markLine : '', marked && outcomeShown ? outcomeShown : ''].filter(Boolean).join(' ');
+      const xpHint = modern ? expeditionXpHint(picked, rules) : null;
       return <article className={`schedule-slot slot-${index}`} key={phase} data-running={isRunning ? '' : undefined}>
         <div className="slot-head"><h3>{phase}</h3>{isRunning && <span className="running-badge">Running now</span>}</div>
         {isRunning && truth && <div className="running-truth" data-testid="running-truth">
@@ -229,20 +244,34 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           <p className="running-planned">{truth.lines.planned}</p>
         </div>}
         <label htmlFor={`schedule-${phase}`}>{phase} activity</label>
-        <select id={`schedule-${phase}`} value={choiceKey(draft[phase])} disabled={busy} onChange={event => {
-          const choice = choiceOf(event.target.value);
+        {modern ? <PvePicker phase={phase} selected={picked} options={options} busy={busy} open={picking === phase}
+          setOpen={isOpen => setPicking(current => isOpen ? phase : current === phase ? null : current)}
+          onChoose={choice => { edit(phase, choice); if (phase === 'afternoon') setDeep(false); }}
+          selectDeep={phase === 'afternoon' ? () => setDeep(true) : undefined} aria-invalid={marked || undefined} aria-describedby={described} />
+          : <select id={`schedule-${phase}`} value={choiceKey(picked)} disabled={busy} onChange={event => {
+          const choice = choiceOf(event.target.value, rules);
           if (choice) edit(phase, choice);
         }}
           aria-invalid={marked ? true : undefined}
-          aria-describedby={[arena ? arenaLine : '', dungeon ? dungeonLine : '', advice ? adviceLine : '', hintLine, mark ? markLine : '', marked && outcomeShown ? outcomeShown : ''].filter(Boolean).join(' ')}>
+          aria-describedby={described}>
           {options.map(({ choice, shut }) => <option key={choiceKey(choice)} value={choiceKey(choice)} disabled={shut}>{optionLabel(choice)}</option>)}
-        </select>
+        </select>}
         {arena && <p id={arenaLine} className="slot-note">{arena}</p>}
         {dungeon && <p id={dungeonLine} className="slot-note">{dungeon}</p>}
         {advice && <p id={adviceLine} className="slot-note slot-advice" data-testid={`dungeon-advice-${phase}`}><AtlasIcon frame="armor-heavy" size={16} /><span>{advice}</span></p>}
         {elementPreview && selected.kind === 'expedition' && <ExpeditionElementPreview expeditionId={selected.expeditionId} />}
         {elementPreview && selected.kind === 'dungeon' && <DungeonElementPreview dungeonId={selected.dungeonId} />}
         <p id={hintLine} className="slot-hint">{hintFor(phase)}</p>
+        {xpHint && <p className="slot-hint">{xpHint}</p>}
+        {challenge && picked.kind === 'dungeon' && <div className={styles.challenge}>
+          <label><input type="checkbox" checked={picked.dungeonMode === 'challenge'} disabled={busy}
+            aria-describedby={`${panelId}-challenge-hint`} onChange={event => edit(phase, { ...picked, dungeonMode: event.currentTarget.checked ? 'challenge' : 'standard' })} />Party challenge</label>
+          <div id={`${panelId}-challenge-hint`}><p>Needs 2 players. Falls back to the standard run.</p><p>Less recovery between rooms. Better boss loot.</p></div>
+        </div>}
+        {modern && phase === 'afternoon' && deep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
+          clock={clockMode} nowMs={nowMs} slot={slot} refresh={refresh}
+          onBack={() => { document.getElementById('schedule-afternoon')?.focus({ preventScroll: true }); setDeep(false); }}
+          onWatch={onWatchDeep} />}
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}
         {phase === 'afternoon' && partyRows()}

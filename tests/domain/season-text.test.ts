@@ -102,11 +102,12 @@ describe('season prizes by league (Patch 1.6)', () => {
   const NOTE = 'Gold for each place. Every league also pays 100, 60 and 40 renown, the Champion title for 1st, and gold, silver and bronze badges.';
   const RULE = 'Top 3 in each league among gladiators with at least 5 human bouts. Paid once, in your highest league where you qualify.';
 
-  it('lists every league’s gold for 1st, 2nd and 3rd for a v2 season, and nothing by league otherwise', () => {
+  it('lists every league’s gold by place for v2 and later seasons', () => {
     expect(seasonPrizeTable('v2')).toEqual({ byLeague: true, rows: [
       { league: 'bronze', gold: [200, 120, 80] }, { league: 'silver', gold: [300, 180, 120] },
       { league: 'gold', gold: [400, 240, 160] }, { league: 'champion', gold: [500, 300, 200] }] });
-    for (const version of ['v1', undefined, 'v4', '', 'V2']) expect(seasonPrizeTable(version), String(version)).toEqual({ byLeague: false });
+    expect(seasonPrizeTable('v4')).toEqual(seasonPrizeTable('v3'));
+    for (const version of ['v1', undefined, 'v5', '', 'V2']) expect(seasonPrizeTable(version), String(version)).toEqual({ byLeague: false });
     expect(seasonPrizeNote('v2')).toBe(NOTE);
     expect(seasonPrizeNote('v1')).toBeNull();
     expect(seasonPrizeNote(undefined)).toBeNull();
@@ -154,7 +155,7 @@ describe('season prizes by league (Patch 1.6)', () => {
   });
 
   it('keeps today’s list and no table for a v1 season, or one whose version is not known', () => {
-    for (const version of ['v1', undefined, 'v4']) {
+    for (const version of ['v1', undefined, 'v5']) {
       const html = card(season(version), OWN);
       expect(html, String(version)).not.toContain('<table');
       expect(html).not.toContain('Season prizes in gold');

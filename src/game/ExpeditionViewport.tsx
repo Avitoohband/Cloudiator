@@ -12,6 +12,7 @@
 // drawing the trail's start or end. Unmounting removes the scenes' bridge listeners and destroys the game.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { SceneBridge } from './bridge';
+import type { DeepArtDepth } from './assets';
 import type { ExpeditionSceneState } from './expedition-stage';
 import type { ExpeditionDebugState, ExpeditionEnvironment, ExpeditionPropDebug, ExpeditionSceneHandle, GladiatorLook } from './expedition-scene';
 import type { TripCampDebug, TripCampHandle } from './trip-camp-scene';
@@ -38,8 +39,9 @@ declare global {
   interface Window { __cloudiatorExpeditionScene?: ExpeditionSceneTestHook }
 }
 
-export function ExpeditionViewport({ environment, state, look, bridge, reducedMotion, label, banner = null, wander = true, vignette }: {
+export function ExpeditionViewport({ environment, deepDepth, state, look, bridge, reducedMotion, label, banner = null, wander = true, vignette }: {
   environment: ExpeditionEnvironment;
+  deepDepth?: DeepArtDepth;
   /** The stage state at the display clock; the scene reads it every frame. */
   state: () => ExpeditionSceneState | null;
   look: GladiatorLook;
@@ -124,6 +126,7 @@ export function ExpeditionViewport({ environment, state, look, bridge, reducedMo
         atlasData: assets.ATLAS_DATA,
         assetBase: '/assets/',
         environment,
+        ...(deepDepth === undefined ? {} : { deepDepth }),
         state: () => stateRef.current(),
         look: lookRef.current,
         bridge,
@@ -202,7 +205,7 @@ export function ExpeditionViewport({ environment, state, look, bridge, reducedMo
       game = null;
       if (window.__cloudiatorExpeditionScene) delete window.__cloudiatorExpeditionScene;
     };
-  }, [bridge, environment]);
+  }, [bridge, environment, deepDepth]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return; // leave browser zoom and shortcuts alone

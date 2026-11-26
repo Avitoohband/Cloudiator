@@ -8,7 +8,7 @@ import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const commits = { retained: 'fc8976d97ae0b7870e2a4d8d3f5ceb97dc5e5e55', candidate: 'worktree' };
+const retained = { v3: 'fc8976d97ae0b7870e2a4d8d3f5ceb97dc5e5e55', v4: 'bdf5ca0' };
 const shared = 'supabase/functions/_shared';
 const domain = `${shared}/domain`;
 const contracts = `${shared}/contracts`;
@@ -18,7 +18,7 @@ const directFiles = [
   browser, 'src/features/character/profile-card.ts', 'src/features/inventory/gear.ts',
   'src/features/build/fixed-build.ts', 'src/features/build/target-priority.ts', 'src/lib/api/command-attempt.ts',
   'src/lib/time-format.ts', 'src/features/inventory/item-presentation.ts', 'src/features/character/class-bonus.ts',
-  'src/features/character/creation-points.ts', 'public/assets/ui/icons.json',
+  'src/features/character/creation-points.ts', 'src/lib/rules-version.ts', 'public/assets/ui/icons.json',
 ];
 const hash = data => createHash('sha256').update(data).digest('hex');
 const local = file => relative(root, file).replaceAll('\\', '/');
@@ -33,15 +33,18 @@ function save(file, data) {
 
 const saveJson = (file, data) => save(file, `${JSON.stringify(data, null, 2)}\n`);
 
-function snapshot(out) {
+function snapshot(out, version) {
+  const commits = { retained: retained[version], candidate: 'worktree' };
   const candidateCommit = git('rev-parse', 'HEAD').toString().trim();
-  assert.equal(git('merge-base', commits.retained, candidateCommit).toString().trim(), commits.retained,
+  const controlCommit = git('rev-parse', commits.retained).toString().trim();
+  const candidateParent = version === 'v4' ? 'MERGE_HEAD' : candidateCommit;
+  assert.equal(git('merge-base', controlCommit, candidateParent).toString().trim(), controlCommit,
     'Candidate commit does not descend from the retained baseline');
-  const retained = git('ls-tree', '-r', '--name-only', commits.retained, domain, contracts).toString().trim().split(/\r?\n/);
+  const tracked = git('ls-tree', '-r', '--name-only', commits.retained, domain, contracts, ...directFiles).toString().trim().split(/\r?\n/);
   const candidate = [domain, contracts].flatMap(directory => readdirSync(resolve(root, directory)).map(file => `${directory}/${file}`));
   const variants = {};
-  for (const [variant, files] of [['retained', retained], ['candidate', candidate]]) {
-    const source = [...files.filter(file => file.endsWith('.ts')), ...directFiles].sort();
+  for (const [variant, source] of [['retained', tracked], ['candidate', [...candidate.filter(file => file.endsWith('.ts')), ...directFiles]]]) {
+    source.sort();
     variants[variant] = Object.fromEntries(source.map(file => {
       const bytes = variant === 'retained' ? git('show', `${commits.retained}:${file}`) : readFileSync(resolve(root, file));
       return [file, save(resolve(out, variant, file), bytes)];
@@ -50,7 +53,7 @@ function snapshot(out) {
   const script = fileURLToPath(import.meta.url);
   const scriptSha256 = save(resolve(out, 'runner.mjs'), readFileSync(script));
   const sourceManifestSha256 = saveJson(resolve(out, 'source-manifest.json'), {
-    registeredAt: new Date().toISOString(), commits, candidateCommit, node: process.version,
+    registeredAt: new Date().toISOString(), commits, candidateCommit, controlCommit, version, node: process.version,
     script: local(script), scriptSha256, variants,
   });
   return { scriptSha256, sourceManifestSha256, variants };
@@ -74,14 +77,15 @@ function bindSnapshots(out, variants) {
   } });
 }
 
-async function load(out, variant) {
+async function load(out, variant, version) {
   const from = file => import(pathToFileURL(resolve(out, variant, file)).href);
   const [rules, catalog, combat, arena, dungeon, tournament, jobs, spar, practice] = await Promise.all([
-    from(`${domain}/rules-v3.ts`), from(`${domain}/catalog-v1.ts`), from(`${domain}/combat.ts`),
+    from(`${domain}/rules-${version}.ts`), from(`${domain}/catalog-${version === 'v4' ? 'v2' : 'v1'}.ts`), from(`${domain}/combat.ts`),
     from(`${domain}/arena.ts`), from(`${domain}/dungeon.ts`), from(`${domain}/tournament.ts`),
     from(`${shared}/backend/jobs.ts`), from(`${shared}/backend/friend-spars.ts`), from(browser),
   ]);
-  return { rules: rules.RULES_V3, catalog: catalog.CATALOG_V1, combat, arena, dungeon, tournament, jobs, spar, practice };
+  return { rules: version === 'v4' ? rules.RULES_V4 : rules.RULES_V3,
+    catalog: version === 'v4' ? catalog.CATALOG_V2 : catalog.CATALOG_V1, combat, arena, dungeon, tournament, jobs, spar, practice };
 }
 
 function registeredInputs(catalog, rules, first, count) {
@@ -89,19 +93,25 @@ function registeredInputs(catalog, rules, first, count) {
   const classes = ['berserker', 'guardian', 'duelist'];
   const stances = ['defensive', 'balanced', 'offensive'];
   const makeBuild = (i, level, tier) => {
-    const weapon = `${weapons[i]}:${tier}:${i % 2 === 0 ? 'common' : 'renown'}`;
-    const ids = { weapon, offHand: catalog.items[weapon].hands === 2 ? null : `round-shield:${tier}:common`,
-      head: `iron-helmet:${tier}:common`, body: `${i % 3 === 0 ? 'heavy' : 'light'}-armor:${tier}:common`, feet: `light-boots:${tier}:common` };
+    const upper = tier >= 15;
+    const templates = upper ? Object.values(catalog.items).filter(item => item.tier === tier && item.rarity === 'common') : [];
+    const weapon = upper ? templates.find(item => item.slot === 'weapon' && item.hands === (i % 2 ? 2 : 1)).id
+      : `${weapons[i]}:${tier}:${i % 2 === 0 ? 'common' : 'renown'}`;
+    const kit = (slot, legacy) => upper ? templates.find(item => item.slot === slot).id : `${legacy}:${tier}:common`;
+    const ids = { weapon, offHand: catalog.items[weapon].hands === 2 ? null : kit('offHand', 'round-shield'),
+      head: kit('head', 'iron-helmet'), body: kit('body', `${i % 3 === 0 ? 'heavy' : 'light'}-armor`), feet: kit('feet', 'light-boots') };
     const items = Object.entries(ids).flatMap(([slot, catalogId]) => {
       if (!catalogId) return [];
       const { stats, tier, rarity, binding, renownPrice } = catalog.items[catalogId];
-      return [{ id: `${i}-${slot}`, ownerId: `fixture-owner-${i}`, catalogId, catalogVersion: catalog.version, tier, rarity, stats,
-        quantity: 1, origin: renownPrice === null ? 'shop' : 'renown', binding, reservation: null }];
+      return [{ id: `${i}-${slot}`, ownerId: `fixture-owner-${i}`, catalogId, catalogVersion: upper ? 'v2' : 'v1', tier, rarity, stats,
+        quantity: 1, origin: upper ? 'expedition' : renownPrice === null ? 'shop' : 'renown', binding, reservation: null }];
     });
-    const points = 2 + Math.floor(level * .6);
-    return { gladiatorId: `fa110000-90ac-4000-a000-${String(i + 1).padStart(12, '0')}`, level, earnedPoints: points * 5 + 3, items,
+    const points = level === 30 ? 26 + i % 3 : 2 + Math.floor(level * .6);
+    const vitality = points + Number(points < 28);
+    return { gladiatorId: `fa110000-90ac-4000-a000-${String(i + 1).padStart(12, '0')}`, level,
+      earnedPoints: level === 30 ? Math.min(140, points * 5 + Number(i % 2 === 1) + 1) : points * 5 + 3, items,
       build: { classId: classes[i % classes.length], stance: stances[i % stances.length],
-        allocations: { strength: points + i % 2, agility: points, vitality: points + 1, endurance: points, precision: points },
+        allocations: { strength: points + i % 2, agility: points, vitality, endurance: points, precision: points },
         equipment: Object.fromEntries(Object.entries(ids).map(([slot, id]) => [slot, id ? `${i}-${slot}` : null])) },
       healthPotion: [undefined, { belowPercent: 25, count: 1 }, { belowPercent: 40, count: 2 }, { belowPercent: 60, count: 3 }][i % 4],
       rating: i === 0 ? 3 : 1000 + i * 7 };
@@ -109,7 +119,7 @@ function registeredInputs(catalog, rules, first, count) {
   const arenaSlot = Date.parse('2026-11-19T18:40:00Z') / rules.clock.slotMs;
   const tournamentSlot = Date.parse('2026-11-18T18:40:00Z') / rules.clock.slotMs;
   return { first, count, rulesVersion: rules.version, arenaSlot, tournamentSlot,
-    arena: weapons.map((_, i) => makeBuild(i, 12, 10)),
+    arena: weapons.map((_, i) => rules.version === 'v4' ? makeBuild(i, 30, [27, 30, 25, 22, 20][i]) : makeBuild(i, 12, 10)),
     dungeons: [['wolf-den', 3, 1], ['raider-stronghold', 8, 5], ['troll-hall', 12, 10]].map(([id, level, tier]) => ({
       id, members: [0, 1, 2].map(i => makeBuild(i, level, tier)),
     })),
@@ -220,17 +230,18 @@ function run(engine, fixture, index, seed) {
 }
 
 async function main() {
-  const [label, firstText, countText, ...extra] = process.argv.slice(2);
-  assert.ok(label && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(label) && /^\d+$/.test(firstText) && /^\d+$/.test(countText) && !extra.length,
-    'Usage: node --experimental-transform-types scripts/balance/roles-arena-parity.mjs <new-label> <first-seed-index> <count>');
+  const [label, firstText, countText, version = 'v3', ...extra] = process.argv.slice(2);
+  assert.ok(label && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(label) && /^\d+$/.test(firstText) && /^\d+$/.test(countText)
+    && Object.hasOwn(retained, version) && !extra.length,
+  'Usage: node --experimental-transform-types scripts/balance/roles-arena-parity.mjs <new-label> <first-seed-index> <count> [v3|v4]');
   const first = Number(firstText), count = Number(countText);
   assert.ok(Number.isSafeInteger(first + count) && count >= 1 && count <= 4096, 'Seed interval out of range');
   const out = resolve(root, `.superpowers/roles-arena-parity-${label}`);
   assert.ok(!existsSync(out), 'Evidence and seed label already exist');
-  const { scriptSha256, sourceManifestSha256, variants } = snapshot(out);
+  const { scriptSha256, sourceManifestSha256, variants } = snapshot(out, version);
   const loader = bindSnapshots(out, variants);
   try {
-    const [baseline, candidate] = await Promise.all([load(out, 'retained'), load(out, 'candidate')]);
+    const [baseline, candidate] = await Promise.all([load(out, 'retained', version), load(out, 'candidate', version)]);
     const seedPrefix = `cloudiator-roles-2026-11-26-arena-parity-${label}-`;
     const fixture = registeredInputs(baseline.catalog, baseline.rules, first, count);
     const registrationSha256 = saveJson(resolve(out, 'seed-manifest.json'), { scriptSha256, sourceManifestSha256,
@@ -253,7 +264,7 @@ async function main() {
       rows.push({ seed, lanes });
     }
     const comparisonsSha256 = save(resolve(out, 'comparisons.jsonl'), `${rows.map(row => JSON.stringify(row)).join('\n')}\n`);
-    const result = { ok: mismatches.length === 0, samples: count, seedPrefix, seedFirst: first, seedEndExclusive: first + count,
+    const result = { ok: mismatches.length === 0, version, samples: count, seedPrefix, seedFirst: first, seedEndExclusive: first + count,
       counts, mismatches, evidence: local(out), scriptSha256, sourceManifestSha256, registrationSha256, comparisonsSha256 };
     saveJson(resolve(out, 'result.json'), result);
     console.log(JSON.stringify(result));

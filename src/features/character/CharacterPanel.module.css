@@ -965,3 +965,5 @@ p.partTitle {
 .section[hidden] {
   display: none;
 }
+.basePoints { display: grid; gap: .2rem; padding: .45rem 0 }
+.basePoints p { margin: 0 }

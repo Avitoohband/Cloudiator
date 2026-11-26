@@ -5,6 +5,7 @@ import { createRandom, hashSeed } from '../tools/random.mjs';
 import { ARENA } from './props.mjs';
 import { TILESETS, tileVariants } from './tiles.mjs';
 import { ENCOUNTER_CREATURES } from './creatures.mjs';
+import { artId, PVE_THEMES } from './pve30.mjs';
 
 export const CAMP = { width: 46, height: 46, arenaCentre: [23, 23] };
 
@@ -348,6 +349,7 @@ const SCATTER = {
   woodland: { dense: ['tree-oak/0', 'tree-oak/1', 'tree-oak/2', 'tree-pine/0', 'tree-pine/1'], light: ['bush/0', 'bush/1', 'log', 'mushrooms', 'rock-small', 'rock-large', 'flowers'], density: 0.34 },
   outpost: { dense: ['ruin-wall-x/0', 'ruin-wall-x/1', 'ruin-wall-y/0', 'ruin-wall-y/1', 'pillar/0', 'pillar/1', 'dead-tree'], light: ['rubble/0', 'rubble/1', 'crate', 'barrel', 'rock-small', 'bush/0', 'torn-banner'], density: 0.22 },
   mountain: { dense: ['pine-snow/0', 'pine-snow/1', 'spire/0', 'spire/1', 'boulder/0', 'dead-tree'], light: ['boulder/1', 'rock-small', 'crystal', 'bones'], density: 0.26 },
+  deep: { dense: ['deep-pillar', 'deep-pillar', 'boulder/0', 'crystal'], light: ['boulder/1', 'rock-small', 'crystal', 'bones'], density: 0.22 },
 };
 
 export function buildExpedition(id, propMeta) {
@@ -355,14 +357,15 @@ export function buildExpedition(id, propMeta) {
   const H = 22;
   const b = new MapBuilder(id, W, H, id, id, propMeta);
   const rand = createRandom(hashSeed(`${id}/layout`));
-  const route = ROUTES[id];
+  const theme = PVE_THEMES[id];
+  const route = theme?.route ?? ROUTES[id];
   const nearRoute = (x, y, r) => route.slice(1).some((q, i) => segDist([x, y], route[i], q) < r);
   // ground: route uses the top material except on the mountain, where the path is bare rock in snow
   if (id === 'mountain') b.paintVertices((x, y) => !nearRoute(x, y, 1.7) && ((x * 7 + y * 13) % 11 !== 0));
   else b.paintVertices((x, y) => nearRoute(x, y, 1.6));
   if (id === 'outpost') b.paintVertices((x, y) => dist([x, y], [24, 10]) < 4 || dist([x, y], [36, 10]) < 3.2);
 
-  // encounters at 1/4, 2/4, 3/4 of the route length
+  // Spread encounters evenly between the entry and exit.
   const segLens = route.slice(1).map((q, i) => dist(route[i], q));
   const total = segLens.reduce((s, l) => s + l, 0);
   const pointAt = f => {
@@ -373,9 +376,11 @@ export function buildExpedition(id, propMeta) {
     }
     return route[route.length - 1];
   };
-  const encounters = [1, 2, 3].map(index => {
-    const [px, py] = pointAt(index / 4).map(Math.floor);
-    return { index, x: px, y: py, enemyX: px + 1, enemyY: py - 1, facing: 'se', enemyFacing: 'sw', creature: ENCOUNTER_CREATURES[id][index - 1] };
+  const creatures = theme?.rooms.map(artId) ?? ENCOUNTER_CREATURES[id];
+  const encounters = creatures.map((creature, i) => {
+    const index = i + 1;
+    const [px, py] = pointAt(index / (creatures.length + 1)).map(Math.floor);
+    return { index, x: px, y: py, enemyX: px + 1, enemyY: py - 1, facing: 'se', enemyFacing: 'sw', creature };
   });
   const safePoint = (() => {
     const offsets = [];
@@ -388,7 +393,8 @@ export function buildExpedition(id, propMeta) {
     }
     throw new Error(`${id}: no safe point near the route start`);
   })();
-  const searchSpots = [0.12, 0.37, 0.62, 0.88].map((f, i) => {
+  const searchFractions = creatures.length === 4 ? [.1, .3, .5, .7, .9] : [.12, .37, .62, .88];
+  const searchSpots = searchFractions.map((f, i) => {
     const [px, py] = pointAt(f);
     return { x: Math.floor(px) + (i % 2 ? 1 : -1), y: Math.floor(py) + (i % 2 ? -1 : 1) };
   });
@@ -398,7 +404,12 @@ export function buildExpedition(id, propMeta) {
     || searchSpots.some(s => dist([x, y], [s.x, s.y]) < 1.5);
   b.place('tent-small', safePoint.x - 2, safePoint.y - 1);
   b.place('campfire/0', safePoint.x + 1, safePoint.y + 1, { animation: 'campfire' });
-  const { dense, light, density } = SCATTER[id];
+  if (theme) for (const e of encounters) {
+    b.tryPlace('pve-landmark', e.x - 1, e.y + 2);
+    const mark = id === 'deep' ? ['deep-grate', 'deep-ward', 'deep-bridge', 'deep-lantern'][e.index - 1] : 'pve-landmark';
+    b.tryPlace(mark, e.x + 2, e.y - 2);
+  }
+  const { dense, light, density } = SCATTER[id] ?? SCATTER[theme.base];
   for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
     if (keepClear(x, y)) continue;
     const edge = y < 2 || y > H - 3 || x < 1 || x > W - 2;
@@ -420,5 +431,5 @@ export function buildExpedition(id, propMeta) {
   });
 }
 
-export const MAP_IDS = ['camp', 'woodland', 'outpost', 'mountain'];
+export const MAP_IDS = ['camp', 'woodland', 'outpost', 'mountain', ...Object.keys(PVE_THEMES)];
 export { TILESETS };

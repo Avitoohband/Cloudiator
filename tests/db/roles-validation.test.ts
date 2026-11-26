@@ -13,6 +13,7 @@ import type { JobLease } from '../../supabase/functions/_shared/domain/types.ts'
 const slot = 301;
 const rest = { kind: 'rest' } as const;
 const wolf = { kind: 'dungeon', dungeonId: 'wolf-den' } as const;
+const cistern = { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'challenge' } as const;
 const complete = (job: JobLease, result: unknown) => rpc('complete_job', { job_id: job.id, lease_token: job.token, result });
 const tank = { id: 'tank', level: 1, ability: 'stand-firm' } as const;
 const summoner = { id: 'summoner', level: 1, ability: 'call-ember-spirit' } as const;
@@ -146,4 +147,55 @@ it('credits 2 XP for each entered room and 4 for the boss, caps at mastery and k
   expect(publicResults.error).toBeNull();
   expect(publicResults.data).toHaveLength(3);
   expect(JSON.stringify(publicResults.data)).not.toContain('roleXp');
+});
+
+it('accepts a v4 challenge simulation with frozen roles and keeps challenge rewards and fighting logs', async () => {
+  const owners = await Promise.all([fighter({ firstSlot: slot, stamina: 100, schedule: { morning: rest, afternoon: cistern, evening: rest } }),
+    fighter({ firstSlot: slot, stamina: 100, schedule: { morning: rest, afternoon: cistern, evening: rest } })]);
+  await sql.begin(async q => {
+    await q`update private.rules_versions set active=false where active`;
+    await q`insert into private.rules_versions(version,active) values('v4',true) on conflict(version) do update set active=true`;
+    await q`update public.gladiators set level=17 where id in ${q(owners.map(owner => owner.gid))}`;
+    for (const owner of owners) {
+      await q`insert into private.pve_role_selection(gladiator_id,revision,effective_slot_index,choice)
+        values(${owner.gid},1,${slot},${q.json({ roleId: 'tank', abilityId: 'stand-firm', gearMode: 'worn' })})`;
+    }
+  });
+  const token = await coordinatorLease();
+  expect(await advance(slot, token)).toMatchObject({ phase: 4, wait: 'preparation' });
+  await completePreparations();
+  expect(await advance(slot, token)).toMatchObject({ phase: 7, wait: 'pairing' });
+  const [pair] = await claim('pair');
+  const grouping = await DEFAULT_EXECUTORS.v4.pair!(pair) as DungeonGroupingResult;
+  expect(grouping.runs).toHaveLength(1);
+  expect(await complete(pair, grouping)).toMatchObject({ ok: true });
+  expect(await advance(slot, token)).toMatchObject({ phase: 9, status: 'complete' });
+  const [simulation] = await claim('simulation');
+  expect(simulation.snapshot).toMatchObject({ dungeonId: 'siltgate-cistern', dungeonMode: 'challenge', pveVersion: 'pve-v1', seats: [
+    { kind: 'human', pve: { role: tank } }, { kind: 'human', pve: { role: tank } }, { kind: 'hireling' },
+  ] });
+  const result = await DEFAULT_EXECUTORS.v4.simulation!(simulation) as DungeonRunPlan;
+  expect(result).toMatchObject({ rulesVersion: 'v4', catalogVersion: 'v2', dungeonMode: 'challenge' });
+  expect(await complete(simulation, { ...result, dungeonMode: 'standard' })).toMatchObject({ ok: false, code: 'invalid' });
+  expect(await complete(simulation, result)).toMatchObject({ ok: true });
+  for (const _stage of result.stages) {
+    const [reveal] = await claim('reveal', 1);
+    expect(await complete(reveal, {})).toMatchObject({ ok: true });
+  }
+  const worker = createWorkerDatabase(admin);
+  const settlements = await claim('settlement');
+  expect(settlements).toHaveLength(2);
+  for (const job of settlements) {
+    const outcome = result.outcomes.find(outcome => outcome.activityId === job.activityId);
+    if (!outcome || !job.activityId) throw new Error('Missing challenge member outcome');
+    const xp = outcome.won.reduce((total, milestone) => total + (milestone === 4 ? 4 : 2), 0);
+    const reply = await worker.settle(job.activityId, job.token);
+    expect(reply).toMatchObject({ ok: true, summary: { rewards: { xp: outcome.rewards.xp, money: outcome.rewards.money } } });
+    if (xp) expect(reply).toHaveProperty('summary.roleXp.amount', xp);
+    else expect(reply).not.toHaveProperty('summary.roleXp');
+  }
+  const visible = await anonymous.from('dungeon_fights').select('log').eq('run_id', result.runId).order('ordinal');
+  expect(visible.error).toBeNull();
+  expect(visible.data).toHaveLength(result.fights.length);
+  expect(visible.data?.[0].log).toMatchObject({ rulesVersion: 'v4', pveVersion: 'pve-v1' });
 });

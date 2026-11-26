@@ -7,6 +7,7 @@ import { advance, claim, completePreparations, coordinatorLease, fighter, resetW
 import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs.ts';
 import { createWorkerDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { CATALOG_V2 } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
 import type { JobLease } from '../../supabase/functions/_shared/domain/types.ts';
 import type { ExpeditionPlan } from '../../supabase/functions/_shared/domain/expedition.ts';
 import type { DungeonGroupingResult } from '../../supabase/functions/_shared/domain/dungeon-grouping.ts';
@@ -55,11 +56,11 @@ async function adventurer(level = 5, activity: typeof DUNGEON | typeof EXPEDITIO
   return owner;
 }
 
-async function gear(owner: Owner, template: string) {
-  const entry = CATALOG_V1.items[template];
-  const item = { id: randomUUID(), ownerId: owner.gid, catalogId: entry.id, catalogVersion: CATALOG_V1.version,
+async function gear(owner: Owner, template: string, catalog: typeof CATALOG_V1 | typeof CATALOG_V2 = CATALOG_V1) {
+  const entry = catalog.items[template];
+  const item = { id: randomUUID(), ownerId: owner.gid, catalogId: entry.id, catalogVersion: catalog.version,
     tier: entry.tier, rarity: entry.rarity, stats: entry.stats, quantity: 1,
-    origin: 'shop', binding: entry.binding, reservation: null };
+    origin: catalog.version === 'v2' ? 'expedition' : 'shop', binding: entry.binding, reservation: null };
   await sql`insert into public.item_instances(id,gladiator_id,item) values(${item.id},${owner.gid},${sql.json(item as never)})`;
   return item.id;
 }
@@ -215,8 +216,32 @@ describe('SQL46 role authority', () => {
       expect(worn).toMatchObject({ ok: true, value: { revision: 2, presets: { tank: {
         abilityId: 'stand-firm', gearMode: 'worn', stance: 'defensive', equipment,
       } } } });
-      const staged = await q`select private.pve_snapshot(${owner.gid},${TARGET}::bigint,5,'{}'::jsonb) as value`;
+      const staged = await q`select private.pve_snapshot(${owner.gid},${TARGET}::bigint,5,'{}'::jsonb,'v3') as value`;
       expect(staged[0].value).toEqual(tankRecipe);
+    });
+  });
+
+  it('freezes a mixed-catalog custom kit only in v4 and enforces the v2 weapon hand rule', async () => {
+    const owner = await adventurer(15);
+    const bow = await gear(owner, 'reedstring-bow:15:common', CATALOG_V2);
+    const shield = await gear(owner, 'round-shield:1:common');
+    const body = await gear(owner, 'light-armor:1:common');
+    const custom = { ...tank, gearMode: 'custom', stance: 'defensive' };
+    const equipment = { ...slots, weapon: bow, body };
+    await rollback(async q => {
+      await clock(q, `${TARGET * SLOT - 1}::bigint`);
+      expect(await save(owner, selection(0, { ...custom, equipment }), q)).toEqual(invalid);
+      await q`update private.rules_versions set active=false where active`;
+      await q`insert into private.rules_versions(version,active) values('v4',true) on conflict(version) do update set active=true`;
+      expect(await save(owner, selection(0, { ...custom, equipment: { ...equipment, offHand: shield } }), q)).toEqual(invalid);
+      expect(await save(owner, selection(0, { ...custom, equipment }), q)).toMatchObject({ ok: true });
+      const [staged] = await q`select
+        private.pve_snapshot(${owner.gid},${TARGET}::bigint,15,'{}'::jsonb,'v3') as legacy,
+        private.pve_snapshot(${owner.gid},${TARGET}::bigint,15,'{}'::jsonb,'v4') as current`;
+      expect(staged.legacy).toEqual({ ...tankRecipe, gearFallback: true });
+      expect(staged.current).toMatchObject({ ...tankRecipe, build: { stance: 'defensive', equipment: {
+        weapon: { id: bow, catalogVersion: 'v2' }, body: { id: body, catalogVersion: 'v1' },
+      } } });
     });
   });
 

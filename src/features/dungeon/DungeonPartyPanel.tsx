@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { DungeonId } from '@contracts/commands';
+import type { DungeonMode, DungeonSiteId } from '@contracts/commands';
 import type { DungeonPartiesRead, DungeonPartyCommand, DungeonPartyInvite } from '@contracts/parties';
 import type { PveRoleSummary } from '@contracts/roles';
-import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
 import { keepsAttempt } from '../../lib/api/command-attempt';
 import type { DisplayClock } from '../../game/display-clock';
@@ -17,7 +17,7 @@ import { afternoonText, dungeonName, INVITE_CLOSED, PARTY_CANCELLED, PARTY_CHANG
 import styles from './DungeonPartyPanel.module.css';
 
 export type PartyEntry = { kind: 'invite'; invite: DungeonPartyInvite }
-  | { kind: 'pick' | 'roster'; dungeonId: DungeonId; slotIndex: number };
+  | { kind: 'pick' | 'roster'; dungeonId: DungeonSiteId; slotIndex: number; dungeonMode?: DungeonMode };
 export type ScheduleParties = { read: DungeonPartiesRead; open(entry: PartyEntry, opener: HTMLElement): void };
 
 type Unsent<T> = T extends DungeonPartyCommand ? Omit<T, 'operationId'> : never;
@@ -59,9 +59,11 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   const clockMode = useClockMode();
   const now = useMinuteNow(clock);
   const chosen = entry.kind === 'invite' ? entry.invite : entry;
-  const dungeon = CATALOG_V1.dungeons[chosen.dungeonId];
+  const dungeon = CATALOG_V2.dungeons[chosen.dungeonId];
+  const mode = chosen.dungeonMode ?? 'standard';
   const time = afternoonText(chosen.slotIndex, now, clockMode);
-  const party = data.party?.slotIndex === chosen.slotIndex && data.party.dungeonId === chosen.dungeonId ? data.party : null;
+  const party = data.party?.slotIndex === chosen.slotIndex && data.party.dungeonId === chosen.dungeonId
+    && (data.party.dungeonMode ?? 'standard') === mode ? data.party : null;
   const departure = data.departure?.slotIndex === chosen.slotIndex && data.departure.dungeonId === chosen.dungeonId ? data.departure : null;
   const leader = party?.members.some(member => member.status === 'leader' && member.gladiatorId === owner.gladiatorId) ?? false;
   const inviteId = entry.kind === 'invite' ? entry.invite.id : null;
@@ -178,6 +180,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       : <>
         <p className={styles.context}>{entry.kind === 'invite' && partyInviteText(entry.invite.inviterName, dungeon.id)}</p>
         <p>{time}</p><p>{baseStamina} base stamina</p>
+        {mode === 'challenge' && <p className={styles.copy}>Party challenge · Needs 2 players. Falls back to the standard run.</p>}
         <p className={styles.copy}>If you accept, you’ll do this dungeon for one afternoon.</p>
         <p className={styles.copy}>Your repeating schedule stays the same.</p>
         <footer className={styles.foot}>{invite && <>
@@ -196,6 +199,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
     };
     announcement = lines[departure.status];
     content = <>{departure.status === 'preparing' && context}<p className={styles.note}>{announcement}</p>
+      {departure.challengeFallback && <p>Too few players for the challenge. You entered the standard run.</p>}
       {departure.members && departure.members.length > 0 && <>
         <p className={styles.copy}>Roles locked for this run.</p>
         <ul>{departure.members.map(member => <Seat key={member.gladiatorId} name={member.name} role={member.pveRole} />)}</ul>
@@ -205,13 +209,15 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
     const friends = data.friends.filter(friend => !party?.members.some(member => member.gladiatorId === friend.gladiatorId));
     const hasRoom = !party || (leader && party.members.length < 3);
     content = <>{context}<p>Level {dungeon.requiredLevel} · {baseStamina} base stamina</p>
+      {mode === 'challenge' && <p className={styles.copy}>Party challenge · Needs 2 players. Falls back to the standard run.</p>}
       <p className={styles.copy}>For this run only. Your repeating schedule stays the same.</p>
       <h3>Friends</h3>
       <ul>{friends.map(friend => <Seat key={friend.gladiatorId} name={friend.name} level={friend.level}
         status={friend.level < dungeon.requiredLevel ? `Level ${dungeon.requiredLevel} needed` : undefined}
         action={hasRoom && friend.level >= dungeon.requiredLevel ? action('Invite', () => send(party
           ? { kind: 'invite-to-dungeon-party', partyId: party.id, expectedVersion: party.version, targetGladiatorId: friend.gladiatorId }
-          : { kind: 'create-dungeon-party', dungeonId: dungeon.id, slotIndex: chosen.slotIndex, targetGladiatorId: friend.gladiatorId }, friend.name),
+          : { kind: 'create-dungeon-party', dungeonId: dungeon.id, slotIndex: chosen.slotIndex,
+            ...(mode === 'challenge' ? { dungeonMode: mode } : {}), targetGladiatorId: friend.gladiatorId }, friend.name),
         { name: `Invite ${friend.name}`, primary: true }) : undefined} />)}</ul>
       {(!hasRoom || !friends.some(friend => friend.level >= dungeon.requiredLevel)) && <p className={styles.copy}>No friends can join this run.</p>}
       <footer className={styles.foot}>{back}</footer></>;

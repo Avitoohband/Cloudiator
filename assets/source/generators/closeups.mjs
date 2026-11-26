@@ -7,7 +7,9 @@ import { createRandom, hashSeed } from '../tools/random.mjs';
 
 export const CLOSEUP = { width: 320, height: 128, groundY: 104, fighterX: [142, 178], scale: 3 };
 // New themes go at the end, so every shipped frame keeps its place (and its pixels) in the atlas.
-export const CLOSEUP_THEMES = ['arena', 'woodland', 'outpost', 'mountain', 'tournament'];
+import { PVE_THEMES, renderPveBackdrop } from './pve30.mjs';
+
+export const CLOSEUP_THEMES = ['arena', 'woodland', 'outpost', 'mountain', 'tournament', ...Object.keys(PVE_THEMES)];
 
 const W = CLOSEUP.width;
 const H = CLOSEUP.height;
@@ -602,5 +604,7 @@ const RENDER = { arena: renderArena, woodland: renderWoodland, outpost: renderOu
 
 /** Atlas frames, one per theme, anchored at the floor centre where the fighters stand. */
 export function renderCloseups() {
-  return CLOSEUP_THEMES.map(theme => ({ name: theme, canvas: RENDER[theme](), anchorX: CX, anchorY: CLOSEUP.groundY }));
+  return CLOSEUP_THEMES.map(theme => ({
+    name: theme, canvas: RENDER[theme]?.() ?? renderPveBackdrop(theme), anchorX: CX, anchorY: CLOSEUP.groundY,
+  }));
 }

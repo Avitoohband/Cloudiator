@@ -13,6 +13,14 @@ import campHomesAtlas from '../../public/assets/camp/homes.json';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
 import outpostAtlas from '../../public/assets/expeditions/outpost.json';
 import mountainAtlas from '../../public/assets/expeditions/mountain.json';
+import slatewaterAtlas from '../../public/assets/expeditions/slatewater-ford.json';
+import cinderstepAtlas from '../../public/assets/expeditions/cinderstep-pass.json';
+import stormglassAtlas from '../../public/assets/expeditions/stormglass-ridge.json';
+import sunbreakAtlas from '../../public/assets/expeditions/sunbreak-summit.json';
+import siltgateAtlas from '../../public/assets/expeditions/siltgate-cistern.json';
+import ashvaultAtlas from '../../public/assets/expeditions/ashvault-foundry.json';
+import skychainAtlas from '../../public/assets/expeditions/skychain-bastion.json';
+import deepAtlas from '../../public/assets/expeditions/deep.json';
 import effectsAtlas from '../../public/assets/effects/combat.json';
 import iconsAtlas from '../../public/assets/ui/icons.json';
 import looksAtlas from '../../public/assets/ui/looks.json';
@@ -22,12 +30,24 @@ import campMap from '../../public/assets/camp/map.json';
 import woodlandMap from '../../public/assets/expeditions/woodland-map.json';
 import outpostMap from '../../public/assets/expeditions/outpost-map.json';
 import mountainMap from '../../public/assets/expeditions/mountain-map.json';
+import slatewaterMap from '../../public/assets/expeditions/slatewater-ford-map.json';
+import cinderstepMap from '../../public/assets/expeditions/cinderstep-pass-map.json';
+import stormglassMap from '../../public/assets/expeditions/stormglass-ridge-map.json';
+import sunbreakMap from '../../public/assets/expeditions/sunbreak-summit-map.json';
+import siltgateMap from '../../public/assets/expeditions/siltgate-cistern-map.json';
+import ashvaultMap from '../../public/assets/expeditions/ashvault-foundry-map.json';
+import skychainMap from '../../public/assets/expeditions/skychain-bastion-map.json';
+import deepMap from '../../public/assets/expeditions/deep-map.json';
 
 export const ACTIONS = ['idle', 'walk', 'weights', 'practice', 'spar', 'sit', 'eat', 'sleep', 'search', 'attack', 'hit', 'defend', 'evade', 'defeat', 'victory'] as const;
 export type ActionId = (typeof ACTIONS)[number];
 export type AttackVariant = 'thrust' | 'shoot';
 export type Direction = 'se' | 'sw' | 'ne' | 'nw';
-export type MapId = 'camp' | 'woodland' | 'outpost' | 'mountain';
+export const PVE_MAP_IDS = ['slatewater-ford', 'cinderstep-pass', 'stormglass-ridge', 'sunbreak-summit',
+  'siltgate-cistern', 'ashvault-foundry', 'skychain-bastion', 'deep'] as const;
+export type PveMapId = (typeof PVE_MAP_IDS)[number];
+export type DeepArtDepth = 15 | 20 | 25 | 30;
+export type MapId = 'camp' | 'woodland' | 'outpost' | 'mountain' | PveMapId;
 
 export type PropMeta = {
   footprint: { w: number; d: number };
@@ -40,7 +60,7 @@ export type PropMeta = {
 export type FrameRect = { x: number; y: number; w: number; h: number; anchorX: number; anchorY: number; meta?: PropMeta };
 export type AtlasKind = 'actor' | 'tiles' | 'props' | 'environment' | 'effects' | 'icons' | 'looks' | 'backdrop';
 /** A close-up backdrop: the Arena, the tournament arena (Task 28) or an expedition. */
-export type CloseupTheme = 'arena' | 'tournament' | 'woodland' | 'outpost' | 'mountain';
+export type CloseupTheme = 'arena' | 'tournament' | Exclude<MapId, 'camp'>;
 export type AtlasDef = { key: string; image: string; data: string; width: number; height: number; kind: AtlasKind; frames: Record<string, FrameRect> };
 export type AnimationDef = { atlas: string; frames: string[]; durationsMs: number[]; loop: boolean };
 export type DirectionalAnimation = { se: string; ne?: string };
@@ -64,7 +84,7 @@ export type MapLight = { x: number; y: number; radius: number; color: string; ki
 export type TilePoint = { x: number; y: number };
 export type ExpeditionLayout = {
   start: TilePoint; end: TilePoint; route: TilePoint[];
-  encounters: { index: 1 | 2 | 3; x: number; y: number; enemyX: number; enemyY: number; facing: Direction; enemyFacing: Direction; creature: string }[];
+  encounters: { index: 1 | 2 | 3 | 4; x: number; y: number; enemyX: number; enemyY: number; facing: Direction; enemyFacing: Direction; creature: string }[];
   searchSpots: TilePoint[]; safePoint: TilePoint;
 };
 export type MapData = {
@@ -122,8 +142,9 @@ export type AssetManifest = {
     };
     npcs: { id: string; name: string; role: string; atlas: string; animations: Partial<ActorAnimations<'idle' | 'walk' | 'talk' | 'tend'>> }[];
     creatures: { id: string; name: string; expedition: Exclude<MapId, 'camp'>; atlas: string; animations: Partial<ActorAnimations<CreatureAction>> }[];
-    /** Creature id shown at encounters 1, 2 and 3 of each expedition. */
-    encounterCreatures: Record<Exclude<MapId, 'camp'>, [string, string, string]>;
+    /** Creature IDs shown at each destination's encounter markers. */
+    encounterCreatures: Record<Exclude<MapId, 'camp'>, string[]>;
+    deepCreatures: Record<DeepArtDepth, readonly [string, string, string, string]>;
   };
   effects: Record<EffectId, string>;
   pets: {
@@ -167,12 +188,20 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
   'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
   'expeditions/woodland.json': woodlandAtlas, 'expeditions/outpost.json': outpostAtlas, 'expeditions/mountain.json': mountainAtlas,
+  'expeditions/slatewater-ford.json': slatewaterAtlas, 'expeditions/cinderstep-pass.json': cinderstepAtlas,
+  'expeditions/stormglass-ridge.json': stormglassAtlas, 'expeditions/sunbreak-summit.json': sunbreakAtlas,
+  'expeditions/siltgate-cistern.json': siltgateAtlas, 'expeditions/ashvault-foundry.json': ashvaultAtlas,
+  'expeditions/skychain-bastion.json': skychainAtlas, 'expeditions/deep.json': deepAtlas,
   'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'battle/closeups.json': closeupsAtlas,
   'homes/room.json': homesAtlas,
 };
 const MAP_DATA: Record<string, unknown> = {
   'camp/map.json': campMap, 'expeditions/woodland-map.json': woodlandMap,
   'expeditions/outpost-map.json': outpostMap, 'expeditions/mountain-map.json': mountainMap,
+  'expeditions/slatewater-ford-map.json': slatewaterMap, 'expeditions/cinderstep-pass-map.json': cinderstepMap,
+  'expeditions/stormglass-ridge-map.json': stormglassMap, 'expeditions/sunbreak-summit-map.json': sunbreakMap,
+  'expeditions/siltgate-cistern-map.json': siltgateMap, 'expeditions/ashvault-foundry-map.json': ashvaultMap,
+  'expeditions/skychain-bastion-map.json': skychainMap, 'expeditions/deep-map.json': deepMap,
 };
 
 let cached: AssetManifest | null = null;
@@ -230,7 +259,7 @@ export function validateFrameBounds(manifest: AssetManifest): string[] {
       if (r.x < 0 || r.y < 0 || r.w <= 0 || r.h <= 0 || r.x + r.w > atlas.width || r.y + r.h > atlas.height) errors.push(`${where} lies outside ${atlas.width}x${atlas.height}`);
       if (r.anchorX < 0 || r.anchorY < 0 || r.anchorX > r.w || r.anchorY > r.h) errors.push(`${where} anchor outside frame`);
       if (atlas.kind === 'actor' && (r.w !== actorWidth || r.h !== actorHeight)) errors.push(`${where} is not ${actorWidth}x${actorHeight}`);
-      if ((atlas.kind === 'tiles' || (atlas.kind === 'environment' && /^\w+\/\d+\/\d+$/.test(name))) && (r.w !== tileWidth || r.h !== tileHeight)) errors.push(`${where} is not a ${tileWidth}x${tileHeight} tile`);
+      if ((atlas.kind === 'tiles' || (atlas.kind === 'environment' && /^[a-z0-9-]+\/\d+\/\d+$/.test(name))) && (r.w !== tileWidth || r.h !== tileHeight)) errors.push(`${where} is not a ${tileWidth}x${tileHeight} tile`);
     }
     const sorted = rects.map(([name, r]) => ({ name, ...r })).sort((a, b) => a.y - b.y || a.x - b.x);
     for (let i = 0; i < sorted.length; i += 1) {

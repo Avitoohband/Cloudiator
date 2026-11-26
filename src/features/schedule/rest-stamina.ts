@@ -96,6 +96,7 @@ function step(walk: Walk, choice: ActivityChoice, slot: number, input: { costs: 
     case 'training': return [limit !== null && walk.trainings >= limit ? { walk: rest, outcome: { kind: 'limit' } } : paid(costs.training, true)];
     case 'expedition': return [paid(costs.expedition)];
     case 'dungeon': return costs.dungeon === undefined ? [] : [paid(costs.dungeon)];
+    case 'deep': return costs.deep === undefined ? [] : [paid(costs.deep)];
     case 'arena': {
       const regular = paid(costs.arena);
       if (optIn === false || !isTournamentSlot(slotAt(slot * SLOT_MS), rules)) return [regular];

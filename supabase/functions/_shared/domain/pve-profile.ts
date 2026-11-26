@@ -1,3 +1,4 @@
+import { catalogItem } from './catalog.ts';
 import { freezeDomain, type BuildSnapshot, type DeepReadonly } from './types.ts';
 
 export const PVE_VERSION = 'pve-v1';
@@ -58,14 +59,12 @@ const armorElements: Readonly<Record<string, readonly [PveElementId, number]>> =
   'light-armor': ['storm', 1000], 'heavy-armor': ['frost', 1500], 'light-boots': ['ember', 500], 'heavy-boots': ['storm', 500],
 } as const);
 
-function ordinaryTemplate(catalogId: string, origin: string): string | undefined {
-  return origin === 'renown' ? undefined : catalogId.split(':', 1)[0];
-}
-
 /** Fixed normal-gear properties deliberately ignore tier, rarity, forge level and other shared item math. */
-export function gearElementProfile(catalogId: string, origin: string): ElementProfile | undefined {
-  const template = ordinaryTemplate(catalogId, origin);
-  if (template === undefined) return undefined;
+export function gearElementProfile(catalogId: string, origin: string, catalogVersion?: string): ElementProfile | undefined {
+  const item = catalogVersion === undefined ? catalogItem('v1', catalogId) ?? catalogItem('v2', catalogId)
+    : catalogItem(catalogVersion, catalogId);
+  if (!item || origin === 'renown' || item.renownPrice !== null) return undefined;
+  const template = item.arenaTemplate ?? item.templateId;
   if (Object.hasOwn(weaponElements, template)) return { attack: attack(weaponElements[template]) };
   if (Object.hasOwn(armorElements, template)) {
     const [element, value] = armorElements[template];
@@ -76,11 +75,11 @@ export function gearElementProfile(catalogId: string, origin: string): ElementPr
 
 export function buildElementProfile(build: BuildSnapshot): ElementProfile | undefined {
   const weapon = build.equipment.weapon;
-  const elementalAttack = weapon ? gearElementProfile(weapon.catalogId, weapon.origin)?.attack : undefined;
+  const elementalAttack = weapon ? gearElementProfile(weapon.catalogId, weapon.origin, weapon.catalogVersion)?.attack : undefined;
   const resistances: Partial<Record<PveElementId, number>> = {};
   for (const [slot, item] of Object.entries(build.equipment)) {
     if (slot === 'weapon' || !item) continue;
-    const tags = gearElementProfile(item.catalogId, item.origin)?.resistances;
+    const tags = gearElementProfile(item.catalogId, item.origin, item.catalogVersion)?.resistances;
     for (const element of PVE_ELEMENTS) if (tags?.[element]) {
       resistances[element] = Math.min(RESISTANCE_CAP, (resistances[element] ?? 0) + tags[element]);
     }
@@ -92,7 +91,9 @@ export function buildElementProfile(build: BuildSnapshot): ElementProfile | unde
 }
 
 export function hasPveBow(build: BuildSnapshot): boolean {
-  return build.equipment.weapon?.catalogId.split(':', 1)[0] === 'bow';
+  const weapon = build.equipment.weapon;
+  const item = weapon && catalogItem(weapon.catalogVersion, weapon.catalogId);
+  return (item?.arenaTemplate ?? item?.templateId) === 'bow';
 }
 
 const archer = { attack: attack('ember') };

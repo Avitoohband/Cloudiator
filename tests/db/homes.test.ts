@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import type { TransactionSql } from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetIdentity, sql } from '../fixtures/db.ts';
-import { fighter } from '../fixtures/boundary.ts';
+import { fighter, SLOT } from '../fixtures/boundary.ts';
 
 async function resident() {
   const name = 'Home ' + randomUUID().slice(0, 8);
@@ -149,6 +149,28 @@ describe('SQL44 homes', () => {
     await expect(upgrade(player,1)).rejects.toMatchObject({ code: 'CLCAP' });
     expect(value(await read(player,'owner'))).toMatchObject({ tier: 1,gold: 100 });
     expect(await sql`select 1 from public.wallet_ledger where gladiator_id=${player.gid} and reason='home-upgrade'`).toEqual([]);
+  });
+
+  it('prunes expired Home invitations and old Deep rows while retaining the current Deep attempt', async () => {
+    const { host, invite } = await invitePair();
+    const old = 1, recent = 253, published = 300;
+    const rollback = Error('rollback retention fixture');
+    await expect(sql.begin(async q => {
+      await q`update private.coordinator set published_slot=${published} where singleton`;
+      await q`update private.home_invites set sent_at=statement_timestamp()-interval '49 hours',
+        expires_at=statement_timestamp()-interval '1 hour' where id=${invite}`;
+      for (const slot of [old, recent]) {
+        await q`insert into private.deep_bookings(owner_id,gladiator_id,slot_index,week_start_ms,depth,created_at_ms,status)
+          values(${host.id},${host.gid},${slot},private.pve30_week_start(${slot}),15,${slot * SLOT - 1},'started')`;
+        await q`insert into private.deep_attempts(owner_id,gladiator_id,slot_index,week_start_ms,depth,started_at_ms)
+          values(${host.id},${host.gid},${slot},private.pve30_week_start(${slot}),15,${slot * SLOT})`;
+      }
+      await q`select private.prune_friend_social()`;
+      expect(await q`select 1 from private.home_invites where id=${invite}`).toHaveLength(0);
+      expect(await q`select slot_index::int as slot from private.deep_bookings where owner_id=${host.id}`).toEqual([{ slot: recent }]);
+      expect(await q`select slot_index::int as slot from private.deep_attempts where owner_id=${host.id}`).toEqual([{ slot: recent }]);
+      throw rollback;
+    })).rejects.toBe(rollback);
   });
 
   it('derives trophies from earned titles, including historical titles, and rejects a high spot', async () => {

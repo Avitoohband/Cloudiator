@@ -7,6 +7,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } f
 import type { DrinkStaminaValue, EquipmentSlot, ForgeValue, GameCommand, SalvageValue } from '@contracts/commands';
 import type { BuyBackEntry, ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { catalogItem } from '@domain/catalog';
 import { npcSaleValue, type Merchant } from '@domain/inventory';
 import { healthPotionBelowOf, isPotion } from '@domain/potions';
 import { forgedDamage, salvageYield, upgradeRefund, upgradeSuffix } from '@domain/forge';
@@ -70,7 +71,7 @@ function itemView(item: ItemInstance, rules: Rules): Queryable {
 }
 
 function matchesFilter(item: ItemInstance, filter: Filter) {
-  const slot = CATALOG_V1.items[item.catalogId]?.slot;
+  const slot = catalogItem(item.catalogVersion, item.catalogId)?.slot;
   return filter === 'All' || (filter === 'Weapons' && slot === 'weapon')
     || (filter === 'Armor' && slot !== undefined && slot !== 'weapon') || (filter === 'Materials' && item.catalogId === 'salvage') || (filter === 'Potions' && isPotion(item.catalogId));
 }
@@ -241,7 +242,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
             itemMessage = salvageDone(itemName(basis.item), value.salvage, value.salvageOwned);
           } else if (basis && command.kind === 'forge-upgrade') {
             const value = result.value as ForgeValue;
-            itemMessage = forgeDone(CATALOG_V1.items[basis.item.catalogId]?.name ?? basis.item.catalogId, value.upgrade, forgedDamage(basis.item, basis.rules), forgedDamage({ ...basis.item, upgrade: value.upgrade }, basis.rules), value.salvageLeft);
+            itemMessage = forgeDone(catalogItem(basis.item.catalogVersion, basis.item.catalogId)?.name ?? basis.item.catalogId,
+              value.upgrade, forgedDamage(basis.item, basis.rules), forgedDamage({ ...basis.item, upgrade: value.upgrade }, basis.rules), value.salvageLeft);
           }
           if (!quiet) setMessage(itemMessage || (command.kind === 'drink-stamina-potion' ? (() => { const value = result.value as DrinkStaminaValue; return drankText(value.staminaAfter - value.staminaBefore, value.staminaAfter, owner.stamina.maximum); })()
             : success.current || (command.kind === 'buy-shop' ? 'Purchase confirmed.' : command.kind === 'sell-item' ? 'Sale confirmed.'
@@ -397,7 +399,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const value = npcSaleValue(item, CATALOG_V1, rules);
     const state = isWearable(item) ? wearState(owner, item) : null, badge = wearBadge(owner, item);
     const blocked = state ? blockedText(state, item) : null, blockedId = `${panelId}-${item.id}-blocked`, listingId = `${blockedId}-listing`;
-    const wearName = itemLabel(item), slot = CATALOG_V1.items[item.catalogId]?.slot;
+    const wearName = itemLabel(item), slot = catalogItem(item.catalogVersion, item.catalogId)?.slot;
     const salvage = salvageYield(discardable);
     // Why Salvage and Discard are off. The availability line already says "Listed for sale" or "Reserved: …" (review fix: no second
     // copy of it), so those buttons are described by that line; only a worn piece gets a line of its own.

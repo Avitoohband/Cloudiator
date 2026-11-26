@@ -20,11 +20,12 @@ const WHAT: Record<Kind, Record<Outcome, string>> = {
   arena: { victory: 'won an Arena bout', defeat: 'lost an Arena bout', completed: 'fought an Arena bout' },
   expedition: { victory: 'returned victorious from an expedition', defeat: 'was defeated on an expedition', completed: 'returned from an expedition' },
   dungeon: { victory: 'returned from a dungeon', defeat: 'returned from a dungeon', completed: 'returned from a dungeon' },
+  deep: { victory: 'Delve cleared', defeat: 'Delve ended', completed: 'Delve ended' },
   tournament: { victory: 'won a tournament', defeat: 'was knocked out of a tournament', completed: 'fought in a tournament' },
   training: { victory: 'finished training', defeat: 'finished training', completed: 'finished training' },
   rest: { victory: 'finished resting', defeat: 'finished resting', completed: 'finished resting' },
 };
-const KIND: Record<Kind, string> = { arena: 'Arena', expedition: 'Expedition', dungeon: 'Dungeon',
+const KIND: Record<Kind, string> = { arena: 'Arena', expedition: 'Expedition', dungeon: 'Dungeon', deep: 'The Deep',
   tournament: 'Tournament', training: 'Training', rest: 'Rest' };
 
 /** Whether a kind of activity ever has a replay. */
@@ -38,6 +39,7 @@ const replayable = (kind: Kind) => kind !== 'training' && kind !== 'rest';
 export function resultLine(row: ResultRow, serverNowMs: number | null, bouts: ResultBouts | null = null): { text: string; replay: boolean } {
   const { resolvedKind, result, replayExpiry } = row.summary;
   const text = (resolvedKind === 'dungeon' ? dungeonOutcome(row.summary, row.name) : null)
+    ?? (resolvedKind === 'deep' ? WHAT.deep[result] : null)
     ?? (resolvedKind === 'arena' && bouts ? eveningText(row.name, bouts) : null)
     ?? `${row.name} ${WHAT[resolvedKind][result]}`;
   if (!replayable(resolvedKind) || serverNowMs === null) return { text, replay: false };

@@ -1,8 +1,9 @@
-import type { DungeonId, LeagueId } from '../contracts/commands.ts';
-import type { ItemRarity } from '../contracts/events.ts';
+import type { DungeonMode, DungeonSiteId, ExpeditionId as SiteId, LeagueId, LegacyExpeditionId } from '../contracts/commands.ts';
+import type { ItemRarity, ItemTier } from '../contracts/events.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
+import { isNewDungeonId, isNewExpeditionId, PVE_DUNGEONS, PVE_EXPEDITIONS } from './catalog-v2.ts';
 import { RULES_V2 } from './rules-v2.ts';
-import { hasV2Economy, isRulesV3 } from './rules.ts';
+import { hasV2Economy, isRulesV3, isRulesV4 } from './rules.ts';
 import type { Rules } from './types.ts';
 import { freezeDomain } from './types.ts';
 
@@ -11,11 +12,11 @@ import { freezeDomain } from './types.ts';
 // with the rules of its own activity; none reads `expeditionRewards`, the Training cap or a prize table directly. For
 // RULES_V1 each answers today's value, unchanged. The catalog stays CATALOG_V1 for both versions.
 
-export type ExpeditionId = 'woodland' | 'outpost' | 'mountain';
-export type ExpeditionReward = { xp: number; money: number; salvageQuantity: number; gearChance: number; gearTier: 1 | 5 | 10 };
+export type ExpeditionId = LegacyExpeditionId;
+export type ExpeditionReward = { xp: number; money: number; salvageQuantity: number; gearChance: number; gearTier: ItemTier };
 export type DungeonReward = {
   room: { xp: number; money: number; gearChance?: number }; major: { xp: number; money: number };
-  chest: { salvageQuantity: number; gearChance: number; gearTier: 1 | 5 | 10; rarity: Record<ItemRarity, number> };
+  chest: { salvageQuantity: number; gearChance: number; gearTier: ItemTier; rarity: Record<ItemRarity, number> };
 };
 export type PrizeAmount = { money: number; renown: number };
 export type TournamentPrizes = { winner: PrizeAmount; runnerUp: PrizeAmount; semifinal: PrizeAmount; other: PrizeAmount };
@@ -35,7 +36,11 @@ function checkCount(value: unknown, minimum: number, name: string): asserts valu
  * An expedition's rewards under `rules`. v1: the catalog entry's (`CATALOG_V1.expeditions[id].rewards`). v2: the catalog's
  * salvage quantity and gear tier, with XP, gold and gear chance from `rules.expeditionRewards`. Unknown ids are a RangeError.
  */
-export function expeditionReward(rules: Rules, id: ExpeditionId): ExpeditionReward {
+export function expeditionReward(rules: Rules, id: SiteId): ExpeditionReward {
+  if (isNewExpeditionId(id)) {
+    if (!isRulesV4(rules)) throw new RangeError('Unsupported expedition version');
+    return PVE_EXPEDITIONS[id].rewards;
+  }
   if (typeof id !== 'string' || !Object.hasOwn(CATALOG_V1.expeditions, id)) throw new RangeError('Unknown expedition');
   const base = CATALOG_V1.expeditions[id].rewards;
   if (!hasV2Economy(rules)) return base;
@@ -44,7 +49,16 @@ export function expeditionReward(rules: Rules, id: ExpeditionId): ExpeditionRewa
 }
 
 /** Per-member v2 payouts for each won fight entered and its major chest. Dungeons never pay under v1. */
-export function dungeonReward(rules: Rules, id: DungeonId): DungeonReward {
+export function dungeonReward(rules: Rules, id: DungeonSiteId, mode: DungeonMode = 'standard'): DungeonReward {
+  if (isNewDungeonId(id)) {
+    if (!isRulesV4(rules)) throw new RangeError('Unsupported dungeon version');
+    const entry = PVE_DUNGEONS[id];
+    const challenge = mode === 'challenge';
+    return freezeDomain({ room: entry.room, major: { xp: challenge ? Math.floor(entry.boss.xp * 1.25) : entry.boss.xp, money: entry.boss.money },
+      chest: { salvageQuantity: entry.boss.salvageQuantity + (challenge ? 3 : 0), gearChance: challenge ? 1 : .65,
+        gearTier: entry.requiredLevel, rarity: challenge ? { common: .30, uncommon: .50, rare: .20 } : { common: .40, uncommon: .45, rare: .15 } } });
+  }
+  if (mode !== 'standard') throw new RangeError('Legacy dungeons only support Standard');
   if (!hasV2Economy(rules) || !rules.dungeon) throw new RangeError('Dungeon rewards require v2');
   if (typeof id !== 'string' || !Object.hasOwn(rules.dungeon.rewardsById, id)) throw new RangeError('Unknown dungeon');
   return rules.dungeon.rewardsById[id];
@@ -55,11 +69,20 @@ export function trainingDailyLimit(rules: Rules): number | null {
   return hasV2Economy(rules) ? rules.progression.maxTrainingActivitiesPerGameDay : null;
 }
 
+export function maximumProgressionLevel(rules: Rules): number {
+  return isRulesV4(rules) ? rules.progressionPolicy.levelCap : rules.attributes.maximumLevel;
+}
+
+export function maximumBasePoints(rules: Rules): number {
+  return isRulesV4(rules) ? rules.progressionPolicy.basePointsCap : rules.attributes.maximumPoints;
+}
+
 /** The most earned attribute points Training adds to at `level`: none in v1 (null), `base + perLevel × level` in v2. */
 export function trainingCap(rules: Rules, level: number): number | null {
   checkCount(level, 1, 'level');
   if (!hasV2Economy(rules)) return null;
   const { trainingCapBase, trainingCapPerLevel } = rules.progression;
+  if (isRulesV4(rules) && level >= rules.progressionPolicy.levelCap) return rules.progressionPolicy.basePointsCap;
   return trainingCapBase + trainingCapPerLevel * level;
 }
 

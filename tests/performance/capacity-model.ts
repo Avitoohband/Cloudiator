@@ -178,6 +178,11 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL38: one upcoming afternoon plus a seven-day window for resolved parties and their invitations.
   'private.dungeon_parties': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.dungeon_party_members': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  // SQL42: one future Deep booking with a replay window and one started attempt per owner and UTC week.
+  'private.deep_bookings': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  'private.deep_attempts': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  'private.pve30_activation': { retention: 'singleton' },
+  'public.pve30_adjustments': { retention: 'player' },
   // SQL44: fixed settings and catalogs, one home and up to six placements per player, and 48-hour invitations.
   'private.home_settings': { retention: 'singleton' }, 'private.home_tiers': { retention: 'singleton' },
   'private.home_trophies': { retention: 'singleton' }, 'private.homes': { retention: 'player' },

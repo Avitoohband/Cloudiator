@@ -8,7 +8,7 @@
 // it, and a fight still being fought is not decided, whatever its log says. It never reads the real clock and uses no Phaser,
 // React or randomness, so the same inputs always give the same plan.
 import type { RevealedTimeline } from '@contracts/events';
-import { ENCOUNTER_INTERVAL_MS, EXPEDITION_ENCOUNTERS, EXPEDITION_MS, encounterOutcome, isFinal, stageWalks, type JourneyPoint, type StageWalk } from './expedition-stage';
+import { EXPEDITION_ENCOUNTERS, EXPEDITION_MS, encounterOutcome, isFinal, stageWalks, type EncounterCount, type JourneyPoint, type StageWalk } from './expedition-stage';
 import { REPLAY_OUTRO_MS } from './replay';
 
 /**
@@ -45,6 +45,8 @@ export type TripPiece = { readonly fromMs: number; readonly toMs: number; readon
 export type TripPlan = { chapters: TripChapter[]; totalMs: number; departureMs: number; endMs: number; readonly pieces: readonly TripPiece[] };
 
 export type TripPlanOptions = {
+  /** The Deep has four fights in the same slot. */
+  encounterCount?: EncounterCount;
   /** How long the gladiator takes to walk a leg, in display ms (at the walking speed over the map's path). */
   walkMs(from: JourneyPoint, to: JourneyPoint): number;
   /** The gladiator's next activity really was a Rest: the replay ends with it. */
@@ -62,16 +64,16 @@ export type TripPlanOptions = {
 const finite = (ms: number) => (Number.isFinite(ms) && ms > 0 ? ms : 0);
 
 export function planTrip(timeline: RevealedTimeline, options: TripPlanOptions): TripPlan | null {
-  const { nowMs } = options;
+  const { nowMs, encounterCount = EXPEDITION_ENCOUNTERS } = options;
   const stages = timeline.stages.filter(stage => stage.revealedAtMs <= nowMs);
   const departure = stages.find(stage => stage.kind === 'depart');
   if (!departure) return null;
   const departureMs = departure.startedAtMs;
   const endMs = departureMs + EXPEDITION_MS;
-  const fights = stages.filter(stage => stage.kind === 'encounter').slice(0, EXPEDITION_ENCOUNTERS);
-  const walks = stageWalks({ ...timeline, stages });
+  const fights = stages.filter(stage => stage.kind === 'encounter').slice(0, encounterCount);
+  const walks = stageWalks({ ...timeline, stages }, encounterCount);
   /** The display time fight `n` is due at, when its stage is not revealed. */
-  const dueAt = (n: number) => departureMs + n * ENCOUNTER_INTERVAL_MS;
+  const dueAt = (n: number) => departureMs + n * (EXPEDITION_MS / (encounterCount + 1));
   const startOf = (n: number) => fights[n - 1]?.startedAtMs ?? dueAt(n);
   const overAt = (n: number) => fights[n - 1].endsAtMs + REPLAY_OUTRO_MS;
   const outcomeOf = (n: number) => {
@@ -136,7 +138,7 @@ export function planTrip(timeline: RevealedTimeline, options: TripPlanOptions): 
   // fight's result poses end, the display time the walk home (or to the safe point) starts at.
   let ahead: 'home' | 'lost' | 'unknown' = 'home';
   let over = endMs;
-  for (let n = 1; n <= EXPEDITION_ENCOUNTERS; n += 1) {
+  for (let n = 1; n <= encounterCount; n += 1) {
     const id = `fight-${n}` as TripChapterId;
     if (ahead === 'lost') break;
     if (ahead === 'unknown' || !fights[n - 1]) {
@@ -152,10 +154,10 @@ export function planTrip(timeline: RevealedTimeline, options: TripPlanOptions): 
       continue;
     }
     // A won fight runs on to the next one's minute, with the walking and searching in between; the last one, to its end.
-    const to = n < EXPEDITION_ENCOUNTERS ? startOf(n + 1) : overAt(n);
+    const to = n < encounterCount ? startOf(n + 1) : overAt(n);
     chapter(id, `Fight ${n}`, startOf(n), to, () => { fight(n, Math.min(overAt(n), to)); stretch(overAt(n), to); });
     if (outcome === null) ahead = 'unknown';
-    else if (n === EXPEDITION_ENCOUNTERS) over = overAt(n);
+    else if (n === encounterCount) over = overAt(n);
   }
 
   if (ahead === 'lost') chapter('safe-point', 'Safe point', over, endMs, () => stretch(over, endMs));

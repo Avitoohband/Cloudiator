@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetIdentity, sql } from '../fixtures/db.ts';
 import { advance, coordinatorLease, fighter, resetWorld, rpc, runBoundary, settleDue, SLOT, TTR } from '../fixtures/boundary.ts';
+import type { ExpeditionPlan } from '../../supabase/functions/_shared/domain/expedition.ts';
 
 type Owner = Awaited<ReturnType<typeof fighter>>;
 type DeepInput = { kind: 'plan-deep' | 'cancel-deep'; operationId: string; slotIndex: number; depth?: number; expectedVersion?: number };
@@ -37,7 +38,7 @@ beforeEach(async () => {
   await retainV4();
 });
 afterEach(async () => {
-  await sql`update private.coordinator set dungeon_targeting_from_slot=null where singleton`;
+  await sql`update private.coordinator set dungeon_targeting_from_slot=null,pve_roles_from_slot=null where singleton`;
 });
 afterAll(async () => {
   await resetIdentity();
@@ -305,7 +306,7 @@ describe('The Deep reservation and boundary', () => {
     },
   );
 
-  it('drains the frozen Deep simulation and reveals, then grants and replays settlement once', async () => {
+  it.each([false, true])('drains the frozen Deep simulation and settles once with roles enabled=%s', async rolesEnabled => {
     const [{ current }] = await sql`select (private.planning_now_ms()/${SLOT})::int as current`;
     const slot = current - ((current - 1) % 3) - 3;
     await resetWorld(slot - 1);
@@ -313,11 +314,21 @@ describe('The Deep reservation and boundary', () => {
     const owner = await fighter({ firstSlot: slot, stamina: 60 });
     await sql`update public.gladiators set level=15 where id=${owner.gid}`;
     await activate();
+    const role = { id: 'tank', level: 1, ability: 'stand-firm' };
+    if (rolesEnabled) {
+      await sql`update private.coordinator set pve_roles_from_slot=${slot} where singleton`;
+      await sql`insert into private.pve_role_selection(gladiator_id,revision,effective_slot_index,choice)
+        values(${owner.gid},1,${slot},${sql.json({ roleId: role.id, abilityId: role.ability, gearMode: 'worn' })})`;
+    }
     await sql`insert into private.deep_bookings(owner_id,gladiator_id,slot_index,week_start_ms,depth,created_at_ms)
       values(${owner.id},${owner.gid},${slot},private.pve30_week_start(${slot}),15,${slot * SLOT - 1})`;
     const token = await coordinatorLease();
     expect(await runBoundary(slot, token)).toMatchObject({ status: 'complete' });
     const [{ id }] = await sql`select id from public.activities where gladiator_id=${owner.gid} and slot_index=${slot}`;
+    const [{ snapshot }] = await sql`select snapshot from private.activity_snapshots where activity_id=${id}`;
+    expect(snapshot.choice).toEqual({ kind: 'deep', depth: 15 });
+    if (rolesEnabled) expect(snapshot.pve).toEqual({ version: 'pve-v1', role });
+    else expect(snapshot).not.toHaveProperty('pve');
 
     // Claims drain reveals in dependency order. Allow all four fights and their travel stages to become due.
     const activity = async () => (await sql`select status,receipt_id,summary from public.activities where id=${id}`)[0];
@@ -328,8 +339,16 @@ describe('The Deep reservation and boundary', () => {
     }
     expect(settled).toMatchObject({ status: 'completed', receipt_id: expect.any(String),
       summary: { resolvedKind: 'deep', deep: { depth: 15 }, replayExpiry: { state: 'available' } } });
-    const [{ plan: result }] = await sql`select plan from private.expedition_plans where activity_id=${id}`;
+    const [{ plan: result }] = await sql<{ plan: ExpeditionPlan }[]>`select plan from private.expedition_plans where activity_id=${id}`;
     expect(settled.summary.rewards).toMatchObject({ xp: result.rewards.xp, money: result.rewards.money });
+    const visibleFights = await sql`select stage->'battleLog' as log from public.activity_stages
+      where activity_id=${id} and stage->>'kind'='encounter' order by ordinal`;
+    expect(visibleFights).toEqual(result.encounters.map(encounter => ({ log: encounter.battleLog })));
+    const xp = rolesEnabled ? result.encounters.filter(encounter => encounter.success).length : 0;
+    if (rolesEnabled) expect(visibleFights[0].log).toMatchObject({ pveVersion: 'pve-v1', participants: [{ pveRole: role }, expect.anything()] });
+    else expect(visibleFights[0].log).not.toHaveProperty('pveVersion');
+    if (xp) expect(settled.summary.roleXp).toEqual({ roleId: 'tank', amount: xp, level: 1, leveledUp: false });
+    else expect(settled.summary).not.toHaveProperty('roleXp');
     const jobs = await sql`select kind,status,lease_token from private.jobs where activity_id=${id}`;
     expect(jobs.filter(job => job.kind === 'simulation')).toMatchObject([{ status: 'completed' }]);
     const reveals = jobs.filter(job => job.kind === 'reveal');
@@ -340,6 +359,7 @@ describe('The Deep reservation and boundary', () => {
     expect(await rpc('settle_activity', { activity_id: id, lease_token: settlement!.lease_token })).toMatchObject({
       ok: true, receiptId: settled.receipt_id, newGrants: 0, replayed: true,
     });
+    expect(await sql`select xp::int as xp from private.pve_role_progress where gladiator_id=${owner.gid}`).toEqual(xp ? [{ xp }] : []);
     expect(await sql`select reason from public.wallet_ledger where receipt_id=${settled.receipt_id}`).toEqual([{ reason: 'deep' }]);
   });
 });

@@ -9,9 +9,11 @@ import { cardRules } from '../../src/features/character/profile-card';
 import { matchesSoloTrip } from '../../src/features/character/trip-text';
 import { groupStacks } from '../../src/features/inventory/stacks';
 import { boundOverflowLines } from '../../src/features/messages/notifications';
+import { roleGear } from '../../src/features/roles/role-draft';
 import { choiceKey, choiceOf, lockedChoices, choicesFor } from '../../src/features/schedule/schedule-text';
 import { applyDeepBookingReceipt, deepAttemptStillUsed } from '../../src/features/schedule/deep-schedule-state';
 import { sceneOf, sceneForResult } from '../../src/features/shell/scene-url';
+import { ownRewardsOf } from '../../src/lib/api/reads';
 import { itemFixture, ownerFixture } from '../fixtures/domain';
 import { EXPEDITION_FIXTURE_TIMELINES } from '../fixtures/expeditions';
 
@@ -39,6 +41,21 @@ describe('PvE 30 client contracts', () => {
     const first = { ...itemFixture(CATALOG_V2.items['siltgate-blade:17:uncommon']), catalogVersion: 'v2' };
     const second = { ...first, id: activityId, stats: { ...first.stats, damage: first.stats.damage + 1 } };
     expect(groupStacks([first, second], () => true).map(tile => tile.key)).toEqual([first.id, second.id]);
+  });
+
+  it('offers owned catalog v2 gear in role presets at the required level', () => {
+    const bow = { ...itemFixture(CATALOG_V2.items['reedstring-bow:15:common']), catalogVersion: 'v2' };
+    const owner = { ...ownerFixture, inventory: [bow], progression: { ...ownerFixture.progression, level: 15 } };
+    expect(roleGear(owner, 'weapon')).toEqual([bow]);
+    expect(roleGear(owner, 'offHand')).toEqual([]);
+    expect(roleGear({ ...owner, progression: { ...owner.progression, level: 14 } }, 'weapon')).toEqual([]);
+  });
+
+  it('reads a four-win Deep role award while retaining the expedition bound', () => {
+    const roleXp = { roleId: 'ranger', amount: 4, level: 2, leveledUp: true };
+    const rewards = { money: 0, renown: 0, items: [] };
+    expect(ownRewardsOf({ resolvedKind: 'deep', roleXp, rewards })?.roleXp).toEqual(roleXp);
+    expect(ownRewardsOf({ resolvedKind: 'expedition', roleXp, rewards })?.roleXp).toBeUndefined();
   });
 
   it('names the converted bound item and quantity of salvage in owner results', () => {

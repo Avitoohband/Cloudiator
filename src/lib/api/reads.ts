@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityId, Attributes, ClassId, DungeonSiteId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
 import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
+import type { PveRoleXp } from '@contracts/roles';
 import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
   TournamentBout, TournamentEntrant, TournamentPlacement, TournamentView, WorldSnapshot,
@@ -13,6 +14,7 @@ import { DAY_MS } from '@domain/daily-reward';
 import { isFeedbackCategory } from '@domain/feedback';
 import { applyXp } from '@domain/inventory';
 import { STAMINA_POTION } from '@domain/potions';
+import { isElementProfile, isPveRole, isPveVersion, PVE_ABILITIES, PVE_ELEMENTS, type PveRole, type PveElementId } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V4 } from '@domain/rules-v4';
 import { TITLES_V1, titleById } from '@domain/titles';
@@ -1345,6 +1347,7 @@ const positiveCount = (value: unknown): value is number => count(value) && value
  * floor and one sweep every four attacks, 12 × 480 attacks, 6 × 120 × 5 extra sweep hits and the victory.
  */
 export const PARTY_LOG_EVENT_CAP = 9_361;
+const PVE_PARTY_LOG_EVENT_CAP = 9_520;
 /** Whether a party log's events fit its cap: 9,361 besides the drinks, and at most one drink for each party unit (SQL34 B3). */
 export function partyLogEventsFit(events: readonly unknown[], partyUnits: number): boolean {
   let drinks = 0;
@@ -1354,16 +1357,19 @@ export function partyLogEventsFit(events: readonly unknown[], partyUnits: number
 
 /** Check the public log's structure before caching or replaying it. The server already projects the log's allowed keys. */
 function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleLog {
-  if (!record(value) || value.battleId !== `${ref.runId}:fight:${ref.ordinal}` || typeof value.rulesVersion !== 'string' || !value.rulesVersion
-    || Object.hasOwn(value, 'dungeonTargetingVersion')
+  if (!record(value) || typeof value.rulesVersion !== 'string' || !value.rulesVersion) return false;
+  const pve = isPveVersion(value.pveVersion, value.rulesVersion);
+  if ((value.pveVersion !== undefined && !pve) || value.battleId !== `${ref.runId}:fight:${ref.ordinal}`
+    || Object.hasOwn(value, 'dungeonTargetingVersion') || Object.hasOwn(value, 'pve')
     || !count(value.durationMs) || value.durationMs > 120_000 || (value.winnerSide !== 0 && value.winnerSide !== 1)
     || !VICTORY_REASONS.includes(value.victoryReason) || (value.tieBreakReason !== null && !TIE_BREAKS.includes(value.tieBreakReason))
     || (value.victoryReason === 'tie-break') !== (value.tieBreakReason !== null)
     || !Array.isArray(value.participants) || value.participants.length < 2 || value.participants.length > 12
     || !Array.isArray(value.finalHp) || value.finalHp.length !== value.participants.length
-    // A first bound before any event is read: the cap and one drink for each of at most six party units (the exact bound follows).
-    || !Array.isArray(value.events) || value.events.length < 1 || value.events.length > PARTY_LOG_EVENT_CAP + 6) return false;
-  const participants = new Map<string, { side: 0 | 1; role: string; maxHealth: number; initialHealth: number }>();
+    // SQL46's total includes role events. The earlier log cap allows up to six drinks in addition to the shared events.
+    || !Array.isArray(value.events) || value.events.length < 1
+    || value.events.length > (pve ? PVE_PARTY_LOG_EVENT_CAP : PARTY_LOG_EVENT_CAP + 6)) return false;
+  const participants = new Map<string, { side: 0 | 1; role: string; maxHealth: number; pveRole?: PveRole }>();
   const sideSizes = [0, 0];
   for (const [index, player] of value.participants.entries()) {
     const hp: unknown = value.finalHp[index];
@@ -1384,10 +1390,16 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
       : (role !== 'monster' && role !== 'major') || player.seat !== null)
       || (role === 'bot' && (player.seat === null || player.gladiatorId !== player.id))
       || (player.botTeam !== undefined && (role !== 'bot' || player.botTeam !== 'ludus-nimbus'))) return false;
-    participants.set(player.id, { side, role, maxHealth: player.maxHealth, initialHealth: player.initialHealth });
+    let pveRole: PveRole | undefined;
+    if (player.pveRole !== undefined) {
+      if (!pve || side !== 0 || role !== 'gladiator' || !isPveRole(player.pveRole)) return false;
+      pveRole = player.pveRole;
+    }
+    if (player.elements !== undefined && (!pve || role === 'bot' || role === 'hireling' || !isElementProfile(player.elements))) return false;
+    participants.set(player.id, { side, role, maxHealth: player.maxHealth, pveRole });
     sideSizes[side]++;
   }
-  if (sideSizes.some(size => size < 1 || size > 6) || !partyLogEventsFit(value.events, sideSizes[0])) return false;
+  if (sideSizes.some(size => size < 1 || size > 6) || (!pve && !partyLogEventsFit(value.events, sideSizes[0]))) return false;
   let elapsed = 0;
   const drank = new Set<string>();
   const marked = new Set<string>();
@@ -1395,6 +1407,8 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
     if (!record(event) || event.sequence !== index || !count(event.elapsedMs) || event.elapsedMs < elapsed || event.elapsedMs > value.durationMs) return false;
     const hasTargetReason = Object.hasOwn(event, 'targetReason');
     if (hasTargetReason && event.kind !== 'attack') return false;
+    const hasPveAttack = ['elemental', 'pveAbility', 'protection'].some(key => Object.hasOwn(event, key));
+    if (hasPveAttack && (!pve || event.kind !== 'attack')) return false;
     elapsed = event.elapsedMs;
     if (index === value.events.length - 1) {
       if (event.kind !== 'victory' || elapsed !== value.durationMs || event.winnerSide !== value.winnerSide || event.reason !== value.victoryReason) return false;
@@ -1406,12 +1420,35 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
         || event.healthBefore * 100 >= (event.belowPercent as number) * drinker.maxHealth
         || event.healthAfter <= event.healthBefore || event.healthAfter > drinker.maxHealth) return false;
       drank.add(event.drinkerId);
+    } else if (event.kind === 'ability') {
+      if (!pve || typeof event.casterId !== 'string') return false;
+      const caster = participants.get(event.casterId);
+      if (!caster?.pveRole || event.ability !== caster.pveRole.ability) return false;
+      const ranged = event.ability === 'longshot' || event.ability === 'split-shot';
+      if (ranged ? (typeof event.targetId !== 'string' || participants.get(event.targetId)?.side !== 1) : Object.hasOwn(event, 'targetId')) return false;
     } else {
       if (event.kind !== 'attack' || typeof event.attackerId !== 'string' || typeof event.defenderId !== 'string'
         || ![event.hit, event.critical, event.defend, event.evade, event.sweep].every(flag => typeof flag === 'boolean')
         || !count(event.damage) || !count(event.healthBefore) || !count(event.healthAfter)) return false;
       const attacker = participants.get(event.attackerId), defender = participants.get(event.defenderId);
       if (!attacker || !defender || attacker.side === defender.side || (event.sweep && attacker.role !== 'major')) return false;
+      if (event.elemental !== undefined) {
+        const part = event.elemental;
+        if (!event.hit || !record(part) || !PVE_ELEMENTS.includes(part.element as PveElementId)
+          || !count(part.damage) || part.damage > event.damage) return false;
+      }
+      if (event.pveAbility !== undefined) {
+        const link = event.pveAbility;
+        if (!record(link) || typeof link.sourceId !== 'string') return false;
+        const source = participants.get(link.sourceId);
+        if (!source?.pveRole || source.side !== attacker.side || link.ability !== source.pveRole.ability) return false;
+      }
+      if (event.protection !== undefined) {
+        const protection = event.protection;
+        if (!event.hit || !record(protection) || typeof protection.sourceId !== 'string' || !positiveCount(protection.prevented)) return false;
+        const source = participants.get(protection.sourceId);
+        if (!source?.pveRole || source.side !== defender.side || protection.ability !== source.pveRole.ability) return false;
+      }
       if (hasTargetReason) {
         if (value.rulesVersion !== 'v3' || attacker.role !== 'gladiator' || sideSizes[1] < 2 || marked.has(event.attackerId)
           || (event.targetReason !== 'hardest-hitter' && event.targetReason !== 'fastest-attacker')) return false;
@@ -1546,7 +1583,18 @@ export async function readHistoryCounts(client: SupabaseClient, gladiatorId: Gla
  * What the owner's own card shows beside a history row (the approved mockup): an Arena bout's renown and rating change (none for an NPC
  * bout; "Rating unchanged" for an unranked one), a tournament run's prize and renown, an expedition's gold and items.
  */
-export type OwnRewards = { renown: number; money: number; ratingDelta: number | null; unranked: boolean; items: { catalogId: string; quantity: number }[] };
+export type OwnRewards = { renown: number; money: number; ratingDelta: number | null; unranked: boolean; items: { catalogId: string; quantity: number }[];
+  roleXp?: PveRoleXp };
+
+function ownRoleXpOf(kind: unknown, award: unknown): PveRoleXp | undefined {
+  if (kind !== 'expedition' && kind !== 'dungeon' && kind !== 'deep') return undefined;
+  const maxAward = kind === 'dungeon' ? 10 : kind === 'deep' ? 4 : 3;
+  if (!record(award) || typeof award.roleId !== 'string'
+    || !Object.hasOwn(PVE_ABILITIES, award.roleId) || !positiveCount(award.amount) || award.amount > maxAward
+    || !positiveCount(award.level) || award.level > 5 || typeof award.leveledUp !== 'boolean') return undefined;
+  return { roleId: award.roleId as PveRoleXp['roleId'], amount: award.amount,
+    level: award.level as PveRoleXp['level'], leveledUp: award.leveledUp };
+}
 /** An owner summary's rewards as the card shows them, or null for a summary this client cannot read faithfully. */
 export function ownRewardsOf(value: unknown): OwnRewards | null {
   if (!record(value)) return null;
@@ -1558,7 +1606,9 @@ export function ownRewardsOf(value: unknown): OwnRewards | null {
     if (!record(item) || typeof item.catalogId !== 'string' || item.catalogId === '' || !whole(item.quantity) || item.quantity < 1) return null;
     items.push({ catalogId: item.catalogId, quantity: item.quantity });
   }
-  return { renown: rewards.renown, money: rewards.money, ratingDelta: typeof delta === 'number' ? delta : null, unranked: value.arenaMode === 'unranked', items };
+  const roleXp = ownRoleXpOf(value.resolvedKind, value.roleXp);
+  return { renown: rewards.renown, money: rewards.money, ratingDelta: typeof delta === 'number' ? delta : null, unranked: value.arenaMode === 'unranked', items,
+    ...(roleXp ? { roleXp } : {}) };
 }
 /** The activity ids of one page of the owner's own rewards, checked before any query: activity ids, at most a page of them. */
 export function parseOwnRewardsRead(activityIds: readonly string[]): string[] {

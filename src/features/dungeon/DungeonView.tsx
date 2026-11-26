@@ -24,6 +24,8 @@ import { notificationLines } from '../messages/notifications';
 import { useLoaded } from '../messages/useLoadedList';
 import { dungeonFrom, dungeonOutcome, dungeonRoomName, dungeonTripMarks, runAdvice } from './dungeon-text';
 import { AtlasIcon } from '../shops/ShopArt';
+import { RevealedEnemyElements } from '../roles/element-preview';
+import { pveRoleLabel } from '../roles/role-text';
 import type { Rules } from '@domain/types';
 import { PartyFightReplay } from './PartyReplay';
 import { partyReplayHref } from './replay-query';
@@ -290,9 +292,11 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
       <p className={styles.phase} data-testid="dungeon-phase">{frame?.chapter.vignette ? frame.chapter.label : phaseText(state)}</p>
       {state.party.length > 0 && <ul className={styles.party} aria-label="Party health">{state.party.map(unit => <li key={unit.unitId}>
         <strong>{unit.name}{unit.role === 'bot' && <BotTag />}{unit.role === 'hireling' && <span className={styles.hired}>Hired</span>}</strong>
+        {unit.pveRole !== undefined && <span>{pveRoleLabel(unit.pveRole)}</span>}
         <meter min={0} max={unit.max} value={unit.hp} aria-label={`${unit.name} health`}>{unit.hp} of {unit.max}</meter>
         <span>{unit.hp} / {unit.max}</span>
       </li>)}</ul>}
+      {state.fight?.log.pveVersion && <RevealedEnemyElements participants={state.fight.log.participants.filter(unit => unit.side === 1)} />}
       {play && plan && frame
         ? <TripBar plan={plan} index={frame.index} positionMs={position} allowed={allowed} catchUp={running} playing={isPlaying} playRef={playButton}
             onToggle={() => { if (!waitingForLooks) setPlayback(atPosition(plan, position >= cap && !running ? 0 : position, !isPlaying)); }}

@@ -65,7 +65,7 @@ export function reducePartyReplay(log: PartyBattleLog, throughMs: number): Party
     for (const event of next.events) {
       if (event.kind === 'victory') {
         result = { winnerSide: event.winnerSide, victoryReason: event.reason, tieBreakReason: log.tieBreakReason };
-      } else {
+      } else if (event.kind === 'attack' || event.kind === 'potion') {
         const target = indices.get(event.kind === 'potion' ? event.drinkerId : event.defenderId);
         if (target !== undefined) hp[target] = event.healthAfter;
       }

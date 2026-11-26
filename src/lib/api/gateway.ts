@@ -3,6 +3,7 @@ import type { BattleLog, PartyBattleLog, RevealedTimeline } from '@contracts/eve
 import { isFriendCommandKind, type FriendProfile, type FriendsPage, type FriendsPageOptions, type FriendsPane, type FriendsRead, type FriendSparReplay } from '@contracts/friends';
 import { isHomeCommandKind, type HomeGuest, type HomeNotices, type HomeOwner, type HomeRead } from '@contracts/homes';
 import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonPartiesReadRequest } from '@contracts/parties';
+import type { PveRolesReadRequest, PveRolesState } from '@contracts/roles';
 import type { ReplayLook } from '../../game/replay-looks';
 import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
@@ -64,6 +65,7 @@ export interface GameGateway {
   friendProfile?(gladiatorId: GladiatorId): Promise<FriendProfile>;
   sparReplay?(sparId: string): Promise<FriendSparReplay>;
   dungeonParties?(targetId?: string): Promise<DungeonPartiesRead>;
+  readPveRoles?(): Promise<PveRolesState>;
   deep?(): Promise<DeepRead>;
   homeOwner?(): Promise<HomeOwner>;
   homeNotices?(cursor?: string): Promise<HomeNotices>;
@@ -196,7 +198,7 @@ const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'confl
  * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
  * day; over it they answer `daily-limit`.
  */
-const FREE_CHANGE_KINDS: readonly GameCommand['kind'][] = ['wear-title', 'change-appearance', 'set-tournament-opt-in', 'set-looks'];
+const FREE_CHANGE_KINDS: readonly GameCommand['kind'][] = ['wear-title', 'change-appearance', 'set-tournament-opt-in', 'set-looks', 'save-pve-role'];
 /** A typed business refusal from the command endpoint (`retryAfterMs` kept when the server sent one). */
 const isRefusal = (result: object): result is { ok: false; code: ApiErrorCode; retryAfterMs?: number } =>
   'ok' in result && result.ok === false && 'code' in result && typeof result.code === 'string' && API_ERROR_CODES.includes(result.code);
@@ -262,7 +264,7 @@ export function createLiveGateway(): GameGateway {
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | SupporterShopReadRequest):
+  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | SupporterShopReadRequest | PveRolesReadRequest):
     Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean; status: number }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
@@ -276,7 +278,7 @@ export function createLiveGateway(): GameGateway {
       return { sent: true, result: await response.json() as unknown, httpOk: response.ok, status: response.status };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
   }
-  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead): Promise<T> {
+  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | PveRolesReadRequest): Promise<T> {
     return read(async () => {
       const answer = await post(input);
       if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
@@ -323,6 +325,7 @@ export function createLiveGateway(): GameGateway {
     homeOwner: () => readSocial<HomeOwner>({ kind: 'read-homes', pane: 'owner' }),
     homeNotices: cursor => readSocial<HomeNotices>({ kind: 'read-homes', pane: 'notifications', ...(cursor ? { cursor } : {}) }),
     homeVisit: targetId => readSocial<HomeGuest>({ kind: 'read-homes', pane: 'visit', targetId }),
+    readPveRoles: () => readSocial<PveRolesState>({ kind: 'read-pve-roles' }),
     async dungeonParties(targetId) {
       const value = await readSocial<DungeonPartiesRead>({ kind: 'read-dungeon-parties', ...(targetId ? { targetId } : {}) });
       if (!Number.isSafeInteger(value.slotIndex) || !Array.isArray(value.invites) || !Array.isArray(value.friends)
@@ -347,7 +350,7 @@ export function createLiveGateway(): GameGateway {
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'claim-season-day', 'claim-season-reward',
-        'plan-deep', 'cancel-deep'].includes(input.kind)) {
+        'plan-deep', 'cancel-deep', 'save-pve-role'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
       }
       const answer = await post(input);

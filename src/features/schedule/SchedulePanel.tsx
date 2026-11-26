@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ActivityChoice, DayScheduleValue, GameCommand, Phase, Schedule } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { nextPhaseStart } from '@domain/clock';
+import { isPveVersion, PVE_VERSION } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -13,6 +14,8 @@ import { useOutcomeFocus } from '../shell/focus-lost';
 import type { ScheduleParties, PartyEntry } from '../dungeon/DungeonPartyPanel';
 import { afternoonText, dungeonName, partyInviteText } from '../dungeon/party-text';
 import partyStyles from '../dungeon/DungeonPartyPanel.module.css';
+import { DungeonElementPreview, ExpeditionElementPreview } from '../roles/element-preview';
+import { pveRoleLabel } from '../roles/role-text';
 import { RestGainText } from './RestGainText';
 import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
@@ -52,9 +55,10 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * how far the point cap lets Training go, Arena says tournament entry is free, a Rest's number allows for the daily Training limit, and a
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
-export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onWatchDeep, deepRequest = 0 }: {
+export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0 }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
+  onOpenRoles?(opener: HTMLElement): void;
   onWatchDeep?: (id: string) => void;
   deepRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
@@ -178,6 +182,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const hintFor = (phase: Phase) => draft[phase].kind === 'rest'
     ? <RestGainText text={restHint(slot === null ? null : projectRest({ phase, nowMs: slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn }))} />
     : choiceHint(draft[phase], clockMode, rules, room);
+  const elementPreview = isPveVersion(PVE_VERSION, rules.version);
   const partyRows = () => {
     if (!parties) return null;
     const { read, open } = parties;
@@ -195,6 +200,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         <div><strong>Party</strong><small>Auto grouping</small></div>
         {openButton('Choose party', { kind: 'pick', dungeonId: pick.dungeonId, slotIndex: read.slotIndex,
           ...(pick.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) })}
+      </div>}
+      {pick && read.ownPveRole !== undefined && <div className={partyStyles.entry}>
+        <div><strong>Your role</strong><small>{pveRoleLabel(read.ownPveRole)}</small></div>
+        {onOpenRoles && <button type="button" onClick={event => onOpenRoles(event.currentTarget)}>Change role</button>}
       </div>}
       {read.invites.map(invite => <div key={invite.id} className={partyStyles.entry}>
         <div><strong>{partyInviteText(invite.inviterName, invite.dungeonId)}</strong><small>{afternoonText(invite.slotIndex, nowMs, clockMode)}</small></div>
@@ -216,6 +225,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       // Fix round 1: the running card has no quiet "Stamina after" line (beside "had 12, needed 30" it reads as a contradiction); a warning stays.
       const mark = isRunning && verdictMark?.tone === 'quiet' ? null : verdictMark;
       const marked = refused && changed.includes(phase);
+      const selected = draft[phase];
       const options = [
         ...choicesFor(phase, level, rules).map(choice => ({ choice, shut: false })),
         ...lockedChoices(phase, level, rules).map(choice => ({ choice, shut: true })),
@@ -249,6 +259,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         {arena && <p id={arenaLine} className="slot-note">{arena}</p>}
         {dungeon && <p id={dungeonLine} className="slot-note">{dungeon}</p>}
         {advice && <p id={adviceLine} className="slot-note slot-advice" data-testid={`dungeon-advice-${phase}`}><AtlasIcon frame="armor-heavy" size={16} /><span>{advice}</span></p>}
+        {elementPreview && selected.kind === 'expedition' && <ExpeditionElementPreview expeditionId={selected.expeditionId} />}
+        {elementPreview && selected.kind === 'dungeon' && <DungeonElementPreview dungeonId={selected.dungeonId} />}
         <p id={hintLine} className="slot-hint">{hintFor(phase)}</p>
         {xpHint && <p className="slot-hint">{xpHint}</p>}
         {challenge && picked.kind === 'dungeon' && <div className={styles.challenge}>

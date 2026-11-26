@@ -69,6 +69,7 @@ export type ActivitySnapshot = DeepReadonly<{
   choice: ActivityChoice; scheduleVersion: number;
   build: BuildSnapshot; derived: DerivedStats; costs: ActivityCosts; trainingPoints: number;
   healthPotion?: FrozenHealthPotion;
+  pve?: import('./pve-profile.ts').PveSnapshot;
   /** Accepted preparation allowance; mandatory for v2 at runtime, omittable for historical v1 snapshots. */
   trainingAllowed?: boolean;
   starting: {

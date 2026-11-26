@@ -1,7 +1,9 @@
 import type { ItemInstance } from '@contracts/reads';
 import { isPotion } from '@domain/potions';
 import type { Rules } from '@domain/types';
+import { gearElementProfile, isPveVersion, PVE_VERSION } from '@domain/pve-profile';
 import { PotionArt } from './PotionArt';
+import { GearElements } from '../roles/element-preview';
 import { ARENA_WEAPON_NOTE, arenaWeaponLines, dropOnlyItem, itemAtlas, itemHeading, itemIconFrame, itemStatLines, type PresentedItem } from './item-presentation';
 import styles from './ItemPresentation.module.css';
 
@@ -27,8 +29,10 @@ export function ItemIcon({ catalogId, size = 32 }: { catalogId: string; size?: n
 }
 
 /** An item's numbers; under rules v3 (2.0) a weapon's card adds its own Arena numbers in an "In the Arena" box. */
-export function ItemStats({ item, rules }: { item: PresentedItem & Partial<Pick<ItemInstance, 'rarity'>>; rules?: Rules }) {
+export function ItemStats({ item, rules }: { item: PresentedItem & Partial<Pick<ItemInstance, 'rarity' | 'origin'>>; rules?: Rules }) {
   const arena = arenaWeaponLines(item, rules);
+  const origin = item.origin ?? (item.catalogId.endsWith(':renown') ? 'renown' : 'shop');
+  const elements = rules && isPveVersion(PVE_VERSION, rules.version) ? gearElementProfile(item.catalogId, origin, item.catalogVersion) : undefined;
   const drop = dropOnlyItem(item);
   return <>
     {drop && <div><strong>Drop-only</strong><p>Requires level {drop.tier}</p><p>Drops in {drop.source}.</p>
@@ -38,6 +42,7 @@ export function ItemStats({ item, rules }: { item: PresentedItem & Partial<Pick<
         <dt>{label}</dt><dd>{value}</dd>
       </div>)}
     </dl>
+    <GearElements profile={elements} />
     {arena && <section className={styles.arena} aria-label="In the Arena" data-testid="arena-weapon">
       <h4>In the Arena</h4>
       <dl className={styles.stats}>{arena.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

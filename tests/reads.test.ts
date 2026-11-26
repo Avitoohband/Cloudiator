@@ -340,6 +340,22 @@ describe('protected Data API adapters', () => {
       await expect(readOwnRewards(api({}, calls), Array.from({ length: 21 }, (_, n) => ACT(n)))).rejects.toMatchObject({ code: 'unavailable' });
       expect(calls).toEqual([]);
     });
+
+    it('carries only bounded PvE role XP in the owner’s rewards', async () => {
+      const roleXp = { roleId: 'tank', amount: 4, level: 3, leveledUp: true };
+      const rewards = { renown: 0, money: 25, items: [] };
+      const rows = [
+        { id: ACT(1), summary: { resolvedKind: 'dungeon', rewards, roleXp } },
+        { id: ACT(2), summary: { resolvedKind: 'expedition', rewards, roleXp: { ...roleXp, amount: 11 } } },
+        { id: ACT(3), summary: { resolvedKind: 'arena', rewards, roleXp } },
+        { id: ACT(4), summary: { resolvedKind: 'dungeon', rewards, roleXp: { ...roleXp, roleId: 'unknown' } } },
+      ];
+      const read = await readOwnRewards(api({ activities: rows }, []), rows.map(row => row.id));
+      expect(read.get(ACT(1))).toMatchObject({ roleXp });
+      for (const index of [2, 3, 4]) {
+        expect(read.get(ACT(index))).toEqual({ ...rewards, ratingDelta: null, unranked: false });
+      }
+    });
   });
   /**
    * A Data API over fixed bodies by table (the seasons rows, the open `arena_standing_reads` view, the archived
@@ -728,6 +744,26 @@ describe('v3 logs keep the Arena aim', () => {
       { ...reveal, events: [marked, { ...marked, sequence: 1 }, { ...victory, sequence: 2 }] },
       { ...reveal, events: [marked, { ...victory, targetReason: 'hardest-hitter' }] },
     ]) await expect(read(log)).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('reads PvE role casts and their elemental hits only from a supported profile', async () => {
+    const base = party(0), [attack, victory] = base.events;
+    const participants = [{ ...base.participants[0], pveRole: { id: 'ranger', level: 1, ability: 'longshot' },
+      elements: { attack: { element: 'ember', basisPoints: 2500 } } }, base.participants[1]];
+    const cast = { sequence: 0, elapsedMs: 1900, kind: 'ability', casterId: 'g1', ability: 'longshot', targetId: 'creature:wolf:1:1' };
+    const linked = { ...attack, sequence: 1, elapsedMs: 1900, pveAbility: { ability: 'longshot', sourceId: 'g1' },
+      elemental: { element: 'ember', damage: 40 } };
+    const fight = { ...base, pveVersion: 'pve-v1', participants, events: [cast, linked, { ...victory, sequence: 2 }] };
+    const read = (log: unknown) => readDungeonFight(serve({ dungeon_fights: { log } }), run, 1);
+    await expect(read(fight)).resolves.toEqual(fight);
+    for (const invalid of [
+      { ...fight, pveVersion: undefined },
+      { ...fight, pveVersion: 'test-next' },
+      { ...fight, rulesVersion: 'v2' },
+      { ...fight, events: [{ ...cast, casterId: 'creature:wolf:1:1' }, linked, fight.events[2]] },
+      { ...fight, events: [{ ...cast, ability: 'rally' }, linked, fight.events[2]] },
+      { ...fight, events: [cast, { ...linked, elemental: { element: 'ember', damage: 146 } }, fight.events[2]] },
+    ]) await expect(read(invalid)).rejects.toMatchObject({ code: 'unavailable' });
   });
 
   it('parses a v3 log with arenaHitBonus 0.0165 and keeps it', async () => {

@@ -1180,13 +1180,14 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.63c0552689.png",
-      "sha256": "63c0552689e2378f4017b9dfaadd9b41c7032f5c5d9b214e0c112a6e1fb93cd8",
-      "bytes": 5518,
+      "file": "ui/icons.967129f52e.png",
+      "sha256": "967129f52e0ae01ec7c62675e6043dc194ac159d93485065a5f73648758f1f48",
+      "bytes": 6378,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
+        "assets/source/generators/pve-icons.mjs",
         "assets/source/generators/pve30.mjs",
         "assets/source/generators/season-looks.mjs",
         "assets/source/tools/atlas.mjs",
@@ -1201,12 +1202,13 @@
     },
     {
       "file": "ui/icons.json",
-      "sha256": "fac35e8dd385b74bf7ecf280713e9c2e2887b761f92d1442d17fe8d27298c636",
-      "bytes": 18843,
+      "sha256": "bbdccbec6190a230f2b7e8d03f889cd47d7d3e2a44256c44a8f0db4adccbde62",
+      "bytes": 22181,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
         "assets/source/build-assets.mjs",
+        "assets/source/generators/pve-icons.mjs",
         "assets/source/generators/pve30.mjs",
         "assets/source/generators/season-looks.mjs",
         "assets/source/tools/atlas.mjs",

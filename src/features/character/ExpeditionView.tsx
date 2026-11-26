@@ -38,6 +38,7 @@ import type { ActivitySummary, RevealedTimeline } from '@contracts/events';
 import type { OwnerState, PublicActor } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
 import { useSoundScene } from '../audio/sound';
+import { roleResultLines } from '../roles/role-xp';
 import { boundOverflowLines } from '../messages/notifications';
 import { deepAttemptStillUsed, DEEP_NEXT_ATTEMPT } from '../schedule/deep-schedule-state';
 import { CATALOG_V2, DEEP_DEPTHS } from '@domain/catalog-v2';
@@ -137,12 +138,21 @@ function rewardLines(summary: ActivitySummary): string[] {
   return [
     r.money ? `+${r.money} gold` : null,
     r.xp ? `+${r.xp} XP` : null,
+    ...roleResultLines(summary),
     r.renown ? `+${r.renown} renown` : null,
     r.attributePoints ? `+${r.attributePoints} attribute points` : null,
     ...r.items.map(item => `${itemName(item.catalogId, item.tier, item.rarity)} ×${item.quantity}`),
     ...boundOverflowLines(r.boundOverflow),
     r.overflowMoney ? `+${r.overflowMoney} gold for items that did not fit` : null,
   ].filter((line): line is string => !!line);
+}
+
+function ExpeditionLossRewards({ summary }: { summary: ActivitySummary }) {
+  const role = roleResultLines(summary);
+  return <>
+    {!summary.roleXp && <p className={styles.note}>No rewards are credited after a defeat.</p>}
+    {role.length > 0 && <ul className={styles.rewards}>{role.map(line => <li key={line}>{line}</li>)}</ul>}
+  </>;
 }
 
 /**
@@ -286,7 +296,7 @@ export function ExpeditionUnavailable({ fixture, reason, overCamp = false, summa
       <strong className={styles.verdict}>{deep ? summary.success ? 'Delve cleared' : 'Delve ended' : summary.success ? 'Success' : 'Defeated'}</strong>
       {summary.success || deep ? <><p className={styles.note}>{deep ? 'You kept the rewards from cleared encounters.' : 'Credited rewards'}</p>
         <ul className={styles.rewards}>{rewardLines(summary).map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ul></>
-        : <p className={styles.note}>No rewards are credited after a defeat.</p>}
+        : <ExpeditionLossRewards summary={summary} />}
       <p>Detailed replays are kept for seven days; the result and the credited rewards stay in your history for 90 days.</p>
     </> : <p>{reason === 'not-yet' ? 'Nothing has been revealed for it. Only the revealed stages of an expedition are ever shown, as they happen.'
       : reason === 'expired' ? 'Detailed replays are kept for seven days. The result stays in the recent results.'
@@ -787,7 +797,7 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
                   </> : summary ? <>
                       {summary.success ? <><p className={styles.note}>Credited rewards</p>
                         <ul className={styles.rewards}>{rewardLines(summary).map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ul></>
-                        : <p className={styles.note}>No rewards are credited after a defeat.</p>}
+                        : <ExpeditionLossRewards summary={summary} />}
                       <p className={styles.note}>{summary.replayExpiry.state === 'available' && !state.replayExpired
                         ? `Encounter replays are kept until ${day(summary.replayExpiry.expiresAtMs)}; the result stays in your history for 90 days.`
                         : 'Encounter replays are no longer kept; the result stays in your history for 90 days.'}</p>

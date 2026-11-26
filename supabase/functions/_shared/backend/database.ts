@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FriendCommand, FriendCommandValue, FriendsRead, FriendsReadResult } from '../contracts/friends.ts';
 import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyCommand, DungeonPartyCommandValue } from '../contracts/parties.ts';
 import type { HomeCommand, HomeCommandValue, HomeRead, HomeReadResult } from '../contracts/homes.ts';
+import type { PveRolesState, PveRolesReadResult, SavePveRoleCommand } from '../contracts/roles.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
@@ -179,6 +180,27 @@ export function prepareCreation(command: Creation) {
 }
 export function createDatabase(client: SupabaseClient) {
   return {
+    async pveRolesRead(actor: Actor): Promise<PveRolesReadResult> {
+      const { data, error } = await client.rpc('pve_roles_read', { actor_id: actor.userId });
+      if (error || data === null) throw new Error('pve-roles-read-unavailable');
+      return data as PveRolesReadResult;
+    },
+    async savePveRole(actor: Actor, original: SavePveRoleCommand): Promise<FreeChangeResult<PveRolesState>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      if ('equipment' in command) {
+        const { weapon, offHand, head, body, feet } = command.equipment;
+        command.equipment = { weapon: weapon?.toLowerCase() ?? null, offHand: offHand?.toLowerCase() ?? null,
+          head: head?.toLowerCase() ?? null, body: body?.toLowerCase() ?? null, feet: feet?.toLowerCase() ?? null };
+      }
+      const { data, error } = await client.rpc('pve_roles_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code) || error.code === '55P03') return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('pve-role-command-unavailable');
+      }
+      if (data === null) throw new Error('pve-role-command-unavailable');
+      return data as FreeChangeResult<PveRolesState>;
+    },
     async deepRead(actor: Actor): Promise<DeepReadResult> {
       const { data, error } = await client.rpc('deep_read', { actor_id: actor.userId });
       if (error) throw new Error('deep-read-unavailable');

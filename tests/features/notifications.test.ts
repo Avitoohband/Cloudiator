@@ -15,6 +15,16 @@ function note(kind: GameNotification['kind'], summary: Partial<ActivitySummary> 
 }
 const woodland = { destination: 'Woodland Path' };
 
+it('shows the owner the frozen gear fallback and actual role progress on a settled expedition', () => {
+  expect(notificationLines(note('expedition', {
+    pveGearFallback: true, roleXp: { roleId: 'tank', amount: 1, level: 2, leveledUp: true },
+  }, woodland)).lines).toEqual([
+    'Some PvE gear is unavailable. Using worn gear.', '+1 Tank XP', 'Tank reached level 2.',
+  ]);
+  expect(notificationLines(note('expedition', { roleXpTooEasy: true }, woodland)).lines)
+    .toEqual(['This activity is too easy for role XP.']);
+});
+
 it('names a dungeon clear even after a member falls and lists only the credited room pay', () => {
   const result = note('dungeon', {
     result: 'defeat', success: false, dungeon: { id: 'wolf-den', terminalFight: 4, partyWon: true },

@@ -1,5 +1,5 @@
 import type { BattleLog, RevealedStage } from '../contracts/events.ts';
-import type { ActivitySnapshot, Catalog, DeepReadonly, Expedition, FighterSnapshot, Rules, Seed } from './types.ts';
+import type { ActivitySnapshot, BattleInput, Catalog, DeepReadonly, Expedition, FighterSnapshot, Rules, Seed } from './types.ts';
 import type { LootGrant } from './inventory.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
 import { CATALOG_V2, DEEP_DEPTHS, isNewExpeditionId, PVE_EXPEDITIONS } from './catalog-v2.ts';
@@ -10,7 +10,10 @@ import { seededRandom } from './random.ts';
 import { isRulesV3, isRulesV4, RETAINED_RULES, requireRetained } from './rules.ts';
 import { freezeDomain } from './types.ts';
 import { participantPotion } from './potions.ts';
+import { simulatePveExpeditionFight } from './party-combat.ts';
+import { buildElementProfile, effectivePveBuild, expeditionElementProfile, hasPveBow } from './pve-profile.ts';
 import { pveGearLoot, salvageLoot } from './pve-loot.ts';
+import { PVE_SOLO_TUNING } from './pve-solo-tuning.ts';
 import { frozenDungeonHumanFighter, monsterFighter } from './dungeon.ts';
 
 export type ExpeditionEncounter = { index: number; dependsOn: number | null; revealOffsetMs: number;
@@ -39,10 +42,18 @@ export function expeditionLoot(entry: Expedition, catalog: Catalog, rules: Rules
   return loot;
 }
 
+function pveSetup(snapshot: ActivitySnapshot) {
+  const pve = snapshot.pve;
+  const build = pve === undefined ? snapshot.build : effectivePveBuild(pve, snapshot.build, snapshot.starting.level);
+  const options = pve === undefined ? undefined : { pveRole: pve.role ?? undefined,
+    elements: buildElementProfile(build), hasBow: hasPveBow(build) };
+  return { build, options };
+}
+
 /**
  * Pure planner for any retained rules version (rules.ts). `rules` must be the retained rules of both the snapshot and its
- * build, so a trip is planned under the version that froze it and never a mixed one. The enemies, the fights and the catalog
- * are CATALOG_V1's in every version; the entry's rewards (XP, gold, gear chance) are the version's (`expeditionReward`).
+ * build, so a trip is planned under the version that froze it. Legacy routes retain catalog v1, with versioned rewards.
+ * The upper expedition routes and The Deep require v4 and use their catalog v2 recipes.
  * `rules` is the retained constant itself: a copy of a retained version, even an equal one, is refused with
  * `requireRetained`'s own message. Future catalog versions require explicit retained implementations.
  */
@@ -64,7 +75,10 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
   const id = choice.expeditionId, catalog = CATALOG_V1, base = catalog.expeditions[id];
   const entry: Expedition = { ...base, rewards: expeditionReward(rules, id) };
   if (snapshot.starting.level < entry.requiredLevel) throw new RangeError('Locked expedition');
-  const player = makeFighter(snapshot.build, 'expedition', rules), enemy = entry.enemy;
+  const { build, options } = pveSetup(snapshot);
+  const player = snapshot.pve?.build === undefined ? makeFighter(build, 'expedition', rules)
+    : frozenDungeonHumanFighter(build, snapshot.starting.level, rules);
+  const enemy = entry.enemy;
   const template: FighterSnapshot = { rulesVersion: rules.version, classId: null, stance: enemy.stance, attributes: enemy.attributes,
     maxHealth: enemy.maxHp, armor: enemy.armor, weaponDamage: enemy.damage, baseDamage: enemy.damage,
     attackIntervalMs: enemy.intervalMs, efficiency: 1, equipmentSilhouettes: [],
@@ -80,10 +94,13 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
   for (let i = 0; i < 3; i++) {
     const offset = (i + 1) * 1_200_000;
     const potion = participantPotion(player, snapshot.healthPotion, potionsLeft, rules);
-    const battleLog = simulateBattle({ battleId: `${snapshot.activityId}:encounter:${i + 1}`, rulesVersion: rules.version, rules,
+    const fight: BattleInput = { battleId: `${snapshot.activityId}:encounter:${i + 1}`, rulesVersion: rules.version, rules,
       fighters: [{ id: snapshot.gladiatorId, gladiatorId: snapshot.gladiatorId, name: 'Gladiator', snapshot: player, startingHealth: hp,
         ...(potion ? { potion } : {}) },
-        { id: `creature:${CREATURES[id][i]}:${i + 1}`, gladiatorId: null, name: enemy.name, snapshot: template }] }, `${seed}:encounter:${i + 1}`);
+        { id: `creature:${CREATURES[id][i]}:${i + 1}`, gladiatorId: null, name: enemy.name, snapshot: template }] };
+    const fightSeed = `${seed}:encounter:${i + 1}`;
+    const battleLog = options === undefined ? simulateBattle(fight, fightSeed)
+      : simulatePveExpeditionFight(fight, fightSeed, options, expeditionElementProfile(id, i + 1));
     potionsLeft -= battleLog.events.filter(event => event.kind === 'potion' && event.drinkerId === snapshot.gladiatorId).length;
     // Canonical seeded tie-breaks remain wins, including simultaneous defeat at zero HP.
     success = battleLog.winnerId === snapshot.gladiatorId;
@@ -104,7 +121,7 @@ export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Ru
 
 function deepTrip(depth: DeepDepth) {
   const route = DEEP_DEPTHS[depth];
-  return { id: `deep-${depth}`, name: 'The Deep', level: depth, enemies: route.enemies, deep: true, interval: 960_000, recovery: .15,
+  return { id: `deep-${depth}` as const, name: 'The Deep', level: depth, enemies: route.enemies, deep: true, interval: 960_000, recovery: .15,
     room: route.room, boss: route.boss, rarity: { common: .30, uncommon: .50, rare: .20 } };
 }
 
@@ -120,7 +137,9 @@ function expeditionTrip(id: NewExpeditionId) {
 function planNewSolo(snapshot: ActivitySnapshot, seed: Seed, rules: Rules,
   trip: ReturnType<typeof deepTrip> | ReturnType<typeof expeditionTrip>): ExpeditionPlan {
   if (snapshot.starting.level < trip.level) throw new RangeError('Locked trip');
-  const player = frozenDungeonHumanFighter(snapshot.build, snapshot.starting.level, rules);
+  const { build, options } = pveSetup(snapshot);
+  const tuning = options === undefined ? undefined : PVE_SOLO_TUNING[trip.id];
+  const player = frozenDungeonHumanFighter(build, snapshot.starting.level, rules);
   const encounters: ExpeditionEncounter[] = [], stages: RevealedStage[] = [];
   const { activityId, gladiatorId, cutoffMs } = snapshot;
   const stage = (kind: RevealedStage['kind'], offset: number, end: number, label: string, battleLog?: BattleLog) => {
@@ -132,13 +151,18 @@ function planNewSolo(snapshot: ActivitySnapshot, seed: Seed, rules: Rules,
   let hp = player.maxHealth, xp = 0, money = 0, success = false;
   let left = snapshot.healthPotion?.count ?? 0;
   for (const [index, enemy] of trip.enemies.entries()) {
+    const tuned = tuning?.[index];
     const last = index + 1 === trip.enemies.length;
     const offset = (index + 1) * trip.interval;
     const potion = participantPotion(player, snapshot.healthPotion, left, rules);
-    const log = simulateBattle({ battleId: `${activityId}:encounter:${index + 1}`, rulesVersion: rules.version, rules,
+    const fight: BattleInput = { battleId: `${activityId}:encounter:${index + 1}`, rulesVersion: rules.version, rules,
       fighters: [{ id: gladiatorId, gladiatorId, name: 'Gladiator', snapshot: player, startingHealth: hp, ...(potion ? { potion } : {}) },
-        { id: `creature:${enemy.creature}:${index + 1}`, gladiatorId: null, name: enemy.name, snapshot: monsterFighter(enemy, rules) }] },
-    `${seed}:encounter:${index + 1}`, trip.deep && last ? 'deep-final' : undefined);
+        { id: `creature:${enemy.creature}:${index + 1}`, gladiatorId: null, name: enemy.name,
+          snapshot: monsterFighter(tuned ? { ...enemy, ...tuned } : enemy, rules) }] };
+    const fightSeed = `${seed}:encounter:${index + 1}`;
+    const policy = trip.deep && last ? 'deep-final' : undefined;
+    const log = options === undefined ? simulateBattle(fight, fightSeed, policy)
+      : simulatePveExpeditionFight(fight, fightSeed, options, undefined, policy);
     left -= log.events.filter(event => event.kind === 'potion' && event.drinkerId === gladiatorId).length;
     const won = log.winnerId === gladiatorId, end = offset + log.durationMs;
     encounters.push({ index: index + 1, dependsOn: index ? index : null, revealOffsetMs: offset,

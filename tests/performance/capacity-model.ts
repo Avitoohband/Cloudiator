@@ -186,6 +186,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL44: fixed settings and catalogs, one home and up to six placements per player, and 48-hour invitations.
   'private.home_settings': { retention: 'singleton' }, 'private.home_tiers': { retention: 'singleton' },
   'private.home_trophies': { retention: 'singleton' }, 'private.homes': { retention: 'player' },
+  // At most one active/staged selection and four role presets and progress rows per gladiator.
+  'private.pve_role_selection': { retention: 'player' }, 'private.pve_role_presets': { retention: 'player' },
+  'private.pve_role_progress': { retention: 'player' },
   'private.home_placements': { retention: 'player' },
   'private.home_invites': { retention: 'operational', windowSlots: 2 * RETENTION.slotsPerDay },
   'private.season_awards': { retention: 'season' }, 'public.seasons': { retention: 'season' },

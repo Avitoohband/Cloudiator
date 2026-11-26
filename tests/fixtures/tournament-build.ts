@@ -199,8 +199,13 @@ function renamedLog(template: BattleLog, battleId: string, winner: TournamentEnt
   const to = new Map([[template.winnerId, winner], [loserId, loser]]);
   const rename = (combatant: string) => to.get(combatant)!.gladiatorId;
   const participants = template.participants.map(p => ({ ...structuredClone(p), id: rename(p.id), gladiatorId: rename(p.id), name: to.get(p.id)!.name })) as unknown as BattleLog['participants'];
-  const events = template.events.map(e => (e.kind === 'attack' ? { ...e, attackerId: rename(e.attackerId), defenderId: rename(e.defenderId) }
-    : e.kind === 'potion' ? { ...e, drinkerId: rename(e.drinkerId) }
-      : { ...e, winnerId: rename(e.winnerId), loserId: rename(e.loserId) }));
+  const events = template.events.map(e => {
+    switch (e.kind) {
+      case 'attack': return { ...e, attackerId: rename(e.attackerId), defenderId: rename(e.defenderId) };
+      case 'potion': return { ...e, drinkerId: rename(e.drinkerId) };
+      case 'victory': return { ...e, winnerId: rename(e.winnerId), loserId: rename(e.loserId) };
+      case 'ability': throw new Error('PvE ability event in tournament fixture');
+    }
+  });
   return { ...structuredClone(template), battleId, participants, events, winnerId: winner.gladiatorId };
 }

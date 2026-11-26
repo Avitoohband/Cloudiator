@@ -64,6 +64,8 @@ import { ChangeLookDialog } from '../character/ChangeLookDialog';
 import { lookSavedLine } from '../character/look-change';
 import { RosterPanel, type Roster } from '../character/RosterPanel';
 import { TitlePicker } from '../titles/TitlePicker';
+import { RolePicker } from '../roles/RolePicker';
+import { isPveVersion, PVE_VERSION } from '@domain/pve-profile';
 import { shownWornTitle, type WornAnswer } from '../titles/title-wear';
 import { ArrivalBannerView, ArrivalSlot } from '../arrivals/ArrivalBanner';
 import { useArrivals } from '../arrivals/useArrivals';
@@ -422,9 +424,27 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const socialGateway = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' &&
     gateway.friends && gateway.friendProfile && gateway.sparReplay
     ? gateway as FriendGateway & Required<Pick<GameGateway, 'friendProfile'>> : null;
-  const partyOwner = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' && hasV2Economy(game.rules)
+  const liveOwner = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string'
     ? `${requestAccount}:${owner.gladiatorId}` : null;
+  const partyOwner = hasV2Economy(game.rules) ? liveOwner : null;
   const { read: partyRead, refresh: refreshParties } = useDungeonParties(partyOwner, gateway.dungeonParties, open === 'schedule', game.slotIndex);
+  const rolesOwner = gateway.readPveRoles && isPveVersion(PVE_VERSION, game.rules.version) ? liveOwner : null;
+  const [roleRequest, setRoleRequest] = useState<{ owner: string; opener: HTMLElement } | null>(null);
+  const rolesOpen = rolesOwner !== null && roleRequest?.owner === rolesOwner;
+  const openRoles = useCallback((opener: HTMLElement) => {
+    if (rolesOwner) setRoleRequest({ owner: rolesOwner, opener });
+  }, [rolesOwner]);
+  const closeRoles = useCallback(() => {
+    setRoleRequest(null);
+    requestAnimationFrame(() => {
+      const opener = roleRequest?.opener;
+      if (opener && shown(opener)) opener.focus({ preventScroll: true });
+      else focusCamp();
+    });
+  }, [roleRequest]);
+  useEffect(() => {
+    if (roleRequest && !rolesOpen) setRoleRequest(null);
+  }, [roleRequest, rolesOpen]);
   const [partyRequest, setPartyRequest] = useState<{ owner: string; serial: number; entry: PartyEntry } | null>(null);
   const [partyCovers, setPartyCovers] = useState(false);
   const partySerial = useRef(0);
@@ -960,6 +980,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
         openShop={openSupporter} openShowoff={openShowoff} refreshLooks={refreshLook}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
+        onOpenRoles={rolesOwner ? openRoles : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}
         onWatchLive={openScene} battlePlanRequest={battlePlanRequest} planRequested={planRequested} onPlanShown={planShown}
         history={owner && reads ? { reads, nowMs, onWatch: (view, kind) => {
@@ -969,7 +990,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           openScene(withHistoryOrigin(view, { gladiatorId: owner.gladiatorId, kind }));
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
-        parties={partyRead ? { read: partyRead, open: openParty } : undefined} deepRequest={deepRequest}
+        parties={partyRead ? { read: partyRead, open: openParty } : undefined} onOpenRoles={rolesOwner ? openRoles : undefined} deepRequest={deepRequest}
         onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
@@ -1066,7 +1087,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
         {partyOpen && partyRead && owner && hasV2Economy(game.rules) && <DungeonPartyPanel key={partyOpen.serial} entry={partyOpen.entry} data={partyRead} owner={owner} gateway={gateway}
-          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty} refresh={refreshParties}
+          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty} refresh={refreshParties} onOpenRoles={rolesOwner ? openRoles : undefined}
         onWatch={activityId => openScene({ kind: 'dungeon', activityId, from: 'schedule' })} />}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         nowMs={nowMs}
@@ -1121,6 +1142,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}
           onClose={closeTitle} />
       )}
+      {rolesOpen && owner && <RolePicker key={owner.gladiatorId} owner={owner} rules={game.rules} gateway={gateway} onClose={closeRoles}
+        onSaved={() => { if (open === 'schedule') void refreshParties(); }} />}
       {returned.summary && owner && <AwaySummaryDialog key={owner.gladiatorId} summary={returned.summary}
         owner={owner} actor={ownActor} compact={compact} onClose={closeAwaySummary} />}
       {perf && <PerfOverlay phase={perfPhase.label} phaseKey={perfPhase.key} />}

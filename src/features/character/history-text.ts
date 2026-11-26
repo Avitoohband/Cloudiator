@@ -6,6 +6,7 @@
 // row and no longer names its opponent. Times go through the shared formatter in the form the device's clock setting asks for.
 import type { HistoryCounts, HistoryEntry, HistoryKind } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { roleXpLines } from '../roles/role-xp';
 import { CATALOG_V2 } from '@domain/catalog-v2';
 import type { ClockMode } from '../../lib/clock-setting';
 import type { OwnRewards } from '../../lib/api/reads';
@@ -98,7 +99,7 @@ function rewardParts(entry: HistoryEntry, rewards: OwnRewards | null | undefined
     return [entry.place !== null ? `${ordinal(entry.place)} place` : '', rewards.money > 0 ? `${rewards.money} gold` : '', rewards.renown > 0 ? `+${rewards.renown} renown` : '']
       .filter(Boolean);
   }
-  return [rewards.money > 0 ? `+${rewards.money} gold` : '', ...rewards.items.map(itemText)].filter(Boolean);
+  return [rewards.money > 0 ? `+${rewards.money} gold` : '', ...rewards.items.map(itemText), ...roleXpLines(rewards.roleXp)].filter(Boolean);
 }
 
 /** The destination's name, or "Expedition" for one this client does not know. */

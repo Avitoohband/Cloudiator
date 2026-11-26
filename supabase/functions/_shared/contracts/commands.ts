@@ -6,6 +6,7 @@ import type { SkinId } from '../domain/skins.ts';
 import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
 import type { HomeCommand } from './homes.ts';
+import type { SavePveRoleCommand } from './roles.ts';
 
 export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound'] as const;
 export type SeasonRewardSku = typeof SEASON_REWARDS[number];
@@ -120,7 +121,7 @@ export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; d
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
 export type ForgeValue = { itemId: string; upgrade: number; salvageSpent: number; salvageLeft: number };
 /** Actor identity is supplied by a verified session, never by any command field. */
-export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | HomeCommand | (Operation & (
+export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | HomeCommand | SavePveRoleCommand | (Operation & (
   // `appearance` is the look chosen at creation (supabase/functions/_shared/domain/appearance.ts). Absent (an older open tab): the
   // gladiator is stored with no appearance, the legacy look.
   | { kind: 'create-character'; name: string; classId: ClassId; allocation: Attributes; appearance?: Appearance }

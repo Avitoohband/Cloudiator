@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { leagueFor } from '../../supabase/functions/_shared/domain/arena.ts';
 import { validateBuild } from '../../supabase/functions/_shared/domain/build.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { CATALOG_V2 } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
 import { makeFighter } from '../../supabase/functions/_shared/domain/combat.ts';
 import { groupDungeon } from '../../supabase/functions/_shared/domain/dungeon-grouping.ts';
 import { planDungeonRun } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import { dungeonReward, expeditionReward, trainingCap, trainingPoints } from '../../supabase/functions/_shared/domain/economy.ts';
 import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
 import { historicalGearScore, applyXp, planInventoryGrant } from '../../supabase/functions/_shared/domain/inventory.ts';
+import { gearElementProfile, hasPveBow } from '../../supabase/functions/_shared/domain/pve-profile.ts';
 import { retainedRules } from '../../supabase/functions/_shared/domain/rules.ts';
 import { DEFAULT_EXECUTORS } from '../../supabase/functions/_shared/backend/jobs.ts';
 import { parseCommand } from '../../supabase/functions/_shared/backend/commands.ts';
@@ -69,6 +71,16 @@ describe('versioned PvE gear and rewards', () => {
     expect(makeFighter(build, 'expedition', rules).weaponDamage).toBe(21);
     expect(makeFighter(build, 'arena', rules).weaponDamage).toBe(16);
     expect(historicalGearScore([siltBlade], 0)).toBe(72);
+  });
+
+  it('gives ordinary catalog v2 gear its family’s PvE properties', () => {
+    const entry = CATALOG_V2.items['reedstring-bow:15:common'];
+    const bow = { ...siltBlade, catalogId: entry.id, tier: entry.tier, stats: entry.stats };
+    expect(hasPveBow({ ...adventurer, equipment: { ...gear, weapon: bow } })).toBe(true);
+    expect(gearElementProfile(entry.id, bow.origin, 'v2')).toEqual({ attack: { element: 'ember', basisPoints: 2500 } });
+    expect(gearElementProfile('sluiceplate:17:common', 'expedition', 'v2')).toEqual({ resistances: { frost: 1500 } });
+    expect(gearElementProfile('bow:30:common', 'expedition', 'v2')).toBeUndefined();
+    expect(gearElementProfile('bow:10:renown', 'renown', 'v1')).toBeUndefined();
   });
 
   it('does not lose Vitality or Precision at the 131-point Arena transition', () => {
@@ -133,11 +145,47 @@ describe('PvE jobs freeze content and variants', () => {
     expect(() => planExpedition({ ...solo, starting: { ...solo.starting, level: 14 } }, 'deep-proof', rules)).toThrow(RangeError);
   });
 
+  it('selects the calibrated Deep encounters only for a frozen PvE profile', () => {
+    const rules = retainedRules('v4');
+    const seed = 'deep-proof';
+    const original = planExpedition(solo, seed, rules);
+    const neutral = planExpedition({ ...solo, pve: { version: 'pve-v1', role: null } }, seed, rules);
+    expect(neutral.rewards).toEqual(original.rewards);
+    expect(neutral.encounters.map(fight => fight.revealOffsetMs)).toEqual(original.encounters.map(fight => fight.revealOffsetMs));
+    const enemyStats = (plan: typeof original) => plan.encounters.map(({ battleLog }) => {
+      const { maxHealth, armor } = battleLog.participants[1];
+      return { maxHealth, armor };
+    });
+    expect(enemyStats(original)).toEqual([{ maxHealth: 215, armor: 3 }, { maxHealth: 293, armor: 5 },
+      { maxHealth: 254, armor: 3 }, { maxHealth: 390, armor: 5 }]);
+    expect(enemyStats(neutral)).toEqual([{ maxHealth: 227, armor: 0.3 }, { maxHealth: 309, armor: 3.5 },
+      { maxHealth: 264, armor: 2.1 }, { maxHealth: 411, armor: 3.5 }]);
+    expect(original.encounters.every(({ battleLog }) => battleLog.pveVersion === undefined)).toBe(true);
+    expect(neutral.encounters.every(({ battleLog }) => battleLog.pveVersion === 'pve-v1')).toBe(true);
+
+    const pve = { version: 'pve-v1', role: { id: 'buffer', level: 3, ability: 'ward' } } as const;
+    const withRole = planExpedition({ ...solo, pve }, seed, rules);
+    expect(enemyStats(withRole)).toEqual(enemyStats(neutral));
+    expect(withRole.encounters[0].battleLog.participants[0].pveRole).toEqual(pve.role);
+    expect(withRole.encounters[0].battleLog.events).toContainEqual(expect.objectContaining({ kind: 'ability', ability: 'ward' }));
+    const final = withRole.encounters[3].battleLog;
+    expect(final.events.every(event => event.kind !== 'attack' || event.attackerId === solo.gladiatorId
+      || event.damage <= Math.floor(final.participants[0].maxHealth * .30))).toBe(true);
+  });
+
   it('runs a new expedition through the registered v4 worker and keeps legacy work under its own version', async () => {
-    const snapshot = { ...solo, choice: { kind: 'expedition', expeditionId: 'slatewater-ford' } } as const;
+    const entry = CATALOG_V2.items['reedstring-bow:15:common'];
+    const bow = { ...siltBlade, catalogId: entry.id, tier: entry.tier, stats: entry.stats };
+    const pve = { version: 'pve-v1', role: { id: 'ranger', level: 1, ability: 'longshot' },
+      build: { ...adventurer, equipment: { ...gear, weapon: bow } } } as const;
+    const snapshot = { ...solo, choice: { kind: 'expedition', expeditionId: 'slatewater-ford' }, pve } as const;
     const job: JobLease = { id: 'job', token: 'fence', expiresAtMs: 100_000, kind: 'simulation', activityId: 'run',
       gladiatorId: 'player', slotIndex: 1, rulesVersion: 'v4', snapshot, seed: 'ford-proof', attempt: 1 };
-    expect(await DEFAULT_EXECUTORS.v4?.simulation?.(job)).toMatchObject({ expeditionId: 'slatewater-ford', catalogVersion: 'v2' });
+    expect(await DEFAULT_EXECUTORS.v4?.simulation?.(job)).toMatchObject({ expeditionId: 'slatewater-ford', catalogVersion: 'v2',
+      encounters: expect.arrayContaining([expect.objectContaining({ battleLog: expect.objectContaining({
+        pveVersion: 'pve-v1', events: expect.arrayContaining([expect.objectContaining({ kind: 'ability', ability: 'longshot' })]),
+      }) })]),
+    });
     expect(() => planExpedition({ ...snapshot, rulesVersion: 'v3', build: { ...adventurer, rulesVersion: 'v3' } }, 'ford-proof', retainedRules('v3'))).toThrow(RangeError);
   });
 
@@ -177,6 +225,19 @@ describe('PvE jobs freeze content and variants', () => {
     const attacks = result.fights.flatMap(fight => fight.log.events.filter(event => event.kind === 'attack'));
     expect(attacks.some(event => event.targetReason === 'hardest-hitter')).toBe(true);
     expect(result.catalogVersion).toBe('v2');
+
+    const pve = { version: 'pve-v1', role: { id: 'buffer', level: 1, ability: 'rally' } } as const;
+    const withRoles = planDungeonRun({ ...input, ...threat, pveVersion: 'pve-v1',
+      seats: threat.seats.map(seat => seat.kind === 'human' ? { ...seat, pve } : seat) }, 'fight-proof', rules);
+    expect(result.boss).toMatchObject({ maxHp: 2091 });
+    expect(withRoles).toMatchObject({ dungeonMode: 'challenge', catalogVersion: 'v2', boss: { ...result.boss, maxHp: 2504 } });
+    expect(result.fights[0].log.participants.filter(unit => unit.side === 1).map(unit => [unit.maxHealth, unit.armor]))
+      .toEqual([[205, 4], [205, 4], [205, 4]]);
+    expect(withRoles.fights[0].log.participants.filter(unit => unit.side === 1).map(unit => [unit.maxHealth, unit.armor]))
+      .toEqual([[221, 0.4], [221, 0.4], [221, 0.4]]);
+    expect(withRoles.fights[0].log.events).toContainEqual(expect.objectContaining({ kind: 'ability', ability: 'rally' }));
+    expect(withRoles.fights.flatMap(fight => fight.log.events))
+      .toContainEqual(expect.objectContaining({ kind: 'attack', targetReason: 'hardest-hitter' }));
   });
 });
 

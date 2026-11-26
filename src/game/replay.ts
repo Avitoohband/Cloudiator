@@ -2,7 +2,7 @@
 // BattleLog: health comes from the logged healthAfter values and the result from the logged
 // victory. Nothing is simulated, recalculated or rewarded, and no Phaser, React or combat engine
 // is imported. Playback is a position in log milliseconds, so it is independent of frame rate.
-import type { ActivitySummary, BattleLog, BattleVictory, RevealedStage, RevealedTimeline } from '@contracts/events';
+import type { ActivitySummary, BattleAction, BattleLog, BattleVictory, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { GameGateway } from '../lib/api/gateway';
 import { replayKept } from '../lib/replay-retention';
 
@@ -86,6 +86,7 @@ export function reduceReplay(log: BattleLog, throughMs: number): ReplayFrame {
     for (const event of groups[g].events) {
       appliedEvents += 1;
       if (event.kind === 'victory') { victory = event; continue; }
+      if (event.kind === 'ability') continue;
       const target = event.kind === 'potion' ? event.drinkerId : event.defenderId;
       hp[target === first.id ? 0 : 1] = event.healthAfter;
     }
@@ -199,10 +200,21 @@ export type ReplayLine = {
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
 
+export function replayAttackLine(event: Readonly<BattleAction>, name: (id: string) => string): Pick<ReplayLine, 'kind' | 'text'> {
+  const attacker = name(event.attackerId);
+  const defender = name(event.defenderId);
+  const health = ` ${defender} ${event.healthBefore} → ${event.healthAfter} HP.`;
+  const [kind, text] = !event.hit ? ['evade', `${attacker} attacks ${defender} and misses: ${defender} evades.`] as const
+    : event.critical ? ['critical', `${attacker} lands a critical hit on ${defender} for ${event.damage} damage.${health}`] as const
+      : event.defend ? ['defend', `${attacker} hits ${defender} for ${event.damage} damage; ${defender}’s defensive stance softens the blow.${health}`] as const
+        : ['hit', `${attacker} hits ${defender} for ${event.damage} damage.${health}`] as const;
+  return { kind, text };
+}
+
 /** One plain-text line per log event, with the logged names and numbers. */
 export function replayLines(log: BattleLog): ReplayLine[] {
   const name = (id: string) => log.participants.find(p => p.id === id)?.name ?? id;
-  return groupReplay(log).flatMap(group => group.events.map(event => {
+  return groupReplay(log).flatMap(group => group.events.filter(event => event.kind !== 'ability').map(event => {
     const at = `${seconds(event.elapsedMs)} · `;
     if (event.kind === 'potion') {
       const drinker = name(event.drinkerId), max = log.participants.find(p => p.id === event.drinkerId)!.maxHealth;
@@ -217,13 +229,7 @@ export function replayLines(log: BattleLog): ReplayLine[] {
             : `Time is up with equal shares of health. A seeded tie-break names ${winner} the winner.`;
       return { sequence: event.sequence, groupIndex: group.index, elapsedMs: event.elapsedMs, kind: 'victory' as const, text: at + text };
     }
-    const attacker = name(event.attackerId);
-    const defender = name(event.defenderId);
-    const health = ` ${defender} ${event.healthBefore} → ${event.healthAfter} HP.`;
-    const [kind, text] = !event.hit ? ['evade', `${attacker} attacks ${defender} and misses: ${defender} evades.`] as const
-      : event.critical ? ['critical', `${attacker} lands a critical hit on ${defender} for ${event.damage} damage.${health}`] as const
-        : event.defend ? ['defend', `${attacker} hits ${defender} for ${event.damage} damage; ${defender}’s defensive stance softens the blow.${health}`] as const
-          : ['hit', `${attacker} hits ${defender} for ${event.damage} damage.${health}`] as const;
+    const { kind, text } = replayAttackLine(event, name);
     return { sequence: event.sequence, groupIndex: group.index, elapsedMs: event.elapsedMs, kind, text: at + text };
   }));
 }

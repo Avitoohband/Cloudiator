@@ -32,6 +32,44 @@
   margin: 0;
 }
 
+.rolesHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 12px;
+}
+
+.rolesHeader .name, .rolesHeader .class {
+  grid-column: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.roleActions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rolesButton {
+  min-height: 44px;
+  padding: 5px 11px;
+}
+
+@media (max-width: 560px) {
+  .rolesHeader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .roleActions {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 2px;
+  }
+}
+
 /* After a wear: "You now wear {name}." A polite live region, there from the start and boxless while empty. */
 .titleStatus {
   margin: -0.4rem 0 1rem;

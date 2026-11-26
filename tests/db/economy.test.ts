@@ -92,7 +92,7 @@ async function reapplyEconomy() {
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
-  for (const [number, name] of [[37, 'friends'], [38, 'parties']] as const) {
+  for (const [number, name] of [[37, 'friends'], [38, 'parties'], [44, 'homes']] as const) {
     const source = readFileSync(new URL(`${number}-${name}.sql`, folder), 'utf8');
     const restatements = source.match(new RegExp(`-- BEGIN SQL${number} RESTATEMENTS\\r?\\n([\\s\\S]+?)-- END SQL${number} RESTATEMENTS`));
     if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);

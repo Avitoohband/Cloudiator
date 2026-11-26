@@ -14,6 +14,9 @@ export type SceneEvents = {
    * instead, since Patch 1.9 (Task 11).
    */
   'open-merchant': { merchant: 'weapons' | 'armor' | 'healer' };
+  'open-home': Record<string, never>;
+  /** The current camp layout had no cot for these actors who prefer the Sleep routine. */
+  'home-rest-overflow': { slotIndex: number; actorIds: string[] };
   /**
    * Scene or UI to the shell (Task 13.8): open an expedition, or a battle replay (at one stage, or the first), as a
    * full-screen scene over the camp; `return-camp` closes it (the scene's Back button). `from` names the menu that opened it

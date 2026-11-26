@@ -17,6 +17,7 @@ import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/cr
 import { PETS, renderPets } from './generators/pets.mjs';
 import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
+import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
 import { renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
@@ -141,6 +142,17 @@ addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects
 // ----------------------------------------------------------------- close-up battle backdrops
 addAtlas('closeups', 'battle/closeups.png', renderCloseups(), 'backdrop', src('generators/closeups.mjs'), { columns: 1 });
 
+// ----------------------------------------------------------------- homes
+const HOME_SOURCE = src('generators/homes.mjs');
+const homes = renderHomes();
+const entrance = renderHomeEntrance();
+addAtlas('camp-homes', 'camp/homes.png', propFrames([entrance]), 'props', HOME_SOURCE, { columns: 1 }, [src('generators/props.mjs')]);
+const homeEntrance = { atlas: 'camp-homes', prop: {
+  id: 'home-entrance@29,35', frame: entrance.name, x: 29, y: 35, w: entrance.footprint.w, d: entrance.footprint.d,
+  sortY: entrance.sortY, layer: entrance.layer, occludes: entrance.occludes, walkable: entrance.walkable, interact: 'home',
+} };
+addAtlas(homes.art.atlas, 'homes/room.png', homes.frames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 710 }, [src('generators/props.mjs')]);
+
 // ----------------------------------------------------------------- manifest
 const actionMap = (prefix, actions, ne) => Object.fromEntries(actions.map(a => [a, {
   se: `${prefix}/${a}/se`, ...(ne.includes(a) ? { ne: `${prefix}/${a}/ne` } : {}),
@@ -190,6 +202,7 @@ const manifest = {
   campSeasonal: {
     christmas: { atlas: 'camp-christmas', props: campChristmasProps(camp, meta(christmas)) },
   },
+  homes: { ...homes.art, entrance: homeEntrance },
   campLife: {
     atlas: 'camp-animals',
     animals: CAMP_ANIMAL_IDS.map(id => ({ id, animations: actionMap(`camp-animal-${id}`, CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_ACTIONS) })),

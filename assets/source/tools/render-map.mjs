@@ -77,6 +77,7 @@ function addProps(key, props) {
   }
 }
 addProps(map.propsAtlas, map.props);
+if (mapId === 'camp') addProps(manifest.homes.entrance.atlas, [manifest.homes.entrance.prop]);
 if (campScenery) {
   const christmas = manifest.campSeasonal.christmas;
   addProps(christmas.atlas, christmas.props);

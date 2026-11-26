@@ -405,10 +405,14 @@ export function isPresence(request: Request): boolean {
 function socialRead(route: Route): Promise<void> | undefined {
   const request = route.request();
   if (request.method() !== 'POST') return;
-  let kind: unknown;
-  try { kind = (request.postDataJSON() as { kind?: unknown } | null)?.kind; } catch { return; }
-  if (kind === 'read-friends') return emptyFriends(route);
-  if (kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
+  let body: { kind?: unknown; pane?: unknown } | null;
+  try { body = request.postDataJSON() as typeof body; } catch { return; }
+  if (body?.kind === 'read-friends') return emptyFriends(route);
+  if (body?.kind === 'read-dungeon-parties') return json(route, { ok: false, code: 'unavailable' }, 503);
+  if (body?.kind === 'read-homes' && body.pane === 'notifications') {
+    if (!readerOf(request)) return json(route, { ok: false, code: 'unauthenticated' }, 401);
+    return json(route, { ok: true, value: { rows: [], nextCursor: null, unread: { count: 0, latestAtMs: null } } });
+  }
 }
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });

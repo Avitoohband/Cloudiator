@@ -1,5 +1,10 @@
 # Level and attribute caps (Cloudiator 2.0)
 
+> **Superseded 2026-11-26: Avi chose a level cap of 30** and game content for levels 15–30. The 2.0 design will retune
+> the caps for level 30 and aim closer to 2.0’s own Arena placements. The level-20 choices below, including the 100-point
+> budget, Training curve, player copy, cutover and balance checks, document the archived candidate on `codex/2.0-caps` at `b77cf78`.
+> [2.0 scope decision, idea 113](2026-10-29-next-patch-ideas.md)
+
 Avi approved the mockup and level and attribute caps for Patch 2.0 on 2026-11-25. A balance simulation is required before release. [Open the clickable mockup](../../../.superpowers/design/2026-11-25-progression-cap/mockup.html)
 
 ## Why and goals

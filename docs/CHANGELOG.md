@@ -30,29 +30,29 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 ### Built
 
-- Change your look, worn title and tournament entry up to 200 times a game day in all. Unchanged choices don’t count. Each account gets up to 1,000 saved actions a game day. After that, you’ll see "Too many actions today. Try again tomorrow."
-- Buying from other players on the Marketplace unlocks when your gladiator reaches level 3. Selling, listing and the shops are open from the start, and new gladiators still get 100 gold.
+- New gladiators get 100 gold and can shop, list and sell. Marketplace buying opens at level 3. Per game day, change looks, worn titles and tournament entries up to 200 times and save up to 1,000 actions. Unchanged choices don’t count.
 - Tournaments: dates under the leagues (Latest and Earlier) open each league's past seven days: brackets, placements and bout replays. Finished tournaments say when replays expire and which round you were eliminated in.
 - Daily reward: the gift button by Messages has a gold dot when ready. Claim once a day from 00:00 UTC: Days 1 to 6 give 10 to 20 gold; Day 7 gives 1 salvage and 2 renown (full bag: 4 gold for the salvage). Miss a day: back to Day 1.
 - The Healer sells stamina potions for 20 gold (+30 stamina, max 2 a game day) and health potions for 15. Stacks hold up to 10. Below the Stance threshold (40% default), a health potion heals 40% automatically once per fight. Replays show it.
-- Salvage unused gear from its card, even account-bound gear: 1, 2 or 3 salvage by item level, plus 1 for uncommon and 2 for rare. Salvage cannot be undone.
-- The Forge, the third section of Inventory and shops, upgrades a weapon with salvage: +1, +2 and +3 cost 2, 4 and 6, and each adds damage. Upgrades stay with the weapon, and every card names it, such as Sword +2.
+- Salvage unused gear from its card, even if bound. Get 1–3 by level, +1 uncommon or +2 rare. It's final. The Forge in Inventory and shops uses 2/4/6 salvage for +1/+2/+3 weapon upgrades. They add damage, stay on weapons and show on cards.
 - Supporter shop, a new section of Inventory and shops: the Supporter Banner ($2.99), a camp dog that follows your gladiator ($3.99) and +10 bag slots ($1.99 or 300 renown, up to 90). Pay on PayPal's page; a card works without an account.
 - Choose your banner and pet under Looks in My gladiator › Worn equipment. Redeem each giveaway code once per account in the Supporter shop. Nothing paid gives a combat bonus, and a fully refunded item is taken back.
 - ✦ Showoff card on every gladiator's card opens a big card with the gladiator's portrait, worn gear, titles and four achievements. It shows nothing private.
 - Menus are smaller and scroll by default. Switch between one scrolling list and pages, and between Small, Medium and Large menus, from the two buttons at the top of any menu or in Settings.
 - Combat: critical hits are rarer but stronger, and Precision raises their damage (up to double). In the Arena, health is 123 + 3.25 per Vitality, each weapon plays its own way, Spear and Bow beat sword and shield, renown weapons aim better.
-- Arena evenings: each entry fights 3 bouts against 3 different opponents. Every bout pays renown (5 for a win and 1 for a loss against a player) and moves your rating half as much as before.
-- Leagues: Platinum and Diamond now sit between Gold and Champion. At a season's end the lowest win rates of a busy league can drop one league; a newly promoted gladiator is safe for that season and the next.
-- Dungeon bosses are tougher, fight longer and grow with the party's armor. Hired helpers are stronger and boss rewards are larger. Troll Hall hits hard: bring medium or heavy armor.
-- Every gladiator gets one free attribute reset with 2.0: in Plan a build choose Use free reset and place your points again. Your class stays.
+- Face 3 different Arena foes nightly. Player wins earn 5 renown, losses 1. Rating changes halve. Platinum and Diamond sit between Gold and Champion. Low win rates risk demotion at season end. Promotion protects you through the next season.
+- Dungeon bosses fight harder and longer, grow with party armor and pay more. Hired helpers are stronger. Wear medium or heavy armor for Troll Hall. In Plan a build, Use free reset lets you place your points again once and keep your class.
 
 ### Planned
 
 - Choose Wide in Settings for more room on large screens in Inventory and shops, My gladiator and Marketplace. Sound starts off. Use the speaker or control music (30%) and effects (60%) separately in Settings.
 - Open Friends from Gladiators. Free spars use builds at acceptance. Replays last seven days. Spars give no rewards or rating changes. Invite friends to an afternoon dungeon. A hired fighter fills a duo's third seat. Auto grouping stays.
-- Pet cats, dogs, rabbits and birds. Townsfolk gather behind Arena spectators every evening. Hide the Dec 1–31 UTC Christmas snow, lights, tree and wreaths in Settings. Level caps at 20 and base points at 100, plus gear and class bonuses.
+- Pet cats, dogs, rabbits and birds. Townsfolk gather behind Arena spectators nightly. Hide Dec 1–31 UTC Christmas snow, lights, tree and wreaths in Settings. Build a home, show off trophies and invite friends over.
 - The 28-day Season pass has free and $4.99 cosmetic tracks with rewards at 7 and 21 claimed days. Daily reward is separate. Buy $2.99 skins in the Supporter shop and equip under Looks. Use Show gear on the gladiator card.
+- Reach level 30 with revised base attribute and Training caps. Explore tougher expeditions at 15, 20, 25 and 30 and dungeons at 17, 22 and 27. Find drop-only weapons and armor for levels 15–30. See how much XP each expedition pays.
+- Set a battle plan before fights. Choose a stance, potion timing and targets. Build and level PvE roles such as tank, summoner, buffer and ranged damage dealer. Roles have distinct abilities, with elemental damage and defense in PvE.
+- Enter The Deep, a weekly solo delve from level 15. Try harder party runs and solo or party raids. Rescue a prince in a dragon dungeon for parties. Guild raids follow guilds. Plan multiday rotations for Training, fights, trips and Rest.
+- Timed crossover events offer skins to buy and titles to earn. Licensed events arrive once partners grant permission. Buyers can keep wearing their skins after the event. How to earn the new Maximus title will be announced.
 
 ## 1.9.2 — Spending attribute points (2026-11-20)
 

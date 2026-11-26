@@ -265,6 +265,7 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
      Open extra Training room at level 20. Adjust characters above the caps while preserving their leagues and history.
      Avi chose “one shared free reset if both ship together” for the cap and combat balance (idea 98). Include a class guide
      in the release message (idea 22) and run a balance simulation before release.
+     **Superseded 2026-11-26: Avi chose a level cap of 30** and a fresh cap and Arena placement tuning pass for 2.0 (idea 113).
 111. **Season pass (Avi, 2026-11-25).** Avi approved the [design and mockup](2026-11-25-season-pass-design.md) for 2.0,
      with “$4.99 once per season for the cosmetic track” and a free track for all players. The free track offers Oak and
      Pine banners. The cosmetic track offers the Ember banner and Ember hound. A season lasts 28 days, with milestones
@@ -277,3 +278,18 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
      their prices and copy. **Superseded 2026-11-25: Avi chose** “skins shows over gear, a toggle to see gear can be showen in the gladiator card”.
      A replay reads the current skin at open, over recorded gear. Seek lasting wear rights after partner events. See the approved
      [design and mockup](2026-11-25-skins-design.md).
+
+113. **Bring future game content into 2.0 (Avi, 2026-11-26).** “I want all game content (from future updates) to be in 2.0”.
+     This expands the 2.0 scope and moves the release out by weeks. Avi accepted four recommendations.
+
+     1. Set the level cap to 30 and build game content for levels 15–30. Retune the caps for level 30 and aim closer to 2.0’s own
+        Arena placements. The superseded level-20 build is preserved on `codex/2.0-caps` at `b77cf78`. A prior read-only check
+        of 21 human players against production data projected seven Gold players into Diamond under that build’s placement rules.
+     2. Ship the limited-time event system for skins and titles in 2.0, ready to switch on. Licensed content can follow once a
+        partner agrees. Buyers keep their skins after an event ends, as Avi decided on 2026-11-25 (ideas 90 and 112).
+     3. Put solo and party raids in 2.0. Guild raids follow guilds (idea 44).
+     4. Codex designs three to four features at a time. Avi approves each mockup before its build. **Batch 1, now:** PvE to 30
+        (Tougher expeditions and The Deep), PvE builds and party roles, More strategy in fights, and Homes and trophies.
+        **Batch 2, later:** Raids and The dragon, Plan several game days ahead, and the crossover event system and Maximus title.
+
+     Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).

@@ -21,7 +21,8 @@
     {
       "id": "homes",
       "title": "Homes and trophies",
-      "body": "Build a home, show off your trophies, and invite friends over as guests."
+      "body": "Build a home, show off your trophies, and invite friends over as guests.",
+      "patch": "2.0"
     },
     {
       "id": "wider-menus",
@@ -32,7 +33,7 @@
     {
       "id": "progression-cap",
       "title": "Level and attribute caps",
-      "body": "Level 20 is the maximum. You can earn up to 100 base points across the five attributes. Gear and class bonuses are added on top. Level 20 opens more room to earn points through Training. Gladiators above either cap will be adjusted and keep their Arena league and history. Existing gladiators get one optional free attribute reset. The cap and combat changes share that reset if they arrive together. Look for class tips in Messages.",
+      "body": "Level 30 is the maximum. We’re still tuning how many base attribute points you can earn and how Training awards them. Gear and class bonuses are added on top. Gladiators above the limits will be adjusted and keep their history. Existing gladiators get one optional free attribute reset for the cap and combat changes. Look for class tips in Messages.",
       "patch": "2.0"
     },
     {
@@ -50,22 +51,26 @@
     {
       "id": "strategy",
       "title": "More strategy in fights",
-      "body": "Fights depend less on luck: set a battle plan before a fight, such as your stance, when to drink a potion, and whom to target."
+      "body": "Fights depend less on luck: set a battle plan before a fight, such as your stance, when to drink a potion, and whom to target.",
+      "patch": "2.0"
     },
     {
       "id": "pve-roles",
       "title": "PvE builds and party roles",
-      "body": "Party roles such as tank, summoner, buffer, and ranged damage dealer, each with its own builds and abilities, plus elemental damage and defense for PvE and dungeons, and role levels that let players progress in a role."
+      "body": "Party roles such as tank, summoner, buffer, and ranged damage dealer, each with its own builds and abilities, plus elemental damage and defense for PvE and dungeons, and role levels that let players progress in a role.",
+      "patch": "2.0"
     },
     {
       "id": "expedition-xp",
       "title": "Tougher expeditions",
-      "body": "Higher-level expeditions are coming with 2.1, along with harder party challenges and The Deep, a planned solo delve. The XP bar arrives with 1.9."
+      "body": "Take on higher-level expeditions, harder party challenges and The Deep, a solo delve. See how much XP each expedition pays.",
+      "patch": "2.0"
     },
     {
       "id": "rotations",
       "title": "Plan several game days ahead",
-      "body": "Build repeating rotations across multiple game days so you can decide when to train, fight, explore, and rest. Unlock requirements are still in design."
+      "body": "Build repeating rotations across multiple game days so you can decide when to train, fight, explore, and rest. Unlock requirements are still in design.",
+      "patch": "2.0"
     },
     {
       "id": "camp-life",
@@ -76,7 +81,7 @@
     {
       "id": "seasonal",
       "title": "Events and seasonal camp themes",
-      "body": "From December 1 through 31 (UTC) each year, camp gets snow on the ground, steady lights, a Christmas tree and wreaths. Decorations are on by default. Turn them off in Settings. Halloween decorations and timed events are planned for later.",
+      "body": "From December 1 through 31 (UTC) each year, camp gets snow on the ground, steady lights, a Christmas tree and wreaths. Decorations are on by default. Turn them off in Settings. Halloween decorations and seasonal events are planned for later.",
       "patch": "2.0"
     },
     {
@@ -99,8 +104,9 @@
     },
     {
       "id": "crossovers",
-      "title": "Licensed crossover skins and titles",
-      "body": "After 2.0, we want to work with other games, creators and brands on licensed crossover events. Each event can offer a skin to buy for a limited time and may include a title to earn. Skins change appearance only, with no combat bonuses. Every crossover needs the rights holder's or creator's permission. We want buyers to be able to keep wearing their skins after the event ends."
+      "title": "Limited-time skins and titles",
+      "body": "In 2.0, limited-time events can offer skins to buy and titles to earn. Licensed crossovers with other games, creators, and brands can follow once a partner agrees. You can keep wearing any skin you buy after its event ends. Skins change appearance only.",
+      "patch": "2.0"
     },
     {
       "id": "daily-reward",
@@ -117,7 +123,7 @@
     {
       "id": "harder-bosses",
       "title": "Harder bosses and gear you cannot buy",
-      "body": "Dungeon bosses become a real challenge: fights last about twice as long, no boss hit takes more than 30% of a gladiator's health, and a full party at the dungeon level wins about one time in four. Dungeon helpers get stronger, so a solo run with two helpers wins about one time in ten, and adding a player never makes a party's chances noticeably worse. Boss rewards go up so a run still pays about what it pays today. Troll Hall is hardest for light armor: bring medium or heavy armor. Gear above level 10 is never sold in shops: level 12 weapons and armor, including new kinds with their own looks, drop only from dungeon bosses. Higher levels follow with 2.1.",
+      "body": "Dungeon bosses become a real challenge: fights last about twice as long, no boss hit takes more than 30% of a gladiator's health, and a full party at the dungeon level wins about one time in four. Dungeon helpers get stronger, so a solo run with two helpers wins about one time in ten, and adding a player never makes a party's chances noticeably worse. Boss rewards go up so a run still pays about what it pays today. Troll Hall is hardest for light armor: bring medium or heavy armor. Gear above level 10 is never sold in shops: level 12 weapons and armor, including new kinds with their own looks, drop only from dungeon bosses.",
       "patch": "2.0"
     },
     {
@@ -129,7 +135,7 @@
     {
       "id": "league-rework",
       "title": "More leagues, and falling back",
-      "body": "Platinum and Diamond join between Gold and Champion; Silver, Gold and Champion keep their thresholds. The new leagues stay empty until higher levels arrive with 2.1. Leagues can also be lost: at the end of each season the few gladiators with the lowest win rate in a league drop one league, if they fought enough bouts. A gladiator just promoted is safe for one season. New league badges and titles are coming too.",
+      "body": "Platinum and Diamond join between Gold and Champion. At the end of each season, the few gladiators with the lowest win rate in a league drop one league if they fought enough bouts. A gladiator just promoted is safe for one season. New league badges and titles are coming too.",
       "patch": "2.0"
     },
     {
@@ -153,13 +159,14 @@
     {
       "id": "more-content",
       "title": "Higher levels and more content",
-      "body": "New expeditions at levels 15, 20, 25, and 30, dungeons at levels 17, 22, and 27, drop-only gear for levels 15 to 30 with more new weapons and armor, and much more.",
-      "patch": "2.1"
+      "body": "The level cap is 30. New expeditions open at levels 15, 20, 25, and 30, and new dungeons at levels 17, 22, and 27. Gear for levels 15–30, including new weapons and armor, comes only from drops.",
+      "patch": "2.0"
     },
     {
       "id": "raids",
       "title": "Raids",
-      "body": "Gladiators go together on big raids, in solo and guild versions. Details are still open."
+      "body": "Take on raids solo or with a party in 2.0. Guild raids are planned for after guilds arrive.",
+      "patch": "2.0"
     },
     {
       "id": "season-pass",
@@ -176,12 +183,14 @@
     {
       "id": "dragon",
       "title": "The dragon",
-      "body": "A huge dragon is coming: a dragon dungeon for parties, and a quest to save the prince it holds."
+      "body": "A huge dragon is coming: a dragon dungeon for parties, and a quest to save the prince it holds.",
+      "patch": "2.0"
     },
     {
       "id": "maximus-title",
       "title": "The Maximus title",
-      "body": "A new title, Maximus. How to earn it will be announced."
+      "body": "A new title, Maximus. How to earn it will be announced.",
+      "patch": "2.0"
     }
   ]
 }

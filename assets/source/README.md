@@ -75,6 +75,7 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
 - `generators/maps.mjs`: camp and expedition layouts, covering zones, stations, walkability, path
   graphs, lights and routes. The camp's manifest carries a separate optional placement table for Christmas, short animal routes and rear crowd posts.
 - `generators/effects.mjs`: combat effects and 16×16 icons.
+- `generators/pve-icons.mjs`: role, ability and element icons appended to the effects icon atlas.
 - `generators/closeups.mjs`: the side-on close-up battle backdrops (Task 14): the arena (sand floor, curved
   podium wall with banners and braziers, crowd stands, a calm editor's box behind the fighters), the tournament
   arena (Task 28) and one per expedition (woodland clearing, ruined outpost, mountain snowfield). Each is 320×128

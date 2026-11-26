@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DungeonId } from '@contracts/commands';
 import type { DungeonPartiesRead, DungeonPartyCommand, DungeonPartyInvite } from '@contracts/parties';
+import type { PveRoleSummary } from '@contracts/roles';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
 import { keepsAttempt } from '../../lib/api/command-attempt';
@@ -11,6 +12,7 @@ import { useClockMode } from '../../lib/clock-setting';
 import { placeCard } from '../character/ProfileCard';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import type { MenuPlace } from '../shell/menu-prefs';
+import { pveRoleLabel } from '../roles/role-text';
 import { afternoonText, dungeonName, INVITE_CLOSED, PARTY_CANCELLED, PARTY_CHANGED, partyInviteText, partyRefusal } from './party-text';
 import styles from './DungeonPartyPanel.module.css';
 
@@ -23,16 +25,20 @@ type Flight = { command: DungeonPartyCommand; name: string | null };
 type InviteRead = { kind: 'ready'; invite: DungeonPartyInvite } | { kind: 'expired' | 'failed' };
 const SEAT_LABEL = { leader: 'Leader', pending: 'Invite sent', accepted: 'Accepted' } as const;
 
-function Seat({ name, status, level, action }: { name: string; status?: string; level?: number; action?: ReactNode }) {
-  return <li className={styles.seat}><strong>{name}{level !== undefined && <small>Level {level}</small>}</strong>
+function Seat({ name, status, level, role, action }: {
+  name: string; status?: string; level?: number; role?: PveRoleSummary | null; action?: ReactNode;
+}) {
+  return <li className={styles.seat}><strong>{name}{level !== undefined && <small>Level {level}</small>}
+    {role !== undefined && <small>{pveRoleLabel(role)}</small>}</strong>
     {status && <span className={styles.seatState}>{status}</span>}{action}</li>;
 }
 
-export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, clock, compact, menuPlace, onCover, onClose, onWatch, refresh }: {
+export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, clock, compact, menuPlace, onCover, onClose, onWatch, refresh, onOpenRoles }: {
   entry: PartyEntry; data: DungeonPartiesRead; owner: { gladiatorId: string; name: string }; baseStamina: number;
   gateway: GameGateway; clock: DisplayClock; compact: boolean; menuPlace: MenuPlace;
   onCover(value: boolean): void; onClose(): void; onWatch(activityId: string): void;
   refresh(): Promise<DungeonPartiesRead | null>;
+  onOpenRoles?(opener: HTMLElement): void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -190,6 +196,10 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
     };
     announcement = lines[departure.status];
     content = <>{departure.status === 'preparing' && context}<p className={styles.note}>{announcement}</p>
+      {departure.members && departure.members.length > 0 && <>
+        <p className={styles.copy}>Roles locked for this run.</p>
+        <ul>{departure.members.map(member => <Seat key={member.gladiatorId} name={member.name} role={member.pveRole} />)}</ul>
+      </>}
       {departure.status !== 'preparing' && <footer className={styles.foot}>{watch && action('Watch live', () => onWatch(watch), { primary: true })}{back}</footer>}</>;
   } else if (view === 'pick') {
     const friends = data.friends.filter(friend => !party?.members.some(member => member.gladiatorId === friend.gladiatorId));
@@ -207,14 +217,23 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       <footer className={styles.foot}>{back}</footer></>;
   } else if (party) {
     const full = party.members.filter(member => member.status !== 'pending').length === 3;
+    const ownRole = party.members.find(member => member.gladiatorId === owner.gladiatorId)?.pveRole;
     announcement = full ? 'Party full' : leader ? seatAnnouncement : 'You’re in the party.';
     content = <>{context}
       {!leader && <p className={styles.note}>You’re in the party.</p>}
       {full && <p className={styles.note}>Party full</p>}
       <ul>{party.members.map(member => <Seat key={member.gladiatorId} name={member.name} status={SEAT_LABEL[member.status]}
+        role={member.status === 'pending' ? undefined : member.pveRole}
         action={leader && member.status === 'pending' ? action('Cancel invite', () => send({ kind: 'cancel-dungeon-party-invite',
           partyId: party.id, inviteId: member.inviteId, expectedVersion: party.version }), { name: `Cancel invite for ${member.name}` }) : undefined} />)}
         {Array.from({ length: Math.max(0, 3 - party.members.length) }, (_, index) => <Seat key={index} name="Open seat" />)}</ul>
+      {ownRole !== undefined && <>
+        <div className={styles.entry}>
+          <div><strong>Your role</strong><small>{pveRoleLabel(ownRole)}</small></div>
+          {onOpenRoles && <button type="button" onClick={event => onOpenRoles(event.currentTarget)}>Change role</button>}
+        </div>
+        <p className={styles.roleNote}>Roles lock at departure. Any mix of roles can enter.</p>
+      </>}
       <p className={styles.copy}>Your party enters when the afternoon starts.</p>
       <p className={styles.copy}>Entry depends on level and stamina.</p>
       <footer className={styles.foot}>

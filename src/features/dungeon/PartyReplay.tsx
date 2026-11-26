@@ -19,6 +19,9 @@ import type { GameGateway } from '../../lib/api/gateway';
 import { BotTag } from '../character/BotTag';
 import { ReplayBar } from '../replay/ReplayBar';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
+import { PveFightLog } from '../roles/PveFightLog';
+import { RevealedEnemyElements } from '../roles/element-preview';
+import { pveRoleLabel } from '../roles/role-text';
 import styles from './PartyReplay.module.css';
 
 type PartyReplayOptions = { title?: string; headingLevel?: 1 | 2; appearances?: LookMap };
@@ -62,6 +65,14 @@ function TargetLog({ log, appliedEvents, headingLevel }: { log: PartyBattleLog; 
   if (compact) return <details className={styles.targetLog}><summary>Combat log</summary>{list}</details>;
   const Heading = headingLevel === 1 ? 'h2' : 'h3';
   return <div className={styles.targetLog}><Heading>Combat log</Heading>{list}</div>;
+}
+
+function PvePartyLog({ log, appliedEvents, headingLevel }: { log: PartyBattleLog; appliedEvents: number; headingLevel: 1 | 2 }) {
+  const compact = useSyncExternalStore(subscribeCompactLog, readCompactLog, () => false);
+  const content = <PveFightLog log={log} appliedEvents={appliedEvents} showTitle={false} />;
+  if (compact) return <details className={styles.targetLog}><summary>Fight log</summary>{content}</details>;
+  const Heading = headingLevel === 1 ? 'h2' : 'h3';
+  return <div className={styles.targetLog}><Heading>Fight log</Heading>{content}</div>;
 }
 
 function subscribeMotion(onChange: () => void) {
@@ -232,6 +243,7 @@ function HealthCards({ log, frame, side }: { log: PartyBattleLog; frame: PartyRe
           {(unit.role === 'bot' || unit.botTeam === 'ludus-nimbus') && <BotTag />}
           {unit.role === 'hireling' && <span className={styles.hired}>Hired</span>}
         </div>
+        {log.pveVersion && unit.role === 'gladiator' && <span>{pveRoleLabel(unit.pveRole ?? null)}</span>}
         <div className={styles.meter} role="meter" aria-label={`${unit.name} health`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}>
           <span style={{ width: `${hp / max * 100}%` }} />
         </div>
@@ -271,7 +283,10 @@ export function PartyReplayView({ log, positionMs, playing, speed, onToggle, onS
           <button type="button" aria-label="Restart" onClick={onRestart}>Restart</button>
           <button type="button" aria-label="Skip to the result" onClick={onSkip}>Skip</button>
         </span>} />
-      <TargetLog log={log} appliedEvents={frame.appliedEvents} headingLevel={headingLevel} />
+      {log.pveVersion ? <>
+        <PvePartyLog key={log.battleId} log={log} appliedEvents={frame.appliedEvents} headingLevel={headingLevel} />
+        <RevealedEnemyElements participants={log.participants.filter(player => player.side === 1)} />
+      </> : <TargetLog log={log} appliedEvents={frame.appliedEvents} headingLevel={headingLevel} />}
       <div role="status" className={styles.result}>
         {result && <>
           <strong>{result.winnerSide === 0 ? 'Party victory' : 'Party defeat'}</strong>

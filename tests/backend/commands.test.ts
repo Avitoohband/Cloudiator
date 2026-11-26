@@ -1321,12 +1321,13 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     setLooks: () => database.setLooks(actor, { kind: 'set-looks', operationId: OPERATION, banner: 'none', pet: 'none' }),
     friendsCommand: () => database.friendsCommand(actor, { kind: 'send-friend-request', operationId: OPERATION, targetGladiatorId: LISTING }),
     homeCommand: () => database.homeCommand(actor, { kind: 'build-home', operationId, expectedTier: 0, quoteRevision: 1 }),
+    savePveRole: () => database.savePveRole(actor, { kind: 'save-pve-role', operationId, expectedRevision: 0, roleId: null }),
     dungeonPartyCommand: () => database.dungeonPartyCommand(actor, { kind: 'create-dungeon-party', operationId: OPERATION,
       dungeonId: 'wolf-den', slotIndex: 1, targetGladiatorId: LISTING }),
   };
   // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead', 'homeRead', 'supporterShopRead'];
+  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead', 'homeRead', 'supporterShopRead', 'pveRolesRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
   expect(statusFor('action-limit')).toBe(409);
@@ -1336,16 +1337,16 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 50 served, 47 receipted (every mutation except presence and the two read marks)', () => {
+it('lists the receipted kinds: 51 served, 48 receipted (every mutation except presence and the two read marks)', () => {
   const receipted = ['answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
     'cancel-listing', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward',
     'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'forge-upgrade',
     'invite-to-dungeon-party', 'leave-dungeon-party', 'queue-build',
-    'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'sell-item', 'send-feedback',
+    'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'save-pve-role', 'sell-item', 'send-feedback',
     'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-home-invitations', 'set-looks', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'wear-title'];
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(50);
+  expect(new Set(COMMAND_KINDS).size).toBe(51);
 });

@@ -30,6 +30,7 @@
 .body ul { margin: 0 0 12px; padding: 0; list-style: none; }
 .context { color: #f2c66b; font-weight: 600; }
 .copy { color: #cbc4bf; }
+.body .roleNote { margin-top: 8px; color: #cbc4bf; }
 .note { padding: 10px 12px; border: 1px solid #507b66; border-radius: 6px; background: #1d322c; }
 .seat {
   display: flex;

@@ -59,7 +59,9 @@ function snapshot(out: string, file: string, bytes: Buffer) {
 
 function registerSources(out: string) {
   const head = git('rev-parse', 'HEAD').toString().trim();
-  if (head !== baseCommit) throw new Error(`Wrong roles worktree baseline: ${head}`);
+  if (git('merge-base', baseCommit, head).toString().trim() !== baseCommit) {
+    throw new Error(`Candidate commit ${head} does not descend from retained baseline ${baseCommit}`);
+  }
   const baseline = Object.fromEntries(git('ls-tree', '-r', '--name-only', baseCommit, domain, contracts).toString().trim()
     .split(/\r?\n/).filter(file => file.endsWith('.ts')).map(file => [file, snapshot(resolve(out, 'baseline'), file, git('show', `${baseCommit}:${file}`))]));
   const candidate = Object.fromEntries([domain, contracts].flatMap(directory => readdirSync(resolve(root, directory))
@@ -69,7 +71,7 @@ function registerSources(out: string) {
     'docs/balance/2026-11-16-2.0-proposal.json', 'docs/superpowers/specs/2026-11-26-pve-roles-design.md',
     ...readdirSync(resolve(root, 'scripts/balance')).filter(file => file.endsWith('.ts')).sort().map(file => `scripts/balance/${file}`),
   ].map(file => [file, snapshot(resolve(out, 'setup'), `${file}.source`, readFileSync(resolve(root, file)))]));
-  return { registeredAt: new Date().toISOString(), baseCommit, node: process.version, baseline, candidate, setup };
+  return { registeredAt: new Date().toISOString(), baseCommit, candidateCommit: head, node: process.version, baseline, candidate, setup };
 }
 
 function checkSources(out: string, sources: SourceManifest) {

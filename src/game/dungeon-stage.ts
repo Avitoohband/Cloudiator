@@ -1,4 +1,5 @@
 import type { ActivitySummary, PartyBattleLog, PartyRole, RevealedStage, RevealedTimeline } from '@contracts/events';
+import type { PveRoleSummary } from '@contracts/roles';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { replayKept } from '../lib/replay-retention';
@@ -40,7 +41,7 @@ export type DungeonSceneState = {
   readonly progress: { readonly startMs: number; readonly endMs: number; readonly fraction: number; readonly minute: number } | null;
   readonly route: RouteProgress | null;
   readonly fight: { readonly ordinal: DungeonFightOrdinal; readonly log: PartyBattleLog; readonly elapsedMs: number; readonly finished: boolean } | null;
-  readonly party: readonly { readonly unitId: string; readonly name: string; readonly role: PartyRole; readonly hp: number; readonly max: number }[];
+  readonly party: readonly { readonly unitId: string; readonly name: string; readonly role: PartyRole; readonly hp: number; readonly max: number; readonly pveRole?: PveRoleSummary | null }[];
   readonly summary: ActivitySummary | null;
 };
 
@@ -122,7 +123,9 @@ export function renderDungeonStage(timeline: RevealedTimeline, displayNowMs: num
         const hp = finished ? log.finalHp : reducePartyReplay(log, elapsedMs).hp;
         fight = { ordinal, log, elapsedMs, finished };
         log.participants.forEach((unit, i) => {
-          if (unit.side === 0) party.set(unit.id, { unitId: unit.id, name: unit.name, role: unit.role, hp: hp[i], max: unit.maxHealth });
+          if (unit.side === 0) party.set(unit.id, { unitId: unit.id, name: unit.name, role: unit.role, hp: hp[i], max: unit.maxHealth,
+            ...(!log.pveVersion || unit.role !== 'gladiator' ? {} : { pveRole: unit.pveRole ? { id: unit.pveRole.id, level: unit.pveRole.level } : null }),
+          });
         });
       }
       if (outcome === 'defeat') safe = true;

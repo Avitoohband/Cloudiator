@@ -2,6 +2,7 @@
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom } from '../tools/random.mjs';
 import { SEASON_ICONS } from './season-looks.mjs';
+import { PVE_ICONS } from './pve-icons.mjs';
 
 const shade = PixelCanvas.shade;
 const FX = 48;
@@ -197,6 +198,7 @@ const ICONS = {
     c.paint(m().line(5, 12, 11, 12, 1), 'leather2');
   },
   ...SEASON_ICONS,
+  ...PVE_ICONS,
 };
 
 export function renderIcons() {

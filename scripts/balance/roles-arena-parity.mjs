@@ -34,7 +34,9 @@ function save(file, data) {
 const saveJson = (file, data) => save(file, `${JSON.stringify(data, null, 2)}\n`);
 
 function snapshot(out) {
-  assert.equal(git('rev-parse', 'HEAD').toString().trim(), commits.retained, 'Unexpected retained baseline');
+  const candidateCommit = git('rev-parse', 'HEAD').toString().trim();
+  assert.equal(git('merge-base', commits.retained, candidateCommit).toString().trim(), commits.retained,
+    'Candidate commit does not descend from the retained baseline');
   const retained = git('ls-tree', '-r', '--name-only', commits.retained, domain, contracts).toString().trim().split(/\r?\n/);
   const candidate = [domain, contracts].flatMap(directory => readdirSync(resolve(root, directory)).map(file => `${directory}/${file}`));
   const variants = {};
@@ -48,7 +50,7 @@ function snapshot(out) {
   const script = fileURLToPath(import.meta.url);
   const scriptSha256 = save(resolve(out, 'runner.mjs'), readFileSync(script));
   const sourceManifestSha256 = saveJson(resolve(out, 'source-manifest.json'), {
-    registeredAt: new Date().toISOString(), commits, node: process.version,
+    registeredAt: new Date().toISOString(), commits, candidateCommit, node: process.version,
     script: local(script), scriptSha256, variants,
   });
   return { scriptSha256, sourceManifestSha256, variants };

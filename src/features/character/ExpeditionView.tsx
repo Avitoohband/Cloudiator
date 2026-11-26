@@ -39,6 +39,7 @@ import type { OwnerState, PublicActor } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
 import { useSoundScene } from '../audio/sound';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { roleResultLines } from '../roles/role-xp';
 import {
   EXPEDITION_ENCOUNTERS, EXPEDITION_MS, expeditionRevealMarks, isFinal, renderExpeditionStage, timelineGladiator, type ExpeditionSceneState, type JourneyPoint,
   type VisibleStage,
@@ -135,6 +136,7 @@ function rewardLines(summary: ActivitySummary): string[] {
   return [
     r.money ? `+${r.money} gold` : null,
     r.xp ? `+${r.xp} XP` : null,
+    ...roleResultLines(summary),
     r.renown ? `+${r.renown} renown` : null,
     r.attributePoints ? `+${r.attributePoints} attribute points` : null,
     ...r.items.map(item => `${itemName(item.catalogId, item.tier, item.rarity)} ×${item.quantity}`),

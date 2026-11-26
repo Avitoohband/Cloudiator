@@ -373,6 +373,19 @@ const SERVICE_ROLE = [
   'function private.valid_message_body(jsonb): EXECUTE',
   'function private.valid_preparation(uuid, jsonb): EXECUTE',
   'function private.valid_tournament_outcomes(text, text, text, text, jsonb): EXECUTE',
+  'function private.pve_award_role_xp(activities): EXECUTE',
+  'function private.pve_choice_for_slot(uuid, bigint): EXECUTE',
+  'function private.pve_dungeon_roles(jsonb): EXECUTE',
+  'function private.pve_dungeon_roster_valid(jsonb, jsonb, jsonb, integer): EXECUTE',
+  'function private.pve_dungeon_simulation_input(private.dungeon_runs, bigint, text): EXECUTE',
+  'function private.pve_expedition_plan_valid(jsonb, activities, jsonb, text): EXECUTE',
+  'function private.pve_gear(uuid, jsonb, integer): EXECUTE',
+  'function private.pve_log_has_extension(jsonb): EXECUTE',
+  'function private.pve_role_for_choice(uuid, jsonb): EXECUTE',
+  'function private.pve_role_level(integer): EXECUTE',
+  'function private.pve_snapshot(uuid, bigint, integer, jsonb): EXECUTE',
+  'function private.pve_valid_role(jsonb): EXECUTE',
+  'function private.safe_pve_log(jsonb, jsonb, boolean): EXECUTE',
   'function public.advance_boundary(bigint, uuid): EXECUTE',
   // 2.0 payments (SQL36 section 2): the one settlement transition of every PayPal outcome (checkout, webhook and reconciler), backend only.
   'function public.apply_payment_outcome(jsonb): EXECUTE',
@@ -429,6 +442,8 @@ const SERVICE_ROLE = [
   'function public.mark_payment_checked(uuid): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
   'function public.payment_orders_due(integer): EXECUTE',
+  'function public.pve_roles_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.pve_roles_read(uuid): EXECUTE',
   'function public.queue_build(uuid, uuid, jsonb): EXECUTE',
   // Game messages (M25): marking a message read, backend only and without a receipt. post_message, hide_message and
   // valid_message_body (the table's CHECK, run as the owner) are operator-only: no client role and not service_role.
@@ -518,6 +533,9 @@ const SERVICE_ROLE = [
   'relation private.payment_provider_orders: INSERT,SELECT,UPDATE',
   'relation private.payment_reversals: INSERT,SELECT',
   'relation private.pending_build_preparations: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.pve_role_presets: INSERT,SELECT,UPDATE',
+  'relation private.pve_role_progress: INSERT,SELECT,UPDATE',
+  'relation private.pve_role_selection: INSERT,SELECT,UPDATE',
   'relation private.retention_state: SELECT',
   'relation private.rules_versions: SELECT',
   'relation private.scheduler: SELECT',
@@ -1446,6 +1464,62 @@ describe('release access matrix', () => {
     for (const signature of endpoints) {
       expect(await sql`select prosecdef as definer,proconfig as config from pg_proc where oid=to_regprocedure(${signature})`)
         .toEqual([{ definer: false, config: ['search_path=""'] }]);
+    }
+  });
+
+  it('keeps all three PvE role stores private and returns only the verified actor’s seeded role state', async () => {
+    const tables = ['private.pve_role_selection', 'private.pve_role_presets', 'private.pve_role_progress'];
+    const endpoints = ['public.pve_roles_read(uuid)', 'public.pve_roles_command(uuid, uuid, jsonb)'];
+    expect((await audit()).filter(row => CLIENT_ROLES.includes(row.grantee)
+      && (tables.includes(relationOf(row.object)) || endpoints.includes(row.object)))).toEqual([]);
+    for (const table of tables) {
+      expect(await sql`select c.relrowsecurity as rls,p.polname as policy,
+        array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
+        from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
+        .toEqual([{ rls: true, policy: 'backend_only', roles: ['service_role'] }]);
+    }
+    const owner = await fighter(), peer = await fighter();
+    const tank = { abilityId: 'shield-line', gearMode: 'worn' };
+    const summoner = { abilityId: 'call-ember-spirit', gearMode: 'worn' };
+    const activity = randomUUID(), peerActivity = randomUUID();
+    const slot = Math.floor(Date.now() / 4_800_000) - 1;
+    await sql.begin(async q => {
+      const expedition = q.json({ kind: 'expedition', expeditionId: 'woodland' });
+      await q`insert into public.activities(id,gladiator_id,slot_index,starts_at_ms,ends_at_ms,requested,resolved_kind,status,published_at_ms)
+        values(${activity},${owner.gid},${slot},${slot * 4_800_000},${(slot + 1) * 4_800_000},${expedition},'expedition','active',${slot * 4_800_000}),
+          (${peerActivity},${peer.gid},${slot},${slot * 4_800_000},${(slot + 1) * 4_800_000},${expedition},'expedition','active',${slot * 4_800_000})`;
+      await q`insert into private.pve_role_selection(gladiator_id,revision,effective_slot_index,choice) values
+        (${owner.gid},7,301,${q.json({ roleId: 'tank', ...tank })}),
+        (${peer.gid},1,302,${q.json({ roleId: 'summoner', ...summoner })})`;
+      await q`insert into private.pve_role_presets(gladiator_id,role_id,preset) values
+        (${owner.gid},'tank',${q.json(tank)}),(${peer.gid},'summoner',${q.json(summoner)})`;
+      await q`insert into private.pve_role_progress(gladiator_id,role_id,xp) values
+        (${owner.gid},'tank',31),(${peer.gid},'summoner',12)`;
+    });
+    const view = async (actor: string) => {
+      const { data, error } = await admin.rpc('pve_roles_read', { actor_id: actor });
+      expect(error).toBeNull();
+      expect(data.ok).toBe(true);
+      return data.value;
+    };
+    const own = await view(owner.owner.id), other = await view(peer.owner.id);
+    expect(own).toMatchObject({ revision: 7, effectiveSlotIndex: 301, roleId: 'tank', progress: { tank: { xp: 31, level: 3 }, summoner: { xp: 0, level: 1 } } });
+    expect(own.presets).toEqual({ tank });
+    expect(other).toMatchObject({ revision: 1, effectiveSlotIndex: 302, roleId: 'summoner', progress: { tank: { xp: 0, level: 1 }, summoner: { xp: 12, level: 2 } } });
+    expect(other.presets).toEqual({ summoner });
+    for (const [client, id] of [[owner.owner.client, activity], [peer.owner.client, peerActivity]] as const) {
+      const read = await client.from('activities').select('id').in('id', [activity, peerActivity]);
+      expect(read.error).toBeNull();
+      expect(read.data).toEqual([{ id }]);
+    }
+    for (const client of [anonymous, owner.owner.client, peer.owner.client]) {
+      expect((await client.rpc('pve_roles_read', { actor_id: owner.owner.id })).error?.code).toBe('42501');
+      const operation = randomUUID();
+      expect((await client.rpc('pve_roles_command', { actor_id: owner.owner.id, operation_id: operation,
+        input: { kind: 'save-pve-role', operationId: operation, expectedRevision: 7, roleId: null } })).error?.code).toBe('42501');
+      for (const table of tables) {
+        expect((await client.schema('private').from(table.split('.')[1]).select('*')).error?.code).toBe('PGRST106');
+      }
     }
   });
 

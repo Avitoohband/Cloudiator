@@ -174,10 +174,11 @@ function SectionBox({ id, at, children }: { id: string; at: string; children: Re
   return <div className={styles.section} data-section={id} hidden={id !== at}>{children}</div>;
 }
 
-function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, picking, setPicking, rules, location, hints, onPractice, gateway,
+function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, onOpenRoles, picking, setPicking, rules, location, hints, onPractice, gateway,
   refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
   titles?: TitleControls;
+  onOpenRoles?(opener: HTMLElement): void;
   rules: Rules;
   /** Where the owner's world actor is (`expedition:<id>` while away), which names a running expedition for the XP bar; null when unknown. */
   location: string | null;
@@ -293,11 +294,20 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       <SectionBox id="overview" at={at}>
         <section className={styles.summary} aria-labelledby={headingId}>
           <p className="eyebrow">{fixture ? 'SAMPLE GLADIATOR' : 'YOUR GLADIATOR'}</p>
-          <div className={styles.nameRow}>
+          {onOpenRoles ? <div className={styles.rolesHeader}>
             <h2 id={headingId} className={styles.name}>{owner.name}</h2>
-            {titles && <TitleButton wornTitle={titles.worn} onOpen={titles.onOpen} />}
-          </div>
-          <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
+            <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
+            <div className={styles.roleActions}>
+              {titles && <TitleButton wornTitle={titles.worn} onOpen={titles.onOpen} />}
+              <button className={styles.rolesButton} type="button" onClick={event => onOpenRoles(event.currentTarget)}>PvE roles</button>
+            </div>
+          </div> : <>
+            <div className={styles.nameRow}>
+              <h2 id={headingId} className={styles.name}>{owner.name}</h2>
+              {titles && <TitleButton wornTitle={titles.worn} onOpen={titles.onOpen} />}
+            </div>
+            <p className={styles.class}>{title(owner.currentBuild.classId)} · Level {owner.progression.level} · {title(owner.progression.league)} league</p>
+          </>}
           {/* The status after a wear: always there (empty and boxless until then), so the line is announced when it arrives. */}
           {titles && <p className={styles.titleStatus} role="status" data-testid="title-status">{titles.status ?? ''}</p>}
           {(owner.attributeReset === 'available' || owner.attributeReset === 'pending') && <div className={styles.resetOffer} data-testid="reset-offer">
@@ -360,7 +370,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
   resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive, battlePlanRequest = 0,
-  planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks }: {
+  planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks, onOpenRoles }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -403,6 +413,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   openShop?(): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
+  onOpenRoles?(opener: HTMLElement): void;
 }) {
   const retry = () => { void refreshOwner().catch(() => undefined); };
   // Patch 1.9: a Worn equipment slot opens the equip picker. On a phone the picker is a sheet over the panel body, and what it covers is hidden
@@ -413,7 +424,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   const [ownSection, setOwnSection] = useState(0);
   if (owner) {
     return <OwnerSections owner={owner} slotIndex={slotIndex} clock={clock} fixture={fixture} stale={ownerError !== null} resting={resting} onRetry={retry}
-      titles={titles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
+      titles={titles} onOpenRoles={onOpenRoles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
       refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
       onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} battlePlanRequest={battlePlanRequest}
       planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks} />;

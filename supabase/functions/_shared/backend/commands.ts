@@ -18,6 +18,7 @@ import { FRIENDS_PANES, isFriendCommandKind, type FriendsRead } from '../contrac
 import { isDungeonPartyCommandKind, type DungeonPartiesReadRequest } from '../contracts/parties.ts';
 import { isHomeCommandKind, type HomeCommand, type HomeRead } from '../contracts/homes.ts';
 import { isHomeTrophyId } from '../domain/homes.ts';
+import { PVE_ABILITIES, type PveRoleId } from '../domain/pve-profile.ts';
 
 const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -68,6 +69,19 @@ export function parseCommand(value: unknown): GameCommand | null {
         && exact(value.equipment, ['weapon', 'offHand', 'head', 'body', 'feet']) && Object.values(value.equipment).every(id => id === null || uuid(id)); break;
     }
     case 'cancel-build': valid = shape('expectedVersion') && integer(value.expectedVersion, 1); break;
+    case 'save-pve-role': {
+      if (!integer(value.expectedRevision)) break;
+      if (value.roleId === null) { valid = shape('expectedRevision', 'roleId'); break; }
+      if (typeof value.roleId !== 'string' || !Object.hasOwn(PVE_ABILITIES, value.roleId)
+        || !oneOf(value.abilityId, PVE_ABILITIES[value.roleId as PveRoleId])) break;
+      const keys = ['expectedRevision', 'roleId', 'abilityId', 'gearMode'];
+      if (value.gearMode === 'worn') valid = shape(...keys);
+      if (value.gearMode === 'custom') valid = shape(...keys, 'stance', 'equipment')
+        && oneOf(value.stance, Object.keys(RULES_V1.stances))
+        && exact(value.equipment, ['weapon', 'offHand', 'head', 'body', 'feet'])
+        && Object.values(value.equipment).every(id => id === null || uuid(id));
+      break;
+    }
     case 'buy-shop': valid = shape('catalogId', 'catalogVersion', 'quantity') && typeof value.catalogId === 'string'
       && (Object.hasOwn(CATALOG_V1.items, value.catalogId) || Object.hasOwn(CATALOG_V1.cosmetics, value.catalogId) || isPotion(value.catalogId))
       && value.catalogVersion === CATALOG_V1.version && integer(value.quantity, 1, isPotion(value.catalogId) ? POTION_STACK : 999); break;
@@ -202,6 +216,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'cancel-dungeon-party-invite': true, 'leave-dungeon-party': true, 'cancel-dungeon-party': true,
   'build-home': true, 'upgrade-home': true, 'edit-home-trophy': true, 'set-home-invitations': true,
   'send-home-invite': true, 'decline-home-invite': true, 'revoke-home-invite': true,
+  'save-pve-role': true,
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
@@ -217,7 +232,7 @@ export type CommandDependencies = {
   database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle'
     | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
-    & Partial<Pick<CommandDatabase, 'homeCommand' | 'homeRead'>>;
+    & Partial<Pick<CommandDatabase, 'homeCommand' | 'homeRead' | 'savePveRole' | 'pveRolesRead'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -235,6 +250,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     else {
       try { body = await readCommandBody(request); }
       catch (error) { invalidStatus = error instanceof RangeError ? 413 : 400; }
+    }
+    if (exact(body, ['kind']) && body.kind === 'read-pve-roles') {
+      if (!deps.database.pveRolesRead) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+      const result = await deps.database.pveRolesRead(actor);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     const homeRead = parseHomeRead(body);
     if (homeRead && deps.database.homeRead) {
@@ -283,6 +303,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     if (isHomeCommandKind(command.kind)) {
       if (!deps.database.homeCommand) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
       const result = await deps.database.homeCommand(actor, command as HomeCommand);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (command.kind === 'save-pve-role') {
+      if (!deps.database.savePveRole) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+      const result = await deps.database.savePveRole(actor, command);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     if (command.kind === 'claim-season-day' || command.kind === 'claim-season-reward') {

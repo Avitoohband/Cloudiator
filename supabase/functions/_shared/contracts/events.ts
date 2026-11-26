@@ -1,6 +1,7 @@
 import type { ActivityId, Attributes, ClassId, DungeonId, GladiatorId, Stance } from './commands.ts';
 import type { TargetReason } from '../domain/strategy.ts';
 import type { ElementProfile, PveAbilityId, PveElementId, PveRole, PVE_VERSION } from '../domain/pve-profile.ts';
+import type { PveRoleXp } from './roles.ts';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare';
 export type ItemStats = { damage: number; armor: number; weight: number; intervalMs: number; attributes: Attributes };
@@ -29,6 +30,10 @@ export type ActivitySummary = {
   bouts?: EveningBoutSummary[];
   /** A rated v3 evening's rating before it (the frozen pre-evening rating; 2.0, SQL35 section 4, Task 16 fix round 1). Owner-only, as bouts. */
   ratingBefore?: number;
+  /** Settlement progress is visible only to the owner. */
+  roleXp?: PveRoleXp;
+  roleXpTooEasy?: true;
+  pveGearFallback?: true;
 };
 
 /** One bout of a v3 Arena evening in the owner's summary: its renown and nominal K-12 rating change (0 for a sentinel or bot bout). */

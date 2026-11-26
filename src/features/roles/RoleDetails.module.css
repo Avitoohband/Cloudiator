@@ -1,0 +1,27 @@
+.elements {
+  margin-block: .55rem;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.elements h4, .elements p {
+  margin: .25rem 0;
+}
+
+.elements summary { cursor: pointer; padding-block: .65rem; }
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  padding: 0;
+  margin: .25rem 0;
+  list-style: none;
+}
+
+.tags li { display: inline-flex; gap: .3rem; align-items: center; }
+
+.fightLog label { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; }
+.fightLog ol { max-height: 12rem; overflow: auto; padding-inline-start: 1.25rem; }
+.fightLog li { margin-block: .3rem; overflow-wrap: anywhere; }
+.fightLog time { margin-inline-end: .4rem; font-variant-numeric: tabular-nums; }

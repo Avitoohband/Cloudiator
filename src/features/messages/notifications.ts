@@ -5,6 +5,7 @@ import type { EveningBoutSummary, ItemReward } from '@contracts/events';
 import type { GameNotification } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { dungeonOutcome } from '../dungeon/dungeon-text';
+import { roleResultLines } from '../roles/role-xp';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -85,6 +86,7 @@ export function notificationLines(n: GameNotification): { title: string; lines: 
     r.money ? `+${r.money} gold` : null,
     r.xp ? `+${r.xp} XP` : null,
     n.levelAfter !== null ? levelUpLine(n.levelAfter) : null,
+    ...roleResultLines(n.summary),
     r.renown ? `+${r.renown} renown` : null,
     r.attributePoints ? `+${r.attributePoints} attribute point${r.attributePoints === 1 ? '' : 's'}` : n.kind === 'training' ? TRAINING_FULL_LINE : null,
     rating === undefined ? null : rating === 0 ? 'Rating unchanged' : `Rating ${rating > 0 ? '+' : '−'}${Math.abs(rating)}`,

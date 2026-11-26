@@ -52,7 +52,7 @@ describe('PvE combat profile', () => {
     });
   });
 
-  it('uses distinct Troll Hall room and boss shares without changing expedition or gear tags', () => {
+  it('retunes Mountain Pass independently of Troll Hall and worn gear', () => {
     expect(dungeonElementProfile('troll-hall', 2, 2)).toEqual({
       attack: { element: 'frost', basisPoints: 500 }, resistances: { frost: 2500, ember: -1500 },
     });
@@ -60,7 +60,10 @@ describe('PvE combat profile', () => {
     expect(dungeonElementProfile('troll-hall', 4, 1)).toEqual({
       attack: { element: 'storm', basisPoints: 100 }, resistances: { ember: 2500, frost: -1500 },
     });
-    expect(expeditionElementProfile('mountain', 2)?.attack).toEqual({ element: 'frost', basisPoints: 2500 });
+    expect(expeditionElementProfile('mountain', 2)).toEqual({
+      attack: { element: 'frost', basisPoints: 1500 }, resistances: { frost: 0, ember: -1500 },
+    });
+    expect(gearElementProfile('axe:10:common', 'shop')?.attack).toEqual({ element: 'frost', basisPoints: 2500 });
     expect(gearElementProfile('bow:10:common', 'shop')?.attack).toEqual({ element: 'ember', basisPoints: 2500 });
   });
 

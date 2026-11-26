@@ -1,5 +1,2979 @@
 {
-  "status": "BALANCE GATE BLOCKED",
+  "status": "ALL APPROVED BALANCE GATES PASSED",
+  "mountainPassRetune": {
+    "decision": "2026-11-26: Claude authorized a Mountain Pass coefficient diagnosis and fresh confirmation while preserving the approved element system.",
+    "selected": {
+      "expedition": "mountain",
+      "encounter": 2,
+      "frostAttackBasisPoints": 1500,
+      "frostResistanceBasisPoints": 0,
+      "emberWeaknessBasisPoints": -1500
+    },
+    "held": [
+      {
+        "report": {
+          "path": ".superpowers/roles-mountain-held-v1/report.json",
+          "sha256": "7570182a050466c4767185d545cb7fef09f35353e56cb27a6713b47b1ca0d7be"
+        },
+        "registration": {
+          "path": ".superpowers/roles-mountain-held-v1/registration.json",
+          "sha256": "d5d2809f1dacc0201197de05901e2edb8c1846ad5cd46bf6f7d89e27322ce4f2"
+        },
+        "audit": {
+          "path": ".superpowers/roles-mountain-held-v1/audit.json",
+          "sha256": "52e4b35704659af893c9bcd51f056a92807f6718349534a97e619e32192904b4"
+        },
+        "testedVariants": 15,
+        "selected": null
+      },
+      {
+        "report": {
+          "path": ".superpowers/roles-mountain-held-v2/report.json",
+          "sha256": "e5f61abb2ebe08a18a866a28f85e0a20123e7b552de3f443e85e2e2908b2adf9"
+        },
+        "registration": {
+          "path": ".superpowers/roles-mountain-held-v2/registration.json",
+          "sha256": "f6c85c0867202f416b453fe9c6388deed2035f150cc4fd56ae47faa1f05c8a4b"
+        },
+        "audit": {
+          "path": ".superpowers/roles-mountain-held-v2/audit.json",
+          "sha256": "4a174b8f14d475bb082db6940fb062f7cc7242cbfebaf31532b2bc8f7da6df40"
+        },
+        "testedVariants": 88,
+        "selected": null
+      },
+      {
+        "report": {
+          "path": ".superpowers/roles-mountain-held-v3/report.json",
+          "sha256": "538be5a057b6699aef043e2bcf209238faea8e1341804629b2fb0b1fb2bb4e59"
+        },
+        "registration": {
+          "path": ".superpowers/roles-mountain-held-v3/registration.json",
+          "sha256": "6f374cc6cb374083ac065ff0ad1be329ff59d1fceaac55bd46ebdff80ffc1f27"
+        },
+        "audit": {
+          "path": ".superpowers/roles-mountain-held-v3/audit.json",
+          "sha256": "162e8170d26bd26400a58d2680f4292a166940853c665bd140a11ac985764013"
+        },
+        "testedVariants": 10,
+        "selected": {
+          "name": "frost-1500-resistance-0",
+          "attack": 1500,
+          "resistance": 0,
+          "gear": true
+        }
+      }
+    ],
+    "factorial": {
+      "mountain-10-berserker-sword-none": {
+        "frostEffectGearOn": {
+          "mean": -0.0195,
+          "interval95": [
+            -0.025561537580659658,
+            -0.013438462419340342
+          ]
+        },
+        "frostEffectGearOff": {
+          "mean": -0.0195,
+          "interval95": [
+            -0.025561537580659658,
+            -0.013438462419340342
+          ]
+        },
+        "gearEffectFrostOn": {
+          "mean": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "gearEffectFrostOff": {
+          "mean": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "interaction": {
+          "mean": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        }
+      },
+      "mountain-10-guardian-axe-none": {
+        "frostEffectGearOn": {
+          "mean": -0.082,
+          "interval95": [
+            -0.0940273504128381,
+            -0.0699726495871619
+          ]
+        },
+        "frostEffectGearOff": {
+          "mean": -0.0675,
+          "interval95": [
+            -0.07849810860676708,
+            -0.056501891393232924
+          ]
+        },
+        "gearEffectFrostOn": {
+          "mean": -0.1055,
+          "interval95": [
+            -0.11896660431762646,
+            -0.09203339568237354
+          ]
+        },
+        "gearEffectFrostOff": {
+          "mean": -0.091,
+          "interval95": [
+            -0.10360794585768583,
+            -0.07839205414231416
+          ]
+        },
+        "interaction": {
+          "mean": -0.0145,
+          "interval95": [
+            -0.02838257318869241,
+            -0.0006174268113075896
+          ]
+        }
+      },
+      "mountain-10-duelist-spear-none": {
+        "frostEffectGearOn": {
+          "mean": -0.044,
+          "interval95": [
+            -0.052990771945806946,
+            -0.03500922805419305
+          ]
+        },
+        "frostEffectGearOff": {
+          "mean": -0.044,
+          "interval95": [
+            -0.052990771945806946,
+            -0.03500922805419305
+          ]
+        },
+        "gearEffectFrostOn": {
+          "mean": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "gearEffectFrostOff": {
+          "mean": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        },
+        "interaction": {
+          "mean": 0,
+          "interval95": [
+            0,
+            0
+          ]
+        }
+      },
+      "mountain-10-berserker-bow-none": {
+        "frostEffectGearOn": {
+          "mean": -0.04,
+          "interval95": [
+            -0.04859027979604692,
+            -0.03140972020395308
+          ]
+        },
+        "frostEffectGearOff": {
+          "mean": -0.043,
+          "interval95": [
+            -0.051892664221175985,
+            -0.03410733577882401
+          ]
+        },
+        "gearEffectFrostOn": {
+          "mean": 0.0315,
+          "interval95": [
+            0.02384320910456999,
+            0.03915679089543001
+          ]
+        },
+        "gearEffectFrostOff": {
+          "mean": 0.0285,
+          "interval95": [
+            0.02120566793939232,
+            0.035794332060607684
+          ]
+        },
+        "interaction": {
+          "mean": 0.003,
+          "interval95": [
+            -0.0021852067257245493,
+            0.00818520672572455
+          ]
+        }
+      }
+    },
+    "rounding": {
+      "path": ".superpowers/roles-mountain-held-v3/rounding.json",
+      "sha256": "1a25cf23150ba340c3568c804cb59ed50422637dd43b0fa6e68f70c5e52cf7e3"
+    },
+    "freshExpedition": {
+      "report": {
+        "path": ".superpowers/roles-matrix-mountain-retune-confirm-v1/report.json",
+        "sha256": "3caa0d0ed0498842f8604d68fc4fd552e434cce99ba6c804618df8b0911240bf"
+      },
+      "registration": {
+        "path": ".superpowers/roles-matrix-mountain-retune-confirm-v1/registration.json",
+        "sha256": "04e7a8845db27c97c851ee5d8abb95809ccecddbbfa049580887ebc367d45d80"
+      },
+      "status": "MATRIX GROUP PASSED",
+      "closure": {
+        "path": ".superpowers/roles-evidence/mountain-confirm-closure.json",
+        "sha256": "d50f2f3a878bdd58089b3806607e306f86b3bb9b8faabae0dde5f0515355baba"
+      },
+      "pairs": 72000,
+      "rows": [
+        {
+          "label": "woodland-1-berserker-sword-none",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11885,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 12116,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.3775,
+          "meanElapsedMs": 0.33139379999999974,
+          "logGrowth": 0.019436264198569697,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-1-guardian-axe-none",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11229,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11991,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.243,
+          "meanElapsedMs": 0.3056854000000023,
+          "logGrowth": 0.0678600053433076,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-1-duelist-spear-none",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 12717,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 13608,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.2645,
+          "meanElapsedMs": 0.3597974499999882,
+          "logGrowth": 0.07006369426751591,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-1-berserker-bow-none",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 12040,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 12930,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.259,
+          "meanElapsedMs": 0.303658449999996,
+          "logGrowth": 0.07392026578073096,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-berserker-sword-stand-firm",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 9683,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 10800,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.2195,
+          "meanElapsedMs": 0.2661194499999999,
+          "logGrowth": 0.11535681090571104,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-guardian-axe-call-ember-spirit",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 10800,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 14189,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.407,
+          "meanElapsedMs": 0.42810414999999397,
+          "logGrowth": 0.31379629629629635,
+          "failures": [],
+          "review": [
+            "p95 log growth 31.38%"
+          ],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-duelist-spear-rally",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 9847,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11260,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.148,
+          "meanElapsedMs": 0.260743999999994,
+          "logGrowth": 0.14349548085711383,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-berserker-bow-longshot",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 9836,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11511,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.2265,
+          "meanElapsedMs": 0.26302679999999307,
+          "logGrowth": 0.1702928019520129,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-guardian-sword-shield-line",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11457,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 12279,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.2165,
+          "meanElapsedMs": 0.22779910000000178,
+          "logGrowth": 0.07174653050536794,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-duelist-axe-call-frost-spirit",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 10788,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 14180,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.1785,
+          "meanElapsedMs": 0.23515150000000312,
+          "logGrowth": 0.31442343344456813,
+          "failures": [],
+          "review": [
+            "p95 log growth 31.44%"
+          ],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-berserker-spear-ward",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 9834,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11353,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.1855,
+          "meanElapsedMs": 0.1973182999999958,
+          "logGrowth": 0.15446410412853373,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "woodland-3-guardian-bow-split-shot",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 11861,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 12929,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 1,
+              "gold": 0.13333333333333333,
+              "salvage": 0.03333333333333333,
+              "gear": 0.003183333333333333
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.202,
+          "meanElapsedMs": 0.19907215000000997,
+          "logGrowth": 0.09004299806087168,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-5-berserker-sword-none",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15159,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15614,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.367,
+          "meanElapsedMs": 0.3455467000000053,
+          "logGrowth": 0.030015172504782583,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-5-guardian-axe-none",
+          "samples": 2000,
+          "old": {
+            "wins": 1991,
+            "clear": 0.9955,
+            "wilson95": [
+              0.9914694867397248,
+              0.9976307193746404
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15369,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.48875,
+              "gold": 0.3318333333333333,
+              "salvage": 0.06636666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1990,
+            "clear": 0.995,
+            "wilson95": [
+              0.9908203040074873,
+              0.9972818191541891
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 16650,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.4875,
+              "gold": 0.33166666666666667,
+              "salvage": 0.06633333333333333,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": -0.0005,
+            "interval": [
+              -0.0014799820000000275,
+              0.00047998200000002743
+            ]
+          },
+          "payoutDrift": {
+            "xp": -0.0005022601707684871,
+            "gold": -0.000502260170768376,
+            "salvage": -0.0005022601707685981,
+            "gear": 0
+          },
+          "meanCpuMs": 0.3355,
+          "meanElapsedMs": 0.3605000000000055,
+          "logGrowth": 0.0833495998438416,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-5-duelist-spear-none",
+          "samples": 2000,
+          "old": {
+            "wins": 1992,
+            "clear": 0.996,
+            "wilson95": [
+              0.9921265356635461,
+              0.9979717534035076
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 14232,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.49,
+              "gold": 0.332,
+              "salvage": 0.0664,
+              "gear": 0.004633333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1992,
+            "clear": 0.996,
+            "wilson95": [
+              0.9921265356635461,
+              0.9979717534035076
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15483,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.49,
+              "gold": 0.332,
+              "salvage": 0.0664,
+              "gear": 0.004633333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.296,
+          "meanElapsedMs": 0.32353419999999417,
+          "logGrowth": 0.08790050590219223,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-5-berserker-bow-none",
+          "samples": 2000,
+          "old": {
+            "wins": 1975,
+            "clear": 0.9875,
+            "wilson95": [
+              0.9816119602342488,
+              0.9915189186370994
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15746,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.46875,
+              "gold": 0.32916666666666666,
+              "salvage": 0.06583333333333333,
+              "gear": 0.0046
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1975,
+            "clear": 0.9875,
+            "wilson95": [
+              0.9816119602342488,
+              0.9915189186370994
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17132,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.46875,
+              "gold": 0.32916666666666666,
+              "salvage": 0.06583333333333333,
+              "gear": 0.0046
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.3055,
+          "meanElapsedMs": 0.27304274999999145,
+          "logGrowth": 0.08802235488377996,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-berserker-sword-stand-firm",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 13400,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 14842,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.304,
+          "meanElapsedMs": 0.2665760999999811,
+          "logGrowth": 0.1076119402985074,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-guardian-axe-call-ember-spirit",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15013,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 18259,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.273,
+          "meanElapsedMs": 0.27630485000000543,
+          "logGrowth": 0.2162126157330313,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-duelist-spear-rally",
+          "samples": 2000,
+          "old": {
+            "wins": 1999,
+            "clear": 0.9995,
+            "wilson95": [
+              0.9971731374656044,
+              0.9999117322702692
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 14222,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.49875,
+              "gold": 0.33316666666666667,
+              "salvage": 0.06663333333333334,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1999,
+            "clear": 0.9995,
+            "wilson95": [
+              0.9971731374656044,
+              0.9999117322702692
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 16167,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.49875,
+              "gold": 0.33316666666666667,
+              "salvage": 0.06663333333333334,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 2.9995,
+            "projectedAttemptsToRank3": 10.001666944490749,
+            "projectedAttemptsToRank5": 33.338889814969164,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.219,
+          "meanElapsedMs": 0.25419910000000984,
+          "logGrowth": 0.13675994937420888,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-berserker-bow-longshot",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 13804,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15947,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.283,
+          "meanElapsedMs": 0.259910850000007,
+          "logGrowth": 0.15524485656331488,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-guardian-sword-shield-line",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 13406,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 14437,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.2105,
+          "meanElapsedMs": 0.22855964999999243,
+          "logGrowth": 0.07690586304639724,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-duelist-axe-call-frost-spirit",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 14780,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1999,
+            "clear": 0.9995,
+            "wilson95": [
+              0.9971731374656044,
+              0.9999117322702692
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 18218,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.49875,
+              "gold": 0.33316666666666667,
+              "salvage": 0.06663333333333334,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 2.9995,
+            "projectedAttemptsToRank3": 10.001666944490749,
+            "projectedAttemptsToRank5": 33.338889814969164,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": -0.0005,
+            "interval": [
+              -0.0014799820000000014,
+              0.0004799820000000014
+            ]
+          },
+          "payoutDrift": {
+            "xp": -0.000500000000000056,
+            "gold": -0.0004999999999999449,
+            "salvage": -0.0004999999999999449,
+            "gear": 0
+          },
+          "meanCpuMs": 0.2875,
+          "meanElapsedMs": 0.27880415000000264,
+          "logGrowth": 0.23261163734776735,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-berserker-spear-ward",
+          "samples": 2000,
+          "old": {
+            "wins": 1999,
+            "clear": 0.9995,
+            "wilson95": [
+              0.9971731374656044,
+              0.9999117322702692
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 13827,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.49875,
+              "gold": 0.33316666666666667,
+              "salvage": 0.06663333333333334,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1999,
+            "clear": 0.9995,
+            "wilson95": [
+              0.9971731374656044,
+              0.9999117322702692
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 16038,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.49875,
+              "gold": 0.33316666666666667,
+              "salvage": 0.06663333333333334,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 2.9995,
+            "projectedAttemptsToRank3": 10.001666944490749,
+            "projectedAttemptsToRank5": 33.338889814969164,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.241,
+          "meanElapsedMs": 0.23327239999999666,
+          "logGrowth": 0.15990453460620535,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "outpost-7-guardian-bow-split-shot",
+          "samples": 2000,
+          "old": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 13812,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 2000,
+            "clear": 1,
+            "wilson95": [
+              0.9980829526885622,
+              1
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 15265,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.5,
+              "gold": 0.3333333333333333,
+              "salvage": 0.06666666666666667,
+              "gear": 0.004666666666666667
+            },
+            "roleXp": 3,
+            "projectedAttemptsToRank3": 10,
+            "projectedAttemptsToRank5": 33.333333333333336,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.2905,
+          "meanElapsedMs": 0.23225639999999884,
+          "logGrowth": 0.10519837822183598,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-10-berserker-sword-none",
+          "samples": 2000,
+          "old": {
+            "wins": 1915,
+            "clear": 0.9575,
+            "wilson95": [
+              0.9477470813633823,
+              0.9654988203466522
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17419,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.7875,
+              "gold": 0.5745,
+              "salvage": 0.09575,
+              "gear": 0.0057
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1910,
+            "clear": 0.955,
+            "wilson95": [
+              0.9450093039325949,
+              0.9632461830139967
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 18046,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.775,
+              "gold": 0.573,
+              "salvage": 0.0955,
+              "gear": 0.005666666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": -0.0025,
+            "interval": [
+              -0.004689112868307926,
+              -0.0003108871316920745
+            ]
+          },
+          "payoutDrift": {
+            "xp": -0.0026109660574411553,
+            "gold": -0.0026109660574413773,
+            "salvage": -0.0026109660574412663,
+            "gear": -0.005847953216374213
+          },
+          "meanCpuMs": 0.2815,
+          "meanElapsedMs": 0.3118131999999896,
+          "logGrowth": 0.0359951776795453,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-10-guardian-axe-none",
+          "samples": 2000,
+          "old": {
+            "wins": 1556,
+            "clear": 0.778,
+            "wilson95": [
+              0.7592629742847102,
+              0.7956711474101305
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17197,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 3.89,
+              "gold": 0.4668,
+              "salvage": 0.0778,
+              "gear": 0.004716666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1556,
+            "clear": 0.778,
+            "wilson95": [
+              0.7592629742847102,
+              0.7956711474101305
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 18793,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 3.89,
+              "gold": 0.4668,
+              "salvage": 0.0778,
+              "gear": 0.004716666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0,
+            "interval": [
+              0,
+              0
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0,
+            "gold": 0,
+            "salvage": 0,
+            "gear": 0
+          },
+          "meanCpuMs": 0.337,
+          "meanElapsedMs": 0.35782454999998026,
+          "logGrowth": 0.09280688492178868,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-10-duelist-spear-none",
+          "samples": 2000,
+          "old": {
+            "wins": 812,
+            "clear": 0.406,
+            "wilson95": [
+              0.3846777544299542,
+              0.4276826504645962
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 16662,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.03,
+              "gold": 0.2436,
+              "salvage": 0.0406,
+              "gear": 0.00265
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 810,
+            "clear": 0.405,
+            "wilson95": [
+              0.38368808210316024,
+              0.42667615688601296
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 18176,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.025,
+              "gold": 0.243,
+              "salvage": 0.0405,
+              "gear": 0.00265
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": -0.001,
+            "interval": [
+              -0.002385557142634361,
+              0.00038555714263436083
+            ]
+          },
+          "payoutDrift": {
+            "xp": -0.0024630541871920597,
+            "gold": -0.0024630541871921707,
+            "salvage": -0.0024630541871920597,
+            "gear": 0
+          },
+          "meanCpuMs": 0.336,
+          "meanElapsedMs": 0.3022183000000077,
+          "logGrowth": 0.09086544232385063,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-10-berserker-bow-none",
+          "samples": 2000,
+          "old": {
+            "wins": 1094,
+            "clear": 0.547,
+            "wilson95": [
+              0.5251145967922424,
+              0.5687052007604825
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 16875,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.735,
+              "gold": 0.3282,
+              "salvage": 0.0547,
+              "gear": 0.0031
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1128,
+            "clear": 0.564,
+            "wilson95": [
+              0.5421649932236237,
+              0.5855896247205121
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 18334,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 2.82,
+              "gold": 0.3384,
+              "salvage": 0.0564,
+              "gear": 0.0031666666666666666
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0.017,
+            "interval": [
+              0.009835485416040951,
+              0.024164514583959053
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0.031078610603290757,
+            "gold": 0.031078610603290535,
+            "salvage": 0.031078610603290757,
+            "gear": 0.021505376344086002
+          },
+          "meanCpuMs": 0.219,
+          "meanElapsedMs": 0.2855627999999806,
+          "logGrowth": 0.08645925925925924,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-berserker-sword-stand-firm",
+          "samples": 2000,
+          "old": {
+            "wins": 1995,
+            "clear": 0.9975,
+            "wilson95": [
+              0.9941608466467685,
+              0.9989316912783509
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17196,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.9875,
+              "gold": 0.5985,
+              "salvage": 0.09975,
+              "gear": 0.005966666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1999,
+            "clear": 0.9995,
+            "wilson95": [
+              0.9971731374656044,
+              0.9999117322702692
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 19244,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.9975,
+              "gold": 0.5997,
+              "salvage": 0.09995,
+              "gear": 0.0059833333333333336
+            },
+            "roleXp": 2.9995,
+            "projectedAttemptsToRank3": 10.001666944490749,
+            "projectedAttemptsToRank5": 33.338889814969164,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0.002,
+            "interval": [
+              0.00004150726056011784,
+              0.003958492739439882
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0.002005012531328232,
+            "gold": 0.002005012531328232,
+            "salvage": 0.002005012531328232,
+            "gear": 0.0027932960893854997
+          },
+          "meanCpuMs": 0.2815,
+          "meanElapsedMs": 0.26508404999998764,
+          "logGrowth": 0.11909746452663406,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-guardian-axe-call-ember-spirit",
+          "samples": 2000,
+          "old": {
+            "wins": 1897,
+            "clear": 0.9485,
+            "wilson95": [
+              0.9379251285484337,
+              0.9573552800132067
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17423,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.7425,
+              "gold": 0.5691,
+              "salvage": 0.09485,
+              "gear": 0.00575
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1818,
+            "clear": 0.909,
+            "wilson95": [
+              0.8955988358291805,
+              0.9208330194700635
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 22083,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.545,
+              "gold": 0.5454,
+              "salvage": 0.0909,
+              "gear": 0.0054666666666666665
+            },
+            "roleXp": 2.901,
+            "projectedAttemptsToRank3": 10.34126163391934,
+            "projectedAttemptsToRank5": 34.470872113064466,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": -0.0395,
+            "interval": [
+              -0.05376826508213674,
+              -0.025231734917863263
+            ]
+          },
+          "payoutDrift": {
+            "xp": -0.041644702161307334,
+            "gold": -0.041644702161307445,
+            "salvage": -0.041644702161307445,
+            "gear": -0.049275362318840554
+          },
+          "meanCpuMs": 0.3675,
+          "meanElapsedMs": 0.3285327500000003,
+          "logGrowth": 0.2674625495035299,
+          "failures": [],
+          "review": [
+            "p95 log growth 26.75%"
+          ],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-duelist-spear-rally",
+          "samples": 2000,
+          "old": {
+            "wins": 1334,
+            "clear": 0.667,
+            "wilson95": [
+              0.6460425134102367,
+              0.6873171927877432
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17343,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 3.335,
+              "gold": 0.4002,
+              "salvage": 0.0667,
+              "gear": 0.004033333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1678,
+            "clear": 0.839,
+            "wilson95": [
+              0.8222449920719511,
+              0.854455249850894
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 19139,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.195,
+              "gold": 0.5034,
+              "salvage": 0.0839,
+              "gear": 0.0049
+            },
+            "roleXp": 2.825,
+            "projectedAttemptsToRank3": 10.619469026548671,
+            "projectedAttemptsToRank5": 35.39823008849557,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0.172,
+            "interval": [
+              0.1554567402323122,
+              0.18854325976768777
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0.2578710644677662,
+            "gold": 0.257871064467766,
+            "salvage": 0.2578710644677662,
+            "gear": 0.2148760330578512
+          },
+          "meanCpuMs": 0.259,
+          "meanElapsedMs": 0.30345924999998714,
+          "logGrowth": 0.10355763132099405,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-berserker-bow-longshot",
+          "samples": 2000,
+          "old": {
+            "wins": 1667,
+            "clear": 0.8335,
+            "wilson95": [
+              0.8165372991947887,
+              0.8491840302484822
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17105,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.1675,
+              "gold": 0.5001,
+              "salvage": 0.08335,
+              "gear": 0.004933333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1766,
+            "clear": 0.883,
+            "wilson95": [
+              0.8681735330449034,
+              0.8963580087145353
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 19584,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.415,
+              "gold": 0.5298,
+              "salvage": 0.0883,
+              "gear": 0.005266666666666667
+            },
+            "roleXp": 2.8715,
+            "projectedAttemptsToRank3": 10.447501305937662,
+            "projectedAttemptsToRank5": 34.82500435312554,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0.0495,
+            "interval": [
+              0.03989079931473592,
+              0.05910920068526408
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0.05938812237552482,
+            "gold": 0.05938812237552504,
+            "salvage": 0.05938812237552504,
+            "gear": 0.06756756756756777
+          },
+          "meanCpuMs": 0.313,
+          "meanElapsedMs": 0.3102805999999946,
+          "logGrowth": 0.1449283835135926,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-guardian-sword-shield-line",
+          "samples": 2000,
+          "old": {
+            "wins": 1989,
+            "clear": 0.9945,
+            "wilson95": [
+              0.9901779372047982,
+              0.9969261030041899
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17628,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.9725,
+              "gold": 0.5967,
+              "salvage": 0.09945,
+              "gear": 0.00595
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1988,
+            "clear": 0.994,
+            "wilson95": [
+              0.9895415516184916,
+              0.9965644056378078
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 18885,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.97,
+              "gold": 0.5964,
+              "salvage": 0.0994,
+              "gear": 0.00595
+            },
+            "roleXp": 2.994,
+            "projectedAttemptsToRank3": 10.020040080160319,
+            "projectedAttemptsToRank5": 33.4001336005344,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": -0.0005,
+            "interval": [
+              -0.001479982000000018,
+              0.0004799820000000179
+            ]
+          },
+          "payoutDrift": {
+            "xp": -0.0005027652086476708,
+            "gold": -0.0005027652086475598,
+            "salvage": -0.0005027652086475598,
+            "gear": 0
+          },
+          "meanCpuMs": 0.3575,
+          "meanElapsedMs": 0.2735653000000275,
+          "logGrowth": 0.0713070115724983,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-duelist-axe-call-frost-spirit",
+          "samples": 2000,
+          "old": {
+            "wins": 1888,
+            "clear": 0.944,
+            "wilson95": [
+              0.9330459958595082,
+              0.953251666127935
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17189,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.72,
+              "gold": 0.5664,
+              "salvage": 0.0944,
+              "gear": 0.005716666666666667
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1727,
+            "clear": 0.8635,
+            "wilson95": [
+              0.8477551086265603,
+              0.8778511979780245
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 22148,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.3175,
+              "gold": 0.5181,
+              "salvage": 0.08635,
+              "gear": 0.0052833333333333335
+            },
+            "roleXp": 2.8535,
+            "projectedAttemptsToRank3": 10.51340459085334,
+            "projectedAttemptsToRank5": 35.044681969511124,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": -0.0805,
+            "interval": [
+              -0.0964279964561632,
+              -0.0645720035438368
+            ]
+          },
+          "payoutDrift": {
+            "xp": -0.08527542372881358,
+            "gold": -0.08527542372881358,
+            "salvage": -0.08527542372881358,
+            "gear": -0.07580174927113703
+          },
+          "meanCpuMs": 0.313,
+          "meanElapsedMs": 0.315177199999981,
+          "logGrowth": 0.2884984583163652,
+          "failures": [],
+          "review": [
+            "p95 log growth 28.85%"
+          ],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-berserker-spear-ward",
+          "samples": 2000,
+          "old": {
+            "wins": 1297,
+            "clear": 0.6485,
+            "wilson95": [
+              0.627309155151994,
+              0.6691214817965088
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17337,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 3.2425,
+              "gold": 0.3891,
+              "salvage": 0.06485,
+              "gear": 0.003933333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1525,
+            "clear": 0.7625,
+            "wilson95": [
+              0.7433576087400806,
+              0.7806359414214143
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 20443,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 3.8125,
+              "gold": 0.4575,
+              "salvage": 0.07625,
+              "gear": 0.00445
+            },
+            "roleXp": 2.7345,
+            "projectedAttemptsToRank3": 10.970927043335161,
+            "projectedAttemptsToRank5": 36.5697568111172,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0.114,
+            "interval": [
+              0.10006807961456796,
+              0.12793192038543205
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0.17579028527370855,
+            "gold": 0.17579028527370855,
+            "salvage": 0.17579028527370855,
+            "gear": 0.13135593220338992
+          },
+          "meanCpuMs": 0.315,
+          "meanElapsedMs": 0.31674839999997767,
+          "logGrowth": 0.17915440964411378,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        },
+        {
+          "label": "mountain-12-guardian-bow-split-shot",
+          "samples": 2000,
+          "old": {
+            "wins": 1707,
+            "clear": 0.8535,
+            "wilson95": [
+              0.8373251457248354,
+              0.8683195018259782
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 17559,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.2675,
+              "gold": 0.5121,
+              "salvage": 0.08535,
+              "gear": 0.005083333333333333
+            },
+            "roleXp": 0,
+            "projectedAttemptsToRank3": null,
+            "projectedAttemptsToRank5": null,
+            "meanPotionUse": 0
+          },
+          "current": {
+            "wins": 1711,
+            "clear": 0.8555,
+            "wilson95": [
+              0.8394090975547683,
+              0.8702278818067994
+            ],
+            "bossReached": 0,
+            "bossMsP50": null,
+            "bossMsP95": null,
+            "timeouts": 0,
+            "maxBossHit": 0,
+            "logP95Bytes": 19363,
+            "meanStamina": 30,
+            "payoutPerStamina": {
+              "xp": 4.2775,
+              "gold": 0.5133,
+              "salvage": 0.08555,
+              "gear": 0.0051
+            },
+            "roleXp": 2.8395,
+            "projectedAttemptsToRank3": 10.565240359218171,
+            "projectedAttemptsToRank5": 35.21746786406057,
+            "meanPotionUse": 0
+          },
+          "clearPaired": {
+            "mean": 0.002,
+            "interval": [
+              -0.0038807090034359967,
+              0.007880709003435998
+            ]
+          },
+          "payoutDrift": {
+            "xp": 0.0023432923257176164,
+            "gold": 0.0023432923257176164,
+            "salvage": 0.0023432923257176164,
+            "gear": 0.003278688524590345
+          },
+          "meanCpuMs": 0.3365,
+          "meanElapsedMs": 0.3852907499999956,
+          "logGrowth": 0.10273933595307261,
+          "failures": [],
+          "review": [],
+          "crossings": []
+        }
+      ],
+      "failures": []
+    },
+    "dungeonReferenceRerun": {
+      "report": {
+        "path": ".superpowers/roles-mountain-dungeon-regressions-v1/report.json",
+        "sha256": "c74ffb8b02cbae6a6836b4cb316163fcda481af342f6c96caa600ce27b053395"
+      },
+      "registration": {
+        "path": ".superpowers/roles-mountain-dungeon-regressions-v1/registration.json",
+        "sha256": "a0e87aedfc11e64faca09d32e1e0bdd859e05e2ffc8b70bd0759bce72709b559"
+      },
+      "status": "DUNGEON REFERENCES MATCH",
+      "pairs": 42000
+    },
+    "arenaAndLegacyParity": {
+      "report": {
+        "path": ".superpowers/roles-arena-parity-mountain-retune-final-source-confirm/result.json",
+        "sha256": "0b20f131f2b9a2919f7beb25941a294a577762e131f05918747e93a4ccd379c5"
+      },
+      "registration": {
+        "path": ".superpowers/roles-arena-parity-mountain-retune-final-source-confirm/seed-manifest.json",
+        "sha256": "cb705ffe16ea1d3dfab2ae1f45b950357059bc8fcc0134a2a0f2c9e44f99cd3e"
+      },
+      "ok": true,
+      "samples": 256,
+      "seedPrefix": "cloudiator-roles-2026-11-26-arena-parity-mountain-retune-final-source-confirm-",
+      "seedFirst": 3900,
+      "seedEndExclusive": 4156,
+      "counts": {
+        "preparation": 256,
+        "duel": 256,
+        "assignments": 256,
+        "arenaResults": 256,
+        "bot": 256,
+        "eveningRatings": 256,
+        "tournament": 256,
+        "practice": 256,
+        "spar": 256,
+        "dungeon": 256,
+        "expedition": 256
+      },
+      "mismatches": [],
+      "evidence": ".superpowers/roles-arena-parity-mountain-retune-final-source-confirm",
+      "scriptSha256": "210bccf42d863a264dfde1d79dfd1e5796a001be4edb3274a2994e93f1020fe0",
+      "sourceManifestSha256": "8f595de147abea9439298955cc0edb295385687a20cfeddef9e4a7a5d8ea4040",
+      "registrationSha256": "cb705ffe16ea1d3dfab2ae1f45b950357059bc8fcc0134a2a0f2c9e44f99cd3e",
+      "comparisonsSha256": "cdf56fa6aff125aad526b0c15105fdc31c74bba3a5faf591528f9c925c3e5bbf"
+    }
+  },
+  "remainingMatrix": {
+    "classAndKitExtremes": {
+      "cells": 9,
+      "pairsPerCell": 2000,
+      "evidence": {
+        "path": ".superpowers/roles-matrix-mountain-retune-extremes-v1/closure.json",
+        "sha256": "77f5eb8ce2d4a14a9c74628ab729186fe6b3e4b007e05dfbdd44e8e55a4dd390"
+      }
+    },
+    "roleMixes": {
+      "cells": 54,
+      "pairsPerCell": 2000,
+      "maxBossHit": 0.2545,
+      "maxP95LogGrowth": 0.309,
+      "bestVersusControl": {
+        "wolfDen": [
+          0.4825,
+          0.079
+        ],
+        "raiderStronghold": [
+          0.0795,
+          0.003
+        ],
+        "trollHall": [
+          0.014,
+          0.0005
+        ]
+      },
+      "evidence": {
+        "path": ".superpowers/roles-matrix-mountain-retune-roles-v1/closure.json",
+        "sha256": "9d3f68dc656ab646a45936c89f9ba7af99f861a34b7411317abf0fa4393badbf"
+      }
+    },
+    "additional": {
+      "path": ".superpowers/roles-evidence/mountain-retune-supplements-closure.json",
+      "sha256": "e4d0764d8a83aea322137dd08a1e62a11ba8dbdc0c146918eb8c568c19d10c9f"
+    },
+    "integratedParity": {
+      "comparisons": 2816,
+      "mismatches": 0,
+      "evidence": {
+        "path": ".superpowers/roles-arena-parity-mountain-integrated-final/result.json",
+        "sha256": "d9a8ad414b6cb3409cdb52471d070c95e18c88381f29f4716df82caacb938840"
+      }
+    },
+    "finalSourceParity": {
+      "comparisons": 2816,
+      "mismatches": 0,
+      "evidence": {
+        "path": ".superpowers/roles-arena-parity-mountain-release-source/result.json",
+        "sha256": "4af6ba6a7957f70b7174958512114a3365d10f5f6379499d78f3fa304deac3b9"
+      }
+    }
+  },
   "aviTrollHallDecision": {
     "status": "TROLL HALL REFERENCE PASSED",
     "decision": "Keep this tuning",

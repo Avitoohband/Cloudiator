@@ -139,7 +139,8 @@ const effects = renderEffects();
 addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('generators/effects.mjs'), { columns: 8 });
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
-addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects.mjs'), { columns: 12 }, [src('generators/season-looks.mjs')]);
+addAtlas('icons', 'ui/icons.png', icons.frames, 'icons', src('generators/effects.mjs'), { columns: 12 },
+  [src('generators/season-looks.mjs'), src('generators/pve-icons.mjs')]);
 addAtlas('looks', 'ui/looks.png', renderSeasonBanners(), 'looks', src('generators/season-looks.mjs'));
 
 // ----------------------------------------------------------------- close-up battle backdrops

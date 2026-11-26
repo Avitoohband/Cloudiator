@@ -100,7 +100,8 @@ const frostTroll = { attack: attack('frost'), resistances: { frost: 2500, ember:
 const trollHallRoomShare = 500;
 const trollHallBossShare = 100;
 const trollHallFrostTroll = { ...frostTroll, attack: attack('frost', trollHallRoomShare) };
-const expeditionElements: Readonly<Record<string, ElementProfile>> = freezeDomain({ 'outpost:2': archer, 'mountain:2': frostTroll });
+const mountainPassFrostTroll = { attack: attack('frost', 1500), resistances: { frost: 0, ember: WEAKNESS } };
+const expeditionElements: Readonly<Record<string, ElementProfile>> = freezeDomain({ 'outpost:2': archer, 'mountain:2': mountainPassFrostTroll });
 type DungeonTuning = Readonly<{ helperIntervalBasisPoints?: number; bossHealthReduction?: number }>;
 const dungeonTuning: Readonly<Record<string, Readonly<Partial<Record<number, DungeonTuning>>>>> = freezeDomain({
   'troll-hall': { 2: { helperIntervalBasisPoints: 10_250 }, 3: { bossHealthReduction: 6 } },

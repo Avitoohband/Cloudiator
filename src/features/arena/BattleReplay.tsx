@@ -37,6 +37,9 @@ import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
 import { potionDrunk } from '../../game/replay-potions';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
 import { FRIENDLY_SPAR, SPAR_NO_REWARDS } from '../friends/friend-text';
+import { PveFightLog } from '../roles/PveFightLog';
+import { RevealedEnemyElements } from '../roles/element-preview';
+import { roleResultLines } from '../roles/role-xp';
 import {
   FIGHT_AGAIN, PRACTICE_CHIP, PRACTICE_NOTE, PRACTICE_RESULT, PRACTICE_TAG, RESULT_HINT, againLabel, boutEyebrow, chapterLabel, counterText, nextLabel, rewardChips,
   roundPips, upNextText, verdictText, type RoundPip,
@@ -633,8 +636,11 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
   const step = (name: string, shortcut: string, go: (() => void) | null): BarStep => ({ name, shortcut, disabled: go === null, onClick: () => go?.() });
   const stepping = nav !== null || chapters !== null;
 
-  const fightersBody = <Comparison fighters={log.participants} kindOf={kind} />;
-  const logBody = <>
+  const fightersBody = <><Comparison fighters={log.participants} kindOf={kind} />
+    {log.pveVersion && <RevealedEnemyElements participants={log.participants.filter(participant => !participant.gladiatorId)} />}
+  </>;
+  const logTitle = log.pveVersion ? 'Fight log' : 'Combat log';
+  const logBody = log.pveVersion ? <PveFightLog key={log.battleId} log={log} appliedEvents={frame.appliedEvents} showTitle={false} /> : <>
     {sceneMissing && <p className={styles.note}>The animation is unavailable here; the log follows the fight instead.</p>}
     {lines.length === 0 && <p className={styles.note}>The first blow lands at {seconds(log.events[0]?.elapsedMs ?? 0)}.</p>}
     <ol ref={logBox} className={styles.log} aria-label="Combat log">
@@ -751,9 +757,9 @@ function BattlePlayer({ battle, summary, keptUntil, bridge: external, level, vie
           </section>}
 
         {compact
-          ? <Fold title="Combat log" wide>{logBody}</Fold>
+          ? <Fold title={logTitle} wide>{logBody}</Fold>
           : <section className={`${styles.card} ${styles.logCard}`} aria-labelledby={logId}>
-            <Heading level={below(level)} id={logId}>Combat log</Heading>
+            <Heading level={below(level)} id={logId}>{logTitle}</Heading>
             {logBody}
           </section>}
       </div>}
@@ -799,6 +805,7 @@ function Rewards({ summary, scope }: { summary: ActivitySummary; scope: string }
     r.renown ? `+${r.renown} renown` : null,
     r.money ? `+${r.money} gold` : null,
     r.xp ? `+${r.xp} XP` : null,
+    ...roleResultLines(summary),
     r.attributePoints ? `+${r.attributePoints} attribute points` : null,
     ...r.items.map(item => `${itemName(`${item.catalogId.split(':')[0]}:${item.tier}:${item.rarity}`)} ×${item.quantity}`),
     r.overflowMoney ? `+${r.overflowMoney} gold for items that did not fit` : null,

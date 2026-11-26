@@ -2,7 +2,7 @@
 // BattleLog: health comes from the logged healthAfter values and the result from the logged
 // victory. Nothing is simulated, recalculated or rewarded, and no Phaser, React or combat engine
 // is imported. Playback is a position in log milliseconds, so it is independent of frame rate.
-import type { ActivitySummary, BattleLog, BattleVictory, RevealedStage, RevealedTimeline } from '@contracts/events';
+import type { ActivitySummary, BattleAction, BattleLog, BattleVictory, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { GameGateway } from '../lib/api/gateway';
 import { replayKept } from '../lib/replay-retention';
 
@@ -200,6 +200,17 @@ export type ReplayLine = {
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
 
+export function replayAttackLine(event: Readonly<BattleAction>, name: (id: string) => string): Pick<ReplayLine, 'kind' | 'text'> {
+  const attacker = name(event.attackerId);
+  const defender = name(event.defenderId);
+  const health = ` ${defender} ${event.healthBefore} → ${event.healthAfter} HP.`;
+  const [kind, text] = !event.hit ? ['evade', `${attacker} attacks ${defender} and misses: ${defender} evades.`] as const
+    : event.critical ? ['critical', `${attacker} lands a critical hit on ${defender} for ${event.damage} damage.${health}`] as const
+      : event.defend ? ['defend', `${attacker} hits ${defender} for ${event.damage} damage; ${defender}’s defensive stance softens the blow.${health}`] as const
+        : ['hit', `${attacker} hits ${defender} for ${event.damage} damage.${health}`] as const;
+  return { kind, text };
+}
+
 /** One plain-text line per log event, with the logged names and numbers. */
 export function replayLines(log: BattleLog): ReplayLine[] {
   const name = (id: string) => log.participants.find(p => p.id === id)?.name ?? id;
@@ -218,13 +229,7 @@ export function replayLines(log: BattleLog): ReplayLine[] {
             : `Time is up with equal shares of health. A seeded tie-break names ${winner} the winner.`;
       return { sequence: event.sequence, groupIndex: group.index, elapsedMs: event.elapsedMs, kind: 'victory' as const, text: at + text };
     }
-    const attacker = name(event.attackerId);
-    const defender = name(event.defenderId);
-    const health = ` ${defender} ${event.healthBefore} → ${event.healthAfter} HP.`;
-    const [kind, text] = !event.hit ? ['evade', `${attacker} attacks ${defender} and misses: ${defender} evades.`] as const
-      : event.critical ? ['critical', `${attacker} lands a critical hit on ${defender} for ${event.damage} damage.${health}`] as const
-        : event.defend ? ['defend', `${attacker} hits ${defender} for ${event.damage} damage; ${defender}’s defensive stance softens the blow.${health}`] as const
-          : ['hit', `${attacker} hits ${defender} for ${event.damage} damage.${health}`] as const;
+    const { kind, text } = replayAttackLine(event, name);
     return { sequence: event.sequence, groupIndex: group.index, elapsedMs: event.elapsedMs, kind, text: at + text };
   }));
 }

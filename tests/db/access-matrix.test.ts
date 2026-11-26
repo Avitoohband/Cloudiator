@@ -31,6 +31,19 @@ const line = (r: Row) => [r.section, r.object, r.grantee, r.privilege, r.detail]
 const lines = (rows: Row[]) => rows.map(line).sort();
 const toRows = (result: unknown) => [...(result as Row[])];
 const audit = async () => toRows(await sql.unsafe(AUDIT));
+it('keeps the strategy rollout mirror an owner-only invoker trigger', async () => {
+  expect(await sql`select p.prosecdef as definer,p.proconfig as config,
+    has_function_privilege('anon',p.oid,'EXECUTE') as anon,
+    has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated,
+    has_function_privilege('service_role',p.oid,'EXECUTE') as service
+    from pg_proc p where p.oid=to_regprocedure('private.mirror_dungeon_targeting_release()')`)
+    .toEqual([{ definer: false, config: ['search_path=""'], anon: false, authenticated: false, service: false }]);
+  for (const role of ['anon', 'authenticated']) {
+    expect(await sql`select has_column_privilege(${role},'private.coordinator','dungeon_targeting_from_slot','SELECT') as read,
+      has_column_privilege(${role},'public.world_revision_state','dungeon_targeting_from_slot','UPDATE') as update`)
+      .toEqual([{ read: false, update: false }]);
+  }
+});
 it('pins the two worker-only SELECT policies on the bot registry and routine', async () => {
   const policies = (await audit()).filter(r => r.section === 'policy' &&
     /^(private\.bot_routines|private\.bots)\./.test(r.object));

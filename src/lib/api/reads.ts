@@ -1345,6 +1345,7 @@ export function partyLogEventsFit(events: readonly unknown[], partyUnits: number
 /** Check the public log's structure before caching or replaying it. The server already projects the log's allowed keys. */
 function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleLog {
   if (!record(value) || value.battleId !== `${ref.runId}:fight:${ref.ordinal}` || typeof value.rulesVersion !== 'string' || !value.rulesVersion
+    || Object.hasOwn(value, 'dungeonTargetingVersion')
     || !count(value.durationMs) || value.durationMs > 120_000 || (value.winnerSide !== 0 && value.winnerSide !== 1)
     || !VICTORY_REASONS.includes(value.victoryReason) || (value.tieBreakReason !== null && !TIE_BREAKS.includes(value.tieBreakReason))
     || (value.victoryReason === 'tie-break') !== (value.tieBreakReason !== null)
@@ -1356,7 +1357,7 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
   const sideSizes = [0, 0];
   for (const [index, player] of value.participants.entries()) {
     const hp: unknown = value.finalHp[index];
-    if (!record(player) || typeof player.id !== 'string' || !player.id || participants.has(player.id)
+    if (!record(player) || typeof player.id !== 'string' || !player.id || participants.has(player.id) || Object.hasOwn(player, 'targetPriority')
       || typeof player.name !== 'string' || !player.name || (player.gladiatorId !== null && typeof player.gladiatorId !== 'string')
       || (player.side !== 0 && player.side !== 1) || (player.seat !== null && player.seat !== 0 && player.seat !== 1 && player.seat !== 2)
       || !PARTY_CLASSES.includes(player.classId) || !PARTY_STANCES.includes(player.stance)
@@ -1379,8 +1380,11 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
   if (sideSizes.some(size => size < 1 || size > 6) || !partyLogEventsFit(value.events, sideSizes[0])) return false;
   let elapsed = 0;
   const drank = new Set<string>();
+  const marked = new Set<string>();
   for (const [index, event] of value.events.entries()) {
     if (!record(event) || event.sequence !== index || !count(event.elapsedMs) || event.elapsedMs < elapsed || event.elapsedMs > value.durationMs) return false;
+    const hasTargetReason = Object.hasOwn(event, 'targetReason');
+    if (hasTargetReason && event.kind !== 'attack') return false;
     elapsed = event.elapsedMs;
     if (index === value.events.length - 1) {
       if (event.kind !== 'victory' || elapsed !== value.durationMs || event.winnerSide !== value.winnerSide || event.reason !== value.victoryReason) return false;
@@ -1398,6 +1402,11 @@ function isPartyLog(value: unknown, ref: DungeonFightRef): value is PartyBattleL
         || !count(event.damage) || !count(event.healthBefore) || !count(event.healthAfter)) return false;
       const attacker = participants.get(event.attackerId), defender = participants.get(event.defenderId);
       if (!attacker || !defender || attacker.side === defender.side || (event.sweep && attacker.role !== 'major')) return false;
+      if (hasTargetReason) {
+        if (value.rulesVersion !== 'v3' || attacker.role !== 'gladiator' || sideSizes[1] < 2 || marked.has(event.attackerId)
+          || (event.targetReason !== 'hardest-hitter' && event.targetReason !== 'fastest-attacker')) return false;
+        marked.add(event.attackerId);
+      }
     }
   }
   // As on the server, only a unit that drank can finish above its encounter's starting health.

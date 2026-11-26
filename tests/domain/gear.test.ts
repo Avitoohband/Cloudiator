@@ -71,6 +71,30 @@ describe('wornNow and nextEquipment', () => {
 });
 
 describe('wearCommand', () => {
+  it('keeps the queued target priority when undoing the last gear change', () => {
+    const state = owner({ pending: { equipment: { weapon: sword2.id } } });
+    state.dungeonTargetingAvailable = true;
+    state.pendingBuild!.build.targetPriority = 'hardest-hitter';
+    expect(keepsOtherChanges(state)).toBe(true);
+    expect(undoCommand(state, 'weapon', OPERATION)).toMatchObject({ kind: 'queue-build', targetPriority: 'hardest-hitter' });
+    expect(cancelGearCommand(state, OPERATION)).toMatchObject({ kind: 'queue-build', targetPriority: 'hardest-hitter' });
+  });
+
+  it('sends a current priority on a gear edit when the queued build lacks a priority', () => {
+    const state = owner({ pending: { equipment: { weapon: sword2.id } } });
+    state.dungeonTargetingAvailable = true;
+    state.currentBuild.targetPriority = 'fastest-attacker';
+    expect(wearCommand(state, helmet.id, OPERATION)).toMatchObject({ kind: 'queue-build', targetPriority: 'fastest-attacker' });
+  });
+
+  it('preserves an explicit reset to Lowest health during gear undo', () => {
+    const state = owner({ pending: { equipment: { weapon: sword2.id } } });
+    state.dungeonTargetingAvailable = true;
+    state.currentBuild.targetPriority = 'fastest-attacker';
+    state.pendingBuild!.build.targetPriority = 'lowest-health';
+    expect(cancelGearCommand(state, OPERATION)).toMatchObject({ kind: 'queue-build', targetPriority: 'lowest-health' });
+  });
+
   it('keeps the base build’s health-potion share through gear changes (battle plan)', () => {
     const state = owner(); state.currentBuild.healthPotionBelow = 25;
     expect(queued(wearCommand(state, sword2.id, OPERATION)).healthPotionBelow).toBe(25);

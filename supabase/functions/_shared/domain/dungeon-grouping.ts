@@ -4,17 +4,19 @@ import { CATALOG_V1 } from './catalog-v1.ts';
 import { frozenDungeonHumanFighter, hiredRolesFor, validDungeonBot, type DungeonBot, type DungeonSeat } from './dungeon.ts';
 import { seededRandom } from './random.ts';
 import { hasV2Economy, requireRetained } from './rules.ts';
+import { isTargetPriority, type TargetPriority } from './strategy.ts';
 import { freezeDomain, type BuildSnapshot, type DeepReadonly, type Rules, type Seed } from './types.ts';
 
 export type DungeonEntrant = DeepReadonly<{
-  gladiatorId: string; activityId: string; name: string; level: number; build: BuildSnapshot;
+  gladiatorId: string; activityId: string; name: string; level: number; build: BuildSnapshot; targetPriority?: TargetPriority;
 }>;
 export type DungeonGroupingInput = DeepReadonly<{
   kind: 'dungeon-grouping'; slotIndex: number; dungeonId: DungeonId; rulesVersion: string; entrants: DungeonEntrant[]; bots?: DungeonBot[];
+  dungeonTargetingVersion?: 1;
   /** Frozen eligible members only. Older jobs omit this entirely. */
   pinnedParties?: { version: 1; groups: { activityIds: string[]; leaderActivityId: string | null }[] };
 }>;
-export type DungeonRunAssignment = DeepReadonly<{ runId: string; seats: DungeonSeat[] }>;
+export type DungeonRunAssignment = DeepReadonly<{ runId: string; seats: DungeonSeat[]; dungeonTargetingVersion?: 1 }>;
 export type DungeonGroupingResult = { runs: DungeonRunAssignment[] };
 
 const SEATS = [0, 1, 2] as const;
@@ -76,17 +78,19 @@ export function groupDungeon(input: DungeonGroupingInput, seed: Seed, rules: Rul
     || input.rulesVersion !== retained.version || !nonEmpty(seed)
     || !Number.isSafeInteger(input.slotIndex) || input.slotIndex < 0
     || !Number.isSafeInteger((input.slotIndex + 1) * retained.clock.slotMs)
-    || !nonEmpty(input.dungeonId) || !Object.hasOwn(CATALOG_V1.dungeons, input.dungeonId) || !Array.isArray(input.entrants)) {
+    || !nonEmpty(input.dungeonId) || !Object.hasOwn(CATALOG_V1.dungeons, input.dungeonId) || !Array.isArray(input.entrants)
+    || (input.dungeonTargetingVersion !== undefined && (input.dungeonTargetingVersion !== 1 || retained.version !== 'v3'))) {
     throw new RangeError('Invalid dungeon grouping input');
   }
-  const { slotIndex, dungeonId } = input;
+  const { slotIndex, dungeonId, dungeonTargetingVersion } = input;
   const { requiredLevel } = CATALOG_V1.dungeons[dungeonId];
   const ids = new Set<string>(), activities = new Set<string>();
   const ranked = Array.from(input.entrants, entrant => {
     if (!entrant || typeof entrant !== 'object' || Array.isArray(entrant)
       || !nonEmpty(entrant.gladiatorId) || !nonEmpty(entrant.activityId) || !nonEmpty(entrant.name)
       || !Number.isSafeInteger(entrant.level) || entrant.level < requiredLevel
-      || ids.has(entrant.gladiatorId) || activities.has(entrant.activityId)) {
+      || ids.has(entrant.gladiatorId) || activities.has(entrant.activityId)
+      || (dungeonTargetingVersion === 1 ? !isTargetPriority(entrant.targetPriority) : entrant.targetPriority !== undefined)) {
       throw new RangeError('Invalid dungeon entrant');
     }
     ids.add(entrant.gladiatorId);
@@ -112,8 +116,9 @@ export function groupDungeon(input: DungeonGroupingInput, seed: Seed, rules: Rul
   const groups = [...pinned, ...autoBands.map(band => band.map(position => automatic[position].entrant))];
   let nextBot = 0;
   return { runs: groups.map((humans, index) => {
-    const seats: DungeonSeat[] = humans.map(({ gladiatorId, activityId, name, level, build }, seat) => ({
+    const seats: DungeonSeat[] = humans.map(({ gladiatorId, activityId, name, level, build, targetPriority }, seat) => ({
       seat: SEATS[seat], kind: 'human', gladiatorId, activityId, name, level, build: structuredClone(build),
+      ...(targetPriority === undefined ? {} : { targetPriority }),
     }));
     for (const role of hiredRolesFor(humans.map(human => human.build.stance))) {
       const seat = SEATS[seats.length];
@@ -122,6 +127,7 @@ export function groupDungeon(input: DungeonGroupingInput, seed: Seed, rules: Rul
         seats.push({ seat, kind: 'bot', gladiatorId, activityId, name, level, role: botRole });
       } else seats.push({ seat, kind: 'hireling', role });
     }
-    return freezeDomain({ runId: `dungeon:${slotIndex}:${dungeonId}:${index + 1}`, seats });
+    return freezeDomain({ runId: `dungeon:${slotIndex}:${dungeonId}:${index + 1}`, seats,
+      ...(dungeonTargetingVersion === undefined ? {} : { dungeonTargetingVersion }) });
   }) };
 }

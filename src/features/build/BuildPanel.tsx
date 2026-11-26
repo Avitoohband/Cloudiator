@@ -11,6 +11,7 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { isRulesV3 } from '@domain/rules';
 import { HEALTH_POTION_SHARES, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
 import { deriveStats, preserveStamina } from '@domain/stats';
+import { TARGET_PRIORITIES, type TargetPriority } from '@domain/strategy';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import { dayText } from '../../lib/time-format';
@@ -22,17 +23,24 @@ import { PointsStepper, usePressHold, type PointsSource } from '../character/Poi
 import { slotTimeText } from '../schedule/slot-time';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { useOutcomeFocus } from '../shell/focus-lost';
+import { AtlasIcon } from '../shops/ShopArt';
 import { buildRefusal } from './build-refusal';
 import { BuildEquipment, equipmentSlots } from './EquipmentInspection';
 import { fixedClassAndPoints, fixedKey, refloored, takenBackNote } from './fixed-build';
+import { targetPriorityOf } from './target-priority';
+import styles from './BattlePlan.module.css';
 
 /** 2.0 (rules v3, ruling R2, approved with the balance mockup): an Arena evening's bouts drink from the potions set aside for them, in order. */
 export const EVENING_POTIONS = 'In an Arena evening, potions are set aside for the bouts in order.';
 
 const attributes = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
-/** The domain validates class, points and gear; the client also carries the saved battle-plan share. */
-type BuildDraft = BuildInput & { healthPotionBelow: HealthPotionBelow };
-const input = (build: BuildView): BuildDraft => ({ classId: build.classId, stance: build.stance, healthPotionBelow: healthPotionBelowOf(build), allocation: { ...build.allocations }, equipment: { ...build.equipment } });
+/** The domain validates class, points and gear. The client carries the saved battle plan as well. */
+type BuildDraft = BuildInput & { healthPotionBelow: HealthPotionBelow; targetPriority: TargetPriority };
+const TARGET_TEXT: Record<TargetPriority, { label: string; description: string }> = {
+  'lowest-health': { label: 'Lowest health', description: 'Finish the enemy with the least health left.' },
+  'hardest-hitter': { label: 'Hardest hitter', description: 'Go after the enemy with the highest base damage.' },
+  'fastest-attacker': { label: 'Fastest attacker', description: 'Go after the enemy that attacks most often.' },
+};
 const title = (value: string) => value[0].toUpperCase() + value.slice(1);
 /**
  * The form's draft for a saved build. The class and the attribute points are fixed at the CURRENT build's (Avi, 2026-10-28): a
@@ -42,7 +50,8 @@ const title = (value: string) => value[0].toUpperCase() + value.slice(1);
  */
 const draftFrom = (build: BuildView, current: BuildView, freeReset = false): BuildDraft => {
   const { classId, allocations } = fixedClassAndPoints(build, current, freeReset);
-  return { ...input(build), classId, allocation: allocations };
+  return { classId, stance: build.stance, healthPotionBelow: healthPotionBelowOf(build),
+    targetPriority: targetPriorityOf(build, targetPriorityOf(current)), allocation: allocations, equipment: { ...build.equipment } };
 };
 /** The note under the points: what they cost, what can no longer be done, and what comes later (the spec's copy). */
 const POINTS_NOTE = "Adding points is free. Points can't be taken back once this build takes effect, and your class is fixed. Respec and class changes will come later as paid options.";
@@ -59,9 +68,13 @@ const EQUIPMENT_REASONS = new Set(['item', 'slot', 'level', 'reserved', 'two-han
 /** An attribute value the build rules accept: a whole number from 0 to the cap (`validateBuild`'s bounded integer). */
 const wholePoints = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= RULES_V1.attributes.maximumPoints;
 type BuildCommand = Extract<GameCommand, { kind: 'queue-build' | 'cancel-build' }>;
-function BuildSummary({ build, inventory, freeReset = false }: { build: BuildView; inventory: ItemInstance[]; freeReset?: boolean }) {
+function BuildSummary({ build, inventory, freeReset = false, targetPriority }: {
+  build: BuildView; inventory: ItemInstance[]; freeReset?: boolean; targetPriority?: TargetPriority;
+}) {
   const share = healthPotionBelowOf(build);
-  return <><p>{build.classId} · {build.stance} · {share === 0 ? 'no health potion' : `health potion below ${share}%`}{freeReset && <> · <strong className="build-reset-mark">free reset</strong></>}</p><dl>{attributes.map(key => <div key={key}><dt>{key}</dt><dd>{build.allocations[key]}</dd></div>)}
+  return <><p>{build.classId} · {build.stance} · {share === 0 ? 'no health potion' : `health potion below ${share}%`}{freeReset && <> · <strong className="build-reset-mark">free reset</strong></>}</p>
+    {targetPriority && <p>Target priority · {TARGET_TEXT[targetPriority].label}</p>}
+    <dl>{attributes.map(key => <div key={key}><dt>{key}</dt><dd>{build.allocations[key]}</dd></div>)}
     {equipmentSlots.map(slot => { const item = inventory.find(item => item.id === build.equipment[slot]); return <div key={slot}><dt>{slot}</dt><dd>{item ? itemName(item) : 'None'}</dd></div>; })}</dl></>;
 }
 
@@ -97,7 +110,10 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   const draftFloor = useRef(fixedKey(owner.currentBuild));
   /** Whether the free reset was on at the last render: when it goes (Cancel free reset, the reset spent or gone), the draft is raised to the floor. */
   const resetWasOn = useRef(resetOn);
-  const reviewId = useId(), respecId = useId(), potionHelpId = useId();
+  const reviewId = useId(), respecId = useId(), potionHelpId = useId(), targetId = useId();
+  const targeting = owner.dungeonTargetingAvailable === true;
+  const currentPriority = targetPriorityOf(owner.currentBuild);
+  const defaultPlan = draft.stance === 'balanced' && draft.healthPotionBelow === 40 && draft.targetPriority === 'lowest-health';
   const healthPotions = owner.inventory.filter(item => item.catalogId === 'health-potion').reduce((sum, item) => sum + item.quantity, 0);
   /** A blur that corrects a typed number holds back the Queue build or +1/+5 press that caused it (fix round 2). */
   const pressHold = usePressHold();
@@ -117,14 +133,14 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
       // but is raised to the new floor, so it can never hold a class or a point the server would refuse (and Queue build is never stuck).
       // While the free reset is on, its floor is zero: the draft keeps its lower points.
       draftFloor.current = floor;
-      if (!resetOn) setDraft(previous => ({ ...refloored(previous, owner.currentBuild), healthPotionBelow: previous.healthPotionBelow }));
+      if (!resetOn) setDraft(previous => ({ ...previous, ...refloored(previous, owner.currentBuild) }));
       attempt.current = null; setPointsNote(NO_NOTE);
     }
   }, [owner.buildVersion, owner.currentBuild, owner.pendingBuild, resetOn]);
   useEffect(() => {
     // The free reset went (Cancel free reset, or it was spent or withdrawn under the open form): a point below the current build's is raised
     // to it, as after a boundary, so the draft never holds what the server would refuse without the reset.
-    if (resetWasOn.current && !resetOn) setDraft(previous => ({ ...refloored(previous, owner.currentBuild), healthPotionBelow: previous.healthPotionBelow }));
+    if (resetWasOn.current && !resetOn) setDraft(previous => ({ ...previous, ...refloored(previous, owner.currentBuild) }));
     resetWasOn.current = resetOn;
   }, [resetOn, owner.currentBuild]);
   // Set together with the draft that brings the control, so it commits with it: the focus is never asked for before the control is there.
@@ -150,8 +166,9 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   const floorOf = (key: keyof Attributes) => (resetOn ? 0 : owner.currentBuild.allocations[key]);
   /** The pending build's effective time, or '' when it cannot be shown: its line is then left out. */
   const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * RULES_V1.clock.slotMs, nowMs, clockMode) : '';
-  function update(next: BuildInput & { healthPotionBelow?: HealthPotionBelow }, note = '', undo: Attributes | null = null) {
-    attempt.current = null; setDraft({ ...next, healthPotionBelow: next.healthPotionBelow ?? draft.healthPotionBelow });
+  function update(next: BuildInput & Partial<Pick<BuildDraft, 'healthPotionBelow' | 'targetPriority'>>, note = '', undo: Attributes | null = null) {
+    attempt.current = null; setDraft({ ...next, healthPotionBelow: next.healthPotionBelow ?? draft.healthPotionBelow,
+      targetPriority: next.targetPriority ?? draft.targetPriority });
     setError(''); setMessage(''); setPointsNote({ text: note, undo });
   }
   /**
@@ -197,8 +214,10 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
     sending.current = true; setBusy(true); setError(''); setMessage('');
     // The free reset goes with the build only when a point is below the current build's: a build that only adds keeps the reset.
     const freeReset = resetOn && attributes.some(key => draft.allocation[key] < owner.currentBuild.allocations[key]);
+    const { targetPriority, ...build } = draft;
     const command: BuildCommand = attempt.current?.kind === kind ? attempt.current : kind === 'queue-build'
-      ? { kind, operationId: crypto.randomUUID(), expectedVersion: owner.buildVersion, ...structuredClone(draft), ...(freeReset ? { freeReset: true as const } : {}) }
+      ? { kind, operationId: crypto.randomUUID(), expectedVersion: owner.buildVersion, ...structuredClone(build),
+        ...(targeting ? { targetPriority } : {}), ...(freeReset ? { freeReset: true as const } : {}) }
       : { kind, operationId: crypto.randomUUID(), expectedVersion: owner.buildVersion };
     attempt.current = command;
     try {
@@ -223,8 +242,10 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
   const usedOn = typeof owner.attributeResetUsedAtMs === 'number' ? dayText(owner.attributeResetUsedAtMs) : '';
   return <div className="planning-form">
     <div className="build-comparison">
-      <section data-testid="current-build"><h2>Current build</h2><BuildSummary build={owner.currentBuild} inventory={owner.inventory} /></section>
-      {owner.pendingBuild && <section data-testid="pending-build"><h2>Pending build</h2><BuildSummary build={owner.pendingBuild.build} inventory={owner.inventory} freeReset={resetPending} />
+      <section data-testid="current-build"><h2>Current build</h2><BuildSummary build={owner.currentBuild} inventory={owner.inventory}
+        targetPriority={targeting ? currentPriority : undefined} /></section>
+      {owner.pendingBuild && <section data-testid="pending-build"><h2>Pending build</h2><BuildSummary build={owner.pendingBuild.build} inventory={owner.inventory} freeReset={resetPending}
+        targetPriority={targeting ? targetPriorityOf(owner.pendingBuild.build, currentPriority) : undefined} />
         {effective && <p>Effective {effective}</p>}
         {resetPending && <p className="build-reset-spent">{spentAt ? `The free reset is spent ${spentAt}, when this build takes effect.` : 'The free reset is spent when this build takes effect.'} Change or cancel the build before then and you keep it.</p>}
         <p>Reserved: {owner.pendingBuild.reservedMoney} gold · {owner.pendingBuild.reservedItemIds.length} equipment items</p>
@@ -234,14 +255,31 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
     <form onSubmit={submit}>
       {/* Patch 1.9.2: Spend points (My gladiator's Attributes and stats, the away summary) brings this heading into view and gives it the focus. */}
       <h3 data-plan-heading="" tabIndex={-1}>{owner.pendingBuild ? 'Revise pending build' : 'Plan a build'}</h3>
-      <fieldset disabled={busy}><legend>Class and battle plan</legend>
+      <fieldset disabled={busy} className={styles.battlePlan}><legend className={styles.legend}>Class and battle plan
+        {targeting && defaultPlan && <span className={styles.defaultPlan}>Default plan</span>}
+      </legend>
         <div className="build-class"><p>Class: {title(draft.classId)}</p><ClassChips classId={draft.classId} /></div>
-        <label htmlFor="build-stance">Stance</label><select id="build-stance" value={draft.stance} onChange={e => update({ ...draft, stance: e.target.value as Stance })}>{Object.keys(RULES_V1.stances).map(value => <option key={value}>{value}</option>)}</select>
-        <label htmlFor="build-potion">Health potion</label><select id="build-potion" value={healthPotionBelowOf(draft)} aria-describedby={potionHelpId}
-          onChange={e => update({ ...draft, healthPotionBelow: Number(e.target.value) as HealthPotionBelow })}>
-          {HEALTH_POTION_SHARES.map(share => <option key={share} value={share}>{share === 0 ? 'Never drink one' : `Below ${share}% health`}</option>)}
-        </select>
+        <div className={targeting ? styles.selectors : undefined}>
+          <div><label htmlFor="build-stance">Stance</label><select id="build-stance" value={draft.stance} onChange={e => update({ ...draft, stance: e.target.value as Stance })}>{Object.keys(RULES_V1.stances).map(value => <option key={value}>{value}</option>)}</select></div>
+          <div><label htmlFor="build-potion">Health potion</label><select id="build-potion" value={healthPotionBelowOf(draft)} aria-describedby={potionHelpId}
+            onChange={e => update({ ...draft, healthPotionBelow: Number(e.target.value) as HealthPotionBelow })}>
+            {HEALTH_POTION_SHARES.map(share => <option key={share} value={share}>{share === 0 ? 'Never drink one' : `Below ${share}% health`}</option>)}
+          </select></div>
+        </div>
         <p id={potionHelpId} className="build-potion-help">In a fight your gladiator drinks a health potion by itself when its health falls below this share: one a fight, while you have potions ({healthPotions} now).{rules && isRulesV3(rules) ? ` ${EVENING_POTIONS}` : ''} Saved with the build, as stance is: it applies from the next slot.</p>
+        {targeting && <fieldset className={styles.targetChoices} aria-describedby={`${targetId}-help`}>
+          <legend className={styles.targetLegend}><AtlasIcon frame="battle-plan" size={16} />Target priority</legend>
+          <p id={`${targetId}-help`} className={styles.help}>Used in dungeon fights with more than one enemy.</p>
+          {TARGET_PRIORITIES.map(priority => {
+            const id = `${targetId}-${priority}`, copy = TARGET_TEXT[priority];
+            return <label className={styles.targetChoice} key={priority} data-selected={draft.targetPriority === priority}>
+              <input type="radio" name={targetId} value={priority} checked={draft.targetPriority === priority}
+                aria-labelledby={`${id}-label`} aria-describedby={`${id}-description`} onChange={() => update({ ...draft, targetPriority: priority })} />
+              <span className={styles.targetCopy}><strong id={`${id}-label`}>{copy.label}</strong>
+                <span id={`${id}-description`}>{copy.description}</span></span>
+            </label>;
+          })}
+        </fieldset>}
       </fieldset>
       <fieldset disabled={busy}><legend>Attribute points · {owner.progression.earnedAttributePoints} earned</legend>
         <div className="build-counter-row">
@@ -271,6 +309,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
         <p>Load: {stats.load} / {stats.loadCapacity} · Combat efficiency: {Math.round(stats.efficiency * 100)}%</p><p>Raising Endurance increases capacity without restoring current stamina.</p></div>}
       {!valid.ok && <p id={reviewId} role="status">Review your build: {valid.reason}.</p>}
       <button className="primary-button" disabled={!valid.ok} aria-disabled={busy || undefined} type="submit" aria-describedby={!valid.ok ? reviewId : undefined}>Queue build</button>
+      {targeting && <p className={styles.timing}>A fight already under way keeps its plan.</p>}
     </form>
     <p className="muted">Available gold: {owner.wallets.money - owner.reservedFees.money}. Reserved fees remain in your wallet until activation.</p>
     {message && <p ref={outcome} role="status" tabIndex={-1} {...target}>{message}</p>}

@@ -151,7 +151,7 @@ describe('Supporter icons and existing art', () => {
   it('appends two deterministic 16px palette icons with gold and blue cloth on the banner', () => {
     const first = renderIcons();
     const second = renderIcons();
-    expect(Object.keys(first.icons)).toEqual([...OLD_ICONS, ...LEAGUE_ICONS, ...NEW_ICONS]);
+    expect(Object.keys(first.icons)).toEqual([...OLD_ICONS, ...LEAGUE_ICONS, ...NEW_ICONS, 'battle-plan']);
     const table = readJson(join(PUBLIC, 'ui/icons.json'));
     for (const id of NEW_ICONS) {
       const frame = first.frames.find((f: { name: string }) => f.name === id)!;

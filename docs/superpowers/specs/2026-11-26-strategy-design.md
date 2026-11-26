@@ -1,6 +1,6 @@
 # More strategy in fights · Cloudiator 2.0 design
 
-Proposed for Patch 2.0, following Avi’s 2026-11-26 decision to include the Future Updates gameplay content in 2.0. Implementation follows mockup approval. [Open the clickable mockup](../../../.superpowers/design/2026-11-26-strategy/mockup.html).
+Approved for Patch 2.0 on 2026-11-26, following Avi’s decision to include the Future Updates gameplay content in 2.0. [Open the approved mockup](../../../.superpowers/design/2026-11-26-strategy/mockup.html).
 
 ## Why and goals
 
@@ -60,7 +60,7 @@ Reuse **Class and battle plan**, **Stance**, **Health potion**, **Never drink on
 
 ## Data, server and rules
 
-**Recommended source `supabase/sql/43-battle-plans.sql`**, provisionally after SQL41 and the season-pass design’s proposed SQL42. Allocate the next free source number after 41 and a migration after **M43** (`20261125191248_friends_parties.sql`) against the final 2.0 merge order. Use the current SQL38 boundary implementation as the starting point and reconcile any later restatements at integration. [SQL35 balance and planning](../../../supabase/sql/35-balance.sql) · [SQL38 parties and boundary snapshots](../../../supabase/sql/38-parties.sql) · [Migration guide](../../operations/migrations.md)
+**Assigned source `supabase/sql/43-strategy.sql`.** Allocate its generated migration after **M43** (`20261125191248_friends_parties.sql`) against the final 2.0 merge order. Use the current SQL38 boundary implementation as the starting point and reconcile any later restatements at integration. [SQL35 balance and planning](../../../supabase/sql/35-balance.sql) · [SQL38 parties and boundary snapshots](../../../supabase/sql/38-parties.sql) · [Migration guide](../../operations/migrations.md)
 
 | Layer | Contract |
 | --- | --- |
@@ -76,6 +76,8 @@ Reuse **Class and battle plan**, **Stance**, **Health potion**, **Never drink on
 
 ## Balance and verification before release
 
+**2026-11-26 ruling and result.** Claude asked for a registered, larger repeat of the original Hardest hitter rule in the light-armored Offensive full-party Troll Hall cohort before redesigning. The separate 10,000-seed primary and holdout panels passed the 5% relative salvage-drift cap, with exact default parity across all 20,000 seeds. The implementation proceeds with the original rule. [Confirmation report](../../balance/2026-11-26-strategy-confirmation.md)
+
 **Exact v3 parity is a release gate.** Pin the checked-in v3 verifier and authored seeds before sampling. Re-run its existing Arena weapon/class/level/rarity matrix, expeditions, dungeon rooms and bosses, evenings, ratings and rewards with the current v3 and candidate readers/planners. Same IDs, encounter inputs, source build, seed and order in each pair. Require zero differences for absent plans and explicit default target priorities across saved v3 stances and potion thresholds, including the fresh **balanced / below 40% / lowest health** case. Compare entire revealed logs and event bytes, winners, duration, per-fighter HP, attacks, hits, criticals, ties, potion timing and counts, room/boss progress, reward ledgers, XP, gold, loot, Arena rating/renown and reservation release. The private recipe stamp can differ. Public log version, shape and contents must match. Replay archived v1–v3 fixtures and replay an old frozen job through the activation boundary. [v3 evidence](../../balance/2026-11-17-v3-verification.md) · [v3 verifier](../../../scripts/balance/verify-v3.ts)
 
 **Measure the choice at equal cost.** Reuse v3 dungeon fixtures for Wolf Den, Raider Stronghold and Troll Hall, with one through three humans, mixed and coordinated priorities, all stances, matched and over-level builds, mixed armor and +0/+3 upgrades. Use equal initial potion stock per pair (zero, scarce and enough for the run), the same enemy roster, and repeat with thresholds 0, 25, 40 and 60. Pair each alternate with default on the same seeds. Record whether it picked a different enemy, first kill and target timing, room clears, entering-boss HP, boss clears, attack counts, fight length/timeouts, potion use, per-seat earned XP/gold/loot and gear, and reward per unit of stamina and gold spent. Report aggregate and per-cell effects with paired confidence intervals and holdout seeds. Mirror Arena side order for all default duel controls. A documented v3 L10 Sword mirror already swings from **46.95%** to **94.90%** with one side carrying a potion. Equal stock is required to attribute a change to timing or targeting.
@@ -86,8 +88,11 @@ Use final Round 10 v3 baselines per dungeon. Full-party clears keep the **20–3
 
 **Integration checks.** Save just before, at and after cutoff, including a delayed coordinator and parallel queue/cancel. Check a stale gear tab, explicit reset, lost response and duplicate retry. Freeze the same plan across all stages, including late stock changes and a party invite accepted before the final build edit. Exercise bot and hireling targeting, tied HP and threat scores, simultaneous attacks, misses and deaths, lethal and threshold-equal potion cases, unreserved stocks, and cancellation/Rest. Verify desktop and 360 px navigation, save and conflict feedback, and log visibility across seek, rewind, live reveal, replay expiry and public/private access. Save sim code, source hashes, raw samples and exclusions before reporting. These are implementation acceptance checks, with no new sim result claimed in this design.
 
-## Open questions for Avi
+## Decisions from Avi
 
 1. **Where should players edit the plan?** Use the existing build planner as shown **(recommended)**, or add a Schedule shortcut that opens the same editor.
+   **Decided 2026-11-26: Avi approved the recommended answer**
 2. **Which alternate targets should ship?** Offer both **Hardest hitter** and **Fastest attacker** if each earns a distinct use in the sims **(recommended)**, or start with **Hardest hitter** alone.
+   **Decided 2026-11-26: Avi approved the recommended answer**
 3. **How much should a plan change one-on-one fights in 2.0?** Keep the existing stance and potion choices for duels, with new targeting in multi-enemy dungeon fights **(recommended)**, or add a preplanned stance switch for duels with its own rules and Arena/tournament balance pass.
+   **Decided 2026-11-26: Avi approved the recommended answer**

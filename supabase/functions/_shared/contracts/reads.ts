@@ -2,6 +2,7 @@ import type { ActivityId, Attributes, ClassId, DailyRewardValue, DungeonId, Equi
 import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, RevealedStage, BattleLog } from './events.ts';
 import type { Appearance } from '../domain/appearance.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
+import type { TargetPriority } from '../domain/strategy.ts';
 import type { Sku } from './payments.ts';
 
 export type PaidLooks = { banner: 'arena' | 'supporter' | null; pet: 'camp-dog' | null };
@@ -9,7 +10,9 @@ export type OwnerLooks = { banner: 'none' | 'arena' | 'supporter' | null; pet: '
 
 export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment;
   /** Absent on an older build; defaults to 40. Zero means never. */
-  healthPotionBelow?: HealthPotionBelow };
+  healthPotionBelow?: HealthPotionBelow;
+  /** Absent on an older build, which uses lowest health. */
+  targetPriority?: TargetPriority };
 export type PendingBuildView = { build: BuildView; effectiveSlotIndex: number; reservedMoney: number; reservedItemIds: string[]; operationId: string;
   /** 2.0 balance: this build uses the gladiator's free attribute reset (points may be below the current build's); absent otherwise. */
   freeReset?: true };
@@ -35,6 +38,8 @@ export type OwnerState = {
   /** The look chosen at creation (M24); null is the legacy look (male body, short hair, colours from the gladiator's id). */
   appearance: Appearance | null;
   currentBuild: BuildView; pendingBuild: PendingBuildView | null;
+  /** The server can freeze the strategy recipe for the next build. */
+  dungeonTargetingAvailable?: true;
   /** Monotonic queue/replace/cancel revision; currentBuild.version changes only on activation. */
   buildVersion: number;
   schedule: Schedule; scheduleVersion: number;

@@ -210,7 +210,7 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.06cddc4253.png",
+   "image": "ui/icons.41740c1726.png",
    "data": "ui/icons.json",
    "width": 192,
    "height": 64,
@@ -4084,7 +4084,8 @@
   "platinum": "platinum",
   "diamond": "diamond",
   "supporter-banner": "supporter-banner",
-  "camp-dog": "camp-dog"
+  "camp-dog": "camp-dog",
+  "battle-plan": "battle-plan"
  },
  "maps": [
   {
@@ -4708,9 +4709,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.06cddc4253.png",
-   "sha256": "06cddc4253786ea73c199d854a3cdeb3c2453f1001a112afe4452c1899d7c23a",
-   "bytes": 2903,
+   "file": "ui/icons.41740c1726.png",
+   "sha256": "41740c17262a4d6af68827417a3d995de31eae8890665212459fd723372c5426",
+   "bytes": 2948,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -4727,8 +4728,8 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "85392fa43848b584dd10f32a9116fbff6b3e884fb694a1145589fd898874207a",
-   "bytes": 8725,
+   "sha256": "483e775edd85f8895482f1bc8f110976431434e146cfbfc8bf202ede47fb0c35",
+   "bytes": 8938,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [

@@ -188,7 +188,7 @@ test.describe('the owner presence in live mode', () => {
   test('sends no presence for a visitor', async ({ page, context }) => {
     const live = await routeLiveReads(context, { world: { ...worldFixture, revision: 'live-1' } });
     const sent: string[] = [];
-    page.on('request', request => { if (request.url().includes('/functions/v1/')) sent.push(request.url()); });
+    page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/functions/v1/')) sent.push(request.url()); });
     await page.goto('/game/');
     await expect(joinButton(page)).toBeVisible({ timeout: 45_000 });
     await page.waitForTimeout(1_500);

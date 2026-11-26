@@ -333,6 +333,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let placements = new Map<string, Placement>();
   const views = new Map<string, ActorView>();
   const pets = new Map<string, { sprite: Sprite; pose: PetPose }>();
+  const petDefinitions = new Map(manifest.pets.map(pet => [pet.id, pet]));
   let campLife: CampLifeScene | null = null;
   let compact = !!deps.compact;
   let ambientBlocked = !!deps.ambientBlocked;
@@ -722,7 +723,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       // The first world shows everyone where they are; later ones walk arrivals in from the gate.
       const initial = !worldApplied;
       worldApplied = true;
-      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, previous: placements });
+      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, previous: placements, manifest });
       placements = layout.placements;
       const now = deps.now();
       const seen = new Set<string>();
@@ -1033,24 +1034,26 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
     /** Draw companions after all actor positions are current; tile occupancy includes other companions. */
     updatePets(now: number) {
-      const dog = manifest.pets.find(pet => pet.id === 'camp-dog'), wanted = new Set<string>();
-      const owners = (world?.actors ?? []).filter(actor => actor.looks?.pet === 'camp-dog');
+      const wanted = new Set<string>();
+      const owners = (world?.actors ?? []).filter(actor => actor.looks?.pet);
       if (!owners.length && !pets.size) return;
       const occupiedPets: TilePoint[] = [];
-      if (dog) for (const actor of owners.sort((a, b) => a.gladiatorId.localeCompare(b.gladiatorId))) {
+      for (const actor of owners.sort((a, b) => a.gladiatorId.localeCompare(b.gladiatorId))) {
+        const definition = petDefinitions.get(actor.looks?.pet ?? '');
         const v = views.get(actor.gladiatorId), placement = placements.get(actor.gladiatorId);
-        if (actor.looks?.pet !== 'camp-dog' || !v || !placement || v.walk?.remove) continue;
+        if (!definition || !v || !placement || v.walk?.remove) continue;
         const occupied = [...views.values()].filter(other => other.id !== v.id).map(other => ({ x: other.x, y: other.y })).concat(occupiedPets);
         const pose = petPose({ ...placement, action: v.action === 'sleep' || v.action === 'sit' ? v.action : 'idle', facing: v.facing, position: { x: v.x, y: v.y }, occupied,
           walk: v.walk ? { path: v.walk.path, startedAt: v.walk.startedAt, tilesPerSecond: walkTilesPerSecond * v.walk.pace } : null }, map, now);
         if (!pose) continue;
         occupiedPets.push(pose); wanted.add(actor.gladiatorId);
-        const direction = manifest.directions[pose.dir], directional = dog.animations[pose.action];
+        const direction = manifest.directions[pose.dir], directional = definition.animations[pose.action];
         const animation = manifest.animations[direction.source === 'ne' ? directional.ne ?? directional.se : directional.se];
         const frame = animation.frames[reducedMotion ? 0 : frameIndex(animation, now + placement.routine.offsetMs)];
         let pet = pets.get(actor.gladiatorId);
-        if (!pet) { pet = { sprite: this.add.sprite(0, 0, dog.atlas, frame), pose }; pets.set(actor.gladiatorId, pet); }
-        const anchor = manifest.atlases[dog.atlas].frames[frame], point = worldToScreen(pose.x, pose.y), view = this.cameras.main.worldView;
+        if (!pet) { pet = { sprite: this.add.sprite(0, 0, definition.atlas, frame), pose }; pets.set(actor.gladiatorId, pet); }
+        else if (pet.sprite.texture.key !== definition.atlas) pet.sprite.setTexture(definition.atlas, frame);
+        const anchor = manifest.atlases[definition.atlas].frames[frame], point = worldToScreen(pose.x, pose.y), view = this.cameras.main.worldView;
         pet.pose = pose;
         pet.sprite.setFrame(frame).setOrigin(anchor.anchorX / anchor.w, anchor.anchorY / anchor.h).setFlipX(direction.flipX)
           .setPosition(point.x, point.y).setDepth(point.y + 0.01)

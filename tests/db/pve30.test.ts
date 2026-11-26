@@ -309,7 +309,8 @@ describe('level-30 activation cutover', () => {
       await q`insert into private.rules_versions(version,active) values('v3',false) on conflict do nothing`;
       await q`update private.rules_versions set active=false where active`;
       await q`update private.rules_versions set active=true where version='v3'`;
-      await q`update public.gladiators set xp=40,earned_points=150,unspent_points=0,peak_strength=135,league='gold' where id=${owner.gid}`;
+      await q`update public.gladiators set xp=40,earned_points=150,unspent_points=0,peak_strength=135,league='gold',
+        look_skin_refund='ashroad-ronin' where id=${owner.gid}`;
       await q`update public.builds set current_build=jsonb_set(current_build,'{allocations}',${q.json(points)}) where gladiator_id=${owner.gid}`;
       const [first] = await q`select private.activate_pve30() as receipt`;
       const [again] = await q`select private.activate_pve30() as receipt`;
@@ -321,6 +322,13 @@ describe('level-30 activation cutover', () => {
       const [adjustment] = await q`select adjustment from public.pve30_adjustments where gladiator_id=${owner.gid}`;
       expect(adjustment.adjustment).toEqual({ oldLevel: 31, oldEarned: 150, adjustedAllocation: true, removedGear: false, canceledBuild: false });
       expect(await q`select 1 from public.attribute_resets where gladiator_id=${owner.gid}`).toHaveLength(1);
+      await q`select set_config('request.jwt.claim.sub',${owner.id},true)`;
+      await q`set local role authenticated`;
+      const [{ state }] = await q`select state from public.owner_state where owner_id=${owner.id}`;
+      expect(state).toMatchObject({ progression: { level: 30, xp: 0, earnedAttributePoints: 140 },
+        progressionCapAdjustment: adjustment.adjustment, looks: {
+          banner: null, pet: null, owned: [], bagSlotsBought: 0, skin: null, refundedSkin: 'ashroad-ronin',
+        } });
       throw rollback;
     })).rejects.toBe(rollback);
   });

@@ -1,11 +1,14 @@
-import type { ActivityId, ApiErrorCode, Attributes, ClassId, DailyRewardValue, DeepDepth, DungeonSiteId, Equipment, ExpeditionId, GladiatorId, LeagueId, Phase, Schedule, Stance } from './commands.ts';
+import type { ActivityId, ApiErrorCode, Attributes, ClassId, DailyRewardValue, DeepDepth, DungeonSiteId, Equipment, ExpeditionId, GladiatorId, LeagueId, Phase, Schedule, SeasonRewardSku, Stance } from './commands.ts';
 import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, ItemTier, RevealedStage, BattleLog } from './events.ts';
 import type { Appearance } from '../domain/appearance.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
 import type { Sku } from './payments.ts';
+import type { SkinId } from '../domain/skins.ts';
 
-export type PaidLooks = { banner: 'arena' | 'supporter' | null; pet: 'camp-dog' | null };
-export type OwnerLooks = { banner: 'none' | 'arena' | 'supporter' | null; pet: 'camp-dog' | null; owned: Sku[]; bagSlotsBought: number };
+export type PaidLooks = { banner: 'arena' | 'supporter' | Exclude<SeasonRewardSku, 'ember-hound'> | null; pet: 'camp-dog' | 'ember-hound' | null;
+  skin?: SkinId | null };
+export type OwnerLooks = { banner: PaidLooks['banner'] | 'none'; pet: PaidLooks['pet']; skin?: SkinId | null; refundedSkin?: SkinId | null;
+  owned: (Sku | SeasonRewardSku)[]; bagSlotsBought: number };
 
 export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment;
   /** Absent on an older build; defaults to 40. Zero means never. */

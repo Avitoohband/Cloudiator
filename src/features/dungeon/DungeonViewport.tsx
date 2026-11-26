@@ -8,6 +8,7 @@ import { createSceneBridge } from '../../game/bridge';
 import type { DungeonSceneDebug, DungeonSceneHandle } from '../../game/dungeon-scene';
 import type { DungeonSceneState } from '../../game/dungeon-stage';
 import { startGame } from '../../game/phaser-game';
+import type { LookMap } from '../../game/replay-looks';
 import type { TripCampDebug, TripCampHandle } from '../../game/trip-camp-scene';
 import type { TripVignette } from '../../game/trip-replay';
 import { supportsWebGL } from '../../game/webgl';
@@ -22,6 +23,8 @@ type Props = {
   vignette: TripVignette | null;
   replay: boolean;
   paused: boolean;
+  snapshot?: LookMap;
+  waitingForLooks?: boolean;
 };
 type Status = { kind: 'loading' | 'ready' } | { kind: 'unavailable'; message: string };
 
@@ -34,16 +37,16 @@ export type DungeonSceneTestHook = {
 declare global { interface Window { __cloudiatorDungeonScene?: DungeonSceneTestHook } }
 
 /** The dungeon map and the camp replay chapters share one game and its atlases. */
-export function DungeonViewport({ dungeon, state, departure, world, vignette, replay, paused }: Props) {
+export function DungeonViewport({ dungeon, state, departure, world, vignette, replay, paused, snapshot, waitingForLooks }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [bridge] = useState(createSceneBridge);
   const reduced = useReducedMotion();
-  const current = useRef({ state, departure, world, vignette, replay, paused, reduced });
+  const current = useRef({ state, departure, world, vignette, replay, paused, reduced, snapshot });
   const [following, setFollowing] = useState(true);
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const statusId = useId();
-  useEffect(() => { current.current = { state, departure, world, vignette, replay, paused, reduced }; },
-    [state, departure, world, vignette, replay, paused, reduced]);
+  useEffect(() => { current.current = { state, departure, world, vignette, replay, paused, reduced, snapshot }; },
+    [state, departure, world, vignette, replay, paused, reduced, snapshot]);
   useEffect(() => bridge.on('follow-character', ({ gladiatorId }) => setFollowing(gladiatorId !== null)), [bridge]);
 
   useEffect(() => {
@@ -90,7 +93,7 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
       const phaser = game.game;
       let campScene: typeof created.scene | null = null;
       let campInput: typeof current.current | null = null;
-      const campLook = () => module.dungeonLeaderLook(dungeon, current.current.departure, current.current.world, current.current.state.fight);
+      const campLook = () => module.dungeonLeaderLook(dungeon, current.current.departure, current.current.world, current.current.state.fight, current.current.snapshot, manifest);
       const addCamp = () => {
         askedCamp = true;
         import('../../game/trip-camp-scene').then(camp => {
@@ -111,7 +114,8 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
         if (next.replay && !askedCamp && sceneHandle?.ready()) addCamp();
         if (campHandle && campInput && next !== campInput) {
           if (next.reduced !== campInput.reduced) campHandle.setReducedMotion(next.reduced);
-          if (next.departure !== campInput.departure || next.world !== campInput.world || next.state.fight?.log !== campInput.state.fight?.log) campHandle.setLook(campLook());
+          if (next.departure !== campInput.departure || next.world !== campInput.world || next.state.fight?.log !== campInput.state.fight?.log
+            || next.snapshot !== campInput.snapshot) campHandle.setLook(campLook());
           campInput = next;
         }
         if (!campScene || !campHandle?.ready()) return;
@@ -147,10 +151,11 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
     event.preventDefault();
   };
 
-  const ready = status.kind === 'ready';
+  const ready = status.kind === 'ready' && !waitingForLooks;
   return <div className={styles.viewport}>
     <div ref={host} className={styles.canvas} role={ready ? 'application' : undefined} tabIndex={ready ? 0 : -1}
       aria-label={ready ? `${dungeon.name} dungeon map` : undefined} aria-describedby={statusId}
+      style={waitingForLooks ? { visibility: 'hidden' } : undefined}
       onKeyDown={ready ? keyDown : undefined} onPointerDown={ready ? () => host.current?.focus({ preventScroll: true }) : undefined} />
     {ready && <div className={styles.controls} role="group" aria-label="Camera controls">
       <button type="button" onClick={() => zoom('in')} aria-label="Zoom in">+</button>
@@ -159,7 +164,7 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
       <button type="button" aria-pressed={following} onClick={follow} aria-label="Follow the party">Follow</button>
     </div>}
     <p id={statusId} role="status" className={status.kind === 'unavailable' ? styles.fallback : styles.status}>
-      {status.kind === 'loading' ? 'Opening the dungeon map…' : status.kind === 'unavailable' ? status.message : ''}
+      {status.kind === 'unavailable' ? status.message : !ready ? 'Opening the dungeon map…' : ''}
     </p>
   </div>;
 }

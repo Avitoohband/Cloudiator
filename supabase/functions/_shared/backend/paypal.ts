@@ -1,4 +1,4 @@
-import { SKU_NAMES } from '../contracts/payments.ts';
+import { isSku, skuName } from '../contracts/payments.ts';
 import type { CaptureFacts, LocalOrder, OrderFacts, PayEnv, PaymentOutcome, OutcomeKind } from '../contracts/payments.ts';
 
 export type PayPalConfig = { env: PayEnv; apiBase: string; checkoutOrigin: string; clientId: string; clientSecret: string;
@@ -146,10 +146,10 @@ export function makePayPalClient(config: PayPalConfig, fetchFn: typeof fetch): P
     config,
     createOrder: safe(async (order: LocalOrder, signal?: AbortSignal) => {
       if (!Number.isSafeInteger(order.amountMinor) || order.amountMinor < 1 || order.amountMinor > 999999999 || order.currency !== 'USD'
-        || !Object.hasOwn(SKU_NAMES, order.sku)) throw Error('paypal-unavailable');
+        || !isSku(order.sku)) throw Error('paypal-unavailable');
       const money = { currency_code: order.currency, value: `${Math.floor(order.amountMinor / 100)}.${String(order.amountMinor % 100).padStart(2, '0')}` };
       const result = await api('/v2/checkout/orders', 'POST', { intent: 'CAPTURE', purchase_units: [{ custom_id: order.id, invoice_id: order.id,
-        amount: { ...money, breakdown: { item_total: money } }, items: [{ name: SKU_NAMES[order.sku], sku: order.sku,
+        amount: { ...money, breakdown: { item_total: money } }, items: [{ name: skuName(order.sku), sku: order.sku,
           quantity: '1', category: 'DIGITAL_GOODS', unit_amount: money }] }], payment_source: { paypal: { experience_context: {
           brand_name: 'Cloudiator', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', landing_page: 'NO_PREFERENCE',
           return_url: `${config.returnOrigin}/game/?supporter=return&order=${encodeURIComponent(order.id)}`,

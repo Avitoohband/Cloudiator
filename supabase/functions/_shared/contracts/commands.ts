@@ -1,8 +1,14 @@
 import type { Appearance } from '../domain/appearance.ts';
 import type { FeedbackCategory, FeedbackDetails } from './reads.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
+import type { SkinId } from '../domain/skins.ts';
 import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
+
+export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound'] as const;
+export type SeasonRewardSku = typeof SEASON_REWARDS[number];
+export const BANNER_LOOKS = ['none', 'arena', 'supporter', 'oak-banner', 'pine-banner', 'ember-banner'] as const;
+export const PET_LOOKS = ['none', 'camp-dog', 'ember-hound'] as const;
 
 /** Wire values are plain JSON. Boundary validators enforce safe integer ranges and UUIDs. */
 export type GladiatorId = string;
@@ -106,6 +112,7 @@ export type SendFeedbackValue = { feedbackId: number; leftToday: number };
 export type BuyBackValue = { itemId: string; moneyDebit: number };
 /** The wallet gains gold + salvageSoldFor; salvage counts the units placed in the bag. */
 export type DailyRewardValue = { day: number; gold: number; renown: number; salvage: number; salvageSoldFor: number; nextDayAtMs: number };
+export type SeasonPassValue = { seasonId: string; milestoneId?: SeasonRewardSku };
 export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; drunkToday: number; nextGameDayAtMs: number };
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
 export type ForgeValue = { itemId: string; upgrade: number; salvageSpent: number; salvageLeft: number };
@@ -142,14 +149,17 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | (O
   | { kind: 'buy-back'; saleId: number }
   // No other field: the server decides the day and the reward.
   | { kind: 'claim-daily-reward' }
+  | { kind: 'claim-season-day'; gladiatorId: GladiatorId; seasonId: string }
+  | { kind: 'claim-season-reward'; gladiatorId: GladiatorId; seasonId: string; milestoneId: SeasonRewardSku }
   | { kind: 'drink-stamina-potion' }
   | { kind: 'salvage-item'; itemId: string }
   | { kind: 'forge-upgrade'; itemId: string }
   | { kind: 'buy-bag-slots' }
   | { kind: 'redeem-coupon'; code: string }
-  | { kind: 'set-looks'; banner: 'none' | 'arena' | 'supporter'; pet: 'none' | 'camp-dog' }
+  | { kind: 'set-looks'; banner?: typeof BANNER_LOOKS[number]; pet?: typeof PET_LOOKS[number]; skin?: SkinId | null }
 ));
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
+export type SeasonPassCommand = Extract<GameCommand, { kind: 'claim-season-day' | 'claim-season-reward' }>;
 export type DrinkStaminaCommand = Extract<GameCommand, { kind: 'drink-stamina-potion' }>;
 export type SalvageItemCommand = Extract<GameCommand, { kind: 'salvage-item' }>;
 export type ForgeUpgradeCommand = Extract<GameCommand, { kind: 'forge-upgrade' }>;

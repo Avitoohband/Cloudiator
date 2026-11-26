@@ -683,7 +683,7 @@ drop trigger if exists guard_pve30_progression on public.gladiators;
 create trigger guard_pve30_progression before insert or update of level,xp,earned_points,unspent_points
   on public.gladiators for each row execute function private.guard_pve30_progression();
 
--- SQL36 owner projection with owner-only level-30 adjustment and Deep activity fields.
+-- SQL41 owner projection with owner-only level-30 adjustment and Deep activity fields.
 
 -- END SQL42 CUTOVER
 -- BEGIN SQL42 RESTATEMENTS
@@ -698,12 +698,12 @@ language sql immutable security invoker set search_path='' as $$
   select coalesce(version in ('v2','v3','v4'),false)
 $$;
 
--- Latest source: 38-parties.sql, line 453.
+-- Latest source: 40-season-pass.sql, line 234.
 create or replace function private.receipted_command_kinds() returns text[]
 language sql immutable security invoker set search_path='' as $$
   select array['answer-dungeon-party-invite','block-player','buy-back','buy-bag-slots','buy-listing','buy-shop','cancel-build',
     'cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing',
-    'cancel-spar-invite','change-appearance','claim-daily-reward','create-character','create-dungeon-party',
+    'cancel-spar-invite','change-appearance','claim-daily-reward','claim-season-day','claim-season-reward','create-character','create-dungeon-party',
     'create-listing','discard-item','drink-stamina-potion','edit-day-schedule','edit-schedule','forge-upgrade',
     'invite-to-dungeon-party','leave-dungeon-party','plan-deep','queue-build','redeem-coupon','remove-friend',
     'respond-to-friend-request','respond-to-spar-invite','salvage-item','sell-item','send-feedback',
@@ -2988,7 +2988,7 @@ begin
   return result;
 end $$;
 
--- Latest source: 36-payments.sql, line 1550.
+-- Latest source: 41-skins.sql, line 227.
 create or replace function private.project_character(gid uuid) returns void
 language plpgsql security invoker set search_path='' as $$
 declare g public.gladiators%rowtype; b jsonb; a public.activities%rowtype; actor jsonb; silhouettes jsonb; awarded_prestige jsonb;
@@ -3031,10 +3031,10 @@ begin
       'banner',case
         when (g.look_banner is null or g.look_banner='arena') and exists(
           select 1 from public.owned_cosmetics c where c.gladiator_id=gid and c.catalog_id='banner') then 'arena'
-        when g.look_banner='supporter' and exists(select 1 from public.entitlements e
-          where e.owner_id=g.owner_id and e.sku='supporter-banner' and e.status='active') then 'supporter' end,
-      'pet',case when g.look_pet='camp-dog' and exists(select 1 from public.entitlements e
-        where e.owner_id=g.owner_id and e.sku='camp-dog' and e.status='active') then 'camp-dog' end),
+        when g.look_banner in ('supporter','oak-banner','pine-banner','ember-banner') and private.owns_payment_look(g.owner_id,
+          case g.look_banner when 'supporter' then 'supporter-banner' else g.look_banner end) then g.look_banner end,
+      'pet',case when g.look_pet in ('camp-dog','ember-hound') and private.owns_payment_look(g.owner_id,g.look_pet) then g.look_pet end,
+      'skin',case when g.look_skin is not null and private.owns_payment_look(g.owner_id,'skin:'||g.look_skin) then g.look_skin end),
     'title',g.worn_title,'league',g.league,'level',g.level,
     'phase',private.slot_phase(case when idle then g.processed_slot_index else coalesce(a.slot_index,g.processed_slot_index) end),
     'location',case when idle then 'camp' when a.id is null then 'orientation'
@@ -4197,7 +4197,7 @@ begin
   return awarded;
 end $$;
 
--- Latest source: 36-payments.sql, line 1333.
+-- Latest source: 41-skins.sql, line 148.
 create or replace view public.owner_state with (security_invoker=true) as
 select g.owner_id,jsonb_build_object(
   'gladiatorId',g.id,'name',g.name,'appearance',g.appearance,'currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
@@ -4205,7 +4205,8 @@ select g.owner_id,jsonb_build_object(
   'reservedFees',jsonb_build_object('money',coalesce((select sum(r.money) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0),
     'renown',coalesce((select sum(r.renown) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0)),
   'inventory',coalesce((select jsonb_agg(i.item order by i.id) from public.item_instances i where i.gladiator_id=g.id),'[]'::jsonb),'inventoryCapacity',60+10*entitled.bag_slots,
-  'looks',jsonb_build_object('banner',g.look_banner,'pet',g.look_pet,'owned',entitled.owned,'bagSlotsBought',entitled.bag_slots),
+  'looks',jsonb_build_object('banner',g.look_banner,'pet',g.look_pet,'owned',entitled.owned,'bagSlotsBought',entitled.bag_slots,
+    'skin',case when entitled.owned ? ('skin:'||g.look_skin) then g.look_skin end,'refundedSkin',g.look_skin_refund),
   'buyBack',coalesce((select jsonb_agg(jsonb_build_object('saleId',x.id,'item',x.item,'price',x.price,'soldAtMs',x.sold_at_ms,
       'expiresAtMs',x.sold_at_ms-x.sold_at_ms%14400000+14400000) order by x.id desc)
     from (select n.id,n.item,n.price,n.sold_at_ms,n.bought_back_at_ms from public.npc_sales n where n.gladiator_id=g.id
@@ -4272,9 +4273,13 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
   left join public.attribute_resets ar on ar.gladiator_id=g.id
   cross join lateral (
     select (count(*) filter (where e.sku='bag-slots'))::integer as bag_slots,
-      coalesce(jsonb_agg(e.sku order by e.sku collate "C") filter (where e.sku in ('supporter-banner','camp-dog')),'[]'::jsonb) as owned
+      coalesce(jsonb_agg(e.sku order by e.sku collate "C") filter (where (e.sku in
+        ('supporter-banner','camp-dog','oak-banner','pine-banner','ember-banner','ember-hound') or starts_with(e.sku,'skin:'))
+        and (e.requires_access_sku is null or exists(select 1 from public.entitlements active_access
+          where active_access.owner_id=e.owner_id and active_access.sku=e.requires_access_sku and active_access.status='active'))),'[]'::jsonb) as owned
     from public.entitlements e where e.owner_id=g.owner_id and e.status='active'
   ) entitled;
 
 -- END SQL42 RESTATEMENTS
+notify pgrst,'reload schema';
 commit;

@@ -2,10 +2,9 @@ import type * as PhaserNS from 'phaser';
 import type { PartyAttack, PartyBattleLog, PartyCombatant, PartyRole } from '@contracts/events';
 import type { PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { DungeonSiteId } from '@contracts/commands';
-import type { Appearance } from '@domain/appearance';
 import type { Dungeon, HiredRole } from '@domain/types';
 import type { ActionId, AssetManifest, Direction, EffectId } from './assets';
-import { layersFor, lookFor, tintFor } from './actors';
+import { equippedWeapon, layersFor, lookFor, tintFor } from './actors';
 import { frameIndex, NPC_CLOTH } from './battle-stage';
 import type { SceneBridge } from './bridge';
 import { ZOOM_STEP } from './camera';
@@ -18,12 +17,13 @@ import { tileCentre, worldToScreen, type Point } from './iso';
 import { createMapCamera, createMapLayer, NAME_LABEL_DEPTH, NAME_LABEL_STYLE, type MapLayer } from './map-layer';
 import { groupPartyReplay, reducePartyReplay } from './party-replay';
 import { REPLAY_OUTRO_MS } from './replay';
+import { lookIdsFor, replayLookOf, type LookMap, type ReplayLook } from './replay-looks';
 
 type Phaser = typeof PhaserNS;
 type Sprite = PhaserNS.GameObjects.Sprite;
 type ScenicDungeon = Dungeon<DungeonSiteId>;
 type SeatLook = { id: string; gladiatorId: string | null; name: string; role: PartyRole; seat: number | null;
-  appearance: Appearance | null; silhouettes: readonly string[] };
+  silhouettes: readonly string[] } & ReplayLook;
 type Unit = SeatLook & {
   feet: Point; facing: Direction; scale: number; tint: number | null; creature: string | null;
   action: ActionId; animationMs: number; alpha: number; hp: number | null; max: number | null;
@@ -48,8 +48,13 @@ function actorNamed(world: WorldSnapshot | null, name: string): PublicActor | un
   return matching?.length === 1 ? matching[0] : undefined;
 }
 
+function partyLook(actor: PublicActor | undefined, gladiatorId: string | null, snapshot?: LookMap): ReplayLook {
+  if (snapshot) return replayLookOf(gladiatorId ? snapshot.get(gladiatorId) : null);
+  return { appearance: actor?.appearance ?? null, skin: actor?.botTeam === 'ludus-nimbus' ? null : actor?.looks?.skin ?? null };
+}
+
 /** The public departure label is the only lineup before a fight log. Exact world matches supply appearance and the team marker. */
-export function dungeonDepartureParty(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null): SeatLook[] {
+export function dungeonDepartureParty(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, snapshot?: LookMap): SeatLook[] {
   const prefix = `Enter ${dungeon.name} with `;
   if (!departure?.startsWith(prefix)) return [];
   const names = departure.slice(prefix.length).split(', '), tail = names.pop() ?? '';
@@ -63,12 +68,20 @@ export function dungeonDepartureParty(dungeon: ScenicDungeon, departure: string 
     if (Object.hasOwn(HIRED, name)) {
       const role: HiredRole = HIRED[name as keyof typeof HIRED];
       const silhouettes = Object.values(dungeon.hired[role].equipment).filter((id): id is string => id !== null);
-      return { id: `hired:${seat}`, name: name.slice(2).replace(/^h/, 'H'), seat, role: 'hireling', gladiatorId: null, appearance: null, silhouettes };
+      return { id: `hired:${seat}`, name: name.slice(2).replace(/^h/, 'H'), seat, role: 'hireling', gladiatorId: null, appearance: null, skin: null, silhouettes };
     }
     const actor = actorNamed(world, name);
     return { id: actor?.gladiatorId ?? `departure:${seat}`, gladiatorId: actor?.gladiatorId ?? null, name, seat,
-      role: actor?.botTeam === 'ludus-nimbus' ? 'bot' : 'gladiator', appearance: actor?.appearance ?? null, silhouettes: actor?.equipmentSilhouettes ?? [] };
+      role: actor?.botTeam === 'ludus-nimbus' ? 'bot' : 'gladiator', ...partyLook(actor, actor?.gladiatorId ?? null, snapshot), silhouettes: actor?.equipmentSilhouettes ?? [] };
   });
+}
+
+/** Later room logs can have fewer fighters. Wait for the first roster or a complete public departure match. */
+export function dungeonReplayLookIds(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, firstFight?: PartyBattleLog): string[] | null {
+  if (firstFight) return lookIdsFor(firstFight);
+  const seats = dungeonDepartureParty(dungeon, departure, world);
+  if (seats.length === 0 || seats.some(seat => seat.role !== 'hireling' && !seat.gladiatorId)) return null;
+  return seats.flatMap(seat => seat.gladiatorId ? [seat.gladiatorId] : []);
 }
 
 /** Seat zero leads. Travel rows trail the facing; battle rows stagger down the field for readable silhouettes. */
@@ -93,14 +106,14 @@ export function dungeonEnemyGroups(dungeon: ScenicDungeon, journey: JourneyMap):
   });
 }
 
-function recordedLook(unit: PartyCombatant, world: WorldSnapshot | null): SeatLook {
+function recordedLook(unit: PartyCombatant, world: WorldSnapshot | null, snapshot?: LookMap): SeatLook {
   const actor = unit.gladiatorId ? world?.actors.find(candidate => candidate.gladiatorId === unit.gladiatorId) : undefined;
   return { id: unit.id, gladiatorId: unit.gladiatorId, name: unit.name, seat: unit.seat, role: unit.role,
-    appearance: actor?.appearance ?? null, silhouettes: unit.equipmentSilhouettes };
+    ...partyLook(actor, unit.gladiatorId, snapshot), silhouettes: unit.equipmentSilhouettes };
 }
 
 function idleEnemy(enemy: Enemy, now: number): Unit {
-  return { ...enemy, gladiatorId: null, role: enemy.ordinal === 4 ? 'major' : 'monster', seat: null, silhouettes: [], appearance: null,
+  return { ...enemy, gladiatorId: null, role: enemy.ordinal === 4 ? 'major' : 'monster', seat: null, silhouettes: [], appearance: null, skin: null,
     action: 'idle', animationMs: now + enemy.ordinal * 370 + (enemy.feet.y % 100), hp: null, max: null, alpha: 1 };
 }
 
@@ -127,7 +140,7 @@ function animationFor(log: PartyBattleLog, frame: ReturnType<typeof reducePartyR
 
 /** Derive a seekable map picture from published state. The camera and sprites only draw this picture. */
 export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state: DungeonSceneState, departure: string | null,
-  world: WorldSnapshot | null, speed: number, options: { reduced?: boolean; replay?: boolean; groups?: EnemyGroup[] } = {}): DungeonFrame {
+  world: WorldSnapshot | null, speed: number, options: { reduced?: boolean; replay?: boolean; groups?: EnemyGroup[]; snapshot?: LookMap } = {}): DungeonFrame {
   const groups = options.groups ?? dungeonEnemyGroups(dungeon, journey);
   const { route, fight, displayNowMs: now } = state;
   const pose = route ? gladiatorPose(journey, route, speed, { wander: !options.reduced && !options.replay }) : null;
@@ -167,7 +180,7 @@ export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state:
       }
       const creature = friendly ? null : /^creature:([a-z0-9-]+):/.exec(unit.id)?.[1] ?? enemy?.creature ?? null;
       const major = unit.role === 'major';
-      (friendly ? picture.party : picture.enemies).push({ ...recordedLook(unit, world), ...animation, feet, facing, creature,
+      (friendly ? picture.party : picture.enemies).push({ ...recordedLook(unit, world, options.snapshot), ...animation, feet, facing, creature,
         scale: major ? 2 : 1, tint: major ? MAJOR_TINT : null, hp, max: unit.maxHealth,
         alpha: !friendly && after > 0 ? Math.max(0, 1 - after / CREATURE_FADE_MS) : 1 });
     });
@@ -187,13 +200,13 @@ export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state:
     const logged = fight.log.participants.filter(unit => unit.side === 0);
     const standing = logged.filter(unit => known.find(health => health.unitId === unit.id)?.hp !== 0);
     // At the safe point the last room's whole surviving lineup may have been knocked out together.
-    roster = (standing.length ? standing : stoppedAt || route?.then === 'rest' ? logged : []).map(unit => recordedLook(unit, world));
+    roster = (standing.length ? standing : stoppedAt || route?.then === 'rest' ? logged : []).map(unit => recordedLook(unit, world, options.snapshot));
   } else {
-    roster = dungeonDepartureParty(dungeon, departure, world).filter(unit => known.find(health => health.unitId === unit.id || health.name === unit.name)?.hp !== 0);
+    roster = dungeonDepartureParty(dungeon, departure, world, options.snapshot).filter(unit => known.find(health => health.unitId === unit.id || health.name === unit.name)?.hp !== 0);
     if (!roster.length) roster = known.filter(unit => unit.hp > 0).map((unit, seat) => {
       const actor = world?.actors.find(candidate => candidate.gladiatorId === unit.unitId);
       return { id: unit.unitId, gladiatorId: unit.role === 'hireling' ? null : unit.unitId, name: unit.name, role: unit.role,
-        seat, appearance: actor?.appearance ?? null, silhouettes: actor?.equipmentSilhouettes ?? [] };
+        seat, ...partyLook(actor, unit.role === 'hireling' ? null : unit.unitId, options.snapshot), silhouettes: actor?.equipmentSilhouettes ?? [] };
     });
   }
   picture.party = roster.map((unit, i) => {
@@ -206,19 +219,19 @@ export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state:
   return picture;
 }
 
-export function dungeonLeaderLook(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, fight: DungeonSceneState['fight']): GladiatorLook {
-  const departureLead = dungeonDepartureParty(dungeon, departure, world)[0];
+export function dungeonLeaderLook(dungeon: ScenicDungeon, departure: string | null, world: WorldSnapshot | null, fight: DungeonSceneState['fight'], snapshot?: LookMap, manifest?: AssetManifest): GladiatorLook {
+  const departureLead = dungeonDepartureParty(dungeon, departure, world, snapshot)[0];
   const recorded = fight?.log.participants.find(unit => unit.side === 0 && unit.seat === 0);
-  const unit = recorded ? recordedLook(recorded, world) : departureLead;
+  const unit = recorded ? recordedLook(recorded, world, snapshot) : departureLead;
   const key = unit?.id ?? 'dungeon-party';
-  return { key, name: unit?.name ?? 'Party leader', ...lookFor(unit?.appearance ?? null, key, unit?.silhouettes ?? []) };
+  return { key, name: unit?.name ?? 'Party leader', ...lookFor(unit?.appearance ?? null, key, unit?.silhouettes ?? [], unit?.role === 'gladiator' ? unit.skin : null, manifest) };
 }
 
 type Painted = { container: PhaserNS.GameObjects.Container; layers: { id: string; sprite: Sprite }[];
   label: PhaserNS.GameObjects.Text; bar: PhaserNS.GameObjects.Graphics; key: string };
 export type DungeonSceneDebug = DungeonFrame & { ready: boolean; phase: DungeonSceneState['phase'] | null;
   displayNowMs: number | null; following: boolean; camera: ReturnType<ReturnType<typeof createMapCamera>['view']> };
-type SceneInput = { state: DungeonSceneState; departure: string | null; world: WorldSnapshot | null; replay: boolean; paused: boolean; reduced: boolean };
+type SceneInput = { state: DungeonSceneState; departure: string | null; world: WorldSnapshot | null; replay: boolean; paused: boolean; reduced: boolean; snapshot?: LookMap };
 export type DungeonSceneHandle = { dispose(): void; ready(): boolean; debug(): DungeonSceneDebug | null };
 type SceneDeps = {
   manifest: AssetManifest; atlasData: Record<string, unknown>; assetBase: string; dungeon: ScenicDungeon; input: () => SceneInput; bridge: SceneBridge;
@@ -279,7 +292,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
       if (next !== current || !frame) {
         current = next;
         frame = dungeonFrame(dungeon, journey, next.state, next.departure, next.world, gladiator.walk.tilesPerSecond,
-          { groups, reduced: next.reduced, replay: next.replay });
+          { groups, reduced: next.reduced, replay: next.replay, snapshot: next.snapshot });
         layer?.update(next.state.displayNowMs, next.reduced);
         this.paint(frame, next.state.displayNowMs, next.reduced);
       }
@@ -315,9 +328,9 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
       const creature = manifest.actors.creatures.find(value => value.id === unit.creature);
       const isHireling = unit.role === 'hireling';
       const look = isHireling ? { layers: layersFor(unit.silhouettes), tint: { ...tintFor(unit.id), cloth: NPC_CLOTH } }
-        : lookFor(unit.appearance, unit.gladiatorId ?? unit.id, unit.silhouettes);
+        : lookFor(unit.appearance, unit.gladiatorId ?? unit.id, unit.silhouettes, unit.role === 'gladiator' ? unit.skin : null, manifest);
       const atlas = creature?.atlas ?? gladiator.atlas, layers = creature ? [''] : look.layers;
-      const weapon = look.layers.find(value => value.startsWith('weapon-'))?.slice('weapon-'.length);
+      const weapon = equippedWeapon(unit.silhouettes);
       const variant = unit.action === 'attack' && weapon ? gladiator.attackVariants[weapon] : undefined;
       const back = unit.facing === 'ne' || unit.facing === 'nw';
       const creatureAction = creature?.animations[unit.action as keyof typeof creature.animations];

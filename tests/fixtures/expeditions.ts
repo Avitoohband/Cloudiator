@@ -3,14 +3,14 @@
 // reads them, so the browser never runs combat. Each timeline holds every stage of its run: the fixture
 // gateway has no clock, and the expedition view shows only the stages revealed by its display time.
 import type { RevealedTimeline } from '../../supabase/functions/_shared/contracts/events.ts';
-import woodland from './expeditions/woodland.json';
-import outpost from './expeditions/outpost.json';
-import mountain from './expeditions/mountain.json';
-import delayed from './expeditions/delayed.json';
-import expired from './expeditions/expired.json';
-import spectator from './expeditions/spectator.json';
-import tiebreak from './expeditions/tiebreak.json';
-import laststand from './expeditions/laststand.json';
+import woodland from './expeditions/woodland.json' with { type: 'json' };
+import outpost from './expeditions/outpost.json' with { type: 'json' };
+import mountain from './expeditions/mountain.json' with { type: 'json' };
+import delayed from './expeditions/delayed.json' with { type: 'json' };
+import expired from './expeditions/expired.json' with { type: 'json' };
+import spectator from './expeditions/spectator.json' with { type: 'json' };
+import tiebreak from './expeditions/tiebreak.json' with { type: 'json' };
+import laststand from './expeditions/laststand.json' with { type: 'json' };
 import { EXPEDITION_FIXTURES, type ExpeditionFixtureKey } from './expedition-ids.ts';
 
 export { EXPEDITION_FIXTURES };

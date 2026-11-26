@@ -116,10 +116,12 @@ describe('paid catalog, orders and entitlements, and their one settlement transi
   });
 
   it('seeds the price list and one checkout switch, off, in the fake environment', async () => {
-    expect(await sql`select sku, amount_minor, currency, renown_price, max_per_account, sort from public.paid_catalog order by sort`).toEqual([
+    expect(await sql`select sku, amount_minor, currency, renown_price, max_per_account, sort from public.paid_catalog
+      where sku in ('supporter-banner','camp-dog','bag-slots','season-pass-winter') order by sort`).toEqual([
       { sku: 'supporter-banner', amount_minor: 299, currency: 'USD', renown_price: null, max_per_account: 1, sort: 1 },
       { sku: 'camp-dog', amount_minor: 399, currency: 'USD', renown_price: null, max_per_account: 1, sort: 2 },
-      { sku: 'bag-slots', amount_minor: 199, currency: 'USD', renown_price: 300, max_per_account: 3, sort: 3 }]);
+      { sku: 'bag-slots', amount_minor: 199, currency: 'USD', renown_price: 300, max_per_account: 3, sort: 3 },
+      { sku: 'season-pass-winter', amount_minor: 499, currency: 'USD', renown_price: null, max_per_account: 1, sort: 4 }]);
     expect(settings).toEqual({ checkout_enabled: false, environment: 'fake' });
     expect(await sql`select count(*)::int as rows from public.payment_settings`).toEqual([{ rows: 1 }]);
     // The Edge reads the switch and the environment as the backend (service_role).

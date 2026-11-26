@@ -22,6 +22,7 @@ import skychainAtlas from '../../public/assets/expeditions/skychain-bastion.json
 import deepAtlas from '../../public/assets/expeditions/deep.json';
 import effectsAtlas from '../../public/assets/effects/combat.json';
 import iconsAtlas from '../../public/assets/ui/icons.json';
+import looksAtlas from '../../public/assets/ui/looks.json';
 import closeupsAtlas from '../../public/assets/battle/closeups.json';
 import campMap from '../../public/assets/camp/map.json';
 import woodlandMap from '../../public/assets/expeditions/woodland-map.json';
@@ -55,7 +56,7 @@ export type PropMeta = {
   light?: { radius: number; color: string };
 };
 export type FrameRect = { x: number; y: number; w: number; h: number; anchorX: number; anchorY: number; meta?: PropMeta };
-export type AtlasKind = 'actor' | 'tiles' | 'props' | 'environment' | 'effects' | 'icons' | 'backdrop';
+export type AtlasKind = 'actor' | 'tiles' | 'props' | 'environment' | 'effects' | 'icons' | 'looks' | 'backdrop';
 /** A close-up backdrop: the Arena, the tournament arena (Task 28) or an expedition. */
 export type CloseupTheme = 'arena' | 'tournament' | Exclude<MapId, 'camp'>;
 export type AtlasDef = { key: string; image: string; data: string; width: number; height: number; kind: AtlasKind; frames: Record<string, FrameRect> };
@@ -122,6 +123,7 @@ export type AssetManifest = {
   actors: {
     gladiator: {
       atlas: string; anchor: { x: number; y: number }; layers: GladiatorLayer[];
+      skinLayers: Record<string, { male: string; female: string }>;
       animations: ActorAnimations<ActionId | AttackVariant>; attackVariants: Record<string, AttackVariant>; notes: string;
       walk: { tilesPerSecond: number };
     };
@@ -154,6 +156,7 @@ export type AssetManifest = {
   /** Data file of each map, for provenance checks. */
   mapFiles: MapFile[];
   icons: Record<string, string>;
+  looks: Record<string, { icon: string; banner?: string; pet?: string }>;
   maps: MapData[];
   provenance: ProvenanceRecord[];
 };
@@ -175,7 +178,7 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'expeditions/stormglass-ridge.json': stormglassAtlas, 'expeditions/sunbreak-summit.json': sunbreakAtlas,
   'expeditions/siltgate-cistern.json': siltgateAtlas, 'expeditions/ashvault-foundry.json': ashvaultAtlas,
   'expeditions/skychain-bastion.json': skychainAtlas, 'expeditions/deep.json': deepAtlas,
-  'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'battle/closeups.json': closeupsAtlas,
+  'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'battle/closeups.json': closeupsAtlas,
 };
 const MAP_DATA: Record<string, unknown> = {
   'camp/map.json': campMap, 'expeditions/woodland-map.json': woodlandMap,
@@ -290,6 +293,7 @@ export function validateAnimations(manifest: AssetManifest): string[] {
     ...Object.entries(manifest.actors.gladiator.animations),
     ...manifest.actors.npcs.flatMap(n => Object.entries(n.animations).map(([a, d]) => [`${n.id}/${a}`, d] as [string, DirectionalAnimation | undefined])),
     ...manifest.actors.creatures.flatMap(c => Object.entries(c.animations).map(([a, d]) => [`${c.id}/${a}`, d] as [string, DirectionalAnimation | undefined])),
+    ...manifest.pets.flatMap(pet => Object.entries(pet.animations).map(([action, dirs]) => [`${pet.id}/${action}`, dirs] as [string, DirectionalAnimation])),
   ];
   for (const [name, dirs] of refs) {
     if (!dirs) { errors.push(`${name}: missing directional animation`); continue; }
@@ -298,6 +302,11 @@ export function validateAnimations(manifest: AssetManifest): string[] {
   for (const action of manifest.actions) if (!manifest.actors.gladiator.animations[action]) errors.push(`gladiator lacks ${action}`);
   for (const [id, key] of Object.entries(manifest.effects)) if (!manifest.animations[key]) errors.push(`effect ${id}: unknown animation ${key}`);
   for (const [id, frame] of Object.entries(manifest.icons)) if (!manifest.atlases.icons?.frames[frame]) errors.push(`icon ${id}: missing frame ${frame}`);
+  for (const [id, look] of Object.entries(manifest.looks)) {
+    if (!manifest.icons[look.icon]) errors.push(`look ${id}: unknown icon ${look.icon}`);
+    if (look.banner && !manifest.atlases.looks?.frames[look.banner]) errors.push(`look ${id}: missing banner frame ${look.banner}`);
+    if (look.pet && !manifest.pets.some(pet => pet.id === look.pet)) errors.push(`look ${id}: unknown companion ${look.pet}`);
+  }
   const g = manifest.actors.gladiator;
   const gFrames = manifest.atlases[g.atlas]?.frames ?? {};
   for (const name of Object.keys(gFrames).filter(n => n.startsWith('body/'))) {

@@ -2,8 +2,9 @@
 // Everything here derives from the public actor and (gladiatorId, slotIndex); no rewards or private data are involved.
 import type { PublicActor } from '@contracts/reads';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance, type HairId } from '@domain/appearance';
-import manifest from '../../public/assets/manifest.json';
-import type { ActionId, Direction, MapData, MapStation } from './assets';
+import { isSkinId, SKINS } from '@domain/skins';
+import manifest from '../../public/assets/manifest.json' with { type: 'json' };
+import type { ActionId, AssetManifest, Direction, MapData, MapStation } from './assets';
 
 export type RoutineKind = 'training' | 'rest' | 'arena' | 'tournament' | 'away' | 'orientation' | 'idle';
 export type ZoneId = 'training' | 'rest' | 'arena' | 'merchants' | 'expedition-gate';
@@ -93,8 +94,14 @@ export const SKIN_TINTS: readonly number[] = SKIN_TONES.map(({ tint }) => tint);
 /** The generated catalog template-to-layer mapping shared by camp and replays. */
 export const EQUIPMENT_LAYERS: Readonly<Record<string, string | null>> = manifest.equipmentLayers;
 
-/** Must equal the manifest's gladiator layer order (tested): the male and female body, clothes and hair layers share their place. */
-export const LAYER_ORDER = ['body', 'body-female', 'cloth', 'cloth-female', 'hair', 'hair-long', 'hair-ponytail', 'armor-light', 'armor-heavy', 'accent', 'head-hood', 'head-helmet', 'head-helmet-crest', 'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield', 'held'];
+// Browser helpers also use actor routines. Derive the layer IDs from the catalog here.
+// Scenes pass the loaded manifest to lookFor when they need frame validation.
+const COSTUMES = Object.fromEntries(Object.entries(SKINS).map(([id, { artKey }]) =>
+  [id, { male: artKey, female: `${artKey}-female` }] as const));
+
+/** Must equal the manifest's gladiator layer order (tested): bodies, normal clothes, costumes, hair, gear and held props. */
+export const LAYER_ORDER = ['body', 'body-female', 'cloth', 'cloth-female', ...Object.values(COSTUMES).flatMap(figure => Object.values(figure)), 'hair', 'hair-long', 'hair-ponytail', 'armor-light', 'armor-heavy', 'accent', 'head-hood', 'head-helmet', 'head-helmet-crest', 'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield', 'held'];
+const WEAPON_LAYERS = ['weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow'];
 
 /**
  * Accepts public silhouettes (layer ids such as 'weapon-sword'), catalog variant ids ('sword:1:common')
@@ -105,6 +112,35 @@ export function equipmentLayer(silhouette: string): string | null {
   return EQUIPMENT_LAYERS[silhouette.split(':')[0]] ?? null;
 }
 
+/** The equipment selects the attack pose even when the costume hides its sprite. */
+export function equippedWeapon(silhouettes: readonly string[]): string | undefined {
+  const mapped = new Set(silhouettes.map(equipmentLayer));
+  return WEAPON_LAYERS.find(id => mapped.has(id))?.slice('weapon-'.length);
+}
+
+export function skinLayerFor(appearance: Appearance | null, skin: unknown): string | null {
+  if (!isSkinId(skin)) return null;
+  return COSTUMES[skin][appearance?.body ?? 'male'];
+}
+
+const completeCostumes = new WeakMap<AssetManifest, ReadonlySet<string>>();
+
+/** The game can switch to the normal outfit before playing any frame of an incomplete costume. */
+function availableCostumes(manifest: AssetManifest): ReadonlySet<string> {
+  const prior = completeCostumes.get(manifest);
+  if (prior) return prior;
+  const gladiator = manifest.actors.gladiator;
+  const atlas = manifest.atlases[gladiator.atlas];
+  const baseFrames = Object.entries(atlas?.frames ?? {}).filter(([name]) => name.startsWith('body/'));
+  const ids = Object.values(gladiator.skinLayers).flatMap(figures => Object.values(figures));
+  const available = new Set(ids.filter(id => baseFrames.length > 0 && baseFrames.every(([name, body]) => {
+    const frame = atlas.frames[`${id}${name.slice('body'.length)}`];
+    return frame?.anchorX === body.anchorX && frame?.anchorY === body.anchorY;
+  })));
+  completeCostumes.set(manifest, available);
+  return available;
+}
+
 /** The hair layer of each style; bald draws none. `hair` is the short hair. */
 const HAIR_LAYER: Record<HairId, string | null> = { short: 'hair', long: 'hair-long', ponytail: 'hair-ponytail', bald: null };
 
@@ -113,15 +149,17 @@ const HAIR_LAYER: Record<HairId, string | null> = { short: 'hair', long: 'hair-l
  * and short hair; otherwise a female body swaps in `body-female` and `cloth-female`, and the hair style picks its own layer (or
  * none when bald). Head gear hides any hair; every equipment layer is shared by both bodies.
  */
-export function layersFor(silhouettes: readonly string[], appearance: Appearance | null = null): string[] {
+export function layersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown): string[] {
+  const female = appearance?.body === 'female';
+  const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
+  const costume = skinLayerFor(appearance, skin);
+  if (costume) return [female ? 'body-female' : 'body', costume, ...(hair ? [hair] : []), 'held'];
   const mapped = new Set(silhouettes.map(equipmentLayer).filter((id): id is string => !!id));
   const has = (id: string) => mapped.has(id);
-  const weapon = ['weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow'].find(has);
+  const weapon = WEAPON_LAYERS.find(has);
   const armor = has('armor-heavy') ? 'armor-heavy' : has('armor-light') ? 'armor-light' : null;
   const head = has('head-helmet') ? 'head-helmet' : has('head-hood') ? 'head-hood' : null;
   const twoHanded = weapon === 'weapon-spear' || weapon === 'weapon-bow';
-  const female = appearance?.body === 'female';
-  const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
   const wanted = new Set([female ? 'body-female' : 'body', female ? 'cloth-female' : 'cloth', 'accent', 'held']);
   if (!head && hair) wanted.add(hair);
   if (head === 'head-helmet') wanted.add('head-helmet-crest');
@@ -134,8 +172,8 @@ export function layersFor(silhouettes: readonly string[], appearance: Appearance
 export const SLEEP_HIDDEN_LAYERS: ReadonlySet<string> = new Set(['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest']);
 
 /** The layers drawn asleep: `layersFor` of the gear without what `SLEEP_HIDDEN_LAYERS` names, so the hair comes back with no head gear. */
-export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null): string[] {
-  return layersFor(silhouettes.filter(silhouette => !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '')), appearance);
+export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown): string[] {
+  return layersFor(silhouettes.filter(silhouette => !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '')), appearance, skin);
 }
 
 type LayerLook = { layers: readonly string[]; sleepLayers: readonly string[] };
@@ -181,20 +219,23 @@ export function legacyAppearance(gladiatorId: string): Appearance {
  * be chosen: `layersFor(silhouettes)` and the colours of `tintFor(gladiatorId)`. A chosen look uses its body, hair style and
  * palette indices. A missing or invalid value (an actor projected before the look existed, a stale cached read) is the legacy look.
  */
-export function lookFor(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[]): Pick<ActorRoutine, 'layers' | 'sleepLayers' | 'tint'> {
-  if (!validAppearance(appearance)) return { layers: layersFor(silhouettes), sleepLayers: sleepLayersFor(silhouettes), tint: tintFor(gladiatorId) };
+export function lookFor(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown, manifest?: AssetManifest): Pick<ActorRoutine, 'layers' | 'sleepLayers' | 'tint'> {
+  const normal = validAppearance(appearance) ? appearance : null;
+  const layer = skinLayerFor(normal, skin);
+  const costume = layer && (!manifest || availableCostumes(manifest).has(layer)) ? skin : null;
   return {
-    layers: layersFor(silhouettes, appearance),
-    sleepLayers: sleepLayersFor(silhouettes, appearance),
-    tint: { skin: SKIN_TINTS[appearance.skin], cloth: CLOTH_TINTS[appearance.cloth], hair: HAIR_TINTS[appearance.hairColor] },
+    layers: layersFor(silhouettes, normal, costume),
+    sleepLayers: sleepLayersFor(silhouettes, normal, costume),
+    tint: normal ? { skin: SKIN_TINTS[normal.skin], cloth: CLOTH_TINTS[normal.cloth], hair: HAIR_TINTS[normal.hairColor] } : tintFor(gladiatorId),
   };
 }
 
-export function planActorRoutine(actor: PublicActor, slotIndex: number): ActorRoutine {
+export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest): ActorRoutine {
   const kind = locationKind(actor.location);
   const seed = hashString(`${actor.gladiatorId}/${slotIndex}`);
   const variants = VARIANTS[kind];
-  const look = lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes);
+  const look = lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes,
+    actor.botTeam === 'ludus-nimbus' ? null : actor.looks?.skin, manifest);
   return {
     gladiatorId: actor.gladiatorId,
     kind,
@@ -264,6 +305,7 @@ function freeTiles(map: MapData, zoneId: ZoneId, taken: Set<string>): { x: numbe
  * face-to-face pairs; when stations run out, actors fill free zone tiles.
  */
 export type LayoutOptions = {
+  manifest?: AssetManifest;
   /** Tiles players must not use (NPC posts). */
   reserved?: Iterable<string>;
   /** The previous layout: unchanged actors keep their spots when others arrive or leave. */
@@ -281,7 +323,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   const taken = new Set<string>(options.reserved ?? []);
   const usedStations = new Set<string>();
   for (const zone of map.zones) for (const s of zone.stations) if (s.npc) taken.add(`${s.x},${s.y}`);
-  const routines = actors.map(a => planActorRoutine(a, slotIndex));
+  const routines = actors.map(a => planActorRoutine(a, slotIndex, options.manifest));
   // Keep previous spots for actors whose zone and variant did not change (and pairs whose partner stays).
   const previous = options.previous;
   const kept = new Set<string>();

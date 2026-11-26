@@ -28,6 +28,7 @@ import { SectionPager, SectionStrip, type Section } from '../paging/SectionPager
 import { SupporterShop } from '../supporter/SupporterShop';
 import { supporterSections } from '../supporter/supporter-text';
 import type { PayPalReturn } from '../supporter/useCheckout';
+import type { SeasonShop } from '../season-pass/SeasonPassShop';
 import { pageOfIndex } from '../paging/paging';
 import { usePagedList } from '../paging/usePagedList';
 import { gridColumns, rowFill, useGridPage } from './grid-page';
@@ -82,7 +83,7 @@ const SHOPS = 1, FORGE = 2, SUPPORTER = 3;
 type HeldOutcome = { place: string; message: string; error: string; retry: boolean; sold: boolean };
 
 export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1, openBattlePlan,
-  initialSection, sectionRequest = 0, onSectionRequestHandled, paymentReturn, onReturnHandled, openLooks = () => {} }: {
+  initialSection, sectionRequest = 0, onSectionRequestHandled, paymentReturn, onReturnHandled, openLooks = () => {}, seasonShop }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; preview?: boolean;
   /** The active rules (Patch 1.6): what an NPC merchant pays for salvage (10 gold a unit under v1, 4 under v2); gear values stay. */
   rules?: Rules;
@@ -94,6 +95,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   initialSection?: 'inventory' | 'shops' | 'forge' | 'supporter'; sectionRequest?: number;
   onSectionRequestHandled?(request: number): void;
   paymentReturn?: PayPalReturn | null; openLooks?(): void;
+  seasonShop?: SeasonShop;
   onReturnHandled?(orderId: string): void;
 }) {
   const sections = INVENTORY_SECTIONS;
@@ -574,7 +576,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         upgrade={itemId => void send({ kind: 'forge-upgrade', itemId }, undefined, 'forge')} goToInventory={() => setSection(0)} active={section === FORGE} />
     </div>
     <div className={styles.section} data-section="supporter" hidden={section !== SUPPORTER}>
-      {section === SUPPORTER && <SupporterShop key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refresh} preview={preview} openLooks={openLooks} reference={paymentReturn} onReturnHandled={onReturnHandled} />}
+      {section === SUPPORTER && <SupporterShop key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refresh} preview={preview} openLooks={openLooks} reference={paymentReturn} onReturnHandled={onReturnHandled} season={seasonShop} />}
       {section === SUPPORTER && <PanelFooter><SectionPager sections={sections} index={section} onGo={setSection} /></PanelFooter>}
     </div>
     </div>

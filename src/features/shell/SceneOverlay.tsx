@@ -111,8 +111,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
       restAfter: (gladiatorId, tripEndMs) => gateway.restAfter(gladiatorId, tripEndMs),
       dungeonFight: (runId, ordinal) => gateway.dungeonFight(runId, ordinal) };
   }, [gateway, player]);
-  // The camp's own world actors already hold their looks: a replay of those fighters reads nothing (the replay takes them once,
-  // when it mounts, so a world refresh never changes a replay in play).
+  // The camp's world actors provide normal appearance fallbacks while a replay reads current skins on open.
   const known = useMemo(() => appearancesOf(state.world?.actors), [state.world]);
   // The same actors hold the titles they wear now: the headers show those (not the title worn when the bout was fought).
   const titles = useMemo(() => state.world ? titleLookupOf(state.world.actors) : undefined, [state.world]);

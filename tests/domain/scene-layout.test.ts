@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { CLICK_TRAVEL_PX, clampView, isClick, stepZoom, zoomAround, ZOOM_LIMITS, ZOOM_STEP } from '@/game/camera';
 import { findPath, gridFromMap } from '@/game/paths';
 import { BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance } from '@domain/appearance';
-import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
+import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, skinLayerFor, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
 import { drawSlices, frontEdgeY, hidesActor, propSlices } from '@/game/depth';
 import { NPC_ROUTINES, NPC_WALK_TILES_PER_SECOND, npcPostTiles, planNpcPosition, routineSlack, type NpcPosition } from '@/game/npcs';
 import { phaseLighting } from '@/game/lighting';
@@ -25,6 +25,29 @@ function actor(i: number, location: CampLocation, overrides: Partial<PublicActor
     activityId: `activity-${i}`, activityStatus: 'active', startsAtMs: 1, endsAtMs: 2, visibleStage: null, resting: false, ...overrides,
   };
 }
+
+it('draws the equipped costume over every gear silhouette while sleeping and staging in the arena', () => {
+  const worn = actor(1, 'arena', { equipmentSilhouettes: ['weapon-bow', 'head-helmet', 'armor-heavy', 'offhand-shield'],
+    looks: { banner: null, pet: null, skin: 'bellgrove-guardian' } });
+  const routine = planActorRoutine(worn, SLOT);
+  expect([...shownLayers(routine, 'idle')]).toEqual(['body', 'skin-bellgrove-guardian', 'hair', 'held']);
+  expect([...shownLayers(routine, 'sleep')]).toEqual(['body', 'skin-bellgrove-guardian', 'hair', 'held']);
+  expect(spriteLayers(routine)).toContain('skin-bellgrove-guardian');
+  expect(planActorRoutine({ ...worn, looks: { banner: null, pet: null, skin: null } }, SLOT).layers)
+    .toEqual(['body', 'cloth', 'armor-heavy', 'accent', 'head-helmet', 'head-helmet-crest', 'weapon-bow', 'held']);
+});
+
+it('uses the normal outfit for the whole camp animation if any worn costume frame is missing', () => {
+  const id = manifest.actors.gladiator.atlas, atlas = manifest.atlases[id];
+  const frames = { ...atlas.frames };
+  delete frames['skin-ashroad-ronin/walk/ne/2'];
+  const incomplete = { ...manifest, atlases: { ...manifest.atlases, [id]: { ...atlas, frames } } };
+  const worn = actor(1, 'arena', { looks: { banner: null, pet: null, skin: 'ashroad-ronin' } });
+  expect(planActorRoutine(worn, SLOT, incomplete).layers)
+    .toEqual(['body', 'cloth', 'hair', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
+  expect(planActorRoutine({ ...worn, looks: { banner: null, pet: null, skin: 'threadstep-ninja' } }, SLOT, incomplete).layers)
+    .toEqual(['body', 'skin-threadstep-ninja', 'hair', 'held']);
+});
 
 describe('isometric projection', () => {
   it('maps tile corners and centres with the manifest rule', () => {
@@ -211,6 +234,11 @@ describe('actor routines', () => {
   it('keeps the layer draw order equal to the manifest layer order, new layers included', () => {
     expect(LAYER_ORDER).toEqual(manifest.actors.gladiator.layers.map(l => l.id));
     for (const id of ['body-female', 'cloth-female', 'hair-long', 'hair-ponytail']) expect(LAYER_ORDER, id).toContain(id);
+    for (const [id, costume] of Object.entries(manifest.actors.gladiator.skinLayers)) {
+      for (const body of BODIES) {
+        expect(skinLayerFor({ ...legacyAppearance(id), body }, id)).toBe(costume[body]);
+      }
+    }
   });
 
   it('draws the legacy look, today\'s layers and hash colours, for a gladiator with no appearance', () => {

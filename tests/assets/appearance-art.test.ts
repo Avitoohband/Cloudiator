@@ -36,6 +36,21 @@ const count = (mask: boolean[]) => mask.filter(Boolean).length;
 const minus = (a: boolean[], b: boolean[]) => a.map((v, i) => v && !b[i]);
 
 describe('gladiator appearance art', () => {
+  it.each(['ashroad-ronin', 'threadstep-ninja', 'bellgrove-guardian'])('paints both bodies of %s in every posed and directed frame', skin => {
+    for (const suffix of ['', '-female']) {
+      const id = `skin-${skin}${suffix}`;
+      expect(gladiator.layers.find(layer => layer.id === id)).toMatchObject({ slot: 'costume', tintable: false });
+      for (const bodyFrame of bodyFrames) {
+        const name = layerFrame(id, bodyFrame);
+        const frame = atlas.frames[name];
+        expect(frame, name).toMatchObject({ anchorX: atlas.frames[bodyFrame].anchorX, anchorY: atlas.frames[bodyFrame].anchorY });
+        expect(count(opaque(name)), name).toBeGreaterThan(50);
+      }
+      expect(pixels(`${id}/idle/se/0`)).not.toEqual(pixels(`${id}/idle/ne/0`));
+    }
+    expect(pixels(`skin-${skin}/idle/se/0`)).not.toEqual(pixels(`skin-${skin}-female/idle/se/0`));
+  });
+
   it('adds the female body and clothes, long hair and ponytail as tinted layers with every body frame', () => {
     expect(bodyFrames).toHaveLength(71);
     for (const [id, tint] of Object.entries(NEW_LAYERS)) {

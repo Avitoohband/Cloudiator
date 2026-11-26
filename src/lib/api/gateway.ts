@@ -2,13 +2,14 @@ import type { ActivityId, ApiErrorCode, CommandResult, DeepDepth, GameCommand, G
 import type { BattleLog, PartyBattleLog, RevealedTimeline } from '@contracts/events';
 import { isFriendCommandKind, type FriendProfile, type FriendsPage, type FriendsPageOptions, type FriendsPane, type FriendsRead, type FriendSparReplay } from '@contracts/friends';
 import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonPartiesReadRequest } from '@contracts/parties';
-import type { Appearance } from '@domain/appearance';
+import type { ReplayLook } from '../../game/replay-looks';
 import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
-import type { CheckoutRequest, CheckoutResult } from '@contracts/payments';
+import type { CheckoutRequest, CheckoutResult, SupporterShopReadRequest } from '@contracts/payments';
 import { isPaymentUuid, ORDER_STATUSES, parseCheckoutRequest } from '@contracts/payments';
-import { isApprovalUrl, readSupporterShop, type SupporterShopRead } from './payments';
+import { isApprovalUrl, parseSupporterShop, readSupporterShop, type SupporterShopRead } from './payments';
+import { parseSeasonPass, type SeasonPass } from './season-pass';
 export type { SupporterShopRead } from './payments';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
@@ -46,6 +47,7 @@ export interface GameGateway {
   sendPresence(): Promise<PresenceResult>;
   owner(): Promise<OwnerState>;
   supporterShop(): Promise<SupporterShopRead>;
+  seasonPass?(): Promise<SeasonPass>;
   checkout(request: CheckoutRequest): Promise<CheckoutResult>;
   world(): Promise<WorldSnapshot>;
   /** The world's revision and the server's time, and the server's newest patch (`latestPatch`, null when missing or malformed). */
@@ -94,11 +96,10 @@ export interface GameGateway {
   dungeonFight(runId: string, ordinal: 1 | 2 | 3 | 4): Promise<PartyBattleLog>;
   recent(cursor?: string): Promise<ResultsPage>;
   /**
-   * The looks chosen at creation (`Appearance`, or null for the legacy look) of up to 16 gladiators, in one public read; a
-   * gladiator it does not know is absent from the map. A replay waits for it (at most 1.5 s) before it draws its fighters and
-   * treats a failure as the legacy look; the fixture preview answers from its own world, with no network.
+   * The current skin and saved appearance of up to 16 gladiators in one public read. Unknown gladiators are absent.
+   * A replay waits for these looks for at most 1.5 seconds. The fixture preview uses its local world.
    */
-  looks(ids: readonly GladiatorId[], onTitles?: (titles: Record<string, string | null>) => void): Promise<Map<string, Appearance | null>>;
+  looks(ids: readonly GladiatorId[], onTitles?: (titles: Record<string, string | null>) => void): Promise<Map<string, ReplayLook>>;
   // `onTitles` (Patch 1.7) is given the titles worn now (an id, or null) of the same gladiators, from the same single read.
   /**
    * Whether the gladiator's next slot after a trip that ended at `tripEndMs` was a Rest, from the public results (`recent_results`,
@@ -255,7 +256,8 @@ export function createLiveGateway(): GameGateway {
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest): Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean }> {
+  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | SupporterShopReadRequest):
+    Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean; status: number }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
     try {
@@ -265,7 +267,7 @@ export function createLiveGateway(): GameGateway {
         method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, Authorization: `Bearer ${data.session.access_token}` },
         body: JSON.stringify(input),
       });
-      return { sent: true, result: await response.json() as unknown, httpOk: response.ok };
+      return { sent: true, result: await response.json() as unknown, httpOk: response.ok, status: response.status };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
   }
   function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest): Promise<T> {
@@ -334,7 +336,8 @@ export function createLiveGateway(): GameGateway {
       // A presence has no receipt: it goes through `sendPresence`.
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
-        'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'plan-deep', 'cancel-deep'].includes(input.kind)) {
+        'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'claim-season-day', 'claim-season-reward',
+        'plan-deep', 'cancel-deep'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
       }
       const answer = await post(input);
@@ -378,7 +381,40 @@ export function createLiveGateway(): GameGateway {
       return { ok: false, code: 'unavailable' };
     },
     owner: () => read(readOwner),
-    supporterShop: () => read(readSupporterShop),
+    supporterShop: () => read(async client => {
+      const answer = await post({ kind: 'read-supporter-shop' });
+      if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
+      const { result, httpOk, status } = answer;
+      if (result && typeof result === 'object') {
+        if (httpOk && 'ok' in result && result.ok === true && 'value' in result) return parseSupporterShop(result.value);
+        if (isRefusal(result)) {
+          // The older handler rejects the unknown read kind. An upgraded handler with an older schema reports the absent RPC.
+          if (Object.keys(result).length === 2 && ((status === 400 && result.code === 'invalid')
+            || (status === 404 && result.code === 'not-found'))) return readSupporterShop(client);
+          if (result.code === 'unauthenticated') throw new GatewayReadError('unauthenticated');
+        }
+      }
+      throw new GatewayReadError('unavailable');
+    }),
+    async seasonPass() {
+      const client = getBrowserClient();
+      if (!client) throw new GatewayReadError('unavailable');
+      const ticket = epoch;
+      try {
+        const before = await client.auth.getSession(), session = before.data.session;
+        if (before.error || (session && (session.expires_at ?? 0) * 1000 <= Date.now())) throw new GatewayReadError('unauthenticated');
+        const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/season-pass`, {
+          cache: 'no-store', headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+            ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        });
+        const result: unknown = await response.json();
+        const after = await client.auth.getSession();
+        if (ticket !== epoch || after.error || after.data.session?.user.id !== session?.user.id) throw new GatewayReadError('unauthenticated');
+        if (response.ok && result && typeof result === 'object' && 'ok' in result && result.ok === true && 'value' in result) return parseSeasonPass(result.value);
+        if (response.status === 401) throw new GatewayReadError('unauthenticated');
+        throw new GatewayReadError('unavailable');
+      } catch (error) { throw error instanceof GatewayReadError ? error : new GatewayReadError('unavailable'); }
+    },
     async checkout(input) {
       const request = parseCheckoutRequest(input);
       if (!request) return { ok: false, code: 'invalid' };

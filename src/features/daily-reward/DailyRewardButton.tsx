@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { ClaimDailyRewardCommand, CommandResult, DailyRewardValue } from '@contracts/commands';
 import type { DailyRewardState } from '@contracts/reads';
 import { DAILY_REWARDS, dailyRewardOf } from '@domain/daily-reward';
@@ -9,6 +9,11 @@ import { attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
 import { useClockMode, type ClockMode } from '../../lib/clock-setting';
 import { progressSound } from '../audio/use-owner-sound';
 import { AtlasIcon } from '../shops/ShopArt';
+import type { SeasonTrack } from '@/lib/api/season-pass';
+import type { GameGateway } from '@/lib/api/gateway';
+import { GiftTabs, SeasonPassDialog, type GiftPage } from '../season-pass/SeasonPassCard';
+import { PASS_TEXT, seasonReady } from '../season-pass/season-pass-text';
+import { useSeasonClaim, type SeasonPassView } from '../season-pass/useSeasonPass';
 import { claimedNote, claimedWords, claimRefusalText, dailyButtonName, PREVIEW_TEXT, readyNote, rewardWords, shownClaim, tileOf } from './daily-reward-text';
 import styles from './daily-reward.module.css';
 
@@ -20,15 +25,18 @@ export type DailyRewardActions = {
 };
 
 /** Pure card markup, shared by the live button and the static rendering tests. */
-export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, timeZone, titleId, panelId, onClaim, onClose }: {
+export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, timeZone, titleId, panelId, onClaim, onClose, navigation, giftId }: {
   state: DailyRewardState; shown: DailyRewardValue | null; busy: boolean; message: string | null;
   nowMs: number; clock: ClockMode; timeZone?: string; titleId: string; panelId: string;
   onClaim(): void; onClose(): void;
+  navigation?: ReactNode; giftId?: string;
 }) {
   const day = shown?.day ?? state.day;
   const note = shown ? claimedNote(shown, nowMs, clock, timeZone) : null;
   const reward = dailyRewardOf(day);
   return <div id={panelId} className={styles.panel} role="dialog" aria-labelledby={titleId} data-daily-reward-panel="">
+    {navigation}
+    <div className={styles.page} {...(giftId ? { id: `${giftId}-content`, role: 'tabpanel', 'aria-labelledby': `${giftId}-daily` } : {})}>
     <div className={styles.head}>
       <div><p className={styles.eye}>Daily reward</p><h2 id={titleId}>Day {day} of 7</h2>
         <p className={styles.sub}>A reward each day you visit. Day 7 is the big one.</p></div>
@@ -60,14 +68,21 @@ export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, tim
       {message && !shown && <p className={styles.error} role="alert">{message}</p>}
       <p className={styles.note}>{note ? <>{note.lead}Next: <b>{note.next}</b>, {note.when}</> : readyNote(state)}</p>
     </div>
+    </div>
   </div>;
 }
 
 type Attempt = { nextDayAtMs: number; command: ClaimDailyRewardCommand };
+export type GiftSeasonRequest = { id: number; from: 'link' | 'shop' };
+export type GiftSeason = {
+  view: SeasonPassView; scope: string; gladiatorId: string; gateway: GameGateway; request: GiftSeasonRequest | null;
+  onShop(): void; onLooks(): void;
+};
 
-export function DailyRewardButton({ reward, actions, displayClock, open, panelId, onToggle, onClose, buttonRef, timeZone }: {
+export function DailyRewardButton({ reward, actions, displayClock, open, panelId, onToggle, onClose, buttonRef, timeZone, season }: {
   reward: DailyRewardState; actions: DailyRewardActions; displayClock: DisplayClock; open: boolean; panelId: string;
   onToggle(): void; onClose(): void; buttonRef?: Ref<HTMLButtonElement>; timeZone?: string;
+  season?: GiftSeason;
 }) {
   const attempt = useRef<Attempt | null>(null);
   const sending = useRef(false);
@@ -75,9 +90,47 @@ export function DailyRewardButton({ reward, actions, displayClock, open, panelId
   const [message, setMessage] = useState<{ nextDayAtMs: number; text: string | null } | null>(null);
   const [claimedNow, setClaimedNow] = useState<DailyRewardValue | null>(null);
   const [nowMs, setNowMs] = useState(() => displayClock.now());
-  const titleId = useId(), clock = useClockMode();
+  const titleId = useId(), giftId = useId(), clock = useClockMode();
   const shown = shownClaim(reward, claimedNow);
-  const name = dailyButtonName({ ...reward, claimed: shown });
+  const [page, setPage] = useState<GiftPage>('daily'), [track, setTrack] = useState<SeasonTrack>('free');
+  const scroll = useRef(0);
+  const focusTab = useRef(false);
+  const request = useRef<number | null>(null);
+  const [restore, setRestore] = useState<number | undefined>();
+  const ready = seasonReady(season?.view.pass);
+  const name = shown && ready ? PASS_TEXT.ready : dailyButtonName({ ...reward, claimed: shown });
+  const claimSeason = useSeasonClaim(season?.view.pass ?? null, season && !actions.preview ? {
+    scope: season.scope, gladiatorId: season.gladiatorId, send: season.gateway.command, refreshOwner: actions.refresh,
+  } : null, season?.view.refresh ?? (async () => null));
+  const sessionKey = season ? `cloudiator.gift-panel.v1:${season.scope}` : null;
+  const awaitingRequestedPass = !!season?.request && season.view.pass === null;
+  const showTabs = !!season && (!!season.view.pass?.season || page === 'season' || awaitingRequestedPass);
+
+  useEffect(() => {
+    if (!sessionKey) return;
+    try { if (sessionStorage.getItem(sessionKey) === 'season') setPage('season'); } catch { /* Memory lasts for this page. */ }
+  }, [sessionKey]);
+  useEffect(() => {
+    if (!open) { setRestore(undefined); return; }
+    if (!season?.request || !open || request.current === season.request.id) return;
+    request.current = season.request.id;
+    const fromShop = season.request.from === 'shop';
+    setPage('season'); setRestore(fromShop ? season.request.id : undefined);
+    if (fromShop) setTrack('cosmetic');
+  }, [open, season?.request]);
+
+  function selectPage(next: GiftPage) {
+    focusTab.current = next !== page;
+    setPage(next); setRestore(undefined);
+    if (sessionKey) {
+      try { sessionStorage.setItem(sessionKey, next); } catch { /* Memory lasts for this page. */ }
+    }
+  }
+  useLayoutEffect(() => {
+    if (!focusTab.current) return;
+    focusTab.current = false;
+    document.getElementById(`${giftId}-${page}`)?.focus({ preventScroll: true });
+  }, [giftId, page]);
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +145,13 @@ export function DailyRewardButton({ reward, actions, displayClock, open, panelId
   useEffect(() => {
     if (!open) return;
     const panel = document.getElementById(panelId);
-    (panel?.querySelector<HTMLButtonElement>('[data-daily-claim]') ?? panel?.querySelector<HTMLButtonElement>('[data-daily-close]'))?.focus();
+    if (season?.request && request.current !== season.request.id) return;
+    const target = panel?.querySelector<HTMLButtonElement>('[data-daily-claim]')
+      ?? panel?.querySelector<HTMLButtonElement>('[data-season-claim="day"]')
+      ?? panel?.querySelector<HTMLButtonElement>('[data-daily-close]');
+    target?.focus();
+    // The card keeps focus on user-initiated tab changes and restores its own shop opener.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, panelId]);
 
   const claim = async () => {
@@ -123,6 +182,7 @@ export function DailyRewardButton({ reward, actions, displayClock, open, panelId
     } finally { sending.current = false; setBusy(false); }
   };
 
+  const navigation = showTabs ? <GiftTabs selected={page} select={selectPage} id={giftId} /> : undefined;
   return <>
     <button ref={buttonRef} type="button" className={styles.button} data-daily-reward-button="" aria-label={name} title="Daily reward"
       aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
@@ -130,9 +190,14 @@ export function DailyRewardButton({ reward, actions, displayClock, open, panelId
         <rect x="3" y="8" width="18" height="4" rx="1" /><path d="M5 12v8h14v-8" /><path d="M12 8v12" />
         <path d="M12 8C10.5 4.5 7 4 7 6.2 7 7.6 9.5 8 12 8zM12 8c1.5-3.5 5-4 5-1.8C17 7.6 14.5 8 12 8z" />
       </svg>
-      {!shown && <span className={styles.dot} data-testid="daily-reward-dot" aria-hidden="true" />}
+      {(!shown || ready) && <span className={styles.dot} data-testid="daily-reward-dot" aria-hidden="true" />}
     </button>
-    {open && <DailyRewardCard state={reward} shown={shown} busy={busy} message={message?.nextDayAtMs === reward.nextDayAtMs ? message.text : null}
-      nowMs={nowMs} clock={clock} timeZone={timeZone} titleId={titleId} panelId={panelId} onClaim={() => void claim()} onClose={onClose} />}
+    {open && (page === 'season' && season
+      ? <SeasonPassDialog id={panelId} giftId={giftId} navigation={navigation} view={season.view} track={track} selectTrack={next => { setTrack(next); scroll.current = 0; }}
+        claim={claimSeason} onShop={season.onShop} onLooks={season.onLooks} onClose={onClose} scrollTop={scroll.current}
+        onScroll={top => { scroll.current = top; }} restore={restore} />
+      : <DailyRewardCard state={reward} shown={shown} busy={busy} message={message?.nextDayAtMs === reward.nextDayAtMs ? message.text : null}
+        nowMs={nowMs} clock={clock} timeZone={timeZone} titleId={titleId} panelId={panelId} onClaim={() => void claim()} onClose={onClose}
+        navigation={navigation} giftId={showTabs ? giftId : undefined} />)}
   </>;
 }

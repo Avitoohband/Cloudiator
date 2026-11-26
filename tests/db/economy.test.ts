@@ -87,8 +87,10 @@ async function reapply(source: string) {
  * SQL38 restores the party-aware boundary and action-cap definitions after SQL24, SQL35 and SQL37. SQL40 restores the
  * Season pass payment and Looks definitions. SQL41 follows SQL40 to restore the shared Looks reads, command and legacy
  * order policy. SQL42 preserves those Looks definitions while restoring the PvE boundary and progression logic.
- * SQL43 layers the frozen Battle Plan onto SQL42, and SQL44 adds Homes action-cap kinds and invitation pruning. The already installed
- * tables, constraints, rollout metadata, new triggers and seed data stay outside historical replay.
+ * SQL43 layers the frozen Battle Plan onto SQL42, SQL44 adds Homes action-cap kinds and invitation pruning, and SQL45
+ * restores the Pioneer title source constraint, title rules, creation and cutover after SQL22-24 and SQL35 (SQL45 defines
+ * no object that SQL42-44 define). The already installed tables, constraints, rollout metadata, new triggers and seed data
+ * stay outside historical replay.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
@@ -96,7 +98,7 @@ async function reapplyEconomy() {
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
   for (const [number, name] of [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [42, 'pve30'],
-    [43, 'strategy'], [44, 'homes']] as const) {
+    [43, 'strategy'], [44, 'homes'], [45, 'pioneer']] as const) {
     const source = readFileSync(new URL(`${number}-${name}.sql`, folder), 'utf8');
     const restatements = source.match(new RegExp(`-- BEGIN SQL${number} RESTATEMENTS\\r?\\n([\\s\\S]+?)-- END SQL${number} RESTATEMENTS`));
     if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);

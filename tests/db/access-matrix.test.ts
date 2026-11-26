@@ -330,6 +330,7 @@ const SERVICE_ROLE = [
   'function private.on_dungeon_party_friendship_change(uuid, uuid, boolean, bigint): EXECUTE',
   'function private.owns_payment_look(uuid, text): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
+  'function private.pioneer_launched(): EXECUTE',
   'function private.planning_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.planning_now_ms(): EXECUTE',
   'function private.prepare_activity_jobs(uuid): EXECUTE',
@@ -544,6 +545,7 @@ const SERVICE_ROLE = [
   'relation private.payment_provider_orders: INSERT,SELECT,UPDATE',
   'relation private.payment_reversals: INSERT,SELECT',
   'relation private.pending_build_preparations: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.pioneer_launch: SELECT',
   'relation private.retention_state: SELECT',
   'relation private.rules_versions: SELECT',
   'relation private.scheduler: SELECT',
@@ -554,6 +556,8 @@ const SERVICE_ROLE = [
   'relation private.season_pass_reward_claims: INSERT,SELECT',
   'relation private.season_passes: SELECT',
   'relation private.settled_slots: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.signup_source_codes: SELECT',
+  'relation private.signup_sources: INSERT',
   'relation private.social_send_limits: DELETE,INSERT,SELECT',
   'relation private.tournament_bouts: DELETE,INSERT,SELECT,UPDATE',
   'relation private.tournament_entries: DELETE,INSERT,SELECT',
@@ -826,6 +830,38 @@ describe('release access matrix', () => {
       'function private.switch_to_rules_v3() service_role EXECUTE',
       'relation private.rules_switches service_role SELECT',
     ].sort());
+  });
+
+  it('keeps release grants, the cohort report and pruning owner-only and attribution write-only for the backend', async () => {
+    const routines = [
+      ['private.grant_pioneer(bigint)', false],
+      ['private.pioneer_launched()', true],
+      ['private.signup_source_report(date)', false],
+      ['private.purge_signup_sources(integer)', false],
+    ] as const;
+    for (const [signature, service] of routines) {
+      expect(await sql`select p.prosecdef as definer,p.proconfig as config,
+        has_function_privilege('anon',p.oid,'execute') as anon,
+        has_function_privilege('authenticated',p.oid,'execute') as authenticated,
+        has_function_privilege('service_role',p.oid,'execute') as service
+        from pg_proc p where p.oid=to_regprocedure(${signature})`, signature)
+        .toEqual([{ definer: false, config: ['search_path=""'], anon: false, authenticated: false, service }]);
+    }
+    const tables = ['private.pioneer_launch', 'private.signup_source_codes', 'private.signup_sources'];
+    const rows = (await audit()).filter(row => tables.includes(relationOf(row.object)));
+    expect(lines(rows.filter(row => row.section === 'relation'))).toEqual([
+      'relation private.pioneer_launch service_role SELECT',
+      'relation private.signup_source_codes service_role SELECT',
+      'relation private.signup_sources service_role INSERT',
+    ]);
+    expect(rows.filter(row => ['rls-disabled', 'column'].includes(row.section))).toEqual([]);
+    expect(rows.filter(row => row.section === 'policy').map(({ object, grantee, privilege }) => ({
+      table: relationOf(object), grantee, privilege,
+    }))).toEqual([
+      { table: 'private.pioneer_launch', grantee: 'service_role', privilege: 'SELECT' },
+      { table: 'private.signup_source_codes', grantee: 'service_role', privilege: 'SELECT' },
+      { table: 'private.signup_sources', grantee: 'service_role', privilege: 'INSERT' },
+    ]);
   });
 
   it('keeps the title tables owner-read, the title helpers backend-only and the back-fill record owner-only (M28)', async () => {

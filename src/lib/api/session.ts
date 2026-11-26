@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { getBrowserClient } from './client';
+import { clearSignupSource } from './signup-source';
 
 export type SessionState = {
   status: 'loading' | 'unavailable' | 'signed-out' | 'signed-in';
@@ -66,4 +67,5 @@ export async function signOut({ scope = 'global' }: { scope?: 'global' | 'local'
   if (!client) return;
   const { error } = await client.auth.signOut({ scope });
   if (error) throw new Error('unavailable');
+  if (scope === 'global') clearSignupSource();
 }

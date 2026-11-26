@@ -31,6 +31,7 @@ function checkedDeep(value: DeepRead): DeepRead {
   }
   return value;
 }
+type CommandInput = GameCommand | (Extract<GameCommand, { kind: 'create-character' }> & { sourceCode: string });
 
 /**
  * Public projections (world, revision, timeline, profile, market offers, seasons, standings and one gladiator's standing,
@@ -40,7 +41,7 @@ function checkedDeep(value: DeepRead): DeepRead {
 export interface GameGateway {
   /** Session identity changes invalidate pending reads and synchronized caches. */
   subscribeSession?(listener: () => void): () => void;
-  command<T>(input: GameCommand): Promise<CommandResult<T>>;
+  command<T>(input: CommandInput): Promise<CommandResult<T>>;
   /**
    * The owner's activity signal (Task 23.8's `presence` command; Task 23.9 sends it from `useGameState`), each with a new
    * operation id. It answers `{ ok: true }` with no receipt, or a refusal; it never throws.
@@ -341,7 +342,7 @@ export function createLiveGateway(): GameGateway {
       });
       return () => data.subscription.unsubscribe();
     },
-    async command<T>(input: GameCommand): Promise<CommandResult<T>> {
+    async command<T>(input: CommandInput): Promise<CommandResult<T>> {
       // A presence has no receipt: it goes through `sendPresence`.
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',

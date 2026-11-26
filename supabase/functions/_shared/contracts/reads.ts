@@ -149,7 +149,7 @@ export type FeedbackAnsweredVia = 'owner' | 'claude-approved';
 /** Patch 1.9: the editors' list, newest first, at most 100 items, and how many are new in all (the Feedback tab's badge). */
 export type OwnerFeedbackList = { items: OwnerFeedbackItem[]; newCount: number };
 /** Where an earned title came from: the release back-fill, a result, a season award, a shop, a market buy, an NPC sale, creation or the Game Master's hand (patch 1.7.1). */
-export type TitleSource = 'history' | 'result' | 'season' | 'shop' | 'market' | 'sale' | 'joined' | 'award';
+export type TitleSource = 'history' | 'result' | 'season' | 'shop' | 'market' | 'sale' | 'joined' | 'award' | 'release';
 /** One title a gladiator holds; `detail` names the season place of a season title, null otherwise. */
 export type EarnedTitle = { id: string; earnedAtMs: number; activityId: string | null; source: TitleSource;
   detail: { seasonIndex: number; league: LeagueId; place: 1 | 2 | 3 } | null };

@@ -144,7 +144,7 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // S-06 (2.0, M38): one audit row per Game Info save, publish and feedback answer, each an editor's (or Claude's) action by hand;
   // tiny and kept (append-only).
   'private.game_info_audit': { retention: 'singleton' },
-  // Titles, kept forever with the player: at most 37 titles (35 earned by play and two hand-given ones), 22 counters
+  // Titles, kept forever with the player: at most 38 titles (including the release award and two hand-given ones), 22 counters
   // and one ownership-history row per catalog id (132 today) per character. The release back-fill's one record.
   'public.gladiator_titles': { retention: 'player' }, 'public.title_counters': { retention: 'player' },
   'public.item_firsts': { retention: 'player' }, 'private.title_backfills': { retention: 'singleton' },
@@ -203,6 +203,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.economy_switches': { retention: 'singleton' },
   // 2.0 balance (SQL35 section 1, M41): one record per rules switch (today only v3), likewise.
   'private.rules_switches': { retention: 'singleton' },
+  // The cutover marker and operator registry are bounded configuration. Linked sign-up attribution expires at 90 days.
+  'private.pioneer_launch': { retention: 'singleton' }, 'private.signup_source_codes': { retention: 'singleton' },
+  'private.signup_sources': { retention: 'operational', windowSlots: RETENTION.summarySlots },
   // Season pass audit records are bounded at 28 UTC days and four cosmetic grants per owner and published pass.
   'private.season_pass_days': { retention: 'player' }, 'private.season_pass_reward_claims': { retention: 'player' },
   // The release definitions and normalized entitlement catalog only grow with operator-published content.

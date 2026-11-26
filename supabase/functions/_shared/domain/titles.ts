@@ -1,9 +1,8 @@
 import { freezeDomain } from './types.ts';
 
 // The wearable titles (spec docs/superpowers/specs/2026-10-30-titles-1-7-design.md, "The titles" and "What each
-// measure counts"). The SQL (22-titles.sql, 23-awards.sql and 24-dungeons.sql) restates these
-// rules and counts; this is the shared name, rule and order every client and Edge command binds to. A title is earned when its measure
-// reaches its threshold; a hand-given one (measure `award`) never is.
+// measure counts"). SQL restates these rules and counts. This catalog gives each client and Edge command the same name, rule and order.
+// The ordinary evaluator awards titles at their thresholds. The operator separately grants hand-given and release titles.
 
 export type TitleFamily = 'special' | 'expeditions' | 'dungeons' | 'training' | 'arena' | 'tournaments' | 'seasons' | 'gear' | 'wealth';
 export type TitleMeasure = 'founder' | 'days-in-camp' | 'banner' | 'expeditions-won' | 'woodland-won' | 'outpost-won'
@@ -11,7 +10,9 @@ export type TitleMeasure = 'founder' | 'days-in-camp' | 'banner' | 'expeditions-
   | 'trainings' | 'arena-wins' | 'arena-best-streak' | 'tournament-finals' | 'tournament-wins'
   | 'season-top-three' | 'season-firsts' | 'items-owned' | 'tiers-of-one' | 'rarities-of-one' | 'rare-items' | 'gold-earned'
   // Patch 1.7.1: a hand-given title. No counter, trigger or back-fill produces it; only the owner's private.give_title grants one.
-  | 'award';
+  | 'award'
+  // Patch 2.0: the fenced rules switch grants Pioneer once to the qualifying prelaunch population.
+  | 'pioneer-release';
 export type TitleDefinition = { id: string; name: string; family: TitleFamily; rule: string; measure: TitleMeasure;
   threshold: number; tier: 1 | 2 | 3 | null };
 
@@ -19,11 +20,11 @@ const row = (id: string, name: string, family: TitleFamily, rule: string, measur
   tier: 1 | 2 | 3 | null = null): TitleDefinition => ({ id, name, family, rule, measure, threshold, tier });
 
 /**
- * The spec's released titles in picker order, including the two hand-given titles after Bannerman and four dungeon titles.
- * The awarding logic uses the same order.
+ * The released titles in picker order. The awarding logic uses the same order.
  */
 export const TITLES_V1: readonly TitleDefinition[] = freezeDomain([
   row('founder', 'Founder', 'special', 'Made in Season 1', 'founder', 1),
+  row('pioneer', 'Pioneer', 'special', 'Created a gladiator before Cloudiator 2.0.', 'pioneer-release', 1),
   row('old-guard', 'Old Guard', 'special', '100 days in camp', 'days-in-camp', 100),
   row('bannerman', 'Bannerman', 'special', 'Own the Arena banner', 'banner', 1),
   row('game-master', 'Game Master', 'special', "The game's Game Master", 'award', 1),

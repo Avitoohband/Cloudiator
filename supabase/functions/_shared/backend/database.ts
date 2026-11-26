@@ -266,8 +266,10 @@ export function createDatabase(client: SupabaseClient) {
       if (error) throw new Error('rate-limit-unavailable');
       return data as number | null;
     },
-    async createGladiator(actor: Actor, command: Creation): Promise<CommandResult<CreationValue>> {
-      const { data, error } = await client.rpc('create_gladiator', { actor_id: actor.userId, operation_id: command.operationId, input: prepareCreation(command) });
+    async createGladiator(actor: Actor, command: Creation, sourceCode?: string): Promise<CommandResult<CreationValue>> {
+      const input = prepareCreation(command);
+      const { data, error } = await client.rpc('create_gladiator', { actor_id: actor.userId, operation_id: command.operationId,
+        input: sourceCode === undefined ? input : { ...input, sourceCode } });
       if (error) {
         if (capped(error)) return ACTION_LIMIT;
         throw new Error('creation-unavailable');

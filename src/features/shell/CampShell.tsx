@@ -384,7 +384,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     writeAwaySeen(created.gladiatorId, clock.synced() ? clock.now() : created.inbox.notificationsSeenMs);
     ownerCreated(created);
   }, [clock, ownerCreated]);
-  const joining = useJoining({ viewer, account, ownerCreated: joined, show });
+  const joining = useJoining({ viewer, account, fixture, ownerCreated: joined, show });
 
   // A sign-in that did not complete: keep its message, and take the parameter out of the address.
   const [signInNotice, setSignInNotice] = useState<SignInResult | null>(signInResult);

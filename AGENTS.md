@@ -269,6 +269,56 @@ looks read return `{ appearance, skin }` (a legacy gladiator gives
 is pinned for found, legacy and missing gladiators, and the consumers were
 audited. The rule as a general practice is adopted, not separately tested.
 
+Avi approved three more rules on 2026-11-26 (2.0 merge lessons; each observed
+once and fixed, the rules as general practice adopted, not separately tested):
+- **A new foreign key means checking the test resets.** When a table gets a
+  foreign key to another table, audit every test reset or `TRUNCATE` helper that
+  empties the referenced table and reset both. Observed: Homes added
+  `home_invites`, and all 16 Friends DB tests failed at setup because the
+  Friends reset truncated only the referenced table. Tested fix in the Homes
+  merge: the reset empties both tables.
+- **A new category means checking the live lists.** When a change adds a title
+  source, an activity kind or another enumerated category, update every live enum
+  list and catalog filter that names the set, and keep historical migration tests
+  pinned to the set they shipped with. Observed: the Pioneer title's release
+  source broke two awards tests, fixed by updating the live lists while the
+  historical pins stayed. Avi extended this rule on 2026-11-26: it covers database
+  CHECK constraints that list ids, levels or tiers too. Observed: PvE-30's item
+  levels 15-30 broke `public.item_firsts_catalog_id_check` (it admitted levels 1,
+  5 and 10), so a level-30 drop failed its settlement job. Tested fix: SQL42
+  widens the check, and `tests/db/pve30.test.ts` "admits every v2 item tier"
+  failed first and passes.
+- **Parenthesize JSON extraction before subtracting keys.** In SQL, `-` binds
+  before `->`, so `a->'k' - 'x'` subtracts from the text `'k'`. Write
+  `(a->'k') - 'x'`. Observed: `planning_command` failed to parse a schedule save
+  that set a dungeon mode. Tested fix (`01c120f`): the extraction is
+  parenthesized, and an offline check guards the source.
+
+Avi approved three more rules on 2026-11-26 (PvE-30 DB run lessons; each
+observed once and fixed, the rules as general practice adopted, not separately
+tested):
+- **Row locks need update rights.** A locking clause (`FOR UPDATE`,
+  `FOR UPDATE SKIP LOCKED` and the other `FOR ...` locks) needs UPDATE on at
+  least one column of the locked table, in addition to SELECT. When the role that
+  runs the statement holds no UPDATE there, drop the lock or grant a narrow
+  column UPDATE on purpose, and run each new cleanup in a DB test as the role that
+  calls it. Observed: SQL42's cleanup of old The Deep attempts locked
+  `private.deep_attempts`, where `service_role` holds SELECT, INSERT and DELETE
+  only, and every Friends spar claim failed with 42501. Tested fix: the subquery
+  has no lock, and the Friends and restore-world tests passed 23/23.
+- **Fire deferred triggers in tests that roll back.** A fixture that rolls back
+  and then reads what a deferred constraint trigger writes must run
+  `set constraints all immediate` first, because deferred triggers fire only at
+  commit. Observed: the level-30 activation test read the rules version that the
+  SQL21 mirror trigger copies at commit. Tested fix: the test sets constraints
+  immediate and passes.
+- **Seed every new owner-readable table in the access test.** Each table a
+  signed-in player can read gets a seeded row for both accounts in the access
+  matrix's owner-isolation case, so the check that one account never sees
+  another's rows is not vacuous. Observed: `public.pve30_adjustments` had no
+  seed, so the case failed by name. Tested fix: a seeded row; the access matrix
+  passed 42/42.
+
 # Postgres concurrency — persistent project override
 
 Avi approved this supplement on 2026-10-13 for the
@@ -381,6 +431,12 @@ pending snapshot arrives for the same order` and `checks a replacement pending
 order discovered by a mounted shop read` failed first and pass with the fix
 (unit level; the DB and browser runs were still pending). The rule as a
 general practice is adopted, not separately tested.
+
+Avi approved on 2026-11-26 (skins lesson): when a background refresh can remove
+or replace a control that has keyboard focus, test where focus goes next, and
+test that a refresh never moves focus the player has already moved elsewhere.
+Observed in the skins refund flow, where it was fixed. The rule as a general
+practice is adopted, not separately tested.
 
 # Verification modes and offline checks — persistent project overrides
 
@@ -513,6 +569,14 @@ any difference discards the run. Observed: a PvE-30 filter missed nested suites,
 so Playwright-reporter and dotenv fixtures ran; that result was discarded and the
 corrected run passed 3,912 with 107 verified exclusions. The rule as a general
 practice is adopted, not separately tested.
+
+Avi approved on 2026-11-26 (Windows probe lesson): put the test-name exclusion
+regexes in the temporary Vitest config, not on the command line, because `npx`
+on Windows strips regex anchors such as `^` from arguments. Probe the filter
+with `vitest list --no-staticParse` against that same config before the run.
+Observed during a 2.0 restricted run: the anchors were stripped from
+command-line regexes. The rule as a general practice is adopted, not separately
+tested.
 
 # Managed Windows unit retries — persistent project override
 
@@ -729,3 +793,13 @@ time, so every checkout start answered 503 (33 of 162 focused DB tests failed). 
 clash was removed and a direct case for an open bag-slot order with fewer than three slots was added; the
 focused run passed 163/163 and the full DB suite 889/889. The rule as general practice is adopted, not
 separately tested.
+
+# Forward-ports into the hash-based CSP export — persistent project override
+
+Avi approved this supplement on 2026-11-26 for `superpowers:verification-before-completion`,
+**The Gate Function**. When a forward-port (a release line merged into the next
+version) adds pages to the static export, check that every exported page's
+inline-script hashes appear in its Content-Security-Policy and that the header
+stays within the host's size limit. Observed: the 1.9.4 front-door pages merged
+into 2.0 (`750bf4e`) added pages to the hash-based CSP export. The rule as a
+general practice is adopted, not separately tested.

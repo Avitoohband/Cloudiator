@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderStatus, Sku } from '@contracts/payments';
-import { isPaymentUuid, isSku, ORDER_STATUSES } from '@contracts/payments';
+import { isPaymentUuid, isSeasonPassSku, isSku, ORDER_STATUSES } from '@contracts/payments';
 import { GatewayReadError } from './reads';
 
 export type SupporterShopRead = {
@@ -10,20 +10,38 @@ export type SupporterShopRead = {
 };
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const integer = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const ORDER_LIMIT = 20;
+const UNRESOLVED_STATUSES: readonly OrderStatus[] = ['created', 'open', 'capturing', 'pending', 'review'];
 function timestamp(value: unknown): number {
   if (typeof value !== 'number' && !(typeof value === 'string' && /^\d{1,16}$/.test(value))) throw new GatewayReadError('unavailable');
   const number = Number(value); if (!integer(number)) throw new GatewayReadError('unavailable'); return number;
 }
+function paymentOrder(value: unknown): SupporterShopRead['orders'][number] {
+  if (!record(value) || !isPaymentUuid(value.id) || !isSku(value.sku) || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
+    || !ORDER_STATUSES.includes(value.status as OrderStatus)) throw new GatewayReadError('unavailable');
+  return { id: value.id, sku: value.sku, amountMinor: value.amount_minor, currency: value.currency, status: value.status as OrderStatus,
+    createdAtMs: timestamp(value.created_at_ms), paidAtMs: value.paid_at_ms === null ? null : timestamp(value.paid_at_ms),
+    closedAtMs: value.closed_at_ms === null ? null : timestamp(value.closed_at_ms) };
+}
 /** Owner RLS protects orders; every select deliberately excludes provider metadata and the settings environment. */
 export async function readSupporterShop(client: SupabaseClient): Promise<SupporterShopRead> {
-  const [catalog, settings, orders] = await Promise.all([
+  const orderRows = () => client.from('payment_orders').select('id,sku,amount_minor,currency,status,created_at_ms,paid_at_ms,closed_at_ms');
+  const [catalog, settings, recent, unresolved] = await Promise.all([
     client.from('paid_catalog').select('sku,amount_minor,currency,renown_price,max_per_account').order('sort', { ascending: true }),
     client.from('payment_settings').select('checkout_enabled').single(),
-    client.from('payment_orders').select('id,sku,amount_minor,currency,status,created_at_ms,paid_at_ms,closed_at_ms')
-      .order('created_at_ms', { ascending: false }).order('id', { ascending: false }).limit(20),
+    orderRows().order('created_at_ms', { ascending: false }).order('id', { ascending: false }).limit(ORDER_LIMIT),
+    orderRows().like('sku', 'season-pass-*').in('status', UNRESOLVED_STATUSES)
+      .order('created_at_ms', { ascending: false }).order('id', { ascending: false }).limit(ORDER_LIMIT),
   ]);
-  if (catalog.error || settings.error || orders.error || !Array.isArray(catalog.data) || !record(settings.data)
-    || typeof settings.data.checkout_enabled !== 'boolean' || !Array.isArray(orders.data)) throw new GatewayReadError('unavailable');
+  if (catalog.error || settings.error || recent.error || unresolved.error || !Array.isArray(catalog.data) || !record(settings.data)
+    || typeof settings.data.checkout_enabled !== 'boolean' || !Array.isArray(recent.data) || !Array.isArray(unresolved.data)) throw new GatewayReadError('unavailable');
+  const orders = recent.data.slice(0, ORDER_LIMIT).map(paymentOrder);
+  const seen = new Set(orders.map(order => order.id));
+  for (const order of unresolved.data.slice(0, ORDER_LIMIT).map(paymentOrder)) {
+    if (seen.has(order.id) || !isSeasonPassSku(order.sku) || !UNRESOLVED_STATUSES.includes(order.status)) continue;
+    seen.add(order.id);
+    orders.push(order);
+  }
   return { checkoutOpen: settings.data.checkout_enabled,
     catalog: catalog.data.map((value: unknown) => {
       if (!record(value) || !isSku(value.sku) || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
@@ -31,13 +49,7 @@ export async function readSupporterShop(client: SupabaseClient): Promise<Support
         || !integer(value.max_per_account) || value.max_per_account < 1 || value.max_per_account > 3) throw new GatewayReadError('unavailable');
       return { sku: value.sku, amountMinor: value.amount_minor, currency: 'USD', renownPrice: value.renown_price as number | null, maxPerAccount: value.max_per_account };
     }),
-    orders: orders.data.slice(0, 20).map((value: unknown) => {
-      if (!record(value) || !isPaymentUuid(value.id) || !isSku(value.sku) || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
-        || !ORDER_STATUSES.includes(value.status as OrderStatus)) throw new GatewayReadError('unavailable');
-      return { id: value.id, sku: value.sku, amountMinor: value.amount_minor, currency: value.currency, status: value.status as OrderStatus,
-        createdAtMs: timestamp(value.created_at_ms), paidAtMs: value.paid_at_ms === null ? null : timestamp(value.paid_at_ms),
-        closedAtMs: value.closed_at_ms === null ? null : timestamp(value.closed_at_ms) };
-    }),
+    orders,
   };
 }
 /** Display only. The backend catalog and order snapshot always determine the charged price. */

@@ -68,12 +68,12 @@ function assertPalette(canvas: PixelCanvas, name: string) {
 describe('camp dog art', () => {
   it('renders every idle, walk and sit frame in both source directions deterministically', async () => {
     const { PETS, renderPets } = await pets();
-    expect(PETS).toEqual([{ id: 'camp-dog', name: 'Camp dog' }]);
+    expect(PETS).toContainEqual({ id: 'camp-dog', name: 'Camp dog' });
     const first = renderPets();
     const second = renderPets();
     const names = Object.entries(ACTIONS).flatMap(([action, count]) => DIRECTIONS.flatMap(dir =>
       Array.from({ length: count }, (_, i) => `pet-camp-dog/${action}/${dir}/${i}`)));
-    expect(first.frames.map((f: { name: string }) => f.name)).toEqual(names);
+    expect(first.frames.map((f: { name: string }) => f.name).filter((name: string) => name.startsWith('pet-camp-dog/'))).toEqual(names);
     expect(second.animations).toEqual(first.animations);
     for (const [i, frame] of first.frames.entries()) {
       expect(frame.canvas.isBlank(), frame.name).toBe(false);
@@ -83,7 +83,7 @@ describe('camp dog art', () => {
 
   it('keeps every frame palette-locked, small, grounded and clear of the transparent border', async () => {
     const { renderPets } = await pets();
-    for (const frame of renderPets().frames) {
+    for (const frame of renderPets().frames.filter((frame: { name: string }) => frame.name.startsWith('pet-camp-dog/'))) {
       const { canvas, name } = frame;
       expect([canvas.width, canvas.height, frame.anchorX, frame.anchorY], name).toEqual([64, 64, 32, 58]);
       assertPalette(canvas, name);
@@ -116,8 +116,7 @@ describe('camp dog art', () => {
 
   it('ships a content-addressed pet atlas with complete loops, mirrored directions and gladiator walk speed', () => {
     const manifest = readJson(join(PUBLIC, 'manifest.json'));
-    expect(manifest.pets).toHaveLength(1);
-    const pet = manifest.pets[0];
+    const pet = manifest.pets.find((pet: { id: string }) => pet.id === 'camp-dog');
     expect(pet).toMatchObject({ id: 'camp-dog', name: 'Camp dog', atlas: 'pets', anchor: { x: 32, y: 58 }, walk: manifest.actors.gladiator.walk });
     const atlas = manifest.atlases.pets;
     expect(atlas.kind).toBe('actor');
@@ -140,7 +139,17 @@ describe('camp dog art', () => {
         allFrames.push(name);
       }
     }
-    expect(Object.keys(table.frames)).toEqual(allFrames);
+    expect(Object.keys(table.frames).filter(name => name.startsWith('pet-camp-dog/'))).toEqual(allFrames);
+    // Preserve camp dog pixels, pivots and atlas cells from ef9dc41 when appending a companion.
+    const hash = createHash('sha256');
+    for (const name of allFrames) {
+      const frame = table.frames[name];
+      hash.update(name);
+      hash.update(JSON.stringify(frame));
+      const rect = frame.frame;
+      for (let row = rect.y; row < rect.y + rect.h; row++) hash.update(image.rgba.subarray((row * image.width + rect.x) * 4, (row * image.width + rect.x + rect.w) * 4));
+    }
+    expect(hash.digest('hex')).toBe('8518f0cdf5d5bccdca6aaafa55e60ddba40be2b2b00d34010b0ea905ede9b8e0');
     expect(manifest.directions.sw).toEqual({ source: 'se', flipX: true });
     expect(manifest.directions.nw).toEqual({ source: 'ne', flipX: true });
     expect(loadAssetManifest().atlases.pets.image).toBe(atlas.image);
@@ -151,7 +160,8 @@ describe('Supporter icons and existing art', () => {
   it('appends two deterministic 16px palette icons with gold and blue cloth on the banner', () => {
     const first = renderIcons();
     const second = renderIcons();
-    expect(Object.keys(first.icons)).toEqual([...OLD_ICONS, ...LEAGUE_ICONS, ...NEW_ICONS]);
+    const earlier = [...OLD_ICONS, ...LEAGUE_ICONS, ...NEW_ICONS];
+    expect(Object.keys(first.icons).slice(0, earlier.length)).toEqual(earlier);
     const table = readJson(join(PUBLIC, 'ui/icons.json'));
     for (const id of NEW_ICONS) {
       const frame = first.frames.find((f: { name: string }) => f.name === id)!;

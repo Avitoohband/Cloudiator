@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { GameCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import { isSku, type Sku } from '@contracts/payments';
+import { isSeasonPassSku, isSku, type CoreSku, type Sku } from '@contracts/payments';
 import type { GameGateway } from '@/lib/api/gateway';
 import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
@@ -12,9 +12,10 @@ import { CurrencyIcon } from '../shops/ShopArt';
 import { focusLost, useOutcomeFocus } from '../shell/focus-lost';
 import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, couponError, couponSuccess, pendingText, renownConfirm, supporterReadKey } from './supporter-text';
 import { coalescedRead, useCheckout, type PayPalReturn } from './useCheckout';
+import { PlayerSeasonProduct, type SeasonShop } from '../season-pass/SeasonPassShop';
 import styles from './supporter.module.css';
 
-type CatalogItem = SupporterShopRead['catalog'][number];
+type CatalogItem = SupporterShopRead['catalog'][number] & { sku: CoreSku };
 /** Tab and Shift+Tab wrap inside the dialog: Chrome's native modal lets Tab leave the last control for the browser's own UI. */
 function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
   if (event.key !== 'Tab') return;
@@ -131,19 +132,21 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     </SupporterDialog>}
   </article>;
 }
-export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop }: {
+export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop, season }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; preview?: boolean; openLooks(): void;
   reference?: PayPalReturn | null;
   onReturnHandled?(orderId: string): void;
   /** Optional already-read data; the live view still revalidates it on mount. */
   initialShop?: SupporterShopRead;
+  season?: SeasonShop;
 }) {
   const [shop, setShop] = useState<SupporterShopRead | null>(initialShop ?? null), [failed, setFailed] = useState(false);
+  const [returnedSeason, setReturnedSeason] = useState<Sku | null>(null);
   const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: Sku } | string | null>(null);
   const alive = useRef(false), version = useRef(0), couponLock = useRef(false), attempt = useRef<GameCommand | null>(null);
   const { outcome: couponOutcome, begin, end, target } = useOutcomeFocus(couponBusy);
   const id = useId();
-  const readKey = supporterReadKey(owner);
+  const readKey = JSON.stringify([supporterReadKey(owner), season?.pass?.season?.sku, season?.pass?.progress?.access]);
   const read = useMemo(() => coalescedRead(() => gateway.supporterShop()), [gateway, readKey]);
   const reload = useCallback(async () => {
     const ticket = ++version.current;
@@ -174,14 +177,25 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
     finally { couponLock.current = false; end(); if (alive.current) setCouponBusy(false); }
   }
   const returnedOrder = reference && shop?.orders.find(order => order.id === reference.orderId);
+  const returnedSeasonSku = returnedOrder && isSeasonPassSku(returnedOrder.sku) ? returnedOrder.sku : returnedSeason;
+  useEffect(() => {
+    if (returnedSeasonSku) setReturnedSeason(returnedSeasonSku);
+  }, [returnedSeasonSku]);
+  const seasonalSku = returnedSeasonSku ?? season?.pass?.season?.sku;
+  const focusedSeason = !!season?.focused || !!returnedSeasonSku;
+  const seasonProduct = seasonalSku && season && shop ? <PlayerSeasonProduct key={seasonalSku} season={season} sku={seasonalSku}
+    owner={owner} gateway={gateway} shop={shop} refresh={update} refreshOrders={reload} reference={returnedOrder?.sku === seasonalSku ? reference : null}
+    onReturnHandled={onReturnHandled} focus={focusedSeason} /> : null;
+  if (focusedSeason && seasonProduct) return <section className={styles.shop} aria-label="Supporter shop">{seasonProduct}</section>;
   return <section className={styles.shop} aria-label="Supporter shop">
     <p className={styles.head}><CurrencyIcon currency="renown" size={14} /> {TEXT.head(Math.max(0, owner.wallets.renown - owner.reservedFees.renown))}</p><p>{TEXT.intro}</p>
     {failed && <div role="alert"><p>{TEXT.loadError}</p><button type="button" onClick={() => void reload()}>Try again</button></div>}
     {!shop ? !failed && <p role="status">{TEXT.loading}</p> : <>
       {!shop.checkoutOpen && <p role="status" className={styles.pending}>{TEXT.paused}</p>}
       {reference && !returnedOrder && <p role="alert">{TEXT.unknownReturn}</p>}
-      <div className={styles.cards}>{shop.catalog.map(item => <PaidCard key={item.sku} item={item} owner={owner} gateway={gateway} shop={shop}
-        refresh={update} preview={preview} openLooks={openLooks} reference={returnedOrder?.sku === item.sku ? reference : null} onReturnHandled={onReturnHandled} />)}</div>
+      <div className={styles.cards}>{seasonProduct}{shop.catalog.flatMap(item => isSeasonPassSku(item.sku) ? [] : [<PaidCard
+        key={item.sku} item={{ ...item, sku: item.sku }} owner={owner} gateway={gateway} shop={shop}
+        refresh={update} preview={preview} openLooks={openLooks} reference={returnedOrder?.sku === item.sku ? reference : null} onReturnHandled={onReturnHandled} />])}</div>
     </>}
     <form className={styles.coupon} onSubmit={event => { event.preventDefault(); void redeem(); }}>
       <h3>{TEXT.couponHeading}</h3><label htmlFor={id}>Coupon code</label>

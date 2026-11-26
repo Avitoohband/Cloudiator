@@ -1,4 +1,5 @@
 import type { ActivityChoice, GameCommand, Attributes, Phase } from '../contracts/commands.ts';
+import { BANNER_LOOKS, PET_LOOKS, SEASON_REWARDS } from '../contracts/commands.ts';
 import type { Actor } from './auth.ts';
 import type { AppearanceCommand, BuyBackCommand, CommandDatabase, InventoryCommand, MarketCommand, OptInCommand, PlanningCommand, ReadMessageCommand, SeeNotificationsCommand, SendFeedbackCommand, WearTitleCommand } from './database.ts';
 import { CATALOG_V1 } from '../domain/catalog-v1.ts';
@@ -89,11 +90,14 @@ export function parseCommand(value: unknown): GameCommand | null {
     // Patch 1.9: one of the caller's own sales by its id; SQL decides whether it is still there to buy back.
     case 'buy-back': valid = shape('saleId') && integer(value.saleId, 1); break;
     case 'claim-daily-reward': valid = shape(); break;
+    case 'claim-season-day': valid = shape('gladiatorId', 'seasonId') && uuid(value.gladiatorId) && uuid(value.seasonId); break;
+    case 'claim-season-reward': valid = shape('gladiatorId', 'seasonId', 'milestoneId')
+      && uuid(value.gladiatorId) && uuid(value.seasonId) && oneOf(value.milestoneId, SEASON_REWARDS); break;
     case 'drink-stamina-potion': valid = shape(); break;
     case 'salvage-item': case 'forge-upgrade': valid = shape('itemId') && uuid(value.itemId); break;
     case 'buy-bag-slots': valid = shape(); break;
     case 'redeem-coupon': valid = shape('code') && typeof value.code === 'string' && /^[A-Za-z0-9 -]{4,40}$/.test(value.code); break;
-    case 'set-looks': valid = shape('banner', 'pet') && oneOf(value.banner, ['none', 'arena', 'supporter']) && oneOf(value.pet, ['none', 'camp-dog']); break;
+    case 'set-looks': valid = shape('banner', 'pet') && oneOf(value.banner, BANNER_LOOKS) && oneOf(value.pet, PET_LOOKS); break;
     case 'send-friend-request': case 'remove-friend': case 'block-player': case 'unblock-player': case 'send-spar-invite':
       valid = shape('targetGladiatorId') && uuid(value.targetGladiatorId); break;
     case 'respond-to-friend-request':
@@ -158,6 +162,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true,
   'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
   'buy-back': true, 'claim-daily-reward': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
+  'claim-season-day': true, 'claim-season-reward': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
   'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
   'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
@@ -175,7 +180,7 @@ const INVENTORY_KINDS: readonly string[] = ['buy-shop', 'sell-item', 'discard-it
 const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'buy-listing'];
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
-  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>;
+  database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle' | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem' | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -221,6 +226,10 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     }
     if (isDungeonPartyCommandKind(command.kind)) {
       const result = await deps.database.dungeonPartyCommand(actor, command as Extract<GameCommand, { kind: typeof command.kind }>);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (command.kind === 'claim-season-day' || command.kind === 'claim-season-reward') {
+      const result = await deps.database.seasonPassCommand(actor, command);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     const result = command.kind === 'create-character' ? await deps.database.createGladiator(actor, command)

@@ -319,6 +319,10 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       if (social) return social;
     }
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
+    if (url.pathname === '/functions/v1/season-pass' && request.method() === 'GET') {
+      return json(route, { ok: true, value: { phase: 'empty', utcDay: new Date(now()).toISOString().slice(0, 10),
+        remainingDays: 0, checkoutOpen: false, season: null, progress: null } });
+    }
     if (url.pathname === '/functions/v1/payment-checkout' && request.method() === 'POST') {
       if (readerOf(request) === null) return json(route, { ok: false, code: 'unauthenticated' }, 401);
       if (data.ownerAccountId && readerOf(request) !== data.ownerAccountId) return json(route, { ok: false, code: 'not-found' }, 404);

@@ -47,6 +47,10 @@ verify_jwt = false
 [functions.game-info]
 verify_jwt = false
 
+# Public metadata and a private projection for a verified Google session.
+[functions.season-pass]
+verify_jwt = false
+
 # The checkout handler verifies the Google session through Auth and checks exact allowed origins.
 [functions.payment-checkout]
 verify_jwt = false

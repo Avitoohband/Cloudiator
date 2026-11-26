@@ -33,10 +33,10 @@ const nextFrames = (page: Page) => page.evaluate(() => new Promise(resolve => re
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = async (locator: Locator): Promise<Box> => (await locator.boundingBox())!;
 const intersects = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-/** Every request the page sends to an Edge Function (the game's commands). */
+/** Every command the page posts to an Edge Function. */
 function watchCommands(page: Page) {
   const sent: string[] = [];
-  page.on('request', request => { if (request.url().includes('/functions/v1/')) sent.push(request.url()); });
+  page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/functions/v1/')) sent.push(request.url()); });
   return sent;
 }
 const railLabels = (page: Page) => railIcons(page).evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label')));

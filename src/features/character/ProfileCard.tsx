@@ -38,6 +38,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import type { HistoryKind, PublicActor, WorldSnapshot } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
 import { ItemIcon } from '../inventory/ItemPresentation';
+import { AtlasIcon } from '../shops/ShopArt';
+import { isSeasonBanner, SEASON_REWARDS } from '@/lib/api/season-pass';
 import { profileBanner } from './looks';
 import type { ProfileRead } from '../../lib/api/reads';
 import type { Rules } from '@domain/types';
@@ -215,7 +217,8 @@ export function ProfileCard({ actor, profile, profileFailed = false, own, ownPla
           {own && <p className="eyebrow">YOUR GLADIATOR</p>}
           {bot && <p className="eyebrow">Ludus Nimbus</p>}
           <h2 className={styles.name}>{actor.name}{bot && <BotTag />}</h2>
-          {banner && <p className={styles.banner}>{banner === 'supporter' ? <><ItemIcon catalogId="supporter-banner" size={16} />Supporter</> : <><span aria-hidden="true">🚩</span> Arena banner</>}</p>}
+          {banner && <p className={styles.banner}>{banner === 'supporter' ? <><ItemIcon catalogId="supporter-banner" size={16} />Supporter</>
+            : isSeasonBanner(banner) ? <><AtlasIcon frame={banner} size={16} />{SEASON_REWARDS[banner].name}</> : <><span aria-hidden="true">🚩</span> Arena banner</>}</p>}
           {title && <p className={styles.title}>{title}</p>}
           <p className={styles.class}><ClassLine actor={actor} /></p>
           <button type="button" className={styles.showoff} onClick={() => setShowoffOpen(true)}>✦ Showoff card</button>

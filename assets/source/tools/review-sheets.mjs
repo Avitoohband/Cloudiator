@@ -9,6 +9,8 @@
 //   node assets/source/tools/review-sheets.mjs --appearance [dir]
 // With --pets it writes only the camp dog and Supporter icon sheets, at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --pets [dir]
+// With --season-pass it writes the banner art, reward icons, and hound in all facings at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --season-pass [dir]
 // With --camp-scenery it writes the optional holiday props, animal poses and civilian samples at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --camp-scenery [dir]
 import { execFileSync } from 'node:child_process';
@@ -38,14 +40,19 @@ const flag = process.argv.indexOf('--appearance');
 const APPEARANCE = flag >= 0;
 const petFlag = process.argv.indexOf('--pets');
 const PETS = petFlag >= 0;
+const seasonFlag = process.argv.indexOf('--season-pass');
+const SEASON_PASS = seasonFlag >= 0;
 const sceneryFlag = process.argv.indexOf('--camp-scenery');
 const SCENERY = sceneryFlag >= 0;
+const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
 const OUT = SCENERY
-  ? resolve(process.argv[sceneryFlag + 1] && !process.argv[sceneryFlag + 1].startsWith('--') ? process.argv[sceneryFlag + 1] : join(ROOT, 'docs', 'operations', 'art-review', 'camp-scenery'))
+  ? resolve(suppliedDir(sceneryFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'camp-scenery'))
+  : SEASON_PASS
+  ? resolve(suppliedDir(seasonFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'season-pass'))
   : PETS
-  ? resolve(process.argv[petFlag + 1] && !process.argv[petFlag + 1].startsWith('--') ? process.argv[petFlag + 1] : join(ROOT, 'docs', 'operations', 'art-review', 'pets'))
+  ? resolve(suppliedDir(petFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'pets'))
   : APPEARANCE
-  ? resolve(process.argv[flag + 1] && !process.argv[flag + 1].startsWith('--') ? process.argv[flag + 1] : join(ROOT, 'node_modules', '.cache', 'appearance-sheets'))
+  ? resolve(suppliedDir(flag) ?? join(ROOT, 'node_modules', '.cache', 'appearance-sheets'))
   : join(ROOT, 'docs', 'operations', 'art-review');
 mkdirSync(OUT, { recursive: true });
 const manifest = JSON.parse(readFileSync(join(ASSETS, 'manifest.json'), 'utf8'));
@@ -110,13 +117,13 @@ if (SCENERY) {
   process.exit(0);
 }
 
-// ----------------------------------------------------------------- pet checkpoint (--pets only)
-if (PETS) {
+// ----------------------------------------------------------------- companion and cosmetic checkpoints
+if (PETS || SEASON_PASS) {
   // Small bitmap labels keep the sheet entirely offline and on the same integer pixel grid.
   const FONT = {
     A: '010/101/111/101/101', B: '110/101/110/101/110', C: '011/100/100/100/011',
     D: '110/101/101/101/110', E: '111/100/110/100/111', G: '011/100/101/101/011',
-    I: '111/010/010/010/111', K: '101/101/110/101/101', L: '100/100/100/100/111',
+    H: '101/101/111/101/101', I: '111/010/010/010/111', K: '101/101/110/101/101', L: '100/100/100/100/111',
     M: '101/111/111/101/101', N: '101/111/111/111/101', O: '010/101/101/101/010',
     P: '110/101/110/100/100', R: '110/101/110/101/101', S: '011/100/010/001/110',
     T: '111/010/010/010/010', U: '101/101/101/101/111', W: '101/101/111/111/101',
@@ -133,7 +140,9 @@ if (PETS) {
   const [layers, [skin, cloth, hair]] = loadouts['sword-shield'];
   const tints = { skin, cloth, hair };
   const rows = [];
-  for (const pet of manifest.pets) for (const [action, dirs] of Object.entries(pet.animations)) {
+  const companionId = SEASON_PASS ? manifest.looks['ember-hound'].pet : 'camp-dog';
+  const pet = manifest.pets.find(entry => entry.id === companionId);
+  for (const [action, dirs] of Object.entries(pet.animations)) {
     for (const dir of ['se', 'sw', 'ne', 'nw']) {
       const { source, flipX } = manifest.directions[dir];
       const gladiator = new PixelCanvas(64, 64);
@@ -146,13 +155,20 @@ if (PETS) {
       ]);
     }
   }
-  rows.push([
-    cell('BANNER', frame('icons', manifest.icons['supporter-banner']), false, 24, 24),
-    cell('DOG', frame('icons', manifest.icons['camp-dog']), false, 24, 24),
-  ]);
+  if (SEASON_PASS) {
+    const looks = Object.entries(manifest.looks).map(([id, look]) => ({ ...look, label: id.replaceAll('-', ' ').toUpperCase() }));
+    rows.push(looks.map(look => cell(look.label, frame('icons', manifest.icons[look.icon]), false, 24, 24)));
+    rows.push(looks.filter(look => look.banner).map(look => cell(look.label, frame('looks', look.banner), false, 16, 8)));
+  } else {
+    rows.push([
+      cell('BANNER', frame('icons', manifest.icons['supporter-banner']), false, 24, 24),
+      cell('DOG', frame('icons', manifest.icons['camp-dog']), false, 24, 24),
+    ]);
+  }
   const sheet = grid(rows, [64, 74], ['sand1', 'sand2']);
-  save('pets-1x.png', sheet, 1);
-  save('pets-4x.png', sheet, 4);
+  const prefix = SEASON_PASS ? 'season-pass' : 'pets';
+  save(`${prefix}-1x.png`, sheet, 1);
+  save(`${prefix}-4x.png`, sheet, 4);
   process.exit(0);
 }
 

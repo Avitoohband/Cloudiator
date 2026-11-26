@@ -317,7 +317,7 @@ test.describe('live results and a signed-in player through a slot end', () => {
     ];
     const live = await routeLiveReads(context, { world: emptyWorld(), recent });
     const commands: string[] = [];
-    page.on('request', request => { if (request.url().includes('/functions/v1/')) commands.push(request.url()); });
+    page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/functions/v1/')) commands.push(request.url()); });
     await page.goto('/game/');
     const results = await openMenu(page, 'Results');
     const list = results.getByRole('list', { name: 'Recent results' });
@@ -346,7 +346,7 @@ test.describe('live results and a signed-in player through a slot end', () => {
     owner.currentActivity = { ...owner.currentActivity!, status: 'active', startsAtMs: slot * SLOT_MS, endsAtMs: (slot + 1) * SLOT_MS };
     const live = await routeLiveReads(context, { world: emptyWorld(), owner });
     const commands: GameCommand[] = [];
-    await context.route(`${SUPABASE_URL}/functions/v1/**`, async route => {
+    await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
       const request = route.request();
       // The player's presence (Task 23.9) is the live transport's.
       if (request.method() === 'OPTIONS' || isPresence(request)) return route.fallback();

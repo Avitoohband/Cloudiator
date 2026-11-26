@@ -130,6 +130,7 @@ Use the existing round-ten dungeon fixture grid and the round-eleven reward meas
 3. **How should gear get elements?** **Decided 2026-11-26: Avi approved the recommended answer.** Give existing ordinary gear types fixed PvE tags so players can plan a build with gear they already know.
 4. **When should a failed trip pay role XP?** **Decided 2026-11-26: Avi approved the recommended answer.** Count the fights the player entered and won in their progression band.
 5. **What replacement loss does Troll Hall allow?** **Decided 2026-11-26: Avi chose “Allow 3.5 for Troll Hall” and “Keep this tuning”.** Keep the 6 HP trio boss reduction and 876 ms duo hireling interval. Troll Hall alone allows a replacement loss of 3.5 percentage points. The fresh measured loss of 3.52 points, with a paired 95% interval of 2.36–4.68 points, is judged at the limit’s stated precision (one decimal: 3.5) and passes. Raider Stronghold and every other dungeon keep the 3-point limit.
+6. **Messages added during the build.** **Decided 2026-11-26: Avi approved all six as written** after seeing the built screens: `Saving role…`, `Your role changed elsewhere. Reload your role and try again.`, `Couldn’t save your role. Try again.`, `Some PvE gear is unavailable. Using worn gear.`, `This activity is too easy for role XP.` and the fight-log line `{actor} blocks {damage} damage with {ability}.`
 
 ## PvE to level 30 integration
 

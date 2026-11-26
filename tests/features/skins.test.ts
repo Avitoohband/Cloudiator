@@ -45,7 +45,11 @@ describe('account-owned skins', () => {
     const html = renderToStaticMarkup(createElement(LooksBlock, { owner: wearing, send: async () => ({ ok: true as const, value: null }), openShop() {} }));
     expect(html).toContain('aria-label="Skin"');
     expect(html).toContain('Normal look');
-    expect(html).toContain('aria-pressed="true">Ashroad Ronin');
+    const normalId = html.match(/<button[^>]* id="([^"]+)"[^>]*>Normal look<\/button>/)?.[1];
+    const wornButton = html.match(/<button[^>]*>Ashroad Ronin<\/button>/)?.[0];
+    expect(normalId).toBeTruthy();
+    expect(wornButton).toContain(`data-focus-fallback="${normalId}"`);
+    expect(wornButton).toContain('aria-pressed="true"');
     expect(html).not.toContain('Threadstep Ninja');
   });
 

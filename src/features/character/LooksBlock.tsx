@@ -15,17 +15,10 @@ import { LOOK_PREVIEW } from './look-change';
 
 export function LooksBlock({ owner, send, openShop, openShowoff, preview = false }: { owner: OwnerState; send(command: SetLooksCommand): Promise<FreeChangeResult<unknown>>; openShop(): void; openShowoff?(): void; preview?: boolean }) {
   const looks = looksFor(owner), heading = useId(), attempt = useRef<SetLooksCommand | null>(null), lock = useRef(false), alive = useRef(false);
+  const normalId = useId();
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [previewNotice, setPreviewNotice] = useState(false);
-  const normal = useRef<HTMLButtonElement>(null);
-  const focusedSkin = useRef<string | null>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => {
-    if (focusedSkin.current && !looks.skins.some(id => id === focusedSkin.current) && document.activeElement === document.body) {
-      normal.current?.focus({ preventScroll: true });
-      focusedSkin.current = null;
-    }
-  }, [looks.skins]);
   async function choose(choice: Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>) {
     if (lock.current) return;
     if (preview) { setPreviewNotice(true); return; }
@@ -60,10 +53,9 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
       </div>
       <div className={styles.content}><h5>Skin</h5>
         <div className={styles.chips} role="group" aria-label="Skin">
-          <button ref={normal} type="button" aria-pressed={looks.skin === null} aria-disabled={busy || undefined}
-            onFocus={() => { focusedSkin.current = null; }} onClick={() => void choose({ skin: null })}>Normal look</button>
-          {looks.skins.map(id => <button key={id} type="button" aria-pressed={looks.skin === id} aria-disabled={busy || undefined}
-            onFocus={() => { focusedSkin.current = id; }} onBlur={event => { if (event.relatedTarget) focusedSkin.current = null; }}
+          <button id={normalId} type="button" aria-pressed={looks.skin === null} aria-disabled={busy || undefined}
+            onClick={() => void choose({ skin: null })}>Normal look</button>
+          {looks.skins.map(id => <button key={id} type="button" aria-pressed={looks.skin === id} aria-disabled={busy || undefined} data-focus-fallback={normalId}
             onClick={() => void choose({ skin: id })}>{SKINS[id].name}</button>)}
         </div>
         <button className={styles.link} type="button" onClick={() => openShop()}>Supporter shop</button>

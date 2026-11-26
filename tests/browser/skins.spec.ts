@@ -77,6 +77,7 @@ test.describe('Supporter shop skins', () => {
     await expect(showoff.locator(`[data-skin="${skin}"]`)).toBeVisible();
     await showoff.getByRole('button', { name: 'Close', exact: true }).click();
     await wear.focus();
+    await expect(wear).toBeFocused();
     flow.setOrder('refunded', sku);
     await sync.nextSyncPoll();
     await sync.idle();
@@ -90,11 +91,12 @@ test.describe('Supporter shop skins', () => {
   });
 
   test('keeps a pending skin unavailable to equip until payment is verified', async ({ page, context }) => {
-    const flow = await supporterFlow(context, { skins: true, sku, status: 'capturing' });
+    const flow = await supporterFlow(context, { skins: true, sku, status: 'pending' });
     await page.goto(`/game/?supporter=return&order=${flow.orderId}`);
     const menu = page.getByRole('dialog', { name: 'Inventory and shops', exact: true });
     const card = menu.locator(`[data-sku="${sku}"]`);
     await expect(card).toContainText('PayPal is still checking this payment. Your skin arrives when PayPal confirms it.');
+    await expect.poll(() => flow.live.checkouts).toContainEqual({ action: 'capture', orderId: flow.orderId });
     await expect(card.getByRole('button', { name: 'View in Looks', exact: true })).toHaveCount(0);
     const owner = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
     await expect(owner.getByRole('group', { name: 'Skin', exact: true }).getByRole('button', { name: ronin, exact: true })).toHaveCount(0);

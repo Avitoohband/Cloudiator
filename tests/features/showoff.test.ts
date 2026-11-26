@@ -103,3 +103,24 @@ it('derives card art from the public actor when no explicit Looks prop is suppli
   expect(html).not.toContain('data-showoff-banner');
   expect(html).toContain('data-showoff-pet="camp-dog"');
 });
+
+it.each([['oak-banner', 'Oak banner'], ['pine-banner', 'Pine banner'], ['ember-banner', 'Ember banner']] as const)(
+  'draws the equipped %s and seated Ember hound from public actor data', (banner, name) => {
+    const profile = { ...PROFILE, actor: { ...PROFILE.actor, looks: { banner, pet: 'ember-hound' as const } } };
+    const html = renderToStaticMarkup(createElement(ShowoffCard, { profile, onClose() {} }));
+    expect(html).toContain(`data-showoff-banner="${banner}"`);
+    expect(html).toMatch(/\/assets\/ui\/looks\.[a-f0-9]{10}\.png/);
+    expect(html).toContain('data-showoff-pet="ember-hound"');
+    expect(html).toContain('data-pet-frame="pet-ember-hound/sit/se/0"');
+    expect(text(html)).toContain(`Looks: ${name}, Ember hound.`);
+  },
+);
+
+it('keeps the season banner and seated pet visible alongside the worn skin and toggle', () => {
+  const profile = { ...PROFILE, actor: { ...PROFILE.actor, looks: { banner: 'ember-banner', pet: 'ember-hound', skin: 'threadstep-ninja' } as const } };
+  const html = renderToStaticMarkup(createElement(ShowoffCard, { profile, onClose() {} }));
+  expect(html).toContain('data-showoff-banner="ember-banner"');
+  expect(html).toContain('data-showoff-pet="ember-hound"');
+  expect(text(html)).toContain('Looks: Ember banner, Ember hound, Threadstep Ninja.');
+  expect(html).toContain('aria-pressed="false">Show gear');
+});

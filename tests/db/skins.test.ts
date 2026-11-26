@@ -106,8 +106,10 @@ describe('account-owned skins (SQL41)', () => {
     const { data, error } = await admin.rpc('reserve_payment_order', { actor_id: owner.id, sku: 'skin:unknown' });
     expect(error).toBeNull();
     expect(data).toEqual(invalid);
+    await expect(sql`insert into private.entitlement_products(sku,product_type) values('skin:unknown','skin')`)
+      .rejects.toMatchObject({ code: '23514' });
     await expect(sql`insert into public.paid_catalog(sku,amount_minor,currency,max_per_account,sort)
-      values('skin:unknown',299,'USD',1,23)`).rejects.toMatchObject({ code: '23514' });
+      values('skin:unknown',299,'USD',1,23)`).rejects.toMatchObject({ code: '23503' });
     await expect(sql`update public.paid_catalog set max_per_account=2 where sku=${skuOf(skinIds[0])}`)
       .rejects.toMatchObject({ code: '23514' });
   });
@@ -132,11 +134,38 @@ describe('account-owned skins (SQL41)', () => {
     expect(caller.error).not.toBeNull();
     expect(visitor.error).not.toBeNull();
     expect(current.data.checkout_enabled).toBe(true);
-    expect(current.data.catalog.map((row: { sku: string }) => row.sku)).toEqual(expect.arrayContaining([...legacySkus, ...skinIds.map(skuOf)]));
+    expect(current.data.catalog.map((row: { sku: string }) => row.sku))
+      .toEqual(expect.arrayContaining([...legacySkus, 'season-pass-winter', ...skinIds.map(skuOf)]));
     expect(current.data.orders).toHaveLength(2);
     expect(current.data.orders).toContainEqual({
       id: skinOrder.orderId, sku: skuOf(skinIds[0]), amount_minor: 299, currency: 'USD', status: 'paid',
       created_at_ms: expect.any(Number), paid_at_ms: expect.any(Number), closed_at_ms: null,
+    });
+    expect(current.data.unresolved_orders).toEqual([]);
+  });
+
+  it('keeps a displaced unresolved Season Pass order in the versioned shop read for its owner only', async () => {
+    const owner = await fighter();
+    const other = await fighter();
+    await sql.begin(async q => {
+      const addOrder = async (ownerId: string, sku: string, createdAt: number, status: 'pending' | 'cancelled') => {
+        const id = randomUUID();
+        await q`insert into public.payment_orders(id,owner_id,sku,amount_minor,currency,environment,status,created_at_ms,updated_at_ms)
+          values(${id},${ownerId},${sku},499,'USD','fake','created',${createdAt},${createdAt})`;
+        await q`update public.payment_orders set status=${status},closed_at_ms=${status === 'cancelled' ? createdAt : null} where id=${id}`;
+        return id;
+      };
+      const sku = 'season-pass-winter';
+      await addOrder(owner.id, sku, 1, 'cancelled');
+      const pending = await addOrder(owner.id, sku, 2, 'pending');
+      await addOrder(other.id, sku, 3, 'pending');
+      for (let index = 4; index < 24; index++) await addOrder(owner.id, 'bag-slots', index, 'cancelled');
+      await q`set local role service_role`;
+      const [{ shop }] = await q`select public.supporter_shop_v2(${owner.id}) as shop`;
+      expect(shop.orders).toHaveLength(20);
+      expect(shop.orders.every((order: { sku: string }) => order.sku === 'bag-slots')).toBe(true);
+      expect(shop.unresolved_orders).toEqual([{ id: pending, sku, amount_minor: 499, currency: 'USD', status: 'pending',
+        created_at_ms: 2, paid_at_ms: null, closed_at_ms: null }]);
     });
   });
 

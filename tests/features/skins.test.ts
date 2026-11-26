@@ -53,6 +53,22 @@ describe('account-owned skins', () => {
     expect(ownerLooksOf({ skin: ashroad, owned })).toMatchObject({ skin: ashroad, owned });
   });
 
+  it('preserves season reward Looks while equipping or removing a skin', () => {
+    const selection = { banner: 'ember-banner', pet: 'ember-hound', skin: ashroad } as const;
+    const source = { ...selection, owned: [`skin:${ashroad}`, selection.banner, selection.pet], bagSlotsBought: 0 };
+    expect(parseCommand({ ...command, ...selection })).toEqual({ ...command, ...selection });
+    expect(parseCommand({ ...command, pet: 'season-pass', skin: ashroad })).toBeNull();
+    expect(publicLooksOf(source)).toEqual(selection);
+    const looks = ownerLooksOf(source)!;
+    expect(looks).toEqual(source);
+    const owner = { ...wearing, looks };
+    expect(looksFor(owner)).toMatchObject(selection);
+    expect(looksCommand(owner, { skin: null }, operationId)).toEqual({ ...command, skin: null });
+    const world = { ...worldFixture, actors: [{ ...worldFixture.actors[0], looks: selection }] };
+    expect(withOwnerLooks(world, { ...owner, looks: { ...looks, skin: null } })?.actors[0].looks)
+      .toEqual({ ...selection, skin: null });
+  });
+
   it('uses explicit normal look over a stale own public projection and announces a verified worn-skin refund once', () => {
     const world = { ...worldFixture, actors: [{ ...worldFixture.actors[0], gladiatorId: wearing.gladiatorId, looks: { banner: null, pet: 'camp-dog' as const, skin: ashroad } }] };
     const after = { ...wearing, looks: { ...wearing.looks, owned: ['camp-dog' as const], skin: null, refundedSkin: ashroad } };

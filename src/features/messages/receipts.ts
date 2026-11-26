@@ -1,5 +1,5 @@
 import type { MessageBlock } from '@contracts/reads';
-import { isPaymentUuid, SKU_NAMES } from '@contracts/payments';
+import { isPaymentUuid, skuName } from '@contracts/payments';
 import type { DisplayClock } from '@/game/display-clock';
 import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
 import { dateText } from '@/lib/time-format';
@@ -15,7 +15,7 @@ export function receiptRows(orders: SupporterShopRead['orders'], clock: Pick<Dis
   for (const order of orders) {
     if (seen.has(order.id) || !isPaymentUuid(order.id) || !['paid', 'refunded', 'reversed'].includes(order.status) || order.currency !== 'USD') continue;
     seen.add(order.id);
-    const name = SKU_NAMES[order.sku], price = formatPrice(order.amountMinor, 'USD'), reference = `CL-${order.id.replaceAll('-', '').slice(0, 8).toUpperCase()}`;
+    const name = skuName(order.sku), price = formatPrice(order.amountMinor, 'USD'), reference = `CL-${order.id.replaceAll('-', '').slice(0, 8).toUpperCase()}`;
     const paid = order.paidAtMs === null ? '' : dateText(order.paidAtMs, now);
     if (paid) add(`receipt:${order.id}`, `Receipt: ${name}`, `You paid ${price} through PayPal on ${paid} for the ${name}. Order ${reference}. PayPal also emails its own receipt. For help with a payment, use Send feedback in Messages.`, order.paidAtMs!);
     const closed = order.closedAtMs === null ? '' : dateText(order.closedAtMs, now);

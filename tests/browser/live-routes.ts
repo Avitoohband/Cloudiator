@@ -10,7 +10,7 @@ import type { ActivitySummary, RevealedTimeline } from '../../supabase/functions
 import type { GameMessage, MarketListing, OwnFeedback, OwnerState, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
-import { isLegacySku, parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
+import { isLegacySku, isSeasonPassSku, parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
 import type { PatchEntry } from '../../src/lib/patch';
 import { DUNGEON_FIXTURES, type DungeonFightRow, type DungeonFixtureKey } from '../fixtures/dungeons';
@@ -322,13 +322,20 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
           return json(route, { ok: false, code: 'unauthenticated' }, 401);
         }
         const ownsRows = data.ownerAccountId === undefined || reader === data.ownerAccountId;
+        const orders = paymentOrderRows(data, ownsRows);
         return json(route, { ok: true, value: { checkout_enabled: data.payments?.checkoutOpen ?? true,
-          catalog: paymentCatalogRows(data).map(({ sort: _sort, ...row }) => row), orders: paymentOrderRows(data, ownsRows).slice(0, 20) } });
+          catalog: paymentCatalogRows(data).map(({ sort: _sort, ...row }) => row), orders: orders.slice(0, 20),
+          unresolved_orders: orders.filter(order => isSeasonPassSku(order.sku) && ['created', 'open', 'capturing', 'pending', 'review'].includes(order.status)).slice(0, 20),
+        } });
       }
       const social = socialRead(route);
       if (social) return social;
     }
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
+    if (url.pathname === '/functions/v1/season-pass' && request.method() === 'GET') {
+      return json(route, { ok: true, value: { phase: 'empty', utcDay: new Date(now()).toISOString().slice(0, 10),
+        remainingDays: 0, checkoutOpen: false, season: null, progress: null } });
+    }
     if (url.pathname === '/functions/v1/payment-checkout' && request.method() === 'POST') {
       if (readerOf(request) === null) return json(route, { ok: false, code: 'unauthenticated' }, 401);
       if (data.ownerAccountId && readerOf(request) !== data.ownerAccountId) return json(route, { ok: false, code: 'not-found' }, 404);

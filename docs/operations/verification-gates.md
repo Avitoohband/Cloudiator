@@ -214,6 +214,15 @@ Approved by Avi on 2026-11-12. Production builds always refuse the fixture previ
 
 **Observed 2026-11-12 (gate on `6d19c54`):** stages 1-10 and 12 passed, but stage 11 failed 15 production cases from `tests/browser/menu-pin.spec.ts` and the equip fixture-preview case in `tests/browser/equip-from-gladiator.spec.ts`; both opened `?mode=fixture` without the production skip. **Tested fix:** `fb98bf0` added the skip; the production-mode run of both specs reported 46 skipped, and the full gate on `722a0f1` passed 12/12. The task-check run above is adopted as a rule; it is not yet tested on a new task.
 
+## Parallel browser failures under host load
+
+Approved by Avi on 2026-11-25. Playwright runs `fullyParallel` with its default worker count, so a CPU-heavy job elsewhere on the host (a balance simulation, a build or a test run in another worktree) can slow WebGL scenes past an assertion's timeout.
+
+- A case that fails in the parallel run while such a job runs is not product evidence yet. Rerun the same specs with `--workers=1`, and run the failing cases alone (`-g`). Keep every log beside the stage's evidence with a short note.
+- Report a product failure only when the case also fails serially. A serial pass with an isolated pass is load timing; record both runs.
+
+**Observed 2026-11-25 (M43 dev stage):** two default parallel runs each failed the same three `dungeon.spec.ts` cases (the map stayed at "Opening the dungeon map…" past 5 s; no page errors) while a Codex balance simulation ran. **Tested:** the two cases passed alone, both with and without the Sound `noAudio` setting, and the serial run of all three specs passed 50/50. The rule as a general practice is adopted, not separately tested.
+
 ## Parallel work
 
 Separate git worktrees have separate `.next` directories. They may run gates at the same time as long as each uses its own Playwright port and its own static server port.

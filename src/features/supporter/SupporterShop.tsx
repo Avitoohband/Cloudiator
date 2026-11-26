@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { GameCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import { isLegacySku, SKU_NAMES, type LegacySku } from '@contracts/payments';
+import { isLegacySku, isSeasonPassSku, skuName, type CoreSku, type SeasonPassSku } from '@contracts/payments';
 import { isSkinSku, SKINS, type SkinId } from '@domain/skins';
 import type { GameGateway } from '@/lib/api/gateway';
 import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
@@ -14,6 +14,7 @@ import { CurrencyIcon } from '../shops/ShopArt';
 import { focusLost, useOutcomeFocus } from '../shell/focus-lost';
 import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, couponError, couponSuccess, pendingText, renownConfirm, supporterReadKey } from './supporter-text';
 import { coalescedRead, useCheckout, type PayPalReturn } from './useCheckout';
+import { PlayerSeasonProduct, type SeasonShop } from '../season-pass/SeasonPassShop';
 import styles from './supporter.module.css';
 
 type CatalogItem = SupporterShopRead['catalog'][number];
@@ -49,7 +50,7 @@ export function SupporterDialog({ open, title, children, id, closeLabel = 'Not n
 export function OpeningNotice() {
   return <><b><span aria-hidden="true" className={styles.spinner} data-payment-spinner="" />{TEXT.opening}</b><p>{TEXT.openingHelp}</p></>;
 }
-export function CouponSuccessLine({ sku, capacity, openLooks }: { sku: LegacySku; capacity: number; openLooks(): void }) {
+export function CouponSuccessLine({ sku, capacity, openLooks }: { sku: CoreSku; capacity: number; openLooks(): void }) {
   const line = couponSuccess(sku, capacity);
   return sku === 'bag-slots' ? <>{line}</> : <>{line.slice(0, -TEXT.choose.length)}<button type="button" className={styles.link} onClick={openLooks}>{TEXT.choose}</button></>;
 }
@@ -69,7 +70,7 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
   const heading = useId(), previewId = useId(), price = formatPrice(item.amountMinor, item.currency);
   const skin = isSkinSku(item.sku) ? item.sku.slice(5) as SkinId : null;
   const legacy = isLegacySku(item.sku) ? SUPPORTER_ITEMS[item.sku] : null;
-  const name = legacy?.name ?? SKU_NAMES[item.sku], description = skin ? SKINS[skin].description : legacy?.description;
+  const name = legacy?.name ?? skuName(item.sku), description = skin ? SKINS[skin].description : legacy?.description;
   const flow = useCheckout(item.sku, { gateway, owner, shop, refresh, reference, onReturnHandled });
   const [previewOpen, setPreviewOpen] = useState(false), [previewMessage, setPreviewMessage] = useState(false);
   const [renownOpen, setRenownOpen] = useState(false), [renownBusy, setRenownBusy] = useState(false);
@@ -158,19 +159,21 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     </SupporterDialog>}
   </article>;
 }
-export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop }: {
+export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop, season }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; preview?: boolean; openLooks(): void;
   reference?: PayPalReturn | null;
   onReturnHandled?(orderId: string): void;
   /** Optional already-read data; the live view still revalidates it on mount. */
   initialShop?: SupporterShopRead;
+  season?: SeasonShop;
 }) {
   const [shop, setShop] = useState<SupporterShopRead | null>(initialShop ?? null), [failed, setFailed] = useState(false);
-  const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: LegacySku } | string | null>(null);
+  const [returnedSeason, setReturnedSeason] = useState<SeasonPassSku | null>(null);
+  const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: CoreSku } | string | null>(null);
   const alive = useRef(false), version = useRef(0), couponLock = useRef(false), attempt = useRef<GameCommand | null>(null);
   const { outcome: couponOutcome, begin, end, target } = useOutcomeFocus(couponBusy);
   const id = useId(), skinsHeading = useId();
-  const readKey = supporterReadKey(owner);
+  const readKey = JSON.stringify([supporterReadKey(owner), season?.pass?.season?.sku, season?.pass?.progress?.access]);
   const read = useMemo(() => coalescedRead(() => gateway.supporterShop()), [gateway, readKey]);
   const reload = useCallback(async () => {
     const ticket = ++version.current;
@@ -187,7 +190,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
       : { kind: 'redeem-coupon' as const, operationId: crypto.randomUUID(), code };
     attempt.current = command;
     try {
-      const result = await gateway.command<{ sku?: LegacySku }>(command);
+      const result = await gateway.command<{ sku?: CoreSku }>(command);
       if (!alive.current) return;
       if (result.ok) {
         await update(); attempt.current = null; setCode('');
@@ -204,13 +207,23 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const skins = shop?.catalog.filter(item => isSkinSku(item.sku)) ?? [];
   const card = (item: CatalogItem) => shop && <PaidCard key={item.sku} item={item} owner={owner} gateway={gateway} shop={shop}
     refresh={update} preview={preview} openLooks={openLooks} reference={returnedOrder?.sku === item.sku ? reference : null} onReturnHandled={onReturnHandled} />;
+  const returnedSeasonSku = returnedOrder && isSeasonPassSku(returnedOrder.sku) ? returnedOrder.sku : returnedSeason;
+  useEffect(() => {
+    if (returnedSeasonSku) setReturnedSeason(returnedSeasonSku);
+  }, [returnedSeasonSku]);
+  const seasonalSku = returnedSeasonSku ?? season?.pass?.season?.sku;
+  const focusedSeason = !!season?.focused || !!returnedSeasonSku;
+  const seasonProduct = seasonalSku && season && shop ? <PlayerSeasonProduct key={seasonalSku} season={season} sku={seasonalSku}
+    owner={owner} gateway={gateway} shop={shop} refresh={update} refreshOrders={reload} reference={returnedOrder?.sku === seasonalSku ? reference : null}
+    onReturnHandled={onReturnHandled} focus={focusedSeason} /> : null;
+  if (focusedSeason && seasonProduct) return <section className={styles.shop} aria-label="Supporter shop">{seasonProduct}</section>;
   return <section className={styles.shop} aria-label="Supporter shop">
     <p className={styles.head}><CurrencyIcon currency="renown" size={14} /> {TEXT.head(Math.max(0, owner.wallets.renown - owner.reservedFees.renown))}</p><p>{TEXT.intro}</p>
     {failed && <div role="alert"><p>{TEXT.loadError}</p><button type="button" onClick={() => void reload()}>Try again</button></div>}
     {!shop ? !failed && <p role="status">{TEXT.loading}</p> : <>
       {!shop.checkoutOpen && <p role="status" className={styles.pending}>{TEXT.paused}</p>}
       {reference && !returnedOrder && <p role="alert">{TEXT.unknownReturn}</p>}
-      <div className={styles.cards}>{shop.catalog.filter(item => !isSkinSku(item.sku)).map(card)}</div>
+      <div className={styles.cards}>{seasonProduct}{shop.catalog.filter(item => isLegacySku(item.sku)).map(card)}</div>
       {skins.length > 0 && <section className={styles.skins} aria-labelledby={skinsHeading}>
         <h2 id={skinsHeading}>{TEXT.skinHeading}</h2><p>{TEXT.skinIntro}</p>
         <div className={styles.cards}>{skins.map(card)}</div>

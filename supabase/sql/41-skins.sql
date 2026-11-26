@@ -1,28 +1,29 @@
 -- Cloudiator 2.0: the three original, one-time USD skins.
 -- Existing payment functions settle configured products by SKU under the account lock.
--- Apply after payments. A merged Season Pass source must retain both branches' Looks fields.
+-- Apply after M43 and SQL40. The Season Pass keeps its own products and eligibility rules.
 begin;
 
--- The catalog's rows, rather than a CHECK enumeration, define paid products. Season Pass
--- can insert its separate SKU without changing these rows or the skins' constraints.
-alter table public.paid_catalog drop constraint if exists paid_catalog_sku_check;
-alter table public.paid_catalog add constraint paid_catalog_sku_check
-  check (length(sku) between 1 and 64 and sku collate "C" ~ '^[a-z0-9]+([-:][a-z0-9]+)*$');
-alter table public.paid_catalog drop constraint if exists paid_catalog_skin_products_check;
-alter table public.paid_catalog add constraint paid_catalog_skin_products_check
-  check (not starts_with(sku,'skin:') or
-    (sku in ('skin:ashroad-ronin','skin:threadstep-ninja','skin:bellgrove-guardian')
-      and renown_price is null and max_per_account=1));
+-- SQL40: register the skin entitlement products before seeding the paid subset.
+alter table private.entitlement_products drop constraint entitlement_products_check,
+  add constraint entitlement_products_check check (case product_type
+    when 'existing-paid' then sku in ('supporter-banner','camp-dog','bag-slots')
+    when 'season-pass' then sku collate "C" ~ '^season-pass-[a-z0-9]+(-[a-z0-9]+)*$' and char_length(sku)<=60
+    when 'season-reward' then sku in ('oak-banner','pine-banner','ember-banner','ember-hound')
+    when 'skin' then sku in ('skin:ashroad-ronin','skin:threadstep-ninja','skin:bellgrove-guardian')
+    else false end);
+insert into private.entitlement_products(sku,product_type) values
+  ('skin:ashroad-ronin','skin'),('skin:threadstep-ninja','skin'),('skin:bellgrove-guardian','skin')
+  on conflict (sku) do nothing;
+alter table public.paid_catalog drop constraint paid_catalog_product_check,
+  add constraint paid_catalog_product_check check (sku in ('supporter-banner','camp-dog','bag-slots')
+    or ((left(sku,12)='season-pass-' or starts_with(sku,'skin:')) and max_per_account=1 and renown_price is null));
 insert into public.paid_catalog(sku,amount_minor,currency,renown_price,max_per_account,sort) values
   ('skin:ashroad-ronin',299,'USD',null,1,20),
   ('skin:threadstep-ninja',299,'USD',null,1,21),
   ('skin:bellgrove-guardian',299,'USD',null,1,22)
   on conflict (sku) do nothing;
 
--- Legacy coupon creation and redemption retain their original product set.
-alter table private.coupons drop constraint if exists coupons_legacy_sku_check;
-alter table private.coupons add constraint coupons_legacy_sku_check
-  check (sku in ('supporter-banner','camp-dog','bag-slots'));
+-- SQL40 already limits coupons to the original three products.
 alter table public.entitlements drop constraint if exists entitlements_skin_source_check;
 alter table public.entitlements add constraint entitlements_skin_source_check
   check (not starts_with(sku,'skin:') or source='paypal');
@@ -34,18 +35,25 @@ alter table public.gladiators add column if not exists look_skin_refund text
     (look_skin_refund in ('ashroad-ronin','threadstep-ninja','bellgrove-guardian') and look_skin is null));
 
 -- The authenticated game-command handler passes its verified user id. The RPC is read-only
--- and supplies the same safe columns as the old reads, including at most 20 of that owner's orders.
+-- and supplies the same safe columns as the old reads. Preserve unresolved season orders even
+-- after newer payments displace them from the most recent twenty purchases.
 create or replace function public.supporter_shop_v2(actor_id uuid) returns jsonb
 language sql stable security invoker set search_path='' as $$
+  with owner_orders as not materialized (
+    select o.id,o.sku,o.amount_minor,o.currency,o.status,o.created_at_ms,o.paid_at_ms,o.closed_at_ms
+    from public.payment_orders o where o.owner_id=$1
+  )
   select jsonb_build_object(
     'checkout_enabled',(select s.checkout_enabled from public.payment_settings s where s.singleton),
     'catalog',coalesce((select jsonb_agg(jsonb_build_object('sku',k.sku,'amount_minor',k.amount_minor,'currency',k.currency,
       'renown_price',k.renown_price,'max_per_account',k.max_per_account) order by k.sort,k.sku collate "C")
       from public.paid_catalog k),'[]'::jsonb),
     'orders',coalesce((select jsonb_agg(to_jsonb(recent) order by recent.created_at_ms desc,recent.id desc)
-      from (select o.id,o.sku,o.amount_minor,o.currency,o.status,o.created_at_ms,o.paid_at_ms,o.closed_at_ms
-        from public.payment_orders o where o.owner_id=$1
-        order by o.created_at_ms desc,o.id desc limit 20) recent),'[]'::jsonb))
+      from (select * from owner_orders o order by o.created_at_ms desc,o.id desc limit 20) recent),'[]'::jsonb),
+    'unresolved_orders',coalesce((select jsonb_agg(to_jsonb(unresolved) order by unresolved.created_at_ms desc,unresolved.id desc)
+      from (select * from owner_orders o where left(o.sku,12)='season-pass-'
+        and o.status in ('created','open','capturing','pending','review')
+        order by o.created_at_ms desc,o.id desc limit 20) unresolved),'[]'::jsonb))
     where $1 is not null
 $$;
 revoke all on function public.supporter_shop_v2(uuid) from public,anon,authenticated,service_role;
@@ -71,25 +79,14 @@ create trigger clear_revoked_skin after update of status on public.entitlements
   for each row when (old.status='active' and new.status='revoked' and starts_with(new.sku,'skin:'))
   execute function private.clear_revoked_skin();
 
--- Also reconcile entitlement changes if no gladiator row was written (for example an
--- operator repair to a stale selection). Leave SQL36's banner and pet trigger independent.
-drop trigger if exists project_changed_skin on public.entitlements;
-create constraint trigger project_changed_skin after insert or update on public.entitlements
-  deferrable initially deferred for each row when (starts_with(new.sku,'skin:'))
-  execute function private.project_changed_character();
-
 -- BEGIN SQL41 RESTATEMENTS
 
--- SQL36's direct reader predates extensible SKUs. Older clients still see only
--- its catalog and their orders for that exact product set.
-drop policy if exists player_read on public.paid_catalog;
-create policy player_read on public.paid_catalog for select to authenticated
-  using (sku in ('supporter-banner','camp-dog','bag-slots'));
+-- Older clients see their orders only for the legacy product set SQL40 already limits the direct catalog to.
 drop policy if exists owner_read on public.payment_orders;
 create policy owner_read on public.payment_orders for select to authenticated
   using (owner_id=(select auth.uid()) and sku in ('supporter-banner','camp-dog','bag-slots'));
 
--- SQL36: merge only the submitted slots. Preserve the null storage value that lets older
+-- SQL40: merge only the submitted slots. Preserve the null storage value that lets older
 -- gladiators wear their earned Arena banner until the player chooses a banner.
 create or replace function public.set_looks(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
@@ -109,8 +106,9 @@ begin
   end if;
   if c-array['banner','pet','skin','kind','operationId'] <> '{}'::jsonb or not (c ?| array['banner','pet','skin'])
     or c->>'kind' is distinct from 'set-looks' or c->>'operationId' is distinct from operation_id::text
-    or (c ? 'banner' and (jsonb_typeof(c->'banner') <> 'string' or c->>'banner' not in ('none','arena','supporter')))
-    or (c ? 'pet' and (jsonb_typeof(c->'pet') <> 'string' or c->>'pet' not in ('none','camp-dog')))
+    or (c ? 'banner' and (jsonb_typeof(c->'banner') <> 'string'
+      or c->>'banner' not in ('none','arena','supporter','oak-banner','pine-banner','ember-banner')))
+    or (c ? 'pet' and (jsonb_typeof(c->'pet') <> 'string' or c->>'pet' not in ('none','camp-dog','ember-hound')))
     or (c ? 'skin' and (jsonb_typeof(c->'skin') not in ('null','string')
       or c->>'skin' not in ('ashroad-ronin','threadstep-ninja','bellgrove-guardian'))) then
     return jsonb_build_object('ok',false,'code','invalid');
@@ -121,14 +119,12 @@ begin
   pet:=case when c ? 'pet' then nullif(c->>'pet','none') else g.look_pet end;
   skin:=case when c ? 'skin' then c->>'skin' else g.look_skin end;
   if (c ? 'banner' and banner='arena' and not exists(select 1 from public.owned_cosmetics o where o.gladiator_id=g.id and o.catalog_id='banner'))
-    or (c ? 'banner' and banner='supporter' and not exists(select 1 from public.entitlements e
-      where e.owner_id=actor_id and e.sku='supporter-banner' and e.status='active'))
-    or (c ? 'pet' and pet='camp-dog' and not exists(select 1 from public.entitlements e
-      where e.owner_id=actor_id and e.sku='camp-dog' and e.status='active')) then
+    or (c ? 'banner' and banner not in ('none','arena')
+      and not private.owns_payment_look(actor_id,case banner when 'supporter' then 'supporter-banner' else banner end))
+    or (c ? 'pet' and pet is not null and not private.owns_payment_look(actor_id,pet)) then
     return jsonb_build_object('ok',false,'code','invalid');
   end if;
-  if c ? 'skin' and skin is not null and not exists(select 1 from public.entitlements e
-    where e.owner_id=actor_id and e.sku='skin:'||skin and e.status='active') then
+  if c ? 'skin' and skin is not null and not private.owns_payment_look(actor_id,'skin:'||skin) then
     return jsonb_build_object('ok',false,'code','not-found');
   end if;
   looks:=jsonb_build_object('banner',coalesce(banner,'none'),'pet',coalesce(pet,'none'));
@@ -148,7 +144,7 @@ end $$;
 revoke all on function public.set_looks(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.set_looks(uuid,uuid,jsonb) to service_role;
 
--- SQL36: owner reads include the effective skin, its active skin SKUs and the worn-skin refund marker.
+-- SQL40: owner reads include season eligibility and the currently owned or refunded skin.
 create or replace view public.owner_state with (security_invoker=true) as
 select g.owner_id,jsonb_build_object(
   'gladiatorId',g.id,'name',g.name,'appearance',g.appearance,'currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
@@ -220,11 +216,14 @@ from public.gladiators g join public.builds b on b.gladiator_id=g.id join public
   left join public.attribute_resets ar on ar.gladiator_id=g.id
   cross join lateral (
     select (count(*) filter (where e.sku='bag-slots'))::integer as bag_slots,
-      coalesce(jsonb_agg(e.sku order by e.sku collate "C") filter (where e.sku in ('supporter-banner','camp-dog') or starts_with(e.sku,'skin:')),'[]'::jsonb) as owned
+      coalesce(jsonb_agg(e.sku order by e.sku collate "C") filter (where (e.sku in
+        ('supporter-banner','camp-dog','oak-banner','pine-banner','ember-banner','ember-hound') or starts_with(e.sku,'skin:'))
+        and (e.requires_access_sku is null or exists(select 1 from public.entitlements active_access
+          where active_access.owner_id=e.owner_id and active_access.sku=e.requires_access_sku and active_access.status='active'))),'[]'::jsonb) as owned
     from public.entitlements e where e.owner_id=g.owner_id and e.status='active'
   ) entitled;
 
--- SQL36: the world and profile share one entitlement-checked actor.
+-- SQL40: the world and profile share one entitlement-checked actor.
 create or replace function private.project_character(gid uuid) returns void
 language plpgsql security invoker set search_path='' as $$
 declare g public.gladiators%rowtype; b jsonb; a public.activities%rowtype; actor jsonb; silhouettes jsonb; awarded_prestige jsonb;
@@ -267,12 +266,10 @@ begin
       'banner',case
         when (g.look_banner is null or g.look_banner='arena') and exists(
           select 1 from public.owned_cosmetics c where c.gladiator_id=gid and c.catalog_id='banner') then 'arena'
-        when g.look_banner='supporter' and exists(select 1 from public.entitlements e
-          where e.owner_id=g.owner_id and e.sku='supporter-banner' and e.status='active') then 'supporter' end,
-      'pet',case when g.look_pet='camp-dog' and exists(select 1 from public.entitlements e
-        where e.owner_id=g.owner_id and e.sku='camp-dog' and e.status='active') then 'camp-dog' end,
-      'skin',case when g.look_skin is not null and exists(select 1 from public.entitlements e
-        where e.owner_id=g.owner_id and e.sku='skin:'||g.look_skin and e.status='active') then g.look_skin end),
+        when g.look_banner in ('supporter','oak-banner','pine-banner','ember-banner') and private.owns_payment_look(g.owner_id,
+          case g.look_banner when 'supporter' then 'supporter-banner' else g.look_banner end) then g.look_banner end,
+      'pet',case when g.look_pet in ('camp-dog','ember-hound') and private.owns_payment_look(g.owner_id,g.look_pet) then g.look_pet end,
+      'skin',case when g.look_skin is not null and private.owns_payment_look(g.owner_id,'skin:'||g.look_skin) then g.look_skin end),
     'title',g.worn_title,'league',g.league,'level',g.level,
     'phase',private.slot_phase(case when idle then g.processed_slot_index else coalesce(a.slot_index,g.processed_slot_index) end),
     'location',case when idle then 'camp' when a.id is null then 'orientation'
@@ -344,7 +341,7 @@ begin
     where (arena_standings.name,arena_standings.rating,arena_standings.human_wins,arena_standings.human_losses)
       is distinct from (excluded.name,excluded.rating,excluded.human_wins,excluded.human_losses);
 end $$;
-revoke all on function private.project_character(uuid) from public, anon, authenticated;
+revoke all on function private.project_character(uuid) from public,anon,authenticated,service_role;
 grant execute on function private.project_character(uuid) to service_role;
 
 -- END SQL41 RESTATEMENTS

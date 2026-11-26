@@ -5,6 +5,8 @@ import { TITLES_V1 } from '@domain/titles';
 import { isSkinId, type SkinId } from '@domain/skins';
 import type { PaidLooks, PublicActor } from '@contracts/reads';
 import pets from '../../../public/assets/actors/pets.json';
+import banners from '../../../public/assets/ui/looks.json';
+import manifest from '../../../public/assets/manifest.json';
 import type { ProfileRead } from '../../lib/api/reads';
 import { ActorPortrait } from '../character/ActorPortrait';
 import { profileBanner } from '../character/looks';
@@ -17,7 +19,7 @@ import { wornTitleText } from '../titles/title-text';
 import { achievementRows, capital, looksText, showoffTitles } from './showoff-text';
 import styles from './ShowoffCard.module.css';
 
-export type ShowoffLooks = { banner: 'arena' | 'supporter-banner' | null; pet: 'camp-dog' | null; skin?: SkinId | null };
+export type ShowoffLooks = { banner: Exclude<PaidLooks['banner'], 'supporter'> | 'supporter-banner'; pet: PaidLooks['pet']; skin?: SkinId | null };
 
 /** Public choices are entitlement-filtered by the server; no private ownership list crosses to a visitor. */
 export function showoffLooksOf(looks: PaidLooks | undefined, earnedArena: boolean): ShowoffLooks {
@@ -26,8 +28,17 @@ export function showoffLooksOf(looks: PaidLooks | undefined, earnedArena: boolea
     ...(isSkinId(looks?.skin) ? { skin: looks.skin } : {}) };
 }
 
-const dogFrame = 'pet-camp-dog/sit/se/0';
-const dog = pets.frames[dogFrame].frame;
+type Rect = { x: number; y: number; w: number; h: number };
+const petAnimations: Record<string, { frames: string[] }> = manifest.animations;
+const petFrames: Record<string, { frame: Rect }> = pets.frames;
+const bannerFrames: Record<string, { frame: Rect }> = banners.frames;
+
+function spriteStyle(rect: Rect, atlas: { image: string; width: number; height: number }, scale = 1) {
+  return {
+    width: rect.w * scale, height: rect.h * scale, backgroundImage: `url(/assets/${atlas.image})`,
+    backgroundPosition: `${-rect.x * scale}px ${-rect.y * scale}px`, backgroundSize: `${atlas.width * scale}px ${atlas.height * scale}px`,
+  };
+}
 
 /** Share the profile card's immediate public actor and its on-demand public details. */
 export function showoffProfileOf(actor: PublicActor, profile: ProfileRead | null): ProfileRead {
@@ -72,6 +83,9 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
   const { actor } = profile;
   const league = capital(actor.league), title = wornTitleText(actor.title, profile.prestige);
   const titles = showoffTitles(profile.titles, actor.title), lookLine = looksText(looks);
+  const banner = looks.banner ? bannerFrames[looks.banner]?.frame : null;
+  const pet = manifest.pets.find(entry => entry.id === looks.pet);
+  const petFrame = pet ? petAnimations[pet.animations.sit.se]?.frames[0] : null;
   return <dialog ref={dialog} className={styles.card} aria-label={`${actor.name}, showoff card`} data-showoff=""
     onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }} onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
     <button ref={close} type="button" className={styles.close} aria-label="Close" onClick={onClose}>×</button>
@@ -79,13 +93,12 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
     <div className={styles.layout}>
       <div className={styles.stage} aria-hidden="true">
         <span className={styles.shadow} />
-        {looks.banner && <div className={styles.banner} data-showoff-banner={looks.banner}><span className={styles.pole} />
-          {looks.banner === 'supporter-banner' ? <AtlasIcon frame="supporter-banner" size={120} data={{ 'data-item-icon': 'supporter-banner' }} /> : <BannerArt size={120} />}</div>}
+        {banner ? <span className={styles.seasonBanner} data-showoff-banner={looks.banner} style={spriteStyle(banner, manifest.atlases.looks, 4)} />
+          : looks.banner && <div className={styles.banner} data-showoff-banner={looks.banner}><span className={styles.pole} />
+            {looks.banner === 'supporter-banner' ? <AtlasIcon frame="supporter-banner" size={120} data={{ 'data-item-icon': 'supporter-banner' }} /> : <BannerArt size={120} />}</div>}
         <div className={styles.portrait}><ActorPortrait actor={actor} showGear={showGear} /></div>
-        {looks.pet === 'camp-dog' && <span className={styles.pet} data-showoff-pet="camp-dog" data-pet-frame={dogFrame} style={{
-          width: dog.w, height: dog.h, backgroundImage: `url(/assets/actors/${pets.meta.image})`,
-          backgroundPosition: `${-dog.x}px ${-dog.y}px`, backgroundSize: `${pets.meta.size.w}px ${pets.meta.size.h}px`,
-        }} />}
+        {petFrame && petFrames[petFrame] && <span className={styles.pet} data-showoff-pet={looks.pet} data-pet-frame={petFrame}
+          style={spriteStyle(petFrames[petFrame].frame, manifest.atlases.pets)} />}
       </div>
       <div className={styles.content}>
         <h2 className={styles.name}>{actor.name}</h2>

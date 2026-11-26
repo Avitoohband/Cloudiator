@@ -1,20 +1,23 @@
 import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
 import { isSkinId, SKINS, type SkinId } from '@domain/skins';
+import { isSeasonBanner } from '@/lib/api/season-pass';
 
 type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>;
 const skinIds = Object.keys(SKINS).filter(isSkinId);
 
 export function looksFor(owner: OwnerState) {
   const arena = owner.ownedCosmetics.some(item => item.catalogId === 'banner');
-  const supporter = owner.looks?.owned.includes('supporter-banner') ?? false, dog = owner.looks?.owned.includes('camp-dog') ?? false;
-  const chosen = owner.looks?.banner;
+  const owned = owner.looks?.owned ?? [];
+  const supporter = owned.includes('supporter-banner'), dog = owned.includes('camp-dog'), hound = owned.includes('ember-hound');
+  const seasonBanners = owned.filter(isSeasonBanner);
+  const chosen = owner.looks?.banner, chosenPet = owner.looks?.pet;
   const banner: NonNullable<SetLooksCommand['banner']> = chosen === undefined || chosen === null ? arena ? 'arena' : 'none'
-    : chosen === 'arena' && arena ? 'arena' : chosen === 'supporter' && supporter ? 'supporter' : 'none';
-  const skins = skinIds.filter(id => owner.looks?.owned.includes(SKINS[id].sku));
+    : (chosen === 'arena' && arena) || (chosen === 'supporter' && supporter) || (isSeasonBanner(chosen) && seasonBanners.includes(chosen)) ? chosen : 'none';
+  const pet: NonNullable<SetLooksCommand['pet']> = (chosenPet === 'camp-dog' && dog) || (chosenPet === 'ember-hound' && hound) ? chosenPet : 'none';
+  const skins = skinIds.filter(id => owned.includes(SKINS[id].sku));
   const skin = owner.looks?.skin;
-  const pet = owner.looks?.pet === 'camp-dog' && dog ? 'camp-dog' : 'none';
-  return { arena, supporter, dog, banner, pet, skins, skin: isSkinId(skin) && skins.includes(skin) ? skin : null } as const;
+  return { arena, supporter, dog, hound, seasonBanners, banner, pet, skins, skin: isSkinId(skin) && skins.includes(skin) ? skin : null };
 }
 /** A no-op or unowned choice never spends a command. SQL still enforces ownership and the action cap. */
 export function looksCommand(owner: OwnerState, choice: LooksChoice, operationId: string): SetLooksCommand | null {
@@ -22,6 +25,7 @@ export function looksCommand(owner: OwnerState, choice: LooksChoice, operationId
   const { banner, pet, skin } = choice;
   if ((banner === undefined || banner === current.banner) && (pet === undefined || pet === current.pet) && (skin === undefined || skin === current.skin)) return null;
   if ((banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter) || (pet === 'camp-dog' && !current.dog)
+    || (isSeasonBanner(banner) && !current.seasonBanners.includes(banner)) || (pet === 'ember-hound' && !current.hound)
     || (skin != null && !current.skins.includes(skin))) return null;
   // An older server requires both legacy fields and has no skin selection.
   if (owner.looks?.skin === undefined && skin === undefined) {

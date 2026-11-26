@@ -1,11 +1,10 @@
-import type { LegacySku, Sku } from '@contracts/payments';
-import { SKU_NAMES } from '@contracts/payments';
+import { skuName, type CoreSku, type Sku } from '@contracts/payments';
 import { isSkinSku } from '@domain/skins';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { Section } from '../paging/SectionPager';
 import type { OwnerState } from '@contracts/reads';
 
-export const SUPPORTER_ITEMS: Record<LegacySku, { name: string; type: string; description: string }> = {
+export const SUPPORTER_ITEMS: Record<CoreSku, { name: string; type: string; description: string }> = {
   'supporter-banner': { name: 'Supporter Banner', type: 'Cosmetic · Account-bound', description: 'Shows on your gladiator card and Showoff card. A thank-you for supporting the game. No combat bonus.' },
   'camp-dog': { name: 'Camp dog', type: 'Pet · Cosmetic · Account-bound', description: 'Follows your gladiator around the camp and sits beside it on your Showoff card. No combat bonus.' },
   'bag-slots': { name: '+10 bag slots', type: 'Convenience · Account-bound', description: 'Your bag grows from 60 to 70 slots. Up to 3 times (90 slots). No combat bonus.' },
@@ -52,9 +51,9 @@ export const renownConfirm = (available: number, capacity: number, price: number
 export function supporterReadKey(owner: OwnerState | null): string {
   return owner ? JSON.stringify([owner.gladiatorId, owner.inventoryCapacity, !!owner.looks, owner.looks?.bagSlotsBought ?? null, [...new Set(owner.looks?.owned ?? [])].sort()]) : 'none';
 }
-export function couponSuccess(sku: Sku, capacity: number): string {
+export function couponSuccess(sku: CoreSku, capacity: number): string {
   return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
-    : `Coupon redeemed: ${SKU_NAMES[sku]}. Choose it in My gladiator ›`;
+    : `Coupon redeemed: ${skuName(sku)}. Choose it in My gladiator ›`;
 }
 export function couponError(code: string): string {
   if (code === 'action-limit') return ACTION_LIMIT_TEXT;

@@ -432,7 +432,8 @@ function startedAt(container) {
  * - The handle asks only for FILE_WRITE_ATTRIBUTES, which sharing never blocks (the CLI watcher holds the folders open), with
  *   FILE_FLAG_OPEN_REPARSE_POINT, so it never acts on what a link points to; SetFileTime changes the access time alone.
  * - A link (any reparse point: junction, symbolic link) is skipped and never descended into; every entry must lie under the
- *   resolved root; every entry's modification time is checked unchanged.
+ *   resolved root. The walk reads each entry's modification time directly before and after setting its access time because
+ *   the parent listing can report a stale time.
  * - The one exception (Task 24.0, Decision 10): the folder `node_modules` directly under the root and everything below it is a
  *   dependency cache whose entries can change during the walk (observed 2026-10-20; the writer was not identified). Its access
  *   times are refreshed like the rest, but a changed modification time there is counted and reported (`tolerated`), not a
@@ -485,9 +486,9 @@ export function refreshAccessTimes(directory, options = {}) {
     "    $rel = if ($item.FullName -eq $root) { '' } else { $item.FullName.Substring($root.Length + 1) }",
     // The dependency cache (Deno, nodeModulesDir "auto"): the folder node_modules directly under the root and everything below.
     "    $cache = $rel -eq 'node_modules' -or $rel.StartsWith('node_modules\\', [StringComparison]::OrdinalIgnoreCase)",
-    '    $m = $item.LastWriteTimeUtc',
     '    if ($simulateRemove -and $rel -eq $simulateRemove) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }',
     '    try {',
+    '      $m = (Get-Item -LiteralPath $item.FullName -Force).LastWriteTimeUtc',
     '      [CloudiatorAccessTime]::Set($item.FullName, $now)',
     '      if ($simulate -and $rel -eq $simulate) { (Get-Item -LiteralPath $item.FullName -Force).LastWriteTimeUtc = $m.AddSeconds(7) }',
     '      $after = (Get-Item -LiteralPath $item.FullName -Force).LastWriteTimeUtc',

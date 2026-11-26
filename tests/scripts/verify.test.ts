@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -575,6 +576,32 @@ describe('the Edge access-time refresh (C22)', { timeout: 30_000 }, () => {
         expect(stat.mtimeNs, entry).toBe(before[i]);
       }
     } finally { rmSync(base, { recursive: true, force: true }); }
+  });
+
+  it.skipIf(!windows)('refreshes a folder whose parent listing has a stale modification time', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cloudiator-stale-mtime-'));
+    const shared = join(root, '_shared');
+    try {
+      mkdirSync(join(shared, 'domain'), { recursive: true });
+      sleep(1_200);
+      writeFileSync(join(shared, 'types.ts'), 'export {};');
+      const times = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
+        "$ErrorActionPreference = 'Stop'",
+        '$root = $env:CLOUDIATOR_ATIME_TEST_ROOT',
+        "$listed = Get-ChildItem -LiteralPath $root -Force | Where-Object Name -eq '_shared'",
+        "$direct = Get-Item -LiteralPath (Join-Path $root '_shared') -Force",
+        '$listed.LastWriteTimeUtc.Ticks',
+        '$direct.LastWriteTimeUtc.Ticks',
+      ].join('\n')], { encoding: 'utf8', env: { ...process.env, CLOUDIATOR_ATIME_TEST_ROOT: root } });
+      const [listed, direct] = times.trim().split(/\r?\n/);
+      expect(times.trim(), 'Expected both modification times in ticks').toMatch(/^\d+\r?\n\d+$/);
+      expect(listed, 'Expected NTFS to report a stale modification time in the parent listing').not.toBe(direct);
+
+      // The direct read refreshes the listing, so make it stale again before the walk.
+      sleep(1_200);
+      writeFileSync(join(shared, 'more-types.ts'), 'export {};');
+      expect(refreshAccessTimes(root)).toEqual({ ok: true, count: 5, skipped: 0 });
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
   it.skipIf(!windows)('skips a junction and never touches what it points to', () => {

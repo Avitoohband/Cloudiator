@@ -297,3 +297,17 @@ Avi's addition of 2026-11-14 (not built; needs a mockup first).
 Avi's promotion plan of 2026-11-26.
 
 114. **Campaign welcome and visit counts.** The welcome shipped in 1.9.4 on 2026-11-26. Campaign links open the live camp with a dismissible welcome designed for phones. Play free in your browser starts Google sign-in, Explore the camp keeps browsing open, and signed-in players enter directly. The browser keeps the first approved campaign source for 30 days, including through the Google round trip. Weekly landing requests by source depend on confirming the live Pages metric without a tracker. Attributing new gladiators to campaign sources remains planned for 2.0. [Design](2026-11-26-front-door-design.md) and [promotion links and reporting](../../operations/promo-sources.md).
+
+115. **Batch 1 approved (Avi, 2026-11-26).** Avi approved all four batch-1 mockups with the recommended answers:
+     [PvE to level 30](2026-11-26-pve30-design.md) (cap 30, 140 base points, Arena leagues at 25 / 60 / 80 / 100 / 108,
+     The Deep once a week, Party challenge for at least two players, account-bound drops), [PvE builds and party
+     roles](2026-11-26-pve-roles-design.md) (merging into 2.0 after its final checks), the [battle
+     plan](2026-11-26-strategy-design.md) (stance, potion timing, target priority) and [Homes and
+     trophies](2026-11-26-homes-design.md). Balance follow-ups: dungeons "Keep the bands, re-tune", level pace "Keep it", party roles "Re-tune Troll
+     Hall", then "Allow 3.5 for Troll Hall". Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates
+     draft](../../game-info/future-updates.draft.json).
+
+116. **Pioneer title (Avi, 2026-11-26).** In the promotion plan Avi chose the Pioneer option: every gladiator created
+     before 2.0 launches receives the Pioneer title in 2.0, and posts say "Join before 2.0 and earn the Pioneer title."
+     Sign-ups record the campaign link that brought them (kept 90 days) for the weekly review. [Design](2026-11-26-pioneer-design.md).
+     Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).

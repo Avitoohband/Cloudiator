@@ -259,6 +259,15 @@ failed 11 of 14 cases (commands returned `invalid`, settlement raised
 `invalid payment outcome`) because its helpers double-encoded payloads.
 Tested fix `81d2a32`: the helpers use `q.json`, and the rerun passed 14/14.
 The rule as a general practice is adopted, not separately tested.
+Avi approved on 2026-11-26 for `supabase:supabase`, **Verify your work** (skins
+lesson): when a read returns JSON fields or objects that can be missing, test the
+read with explicit `null` values and with the missing path, and pin the exact
+shape every client consumer expects. Observed: the skins change made the visitor
+looks read return `{ appearance, skin }` (a legacy gladiator gives
+`{ appearance: null, skin: null }`, not `null`), which broke
+`tests/db/appearance.test.ts` in the full DB run. Tested fix `46ab2ef`: the shape
+is pinned for found, legacy and missing gladiators, and the consumers were
+audited. The rule as a general practice is adopted, not separately tested.
 
 # Postgres concurrency — persistent project override
 
@@ -337,6 +346,14 @@ not ready within 5 s) while a Codex balance simulation ran; tested: the cases
 passed alone and the serial run passed 50/50. The rule as a general practice
 is adopted, not separately tested. See
 [the gate guide](docs/operations/verification-gates.md#parallel-browser-failures-under-host-load).
+
+Avi approved on 2026-11-26 (1.9.4 lesson): keep logs, evidence and temporary
+files outside the whole `.next` folder (for example under the parent `logs/` or a
+dot folder at the worktree root), because a build or export may clear `.next`
+mid-run. Observed: the 1.9.4 front-door build kept files under `.next`, a nested
+export cleared the tree, and the run failed; tested fix: with the files moved
+outside `.next`, the rerun finished. The rule as a general practice is adopted,
+not separately tested.
 
 # React effects/state (async data) — persistent project override
 
@@ -486,6 +503,16 @@ also exercised the local loopback fixtures. The saved runners list the filters.
 Adopted, not yet tested elsewhere. See the
 [Friends evidence](../logs/p20-friends-20261125/codex-evidence/README.md) and
 [Parties evidence](../logs/p20-parties-20261125/codex-evidence/README.md).
+
+Avi approved this extension on 2026-11-26 (PvE to level 30 lesson). Before the
+full restricted run, probe the exclusion filter against nested `describe` groups
+(list the matched cases, for example with `--reporter=verbose` on a dry probe
+file or Vitest's list mode) and confirm every named exclusion is caught. After the
+run, compare the exact list of skipped or excluded cases with the planned list;
+any difference discards the run. Observed: a PvE-30 filter missed nested suites,
+so Playwright-reporter and dotenv fixtures ran; that result was discarded and the
+corrected run passed 3,912 with 107 verified exclusions. The rule as a general
+practice is adopted, not separately tested.
 
 # Managed Windows unit retries — persistent project override
 

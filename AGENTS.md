@@ -438,6 +438,27 @@ test that a refresh never moves focus the player has already moved elsewhere.
 Observed in the skins refund flow, where it was fixed. The rule as a general
 practice is adopted, not separately tested.
 
+Avi approved three more rules on 2026-11-26 (2.0 browser run lessons; each
+observed once and fixed, the rules as general practice adopted, not separately
+tested):
+- **Escape in a picker inside a menu calls `preventDefault()`.** React's root
+  listener and the camp shell's document Escape handler share the document, so
+  `stopPropagation()` alone does not stop the shell from closing the menu; the
+  shell skips an event that is `defaultPrevented`. Test that Escape closes only
+  the picker and returns focus to its opener. Observed: Escape in the PvE-30
+  level picker closed the whole Schedule menu. Tested fix (`fa0fb8d`): the picker
+  also prevents default, and `tests/browser/pve30.spec.ts` passed 22/22.
+- **Find a dropdown nested in its label by role and name.** In browser tests use
+  `getByRole('combobox', { name, exact: true })` for a `<select>` wrapped in its
+  `<label>`: an exact `getByLabel` match fails there because the label's text also
+  includes the options. Observed: the roles preset test found no Weapon field.
+  Tested fix (`a2f7b68`): role-and-name lookups, and the roles spec passed 18/18.
+- **Command checks keep only the command under test.** A test that records sent
+  game commands filters by the expected kind, because the camp also sends its
+  own `presence` command with an operation id. Observed: the roles save check
+  received a presence command first. Tested fix (`a2f7b68`): the recorder keeps
+  only `save-pve-role`.
+
 # Verification modes and offline checks — persistent project overrides
 
 Avi approved these supplements on 2026-11-01 for Verification Before Completion,

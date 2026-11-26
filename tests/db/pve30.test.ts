@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetIdentity, sql } from '../fixtures/db.ts';
 import { advance, coordinatorLease, fighter, resetWorld, rpc, runBoundary, settleDue, SLOT } from '../fixtures/boundary.ts';
 
@@ -35,6 +35,9 @@ async function character(level: number, stamina?: number) {
 beforeEach(async () => {
   await resetWorld(null);
   await retainV4();
+});
+afterEach(async () => {
+  await sql`update private.coordinator set dungeon_targeting_from_slot=null where singleton`;
 });
 afterAll(async () => {
   await resetIdentity();
@@ -312,6 +315,9 @@ describe('level-30 activation cutover', () => {
       await q`update public.gladiators set xp=40,earned_points=150,unspent_points=0,peak_strength=135,league='gold',
         look_skin_refund='ashroad-ronin' where id=${owner.gid}`;
       await q`update public.builds set current_build=jsonb_set(current_build,'{allocations}',${q.json(points)}) where gladiator_id=${owner.gid}`;
+      await q`update private.coordinator set dungeon_targeting_from_slot=(
+        select processed_slot_index+1 from public.gladiators where id=${owner.gid}
+      ) where singleton`;
       const [first] = await q`select private.activate_pve30() as receipt`;
       const [again] = await q`select private.activate_pve30() as receipt`;
       expect(first.receipt).toMatchObject({ ok: true, version: 'v4', adjusted: 1, replayed: false });
@@ -325,7 +331,8 @@ describe('level-30 activation cutover', () => {
       await q`select set_config('request.jwt.claim.sub',${owner.id},true)`;
       await q`set local role authenticated`;
       const [{ state }] = await q`select state from public.owner_state where owner_id=${owner.id}`;
-      expect(state).toMatchObject({ progression: { level: 30, xp: 0, earnedAttributePoints: 140 },
+      expect(state).toMatchObject({ rulesVersion: 'v4', dungeonTargetingAvailable: true,
+        progression: { level: 30, xp: 0, earnedAttributePoints: 140 },
         progressionCapAdjustment: adjustment.adjustment, looks: {
           banner: null, pet: null, owned: [], bagSlotsBought: 0, skin: null, refundedSkin: 'ashroad-ronin',
         } });
@@ -335,9 +342,13 @@ describe('level-30 activation cutover', () => {
 });
 
 describe('v4 dungeon grouping and rewards', () => {
-  it.each([{ humans: 4, expected: [2, 2], mode: 'challenge' }, { humans: 1, expected: [1], mode: 'standard' }])(
-    'groups $humans challenge entrants and settles each member under the frozen $mode',
-    async ({ humans, expected, mode }) => {
+  it.each([
+    { humans: 4, expected: [2, 2], mode: 'challenge', targeting: false },
+    { humans: 1, expected: [1], mode: 'standard', targeting: false },
+    { humans: 2, expected: [2], mode: 'challenge', targeting: true },
+  ])(
+    'groups $humans challenge entrants and settles each member under the frozen $mode (strategy $targeting)',
+    async ({ humans, expected, mode, targeting }) => {
       const [{ current }] = await sql`select (private.planning_now_ms()/${SLOT})::int as current`;
       const slot = current - ((current - 1) % 3) - 3;
       await resetWorld(slot - 1);
@@ -348,12 +359,25 @@ describe('v4 dungeon grouping and rewards', () => {
       })));
       await sql`update public.gladiators set level=17 where id in ${sql(owners.map(owner => owner.gid))}`;
       await activate();
+      if (targeting) {
+        const priority = 'hardest-hitter';
+        await sql`update private.coordinator set dungeon_targeting_from_slot=${slot} where singleton`;
+        await sql`update public.builds set current_build=current_build||${sql.json({ targetPriority: priority })}
+          where gladiator_id=${owners[0].gid}`;
+      }
       const token = await coordinatorLease();
       expect(await runBoundary(slot, token)).toMatchObject({ status: 'complete' });
-      const groups = await sql`select r.dungeon_mode,(select count(*)::int from private.dungeon_run_members m where m.run_id=r.run_id) as humans
+      const groups = await sql`select r.dungeon_mode,r.assignment,(select count(*)::int from private.dungeon_run_members m where m.run_id=r.run_id) as humans
         from private.dungeon_runs r where r.slot_index=${slot} order by r.run_id`;
       expect(groups.map(row => row.humans)).toEqual(expected);
       expect(groups.every(row => row.dungeon_mode === mode)).toBe(true);
+      if (targeting) {
+        expect(groups[0].assignment).toMatchObject({ dungeonTargetingVersion: 1, dungeonMode: 'challenge',
+          seats: expect.arrayContaining([
+            expect.objectContaining({ gladiatorId: owners[0].gid, targetPriority: 'hardest-hitter' }),
+            expect.objectContaining({ gladiatorId: owners[1].gid, targetPriority: 'lowest-health' }),
+          ]) });
+      } else for (const group of groups) expect(group.assignment).not.toHaveProperty('dungeonTargetingVersion');
       const activities = await sql`select dungeon_challenge_fallback from public.activities where slot_index=${slot}`;
       expect(activities.every(row => row.dungeon_challenge_fallback === (humans === 1))).toBe(true);
 

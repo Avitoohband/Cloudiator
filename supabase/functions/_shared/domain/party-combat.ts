@@ -2,14 +2,16 @@ import type { BattlePotion, PartyAttack, PartyBattleLog, PartyCombatant, PartyRo
 import type { NewDungeonId } from '../contracts/commands.ts';
 import { attackHitProbability, criticalProbability, roundedDamage, validFighter, validParticipantPotion } from './combat.ts';
 import { seededRandom } from './random.ts';
-import { hasV2Economy, isRulesV4 } from './rules.ts';
+import { hasV2Economy, isRulesV3, isRulesV4 } from './rules.ts';
+import { isTargetPriority, type TargetPriority, type TargetReason } from './strategy.ts';
 import { freezeDomain, type DeepReadonly, type FighterSnapshot, type ParticipantPotion, type Rules, type Seed } from './types.ts';
 
 export type SkirmishUnit = DeepReadonly<{
   id: string; gladiatorId: string | null; name: string; side: 0 | 1; role: PartyRole; seat: number | null;
-  snapshot: FighterSnapshot; startingHealth?: number; potion?: ParticipantPotion;
+  snapshot: FighterSnapshot; startingHealth?: number; potion?: ParticipantPotion; targetPriority?: TargetPriority;
 }>;
-export type SkirmishInput = DeepReadonly<{ battleId: string; rulesVersion: string; rules: Rules; units: SkirmishUnit[] }>;
+export type SkirmishInput = DeepReadonly<{ battleId: string; rulesVersion: string; rules: Rules; units: SkirmishUnit[];
+  dungeonTargetingVersion?: 1 }>;
 
 const positiveInteger = (value: number) => Number.isSafeInteger(value) && value > 0;
 
@@ -37,21 +39,35 @@ function publicParticipant(unit: SkirmishUnit): PartyCombatant {
     ...(snapshot.arenaHitBonus === undefined ? {} : { arenaHitBonus: snapshot.arenaHitBonus }) };
 }
 
+function priorityTarget(reason: TargetReason, enemies: readonly number[], units: readonly SkirmishUnit[], groupHp: readonly number[]) {
+  const scores = enemies.map(index => reason === 'hardest-hitter' ? units[index].snapshot.baseDamage : -units[index].snapshot.attackIntervalMs);
+  const top = Math.max(...scores);
+  const leaders = enemies.filter((_, index) => scores[index] === top);
+  const target = leaders.reduce((lowest, enemy) => groupHp[enemy] < groupHp[lowest] ? enemy : lowest);
+  return { target, unique: leaders.length === 1 };
+}
+
 /** Simulate a v2 party fight with a separate log and seeded stream. Unit order stays stable within each side. */
 export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewDungeonId): PartyBattleLog {
   if (!input) throw new RangeError('Invalid party combat input');
-  const { battleId, rulesVersion, rules } = input;
+  const { battleId, rulesVersion, rules, dungeonTargetingVersion } = input;
   if (typeof battleId !== 'string' || !battleId || !rules || !hasV2Economy(rules) || rulesVersion !== rules.version
     || !rules.dungeon || !positiveInteger(rules.combat?.minimumIntervalMs) || !positiveInteger(rules.combat?.maximumDurationMs)
     || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER
-    || (policy !== undefined && !isRulesV4(rules)) || !Array.isArray(input.units) || input.units.length < 2 || input.units.length > 12) {
+    || (policy !== undefined && !isRulesV4(rules))
+    || !Array.isArray(input.units) || input.units.length < 2 || input.units.length > 12
+    || (dungeonTargetingVersion !== undefined && (!isRulesV3(rules) || dungeonTargetingVersion !== 1))) {
     throw new RangeError('Invalid party combat input');
   }
   const units: readonly SkirmishUnit[] = input.units;
   const sides: [number[], number[]] = [[], []];
   const ids = new Set<string>();
   for (const [index, unit] of units.entries()) {
-    if (!validUnit(unit, rules) || ids.has(unit.id)) throw new RangeError('Invalid private party combat snapshot');
+    if (!validUnit(unit, rules) || ids.has(unit.id)
+      || (dungeonTargetingVersion === 1 && unit.side === 0 && unit.role === 'gladiator'
+        ? !isTargetPriority(unit.targetPriority) : unit.targetPriority !== undefined)) {
+      throw new RangeError('Invalid private party combat snapshot');
+    }
     ids.add(unit.id);
     sides[unit.side].push(index);
   }
@@ -63,6 +79,7 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
   const hp = participants.map(unit => unit.initialHealth);
   const events: (PartyAttack | BattlePotion | PartyVictory)[] = [];
   const drunk = units.map(() => false);
+  const reportedPriority = units.map(() => false);
   const next = units.map(unit => unit.snapshot.attackIntervalMs);
   const turns = units.map(() => 0);
   const halfTurns = units.map(() => 0);
@@ -84,14 +101,24 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
         const sweep = boss && (policy === 'ashvault-foundry' ? atHalf && ++halfTurns[index] % 3 === 0 : turns[index] % sweepEvery === 0);
         const focus = boss && policy === 'skychain-bastion' && turns[index] > sweepEvery && turns[index] % sweepEvery === 1;
         let targets: readonly number[];
+        let targetReason: TargetReason | undefined;
         if (sweep) targets = enemies;
         else if (focus) targets = [enemies.reduce((lowest, enemy) => {
           const share = groupHp[enemy] * units[lowest].snapshot.maxHealth;
           const previous = groupHp[lowest] * units[enemy].snapshot.maxHealth;
           return share < previous || share === previous && units[enemy].seat! < units[lowest].seat! ? enemy : lowest;
         })];
-        else if (unit.side === 0) targets = [enemies.reduce((lowest, enemy) => groupHp[enemy] < groupHp[lowest] ? enemy : lowest)];
-        else if (enemies.length === 1) targets = enemies;
+        else if (unit.side === 0) {
+          const reason = unit.targetPriority;
+          if (enemies.length > 1 && reason && reason !== 'lowest-health') {
+            const { target, unique } = priorityTarget(reason, enemies, units, groupHp);
+            targets = [target];
+            if (unique && !reportedPriority[index]) {
+              reportedPriority[index] = true;
+              targetReason = reason;
+            }
+          } else targets = [enemies.reduce((lowest, enemy) => groupHp[enemy] < groupHp[lowest] ? enemy : lowest)];
+        } else if (enemies.length === 1) targets = enemies;
         else {
           const weights = enemies.map(enemy => targetWeights[units[enemy].snapshot.stance]);
           const draw = random() * weights.reduce((sum, weight) => sum + weight, 0);
@@ -112,7 +139,8 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
           const healthAfter = Math.max(0, healthBefore - damage);
           hp[target] = healthAfter;
           events.push({ kind: 'attack', sequence: events.length, elapsedMs, attackerId: unit.id, defenderId: units[target].id,
-            hit, critical, defend: hit && defender.stance === 'defensive', evade: !hit, damage, healthBefore, healthAfter, sweep });
+            hit, critical, defend: hit && defender.stance === 'defensive', evade: !hit, damage, healthBefore, healthAfter, sweep,
+            ...(targetReason === undefined ? {} : { targetReason }) });
           const potion = units[target].potion, maximum = defender.maxHealth;
           if (potion && !drunk[target] && hp[target] > 0 && BigInt(hp[target]) * 100n < BigInt(potion.belowPercent) * BigInt(maximum)) {
             const before = hp[target];

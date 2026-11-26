@@ -31,6 +31,19 @@ const line = (r: Row) => [r.section, r.object, r.grantee, r.privilege, r.detail]
 const lines = (rows: Row[]) => rows.map(line).sort();
 const toRows = (result: unknown) => [...(result as Row[])];
 const audit = async () => toRows(await sql.unsafe(AUDIT));
+it('keeps the strategy rollout mirror an owner-only invoker trigger', async () => {
+  expect(await sql`select p.prosecdef as definer,p.proconfig as config,
+    has_function_privilege('anon',p.oid,'EXECUTE') as anon,
+    has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated,
+    has_function_privilege('service_role',p.oid,'EXECUTE') as service
+    from pg_proc p where p.oid=to_regprocedure('private.mirror_dungeon_targeting_release()')`)
+    .toEqual([{ definer: false, config: ['search_path=""'], anon: false, authenticated: false, service: false }]);
+  for (const role of ['anon', 'authenticated']) {
+    expect(await sql`select has_column_privilege(${role},'private.coordinator','dungeon_targeting_from_slot','SELECT') as read,
+      has_column_privilege(${role},'public.world_revision_state','dungeon_targeting_from_slot','UPDATE') as update`)
+      .toEqual([{ read: false, update: false }]);
+  }
+});
 it('pins the two worker-only SELECT policies on the bot registry and routine', async () => {
   const policies = (await audit()).filter(r => r.section === 'policy' &&
     /^(private\.bot_routines|private\.bots)\./.test(r.object));
@@ -181,6 +194,10 @@ const SERVICE_ROLE = [
   'column private.friend_spars.replay_expires_at: UPDATE',
   'column private.friend_spars.rules_version: UPDATE',
   'column private.friend_spars.seed: UPDATE',
+  'column private.home_invites.expires_at: UPDATE',
+  'column private.homes.invitations_enabled: UPDATE',
+  'column private.homes.revision: UPDATE',
+  'column private.homes.tier: UPDATE',
   // 2.0 payments (SQL36 section 7): a later settled outcome can replace an audit-only outcome for the same event id.
   'column private.payment_events.audit_at_ms: UPDATE',
   'column private.payment_events.outcome_kind: UPDATE',
@@ -298,6 +315,7 @@ const SERVICE_ROLE = [
   'function private.health_potion_most(text, integer): EXECUTE',
   'function private.health_potion_spare(uuid): EXECUTE',
   // Task 23.8 (M22): RULES_V1.idle, restated for boundary phase 3.
+  'function private.home_display(uuid): EXECUTE',
   'function private.idle_rules(): EXECUTE',
   // 2.0 balance (SQL35 section 5, M41): the v3 index league (leagueFor under RULES_V3), read by a v3 season close for a cap's lift.
   'function private.index_league_v3(bigint, bigint, numeric): EXECUTE',
@@ -305,6 +323,7 @@ const SERVICE_ROLE = [
   'function private.inventory_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
   'function private.league_rank(text): EXECUTE',
+  'function private.live_home_invites(uuid, boolean, timestamp with time zone): EXECUTE',
   'function private.lock_dungeon_party_slot(bigint, boolean): EXECUTE',
   'function private.market_close_listing(uuid, text, uuid): EXECUTE',
   'function private.market_command(uuid, uuid, jsonb, text): EXECUTE',
@@ -429,6 +448,8 @@ const SERVICE_ROLE = [
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
+  'function public.homes_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.homes_read(uuid, text, text, uuid): EXECUTE',
   'function public.mark_payment_checked(uuid): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
   'function public.payment_orders_due(integer): EXECUTE',
@@ -498,6 +519,12 @@ const SERVICE_ROLE = [
   'relation private.game_info_audit: INSERT',
   'relation private.game_info_drafts: SELECT,UPDATE',
   'relation private.game_info_editors: SELECT',
+  'relation private.home_invites: DELETE,INSERT,SELECT',
+  'relation private.home_placements: DELETE,INSERT,SELECT',
+  'relation private.home_settings: SELECT',
+  'relation private.home_tiers: SELECT',
+  'relation private.home_trophies: SELECT',
+  'relation private.homes: INSERT,SELECT',
   'relation private.job_attempts: DELETE,INSERT,SELECT,UPDATE',
   'relation private.job_dependencies: DELETE,INSERT,SELECT',
   'relation private.jobs: DELETE,INSERT,SELECT,UPDATE',
@@ -1427,6 +1454,25 @@ describe('release access matrix', () => {
         array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
         from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
         .toEqual([{ rls: true, policy: 'backend_only', predicate: 'true', with_check: 'true', roles: ['service_role'] }]);
+    }
+  });
+
+  it('exposes home tables and procedures only to the service role', async () => {
+    const tables = ['private.home_invites','private.home_placements','private.home_settings',
+      'private.home_tiers','private.home_trophies','private.homes'];
+    const endpoints = ['public.homes_command(uuid, uuid, jsonb)','public.homes_read(uuid, text, text, uuid)',
+      'private.home_display(uuid)','private.live_home_invites(uuid, boolean, timestamp with time zone)'];
+    expect((await audit()).filter(row => CLIENT_ROLES.includes(row.grantee)
+      && (tables.includes(relationOf(row.object)) || endpoints.includes(row.object)))).toEqual([]);
+    for (const table of tables) {
+      expect(await sql`select c.relrowsecurity as rls,p.polname as policy,
+        array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
+        from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
+        .toEqual([{ rls: true, policy: 'backend_only', roles: ['service_role'] }]);
+    }
+    for (const signature of endpoints) {
+      expect(await sql`select prosecdef as definer,proconfig as config from pg_proc where oid=to_regprocedure(${signature})`)
+        .toEqual([{ definer: false, config: ['search_path=""'] }]);
     }
   });
 

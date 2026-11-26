@@ -4,7 +4,7 @@
 import type { Viewer } from '../character/useGameState';
 import type { SceneFrom } from './scene-url';
 
-export type MenuId = 'gladiator' | 'schedule' | 'inventory' | 'market' | 'arena' | 'tournaments' | 'results' | 'gladiators' | 'settings';
+export type MenuId = 'gladiator' | 'schedule' | 'inventory' | 'market' | 'arena' | 'tournaments' | 'results' | 'gladiators' | 'settings' | 'home';
 export type MenuDef = { id: MenuId; icon: string; label: string; visitor: boolean };
 
 export const MENUS: readonly MenuDef[] = [
@@ -25,10 +25,12 @@ export const MENUS: readonly MenuDef[] = [
  */
 export const PAGED_MENUS: ReadonlySet<MenuId> = new Set<MenuId>(['gladiators', 'arena', 'tournaments', 'results', 'market', 'inventory', 'gladiator']);
 
-/** A player's menus: all nine. Every other viewer (a visitor, no gladiator yet, loading, unavailable): the seven public ones. */
-export function menusFor(viewer: Viewer, seasonalShop = false): MenuDef[] {
-  return MENUS.flatMap(menu => viewer === 'player' || menu.visitor ? [menu]
+/** Add Home to the player's menus when available and the Supporter shop to the public menus during a sale. */
+export function menusFor(viewer: Viewer, { seasonalShop = false, homes = false } = {}): MenuDef[] {
+  const shown = MENUS.flatMap(menu => viewer === 'player' || menu.visitor ? [menu]
     : seasonalShop && menu.id === 'inventory' ? [{ ...menu, label: 'Supporter shop', visitor: true }] : []);
+  if (viewer === 'player' && homes) shown.splice(shown.length - 1, 0, { id: 'home', icon: '⌂', label: 'Home', visitor: false });
+  return shown;
 }
 
 /**

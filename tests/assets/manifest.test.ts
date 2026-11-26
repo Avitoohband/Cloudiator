@@ -53,6 +53,11 @@ function opaqueCount(pixels: number[]) {
 }
 
 describe('asset manifest contract', () => {
+  it('ships the battle plan badge as a visible 16×16 UI icon', () => {
+    expect(manifest.atlases.icons.frames['battle-plan']).toMatchObject({ w: 16, h: 16 });
+    expect(opaqueCount(framePixels('icons', 'battle-plan'))).toBeGreaterThan(0);
+  });
+
   it('declares the retained and level-30 PvE maps and the complete action set', () => {
     expect(manifest.maps.map(m => m.id)).toEqual(['camp', 'woodland', 'outpost', 'mountain', ...PVE_MAP_IDS]);
     expect(manifest.actions).toEqual(expect.arrayContaining(['idle', 'walk', 'weights', 'practice', 'spar', 'sit', 'eat', 'sleep', 'search', 'attack', 'hit', 'defend', 'evade', 'defeat', 'victory']));

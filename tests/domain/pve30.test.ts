@@ -156,6 +156,28 @@ describe('PvE jobs freeze content and variants', () => {
     expect(planDungeonRun(run, 'fight-proof', rules)).toMatchObject({ dungeonMode: 'challenge', catalogVersion: 'v2' });
     expect(() => planDungeonRun({ ...run, seats: single.runs[0].seats }, 'fight-proof', rules)).toThrow(RangeError);
   });
+
+  it('carries a Battle Plan through v4 Challenge grouping without changing default fight or reward bytes', () => {
+    const rules = retainedRules('v4');
+    const entrants = ['a', 'b'].map(id => ({ gladiatorId: id, activityId: `activity-${id}`, name: id, level: 30, build: adventurer }));
+    const grouping = { kind: 'dungeon-grouping', slotIndex: 1, dungeonId: 'siltgate-cistern',
+      dungeonMode: 'challenge', rulesVersion: 'v4', entrants } as const;
+    const grouped = groupDungeon(grouping, 'group-proof', rules).runs[0];
+    const input = { ...grouped, kind: 'dungeon', slotIndex: 1, dungeonId: 'siltgate-cistern', startsAtMs: 4_800_000,
+      rulesVersion: 'v4' } as const;
+    const choose = (targetPriority: 'lowest-health' | 'hardest-hitter') => groupDungeon({
+      ...grouping, dungeonTargetingVersion: 1, entrants: entrants.map(entry => ({ ...entry, targetPriority })),
+    }, 'group-proof', rules).runs[0];
+
+    expect(JSON.stringify(planDungeonRun({ ...input, ...choose('lowest-health') }, 'fight-proof', rules)))
+      .toBe(JSON.stringify(planDungeonRun(input, 'fight-proof', rules)));
+    const threat = choose('hardest-hitter');
+    expect(threat).toMatchObject({ runId: grouped.runId, dungeonMode: 'challenge', dungeonTargetingVersion: 1 });
+    const result = planDungeonRun({ ...input, ...threat }, 'fight-proof', rules);
+    const attacks = result.fights.flatMap(fight => fight.log.events.filter(event => event.kind === 'attack'));
+    expect(attacks.some(event => event.targetReason === 'hardest-hitter')).toBe(true);
+    expect(result.catalogVersion).toBe('v2');
+  });
 });
 
 describe('PvE command syntax', () => {

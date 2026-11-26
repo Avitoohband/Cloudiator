@@ -1,4 +1,5 @@
 import type { ActivityId, Attributes, ClassId, DeepDepth, DungeonMode, DungeonSiteId, GladiatorId, Stance } from './commands.ts';
+import type { TargetReason } from '../domain/strategy.ts';
 
 export type ItemRarity = 'common' | 'uncommon' | 'rare';
 export type ItemStats = { damage: number; armor: number; weight: number; intervalMs: number; attributes: Attributes };
@@ -84,7 +85,7 @@ export type BattleLog = {
 };
 export type PartyRole = 'gladiator' | 'bot' | 'hireling' | 'monster' | 'major';
 export type PartyCombatant = RevealedCombatant & { side: 0 | 1; role: PartyRole; seat: number | null };
-export type PartyAttack = BattleAction & { sweep: boolean };
+export type PartyAttack = BattleAction & { sweep: boolean; targetReason?: TargetReason };
 export type PartyVictory = {
   kind: 'victory'; sequence: number; elapsedMs: number; winnerSide: 0 | 1; reason: BattleVictory['reason'];
 };

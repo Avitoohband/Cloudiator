@@ -133,7 +133,8 @@ test('inspects worn and replacement equipment stats and weight', async ({ page, 
   await expect(mine.getByTestId('pending-build')).toContainText('Axe');
   expect(await mine.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 
-  const queue = page.waitForRequest(request => request.url() === commandUrl && request.method() === 'POST' && !isPresence(request));
+  const queue = page.waitForRequest(request => request.url() === commandUrl && request.method() === 'POST'
+    && request.postDataJSON()?.kind === 'queue-build');
   await mine.getByRole('button', { name: 'Queue build' }).click();
   expect((await queue).postDataJSON()).toMatchObject({ kind: 'queue-build', expectedVersion: 2, equipment: { weapon: spear.id, offHand: null } });
 });

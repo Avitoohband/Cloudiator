@@ -118,7 +118,9 @@ describe('Friends and free spar (SQL37)', () => {
     await sql`update private.scheduler set enabled=false where singleton`;
   });
   beforeEach(async () => {
-    await sql`truncate private.friend_links, private.friend_blocks, private.friend_spars, private.social_send_limits`;
+    // SQL44 invites reference friend_links. TRUNCATE requires both tables in the same statement.
+    await sql`truncate private.friend_links, private.friend_blocks, private.friend_spars,
+      private.social_send_limits, private.home_invites`;
   });
   afterAll(() => sql.end());
 

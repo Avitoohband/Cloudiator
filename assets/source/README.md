@@ -71,6 +71,7 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
 - `generators/christmas.mjs`: static Christmas tree, ground snow, palisade lights and wreaths.
 - `generators/tiles.mjs`: corner-based 64×32 isometric autotiles. There are 16 masks per environment.
 - `generators/props.mjs`: camp and expedition props, and the 16 arena wall segments.
+- `generators/homes.mjs`: 352×192 home cutaways, plinths, trophy sprites and the shared camp doorway. The room atlas is loaded by Home only. Generated spot and actor coordinates keep arrangements stable across upgrades.
 - `generators/maps.mjs`: camp and expedition layouts, covering zones, stations, walkability, path
   graphs, lights and routes. The camp's manifest carries a separate optional placement table for Christmas, short animal routes and rear crowd posts.
 - `generators/effects.mjs`: combat effects and 16×16 icons.

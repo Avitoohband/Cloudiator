@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FriendCommand, FriendCommandValue, FriendsRead, FriendsReadResult } from '../contracts/friends.ts';
 import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyCommand, DungeonPartyCommandValue } from '../contracts/parties.ts';
+import type { HomeCommand, HomeCommandValue, HomeRead, HomeReadResult } from '../contracts/homes.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
@@ -192,6 +193,25 @@ export function createDatabase(client: SupabaseClient) {
         throw new Error('deep-command-unavailable');
       }
       return data as CommandResult<DeepBookingReceipt>;
+    },
+    async homeCommand(actor: Actor, original: HomeCommand): Promise<FreeChangeResult<HomeCommandValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      if ('targetGladiatorId' in command) command.targetGladiatorId = command.targetGladiatorId.toLowerCase();
+      if ('inviteId' in command) command.inviteId = command.inviteId.toLowerCase();
+      const { data, error } = await client.rpc('homes_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code) || error.code === '55P03') return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('home-command-unavailable');
+      }
+      return data as FreeChangeResult<HomeCommandValue>;
+    },
+    async homeRead(actor: Actor, request: HomeRead): Promise<HomeReadResult> {
+      const { data, error } = await client.rpc('homes_read', { actor_id: actor.userId, pane: request.pane,
+        cursor: request.pane === 'notifications' ? request.cursor ?? null : null,
+        target_id: request.pane === 'visit' ? request.targetId.toLowerCase() : null });
+      if (error) throw new Error('home-read-unavailable');
+      return data as HomeReadResult;
     },
     async supporterShopRead(actor: Actor): Promise<SupporterShopReadResult> {
       const { data, error } = await client.rpc('supporter_shop_v2', { actor_id: actor.userId });

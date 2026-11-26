@@ -13,6 +13,7 @@ import { groupDungeon, type DungeonGroupingInput, type DungeonGroupingResult } f
 import { makeFighter, simulateBattle } from '../domain/combat.ts';
 import { arenaNpcName, arenaOutcomes, estimateArenaStrength, leagueFor, makeFallback, matchArena, matchArenaEvening, nonEmpty } from '../domain/arena.ts';
 import { participantPotion } from '../domain/potions.ts';
+import { isTargetPriority } from '../domain/strategy.ts';
 import type { ArenaAssignment, ArenaEntrant, ArenaOutcome, ArenaPairingAssignment, ArenaRound, PairingHistory } from '../domain/arena.ts';
 import { buildBracket, isTournamentSlot, partitionTournament, readyBouts, recordBout, runBout, tournamentOutcomes } from '../domain/tournament.ts';
 import type { OptInRevision, TournamentCandidate, TournamentGraph, TournamentOutcome, TournamentRoute } from '../domain/tournament.ts';
@@ -60,6 +61,8 @@ export function prepareActivity(input: PreparationInput, rules: Rules): Preparat
   requireRetained(rules);
   if (!input || typeof input !== 'object' || !input.build || !Array.isArray(input.items)) throw new WorkerFailure('invalid-input');
   if (input.rulesVersion !== rules.version) throw new WorkerFailure('unsupported-rules');
+  const targetPriority = input.build.targetPriority;
+  if (targetPriority !== undefined && !isTargetPriority(targetPriority)) throw new WorkerFailure('invalid-input');
   const dailyLimit = trainingDailyLimit(rules);
   const earlierTraining = input.trainingActivitiesEarlierInDay;
   if (dailyLimit !== null && (!Number.isSafeInteger(input.slotIndex) || input.slotIndex < 0
@@ -75,7 +78,8 @@ export function prepareActivity(input: PreparationInput, rules: Rules): Preparat
   if (hasV2Economy(rules)) costs.dungeon = activityCost(rules.activityStamina.dungeon, derived.overload);
   if (isRulesV4(rules)) costs.deep = activityCost(rules.activityStamina.deep, derived.overload);
   const arenaFighter = makeFighter(validation.snapshot, 'arena', rules);
-  return { rulesVersion: rules.version, snapshot: structuredClone(validation.snapshot) as PreparationResult['snapshot'], derived,
+  const snapshot = structuredClone(validation.snapshot) as PreparationResult['snapshot'];
+  return { rulesVersion: rules.version, snapshot: targetPriority === undefined ? snapshot : { ...snapshot, targetPriority }, derived,
     // The level and earned points were validated above (safe integers, level ≥ 1, earned ≥ the creation points).
     staminaMaximum: derived.maxStamina, costs, trainingPoints: trainingPoints(rules, input.level, input.earnedPoints),
     ...(dailyLimit === null ? {} : { trainingAllowed: earlierTraining! < dailyLimit }),

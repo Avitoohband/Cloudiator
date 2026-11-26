@@ -8,6 +8,7 @@ import type { RULES_V4 } from './rules-v4.ts';
 import type { CATALOG_V1 } from './catalog-v1.ts';
 import type { CATALOG_V2 } from './catalog-v2.ts';
 import type { PotionId } from './potions.ts';
+import type { TargetPriority } from './strategy.ts';
 
 export type { Attributes, ClassId, EquipmentSlot, Phase, Stance, ItemInstance };
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -22,6 +23,7 @@ export type BuildInput = Pick<Extract<GameCommand, { kind: 'queue-build' }>, 'cl
 export type BuildSnapshot = DeepReadonly<{
   rulesVersion: string; classId: ClassId; stance: Stance; allocations: Attributes;
   equipment: Record<EquipmentSlot, ItemInstance | null>;
+  targetPriority?: TargetPriority;
 }>;
 export type BuildValidation = { ok: true; snapshot: BuildSnapshot; unspentPoints: number } | {
   ok: false; reason: 'invalid-input' | 'points' | 'item' | 'level' | 'slot' | 'reserved' | 'two-handed';

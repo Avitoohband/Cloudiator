@@ -1,0 +1,644 @@
+{
+  "status": "PASS",
+  "baseCommit": "4f49d5b39248ed1e9c504854f46f7a065650edb0",
+  "evidence": ".superpowers/strategy-confirmation-evidence",
+  "registration": {
+    "registeredAt": "2026-11-26T09:43:20.748Z",
+    "cohort": {
+      "kind": "dungeon",
+      "runId": "verify-dungeon",
+      "slotIndex": 1,
+      "startsAtMs": 4800000,
+      "rulesVersion": "v3",
+      "dungeonId": "troll-hall",
+      "seats": [
+        {
+          "seat": 0,
+          "kind": "human",
+          "gladiatorId": "party-0",
+          "activityId": "activity-0",
+          "name": "berserker",
+          "level": 12,
+          "build": {
+            "rulesVersion": "v3",
+            "classId": "berserker",
+            "stance": "offensive",
+            "allocations": {
+              "strength": 12,
+              "agility": 12,
+              "vitality": 12,
+              "endurance": 11,
+              "precision": 11
+            },
+            "equipment": {
+              "weapon": {
+                "id": "sim-weapon",
+                "ownerId": "sim",
+                "catalogId": "sword:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 12,
+                  "armor": 0,
+                  "weight": 4,
+                  "intervalMs": 1000,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "offHand": {
+                "id": "sim-offHand",
+                "ownerId": "sim",
+                "catalogId": "round-shield:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 6,
+                  "weight": 5,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "head": {
+                "id": "sim-head",
+                "ownerId": "sim",
+                "catalogId": "leather-hood:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 2,
+                  "weight": 1,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "body": {
+                "id": "sim-body",
+                "ownerId": "sim",
+                "catalogId": "light-armor:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 4,
+                  "weight": 3,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "feet": {
+                "id": "sim-feet",
+                "ownerId": "sim",
+                "catalogId": "light-boots:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 2,
+                  "weight": 1,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              }
+            }
+          }
+        },
+        {
+          "seat": 1,
+          "kind": "human",
+          "gladiatorId": "party-1",
+          "activityId": "activity-1",
+          "name": "guardian",
+          "level": 12,
+          "build": {
+            "rulesVersion": "v3",
+            "classId": "guardian",
+            "stance": "offensive",
+            "allocations": {
+              "strength": 12,
+              "agility": 12,
+              "vitality": 12,
+              "endurance": 11,
+              "precision": 11
+            },
+            "equipment": {
+              "weapon": {
+                "id": "sim-weapon",
+                "ownerId": "sim",
+                "catalogId": "sword:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 12,
+                  "armor": 0,
+                  "weight": 4,
+                  "intervalMs": 1000,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "offHand": {
+                "id": "sim-offHand",
+                "ownerId": "sim",
+                "catalogId": "round-shield:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 6,
+                  "weight": 5,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "head": {
+                "id": "sim-head",
+                "ownerId": "sim",
+                "catalogId": "leather-hood:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 2,
+                  "weight": 1,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "body": {
+                "id": "sim-body",
+                "ownerId": "sim",
+                "catalogId": "light-armor:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 4,
+                  "weight": 3,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "feet": {
+                "id": "sim-feet",
+                "ownerId": "sim",
+                "catalogId": "light-boots:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 2,
+                  "weight": 1,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              }
+            }
+          }
+        },
+        {
+          "seat": 2,
+          "kind": "human",
+          "gladiatorId": "party-2",
+          "activityId": "activity-2",
+          "name": "duelist",
+          "level": 12,
+          "build": {
+            "rulesVersion": "v3",
+            "classId": "duelist",
+            "stance": "offensive",
+            "allocations": {
+              "strength": 12,
+              "agility": 12,
+              "vitality": 12,
+              "endurance": 11,
+              "precision": 11
+            },
+            "equipment": {
+              "weapon": {
+                "id": "sim-weapon",
+                "ownerId": "sim",
+                "catalogId": "sword:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 12,
+                  "armor": 0,
+                  "weight": 4,
+                  "intervalMs": 1000,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "offHand": {
+                "id": "sim-offHand",
+                "ownerId": "sim",
+                "catalogId": "round-shield:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 6,
+                  "weight": 5,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "head": {
+                "id": "sim-head",
+                "ownerId": "sim",
+                "catalogId": "leather-hood:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 2,
+                  "weight": 1,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "body": {
+                "id": "sim-body",
+                "ownerId": "sim",
+                "catalogId": "light-armor:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 4,
+                  "weight": 3,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              },
+              "feet": {
+                "id": "sim-feet",
+                "ownerId": "sim",
+                "catalogId": "light-boots:10:common",
+                "catalogVersion": "v1",
+                "tier": 10,
+                "rarity": "common",
+                "stats": {
+                  "damage": 0,
+                  "armor": 2,
+                  "weight": 1,
+                  "intervalMs": 0,
+                  "attributes": {
+                    "strength": 0,
+                    "agility": 0,
+                    "vitality": 0,
+                    "endurance": 0,
+                    "precision": 0
+                  }
+                },
+                "quantity": 1,
+                "origin": "shop",
+                "binding": "tradable",
+                "reservation": null
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ranges": [
+      {
+        "panel": "primary",
+        "prefix": "cloudiator-strategy-2026-11-26-confirmation-v1-primary-",
+        "first": 0,
+        "last": 9999
+      },
+      {
+        "panel": "holdout",
+        "prefix": "cloudiator-strategy-2026-11-26-confirmation-v1-holdout-",
+        "first": 0,
+        "last": 9999
+      }
+    ],
+    "samplesPerPanel": 10000,
+    "cap": 0.05,
+    "comparison": "Hardest hitter against independently loaded pre-strategy v3, with unstamped and explicit default byte parity checked for every seed",
+    "interval": "Two-sided 95% paired delta-method interval for the ratio of salvage means minus one",
+    "sourceManifestSha256": "9f003da5e393db6153d79a674d4689becd7bbe594e2a8d1a9b6e1dbc3108fd27"
+  },
+  "results": [
+    {
+      "panel": "primary",
+      "seeds": 10000,
+      "before": 1.3772,
+      "after": 1.3706,
+      "relative": -0.004792332268370614,
+      "paired95": [
+        -0.04342885642072366,
+        0.03384419188398243
+      ],
+      "parityFailures": 0,
+      "bossClear": [
+        0.0626,
+        0.0623
+      ],
+      "roomTwo": {
+        "firstTargetChanged": 10000,
+        "remainingHp": [
+          534.9179,
+          530.4127
+        ]
+      },
+      "withinCap": true,
+      "raw": [
+        {
+          "panel": "primary",
+          "first": 0,
+          "limit": 1250,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-0-1249.jsonl",
+          "sha256": "7c7781a08858d6ea2c3572956afe05c9d2590478464cd066245886aee44e8836"
+        },
+        {
+          "panel": "primary",
+          "first": 1250,
+          "limit": 2500,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-1250-2499.jsonl",
+          "sha256": "0db99805d2241f1107dbbe8a2c025cad9533503b374068fc552fb740dc844060"
+        },
+        {
+          "panel": "primary",
+          "first": 2500,
+          "limit": 3750,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-2500-3749.jsonl",
+          "sha256": "a92d9a65aea84f201be94c70688b982eca27ff3f04f94732b29c99bfe3f70341"
+        },
+        {
+          "panel": "primary",
+          "first": 3750,
+          "limit": 5000,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-3750-4999.jsonl",
+          "sha256": "7ba89ee8c69bf8092119e7a0221d6c8a35ad2c2c2a93121c7615819ace32505f"
+        },
+        {
+          "panel": "primary",
+          "first": 5000,
+          "limit": 6250,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-5000-6249.jsonl",
+          "sha256": "f929ceccad8a92e6dbd81fba1aeb93b5f5cdaea7822716c5c76c2b74d8d49ed1"
+        },
+        {
+          "panel": "primary",
+          "first": 6250,
+          "limit": 7500,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-6250-7499.jsonl",
+          "sha256": "49dec947ac15f0f5349884f47316730124bf503571001f3a82b7ac027114202e"
+        },
+        {
+          "panel": "primary",
+          "first": 7500,
+          "limit": 8750,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-7500-8749.jsonl",
+          "sha256": "856d0defb2a4e012fc5fbd90f3c6ca97adc5f6eab67508eb145680afb805cabe"
+        },
+        {
+          "panel": "primary",
+          "first": 8750,
+          "limit": 10000,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/primary-8750-9999.jsonl",
+          "sha256": "5c559da70a6f6404a673c3e1b1acca786a0e7551be16b8b67c390ba57bbfb4cb"
+        }
+      ]
+    },
+    {
+      "panel": "holdout",
+      "seeds": 10000,
+      "before": 1.3662,
+      "after": 1.3508,
+      "relative": -0.011272141706924366,
+      "paired95": [
+        -0.04800687399145893,
+        0.025462590577610196
+      ],
+      "parityFailures": 0,
+      "bossClear": [
+        0.0621,
+        0.0614
+      ],
+      "roomTwo": {
+        "firstTargetChanged": 10000,
+        "remainingHp": [
+          534.8511,
+          530.3881
+        ]
+      },
+      "withinCap": true,
+      "raw": [
+        {
+          "panel": "holdout",
+          "first": 0,
+          "limit": 1250,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-0-1249.jsonl",
+          "sha256": "588e467329067fe014d367c25300cfe9e031d62c6dfc551b408ecb1b839ff07c"
+        },
+        {
+          "panel": "holdout",
+          "first": 1250,
+          "limit": 2500,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-1250-2499.jsonl",
+          "sha256": "988550fd68023e44d27673176d8b681e6f04757bc7190f7cc44040862a204ac0"
+        },
+        {
+          "panel": "holdout",
+          "first": 2500,
+          "limit": 3750,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-2500-3749.jsonl",
+          "sha256": "aa5bc6e17b46b954d075437b8f776c4ade0a19337efed3b5ed855987d09cc7c8"
+        },
+        {
+          "panel": "holdout",
+          "first": 3750,
+          "limit": 5000,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-3750-4999.jsonl",
+          "sha256": "ad51908a9cd6a28aa58373c910e68c6d21fc0ed3efa7e5d9ef4cf0adcfe7db41"
+        },
+        {
+          "panel": "holdout",
+          "first": 5000,
+          "limit": 6250,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-5000-6249.jsonl",
+          "sha256": "ebfe1fb45a70b3a812aaa281c671c16e3200f4fa876ad29b506d1c12323f2d86"
+        },
+        {
+          "panel": "holdout",
+          "first": 6250,
+          "limit": 7500,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-6250-7499.jsonl",
+          "sha256": "e2e998860a0b0d6ca7d87302dc6a82492dba28e3852535891d57c36fd7f754c2"
+        },
+        {
+          "panel": "holdout",
+          "first": 7500,
+          "limit": 8750,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-7500-8749.jsonl",
+          "sha256": "109b61519e4dd0a20bd62e8bb4eafc33193d6458ab4b14c10d67f54591fdd468"
+        },
+        {
+          "panel": "holdout",
+          "first": 8750,
+          "limit": 10000,
+          "raw": ".superpowers/strategy-confirmation-evidence/raw/holdout-8750-9999.jsonl",
+          "sha256": "9ef9bf39ebbad0422fa0890c228827490e56f3c024be91a5d04016bf68600f43"
+        }
+      ]
+    }
+  ]
+}

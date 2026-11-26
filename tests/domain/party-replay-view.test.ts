@@ -7,6 +7,7 @@ import cleared from '../fixtures/dungeons/member-fell-party-cleared.json';
 import lost from '../fixtures/dungeons/room-lost.json';
 import full from '../fixtures/dungeons/full-victory.json';
 import { POTION_PARTY_REPLAY } from '../fixtures/potion-replay';
+import { STRATEGY_FIGHT, STRATEGY_FIRST_STRIKE } from '../fixtures/strategy';
 
 const logOf = (fixture: typeof cleared | typeof lost | typeof full, ordinal: number) =>
   fixture.fights[ordinal - 1].log as unknown as PartyBattleLog;
@@ -14,6 +15,22 @@ const noop = () => undefined;
 const view = (log: PartyBattleLog, positionMs = 0) => renderToStaticMarkup(createElement(PartyReplayView, {
   log, positionMs, playing: false, speed: 'normal', onToggle: noop, onSeek: noop, onSpeed: noop, onRestart: noop, onSkip: noop,
 })).replaceAll('<!-- -->', '');
+
+it('reveals a recorded plan line when the playhead reaches the attack', () => {
+  const { log } = STRATEGY_FIGHT;
+  const line = 'Varro targets Troll shaman (fastest attacker).';
+  expect(view(log, STRATEGY_FIRST_STRIKE - 1)).not.toContain(line);
+  const at = view(log, STRATEGY_FIRST_STRIKE);
+  expect(at).toContain('Combat log');
+  expect(at).toMatch(/<time[^>]*>0:00<\/time>/);
+  expect(at).toContain(line);
+  expect(view(log, log.durationMs)).toContain(line);
+});
+
+it('keeps the Combat log out of replays without target markers', () => {
+  const log = logOf(lost, 3);
+  expect(view(log, log.durationMs)).not.toContain('Combat log');
+});
 
 it('shows the drinker’s potion chip from the drink onward and a bottle on the track (health potion)', () => {
   const before = view(POTION_PARTY_REPLAY, 9_059), after = view(POTION_PARTY_REPLAY, 9_060);

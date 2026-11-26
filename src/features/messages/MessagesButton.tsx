@@ -12,14 +12,16 @@ import { badgeText, buttonName, newCount, type MessagingActions } from './messag
 import { MessagesPanel } from './MessagesPanel';
 import type { NoticeTitles } from './TitleNotices';
 import type { FriendNoticeFeed } from '../friends/useFriendNotices';
+import type { HomeNoticeFeed } from '../homes/useHomeNotices';
 import styles from './messages.module.css';
 
 export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, open, panelId, onToggle, onClose, buttonRef, history, initialTab, initialRow, watch,
-  latestPatch = null, titles, feedback, rules, demotions, social, friendNotices, dungeonInvites, soundOwnerId }: MessagingActions & {
+  latestPatch = null, titles, feedback, rules, demotions, social, friendNotices, dungeonInvites, homeInvites, homeNotices, soundOwnerId }: MessagingActions & {
   inbox: Inbox;
   /** The owner's titles and the Wear and "Choose a title" actions for the Notifications tab (patch 1.7). */
   titles?: NoticeTitles;
   friendNotices?: FriendNoticeFeed;
+  homeNotices?: HomeNoticeFeed;
   /** `feedback` opens on My feedback (patch 1.9). */
   initialTab?: 'messages' | 'notifications' | 'feedback';
   /** The result a Watch left from (Task 31): Notifications opens on the page that holds it. */
@@ -38,7 +40,7 @@ export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNot
   onClose(): void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
-  const count = newCount(inbox) + (friendNotices?.unreadCount ?? 0)
+  const count = newCount(inbox) + (friendNotices?.unreadCount ?? 0) + (homeNotices?.unreadCount ?? 0)
     + (dungeonInvites?.items.filter(row => row.createdAtMs > inbox.notificationsSeenMs).length ?? 0);
   const shown = badgeText(count);
   // A count that rises is announced as the button's own name; the first count (the page loading) and any fall are not.
@@ -60,6 +62,6 @@ export function MessagesButton({ inbox, load, loadReceipts, receiptsKey, loadNot
     {open && <MessagesPanel id={panelId} inbox={inbox} load={load} loadReceipts={loadReceipts} receiptsKey={receiptsKey} loadNotifications={loadNotifications} loadPatches={loadPatches} read={read}
       seeNotifications={seeNotifications} initialTab={initialTab} initialRow={initialRow} watch={watch} changeLook={changeLook} onClose={onClose} history={history} latestPatch={latestPatch}
       titles={titles} feedback={feedback} rules={rules} demotions={demotions} social={social} friendNotices={friendNotices}
-      dungeonInvites={dungeonInvites} soundOwnerId={soundOwnerId} />}
+      dungeonInvites={dungeonInvites} homeInvites={homeInvites} homeNotices={homeNotices} soundOwnerId={soundOwnerId} />}
   </>;
 }

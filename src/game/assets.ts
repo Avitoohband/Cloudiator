@@ -9,6 +9,7 @@ import campTilesAtlas from '../../public/assets/camp/tiles.json';
 import campPropsAtlas from '../../public/assets/camp/props.json';
 import campAnimalsAtlas from '../../public/assets/camp/animals.json';
 import campChristmasAtlas from '../../public/assets/camp/christmas.json';
+import campHomesAtlas from '../../public/assets/camp/homes.json';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
 import outpostAtlas from '../../public/assets/expeditions/outpost.json';
 import mountainAtlas from '../../public/assets/expeditions/mountain.json';
@@ -24,6 +25,7 @@ import effectsAtlas from '../../public/assets/effects/combat.json';
 import iconsAtlas from '../../public/assets/ui/icons.json';
 import looksAtlas from '../../public/assets/ui/looks.json';
 import closeupsAtlas from '../../public/assets/battle/closeups.json';
+import homesAtlas from '../../public/assets/homes/room.json';
 import campMap from '../../public/assets/camp/map.json';
 import woodlandMap from '../../public/assets/expeditions/woodland-map.json';
 import outpostMap from '../../public/assets/expeditions/outpost-map.json';
@@ -75,8 +77,8 @@ export type MapProp = {
   layer: PropMeta['layer']; occludes: boolean; walkable: boolean; animation?: string;
   /** Explicit depth slices (arena wall segments); see src/game/depth.ts. */
   slices?: { left: number; width: number; depthOffset: number }[];
-  /** Click target: opens a shop or the expedition gate panel. */
-  interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate';
+  /** Click target for a shared camp landmark. */
+  interact?: 'merchant-weapons' | 'merchant-armor' | 'expedition-gate' | 'home';
 };
 export type MapLight = { x: number; y: number; radius: number; color: string; kind: string };
 export type TilePoint = { x: number; y: number };
@@ -108,6 +110,17 @@ export type CampLifeArt = {
   crowdNpcIds: string[];
 };
 export type CampSeasonalArt = { atlas: string; props: MapProp[] };
+export type HomeSpotArt = TilePoint & { spot: number; standX: number; standY: number };
+export type HomeArt = {
+  atlas: string;
+  width: number;
+  height: number;
+  trophies: Record<string, string>;
+  sleep: TilePoint;
+  visitor: TilePoint;
+  entrance: { atlas: string; prop: MapProp };
+  tiers: { backdrop: string; stand: string | null; spots: HomeSpotArt[] }[];
+};
 
 export type AssetManifest = {
   version: number;
@@ -140,6 +153,7 @@ export type AssetManifest = {
   }[];
   campLife: CampLifeArt;
   campSeasonal: Record<string, CampSeasonalArt>;
+  homes: HomeArt;
   /** Side-on close-up fight view: backdrops (in art pixels) drawn at an integer scale behind two fighters. */
   closeups: {
     atlas: string; width: number; height: number; scale: number;
@@ -172,13 +186,14 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'actors/gladiators.json': gladiatorsAtlas, 'actors/npcs.json': npcsAtlas, 'actors/creatures.json': creaturesAtlas,
   'actors/pets.json': petsAtlas,
   'camp/tiles.json': campTilesAtlas, 'camp/props.json': campPropsAtlas,
-  'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas,
+  'camp/animals.json': campAnimalsAtlas, 'camp/christmas.json': campChristmasAtlas, 'camp/homes.json': campHomesAtlas,
   'expeditions/woodland.json': woodlandAtlas, 'expeditions/outpost.json': outpostAtlas, 'expeditions/mountain.json': mountainAtlas,
   'expeditions/slatewater-ford.json': slatewaterAtlas, 'expeditions/cinderstep-pass.json': cinderstepAtlas,
   'expeditions/stormglass-ridge.json': stormglassAtlas, 'expeditions/sunbreak-summit.json': sunbreakAtlas,
   'expeditions/siltgate-cistern.json': siltgateAtlas, 'expeditions/ashvault-foundry.json': ashvaultAtlas,
   'expeditions/skychain-bastion.json': skychainAtlas, 'expeditions/deep.json': deepAtlas,
   'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'battle/closeups.json': closeupsAtlas,
+  'homes/room.json': homesAtlas,
 };
 const MAP_DATA: Record<string, unknown> = {
   'camp/map.json': campMap, 'expeditions/woodland-map.json': woodlandMap,
@@ -226,7 +241,7 @@ export function loadAssetManifest(): AssetManifest {
 /** Bootstrap textures. A seasonal image is requested separately when its theme is active. */
 export function campAtlasKeys(manifest: AssetManifest, map: MapData): string[] {
   const keys = [manifest.actors.gladiator.atlas, 'npcs', 'effects', map.tilesAtlas, map.propsAtlas, ...manifest.pets.map(pet => pet.atlas)];
-  if (map.id === 'camp') keys.push(manifest.campLife.atlas);
+  if (map.id === 'camp') keys.push(manifest.campLife.atlas, manifest.homes.entrance.atlas);
   return [...new Set(keys)];
 }
 

@@ -13,6 +13,7 @@ import { CATALOG_V1 } from '@domain/catalog-v1';
 import { catalogItem } from '@domain/catalog';
 import { healthPotionBelowOf } from '@domain/potions';
 import { fixedClassAndPoints, pendingFreeReset } from '../build/fixed-build';
+import { targetPriorityOf } from '../build/target-priority';
 import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 /** The five slots, in the order the "Wearing now" row shows them. */
@@ -63,14 +64,16 @@ export function changedSlots(owner: OwnerState): EquipmentSlot[] {
 }
 
 /**
- * Whether the queued build holds more than gear: a stance, potion share or added-points change that "Cancel changes" keeps. A class change or
+ * Whether the queued build holds more than gear: a battle-plan or added-points change that "Cancel changes" keeps. A class change or
  * respec queued before the class and points were fixed is not one: the next gear command drops it (`fixedClassAndPoints`).
  */
 export function keepsOtherChanges(owner: OwnerState): boolean {
   const pending = owner.pendingBuild?.build, current = owner.currentBuild;
   if (!pending) return false;
   const { allocations } = fixedClassAndPoints(pending, current, pendingFreeReset(owner));
+  const currentPriority = targetPriorityOf(current);
   return pending.stance !== current.stance || healthPotionBelowOf(pending) !== healthPotionBelowOf(current)
+    || targetPriorityOf(pending, currentPriority) !== currentPriority
     || ATTRIBUTES.some(key => allocations[key] !== current.allocations[key]);
 }
 
@@ -140,12 +143,14 @@ const sameAttributes = (a: Attributes, b: Attributes) => ATTRIBUTES.every(key =>
 function buildCommand(owner: OwnerState, equipment: Equipment, operationId: string): GearCommand {
   const base = baseBuild(owner), current = owner.currentBuild, freeReset = pendingFreeReset(owner);
   const { classId, allocations } = fixedClassAndPoints(base, current, freeReset);
+  const currentPriority = targetPriorityOf(current), targetPriority = targetPriorityOf(base, currentPriority);
   const unchanged = classId === current.classId && base.stance === current.stance && sameAttributes(allocations, current.allocations)
-    && healthPotionBelowOf(base) === healthPotionBelowOf(current)
+    && healthPotionBelowOf(base) === healthPotionBelowOf(current) && targetPriority === currentPriority
     && GEAR_SLOTS.every(slot => equipment[slot] === current.equipment[slot]);
   if (unchanged) return { kind: 'cancel-build', operationId, expectedVersion: owner.buildVersion };
   return { kind: 'queue-build', operationId, expectedVersion: owner.buildVersion, classId, stance: base.stance,
-    healthPotionBelow: healthPotionBelowOf(base), allocation: { ...allocations }, equipment: { ...equipment }, ...(freeReset ? { freeReset: true as const } : {}) };
+    healthPotionBelow: healthPotionBelowOf(base), allocation: { ...allocations }, equipment: { ...equipment },
+    ...(owner.dungeonTargetingAvailable ? { targetPriority } : {}), ...(freeReset ? { freeReset: true as const } : {}) };
 }
 
 /**
@@ -199,7 +204,7 @@ export function removeCommand(owner: OwnerState, slot: EquipmentSlot, operationI
   return buildCommand(owner, equipment, operationId);
 }
 
-/** "Cancel changes": every slot back to what is worn now; a queued stance, potion share or added-points change is kept. */
+/** "Cancel changes": every slot back to what is worn now. A queued battle plan or added-points change is kept. */
 export function cancelGearCommand(owner: OwnerState, operationId: string = newOperation()): GearCommand {
   return buildCommand(owner, wornNow(owner), operationId);
 }

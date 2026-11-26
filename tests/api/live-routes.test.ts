@@ -43,3 +43,27 @@ test('the shared browser transport handles the Deep read and leaves booking muta
   expect(live.requests).toEqual([]);
   await expect(call('plan-deep')).rejects.toThrow('Unexpected live transport request POST /functions/v1/game-command');
 });
+
+test('the shared browser transport answers background home notices and leaves room reads to the feature fixture', async () => {
+  const register = vi.fn<(pattern: string, handler: (route: Route) => Promise<void>) => Promise<void>>();
+  const context = { pages: () => [], on: vi.fn(), route: register } as unknown as BrowserContext;
+  const live = await routeLiveReads(context, { world: emptyWorld() });
+  const [[, dispatch]] = register.mock.calls;
+  const token = 'fixture.' + Buffer.from(JSON.stringify({ sub: 'account-id' })).toString('base64url') + '.fixture';
+  const call = async (pane: string, bearer?: string) => {
+    const fulfill = vi.fn<(response: { status: number; body: string }) => Promise<void>>(async () => {});
+    await dispatch({ request: () => ({
+      method: () => 'POST', url: () => SUPABASE_URL + '/functions/v1/game-command',
+      headers: () => bearer ? { authorization: 'Bearer ' + bearer } : {},
+      postDataJSON: () => ({ kind: 'read-homes', pane }),
+    }), fulfill } as unknown as Route);
+    return { status: fulfill.mock.calls[0][0].status, body: JSON.parse(fulfill.mock.calls[0][0].body) };
+  };
+  expect(await call('notifications', token)).toEqual({ status: 200, body: { ok: true, value: {
+    rows: [], nextCursor: null, unread: { count: 0, latestAtMs: null },
+  } } });
+  expect(await call('notifications')).toEqual({ status: 401, body: { ok: false, code: 'unauthenticated' } });
+  expect(await call('notifications', 'invalid')).toEqual({ status: 401, body: { ok: false, code: 'unauthenticated' } });
+  await expect(call('owner', token)).rejects.toThrow('Unexpected live transport request POST /functions/v1/game-command');
+  expect(live.requests).toEqual([]);
+});

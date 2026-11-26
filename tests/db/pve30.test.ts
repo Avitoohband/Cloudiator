@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetIdentity, sql } from '../fixtures/db.ts';
-import { advance, coordinatorLease, fighter, resetWorld, rpc, runBoundary, settleDue, SLOT } from '../fixtures/boundary.ts';
+import { advance, coordinatorLease, fighter, resetWorld, rpc, runBoundary, settleDue, SLOT, TTR } from '../fixtures/boundary.ts';
 
 type Owner = Awaited<ReturnType<typeof fighter>>;
 type DeepInput = { kind: 'plan-deep' | 'cancel-deep'; operationId: string; slotIndex: number; depth?: number; expectedVersion?: number };
@@ -129,6 +129,57 @@ describe('PvE to level 30 policy', () => {
       private.pve30_arena_allocations(${sql.json(plus)}) as after`;
     expect(row.before).toEqual(base);
     expect(row.after).toEqual(base);
+  });
+});
+
+describe('v4 dungeon schedule commands', () => {
+  it.each(['edit-schedule', 'edit-day-schedule'] as const)('saves dungeon modes through %s and rejects invalid choice keys', async kind => {
+    const afternoon = 301;
+    const owner = await fighter({ firstSlot: afternoon });
+    const dungeon = { kind: 'dungeon', dungeonId: 'siltgate-cistern' };
+    const choices = [{ ...dungeon, dungeonMode: 'challenge' }, { ...dungeon, dungeonMode: 'standard' }, dungeon];
+    const clockDefinition = async () => (await sql`
+      select pg_get_functiondef('private.planning_now_ms()'::regprocedure) as definition`)[0].definition;
+    const originalClock = await clockDefinition();
+    const rollback = new Error('rollback dungeon schedule fixture');
+
+    await expect(sql.begin(async q => {
+      await q.unsafe(`create or replace function private.planning_now_ms() returns bigint language sql volatile
+        security invoker set search_path='' as 'select ${(afternoon - 1) * SLOT + 1}::bigint'`);
+      await q`update public.gladiators set level=17 where id=${owner.gid}`;
+      await q`update private.rules_versions set active=false where active`;
+      await q`update private.rules_versions set active=true where version=${CAP}`;
+
+      const save = async (choice: Record<string, unknown>, expectedVersion: number) => {
+        const operationId = randomUUID();
+        const command = kind === 'edit-schedule'
+          ? { kind, operationId, expectedVersion, phase: 'afternoon', choice }
+          : { kind, operationId, expectedVersion, day: { ...TTR, afternoon: choice } };
+        const input = q.json({ command, prepared: null } as never);
+        const [row] = kind === 'edit-schedule'
+          ? await q`select public.edit_schedule(${owner.id},${operationId},${input}) as result`
+          : await q`select public.edit_day_schedule(${owner.id},${operationId},${input}) as result`;
+        return row.result;
+      };
+
+      for (const invalid of [
+        { ...dungeon, dungeonMode: 'hard' },
+        { ...dungeon, dungeonMode: null },
+        { ...choices[0], extra: true },
+      ]) {
+        expect(await save(invalid, 1)).toMatchObject({ ok: false, code: 'invalid' });
+      }
+      for (const [index, choice] of choices.entries()) {
+        expect(await save(choice, index + 1)).toMatchObject({ ok: true, value: { version: index + 2 } });
+      }
+      expect(await q`select version::int as version,schedule->'afternoon' as choice from public.schedules where gladiator_id=${owner.gid}`)
+        .toEqual([{ version: 4, choice: dungeon }]);
+      expect(await q`select version::int as version,phase,choice,effective_slot_index::int as slot
+        from public.schedule_revisions where gladiator_id=${owner.gid} and version>1 order by version`)
+        .toEqual(choices.map((choice, index) => ({ version: index + 2, phase: 'afternoon', choice, slot: afternoon })));
+      throw rollback;
+    })).rejects.toBe(rollback);
+    expect(await clockDefinition()).toBe(originalClock);
   });
 });
 

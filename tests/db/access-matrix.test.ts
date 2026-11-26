@@ -1297,6 +1297,19 @@ describe('release access matrix', () => {
     }
   });
 
+  it('pins SQL42 helper volatility separately from its backend-only execution grants', async () => {
+    for (const [signature, volatility] of [
+      ['private.pve30_apply_xp(bigint,bigint,bigint)', 's'],
+      ['private.pve30_dungeon_reward_valid(text,text,bigint,jsonb,jsonb)', 's'],
+      ['private.pve30_grant_valid(jsonb,jsonb)', 's'],
+      ['private.pve30_valid_loot(jsonb,bigint,bigint,integer)', 's'],
+      ['public.deep_read(uuid)', 'v'],
+    ] as const) {
+      expect(await sql`select provolatile as volatility from pg_proc where oid=to_regprocedure(${signature})`, signature)
+        .toEqual([{ volatility }]);
+    }
+  });
+
   it('keeps bag capacity, committed slots, and the Looks and bag-slot commands callable only by the backend (2.0 payments, SQL36)', async () => {
     const rows = await audit();
     for (const [signature, volatility] of [

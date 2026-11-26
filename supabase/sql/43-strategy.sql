@@ -118,7 +118,7 @@ begin
     elsif c->'choice'->>'kind'='expedition' and (select count(*) from jsonb_object_keys(c->'choice'))=2 and c->'choice' ? 'expeditionId' then
       required_level:=private.pve30_expedition_level(c->'choice'->>'expeditionId',private.active_rules_version());
       if required_level is null or g.level<required_level then err:='invalid'; end if;
-    elsif c->'choice'->>'kind'='dungeon' and c->'choice' ? 'dungeonId' and (c->'choice'-array['kind','dungeonId','dungeonMode'])='{}'::jsonb
+    elsif c->'choice'->>'kind'='dungeon' and c->'choice' ? 'dungeonId' and ((c->'choice') - array['kind','dungeonId','dungeonMode'])='{}'::jsonb
       and (not (c->'choice' ? 'dungeonMode') or
         (private.active_rules_version()='v4' and c->'choice'->'dungeonMode' in ('"standard"','"challenge"')
           and (c->'choice'->>'dungeonMode'='standard' or private.pve30_dungeon_level(c->'choice'->>'dungeonId','v4')>=17))) then

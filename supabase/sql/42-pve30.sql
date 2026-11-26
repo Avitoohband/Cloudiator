@@ -76,7 +76,7 @@ language sql immutable strict security invoker set search_path='' as $$
 $$;
 
 create or replace function private.pve30_apply_xp(level bigint,xp bigint,award bigint) returns jsonb
-language plpgsql immutable strict security invoker set search_path='' as $$
+language plpgsql stable strict security invoker set search_path='' as $$
 declare current_level bigint:=level; progress numeric:=xp::numeric+award;
 begin
   if level not between 1 and 30 or xp<0 or award<0 then raise exception 'invalid progression'; end if;
@@ -141,7 +141,7 @@ language sql immutable security invoker set search_path='' as $$
 $$;
 
 create or replace function private.pve30_valid_loot(loot jsonb,drop_level bigint,salvage bigint,gear_limit integer) returns boolean
-language plpgsql immutable security invoker set search_path='' as $$
+language plpgsql stable security invoker set search_path='' as $$
 declare item jsonb; gears integer:=0; salvage_granted numeric:=0;
 begin
   if jsonb_typeof(loot) is distinct from 'array' then return false; end if;
@@ -222,7 +222,7 @@ begin
 end $$;
 
 create or replace function private.pve30_grant_valid(grant_input jsonb,loot jsonb) returns boolean
-language plpgsql immutable security invoker set search_path='' as $$
+language plpgsql stable security invoker set search_path='' as $$
 declare plan jsonb:=grant_input->'plan'; entry jsonb; salvage_expected bigint:=0; salvage_accounted bigint:=0;
   converted bigint:=0; sale numeric:=0; units bigint; expected jsonb; awarded jsonb;
 begin
@@ -270,7 +270,7 @@ begin
 end $$;
 
 create or replace function private.pve30_dungeon_reward_valid(site text,mode text,level bigint,wins jsonb,outcome jsonb) returns boolean
-language plpgsql immutable security invoker set search_path='' as $$
+language plpgsql stable security invoker set search_path='' as $$
 declare pay record; rooms integer; boss boolean; over_band boolean; xp integer; gold integer;
 begin
   select * into pay from (values (17,21,255,430,537,5,105,18),(22,26,280,380,475,6,110,20),(27,30,315,310,387,7,115,22))
@@ -366,7 +366,7 @@ drop policy if exists backend_only on private.deep_attempts;
 create policy backend_only on private.deep_attempts to service_role using(true) with check(true);
 
 create or replace function public.deep_read(actor_id uuid) returns jsonb
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql volatile security invoker set search_path='' as $$
 declare g uuid; target bigint; week_ms bigint; booking jsonb;
 begin
   if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
@@ -1821,7 +1821,7 @@ begin
     elsif c->'choice'->>'kind'='expedition' and (select count(*) from jsonb_object_keys(c->'choice'))=2 and c->'choice' ? 'expeditionId' then
       required_level:=private.pve30_expedition_level(c->'choice'->>'expeditionId',private.active_rules_version());
       if required_level is null or g.level<required_level then err:='invalid'; end if;
-    elsif c->'choice'->>'kind'='dungeon' and c->'choice' ? 'dungeonId' and (c->'choice'-array['kind','dungeonId','dungeonMode'])='{}'::jsonb
+    elsif c->'choice'->>'kind'='dungeon' and c->'choice' ? 'dungeonId' and ((c->'choice') - array['kind','dungeonId','dungeonMode'])='{}'::jsonb
       and (not (c->'choice' ? 'dungeonMode') or
         (private.active_rules_version()='v4' and c->'choice'->'dungeonMode' in ('"standard"','"challenge"')
           and (c->'choice'->>'dungeonMode'='standard' or private.pve30_dungeon_level(c->'choice'->>'dungeonId','v4')>=17))) then

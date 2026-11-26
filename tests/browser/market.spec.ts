@@ -31,10 +31,10 @@ const BOW = offer('bow:10:common'), ARMOR = offer('light-armor:1:rare');
 /** The fixture owner's own offer: Aster's Iron helmet, reserved in her inventory by that listing. */
 const HELMET = MARKET_ROWS.find(row => row.seller.gladiatorId === ARENA_OWNER.gladiatorId)!;
 
-/** Every request the page sends to an Edge Function (the game's commands). */
+/** Every command the page posts to an Edge Function. */
 function watchCommands(page: Page) {
   const sent: string[] = [];
-  page.on('request', request => { if (request.url().includes('/functions/v1/')) sent.push(request.url()); });
+  page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/functions/v1/')) sent.push(request.url()); });
   return sent;
 }
 const row = (scope: Locator, listing: MarketListing) => scope.getByTestId(`listing-${listing.listingId}`);

@@ -103,7 +103,8 @@ export function DailyRewardButton({ reward, actions, displayClock, open, panelId
     scope: season.scope, gladiatorId: season.gladiatorId, send: season.gateway.command, refreshOwner: actions.refresh,
   } : null, season?.view.refresh ?? (async () => null));
   const sessionKey = season ? `cloudiator.gift-panel.v1:${season.scope}` : null;
-  const showTabs = !!season && (!!season.view.pass?.season || page === 'season');
+  const awaitingRequestedPass = !!season?.request && season.view.pass === null;
+  const showTabs = !!season && (!!season.view.pass?.season || page === 'season' || awaitingRequestedPass);
 
   useEffect(() => {
     if (!sessionKey) return;

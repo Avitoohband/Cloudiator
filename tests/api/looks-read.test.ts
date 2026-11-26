@@ -19,7 +19,7 @@ test('paid Looks are bounded on owner, world and profile reads while older proje
   const actor = { ...worldFixture.actors[0], looks: { banner: 'supporter', pet: 'camp-dog', ignored: 'extra' } };
   const { client } = api(table => table === 'owner_state' ? json({ state: { ...ownerFixture,
     looks: { banner: 'supporter', pet: 'camp-dog', owned: ['camp-dog', 'unknown'], bagSlotsBought: 9 } } })
-    : table === 'game_revision' ? json({ revision: '1', server_now_ms: 1, slot_index: 0 })
+    : table === 'world_revision' ? json({ revision: '1', server_now_ms: 1, slot_index: 0, published_slot_index: null, latest_patch: null })
       : table === 'world_actor_reads' ? json([{ gladiator_id: ASTER, actor }])
         : table === 'public_profile_reads' ? json({ profile: { actor, combatStrength: null, rating: null, prestige: [], banner: true } }) : json([]));
   expect((await readOwner(client)).looks).toEqual({ banner: 'none', pet: 'camp-dog', owned: ['camp-dog'], bagSlotsBought: 0 });
@@ -43,8 +43,7 @@ function api(answer: (table: string, query: URLSearchParams) => Response) {
 test('reads the looks of several gladiators in one public read of the actor projection', async () => {
   const { client, requests } = api(() => json([
     { gladiator_id: ASTER, appearance: FEMALE },
-    // A gladiator from before the look was chosen: the projection has no appearance key (the read answers null).
-    { gladiator_id: VARRO, appearance: null },
+    { gladiator_id: VARRO, appearance: null, skin: null },
   ]));
   const looks = await readLooks(client, [ASTER, VARRO, CASSIA]);
   expect(requests).toHaveLength(1);
@@ -52,20 +51,20 @@ test('reads the looks of several gladiators in one public read of the actor proj
   expect(requests[0].query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin');
   expect(requests[0].query.get('gladiator_id')).toBe(`in.(${ASTER},${VARRO},${CASSIA})`);
   expect(looks).toBeInstanceOf(Map);
-  expect(looks.get(ASTER)).toEqual(FEMALE);
-  expect(looks.get(VARRO)).toBeNull();
+  expect(looks.get(ASTER)).toEqual({ appearance: FEMALE, skin: null });
+  expect(looks.get(VARRO)).toEqual({ appearance: null, skin: null });
   // A gladiator the projection does not know is absent, so the replay draws it as legacy.
   expect(looks.has(CASSIA)).toBe(false);
 });
 
-test('replay looks contain only configured current skins and explicit normal fallback', async () => {
+test('keeps a configured skin with no saved appearance and falls back for an invalid skin', async () => {
   const { client } = api(() => json([
-    { gladiator_id: ASTER, appearance: FEMALE, skin: 'ashroad-ronin' },
+    { gladiator_id: ASTER, skin: 'ashroad-ronin' },
     { gladiator_id: VARRO, appearance: FEMALE, skin: null },
     { gladiator_id: CASSIA, appearance: null, skin: 'retired-or-invalid' },
   ]));
   expect(await readLooks(client, [ASTER, VARRO, CASSIA])).toEqual(new Map<string, ReplayLook>([
-    [ASTER, { appearance: FEMALE, skin: 'ashroad-ronin' }],
+    [ASTER, { appearance: null, skin: 'ashroad-ronin' }],
     [VARRO, { appearance: FEMALE, skin: null }],
     [CASSIA, { appearance: null, skin: null }],
   ]));
@@ -96,7 +95,7 @@ test('an invalid stored look reads as the legacy look, and a failed read is unav
     { gladiator_id: CASSIA, appearance: 'female' },
   ]));
   const looks = await readLooks(client, [ASTER, VARRO, CASSIA]);
-  expect([...looks.values()]).toEqual([null, null, null]);
+  expect([...looks.values()]).toEqual(Array(3).fill({ appearance: null, skin: null }));
 
   const failing = api(() => json({ code: 'XX000', message: 'boom' }, 500));
   await expect(readLooks(failing.client, [ASTER])).rejects.toMatchObject({ code: 'unavailable' });
@@ -107,7 +106,7 @@ test('the live gateway reads looks as a visitor without a session, and fails exp
   await expect(createLiveGateway().looks([ASTER])).rejects.toMatchObject({ code: 'unavailable' });
   const { requests } = api(() => json([{ gladiator_id: ASTER, appearance: FEMALE }]));
   const looks = await createLiveGateway().looks([ASTER]);
-  expect(looks.get(ASTER)).toEqual(FEMALE);
+  expect(looks.get(ASTER)).toEqual({ appearance: FEMALE, skin: null });
   expect(requests.map(r => r.table)).toEqual(['world_actor_reads']);
 });
 
@@ -119,7 +118,7 @@ test('the fixture gateway answers looks from its own world, with no network', as
   const aster = world.actors.find(a => a.gladiatorId === ASTER)!;
   const looks = await gateway.looks([ASTER, 'someone-unknown']);
   // Aster is in the fixture world with the look the world holds (the legacy look), and an unknown id is absent.
-  expect(looks.get(ASTER)).toEqual(aster.appearance ?? null);
+  expect(looks.get(ASTER)).toEqual({ appearance: aster.appearance ?? null, skin: null });
   expect(looks.has('someone-unknown')).toBe(false);
   expect(fetchSpy).not.toHaveBeenCalled();
 });

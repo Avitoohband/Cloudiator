@@ -3,7 +3,7 @@ import type { BattleLog } from '@contracts/events';
 import type { Appearance } from '@domain/appearance';
 import { loadAssetManifest } from '@/game/assets';
 import { planStage } from '@/game/battle-stage';
-import { LOOKS_TIMEOUT_MS, appearancesOf, loadLooks, lookIdsFor, type LookMap, type LookReader } from '@/game/replay-looks';
+import { LOOKS_TIMEOUT_MS, appearancesOf, loadLooks, lookIdsFor, type LookMap, type LookReader, type ReplayLookValue } from '@/game/replay-looks';
 import { FIXTURE_BATTLE_LOGS } from '../fixtures/battles';
 
 const manifest = loadAssetManifest();
@@ -88,6 +88,19 @@ describe('replay looks: waiting for the read', () => {
     const fighter = planStage(spear, manifest, looks).looks[0];
     expect(fighter.layers.map(layer => layer.id)).toEqual(['body-female', 'skin-ashroad-ronin-female', 'hair-ponytail', 'held']);
     expect(fighter.animations.attack).toBe('gladiator/thrust/se');
+  });
+
+  it('draws recorded gear with a null skin and falls back for a fighter missing from the fresh batch', async () => {
+    const read = pendingRead(), settled = vi.fn();
+    const known: LookMap = new Map<string, ReplayLookValue>([[ASTER, { appearance: FEMALE, skin: 'ashroad-ronin' }], [VARRO, BALD]]);
+    loadLooks({ ids: [ASTER, VARRO], known, refreshSkin: true, read: read.read, onSettled: settled });
+    await vi.advanceTimersByTimeAsync(0);
+    read.resolve(new Map([[ASTER, { appearance: FEMALE, skin: null }]]));
+    await vi.advanceTimersByTimeAsync(0);
+    const looks: LookMap = settled.mock.calls[0][0];
+    expect(looks.get(ASTER)).toEqual({ appearance: FEMALE, skin: null });
+    expect(looks.get(VARRO)).toEqual(BALD);
+    expect(layerIds(pvp, looks)).toEqual(layerIds(pvp, new Map([[ASTER, FEMALE], [VARRO, BALD]])));
   });
 
   it('drops a known skin while waiting and keeps the saved normal appearance if the read fails', async () => {

@@ -2,7 +2,7 @@ import type { ActivityId, ApiErrorCode, CommandResult, GameCommand, GladiatorId,
 import type { BattleLog, PartyBattleLog, RevealedTimeline } from '@contracts/events';
 import { isFriendCommandKind, type FriendProfile, type FriendsPage, type FriendsPageOptions, type FriendsPane, type FriendsRead, type FriendSparReplay } from '@contracts/friends';
 import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonPartiesReadRequest } from '@contracts/parties';
-import type { ReplayLookValue } from '../../game/replay-looks';
+import type { ReplayLook } from '../../game/replay-looks';
 import type { HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
 import { getBrowserClient } from './client';
@@ -86,7 +86,7 @@ export interface GameGateway {
    * The current skin and saved appearance of up to 16 gladiators in one public read. Unknown gladiators are absent.
    * A replay waits for these looks for at most 1.5 seconds. The fixture preview uses its local world.
    */
-  looks(ids: readonly GladiatorId[], onTitles?: (titles: Record<string, string | null>) => void): Promise<Map<string, ReplayLookValue>>;
+  looks(ids: readonly GladiatorId[], onTitles?: (titles: Record<string, string | null>) => void): Promise<Map<string, ReplayLook>>;
   // `onTitles` (Patch 1.7) is given the titles worn now (an id, or null) of the same gladiators, from the same single read.
   /**
    * Whether the gladiator's next slot after a trip that ended at `tripEndMs` was a Rest, from the public results (`recent_results`,

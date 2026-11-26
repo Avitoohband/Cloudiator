@@ -5,8 +5,9 @@
 import { validAppearance, type Appearance } from '@domain/appearance';
 import { isSkinId, type SkinId } from '@domain/skins';
 
-/** A gladiator's chosen look by gladiator id; null is the legacy look, and an id that is absent is not known (also drawn as legacy). */
+/** The current look for a known gladiator. A null skin draws normal gear. A null appearance uses the legacy body. */
 export type ReplayLook = { appearance: Appearance | null; skin: SkinId | null };
+/** Also accepts appearance-only snapshots from camp, practice and older recorded spar recipes. */
 export type ReplayLookValue = Appearance | ReplayLook | null;
 export type LookMap = ReadonlyMap<string, ReplayLookValue>;
 /** Reads the looks of the given gladiators (one batched public read); an id it cannot find is left out of the answer. */
@@ -32,7 +33,7 @@ export function lookIdsFor(...logs: readonly { participants: readonly { gladiato
 const isCurrentLook = (value: ReplayLookValue | undefined): value is ReplayLook =>
   !!value && typeof value === 'object' && 'appearance' in value;
 
-/** Read both the original appearance-only replies and the current replies with an effective skin. */
+/** Normalize the current read and appearance-only snapshots before rendering. */
 export function replayLookOf(value: ReplayLookValue | undefined): ReplayLook {
   if (isCurrentLook(value)) return {
     appearance: validAppearance(value.appearance) ? value.appearance : null,

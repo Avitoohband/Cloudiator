@@ -1,11 +1,14 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { PublicActor } from '@contracts/reads';
 import { parseCommand } from '../../supabase/functions/_shared/backend/commands';
 import { SKINS, isSkinId, isSkinSku } from '../../supabase/functions/_shared/domain/skins';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { LooksBlock } from '../../src/features/character/LooksBlock';
 import { looksCommand, looksFor, skinRefundTransition, withOwnerLooks } from '../../src/features/character/looks';
+import { showoffLooksOf } from '../../src/features/showoff/ShowoffCard';
+import { planActorRoutine } from '../../src/game/actors';
 import { ownerLooksOf, publicLooksOf } from '../../src/lib/api/looks';
 
 const operationId = '11111111-1111-4111-8111-111111111111';
@@ -51,6 +54,18 @@ describe('account-owned skins', () => {
     expect(publicLooksOf({ skin: ashroad, refundedSkin: ashroad, owned })).toEqual({ banner: null, pet: null, skin: ashroad });
     expect(ownerLooksOf({ skin: ashroad, owned: [], refundedSkin: ashroad })).toMatchObject({ skin: null, refundedSkin: ashroad });
     expect(ownerLooksOf({ skin: ashroad, owned })).toMatchObject({ skin: ashroad, owned });
+  });
+
+  it('keeps the normal gear and companion Looks on camp and visitor cards when the skin is null or omitted', () => {
+    const prior = { banner: 'supporter', pet: 'camp-dog' } as const;
+    for (const source of [prior, { ...prior, skin: null }]) {
+      const looks = publicLooksOf(source);
+      const actor: PublicActor = { ...worldFixture.actors[0], looks, equipmentSilhouettes: ['armor-light', 'weapon-sword'] };
+      const routine = planActorRoutine(actor, worldFixture.slotIndex);
+      expect(routine.layers).toEqual(expect.arrayContaining(['armor-light', 'weapon-sword']));
+      expect(routine.layers.some(layer => layer.startsWith('skin-'))).toBe(false);
+      expect(showoffLooksOf(looks, false)).toEqual({ banner: 'supporter-banner', pet: 'camp-dog' });
+    }
   });
 
   it('preserves season reward Looks while equipping or removing a skin', () => {

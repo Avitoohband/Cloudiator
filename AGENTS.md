@@ -383,6 +383,18 @@ isolated export. Tested correction: precise group guards retained development
 behavior and supported static checks. Full release evidence stays in the
 [gate handoff](docs/implementation/PATCH-1.5-GATE-2026-11-01.md).
 
+Avi approved this extension on 2026-11-26 (season pass lesson). When a change
+makes the camp start a new background request, update the shared browser fixture
+(`tests/browser/live-routes.ts`) with a default answer for it in the same change,
+then check wildcard routes that could swallow it and any counters that assert
+"no command was sent" (count only the command endpoint's POSTs). Run the specs
+that use strict live transports, not only the feature's own. Observed: the
+season pass's new `GET /functions/v1/season-pass` failed 62 cases in older specs
+("Unexpected live transport request"). Tested fix `8210fb4`: the shared fixture
+answers it, a management route matches only `game-command`, six specs count only
+POSTs; the rerun of ten specs passed 256 with 6 skipped. The rule as a general
+practice is adopted, not separately tested.
+
 ## Deno verification when downloads are not approved
 
 Use the project's `npm run typecheck`; a cache miss stops for separately approved
@@ -415,6 +427,19 @@ and pointing `DENO_DIR` to it, TypeScript found zero files under the evidence
 directory and `npm run typecheck` passed with all six Edge tests. Adopted, not
 yet tested elsewhere. See the [Sound run log](../logs/p20-sound-20261125/codex-run.log)
 and [typecheck log](../logs/p20-sound-20261125/codex-evidence/typecheck.log).
+
+Avi approved this extension on 2026-11-26 (homes build lesson). In a side worktree
+whose `node_modules` is a read-only junction to an installed worktree, if the
+typecheck's Deno step stops at a cached-only miss of an npm package that is
+already installed, rerun the same Deno checks and tests with
+`--node-modules-dir=manual --cached-only --frozen`, so Deno uses the installed
+modules and downloads nothing. Report both runs. If the package is not installed,
+the miss still stops for separately approved preparation. Observed: the homes
+build's `npm run typecheck` stopped at `@supabase/supabase-js` 2.117.3 in the
+automatic resolver. Tested once: the manual-mode rerun passed the six Edge
+entrypoint checks and all six Deno tests with no download. The rule as a general
+practice is adopted, not separately tested. See the
+[homes evidence](../design-h/.superpowers/homes-evidence/README.md).
 
 ## Vitest runs that must avoid dotenv files
 

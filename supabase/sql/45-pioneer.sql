@@ -204,7 +204,7 @@ create or replace function private.title_rules() returns jsonb language sql immu
   ]'::jsonb
 $$;
 
--- SQL22 ordinary evaluation excludes release-only rules even if an unexpected stored counter exists.
+-- SQL22 ordinary evaluation excludes hand-given and release-only rules even if matching counters exist.
 create or replace function private.award_titles(gid uuid, at_ms bigint, activity uuid, source text, detail jsonb) returns integer
 language plpgsql security invoker set search_path='' as $$
 declare measures jsonb; held boolean; gained text[]; first_title text;
@@ -216,7 +216,7 @@ begin
     insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,activity_id,source,detail)
       select award_titles.gid,r.rule->>'id',award_titles.at_ms,award_titles.activity,award_titles.source,award_titles.detail
       from jsonb_array_elements(private.title_rules()) with ordinality r(rule,ord)
-      where r.rule->>'measure'<>'pioneer-release'
+      where (r.rule->>'measure') not in ('award','pioneer-release')
         and (measures->>(r.rule->>'measure'))::bigint>=(r.rule->>'threshold')::bigint
       order by r.ord
     on conflict do nothing

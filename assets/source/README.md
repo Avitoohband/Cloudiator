@@ -72,11 +72,14 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
 - `generators/tiles.mjs`: corner-based 64×32 isometric autotiles. There are 16 masks per environment.
 - `generators/props.mjs`: camp and expedition props, and the 16 arena wall segments.
 - `generators/homes.mjs`: 352×192 home cutaways, plinths, trophy sprites and the shared camp doorway. The room atlas is loaded by Home only. Generated spot and actor coordinates keep arrangements stable across upgrades.
-- `generators/maps.mjs`: camp and expedition layouts, covering zones, stations, walkability, path
+- `generators/maps.mjs`: camp and expedition map assembly, covering zones, stations, walkability, path
   graphs, lights and routes. The camp's manifest carries a separate optional placement table for Christmas, short animal routes and rear crowd posts.
+- `generators/pve30-maps.mjs` and `pve30-props.mjs`: authored routes, encounter clearings and terrain
+  boundaries for the eight high-level destinations, with their isometric landmarks. The Deep's four
+  chambers use local ground tile families packed together in its existing environment atlas.
 - `generators/effects.mjs`: combat effects and 16×16 icons.
 - `generators/pve-icons.mjs`: role, ability and element icons appended to the effects icon atlas.
-- `generators/pve30.mjs`: the level-30 PvE route geometry, terrain colours, creature looks, close-up scenes and
+- `generators/pve30.mjs`: the level-30 PvE terrain colours, creature looks, close-up scenes and
   drop-only gear icons. The established rigs animate the new creatures and draw the compatible equipped layers.
 - `generators/closeups.mjs`: the side-on close-up battle backdrops (Task 14): the arena (sand floor, curved
   podium wall with banners and braziers, crowd stands, a calm editor's box behind the fighters), the tournament

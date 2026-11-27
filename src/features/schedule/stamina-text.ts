@@ -2,6 +2,7 @@
 // activity will not run, or did not, because of stamina or the daily Training limit. Pure, so the panels only lay them out. The limit comes
 // from the rules given (`trainingDailyLimit`, v2's two a game day); no number is written here.
 import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
+import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
 import { trainingDailyLimit } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -14,9 +15,10 @@ const MINUTE_MS = 60_000;
 
 /** A planned activity that can become a Rest: every kind but Rest itself. */
 export type PlannedKind = Exclude<ActivityChoice['kind'], 'rest'>;
-/** Why a planned activity became a Rest: its cost was more than the stamina it found, or it was a Training past the day's limit. */
-export type RestReason = 'stamina' | 'limit' | 'deep';
+/** Why a planned activity became Rest in the authoritative slot result. */
+export type RestReason = 'stamina' | 'limit' | 'deep' | RotationRestReason;
 const DEEP_RESTED = 'You rested instead. Your attempt is still available.';
+const UNAVAILABLE_REASON: Record<RotationRestReason, string> = { level: 'level requirement', disabled: 'activity unavailable', lockout: 'activity locked' };
 
 const KIND: Record<PlannedKind, string> = { training: 'Training', expedition: 'Expedition', arena: 'Arena', dungeon: 'Dungeon', deep: 'The Deep' };
 /** "an Expedition", "a Dungeon", "Arena", "Training": the kind as the running note names it. */
@@ -63,7 +65,8 @@ export function nextSlotNotice({ verdicts, day, nowMs, dismissed, rules = RULES_
 }
 
 /** The reason as the running card and the notification name it. */
-const reasonText = (reason: RestReason, rules: Rules) => (reason === 'stamina' ? 'not enough stamina' : `Training limit: ${limitOf(rules)} a game day`);
+const reasonText = (reason: RestReason, rules: Rules) => rotationRestReason(reason) ? UNAVAILABLE_REASON[reason]
+  : reason === 'stamina' ? 'not enough stamina' : `Training limit: ${limitOf(rules)} a game day`;
 
 /**
  * The running card when the part running now rests instead of its plan: "Resting", "instead of Expedition: not enough stamina" (or
@@ -104,13 +107,13 @@ export function restedActivityName({ planned, destination }: { planned: PlannedK
 export function restedNoteLines(rest: { planned: PlannedKind; destination: string | null; reason: RestReason }, name: string | null,
   rules: Rules): { title: string; lines: string[] } {
   return { title: `${name ?? 'Your gladiator'} rested instead of ${restedActivityName(rest)}`,
-    lines: [rest.reason === 'deep' ? DEEP_RESTED : rest.reason === 'stamina' ? 'Not enough stamina' : `Training limit: ${limitOf(rules)} a game day`] };
+    lines: [rest.reason === 'deep' ? DEEP_RESTED : capital(reasonText(rest.reason, rules))] };
 }
 
 /** The owner's own Results line for such a rest: "Aster rested instead of Expedition: not enough stamina" (others still read "finished resting"). */
 export function restedResultText(name: string, { planned, reason }: { planned: PlannedKind; reason: RestReason }, rules: Rules): string {
   if (reason === 'deep') return DEEP_RESTED;
-  return `${name} rested instead of ${KIND[planned]}: ${reason === 'stamina' ? 'not enough stamina' : `Training limit, ${limitOf(rules)} a game day`}`;
+  return `${name} rested instead of ${KIND[planned]}: ${reason === 'limit' ? `Training limit, ${limitOf(rules)} a game day` : reasonText(reason, rules)}`;
 }
 
 /**
@@ -127,8 +130,8 @@ export function restingNowText({ name, planned, destination, reason, had, needed
   const what = planned === 'expedition' || planned === 'dungeon'
     ? destination ? `the ${destination} ${planned}` : planned === 'expedition' ? 'an expedition' : 'a dungeon'
     : planned === 'arena' ? 'the Arena' : 'Training';
-  const numbers = had !== null && needed !== null ? ` (had ${had}, needed ${needed})` : '';
-  return { heading: 'Stamina', text: `${name} is resting instead of ${what}: not enough stamina${numbers}.` };
+  const numbers = reason === 'stamina' && had !== null && needed !== null ? ` (had ${had}, needed ${needed})` : '';
+  return { heading: reason === 'stamina' ? 'Stamina' : 'Schedule', text: `${name} is resting instead of ${what}: ${reasonText(reason, rules)}${numbers}.` };
 }
 
 /** The pop-up for the running `slot`, or null when nothing rests instead (`rested` null) or that slot's pop-up was dismissed: once per slot. */

@@ -1,6 +1,6 @@
 # Plan several game days ahead · Cloudiator 2.0 design
 
-Proposed for Avi’s review on 2026-11-26. Design baseline `codex/2.0-rotations` at `698e239`. [Open the clickable mockup](../../../.superpowers/design/2026-11-26-rotations/mockup.html)
+Approved for Cloudiator 2.0 on 2026-11-26. Design baseline `codex/2.0-rotations` at `698e239`. [Open the clickable mockup](../../../.superpowers/design/2026-11-26-rotations/mockup.html)
 
 ## Why and goals
 
@@ -66,7 +66,7 @@ Reuse **Repeating schedule**, **Schedule**, **Cancel**, **Back**, **Close**, **P
 
 ## Data, server and rules
 
-Propose **`supabase/sql/47-rotations.sql`**, after SQL46. Generate its new migration after **M43** (`20261125191248_friends_parties.sql`) and the intervening 2.0 artifacts, in their actual integration order. Use v4 for the initial feature capability. Record the first enabled unopened slot with the existing guarded rules activation pattern, honor its boundary-frozen capability in the resolver, and surface server capability in the read. Legacy rules and archived jobs use their retained paths. On rollback disable new enrollment and stage existing rotations off at an agreed future morning with a communicated date. Keep the read, frozen records and worker compatibility available through the drain. [SQL42 PvE-30](../../../supabase/sql/42-pve30.sql) · [SQL43 Strategy](../../../supabase/sql/43-strategy.sql) · [SQL46 Roles](../../../supabase/sql/46-roles.sql) · [Migrations](../../operations/migrations.md)
+Use **`supabase/sql/48-rotations.sql`**, based on the latest definitions in SQL40–46. Generate its new migration after **M43** (`20261125191248_friends_parties.sql`) and the intervening 2.0 artifacts, in their actual integration order. Use v4 for the initial feature capability. Record the first enabled unopened slot with the existing guarded rules activation pattern, honor its boundary-frozen capability in the resolver, and surface server capability in the read. Legacy rules and archived jobs use their retained paths. On rollback disable new enrollment and stage existing rotations off at an agreed future morning with a communicated date. Keep the read, frozen records and worker compatibility available through the drain. [SQL42 PvE-30](../../../supabase/sql/42-pve30.sql) · [SQL43 Strategy](../../../supabase/sql/43-strategy.sql) · [SQL46 Roles](../../../supabase/sql/46-roles.sql) · [Migrations](../../operations/migrations.md)
 
 | Layer | Proposed contract |
 | --- | --- |
@@ -96,6 +96,10 @@ Propose **`supabase/sql/47-rotations.sql`**, after SQL46. Generate its new migra
 ## Open questions for Avi
 
 1. **How long is the first rotation?** Fixed three game days **(recommended)**, matching the original example, or a selectable length of two through seven days.
+   **Decided 2026-11-26: Avi approved the recommended answer**
 2. **When does it unlock?** Free at level 5 **(recommended)**, alongside Ruined Outpost, or level 3 alongside the first dungeon.
+   **Decided 2026-11-26: Avi approved the recommended answer**
 3. **When should a template change start?** Next game morning with the current cycle position preserved **(recommended)**, or at the next unstarted slot with the current day split across old and new choices.
+   **Decided 2026-11-26: Avi approved the recommended answer**
 4. **How far out can a one-off change be made?** Today plus the next three game days **(recommended)**, or a seven-game-day horizon for longer planning. The Deep and dated parties keep their next-afternoon entry points in either version.
+   **Decided 2026-11-26: Avi approved the recommended answer**

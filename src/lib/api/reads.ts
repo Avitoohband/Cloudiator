@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityId, Attributes, ClassId, DungeonSiteId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
 import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { PveRoleXp } from '@contracts/roles';
+import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
 import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
   TournamentBout, TournamentEntrant, TournamentPlacement, TournamentView, WorldSnapshot,
@@ -774,22 +775,23 @@ export async function readResultsSince(client: SupabaseClient, gladiatorId: Glad
 /**
  * Patch 1.9 Task 29: one of the owner's own rests that replaced a planned activity (the boundary's "Resting (not enough stamina)", or a v2
  * Training request past the day's limit), from the owner-only `activities` row: the kind planned (`requested.kind`), its destination's
- * name, the reason (`fallback` true: stamina; false with a Training planned: the daily limit), when it settled (null while it runs) and the
+ * name and reason, when it settled (null while it runs), and the
  * gladiator's name. Owner only: other players never see a reason or the planned activity.
  */
 export type RestedActivity = {
   activityId: string; settledAtMs: number | null; planned: 'training' | 'expedition' | 'arena' | 'dungeon' | 'deep'; destination: string | null;
-  reason: 'stamina' | 'limit' | 'deep'; name: string | null;
+  reason: 'stamina' | 'limit' | 'deep' | RotationRestReason; name: string | null;
 };
-type RestedRow = { id?: unknown; settled_at_ms?: unknown; fallback?: unknown; planned?: unknown; expedition?: unknown; dungeon?: unknown; gladiators?: unknown };
+type RestedRow = { id?: unknown; settled_at_ms?: unknown; fallback?: unknown; rest_reason?: unknown; planned?: unknown; expedition?: unknown; dungeon?: unknown; gladiators?: unknown };
 const PLANNED: readonly string[] = ['training', 'expedition', 'arena', 'dungeon', 'deep'];
 /** How many rests one read asks for (the Notifications tab's page, and at most one Results page's own rows by id). */
 const RESTED_PAGE = 50;
 function restedOf(row: RestedRow): RestedActivity | null {
   if (typeof row.id !== 'string' || typeof row.planned !== 'string' || !PLANNED.includes(row.planned) || typeof row.fallback !== 'boolean') return null;
   const planned = row.planned as RestedActivity['planned'];
-  // The daily limit makes a Rest of a Training only, with no stamina fallback; any other kind becomes a Rest only for lack of stamina.
-  const reason = row.fallback ? planned === 'deep' ? 'deep' : 'stamina' : planned === 'training' ? 'limit' : null;
+  const reason = row.fallback
+    ? rotationRestReason(row.rest_reason) ? row.rest_reason : planned === 'deep' ? 'deep' : 'stamina'
+    : planned === 'training' ? 'limit' : null;
   if (!reason) return null;
   const settled = row.settled_at_ms === null || row.settled_at_ms === undefined ? null : Number(row.settled_at_ms);
   if (settled !== null && !Number.isSafeInteger(settled)) return null;
@@ -807,7 +809,7 @@ function restedOf(row: RestedRow): RestedActivity | null {
  * first, for the Notifications tab. Only these columns cross; a row this client cannot read, and an ordinary Rest, are left out.
  */
 export async function readRested(client: SupabaseClient, activityIds?: readonly string[]): Promise<RestedActivity[]> {
-  const select = 'id,settled_at_ms,fallback,planned:requested->>kind,expedition:requested->>expeditionId,dungeon:requested->>dungeonId,gladiators(name)';
+  const select = 'id,settled_at_ms,fallback,rest_reason,planned:requested->>kind,expedition:requested->>expeditionId,dungeon:requested->>dungeonId,gladiators(name)';
   let rows: RestedRow[];
   if (activityIds) {
     if (!Array.isArray(activityIds) || activityIds.length > RESTED_PAGE || activityIds.some(id => typeof id !== 'string' || !GLADIATOR_ID.test(id))) throw new GatewayReadError('unavailable');

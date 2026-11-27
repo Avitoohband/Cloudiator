@@ -4,6 +4,7 @@ import { isFriendCommandKind, type FriendProfile, type FriendsPage, type Friends
 import { isHomeCommandKind, type HomeGuest, type HomeNotices, type HomeOwner, type HomeRead } from '@contracts/homes';
 import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonPartiesReadRequest } from '@contracts/parties';
 import type { PveRolesReadRequest, PveRolesState } from '@contracts/roles';
+import { isRotationCommandKind, isRotationMutationValue, parseScheduleRotationsRead, type RotationReadRequest, type ScheduleRotationsRead } from '@contracts/rotations';
 import type { ReplayLook } from '../../game/replay-looks';
 import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
@@ -66,6 +67,7 @@ export interface GameGateway {
   sparReplay?(sparId: string): Promise<FriendSparReplay>;
   dungeonParties?(targetId?: string): Promise<DungeonPartiesRead>;
   readPveRoles?(): Promise<PveRolesState>;
+  readRotations?(): Promise<ScheduleRotationsRead>;
   deep?(): Promise<DeepRead>;
   homeOwner?(): Promise<HomeOwner>;
   homeNotices?(cursor?: string): Promise<HomeNotices>;
@@ -264,7 +266,7 @@ export function createLiveGateway(): GameGateway {
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | SupporterShopReadRequest | PveRolesReadRequest):
+  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | SupporterShopReadRequest | PveRolesReadRequest | RotationReadRequest):
     Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean; status: number }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
@@ -278,7 +280,7 @@ export function createLiveGateway(): GameGateway {
       return { sent: true, result: await response.json() as unknown, httpOk: response.ok, status: response.status };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
   }
-  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | PveRolesReadRequest): Promise<T> {
+  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | PveRolesReadRequest | RotationReadRequest): Promise<T> {
     return read(async () => {
       const answer = await post(input);
       if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
@@ -326,6 +328,11 @@ export function createLiveGateway(): GameGateway {
     homeNotices: cursor => readSocial<HomeNotices>({ kind: 'read-homes', pane: 'notifications', ...(cursor ? { cursor } : {}) }),
     homeVisit: targetId => readSocial<HomeGuest>({ kind: 'read-homes', pane: 'visit', targetId }),
     readPveRoles: () => readSocial<PveRolesState>({ kind: 'read-pve-roles' }),
+    async readRotations() {
+      const value = parseScheduleRotationsRead(await readSocial<unknown>({ kind: 'read-rotations' }));
+      if (!value) throw new GatewayReadError('unavailable');
+      return value;
+    },
     async dungeonParties(targetId) {
       const value = await readSocial<DungeonPartiesRead>({ kind: 'read-dungeon-parties', ...(targetId ? { targetId } : {}) });
       if (!Number.isSafeInteger(value.slotIndex) || !Array.isArray(value.invites) || !Array.isArray(value.friends)
@@ -347,7 +354,7 @@ export function createLiveGateway(): GameGateway {
     },
     async command<T>(input: CommandInput): Promise<CommandResult<T>> {
       // A presence has no receipt: it goes through `sendPresence`.
-      if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
+      if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !isRotationCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'claim-season-day', 'claim-season-reward',
         'plan-deep', 'cancel-deep', 'save-pve-role'].includes(input.kind)) {
@@ -357,6 +364,10 @@ export function createLiveGateway(): GameGateway {
       if (!answer.sent) return answer.refusal;
       const { result, httpOk } = answer;
       if (result && typeof result === 'object' && 'ok' in result) {
+        if (isRotationCommandKind(input.kind) && result.ok === true && httpOk) {
+          if (!('value' in result) || !isRotationMutationValue(result.value)) return { ok: false, code: 'unavailable' };
+          if (!('receiptId' in result)) return { ok: true, receiptId: '', value: result.value as T };
+        }
         if (result.ok === true && httpOk && 'receiptId' in result && typeof result.receiptId === 'string' && 'value' in result) return result as CommandResult<T>;
         // A read mark writes no receipt (like a presence, but it answers a value): its success is `{ ok: true, value: { messageId } }`
         // for the message that was asked. It is reported with an empty receipt id, because it has none and every other command's

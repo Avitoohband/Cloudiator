@@ -108,6 +108,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'public.operation_receipts': { retention: 'permanent', compactAfterSlots: RETENTION.summarySlots },
   'public.gladiators': { retention: 'player' }, 'public.builds': { retention: 'player' }, 'public.schedules': { retention: 'player' },
   'public.schedule_revisions': { retention: 'player' }, 'public.wallets': { retention: 'player' }, 'private.wallet_checkpoints': { retention: 'player' },
+  // SQL48: one bounded rotation row and at most four dated override rows per character.
+  'private.schedule_rotations': { retention: 'player' }, 'private.schedule_day_overrides': { retention: 'player' },
   'public.item_instances': { retention: 'player' }, 'public.owned_cosmetics': { retention: 'player' }, 'public.pending_build_items': { retention: 'player' },
   'private.pending_build_preparations': { retention: 'player' }, 'public.public_profiles': { retention: 'player' },
   'public.world_actors': { retention: 'player' }, 'private.market_listings': { retention: 'player' }, 'public.market_offers': { retention: 'player' },

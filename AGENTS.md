@@ -598,6 +598,13 @@ filter matches the full name with them. Observed: the raids build's
 separator-aware filter excluded all 22 intended cases. Adopted as guidance, not
 separately tested.
 
+Avi approved this addition on 2026-11-27 (new-maps lesson): a test-name filter
+applies only after Vitest has loaded the file, so before a restricted run list
+the test files that touch blocked paths while their modules load (loopback,
+junctions, dotenv, home-directory caches) and exclude those files by path.
+Observed in the new-maps run, where name-only exclusions came too late for such
+files. Adopted as guidance, not separately tested.
+
 Avi approved on 2026-11-26 (Windows probe lesson): put the test-name exclusion
 regexes in the temporary Vitest config, not on the command line, because `npx`
 on Windows strips regex anchors such as `^` from arguments. Probe the filter

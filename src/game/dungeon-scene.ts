@@ -147,7 +147,20 @@ export function dungeonFrame(dungeon: ScenicDungeon, journey: JourneyMap, state:
   let anchor = pose ? worldToScreen(pose.x, pose.y) : tileCentre(journey.points.start.x, journey.points.start.y);
   if (route?.to === 'search-4') {
     const stage = groups[3].partyAnchor;
-    anchor = pose?.walking ? { ...anchor, x: Math.min(anchor.x, stage.x) } : stage;
+    if (!pose?.walking) {
+      anchor = stage;
+    } else if (journey.encounters.length === 3) {
+      // In the original dungeons, the final search point is the major's own tile.
+      anchor = { ...anchor, x: Math.min(anchor.x, stage.x) };
+    } else {
+      // The party's marked tile is beside the major. Ease the short offset into formation near arrival,
+      // keeping the walked route intact when the party approaches from either side of the screen.
+      const target = journey.points['search-4'];
+      const arrival = tileCentre(target.x, target.y);
+      const distance = Math.hypot(anchor.x - arrival.x, anchor.y - arrival.y);
+      const blend = Math.max(0, 1 - distance / 16);
+      anchor = { x: anchor.x + (stage.x - arrival.x) * blend, y: anchor.y + (stage.y - arrival.y) * blend };
+    }
   }
   let follow = pose?.follow ? worldToScreen(pose.follow.x, pose.follow.y) : anchor;
   const drawingFight = fight && route?.then === 'fight' && FIGHTS[fight.ordinal - 1] === route.to;

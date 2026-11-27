@@ -151,3 +151,13 @@ Braces stand for server or catalog values. Dates use the game’s clock display.
 4. **Should the dragon rescue require a Skychain Bastion boss win?** Decided 2026-11-26: Avi approved the recommended answer. Require the win for the rescue quest. Any eligible level-30 friend can join the Aerie as a helper.
 
 **Original maps, 2026-11-26.** Avi requires new layouts for Ironwake Redoubt and The Cinder Aerie. Generate each route, terrain, props and landmarks from deterministic code. Ironwake crosses a fortified flood basin and bends around the winch defenses. The Aerie climbs narrow volcanic ledges and crosses the ash bridge to the signal ledge. Compare the generated layouts with every expedition map and keep the eight PvE-30 places in their separate redraw. [Map review](../../../.superpowers/design/2026-11-26-raids/maps/)
+
+## Approvals after the build (2026-11-27)
+
+- **Maps.** Avi approved both new map layouts from the previews: Ironwake Redoubt (a walled harbour fortress over water,
+  five stops) and The Cinder Aerie (a volcanic aerie with an ash bridge and the dragon's lair, four stops), under his
+  2026-11-26 rule that new places get new maps.
+- **Texts added during the build.** Avi approved all as written: "Raid cancelled. Your usual schedule applies.", "Leave
+  your other planned activity first.", "This raid overlaps a tournament you're in.", "Your weekly result is still being
+  settled.", "Veyr closes its guard." and the enemy names Gate sentry, Winch runner, Winch guard, Floodwall sentry, Wall
+  archer, Yard runner, Ironwake Captain, Yard archer, Cinder runner, Hatch guard and Ashcaller.

@@ -325,3 +325,10 @@ Avi's promotion plan of 2026-11-26.
      woodland and mountain layouts; each new 2.0 place now gets its own layout (the four new expeditions, the three upper
      dungeons, The Deep, the raid and the dragon dungeon). Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future
      Updates draft](../../game-info/future-updates.draft.json).
+
+119. **Every class and role in the new content (Avi, 2026-11-27).** After the class and role coverage check
+     (docs/balance/2026-11-27-class-coverage.md, on its branch until it merges), Avi chose "Strengthen bows + show build
+     tips", "Re-tune for prepared players", then "Opt-in harder mode" (one set of boss numbers could not fit both entry and
+     prepared players), "Yes, and fix the 3 Duelist builds" (two potions count as normal preparation) and approved the
+     build-tips mockup with the recommended answers. Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates
+     draft](../../game-info/future-updates.draft.json).

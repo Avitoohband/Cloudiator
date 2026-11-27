@@ -856,3 +856,10 @@ caches unchanged.
   rotations mockup, corrected with a fixed-width frame.
 
 Both rules as general practice are adopted, not separately tested.
+
+Avi approved a third supplement on 2026-11-27 (build-tips mockup lesson): when you
+capture screenshots while other edits run in parallel in the same worktree, render
+from a sealed local copy of the source taken before the capture, and if Turbopack
+cannot resolve shared dependencies from a linked `node_modules`, use the installed
+Webpack build instead. Observed in the build-tips mockup captures. Adopted as
+guidance, not separately tested.

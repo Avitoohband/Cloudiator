@@ -197,6 +197,18 @@
       "title": "The Pioneer title",
       "body": "Create your gladiator before 2.0 launches, and it receives the Pioneer title when 2.0 arrives. Thank you for playing early.",
       "patch": "2.0"
+    },
+    {
+      "id": "build-tips",
+      "title": "Build tips for every class",
+      "body": "Short tips next to your attribute points, and a Preparation row before expeditions, dungeons and The Deep, show what helps your class and role. Bows and spears get stronger at levels 15 to 30.",
+      "patch": "2.0"
+    },
+    {
+      "id": "hard-mode",
+      "title": "A harder mode for The Deep and dungeons",
+      "body": "Well-prepared players can choose a harder version of The Deep and the dungeons, with tougher bosses and better rewards. The normal versions stay as they are.",
+      "patch": "2.0"
     }
   ]
 }

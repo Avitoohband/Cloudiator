@@ -265,13 +265,16 @@ const SERVICE_ROLE = [
   'function private.close_season(bigint, bigint): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): settlement takes the drunk health potions from the stacks still held.
   'function private.consume_health_potions(uuid, integer): EXECUTE',
+  'function private.cosmetic_event_now(): EXECUTE',
   'function private.coupon_code_digest(text): EXECUTE',
+  'function private.crossover_activity_title(): EXECUTE',
   'function private.dependencies_ready(uuid): EXECUTE',
   'function private.dungeon_party_active(uuid, bigint): EXECUTE',
   'function private.dungeon_party_required_level(text): EXECUTE',
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
   'function private.economy_tournament_slot(bigint): EXECUTE',
   'function private.evening_rating_gain(bigint, bigint): EXECUTE',
+  'function private.event_sale_refusal(text, timestamp with time zone): EXECUTE',
   'function private.expedition_rewards(uuid, jsonb): EXECUTE',
   'function private.expire_seller_listings(uuid, bigint): EXECUTE',
   'function private.founder_cutoff_ms(): EXECUTE',
@@ -321,6 +324,7 @@ const SERVICE_ROLE = [
   'function private.index_league_v3(bigint, bigint, numeric): EXECUTE',
   'function private.initial_schedule_revision(): EXECUTE',
   'function private.inventory_command(uuid, uuid, jsonb, text): EXECUTE',
+  'function private.is_event_skin_sku(text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
   'function private.league_rank(text): EXECUTE',
   'function private.live_home_invites(uuid, boolean, timestamp with time zone): EXECUTE',
@@ -441,6 +445,7 @@ const SERVICE_ROLE = [
   'function public.coordinate_work(): EXECUTE',
   'function public.create_gladiator(uuid, uuid, jsonb): EXECUTE',
   'function public.create_listing(uuid, uuid, jsonb): EXECUTE',
+  'function public.crossovers_read(uuid, bigint, uuid, uuid): EXECUTE',
   'function public.deep_command(uuid, uuid, jsonb): EXECUTE',
   'function public.deep_read(uuid): EXECUTE',
   'function public.discard_item(uuid, uuid, jsonb): EXECUTE',
@@ -512,6 +517,8 @@ const SERVICE_ROLE = [
   // private.charge_command_day.
   'relation private.command_days: INSERT,SELECT,UPDATE',
   'relation private.coordinator: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.cosmetic_event_offers: SELECT',
+  'relation private.cosmetic_events: SELECT',
   // 2.0 payments (SQL36 section 6): redeem_coupon updates the UTC-day failure counter and the coupon's use count, and records a redemption.
   'relation private.coupon_failures: INSERT,SELECT,UPDATE',
   'relation private.coupon_redemptions: INSERT,SELECT',
@@ -524,6 +531,7 @@ const SERVICE_ROLE = [
   'relation private.dungeon_results: DELETE,INSERT,SELECT',
   'relation private.dungeon_run_members: DELETE,INSERT,SELECT',
   'relation private.dungeon_runs: DELETE,INSERT,SELECT',
+  'relation private.event_title_days: INSERT,SELECT',
   'relation private.expedition_plans: DELETE,INSERT,SELECT',
   // S-01 (2.0, M38): each account's free-change budget (game day and count), upserted by private.charge_free_change.
   'relation private.free_changes: INSERT,SELECT,UPDATE',
@@ -1540,6 +1548,24 @@ describe('release access matrix', () => {
     for (const signature of endpoints) {
       expect(await sql`select prosecdef as definer,proconfig as config from pg_proc where oid=to_regprocedure(${signature})`)
         .toEqual([{ definer: false, config: ['search_path=""'] }]);
+    }
+  });
+
+  it('keeps cosmetic event config and progress private and the read RPC service-only', async () => {
+    for (const name of ['private.cosmetic_events', 'private.cosmetic_event_offers', 'private.event_title_days']) {
+      expect(await sql`select relrowsecurity as rls,has_table_privilege('anon',oid,'SELECT') as anon,
+        has_table_privilege('authenticated',oid,'SELECT') as authenticated from pg_class where oid=${name}::regclass`)
+        .toEqual([{ rls: true, anon: false, authenticated: false }]);
+    }
+    const ownerFunctions = ['private.stage_cosmetic_event(text,timestamp with time zone,timestamp with time zone,text)',
+      'private.publish_cosmetic_event(text)', 'private.cancel_cosmetic_event(text)', 'private.hide_cosmetic_event(text)',
+      'private.set_cosmetic_event_checkout_paused(text,boolean)', 'private.purge_event_title_days(integer)',
+      'private.replace_cancelled_cosmetic_event(text,text,timestamp with time zone,timestamp with time zone,text)'];
+    for (const signature of ['public.crossovers_read(uuid,bigint,uuid,uuid)', ...ownerFunctions]) {
+      expect(await sql`select prosecdef as definer,proconfig as config,
+        has_function_privilege('anon',oid,'EXECUTE') as anon,has_function_privilege('authenticated',oid,'EXECUTE') as authenticated,
+        has_function_privilege('service_role',oid,'EXECUTE') as service from pg_proc where oid=${signature}::regprocedure`)
+        .toEqual([{ definer: false, config: ['search_path=""'], anon: false, authenticated: false, service: !ownerFunctions.includes(signature) }]);
     }
   });
 

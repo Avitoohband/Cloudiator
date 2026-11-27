@@ -36,6 +36,8 @@ import { FeedbackDialog } from './FeedbackDialog';
 import { MyFeedback } from './MyFeedback';
 import { useMinuteNow } from '../schedule/use-minute-now';
 import { LookDisclaimer } from './LookDisclaimer';
+import { CrossoverDetail } from '../events/CrossoverDetail';
+import { CROSSOVER_TEXT } from '../events/crossover-text';
 import { levelUpLine, notificationLines, watchLabel } from './notifications';
 import { restedNoteLines } from '../schedule/stamina-text';
 import type { RestedActivity } from '../../lib/api/reads';
@@ -125,7 +127,8 @@ const restedRows = (rests: readonly RestedActivity[]): RestedRow[] =>
 const isRested = (row: GameNotification | RestedRow): row is RestedRow => 'rested' in row;
 
 export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, loadNotifications, loadPatches, read, seeNotifications, changeLook, onClose, history, initialTab, initialRow, watch, latestPatch = null,
-  titles, feedback, rules = RULES_V2, demotions, social, friendNotices, dungeonInvites, homeInvites, homeNotices, soundOwnerId }: MessagingActions & {
+  titles, feedback, rules = RULES_V2, demotions, social, friendNotices, dungeonInvites, homeInvites, homeNotices, soundOwnerId, crossovers,
+  initialEventMessageId }: MessagingActions & {
   id: string;
   inbox: Inbox;
   /** The owner's titles, the title worn now and the Wear and "Choose a title" actions (patch 1.7); absent shows no title. */
@@ -136,6 +139,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   initialTab?: Tab | 'feedback';
   /** Patch 1.9 Task 31: the result (its activity id) a Watch left from; Notifications opens on the page that holds it. */
   initialRow?: string;
+  initialEventMessageId?: number;
   /** Opens the panel on Patch history, with that patch open (null: the newest). */
   history?: { patch: string | null };
   /** The server's newest patch (the sync's), for Patch history's "Patch 1.5 is out". */
@@ -172,6 +176,8 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   }, [watch]);
   const [visitedNotifications, setVisitedNotifications] = useState(tab === 'notifications');
   const [current, setCurrent] = useState<number | string | null>(null);
+  const [eventMessageId, setEventMessageId] = useState(initialEventMessageId ?? null);
+  const eventOpener = useRef<HTMLButtonElement>(null);
   // Patch history over the list: the patch it opens at, and the note whose number opened it (Back to messages returns to its row).
   const [patches, setPatches] = useState<{ patch: string | null; from: number | null } | null>(history ? { patch: history.patch, from: null } : null);
   // The time the account had seen results up to when the panel opened: the rows after it are marked new for as long as the panel is open.
@@ -494,11 +500,22 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
   const privateNoticesPending = [friendNotices, homeNotices].some(feed => feed && !feed.failed && !feed.ready);
   // "Choose a title": the panel closes (the focus back on the Messages button) and the picker opens on My gladiator, with the focus in it.
   const chooseTitle = () => { onClose(); titles?.choose(); };
+  const viewingEvent = eventMessageId !== null && !!crossovers;
+  const leaveEvent = () => {
+    if (initialEventMessageId === eventMessageId) {
+      onClose();
+      window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-open-crossover="${eventMessageId}"]`)?.focus({ preventScroll: true }));
+      return;
+    }
+    setEventMessageId(null);
+    window.requestAnimationFrame(() => eventOpener.current?.focus({ preventScroll: true }));
+  };
 
   return (
     <section ref={root} id={id} className={styles.panel} aria-label="Messages" data-testid="messages-panel">
       <div className={styles.head}>
-        {mine && !detail && !patches ? <button type="button" className={styles.back} data-feedback-back="" onClick={closeMine}><Chevron />Back to messages</button>
+        {viewingEvent ? <button type="button" className={styles.back} data-event-back="" onClick={leaveEvent}><Chevron />Back to messages</button>
+          : mine && !detail && !patches ? <button type="button" className={styles.back} data-feedback-back="" onClick={closeMine}><Chevron />Back to messages</button>
           : patches && !detail ? <button type="button" className={styles.back} onClick={closeHistory}><Chevron />Back to messages</button>
           : detail ? <button ref={back} type="button" className={styles.back} onClick={() => setCurrent(null)}><Chevron />Back to messages</button>
           : <div role="tablist" aria-label="Messages and notifications" className={styles.tabs}>
@@ -514,7 +531,10 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
         <button type="button" className={styles.close} aria-label="Close messages" onClick={onClose}><Cross /></button>
       </div>
       <PagingScope className={styles.paged} bodyClassName={styles.body}>
-        {detail ? (
+        {crossovers && eventMessageId !== null ? <CrossoverDetail key={eventMessageId} messageId={eventMessageId}
+          actions={{ ...crossovers, shop: () => { onClose(); crossovers.shop(); }, schedule: () => { onClose(); crossovers.schedule(); },
+            looks: () => { onClose(); crossovers.looks(); }, titles: () => { onClose(); crossovers.titles(); } }} />
+          : detail ? (
           <article className={styles.detail} aria-labelledby={`${ids}-title`}>
             <span className={styles.rowTop} data-row-top="">
               <span className={`${styles.tag} ${TAG_CLASS[detail.kind]}`}>{rowTag(detail.kind)}</span>
@@ -526,6 +546,9 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
             {detail.action === 'change-look' && <div className={styles.action}>
               <button type="button" className={styles.actionButton} onClick={() => { onClose(); changeLook(); }}>Change look</button>
               <LookDisclaimer />
+            </div>}
+            {crossovers && detail.action === 'open-event' && typeof detail.id === 'number' && <div className={styles.action}>
+              <button ref={eventOpener} type="button" className={styles.actionButton} onClick={() => setEventMessageId(Number(detail.id))}>{CROSSOVER_TEXT.view}</button>
             </div>}
           </article>
         ) : mine && feedback ? (

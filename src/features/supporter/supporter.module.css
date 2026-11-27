@@ -6,6 +6,14 @@
 .card h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; color: #f5dfa5; font-size: 1rem; }
 .card h3 > span { flex: 0 0 auto; image-rendering: pixelated; }
 .skins > h2 { margin: 0; color: #f5dfa5; font-size: 1.05rem; }
+.eventSale, .eventOrders { border: 1px solid #675831; border-radius: 8px; padding: 14px; margin: 14px 0; background: #242019; }
+.eventSale h2, .eventOrders h2 { margin: 0; color: #f5dfa5; font-size: 1.1rem; }
+.eventEyebrow { color: #edce85; font-weight: 700; }
+.eventCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-top: 12px; }
+.eventOrder { padding: 12px 0; border-bottom: 1px solid #565044; }
+.eventOrder h3 { margin: 0; color: #f5dfa5; font-size: 1rem; }
+.eventActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.eventActions:not(:empty) { padding-top: 12px; }
 .skinThumbnail, .skinPreview { display: grid; justify-items: center; overflow: hidden; background: #171b23; border-radius: 6px; }
 .skinThumbnail { min-height: 64px; margin-top: 8px; }
 .skinPreview { min-height: 128px; margin-top: 10px; }

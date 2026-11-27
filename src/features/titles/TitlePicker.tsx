@@ -16,7 +16,7 @@ import type { OwnerState, PrestigeAward } from '@contracts/reads';
 import { titleById } from '@domain/titles';
 import type { GameGateway } from '../../lib/api/gateway';
 import { NO_TITLE, titleName, wornTitleText } from './title-text';
-import { LATER_TITLES, NO_TITLE_LINE, pickerCounts, pickerGroups, wornStatus, type PickerRow } from './title-picker';
+import { LATER_TITLES, NO_TITLE_LINE, pickerCounts, pickerGroups, wornStatus, type CrossoverTitleState, type PickerRow } from './title-picker';
 import { WEAR_REFUSED, answeredTitle, keepsWearAttempt, wearAttemptFor, wearRefusal, type WearAttempt } from './title-wear';
 import { readNewTitles, markTitlesSeen } from './titles-seen';
 import { Pager } from '../paging/Pager';
@@ -63,7 +63,7 @@ function Locked({ row }: { row: PickerRow }) {
   </div>;
 }
 
-export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview = false }: {
+export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview = false, crossoverEvent }: {
   /** The owner, its `wornTitle` the title shown as worn now (the shell's, which a wear answer sets at once). */
   owner: OwnerState;
   /** Commands, and the owner's public profile for Champion's latest first place (read only when it holds Champion). */
@@ -79,6 +79,7 @@ export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview 
   onClose(status: string | null): void;
   /** The fixture preview takes no commands: a refusal says so, instead of inviting another try. */
   preview?: boolean;
+  crossoverEvent?: CrossoverTitleState | null;
 }) {
   const worn = titleById(owner.wornTitle) ? owner.wornTitle : null;
   // The picker is keyed by its gladiator: a wear's answer is told for this one.
@@ -95,8 +96,8 @@ export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview 
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId(), group = useId();
-  const groups = useMemo(() => pickerGroups(owner, view), [owner, view]);
-  const counts = pickerCounts(owner);
+  const groups = useMemo(() => pickerGroups(owner, view, crossoverEvent), [owner, view, crossoverEvent]);
+  const counts = pickerCounts(owner, crossoverEvent);
   // Patch 1.9 Task 31: the choices are one paged sequence of 8 (No title first, then each family's rows); a page shows each family's name over
   // its rows on the page. Earned and All go back to page 1. The choice itself is kept while its row is on another page.
   // In All the "4 more arrive later" line follows the rows on the last page (it never takes a page of its own).
@@ -237,7 +238,7 @@ export function TitlePicker({ owner, gateway, refresh, onWorn, onClose, preview 
                 ? <Choice group={group} id={row.id} label={row.name} line={row.rule} earned checked={choice === row.id} isNew={fresh.has(row.id)} onChoose={choose} />
                 : <Locked row={row} />}</div>))}
           </fieldset>)}
-          {view === 'all' && (paged.page === 0 || paged.page === (paged.pages ?? 1)) && <p className={styles.later}>{LATER_TITLES}</p>}
+          {owner.rulesVersion !== 'v4' && view === 'all' && (paged.page === 0 || paged.page === (paged.pages ?? 1)) && <p className={styles.later}>{LATER_TITLES}</p>}
         </div>
         <PanelFooter><Pager list={paged} show /></PanelFooter>
       </PagingScope>

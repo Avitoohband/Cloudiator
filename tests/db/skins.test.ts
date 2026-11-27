@@ -97,7 +97,7 @@ describe('account-owned skins (SQL41)', () => {
   it('adds three one-time USD catalog products under the existing checkout switch and rejects unknown SKUs', async () => {
     expect(settings?.checkout_enabled).toBe(false);
     expect(await sql`select sku,amount_minor,currency,renown_price,max_per_account from public.paid_catalog
-      where starts_with(sku,'skin:') order by sort`).toEqual(skinIds.map(skin => ({
+      where sku in ${sql(skinIds.map(skuOf))} order by sort`).toEqual(skinIds.map(skin => ({
         sku: skuOf(skin), amount_minor: 299, currency: 'USD', renown_price: null, max_per_account: 1,
       })));
     const owner = await fighter();

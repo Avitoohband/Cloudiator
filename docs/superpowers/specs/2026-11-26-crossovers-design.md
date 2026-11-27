@@ -1,6 +1,6 @@
 # Limited-time skins and titles · Cloudiator 2.0 design
 
-Proposed for Avi’s review. The [clickable mockup](../../../.superpowers/design/2026-11-26-crossovers/mockup.html) uses sample dates and simulated checkout states. [Mockup review notes and copy](../../../.superpowers/design/2026-11-26-crossovers/README.md)
+Approved by Avi on 2026-11-26. The [clickable mockup](../../../.superpowers/design/2026-11-26-crossovers/mockup.html) uses sample dates and simulated checkout states. [Mockup review notes and copy](../../../.superpowers/design/2026-11-26-crossovers/README.md)
 
 ## Why and goals
 
@@ -47,7 +47,7 @@ The dates, price and progress below are examples. Show a localized date and time
 
 ## Data, server and operations
 
-All names below are proposed. Add **SQL47** after SQL46 and generate a new migration **after M43 and any intervening 2.0 migrations**. Inspect the latest function bodies at implementation. Deploy database, compatible Edge and worker, and compatible client before enabling either event offers or the 2.0 Maximus evaluator. Stage the example event as a draft with checkout disabled. [Migration workflow](../../operations/migrations.md) · [SQL46 activities and roles](../../../supabase/sql/46-roles.sql)
+Add **SQL49** after the other batch-2 sources and generate a new migration **after M43 and any intervening 2.0 migrations**. Inspect the latest function bodies at implementation. Deploy database, compatible Edge and worker, and compatible client before enabling either event offers or the 2.0 Maximus evaluator. Stage the example event as a draft with checkout disabled. [Migration workflow](../../operations/migrations.md) · [SQL46 activities and roles](../../../supabase/sql/46-roles.sql)
 
 | Area | Shape and rules |
 | --- | --- |
@@ -75,10 +75,11 @@ Preserve the existing account → order/provider → gladiator/entitlement lock 
 
 - Replay identical schedules and seeds with the event disabled, live, closed, and the skin owned or equipped. Compare frozen builds, RNG, fight logs, XP/level/role XP, stamina, loot, Gold, renown, League, season points, trophy eligibility and bag usage. Expected difference is exactly zero outside the title proof/holding, cosmetic ownership and display. Test public looks with the slot absent, explicit `null`, and an owned event skin. Compare active and ended web/phone cards with Show gear on and off.
 - Measure a 14-day sample with level 1, intermediate, and capped characters using the existing expedition win rates and light, regular and intensive schedules. Report the share reaching three distinct game days, median time to earn, and extra trips/ordinary rewards if players change their behavior. Check that casual and newly eligible players have enough feasible attempts using Woodland Path. Examine whether high-level players overfarm a safe route and whether choosing a simpler route shifts tier-appropriate play. For Maximus use the existing depth-30 simulation, real eligible holdout builds, no potion and ordinary potion strategies. Report first-clear share and weekly attempts using legal earned gear, with a no-role baseline and all four roles represented. Adjust the objective before publication if the results miss the intended accessibility or prestige. [PvE-30 balance guidance](2026-11-26-pve30-design.md#balance-plan-and-release-verification)
+- Claude’s 2026-11-27 ruling keeps the approved three-day rule for any expedition. The accessibility gate uses a registered guided route on fresh seeds. Measure Sunbreak Summit separately against the PvE-30 reference band for reporting. The approved player copy applies. [Balance evidence](../../balance/2026-11-26-crossovers-sim.md)
 - Future implementation tests cover draft visibility, double publication, malformed actions, pause/close and stale tabs, early/at/late cutoff, distinct days, delayed settlements, losses, bots, friendly spar, fabricated proof, replay, concurrent grants, already-held titles and rejected owner writes. Verify checkout with controlled fake provider cases for pre-cutoff capture with late status, post-cutoff start, return and reconciliation, price mismatch, duplicate and out-of-order callbacks, wrong owner, returned old order, verified refund, replacement order and keyboard focus. Use the repository’s clean migration-only replay, fingerprint, source/replay lint, advisors and access matrix. Verify supported widths without overlapping build and browser output. [Verification gates](../../operations/verification-gates.md)
 
 ## Open questions for Avi
 
-1. **How should Maximus be earned?** Clear The Deep at depth 30 (**recommended**) · Clear all four depths.
-2. **What should earn Vigil Keeper?** Win an expedition on three different game days (**recommended**) · Win any three expeditions during the event, including the same game day.
-3. **How long should the original event run?** 14 days at the standard $2.99 USD skin price (**recommended**) · Seven days at the same price. The dates in the mockup are examples.
+1. **How should Maximus be earned?** Decided 2026-11-26: Avi approved the recommended answer. Clear The Deep at depth 30.
+2. **What should earn Vigil Keeper?** Decided 2026-11-26: Avi approved the recommended answer. Win an expedition on three different game days.
+3. **How long should the original event run?** Decided 2026-11-26: Avi approved the recommended answer. Run it for 14 days at the standard $2.99 USD skin price. The dates in the mockup are examples.

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { TITLES_V1 } from '@domain/titles';
+import { TITLE_CATALOG } from '@domain/titles';
 import { isSkinId, type SkinId } from '@domain/skins';
 import type { PaidLooks, PublicActor } from '@contracts/reads';
 import pets from '../../../public/assets/actors/pets.json';
@@ -83,7 +83,8 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
   const { actor } = profile;
   const league = capital(actor.league), title = wornTitleText(actor.title, profile.prestige);
   const titles = showoffTitles(profile.titles, actor.title), lookLine = looksText(looks);
-  const titleTotal = TITLES_V1.filter(entry => entry.measure !== 'pioneer-release' || profile.titles.includes(entry.id)).length;
+  const titleTotal = TITLE_CATALOG.filter(entry =>
+    !['pioneer-release', 'event-expedition-days', 'deep-depth-30'].includes(entry.measure) || profile.titles.includes(entry.id)).length;
   const banner = looks.banner ? bannerFrames[looks.banner]?.frame : null;
   const pet = manifest.pets.find(entry => entry.id === looks.pet);
   const petFrame = pet ? petAnimations[pet.animations.sit.se]?.frames[0] : null;

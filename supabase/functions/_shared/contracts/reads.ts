@@ -181,7 +181,7 @@ export type MessageBlock = { p: string } | { li: string };
  * `recipient_id`; every other kind is for everyone), and the owner read's unread count counts it for that account only.
  */
 export type GameMessage = {
-  id: number; kind: 'patch-notes' | 'admin' | 'team-reply'; title: string; preview: string; body: MessageBlock[]; action: 'change-look' | null; publishedAtMs: number;
+  id: number; kind: 'patch-notes' | 'admin' | 'team-reply'; title: string; preview: string; body: MessageBlock[]; action: 'change-look' | 'open-event' | null; publishedAtMs: number;
 };
 /** Whitelisted public projection: never spread an OwnerState into this shape. */
 export type CampLocation = 'orientation' | 'camp' | 'training' | 'rest' | 'arena' | 'tournament'

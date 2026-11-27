@@ -17,7 +17,7 @@ import { STAMINA_POTION } from '@domain/potions';
 import { isElementProfile, isPveRole, isPveVersion, PVE_ABILITIES, PVE_ELEMENTS, type PveRole, type PveElementId } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V4 } from '@domain/rules-v4';
-import { TITLES_V1, titleById } from '@domain/titles';
+import { TITLE_CATALOG, titleById } from '@domain/titles';
 import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournament-id';
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
 import { patchSortKey, type PatchEntry } from '../patch';
@@ -248,10 +248,10 @@ export function publicBuildOf(value: unknown): PublicBuild | null {
   }
   return { stance: value.stance as Stance, allocations, equipment };
 }
-/** Earned ids only, never source or timestamp metadata; malformed/unknown lists have no known titles. */
+/** Earned ids only. Keep known titles alongside an ID from a newer catalog. */
 export function publicTitlesOf(value: unknown): string[] {
-  if (!Array.isArray(value) || value.some(id => titleById(id) === null)) return [];
-  return TITLES_V1.filter(title => value.includes(title.id)).map(title => title.id);
+  if (!Array.isArray(value) || value.some(id => typeof id !== 'string')) return [];
+  return TITLE_CATALOG.filter(title => value.includes(title.id)).map(title => title.id);
 }
 function achievementsOf(value: unknown): Achievements | null {
   if (!record(value) || !count(value.arenaWins) || !count(value.dungeonClears) || !count(value.expeditionsWon)
@@ -524,9 +524,11 @@ export async function readMessages(client: SupabaseClient): Promise<GameMessage[
   const messages: GameMessage[] = [];
   for (const row of rows.slice(0, MESSAGES_PAGE)) {
     const body = messageBlocks(row.body), id = Number(row.id), publishedAtMs = Number(row.published_at_ms);
-    if ((row.kind !== 'patch-notes' && row.kind !== 'admin' && row.kind !== 'team-reply') || (row.action !== null && row.action !== 'change-look') || typeof row.title !== 'string'
+    const action = row.action;
+    if (action !== null && action !== 'change-look' && (action !== 'open-event' || row.kind !== 'admin')) continue;
+    if ((row.kind !== 'patch-notes' && row.kind !== 'admin' && row.kind !== 'team-reply') || typeof row.title !== 'string'
       || typeof row.preview !== 'string' || body === null || !Number.isSafeInteger(id) || !Number.isSafeInteger(publishedAtMs)) continue;
-    messages.push({ id, kind: row.kind, title: row.title, preview: row.preview, body, action: row.action, publishedAtMs });
+    messages.push({ id, kind: row.kind, title: row.title, preview: row.preview, body, action, publishedAtMs });
   }
   return messages;
 }

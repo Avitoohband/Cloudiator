@@ -209,6 +209,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // The cutover marker and operator registry are bounded configuration. Linked sign-up attribution expires at 90 days.
   'private.pioneer_launch': { retention: 'singleton' }, 'private.signup_source_codes': { retention: 'singleton' },
   'private.signup_sources': { retention: 'operational', windowSlots: RETENTION.summarySlots },
+  'private.cosmetic_events': { retention: 'singleton' }, 'private.cosmetic_event_offers': { retention: 'singleton' },
+  // At most three proof rows per player for each event, kept permanently when the player earned the title.
+  'private.event_title_days': { retention: 'player' },
   // Season pass audit records are bounded at 28 UTC days and four cosmetic grants per owner and published pass.
   'private.season_pass_days': { retention: 'player' }, 'private.season_pass_reward_claims': { retention: 'player' },
   // The release definitions and normalized entitlement catalog only grow with operator-published content.

@@ -59,6 +59,8 @@ export function progressText(title: TitleDefinition, progress: TitleProgress, le
   const opens = TRIP_LEVEL[title.measure];
   if (opens !== undefined && value === 0 && level < opens) return `Opens at level ${opens}`;
   switch (title.measure) {
+    case 'deep-depth-30': return level < 30 ? 'Opens at level 30' : '0 of 1';
+    case 'event-expedition-days': return `${count(value)} of ${count(title.threshold)} game days`;
     case 'arena-best-streak': return `Best run ${count(value)} of ${count(title.threshold)}`;
     case 'tiers-of-one': return `Best item: ${count(value)} of ${count(title.threshold)} tiers`;
     case 'rarities-of-one': return `Best item: ${count(value)} of ${count(title.threshold)} rarities`;

@@ -311,3 +311,24 @@ Avi's promotion plan of 2026-11-26.
      before 2.0 launches receives the Pioneer title in 2.0, and posts say "Join before 2.0 and earn the Pioneer title."
      Sign-ups record the campaign link that brought them (kept 90 days) for the weekly review. [Design](2026-11-26-pioneer-design.md).
      Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).
+
+117. **Batch 2 approved (Avi, 2026-11-26).** Avi approved all three batch-2 mockups with the recommended answers:
+     [Raids and the dragon](2026-11-26-raids-design.md) (Ironwake Redoubt, a level-27 solo or party raid over the
+     afternoon and evening; The Cinder Aerie, a level-30 party dungeon with the dragon Veyr and Prince Tavin, ideas 44 and
+     103), [Plan several game days ahead](2026-11-26-rotations-design.md) (a three-game-day rotation from level 5) and
+     the [event system and Maximus title](2026-11-26-crossovers-design.md) (Lantern Vigil as the first original event;
+     Maximus for clearing The Deep at depth 30, idea 104). The specs merge into 2.0 with their builds. Placed in the 2.0
+     [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).
+
+118. **Entirely new maps for new places (Avi, 2026-11-26).** "there should be entirely new maps, for raids for instance, high
+     level dungeons and more. the expedition maps should not be reused so much". The PvE-30 places were drawn as recoloured
+     woodland and mountain layouts; each new 2.0 place now gets its own layout (the four new expeditions, the three upper
+     dungeons, The Deep, the raid and the dragon dungeon). Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future
+     Updates draft](../../game-info/future-updates.draft.json).
+
+119. **Every class and role in the new content (Avi, 2026-11-27).** After the class and role coverage check
+     (docs/balance/2026-11-27-class-coverage.md, on its branch until it merges), Avi chose "Strengthen bows + show build
+     tips", "Re-tune for prepared players", then "Opt-in harder mode" (one set of boss numbers could not fit both entry and
+     prepared players), "Yes, and fix the 3 Duelist builds" (two potions count as normal preparation) and approved the
+     build-tips mockup with the recommended answers. Placed in the 2.0 [roadmap](../../ROADMAP.md) and the [Future Updates
+     draft](../../game-info/future-updates.draft.json).

@@ -1,4 +1,5 @@
 -- Cloudiator 2.0: dated raid reservations, segmented v4 combat and Prince Tavin's rescue.
+-- Apply after SQL48 (rotations) and SQL49 (events) in the assembled release source chain.
 begin;
 
 alter table private.coordinator add column if not exists raids_from_slot bigint check (raids_from_slot>=1);
@@ -795,19 +796,330 @@ begin
     'content',r.content,'mode',r.mode,'startSlotIndex',r.start_slot_index,'stage',coalesce(state,'active'),'stages',history,'endAtMs',end_ms));
 end $$;
 
--- BEGIN SQL47 RESTATEMENTS
--- Latest source 46-roles.sql.
+-- BEGIN SQL50 RESTATEMENTS
+-- Latest source 48-rotations.sql.
+create or replace function private.resolve_schedule_slot(gid uuid,owner uuid,target bigint,rules text,use_rotations boolean)
+returns table(schedule_version bigint,choice jsonb,base_choice jsonb,day_choice jsonb,source text,source_revision bigint,
+  rotation_day integer,party_id uuid,party_leader boolean,deep_booking_id uuid,deep_week_start bigint)
+language plpgsql stable security invoker set search_path='' as $$
+declare part text:=private.slot_phase(target); plan private.schedule_rotations%rowtype;
+  template record; pinned jsonb; booked private.deep_bookings%rowtype; party record; booked_raid record;
+begin
+  select r.version,r.choice into schedule_version,choice from public.schedule_revisions r
+    where r.gladiator_id=gid and r.phase=part and r.effective_slot_index<=target
+    order by r.effective_slot_index desc,r.version desc limit 1;
+  source:='daily'; source_revision:=schedule_version;
+  if use_rotations then
+    select p.* into plan from private.schedule_rotations p where p.gladiator_id=gid;
+    select t.* into template from private.rotation_plan_for_slot(plan,target) t;
+    if found then
+      rotation_day:=template.rotation_day; choice:=template.day_plan->part;
+      source:='rotation'; source_revision:=template.version;
+    end if;
+    select o.pins->part into pinned from private.schedule_day_overrides o where o.gladiator_id=gid and o.game_day_index=target/3;
+  end if;
+  base_choice:=choice;
+  if pinned is not null then
+    day_choice:=pinned->'choice'; choice:=day_choice; source:='override'; source_revision:=(pinned->>'version')::bigint;
+  end if;
+
+  -- A started evening is durable, even if new raid admissions are closed. The private date pin and
+  -- rotation remain intact beneath the reservation. A forecast can also show an evening still held
+  -- by a planned afternoon. An opened evening boundary requires an actual started afternoon.
+  if part='evening' then
+    select rr.content,rr.mode,coalesce(dp.version,rb.version) as version into booked_raid
+      from private.raid_run_members rm join private.raid_runs rr on rr.id=rm.run_id
+      join private.raid_bookings rb on rb.id=rr.booking_id left join private.dungeon_parties dp on dp.id=rb.party_id
+      where rm.gladiator_id=gid and rr.start_slot_index=target-1 and rr.content='ironwake-redoubt';
+    if found then
+      choice:=jsonb_build_object('kind','raid','content',booked_raid.content,'mode',booked_raid.mode,'segment',2);
+      source:='raid'; source_revision:=booked_raid.version;
+      return next;
+      return;
+    end if;
+  end if;
+  if rules='v4' and part in ('afternoon','evening') then
+    select rb.content,rb.mode,coalesce(dp.version,rb.version) as version into booked_raid
+      from private.raid_slot_claims rc join private.raid_bookings rb on rb.id=rc.booking_id
+      left join private.boundaries departure on departure.slot_index=rb.slot_index
+      left join private.dungeon_parties dp on dp.id=rb.party_id
+      where rc.gladiator_id=gid and rc.slot_index=target and rb.status='planned' and rb.created_at_ms<rb.slot_index*4800000
+        and (part='afternoon' or not exists(select 1 from private.boundaries opened where opened.slot_index=target))
+        and (case when departure.slot_index is not null then departure.raid_recipe_version=1
+          else private.raid_admission_enabled(rb.slot_index) end);
+    if found then
+      choice:=jsonb_build_object('kind','raid','content',booked_raid.content,'mode',booked_raid.mode,
+        'segment',case when part='afternoon' then 1 else 2 end);
+      source:='raid'; source_revision:=booked_raid.version;
+      return next;
+      return;
+    end if;
+  end if;
+  if part='afternoon' and private.rules_at_least_v2(rules) then
+    select p.id,p.leader_gladiator_id=gid as is_leader,p.dungeon_id,p.dungeon_mode,p.version into party
+      from private.dungeon_party_members m join private.dungeon_parties p on p.id=m.party_id
+      where m.slot_index=target and m.gladiator_id=gid and m.owner_id=owner
+        and m.status='accepted' and m.accepted_at_ms<target*4800000 and p.status='open'
+        and private.raid_level(p.dungeon_id) is null;
+    if found then
+      party_id:=party.id; party_leader:=party.is_leader; source:='party'; source_revision:=party.version;
+      choice:=jsonb_build_object('kind','dungeon','dungeonId',party.dungeon_id)
+        ||case when rules='v4' then jsonb_build_object('dungeonMode',party.dungeon_mode) else '{}'::jsonb end;
+    elsif rules='v4' then
+      select d.* into booked from private.deep_bookings d where d.owner_id=owner and d.gladiator_id=gid
+        and d.slot_index=target and d.status='planned' and d.created_at_ms<target*4800000;
+      if found then
+        deep_booking_id:=booked.id; deep_week_start:=booked.week_start_ms; source:='deep'; source_revision:=booked.version;
+        choice:=jsonb_build_object('kind','deep','depth',booked.depth);
+      end if;
+    end if;
+  end if;
+  return next;
+end $$;
+
+-- Latest source 48-rotations.sql.
+create or replace function private.rotation_calendar_value(actor uuid,now_ms bigint) returns jsonb
+language plpgsql stable security invoker set search_path='' as $$
+declare g public.gladiators%rowtype; c private.coordinator%rowtype; plan private.schedule_rotations%rowtype;
+  v_activity public.activities%rowtype; origin jsonb; historical_party boolean; rules text; v_available boolean; effective boolean;
+  now_slot bigint:=now_ms/4800000; today bigint:=now_slot/3; next_morning bigint:=(today+1)*3;
+  v_day bigint; v_slot bigint; part text; pattern record; resolved record; slot_status text;
+  days jsonb:='[]'::jsonb; slots jsonb; slot_value jsonb; active jsonb; pending jsonb;
+begin
+  select a.* into g from public.gladiators a where a.owner_id=actor
+    and not exists(select 1 from private.bots b where b.gladiator_id=a.id);
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  select s.* into c from private.coordinator s where s.singleton;
+  select p.* into plan from private.schedule_rotations p where p.gladiator_id=g.id;
+  rules:=private.active_rules_version();
+  v_available:=coalesce(rules='v4' and c.rotations_from_slot<=next_morning and now_slot<coalesce(c.rotations_off_from_slot,1876499844),false);
+  active:=case when not v_available then null when plan.pending_effective_slot<=now_slot then plan.pending_days else plan.active_days end;
+  pending:=case when v_available and plan.pending_effective_slot>now_slot
+    and plan.pending_effective_slot<coalesce(c.rotations_off_from_slot,1876499844)
+    then jsonb_build_object('effectiveSlot',plan.pending_effective_slot,'days',plan.pending_days) end;
+  for v_day in select generate_series(today,today+3) loop
+    slots:='[]'::jsonb;
+    effective:=coalesce(rules='v4' and c.rotations_from_slot<=v_day*3 and v_day*3<coalesce(c.rotations_off_from_slot,1876499844),false);
+    select p.* into pattern from private.rotation_plan_for_slot(plan,case when effective then v_day*3 end) p;
+    for v_slot in select generate_series(v_day*3,v_day*3+2) loop
+      part:=private.slot_phase(v_slot);
+      if v_slot>now_slot then
+        select r.* into resolved from private.resolve_schedule_slot(g.id,actor,v_slot,rules,effective) r;
+        slot_value:=jsonb_build_object('slotIndex',v_slot,'phase',part,'choice',resolved.choice,
+          'baseChoice',resolved.base_choice,'dayChoice',resolved.day_choice,'source',resolved.source,'status','future',
+          'editable',v_available and effective and c.rotations_off_from_slot is null and g.level>=5 and resolved.source not in ('party','deep','raid'),
+          'restReason',case when resolved.choice is not null and resolved.source<>'raid' then private.rotation_entry_reason(resolved.choice,part,rules,g.level,resolved.deep_booking_id) end);
+      else
+        select a.* into v_activity from public.activities a where a.gladiator_id=g.id and a.slot_index=v_slot;
+        select s.plan_origin,s.snapshot ? 'dungeonPartyId' into origin,historical_party
+          from private.activity_snapshots s where s.activity_id=v_activity.id;
+        slot_status:=case when v_activity.status='preparing' or g.processed_slot_index<v_slot then 'processing'
+          when v_slot=now_slot then 'running' else 'ended' end;
+        slot_value:=jsonb_build_object('slotIndex',v_slot,'phase',part,'choice',v_activity.requested,
+          'baseChoice',case when origin is not null then origin->'baseChoice'
+            when coalesce(v_activity.requested->>'kind','') not in ('deep','raid') and not coalesce(historical_party,false) then v_activity.requested end,
+          'dayChoice',origin->'dayChoice','source',coalesce(origin->>'source',case when v_activity.requested->>'kind' in ('deep','raid') then v_activity.requested->>'kind'
+            when historical_party then 'party' else 'daily' end),'status',slot_status,
+          'restReason',v_activity.rest_reason,'resolvedKind',v_activity.resolved_kind);
+      end if;
+      slots:=slots||jsonb_build_array(slot_value);
+    end loop;
+    days:=days||jsonb_build_array(jsonb_build_object('dayIndex',v_day,'rotationDay',pattern.rotation_day,'slots',slots));
+  end loop;
+  return jsonb_build_object('ok',true,'value',jsonb_build_object('available',v_available,'unlocked',g.level>=5,
+    'version',coalesce(plan.version,0),'dayIndex',today,'nextMorningSlot',next_morning,'active',active,
+    'pending',pending,'saved',plan.saved_days,'days',days));
+end $$;
+
+-- Latest source 48-rotations.sql.
+create or replace function public.rotation_command(actor_id uuid,operation_id uuid,input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare kind text:=input->>'kind'; intent text:=input->>'intent'; keys text[]; part text;
+  g public.gladiators%rowtype; c private.coordinator%rowtype; plan private.schedule_rotations%rowtype;
+  prior public.operation_receipts%rowtype; request_hash bytea; receipt uuid:=gen_random_uuid(); reply jsonb;
+  wanted bigint; now_slot bigint; today bigint; next_morning bigint; revised bigint;
+  date_pins jsonb; choice jsonb; proposed jsonb; normalized jsonb:='[]'::jsonb; one_day jsonb; previous_template jsonb;
+  selected_source text; existing_pin jsonb; unchanged boolean:=false;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(input) is distinct from 'object' or input->>'operationId' is distinct from operation_id::text
+    then return jsonb_build_object('ok',false,'code','invalid'); end if;
+
+  -- A committed reply remains valid after a cutoff, rules switch, or another edit.
+  request_hash:=sha256(convert_to(input::text,'UTF8'));
+  select r.* into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=rotation_command.operation_id;
+  if found then
+    if prior.request_digest is distinct from request_hash then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  keys:=case kind
+    when 'save-rotation' then array['kind','operationId','expectedVersion','effectiveSlot','days']
+    when 'set-rotation-enabled' then array['kind','operationId','expectedVersion','effectiveSlot','intent']
+    when 'set-day-override' then array['kind','operationId','expectedVersion','slotIndex','choice'] end;
+  if keys is null or not input ?& keys or input-keys<>'{}'::jsonb
+    or not private.safe_integer(input->'expectedVersion') then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if kind='set-day-override' then
+    if not private.safe_integer(input->'slotIndex',1) then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    wanted:=(input->>'slotIndex')::numeric::bigint;
+  else
+    if not private.safe_integer(input->'effectiveSlot',1) then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    wanted:=(input->>'effectiveSlot')::numeric::bigint;
+    if wanted%3<>0 then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  end if;
+  if wanted>1876499843 then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  if kind='set-rotation-enabled' and not coalesce(intent in ('pause','keep','restart','cancel-start'),false)
+    then return jsonb_build_object('ok',false,'code','invalid'); end if;
+
+  perform pg_advisory_xact_lock_shared(1600001,1);
+  if kind='set-day-override' and wanted%3 in (1,2) then perform private.lock_dungeon_party_slot(wanted); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select r.* into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=rotation_command.operation_id;
+  if found then
+    if prior.request_digest is distinct from request_hash then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+
+  select a.* into g from public.gladiators a where a.owner_id=actor_id
+    and not exists(select 1 from private.bots b where b.gladiator_id=a.id) for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  now_slot:=private.planning_now_ms()/4800000; today:=now_slot/3; next_morning:=(today+1)*3;
+  if g.processed_slot_index<now_slot then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  select s.* into c from private.coordinator s where s.singleton;
+  if private.active_rules_version() is distinct from 'v4' or c.rotations_from_slot is null
+    or c.rotations_from_slot>next_morning or wanted<c.rotations_from_slot or c.rotations_off_from_slot is not null
+    then return jsonb_build_object('ok',false,'code','unavailable'); end if;
+  if g.level<5 then return jsonb_build_object('ok',false,'code','level-required'); end if;
+  select p.* into plan from private.schedule_rotations p where p.gladiator_id=g.id;
+  if (input->>'expectedVersion')::numeric::bigint<>coalesce(plan.version,0)
+    or wanted<=now_slot or (kind<>'set-day-override' and wanted<>next_morning) then return jsonb_build_object('ok',false,'code','conflict'); end if;
+  if wanted/3>today+3 then return jsonb_build_object('ok',false,'code','invalid'); end if;
+
+  if plan.pending_effective_slot<=now_slot then
+    if coalesce(c.published_slot,0)<plan.pending_effective_slot then
+      return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000);
+    end if;
+    plan.active_days:=plan.pending_days;
+    plan.active_anchor:=plan.pending_anchor;
+    plan.active_version:=case when plan.pending_days is not null then plan.pending_version end;
+    plan.pending_days:=null; plan.pending_anchor:=null; plan.pending_effective_slot:=null; plan.pending_version:=null;
+  end if;
+  revised:=coalesce(plan.version,0)+1;
+  if kind='save-rotation' then
+    proposed:=input->'days';
+    if jsonb_typeof(proposed) is distinct from 'array' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    if jsonb_array_length(proposed)<>3 then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    previous_template:=coalesce(plan.pending_days,plan.active_days,plan.saved_days);
+    for day_number in 0..2 loop
+      one_day:=proposed->day_number;
+      if jsonb_typeof(one_day) is distinct from 'object' or not one_day ?& array['morning','afternoon','evening']
+        or (one_day-array['morning','afternoon','evening'])<>'{}'::jsonb
+        then return jsonb_build_object('ok',false,'code','invalid'); end if;
+      foreach part in array array['morning','afternoon','evening'] loop
+        choice:=one_day->part;
+        if choice->>'kind'='dungeon' and choice->>'dungeonMode'='standard' then
+          choice:=choice-'dungeonMode'; one_day:=jsonb_set(one_day,array[part],choice);
+        end if;
+        if choice->>'kind'='deep' or private.rotation_choice_reason(choice,part,'v4',30) is not null
+          then return jsonb_build_object('ok',false,'code','invalid'); end if;
+        if private.rotation_choice_reason(choice,part,'v4',g.level)='level' and choice is distinct from (previous_template->day_number->part)
+          then return jsonb_build_object('ok',false,'code','level-required'); end if;
+      end loop;
+      normalized:=normalized||jsonb_build_array(one_day);
+    end loop;
+    unchanged:=normalized=coalesce(plan.pending_days,case when plan.pending_effective_slot is null then plan.active_days end,'null'::jsonb);
+    if not unchanged then
+      plan.pending_days:=normalized; plan.saved_days:=normalized;
+      plan.pending_anchor:=coalesce(plan.active_anchor,plan.pending_anchor,wanted/3);
+      plan.pending_effective_slot:=wanted; plan.pending_version:=revised;
+    end if;
+  elsif kind='set-rotation-enabled' then
+    case intent
+      when 'pause' then
+        if plan.active_days is null then return jsonb_build_object('ok',false,'code','conflict'); end if;
+        unchanged:=plan.pending_effective_slot is not null and plan.pending_days is null;
+        if not unchanged then
+          plan.pending_days:=null; plan.pending_anchor:=null;
+          plan.pending_effective_slot:=wanted; plan.pending_version:=revised;
+        end if;
+      when 'restart' then
+        if plan.active_days is not null or plan.saved_days is null then return jsonb_build_object('ok',false,'code','conflict'); end if;
+        unchanged:=plan.pending_effective_slot is not null;
+        if not unchanged then
+          plan.pending_days:=plan.saved_days; plan.pending_anchor:=wanted/3;
+          plan.pending_effective_slot:=wanted; plan.pending_version:=revised;
+        end if;
+      when 'keep','cancel-start' then
+        if (intent='keep' and (plan.active_days is null or plan.pending_days is not null))
+          or (intent='cancel-start' and (plan.active_days is not null or plan.pending_days is null))
+          or plan.pending_effective_slot is null then return jsonb_build_object('ok',false,'code','conflict'); end if;
+        plan.pending_days:=null; plan.pending_anchor:=null; plan.pending_effective_slot:=null; plan.pending_version:=null;
+    end case;
+  else
+    part:=private.slot_phase(wanted);
+    choice:=nullif(input->'choice','null'::jsonb);
+    if choice is not null then
+      if choice->>'kind'='dungeon' and choice->>'dungeonMode'='standard' then choice:=choice-'dungeonMode'; end if;
+      if choice->>'kind'='deep' or private.rotation_choice_reason(choice,part,'v4',30) is not null
+        then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    end if;
+    select r.source into selected_source from private.resolve_schedule_slot(g.id,actor_id,wanted,'v4',true) r;
+    if selected_source in ('party','deep','raid') then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    select o.pins into date_pins from private.schedule_day_overrides o where o.gladiator_id=g.id and o.game_day_index=wanted/3;
+    existing_pin:=date_pins->part->'choice';
+    unchanged:=choice is not distinct from existing_pin;
+    if not unchanged and private.rotation_choice_reason(choice,part,'v4',g.level)='level'
+      then return jsonb_build_object('ok',false,'code','level-required'); end if;
+  end if;
+
+  if unchanged then return jsonb_build_object('ok',true,'value',jsonb_build_object('version',coalesce(plan.version,0),'effectiveSlot',wanted)); end if;
+  if revised>9007199254740991 then return jsonb_build_object('ok',false,'code','conflict'); end if;
+  if plan.changes_day=today and plan.changes_used>=20 then return jsonb_build_object('ok',false,'code','daily-limit'); end if;
+
+  if kind='set-day-override' then
+    -- The last slot of a departed date must be published before its input can disappear.
+    if date_pins is null then
+      delete from private.schedule_day_overrides o where o.gladiator_id=g.id
+        and o.game_day_index<today and o.game_day_index*3+2<=coalesce(c.published_slot,-1);
+      if (select count(*) from private.schedule_day_overrides o where o.gladiator_id=g.id)>=4
+        then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+    end if;
+    date_pins:=coalesce(date_pins,'{}'::jsonb);
+    if choice is null then date_pins:=date_pins-part;
+    else date_pins:=jsonb_set(date_pins,array[part],jsonb_build_object('choice',choice,'version',revised)); end if;
+    if date_pins='{}'::jsonb then
+      delete from private.schedule_day_overrides o where o.gladiator_id=g.id and o.game_day_index=wanted/3;
+    else
+      insert into private.schedule_day_overrides(gladiator_id,game_day_index,pins) values(g.id,wanted/3,date_pins)
+        on conflict(gladiator_id,game_day_index) do update set pins=excluded.pins;
+    end if;
+  end if;
+
+  insert into private.schedule_rotations(gladiator_id,version,active_days,active_anchor,active_version,
+    pending_days,pending_anchor,pending_effective_slot,pending_version,saved_days,changes_day,changes_used)
+    values(g.id,revised,plan.active_days,plan.active_anchor,plan.active_version,plan.pending_days,plan.pending_anchor,
+      plan.pending_effective_slot,plan.pending_version,plan.saved_days,today,case when plan.changes_day=today then plan.changes_used+1 else 1 end)
+    on conflict(gladiator_id) do update set version=excluded.version,active_days=excluded.active_days,active_anchor=excluded.active_anchor,
+      active_version=excluded.active_version,pending_days=excluded.pending_days,pending_anchor=excluded.pending_anchor,
+      pending_effective_slot=excluded.pending_effective_slot,pending_version=excluded.pending_version,saved_days=excluded.saved_days,
+      changes_day=excluded.changes_day,changes_used=excluded.changes_used;
+  update public.schedules s set rotation_version=revised where s.gladiator_id=g.id;
+  reply:=jsonb_build_object('ok',true,'receiptId',receipt,'value',jsonb_build_object('version',revised,'effectiveSlot',wanted));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,jsonb_build_object('kind',kind,'operationId',operation_id),request_hash,reply);
+  return reply;
+end $$;
+
+-- Latest source 48-rotations.sql.
 create or replace function private.receipted_command_kinds() returns text[]
 language sql immutable security invoker set search_path='' as $$
-  select array['answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-listing','buy-shop',
-    'cancel-build','cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-spar-invite',
+  select array['accept-quest','answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-listing','buy-shop',
+    'cancel-build','cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-raid','cancel-spar-invite',
     'change-appearance','claim-daily-reward','claim-season-day','claim-season-reward',
     'create-character','create-dungeon-party','create-listing','decline-home-invite',
-    'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','forge-upgrade',
-    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
-    'respond-to-spar-invite','revoke-home-invite','salvage-item','save-pve-role','sell-item','send-feedback','send-friend-request','send-home-invite',
-    'send-spar-invite','set-home-invitations','set-looks','set-tournament-opt-in','unblock-player','upgrade-home','wear-title',
-    'plan-solo-raid','cancel-raid','accept-quest','finish-quest']::text[]
+    'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','finish-quest','forge-upgrade',
+    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','plan-solo-raid','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
+    'respond-to-spar-invite','revoke-home-invite','salvage-item','save-pve-role','save-rotation','sell-item','send-feedback','send-friend-request','send-home-invite',
+    'send-spar-invite','set-day-override','set-home-invitations','set-looks','set-rotation-enabled','set-tournament-opt-in','unblock-player','upgrade-home','wear-title']::text[]
 $$;
 
 -- Latest source 45-pioneer.sql.
@@ -1181,7 +1493,7 @@ begin
   return outcome;
 end $$;
 
--- Latest source 46-roles.sql.
+-- Latest source 48-rotations.sql.
 create or replace function public.advance_boundary(target_slot bigint,coordinator_token uuid) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare c private.coordinator%rowtype; b private.boundaries%rowtype; now_ms bigint; wait text; rules text;
@@ -1200,10 +1512,12 @@ begin
   -- A job whose final lease expired without a further claim must reach operator state before the barriers look.
   perform private.sweep_exhausted_leases(now_ms);
   rules:=private.active_rules_version();
-  insert into private.boundaries(slot_index,cutoff_ms,rules_version,opened_at_ms,updated_at_ms,dungeon_targeting_version,pve_version,raid_recipe_version)
+  insert into private.boundaries(slot_index,cutoff_ms,rules_version,opened_at_ms,updated_at_ms,dungeon_targeting_version,pve_version,rotations_enabled,raid_recipe_version)
     values(target_slot,target_slot*4800000,rules,now_ms,now_ms,
       case when rules in ('v3','v4') and target_slot>=c.dungeon_targeting_from_slot then 1 end,
       case when rules in ('v3','v4') and target_slot>=c.pve_roles_from_slot then 'pve-v1' end,
+      coalesce(rules='v4' and target_slot>=c.rotations_from_slot
+        and (c.rotations_off_from_slot is null or target_slot<c.rotations_off_from_slot),false),
       case when rules='v4' and target_slot>=c.raids_from_slot and target_slot>=c.pve_roles_from_slot then 1 end) on conflict do nothing;
   select * into b from private.boundaries where slot_index=target_slot for update;
   while b.phase<9 loop
@@ -1282,10 +1596,10 @@ begin
   return null;
 end $$;
 
--- Latest source 46-roles.sql.
+-- Latest source 48-rotations.sql.
 create or replace function private.boundary_snapshot(target bigint) returns text language plpgsql security invoker set search_path='' as $$
 declare b private.boundaries%rowtype; m record; g public.gladiators%rowtype; prep jsonb; preparation private.jobs%rowtype;
-  schedule_version bigint; choice jsonb; activity uuid; bot_directive text; potion jsonb; most integer; selected_party uuid; party_leader boolean; party_dungeon text; party_mode text; booked private.deep_bookings%rowtype; raid_booking private.raid_bookings%rowtype; raid_run private.raid_runs%rowtype; raid_cost bigint;
+  schedule_version bigint; choice jsonb; activity uuid; bot_directive text; potion jsonb; most integer; selected_party uuid; party_leader boolean; booking_id uuid; booking_week_start bigint; selected record; plan_origin jsonb; raid_cost bigint; raid_segment integer;
 begin
   select * into b from private.boundaries where slot_index=target;
   -- A multi-slot coordinator transaction can already hold an account guard from an earlier phase.
@@ -1306,57 +1620,32 @@ begin
       raise exception 'invalid boundary preparation';
     end if;
     select d.directive into bot_directive from private.bot_slot_duty d where d.slot_index=target and d.gladiator_id=m.gladiator_id;
-    selected_party:=null;
-    booked:=null;
+    selected_party:=null; party_leader:=null; booking_id:=null; booking_week_start:=null; plan_origin:=null;
     if bot_directive is null then
-      -- Historical authority: latest revision effective by this slot, never the mutable latest-plan row.
-      select r.version,r.choice into schedule_version,choice from public.schedule_revisions r where r.gladiator_id=m.gladiator_id
-        and r.phase=private.slot_phase(target) and r.effective_slot_index<=target order by r.effective_slot_index desc,r.version desc limit 1;
+      select r.* into selected from private.resolve_schedule_slot(m.gladiator_id,m.owner_id,target,b.rules_version,b.rotations_enabled) r;
+      schedule_version:=selected.schedule_version; choice:=selected.choice;
+      selected_party:=selected.party_id; party_leader:=selected.party_leader;
+      booking_id:=selected.deep_booking_id; booking_week_start:=selected.deep_week_start;
+      if b.rotations_enabled then
+        plan_origin:=jsonb_build_object('source',selected.source,'revision',selected.source_revision,
+          'rotationDay',selected.rotation_day,'baseChoice',selected.base_choice,'dayChoice',selected.day_choice);
+      end if;
     else
       -- Bot Arena intent resolves with the same affordability check, outside the human pairing pool.
       schedule_version:=1;
       choice:=jsonb_build_object('kind',case when bot_directive in ('on-call','training') then 'training'
         when bot_directive='arena' then 'arena' else 'rest' end);
     end if;
-    if schedule_version is null or prep is null then raise exception 'missing boundary input'; end if;
-    raid_booking:=null;
-    raid_run:=null;
-    raid_cost:=null;
-    if bot_directive is null and target%3=1 and b.raid_recipe_version=1 then
-      select r.* into raid_booking from private.raid_slot_claims c join private.raid_bookings r on r.id=c.booking_id
-      where c.gladiator_id=m.gladiator_id and c.slot_index=target and r.slot_index=target and r.status='planned' and r.created_at_ms<b.cutoff_ms;
-    elsif bot_directive is null and target%3=2 then
-      select r.* into raid_run from private.raid_run_members w join private.raid_runs r on r.id=w.run_id
-      where w.gladiator_id=m.gladiator_id and r.start_slot_index=target-1 and r.content='ironwake-redoubt';
-    end if;
-    if raid_booking.id is not null then
-      choice:=jsonb_build_object('kind','raid','content',raid_booking.content,'mode',raid_booking.mode,'segment',1);
-      raid_cost:=ceil((case when raid_booking.content='ironwake-redoubt' then 60 else 40 end)
-        * (1+(prep->'derived'->>'overload')::double precision))::bigint;
-    elsif raid_run.id is not null then
-      choice:=jsonb_build_object('kind','raid','content',raid_run.content,'mode',raid_run.mode,'segment',2);
-      raid_cost:=0;
-    elsif target%3=1 and bot_directive is null and private.rules_at_least_v2(b.rules_version) then
-      select p.id,p.leader_gladiator_id=m.gladiator_id,p.dungeon_id,p.dungeon_mode into selected_party,party_leader,party_dungeon,party_mode
-      from private.dungeon_party_members consent join private.dungeon_parties p on p.id=consent.party_id
-      where consent.slot_index=target and consent.gladiator_id=m.gladiator_id and consent.owner_id=m.owner_id
-        and consent.status='accepted' and consent.accepted_at_ms<b.cutoff_ms and p.status='open'
-        and private.raid_level(p.dungeon_id) is null;
-      if found then
-        choice:=jsonb_build_object('kind','dungeon','dungeonId',party_dungeon)
-          ||case when b.rules_version='v4' then jsonb_build_object('dungeonMode',party_mode) else '{}'::jsonb end;
-      elsif b.rules_version='v4' then
-        select d.* into booked from private.deep_bookings d where d.owner_id=m.owner_id
-          and d.gladiator_id=m.gladiator_id and d.slot_index=target and d.status='planned' and d.created_at_ms<b.cutoff_ms;
-        if found then choice:=jsonb_build_object('kind','deep','depth',booked.depth); end if;
-      end if;
-    end if;
+    if schedule_version is null or choice is null or prep is null then raise exception 'missing boundary input'; end if;
+    raid_segment:=case when choice->>'kind'='raid' then (choice->>'segment')::integer end;
+    raid_cost:=case raid_segment when 1 then ceil((case when choice->>'content'='ironwake-redoubt' then 60 else 40 end)
+      * (1+(prep->'derived'->>'overload')::double precision))::bigint when 2 then 0 end;
     -- SQL34 B3: the build's health-potion share and the units held, frozen at the cutoff (v3 only, never a bot's).
-    potion:=case when bot_directive is null and raid_run.id is null then private.frozen_health_potion(m.gladiator_id,b.rules_version) end;
+    potion:=case when bot_directive is null and raid_segment is distinct from 2 then private.frozen_health_potion(m.gladiator_id,b.rules_version) end;
     -- Task 9b: the fights can drink at most the requested kind's most (an Arena choice on a tournament evening, opted in at the cutoff,
     -- may enter a bracket); the frozen count is min(held, that most), the units set aside below, and a most of 0 freezes nothing.
     if potion is not null then
-      most:=case when raid_booking.id is not null then case when raid_booking.content='ironwake-redoubt' then 5 else 4 end
+      most:=case when raid_segment=1 then case when choice->>'content'='ironwake-redoubt' then 5 else 4 end
         when choice->>'kind'='arena' and private.economy_tournament_slot(target) and g.tournament_opt_in
         then greatest(private.health_potion_most('arena',null),private.health_potion_most('tournament',null))
         else private.health_potion_most(choice->>'kind',null) end;
@@ -1364,7 +1653,7 @@ begin
     end if;
     insert into public.activities(gladiator_id,slot_index,starts_at_ms,ends_at_ms,requested,schedule_version,status)
       values(m.gladiator_id,target,target*4800000,(target+1)*4800000,choice,schedule_version,'preparing') returning id into activity;
-    insert into private.activity_snapshots(activity_id,snapshot,seed,rules_version) values(activity,jsonb_build_object(
+    insert into private.activity_snapshots(activity_id,snapshot,seed,rules_version,plan_origin) values(activity,jsonb_build_object(
       'activityId',activity,'gladiatorId',m.gladiator_id,'slotIndex',target,'rulesVersion',b.rules_version,'cutoffMs',b.cutoff_ms,
       'choice',choice,'scheduleVersion',schedule_version,'build',(prep->'snapshot')-'targetPriority','derived',prep->'derived','costs',
       (prep->'costs')||case when raid_cost is null then '{}'::jsonb else jsonb_build_object('raid',raid_cost) end,
@@ -1375,19 +1664,19 @@ begin
       ||case when private.rules_at_least_v2(b.rules_version) then jsonb_build_object('trainingAllowed',prep->'trainingAllowed') else '{}'::jsonb end
       ||case when b.rules_version='v4' then jsonb_build_object('progressionPolicy','pve30',
         'contentCatalogVersion','v2') else '{}'::jsonb end
-      ||case when booked.id is not null then jsonb_build_object('deepBookingId',booked.id,'deepWeekStartMs',booked.week_start_ms) else '{}'::jsonb end
+      ||case when booking_id is not null then jsonb_build_object('deepBookingId',booking_id,'deepWeekStartMs',booking_week_start) else '{}'::jsonb end
       ||case when selected_party is not null then jsonb_build_object('dungeonPartyId',selected_party,
         'dungeonPartyLeader',party_leader) else '{}'::jsonb end
       ||case when bot_directive is not null then jsonb_build_object('botDirective',bot_directive) else '{}'::jsonb end
       ||case when bot_directive='arena' then jsonb_build_object('botArena',jsonb_build_object('name',g.name,
         'snapshot',prep->'arenaFighter','strengthCents',(prep->>'arenaStrength')::numeric*100)) else '{}'::jsonb end
       ||case when potion is not null then jsonb_build_object('healthPotion',potion) else '{}'::jsonb end
-      ||case when b.pve_version='pve-v1' and bot_directive is null and (choice->>'kind' in ('expedition','dungeon','deep') or raid_booking.id is not null)
+      ||case when b.pve_version='pve-v1' and bot_directive is null and (choice->>'kind' in ('expedition','dungeon','deep') or raid_segment=1)
         then jsonb_build_object('pve',private.pve_snapshot(m.gladiator_id,target,g.level::integer,prep->'snapshot',b.rules_version)) else '{}'::jsonb end
-       ||case when b.dungeon_targeting_version=1 and bot_directive is null and (choice->>'kind'='dungeon' or raid_booking.id is not null) then
+       ||case when b.dungeon_targeting_version=1 and bot_directive is null and (choice->>'kind'='dungeon' or raid_segment=1) then
          jsonb_build_object('dungeonTargetingVersion',1,'targetPriority',coalesce(prep->'snapshot'->'targetPriority','"lowest-health"'::jsonb))
          else '{}'::jsonb end,
-      encode(extensions.gen_random_bytes(32),'hex'),b.rules_version);
+      encode(extensions.gen_random_bytes(32),'hex'),b.rules_version,plan_origin);
     -- Task 9b: the frozen units are set aside for the fights until the activity ends (one row per activity).
     if potion is not null then
       insert into public.potion_set_asides(activity_id,gladiator_id,units) values(activity,m.gladiator_id,(potion->>'count')::integer)
@@ -1397,7 +1686,7 @@ begin
   return null;
 end $$;
 
--- Latest source 42-pve30.sql.
+-- Latest source 48-rotations.sql.
 create or replace function private.boundary_check_stamina(target bigint) returns text language plpgsql security invoker set search_path='' as $$
 begin
   -- Reject a malformed immutable v2 snapshot before pricing casts or any activity write. Historical v1 omits this field.
@@ -1408,12 +1697,15 @@ begin
   end if;
   with chosen as (
     select a.id,a.gladiator_id,a.slot_index,a.requested,s.snapshot,s.rules_version,case when private.rules_at_least_v2(s.rules_version) and a.requested->>'kind'='training'
-      and s.snapshot->'trainingAllowed'='false'::jsonb then 'rest' else a.requested->>'kind' end as kind
+      and s.snapshot->'trainingAllowed'='false'::jsonb then 'rest' else a.requested->>'kind' end as kind,
+      case when s.plan_origin is not null and a.requested->>'kind' is distinct from 'raid' then private.rotation_entry_reason(a.requested,private.slot_phase(target),s.rules_version,
+        (s.snapshot->'starting'->>'level')::bigint,(s.snapshot->>'deepBookingId')::uuid) end as rest_reason
     from public.activities a join private.activity_snapshots s on s.activity_id=a.id
     where a.slot_index=target and a.status='preparing' and a.resolved_kind is null
   ), priced as (
     -- A validated v2 cost can have an integral decimal spelling (40.0). Keep historical v1 pricing unchanged.
-    select c.id,c.kind,c.requested,c.rules_version,case
+    select c.id,c.kind,c.requested,c.rules_version,c.rest_reason,case
+      when c.rest_reason is not null then null
       when c.kind='raid' and ((c.requested->'segment'='1'::jsonb and not private.raid_ready(c.gladiator_id,c.requested,c.slot_index))
         or (c.requested->'segment'='2'::jsonb and not private.raid_continuing(c.gladiator_id,c.slot_index))) then null
       when c.kind='dungeon' and (c.rules_version='v4' or c.snapshot ? 'dungeonPartyId') and not coalesce(
@@ -1432,10 +1724,12 @@ begin
       (c.snapshot->'starting'->'stamina'->>'current')::bigint as stamina
     from chosen c
   ), resolved as (
-    select p.*,case when (p.kind in ('dungeon','deep','raid') or (p.kind='expedition' and p.rules_version='v4')) and p.cost is null then true else p.cost>p.stamina end as fallback from priced p
+    select p.*,case when p.rest_reason is not null then true
+      when (p.kind in ('dungeon','deep','raid') or (p.kind='expedition' and p.rules_version='v4')) and p.cost is null then true
+      else p.cost>p.stamina end as fallback from priced p
   )
   update public.activities a set resolved_kind=case when r.fallback then 'rest' else r.kind end,
-    fallback=r.fallback,stamina_debit=case when r.fallback then 0 else r.cost end,
+    fallback=r.fallback,rest_reason=r.rest_reason,stamina_debit=case when r.fallback then 0 else r.cost end,
     dungeon_mode=case when r.kind='dungeon' and not r.fallback and r.rules_version='v4'
       then coalesce(r.requested->>'dungeonMode','standard') end
   from resolved r where r.id=a.id;
@@ -1874,11 +2168,11 @@ begin
   return outcome;
 end $$;
 
--- Latest source 43-strategy.sql.
+-- Latest source 48-rotations.sql.
 create or replace view public.owner_state with (security_invoker=true) as
 select g.owner_id,jsonb_build_object(
   'gladiatorId',g.id,'name',g.name,'appearance',g.appearance,'currentBuild',b.current_build,'pendingBuild',b.pending_build,'buildVersion',b.version,
-  'schedule',s.schedule,'scheduleVersion',s.version,'wallets',jsonb_build_object('money',w.money,'renown',w.renown),
+  'schedule',s.schedule,'scheduleVersion',s.version,'rotationVersion',s.rotation_version,'wallets',jsonb_build_object('money',w.money,'renown',w.renown),
   'reservedFees',jsonb_build_object('money',coalesce((select sum(r.money) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0),
     'renown',coalesce((select sum(r.renown) from public.reservations r where r.gladiator_id=g.id and r.status='held'),0)),
   'inventory',coalesce((select jsonb_agg(i.item order by i.id) from public.item_instances i where i.gladiator_id=g.id),'[]'::jsonb),'inventoryCapacity',60+10*entitled.bag_slots,
@@ -1909,10 +2203,12 @@ select g.owner_id,jsonb_build_object(
         when extract(epoch from statement_timestamp())*1000<a.ends_at_ms then 'active' else 'processing' end,
       'startsAtMs',a.starts_at_ms,'endsAtMs',a.ends_at_ms,
       'label',case coalesce(a.resolved_kind,a.requested->>'kind') when 'training' then 'Training'
-        when 'rest' then case when a.fallback then 'Resting (not enough stamina)' else 'Resting' end
-        when 'expedition' then 'Expedition' when 'dungeon' then 'Dungeon' when 'deep' then 'The Deep' when 'raid' then case when a.requested->>'content'='cinder-aerie' then 'The Cinder Aerie' else 'Raid' end
+        when 'rest' then case when a.fallback and a.rest_reason is null then 'Resting (not enough stamina)' else 'Resting' end
+        when 'expedition' then 'Expedition' when 'dungeon' then 'Dungeon' when 'deep' then 'The Deep'
+        when 'raid' then case when a.requested->>'content'='cinder-aerie' then 'The Cinder Aerie' else 'Raid' end
         when 'arena' then 'Arena' else 'Tournament' end)
-      ||case when a.requested->>'kind'='deep' and a.resolved_kind='rest' and a.fallback
+      ||case when a.rest_reason is not null then jsonb_build_object('restReason',a.rest_reason)
+      when a.requested->>'kind'='deep' and a.resolved_kind='rest' and a.fallback
         then '{"deepRested":true}'::jsonb else '{}'::jsonb end
     from public.activities a where a.gladiator_id=g.id order by a.slot_index desc limit 1),
     jsonb_build_object('id',g.id,'kind','orientation','status',case when extract(epoch from statement_timestamp())*1000<g.orientation_end_ms then 'active' else 'processing' end,
@@ -2436,7 +2732,7 @@ drop trigger if exists titles_on_ledger on public.wallet_ledger;
 create trigger titles_on_ledger after insert on public.wallet_ledger for each row
   when (new.money_delta>0 and new.reason in ('expedition','arena','tournament','dungeon','season','npc-sale','raid'))
   execute function private.titles_on_ledger();
--- END SQL47 RESTATEMENTS
+-- END SQL50 RESTATEMENTS
 
 
 revoke all on function

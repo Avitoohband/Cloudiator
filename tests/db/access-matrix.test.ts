@@ -416,7 +416,12 @@ const SERVICE_ROLE = [
   'function private.refresh_item_counters(uuid): EXECUTE',
   // Task 23.3 latency fix (M19): public.claim_jobs, which runs as service_role, asks whether a settlement waits only on due reveals.
   'function private.released_by_due_reveals(uuid, bigint): EXECUTE',
+  'function private.resolve_schedule_slot(uuid, uuid, bigint, text, boolean): EXECUTE',
   'function private.resume_operator_job(uuid): EXECUTE',
+  'function private.rotation_calendar_value(uuid, bigint): EXECUTE',
+  'function private.rotation_choice_reason(jsonb, text, text, bigint): EXECUTE',
+  'function private.rotation_entry_reason(jsonb, text, text, bigint, uuid): EXECUTE',
+  'function private.rotation_plan_for_slot(private.schedule_rotations, bigint): EXECUTE',
   // 2.0 balance (SQL35 section 1, M41): the v2-or-later capabilities test the restated boundary, pairing and command functions call.
   'function private.rules_at_least_v2(text): EXECUTE',
   'function private.safe_battle_log(jsonb): EXECUTE',
@@ -523,8 +528,10 @@ const SERVICE_ROLE = [
   // Patch 1.9 (M34, M36): the feedback actions behind the game-info Edge function: an editor's (the allowlist is SQL's check) or the
   // MCP credential's (list, mark read, suggest; never answer). M36 replaced M34's (uuid, jsonb) with the caller kind, as edit_game_info.
   'function public.review_feedback(uuid, boolean, jsonb): EXECUTE',
+  'function public.rotation_command(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command salvage-item, backend only like drink_stamina_potion.
   'function public.salvage_item(uuid, uuid, jsonb): EXECUTE',
+  'function public.schedule_rotations_read(uuid): EXECUTE',
   'function public.season_pass_command(uuid, uuid, jsonb): EXECUTE',
   'function public.season_pass_state(uuid): EXECUTE',
   // Notifications (M25): marking the player's own results seen, backend only and without a receipt, like read_message.
@@ -609,6 +616,8 @@ const SERVICE_ROLE = [
   'relation private.pve_role_selection: INSERT,SELECT,UPDATE',
   'relation private.retention_state: SELECT',
   'relation private.rules_versions: SELECT',
+  'relation private.schedule_day_overrides: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.schedule_rotations: INSERT,SELECT,UPDATE',
   'relation private.scheduler: SELECT',
   'relation private.season_awards: INSERT,SELECT',
   'relation private.season_epoch: SELECT',
@@ -1639,6 +1648,23 @@ describe('release access matrix', () => {
       for (const table of tables) {
         expect((await client.schema('private').from(table.split('.')[1]).select('*')).error?.code).toBe('PGRST106');
       }
+    }
+  });
+
+  it('requires the verified backend path for rotation and dated override storage and RPCs', async () => {
+    const tables = ['private.schedule_rotations', 'private.schedule_day_overrides'];
+    const endpoints = ['public.schedule_rotations_read(uuid)', 'public.rotation_command(uuid, uuid, jsonb)'];
+    expect((await audit()).filter(row => CLIENT_ROLES.includes(row.grantee)
+      && (tables.includes(relationOf(row.object)) || endpoints.includes(row.object)))).toEqual([]);
+    for (const table of tables) {
+      expect(await sql`select c.relrowsecurity as rls,p.polname as policy,
+        array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
+        from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
+        .toEqual([{ rls: true, policy: 'backend_only', roles: ['service_role'] }]);
+    }
+    for (const signature of endpoints) {
+      expect(await sql`select prosecdef as definer,proconfig as config from pg_proc where oid=to_regprocedure(${signature})`)
+        .toEqual([{ definer: false, config: ['search_path=""'] }]);
     }
   });
 

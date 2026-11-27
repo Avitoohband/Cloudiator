@@ -4,6 +4,7 @@ import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyC
 import type { HomeCommand, HomeCommandValue, HomeRead, HomeReadResult } from '../contracts/homes.ts';
 import type { PveRolesState, PveRolesReadResult, SavePveRoleCommand } from '../contracts/roles.ts';
 import type { RaidOwnerRead, RaidReadResult, RaidRunRead, RaidsCommand } from '../contracts/raids.ts';
+import type { RotationCommand, RotationMutationValue, ScheduleRotationsReadResult } from '../contracts/rotations.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
@@ -181,6 +182,22 @@ export function prepareCreation(command: Creation) {
 }
 export function createDatabase(client: SupabaseClient) {
   return {
+    async scheduleRotationsRead(actor: Actor): Promise<ScheduleRotationsReadResult> {
+      const { data, error } = await client.rpc('schedule_rotations_read', { actor_id: actor.userId });
+      if (error || data === null) throw new Error('schedule-rotations-read-unavailable');
+      return data as ScheduleRotationsReadResult;
+    },
+    async rotationCommand(actor: Actor, original: RotationCommand): Promise<FreeChangeResult<RotationMutationValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('rotation_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code) || error.code === '55P03') return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('rotation-command-unavailable');
+      }
+      if (data === null) throw new Error('rotation-command-unavailable');
+      return data as FreeChangeResult<RotationMutationValue>;
+    },
     async pveRolesRead(actor: Actor): Promise<PveRolesReadResult> {
       const { data, error } = await client.rpc('pve_roles_read', { actor_id: actor.userId });
       if (error || data === null) throw new Error('pve-roles-read-unavailable');

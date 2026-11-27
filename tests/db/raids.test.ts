@@ -178,20 +178,39 @@ describe('Raids booking and privacy', () => {
 describe('Raid departures and quest gates', () => {
   it('publishes a solo afternoon, debits 60 once, and waits for its checkpoint before continuing the evening', async () => {
     const owner = await player(27);
-    await at(CUTOFF - 1, async q => accepted(await command(q, owner, plan())));
+    const rotated = [{ morning: REST, afternoon: { kind: 'training' }, evening: REST },
+      { morning: REST, afternoon: REST, evening: REST }, { morning: REST, afternoon: REST, evening: REST }];
+    const pin = { evening: { choice: { kind: 'arena' }, version: 2 } };
+    await at(CUTOFF - 1, async q => {
+      await q`update private.coordinator set rotations_from_slot=${TARGET - 1} where singleton`;
+      await q`insert into private.schedule_rotations(gladiator_id,version,active_days,active_anchor,active_version,changes_day,changes_used)
+        values(${owner.gid},2,${q.json(rotated)},${Math.floor(TARGET / 3)},1,${Math.floor(TARGET / 3)},2)`;
+      await q`insert into private.schedule_day_overrides(gladiator_id,game_day_index,pins)
+        values(${owner.gid},${Math.floor(TARGET / 3)},${q.json(pin)})`;
+      accepted(await command(q, owner, plan()));
+    });
     const token = await coordinatorLease();
-    expect(await runBoundary(TARGET, token)).toMatchObject({ status: 'complete' });
-    const [{ activityId, cost }] = await sql`select id as "activityId",stamina_debit::int as cost
-      from public.activities where gladiator_id=${owner.gid} and slot_index=${TARGET}`;
-    expect(cost).toBe(60);
-    expect((await owner.row()).stamina).toBe(40);
-    expect(await advance(TARGET + 1, token)).toMatchObject({ wait: 'settlement' });
-    expect(await runBoundary(TARGET + 1, token)).toMatchObject({ status: 'complete' });
-    expect(await sql`select stamina_debit::int as cost from public.activities
-      where gladiator_id=${owner.gid} and slot_index=${TARGET + 1}`).toEqual([{ cost: 0 }]);
-    expect((await owner.row()).stamina).toBe(40);
-    const outsider = await player();
-    expect(await rpc('raid_run_read', { actor_id: outsider.id, activity_id: activityId })).toMatchObject({ ok: false, code: 'not-found' });
+    try {
+      expect(await runBoundary(TARGET, token)).toMatchObject({ status: 'complete' });
+      const [{ activityId, cost, resolved, origin }] = await sql`select a.id as "activityId",a.stamina_debit::int as cost,
+        a.resolved_kind as resolved,s.plan_origin as origin from public.activities a join private.activity_snapshots s on s.activity_id=a.id
+        where a.gladiator_id=${owner.gid} and a.slot_index=${TARGET}`;
+      expect({ cost, resolved, origin }).toMatchObject({ cost: 60, resolved: 'raid',
+        origin: { source: 'raid', baseChoice: { kind: 'training' }, dayChoice: null } });
+      expect((await owner.row()).stamina).toBe(40);
+      expect((await owner.state()).currentActivity).toMatchObject({ kind: 'raid', label: 'Raid' });
+      expect(await advance(TARGET + 1, token)).toMatchObject({ wait: 'settlement' });
+      expect(await runBoundary(TARGET + 1, token)).toMatchObject({ status: 'complete' });
+      expect(await sql`select a.stamina_debit::int as cost,a.resolved_kind as resolved,s.plan_origin as origin
+        from public.activities a join private.activity_snapshots s on s.activity_id=a.id
+        where a.gladiator_id=${owner.gid} and a.slot_index=${TARGET + 1}`).toMatchObject([{ cost: 0, resolved: 'raid',
+        origin: { source: 'raid', baseChoice: REST, dayChoice: { kind: 'arena' } } }]);
+      expect((await owner.row()).stamina).toBe(40);
+      const outsider = await player();
+      expect(await rpc('raid_run_read', { actor_id: outsider.id, activity_id: activityId })).toMatchObject({ ok: false, code: 'not-found' });
+    } finally {
+      await sql`update private.coordinator set rotations_from_slot=null where singleton`;
+    }
   });
 
   it.each([RAID, AERIE])('leaves a short %s roster in Rest without starting a run', async dungeonId => {

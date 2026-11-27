@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ActivityChoice, DayScheduleValue, GameCommand, Phase, Schedule } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
+import type { ScheduleRotationsRead } from '@contracts/rotations';
 import { nextPhaseStart } from '@domain/clock';
 import { isPveVersion, PVE_VERSION } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -31,6 +32,7 @@ import styles from './PvePicker.module.css';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
 import { useMinuteNow } from './use-minute-now';
+import { RotationsPanel } from './RotationsPanel';
 
 const sameChoice = (a: ActivityChoice, b: ActivityChoice) => choiceKey(a) === choiceKey(b);
 type Edit = Extract<GameCommand, { kind: 'edit-day-schedule' }>;
@@ -59,11 +61,13 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
 export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0,
-  raids, onWatchRaid, onOpenHome, raidRequest = 0 }: {
+  raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
   onWatchDeep?: (id: string) => void;
+  onTournaments?: () => void;
+  rotations?: { read: ScheduleRotationsRead | null; refresh(minimumVersion?: number): Promise<ScheduleRotationsRead | null> };
   deepRequest?: number;
   raids?: RaidReadState; onWatchRaid?(activityId: string): void; onOpenHome?(): void; raidRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
@@ -78,9 +82,9 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState<Phase | null>(null);
   const [deep, setDeep] = useState(deepRequest > 0);
-  const [raidTab, setRaidTab] = useState<RaidTab | null>(raidRequest > 0 ? 'quest' : null);
-  useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); } }, [deepRequest]);
-  useEffect(() => { if (raidRequest) { setDeep(false); setPicking(null); setRaidTab('quest'); } }, [raidRequest]);
+  const [raidPage, setRaidPage] = useState<{ tab: RaidTab; openerId?: string; dateId?: string } | null>(raidRequest > 0 ? { tab: 'quest' } : null);
+  useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); setRaidPage(null); } }, [deepRequest]);
+  useEffect(() => { if (raidRequest) { setDeep(false); setPicking(null); setRaidPage({ tab: 'quest' }); } }, [raidRequest]);
   const panelId = useId(), outcomeId = `${panelId}-outcome`, noteId = `${panelId}-note`, warningId = `${panelId}-training-limit`;
   /** The shared clock's time to the minute, the "now" every time on this panel is shown against. */
   const nowMs = useMinuteNow(clock);
@@ -218,10 +222,17 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       </div>)}
     </>;
   };
-  if (raidTab && raids && onWatchRaid) return <RaidSchedule state={raids} initial={raidTab} level={level} clock={clockMode} now={nowMs}
-    parties={parties} gateway={gateway} refreshOwner={refresh} onWatch={onWatchRaid} onHome={onOpenHome}
-    onBack={() => { setRaidTab(null); requestAnimationFrame(() => document.getElementById('schedule-afternoon')?.focus({ preventScroll: true })); }} />;
-  return <div className="planning-form">
+  const raidView = raidPage && raids && onWatchRaid ? <RaidSchedule state={raids} initial={raidPage.tab}
+    initialPanel={raidPage.openerId ? 'schedule' : 'list'} level={level} clock={clockMode} now={nowMs}
+    parties={parties} gateway={gateway} refreshOwner={refresh} refreshCalendar={rotations?.refresh} onWatch={onWatchRaid} onHome={onOpenHome}
+    onBack={() => {
+      setRaidPage(null);
+      requestAnimationFrame(() => {
+        const opener = document.getElementById(raidPage.openerId ?? 'schedule-afternoon');
+        (opener ?? document.getElementById(raidPage.dateId ?? 'schedule-afternoon'))?.focus({ preventScroll: true });
+      });
+    }} /> : null;
+  const daily = <div className="planning-form">
     <h2>Repeating schedule</h2>
     <p className="muted">Edits apply to the next occurrence that has not started. Your current activity continues.</p>
     {running && <p role="note" className="schedule-running">{truth ? truth.notice : runningNotice(running, nextPhaseStart(running.phase, slotStart), nowMs, clockMode)}</p>}
@@ -258,8 +269,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           setOpen={isOpen => setPicking(current => isOpen ? phase : current === phase ? null : current)}
           onChoose={choice => { edit(phase, choice); if (phase === 'afternoon') setDeep(false); }}
           selectDeep={phase === 'afternoon' ? () => setDeep(true) : undefined}
-          selectRaids={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidTab('raids'); } : undefined}
-          selectAerie={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidTab('dungeon'); } : undefined}
+          selectRaids={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'raids' }); } : undefined}
+          selectAerie={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'dungeon' }); } : undefined}
           aria-invalid={marked || undefined} aria-describedby={described} />
           : <select id={`schedule-${phase}`} value={choiceKey(picked)} disabled={busy} onChange={event => {
           const choice = choiceOf(event.target.value, rules);
@@ -282,7 +293,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           <div id={`${panelId}-challenge-hint`}><p>Needs 2 players. Falls back to the standard run.</p><p>Less recovery between rooms. Better boss loot.</p></div>
         </div>}
         {modern && phase === 'afternoon' && deep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
-          clock={clockMode} nowMs={nowMs} slot={slot} refresh={refresh}
+          clock={clockMode} nowMs={nowMs} slot={slot} refresh={async () => { await Promise.all([refresh(), rotations?.refresh()]); }}
           onBack={() => { document.getElementById('schedule-afternoon')?.focus({ preventScroll: true }); setDeep(false); }}
           onWatch={onWatchDeep} />}
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
@@ -310,4 +321,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     </div>
     <p id={noteId} className="muted">One save for the whole day: all three parts are saved together, or none is.</p>
   </div>;
+  if (!rotations?.read?.available) return raidView ?? daily;
+  return <RotationsPanel read={rotations.read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
+    rules={rules} clock={clockMode} nowMs={nowMs} slot={slot} costs={costs} parties={parties} deepRequest={deepRequest}
+    onWatchDeep={onWatchDeep} onTournaments={onTournaments} raidView={raidView}
+    raidManagement={raids && onWatchRaid ? { booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
+      open: (content, openerId, dateId) => setRaidPage({ tab: content === 'ironwake-redoubt' ? 'raids' : 'dungeon', openerId, dateId }),
+      watch: onWatchRaid } : undefined}>{daily}</RotationsPanel>;
 }

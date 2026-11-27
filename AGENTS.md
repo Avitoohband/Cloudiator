@@ -438,6 +438,27 @@ test that a refresh never moves focus the player has already moved elsewhere.
 Observed in the skins refund flow, where it was fixed. The rule as a general
 practice is adopted, not separately tested.
 
+Avi approved three more rules on 2026-11-26 (2.0 browser run lessons; each
+observed once and fixed, the rules as general practice adopted, not separately
+tested):
+- **Escape in a picker inside a menu calls `preventDefault()`.** React's root
+  listener and the camp shell's document Escape handler share the document, so
+  `stopPropagation()` alone does not stop the shell from closing the menu; the
+  shell skips an event that is `defaultPrevented`. Test that Escape closes only
+  the picker and returns focus to its opener. Observed: Escape in the PvE-30
+  level picker closed the whole Schedule menu. Tested fix (`fa0fb8d`): the picker
+  also prevents default, and `tests/browser/pve30.spec.ts` passed 22/22.
+- **Find a dropdown nested in its label by role and name.** In browser tests use
+  `getByRole('combobox', { name, exact: true })` for a `<select>` wrapped in its
+  `<label>`: an exact `getByLabel` match fails there because the label's text also
+  includes the options. Observed: the roles preset test found no Weapon field.
+  Tested fix (`a2f7b68`): role-and-name lookups, and the roles spec passed 18/18.
+- **Command checks keep only the command under test.** A test that records sent
+  game commands filters by the expected kind, because the camp also sends its
+  own `presence` command with an operation id. Observed: the roles save check
+  received a presence command first. Tested fix (`a2f7b68`): the recorder keeps
+  only `save-pve-role`.
+
 # Verification modes and offline checks — persistent project overrides
 
 Avi approved these supplements on 2026-11-01 for Verification Before Completion,
@@ -569,6 +590,20 @@ any difference discards the run. Observed: a PvE-30 filter missed nested suites,
 so Playwright-reporter and dotenv fixtures ran; that result was discarded and the
 corrected run passed 3,912 with 107 verified exclusions. The rule as a general
 practice is adopted, not separately tested.
+
+Avi approved this addition on 2026-11-27 (raids build lesson): when you build
+the exact exclusion list from `vitest list --no-staticParse --json`, keep Vitest's
+` > ` separators between the describe and test names, because the exclusion
+filter matches the full name with them. Observed: the raids build's
+separator-aware filter excluded all 22 intended cases. Adopted as guidance, not
+separately tested.
+
+Avi approved this addition on 2026-11-27 (new-maps lesson): a test-name filter
+applies only after Vitest has loaded the file, so before a restricted run list
+the test files that touch blocked paths while their modules load (loopback,
+junctions, dotenv, home-directory caches) and exclude those files by path.
+Observed in the new-maps run, where name-only exclusions came too late for such
+files. Adopted as guidance, not separately tested.
 
 Avi approved on 2026-11-26 (Windows probe lesson): put the test-name exclusion
 regexes in the temporary Vitest config, not on the command line, because `npx`
@@ -803,3 +838,28 @@ inline-script hashes appear in its Content-Security-Policy and that the header
 stays within the host's size limit. Observed: the 1.9.4 front-door pages merged
 into 2.0 (`750bf4e`) added pages to the hash-based CSP export. The rule as a
 general practice is adopted, not separately tested.
+
+# Screenshot-backed mockups — persistent project override
+
+Avi approved these two supplements on 2026-11-26 for `superpowers:brainstorming`,
+**Visual Companion**, and `superpowers:verification-before-completion`, **The Gate
+Function** (suggested by Codex from the 2.0 batch-2 designs). Keep vendor skill
+caches unchanged.
+
+- **Mask what the design replaces.** In a mockup drawn over a real app screenshot,
+  cover every label, health bar or control that the new design removes or renames,
+  then check the result at both target widths (1280 × 720 and 360 px). Observed:
+  old battle labels showed through the new raid viewer until they were masked.
+- **Check the real phone width.** When capturing a 360 px view in headless Chrome,
+  read the page's actual viewport width; if the browser clamps it, render the page
+  inside a fixed-width 360 px frame. Observed: a cropped phone capture of the
+  rotations mockup, corrected with a fixed-width frame.
+
+Both rules as general practice are adopted, not separately tested.
+
+Avi approved a third supplement on 2026-11-27 (build-tips mockup lesson): when you
+capture screenshots while other edits run in parallel in the same worktree, render
+from a sealed local copy of the source taken before the capture, and if Turbopack
+cannot resolve shared dependencies from a linked `node_modules`, use the installed
+Webpack build instead. Observed in the build-tips mockup captures. Adopted as
+guidance, not separately tested.

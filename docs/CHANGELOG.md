@@ -49,10 +49,10 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Open Friends from Gladiators. Free spars use builds at acceptance. Replays last seven days. Spars give no rewards or rating changes. Invite friends to an afternoon dungeon. A hired fighter fills a duo's third seat. Auto grouping stays.
 - Pet cats, dogs, rabbits and birds. Townsfolk gather behind Arena spectators nightly. Hide Dec 1–31 UTC Christmas snow, lights, tree and wreaths in Settings. Build a home, show off trophies and invite friends over.
 - The 28-day Season pass has free and $4.99 cosmetic tracks with rewards at 7 and 21 claimed days. Daily reward is separate. Buy $2.99 skins in the Supporter shop and equip under Looks. Use Show gear on the gladiator card.
-- Reach level 30 and earn up to 140 base attribute points. Explore tougher expeditions at 15, 20, 25 and 30 and dungeons at 17, 22 and 27. Find drop-only weapons and armor for levels 15–30. See how much XP each expedition pays.
+- Reach level 30 and earn up to 140 base attribute points. Explore new maps: expeditions at 15, 20, 25 and 30 and dungeons at 17, 22 and 27. Find drop-only weapons and armor for levels 15–30. See each expedition's XP.
 - Set a battle plan before fights: stance, potion timing and targets. Build and level PvE roles: Tank, Summoner, Buffer and Ranger, each with its own abilities, plus elemental damage and defense in PvE.
-- Enter The Deep, a weekly solo delve from level 15. Try harder party runs and solo or party raids. Rescue a prince in a dragon dungeon for parties. Guild raids follow guilds. Plan multiday rotations for Training, fights, trips and Rest.
-- Timed crossover events offer skins to buy and titles to earn; licensed ones arrive once partners agree. Bought skins stay yours. The Maximus title's rule comes later. Gladiators made before 2.0 get the Pioneer title.
+- Enter The Deep, a weekly solo delve from level 15. Raid Ironwake Redoubt solo or in a party. Rescue Prince Tavin from the dragon Veyr. Guild raids follow guilds. Plan 3-day rotations for Training, fights, trips and Rest.
+- Timed events offer skins to buy and titles to earn, starting with Lantern Vigil. Bought skins stay yours. Clear The Deep at depth 30 for the Maximus title. Gladiators made before 2.0 get the Pioneer title.
 
 ## 1.9.4 — A welcome for new visitors (2026-11-26)
 

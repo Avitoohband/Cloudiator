@@ -41,12 +41,13 @@ export function RaidTimes({ site, slot, clock, now }: { site: RaidSite; slot: nu
   </dl>;
 }
 
-export function RaidSchedule({ state, initial, level, clock, now, parties, gateway, refreshOwner, onBack, onWatch, onHome }: {
+export function RaidSchedule({ state, initial, initialPanel = 'list', level, clock, now, parties, gateway, refreshOwner, refreshCalendar, onBack, onWatch, onHome }: {
   state: RaidReadState; initial: RaidTab; level: number; clock: ClockMode; now: number; parties?: ScheduleParties;
+  initialPanel?: 'list' | 'schedule'; refreshCalendar?(): Promise<unknown>;
   gateway: GameGateway; refreshOwner(): Promise<void>; onBack(): void; onWatch(id: string): void; onHome?(): void;
 }) {
   const [tab, setTab] = useState(initial);
-  const [panel, setPanel] = useState<'list' | 'solo' | 'schedule'>('list');
+  const [panel, setPanel] = useState<'list' | 'solo' | 'schedule'>(initialPanel);
   const [mode, setMode] = useState<DungeonMode>('standard');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -85,7 +86,7 @@ export function RaidSchedule({ state, initial, level, clock, now, parties, gatew
     flight.current = true; setBusy(true); setStatus(''); setRetry(null);
     try {
       const result = await gateway.command(command);
-      const next = await refresh();
+      const [next] = await Promise.all([refresh(), (command.kind === 'plan-solo-raid' || command.kind === 'cancel-raid') && refreshCalendar?.()]);
       if (!mounted.current) return;
       if (!result.ok) {
         if (keepsAttempt(result.code)) setRetry(command);

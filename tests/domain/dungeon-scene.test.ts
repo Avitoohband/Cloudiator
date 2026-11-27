@@ -1,16 +1,18 @@
 import { expect, test } from 'vitest';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { loadAssetManifest } from '../../src/game/assets';
-import { journeyMap } from '../../src/game/expedition-path';
-import { tileCentre } from '../../src/game/iso';
+import { PVE_DUNGEONS } from '@domain/catalog-v2';
+import { loadAssetManifest, type MapData } from '../../src/game/assets';
+import { gladiatorPose, journeyMap, legPath } from '../../src/game/expedition-path';
+import { tileCentre, worldToScreen } from '../../src/game/iso';
 import { renderDungeonStage } from '../../src/game/dungeon-stage';
 import { groupPartyReplay } from '../../src/game/party-replay';
+import { pathLength } from '../../src/game/paths';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 import { worldFixture } from '../fixtures/domain';
 
 const scene = () => import('../../src/game/dungeon-scene');
 const wolf = CATALOG_V1.dungeons['wolf-den'];
-const mapOf = (dungeon: typeof wolf) => journeyMap(loadAssetManifest().maps.find(map => map.id === dungeon.map)!);
+const mapOf = (dungeon: { readonly map: MapData['id'] }) => journeyMap(loadAssetManifest().maps.find(map => map.id === dungeon.map)!);
 const world = { ...worldFixture, actors: [
   { ...worldFixture.actors[0], name: 'Aster and Oak', appearance: { body: 'female' as const, hair: 'long' as const, skin: 1, hairColor: 1, cloth: 1 } },
   { ...worldFixture.actors[0], gladiatorId: 'bot-id', name: 'Grit and Stone', botTeam: 'ludus-nimbus' as const },
@@ -81,6 +83,30 @@ test('uses the three shipped encounter points and the fourth search point with t
     expect(boss.scale).toBe(groups[0].units[0].scale + 1);
     expect(boss.tint).not.toBeNull();
   }
+});
+
+test.each(Object.values(PVE_DUNGEONS))('follows the route to $name’s major without jumping ahead', async dungeon => {
+  const { dungeonEnemyGroups, dungeonFrame } = await scene();
+  const journey = mapOf(dungeon);
+  // The scene maps its last approach to the fourth encounter on four-encounter maps.
+  journey.points['search-4'] = journey.points['encounter-4'];
+  const groups = dungeonEnemyGroups(dungeon, journey);
+  const fixture = DUNGEON_FIXTURES['full-victory'];
+  const state = renderDungeonStage(fixture.timeline, fixture.startsAtMs, new Map());
+  const departure = `Enter ${dungeon.name} with Aster`;
+  const routeAt = (walkedMs: number) => ({ segment: 6, from: 'encounter-3', to: 'search-4', walkedMs, then: 'wait' } as const);
+  const pictureAt = (walkedMs: number) => dungeonFrame(dungeon, journey, { ...state, route: routeAt(walkedMs) }, departure, null, 1, { groups });
+  const walkMs = 1000 * pathLength(legPath(journey, 'encounter-3', 'search-4')!);
+  for (const walkedMs of [0, walkMs / 2]) {
+    const pose = gladiatorPose(journey, routeAt(walkedMs), 1);
+    const at = worldToScreen(pose.x, pose.y);
+    expect(pictureAt(walkedMs).follow).toEqual(at);
+    expect(pictureAt(walkedMs).party[0].feet).toEqual(at);
+  }
+  const target = groups[3].partyAnchor;
+  const near = pictureAt(walkMs - 1).follow;
+  expect(Math.hypot(near.x - target.x, near.y - target.y)).toBeLessThan(1);
+  expect(pictureAt(walkMs + 1).follow).toEqual(target);
 });
 
 test('draws a revealed fight from its logged roster and HP, then keeps earlier knockouts out of the major', async () => {

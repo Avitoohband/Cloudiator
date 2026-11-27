@@ -19,8 +19,9 @@ import { PETS, renderPets } from './generators/pets.mjs';
 import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
 import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
-import { renderTileset } from './generators/tiles.mjs';
-import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
+import { renderMapTiles, renderTileset } from './generators/tiles.mjs';
+import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
+import { renderPveMapProps } from './generators/pve30-props.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
 import { renderRaidArt } from './generators/raid-art.mjs';
@@ -126,12 +127,13 @@ Object.assign(animations, campAnimals.animations);
 const expeditionMaps = {};
 const expeditionIds = ['woodland', 'outpost', 'mountain', ...Object.keys(PVE_THEMES)];
 for (const id of expeditionIds) {
-  const theme = PVE_THEMES[id];
-  const props = renderExpeditionProps(id, theme);
-  const inputs = [src('generators/tiles.mjs'), ...(theme ? [src('generators/pve30.mjs')] : [])];
-  addAtlas(id, `expeditions/${id}.png`, [...renderTileset(id), ...propFrames(props)], 'environment', src('generators/props.mjs'), { padding: 2, maxWidth: 1024 }, inputs);
+  const pve30 = Boolean(PVE_THEMES[id]);
+  const props = pve30 ? [...renderPveBaseProps(id), ...renderPveMapProps(id)] : renderExpeditionProps(id);
+  const inputs = [src('generators/tiles.mjs'), ...(pve30 ? [src('generators/pve30.mjs'), src('generators/pve30-props.mjs')] : [])];
+  addAtlas(id, `expeditions/${id}.png`, [...renderMapTiles(id), ...propFrames(props)], 'environment', src('generators/props.mjs'), { padding: 2, maxWidth: 1024 }, inputs);
   expeditionMaps[id] = buildExpedition(id, meta(props));
-  emitJson(`expeditions/${id}-map.json`, expeditionMaps[id], src('generators/maps.mjs'), [...inputs, src('generators/props.mjs'), src('generators/creatures.mjs')]);
+  emitJson(`expeditions/${id}-map.json`, expeditionMaps[id], src('generators/maps.mjs'),
+    [...inputs, src('generators/props.mjs'), src('generators/creatures.mjs'), ...(pve30 ? [src('generators/pve30-maps.mjs')] : [])]);
 }
 for (const [id, def] of Object.entries(PROP_ANIMATIONS)) {
   for (const key of ['camp-props', ...expeditionIds]) {

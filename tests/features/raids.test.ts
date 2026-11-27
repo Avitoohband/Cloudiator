@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { parseScheduleRotationsRead } from '@contracts/rotations';
 import { RaidRewards } from '../../src/features/raids/RaidRewards';
 import { RaidSchedule } from '../../src/features/raids/RaidSchedule';
 import { canBook, cueAt, raidFrame, weekNotice } from '../../src/features/raids/raid-state';
@@ -34,6 +35,23 @@ describe('raids client state', () => {
     }));
     expect(view).toMatch(/<button[^>]*>Watch live<\/button>/);
     expect(view).toMatch(/<button(?![^>]*disabled)[^>]*>Choose solo<\/button>/);
+  });
+
+  it('reads a raid only as a dated reservation in its own phase and retains the underlying pin', () => {
+    const rest = { kind: 'rest' };
+    const raid = (segment: 1 | 2) => ({ kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment });
+    const days = [100, 101, 102, 103].map(dayIndex => ({ dayIndex, rotationDay: null,
+      slots: ['morning', 'afternoon', 'evening'].map((phase, part) => ({ slotIndex: dayIndex * 3 + part, phase,
+        choice: rest, baseChoice: rest, dayChoice: null, source: 'daily', status: 'future' })) }));
+    Object.assign(days[0].slots[1], { choice: raid(1), source: 'raid', editable: false });
+    const eveningPin = { kind: 'arena' };
+    Object.assign(days[0].slots[2], { choice: raid(2), source: 'raid', dayChoice: eveningPin, editable: false });
+    const calendar = { available: true, unlocked: true, version: 0, dayIndex: 100, nextMorningSlot: 303, active: null, pending: null, saved: null, days };
+    expect(parseScheduleRotationsRead(calendar)?.days[0].slots[2]).toMatchObject({ choice: raid(2), dayChoice: eveningPin });
+    Object.assign(days[0].slots[1], { choice: raid(2) });
+    expect(parseScheduleRotationsRead(calendar)).toBeNull();
+    Object.assign(days[0].slots[1], { choice: raid(1), source: 'override' });
+    expect(parseScheduleRotationsRead(calendar)).toBeNull();
   });
 
   it('reveals only reached stages and keeps the evening visible after an early loss', () => {

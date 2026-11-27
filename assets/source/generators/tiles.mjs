@@ -29,20 +29,62 @@ const MATERIALS = {
   glass: { base: 'steel4', marks: [['stone4', 0.05, 2], ['water2', 0.02, 1], ['water1', 0.009, 3]] },
   sunstone: { base: 'sand4', marks: [['sand1', 0.04, 2], ['sand3', 0.07, 2], ['gold3', 0.015, 2]] },
   basalt: { base: 'shadow', marks: [['violet2', 0.055, 2], ['teal3', 0.02, 1], ['stone4', 0.07, 3]] },
+  'reed-bank': { base: 'grass4', marks: [['grass3', 0.052, 3], ['leaf3', 0.08, 4], ['sand4', 0.025, 2]] },
+  'silt-shingle': { base: 'sand3', marks: [['sand1', 0.07, 4], ['stone2', 0.06, 3], ['sand4', 0.04, 1]] },
+  'river-current': { base: 'water3', marks: [['teal2', 0.035, 6], ['water2', 0.052, 8], ['water1', 0.008, 5]] },
+  shallows: { base: 'teal2', marks: [['teal1', 0.065, 4], ['water1', 0.021, 3], ['sand2', 0.025, 2]] },
+  'cinder-dust': { base: 'skin3', marks: [['sand3', 0.09, 4], ['wood3', 0.07, 5], ['fire3', 0.014, 2]] },
+  'magma-crack': { base: 'crimson4', marks: [['fire4', 0.06, 7], ['fire3', 0.018, 5], ['fire2', 0.007, 4]] },
+  'glass-ledge': { base: 'steel3', marks: [['steel2', 0.065, 4], ['steel4', 0.085, 5], ['water1', 0.025, 3]] },
+  'glass-drop': { base: 'gray4', marks: [['steel4', 0.08, 5], ['water3', 0.07, 3], ['shadow', 0.095, 6]] },
+  'sun-trail': { base: 'sand1', marks: [['gold1', 0.09, 3], ['sand3', 0.08, 4], ['wood2', 0.028, 2]] },
+  'sun-crown': { base: 'stone1', marks: [['gold1', 0.06, 4], ['sand3', 0.04, 5], ['stone3', 0.04, 3]] },
+  slag: { base: 'crimson4', marks: [['stone5', 0.13, 5], ['outline', 0.085, 4], ['fire4', 0.025, 4]] },
+  cloud: { base: 'sky1', marks: [['snow1', 0.054, 8], ['water1', 0.08, 9], ['snow2', 0.058, 12]] },
+  'echo-fissure': { base: 'water3', marks: [['water2', 0.04, 4], ['violet2', 0.1, 6], ['shadow', 0.08, 6]] },
+  'cistern-paving': null,
+  'foundry-paving': null,
+  'bastion-paving': null,
+  'vault-paving': null,
 };
 
 const EDGE = { sand: 'sand3', grass: 'grass3', forest: 'grass4', dirt: 'sand4', flagstone: 'stone4', dry: 'sand4', rock: 'stone4', snow: 'snow2',
-  riverbed: 'teal4', embers: 'crimson4', glass: 'steel3', sunstone: 'gold3', basalt: 'outline' };
+  riverbed: 'teal4', embers: 'crimson4', glass: 'steel3', sunstone: 'gold3', basalt: 'outline',
+  'silt-shingle': 'sand4', shallows: 'water2', 'cinder-dust': 'wood3', 'glass-ledge': 'steel4', 'sun-trail': 'gold3', 'sun-crown': 'sand4',
+  'cistern-paving': 'teal4', 'foundry-paving': 'outline', 'bastion-paving': 'steel4', 'vault-paving': 'violet2' };
+
+const PAVING = {
+  flagstone: ['stone2', 'stone1', 'stone3', 'stone4'],
+  'cistern-paving': ['steel3', 'steel2', 'teal3', 'teal4'],
+  'foundry-paving': ['stone3', 'stone2', 'wood3', 'stone5'],
+  'bastion-paving': ['stone1', 'steel1', 'steel3', 'steel4'],
+  'vault-paving': ['steel4', 'gray3', 'violet2', 'outline'],
+};
+
+const LOCAL_TILESETS = {
+  'slatewater-ford': { 'ford-channel': { base: 'river-current', top: 'shallows' } },
+  'cinderstep-pass': { 'pass-fissure': { base: 'magma-crack', top: 'cinder-dust' } },
+  'stormglass-ridge': { 'ridge-drop': { base: 'glass-drop', top: 'glass-ledge' } },
+  'sunbreak-summit': { 'summit-crown': { base: 'sunstone', top: 'sun-crown' } },
+  deep: {
+    'deep-flood': { base: 'riverbed', top: 'cistern-paving' },
+    'deep-ember': { base: 'magma-crack', top: 'foundry-paving' },
+    'deep-echo': { base: 'echo-fissure', top: 'glass-ledge' },
+    'deep-vault': { base: 'basalt', top: 'vault-paving' },
+  },
+};
 
 export const TILESETS = {
   camp: { base: 'grass', top: 'sand' },
   woodland: { base: 'forest', top: 'dirt' },
   outpost: { base: 'dry', top: 'flagstone' },
   mountain: { base: 'rock', top: 'snow' },
-  ...Object.fromEntries(Object.entries(PVE_THEMES).map(([id, { ground, path }]) => [id, { base: ground, top: path }])),
+  ...Object.fromEntries(Object.entries(PVE_THEMES).filter(([, theme]) => theme.ground)
+    .map(([id, { ground, path }]) => [id, { base: ground, top: path }])),
+  ...Object.assign({}, ...Object.values(LOCAL_TILESETS)),
 };
 
-function flagstone(x, y) {
+function flagstone(x, y, [slab, light, edge, mortar]) {
   // Iso-aligned slabs, two per tile edge, with offset rows; mortar lines in stone4.
   const u = ((x + 0.5 - 32) / 32 + (y + 0.5) / 16) / 2;
   const v = ((y + 0.5) / 16 - (x + 0.5 - 32) / 32) / 2;
@@ -51,9 +93,9 @@ function flagstone(x, y) {
   const sv = v * 2 + (row % 2) * 0.5;
   const fu = su - row;
   const fv = sv - Math.floor(sv);
-  if (fu < 0.08 || fv < 0.07) return 'stone4';
-  if (fu > 0.9 || fv > 0.92) return 'stone3';
-  return (row + Math.floor(sv)) % 3 === 0 ? 'stone1' : 'stone2';
+  if (fu < 0.08 || fv < 0.07) return mortar;
+  if (fu > 0.9 || fv > 0.92) return edge;
+  return (row + Math.floor(sv)) % 3 === 0 ? light : slab;
 }
 
 function valueNoise(seed) {
@@ -93,7 +135,7 @@ export function renderTile(setId, mask, variant) {
       isTop[y * TILE_W + x] = mask === 15 || (mask !== 0 && w + n > 0.5) ? 1 : 0;
     }
   }
-  const paintMat = (mat, x, y) => (mat === 'flagstone' ? flagstone(x, y) : MATERIALS[mat].base);
+  const paintMat = (mat, x, y) => (PAVING[mat] ? flagstone(x, y, PAVING[mat]) : MATERIALS[mat].base);
   for (let y = 0; y < TILE_H; y += 1) {
     const [x0, x1] = diamondRow(y);
     for (let x = x0; x <= x1; x += 1) {
@@ -111,7 +153,7 @@ export function renderTile(setId, mask, variant) {
     const [x0, x1] = diamondRow(y);
     for (let x = x0; x <= x1; x += 1) {
       const mat = matAt(x, y);
-      if (mat === 'flagstone') continue;
+      if (PAVING[mat]) continue;
       const roll = rand.next();
       let acc = 0;
       for (const [colour, chance, length] of MATERIALS[mat].marks) {
@@ -164,4 +206,9 @@ export function renderTileset(setId) {
 
 export function tileVariants(mask) {
   return mask === 0 || mask === 15 ? PURE_VARIANTS : TILE_VARIANTS;
+}
+
+export function renderMapTiles(id) {
+  const local = Object.keys(LOCAL_TILESETS[id] ?? {});
+  return (TILESETS[id] ? [id, ...local] : local).flatMap(renderTileset);
 }

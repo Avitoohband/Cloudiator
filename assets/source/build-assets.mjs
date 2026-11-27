@@ -22,6 +22,8 @@ import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
 import { renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps } from './generators/props.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
+import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
+import { renderRaidArt } from './generators/raid-art.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
 import { PVE_ITEMS, PVE_THEMES, artId, renderPveIcons } from './generators/pve30.mjs';
 import { renderSeasonBanners, SEASON_LOOKS } from './generators/season-looks.mjs';
@@ -138,6 +140,19 @@ for (const [id, def] of Object.entries(PROP_ANIMATIONS)) {
   }
 }
 
+// ----------------------------------------------------------------- raid maps
+const RAID_MAP_SOURCE = src('generators/raid-maps.mjs');
+const RAID_ART_SOURCE = src('generators/raid-art.mjs');
+const RAID_MAP_INPUTS = ['maps', 'tiles', 'props', 'raid-art'].map(name => src(`generators/${name}.mjs`));
+for (const id of RAID_MAP_IDS) {
+  const props = renderRaidProps(id);
+  addAtlas(id, `raids/${id}.png`, [...renderRaidTiles(id), ...propFrames(props)], 'environment',
+    RAID_MAP_SOURCE, { padding: 2, maxWidth: 1024 }, RAID_MAP_INPUTS);
+  emitJson(`raids/${id}-map.json`, buildRaidMap(id, meta(props)), RAID_MAP_SOURCE, RAID_MAP_INPUTS);
+}
+const { frames: raidArtFrames, ...raidArt } = renderRaidArt();
+addAtlas(raidArt.atlas, 'raids/actors.png', raidArtFrames, 'raid', RAID_ART_SOURCE, { columns: 3, padding: 2 });
+
 // ----------------------------------------------------------------- effects and icons
 const effects = renderEffects();
 addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('generators/effects.mjs'), { columns: 8 });
@@ -160,7 +175,7 @@ const homeEntrance = { atlas: 'camp-homes', prop: {
   id: 'home-entrance@29,35', frame: entrance.name, x: 29, y: 35, w: entrance.footprint.w, d: entrance.footprint.d,
   sortY: entrance.sortY, layer: entrance.layer, occludes: entrance.occludes, walkable: entrance.walkable, interact: 'home',
 } };
-addAtlas(homes.art.atlas, 'homes/room.png', homes.frames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 710 }, [src('generators/props.mjs')]);
+addAtlas(homes.art.atlas, 'homes/room.png', homes.frames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 710 }, [src('generators/props.mjs'), RAID_ART_SOURCE]);
 
 // ----------------------------------------------------------------- manifest
 const actionMap = (prefix, actions, ne) => Object.fromEntries(actions.map(a => [a, {
@@ -217,6 +232,7 @@ const manifest = {
     christmas: { atlas: 'camp-christmas', props: campChristmasProps(camp, meta(christmas)) },
   },
   homes: { ...homes.art, entrance: homeEntrance },
+  raidArt,
   campLife: {
     atlas: 'camp-animals',
     animals: CAMP_ANIMAL_IDS.map(id => ({ id, animations: actionMap(`camp-animal-${id}`, CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_ACTIONS) })),
@@ -242,6 +258,7 @@ const manifest = {
   maps: [
     { id: 'camp', data: 'camp/map.json', tilesAtlas: 'camp', propsAtlas: 'camp-props' },
     ...expeditionIds.map(id => ({ id, data: `expeditions/${id}-map.json`, tilesAtlas: id, propsAtlas: id })),
+    ...RAID_MAP_IDS.map(id => ({ id, data: `raids/${id}-map.json`, tilesAtlas: id, propsAtlas: id })),
   ],
   provenance,
 };

@@ -9,6 +9,7 @@ import { activityCost, deriveStats } from '../domain/stats.ts';
 import { freezeDomain } from '../domain/types.ts';
 import { planExpedition } from '../domain/expedition.ts';
 import { planDungeonRun, type DungeonRunInput, type DungeonRunPlan } from '../domain/dungeon.ts';
+import { planRaidSegment, type RaidSegmentInput } from '../domain/raids.ts';
 import { groupDungeon, type DungeonGroupingInput, type DungeonGroupingResult } from '../domain/dungeon-grouping.ts';
 import { makeFighter, simulateBattle } from '../domain/combat.ts';
 import { arenaNpcName, arenaOutcomes, estimateArenaStrength, leagueFor, makeFallback, matchArena, matchArenaEvening, nonEmpty } from '../domain/arena.ts';
@@ -331,6 +332,14 @@ function simulate(rules: Rules): JobExecutor {
         if (kind === 'arena') return simulateArena(input as ArenaSimulationInput, job.seed, rules);
         if (kind === 'dungeon') {
           return simulateDungeonJob(input as DungeonRunInput, job, rules);
+        }
+        if (kind === 'raid-segment') {
+          const raid = input as RaidSegmentInput;
+          requireDungeonJobScope(raid, job, rules);
+          try { return planRaidSegment(raid, job.seed, rules); } catch (error) {
+            if (error instanceof RangeError) throw new WorkerFailure('invalid-input');
+            throw error;
+          }
         }
         if (kind === 'tournament-bout') {
           if (!io) throw new WorkerFailure('invalid-input');

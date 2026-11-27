@@ -43,15 +43,16 @@ const SPEC_ROWS = [
   ['moneyed', 'Moneyed', 'wealth', '1,000 gold earned', 'gold-earned', 1000, 1],
   ['patrician', 'Patrician', 'wealth', '4,000 gold earned', 'gold-earned', 4000, 2],
   ['croesus', 'Croesus', 'wealth', '12,000 gold earned', 'gold-earned', 12000, 3],
+  ['aerie-rescuer', 'Aerie rescuer', 'dungeons', 'Save Prince Tavin', 'prince-tavin-rescued', 1, null],
 ];
 
 describe('the titles catalog', () => {
-  it('lists the 38 titles in the picker order', () => {
+  it('lists the 39 titles in the picker order', () => {
     expect(TITLES_V1.map(t => t.id)).toEqual(['founder', 'pioneer', 'old-guard', 'bannerman', 'game-master', 'high-ground', 'wanderer', 'pathfinder', 'trailblazer',
       'wolfbane', 'raiders-bane', 'troll-slayer', 'den-breaker', 'warlords-end', 'kingslayer', 'dungeoneer',
       'tiro', 'disciplined', 'doctore', 'bloodied', 'crowd-pleaser', 'lion',
       'invictus', 'finalist', 'victor', 'triumphator', 'medalist', 'champion', 'thrice-crowned', 'collector', 'curator',
-      'antiquarian', 'tempered', 'connoisseur', 'rare-find', 'moneyed', 'patrician', 'croesus']);
+      'antiquarian', 'tempered', 'connoisseur', 'rare-find', 'moneyed', 'patrician', 'croesus', 'aerie-rescuer']);
     expect(TITLES_V1.every(t => /^[a-z][a-z-]{1,30}$/.test(t.id) && t.name.length <= 18)).toBe(true);
     expect(Math.max(...TITLES_V1.map(t => t.name.length))).toBe(17);
     expect(TITLE_FAMILIES.map(f => f.name)).toEqual(['Special', 'Expeditions', 'Dungeons', 'Training', 'Arena', 'Tournaments', 'Seasons', 'Gear collection', 'Wealth']);
@@ -66,16 +67,16 @@ describe('the titles catalog', () => {
     expect(row('founder')).toEqual(['Founder', 'Made in Season 1', 'founder', 1, null]);
     expect(TITLES_V1.map(t => [t.id, t.name, t.family, t.rule, t.measure, t.threshold, t.tier])).toEqual(SPEC_ROWS);
   });
-  it('has 35 ordinary rules, two hand-given titles and one release title', () => {
+  it('has 36 earned rules, two hand-given titles and one release title', () => {
     expect(TITLES_V1.filter(t => t.measure === 'award').map(t => [t.id, t.name, t.rule])).toEqual([
       ['game-master', 'Game Master', "The game's Game Master"], ['high-ground', 'High Ground', 'Given by the Game Master']]);
     expect(TITLES_V1.filter(t => t.measure === 'pioneer-release').map(t => t.id)).toEqual(['pioneer']);
-    expect(TITLES_V1.filter(t => t.measure !== 'award' && t.measure !== 'pioneer-release')).toHaveLength(35);
+    expect(TITLES_V1.filter(t => t.measure !== 'award' && t.measure !== 'pioneer-release')).toHaveLength(36);
     for (const measure of ['award', 'pioneer-release']) expect(STORED_COUNTERS).not.toContain(measure);
   });
   it('names unknown ids as nothing', () => { for (const id of ['', 'outfitter', 'Founder', null, 7]) expect(titleById(id)).toBeNull(); });
   it('stores exactly the spec counters', () => expect([...STORED_COUNTERS].sort()).toEqual(['arena-best-streak', 'arena-streak',
-    'arena-wins', 'dungeon-clears', 'expeditions-won', 'gold-v1', 'gold-v2', 'items-owned', 'mountain-won', 'outpost-won', 'raider-stronghold-clears', 'rare-items',
+    'arena-wins', 'dungeon-clears', 'expeditions-won', 'gold-v1', 'gold-v2', 'items-owned', 'mountain-won', 'outpost-won', 'prince-tavin-rescued', 'raider-stronghold-clears', 'rare-items',
     'rarities-of-one', 'season-firsts', 'season-top-three', 'tiers-of-one', 'tournament-finals', 'tournament-wins', 'trainings',
     'troll-hall-clears', 'wolf-den-clears', 'woodland-won']));
 });

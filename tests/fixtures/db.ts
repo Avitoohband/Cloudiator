@@ -80,6 +80,8 @@ export async function resetIdentity() {
   // The cascade also empties the three title tables (M28), which reference public.gladiators. Never truncate
   // public.gladiator_titles with cascade on its own: the worn-title foreign key would cascade back into public.gladiators.
   await sql`truncate public.gladiators cascade`;
+  // The weekly raid limit belongs to the account and survives deleting its gladiator.
+  if ((await sql`select to_regclass('private.raid_weeks') is not null as present`)[0].present) await sql`truncate private.raid_weeks`;
   await sql`truncate private.command_attempts`;
   // M28: the release back-fill's singleton record (no foreign key to characters, so the cascade does not reach it).
   await sql`truncate private.title_backfills`;

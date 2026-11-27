@@ -24,6 +24,7 @@ was replaced by this route on purpose. Task 11 records this as an approved devia
 | `node assets/source/tools/review-sheets.mjs --camp-scenery [dir]` | Write animal poses, town silhouettes and every Christmas prop at 1× and 4× to `dir` (default `docs/operations/art-review/camp-scenery/`). |
 | `node assets/source/tools/render-map.mjs <map> <out.png> [scale] [--actors]` | Render one map offline. |
 | `node assets/source/tools/render-map.mjs camp <out.png> 1 --actors --camp-scenery` | Review the Christmas anchors, each animal's rest point and the four rear crowd posts with the sample camp actors. |
+| `node assets/source/tools/render-map.mjs <raid-id> <dir> --raid-review` | Render the whole raid route and its boss encounter area at 1280×720 and 360×780. The encounter render uses sample party sprites and marks the boss origin. |
 | Open `/assets/gallery.html` on any static server | Play every animation live, with layer toggles and tints. |
 
 Output is byte-identical between runs. Randomness comes only from seeded `tools/random.mjs`.
@@ -74,6 +75,8 @@ keep an old release's images for its open tabs again, restore a `retained.mjs` l
 - `generators/homes.mjs`: 352×192 home cutaways, plinths, trophy sprites and the shared camp doorway. The room atlas is loaded by Home only. Generated spot and actor coordinates keep arrangements stable across upgrades.
 - `generators/maps.mjs`: camp and expedition layouts, covering zones, stations, walkability, path
   graphs, lights and routes. The camp's manifest carries a separate optional placement table for Christmas, short animal routes and rear crowd posts.
+- `generators/raid-maps.mjs`: Ironwake Redoubt and The Cinder Aerie. Defines each original layout, its terrain and prop atlas, walkable route, encounter positions and landmark props.
+- `generators/raid-art.mjs`: Veyr’s seven pose frames, Prince Tavin’s portrait and the shared signal-lantern sprite used in the Aerie and in Homes.
 - `generators/effects.mjs`: combat effects and 16×16 icons.
 - `generators/pve-icons.mjs`: role, ability and element icons appended to the effects icon atlas.
 - `generators/pve30.mjs`: the level-30 PvE route geometry, terrain colours, creature looks, close-up scenes and

@@ -640,7 +640,7 @@ export function MessagesPanel({ id, inbox, load, loadReceipts, receiptsKey, load
                             </strong>
                             <span className={styles.date}>{messageDate(row.createdAtMs)}</span>
                           </span>
-                          <button type="button" className={styles.noteWatch} onClick={() => dungeonInvites?.open(row)}>Dungeon invite</button>
+                          <button type="button" className={styles.noteWatch} onClick={() => dungeonInvites?.open(row)}>{row.dungeonId === 'ironwake-redoubt' ? 'Raid invite' : 'Dungeon invite'}</button>
                         </li>;
                       }
                       if (entry.kind === 'social') {

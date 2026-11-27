@@ -3,6 +3,7 @@ import type { FriendCommand, FriendCommandValue, FriendsRead, FriendsReadResult 
 import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyCommand, DungeonPartyCommandValue } from '../contracts/parties.ts';
 import type { HomeCommand, HomeCommandValue, HomeRead, HomeReadResult } from '../contracts/homes.ts';
 import type { PveRolesState, PveRolesReadResult, SavePveRoleCommand } from '../contracts/roles.ts';
+import type { RaidOwnerRead, RaidReadResult, RaidRunRead, RaidsCommand } from '../contracts/raids.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
@@ -205,6 +206,27 @@ export function createDatabase(client: SupabaseClient) {
       const { data, error } = await client.rpc('deep_read', { actor_id: actor.userId });
       if (error) throw new Error('deep-read-unavailable');
       return data as DeepReadResult;
+    },
+    async raidsRead(actor: Actor): Promise<RaidReadResult<RaidOwnerRead>> {
+      const { data, error } = await client.rpc('raids_read', { actor_id: actor.userId });
+      if (error || data === null) throw new Error('raids-read-unavailable');
+      return data as RaidReadResult<RaidOwnerRead>;
+    },
+    async raidRunRead(actor: Actor, activityId: string): Promise<RaidReadResult<RaidRunRead>> {
+      const { data, error } = await client.rpc('raid_run_read', { actor_id: actor.userId, activity_id: activityId });
+      if (error || data === null) throw new Error('raid-run-unavailable');
+      return data as RaidReadResult<RaidRunRead>;
+    },
+    async raidsCommand(actor: Actor, original: RaidsCommand): Promise<CommandResult<unknown>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('raids_command', { actor_id: actor.userId, operation_id: command.operationId, input: command });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code) || error.code === '55P03') return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('raids-command-unavailable');
+      }
+      if (data === null) throw new Error('raids-command-unavailable');
+      return data as CommandResult<unknown>;
     },
     async deepCommand(actor: Actor, original: DeepCommand): Promise<CommandResult<DeepBookingReceipt>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };

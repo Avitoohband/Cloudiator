@@ -85,7 +85,7 @@ test.describe('2.0 Pioneer', () => {
     await expect(pioneer).toBeVisible();
     await expect(special.getByText(RULE, { exact: true })).toBeVisible();
     await expect(picker.getByRole('button', { name: 'Earned · 9', exact: true })).toBeVisible();
-    await picker.getByRole('button', { name: 'All · 36', exact: true }).click();
+    await picker.getByRole('button', { name: 'All · 37', exact: true }).click();
     await expect(pioneer).toBeVisible();
     if (testInfo.project.name === 'mobile') await withinPhone(page, picker);
     expect(worn).toEqual([]);
@@ -103,7 +103,7 @@ test.describe('2.0 Pioneer', () => {
     await profileDialog.getByRole('button', { name: '✦ Showoff card', exact: true }).click();
     const card = page.getByRole('dialog', { name: `${owner.name}, showoff card`, exact: true });
     await expect(card.getByText('Pioneer', { exact: true })).toBeVisible();
-    await expect(card.getByRole('heading', { name: 'Titles · 9 of 38', exact: true })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Titles · 9 of 39', exact: true })).toBeVisible();
     await expect(card.getByText('★ Pioneer', { exact: true })).toBeVisible();
     await expect(card.getByText('Founder', { exact: true })).toBeVisible();
     if (testInfo.project.name === 'mobile') await withinPhone(page, card);
@@ -119,7 +119,7 @@ test.describe('2.0 Pioneer', () => {
     const picker = await openPicker(page);
     await expect(picker.getByRole('button', { name: 'Earned · 7', exact: true })).toBeVisible();
     await expect(picker).not.toContainText('Pioneer');
-    await picker.getByRole('button', { name: 'All · 35', exact: true }).click();
+    await picker.getByRole('button', { name: 'All · 36', exact: true }).click();
     await picker.getByRole('combobox', { name: 'Rows per page' }).selectOption('50');
     await expect(picker.getByText('Founder', { exact: true })).toBeVisible();
     await expect(picker).not.toContainText('Pioneer');

@@ -12,7 +12,7 @@ export type TitleMeasure = 'founder' | 'days-in-camp' | 'banner' | 'expeditions-
   // Patch 1.7.1: a hand-given title. No counter, trigger or back-fill produces it; only the owner's private.give_title grants one.
   | 'award'
   // Patch 2.0: the fenced rules switch grants Pioneer once to the qualifying prelaunch population.
-  | 'pioneer-release';
+  | 'pioneer-release' | 'prince-tavin-rescued';
 export type TitleDefinition = { id: string; name: string; family: TitleFamily; rule: string; measure: TitleMeasure;
   threshold: number; tier: 1 | 2 | 3 | null };
 
@@ -63,6 +63,7 @@ export const TITLES_V1: readonly TitleDefinition[] = freezeDomain([
   row('moneyed', 'Moneyed', 'wealth', '1,000 gold earned', 'gold-earned', 1000, 1),
   row('patrician', 'Patrician', 'wealth', '4,000 gold earned', 'gold-earned', 4000, 2),
   row('croesus', 'Croesus', 'wealth', '12,000 gold earned', 'gold-earned', 12000, 3),
+  row('aerie-rescuer', 'Aerie rescuer', 'dungeons', 'Save Prince Tavin', 'prince-tavin-rescued', 1),
 ]) as readonly TitleDefinition[];
 
 /** The family headings, in the picker's order. */
@@ -78,6 +79,7 @@ export const STORED_COUNTERS: readonly string[] = Object.freeze([
   'arena-best-streak', 'tournament-finals', 'tournament-wins', 'season-top-three', 'season-firsts', 'gold-v1', 'gold-v2',
   'items-owned', 'rare-items', 'tiers-of-one', 'rarities-of-one', 'dungeon-clears',
   'wolf-den-clears', 'raider-stronghold-clears', 'troll-hall-clears',
+  'prince-tavin-rescued',
 ]);
 
 const BY_ID: ReadonlyMap<string, TitleDefinition> = new Map(TITLES_V1.map(t => [t.id, t]));

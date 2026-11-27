@@ -74,6 +74,10 @@ import { ProfileLayer, type CompareProp } from '../character/ProfileCard';
 import { OwnShowoff } from '../showoff/ShowoffCard';
 import { ownBuild } from '../character/profile-card';
 import { SchedulePanel } from '../schedule/SchedulePanel';
+import { RaidRewards } from '../raids/RaidRewards';
+import { useRaidRead } from '../raids/useRaidRead';
+import { QUEST_NAME, raidSite } from '../raids/raid-state';
+import type { RaidResultSummary } from '@contracts/raids';
 import { activityCosts, partVerdicts } from '../schedule/rest-stamina';
 import { nextSlotNotice, restingNowPopup } from '../schedule/stamina-text';
 import { useRunningRest } from '../schedule/use-running-rest';
@@ -238,7 +242,7 @@ function SampleLink({ view, label, onOpen }: { view: Exclude<SceneView, { kind: 
 }
 
 /** Results: the recent results (a player's My bouts first), and in fixture mode the sample replays and expeditions below them, opened as scenes. */
-function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, onWatch, onOpen, bouts, choice, onChoose, onWatchBout, rules, soundSeenThroughMs }: {
+function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, onWatch, onOpen, bouts, choice, onChoose, onWatchBout, rules, soundSeenThroughMs, raidResults }: {
   fixture: boolean; samples: Samples; previewFailed: boolean; reads: GameGateway | null; viewerId: string | null; clock: DisplayClock;
   onWatch(activityId: string, kind: PublicActivitySummary['resolvedKind'], origin?: 'rewards'): void;
   onOpen(view: SceneView): void;
@@ -246,6 +250,7 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
   onWatchBout(bout: MyBout, filter: BoutFilter): void;
   rules: Rules;
   soundSeenThroughMs?: number;
+  raidResults?: readonly RaidResultSummary[];
 }) {
   // The sample rows sit in the Results menu, which stays open beneath the scene: Back says Results.
   const sample = (view: Exclude<SceneView, { kind: 'bout' }>): Exclude<SceneView, { kind: 'bout' }> => ({ ...view, from: 'results' });
@@ -254,6 +259,8 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
       filter={choice.filter} onFilter={filter => onChoose({ filter })} onWatchBout={onWatchBout} loadRewards={reads.notifications}
       loadRested={reads.rested ? ids => reads.rested!(ids) : undefined} rules={rules} soundSeenThroughMs={soundSeenThroughMs} />
       : <p role="status">{previewFailed ? 'The fixture preview could not be loaded.' : 'Loading local preview…'}</p>}
+    {choice.view === 'rewards' && viewerId && raidResults && <RaidRewards results={raidResults} now={clock.now()}
+      onWatch={activityId => onOpen({ kind: 'raid', activityId, play: 'trip', from: 'rewards' })} />}
     {fixture && samples.replays.length > 0 && <nav className="sample-replays" aria-label="Sample replays">
       <p className="eyebrow">SAMPLE REPLAYS</p>
       <ul>{samples.replays.map(r => <li key={r.activityId}><SampleLink view={sample({ kind: 'replay', activityId: r.activityId })} label={r.label} onOpen={onOpen} /></li>)}</ul>
@@ -428,6 +435,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     ? `${requestAccount}:${owner.gladiatorId}` : null;
   const partyOwner = hasV2Economy(game.rules) ? liveOwner : null;
   const { read: partyRead, refresh: refreshParties } = useDungeonParties(partyOwner, gateway.dungeonParties, open === 'schedule', game.slotIndex);
+  const raidOwner = game.rules.version === 'v4' ? liveOwner : null;
+  const raids = useRaidRead(raidOwner, gateway.raids, game.slotIndex, open === 'schedule' || open === 'results');
+  const livingRaid = raids.read?.activeActivityId ?? (owner?.currentActivity?.kind === 'raid' && owner.currentActivity.status === 'active'
+    ? owner.currentActivity.id : null);
   const rolesOwner = gateway.readPveRoles && isPveVersion(PVE_VERSION, game.rules.version) ? liveOwner : null;
   const [roleRequest, setRoleRequest] = useState<{ owner: string; opener: HTMLElement } | null>(null);
   const rolesOpen = rolesOwner !== null && roleRequest?.owner === rolesOwner;
@@ -603,6 +614,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // Scenes over the camp: a history entry each; the bridge opens and closes them.
   const { open: openScene, close: closeScene, replace: replaceScene } = useSceneHistory();
   const [deepRequest, setDeepRequest] = useState(0);
+  const [raidRequest, setRaidRequest] = useState(0);
   const openedDeepLink = useRef(false);
   useEffect(() => {
     if (!deepLink || !owner || game.rules.version !== 'v4' || openedDeepLink.current) return;
@@ -991,6 +1003,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
         parties={partyRead ? { read: partyRead, open: openParty } : undefined} onOpenRoles={rolesOwner ? openRoles : undefined} deepRequest={deepRequest}
+        raids={raidOwner ? raids : undefined} raidRequest={raidRequest} onOpenHome={() => show('home')}
+        onWatchRaid={activityId => openScene({ kind: 'raid', activityId, from: 'schedule' })}
         onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
@@ -1013,6 +1027,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onWatchBout={(tournamentId, boutId) => openScene({ kind: 'bout', tournamentId, boutId, from: 'tournaments' })} />;
       case 'results': return <ResultsMenu fixture={fixture} samples={samples} previewFailed={previewError} reads={reads} viewerId={ownerId} clock={clock}
         onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules}
+        raidResults={raids.read?.results}
         soundSeenThroughMs={!fixture && viewingCamp && !modal && !summaryOpen ? owner?.inbox.notificationsSeenMs : undefined} />;
       case 'home': return homeGateway && <HomeOwnerPanel key={homeKey} gateway={homeGateway}
         sleeper={ownActor && homeOverflow?.slotIndex === game.slotIndex && homeOverflow.actorIds.includes(ownActor.gladiatorId) ? ownActor : undefined}
@@ -1071,12 +1086,18 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           </div>}
         </div>
       </div>
-      {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
+      {scene === null && !practising && !summaryOpen && (livingRaid ? <div className={styles.away}>
+        <button type="button" className={styles.awayMain} data-away-main onClick={() => openFromAway({ kind: 'raid', activityId: livingRaid })}>
+          <span className={styles.awayText}><b>{owner?.name}</b></span><span className={styles.awayGo}>Watch live</span></button>
+      </div> : away.state ? <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />
+        : raidOwner && owner && owner.progression.level >= 27 && raids.read?.questStep !== 4 && <div className={styles.away}>
+          <button type="button" className={styles.awayMain} onClick={() => { setRaidRequest(request => request + 1); show('schedule'); }}>
+            <span className={styles.awayText}>{QUEST_NAME}</span></button></div>)}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
         <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
           paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} wide={menu.id === 'schedule' && game.rules.version === 'v4'}
           onClose={() => {
-            if (menu.id === 'schedule') setDeepRequest(0);
+            if (menu.id === 'schedule') { setDeepRequest(0); setRaidRequest(0); }
             if (menu.id === 'inventory' && seasonShopFocus) openSeasonGift();
             else close(menu.id);
           }}>{content(menu.id)}</MenuSurface>
@@ -1087,8 +1108,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
         {partyOpen && partyRead && owner && hasV2Economy(game.rules) && <DungeonPartyPanel key={partyOpen.serial} entry={partyOpen.entry} data={partyRead} owner={owner} gateway={gateway}
-          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty} refresh={refreshParties} onOpenRoles={rolesOwner ? openRoles : undefined}
-        onWatch={activityId => openScene({ kind: 'dungeon', activityId, from: 'schedule' })} />}
+          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty}
+          refresh={async () => { const [read] = await Promise.all([refreshParties(), raids.refresh()]); return read; }} onOpenRoles={rolesOwner ? openRoles : undefined}
+          onWatch={(activityId, site) => openScene({ kind: raidSite(site) ? 'raid' : 'dungeon', activityId, from: 'schedule' })} />}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         nowMs={nowMs}
         following={following} menuPlace={prefs.place} onClose={() => closeCard(true)} onCover={setCardCovers} onOpenMenu={id => { closeCard(false); show(id); }}
@@ -1129,6 +1151,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
         onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName}
+        onRaidResults={raidOwner ? () => { cameFrom.current = 'results'; chooseResults({ view: 'rewards' }); show('results'); closeScene(); void raids.refresh(); } : undefined}
         onBackToDeep={owner ? () => { cameFrom.current = 'schedule'; setDeepRequest(request => request + 1); show('schedule'); closeScene(); } : undefined} />}
       {joining.creating && (
         <CreateCharacter key={account ?? 'none'} gateway={gateway} onCreated={joining.created} onDismiss={joining.dismiss} onFocusLost={focusOffer} rules={game.rules} />

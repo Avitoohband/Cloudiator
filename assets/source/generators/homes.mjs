@@ -3,6 +3,7 @@
 import { PixelCanvas } from '../tools/canvas.mjs';
 import { createRandom, hashSeed } from '../tools/random.mjs';
 import { finishProp, propCanvas } from './props.mjs';
+import { renderSignalLanternTrophy } from './raid-art.mjs';
 
 const WIDTH = 352, HEIGHT = 192;
 const INK = {
@@ -231,6 +232,9 @@ export function renderHomes() {
     frames.push({ name, canvas, anchorX: 12, anchorY: 23 });
     trophies[id] = name;
   }
+  const signalLantern = 'trophy/aerie-rescuer';
+  frames.push({ name: signalLantern, canvas: renderSignalLanternTrophy(), anchorX: 12, anchorY: 23 });
+  trophies['aerie-rescuer'] = signalLantern;
   const spots = spotPlan.map(({ tile, button }, index) => {
     const [standX, standY] = project(...tile);
     return { spot: index + 1, x: button[0], y: button[1], standX, standY };

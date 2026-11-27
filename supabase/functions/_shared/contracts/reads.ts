@@ -29,7 +29,7 @@ export type ItemInstance = {
   reservation: { kind: 'equipment' | 'pending-build' | 'listing'; referenceId: string } | null;
 };
 export type CurrentActivity = {
-  id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep';
+  id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep' | 'raid';
   status: 'queued' | 'active' | 'processing' | 'completed';
   startsAtMs: number; endsAtMs: number; label: string; depth?: DeepDepth; deepRested?: boolean;
 };

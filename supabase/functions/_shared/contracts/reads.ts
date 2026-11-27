@@ -32,6 +32,7 @@ export type CurrentActivity = {
   id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep';
   status: 'queued' | 'active' | 'processing' | 'completed';
   startsAtMs: number; endsAtMs: number; label: string; depth?: DeepDepth; deepRested?: boolean;
+  restReason?: import('./rotations.ts').RotationRestReason;
 };
 /** Dated weekly booking and attempt state. Only the signed-in owner may read it. */
 export type DeepRead = { slotIndex: number; weekStartMs: number; attemptUsed: boolean;
@@ -52,6 +53,8 @@ export type OwnerState = {
   /** Monotonic queue/replace/cancel revision; currentBuild.version changes only on activation. */
   buildVersion: number;
   schedule: Schedule; scheduleVersion: number;
+  /** Private calendar revision. A legacy read may omit it. */
+  rotationVersion?: number;
   wallets: { money: number; renown: number }; reservedFees: { money: number; renown: number };
   inventory: ItemInstance[]; inventoryCapacity: number;
   /** Active paid Looks and the current bag-slot count since SQL36. Older server reads may omit this key. */

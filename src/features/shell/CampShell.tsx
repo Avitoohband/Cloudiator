@@ -74,10 +74,11 @@ import { ProfileLayer, type CompareProp } from '../character/ProfileCard';
 import { OwnShowoff } from '../showoff/ShowoffCard';
 import { ownBuild } from '../character/profile-card';
 import { SchedulePanel } from '../schedule/SchedulePanel';
-import { activityCosts, partVerdicts } from '../schedule/rest-stamina';
+import { activityCosts, calendarChoiceAvailable, forecastCalendar, partVerdicts } from '../schedule/rest-stamina';
 import { nextSlotNotice, restingNowPopup } from '../schedule/stamina-text';
 import { useRunningRest } from '../schedule/use-running-rest';
 import { useMinuteNow } from '../schedule/use-minute-now';
+import { useRotations } from '../schedule/use-rotations';
 import { DungeonPartyPanel, type PartyEntry } from '../dungeon/DungeonPartyPanel';
 import { useDungeonParties } from '../dungeon/useDungeonParties';
 import { InventoryPanel } from '../inventory/InventoryPanel';
@@ -428,6 +429,13 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     ? `${requestAccount}:${owner.gladiatorId}` : null;
   const partyOwner = hasV2Economy(game.rules) ? liveOwner : null;
   const { read: partyRead, refresh: refreshParties } = useDungeonParties(partyOwner, gateway.dungeonParties, open === 'schedule', game.slotIndex);
+  const rotationOwner = game.rules.version === 'v4' && owner?.rotationVersion !== undefined ? liveOwner : null;
+  const rotations = useRotations(rotationOwner, gateway.readRotations, game.slotIndex, game.publishedSlotIndex,
+    owner?.scheduleVersion, owner?.rotationVersion, owner?.progression.level, open === 'schedule');
+  const refreshPartyAndCalendar = useCallback(async () => {
+    const [party] = await Promise.all([refreshParties(), rotations.refresh()]);
+    return party;
+  }, [refreshParties, rotations.refresh]);
   const rolesOwner = gateway.readPveRoles && isPveVersion(PVE_VERSION, game.rules.version) ? liveOwner : null;
   const [roleRequest, setRoleRequest] = useState<{ owner: string; opener: HTMLElement } | null>(null);
   const rolesOpen = rolesOwner !== null && roleRequest?.owner === rolesOwner;
@@ -921,9 +929,18 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const ownCosts = useMemo(() => (owner && viewer === 'player' ? activityCosts(owner, game.rules) : null), [owner, viewer, game.rules]);
   const staminaNotice = useMemo(() => {
     if (!owner || viewer !== 'player' || !ownCosts) return null;
+    if (rotations.read?.available && rotations.read.unlocked) {
+      const next = Math.floor(nowMs / SLOT_MS_SHELL) + 1;
+      const entry = rotations.read.days.flatMap(day => day.slots).find(slot => slot.slotIndex === next && slot.status === 'future');
+      if (!entry?.choice || !calendarChoiceAvailable(entry, owner.progression.level, game.rules)) return null;
+      const verdict = forecastCalendar(rotations.read, owner, ownCosts, nowMs, game.rules).get(next) ?? null;
+      return nextSlotNotice({ verdicts: { morning: null, afternoon: null, evening: null, [entry.phase]: verdict },
+        day: { ...owner.schedule, [entry.phase]: entry.choice }, nowMs, dismissed: dismissedNext, rules: game.rules });
+    }
+    if (!rotations.read && owner.rotationVersion) return null;
     const verdicts = partVerdicts({ nowMs, owner, day: owner.schedule, costs: ownCosts, rules: game.rules, tournamentOptIn: owner.tournamentOptIn });
     return nextSlotNotice({ verdicts, day: owner.schedule, nowMs, dismissed: dismissedNext, rules: game.rules });
-  }, [owner, viewer, ownCosts, nowMs, dismissedNext, game.rules]);
+  }, [owner, viewer, ownCosts, nowMs, dismissedNext, game.rules, rotations.read]);
   // The RUNNING slot rests instead of its plan (the Schedule's running-card condition, `useRunningRest`): a pop-up in the same column, once per
   // slot. The pre-slot notice belongs to the next slot, this one to the running slot; both stack when both hold.
   const runningSlot = Math.floor(nowMs / SLOT_MS_SHELL);
@@ -991,6 +1008,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
         parties={partyRead ? { read: partyRead, open: openParty } : undefined} onOpenRoles={rolesOwner ? openRoles : undefined} deepRequest={deepRequest}
+        rotations={rotations} onTournaments={() => show('tournaments')}
         onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
@@ -1087,7 +1105,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
         {partyOpen && partyRead && owner && hasV2Economy(game.rules) && <DungeonPartyPanel key={partyOpen.serial} entry={partyOpen.entry} data={partyRead} owner={owner} gateway={gateway}
-          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty} refresh={refreshParties} onOpenRoles={rolesOwner ? openRoles : undefined}
+          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty} refresh={refreshPartyAndCalendar} onOpenRoles={rolesOwner ? openRoles : undefined}
         onWatch={activityId => openScene({ kind: 'dungeon', activityId, from: 'schedule' })} />}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         nowMs={nowMs}

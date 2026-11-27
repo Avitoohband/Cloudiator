@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ActivityChoice, DayScheduleValue, GameCommand, Phase, Schedule } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
+import type { ScheduleRotationsRead } from '@contracts/rotations';
 import { nextPhaseStart } from '@domain/clock';
 import { isPveVersion, PVE_VERSION } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -28,6 +29,7 @@ import styles from './PvePicker.module.css';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
 import { useMinuteNow } from './use-minute-now';
+import { RotationsPanel } from './RotationsPanel';
 
 const sameChoice = (a: ActivityChoice, b: ActivityChoice) => choiceKey(a) === choiceKey(b);
 type Edit = Extract<GameCommand, { kind: 'edit-day-schedule' }>;
@@ -55,11 +57,14 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * how far the point cap lets Training go, Arena says tournament entry is free, a Rest's number allows for the daily Training limit, and a
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
-export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0 }: {
+export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0,
+  rotations, onTournaments }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
   onWatchDeep?: (id: string) => void;
+  onTournaments?: () => void;
+  rotations?: { read: ScheduleRotationsRead | null; refresh(minimumVersion?: number): Promise<ScheduleRotationsRead | null> };
   deepRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
   rules?: Rules;
@@ -211,7 +216,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       </div>)}
     </>;
   };
-  return <div className="planning-form">
+  const daily = <div className="planning-form">
     <h2>Repeating schedule</h2>
     <p className="muted">Edits apply to the next occurrence that has not started. Your current activity continues.</p>
     {running && <p role="note" className="schedule-running">{truth ? truth.notice : runningNotice(running, nextPhaseStart(running.phase, slotStart), nowMs, clockMode)}</p>}
@@ -269,7 +274,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           <div id={`${panelId}-challenge-hint`}><p>Needs 2 players. Falls back to the standard run.</p><p>Less recovery between rooms. Better boss loot.</p></div>
         </div>}
         {modern && phase === 'afternoon' && deep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
-          clock={clockMode} nowMs={nowMs} slot={slot} refresh={refresh}
+          clock={clockMode} nowMs={nowMs} slot={slot} refresh={async () => { await Promise.all([refresh(), rotations?.refresh()]); }}
           onBack={() => { document.getElementById('schedule-afternoon')?.focus({ preventScroll: true }); setDeep(false); }}
           onWatch={onWatchDeep} />}
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
@@ -293,4 +298,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     </div>
     <p id={noteId} className="muted">One save for the whole day: all three parts are saved together, or none is.</p>
   </div>;
+  if (!rotations?.read?.available) return daily;
+  return <RotationsPanel read={rotations.read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
+    rules={rules} clock={clockMode} nowMs={nowMs} slot={slot} costs={costs} parties={parties} deepRequest={deepRequest}
+    onWatchDeep={onWatchDeep} onTournaments={onTournaments}>{daily}</RotationsPanel>;
 }

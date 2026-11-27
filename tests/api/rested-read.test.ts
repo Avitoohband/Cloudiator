@@ -26,7 +26,7 @@ test('reads the settled rests that replaced a planned activity, with what was pl
   const rests = await readRested(client);
   expect(requests.map(r => r.table)).toEqual(['world_revision', 'activities']);
   const query = requests[1].query;
-  expect(query.get('select')).toBe('id,settled_at_ms,fallback,planned:requested->>kind,expedition:requested->>expeditionId,dungeon:requested->>dungeonId,gladiators(name)');
+  expect(query.get('select')).toBe('id,settled_at_ms,fallback,rest_reason,planned:requested->>kind,expedition:requested->>expeditionId,dungeon:requested->>dungeonId,gladiators(name)');
   expect(query.get('status')).toBe('eq.completed');
   expect(query.get('resolved_kind')).toBe('eq.rest');
   expect(query.get('requested->>kind')).toBe('neq.rest');
@@ -37,6 +37,18 @@ test('reads the settled rests that replaced a planned activity, with what was pl
     { activityId: uuid(3), settledAtMs: SERVER_NOW - 3000, planned: 'arena', destination: null, reason: 'stamina', name: 'Aster' },
     { activityId: uuid(4), settledAtMs: SERVER_NOW - 4000, planned: 'dungeon', destination: 'Wolf Den', reason: 'stamina', name: 'Aster' },
   ]);
+});
+
+test('keeps rotation eligibility failures distinct from an ordinary stamina fallback', async () => {
+  const { client, requests } = api([
+    row(1, 'dungeon', true, { rest_reason: 'level' }),
+    row(2, 'expedition', true, { rest_reason: 'disabled' }),
+    row(3, 'dungeon', true, { rest_reason: 'lockout' }),
+    row(4, 'arena', true, { rest_reason: null }),
+  ]);
+  expect((await readRested(client, [uuid(1), uuid(2), uuid(3), uuid(4)])).map(({ reason }) => reason))
+    .toEqual(['level', 'disabled', 'lockout', 'stamina']);
+  expect(requests[0].query.get('select')).toContain('rest_reason');
 });
 
 test('reads some activities by id, running or settled, and refuses a malformed id without a request', async () => {

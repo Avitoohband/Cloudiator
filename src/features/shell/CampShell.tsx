@@ -991,7 +991,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
         parties={partyRead ? { read: partyRead, open: openParty } : undefined} onOpenRoles={rolesOwner ? openRoles : undefined} deepRequest={deepRequest}
-        onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
+        onOpenBattlePlan={openBattlePlan} onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}

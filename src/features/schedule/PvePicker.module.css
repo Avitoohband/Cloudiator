@@ -14,6 +14,12 @@
 .challenge label { display: flex; gap: .5rem; align-items: center }
 .challenge input { flex: none }
 .challenge p, .deep p { margin: .2rem 0; overflow-wrap: anywhere }
+.preparation { margin-block: .6rem; min-width: 0 }
+.preparation > button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; text-align: left }
+.preparation > button::after { content: ''; width: .45rem; height: .45rem; border-inline-end: 2px solid; border-block-end: 2px solid; transform: rotate(-45deg) }
+.preparation > button[aria-expanded='true']::after { transform: rotate(45deg) }
+.preparation p { margin: .25rem 0; overflow-wrap: anywhere }
+.preparation a { color: inherit; text-decoration: underline; text-underline-offset: .15em }
 .deep { display: grid; gap: .35rem; padding: .55rem 0 }
 .deep h4 { margin: 0 }
 .depths { display: grid; gap: .3rem; grid-template-columns: repeat(2, minmax(0, 1fr)) }

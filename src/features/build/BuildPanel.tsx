@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import type { Attributes, GameCommand, Stance } from '@contracts/commands';
+import type { Attributes, ClassId, GameCommand, Stance } from '@contracts/commands';
 import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
 import type { BuildInput, Rules } from '@domain/types';
 import { itemName } from '../inventory/item-presentation';
@@ -34,6 +34,11 @@ import styles from './BattlePlan.module.css';
 export const EVENING_POTIONS = 'In an Arena evening, potions are set aside for the bouts in order.';
 
 const attributes = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
+const PVE_BUILD_TIPS: Record<ClassId, string> = {
+  guardian: 'Build Vitality and Endurance. A shield helps in long fights.',
+  berserker: 'Build Strength for damage. Add Vitality for longer runs and Endurance for your gear.',
+  duelist: 'Build Agility and Precision. Add Vitality for longer runs and Endurance for your gear.',
+};
 /** The domain validates class, points and gear. The client carries the saved battle plan as well. */
 type BuildDraft = BuildInput & { healthPotionBelow: HealthPotionBelow; targetPriority: TargetPriority };
 const TARGET_TEXT: Record<TargetPriority, { label: string; description: string }> = {
@@ -286,6 +291,9 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
           <p className="build-counter" role="status" data-done={left === 0}>{left === 0 ? `All ${earned} spent` : `${left} of ${earned} left`}</p>
           {left > 0 && <button type="button" ref={suggestButton} className="build-suggest" onClick={suggest}>Suggested for {title(draft.classId)}</button>}
         </div>
+        {rules && isRulesV3(rules) && <p className={styles.pveTip}>
+          <strong>PvE build tip</strong><span>{PVE_BUILD_TIPS[draft.classId]}</span>
+        </p>}
         <div className="build-points">{attributes.map(key => { const floor = floorOf(key), value = draft.allocation[key];
           return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor} cap={Math.max(floor, value + left)} minus={resetOn} hold={pressHold} fieldProps={reviewed(pointsInvalid(key))}
             onFocus={() => { heldAtFocus.current[key] = value; }} onChange={(wanted, source) => changePoints(key, wanted, source)} />; })}</div>

@@ -230,7 +230,8 @@ describe('PvE jobs freeze content and variants', () => {
     const withRoles = planDungeonRun({ ...input, ...threat, pveVersion: 'pve-v1',
       seats: threat.seats.map(seat => seat.kind === 'human' ? { ...seat, pve } : seat) }, 'fight-proof', rules);
     expect(result.boss).toMatchObject({ maxHp: 2091 });
-    expect(withRoles).toMatchObject({ dungeonMode: 'challenge', catalogVersion: 'v2', boss: { ...result.boss, maxHp: 2504 } });
+    expect(withRoles).toMatchObject({ dungeonMode: 'challenge', catalogVersion: 'v2',
+      boss: { ...result.boss, maxHp: 2504 } });
     expect(result.fights[0].log.participants.filter(unit => unit.side === 1).map(unit => [unit.maxHealth, unit.armor]))
       .toEqual([[205, 4], [205, 4], [205, 4]]);
     expect(withRoles.fights[0].log.participants.filter(unit => unit.side === 1).map(unit => [unit.maxHealth, unit.armor]))

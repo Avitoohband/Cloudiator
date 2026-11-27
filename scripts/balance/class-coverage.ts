@@ -43,7 +43,7 @@ const depths = [
 const dungeonGear = { 17: 15, 22: 20, 27: 25 } as const;
 const roleId = (role: PveRole | null | undefined): Role => role?.id ?? 'none';
 const seedKey = (cell: TrialCase) => cell.kind === 'dungeon' ? `${cell.dungeonId}:${cell.mode}` : cell.key;
-const seedAt = (cell: TrialCase, i: number) => `${prefix}:${seedKey(cell)}:${i}`;
+const seedAt = (cell: TrialCase, i: number, seedPrefix = prefix) => `${seedPrefix}:${seedKey(cell)}:${i}`;
 const sha256 = (input: Buffer | string) => createHash('sha256').update(input).digest('hex');
 
 function snapshot(choice: SoloChoice, level: number, worn: BuildSnapshot, build: BuildSnapshot, role: PveRole | null,
@@ -174,20 +174,20 @@ function runSoloTrial(input: ActivitySnapshot, seed: string) {
     abilityCasts, focalDamage, focalElementalDamage, focalDamageTaken, potions };
 }
 
-function runTrial(cell: TrialCase, i: number) {
-  const seed = seedAt(cell, i);
+function runTrial(cell: TrialCase, i: number, seedPrefix = prefix) {
+  const seed = seedAt(cell, i, seedPrefix);
   return cell.kind === 'dungeon' ? { ...runDungeonTrial(cell.input, seed), potions: 0 } : runSoloTrial(cell.input, seed);
 }
 
-function measureCell(cell: TrialCase) {
-  const wins = Buffer.alloc(Math.ceil(samples / 8));
+function measureCell(cell: TrialCase, count = samples, seedPrefix = prefix) {
+  const wins = Buffer.alloc(Math.ceil(count / 8));
   const winningFinalMs: number[] = [];
   const timeoutSeedIndices: number[] = [];
   const casts: Record<string, number> = {};
   let clears = 0, finalEntries = 0, focalFinalEntries = 0, focalClears = 0, focalSurvivors = 0, timeouts = 0, maxFinalHit = 0;
   let finalHealthSum = 0, enemyFinalMaxHpSum = 0, roomsWon = 0, damage = 0, elementalDamage = 0, damageTaken = 0, potions = 0;
-  for (let i = 0; i < samples; i++) {
-    const trial = runTrial(cell, i);
+  for (let i = 0; i < count; i++) {
+    const trial = runTrial(cell, i, seedPrefix);
     if (trial.clear) {
       wins[i >>> 3] |= 1 << (i % 8);
       clears++;
@@ -213,18 +213,18 @@ function measureCell(cell: TrialCase) {
   const index = Math.floor(winningFinalMs.length / 2);
   const median = winningFinalMs.length === 0 ? null : winningFinalMs.length % 2 ? winningFinalMs[index]
     : (winningFinalMs[index - 1] + winningFinalMs[index]) / 2;
-  const rate = clears / samples;
-  const ci = wilson(clears, samples);
+  const rate = clears / count;
+  const ci = wilson(clears, count);
   const edge = !cell.band ? null : rate < cell.band[0] ? cell.band[0] : rate > cell.band[1] ? cell.band[1] : null;
-  return { id: cell.id, attempts: samples, clears, rate, ci, band: cell.band,
+  return { id: cell.id, attempts: count, clears, rate, ci, band: cell.band,
     bandGapPp: edge === null ? 0 : (rate - edge) * 100,
     ciIntersectsBand: cell.band === null ? null : ci[0] <= cell.band[1] && ci[1] >= cell.band[0],
     finalEntries, focalFinalEntries, focalClears, focalSurvivors, timeouts, maxFinalHit, winningFinalMedianMs: median,
     meanFinalEntryHealth: finalEntries ? finalHealthSum / finalEntries : null,
     meanFinalEnemyMaxHealth: finalEntries ? enemyFinalMaxHpSum / finalEntries : null,
-    meanRoomsWon: roomsWon / samples, meanFocalDamage: damage / samples, meanFocalElementalDamage: elementalDamage / samples,
-    meanFocalDamageTaken: damageTaken / samples, meanPotionUse: potions / samples,
-    meanAbilityCasts: Object.fromEntries(Object.entries(casts).map(([ability, count]) => [ability, count / samples])),
+    meanRoomsWon: roomsWon / count, meanFocalDamage: damage / count, meanFocalElementalDamage: elementalDamage / count,
+    meanFocalDamageTaken: damageTaken / count, meanPotionUse: potions / count,
+    meanAbilityCasts: Object.fromEntries(Object.entries(casts).map(([ability, casts]) => [ability, casts / count])),
     outcomeBits: wins.toString('base64'), timeoutSeedIndices };
 }
 
@@ -344,5 +344,9 @@ async function main() {
   console.log(`Recorded ${results.length} cells and ${results.length * samples} deterministic attempts.`);
 }
 
-if (isMainThread) await main();
-else parentPort!.postMessage((workerData as TrialCase[]).map(measureCell));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (isMainThread) await main();
+  else parentPort!.postMessage((workerData as TrialCase[]).map(cell => measureCell(cell)));
+}
+
+export { describeCase, makeCases, measureCell, seedAt };

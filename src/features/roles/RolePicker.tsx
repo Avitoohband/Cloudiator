@@ -19,12 +19,17 @@ import { PVE_GEAR_FALLBACK } from './role-xp';
 import styles from './RolePicker.module.css';
 
 const ROLE_ORDER = ['tank', 'summoner', 'buffer', 'ranger'] as const;
-const ROLE_COPY: Record<PveRoleId, { purpose: string; build: string }> = {
-  tank: { purpose: 'Draw enemy attacks.', build: 'Try a sword, shield and Defensive stance.' },
-  summoner: { purpose: 'Call a spirit for extra damage.', build: 'Try a light weapon and armor.' },
-  buffer: { purpose: 'Strengthen your allies.', build: 'Try a light weapon and Balanced stance.' },
-  ranger: { purpose: 'Deal ranged damage with a bow.', build: 'Try a bow and light armor.' },
+const ROLE_COPY: Record<PveRoleId, { purpose: string; build: string; tip: string }> = {
+  tank: { purpose: 'Draw enemy attacks.', build: 'Try a sword, shield and Defensive stance.',
+    tip: 'Keep your shield and armor within your load limit.' },
+  summoner: { purpose: 'Call a spirit for extra damage.', build: 'Try a light weapon and armor.',
+    tip: 'Compare attack speed as well as damage. Bring enough armor to finish the fight.' },
+  buffer: { purpose: 'Strengthen your allies.', build: 'Try a light weapon and Balanced stance.',
+    tip: 'Bring enough armor to stay in the fight. Ward helps your party take less damage.' },
+  ranger: { purpose: 'Deal ranged damage with a bow.', build: 'Try a bow and light armor.',
+    tip: 'Compare damage and attack speed before switching bows. Check how much protection your armor gives you.' },
 };
+const intervalSeconds = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const ABILITY_COPY: Record<PveAbilityId, string> = {
   'stand-firm': 'Draw single attacks for a short time and take less damage.',
   'shield-line': 'Reduce damage from enemy sweeps.',
@@ -137,15 +142,17 @@ export function RolePicker({ owner, gateway, rules, onClose, onSaved }: {
   });
   const build = preset && roleBuild(owner, rules, preset.gearMode === 'custom' && !invalidGear ? preset : owner.currentBuild);
   const stats = build && deriveStats(build, rules);
+  const weapon = build?.equipment.weapon;
+  const showInterval = weapon && roleGear(owner, 'weapon').some(item => item.id === weapon.id);
   const bow = build && hasPveBow(build);
 
   function assign(id: PveRoleId | null) {
     if (sending.current) return;
     setRoleId(id);
-    setDetail(id !== null);
+    setDetail(true);
     setSaved('');
     setError('');
-    if (id && window.matchMedia('(max-width: 700px)').matches) {
+    if (window.matchMedia('(max-width: 700px)').matches) {
       if (!detail) roleListScroll.current = body.current?.scrollTop ?? 0;
       requestAnimationFrame(() => {
         if (body.current) body.current.scrollTop = 0;
@@ -245,7 +252,9 @@ export function RolePicker({ owner, gateway, rules, onClose, onSaved }: {
                 })}
               </fieldset>
               <fieldset className={styles.build} disabled={locked || busy}>
-                <legend>PvE build</legend><p>{ROLE_COPY[roleId].build}</p>
+                <legend>PvE build</legend>
+                <p className={styles.gearTip}><strong>Gear tip</strong><span>{ROLE_COPY[roleId].tip}</span></p>
+                <p>{ROLE_COPY[roleId].build}</p>
                 {roleId === 'ranger' && !bow && <p>Equip a bow to use Ranger abilities.</p>}
                 <div className={styles.buildActions}>
                   <button type="button" aria-pressed={preset.gearMode === 'worn'}
@@ -259,6 +268,7 @@ export function RolePicker({ owner, gateway, rules, onClose, onSaved }: {
                 {invalidGear && <p role="status">{PVE_GEAR_FALLBACK}</p>}
                 {stats && <dl className={styles.stats}>
                   <div><dt>Damage</dt><dd>{statText(stats.weaponDamage)}</dd></div>
+                  {showInterval && <div><dt>Attack interval</dt><dd>{intervalSeconds.format(stats.weaponIntervalMs / 1000)} s</dd></div>}
                   <div><dt>Armor</dt><dd>{statText(stats.armor)}</dd></div>
                   <div><dt>Load</dt><dd>{statText(stats.load)} / {statText(stats.loadCapacity)}</dd></div>
                   <div><dt>Efficiency</dt><dd>{Math.round(stats.efficiency * 100)}%</dd></div>
@@ -266,7 +276,10 @@ export function RolePicker({ owner, gateway, rules, onClose, onSaved }: {
                 {build && <GearElements profile={buildElementProfile(build)} />}
                 <p>Entry stamina uses worn gear.</p>
               </fieldset>
-            </> : <h3>No role</h3>}
+            </> : <>
+              <h3 ref={detailHeading} tabIndex={-1}>No role</h3>
+              <p className={styles.gearTip}><strong>Gear tip</strong><span>A one-handed weapon and shield can help you last through several fights.</span></p>
+            </>}
           </section>
         </div>}
       </div>

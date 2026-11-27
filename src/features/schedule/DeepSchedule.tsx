@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DeepDepth, GameCommand } from '@contracts/commands';
 import type { DeepBookingReceipt, DeepRead, OwnerState } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -14,9 +14,10 @@ import styles from './PvePicker.module.css';
 const depths = [15, 20, 25, 30] as const;
 type ReservationCommand = Extract<GameCommand, { kind: 'plan-deep' | 'cancel-deep' }>;
 
-export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, refresh, onBack, onWatch }: {
+export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, refresh, onBack, onWatch, preparation }: {
   owner: OwnerState; gateway: GameGateway; partySlot?: number; nowMs: number; slot: number | null; clock: ClockMode;
   refresh(): Promise<void>; onBack(): void; onWatch?: (id: string) => void;
+  preparation?: ReactNode;
 }) {
   const [depth, setDepth] = useState<DeepDepth>(15);
   const [read, setRead] = useState<DeepRead | null>(null);
@@ -108,6 +109,7 @@ export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, re
         Depth {value}{owner.progression.level < value && <small> · Level {value} needed</small>}
       </button>)}
     </div>
+    {preparation}
     {time && <p role="status">The Deep is planned for {time}.</p>}
     {(read?.booking?.status === 'rested' || owner.currentActivity?.deepRested) && <p role="status">You rested instead. Your attempt is still available.</p>}
     {read?.attemptUsed && <><p>Attempt used</p><p>{DEEP_NEXT_ATTEMPT}</p></>}

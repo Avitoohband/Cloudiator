@@ -2,7 +2,7 @@ import type { DungeonId, DungeonMode, DungeonSiteId, NewDungeonId } from '../con
 import type { PartyBattleLog, RevealedStage } from '../contracts/events.ts';
 import { validateBuild } from './build.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
-import { CATALOG_V2, hiredHealthDamageFactor, isNewDungeonId, PVE_DUNGEONS } from './catalog-v2.ts';
+import { CATALOG_V2, hiredHealthDamageFactor, isNewDungeonId, PVE_DUNGEONS, PVE_ORIGINAL_WEAPON_DAMAGE } from './catalog-v2.ts';
 import { catalogItem as resolveCatalogItem } from './catalog.ts';
 import { decimal, fractionValue, makeFighter, multiply } from './combat.ts';
 import { dungeonReward, maximumBasePoints, maximumProgressionLevel, type DungeonReward } from './economy.ts';
@@ -98,6 +98,9 @@ export function hiredFighter(dungeon: Dungeon<DungeonSiteId>, role: HiredRole, r
     if (!isRulesV4(retained)) throw new RangeError('Unsupported dungeon version');
     const kit = Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, id && catalogItem(id, 'v2')])) as
       Record<EquipmentSlot, ItemInstance | null>;
+    const weapon = kit.weapon;
+    const originalDamage = weapon ? PVE_ORIGINAL_WEAPON_DAMAGE[weapon.catalogId] : undefined;
+    if (weapon && originalDamage !== undefined) kit.weapon = { ...weapon, stats: { ...weapon.stats, damage: originalDamage } };
     const fighter = makeFighter({ rulesVersion: retained.version, classId, stance, allocations, equipment: kit }, 'expedition', retained);
     const factor = decimal(hiredHealthDamageFactor(dungeon.id, mode, humans.length));
     const hp = multiply(decimal(fighter.maxHealth), factor);
@@ -125,7 +128,7 @@ export function hiredFighter(dungeon: Dungeon<DungeonSiteId>, role: HiredRole, r
   if (!isRulesV3(retained)) return freezeDomain({ ...fighter, maxHealth: stockHealth, baseDamage: stockDamage });
   const recipe = retained.dungeon.helpers[dungeon.id];
   const adjustedHealth = multiply(decimal(stockHealth), decimal(recipe.healthFactor));
-  const intervalBasisPoints = pveVersion === undefined ? undefined : pveDungeonTuning(dungeon.id, humans.length)?.helperIntervalBasisPoints;
+  const intervalBasisPoints = pveVersion === undefined ? undefined : pveDungeonTuning(dungeon.id, humans.length, retained.version)?.helperIntervalBasisPoints;
   const attackIntervalMs = intervalBasisPoints === undefined ? fighter.attackIntervalMs
     : Math.floor((fighter.attackIntervalMs * intervalBasisPoints + 5000) / 10_000);
   return freezeDomain({ ...fighter, maxHealth: Math.max(1, Number(adjustedHealth.numerator / adjustedHealth.denominator)),
@@ -297,7 +300,7 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     const averageArmor = entryArmor(source, retained);
     if (!newSite) {
       const scaled = armorBoss(legacy!, averageArmor, retained);
-      const healthReduction = pveVersion === undefined ? undefined : pveDungeonTuning(dungeonId, humans.length)?.bossHealthReduction;
+      const healthReduction = pveVersion === undefined ? undefined : pveDungeonTuning(dungeonId, humans.length, retained.version)?.bossHealthReduction;
       const maxHp = healthReduction === undefined ? scaled.maxHp
         : Math.max(retained.dungeon.bosses[legacy!.id].minimumHealth, scaled.maxHp - healthReduction);
       return { entryArmor: entry, averageArmor, ...scaled, maxHp };

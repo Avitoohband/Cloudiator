@@ -24,6 +24,7 @@ import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, destina
 import { AtlasIcon } from '../shops/ShopArt';
 import { DeepSchedule } from './DeepSchedule';
 import { PvePicker } from './PvePicker';
+import { PvePreparation } from './PvePreparation';
 import styles from './PvePicker.module.css';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
@@ -55,10 +56,11 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * how far the point cap lets Training go, Arena says tournament entry is free, a Rest's number allows for the daily Training limit, and a
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
-export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0 }: {
+export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onOpenBattlePlan, onWatchDeep, deepRequest = 0 }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
+  onOpenBattlePlan?(): void;
   onWatchDeep?: (id: string) => void;
   deepRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
@@ -73,6 +75,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState<Phase | null>(null);
   const [deep, setDeep] = useState(deepRequest > 0);
+  const [preparationOpen, setPreparationOpen] = useState(false);
   useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); } }, [deepRequest]);
   const panelId = useId(), outcomeId = `${panelId}-outcome`, noteId = `${panelId}-note`, warningId = `${panelId}-training-limit`;
   /** The shared clock's time to the minute, the "now" every time on this panel is shown against. */
@@ -183,6 +186,14 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     ? <RestGainText text={restHint(slot === null ? null : projectRest({ phase, nowMs: slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn }))} />
     : choiceHint(draft[phase], clockMode, rules, room);
   const elementPreview = isPveVersion(PVE_VERSION, rules.version);
+  const afternoon = draft.afternoon;
+  const showingDeep = rules.version === 'v4' && deep;
+  const preparationKind = showingDeep ? 'deep' : afternoon.kind === 'expedition' ? 'expedition'
+    : afternoon.kind === 'dungeon' ? afternoon.dungeonMode ?? 'standard' : null;
+  const preparation = elementPreview && preparationKind !== null
+    ? <PvePreparation kind={preparationKind} owner={owner} open={preparationOpen}
+      onToggle={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan} />
+    : null;
   const partyRows = () => {
     if (!parties) return null;
     const { read, open } = parties;
@@ -268,10 +279,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
             aria-describedby={`${panelId}-challenge-hint`} onChange={event => edit(phase, { ...picked, dungeonMode: event.currentTarget.checked ? 'challenge' : 'standard' })} />Party challenge</label>
           <div id={`${panelId}-challenge-hint`}><p>Needs 2 players. Falls back to the standard run.</p><p>Less recovery between rooms. Better boss loot.</p></div>
         </div>}
-        {modern && phase === 'afternoon' && deep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
+        {phase === 'afternoon' && !showingDeep && preparation}
+        {phase === 'afternoon' && showingDeep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
           clock={clockMode} nowMs={nowMs} slot={slot} refresh={refresh}
           onBack={() => { document.getElementById('schedule-afternoon')?.focus({ preventScroll: true }); setDeep(false); }}
-          onWatch={onWatchDeep} />}
+          onWatch={onWatchDeep} preparation={preparation} />}
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}
         {phase === 'afternoon' && partyRows()}

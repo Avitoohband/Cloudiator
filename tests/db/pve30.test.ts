@@ -91,6 +91,30 @@ describe('PvE to level 30 policy', () => {
     expect({ ...rows }).toEqual({ valid: true, forbidden: false, too_many: false });
   });
 
+  it('accepts both retained and retuned upper weapon rolls and rejects an unlisted roll', async () => {
+    const cases = [
+      ['reedstring-bow', 15, 15, 20, 1100, 3], ['canal-pike', 17, 21, 27, 1200, 6],
+      ['embercord-bow', 20, 28, 31, 1100, 3], ['ashvault-spear', 22, 27, 33, 1200, 6],
+      ['ridgewire-bow', 25, 33, 36, 1100, 3], ['skychain-spear', 27, 31, 40, 1200, 6],
+      ['horizon-bow', 30, 29, 41, 1100, 3],
+    ] as const;
+    const weapons = cases.flatMap(([template, tier, oldDamage, newDamage, intervalMs, weight]) =>
+      ([['common', 100], ['uncommon', 115], ['rare', 130]] as const).flatMap(([rarity, factor]) =>
+        [[oldDamage * factor / 100, true], [newDamage * factor / 100, true], [newDamage * factor / 100 + 1, false]].map(([damage, valid]) => ({
+          valid,
+          item: { catalogId: `${template}:${tier}:${rarity}`, catalogVersion: 'v2', tier, rarity, quantity: 1,
+            binding: 'bound', origin: 'expedition',
+            stats: { damage, intervalMs, weight, armor: 0, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } } },
+        }))));
+    const result = await sql.begin(async q => {
+      await q`set local role service_role`;
+      return q`select entry->'item'->>'catalogId' as id, entry->'item'->'stats'->>'damage' as damage
+        from jsonb_array_elements(${q.json(weapons)}::jsonb) as inputs(entry)
+        where private.pve30_item_matches(entry->'item') is distinct from (entry->>'valid')::boolean`;
+    });
+    expect(result).toEqual([]);
+  });
+
   it('accounts for every bound drop and converted Salvage exactly once', async () => {
     const loot = [{ catalogId: 'salvage', catalogVersion: 'v1', quantity: 3, origin: 'expedition' },
       { catalogId: 'slatewater-axe:15:uncommon', catalogVersion: 'v2', quantity: 1, origin: 'expedition' }];

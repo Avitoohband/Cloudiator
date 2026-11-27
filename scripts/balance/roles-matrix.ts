@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -66,7 +66,8 @@ function snapshot(out: string, file: string, bytes: Buffer) {
 function registerSources(out: string, version: RuleVersion = 'v3') {
   const head = git('rev-parse', 'HEAD').toString().trim();
   const control = version === 'v3' ? baseCommit : git('rev-parse', 'bdf5ca0').toString().trim();
-  const parent = version === 'v3' ? head : 'MERGE_HEAD';
+  const mergeHead = git('rev-parse', '--git-path', 'MERGE_HEAD').toString().trim();
+  const parent = version === 'v4' && existsSync(resolve(root, mergeHead)) ? 'MERGE_HEAD' : head;
   if (git('merge-base', control, parent).toString().trim() !== control) {
     throw new Error(`Candidate ${parent} does not descend from retained baseline ${control}`);
   }

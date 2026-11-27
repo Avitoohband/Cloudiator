@@ -591,6 +591,13 @@ so Playwright-reporter and dotenv fixtures ran; that result was discarded and th
 corrected run passed 3,912 with 107 verified exclusions. The rule as a general
 practice is adopted, not separately tested.
 
+Avi approved this addition on 2026-11-27 (raids build lesson): when you build
+the exact exclusion list from `vitest list --no-staticParse --json`, keep Vitest's
+` > ` separators between the describe and test names, because the exclusion
+filter matches the full name with them. Observed: the raids build's
+separator-aware filter excluded all 22 intended cases. Adopted as guidance, not
+separately tested.
+
 Avi approved on 2026-11-26 (Windows probe lesson): put the test-name exclusion
 regexes in the temporary Vitest config, not on the command line, because `npx`
 on Windows strips regex anchors such as `^` from arguments. Probe the filter

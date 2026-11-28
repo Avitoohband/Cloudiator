@@ -55,17 +55,21 @@ async function player(level = 30, stamina = 100) {
   return owner;
 }
 
-/** Commit clock-independent fixtures and restore the exact clock definition in the same transaction. */
-async function at<T>(time: number, run: (q: TransactionSql) => Promise<T>): Promise<T> {
-  return sql.begin(async q => {
-    const [{ definition }] = await q`select pg_get_functiondef('private.planning_now_ms()'::regprocedure) as definition`;
+/** Use the same clock in the fixture and its commands, then restore the exact installed definition. */
+async function withPlanningClock<T>(q: Query, time: number, run: () => Promise<T>): Promise<T> {
+  const [{ definition }] = await q`select pg_get_functiondef('private.planning_now_ms()'::regprocedure) as definition`;
+  try {
     await q.unsafe(`create or replace function private.planning_now_ms() returns bigint language sql volatile
       security invoker set search_path='' as 'select ${time}::bigint'`);
-    try { return await run(q); } finally {
-      await q.unsafe(definition);
-      expect((await q`select pg_get_functiondef('private.planning_now_ms()'::regprocedure) as definition`)[0].definition).toBe(definition);
-    }
-  }) as Promise<T>;
+    return await run();
+  } finally {
+    await q.unsafe(definition);
+    expect((await q`select pg_get_functiondef('private.planning_now_ms()'::regprocedure) as definition`)[0].definition).toBe(definition);
+  }
+}
+
+function at<T>(time: number, run: (q: TransactionSql) => Promise<T>): Promise<T> {
+  return sql.begin(q => withPlanningClock(q, time, () => run(q))) as Promise<T>;
 }
 
 beforeEach(async () => {
@@ -150,16 +154,21 @@ describe('Raids booking and privacy', () => {
 
   it('serializes a same-slot solo booking and a party creation for one account', async () => {
     const owner = await player(27), peer = await player(27);
-    await makeFriends(sql, owner, peer);
-    const [{ slotIndex }] = await sql`select private.schedule_effective_slot('afternoon',private.planning_now_ms())::int as "slotIndex"`;
-    const replies = await Promise.all([
-      command(sql, owner, plan(slotIndex)),
-      partyCommand(sql, owner, operation('create-dungeon-party', { dungeonId: RAID, slotIndex, targetGladiatorId: peer.gid })),
-    ]);
+    // Commit the clock override so both concurrent commands see it on separate connections.
+    const replies = await withPlanningClock(sql, CUTOFF - 1, async () => {
+      await makeFriends(sql, owner, peer);
+      return (await Promise.allSettled([
+        command(sql, owner, plan()),
+        partyCommand(sql, owner, operation('create-dungeon-party', { dungeonId: RAID, slotIndex: TARGET, targetGladiatorId: peer.gid })),
+      ])).map(reply => {
+        if (reply.status === 'rejected') throw reply.reason;
+        return reply.value;
+      });
+    });
     expect(replies.filter(reply => reply.ok)).toHaveLength(1);
     expect(replies.filter(reply => !reply.ok)).toEqual([{ ok: false, code: 'already-in-party' }]);
-    expect(await claims(sql, owner)).toEqual([{ slot: slotIndex }, { slot: slotIndex + 1 }]);
-    expect(await sql`select count(*)::int as count from private.raid_bookings where owner_id=${owner.id} and slot_index=${slotIndex}`)
+    expect(await claims(sql, owner)).toEqual([{ slot: TARGET }, { slot: TARGET + 1 }]);
+    expect(await sql`select count(*)::int as count from private.raid_bookings where owner_id=${owner.id} and slot_index=${TARGET}`)
       .toEqual([{ count: 1 }]);
   });
 
@@ -275,14 +284,21 @@ describe('Raid departures and quest gates', () => {
       && result.stages[3].log.events.some(event => event.kind === 'attack' && event.attackerId === 'enemy:3:0' && event.elemental?.element === 'ember'));
     expect(candidate).toBeGreaterThanOrEqual(0);
     const seeded = candidate.toString(16).padStart(64, '0'), result = search[candidate], boss = result.stages[3];
-    await sql.begin(async q => {
+    const jobId = await sql.begin(async q => {
       // Fixture only: the guard_job trigger keeps a job's seed and input immutable (as arena-evenings.test.ts does).
       await q`set local session_replication_role = replica`;
       await q`update private.raid_runs set seed=${seeded},seats=${q.json(seats as never)} where id=${base.id}`;
-      await q`update private.jobs j set seed=${seeded},input=private.raid_segment_input(r,1)
-        from private.raid_runs r where r.id=${base.id} and j.dedupe_key=('raid:'||r.id||':1')`;
+      const [{ id }] = await q<{ id: string }[]>`update private.jobs j set seed=${seeded},input=private.raid_segment_input(r,1)
+        from private.raid_runs r where r.id=${base.id} and j.dedupe_key=('raid:'||r.id||':1') returning j.id`;
+      return id;
     });
-    const [soonExpired] = await claim('simulation');
+    const claimChallenge = async () => {
+      const lease = (await claim('simulation')).find(candidate => candidate.id === jobId);
+      if (!lease) throw new Error('The Challenge simulation job was not claimable');
+      expect(lease).toMatchObject({ seed: seeded, snapshot: { runId: base.id, mode: 'challenge' } });
+      return lease;
+    };
+    const soonExpired = await claimChallenge();
     let contender: ReturnType<typeof rpc> | undefined;
     await sql.begin(async q => {
       const [{ pid }] = await q`select pg_backend_pid() as pid`;
@@ -300,8 +316,7 @@ describe('Raid departures and quest gates', () => {
     });
     expect(await contender).toMatchObject({ ok: false });
     expect(await sql`select afternoon from private.raid_runs where id=${base.id}`).toEqual([{ afternoon: null }]);
-    const [job] = await claim('simulation');
-    expect(job).toMatchObject({ seed: seeded, input: { runId: base.id, mode: 'challenge' } });
+    const job = await claimChallenge();
     expect(await rpc('complete_job', { job_id: job.id, lease_token: job.token, result })).toMatchObject({ ok: true });
     const activityId = humans[0].activityId;
     const early = CUTOFF + boss.offsetMs + boss.cues.find(cue => cue.cue === 'breath-warning')!.elapsedMs;

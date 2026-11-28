@@ -181,6 +181,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL42: one future Deep booking with a replay window and one started attempt per owner and UTC week.
   'private.deep_bookings': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.deep_attempts': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  // SQL51: at most ten first clears per gladiator and at most one claim per owner per scheduled UTC week.
+  'private.hard_mode_unlocks': { retention: 'player' },
+  'private.hard_mode_dungeon_claims': { retention: 'player' },
   'private.pve30_activation': { retention: 'singleton' },
   'public.pve30_adjustments': { retention: 'player' },
   // SQL44: fixed settings and catalogs, one home and up to six placements per player, and 48-hour invitations.

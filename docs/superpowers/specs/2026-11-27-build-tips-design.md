@@ -37,6 +37,7 @@ Place one locally expandable **Preparation** row in the afternoon activity card,
 | Activity or state | Exact new text inside `Preparation` |
 | --- | --- |
 | Expedition | `Health carries between fights. Bring Health potions and gear that helps you survive the last fight.` |
+| Slatewater Ford, Duelist | `For a Duelist using a spear or bow, try a level-10 Iron helmet and level-5 Heavy armor from the Gold shop.` |
 | Standard dungeon | `Bring a build that can survive the boss. Health potions can help you reach it.` |
 | Party challenge | `Plan who will protect the party and who will deal damage. Bring Health potions for the boss.` |
 | The Deep | `Wear armor that helps you reach the last fight. Carry Health potions for the run.` |
@@ -47,6 +48,8 @@ Place one locally expandable **Preparation** row in the afternoon activity card,
 | Two or more available | `You have {count} Health potions available.` |
 
 Show one threshold line and one inventory line when their inputs are known. If potions are turned off and available, show the off line first and the available count second. Link the threshold line to the existing **Health potion** field in **My gladiator → Worn equipment → Plan a build**, using that existing name as the accessible link text. The ordinary panel keyboard model applies. The inline contents follow the DOM order on both widths. Selecting a different destination or mode updates its tip without moving focus. Opening and closing **Preparation** does not affect the draft or save button.
+
+The Slatewater-only Duelist line follows the starter-armor ruling on 2026-11-27. It follows the expedition tip in the same collapsed disclosure. The held selection and fresh confirmation use the named Gold shop pieces, tier-10 Light boots and two Health potions. [Starter armor evidence](../../balance/2026-11-27-slatewater-starter.md)
 
 ## Keep the tips accurate
 

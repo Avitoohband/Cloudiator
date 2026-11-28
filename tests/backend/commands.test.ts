@@ -752,6 +752,19 @@ function backend(answer: (name: string, url: URL) => Response, sent: Sent[]) {
 const ACTOR = 'b8a0c7d4-1f2e-4a3b-9c8d-7e6f5a4b3c2d';
 const LISTING = 'C3D4E5F6-A7B8-4C9D-8E0F-1A2B3C4D5E6F', ITEM = 'F1E2D3C4-B5A6-4978-8695-A4B3C2D1E0F9', OPERATION = 'D43F7844-52E0-4302-B8E4-740035047765';
 
+it('uses only the authenticated account for the receiptless Hard mode read', async () => {
+  const sent: Sent[] = [];
+  const result = { ok: true, value: { unlockedDepths: [15], unlockedDungeons: ['wolf-den'], dungeonBonusWeekStartMs: null } };
+  const database = createDatabase(backend(name => name === 'hard_mode_read' ? json(result) : json(null, 500), sent));
+  const routed = { ...deps, database: { ...deps.database, hardModeRead: database.hardModeRead } };
+  const response = await handleCommand(req({ kind: 'read-hard-mode' }), routed);
+  expect([response.status, await response.json()]).toEqual([200, result]);
+  expect(sent).toEqual([{ method: 'POST', path: '/rest/v1/rpc/hard_mode_read', search: '', body: { actor_id: operationId } }]);
+  const spoofed = await handleCommand(req({ kind: 'read-hard-mode', actorId: ACTOR }), routed);
+  expect(spoofed.status).toBe(400);
+  expect(sent).toHaveLength(1);
+});
+
 it('sends canonical item commands to their RPCs and maps transaction aborts to processing (2.0 items)', async () => {
   const cases = [
     { method: 'drinkStaminaPotion', rpc: 'drink_stamina_potion', failure: 'potion-unavailable', command: { kind: 'drink-stamina-potion', operationId: OPERATION },
@@ -1365,7 +1378,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
   const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead',
-    'deepRead', 'homeRead', 'supporterShopRead', 'pveRolesRead'];
+    'deepRead', 'homeRead', 'supporterShopRead', 'pveRolesRead', 'hardModeRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });
   expect(statusFor('action-limit')).toBe(409);

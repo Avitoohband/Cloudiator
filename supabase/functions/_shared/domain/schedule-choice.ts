@@ -14,7 +14,7 @@ export function choiceAllowedInPhase(phase: Phase, choice: ActivityChoice, rules
   if (choice.kind === 'expedition' && isNewExpeditionId(choice.expeditionId)) return isRulesV4(rules);
   if (choice.kind === 'dungeon') {
     const modern = isNewDungeonId(choice.dungeonId);
-    return (!modern || isRulesV4(rules)) && (choice.dungeonMode !== 'challenge' || modern)
+    return ((!modern && choice.difficulty === undefined) || isRulesV4(rules)) && (choice.dungeonMode !== 'challenge' || modern)
       && hasV2Economy(rules) && rules.schedule.dungeonPhases.some(allowed => allowed === phase);
   }
   return true;

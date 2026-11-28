@@ -89,8 +89,9 @@ async function reapply(source: string) {
  * order policy. SQL42 preserves those Looks definitions while restoring the PvE boundary and progression logic.
  * SQL43 layers the frozen Battle Plan onto SQL42, SQL44 adds Homes action-cap kinds and invitation pruning, SQL45
  * restores the Pioneer title source constraint, title rules, creation and cutover after SQL22-24 and SQL35, and SQL46
- * restores the PvE roles definitions on top of SQL42-44 (SQL45 and SQL46 share no object). The already installed
- * tables, constraints, rollout metadata, new triggers and seed data stay outside historical replay.
+ * restores the PvE roles definitions on top of SQL42-44 (SQL45 and SQL46 share no object).
+ * SQL48–52 restore rotations, crossovers, raids, Hard mode and clock volatility in apply order.
+ * Installed tables, constraints, rollout metadata, new triggers and seed data stay outside historical replay.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
@@ -98,12 +99,21 @@ async function reapplyEconomy() {
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
   for (const [number, name] of [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [42, 'pve30'],
-    [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles']] as const) {
+    [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
+    [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility']] as const) {
     const source = readFileSync(new URL(`${number}-${name}.sql`, folder), 'utf8');
     const restatements = source.match(new RegExp(`-- BEGIN SQL${number} RESTATEMENTS\\r?\\n([\\s\\S]+?)-- END SQL${number} RESTATEMENTS`));
     if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);
     await reapply(restatements[1]);
+    // The SQL50 DB-run fix appends this shared counter after the replay marker.
+    if (number === 50) {
+      const titleMeasures = source.match(/^create or replace function private\.title_measures\([\s\S]+?^\$\$;/m);
+      if (!titleMeasures) throw Error('Missing SQL50 title measures');
+      if (!restatements[1].includes(titleMeasures[0])) await reapply(titleMeasures[0]);
+    }
   }
+  const weaponRetune = readFileSync(new URL('pve30-weapon-retune.sql', folder), 'utf8');
+  await reapply(weaponRetune.replace(/^begin;\r?\n|^commit;\r?\n?/gm, ''));
 }
 
 const ROLLBACK = new Error('rollback-only');

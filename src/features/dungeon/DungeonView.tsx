@@ -209,6 +209,10 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   const memberId = timeline?.summary && owner ? owner.gladiatorId : actor?.gladiatorId;
   const tripEnd = departure ? departure.startedAtMs + 5 * DUNGEON_FIGHT_INTERVAL_MS : null;
   const current = owner?.currentActivity;
+  const hard = (completion?.dungeon ?? timeline?.summary?.dungeon)?.difficulty === 'hard'
+    || actor?.difficulty === 'hard'
+    || current?.id === activityId && current.difficulty === 'hard'
+    || timeline?.stages.some(stage => stage.fight?.runId.includes(':hard:'));
   const knownRest = memberId && owner?.gladiatorId === memberId && current?.kind === 'rest' && current.startsAtMs === tripEnd;
   const [resting, setResting] = useState(false);
   const canReadRest = !!memberId && tripEnd !== null && liveMs >= tripEnd && !knownRest;
@@ -280,7 +284,7 @@ export function DungeonView({ reads, activityId, fixture, startMinute = null, pl
   const advice = runAdvice(dungeon.id, rules);
   return <section className={styles.view} aria-label={`${dungeon.name} run`}>
     <header className={styles.header}>
-      <div><p className="eyebrow">PARTY DUNGEON</p><Heading>{dungeon.name}</Heading></div>
+      <div><p className="eyebrow">PARTY DUNGEON{hard && ' · Hard'}</p><Heading>{dungeon.name}</Heading></div>
       {running && !play && <span className={styles.live}>● LIVE</span>}
       {play && <span className={styles.live}>TRIP REPLAY</span>}
     </header>

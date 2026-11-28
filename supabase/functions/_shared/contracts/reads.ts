@@ -1,4 +1,4 @@
-import type { ActivityId, ApiErrorCode, Attributes, ClassId, DailyRewardValue, DeepDepth, DungeonSiteId, Equipment, ExpeditionId, GladiatorId, LeagueId, Phase, Schedule, SeasonRewardSku, Stance } from './commands.ts';
+import type { ActivityId, ApiErrorCode, Attributes, ClassId, DailyRewardValue, DeepDepth, HardDifficulty, DungeonSiteId, Equipment, ExpeditionId, GladiatorId, LeagueId, Phase, Schedule, SeasonRewardSku, Stance } from './commands.ts';
 import type { ActivitySummary, PublicActivitySummary, ItemRarity, ItemStats, ItemTier, RevealedStage, BattleLog } from './events.ts';
 import type { Appearance } from '../domain/appearance.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
@@ -31,14 +31,14 @@ export type ItemInstance = {
 export type CurrentActivity = {
   id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep';
   status: 'queued' | 'active' | 'processing' | 'completed';
-  startsAtMs: number; endsAtMs: number; label: string; depth?: DeepDepth; deepRested?: boolean;
+  startsAtMs: number; endsAtMs: number; label: string; depth?: DeepDepth; deepRested?: boolean; difficulty?: HardDifficulty; restReason?: 'hard-locked';
 };
 /** Dated weekly booking and attempt state. Only the signed-in owner may read it. */
 export type DeepRead = { slotIndex: number; weekStartMs: number; attemptUsed: boolean;
-  booking: { depth: DeepDepth; slotIndex: number; version: number; status: 'planned' | 'started' | 'rested' } | null };
+  booking: { depth: DeepDepth; difficulty?: HardDifficulty; slotIndex: number; version: number; status: 'planned' | 'started' | 'rested'; restReason?: 'hard-locked' } | null };
 export type DeepReadResult = { ok: true; value: DeepRead } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 /** Immutable result of a dated booking mutation. The current weekly state is a separate read. */
-export type DeepBookingReceipt = { depth: DeepDepth; slotIndex: number; version: number; status: 'planned' | 'cancelled' };
+export type DeepBookingReceipt = { depth: DeepDepth; difficulty?: HardDifficulty; slotIndex: number; version: number; status: 'planned' | 'cancelled' };
 /** Today's claim's day, or the day a claim now pays; the server decides the UTC day and streak. */
 export type DailyRewardState = { day: number; missed: boolean; nextDayAtMs: number; claimed: DailyRewardValue | null };
 /** Authenticated owner-only management DTO. No private activity planning inputs. */
@@ -201,6 +201,8 @@ export type PublicActor = {
   looks?: PaidLooks;
   league: LeagueId; level: number; phase: Phase; location: CampLocation;
   activityId: ActivityId | null; activityStatus: CurrentActivity['status'] | 'idle';
+  /** Published actual Deep or dungeon difficulty. */
+  difficulty?: HardDifficulty;
   startsAtMs: number | null; endsAtMs: number | null; visibleStage: RevealedStage | null;
   /**
    * Task 23.8: true while the character rests at home in its current slot (OwnerState.restingUntilSlot): it then has no

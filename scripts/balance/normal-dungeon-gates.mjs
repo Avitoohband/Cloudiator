@@ -180,7 +180,9 @@ async function runUpper(label, registrationPath, payoutExtension) {
   const prefix = source.seedPrefix;
   const { count } = source;
   assert(typeof prefix === 'string' && Number.isSafeInteger(count) && count > 0);
-  assert(!payoutExtension || (registrationPath && count === 2_000 && prefix === 'class-normal:2026-11-27:' + label),
+  const expectedPrefix = label.startsWith('starter-') ? 'slatewater-starter:2026-11-27:' + label.slice('starter-'.length)
+    : 'class-normal:2026-11-27:' + label;
+  assert(!payoutExtension || (registrationPath && count === 2_000 && prefix === expectedPrefix),
     'The reserved extension requires the integrated fresh prefix and 2,000 registered attempts.');
   const cap = payoutExtension ? 10_000 : count;
   mkdirSync(output);

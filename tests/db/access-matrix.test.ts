@@ -174,6 +174,7 @@ const SERVICE_ROLE = [
   'column private.bots.role: SELECT',
   'column private.deep_bookings.created_at_ms: UPDATE',
   'column private.deep_bookings.depth: UPDATE',
+  'column private.deep_bookings.difficulty: UPDATE',
   'column private.deep_bookings.status: UPDATE',
   'column private.deep_bookings.version: UPDATE',
   // SQL37: only acceptance, lease and replay completion fields can be updated on the social flows.
@@ -310,6 +311,13 @@ const SERVICE_ROLE = [
   'function private.guard_tournament_bout(): EXECUTE',
   'function private.guard_tournament_bout_result(): EXECUTE',
   'function private.guard_wallet_checkpoint(): EXECUTE',
+  'function private.hard_mode_available(uuid, text, bigint, text): EXECUTE',
+  'function private.hard_mode_content_key(text, jsonb): EXECUTE',
+  'function private.hard_mode_dungeon_loot_valid(jsonb, jsonb): EXECUTE',
+  'function private.hard_mode_dungeon_rewards(uuid, bigint, jsonb): EXECUTE',
+  'function private.hard_mode_field(text): EXECUTE',
+  'function private.hard_mode_read(uuid): EXECUTE',
+  'function private.hard_mode_unlocked(uuid, text): EXECUTE',
   // Patch 2.0 (M40, SQL34 Task 9b): the most health potions an activity's fights can drink, and the units a gladiator may still list,
   // sell or discard beside its set-aside ones.
   'function private.health_potion_most(text, integer): EXECUTE',
@@ -443,6 +451,7 @@ const SERVICE_ROLE = [
   'function public.create_listing(uuid, uuid, jsonb): EXECUTE',
   'function public.deep_command(uuid, uuid, jsonb): EXECUTE',
   'function public.deep_read(uuid): EXECUTE',
+  'function public.hard_mode_read(uuid): EXECUTE',
   'function public.discard_item(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command drink-stamina-potion, backend only like claim_daily_reward.
   'function public.drink_stamina_potion(uuid, uuid, jsonb): EXECUTE',
@@ -518,6 +527,8 @@ const SERVICE_ROLE = [
   'relation private.coupons: SELECT,UPDATE',
   'relation private.deep_attempts: DELETE,INSERT,SELECT',
   'relation private.deep_bookings: DELETE,INSERT,SELECT',
+  'relation private.hard_mode_dungeon_claims: INSERT,SELECT',
+  'relation private.hard_mode_unlocks: INSERT,SELECT',
   'relation private.dispatch_log: SELECT',
   'relation private.dungeon_parties: DELETE,INSERT,SELECT',
   'relation private.dungeon_party_members: DELETE,INSERT,SELECT',

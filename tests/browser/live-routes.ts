@@ -432,7 +432,7 @@ function socialRead(route: Route): Promise<void> | undefined {
   const request = route.request();
   const body = commandBody(request);
   if (body?.kind === 'read-friends') return emptyFriends(route);
-  if (body?.kind === 'read-dungeon-parties' || body?.kind === 'read-deep') return json(route, { ok: false, code: 'unavailable' }, 503);
+  if (body?.kind === 'read-dungeon-parties' || body?.kind === 'read-deep' || body?.kind === 'read-hard-mode') return json(route, { ok: false, code: 'unavailable' }, 503);
   if (body?.kind === 'read-homes' && body.pane === 'notifications') {
     const reader = readerOf(request);
     if (!reader || reader === INVALID_READER) return json(route, { ok: false, code: 'unauthenticated' }, 401);

@@ -35,3 +35,16 @@ it('renders one collapsed Preparation disclosure in the afternoon PvE card', () 
   const rest = { ...ownerFixture, schedule: { ...ownerFixture.schedule, afternoon: { kind: 'rest' as const } } };
   expect(renderToStaticMarkup(createElement(SchedulePanel, { ...common, owner: rest, rules: RULES_V4 }))).not.toContain('>Preparation</button>');
 });
+
+it('recommends the tested starter armor for a Duelist preparing for Slatewater Ford', () => {
+  const tip = 'For a Duelist using a spear or bow, try a level-10 Iron helmet and level-5 Heavy armor from the Gold shop.';
+  const schedule = (expeditionId: 'slatewater-ford' | 'mountain') => ({
+    ...ownerFixture.schedule, afternoon: { kind: 'expedition' as const, expeditionId },
+  });
+  const duelist: OwnerState = { ...ownerFixture, currentBuild: { ...ownerFixture.currentBuild, classId: 'duelist' },
+    schedule: schedule('slatewater-ford') };
+  const render = (owner: OwnerState) => renderToStaticMarkup(createElement(SchedulePanel, { ...common, owner, rules: RULES_V4 }));
+  expect(render(duelist)).toContain(tip);
+  expect(render({ ...duelist, schedule: schedule('mountain') })).not.toContain(tip);
+  expect(render({ ...duelist, currentBuild: { ...duelist.currentBuild, classId: 'guardian' } })).not.toContain(tip);
+});

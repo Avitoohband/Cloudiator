@@ -1,4 +1,4 @@
-import type { DungeonId, DungeonMode, DungeonSiteId } from '../contracts/commands.ts';
+import type { DungeonId, DungeonMode, HardDifficulty, DungeonSiteId } from '../contracts/commands.ts';
 import { estimateArenaStrengthCents, nonEmpty } from './arena.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
 import { isNewDungeonId, PVE_DUNGEONS } from './catalog-v2.ts';
@@ -13,12 +13,12 @@ export type DungeonEntrant = DeepReadonly<{
   gladiatorId: string; activityId: string; name: string; level: number; build: BuildSnapshot; targetPriority?: TargetPriority;
 }>;
 export type DungeonGroupingInput = DeepReadonly<{
-  kind: 'dungeon-grouping'; slotIndex: number; dungeonId: DungeonSiteId; dungeonMode?: DungeonMode; rulesVersion: string; entrants: DungeonEntrant[]; bots?: DungeonBot[];
+  kind: 'dungeon-grouping'; slotIndex: number; dungeonId: DungeonSiteId; dungeonMode?: DungeonMode; difficulty?: HardDifficulty; rulesVersion: string; entrants: DungeonEntrant[]; bots?: DungeonBot[];
   dungeonTargetingVersion?: 1;
   /** Frozen eligible members only. Older jobs omit this entirely. */
   pinnedParties?: { version: 1; groups: { activityIds: string[]; leaderActivityId: string | null }[] };
 }>;
-export type DungeonRunAssignment = DeepReadonly<{ runId: string; seats: DungeonSeat[]; dungeonMode?: DungeonMode;
+export type DungeonRunAssignment = DeepReadonly<{ runId: string; seats: DungeonSeat[]; dungeonMode?: DungeonMode; difficulty?: HardDifficulty;
   challengeFallback?: true; dungeonTargetingVersion?: 1 }>;
 export type DungeonGroupingResult = { runs: DungeonRunAssignment[] };
 
@@ -87,6 +87,8 @@ export function groupDungeon(input: DungeonGroupingInput, seed: Seed, rules: Rul
   }
   const { slotIndex, dungeonId, dungeonTargetingVersion } = input;
   const mode = input.dungeonMode ?? 'standard';
+  const { difficulty } = input;
+  if (difficulty !== undefined && (difficulty !== 'hard' || !isRulesV4(retained))) throw new RangeError('Invalid dungeon difficulty');
   const modern = isRulesV4(retained) && isNewDungeonId(dungeonId) ? PVE_DUNGEONS[dungeonId] : undefined;
   const dungeon = modern ?? (Object.hasOwn(CATALOG_V1.dungeons, dungeonId) ? CATALOG_V1.dungeons[dungeonId as DungeonId] : undefined);
   if (!dungeon || (mode !== 'standard' && (mode !== 'challenge' || !modern))) throw new RangeError('Invalid dungeon grouping mode');
@@ -134,13 +136,13 @@ export function groupDungeon(input: DungeonGroupingInput, seed: Seed, rules: Rul
         seats.push({ seat, kind: 'bot', gladiatorId, activityId, name, level, role: botRole });
       } else seats.push({ seat, kind: 'hireling', role });
     }
-    const prefix = `dungeon:${slotIndex}:${dungeonId}`;
-    const targeting = dungeonTargetingVersion === undefined ? {} : { dungeonTargetingVersion };
+    const prefix = `dungeon:${slotIndex}:${dungeonId}${difficulty === 'hard' ? ':hard' : ''}`;
+    const options = { ...(dungeonTargetingVersion === undefined ? {} : { dungeonTargetingVersion }), ...(difficulty ? { difficulty } : {}) };
     if (mode === 'challenge') {
-      if (humans.length < 2) return freezeDomain({ runId: `${prefix}:challenge-fallback:${index + 1}`, seats,
-        dungeonMode: 'standard' as const, challengeFallback: true as const, ...targeting });
-      return freezeDomain({ runId: `${prefix}:challenge:${index + 1}`, seats, dungeonMode: 'challenge' as const, ...targeting });
+      if (humans.length < 2) return freezeDomain({ runId: `${prefix}${difficulty === 'hard' ? '' : ':challenge-fallback'}:${index + 1}`, seats,
+        dungeonMode: 'standard' as const, challengeFallback: true as const, ...options });
+      return freezeDomain({ runId: `${prefix}:challenge:${index + 1}`, seats, dungeonMode: 'challenge' as const, ...options });
     }
-    return freezeDomain({ runId: `${prefix}:${index + 1}`, seats, ...targeting });
+    return freezeDomain({ runId: `${prefix}:${index + 1}`, seats, ...options });
   }) };
 }

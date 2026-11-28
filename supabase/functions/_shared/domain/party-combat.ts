@@ -4,6 +4,7 @@ import { attackHitProbability, criticalProbability, roundedDamage, validFighter,
 import { isSpiritAbility, PveAbilities, RALLY_FACTOR, SPIRIT_FACTOR, WEAPON_CAST_FACTORS } from './pve-abilities.ts';
 import { pveHit } from './pve-damage.ts';
 import { isElementProfile, isPveRole, isPveVersion, PVE_VERSION, type ElementProfile, type ElementAttack, type PveRole } from './pve-profile.ts';
+import type { HardBossAction } from './hard-mode.ts';
 import { seededRandom } from './random.ts';
 import { hasV2Economy, isRulesV3, isRulesV4 } from './rules.ts';
 import { isTargetPriority, type TargetPriority, type TargetReason } from './strategy.ts';
@@ -60,14 +61,14 @@ function validPveUnit(unit: SkirmishUnit, enabled: boolean): boolean {
 }
 
 /** Simulate a v2 party fight with a separate log and seeded stream. Unit order stays stable within each side. */
-export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewDungeonId | 'deep-final'): PartyBattleLog {
+export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewDungeonId | 'deep-final', hard?: HardBossAction): PartyBattleLog {
   if (!input) throw new RangeError('Invalid party combat input');
   const { battleId, rulesVersion, rules, dungeonTargetingVersion, pveVersion } = input;
   const pve = pveVersion !== undefined;
   if (typeof battleId !== 'string' || !battleId || !rules || !hasV2Economy(rules) || rulesVersion !== rules.version
     || !rules.dungeon || !positiveInteger(rules.combat?.minimumIntervalMs) || !positiveInteger(rules.combat?.maximumDurationMs)
     || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER
-    || (policy !== undefined && !isRulesV4(rules))
+    || ((policy !== undefined || hard !== undefined) && !isRulesV4(rules))
     || !Array.isArray(input.units) || input.units.length < 2 || input.units.length > 12
     || (pve && !isPveVersion(pveVersion, rulesVersion))
     || (dungeonTargetingVersion !== undefined && (!isRulesV3(rules) || dungeonTargetingVersion !== 1))) {
@@ -128,7 +129,7 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
       const protection = hit && unit.side === 1 ? abilities?.protect(elapsedMs, target, options.shield) : undefined;
       const result = hit && pve ? pveHit(attacker, defender, rules, critical, { factor: options.factor,
         attack: options.element, defender: units[target].elements, protectionBasisPoints: protection?.basisPoints, major: unit.role === 'major' }) : undefined;
-      const cap = unit.role === 'major' && policy ? Math.floor(defender.maxHealth * .30) : Infinity;
+      const cap = unit.role === 'major' && (policy || hard) ? Math.floor(defender.maxHealth * .30) : Infinity;
       const damage = result?.damage ?? (hit ? Math.min(cap, roundedDamage(attacker, defender, rules, critical, options.factor)) : 0);
       if (!Number.isSafeInteger(damage) || damage < 0) throw new RangeError('Unsafe combat damage');
       const healthBefore = hp[target];
@@ -153,18 +154,21 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
       for (const index of standing) {
         if (next[index] !== elapsedMs) continue;
         const unit = units[index];
-        const interval = unit.snapshot.attackIntervalMs;
+        const quicker = unit.role === 'major' && hard?.quickerAfterHalf !== undefined
+          && groupHp[index] * 2 <= unit.snapshot.maxHealth;
+        const interval = quicker ? Math.max(1, Math.round(unit.snapshot.attackIntervalMs * hard!.quickerAfterHalf!)) : unit.snapshot.attackIntervalMs;
         next[index] = interval > limit - elapsedMs ? limit + 1 : elapsedMs + interval;
         const cast = casts?.get(index);
         if (isSpiritAbility(cast)) continue;
         const boss = unit.role === 'major';
         if (boss) turns[index]++;
-        const atHalf = boss && groupHp[index] * 2 <= unit.snapshot.maxHealth;
-        if (atHalf) halfTurns[index]++;
+        const atThreshold = boss && groupHp[index] * 100 <= unit.snapshot.maxHealth * (hard?.ashvaultTriggerPercent ?? 50);
+        if (atThreshold) halfTurns[index]++;
         const deepFinal = policy === 'deep-final';
-        const sweep = boss && !deepFinal && (policy === 'ashvault-foundry' ? atHalf && halfTurns[index] % 3 === 0 : turns[index] % sweepEvery === 0);
-        const boosted = deepFinal && atHalf && halfTurns[index] % 4 === 0;
-        const postSweepFocus = boss && policy === 'skychain-bastion' && turns[index] > sweepEvery && turns[index] % sweepEvery === 1;
+        const cadence = hard?.sweepEvery ?? sweepEvery;
+        const sweep = boss && !deepFinal && (policy === 'ashvault-foundry' ? atThreshold && halfTurns[index] % 3 === 0 : turns[index] % cadence === 0);
+        const boosted = deepFinal && atThreshold && halfTurns[index] % (hard?.deepBoostEvery ?? 4) === 0;
+        const postSweepFocus = boss && policy === 'skychain-bastion' && turns[index] > cadence && turns[index] % cadence === 1;
         let targets: readonly number[];
         let targetReason: TargetReason | undefined;
         // Stand Firm can redirect an ordinary attack. The Chain Marshal's scripted follow-up picks its own target.
@@ -237,12 +241,12 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
 
 /** One-on-one expedition projection of the PvE engine. The Arena duel entry point never selects it. */
 export function simulatePveExpeditionFight(input: BattleInput, seed: Seed,
-  player: Pick<SkirmishUnit, 'pveRole' | 'elements' | 'hasBow'>, enemy: ElementProfile | undefined, policy?: 'deep-final'): BattleLog {
+  player: Pick<SkirmishUnit, 'pveRole' | 'elements' | 'hasBow'>, enemy: ElementProfile | undefined, policy?: 'deep-final', hard?: HardBossAction): BattleLog {
   const { battleId, rulesVersion, rules, fighters } = input;
   const log = simulateSkirmish({ battleId, rulesVersion, rules, pveVersion: PVE_VERSION, units: [
     { ...fighters[0], side: 0, role: 'gladiator', seat: 0, ...player },
     { ...fighters[1], side: 1, role: policy === 'deep-final' ? 'major' : 'monster', seat: null, elements: enemy },
-  ] }, seed, policy);
+  ] }, seed, policy, hard);
   const winnerId = fighters[log.winnerSide].id;
   const loserId = fighters[1 - log.winnerSide].id;
   const reveal = ({ side: _side, role: _role, seat: _seat, ...participant }: PartyCombatant) => participant;

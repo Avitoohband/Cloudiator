@@ -271,10 +271,10 @@ type DungeonFightRef = NonNullable<RevealedStage['fight']>;
 const dungeonIdOf = (value: unknown): DungeonSiteId | null =>
   typeof value === 'string' && Object.hasOwn(CATALOG_V2.dungeons, value) ? value as DungeonSiteId : null;
 const fightOrdinal = (value: unknown): value is DungeonFightRef['ordinal'] => value === 1 || value === 2 || value === 3 || value === 4;
-/** A run key is `dungeon:<slot>:<catalog id>:<positive run number>`, not a member's activity UUID. */
+/** A run key is `dungeon:<slot>:<catalog id>[:hard][:challenge]:<positive run number>`. */
 export function parseDungeonFightRef(runId: unknown, ordinal: unknown): DungeonFightRef | null {
   if (typeof runId !== 'string' || !fightOrdinal(ordinal)) return null;
-  const match = /^dungeon:(0|[1-9]\d{0,15}):([a-z-]+):([1-9]\d{0,15})$/.exec(runId);
+  const match = /^dungeon:(0|[1-9]\d{0,15}):([a-z-]+)(?::hard)?(?::challenge)?:([1-9]\d{0,15})$/.exec(runId);
   return match && match[0] === runId && dungeonIdOf(match[2]) && count(Number(match[1])) && count(Number(match[3])) ? { runId, ordinal } : null;
 }
 
@@ -283,7 +283,8 @@ function dungeonOutcome(value: unknown): NonNullable<PublicActivitySummary['dung
   const id = dungeonIdOf(value.id);
   return id && fightOrdinal(value.terminalFight) && typeof value.partyWon === 'boolean'
     ? { id, terminalFight: value.terminalFight, partyWon: value.partyWon,
-      ...(value.dungeonMode === 'standard' || value.dungeonMode === 'challenge' ? { dungeonMode: value.dungeonMode } : {}) } : null;
+      ...(value.dungeonMode === 'standard' || value.dungeonMode === 'challenge' ? { dungeonMode: value.dungeonMode } : {}),
+      ...(value.difficulty === 'hard' ? { difficulty: 'hard' } : {}) } : null;
 }
 
 const RESULT_KINDS: readonly unknown[] = ['training', 'rest', 'expedition', 'arena', 'tournament', 'dungeon', 'deep'];
@@ -299,9 +300,11 @@ function publicCompletion(value: unknown): PublicActivitySummary | undefined {
   const { activityId, success, settledAtMs } = value;
   const resolvedKind = value.resolvedKind as PublicActivitySummary['resolvedKind'], result = value.result as PublicActivitySummary['result'];
   const dungeon = resolvedKind === 'dungeon' ? dungeonOutcome(value.dungeon) : null;
-  const depth = resolvedKind === 'deep' && record(value.deep) ? value.deep.depth : null;
+  const delve = resolvedKind === 'deep' && record(value.deep) ? value.deep : null;
+  const depth = delve?.depth;
   return { activityId, resolvedKind, result, success, settledAtMs, replayExpiry,
-    ...((depth === 15 || depth === 20 || depth === 25 || depth === 30) ? { deep: { depth } } : {}),
+    ...((depth === 15 || depth === 20 || depth === 25 || depth === 30)
+      ? { deep: { depth, ...(delve?.difficulty === 'hard' ? { difficulty: 'hard' } : {}) } } : {}),
     ...(dungeon ? { dungeon } : {}), ...(resolvedKind === 'arena' && value.arenaMode === 'unranked' ? { arenaMode: 'unranked' } : {}) };
 }
 

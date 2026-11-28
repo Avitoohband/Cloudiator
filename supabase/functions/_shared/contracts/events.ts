@@ -1,4 +1,4 @@
-import type { ActivityId, Attributes, ClassId, DeepDepth, DungeonMode, DungeonSiteId, GladiatorId, Stance } from './commands.ts';
+import type { ActivityId, Attributes, ClassId, DeepDepth, DungeonMode, HardDifficulty, DungeonSiteId, GladiatorId, Stance } from './commands.ts';
 import type { TargetReason } from '../domain/strategy.ts';
 import type { ElementProfile, PveAbilityId, PveElementId, PveRole, PVE_VERSION } from '../domain/pve-profile.ts';
 import type { PveRoleXp } from './roles.ts';
@@ -24,8 +24,8 @@ export type ActivitySummary = {
   ratingDelta?: number;
   arenaMode?: 'unranked';
   /** The party's terminal fight, independent of this member's result. Retained after the replay expires. */
-  dungeon?: { id: DungeonSiteId; dungeonMode?: DungeonMode; challengeFallback?: boolean; terminalFight: 1 | 2 | 3 | 4; partyWon: boolean };
-  deep?: { depth: DeepDepth };
+  dungeon?: { id: DungeonSiteId; dungeonMode?: DungeonMode; difficulty?: HardDifficulty; challengeFallback?: boolean; terminalFight: 1 | 2 | 3 | 4; partyWon: boolean };
+  deep?: { depth: DeepDepth; difficulty?: HardDifficulty };
   /**
    * A v3 Arena evening's bouts in round order (2.0, SQL35 section 4); absent for a v1 or v2 bout and any other kind. The evening's
    * `result` is a victory when most of its bouts were won, its renown their sum and its `ratingDelta` the change applied once at

@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import type { ExpeditionId } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { healthPotionBelowOf } from '@domain/potions';
 import { spareHealthPotions } from '../inventory/set-aside';
@@ -13,8 +14,8 @@ const TIPS = {
   deep: 'Wear armor that helps you reach the last fight. Carry Health potions for the run.',
 };
 
-export function PvePreparation({ kind, owner, open, onToggle, onOpenBattlePlan }: {
-  kind: keyof typeof TIPS; owner: OwnerState; open: boolean; onToggle(): void; onOpenBattlePlan?(): void;
+export function PvePreparation({ kind, expeditionId, owner, open, onToggle, onOpenBattlePlan }: {
+  kind: keyof typeof TIPS; expeditionId?: ExpeditionId; owner: OwnerState; open: boolean; onToggle(): void; onOpenBattlePlan?(): void;
 }) {
   const detailsId = useId();
   const threshold = healthPotionBelowOf(owner.currentBuild);
@@ -26,6 +27,8 @@ export function PvePreparation({ kind, owner, open, onToggle, onOpenBattlePlan }
     <button type="button" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>Preparation</button>
     <div id={detailsId} hidden={!open}>
       <p>{TIPS[kind]}</p>
+      {kind === 'expedition' && expeditionId === 'slatewater-ford' && owner.currentBuild.classId === 'duelist' &&
+        <p>For a Duelist using a spear or bow, try a level-10 Iron helmet and level-5 Heavy armor from the Gold shop.</p>}
       <p>{onOpenBattlePlan ? <a href="#build-potion" aria-label="Health potion" onClick={event => {
         event.preventDefault();
         onOpenBattlePlan();

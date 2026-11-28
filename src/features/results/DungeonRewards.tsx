@@ -34,7 +34,7 @@ export function DungeonRewardsView({ notes, serverNowMs, onWatch, ownerId, seenT
         return <li key={note.activityId} className={styles.row} data-page-row="" tabIndex={-1}>
           <div className={styles.what}>
             <p className={styles.line}>{title}</p>
-            <p className={styles.when}>{resultTime(note.settledAtMs, clock)}</p>
+            <p className={styles.when}>{note.summary.dungeon?.difficulty === 'hard' && 'Hard · '}{resultTime(note.settledAtMs, clock)}</p>
             <ul>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
           </div>
           {kept && <button type="button" className={styles.watch} aria-label={`Replay: ${title}`} onClick={() => onWatch(note.activityId)}>Replay</button>}

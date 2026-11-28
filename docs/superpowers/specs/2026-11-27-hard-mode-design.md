@@ -73,14 +73,37 @@ Keep existing activity names, approved base hints, mode text and controls. Show 
 
 Reuse the **Difficulty**, **Normal** and **Hard** strings on the accepted party, started run and Results. Display multiple eligible choices as actual radio inputs with a group name. Keep the lock reason beside the group. Changing difficulty updates the summary in place and leaves keyboard focus in the group. Let the panel scroll to reach booking controls at 360 px. The existing screen and battle settings remain available.
 
-## Open questions for Avi
+## Avi’s decisions
 
 1. **Party challenge placement.** Keep it as an independent party format at either difficulty (**recommended**), or turn it into a middle difficulty. The independent choice preserves the current party consent and lets prepared solos choose Hard.
+   Decided 2026-11-27: Avi approved the recommended answer
 2. **Hard unlock.** Require one Normal boss win at the same site or depth (**recommended**), or unlock both difficulties at the same level. A Normal win demonstrates the route before a player spends a weekly attempt on its harder boss.
+   Decided 2026-11-27: Avi approved the recommended answer
 3. **Dungeon reward budget.** Share one rarity bonus across all dungeon sites each week (**recommended**), or grant one per site. A shared bonus lets players choose their reward route and limits extra Rare supply.
+   Decided 2026-11-27: Avi approved the recommended answer
 
 ## Mockup evidence
 
 The embedded 1280 × 720 and 360 × 740 screenshots are from the signed-in camp fixture at `c0e2343e`. The Deep screen uses its real depth picker capture. The dungeon variants use the real Skychain Schedule screen as their shared background and redraw the activity details for the selected site. A solid mask covers all replaced controls and clipped Party challenge labels. Choose the captured size, change depth or dungeon, try the lock and weekly reward states, and use the plan and invite actions for an in-page preview.
 
 Chrome checked all four depths and six dungeon choices at both exact viewport sizes. The phone viewport measured 360 pixels with no horizontal overflow. The review covered radio keyboard focus, default Normal selection, both Party challenge fallbacks, the shared Deep attempt, automatic plan and invite previews, lock and bonus states, and the outline toggle. The phone sheet scrolls vertically to the plan and party actions. [Browser readback](../../../.superpowers/hard-mode-review/qa.json)
+
+## SQL handoff
+
+Apply SQL51 after rotations (48), crossovers (49) and raids (50). The source origins below were checked against `claude/2.0` at `10f2563c` and `codex/2.0-raids` at `f2c183aa`. SQL51 keeps the raid ledger, calendar and settlement paths, including the DB-run fix for the raid settlement rules version. [SQL51](../../../supabase/sql/51-hard-mode.sql)
+
+| Most recent source | Objects restated in SQL51 |
+| --- | --- |
+| SQL42 | `public.deep_read`, `private.pve30_bind_deep`, `private.boundary_pair`, `private.dungeon_rewards`, `private.safe_settlement`, `private.project_character` |
+| SQL43 | `private.planning_command`, `private.grouping_input`, `private.accept_grouping` |
+| SQL46 | `private.pve_dungeon_simulation_input`, `private.accept_dungeon_result` |
+| SQL48 | `private.rotation_choice_reason` |
+| SQL50 | `public.deep_command`, `public.dungeon_party_command`, `private.resolve_schedule_slot`, `private.rotation_calendar_value`, `public.rotation_command`, `private.boundary_snapshot`, `private.boundary_check_stamina`, `private.accept_job_result`, `public.expedition_settlement_input`, `private.settle_activity_core`, `public.dungeon_parties_read`, `public.owner_state` |
+
+SQL51 adds difficulty to the dated Deep and dungeon-party rows and updates `activities_rest_reason_check` and `pve30_dungeon_run_id_check`. It adds the private first-clear trigger and the owner-week bonus ledger. Only a receipted Normal boss win qualifies for the historical backfill. The owner-wide bonus claim lives in the inventory settlement transaction and follows the scheduled slot's UTC week. The read RPC is service-role-only. Visitors see Hard only for published departures and settled results.
+
+SQL52 restates five clock readers with `VOLATILE` and the same signatures, bodies, rights and search paths. The latest counterparts are `public.gladiator_history_page` and `public.gladiator_history_tally` from SQL35, `private.signup_source_report` from SQL45, and `private.raid_week_refusal` and `private.raid_ready` from SQL50. The offline check caught a planted `STABLE` wrapper around `private.planning_now_ms()`. A second run over the 51 source files with SQL48–50 read from the merged and raid Git objects found zero outstanding clock readers after SQL52. [SQL52](../../../supabase/sql/52-clock-volatility.sql) · [Offline check](../../../tests/sql-clock-volatility.test.ts)
+
+Hard release is blocked on combat calibration. The source contains the held-selected test candidate for local verification. The rotation editor, schedule calendar, Edge command parser, owner gateway, party panel and browser fixture also have incoming changes. Preserve their rotation, event and raid branches when integrating Hard. [Hard calibration](../../balance/2026-11-27-hard-mode-sim.md)
+
+After merging SQL48–50 and their matching application changes, Claude must apply SQL48–52 locally in order, lint and audit their ACLs, then generate the migration and verify a clean migration-only replay against the source schema fingerprint. Run the Hard, PvE-30, dungeons, parties, roles and role validation, rotations, crossovers, raids, access matrix and economy DB specs. Follow with the full local DB suite and the existing access, restored-world and verification gates. Re-run rotation and dated party cutoff and calendar coverage, crossover progression and rewards, and the Ironwake/Aerie settlement, role and economy controls. Run the browser gate after its isolated build. [Hard DB specs](../../../tests/db/hard-mode.test.ts) · [Migration workflow](../../operations/migrations.md) · [Gate order](../../operations/verification-gates.md)

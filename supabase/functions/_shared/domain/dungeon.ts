@@ -1,4 +1,4 @@
-import type { DungeonId, DungeonMode, DungeonSiteId, NewDungeonId } from '../contracts/commands.ts';
+import type { DungeonId, DungeonMode, HardDifficulty, DungeonSiteId, NewDungeonId } from '../contracts/commands.ts';
 import type { PartyBattleLog, RevealedStage } from '../contracts/events.ts';
 import { validateBuild } from './build.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
@@ -13,6 +13,7 @@ import { buildElementProfile, dungeonElementProfile, effectivePveBuild, hasPveBo
   type PveSnapshot, type PVE_VERSION } from './pve-profile.ts';
 import { seededRandom } from './random.ts';
 import { hasV2Economy, isRulesV3, isRulesV4, requireRetained } from './rules.ts';
+import { bossGearRarity, HARD_RARITY_LIFT, hardDungeonAction, hardDungeonPressure, type HardBossPressure } from './hard-mode.ts';
 import { pveGearLoot, salvageLoot } from './pve-loot.ts';
 import { isTargetPriority, type TargetPriority } from './strategy.ts';
 import { freezeDomain, type BuildSnapshot, type Catalog, type DeepReadonly, type Dungeon, type DungeonMonster,
@@ -31,13 +32,13 @@ export type DungeonSeat = DeepReadonly<
 >;
 type HumanSeat = Extract<DungeonSeat, { kind: 'human' }>;
 export type DungeonRunInput = DeepReadonly<{ kind: 'dungeon'; runId: string; slotIndex: number; rulesVersion: string;
-  dungeonId: DungeonSiteId; dungeonMode?: DungeonMode; challengeFallback?: true; startsAtMs: number; seats: DungeonSeat[];
+  dungeonId: DungeonSiteId; dungeonMode?: DungeonMode; difficulty?: HardDifficulty; challengeFallback?: true; startsAtMs: number; seats: DungeonSeat[];
   dungeonTargetingVersion?: 1; pveVersion?: typeof PVE_VERSION }>;
 export type DungeonFight = DeepReadonly<{ ordinal: Ordinal; kind: 'room' | 'major'; offsetMs: number; log: PartyBattleLog; won: boolean }>;
 export type DungeonMemberOutcome = DeepReadonly<{ gladiatorId: string; activityId: string; result: 'victory' | 'defeat';
-  success: boolean; entered: number[]; won: number[]; overLevel: boolean; rewards: { xp: number; money: number; loot: LootGrant[] } }>;
+  success: boolean; entered: number[]; won: number[]; overLevel: boolean; hardLoot?: LootGrant[]; rewards: { xp: number; money: number; loot: LootGrant[] } }>;
 export type DungeonRunPlan = DeepReadonly<{ runId: string; rulesVersion: string; catalogVersion: string; dungeonId: DungeonSiteId;
-  dungeonMode?: DungeonMode; challengeFallback?: true;
+  dungeonMode?: DungeonMode; difficulty?: HardDifficulty; challengeFallback?: true;
   fights: DungeonFight[]; stages: RevealedStage[]; outcomes: DungeonMemberOutcome[];
   /** Entry snapshots, frozen before room one in v3 and v4 runs. */
   boss?: { entryArmor: number[]; averageArmor: number; maxHp: number; damage: number } }>;
@@ -171,14 +172,12 @@ export function monsterFighter(monster: DungeonMonster, rules: Rules): FighterSn
     ...(isRulesV3(rules) ? { arenaHitBonus: 0 } : {}) });
 }
 
-export function dungeonChestLoot(reward: DungeonReward, catalog: Catalog, random: () => number, salvageOnly: boolean): LootGrant[] {
+export function dungeonChestLoot(reward: DungeonReward, catalog: Catalog, random: () => number, salvageOnly: boolean, rarityLift = 0): LootGrant[] {
   const chest = reward.chest;
   const loot: LootGrant[] = [{ catalogId: catalog.salvage.id, catalogVersion: catalog.version,
     quantity: chest.salvageQuantity, origin: 'expedition' }];
   if (salvageOnly || random() >= chest.gearChance) return loot;
-  const roll = random();
-  // The rarity distribution is normalized. Subtracting rare keeps the .85 threshold exact for v2.
-  const rarity = roll < chest.rarity.common ? 'common' : roll < 1 - chest.rarity.rare ? 'uncommon' : 'rare';
+  const rarity = bossGearRarity(random(), chest.rarity, rarityLift);
   const candidates = Object.values(catalog.items).filter(item => item.tier === chest.gearTier && item.rarity === rarity && item.renownPrice === null)
     .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const gear = candidates[Math.floor(random() * candidates.length)];
@@ -232,7 +231,7 @@ export function frozenDungeonHumanFighter(build: BuildSnapshot, level: number, r
 }
 
 /** Pure private run authority. Only due stages and their whitelisted fight logs can be revealed. */
-export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules): DungeonRunPlan {
+export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules, hardPressure?: HardBossPressure): DungeonRunPlan {
   const retained = dungeonRules(rules);
   const { seats, fightIntervalMs, overLevelFactor } = retained.dungeon;
   const slotMs = retained.clock.slotMs;
@@ -246,6 +245,8 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
   }
   const { runId, dungeonId, startsAtMs, dungeonTargetingVersion, pveVersion } = input;
   const mode = input.dungeonMode ?? 'standard';
+  const { difficulty } = input;
+  if (difficulty !== undefined && (difficulty !== 'hard' || !isRulesV4(retained))) throw new RangeError('Invalid dungeon difficulty');
   const newSite = isNewDungeonId(dungeonId) && isRulesV4(retained) ? PVE_DUNGEONS[dungeonId] : undefined;
   const legacy = Object.hasOwn(CATALOG_V1.dungeons, dungeonId) ? CATALOG_V1.dungeons[dungeonId as DungeonId] : undefined;
   const dungeon = newSite ?? legacy;
@@ -315,7 +316,10 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
   const tunedMajor = profiledUpperSite && entryBoss
     ? upperDungeonEncounterStats(profiledUpperSite.id, 4, profiledUpperSite.major.armor, entryBoss.maxHp, retained)
     : undefined;
-  const boss = entryBoss && tunedMajor ? { ...entryBoss, maxHp: tunedMajor.maxHp } : entryBoss;
+  const baseBoss = entryBoss && tunedMajor ? { ...entryBoss, maxHp: tunedMajor.maxHp } : entryBoss;
+  const pressure = difficulty === 'hard' ? hardPressure ?? hardDungeonPressure(dungeonId, mode, humans.length) : undefined;
+  const boss = baseBoss && pressure ? { ...baseBoss, maxHp: Math.round(baseBoss.maxHp * pressure.health),
+    damage: Math.round(baseBoss.damage * (pressure.damage ?? 1)) } : baseBoss;
 
   const fights: DungeonFight[] = [], stages: RevealedStage[] = [];
   const stage = (kind: RevealedStage['kind'], offset: number, end: number, label: string, ordinal?: Ordinal) => {
@@ -328,7 +332,7 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     const offsetMs = ordinal * fightIntervalMs;
     const major = boss && isRulesV3(retained)
       ? { ...dungeon.major, maxHp: boss.maxHp, damage: boss.damage, armor: tunedMajor?.armor ?? dungeon.major.armor,
-        intervalMs: newSite ? newSite.major.intervalMs : retained.dungeon.bosses[legacy!.id].intervalMs } : dungeon.major;
+        intervalMs: Math.round((newSite ? newSite.major.intervalMs : retained.dungeon.bosses[legacy!.id].intervalMs) * (pressure?.interval ?? 1)) } : dungeon.major;
     const monsters = ordinal === 4 ? [major] : dungeon.rooms[ordinal - 1];
     const enemies = monsters.map((monster, index): SkirmishUnit => {
       const tuned = profiledUpperSite && ordinal !== 4
@@ -344,7 +348,7 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
         if (!human) return unit;
         const potion = participantPotion(unit.snapshot, human.healthPotion, potionsLeft.get(unit.id)!, retained);
         return potion ? { ...unit, potion } : unit;
-      }), ...enemies] }, `${seed}:fight:${ordinal}`, newSite?.id as NewDungeonId | undefined);
+      }), ...enemies] }, `${seed}:fight:${ordinal}`, newSite?.id as NewDungeonId | undefined, ordinal === 4 && pressure ? hardDungeonAction(dungeonId) : undefined);
     for (const event of log.events) if (event.kind === 'potion' && potionsLeft.has(event.drinkerId)) {
       potionsLeft.set(event.drinkerId, potionsLeft.get(event.drinkerId)! - 1);
     }
@@ -382,19 +386,23 @@ export function planDungeonRun(input: DungeonRunInput, seed: Seed, rules: Rules)
     }
     const lootSeed = `${seed}:loot:${member.gladiatorId}`;
     const factor = overLevel ? overLevelFactor : 1;
-    const loot = success ? newSite ? [salvageLoot(reward.chest.salvageQuantity), ...pveGearLoot(newSite.requiredLevel,
-      factor * reward.chest.gearChance, reward.chest.rarity, seededRandom(lootSeed))]
-      : dungeonChestLoot(reward, CATALOG_V1, seededRandom(lootSeed), overLevel) : [];
+    const chestLoot = (rarityLift = 0) => newSite
+      ? [salvageLoot(reward.chest.salvageQuantity), ...pveGearLoot(newSite.requiredLevel,
+        factor * reward.chest.gearChance, reward.chest.rarity, seededRandom(lootSeed), undefined, rarityLift)]
+      : dungeonChestLoot(reward, CATALOG_V1, seededRandom(lootSeed), overLevel, rarityLift);
+    const roomLoot: LootGrant[] = [];
     if (isRulesV3(retained)) for (const fight of won.filter(fight => fight.kind === 'room')) {
       const random = seededRandom(`${lootSeed}:room:${fight.ordinal}`);
-      loot.push(...(newSite ? pveGearLoot(newSite.requiredLevel, factor * (reward.room.gearChance ?? 0),
+      roomLoot.push(...(newSite ? pveGearLoot(newSite.requiredLevel, factor * (reward.room.gearChance ?? 0),
         { common: .40, uncommon: .45, rare: .15 }, random) : dungeonRoomLoot(reward, CATALOG_V1, random, overLevel)));
     }
-    return { gladiatorId: member.gladiatorId, activityId: member.activityId, entered: entered.map(fight => fight.ordinal),
+    const loot = [...(success ? chestLoot() : []), ...roomLoot];
+    const hardLoot = difficulty === 'hard' && success && !overLevel ? [...chestLoot(HARD_RARITY_LIFT), ...roomLoot] : undefined;
+    return { ...(hardLoot ? { hardLoot } : {}), gladiatorId: member.gladiatorId, activityId: member.activityId, entered: entered.map(fight => fight.ordinal),
       won: won.map(fight => fight.ordinal), overLevel, result: success ? 'victory' : 'defeat', success,
       rewards: { xp: overLevel ? Math.floor(overLevelFactor * xp) : xp, money: overLevel ? Math.floor(overLevelFactor * money) : money, loot } };
   });
   return freezeDomain({ runId, dungeonId, rulesVersion: retained.version, catalogVersion: newSite ? CATALOG_V2.version : CATALOG_V1.version, fights, stages, outcomes,
     ...(newSite ? { dungeonMode: mode, ...(input.challengeFallback ? { challengeFallback: true as const } : {}) } : {}),
-    ...(boss ? { boss } : {}) });
+    ...(difficulty ? { difficulty } : {}), ...(boss ? { boss } : {}) });
 }

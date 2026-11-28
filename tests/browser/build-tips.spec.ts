@@ -161,6 +161,28 @@ test.describe('Approved build and preparation tips', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
+  test('shows the Slatewater starter armor in the same Preparation row for a Duelist', async ({ context, page }, info) => {
+    const owner = ownerWith({ currentBuild: { ...ownerFixture.currentBuild, classId: 'duelist' } });
+    await routeOwner(context, owner);
+    await page.goto('/game/');
+    const schedule = await openMenu(page, 'Schedule');
+    const picker = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
+    await picker.click();
+    await schedule.getByRole('button', { name: /Slatewater Ford/ }).click();
+    const preparation = schedule.getByRole('button', { name: 'Preparation', exact: true });
+    const tip = schedule.getByText('For a Duelist using a spear or bow, try a level-10 Iron helmet and level-5 Heavy armor from the Gold shop.', { exact: true });
+    await expect(tip).toBeHidden();
+    await preparation.click();
+    await expect(tip).toBeVisible();
+    await expect(preparation).toBeFocused();
+    expect(await page.evaluate(() => innerWidth)).toBe(info.project.name === 'mobile' ? 360 : 1280);
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await picker.click();
+    await schedule.getByRole('button', { name: /Cinderstep Pass/ }).click();
+    await expect(tip).toHaveCount(0);
+    await expect(preparation).toHaveAttribute('aria-expanded', 'true');
+  });
+
   for (const [available, message] of [
     [0, 'You have no Health potions available.'], [1, 'You have 1 Health potion available.'],
   ] as const) test(`shows the disabled setting and ${available} available potions`, async ({ context, page }) => {

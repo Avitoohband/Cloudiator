@@ -37,13 +37,14 @@ async function runTrials(label, count, referenceCount, seedPrefix, cases) {
 
 async function main() {
   const [label, workerArg] = process.argv.slice(2);
-  assert(['fresh-1', 'fresh-2'].includes(label), 'Usage: normal-solo-gates.mjs <fresh-1|fresh-2> [workers]');
+  assert(['fresh-1', 'fresh-2', 'starter-fresh-1', 'starter-fresh-2'].includes(label),
+    'Usage: normal-solo-gates.mjs <fresh-1|fresh-2|starter-fresh-1|starter-fresh-2> [workers]');
   const workers = Number(workerArg ?? 4);
   assert(Number.isInteger(workers) && workers > 0 && workers <= 8);
   const source = resolve(directory, label);
   const inputFile = resolve(source, 'registration.json');
   const { sources, count, seedPrefix } = read(inputFile);
-  const referenceCount = label === 'fresh-2' ? 10_000 : count;
+  const referenceCount = label === 'fresh-1' ? count : 10_000;
   const out = resolve(directory, `solo-gates-${label}`);
   mkdirSync(out);
   for (const [path, sha] of Object.entries(sources)) assert.equal(digest(readFileSync(resolve(source, 'source', path))), sha);

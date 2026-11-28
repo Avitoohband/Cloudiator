@@ -13,6 +13,8 @@ const coverage = 'scripts/balance/class-coverage.ts';
 const tuning = `${domain}/pve-solo-tuning.ts`;
 const runner = 'scripts/balance/class-coverage-normal.mjs';
 const protocol = 'docs/balance/2026-11-27-class-coverage-normal.md';
+const starterProtocol = 'docs/balance/2026-11-27-slatewater-starter.md';
+const starterBuilds = 'scripts/balance/class-coverage-builds.ts';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = x => `${JSON.stringify(x, null, 2)}\n`;
 const heldSeed = 'class-normal:2026-11-27:slate-held';
@@ -121,7 +123,7 @@ function slateRecoveryGrid() {
 
 function seal(out, inject) {
   const files = [
-    runner, protocol, coverage, 'scripts/balance/class-coverage-builds.ts', 'scripts/balance/class-coverage-party.ts',
+    runner, protocol, starterProtocol, coverage, starterBuilds, 'scripts/balance/class-coverage-party.ts',
     'scripts/balance/roles-merge-cases.ts', 'scripts/balance/verify-v3.ts', 'scripts/balance/sims.ts',
     ...[domain, `${shared}/contracts`].flatMap(folder => readdirSync(resolve(root, folder))
       .filter(file => file.endsWith('.ts')).sort().map(file => `${folder}/${file}`)),
@@ -220,8 +222,9 @@ function runWorkers(tasks, data, workerCount) {
 
 async function main() {
   const [label, workerArg] = process.argv.slice(2);
-  assert(['slate-held', 'slate-armor-held', 'slate-local-held', 'slate-evasion-held', 'slate-recovery-held', 'slate-recovery-retry', 'fresh-1', 'fresh-2'].includes(label),
-    'Usage: class-coverage-normal.mjs <held-label|fresh-1|fresh-2> [workers]');
+  assert(['slate-held', 'slate-armor-held', 'slate-local-held', 'slate-evasion-held', 'slate-recovery-held', 'slate-recovery-retry',
+    'fresh-1', 'fresh-2', 'starter-held', 'starter-fresh-1', 'starter-fresh-2'].includes(label),
+  'Usage: class-coverage-normal.mjs <held-label|fresh-1|fresh-2|starter-held|starter-fresh-1|starter-fresh-2> [workers]');
   const workerCount = Number(workerArg ?? 8);
   assert(Number.isInteger(workerCount) && workerCount > 0 && workerCount <= 16);
   const held = label.startsWith('slate-');
@@ -231,19 +234,41 @@ async function main() {
   const sources = seal(out, held);
   const source = resolve(out, 'source');
   const { cells, describeCase, seedAt } = await buildCells(source);
-  const seedPrefix = held ? heldSeed : `class-normal:2026-11-27:${label}`;
-  const count = held ? 64 : 2000;
+  const starter = label.startsWith('starter-');
+  const heldStarter = label === 'starter-held';
+  const seedPrefix = held ? heldSeed : starter
+    ? `slatewater-starter:2026-11-27:${label.slice('starter-'.length)}`
+    : `class-normal:2026-11-27:${label}`;
+  const count = held ? 64 : heldStarter ? 512 : 2000;
   const slateCells = cells.filter(cell => cell.key === 'slatewater-ford' && (
     cell.role === 'reference' || cell.role === 'entry-prep' && cell.classId === 'duelist'
       && ['none', 'summoner', 'ranger'].includes(cell.roleId)));
   assert.equal(slateCells.length, 5);
-  const selection = held ? slateCells : cells;
+  const selectedStarterCases = slateCells.filter(cell => cell.role === 'entry-prep');
+  let starterArmors;
+  let selectedStarter;
+  if (starter) {
+    const { slatewaterStarterCandidates, withSlatewaterStarterArmor } = await import(pathToFileURL(resolve(source, starterBuilds)).href);
+    if (heldStarter) {
+      starterArmors = slatewaterStarterCandidates();
+      assert.equal(starterArmors.length, 27);
+      for (const armor of starterArmors) for (const cell of selectedStarterCases) {
+        cells.push({ ...cell, id: `${cell.id}-armor-${armor.id}`, input: withSlatewaterStarterArmor(cell.input, armor.armor) });
+      }
+    } else {
+      const result = JSON.parse(readFileSync(resolve(evidence, 'starter-held', 'results.json'), 'utf8'));
+      selectedStarter = result.selected;
+      for (const cell of selectedStarterCases) cell.input = withSlatewaterStarterArmor(cell.input, selectedStarter.armor);
+    }
+  }
+  const selection = held ? slateCells : heldStarter ? cells.slice(-81) : cells;
   const recovery = label.startsWith('slate-recovery-');
   const candidates = recovery ? slateRecoveryGrid() : label === 'slate-evasion-held' ? slateEvasionGrid() : label === 'slate-local-held' ? slateLocalGrid()
     : held ? slateGrid(label === 'slate-armor-held') : undefined;
   const anchors = recovery ? slateCells.slice(0, 2).map(cell => ({ ...cell, input: { ...cell.input, pve: undefined } })) : [];
   const registration = {
-    label, seedPrefix, count, sources, candidates, finalistCount: held ? 24 : undefined, finalistAttempts: held ? 512 : undefined,
+    label, seedPrefix, count, sources, candidates, starterArmors, selectedStarter,
+    finalistCount: held ? 24 : undefined, finalistAttempts: held ? 512 : undefined,
     anchors: anchors.map(describeCase),
     cells: selection.map(cell => ({ ...describeCase(cell), seedFirst: seedAt(cell, 0, seedPrefix), seedLast: seedAt(cell, count - 1, seedPrefix) })),
   };
@@ -264,8 +289,23 @@ async function main() {
     console.log(JSON.stringify(extended.slice(0, 3).map(row => ({ id: row.id, enemies: row.enemies, recovery: row.recovery,
       rank: slateRank(row, finalistAnchors),
       clears: row.rows.map(cell => [cell.id, cell.rate]) }))));
+  } else if (heldStarter) {
+    const result = await runWorkers(selection, { source, seedPrefix, count, held }, workerCount);
+    const byId = new Map(result.map(row => [row.id, row]));
+    const scored = starterArmors.map(armor => {
+      const rows = selectedStarterCases.map(cell => byId.get(`${cell.id}-armor-${armor.id}`));
+      return { ...armor, rows, minimum: Math.min(...rows.map(row => row.rate)),
+        lower: Math.min(...rows.map(row => row.ci[0])) };
+    });
+    const costOrder = (a, b) => a.gold - b.gold || b.minimum - a.minimum;
+    const selected = scored.filter(armor => armor.lower >= .65).sort(costOrder)[0]
+      ?? scored.filter(armor => armor.minimum >= .65).sort(costOrder)[0]
+      ?? scored.sort((a, b) => b.minimum - a.minimum || a.gold - b.gold)[0];
+    writeFileSync(resolve(out, 'results.json'), json({ selected, scored }), { flag: 'wx' });
+    console.log(JSON.stringify({ id: selected.id, items: selected.items, gold: selected.gold, minimum: selected.minimum,
+      lower: selected.lower, rates: selected.rows.map(row => [row.id, row.rate]) }));
   } else {
-    const result = await runWorkers(cells, { source, seedPrefix, count, held }, workerCount);
+    const result = await runWorkers(selection, { source, seedPrefix, count, held }, workerCount);
     const byId = new Map(result.map(row => [row.id, row]));
     assert.equal(byId.size, cells.length);
     const rows = cells.map(cell => byId.get(cell.id));

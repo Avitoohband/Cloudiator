@@ -50,3 +50,7 @@ The fresh legacy diagnostic passed eight of nine cohorts. Troll Hall's duo Salva
 Arena, tournament, practice, friend spar and default Battle Plan parity passed 2,816 exact lane comparisons on 256 seeds against the retained v4 baseline. [Parity registration and results](../../.superpowers/roles-arena-parity-slatewater-starter-fresh-1/result.json)
 
 The focused Slatewater and build-tip unit suites passed 10 tests. With the original recipe restored, the light gear reproduced the three preparation failures before the armor fixture changed. The tip unit also failed before the contextual line was wired in. [Solo roles](../../.superpowers/class-normal-evidence/solo-gates-starter-fresh-1/results.json) · [Upper roles and payouts](../../.superpowers/class-coverage-normal/upper-starter-fresh-1/report.json) · [Slatewater tests](../../tests/domain/slatewater-preparation.test.ts) · [Build-tip unit cases](../../tests/features/build-tips.test.ts) · [Desktop and 360 px cases](../../tests/browser/build-tips.spec.ts)
+
+## Avi's decision on the Troll Hall diagnostic
+
+Decided 2026-11-28: Avi accepted the fresh Troll Hall duo Salvage result (−10.41% against the −10% floor) as sample variation. The Normal recipe is unchanged, every fresh plan reproduced on committed `a44aa9f`, and the archived 10,000-seed gate passed at −9.15%. No Troll Hall tuning follows from it, and the floor stays at −10%.

@@ -81,6 +81,8 @@ Reuse the **Difficulty**, **Normal** and **Hard** strings on the accepted party,
    Decided 2026-11-27: Avi approved the recommended answer
 3. **Dungeon reward budget.** Share one rarity bonus across all dungeon sites each week (**recommended**), or grant one per site. A shared bonus lets players choose their reward route and limits extra Rare supply.
    Decided 2026-11-27: Avi approved the recommended answer
+4. **Hard balance gate.** The first fresh confirmation missed 244 of 480 clear bands across the full class-and-role spread. Gate Hard on agreed prepared reference kits and party line-ups, keeping the full spread and duration checks as reported diagnostics (**recommended**), or revise the boss mechanics so every class and role stays in band.
+   Decided 2026-11-28: Avi approved the recommended answer (prepared reference kits). Weaker builds may lose more often on Hard; it stays opt-in and the build tips show what works.
 
 ## Mockup evidence
 

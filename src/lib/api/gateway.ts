@@ -13,6 +13,7 @@ import type { CheckoutRequest, CheckoutResult, SupporterShopReadRequest } from '
 import { isPaymentUuid, ORDER_STATUSES, parseCheckoutRequest } from '@contracts/payments';
 import { isApprovalUrl, parseSupporterShop, readSupporterShop, type SupporterShopRead } from './payments';
 import { parseSeasonPass, type SeasonPass } from './season-pass';
+import { crossoverSearch, parseCrossovers, type CrossoverQuery, type CrossoverRead } from './crossovers';
 export type { SupporterShopRead } from './payments';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
@@ -52,6 +53,7 @@ export interface GameGateway {
   owner(): Promise<OwnerState>;
   supporterShop(): Promise<SupporterShopRead>;
   seasonPass?(): Promise<SeasonPass>;
+  crossovers?(query?: CrossoverQuery): Promise<CrossoverRead>;
   checkout(request: CheckoutRequest): Promise<CheckoutResult>;
   world(): Promise<WorldSnapshot>;
   /** The world's revision and the server's time, and the server's newest patch (`latestPatch`, null when missing or malformed). */
@@ -261,6 +263,26 @@ export function createLiveGateway(): GameGateway {
       return result.value;
     } catch (error) { throw error instanceof GatewayReadError ? error : new GatewayReadError('unavailable'); }
   }
+  /** Public Edge read with optional, identity-scoped owner fields. */
+  async function readEdge<T>(path: string, parse: (raw: unknown) => T): Promise<T> {
+    const client = getBrowserClient();
+    if (!client) throw new GatewayReadError('unavailable');
+    const ticket = epoch;
+    try {
+      const before = await client.auth.getSession(), session = before.data.session;
+      if (before.error || (session && (session.expires_at ?? 0) * 1000 <= Date.now())) throw new GatewayReadError('unauthenticated');
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/${path}`, {
+        cache: 'no-store', headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+          ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+      });
+      const result: unknown = await response.json();
+      const after = await client.auth.getSession();
+      if (ticket !== epoch || after.error || after.data.session?.user.id !== session?.user.id) throw new GatewayReadError('unauthenticated');
+      if (response.ok && result && typeof result === 'object' && 'ok' in result && result.ok === true && 'value' in result) return parse(result.value);
+      if (response.status === 401) throw new GatewayReadError('unauthenticated');
+      throw new GatewayReadError('unavailable');
+    } catch (error) { throw error instanceof GatewayReadError ? error : new GatewayReadError('unavailable'); }
+  }
   /**
    * Posts a command to the `game-command` Edge function with the session's token. Refused locally (`sent: false`) without a
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
@@ -424,24 +446,13 @@ export function createLiveGateway(): GameGateway {
       }
       throw new GatewayReadError('unavailable');
     }),
-    async seasonPass() {
-      const client = getBrowserClient();
-      if (!client) throw new GatewayReadError('unavailable');
-      const ticket = epoch;
-      try {
-        const before = await client.auth.getSession(), session = before.data.session;
-        if (before.error || (session && (session.expires_at ?? 0) * 1000 <= Date.now())) throw new GatewayReadError('unauthenticated');
-        const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/season-pass`, {
-          cache: 'no-store', headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-            ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-        });
-        const result: unknown = await response.json();
-        const after = await client.auth.getSession();
-        if (ticket !== epoch || after.error || after.data.session?.user.id !== session?.user.id) throw new GatewayReadError('unauthenticated');
-        if (response.ok && result && typeof result === 'object' && 'ok' in result && result.ok === true && 'value' in result) return parseSeasonPass(result.value);
-        if (response.status === 401) throw new GatewayReadError('unauthenticated');
-        throw new GatewayReadError('unavailable');
-      } catch (error) { throw error instanceof GatewayReadError ? error : new GatewayReadError('unavailable'); }
+    seasonPass: () => readEdge('season-pass', parseSeasonPass),
+    async crossovers(input) {
+      const query = crossoverSearch(input).toString();
+      const result = await readEdge(query ? `crossovers?${query}` : 'crossovers', parseCrossovers);
+      if ((input?.messageId && result.event && result.event.messageId !== input.messageId)
+        || (result.returnOrder && result.returnOrder.id !== input?.orderId)) throw new GatewayReadError('unavailable');
+      return result;
     },
     async checkout(input) {
       const request = parseCheckoutRequest(input);

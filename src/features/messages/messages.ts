@@ -11,13 +11,15 @@ import type { ReceiptRow } from './receipts';
 import type { FriendRow, FriendsPage } from '@contracts/friends';
 import type { DungeonPartyInvite } from '@contracts/parties';
 import type { HomeNotice, HomeNotices } from '@contracts/homes';
+import type { MessageCrossovers } from '../events/CrossoverDetail';
 export type { ShownMessage } from '../../lib/api/reads';
 
 /** Undefined while identity loads, null for a known visitor or missing gladiator. */
 type RequestIdentity = string | null | undefined;
 /** `feedback` opens the panel on My feedback (Settings → Help's "See my feedback", patch 1.9). */
 /** `row` (Task 31): the result a Watch left from (its activity id); Notifications opens on the page that holds it. */
-export type MessagesRequest = { tab: 'messages' | 'notifications' | 'feedback'; n: number; account: RequestIdentity; owner: RequestIdentity; row?: string };
+export type MessagesRequest = { tab: 'messages' | 'notifications' | 'feedback'; n: number; account: RequestIdentity; owner: RequestIdentity;
+  row?: string; eventMessageId?: number };
 
 /**
  * The request this account/owner may consume now. Bootstrap may adopt its first authenticated account, then its first owner;
@@ -44,6 +46,7 @@ export type MessagingActions = {
   /** The same owner-only invitation rows used by Schedule. Opening one rechecks it. */
   dungeonInvites?: { items: readonly DungeonPartyInvite[]; open(invite: DungeonPartyInvite): void };
   homeInvites?: { load(cursor?: string): Promise<HomeNotices>; open(invite: HomeNotice): void };
+  crossovers?: MessageCrossovers;
   /** Watch uses the shared server clock; the popover closes before open is called. */
   watch?: { kept(note: GameNotification): boolean; open(note: GameNotification): void };
   /** The messages, each patch note with its patch number (null when it has none, or the numbers read failed). */

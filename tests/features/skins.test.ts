@@ -19,8 +19,8 @@ const wearing = { ...ownerFixture, looks: { banner: 'none' as const, pet: 'camp-
 const previousWear = { gladiatorId: wearing.gladiatorId, skin: ashroad };
 
 describe('account-owned skins', () => {
-  it('recognizes only the three originals and their exact paid SKUs', () => {
-    expect(Object.values(SKINS).map(skin => skin.sku)).toEqual(['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian']);
+  it('recognizes the three launch originals and the event skin by their exact paid SKUs', () => {
+    expect(Object.values(SKINS).map(skin => skin.sku)).toEqual(['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian', 'skin:copper-lantern']);
     expect(isSkinId(ashroad)).toBe(true);
     expect(isSkinId('constructor')).toBe(false);
     expect(isSkinSku('skin:threadstep-ninja')).toBe(true);

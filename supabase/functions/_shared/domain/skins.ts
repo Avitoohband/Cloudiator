@@ -17,6 +17,12 @@ export const SKINS = {
     description: 'A green shrine coat with pale sleeves and a brass bell.',
     artKey: 'skin-bellgrove-guardian',
   },
+  'copper-lantern': {
+    sku: 'skin:copper-lantern',
+    name: 'Copper Lantern',
+    description: 'Looks only. No combat bonuses.',
+    artKey: 'skin-copper-lantern',
+  },
 } as const;
 
 export type SkinId = keyof typeof SKINS;
@@ -28,4 +34,8 @@ export function isSkinId(value: unknown): value is SkinId {
 
 export function isSkinSku(value: unknown): value is SkinSku {
   return typeof value === 'string' && value.startsWith('skin:') && isSkinId(value.slice(5));
+}
+
+export function isEventSkinSku(value: unknown): value is 'skin:copper-lantern' {
+  return value === SKINS['copper-lantern'].sku;
 }

@@ -8,7 +8,7 @@
 // An id this client does not know shows nothing (Review Focus 1). Champion is named "Champion" here (ruling D2); a season title's small
 // line is its place ("1st in Season 1 · Silver").
 import type { EarnedTitle } from '@contracts/reads';
-import { TITLES_V1, titleById } from '@domain/titles';
+import { TITLE_CATALOG, titleById } from '@domain/titles';
 import { placeInSeasonText } from './title-text';
 
 /** One title as a notice or a result shows it: its name, and its small line (the rule, or the place of a season title). */
@@ -20,14 +20,16 @@ export type TitleNotice = { key: string; kind: 'history' | 'earned'; atMs: numbe
 export const HISTORY_HEADING = 'Titles from your history';
 export const HISTORY_INTRO = 'Patch 1.7 counted everything you have done since you joined.';
 
-const CATALOG_ORDER: ReadonlyMap<string, number> = new Map(TITLES_V1.map((title, index) => [title.id, index]));
+const CATALOG_ORDER: ReadonlyMap<string, number> = new Map(TITLE_CATALOG.map((title, index) => [title.id, index]));
 const byCatalog = (p: TitleRow, q: TitleRow) => (CATALOG_ORDER.get(p.id) ?? 0) - (CATALOG_ORDER.get(q.id) ?? 0);
 
 /** A held title as a row, or null for an id this client does not know. */
 function rowOf(title: EarnedTitle): TitleRow | null {
   const known = titleById(title.id);
   if (!known) return null;
-  return { id: known.id, name: known.name, detail: title.source === 'season' && title.detail ? placeInSeasonText(title.detail) : known.rule };
+  const detail = title.source === 'season' && title.detail ? placeInSeasonText(title.detail)
+    : known.id === 'vigil-keeper' && title.activityId !== null ? '3 of 3 game days' : known.rule;
+  return { id: known.id, name: known.name, detail };
 }
 
 /** Notices from the owner's titles: rows with no activity grouped by source and time, `joined` left out, newest first. */

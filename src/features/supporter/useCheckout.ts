@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isSeasonPassSku, type CheckoutRequest, type CheckoutResult, type Sku } from '@contracts/payments';
-import { isSkinSku } from '@domain/skins';
+import { isEventSkinSku, isSkinSku } from '@domain/skins';
 import type { GameGateway } from '@/lib/api/gateway';
 import type { SupporterShopRead } from '@/lib/api/payments';
 import type { OwnerLooks } from '@contracts/reads';
@@ -17,11 +17,12 @@ export function cardState(sku: Sku, owner: LooksOwner, orders: readonly ShopOrde
   const latest = orders.filter(order => order.sku === sku).sort((a, b) => b.createdAtMs - a.createdAtMs || b.id.localeCompare(a.id))[0];
   if (isSkinSku(sku) && owner.looks?.owned.includes(sku)) return 'owned';
   if (latest?.status === 'review') return 'error';
-  if (isSeasonPassSku(sku) && (latest?.status === 'refunded' || latest?.status === 'reversed')) return 'revoked';
+  const verified = isSeasonPassSku(sku) || isEventSkinSku(sku);
+  if (verified && (latest?.status === 'refunded' || latest?.status === 'reversed')) return 'revoked';
   if (sku !== 'bag-slots' && owner.looks?.owned.includes(sku)) return 'owned';
   if (latest?.status === 'pending') return 'pending';
   if (latest?.status === 'capturing') return 'confirming';
-  if (isSeasonPassSku(sku) && (latest?.status === 'cancelled' || latest?.status === 'failed')) return latest.status;
+  if (verified && (latest?.status === 'cancelled' || latest?.status === 'failed')) return latest.status;
   if (latest?.status === 'paid' && !owner.looks && sku !== 'bag-slots' && !isSkinSku(sku)) return 'owned';
   return 'idle';
 }
@@ -29,7 +30,7 @@ type FlowDeps = { checkout(request: CheckoutRequest): Promise<CheckoutResult>; r
   refresh(): Promise<void>; navigate(url: string): boolean };
 /** Testable async lifecycle. No amounts, provider references, tokens or card data enter a checkout request. */
 export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: CardState; orderId?: string }) {
-  const seasonal = isSeasonPassSku(sku);
+  const verified = isSeasonPassSku(sku) || isEventSkinSku(sku);
   const skin = isSkinSku(sku);
   let value: Snapshot = { state: initial?.state ?? 'idle', ...(initial?.state === 'error' ? { code: 'review' } : {}) }, alive = true, revision = 0, busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined, until = 0, tracking: string | null = initial?.orderId ?? null, polling = false;
@@ -43,14 +44,14 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
   const refresh = async () => { try { await deps.refresh(); } catch { /* Keep the accepted provider status; the next owner read catches up. */ } };
   function status(status: ShopOrder['status'], fromReturn = true): boolean {
     if (status === 'paid') {
-      if (seasonal) paidOrder = tracking;
+      if (verified) paidOrder = tracking;
       stop(); put({ state: 'owned' }); void refresh(); return true;
     }
     if (status === 'pending') { stop(); put({ state: 'pending' }); return true; }
     if (status === 'cancelled' || status === 'failed') { stop(); put({ state: fromReturn ? status : 'idle' }); return true; }
     if (status === 'refunded' || status === 'reversed') {
-      if (seasonal) revokedOrder = tracking;
-      stop(); put({ state: seasonal ? 'revoked' : 'idle' }); void refresh(); return true;
+      if (verified) revokedOrder = tracking;
+      stop(); put({ state: verified ? 'revoked' : 'idle' }); void refresh(); return true;
     }
     if (status === 'review') { stop(); put({ state: 'error', code: 'review' }); return true; }
     return false;
@@ -71,7 +72,7 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
   }
   function startPolling(ticket: number) { until = Date.now() + 60_000; polling = true; poll(ticket); }
   function replacement(state: CardState, orderId?: string): boolean {
-    return seasonal && !!orderId && orderId !== tracking && orderId !== revokedOrder && (state === 'pending' || state === 'confirming');
+    return verified && !!orderId && orderId !== tracking && orderId !== revokedOrder && (state === 'pending' || state === 'confirming');
   }
   function sync(state: CardState, orderId?: string) {
     if (busy) {
@@ -85,13 +86,13 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
       if (value.state === 'confirming' && polling && Date.now() < until && !differentOrder && state !== 'revoked') return;
       if (value.state === 'error' && value.code !== 'review' && state !== 'error' && !differentOrder && state !== 'revoked') return;
     }
-    if (seasonal && orderId && orderId === revokedOrder && state !== 'revoked') return;
-    if (seasonal && orderId && orderId === paidOrder && ['idle', 'pending', 'confirming', 'cancelled', 'failed'].includes(state)) return;
+    if (verified && orderId && orderId === revokedOrder && state !== 'revoked') return;
+    if (verified && orderId && orderId === paidOrder && ['idle', 'pending', 'confirming', 'cancelled', 'failed'].includes(state)) return;
     // The current return/poll owns its confirmation; a new mount derives only the bag's count from a paid read.
     if (sku === 'bag-slots' && value.state === 'owned' && state === 'idle' && tracking === orderId) return;
     if (state === value.state && !differentOrder && (state !== 'error' || value.code === 'review')) return;
-    if (seasonal && state === 'revoked' && orderId) revokedOrder = orderId;
-    if (orderId && (seasonal || state === 'confirming')) tracking = orderId;
+    if (verified && state === 'revoked' && orderId) revokedOrder = orderId;
+    if (orderId && (verified || state === 'confirming')) tracking = orderId;
     stop(); revision++; put({ state, ...(state === 'error' ? { code: 'review' } : {}) });
     if (state === 'confirming' && orderId) startPolling(revision);
   }
@@ -140,7 +141,7 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
       if (alive && ticket === revision) startPolling(ticket);
     },
     async check() {
-      if (!alive || busy || !tracking || !seasonal || (value.state !== 'pending' && value.state !== 'confirming')) return;
+      if (!alive || busy || !tracking || !verified || (value.state !== 'pending' && value.state !== 'confirming')) return;
       busy = true; checking = true;
       const ticket = ++revision;
       stop(); put({ state: 'confirming' });
@@ -161,10 +162,10 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
   };
 }
 export function useCheckout(sku: Sku, options: { gateway: GameGateway; owner: LooksOwner; shop: SupporterShopRead;
-  refresh(): Promise<void>; reference?: PayPalReturn | null; onReturnHandled?(orderId: string): void }) {
+  refresh(): Promise<void>; read?(): Promise<SupporterShopRead>; reference?: PayPalReturn | null; onReturnHandled?(orderId: string): void }) {
   const latest = useRef(options); latest.current = options;
   const flow = useMemo(() => createCheckoutFlow(sku, { checkout: input => latest.current.gateway.checkout(input),
-    read: () => latest.current.gateway.supporterShop(), refresh: () => latest.current.refresh(), navigate: openApproval },
+    read: () => latest.current.read?.() ?? latest.current.gateway.supporterShop(), refresh: () => latest.current.refresh(), navigate: openApproval },
     { state: cardState(sku, options.owner, options.shop.orders), orderId: options.shop.orders.filter(order => order.sku === sku).sort((a, b) => b.createdAtMs - a.createdAtMs || b.id.localeCompare(a.id))[0]?.id }), [sku, options.gateway]);
   const snapshot = useSyncExternalStore(flow.subscribe, flow.snapshot, flow.snapshot);
   useEffect(() => { flow.activate(); return () => flow.dispose(); }, [flow]);

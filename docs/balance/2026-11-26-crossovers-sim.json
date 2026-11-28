@@ -1,0 +1,3328 @@
+{
+  "ok": true,
+  "result": "guided-route-passed",
+  "original": {
+    "ok": false,
+    "failures": [
+      "cap-sunbreak-duelist: light calendar"
+    ],
+    "baseline": "271661b69057c433fac0ebccdefe11bacbda3dff",
+    "node": "v22.19.0",
+    "evidence": ".superpowers/crossovers-balance-holdout-3",
+    "registrationSha256": "884ba44703896b2cd809505047ff1032da2c20e5b0fccc31f18f7242332f7eec",
+    "files": {
+      "docs/superpowers/specs/2026-11-26-crossovers-design.md": "7e602a77d8de3027360d60986ef019dd58a7c87a21e0efb2c4e746bbc5cd1f7f",
+      "scripts/balance/crossovers.ts": "bc67d9b3181166b34f82193b0445206eefd98c4197659a0a5bde87f303b2c744",
+      "scripts/balance/roles-merge-cases.ts": "84223496e1a8cf29aecb5c3354b6ab97009873778ab14dbf786f8af7d5f131d7",
+      "scripts/balance/sims.ts": "51054be6df6257576faeec5c15231ebed8d94353e460727e61323d4f878aba62",
+      "scripts/balance/verify-v3.ts": "091099802ff949786edc9fb6967f095934816016d2c0bc10cfd6f493b3cc9e38",
+      "supabase/functions/_shared/backend/failure.ts": "bc55a075f905ed2ed8778b3727a86c0030f2361de9424cd3bda049921e647687",
+      "supabase/functions/_shared/backend/jobs.ts": "2bf5a0b28e989b7240f4700464cccba09c64b20b2f65add3a3442fbc25e23307",
+      "supabase/functions/_shared/contracts/commands.ts": "c9bac5199fb2a75b0c6fbe6625081878d98d5ad1a648e7651537c01de8ef8dca",
+      "supabase/functions/_shared/contracts/events.ts": "6c194f6eb38a524b3fff0a02f2a0303843a377f7bfad79ef76b7d03072690081",
+      "supabase/functions/_shared/contracts/friends.ts": "7cf5c3ac9f5e5b7465d9c2a8ca33cce2aed70e2e38546b79bb66f2d789510f57",
+      "supabase/functions/_shared/contracts/homes.ts": "6ed89e9c41a409f7c77094f73ff88c7b5f1dc473cd61394cbfcc5e3e36602548",
+      "supabase/functions/_shared/contracts/parties.ts": "a38c9bd262976fa11621f38edf05ed63b3fa92b68c9a022a1664d38285b794b0",
+      "supabase/functions/_shared/contracts/payments.ts": "e9c83b5d0f822a05f1678633e5c1be7c00a01faadf5b868c3544b865b1d7dcf2",
+      "supabase/functions/_shared/contracts/reads.ts": "fb57abc6ef3baa740822b683173a67097d06d76274dafd79bcc383be79930ca0",
+      "supabase/functions/_shared/contracts/roles.ts": "a55cf862a779eb4a50267b49e45dc5a8b9e016bb498faa373c385407d9530f9b",
+      "supabase/functions/_shared/domain/appearance.ts": "8b4409445c323a41d71902041b27d95b27411ea290c4bcfc26aec213fe643e00",
+      "supabase/functions/_shared/domain/arena-weapons.ts": "968a4a71e8799ea3d0fb9fb63760873c09a305ef3878c320f955f7326a80b5bf",
+      "supabase/functions/_shared/domain/arena.ts": "a7bad4029e6990bf295d5037753fae092867103dd199bc20f3eff6606b70373e",
+      "supabase/functions/_shared/domain/bots.ts": "23c9c18bed1a23a40e12bcfd583bd8bb2fdabbd51cd9914c584b9af09ea1f3cd",
+      "supabase/functions/_shared/domain/build.ts": "f716e653866783b8d17f2af1617ce5e1db4023208c79f431b8d16de7cf877805",
+      "supabase/functions/_shared/domain/catalog-v1.ts": "732e722937dfc04e670f68555efdd4976df9a6fe8b85e39a2a8049bc61e4303c",
+      "supabase/functions/_shared/domain/catalog-v2.ts": "55e8969508e8351dee40d4e8e3140356aff93635f63da506081987273e37bea8",
+      "supabase/functions/_shared/domain/catalog.ts": "33a822c089282b681f8d5ccb76dc7ca0ec643a392bb8e0c413702873630dbfd3",
+      "supabase/functions/_shared/domain/clock.ts": "6a749a9b83b5f82dca367245254276178d271f7b3bcdae837bd516c6d9868f2e",
+      "supabase/functions/_shared/domain/combat-math.ts": "c996c8adbc001af124525bff1c81fd21b85601957467fe76b9f030032e925422",
+      "supabase/functions/_shared/domain/combat.ts": "8808269a40150237b6b9b6c004cecefa9abd4821dada7ec5052660415fdf1950",
+      "supabase/functions/_shared/domain/daily-reward.ts": "35d7e247282c5e0de39dbb52e625be0f5e67b83e98f9b6a6eb959d6f4c61bbed",
+      "supabase/functions/_shared/domain/dungeon-grouping.ts": "e749f8a5d817d6bd8ab905883dfdb82ff02c14af4866363abee0deef2ead30d2",
+      "supabase/functions/_shared/domain/dungeon.ts": "990b1f83d20cb3ac3f715b3aa6fbcbb0782bebb9e349c9092908cecea2a2a8e8",
+      "supabase/functions/_shared/domain/economy.ts": "a391dae851e05123d7386c1b0146863cd8c187759b0b16c1dede567faad9bf39",
+      "supabase/functions/_shared/domain/expedition.ts": "c2174a33e2e6ba368b5448ad0710e03badc24a2379adcc1d2e1f79ddc0aa38bd",
+      "supabase/functions/_shared/domain/feedback.ts": "7b548265d38aac0402452901b68b7faff83b9038a46764ae98d036b3b4b6621b",
+      "supabase/functions/_shared/domain/forge.ts": "9115939499701941c6278e2dc41f356a24359141ca398fce2ed8ced7c8e2cf47",
+      "supabase/functions/_shared/domain/homes.ts": "ba2707386446d47d2d4d5a2fbc9f03fe09d9344d70a320edd97a9630c4ae1ca6",
+      "supabase/functions/_shared/domain/inventory.ts": "a2e7c7b7c52bbe0e6a6dc2f67acf9bc65fbdcb86efc0ee3ad8cd9d8faa1ab611",
+      "supabase/functions/_shared/domain/league-demotion.ts": "2f0921a00fef017d705881ef5eeda5079da9159e89ef2462bb729936d7204385",
+      "supabase/functions/_shared/domain/leagues.ts": "7c54c4a984c388f1506160ebb2b2ad0adff07cdf591f67700cc4015bf460205e",
+      "supabase/functions/_shared/domain/party-combat.ts": "be706345d90ef1fa8211cb377eda225d4eb2fad865fbb891deb530229d8bbcd4",
+      "supabase/functions/_shared/domain/potions.ts": "996acf11603a71b466582f707b3680e8c8b75d99af024d4d583a92a1c4d966a8",
+      "supabase/functions/_shared/domain/progression.ts": "9778e72044b354ddb5030bb098a8c3dfc0c972e9b7d8675271f9dea681d34fff",
+      "supabase/functions/_shared/domain/pve-abilities.ts": "44f682b08dcb719caf5917ed948bcdf651e3e215b1db0eb06002dcb6ee165f21",
+      "supabase/functions/_shared/domain/pve-damage.ts": "b1f122264ec426627e8da42769b7244d182a5a89e4aa1c431bac754fd53f47bb",
+      "supabase/functions/_shared/domain/pve-loot.ts": "7504ede36ddc3aaf510917689e3a97eaa4fb3f1e303cec34aa5ab1435eb8e6da",
+      "supabase/functions/_shared/domain/pve-profile.ts": "5ca7a9632af6ae104f441682cb48a33554290e9b796c32f8c4f3ab11b2ce5388",
+      "supabase/functions/_shared/domain/pve-solo-tuning.ts": "b701be57ccc85b0253996078077c00eb22137e3a14c4b9c61080d8aa14a604e0",
+      "supabase/functions/_shared/domain/random.ts": "7eae8f756e1860cce6d3a201c269a1bb45267f5f167c5c6a606effc53996fb7c",
+      "supabase/functions/_shared/domain/rules-v1.ts": "c8cf202d6fdec615a4277625b661e605017b95076c77369f07e5d4c4f9b7b2a0",
+      "supabase/functions/_shared/domain/rules-v2.ts": "d7454a5edb02b988fd4923f26c665129989c01c1eae33a357522afd749495b2f",
+      "supabase/functions/_shared/domain/rules-v3.ts": "90406e041e5bc4f21b537e49a50fc84df22f466757bef63af93c12e9850f59f9",
+      "supabase/functions/_shared/domain/rules-v4.ts": "575584c42a461249d0a76b497f4c238da677561e2e58fa23fb4ca7cd97d8fad2",
+      "supabase/functions/_shared/domain/rules.ts": "2383cf1e35b7c429bea0afb8c41175a1e49590c9040d7c9c42ae77c9162c6397",
+      "supabase/functions/_shared/domain/schedule-choice.ts": "01570d29514b576e90d3aa249640edbe695b57ad8a138a0813ff60f2dfbbc6eb",
+      "supabase/functions/_shared/domain/season.ts": "edb14e50e64213ae5237bd5f897a5bfa461192763d0f59a657d15c4da65d94cc",
+      "supabase/functions/_shared/domain/signup-source.ts": "9168596fef1098d2ebc54098a65f05d2ac6603cec59f9df8009c5997d3100d05",
+      "supabase/functions/_shared/domain/skins.ts": "ddaed28c9c5c151ad0a41ee89373fe35c094fb069886ed3761adfd60f38adb90",
+      "supabase/functions/_shared/domain/stats.ts": "43487defaf94e314f5ad0e9dd9d4d42708615cd4a8ce9afaf12cccea87ec3ef9",
+      "supabase/functions/_shared/domain/strategy.ts": "9a25b854781543f442e82684c14006608b4ed552d1bff34e3b82cc0d60f0f76e",
+      "supabase/functions/_shared/domain/titles.ts": "79600ede2560c6319ff7ab6d0691bd3035c207ffea4566ce6bcb89d64f134436",
+      "supabase/functions/_shared/domain/tournament-slot.ts": "4dc83d4d3cc8d7a0bb878a554d79cc0e16e5859c1429e05ea31d86bcc0e59855",
+      "supabase/functions/_shared/domain/tournament.ts": "58a266a9cdcf0e1c7ea3f06f2d29113f605a0ad459ea8df00356eecb195284b0",
+      "supabase/functions/_shared/domain/types.ts": "15e4e76dc5abc51e69a7f71dbd7d9300767df5ce6abc096d953dfad0f11f3e69",
+      "supabase/functions/_shared/domain/upper-dungeon-tuning.ts": "0d8f82b5690bfc080409cfde0c18caf1fec3f2aef19f8f36f03774304de87477",
+      "supabase/sql/42-pve30.sql": "1be563b4d92236d1661c5dec85a019300029d5e9826270b5d57f46a95c2c8f8f",
+      "supabase/sql/43-strategy.sql": "60a78d036dbbfda1ffeb90c43fe2f9ddbec78ea59996fb41fae89a2315d95644",
+      "supabase/sql/46-roles.sql": "853ea1f2655de8b898e6e0c3aad5c4d3575d37c3acf464b7031ebfd2ec5543d6"
+    },
+    "seedPrefix": "cloudiator-crossovers-271661b6",
+    "holdout": {
+      "first": 49000000,
+      "expedition": 2000,
+      "calendar": 4000,
+      "deep": 2000,
+      "parity": 24
+    },
+    "gates": {
+      "regularStarterLower95": 0.85,
+      "lightStarterLower95": 0.6,
+      "lightEstablishedLower95": 0.6,
+      "commonDeepLower95": 0.25,
+      "commonDeepUpper95": 0.45,
+      "mixedDeepLower95": 0.5,
+      "mixedDeepUpper95": 0.75,
+      "maxBossHitFraction": 0.3,
+      "maximumEarlyClearWithMixedKit": 0.8,
+      "minimumClearByWeekEightWithMixedKit": 0.95
+    },
+    "artifacts": {
+      "rawExpedition": "46029f35680f6d70c930af3212305471a59e439ab4971cd6039cb104d933c9a3",
+      "rawDeep": "ec4506e094b423be830f8331a29d8a6ec239d73f9d7b0964f518229d43394f31",
+      "parity": "d1aa53e54197ab56d339de541c69d08f45d75c30d474025f76aef946ae8b6e70"
+    },
+    "expedition": [
+      {
+        "id": "starter-berserker",
+        "level": 1,
+        "route": "woodland",
+        "staminaMaximum": 104,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.107
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.107
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.636
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.636
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 240,
+            "gold": 32,
+            "salvage": 8,
+            "gear": 0.85025
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.515
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.515
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 450,
+            "gold": 60,
+            "salvage": 15,
+            "gear": 1.62425
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 17.966
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 17.966
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 17.966
+          }
+        ]
+      },
+      {
+        "id": "starter-guardian",
+        "level": 1,
+        "route": "woodland",
+        "staminaMaximum": 104,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.096
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.096
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.55525
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.55525
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 240,
+            "gold": 32,
+            "salvage": 8,
+            "gear": 0.74575
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.3075
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.3075
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 450,
+            "gold": 60,
+            "salvage": 15,
+            "gear": 1.39725
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 16.12925
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 16.12925
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 16.12925
+          }
+        ]
+      },
+      {
+        "id": "starter-duelist",
+        "level": 1,
+        "route": "woodland",
+        "staminaMaximum": 104,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.0855
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.0855
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.53425
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.53425
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 240,
+            "gold": 32,
+            "salvage": 8,
+            "gear": 0.70025
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.19325
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.19325
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 450,
+            "gold": 60,
+            "salvage": 15,
+            "gear": 1.2785
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 14.36825
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 14.36825
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 14.36825
+          }
+        ]
+      },
+      {
+        "id": "starter-quick-duelist",
+        "level": 1,
+        "route": "woodland",
+        "staminaMaximum": 100,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.0915
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.0915
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.53525
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 180,
+            "gold": 24,
+            "salvage": 6,
+            "gear": 0.53525
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 240,
+            "gold": 32,
+            "salvage": 8,
+            "gear": 0.716
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.30825
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 420,
+            "gold": 56,
+            "salvage": 14,
+            "gear": 1.30825
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 450,
+            "gold": 60,
+            "salvage": 15,
+            "gear": 1.395
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 15.39875
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 15.39875
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 5040,
+            "gold": 672,
+            "salvage": 168,
+            "gear": 15.39875
+          }
+        ]
+      },
+      {
+        "id": "mid-mountain-guardian",
+        "level": 12,
+        "route": "mountain",
+        "staminaMaximum": 123,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 150,
+            "gold": 18,
+            "salvage": 3,
+            "gear": 0.2085
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.109
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 900,
+            "gold": 108,
+            "salvage": 18,
+            "gear": 1.238
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 540,
+            "gold": 66,
+            "salvage": 12,
+            "gear": 0.926
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 840,
+            "gold": 102,
+            "salvage": 18,
+            "gear": 1.349
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 2100,
+            "gold": 252,
+            "salvage": 42,
+            "gear": 2.90725
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 1740,
+            "gold": 210,
+            "salvage": 36,
+            "gear": 2.60975
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 1890,
+            "gold": 228,
+            "salvage": 39,
+            "gear": 2.81575
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 25200,
+            "gold": 3024,
+            "salvage": 504,
+            "gear": 35.04175
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 24600,
+            "gold": 2954,
+            "salvage": 494,
+            "gear": 34.55475
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 24600,
+            "gold": 2954,
+            "salvage": 494,
+            "gear": 34.55475
+          }
+        ]
+      },
+      {
+        "id": "mid-cinderstep-berserker",
+        "level": 20,
+        "route": "cinderstep-pass",
+        "staminaMaximum": 136,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 1297,
+          "winRate": 0.6485,
+          "interval95": [
+            0.627309155151994,
+            0.6691214817965088
+          ],
+          "rewards": {
+            "xp": 324.25,
+            "gold": 16.2125,
+            "salvage": 2.594,
+            "gear": 0.2575
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            1992,
+            1297,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.109
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 3555,
+            "share": 0.88875,
+            "interval95": [
+              0.8786300900079824,
+              0.8981239428225178
+            ],
+            "medianHoursAmongEarned": 169.33333333333334,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 1959.875,
+            "gold": 97.99375,
+            "salvage": 15.679,
+            "gear": 1.54725
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 1071.5,
+            "gold": 61.075,
+            "salvage": 10.852,
+            "gear": 1.098
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 1725.25,
+            "gold": 93.7625,
+            "salvage": 16.082,
+            "gear": 1.6085
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 73.33333333333333,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 4549.125,
+            "gold": 227.45625,
+            "salvage": 36.393,
+            "gear": 3.63575
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 3673.875,
+            "gold": 191.19375,
+            "salvage": 31.671,
+            "gear": 3.18475
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 4004.5,
+            "gold": 207.725,
+            "salvage": 34.316,
+            "gear": 3.4505
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 54447,
+            "gold": 2722.35,
+            "salvage": 435.576,
+            "gear": 43.1525
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 52972.125,
+            "gold": 2661.10625,
+            "salvage": 427.577,
+            "gear": 42.427
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 52972.125,
+            "gold": 2661.10625,
+            "salvage": 427.577,
+            "gear": 42.427
+          }
+        ]
+      },
+      {
+        "id": "cap-sunbreak-guardian",
+        "level": 30,
+        "route": "sunbreak-summit",
+        "staminaMaximum": 155,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 1512,
+          "winRate": 0.756,
+          "interval95": [
+            0.7366978812142878,
+            0.774320590562256
+          ],
+          "rewards": {
+            "xp": 718.2,
+            "gold": 26.46,
+            "salvage": 4.536,
+            "gear": 0.354
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            1998,
+            1512,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.1035
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 3865,
+            "share": 0.96625,
+            "interval95": [
+              0.9601912017166032,
+              0.9714141174016495
+            ],
+            "medianHoursAmongEarned": 169.33333333333334,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 4332.95,
+            "gold": 159.635,
+            "salvage": 27.366,
+            "gear": 2.11025
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 2257.6625,
+            "gold": 91.86125,
+            "salvage": 16.6905,
+            "gear": 1.36175
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 3699.2875,
+            "gold": 144.97375,
+            "salvage": 25.7955,
+            "gear": 2.057
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 73.33333333333333,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 10063.35,
+            "gold": 370.755,
+            "salvage": 63.558,
+            "gear": 4.98325
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 7979.275,
+            "gold": 302.6575,
+            "salvage": 52.827,
+            "gear": 4.199
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 8700.5625,
+            "gold": 329.23125,
+            "salvage": 57.3825,
+            "gear": 4.557
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 120645.725,
+            "gold": 4444.8425,
+            "salvage": 761.973,
+            "gear": 59.53275
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 117208.05,
+            "gold": 4332.665,
+            "salvage": 744.314,
+            "gear": 58.282
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 117208.05,
+            "gold": 4332.665,
+            "salvage": 744.314,
+            "gear": 58.282
+          }
+        ]
+      },
+      {
+        "id": "cap-sunbreak-duelist",
+        "level": 30,
+        "route": "sunbreak-summit",
+        "staminaMaximum": 152,
+        "expeditionStamina": 30,
+        "usual": {
+          "attempts": 2000,
+          "wins": 32,
+          "winRate": 0.016,
+          "interval95": [
+            0.011356235319609694,
+            0.022499466477862107
+          ],
+          "rewards": {
+            "xp": 15.2,
+            "gold": 0.56,
+            "salvage": 0.096,
+            "gear": 0.0075
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            1999,
+            1055,
+            32,
+            0
+          ]
+        },
+        "woodland": {
+          "attempts": 2000,
+          "wins": 2000,
+          "winRate": 1,
+          "interval95": [
+            0.9980829526885622,
+            1
+          ],
+          "rewards": {
+            "xp": 30,
+            "gold": 4,
+            "salvage": 1,
+            "gear": 0.1
+          },
+          "timeouts": 0,
+          "potionsUsed": 0,
+          "maxBossHit": 0,
+          "wonStages": [
+            2000,
+            2000,
+            2000,
+            0
+          ]
+        },
+        "schedules": [
+          {
+            "cadence": "light",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 0,
+            "share": 0,
+            "interval95": [
+              5.421010862427522e-20,
+              0.0009594433048228969
+            ],
+            "medianHoursAmongEarned": null,
+            "attempts": 6,
+            "usualTrips": 6,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 85.5,
+            "gold": 3.15,
+            "salvage": 0.54,
+            "gear": 0.03975
+          },
+          {
+            "cadence": "light",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 97.33333333333333,
+            "attempts": 6,
+            "usualTrips": 3,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 137.5,
+            "gold": 13.75,
+            "salvage": 3.3,
+            "gear": 0.3275
+          },
+          {
+            "cadence": "light",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 33.333333333333336,
+            "attempts": 8,
+            "usualTrips": 5,
+            "safeTrips": 3,
+            "addedTrips": 2,
+            "rested": 0,
+            "xp": 162.2,
+            "gold": 14.66,
+            "salvage": 3.456,
+            "gear": 0.3155
+          },
+          {
+            "cadence": "regular",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 4,
+            "share": 0.001,
+            "interval95": [
+              0.00038894703469092196,
+              0.002568577383522329
+            ],
+            "medianHoursAmongEarned": 289.3333333333333,
+            "attempts": 14,
+            "usualTrips": 14,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 209.95,
+            "gold": 7.735,
+            "salvage": 1.326,
+            "gear": 0.108
+          },
+          {
+            "cadence": "regular",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 49.333333333333336,
+            "attempts": 14,
+            "usualTrips": 11,
+            "safeTrips": 3,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 255.3,
+            "gold": 18.09,
+            "salvage": 4.044,
+            "gear": 0.38075
+          },
+          {
+            "cadence": "regular",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 25.333333333333332,
+            "attempts": 15,
+            "usualTrips": 12,
+            "safeTrips": 3,
+            "addedTrips": 1,
+            "rested": 0,
+            "xp": 268.8375,
+            "gold": 18.58875,
+            "salvage": 4.1295,
+            "gear": 0.38925
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "usual",
+            "samples": 4000,
+            "earned": 2036,
+            "share": 0.509,
+            "interval95": [
+              0.4935064308527898,
+              0.5244762991677233
+            ],
+            "medianHoursAmongEarned": 218.66666666666666,
+            "attempts": 168,
+            "usualTrips": 168,
+            "safeTrips": 0,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 2574.5,
+            "gold": 94.85,
+            "salvage": 16.26,
+            "gear": 1.272
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "safe",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 2656.1,
+            "gold": 112.33,
+            "salvage": 20.828,
+            "gear": 1.719
+          },
+          {
+            "cadence": "intensive",
+            "strategy": "extra",
+            "samples": 4000,
+            "earned": 4000,
+            "share": 1,
+            "interval95": [
+              0.9990405566951769,
+              0.9999999999999999
+            ],
+            "medianHoursAmongEarned": 9.333333333333334,
+            "attempts": 168,
+            "usualTrips": 163,
+            "safeTrips": 5,
+            "addedTrips": 0,
+            "rested": 0,
+            "xp": 2656.1,
+            "gold": 112.33,
+            "salvage": 20.828,
+            "gear": 1.719
+          }
+        ]
+      }
+    ],
+    "deep": [
+      {
+        "id": "deep-30-common-none-0p",
+        "role": null,
+        "classId": "duelist",
+        "potions": 0,
+        "band": [
+          0.25,
+          0.45
+        ],
+        "cost": 45,
+        "p50Weeks": null,
+        "p90Weeks": null,
+        "firstThreeWeeks": 0,
+        "firstEightWeeks": 0,
+        "attempts": 2000,
+        "wins": 0,
+        "winRate": 0,
+        "interval95": [
+          1.0842021724855044e-19,
+          0.001917047311437806
+        ],
+        "rewards": {
+          "xp": 306.15,
+          "gold": 14.287,
+          "salvage": 0,
+          "gear": 0
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.1111111111111111,
+        "wonStages": [
+          2000,
+          1667,
+          415,
+          0
+        ]
+      },
+      {
+        "id": "deep-30-common-none-2p",
+        "role": null,
+        "classId": "duelist",
+        "potions": 2,
+        "band": [
+          0.25,
+          0.45
+        ],
+        "cost": 45,
+        "p50Weeks": 2,
+        "p90Weeks": 6,
+        "firstThreeWeeks": 0.733531637125,
+        "firstEightWeeks": 0.9705972189498199,
+        "attempts": 2000,
+        "wins": 713,
+        "winRate": 0.3565,
+        "interval95": [
+          0.3358022283801803,
+          0.3777479641982023
+        ],
+        "rewards": {
+          "xp": 823.5,
+          "gold": 35.9345,
+          "salvage": 4.278,
+          "gear": 0.3565
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.995,
+        "maxBossHit": 0.12777777777777777,
+        "wonStages": [
+          2000,
+          1995,
+          1994,
+          713
+        ]
+      },
+      {
+        "id": "deep-30-mixed-none-0p",
+        "role": null,
+        "classId": "duelist",
+        "potions": 0,
+        "band": [
+          0.5,
+          0.75
+        ],
+        "cost": 45,
+        "p50Weeks": 693,
+        "p90Weeks": 2302,
+        "firstThreeWeeks": 0.002997000999999999,
+        "firstEightWeeks": 0.00797205593005601,
+        "attempts": 2000,
+        "wins": 2,
+        "winRate": 0.001,
+        "interval95": [
+          0.00027427891518738375,
+          0.0036389343016275475
+        ],
+        "rewards": {
+          "xp": 356.1,
+          "gold": 16.611,
+          "salvage": 0.012,
+          "gear": 0.001
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.11666666666666667,
+        "wonStages": [
+          2000,
+          1903,
+          831,
+          2
+        ]
+      },
+      {
+        "id": "deep-30-mixed-none-2p",
+        "role": null,
+        "classId": "duelist",
+        "potions": 2,
+        "band": [
+          0.5,
+          0.75
+        ],
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 3,
+        "firstThreeWeeks": 0.949960555875,
+        "firstEightWeeks": 0.9996599835430808,
+        "attempts": 2000,
+        "wins": 1263,
+        "winRate": 0.6315,
+        "interval95": [
+          0.6101250458606757,
+          0.6523707706964159
+        ],
+        "rewards": {
+          "xp": 1113.075,
+          "gold": 47.523,
+          "salvage": 7.578,
+          "gear": 0.6315
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.9915,
+        "maxBossHit": 0.11666666666666667,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          1263
+        ]
+      },
+      {
+        "id": "deep-30-tank-0p",
+        "role": "tank",
+        "classId": "guardian",
+        "potions": 0,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 2,
+        "firstThreeWeeks": 0.997751909,
+        "firstEightWeeks": 0.9999999132697965,
+        "attempts": 2000,
+        "wins": 1738,
+        "winRate": 0.869,
+        "interval95": [
+          0.8535029121095176,
+          0.8830823069746413
+        ],
+        "rewards": {
+          "xp": 1362.45,
+          "gold": 57.498,
+          "salvage": 10.428,
+          "gear": 0.869
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.06666666666666667,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          1738
+        ]
+      },
+      {
+        "id": "deep-30-tank-2p",
+        "role": "tank",
+        "classId": "guardian",
+        "potions": 2,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 1,
+        "firstThreeWeeks": 1,
+        "firstEightWeeks": 1,
+        "attempts": 2000,
+        "wins": 2000,
+        "winRate": 1,
+        "interval95": [
+          0.9980829526885622,
+          1
+        ],
+        "rewards": {
+          "xp": 1500,
+          "gold": 63,
+          "salvage": 12,
+          "gear": 1
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.054,
+        "maxBossHit": 0.06666666666666667,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          2000
+        ]
+      },
+      {
+        "id": "deep-30-summoner-0p",
+        "role": "summoner",
+        "classId": "berserker",
+        "potions": 0,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 2,
+        "firstThreeWeeks": 0.9831242878750001,
+        "firstEightWeeks": 0.9999812630475099,
+        "attempts": 2000,
+        "wins": 1487,
+        "winRate": 0.7435,
+        "interval95": [
+          0.7239069426130771,
+          0.7621594553462527
+        ],
+        "rewards": {
+          "xp": 1230.375,
+          "gold": 52.213,
+          "salvage": 8.922,
+          "gear": 0.7435
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.09166666666666666,
+        "wonStages": [
+          2000,
+          2000,
+          1996,
+          1487
+        ]
+      },
+      {
+        "id": "deep-30-summoner-2p",
+        "role": "summoner",
+        "classId": "berserker",
+        "potions": 2,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 1,
+        "firstThreeWeeks": 1,
+        "firstEightWeeks": 1,
+        "attempts": 2000,
+        "wins": 2000,
+        "winRate": 1,
+        "interval95": [
+          0.9980829526885622,
+          1
+        ],
+        "rewards": {
+          "xp": 1500,
+          "gold": 63,
+          "salvage": 12,
+          "gear": 1
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.1575,
+        "maxBossHit": 0.09166666666666666,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          2000
+        ]
+      },
+      {
+        "id": "deep-30-buffer-0p",
+        "role": "buffer",
+        "classId": "guardian",
+        "potions": 0,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 1,
+        "firstThreeWeeks": 0.999892828125,
+        "firstEightWeeks": 0.9999999999740852,
+        "attempts": 2000,
+        "wins": 1905,
+        "winRate": 0.9525,
+        "interval95": [
+          0.9422790927187151,
+          0.9609859794644336
+        ],
+        "rewards": {
+          "xp": 1450.125,
+          "gold": 61.005,
+          "salvage": 11.43,
+          "gear": 0.9525
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.06666666666666667,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          1905
+        ]
+      },
+      {
+        "id": "deep-30-buffer-2p",
+        "role": "buffer",
+        "classId": "guardian",
+        "potions": 2,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 1,
+        "firstThreeWeeks": 1,
+        "firstEightWeeks": 1,
+        "attempts": 2000,
+        "wins": 2000,
+        "winRate": 1,
+        "interval95": [
+          0.9980829526885622,
+          1
+        ],
+        "rewards": {
+          "xp": 1500,
+          "gold": 63,
+          "salvage": 12,
+          "gear": 1
+        },
+        "timeouts": 0,
+        "potionsUsed": 0.922,
+        "maxBossHit": 0.06666666666666667,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          2000
+        ]
+      },
+      {
+        "id": "deep-30-ranger-0p",
+        "role": "ranger",
+        "classId": "duelist",
+        "potions": 0,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1386,
+        "p90Weeks": 4605,
+        "firstThreeWeeks": 0.0014992501249998513,
+        "firstEightWeeks": 0.003993006995626325,
+        "attempts": 2000,
+        "wins": 1,
+        "winRate": 0.0005,
+        "interval95": [
+          0.0000882677297307957,
+          0.002826862534395573
+        ],
+        "rewards": {
+          "xp": 326.1,
+          "gold": 15.2145,
+          "salvage": 0.006,
+          "gear": 0.0005
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.12777777777777777,
+        "wonStages": [
+          2000,
+          1771,
+          570,
+          1
+        ]
+      },
+      {
+        "id": "deep-30-ranger-2p",
+        "role": "ranger",
+        "classId": "duelist",
+        "potions": 2,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 2,
+        "p90Weeks": 4,
+        "firstThreeWeeks": 0.856944333,
+        "firstEightWeeks": 0.9944022498412751,
+        "attempts": 2000,
+        "wins": 954,
+        "winRate": 0.477,
+        "interval95": [
+          0.45517517227158455,
+          0.4989130119047416
+        ],
+        "rewards": {
+          "xp": 950.55,
+          "gold": 41.02,
+          "salvage": 5.724,
+          "gear": 0.477
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.995,
+        "maxBossHit": 0.12777777777777777,
+        "wonStages": [
+          2000,
+          1998,
+          1998,
+          954
+        ]
+      },
+      {
+        "id": "deep-30-prior-berserker-none-0p",
+        "role": null,
+        "classId": "berserker",
+        "potions": 0,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 2,
+        "p90Weeks": 6,
+        "firstThreeWeeks": 0.714459748375,
+        "firstEightWeeks": 0.9646453750602723,
+        "attempts": 2000,
+        "wins": 683,
+        "winRate": 0.3415,
+        "interval95": [
+          0.3210386500475961,
+          0.3625690539501298
+        ],
+        "rewards": {
+          "xp": 807.6,
+          "gold": 35.2975,
+          "salvage": 4.098,
+          "gear": 0.3415
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.08333333333333333,
+        "wonStages": [
+          2000,
+          2000,
+          1987,
+          683
+        ]
+      },
+      {
+        "id": "deep-30-prior-berserker-none-2p",
+        "role": null,
+        "classId": "berserker",
+        "potions": 2,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 1,
+        "firstThreeWeeks": 1,
+        "firstEightWeeks": 1,
+        "attempts": 2000,
+        "wins": 2000,
+        "winRate": 1,
+        "interval95": [
+          0.9980829526885622,
+          1
+        ],
+        "rewards": {
+          "xp": 1500,
+          "gold": 63,
+          "salvage": 12,
+          "gear": 1
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.5515,
+        "maxBossHit": 0.08333333333333333,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          2000
+        ]
+      },
+      {
+        "id": "deep-30-prior-guardian-none-0p",
+        "role": null,
+        "classId": "guardian",
+        "potions": 0,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 3,
+        "firstThreeWeeks": 0.949347,
+        "firstEightWeeks": 0.9996487520546079,
+        "attempts": 2000,
+        "wins": 1260,
+        "winRate": 0.63,
+        "interval95": [
+          0.6086101633055031,
+          0.6508914043935231
+        ],
+        "rewards": {
+          "xp": 1111.35,
+          "gold": 47.453,
+          "salvage": 7.56,
+          "gear": 0.63
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.06666666666666667,
+        "wonStages": [
+          2000,
+          2000,
+          1998,
+          1260
+        ]
+      },
+      {
+        "id": "deep-30-prior-guardian-none-2p",
+        "role": null,
+        "classId": "guardian",
+        "potions": 2,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 1,
+        "p90Weeks": 1,
+        "firstThreeWeeks": 1,
+        "firstEightWeeks": 1,
+        "attempts": 2000,
+        "wins": 2000,
+        "winRate": 1,
+        "interval95": [
+          0.9980829526885622,
+          1
+        ],
+        "rewards": {
+          "xp": 1500,
+          "gold": 63,
+          "salvage": 12,
+          "gear": 1
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.281,
+        "maxBossHit": 0.06666666666666667,
+        "wonStages": [
+          2000,
+          2000,
+          2000,
+          2000
+        ]
+      },
+      {
+        "id": "deep-30-prior-duelist-none-0p",
+        "role": null,
+        "classId": "duelist",
+        "potions": 0,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": null,
+        "p90Weeks": null,
+        "firstThreeWeeks": 0,
+        "firstEightWeeks": 0,
+        "attempts": 2000,
+        "wins": 0,
+        "winRate": 0,
+        "interval95": [
+          1.0842021724855044e-19,
+          0.001917047311437806
+        ],
+        "rewards": {
+          "xp": 272.625,
+          "gold": 12.7225,
+          "salvage": 0,
+          "gear": 0
+        },
+        "timeouts": 0,
+        "potionsUsed": 0,
+        "maxBossHit": 0.13055555555555556,
+        "wonStages": [
+          2000,
+          1454,
+          181,
+          0
+        ]
+      },
+      {
+        "id": "deep-30-prior-duelist-none-2p",
+        "role": null,
+        "classId": "duelist",
+        "potions": 2,
+        "band": null,
+        "cost": 45,
+        "p50Weeks": 4,
+        "p90Weeks": 13,
+        "firstThreeWeeks": 0.431307450875,
+        "firstEightWeeks": 0.7780065799412595,
+        "attempts": 2000,
+        "wins": 343,
+        "winRate": 0.1715,
+        "interval95": [
+          0.15561353000691724,
+          0.18864597007669737
+        ],
+        "rewards": {
+          "xp": 628.05,
+          "gold": 28.1085,
+          "salvage": 2.058,
+          "gear": 0.1715
+        },
+        "timeouts": 0,
+        "potionsUsed": 1.997,
+        "maxBossHit": 0.13055555555555556,
+        "wonStages": [
+          2000,
+          1996,
+          1977,
+          343
+        ]
+      }
+    ],
+    "parity": {
+      "pairedStateAndPlanComparisons": 264,
+      "lanes": 6,
+      "exactLaneComparisons": 1584
+    }
+  },
+  "guided": {
+    "ok": true,
+    "baseline": "271661b69057c433fac0ebccdefe11bacbda3dff",
+    "evidence": ".superpowers/crossovers-guided-holdout-2",
+    "registrationSha256": "fcdb7a49b33c2c75f48092b29633f81d741ed4591163a8299ce441487d1e6edc",
+    "guidedSha256": "77b06d524334cc3426a8f123b948f6282243bbad3f87a3431bbd042868079803",
+    "seedPrefix": "cloudiator-crossovers-guided-2026-11-27",
+    "seeds": {
+      "first": 56000000,
+      "trips": 2000,
+      "calendars": 4000,
+      "sunbreak": 4000
+    },
+    "gates": {
+      "regularStarterLower95": 0.85,
+      "lightStarterLower95": 0.6,
+      "lightEstablishedLower95": 0.6,
+      "commonDeepLower95": 0.25,
+      "commonDeepUpper95": 0.45,
+      "mixedDeepLower95": 0.5,
+      "mixedDeepUpper95": 0.75,
+      "maxBossHitFraction": 0.3,
+      "maximumEarlyClearWithMixedKit": 0.8,
+      "minimumClearByWeekEightWithMixedKit": 0.95
+    },
+    "guided": {
+      "ok": true,
+      "failures": [],
+      "rows": [
+        {
+          "id": "starter-berserker",
+          "level": 1,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        },
+        {
+          "id": "starter-guardian",
+          "level": 1,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        },
+        {
+          "id": "starter-duelist",
+          "level": 1,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        },
+        {
+          "id": "starter-quick-duelist",
+          "level": 1,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        },
+        {
+          "id": "mid-mountain-guardian",
+          "level": 12,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        },
+        {
+          "id": "mid-cinderstep-berserker",
+          "level": 20,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        },
+        {
+          "id": "cap-sunbreak-guardian",
+          "level": 30,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        },
+        {
+          "id": "cap-sunbreak-duelist",
+          "level": 30,
+          "trips": {
+            "wins": 2000,
+            "attempts": 2000,
+            "rate": 1,
+            "interval95": [
+              0.9980829526885622,
+              1
+            ],
+            "timeouts": 0
+          },
+          "calendar": [
+            {
+              "strategy": "light",
+              "scheduledTrips": 6,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 97.33333333333333,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "regular",
+              "scheduledTrips": 14,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 49.333333333333336,
+              "meanTripsUntilEarned": 3
+            },
+            {
+              "strategy": "intensive",
+              "scheduledTrips": 168,
+              "titleAwards": 4000,
+              "attempts": 4000,
+              "interval95": [
+                0.9990405566951769,
+                0.9999999999999999
+              ],
+              "medianHours": 9.333333333333334,
+              "meanTripsUntilEarned": 5
+            }
+          ]
+        }
+      ],
+      "registrationSha256": "fcdb7a49b33c2c75f48092b29633f81d741ed4591163a8299ce441487d1e6edc",
+      "routeSamplesSha256": "5767db38e23681f5b87afc8b39bb02694e2b1689c7fd3a3faaffd1c447a2a010",
+      "calendarSha256": "3d35087e27d61e205b2ae8913695c2ed4e3b33c0018db575a4c8e2ba7044567f"
+    },
+    "sunbreak": {
+      "classification": "report-only",
+      "band": [
+        0.65,
+        0.85
+      ],
+      "production": [
+        {
+          "id": "capped-duelist-ranger",
+          "classId": "duelist",
+          "stance": "balanced",
+          "earnedPoints": 130,
+          "equipment": [
+            "horizon-bow:30:common",
+            "sunbreak-helm:30:common",
+            "summit-plate:30:common",
+            "crest-boots:30:common"
+          ],
+          "role": {
+            "id": "ranger",
+            "level": 3,
+            "ability": "longshot"
+          },
+          "profileVersion": "pve-v1",
+          "potions": 0,
+          "wins": 52,
+          "attempts": 4000,
+          "rate": 0.013,
+          "interval95": [
+            0.009927624817760673,
+            0.017006872961136826
+          ],
+          "timeouts": 0,
+          "band": "below"
+        },
+        {
+          "id": "sunbreak-summit-guardian-none-unprofiled",
+          "classId": "guardian",
+          "stance": "defensive",
+          "earnedPoints": 130,
+          "equipment": [
+            "chainward-blade:27:common",
+            "bastion-shield:27:common",
+            "skychain-helm:27:common",
+            "chainward-plate:27:common",
+            "chainstep-boots:27:common"
+          ],
+          "role": null,
+          "profileVersion": null,
+          "potions": 0,
+          "wins": 3049,
+          "attempts": 4000,
+          "rate": 0.76225,
+          "interval95": [
+            0.7488098166031266,
+            0.7751869553834937
+          ],
+          "timeouts": 0,
+          "band": "inside"
+        },
+        {
+          "id": "sunbreak-summit-guardian-none-pve-v1",
+          "classId": "guardian",
+          "stance": "defensive",
+          "earnedPoints": 130,
+          "equipment": [
+            "chainward-blade:27:common",
+            "bastion-shield:27:common",
+            "skychain-helm:27:common",
+            "chainward-plate:27:common",
+            "chainstep-boots:27:common"
+          ],
+          "role": null,
+          "profileVersion": "pve-v1",
+          "potions": 0,
+          "wins": 3049,
+          "attempts": 4000,
+          "rate": 0.76225,
+          "interval95": [
+            0.7488098166031266,
+            0.7751869553834937
+          ],
+          "timeouts": 0,
+          "band": "inside"
+        },
+        {
+          "id": "sunbreak-summit-berserker-none-unprofiled",
+          "classId": "berserker",
+          "stance": "offensive",
+          "earnedPoints": 130,
+          "equipment": [
+            "chainward-blade:27:common",
+            "bastion-shield:27:common",
+            "skychain-helm:27:common",
+            "chainward-plate:27:common",
+            "chainstep-boots:27:common"
+          ],
+          "role": null,
+          "profileVersion": null,
+          "potions": 0,
+          "wins": 3010,
+          "attempts": 4000,
+          "rate": 0.7525,
+          "interval95": [
+            0.7388880356833668,
+            0.7656274454476976
+          ],
+          "timeouts": 0,
+          "band": "inside"
+        },
+        {
+          "id": "sunbreak-summit-berserker-none-pve-v1",
+          "classId": "berserker",
+          "stance": "offensive",
+          "earnedPoints": 130,
+          "equipment": [
+            "chainward-blade:27:common",
+            "bastion-shield:27:common",
+            "skychain-helm:27:common",
+            "chainward-plate:27:common",
+            "chainstep-boots:27:common"
+          ],
+          "role": null,
+          "profileVersion": "pve-v1",
+          "potions": 0,
+          "wins": 3010,
+          "attempts": 4000,
+          "rate": 0.7525,
+          "interval95": [
+            0.7388880356833668,
+            0.7656274454476976
+          ],
+          "timeouts": 0,
+          "band": "inside"
+        }
+      ],
+      "legacyReference": [
+        {
+          "classId": "guardian",
+          "publishedRate": 0.7595000000000001,
+          "wins": 3058,
+          "attempts": 4000,
+          "rate": 0.7645,
+          "interval95": [
+            0.7511007971140671,
+            0.7773916573776816
+          ],
+          "timeouts": 0,
+          "band": "inside",
+          "firstSeed": "pve30-expedition:sunbreak-summit:56000000",
+          "lastSeed": "pve30-expedition:sunbreak-summit:56003999"
+        },
+        {
+          "classId": "berserker",
+          "publishedRate": 0.7440000000000001,
+          "wins": 2984,
+          "attempts": 4000,
+          "rate": 0.746,
+          "interval95": [
+            0.7322786196268458,
+            0.7592493342671813
+          ],
+          "timeouts": 0,
+          "band": "inside",
+          "firstSeed": "pve30-expedition:sunbreak-summit:56000000",
+          "lastSeed": "pve30-expedition:sunbreak-summit:56003999"
+        }
+      ],
+      "rawSha256": "50a5a3b789034062a2132185dac4b30dc3557b08275df77288dec7e153e5c9b7"
+    }
+  }
+}

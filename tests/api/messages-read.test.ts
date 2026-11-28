@@ -63,6 +63,14 @@ test('shows only what it understands: a row of an unknown kind, action or block 
   expect((await readMessages(client)).map(m => m.id)).toEqual([9]);
 });
 
+test('accepts the event action on its linked Admin message only', async () => {
+  const { client } = api(() => json([
+    row(9, { kind: 'admin', action: 'open-event' }), row(8, { action: 'open-event' }),
+    row(7, { kind: 'team-reply', action: 'open-event' }), row(6),
+  ]));
+  expect(await readMessages(client)).toEqual([message(9, { kind: 'admin', action: 'open-event' }), message(6)]);
+});
+
 test('keeps message text exactly as stored: markup stays characters, never a tag', async () => {
   const text = '<b>x</b> <script>alert(1)</script> & "q"';
   const { client } = api(() => json([row(1, { title: text, preview: text, body: [{ p: text }, { li: text }] })]));

@@ -57,6 +57,8 @@ import { useGameState } from '../character/useGameState';
 import { CharacterPanel, PLAN_SECTION } from '../character/CharacterPanel';
 import { skinRefundTransition, withOwnerLooks } from '../character/looks';
 import { receiptRows } from '../messages/receipts';
+import { supporterOrder } from '../../lib/api/crossovers';
+import { useCrossovers } from '../events/useCrossovers';
 import { ownRestingText } from '../character/activity-status';
 import { campViewReason } from '../character/actor-text';
 import { CreateCharacter } from '../character/CreateCharacter';
@@ -360,6 +362,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const homeKey = homeGateway && owner ? requestAccount + ':' + owner.gladiatorId : null;
   const seasonScope = !fixture && requestAccount !== undefined ? requestAccount ?? 'visitor' : null;
   const season = useSeasonPass(seasonScope, gateway.seasonPass, nowMs, supporterReadKey(owner));
+  const crossoverScope = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' && gateway.crossovers
+    ? `${requestAccount}:${owner.gladiatorId}` : null;
+  const crossoverInvalidation = JSON.stringify([supporterReadKey(owner), owner?.inbox?.unread, owner?.inbox?.newNotifications, owner?.progression.xp]);
+  const crossovers = useCrossovers(crossoverScope, gateway.crossovers, clock, crossoverInvalidation);
   const menus = menusFor(viewer, { seasonalShop: season.pass?.phase === 'sale', homes: !!homeGateway });
   const [messagesRequest, setMessagesRequest] = useState<MessagesRequest | null>(null);
   const messageRequests = useRef(0);
@@ -701,8 +707,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     send: command => gateway.command<SendFeedbackValue>(command),
     clock,
   } : undefined), [feedbackOn, gateway, clock]);
-  const receiptsKey = supporterReadKey(owner);
-  const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows((await reads.supporterShop()).orders, clock)) : undefined, [reads, clock, receiptsKey]);
+  const eventOrders = crossovers.read?.orders;
+  const receiptsKey = JSON.stringify([supporterReadKey(owner), eventOrders]);
+  const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows([
+    ...(await reads.supporterShop()).orders, ...(eventOrders ?? []).map(supporterOrder),
+  ], clock)) : undefined, [reads, clock, receiptsKey]);
   const messaging = useMemo<MessagingActions | undefined>(() => reads ? {
     feedback,
     homeInvites: homeGateway && homeKey ? {
@@ -991,6 +1000,21 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false }));
   };
   const seasonShop = { pass: season.pass, failed: season.failed, focused: seasonShopFocus, refreshPass: season.refresh, onBack: openSeasonGift };
+  const ownerMessaging = messaging && crossoverScope && gateway.crossovers ? { ...messaging, crossovers: {
+    scope: crossoverScope, load: gateway.crossovers, clock, invalidation: crossoverInvalidation,
+    shop: () => {
+      openSupporter();
+      window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-event-sale-heading]')?.focus({ preventScroll: false }));
+    },
+    schedule: () => show('schedule'),
+    looks: openLooks, titles: openTitlePicker,
+  } } : messaging;
+  const crossoverShop = crossoverScope ? {
+    read: crossovers.read, refresh: crossovers.refresh,
+    onEvent: (eventMessageId: number) => {
+      setMessagesRequest({ tab: 'messages', n: ++messageRequests.current, account: requestAccount, owner: choiceKey, eventMessageId });
+    },
+  } : undefined;
   const content = (id: MenuId) => {
     switch (id) {
       case 'gladiator': return <OwnShowoff actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
@@ -1015,7 +1039,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}
         initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} onSectionRequestHandled={sectionRequestHandled}
         paymentReturn={shownPaymentReturn} onReturnHandled={returnHandled}
-        openLooks={openLooks} seasonShop={seasonScope ? seasonShop : undefined} />
+        openLooks={openLooks} seasonShop={seasonScope ? seasonShop : undefined} crossovers={crossoverShop} />
         : season.pass?.phase === 'sale' ? <VisitorSeasonShop season={seasonShop} /> : null;
       // Anyone browses; the command gateway is a player's only, so a visitor's or a new account's panel cannot send one.
       case 'market': return reads ? <MarketPanel key={ownerId ?? viewer} reads={reads} gateway={viewer === 'player' ? gateway : null} owner={owner} viewer={viewer}
@@ -1052,7 +1076,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       <h1 className={styles.sr}>Cloudiator — Hearthstone Camp</h1>
       <MenuRail menus={menus} state={{ revealed: railShown, open }} place={prefs.place} send={send} onToggle={id => send({ toggle: id })}
         zoom={sceneUnavailable ? null : direction => bridge.emit('camera-zoom', { direction })} />
-      <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={messaging} daily={daily} messagesRequest={currentMessagesRequest}
+      <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={ownerMessaging} daily={daily} messagesRequest={currentMessagesRequest}
         season={seasonScope && owner && viewer === 'player' ? { view: season, scope: seasonScope, gladiatorId: owner.gladiatorId, gateway,
           request: seasonGift, onShop: openSeasonShop, onLooks: openLooks } : undefined}
         visitorSeason={seasonScope ? { view: season, request: seasonGift, onShop: openSeasonShop } : undefined}
@@ -1158,6 +1182,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       {friends.replay && <FriendSparScene replay={friends.replay} readLooks={reads?.looks} onClose={closeFriends} />}
       {titleOpen && pickerOwner && reads && (
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}
+          crossoverEvent={crossovers.read?.event ?? null}
           onClose={closeTitle} />
       )}
       {rolesOpen && owner && <RolePicker key={owner.gladiatorId} owner={owner} rules={game.rules} gateway={gateway} onClose={closeRoles}

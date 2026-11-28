@@ -112,7 +112,7 @@ $$;
 create or replace function private.raid_accept_segment(job uuid,result jsonb) returns boolean
 language plpgsql volatile security invoker set search_path='' as $$
 declare j private.jobs%rowtype; r private.raid_runs%rowtype; a public.activities%rowtype; segment integer; stage jsonb;
-  frozen_roles jsonb; offsets integer[]; idx integer; limit_idx integer; stages jsonb:='[]';
+  frozen_roles jsonb; offsets integer[]; idx integer; limit_idx integer; stages jsonb:='[]'::jsonb;
   previous jsonb; saved jsonb; active jsonb; unit jsonb; member jsonb; outcome jsonb; loot jsonb; cue jsonb; log jsonb;
   expected_crew integer; actual_crew integer; won boolean; boss_entered boolean; paid boolean; prior_cue_ms integer;
   guard_row record; slot_end bigint; end_state boolean; raid_cleared boolean; settled_count integer;
@@ -614,7 +614,7 @@ $$;
 create or replace function private.raid_settlement_result(activity uuid,prepared jsonb) returns jsonb
 language plpgsql volatile security invoker set search_path='' as $$
 declare a public.activities%rowtype; g public.gladiators%rowtype; snapshot jsonb; info jsonb; gifts jsonb; applied jsonb;
-  items jsonb:='[]'; entry jsonb; overflow jsonb; skill jsonb; role_key text; previous integer; credit integer; next_level integer;
+  items jsonb:='[]'::jsonb; entry jsonb; overflow jsonb; skill jsonb; role_key text; previous integer; credit integer; next_level integer;
   member jsonb; middle_used integer; total_used integer; awarded_xp bigint; end_ms bigint; chest boolean; held public.potion_set_asides%rowtype;
 begin
   select * into a from public.activities x where x.id=activity;
@@ -717,8 +717,9 @@ begin
   else update public.potion_set_asides s set units=available where s.activity_id=activity; end if;
 end $$;
 
+-- VOLATILE: reads the clock (AGENTS.md rule, db lint 2026-11-28).
 create or replace function public.raids_read(actor_id uuid) returns jsonb
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql volatile security invoker set search_path='' as $$
 declare gid uuid; slot bigint; week_ms bigint; book jsonb; active uuid; history jsonb; raid_week private.raid_weeks%rowtype;
   aerie_week private.raid_weeks%rowtype; now_ms bigint:=private.planning_now_ms(); rested text;
 begin
@@ -759,8 +760,9 @@ begin
     'booking',book,'questStep',private.raid_quest_step(gid),'activeActivityId',active,'results',history,'rested',rested));
 end $$;
 
+-- VOLATILE: reads the clock (AGENTS.md rule, db lint 2026-11-28).
 create or replace function public.raid_run_read(actor_id uuid,activity_id uuid) returns jsonb
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql volatile security invoker set search_path='' as $$
 declare r private.raid_runs%rowtype; end_ms bigint; now_ms bigint:=private.planning_now_ms(); result jsonb; history jsonb;
   state text;
 begin
@@ -2035,7 +2037,7 @@ begin
           and r.dungeon_id=a.requested->>'dungeonId'
           and member.outcome->>'activityId'=a.id::text and member.outcome->>'gladiatorId'=a.gladiator_id::text
       union all
-      select private.raid_settlement_input(a.id)->'rewards','v4'
+      select private.raid_settlement_input(a.id)->'rewards','"v4"'::jsonb
         where a.resolved_kind='raid' and private.raid_settlement_input(a.id) is not null
     ) p on true
     join public.gladiators g on g.id=a.gladiator_id
@@ -2790,4 +2792,23 @@ grant execute on function
   to service_role;
 
 notify pgrst,'reload schema';
+-- Restated from SQL24 (its latest definition): the raid rescue counter starts at 0 like every stored counter
+-- (tests/db/titles.test.ts 'counts the measures', 2026-11-28).
+create or replace function private.title_measures(gid uuid, at_ms bigint) returns jsonb
+language sql stable security invoker set search_path='' as $$
+  select '{"expeditions-won":0,"woodland-won":0,"outpost-won":0,"mountain-won":0,"trainings":0,"arena-wins":0,"arena-streak":0,
+      "arena-best-streak":0,"tournament-finals":0,"tournament-wins":0,"season-top-three":0,"season-firsts":0,"gold-v1":0,"gold-v2":0,
+      "dungeon-clears":0,"wolf-den-clears":0,"raider-stronghold-clears":0,"troll-hall-clears":0,
+      "items-owned":0,"rare-items":0,"tiers-of-one":0,"rarities-of-one":0,"prince-tavin-rescued":0}'::jsonb
+    ||coalesce((select jsonb_object_agg(c.counter,c.value) from public.title_counters c where c.gladiator_id=g.id),'{}'::jsonb)
+    ||jsonb_build_object(
+      'gold-earned',coalesce((select c.value from public.title_counters c where c.gladiator_id=g.id and c.counter='gold-v2'),0)
+        +coalesce((select c.value from public.title_counters c where c.gladiator_id=g.id and c.counter='gold-v1'),0)/4,
+      'days-in-camp',floor((title_measures.at_ms-g.created_at_ms)::numeric/86400000)::bigint,
+      'founder',case when g.created_at_ms<private.founder_cutoff_ms()
+        and not exists(select 1 from private.bots r where r.gladiator_id=g.id) then 1 else 0 end,
+      'banner',case when exists(select 1 from public.owned_cosmetics o where o.gladiator_id=g.id and o.catalog_id='banner') then 1 else 0 end)
+  from public.gladiators g where g.id=title_measures.gid
+$$;
+
 commit;

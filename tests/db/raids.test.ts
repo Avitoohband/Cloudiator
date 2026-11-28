@@ -276,6 +276,8 @@ describe('Raid departures and quest gates', () => {
     expect(candidate).toBeGreaterThanOrEqual(0);
     const seeded = candidate.toString(16).padStart(64, '0'), result = search[candidate], boss = result.stages[3];
     await sql.begin(async q => {
+      // Fixture only: the guard_job trigger keeps a job's seed and input immutable (as arena-evenings.test.ts does).
+      await q`set local session_replication_role = replica`;
       await q`update private.raid_runs set seed=${seeded},seats=${q.json(seats as never)} where id=${base.id}`;
       await q`update private.jobs j set seed=${seeded},input=private.raid_segment_input(r,1)
         from private.raid_runs r where r.id=${base.id} and j.dedupe_key=('raid:'||r.id||':1')`;

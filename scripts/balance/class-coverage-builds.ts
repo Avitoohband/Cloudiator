@@ -33,6 +33,7 @@ export type CoverageKit = {
   maxTier: GearTier;
   uncommonSlots?: readonly EquipmentSlot[];
   weaponUpgrade?: 1;
+  goldShop?: true;
 };
 const sources: Record<GearTier, string> = {
   1: 'Gold shop', 5: 'Gold shop', 10: 'Gold shop', 15: 'Slatewater Ford', 17: 'Siltgate Cistern', 20: 'Cinderstep Pass',
@@ -88,7 +89,8 @@ function piece(entry: CatalogItem, ownerId: string, upgrade?: 1): ItemInstance {
 }
 
 function validatedKit(level: number, classId: ClassId, roleId: CoverageRole, kit: CoverageKit, ownerId: string): BuildSnapshot {
-  const { stance, weapons, armor } = buildPreference(classId, roleId);
+  const { stance, weapons, armor: preferredArmor } = buildPreference(classId, roleId);
+  const armor = kit.goldShop ? allArmor : preferredArmor;
   // At 30 the 140-point cap includes 10 additional Training points over this prior-report anchor.
   const points = 10 + 4 * level;
   const allocations = classAllocations(classId, points);
@@ -99,6 +101,7 @@ function validatedKit(level: number, classId: ClassId, roleId: CoverageRole, kit
     const upgradeRarity = kit.uncommonSlots?.includes(slot);
     return pool.filter(entry => entry.slot === slot && entry.tier >= Math.min(10, kit.maxTier)
       && entry.tier <= kit.maxTier && families.includes(familyOf(entry))
+      && (!kit.goldShop || (entry.tier === kit.maxTier && entry.moneyPrice !== null))
       && (entry.rarity === 'common' || (upgradeRarity && entry.rarity === 'uncommon')));
   };
   const weaponDps = (entry: CatalogItem) => {

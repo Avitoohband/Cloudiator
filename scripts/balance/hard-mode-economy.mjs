@@ -11,6 +11,7 @@ const rarityLifts = [.05, .10];
 const upperDepth = { 'siltgate-cistern': 15, 'ashvault-foundry': 20, 'skychain-bastion': 25 };
 const totals = ['money', 'xp', 'cash', 'gearCount', 'rares'];
 const gate = .10;
+const schedule = (deep, one, two, three) => [deep, one, null, two, null, three, null];
 
 /** Exact expected rewards from per-attempt means and independent day seeds. */
 export function projectCalendar(weeks, slots, mode, bonusShare) {
@@ -64,8 +65,32 @@ function expectedSlot(row, sampleCount, candidate, kind) {
     normal: toAverage(row.normal), hard: toAverage(row.hard[candidate]) };
 }
 
-function casesFor({ rows, selected, samples }) {
+function referenceCases(references, selected, samples) {
+  assert(Array.isArray(references) && references.length > 0);
+  const deep = [];
+  const dungeons = [];
+  for (const row of references) {
+    const kind = row.group.startsWith('deep-') ? 'deep' : 'dungeon';
+    const slot = expectedSlot(row, samples, selected[row.group], kind);
+    if (kind === 'deep') deep.push(slot);
+    else dungeons.push({ group: row.group, slot });
+  }
+  const depth25 = deep.find(slot => slot.id === 'prepared-deep-25-guardian');
+  assert(depth25, 'Missing the registered Deep 25 Guardian reference');
+  const oneSite = dungeons.map(({ slot }) => ({ id: slot.id, slots: schedule(null, slot, slot, slot) }));
+  const allSites = dungeons.filter(({ group }) => group.startsWith('skychain-bastion:')).map(({ group, slot }) => {
+    const [, mode, size] = group.split(':');
+    const [siltgate, ashvault] = ['siltgate-cistern', 'ashvault-foundry'].map(site =>
+      dungeons.find(reference => reference.group === `${site}:${mode}:${size}`)?.slot);
+    assert(siltgate && ashvault, `Incomplete three-site reference for ${slot.id}`);
+    return { id: `${depth25.id}+${slot.id}-three-sites`, slots: schedule(depth25, siltgate, ashvault, slot) };
+  });
+  return [...oneSite, ...allSites, ...deep.map(slot => ({ id: slot.id, slots: schedule(slot, null, null, null) }))];
+}
+
+function casesFor({ rows, references, selected, samples }) {
   assert(Number.isSafeInteger(samples) && samples > 0);
+  if (references !== undefined) return referenceCases(references, selected, samples);
   const deepById = new Map(rows.filter(row => row.group.startsWith('deep-')).map(row => [
     row.id, expectedSlot(row, samples, selected[row.group], 'deep'),
   ]));
@@ -81,7 +106,6 @@ function casesFor({ rows, selected, samples }) {
     assert(slot, `Missing Deep row ${id}`);
     return slot;
   };
-  const schedule = (deep, one, two, three) => [deep, one, null, two, null, three, null];
   const rowsWithOneSite = dungeons.flatMap(d => {
     const depth = upperDepth[d.site];
     if (depth === undefined) return [{ id: d.slot.id, slots: schedule(null, d.slot, d.slot, d.slot) }];
@@ -114,7 +138,7 @@ function compare(normal, variant) {
     pass: cash === null ? variant.cash <= normal.cash : cash <= gate };
 }
 
-function project(report) {
+export function project(report) {
   const fixtures = casesFor(report);
   const calendars = fixtures.flatMap(({ id, slots }) => horizons.flatMap(days => {
     const normal = projectCalendar(days / 7, slots, 'normal', 1);
@@ -150,7 +174,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const registration = {
     evidence, sourceSha256: createHash('sha256').update(bytes).digest('hex'), seed: report.seed, samples: report.samples,
     hardAffects: 'One Deep attempt where the fixture permits it, and up to three dungeon runs per week, sharing one owner claim.',
-    unchangedActivities: 'Three afternoons per dungeon week are allocated to the same other activity in both schedules. Its payouts and costs are omitted. The other activity is not simulated.',
+    unchangedActivities: report.references
+      ? 'Other afternoons are held constant in both schedules. Their payouts and costs are omitted.'
+      : 'Three afternoons per dungeon week are allocated to the same other activity in both schedules. Its payouts and costs are omitted. The other activity is not simulated.',
     levels: 'Entry kits in the registered fight samples. Each slot uses its own fixed depth or site fixture. These schedules are fixed-fixture expectations across the affected content and do not model leveling or switching gear.',
     currency: 'Potions spent and full-bag liquidation valuation from matched combat samples. Stamina uses unchanged base costs. An overload surcharge is also identical within a matched fixture.',
     lift: 'Five points uses half the measured ten-point marginal reward in expectation. This is not a second set of direct rarity-roll counts.',

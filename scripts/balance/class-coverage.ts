@@ -349,4 +349,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   else parentPort!.postMessage((workerData as TrialCase[]).map(cell => measureCell(cell)));
 }
 
-export { describeCase, makeCases, measureCell, seedAt };
+export { describeCase, makeCases, measureCell, seedAt, snapshot };

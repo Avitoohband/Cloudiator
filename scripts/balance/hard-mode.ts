@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { makeCases } from './class-coverage.ts';
+import { makeCases, snapshot } from './class-coverage.ts';
 import { coverageBuild, coverageClasses, coverageRoles } from './class-coverage-builds.ts';
-import { DUNGEON_TEAMMATE_ROLES } from './class-coverage-party.ts';
+import { DUNGEON_TEAMMATE_ROLES, upperDungeonReferences } from './class-coverage-party.ts';
+import type { DeepDepth } from '../../supabase/functions/_shared/contracts/commands.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { catalogItem } from '../../supabase/functions/_shared/domain/catalog.ts';
 import { hiredRolesFor, planDungeonRun, type DungeonRunInput, type DungeonSeat } from '../../supabase/functions/_shared/domain/dungeon.ts';
@@ -11,11 +12,13 @@ import { planExpedition } from '../../supabase/functions/_shared/domain/expediti
 import { salvageYield } from '../../supabase/functions/_shared/domain/forge.ts';
 import { HARD_RARITY_LIFT, type HardBossPressure } from '../../supabase/functions/_shared/domain/hard-mode.ts';
 import type { LootGrant } from '../../supabase/functions/_shared/domain/inventory.ts';
+import { DEFAULT_HEALTH_POTION_BELOW } from '../../supabase/functions/_shared/domain/potions.ts';
+import { PVE_VERSION } from '../../supabase/functions/_shared/domain/pve-profile.ts';
 import { seededRandom } from '../../supabase/functions/_shared/domain/random.ts';
 import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4.ts';
 import { wilson } from './sims.ts';
 
-const candidates = {
+const baseCandidates = {
   cadence: { health: 1, interval: 1 },
   health: { health: 1.06, interval: 1 },
   heavier: { health: 1.15, interval: 1 },
@@ -28,9 +31,23 @@ const candidates = {
   longer: { health: 1.40, interval: 1 },
   quickerLonger: { health: 1.40, interval: .85 },
 } satisfies Record<string, HardBossPressure>;
+const extraCandidates = {
+  swift: { health: 1, interval: .75 },
+  swiftStrike: { health: 1, interval: .75, damage: 1.20 },
+  swiftHeavyStrike: { health: 1, interval: .75, damage: 1.50 },
+  wound: { health: 1, interval: 1, damage: 1.50 },
+  severe: { health: 1, interval: .80, damage: 1.85 },
+  severeTempo: { health: 1, interval: .70, damage: 2.10 },
+  shortStrike: { health: .90, interval: 1, damage: 1.22 },
+  shortTempo: { health: .87, interval: .95, damage: 1.30 },
+  shortWound: { health: .85, interval: 1, damage: 1.45 },
+  shortSevere: { health: .80, interval: .92, damage: 1.65 },
+} satisfies Record<string, HardBossPressure>;
+const candidates = { ...baseCandidates, ...extraCandidates };
 type Candidate = keyof typeof candidates;
 const heldSeed = 'hard-mode:2026-11-27:held';
 const freshSeed = 'hard-mode:2026-11-27:fresh:1';
+const preparedFreshSeed = 'hard-mode:2026-11-28:fresh:2';
 const standardBands = [[.20, .85], [.45, .95], [.55, .97]] as const;
 const challengeBands = [[.25, .75], [.35, .85]] as const;
 const legacyTiers = { 'wolf-den': 1, 'raider-stronghold': 5, 'troll-hall': 10 } as const;
@@ -38,6 +55,41 @@ type Band = readonly [number, number];
 type Cell = { id: string; group: string; seedKey: string; band: Band } & ({
   kind: 'deep'; input: Parameters<typeof planExpedition>[0];
 } | { kind: 'dungeon'; input: DungeonRunInput; upper: boolean });
+type Human = Extract<DungeonSeat, { kind: 'human' }>;
+
+function preparedCells(): Cell[] {
+  const depths = [15, 20, 25, 30] as const satisfies readonly DeepDepth[];
+  const shopTiers = Object.values(CATALOG_V1.items).filter(item => item.rarity === 'common' && item.moneyPrice !== null)
+    .map(item => item.tier);
+  const shopKit = (level: number) => ({
+    maxTier: Math.max(...shopTiers.filter(tier => tier <= level)) as Parameters<typeof coverageBuild>[3]['maxTier'],
+    goldShop: true as const,
+  });
+  const potions = { count: 2, belowPercent: DEFAULT_HEALTH_POTION_BELOW } as const;
+  const deep = depths.flatMap(depth => coverageClasses.map((classId): Cell => {
+    const kit = coverageBuild(depth, classId, 'none', shopKit(depth));
+    const group = `deep-${depth}`;
+    return { id: `prepared-${group}-${classId}`, kind: 'deep', group, seedKey: group, band: [.50, .95],
+      input: snapshot({ kind: 'deep', depth }, depth, kit.worn, kit.build, null, potions.count) };
+  }));
+  const upper = upperDungeonReferences().map((ref): Cell => {
+    const { dungeonId, mode, humans: count, level } = ref;
+    const id = `prepared-${dungeonId}-${mode}-${count}`;
+    const humans: Human[] = coverageClasses.slice(0, count).map((classId, seat) => {
+      const role = DUNGEON_TEAMMATE_ROLES[classId];
+      const kit = coverageBuild(level, classId, role.id, shopKit(level), classId);
+      return { seat: seat as Human['seat'], kind: 'human', gladiatorId: classId, activityId: `activity-${classId}`,
+        name: classId, level, build: kit.worn, targetPriority: 'lowest-health', healthPotion: potions,
+        pve: { version: PVE_VERSION, role, build: kit.build } };
+    });
+    const hires: DungeonSeat[] = hiredRolesFor(humans.map(human => human.build.stance)).map((role, index) =>
+      ({ kind: 'hireling', seat: (humans.length + index) as 1 | 2, role }));
+    return { id, kind: 'dungeon', upper: true, group: `${dungeonId}:${mode}:${count}`, seedKey: `${dungeonId}:${mode}`,
+      band: mode === 'challenge' ? challengeBands[count - 2] : standardBands[count - 1],
+      input: { ...ref.input, runId: id, seats: [...humans, ...hires] } };
+  });
+  return [...deep, ...upper];
+}
 
 function cells(): Cell[] {
   const upper = makeCases().flatMap((cell): Cell[] => {
@@ -150,65 +202,117 @@ function measure(cell: Cell, seedPrefix: string, samples: number, candidate?: Ca
 }
 
 type Result = ReturnType<typeof measure>;
-type Row = { id: string; group: string; band: Band; upper: boolean; normal: Result; hard: Partial<Record<Candidate, Result>> };
+type Row = { id: string; group: string; band: Band; upper: boolean; prepared?: true; normal: Result; hard: Partial<Record<Candidate, Result>> };
 type Selected = Record<string, Candidate>;
 const candidateNames = Object.keys(candidates) as Candidate[];
-const phase = (fresh: boolean) => fresh ? { seed: freshSeed, samples: 512 } : { seed: heldSeed, samples: 96 };
+const baseCandidateNames = Object.keys(baseCandidates) as Candidate[];
+const phase = (fresh: boolean, prepared: boolean) => fresh
+  ? { seed: prepared ? preparedFreshSeed : freshSeed, samples: 512 }
+  : { seed: heldSeed, samples: prepared ? 256 : 96 };
+const legacySelections = { 'wolf-den': 'cadence', 'raider-stronghold': 'cadence', 'troll-hall': 'health' } satisfies Selected;
 
-function runPartition(fresh: boolean, selected: Selected, worker: number, workers: number, previous?: string): Row[] {
-  const { seed, samples } = phase(fresh);
-  const original: Row[] = previous ? JSON.parse(readFileSync(previous, 'utf8')).rows : [];
+function runPartition(fresh: boolean, prepared: boolean, selected: Selected, worker: number, workers: number, previous?: string): Row[] {
+  const { seed, samples } = phase(fresh, prepared);
+  const original: Row[] = previous ? JSON.parse(readFileSync(previous, 'utf8'))[prepared ? 'references' : 'rows'] : [];
   const prior = new Map(original.map(row => [row.id, row]));
-  return cells().filter((_cell, index) => index % workers === worker).map(cell => ({
-    id: cell.id, group: cell.group, band: cell.band, upper: cell.kind === 'dungeon' && cell.upper,
-    normal: prior.get(cell.id)?.normal ?? measure(cell, seed, samples),
-    hard: Object.fromEntries((fresh ? [selected[cell.group]] : candidateNames)
-      .map(name => [name, prior.get(cell.id)?.hard[name] ?? measure(cell, seed, samples, name)])),
-  }));
+  const fixtures = prepared ? [...preparedCells(), ...(fresh ? cells() : [])] : cells();
+  return fixtures.filter((_cell, index) => index % workers === worker).map(cell => {
+    const old = prior.get(cell.id);
+    const canExtend = prepared && old?.upper && old.normal.rate >= cell.band[0]
+      && baseCandidateNames.every(name => referenceFailures(old, old.hard[name]!).length > 0);
+    if (fresh && !Object.hasOwn(candidates, selected[cell.group])) throw Error(`Missing held selection for ${cell.group}`);
+    const screen = fresh ? [selected[cell.group]] : canExtend ? candidateNames : baseCandidateNames;
+    return {
+      id: cell.id, group: cell.group, band: cell.band, upper: cell.kind === 'dungeon' && cell.upper,
+      ...(cell.id.startsWith('prepared-') ? { prepared: true as const } : {}),
+      normal: old?.normal ?? measure(cell, seed, samples),
+      hard: Object.fromEntries(screen.map(name => [name, old?.hard[name] ?? measure(cell, seed, samples, name)])),
+    };
+  });
 }
 
-function select(rows: Row[]): Selected {
+function referenceFailures(row: Row, result: Result): string[] {
+  return [
+    ...(result.gap > 0 ? ['clear band'] : []),
+    ...(result.wins > row.normal.wins ? ['Hard clears above Normal'] : []),
+    ...(row.upper && (result.median === null || result.median < 25_000 || result.median > 65_000) ? ['upper boss median'] : []),
+    ...(result.maxBossHit > .30 ? ['boss hit cap'] : []),
+    ...(result.timeouts > 0 ? ['timeout'] : []),
+  ];
+}
+
+function referenceMargin(row: Row, result: Result): number {
+  const [floor, ceiling] = row.band;
+  const rate = Math.min(result.rate - floor, ceiling - result.rate, row.normal.rate - result.rate) / (ceiling - floor);
+  if (!row.upper || result.median === null) return rate;
+  return Math.min(rate, (result.median - 25_000) / 40_000, (65_000 - result.median) / 40_000);
+}
+
+function select(rows: Row[], prepared: boolean): Selected {
   const out: Selected = {};
   for (const group of new Set(rows.map(row => row.group))) {
     const members = rows.filter(row => row.group === group);
-    const ranked = candidateNames.map(name => {
+    const ranked = candidateNames.filter(name => members.every(row => row.hard[name])).map(name => {
       const hard = members.map(row => row.hard[name]!);
       return { name, unsafe: hard.filter(row => row.timeouts || row.maxBossHit > .30).length,
+        failedChecks: hard.reduce((count, row, i) => count + referenceFailures(members[i], row).length, 0),
+        margin: Math.min(...hard.map((row, i) => referenceMargin(members[i], row))),
         misses: hard.filter(row => row.gap > 0).length,
         medianMisses: hard.filter((row, i) => members[i].upper && row.median !== null && (row.median < 25_000 || row.median > 65_000)).length,
         noReduction: hard.filter((row, i) => row.rate >= members[i].normal.rate).length, gap: hard.reduce((n, row) => n + row.gap, 0) };
-    }).sort((a, b) => a.unsafe - b.unsafe || a.misses - b.misses || a.medianMisses - b.medianMisses
-      || a.noReduction - b.noReduction || a.gap - b.gap);
+    }).sort((a, b) => a.unsafe - b.unsafe || (prepared
+      ? a.failedChecks - b.failedChecks || a.gap - b.gap || (a.failedChecks === 0 ? b.margin - a.margin : 0)
+      : a.misses - b.misses || a.medianMisses - b.medianMisses || a.noReduction - b.noReduction || a.gap - b.gap));
     out[group] = ranked[0].name;
   }
   return out;
 }
 
+function summarize(rows: Row[], selected: Selected, samples: number) {
+  const confirmed = rows.map(row => ({ ...row, chosen: row.hard[selected[row.group]]! }));
+  return { cells: rows.length, misses: confirmed.filter(row => row.chosen.gap > 0).length,
+    roomCeilingsBelowFloor: confirmed.filter(row => row.chosen.arrivals / samples < row.band[0]).length,
+    noReduction: confirmed.filter(row => row.chosen.rate >= row.normal.rate).length,
+    aboveNormal: confirmed.filter(row => row.chosen.wins > row.normal.wins).length,
+    timeouts: confirmed.reduce((n, row) => n + row.chosen.timeouts, 0),
+    maxBossHit: Math.max(...confirmed.map(row => row.chosen.maxBossHit)),
+    upperMedianMisses: confirmed.filter(row => row.upper && row.chosen.median !== null &&
+      (row.chosen.median < 25_000 || row.chosen.median > 65_000)).length };
+}
+
 if (!isMainThread) {
-  parentPort!.postMessage(runPartition(workerData.fresh, workerData.selected, workerData.worker, workerData.workers, workerData.previous));
+  parentPort!.postMessage(runPartition(workerData.fresh, workerData.prepared, workerData.selected, workerData.worker, workerData.workers, workerData.previous));
 } else if (process.argv[1]?.endsWith('hard-mode.ts')) {
   const [, , stage, output, selection, workerCount = '3'] = process.argv;
-  if ((stage !== 'held' && stage !== 'extend' && stage !== 'fresh') || !output) throw Error('Use hard-mode.ts held OUTPUT, extend OUTPUT HELD_JSON, or fresh OUTPUT HELD_JSON');
-  const fresh = stage === 'fresh';
+  if (!['held', 'extend', 'fresh', 'prepared-held', 'prepared-extend', 'prepared-fresh'].includes(stage) || !output) {
+    throw Error('Use hard-mode.ts held|prepared-held OUTPUT, or extend|fresh|prepared-extend|prepared-fresh OUTPUT HELD_JSON');
+  }
+  const fresh = stage.endsWith('fresh');
+  const prepared = stage.startsWith('prepared-');
   const selected: Selected = fresh ? JSON.parse(readFileSync(selection, 'utf8')).selected : {};
   const workers = Number(workerCount);
   if (!Number.isSafeInteger(workers) || workers < 1) throw Error('Invalid worker count');
   const parts = await Promise.all(Array.from({ length: workers }, (_, worker) => new Promise<Row[]>((resolve, reject) => {
-    const task = new Worker(new URL(import.meta.url), { workerData: { fresh, selected, worker, workers, previous: stage === 'extend' ? selection : undefined } });
+    const task = new Worker(new URL(import.meta.url), { workerData: { fresh, prepared, selected, worker, workers,
+      previous: stage.endsWith('extend') ? selection : undefined } });
     task.once('message', resolve);
     task.once('error', reject);
     task.once('exit', code => { if (code !== 0) reject(Error(`Balance worker exited ${code}`)); });
   })));
   const rows = parts.flat().sort((a, b) => a.id.localeCompare(b.id));
-  const final = fresh ? selected : select(rows);
-  const confirmed = rows.map(row => ({ ...row, chosen: row.hard[final[row.group]]! }));
-  const summary = { cells: rows.length, misses: confirmed.filter(row => row.chosen.gap > 0).length,
-    roomCeilingsBelowFloor: confirmed.filter(row => row.chosen.arrivals / phase(fresh).samples < row.band[0]).length,
-    noReduction: confirmed.filter(row => row.chosen.rate >= row.normal.rate).length,
-    timeouts: confirmed.reduce((n, row) => n + row.chosen.timeouts, 0),
-    maxBossHit: Math.max(...confirmed.map(row => row.chosen.maxBossHit)),
-    upperMedianMisses: confirmed.filter(row => row.upper && row.chosen.median !== null &&
-      (row.chosen.median < 25_000 || row.chosen.median > 65_000)).length };
-  writeFileSync(output, `${JSON.stringify({ ...phase(fresh), candidates, selected: final, summary, rows }, null, 2)}\n`);
-  console.log(JSON.stringify(summary));
+  const references = rows.filter(row => row.prepared);
+  const diagnosticRows = rows.filter(row => !row.prepared);
+  const final = fresh ? selected : { ...(prepared ? legacySelections : {}), ...select(rows, prepared) };
+  const protocol = phase(fresh, prepared);
+  const summary = diagnosticRows.length ? summarize(diagnosticRows, final, protocol.samples) : null;
+  const referenceSummary = prepared ? {
+    ...summarize(references, final, protocol.samples),
+    failures: references.flatMap(row => {
+      const checks = referenceFailures(row, row.hard[final[row.group]]!);
+      return checks.length ? [{ id: row.id, checks }] : [];
+    }),
+  } : undefined;
+  writeFileSync(output, `${JSON.stringify({ ...protocol, candidates, selected: final, summary, referenceSummary,
+    ...(prepared ? { references } : {}), rows: diagnosticRows }, null, 2)}\n`, prepared ? { flag: 'wx' } : undefined);
+  console.log(JSON.stringify({ summary, referenceSummary }));
 }

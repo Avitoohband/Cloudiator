@@ -103,3 +103,10 @@ Use **`supabase/sql/48-rotations.sql`**, based on the latest definitions in SQL4
    **Decided 2026-11-26: Avi approved the recommended answer**
 4. **How far out can a one-off change be made?** Today plus the next three game days **(recommended)**, or a seven-game-day horizon for longer planning. The Deep and dated parties keep their next-afternoon entry points in either version.
    **Decided 2026-11-26: Avi approved the recommended answer**
+
+## Texts added during the build (2026-11-27)
+
+Avi approved all as written: "This day plan changed. Review the latest plan and try again.", "This slot has a booking.
+Open it to make changes.", "This activity is unavailable. Your gladiator will rest instead.", "Saving day plan…",
+"Saving rotation…", "You've reached today's limit for rotation and day plan changes. Try again next game day." and the
+rest reasons "level requirement", "activity unavailable" and "activity locked".

@@ -120,6 +120,20 @@ applied migration against linked history. CLI 2.120.0 printed the dry-run
 filename on stderr in text mode. The JSON checks and linked history readback
 passed for M30. See the [M30 release evidence](docs/operations/release-evidence.md#patch-18-m30-applied--2026-11-08).
 
+## Auth time limits in Edge — approved local guidance
+
+Avi approved this supplement on 2026-11-29 for the `supabase:supabase` skill's
+**Verify your work**. To bound how long an Edge function waits for Supabase
+Auth (`getUser`), pass the time limit through the client's own transport:
+create the verifier client with `global: { fetch }` set to a fetch that
+combines the caller's signal with `AbortSignal.timeout(...)`. A timer or
+signal held outside that fetch does not cancel the SDK's request.
+Observed while fixing S-2.0-02 (2.0 security review): the installed `getUser`
+could be cancelled only through a custom fetch. Tested fix:
+`supabase/functions/_shared/backend/auth-admission.ts` (`authFetch`, five
+seconds), pinned by `tests/backend/auth-admission.test.ts`. The rule as a
+general practice is adopted, not separately tested.
+
 ## Managed Windows Supabase CLI — approved local guidance
 
 Avi approved this supplement on 2026-11-07 for **Supabase CLI**. If managed

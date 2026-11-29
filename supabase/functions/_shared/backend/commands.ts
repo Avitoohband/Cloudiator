@@ -22,6 +22,7 @@ import { isDungeonPartyCommandKind, type DungeonPartiesReadRequest } from '../co
 import { isHomeCommandKind, type HomeCommand, type HomeRead } from '../contracts/homes.ts';
 import { isHomeTrophyId } from '../domain/homes.ts';
 import { PVE_ABILITIES, type PveRoleId } from '../domain/pve-profile.ts';
+import { RAID_QUEST_ID } from '../contracts/raids.ts';
 
 const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -150,9 +151,15 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'create-dungeon-party': {
       const fields = ['dungeonId', 'slotIndex', 'targetGladiatorId'];
       if (Object.hasOwn(value, 'dungeonMode')) fields.push('dungeonMode');
-      valid = shape(...fields) && uuid(value.targetGladiatorId) && dungeonShape(value.dungeonId, value.dungeonMode)
+      const destination = value.dungeonId === 'ironwake-redoubt' ? value.dungeonMode === undefined
+        : value.dungeonId === 'cinder-aerie' ? value.dungeonMode === undefined || oneOf(value.dungeonMode, ['standard', 'challenge'])
+          : dungeonShape(value.dungeonId, value.dungeonMode);
+      valid = shape(...fields) && uuid(value.targetGladiatorId) && destination
         && afternoonIndex(value.slotIndex); break;
     }
+    case 'plan-solo-raid': valid = shape('slotIndex') && afternoonIndex(value.slotIndex); break;
+    case 'cancel-raid': valid = shape('slotIndex', 'expectedVersion') && afternoonIndex(value.slotIndex) && integer(value.expectedVersion, 1); break;
+    case 'accept-quest': case 'finish-quest': valid = shape('questId') && value.questId === RAID_QUEST_ID; break;
     case 'plan-deep': case 'cancel-deep': {
       const fields = value.kind === 'plan-deep' ? ['slotIndex', 'depth'] : ['slotIndex'];
       if (Object.hasOwn(value, 'expectedVersion')) fields.push('expectedVersion');
@@ -228,6 +235,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'build-home': true, 'upgrade-home': true, 'edit-home-trophy': true, 'set-home-invitations': true,
   'send-home-invite': true, 'decline-home-invite': true, 'revoke-home-invite': true,
   'save-pve-role': true, 'save-rotation': true, 'set-rotation-enabled': true, 'set-day-override': true,
+  'plan-solo-raid': true, 'cancel-raid': true, 'accept-quest': true, 'finish-quest': true,
 };
 export const COMMAND_KINDS: readonly GameCommand['kind'][] = Object.keys(SERVED) as GameCommand['kind'][];
 /**
@@ -244,7 +252,7 @@ export type CommandDependencies = {
     | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
     & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead'
-      | 'rotationCommand' | 'scheduleRotationsRead'>>;
+      | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -310,6 +318,13 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
         : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     }
+    if ((exact(body, ['kind']) && body.kind === 'read-raids')
+      || (exact(body, ['kind', 'activityId']) && body.kind === 'read-raid-run' && uuid(body.activityId))) {
+      const result = body.kind === 'read-raids' ? await deps.database.raidsRead?.(actor)
+        : await deps.database.raidRunRead?.(actor, (body.activityId as string).toLowerCase());
+      return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
+        : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+    }
     if (exact(body, ['kind']) && body.kind === 'read-supporter-shop') {
       const result = await deps.database.supporterShopRead(actor);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
@@ -330,6 +345,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     }
     if (command.kind === 'plan-deep' || command.kind === 'cancel-deep') {
       const result = await deps.database.deepCommand?.(actor, command);
+      return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
+        : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+    }
+    if (command.kind === 'plan-solo-raid' || command.kind === 'cancel-raid' || command.kind === 'accept-quest' || command.kind === 'finish-quest') {
+      const result = await deps.database.raidsCommand?.(actor, command);
       return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
         : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     }

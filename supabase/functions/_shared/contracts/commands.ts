@@ -7,6 +7,7 @@ import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
 import type { HomeCommand } from './homes.ts';
 import type { SavePveRoleCommand } from './roles.ts';
+import type { RaidsCommand } from './raids.ts';
 import type { RotationCommand } from './rotations.ts';
 
 export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound'] as const;
@@ -55,7 +56,7 @@ export type Equipment = Record<EquipmentSlot, string | null>;
 export type ApiErrorCode = 'unauthenticated' | 'invalid' | 'conflict' | 'processing' | 'insufficient-funds' | 'inventory-full' | 'sold' | 'expired' | 'not-found' | 'rate-limited' | 'unavailable' | 'daily-limit'
   | 'level-required' | 'action-limit' | 'owned' | 'redeemed' | 'paused'
   | 'player-unavailable' | 'friends-full' | 'requests-full' | 'replay-expired'
-  | 'already-in-party' | 'afternoon-started'
+  | 'already-in-party' | 'afternoon-started' | 'tournament-conflict' | 'raid-cleared' | 'raid-attempts-used'
   | 'trophy-unavailable' | 'invite-limit' | 'invite-pair-limit' | 'invite-open-limit' | 'disabled';
 export type CommandResult<T> = { ok: true; receiptId: string; value: T } | { ok: false; code: ApiErrorCode; retryAfterMs?: number };
 /**
@@ -122,7 +123,8 @@ export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; d
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
 export type ForgeValue = { itemId: string; upgrade: number; salvageSpent: number; salvageLeft: number };
 /** Actor identity is supplied by a verified session, never by any command field. */
-export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | HomeCommand | SavePveRoleCommand | RotationCommand | (Operation & (
+export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | HomeCommand | SavePveRoleCommand
+  | RotationCommand | RaidsCommand | (Operation & (
   // `appearance` is the look chosen at creation (supabase/functions/_shared/domain/appearance.ts). Absent (an older open tab): the
   // gladiator is stored with no appearance, the legacy look.
   | { kind: 'create-character'; name: string; classId: ClassId; allocation: Attributes; appearance?: Appearance }

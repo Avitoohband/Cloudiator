@@ -36,13 +36,17 @@ import styles from './shell.module.css';
 const DungeonView = dynamic(() => import('../dungeon/DungeonView').then(module => module.DungeonView), {
   ssr: false, loading: () => <p role="status">Loading the dungeon…</p>,
 });
+const RaidRun = dynamic(() => import('../raids/RaidRun').then(module => module.RaidRun), {
+  ssr: false, loading: () => <p role="status">Loading the replay…</p>,
+});
 
 /** The camp view, which takes the keyboard when the scene had no opener to give it back to. */
 const focusCamp = () => document.querySelector<HTMLElement>('[data-camp-view] [role="application"]')?.focus({ preventScroll: true });
 
-export function SceneOverlay({ view, gateway, state, fixture = false, onClose, onWatch, bouts, onReplace, tournamentSamples = [], historyName, onBackToDeep }: {
+export function SceneOverlay({ view, gateway, state, fixture = false, onClose, onWatch, bouts, onReplace, tournamentSamples = [], historyName, onBackToDeep, onRaidResults }: {
   view: SceneAddress;
   onBackToDeep?: () => void;
+  onRaidResults?: () => void;
   /** The camp's reads: the live gateway, or the fixture preview's once it has loaded (null until then). */
   gateway: GameGateway | null;
   state: GameUiState;
@@ -87,7 +91,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
   // a bracket's bouts are chapters of one scene (`sceneKeyOf`).
   const named = namedScene(view);
   // A replay's stage is a chapter of the loaded activity too: replace its address without rereading its timeline or looks.
-  const sceneKey = named?.kind === 'expedition' || named?.kind === 'replay' || named?.kind === 'dungeon' || named?.kind === 'deep'
+  const sceneKey = named?.kind === 'expedition' || named?.kind === 'replay' || named?.kind === 'dungeon' || named?.kind === 'deep' || named?.kind === 'raid'
     ? `${named.kind}|${named.activityId}` : sceneKeyOf(view);
   const shownKey = useRef(sceneKey);
   useLayoutEffect(() => {
@@ -162,7 +166,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
   // timeline twice and restarting the replay.
   const loading = !reads || state.session.status === 'loading' || state.viewer === 'loading';
   return (
-    <dialog ref={dialog} className={styles.scene} aria-label={view.kind === 'expedition' ? 'Expedition' : view.kind === 'dungeon' ? 'Dungeon' : view.kind === 'deep' ? 'The Deep' : 'Replay'}
+    <dialog ref={dialog} className={styles.scene} aria-label={view.kind === 'expedition' ? 'Expedition' : view.kind === 'dungeon' ? 'Dungeon' : view.kind === 'deep' ? 'The Deep' : view.kind === 'raid' ? 'Raid' : 'Replay'}
       // Escape asks the scene to close: the address goes back to the camp, and the dialog stays open (with the focus in
       // it) until the scene unmounts and gives the focus back to its opener (Task 23.5: a native close would drop the
       // focus to <body> until then). Should the browser close it anyway, follow that into the address. The close event
@@ -204,6 +208,10 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
               : <DungeonView key={viewKey} reads={reads} activityId={named.activityId} fixture={fixture} play={named.play ?? null}
                   onPlay={play => onReplace({ kind: 'dungeon', activityId: named.activityId, ...(play ? { play } : {}), ...origin })}
                   revision={state.revision} world={state.world} owner={owner} overCamp rules={state.rules} />
+            : named.kind === 'raid' ? loading ? <p role="status">Loading the replay…</p>
+              : gateway && player && !fixture ? <RaidRun key={viewKey} gateway={gateway} activityId={named.activityId} clock={state.clock}
+                play={named.play === 'trip'} onPlay={play => onReplace({ kind: 'raid', activityId: named.activityId, ...(play ? { play: 'trip' } : {}), ...origin })}
+                onResults={onRaidResults} /> : <BattleReplay view={{ kind: 'unavailable', reason: 'not-found' }} headingLevel={2} />
             : loading ? <p role="status">Loading the expedition…</p>
               : <ExpeditionView key={viewKey} reads={reads} activityId={named.activityId} fixture={fixture} play={named.play ?? null}
                 deep={named.kind === 'deep'} onBackToDeep={onBackToDeep}

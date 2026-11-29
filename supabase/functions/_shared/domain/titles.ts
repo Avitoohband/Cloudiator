@@ -13,7 +13,7 @@ export type TitleMeasure = 'founder' | 'days-in-camp' | 'banner' | 'expeditions-
   | 'award'
   // Patch 2.0: the fenced rules switch grants Pioneer once to the qualifying prelaunch population.
   | 'pioneer-release'
-  | 'event-expedition-days' | 'deep-depth-30';
+  | 'event-expedition-days' | 'deep-depth-30' | 'prince-tavin-rescued';
 export type TitleDefinition = { id: string; name: string; family: TitleFamily; rule: string; measure: TitleMeasure;
   threshold: number; tier: 1 | 2 | 3 | null };
 
@@ -64,6 +64,7 @@ export const TITLES_V1: readonly TitleDefinition[] = freezeDomain([
   row('moneyed', 'Moneyed', 'wealth', '1,000 gold earned', 'gold-earned', 1000, 1),
   row('patrician', 'Patrician', 'wealth', '4,000 gold earned', 'gold-earned', 4000, 2),
   row('croesus', 'Croesus', 'wealth', '12,000 gold earned', 'gold-earned', 12000, 3),
+  row('aerie-rescuer', 'Aerie rescuer', 'dungeons', 'Save Prince Tavin', 'prince-tavin-rescued', 1),
 ]) as readonly TitleDefinition[];
 
 /** The family headings, in the picker's order. */
@@ -79,6 +80,7 @@ export const STORED_COUNTERS: readonly string[] = Object.freeze([
   'arena-best-streak', 'tournament-finals', 'tournament-wins', 'season-top-three', 'season-firsts', 'gold-v1', 'gold-v2',
   'items-owned', 'rare-items', 'tiers-of-one', 'rarities-of-one', 'dungeon-clears',
   'wolf-den-clears', 'raider-stronghold-clears', 'troll-hall-clears',
+  'prince-tavin-rescued',
 ]);
 
 // These titles use the SQL49 settlement evaluator. The ordinary title-rule list stays versioned with its historical evaluator.

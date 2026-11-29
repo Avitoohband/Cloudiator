@@ -3,7 +3,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import type { RotationCalendarDay, RotationCommand, RotationDays, RotationMutationValue, RotationSlot, ScheduleRotationsRead } from '@contracts/rotations';
+import type { RaidBooking, RaidContent } from '@contracts/raids';
+import type { RotationCalendarDay, RotationCommand, RotationDays, RotationMutationValue, RotationSlot, RotationSlotChoice, ScheduleRotationsRead } from '@contracts/rotations';
 import { nextPhaseStart } from '@domain/clock';
 import { isNewDungeonId } from '@domain/catalog-v2';
 import type { Rules } from '@domain/types';
@@ -13,6 +14,7 @@ import { dateText, timeOfDay } from '../../lib/time-format';
 import type { ScheduleParties } from '../dungeon/DungeonPartyPanel';
 import { PanelFooter } from '../paging/PanelFooter';
 import { focusLost, useOutcomeFocus } from '../shell/focus-lost';
+import { raidCost, raidName } from '../raids/raid-state';
 import { calendarChoiceAvailable, forecastCalendar, type ActivityCosts, type PartVerdict } from './rest-stamina';
 import { PHASES, choiceHint, choiceKey, choiceLabel, choicesFor, destination, expeditionXpHint, lockedChoices, optionLabel, scheduleRefusal } from './schedule-text';
 import { restedResultText, slotMark } from './stamina-text';
@@ -35,9 +37,9 @@ type RefreshCalendar = (minimumVersion?: number) => Promise<ScheduleRotationsRea
 
 const repeated = (day: Schedule): RotationDays => [{ ...day }, { ...day }, { ...day }];
 const calendarLabel = (offset: number) => offset === 0 ? 'Today' : offset === 1 ? 'Next game day' : `In ${offset} game days`;
-const displayChoice = (choice: ActivityChoice) => choice.kind === 'deep' ? 'The Deep' : choiceLabel(choice);
+const displayChoice = (choice: RotationSlotChoice) => choice.kind === 'raid' ? raidName(choice.content) : choice.kind === 'deep' ? 'The Deep' : choiceLabel(choice);
 const templateOf = (read: ScheduleRotationsRead) => read.pending?.days ?? read.active ?? read.saved;
-const booked = (slot: RotationSlot) => slot.source === 'party' || slot.source === 'deep';
+const booked = (slot: RotationSlot) => slot.source === 'party' || slot.source === 'deep' || slot.source === 'raid';
 
 function sameAction(previous: RotationCommand, next: Unsent): boolean {
   switch (next.kind) {
@@ -48,12 +50,13 @@ function sameAction(previous: RotationCommand, next: Unsent): boolean {
   }
 }
 
-function SlotCard({ phase, choice, tournament, children, action }: { phase: Phase; choice: ActivityChoice | null; tournament?: boolean; children?: ReactNode; action?: ReactNode }) {
+function SlotCard({ phase, choice, tournament, children, action }: { phase: Phase; choice: RotationSlotChoice | null; tournament?: boolean; children?: ReactNode; action?: ReactNode }) {
   const id = useId();
   return <article className={styles.card} aria-labelledby={id}>
     <h3 id={id}>{PHASE_LABEL[phase]}</h3>
     <div className={styles.choice}>{tournament ? <strong>Tournament</strong> : choice && <><strong>{displayChoice(choice)}</strong>
-      {choice.kind === 'dungeon' && choice.dungeonMode === 'challenge' && <small>Party challenge</small>}</>}</div>
+      {(choice.kind === 'dungeon' && choice.dungeonMode === 'challenge' || choice.kind === 'raid' && choice.mode === 'challenge') && <small>Party challenge</small>}
+      {choice.kind === 'raid' && choice.segment === 2 && <small>Evening continuation</small>}</>}</div>
     {action && <div>{action}</div>}
     {children && <div className={styles.details}>{children}</div>}
   </article>;
@@ -78,10 +81,13 @@ function PickerChoices({ picker, level, rules, change }: { picker: Picker; level
 }
 
 export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gateway, rules, clock, nowMs, slot, costs, parties,
-  deepRequest, onWatchDeep, onTournaments, children }: {
+  deepRequest, onWatchDeep, onTournaments, raidView, raidManagement, children }: {
   read: ScheduleRotationsRead; refreshCalendar: RefreshCalendar; refreshOwner(): Promise<void>;
   owner: OwnerState; gateway: GameGateway; rules: Rules; clock: ClockMode; nowMs: number; slot: number | null; costs: ActivityCosts | null;
   parties?: ScheduleParties; deepRequest: number; onWatchDeep?: (id: string) => void; onTournaments?: () => void; children: ReactNode;
+  raidView?: ReactNode;
+  raidManagement?: { booking: RaidBooking | null; activeActivityId: string | null;
+    open(content: RaidContent, openerId: string, dateId: string): void; watch(activityId: string): void };
 }) {
   const [tab, setTab] = useState<Tab>('legacy');
   const [date, setDate] = useState<number | null>(null);
@@ -222,21 +228,23 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   const saveSlot = (choice: ActivityChoice | null) => picker && void submit({ kind: 'set-day-override', choice, slotIndex: picker.target, expectedVersion: picker.version });
 
   function slotDetails(entry: RotationSlot, warning: PartVerdict) {
-    const mark = entry.choice && entry.status === 'future' && !entry.restReason ? slotMark(warning, entry.choice, rules) : null;
-    const unavailable = entry.status === 'future' && !!entry.choice && !calendarChoiceAvailable(entry, level, rules);
+    const choice = entry.choice;
+    const mark = choice && entry.status === 'future' && !entry.restReason ? slotMark(warning, choice, rules) : null;
+    const unavailable = entry.status === 'future' && !!choice && !calendarChoiceAvailable(entry, level, rules);
     return <>
       <small>{dateAt(entry.slotIndex)}</small>
-      {entry.choice && entry.status === 'future' && <small>{choiceHint(entry.choice, clock, rules, room)}</small>}
+      {choice && entry.status === 'future' && (choice.kind === 'raid' ? choice.segment === 1 && <small>{raidCost(choice.content)} base stamina</small>
+        : <small>{choiceHint(choice, clock, rules, room)}</small>)}
       {entry.status === 'ended' && <small>Slot has ended.</small>}
       {entry.status === 'running' && <small>This slot has started.</small>}
       {entry.status === 'processing' && <small>{scheduleRefusal('processing')}</small>}
-      {booked(entry) && entry.status === 'future' && <small>Booked for this afternoon.</small>}
+      {booked(entry) && entry.phase === 'afternoon' && entry.status === 'future' && <small>Booked for this afternoon.</small>}
       {entry.dayChoice && entry.source === 'override' && <small>Changed for this slot.</small>}
       {booked(entry) && entry.dayChoice && <small>Day plan: {displayChoice(entry.dayChoice)}</small>}
       {(booked(entry) || entry.source === 'override') && entry.baseChoice && <small>Repeating plan: {displayChoice(entry.baseChoice)}</small>}
-      {entry.status !== 'future' && entry.resolvedKind === 'rest' && entry.choice && entry.choice.kind !== 'rest' && <>
-        <small>Day plan: {displayChoice(entry.choice)}</small>
-        {entry.restReason && <small>{restedResultText(owner.name, { planned: entry.choice.kind, reason: entry.restReason }, rules)}</small>}
+      {entry.status !== 'future' && entry.resolvedKind === 'rest' && choice && choice.kind !== 'rest' && <>
+        <small>Day plan: {displayChoice(choice)}</small>
+        {entry.restReason && choice.kind !== 'raid' && <small>{restedResultText(owner.name, { planned: choice.kind, reason: entry.restReason }, rules)}</small>}
       </>}
       {unavailable && <p className="slot-warn">{UNAVAILABLE}</p>}
       {!unavailable && mark?.tone === 'warn' && <p className="slot-warn">{mark.text}<small>{mark.hint}</small></p>}
@@ -248,26 +256,34 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const upcoming = entry.status === 'future' && (slot === null || entry.slotIndex > slot);
     const management = upcoming && entry.phase === 'afternoon' && slot !== null
       && entry.slotIndex * rules.clock.slotMs === nextPhaseStart('afternoon', slot * rules.clock.slotMs);
-    const dungeon = entry.choice?.kind === 'dungeon' ? entry.choice : null;
-    const deepButton = management && !dungeon && gateway.deep && level >= 15 && <button id={`${panelId}-date-${entry.slotIndex}-deep`} type="button" onClick={event => {
+    const choice = entry.choice;
+    const dungeon = choice?.kind === 'dungeon' ? choice : null;
+    const raid = choice?.kind === 'raid' ? choice : null;
+    const deepButton = management && !dungeon && !raid && gateway.deep && level >= 15 && <button id={`${panelId}-date-${entry.slotIndex}-deep`} type="button" onClick={event => {
       rememberOpener(event.currentTarget); setDeep(true);
     }}>The Deep</button>;
     const party = parties?.read.party;
     const partyButton = management && dungeon && parties && (entry.source !== 'party' || party?.slotIndex === entry.slotIndex) && <button type="button" data-party-trigger=""
       disabled={busy} onClick={event => parties.open({ kind: booked(entry) ? 'roster' : 'pick', dungeonId: dungeon.dungeonId,
         dungeonMode: dungeon.dungeonMode, slotIndex: entry.slotIndex }, event.currentTarget)}>{booked(entry) ? 'Dungeon party' : 'Choose party'}</button>;
-    const editButton = upcoming && entry.editable !== false && entry.choice && !booked(entry) && <button id={`${panelId}-date-${entry.slotIndex}-edit`} type="button" disabled={busy}
+    const activityId = entry.status === 'running' ? raidManagement?.activeActivityId : null;
+    const booking = raidManagement?.booking;
+    const raidButton = raid && raidManagement && (activityId ? <button type="button" onClick={() => raidManagement.watch(activityId)}>Watch live</button>
+      : upcoming && booking?.content === raid.content && booking.slotIndex === entry.slotIndex - raid.segment + 1 &&
+        <button id={`${panelId}-raid-${entry.slotIndex}`} type="button" onClick={event => raidManagement.open(raid.content,
+          event.currentTarget.id, `${panelId}-date-${Math.floor(entry.slotIndex / PHASES.length)}`)}>View schedule</button>);
+    const editButton = upcoming && entry.editable !== false && choice && choice.kind !== 'raid' && !booked(entry) && <button id={`${panelId}-date-${entry.slotIndex}-edit`} type="button" disabled={busy}
       aria-label={`${entry.dayChoice ? 'Edit' : 'Change once'} ${PHASE_LABEL[entry.phase]}`}
-      onClick={event => edit(entry.choice!, entry.phase, event.currentTarget, entry)}>{entry.dayChoice ? 'Edit' : 'Change once'}</button>;
+      onClick={event => edit(choice, entry.phase, event.currentTarget, entry)}>{entry.dayChoice ? 'Edit' : 'Change once'}</button>;
     return <SlotCard key={entry.slotIndex} phase={entry.phase} choice={entry.resolvedKind === 'rest' ? { kind: 'rest' } : entry.choice} tournament={entry.resolvedKind === 'tournament'}
-      action={<div className={styles.cardActions}>{editButton}{partyButton}{deepButton}</div>}>{slotDetails(entry, forecast.get(entry.slotIndex) ?? null)}</SlotCard>;
+      action={<div className={styles.cardActions}>{editButton}{partyButton}{deepButton}{raidButton}</div>}>{slotDetails(entry, forecast.get(entry.slotIndex) ?? null)}</SlotCard>;
   }
 
   function calendarPanel(active: RotationCalendarDay) {
     return <>
       <div className={styles.intro}><h2 ref={heading} tabIndex={-1}>Day plans</h2><p>A change here applies only to this slot.</p></div>
       <div className={`${styles.days} ${styles.dates}`}>
-        {read.days.map((entry, index) => <button key={entry.dayIndex} type="button" aria-pressed={active.dayIndex === entry.dayIndex} disabled={busy}
+        {read.days.map((entry, index) => <button id={`${panelId}-date-${entry.dayIndex}`} key={entry.dayIndex} type="button" aria-pressed={active.dayIndex === entry.dayIndex} disabled={busy}
           onClick={() => { resetAttempt(); setDate(entry.dayIndex); }}>{calendarLabel(index)}</button>)}
       </div>
       <p>{dateAt(active.dayIndex * PHASES.length)}{active.rotationDay && <> · <span>{`Rotation day ${active.rotationDay}`}</span></>}</p>
@@ -285,6 +301,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     || choice.kind === 'dungeon' && picker.choice.kind === 'dungeon' && choice.dungeonId === picker.choice.dungeonId);
   const retryingSlot = feedback?.retry?.kind === 'set-day-override' ? feedback.retry : null;
 
+  if (raidView) return raidView;
   return <>
     <div role="group" aria-label="Schedule" className={styles.tabs}>
       <button type="button" aria-pressed={tab === 'days'} disabled={busy} onClick={() => navigate('days')}>Day plans</button>

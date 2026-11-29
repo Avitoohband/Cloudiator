@@ -265,6 +265,36 @@ describe('rotation planning RPCs', () => {
     });
   });
 
+  it('shows both Ironwake reservations over personal pins and reveals the unchanged pins after cancellation', async () => {
+    const owner = await fighter({ firstSlot: MORNING, schedule: ALL_REST });
+    await fixture(async q => {
+      await eligible(q, owner, 27);
+      await q`update private.coordinator set raids_from_slot=${MORNING + 1},pve_roles_from_slot=${MORNING} where singleton`;
+      expect(await send(q, owner, save(0))).toMatchObject({ ok: true });
+      expect(await send(q, owner, pin(1, MORNING + 1, OUTPOST))).toMatchObject({ ok: true });
+      expect(await send(q, owner, pin(2, MORNING + 2, ARENA))).toMatchObject({ ok: true });
+
+      const booking = { kind: 'plan-solo-raid', operationId: randomUUID(), slotIndex: MORNING + 1 };
+      const [{ planned }] = await q`select public.raids_command(${owner.id},${booking.operationId},${q.json(booking)}) as planned`;
+      expect(planned).toMatchObject({ ok: true, value: { version: 1 } });
+      const [, afternoon, evening] = (await read(q, owner)).days[1].slots;
+      expect(afternoon).toMatchObject({ choice: { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment: 1 },
+        baseChoice: WOLF_DEN, dayChoice: OUTPOST, source: 'raid', editable: false, restReason: null });
+      expect(evening).toMatchObject({ choice: { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment: 2 },
+        baseChoice: REST, dayChoice: ARENA, source: 'raid', editable: false, restReason: null });
+      expect(await send(q, owner, pin(3, MORNING + 1, REST))).toMatchObject({ ok: false, code: 'conflict' });
+      expect(await send(q, owner, pin(3, MORNING + 2, null))).toMatchObject({ ok: false, code: 'conflict' });
+
+      const cancel = { kind: 'cancel-raid', operationId: randomUUID(), slotIndex: MORNING + 1, expectedVersion: 1 };
+      const [{ cancelled }] = await q`select public.raids_command(${owner.id},${cancel.operationId},${q.json(cancel)}) as cancelled`;
+      expect(cancelled).toMatchObject({ ok: true });
+      const after = await read(q, owner);
+      expect(after.version).toBe(3);
+      expect(after.days[1].slots[1]).toMatchObject({ choice: OUTPOST, source: 'override', editable: true });
+      expect(after.days[1].slots[2]).toMatchObject({ choice: ARENA, source: 'override', editable: true });
+    });
+  });
+
   it('reads an already-started Deep from an older boundary without inventing a rotation or underlying choice', async () => {
     const owner = await fighter({ firstSlot: MORNING });
     await fixture(async q => {

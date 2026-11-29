@@ -16,11 +16,16 @@ export type RotationCommand = { operationId: OperationId; expectedVersion: numbe
 export type RotationMutationValue = { version: number; effectiveSlot: number };
 export type RotationReadRequest = { kind: 'read-rotations' };
 export type RotationRestReason = 'level' | 'disabled' | 'lockout';
-export type RotationPlanSource = 'daily' | 'rotation' | 'override' | 'party' | 'deep';
+export type RotationPlanSource = 'daily' | 'rotation' | 'override' | 'party' | 'deep' | 'raid';
+export type RaidCalendarChoice = { kind: 'raid' } & (
+  | { content: 'ironwake-redoubt'; mode: 'solo' | 'party'; segment: 1 | 2 }
+  | { content: 'cinder-aerie'; mode: 'standard' | 'challenge'; segment: 1 }
+);
+export type RotationSlotChoice = ActivityChoice | RaidCalendarChoice;
 export type RotationSlot = {
   slotIndex: number;
   phase: Phase;
-  choice: ActivityChoice | null;
+  choice: RotationSlotChoice | null;
   baseChoice: ActivityChoice | null;
   dayChoice: ActivityChoice | null;
   source: RotationPlanSource;
@@ -28,7 +33,7 @@ export type RotationSlot = {
   /** A future slot can predate the rollout morning even while a new rotation can be scheduled. */
   editable?: boolean;
   restReason?: RotationRestReason | null;
-  resolvedKind?: ActivityChoice['kind'] | 'tournament' | null;
+  resolvedKind?: RotationSlotChoice['kind'] | 'tournament' | null;
 };
 export type RotationCalendarDay = { dayIndex: number; rotationDay: number | null; slots: RotationSlot[] };
 export type ScheduleRotationsRead = {
@@ -67,9 +72,17 @@ export function isRotationMutationValue(value: unknown): value is RotationMutati
   return record(value) && Object.keys(value).length === 2 && whole(value.version) && rotationSlotIndex(value.effectiveSlot);
 }
 
-/** The read also holds the planned Deep, which is kept out of both write shapes. */
-function rotationReadChoice(value: unknown, phase: Phase, deep: boolean): boolean {
-  if (deep && phase === 'afternoon' && record(value) && value.kind === 'deep') {
+/** Dated bookings belong only to owner reads. Rotation and pin commands cannot write them. */
+function rotationReadChoice(value: unknown, phase: Phase, source?: RotationPlanSource): boolean {
+  if (source === 'raid') {
+    if (!record(value) || value.kind !== 'raid' || Object.keys(value).length !== 4) return false;
+    const initial = phase === 'afternoon' && value.segment === 1;
+    if (value.content === 'ironwake-redoubt') {
+      return (value.mode === 'solo' || value.mode === 'party') && (initial || phase === 'evening' && value.segment === 2);
+    }
+    return value.content === 'cinder-aerie' && initial && (value.mode === 'standard' || value.mode === 'challenge');
+  }
+  if (source === 'deep' && phase === 'afternoon' && record(value) && value.kind === 'deep') {
     return Object.keys(value).length === 2 && typeof value.depth === 'number' && Object.hasOwn(DEEP_DEPTHS, value.depth);
   }
   return scheduledChoiceShape(value) && choiceAllowedInPhase(phase, value, RULES_V4);
@@ -77,15 +90,18 @@ function rotationReadChoice(value: unknown, phase: Phase, deep: boolean): boolea
 
 function readSlot(value: unknown, slot: number): boolean {
   const phase = rotationPhase(slot);
+  const sources = ['daily', 'rotation', 'override', 'party', 'deep', 'raid'] as const;
+  const source = record(value) ? sources.find(source => source === value.source) : undefined;
   return record(value) && value.slotIndex === slot && value.phase === phase
-    && ['daily', 'rotation', 'override', 'party', 'deep'].some(source => source === value.source)
+    && source !== undefined
     && ['future', 'running', 'ended', 'processing'].some(status => status === value.status)
-    && (value.choice === null ? value.status !== 'future' : rotationReadChoice(value.choice, phase, value.source === 'deep'))
-    && (value.baseChoice === null || rotationReadChoice(value.baseChoice, phase, false))
-    && (value.dayChoice === null || rotationReadChoice(value.dayChoice, phase, false))
+    && (value.choice === null ? value.status !== 'future' : rotationReadChoice(value.choice, phase, source))
+    && (value.baseChoice === null || rotationReadChoice(value.baseChoice, phase))
+    && (value.dayChoice === null || rotationReadChoice(value.dayChoice, phase))
     && (value.editable === undefined || typeof value.editable === 'boolean')
     && (value.restReason === undefined || value.restReason === null || rotationRestReason(value.restReason))
     && (value.resolvedKind === undefined || value.resolvedKind === null
+      || source === 'raid' && value.resolvedKind === 'raid'
       || ['rest', 'training', 'expedition', 'arena', 'dungeon', 'deep', 'tournament'].some(kind => kind === value.resolvedKind));
 }
 

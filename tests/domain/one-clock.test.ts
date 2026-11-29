@@ -34,9 +34,10 @@ describe('one clock', () => {
     expect(codeLines('src').filter(([file, line]) => !ALLOWED.has(file) && /hourCycle|hour12|\bhour\s*:/.test(line))).toEqual([]);
   });
 
-  it('writes fixed UTC clock time only in The Deep’s approved weekly reset notices', () => {
+  it('writes fixed UTC clock time only in approved weekly reset notices', () => {
     const fixed = codeLines('src').filter(([, line]) => /\b\d{2}:\d{2} UTC\b/.test(line));
     expect(fixed.map(([file, line]) => [file, line.match(/'([^']*\b\d{2}:\d{2} UTC\.)'/)?.[1]])).toEqual([
+      ['src/features/raids/raid-state.ts', 'Resets Monday at 00:00 UTC.'],
       ['src/features/schedule/deep-schedule-state.ts', '1 attempt each week. Resets Monday at 00:00 UTC.'],
       ['src/features/schedule/deep-schedule-state.ts', 'Next attempt Monday at 00:00 UTC.'],
     ]);

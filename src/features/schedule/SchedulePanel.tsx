@@ -17,6 +17,9 @@ import { afternoonText, dungeonName, partyInviteText } from '../dungeon/party-te
 import partyStyles from '../dungeon/DungeonPartyPanel.module.css';
 import { DungeonElementPreview, ExpeditionElementPreview } from '../roles/element-preview';
 import { pveRoleLabel } from '../roles/role-text';
+import { RaidSchedule, type RaidTab } from '../raids/RaidSchedule';
+import type { RaidReadState } from '../raids/useRaidRead';
+import { raidSite } from '../raids/raid-state';
 import { RestGainText } from './RestGainText';
 import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
@@ -58,7 +61,7 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
 export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0,
-  rotations, onTournaments }: {
+  raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
@@ -66,6 +69,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   onTournaments?: () => void;
   rotations?: { read: ScheduleRotationsRead | null; refresh(minimumVersion?: number): Promise<ScheduleRotationsRead | null> };
   deepRequest?: number;
+  raids?: RaidReadState; onWatchRaid?(activityId: string): void; onOpenHome?(): void; raidRequest?: number;
   /** The active rules (`displayRules` of the latest revision read's version). */
   rules?: Rules;
 }) {
@@ -78,7 +82,9 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState<Phase | null>(null);
   const [deep, setDeep] = useState(deepRequest > 0);
-  useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); } }, [deepRequest]);
+  const [raidPage, setRaidPage] = useState<{ tab: RaidTab; openerId?: string; dateId?: string } | null>(raidRequest > 0 ? { tab: 'quest' } : null);
+  useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); setRaidPage(null); } }, [deepRequest]);
+  useEffect(() => { if (raidRequest) { setDeep(false); setPicking(null); setRaidPage({ tab: 'quest' }); } }, [raidRequest]);
   const panelId = useId(), outcomeId = `${panelId}-outcome`, noteId = `${panelId}-note`, warningId = `${panelId}-training-limit`;
   /** The shared clock's time to the minute, the "now" every time on this panel is shown against. */
   const nowMs = useMinuteNow(clock);
@@ -198,7 +204,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     return <>
       {scheduled && <div className={partyStyles.entry}>
         <div><strong>Party</strong><small>{dungeonName(scheduled.dungeonId)} · {afternoonText(scheduled.slotIndex, nowMs, clockMode)}</small></div>
-        {openButton('Dungeon party', { kind: 'roster', dungeonId: scheduled.dungeonId, slotIndex: scheduled.slotIndex,
+        {openButton(scheduled.dungeonId === 'ironwake-redoubt' ? 'Raid party' : 'Dungeon party', { kind: 'roster', dungeonId: scheduled.dungeonId, slotIndex: scheduled.slotIndex,
           ...('dungeonMode' in scheduled && scheduled.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) })}
       </div>}
       {pick && <div className={partyStyles.entry}>
@@ -212,10 +218,20 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       </div>}
       {read.invites.map(invite => <div key={invite.id} className={partyStyles.entry}>
         <div><strong>{partyInviteText(invite.inviterName, invite.dungeonId)}</strong><small>{afternoonText(invite.slotIndex, nowMs, clockMode)}</small></div>
-        {openButton('Dungeon invite', { kind: 'invite', invite })}
+        {openButton(invite.dungeonId === 'ironwake-redoubt' ? 'Raid invite' : 'Dungeon invite', { kind: 'invite', invite })}
       </div>)}
     </>;
   };
+  const raidView = raidPage && raids && onWatchRaid ? <RaidSchedule state={raids} initial={raidPage.tab}
+    initialPanel={raidPage.openerId ? 'schedule' : 'list'} level={level} clock={clockMode} now={nowMs}
+    parties={parties} gateway={gateway} refreshOwner={refresh} refreshCalendar={rotations?.refresh} onWatch={onWatchRaid} onHome={onOpenHome}
+    onBack={() => {
+      setRaidPage(null);
+      requestAnimationFrame(() => {
+        const opener = document.getElementById(raidPage.openerId ?? 'schedule-afternoon');
+        (opener ?? document.getElementById(raidPage.dateId ?? 'schedule-afternoon'))?.focus({ preventScroll: true });
+      });
+    }} /> : null;
   const daily = <div className="planning-form">
     <h2>Repeating schedule</h2>
     <p className="muted">Edits apply to the next occurrence that has not started. Your current activity continues.</p>
@@ -252,7 +268,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         {modern ? <PvePicker phase={phase} selected={picked} options={options} busy={busy} open={picking === phase}
           setOpen={isOpen => setPicking(current => isOpen ? phase : current === phase ? null : current)}
           onChoose={choice => { edit(phase, choice); if (phase === 'afternoon') setDeep(false); }}
-          selectDeep={phase === 'afternoon' ? () => setDeep(true) : undefined} aria-invalid={marked || undefined} aria-describedby={described} />
+          selectDeep={phase === 'afternoon' ? () => setDeep(true) : undefined}
+          selectRaids={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'raids' }); } : undefined}
+          selectAerie={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'dungeon' }); } : undefined}
+          aria-invalid={marked || undefined} aria-describedby={described} />
           : <select id={`schedule-${phase}`} value={choiceKey(picked)} disabled={busy} onChange={event => {
           const choice = choiceOf(event.target.value, rules);
           if (choice) edit(phase, choice);
@@ -280,6 +299,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}
         {phase === 'afternoon' && partyRows()}
+        {modern && phase === 'afternoon' && raids?.read?.booking && (!parties?.read.party || !raidSite(parties.read.party.dungeonId)) &&
+          <p className="slot-note">{raids.read.booking.mode === 'solo' ? 'Raid planned' : 'Your party is planned.'}</p>}
+        {modern && phase === 'evening' && raids?.read?.booking?.content === 'ironwake-redoubt' &&
+          <p className="slot-note">Takes your afternoon and evening. Uses stamina once.</p>}
         {estimate(phase)}
       </article>;
     })}</div>
@@ -298,8 +321,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     </div>
     <p id={noteId} className="muted">One save for the whole day: all three parts are saved together, or none is.</p>
   </div>;
-  if (!rotations?.read?.available) return daily;
+  if (!rotations?.read?.available) return raidView ?? daily;
   return <RotationsPanel read={rotations.read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
     rules={rules} clock={clockMode} nowMs={nowMs} slot={slot} costs={costs} parties={parties} deepRequest={deepRequest}
-    onWatchDeep={onWatchDeep} onTournaments={onTournaments}>{daily}</RotationsPanel>;
+    onWatchDeep={onWatchDeep} onTournaments={onTournaments} raidView={raidView}
+    raidManagement={raids && onWatchRaid ? { booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
+      open: (content, openerId, dateId) => setRaidPage({ tab: content === 'ironwake-redoubt' ? 'raids' : 'dungeon', openerId, dateId }),
+      watch: onWatchRaid } : undefined}>{daily}</RotationsPanel>;
 }

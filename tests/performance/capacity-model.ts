@@ -92,6 +92,7 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.bot_slot_duty': { retention: 'detail' },
   'private.boundary_members': { retention: 'detail' }, 'private.expedition_plans': { retention: 'detail' },
   'private.dungeon_runs': { retention: 'detail' }, 'private.dungeon_run_members': { retention: 'detail' },
+  'private.raid_runs': { retention: 'detail' }, 'private.raid_run_members': { retention: 'detail' },
   'private.dungeon_results': { retention: 'detail' }, 'public.dungeon_fights': { retention: 'detail' },
   'private.job_attempts': { retention: 'detail' }, 'private.job_dependencies': { retention: 'detail' },
   'private.jobs': { retention: 'detail', compactAfterSlots: JOB_PAYLOAD_SLOTS },
@@ -183,6 +184,11 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL42: one future Deep booking with a replay window and one started attempt per owner and UTC week.
   'private.deep_bookings': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.deep_attempts': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  // SQL50: dated reservations and their slot claims, weekly account limits, and permanent quest proof per gladiator.
+  'private.raid_bookings': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  'private.raid_slot_claims': { retention: 'operational', windowSlots: 2 },
+  'private.raid_weeks': { retention: 'operational', windowSlots: 14 * RETENTION.slotsPerDay },
+  'private.raid_quest_progress': { retention: 'player' },
   'private.pve30_activation': { retention: 'singleton' },
   'public.pve30_adjustments': { retention: 'player' },
   // SQL44: fixed settings and catalogs, one home and up to six placements per player, and 48-hour invitations.

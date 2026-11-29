@@ -156,7 +156,7 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     // Earned or All, Earned pressed.
     const which = dialog.getByRole('group', { name: 'Which titles', exact: true });
     await expect(which.getByRole('button', { name: 'Earned · 8', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(which.getByRole('button', { name: 'All · 35', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(which.getByRole('button', { name: 'All · 36', exact: true })).toHaveAttribute('aria-pressed', 'false');
     // First "Wear nothing", then each family with its earned titles, the worn one chosen.
     const nothing = dialog.getByRole('group', { name: 'Wear nothing', exact: true });
     await expect(nothing.getByRole('radio', { name: 'No title', exact: true })).not.toBeChecked();
@@ -236,7 +236,7 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     const { commands } = await player(page);
     await openLive(page);
     const { dialog } = await openPicker(page);
-    const all = dialog.getByRole('button', { name: 'All · 35', exact: true });
+    const all = dialog.getByRole('button', { name: 'All · 36', exact: true });
     await all.click();
     await showAll(dialog);
     await expect(all).toHaveAttribute('aria-pressed', 'true');
@@ -257,7 +257,7 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     await expect(dialog.getByRole('group', { name: 'Seasons', exact: true })).toContainText('A season first place');
     await expect(dialog.getByRole('group', { name: 'Dungeons', exact: true })).toContainText('25 dungeon clears');
     await expect(dialog.getByRole('radio')).toHaveCount(9);
-    await expect(dialog.getByTestId('locked-title')).toHaveCount(27);
+    await expect(dialog.getByTestId('locked-title')).toHaveCount(28);
     // Patch 1.7.1: a title nobody can earn by play is shown only to its holder.
     await expect(dialog.getByText('Game Master', { exact: true })).toHaveCount(0);
     await expect(dialog.getByText('High Ground', { exact: true })).toHaveCount(0);
@@ -293,12 +293,12 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     await expect(label).toHaveText('Page 1 of 3');
     await bar.getByRole('button', { name: 'Go to page 3', exact: true }).click();
     await expect(choices).toHaveCount(1);
-    await dialog.getByRole('button', { name: 'All · 35', exact: true }).click();
-    await expect(label).toHaveText('Page 1 of 9');
+    await dialog.getByRole('button', { name: 'All · 36', exact: true }).click();
+    await expect(label).toHaveText('Page 1 of 10');
     await expect(choices).toHaveCount(4);
     // Choose No title on page 1, turn to the last page, come back: still chosen.
     await dialog.getByRole('radio', { name: 'No title', exact: true }).check();
-    await bar.getByRole('button', { name: 'Go to page 9', exact: true }).click();
+    await bar.getByRole('button', { name: 'Go to page 10', exact: true }).click();
     await expect(dialog.getByText('4 more arrive later', { exact: false })).toBeVisible();
     await bar.getByRole('button', { name: 'Go to page 1', exact: true }).click();
     await expect(dialog.getByRole('radio', { name: 'No title', exact: true })).toBeChecked();
@@ -326,11 +326,11 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     await player(page);
     await openLive(page);
     const { dialog } = await openPicker(page);
-    await dialog.getByRole('button', { name: 'All · 35', exact: true }).click();
+    await dialog.getByRole('button', { name: 'All · 36', exact: true }).click();
     const bar = dialog.getByRole('navigation', { name: 'Pages' });
-    await expect(bar.locator('b').first()).toHaveText('Page 1 of 9');
+    await expect(bar.locator('b').first()).toHaveText('Page 1 of 10');
     await expect(dialog.getByText('4 more arrive later')).toHaveCount(0);
-    await bar.getByRole('button', { name: 'Go to page 9', exact: true }).click();
+    await bar.getByRole('button', { name: 'Go to page 10', exact: true }).click();
     await expect(dialog.getByText('4 more arrive later')).toBeVisible();
     await expect(dialog.locator('[data-page-row]').first()).toBeVisible();
   });
@@ -439,7 +439,7 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     await player(page);
     await openLive(page);
     const { dialog } = await openPicker(page);
-    await dialog.getByRole('button', { name: 'All · 35', exact: true }).click();
+    await dialog.getByRole('button', { name: 'All · 36', exact: true }).click();
     await showAll(dialog);
     await expect(newMarks(dialog)).toHaveCount(1);
     await expect(dialog.getByTestId('locked-title').locator('[data-title-new]')).toHaveCount(0);
@@ -473,7 +473,7 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
         expect.soft(earnedPage.scroll, `Earned page ${page}: ${JSON.stringify(earnedPage)}`).toBeLessThanOrEqual(earnedPage.client + 1);
       }
       expect.soft(earned.scroll, `Earned page 1: ${JSON.stringify(earned)}`).toBeLessThanOrEqual(earned.client + 1);
-      await dialog.getByRole('button', { name: 'All · 35', exact: true }).click();
+      await dialog.getByRole('button', { name: 'All · 36', exact: true }).click();
       const bar = dialog.getByRole('navigation', { name: 'Pages' });
       for (const page of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
         await bar.getByRole('button', { name: `Go to page ${page}`, exact: true }).click();
@@ -681,22 +681,22 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
   test.describe('a hand-given title', () => {
     const holder = { extra: [structuredClone(ASTER_AWARD)] };
 
-    test('is listed for its holder with 36 visible titles and nine earned', async ({ page }, testInfo) => {
+    test('is listed for its holder with 37 visible titles and nine earned', async ({ page }, testInfo) => {
       const { commands } = await player(page, holder);
       await openLive(page);
       const { dialog } = await openPicker(page);
       await showAll(dialog);
       const which = dialog.getByRole('group', { name: 'Which titles', exact: true });
       await expect(which.getByRole('button', { name: 'Earned · 9', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await expect(which.getByRole('button', { name: 'All · 36', exact: true })).toBeVisible();
+      await expect(which.getByRole('button', { name: 'All · 37', exact: true })).toBeVisible();
       const special = dialog.getByRole('group', { name: 'Special', exact: true });
       await expect(special.getByRole('radio', { name: 'Game Master', exact: true })).toBeVisible();
       await expect(special).toContainText("The game's Game Master");
       await expect(dialog.getByText('High Ground', { exact: true })).toHaveCount(0);
-      await which.getByRole('button', { name: 'All · 36', exact: true }).click();
+      await which.getByRole('button', { name: 'All · 37', exact: true }).click();
       await showAll(dialog);
       await expect(dialog.getByRole('radio')).toHaveCount(10);
-      await expect(dialog.getByTestId('locked-title')).toHaveCount(27);
+      await expect(dialog.getByTestId('locked-title')).toHaveCount(28);
       await expect(dialog.getByRole('group', { name: 'Special', exact: true }).getByRole('radio', { name: 'Game Master', exact: true })).toBeVisible();
       await expect(dialog.getByText('High Ground', { exact: true })).toHaveCount(0);
       await a11yShot(page, testInfo, 'title-picker-holder-all');
@@ -732,7 +732,7 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
       await openLive(page);
       const { dialog } = await openPicker(page);
       await settled(dialog);
-      await dialog.getByRole('button', { name: 'All · 36', exact: true }).click();
+      await dialog.getByRole('button', { name: 'All · 37', exact: true }).click();
       await showAll(dialog);
       await expect(dialog.getByRole('radio', { name: 'Game Master', exact: true })).toBeAttached();
       expect(await noHorizontalScroll(page)).toBe(true);
@@ -826,7 +826,7 @@ test.describe('the Title button and "Choose your title" in live mode', () => {
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await a11yShot(page, testInfo, 'title-picker-360-earned');
     // In All the titles scroll inside the body; the preview stays at the top and the foot at the bottom.
-    await dialog.getByRole('button', { name: 'All · 35', exact: true }).click();
+    await dialog.getByRole('button', { name: 'All · 36', exact: true }).click();
     await showAll(dialog);
     // Task 31: the scrolling part is the paging surface's body, the parent of the list; a page of 8 still scrolls on this short phone.
     const body = dialog.getByTestId('title-picker-body').locator('xpath=..');

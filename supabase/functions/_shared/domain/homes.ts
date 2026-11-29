@@ -1,4 +1,4 @@
-export const HOME_TROPHY_IDS = ['wanderer', 'bloodied', 'den-breaker', 'warlords-end', 'kingslayer', 'finalist', 'victor'] as const;
+export const HOME_TROPHY_IDS = ['wanderer', 'bloodied', 'den-breaker', 'warlords-end', 'kingslayer', 'finalist', 'victor', 'aerie-rescuer'] as const;
 export type HomeTrophyId = typeof HOME_TROPHY_IDS[number];
 export type HomeTier = 0 | 1 | 2 | 3;
 export type BuiltHomeTier = Exclude<HomeTier, 0>;

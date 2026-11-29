@@ -10,7 +10,7 @@ import { homeActorLook } from '@/features/homes/HomeRoomArt';
 
 const assets = loadAssetManifest();
 const camp = assets.maps.find(map => map.id === 'camp')!;
-const trophyIds = ['wanderer', 'bloodied', 'den-breaker', 'warlords-end', 'kingslayer', 'finalist', 'victor'];
+const trophyIds = ['wanderer', 'bloodied', 'den-breaker', 'warlords-end', 'kingslayer', 'finalist', 'victor', 'aerie-rescuer'];
 
 function pixelsOf(atlas: AtlasDef) {
   const image = decodePng(readFileSync(join(__dirname, '..', '..', 'public', 'assets', atlas.image)));
@@ -65,7 +65,7 @@ describe('generated Homes art', () => {
     expect(new Set(backdrops).size).toBe(4);
   });
 
-  it('ships seven different transparent trophy sprites and separate plinth art in the shared palette', () => {
+  it('ships distinct transparent trophy sprites and separate plinth art in the shared palette', () => {
     expect(assets.homes, 'the home scene metadata is bundled').toBeDefined();
     const { atlas, trophies, tiers } = assets.homes;
     expect(Object.keys(trophies).sort()).toEqual([...trophyIds].sort());

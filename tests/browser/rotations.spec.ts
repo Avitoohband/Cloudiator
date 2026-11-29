@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ActivityChoice, Phase, Schedule } from '../../supabase/functions/_shared/contracts/commands';
-import type { RotationCommand, RotationDays, ScheduleRotationsRead } from '../../supabase/functions/_shared/contracts/rotations';
+import type { RaidCalendarChoice, RotationCommand, RotationDays, ScheduleRotationsRead } from '../../supabase/functions/_shared/contracts/rotations';
+import type { RaidBooking, RaidsCommand } from '../../supabase/functions/_shared/contracts/raids';
 import { ownerFixture } from '../fixtures/domain';
 import { noHorizontalScroll } from './a11y-helpers';
 import { expect, test, type BrowserContext, type Page } from './fixtures';
@@ -17,11 +18,11 @@ const ROTATION: RotationDays = [
   { ...FALLBACK, afternoon: { kind: 'training' } },
 ];
 
-async function rotationsFixture(context: BrowserContext, { level = 25, active = false, booked = false }: {
-  level?: number; active?: boolean; booked?: boolean;
+async function rotationsFixture(context: BrowserContext, { level = 25, active = false, booked = false, raid = false }: {
+  level?: number; active?: boolean; booked?: boolean; raid?: boolean;
 } = {}) {
   const user = await seedSession(context);
-  const runningSlot = MORNING + (booked ? 1 : 0);
+  const runningSlot = MORNING + (booked || raid ? 1 : 0);
   const world = emptyWorld(runningSlot * SLOT_MS + 5 * 60_000);
   const owner = { ...structuredClone(ownerFixture), schedule: FALLBACK, processedSlotIndex: runningSlot, rotationVersion: 0,
     progression: { ...ownerFixture.progression, level } };
@@ -37,6 +38,9 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
   const pins = new Map<number, ActivityChoice>();
   const bookedSlot = MORNING + 4;
   const nextMorning = MORNING + PHASES.length;
+  const cancelledRaids: Extract<RaidsCommand, { kind: 'cancel-raid' }>[] = [];
+  let raidBooking: RaidBooking | null = raid ? { content: 'ironwake-redoubt', mode: 'solo', slotIndex: bookedSlot, version: 1 } : null;
+  if (raid) pins.set(bookedSlot + 1, REST);
 
   function calendar(): ScheduleRotationsRead {
     const today = MORNING / PHASES.length;
@@ -50,8 +54,11 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
           const baseChoice = currentPlan && rotationDay ? currentPlan[rotationDay - 1][phase] : FALLBACK[phase];
           const dayChoice = pins.get(slotIndex) ?? null;
           const deep = booked && slotIndex === bookedSlot;
-          return { slotIndex, phase, choice: deep ? { kind: 'deep', depth: 15 } : dayChoice ?? baseChoice,
-            baseChoice, dayChoice, source: deep ? 'deep' : dayChoice ? 'override' : currentPlan ? 'rotation' : 'daily',
+          const raidChoice: RaidCalendarChoice | null = raidBooking && (slotIndex === bookedSlot || slotIndex === bookedSlot + 1)
+            ? { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment: slotIndex === bookedSlot ? 1 : 2 } : null;
+          return { slotIndex, phase, choice: raidChoice ?? (deep ? { kind: 'deep', depth: 15 } : dayChoice ?? baseChoice),
+            baseChoice, dayChoice, source: raidChoice ? 'raid' : deep ? 'deep' : dayChoice ? 'override' : currentPlan ? 'rotation' : 'daily',
+            ...(raidChoice ? { editable: false } : {}),
             status: slotIndex < runningSlot ? 'ended' : slotIndex === runningSlot ? 'running' : 'future' };
         }) };
       }),
@@ -62,10 +69,17 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
   const intercept: Parameters<BrowserContext['route']>[1] = async route => {
     const request = route.request();
     if (request.method() !== 'POST') return route.fallback();
-    const command = request.postDataJSON() as RotationCommand | { kind: 'read-rotations' };
+    const command = request.postDataJSON() as RotationCommand | RaidsCommand | { kind: 'read-rotations' | 'read-raids' };
     const answer = (json: unknown, status = 200) => route.fulfill({ status,
       headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, json });
     if (command.kind === 'read-rotations') return answer({ ok: true, value: calendar() });
+    if (command.kind === 'read-raids' && raid) return answer({ ok: true, value: { slotIndex: bookedSlot, weekStartMs: Date.UTC(2026, 9, 5),
+      resetAtMs: Date.UTC(2026, 9, 12), raid: { startsUsed: 0, cleared: false }, aerie: { chestTaken: false },
+      booking: raidBooking, questStep: 0, activeActivityId: null, results: [] } });
+    if (command.kind === 'cancel-raid' && raidBooking) {
+      cancelledRaids.push(command); raidBooking = null;
+      return answer({ ok: true, receiptId: randomUUID(), value: null });
+    }
     if (command.kind !== 'save-rotation' && command.kind !== 'set-rotation-enabled' && command.kind !== 'set-day-override') return route.fallback();
     commands.push(command);
     const prior = receipts.get(command.operationId);
@@ -94,7 +108,7 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
   };
   await context.route(endpoint, intercept);
   await Promise.all(context.pages().map(page => page.route(endpoint, intercept)));
-  return { commands, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; } };
+  return { commands, cancelledRaids, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; } };
 }
 
 const section = (page: Page, phase: Phase) => page.getByRole('article', { name: new RegExp(`^${phase}$`, 'i') });
@@ -184,6 +198,37 @@ test.describe('live Schedule rotations', () => {
       expect.objectContaining({ kind: 'set-day-override', expectedVersion: 0, slotIndex: MORNING + 5, choice: REST }),
       expect.objectContaining({ kind: 'set-day-override', expectedVersion: 1, slotIndex: MORNING + 5, choice: null }),
     ]);
+  });
+
+  test('shows both raid reservations above their plans and restores the pinned evening after cancellation', async ({ page, context }) => {
+    const fixture = await rotationsFixture(context, { level: 30, active: true, raid: true });
+    await page.goto('/game/');
+    await openMenu(page, 'Schedule');
+    await tab(page, 'Day plans').click();
+    await button(page, 'Next game day').click();
+    const afternoon = section(page, 'afternoon'), evening = section(page, 'evening');
+    await expect(afternoon).toContainText('Ironwake Redoubt');
+    await expect(evening).toContainText('Evening continuation');
+    await expect(evening).toContainText('Day plan: Rest');
+    await expect(evening).toContainText('Repeating plan: Arena');
+    await expect(afternoon.getByRole('button', { name: 'Change once Afternoon' })).toHaveCount(0);
+    await expect(evening.getByRole('button', { name: 'Edit Evening' })).toHaveCount(0);
+    const viewBooking = evening.getByRole('button', { name: 'View schedule' });
+    await viewBooking.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Ironwake Redoubt' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(viewBooking).toBeFocused();
+    await viewBooking.click();
+    await button(page, 'Cancel raid').click();
+    await button(page, 'Back to Schedule').click();
+    await expect(button(page, 'Next game day')).toHaveAttribute('aria-pressed', 'true');
+    await expect(evening).toContainText('Changed for this slot.');
+    await expect(evening.getByRole('button', { name: 'Edit Evening' })).toBeVisible();
+    await expect(evening).not.toContainText('Evening continuation');
+    expect(fixture.cancelledRaids).toEqual([expect.objectContaining({ kind: 'cancel-raid', slotIndex: MORNING + 4, expectedVersion: 1 })]);
+    expect(fixture.commands).toHaveLength(0);
+    expect(await noHorizontalScroll(page)).toBe(true);
   });
 
   test('queues a pause that keeps today’s rotation and then withdraws it', async ({ page, context }) => {

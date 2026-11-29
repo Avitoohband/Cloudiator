@@ -2,20 +2,24 @@
 // Offline map renderer for art review: composes ground, props and sample actors exactly as the
 // manifest describes (projection, anchors, sortY), writing a PNG.
 //   node assets/source/tools/render-map.mjs <mapId> <out.png> [scale] [--actors] [--camp-scenery]
+//   node assets/source/tools/render-map.mjs <raidId> <out-dir> --raid-review
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PixelCanvas } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import { drawSlices } from './depth.mjs';
+import { writeRaidMapReview } from './raid-map-review.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const ASSETS = join(ROOT, 'public', 'assets');
 const [mapId = 'camp', out = 'map.png', scaleArg = '1'] = process.argv.slice(2);
-const withActors = process.argv.includes('--actors');
+const raidReview = process.argv.includes('--raid-review');
+const withActors = process.argv.includes('--actors') || raidReview;
 const manifest = JSON.parse(readFileSync(join(ASSETS, 'manifest.json'), 'utf8'));
 const entry = manifest.maps.find(m => m.id === mapId);
 const map = JSON.parse(readFileSync(join(ASSETS, entry.data), 'utf8'));
+if (raidReview && !map.raid) throw new Error('--raid-review requires a raid map and an output directory');
 const campScenery = mapId === 'camp' && process.argv.includes('--camp-scenery');
 
 const sheets = {};
@@ -33,7 +37,8 @@ const toScreen = (x, y) => [(x - y) * 32, (x + y) * 16];
 const originX = map.height * 32 + 32;
 const originY = 120;
 const scene = new PixelCanvas((map.width + map.height) * 32 + 64, (map.width + map.height) * 16 + 200);
-for (let y = 0; y < scene.height; y += 1) for (let x = 0; x < scene.width; x += 1) scene.set(x, y, 'leaf3');
+const voidColor = map.raid ? mapId === 'ironwake-redoubt' ? 'teal4' : 'outline' : 'leaf3';
+for (let y = 0; y < scene.height; y += 1) for (let x = 0; x < scene.width; x += 1) scene.set(x, y, voidColor);
 
 /** Multiply tint, as the runtime does with Phaser setTint. */
 export function tintCanvas(img, tint) {
@@ -141,6 +146,17 @@ if (withActors) {
       items.push({ depth: ey, draw: () => draw('creatures', manifest.animations[foe.animations.idle.se].frames[0], ex, ey, true) });
     }
   }
+  if (map.raid) {
+    const stop = map.raid.stages.at(-1);
+    const idle = manifest.animations[g.animations.idle.se].frames[0].replace(/^body\//, '');
+    const attack = manifest.animations[g.animations.attack.se].frames[2].replace(/^body\//, '');
+    [[-1, 1, 3], [-1, 0, 1], [0, 0, 0]].forEach(([dx, dy, kit], index) => {
+      const [x, y] = [stop.x + dx, stop.y + dy];
+      if (map.walkable[y]?.[x] !== '1') throw new Error(`${mapId}: invalid review actor position ${x},${y}`);
+      const [sx, sy] = toScreen(x + 0.5, y + 0.5);
+      items.push({ depth: sy, draw: () => drawGladiator(loadouts[kit], index === 2 ? attack : idle, sx, sy, false, index) });
+    });
+  }
 }
 if (process.argv.includes('--depth-probe')) {
   const g = manifest.actors.gladiator;
@@ -174,14 +190,21 @@ if (process.argv.includes('--depth-probe')) {
 }
 items.sort((a, b) => a.depth - b.depth);
 for (const item of items) item.draw();
-const S = Number(scaleArg);
-const outCanvas = S === 1 ? scene : (() => {
-  const big = new PixelCanvas(scene.width * S, scene.height * S);
-  for (let y = 0; y < scene.height; y += 1) for (let x = 0; x < scene.width; x += 1) {
-    const k = (y * scene.width + x) * 4;
-    for (let dy = 0; dy < S; dy += 1) for (let dx = 0; dx < S; dx += 1) big.data.set(scene.data.subarray(k, k + 4), ((y * S + dy) * big.width + x * S + dx) * 4);
-  }
-  return big;
-})();
-writeFileSync(out, encodePng(outCanvas.width, outCanvas.height, outCanvas.data));
-console.log(`${out} ${outCanvas.width}x${outCanvas.height}`);
+if (raidReview) {
+  writeRaidMapReview(out, map, scene, (x, y) => {
+    const [sx, sy] = toScreen(x, y);
+    return [sx + originX, sy + originY];
+  });
+} else {
+  const S = Number(scaleArg);
+  const outCanvas = S === 1 ? scene : (() => {
+    const big = new PixelCanvas(scene.width * S, scene.height * S);
+    for (let y = 0; y < scene.height; y += 1) for (let x = 0; x < scene.width; x += 1) {
+      const k = (y * scene.width + x) * 4;
+      for (let dy = 0; dy < S; dy += 1) for (let dx = 0; dx < S; dx += 1) big.data.set(scene.data.subarray(k, k + 4), ((y * S + dy) * big.width + x * S + dx) * 4);
+    }
+    return big;
+  })();
+  writeFileSync(out, encodePng(outCanvas.width, outCanvas.height, outCanvas.data));
+  console.log(`${out} ${outCanvas.width}x${outCanvas.height}`);
+}

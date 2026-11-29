@@ -2,7 +2,7 @@
 // activity will not run, or did not, because of stamina or the daily Training limit. Pure, so the panels only lay them out. The limit comes
 // from the rules given (`trainingDailyLimit`, v2's two a game day); no number is written here.
 import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
-import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
+import { rotationRestReason, type RotationRestReason, type RotationSlotChoice } from '@contracts/rotations';
 import { trainingDailyLimit } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -33,7 +33,7 @@ const limitOf = (rules: Rules) => trainingDailyLimit(rules) ?? trainingDailyLimi
  * be known.
  */
 export type SlotMark = { tone: 'warn'; text: string; hint: string } | { tone: 'quiet'; text: string; hint: null } | null;
-export function slotMark(verdict: PartVerdict, choice: ActivityChoice, rules: Rules): SlotMark {
+export function slotMark(verdict: PartVerdict, choice: RotationSlotChoice, rules: Rules): SlotMark {
   if (!verdict || choice.kind === 'rest') return null;
   switch (verdict.kind) {
     case 'runs': return { tone: 'quiet', text: `Stamina after: ${verdict.after}`, hint: null };

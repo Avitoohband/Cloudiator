@@ -7,7 +7,7 @@
 // restates a number.
 import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import type { RotationSlot, ScheduleRotationsRead } from '@contracts/rotations';
+import type { RotationSlot, RotationSlotChoice, ScheduleRotationsRead } from '@contracts/rotations';
 import { validateBuild } from '@domain/build';
 import { CATALOG_V2 } from '@domain/catalog-v2';
 import { nextPhaseStart, slotAt } from '@domain/clock';
@@ -16,10 +16,11 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { choiceAllowedInPhase } from '@domain/schedule-choice';
 import { activityCost, deriveStats } from '@domain/stats';
 import { isTournamentSlot } from '@domain/tournament-slot';
-import type { ActivityCosts, Rules } from '@domain/types';
+import type { ActivityCosts as RuleActivityCosts, Rules } from '@domain/types';
+import { raidCost, raidLevel } from '../raids/raid-state';
 
 /** The stamina each activity supported by the active rules costs a build, as the server's boundary freezes it. */
-export type { ActivityCosts };
+export type ActivityCosts = RuleActivityCosts & { ironwakeRaid?: number; aerieRaid?: number };
 
 /**
  * What a Rest gives: the stamina it finds (`before`) and refills to (`maximum`). Null where no number can be told truthfully: a
@@ -48,7 +49,12 @@ export function activityCosts(owner: Pick<OwnerState, 'currentBuild' | 'inventor
       owner.inventory, owner.progression.earnedAttributePoints, owner.progression.level, rules);
     if (!valid.ok) return null;
     const { overload } = deriveStats(valid.snapshot, rules);
-    return Object.fromEntries(Object.entries(rules.activityStamina).map(([kind, cost]) => [kind, activityCost(cost, overload)])) as ActivityCosts;
+    const costs = Object.fromEntries(Object.entries(rules.activityStamina).map(([kind, cost]) => [kind, activityCost(cost, overload)])) as ActivityCosts;
+    if (rules.version === 'v4') {
+      costs.ironwakeRaid = activityCost(raidCost('ironwake-redoubt'), overload);
+      costs.aerieRaid = activityCost(raidCost('cinder-aerie'), overload);
+    }
+    return costs;
   } catch { return null; }
 }
 
@@ -89,7 +95,7 @@ type Step = { walk: Walk; outcome: PartOutcome };
  * - On a tournament evening an Arena that is not opted out (`optIn` false) may be a formed bracket, which costs `costs.tournament`
  *   (v2's free entry; v1's equals Arena's, so both ways agree), or regular Arena at its cost: the walk keeps both.
  */
-function step(walk: Walk, choice: ActivityChoice, slot: number, input: { costs: ActivityCosts; maximum: number; limit: number | null; rules: Rules; optIn: boolean | undefined }): Step[] {
+function step(walk: Walk, choice: RotationSlotChoice, slot: number, input: { costs: ActivityCosts; maximum: number; limit: number | null; rules: Rules; optIn: boolean | undefined }): Step[] {
   const { costs, maximum, limit, rules, optIn } = input;
   const rest = { stamina: maximum, trainings: walk.trainings };
   const paid = (cost: number, counts = false): Step => (cost > walk.stamina ? { walk: rest, outcome: { kind: 'stamina', needs: cost, has: walk.stamina } }
@@ -100,6 +106,10 @@ function step(walk: Walk, choice: ActivityChoice, slot: number, input: { costs: 
     case 'expedition': return [paid(costs.expedition)];
     case 'dungeon': return costs.dungeon === undefined ? [] : [paid(costs.dungeon)];
     case 'deep': return costs.deep === undefined ? [] : [paid(costs.deep)];
+    case 'raid': {
+      const cost = choice.segment === 2 ? 0 : choice.content === 'ironwake-redoubt' ? costs.ironwakeRaid : costs.aerieRaid;
+      return cost === undefined ? [] : [paid(cost)];
+    }
     case 'arena': {
       const regular = paid(costs.arena);
       if (optIn === false || !isTournamentSlot(slotAt(slot * SLOT_MS), rules)) return [regular];
@@ -141,7 +151,7 @@ function walkStart({ nowMs, owner, costs, rules = RULES_V1 }: ForecastInput): St
 }
 
 /** One step of every way at once (slot `index`), the ways that end alike merged; `outcomes` is what the part did on each way. */
-function advance(walks: Walk[], index: number, choice: ActivityChoice, input: ForecastInput, started: Started): { walks: Walk[]; outcomes: PartOutcome[] } {
+function advance(walks: Walk[], index: number, choice: RotationSlotChoice, input: ForecastInput, started: Started): { walks: Walk[]; outcomes: PartOutcome[] } {
   const { rules = RULES_V1, tournamentOptIn } = input;
   const { costs, maximum, limit } = started;
   // A new game day (its morning) starts the day's count again.
@@ -220,7 +230,7 @@ export function partVerdicts(input: WalkInput): Record<Phase, PartVerdict> {
 
 /** Walk the bounded effective calendar. A gap or a queued build makes later costs and recovery uncertain. */
 export function calendarVerdicts(input: ForecastInput & {
-  choices: readonly { slotIndex: number; choice: ActivityChoice | null }[];
+  choices: readonly { slotIndex: number; choice: RotationSlotChoice | null }[];
 }): ReadonlyMap<number, PartVerdict> {
   const verdicts = new Map<number, PartVerdict>();
   const started = walkStart(input);
@@ -233,6 +243,9 @@ export function calendarVerdicts(input: ForecastInput & {
     walks = next.walks;
     verdicts.set(index++, verdictOf(next));
     if (!walks.length) break;
+    // A raid that fails to enter releases its continuation. The hidden evening choice then determines the later costs.
+    if (slot.choice.kind === 'raid' && slot.choice.content === 'ironwake-redoubt' && slot.choice.segment === 1
+      && next.outcomes.some(outcome => outcome.kind !== 'runs')) break;
   }
   return verdicts;
 }
@@ -241,6 +254,7 @@ export function calendarChoiceAvailable(slot: RotationSlot, level: number, rules
   const choice = slot.choice;
   if (!choice || slot.restReason) return false;
   if (choice.kind === 'deep') return level >= choice.depth;
+  if (choice.kind === 'raid') return rules.version === 'v4' && level >= raidLevel(choice.content);
   const levelNeeded = choice.kind === 'dungeon' ? CATALOG_V2.dungeons[choice.dungeonId].requiredLevel
     : choice.kind === 'expedition' ? CATALOG_V2.expeditions[choice.expeditionId].requiredLevel : 1;
   return choiceAllowedInPhase(slot.phase, choice, rules) && level >= levelNeeded;
@@ -249,7 +263,8 @@ export function calendarChoiceAvailable(slot: RotationSlot, level: number, rules
 /** An unavailable future choice refills stamina as Rest while its card still names what was planned. */
 export function forecastCalendar(read: ScheduleRotationsRead, owner: OwnerState, costs: ActivityCosts | null, nowMs: number, rules: Rules) {
   const choices = read.days.flatMap(day => day.slots.map(slot => ({ slotIndex: slot.slotIndex, choice: slot.status !== 'future' ? null
-    : calendarChoiceAvailable(slot, owner.progression.level, rules) ? slot.choice : { kind: 'rest' } as const })));
+    : calendarChoiceAvailable(slot, owner.progression.level, rules) ? slot.choice
+      : slot.choice?.kind === 'raid' ? null : { kind: 'rest' } as const })));
   return calendarVerdicts({ choices, owner, costs, nowMs, rules, tournamentOptIn: owner.tournamentOptIn });
 }
 

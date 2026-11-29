@@ -57,6 +57,25 @@ describe('calendarVerdicts', () => {
       expect(forecast.get(EVENING_SLOT + 2)).toBeUndefined();
     }
   });
+
+  it('charges the Ironwake start once and withholds the evening forecast if the afternoon cannot start', () => {
+    const plan = { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo' } as const;
+    const choices = [{ slotIndex: AFTERNOON_SLOT, choice: { ...plan, segment: 1 } },
+      { slotIndex: EVENING_SLOT, choice: { ...plan, segment: 2 } }] as const;
+    const costs = { ...BASE, ironwakeRaid: 72, aerieRaid: 48 };
+    const enough = calendarVerdicts({ nowMs: morning, owner: owner(80), costs, choices });
+    expect(enough.get(AFTERNOON_SLOT)).toEqual({ kind: 'runs', after: 8 });
+    expect(enough.get(EVENING_SLOT)).toEqual({ kind: 'runs', after: 8 });
+    const short = calendarVerdicts({ nowMs: morning, owner: owner(70), costs, choices });
+    expect(short.get(AFTERNOON_SLOT)).toEqual({ kind: 'stamina', needs: 72, has: 70 });
+    expect(short.has(EVENING_SLOT)).toBe(false);
+    const aerie = calendarVerdicts({ nowMs: morning, owner: owner(80), costs, choices: [
+      { slotIndex: AFTERNOON_SLOT, choice: { kind: 'raid', content: 'cinder-aerie', mode: 'challenge', segment: 1 } },
+      { slotIndex: EVENING_SLOT, choice: { kind: 'arena' } },
+    ] });
+    expect(aerie.get(AFTERNOON_SLOT)).toEqual({ kind: 'runs', after: 32 });
+    expect(aerie.get(EVENING_SLOT)).toEqual({ kind: 'runs', after: 7 });
+  });
 });
 
 /** An owner at `stamina` (of 104) whose current activity is `kind`, in the slot `slot` (the one already paid and processed). */

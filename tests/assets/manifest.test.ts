@@ -9,6 +9,7 @@ import { GLADIATOR_ACTIONS } from '../../assets/source/generators/poses.mjs';
 import {
   ACTIONS,
   PVE_MAP_IDS,
+  RAID_MAP_IDS,
   loadAssetManifest,
   validateAnimations,
   validateFrameBounds,
@@ -58,8 +59,8 @@ describe('asset manifest contract', () => {
     expect(opaqueCount(framePixels('icons', 'battle-plan'))).toBeGreaterThan(0);
   });
 
-  it('declares the retained and level-30 PvE maps and the complete action set', () => {
-    expect(manifest.maps.map(m => m.id)).toEqual(['camp', 'woodland', 'outpost', 'mountain', ...PVE_MAP_IDS]);
+  it('declares the retained, level-30 PvE and raid maps and the complete action set', () => {
+    expect(manifest.maps.map(m => m.id)).toEqual(['camp', 'woodland', 'outpost', 'mountain', ...PVE_MAP_IDS, ...RAID_MAP_IDS]);
     expect(manifest.actions).toEqual(expect.arrayContaining(['idle', 'walk', 'weights', 'practice', 'spar', 'sit', 'eat', 'sleep', 'search', 'attack', 'hit', 'defend', 'evade', 'defeat', 'victory']));
     expect([...ACTIONS].sort()).toEqual([...manifest.actions].sort());
   });

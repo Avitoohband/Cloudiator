@@ -32,6 +32,7 @@ export type SceneView =
   | { kind: 'expedition'; activityId: string; play?: 'trip'; from?: SceneFrom; card?: HistoryOrigin }
   | { kind: 'dungeon'; activityId: string; play?: 'trip'; from?: SceneFrom; card?: HistoryOrigin }
   | { kind: 'deep'; activityId: string; play?: 'trip'; from?: SceneFrom; card?: HistoryOrigin }
+  | { kind: 'raid'; activityId: string; play?: 'trip'; from?: SceneFrom; card?: HistoryOrigin }
   | { kind: 'bout'; tournamentId: string; boutId: string; from?: SceneFrom };
 /**
  * A scene the address names. As on the expedition page (`expeditionQuery`), its activity id must be UUID-shaped, and a
@@ -97,7 +98,7 @@ export function sceneOf(search: Pick<URLSearchParams, 'get'>): SceneAddress | nu
       ? { kind: 'bout', tournamentId, boutId, ...originOf(search) } : { kind: 'bout', activityId: null };
   }
   const activityId = search.get('activity');
-  if (!activityId || (view !== 'replay' && view !== 'expedition' && view !== 'dungeon' && view !== 'deep')) return null;
+  if (!activityId || (view !== 'replay' && view !== 'expedition' && view !== 'dungeon' && view !== 'deep' && view !== 'raid')) return null;
   if (!isActivityId(activityId)) return { kind: view, activityId: null };
   // Only `play=trip` names the whole-trip replay; any other value is ignored, so a mangled link still opens the live view.
   if (view !== 'replay') {

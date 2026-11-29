@@ -11,7 +11,7 @@
 ## Constraints
 
 - Level 5 unlock, three days and nine choices, changes at next game morning, Today plus next three game days, and 20 meaningful accepted changes per game day. Use v4, the existing two-Training ceiling, existing event cutoffs and current combat and reward paths.
-- Use only `supabase/sql/48-rotations.sql` for new SQL. Restate full changed definitions from their latest SQL40–46 source. Coordinate collisions with SQL47 and SQL49 at integration. Claude owns migrations, DB and browser execution, the Git index and commits.
+- Use `supabase/sql/48-rotations.sql` for the rotations source. The raid integration in SQL50 restates shared definitions from SQL48 and runs after SQL49. Claude owns migrations, DB and browser execution, the Git index and commits.
 - Offline only. Use the installed runners, the guarded Vitest unit configuration and no dotenv reads. Add tests before production changes. For DB and browser cases, stage executable Red cases and give Claude the runtime protocol.
 
 ## Task 1 — Balance gate
@@ -41,7 +41,7 @@
 
 ## Handoff files and checks
 
-- **SQL.** `supabase/sql/48-rotations.sql` uses the SQL42 stamina resolver, SQL43 owner view, SQL45 cleanup and SQL46 boundary advance, snapshot and receipt list as the restatement bases. Compare any overlapping SQL47 and SQL49 definitions when integrating. Merge receipt kinds, before-boundary features and the economy replay list from all three sources.
+- **SQL.** `supabase/sql/48-rotations.sql` uses the SQL42 stamina resolver, SQL43 owner view, SQL45 cleanup and SQL46 boundary advance, snapshot and receipt list as the restatement bases. SQL50 composes raid handling with the shared SQL48 definitions. The economy replay orders rotations, crossovers and raids as SQL48, SQL49 and SQL50.
 - **Edge and gateway.** `_shared/backend/commands.ts`, `_shared/backend/database.ts`, `_shared/contracts/{commands,reads,rotations}.ts`, `_shared/domain/schedule-choice.ts`, and `src/lib/api/{gateway,reads}.ts`. The separate owner marker keeps pre-SQL48 clients and fixtures on the existing schedule. The new calendar projection does not signal activity.
 - **Client.** `src/features/schedule/{RotationsPanel.tsx,RotationsPanel.module.css,SchedulePanel.tsx,use-rotations.ts,rest-stamina.ts,stamina-text.ts}` and `src/features/shell/CampShell.tsx`.
 - **Tests.** `tests/backend/{rotations,commands}.test.ts`, `tests/api/{live-routes,rested-read}.test.ts`, `tests/domain/rest-stamina.test.ts`, `tests/scripts/rotations-sql.test.mjs`, `tests/browser/{rotations.spec,live-routes}.ts`, `tests/db/{rotations,access-matrix,economy}.test.ts` and `tests/performance/capacity-model.ts`.

@@ -541,7 +541,7 @@ Keep coupon plaintext out of records and logs. Retain only the references needed
 | Paid/accounting orders and entitlements | Seven-year accounting policy for Avi to confirm with his accountant. Automatic cleanup has no seven-year purge. |
 | Payment events | 180 days from receipt. The reconciler's cleanup removes up to 500 older events per pass. |
 | Unpaid orders | 90 days from last update for `cancelled` or `failed` rows without an entitlement or linked refund/reversal tombstone. Cleanup removes up to 500 eligible orders per pass. Their private provider rows cascade. |
-| Coupon failure budget | Ten failed attempts per account per UTC day. The per-account row holds only the last failure day and its count. The next day's first failure overwrites the old counter. There is no nightly deletion. |
+| Coupon failure budget | Twenty wrong codes per account per game day, using the same boundary as the action cap. Further wrong codes receive `coupon-wrong-code-limit`. Eligible codes still redeem. The next game day's first miss overwrites the stored day and count. |
 | `private.payment_reversals` | Keep indefinitely. Each tombstone records environment, capture ID, full-refund or reversal kind and time. It prevents a late completion from granting after that capture was refunded or reversed, even after event cleanup. Partial refunds and disputes do not make tombstones. |
 
 ### Account erasure

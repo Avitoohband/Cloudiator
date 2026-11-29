@@ -83,6 +83,9 @@ describe('approved Supporter shop words', () => {
     expect(pendingText('camp-dog')).toBe('PayPal is still checking this payment. The camp dog arrives when PayPal confirms it; a message will tell you.');
     expect(pendingText('bag-slots')).toBe('PayPal is still checking this payment. The bag slots arrive when PayPal confirms it; a message will tell you.');
   });
+  it('tells the player to wait until tomorrow after too many wrong coupon codes', () => {
+    expect(couponError('coupon-wrong-code-limit')).toBe('Too many wrong codes today. Try again tomorrow.');
+  });
   it('disables both bag-slot purchases at the account maximum', () => {
     const data: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [{ sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 }] };
     const owner = { ...ownerFixture, inventoryCapacity: 90, wallets: { money: 100, renown: 500 }, looks: { banner: null, pet: null, owned: [], bagSlotsBought: 3 } };

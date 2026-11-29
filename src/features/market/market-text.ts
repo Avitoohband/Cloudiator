@@ -203,7 +203,7 @@ export function marketErrorText(code: ApiErrorCode, kind: MarketKind): string {
     // 2.0 (SQL34 A1): the account's 1,000 receipted commands of the game day are sent; nothing was written.
     case 'action-limit': return ACTION_LIMIT_TEXT;
     // Patch 1.9: `daily-limit` is feedback's refusal; a market command never answers it, so it reads as unconfirmed.
-    case 'unavailable': case 'daily-limit': case 'owned': case 'redeemed': case 'paused':
+    case 'unavailable': case 'daily-limit': case 'owned': case 'redeemed': case 'paused': case 'coupon-wrong-code-limit':
     case 'player-unavailable': case 'friends-full': case 'requests-full': case 'replay-expired':
     case 'already-in-party': case 'afternoon-started': case 'trophy-unavailable': case 'invite-limit':
     case 'invite-pair-limit': case 'invite-open-limit': case 'disabled':

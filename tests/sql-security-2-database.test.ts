@@ -31,4 +31,19 @@ describe('2.0 database security source guards', () => {
     expect(issue).toMatch(/provided_code is not null and char_length\(replace\(candidate,'-',''\)\)\s*<\s*16[\s\S]+raise exception/);
     expect(effectiveDefinition('private.coupon_code_digest')).toContain('^[A-Z0-9][A-Z0-9-]{2,30}[A-Z0-9]$');
   });
+
+  it('caps coupon misses at twenty in the same game day as the action cap', () => {
+    const redeem = effectiveDefinition('public.redeem_coupon');
+    expect(redeem).toContain("language plpgsql volatile security invoker set search_path=''");
+    expect(redeem).toMatch(/pg_advisory_xact_lock\(hashtextextended\(actor_id::text,0\)\)[\s\S]*today:=private\.planning_now_ms\(\)\/14400000/);
+    expect(redeem).toMatch(/on conflict \(owner_id\) do update set game_day=excluded\.game_day[\s\S]*where f\.game_day<>excluded\.game_day or f\.failures<20/);
+    expect(redeem).toMatch(/if not found then\s*return jsonb_build_object\('ok',false,'code','coupon-wrong-code-limit'\)/);
+    expect(source).toContain('add constraint coupon_failures_failures_check check (failures between 1 and 20)');
+  });
+
+  it('checks a valid coupon even at the miss cap, and charges a same-account repeat', () => {
+    const redeem = effectiveDefinition('public.redeem_coupon');
+    expect(redeem).toMatch(/where c\.code_digest=digest for update;[\s\S]*coupon\.expires_at_ms<=now_ms[\s\S]*private\.coupon_redemptions[\s\S]*wrong_code:='redeemed';[\s\S]*if wrong_code is not null then[\s\S]*insert into private\.coupon_failures[\s\S]*return jsonb_build_object\('ok',false,'code',wrong_code\);\s*end if;[\s\S]*set redemptions=c\.redemptions\+1/);
+    expect(redeem).not.toContain('failures_today');
+  });
 });

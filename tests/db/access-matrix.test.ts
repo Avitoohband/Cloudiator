@@ -574,7 +574,7 @@ const SERVICE_ROLE = [
   'relation private.coordinator: DELETE,INSERT,SELECT,UPDATE',
   'relation private.cosmetic_event_offers: SELECT',
   'relation private.cosmetic_events: SELECT',
-  // 2.0 payments (SQL36 section 6): redeem_coupon updates the UTC-day failure counter and the coupon's use count, and records a redemption.
+  // 2.0 payments (SQL36 and SQL53): redeem_coupon updates the game-day failure counter or the coupon's use count and redemption.
   'relation private.coupon_failures: INSERT,SELECT,UPDATE',
   'relation private.coupon_redemptions: INSERT,SELECT',
   'relation private.coupons: SELECT,UPDATE',

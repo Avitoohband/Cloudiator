@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { COMMAND_KINDS, RECEIPTED_KINDS, handleCommand, parseCommand } from '../../supabase/functions/_shared/backend/commands.ts';
 import { statusFor } from '../../supabase/functions/_shared/backend/http.ts';
+import type { ApiErrorCode } from '../../supabase/functions/_shared/contracts/commands.ts';
 
 const operationId = '11111111-1111-4111-8111-111111111111';
 const commands = [{ kind: 'buy-bag-slots' as const, operationId }, { kind: 'redeem-coupon' as const, operationId, code: ' camp test ' },
@@ -22,7 +23,8 @@ it('adds all three payments commands to the exact parser, served and receipted l
   expect(parseCommand({ ...commands[2], banner: 'founder' })).toBeNull(); expect(parseCommand({ ...commands[2], pet: 'dragon' })).toBeNull();
   for (const code of ['abc', 'x'.repeat(41), 'invalid!']) expect(parseCommand({ ...commands[1], code })).toBeNull();
 });
-it.each(['owned', 'redeemed', 'paused'] as const)('maps the %s payments refusal to HTTP 409', code => {
+const paymentRefusals = ['owned', 'redeemed', 'paused', 'coupon-wrong-code-limit'] as const satisfies readonly ApiErrorCode[];
+it.each(paymentRefusals)('maps the %s payments refusal to HTTP 409', code => {
   expect(statusFor(code)).toBe(409);
 });
 function database(capped: boolean) {

@@ -873,7 +873,9 @@ describe('bounded secret-authenticated reconciler', () => {
 
 describe('shared body reader and payment RPC adapter', () => {
   it('keeps payment-only refusals on the existing generic fallback in the exhaustive Marketplace formatter', () => {
-    for (const code of ['owned', 'redeemed', 'paused'] as const) expect(marketErrorText(code, 'buy-listing')).toBe(marketErrorText('unavailable', 'buy-listing'));
+    for (const code of ['owned', 'redeemed', 'paused', 'coupon-wrong-code-limit'] as const) {
+      expect(marketErrorText(code, 'buy-listing')).toBe(marketErrorText('unavailable', 'buy-listing'));
+    }
   });
   it('preserves readCommandBody(request, maximum) for larger Game Info saves', async () => {
     const body = JSON.stringify({ text: 'x'.repeat(25_000) });

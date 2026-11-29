@@ -81,6 +81,23 @@ end $$;
 revoke all on function public.consume_read_rate(uuid) from public,anon,authenticated;
 grant execute on function public.consume_read_rate(uuid) to service_role;
 
+-- S-2.0-08: reuse the owner-keyed coupon miss counter and its existing service-only access.
+-- The old UTC-day buckets cannot identify misses in a four-hour game day. The first miss under
+-- the new clock replaces the previous bucket.
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_attribute
+      where attrelid='private.coupon_failures'::regclass and attname='utc_day' and not attisdropped) then
+    alter table private.coupon_failures rename column utc_day to game_day;
+  end if;
+end $$;
+
+alter table private.coupon_failures
+  drop constraint if exists coupon_failures_failures_check,
+  drop constraint if exists coupon_failures_game_day_check,
+  add constraint coupon_failures_failures_check check (failures between 1 and 20),
+  add constraint coupon_failures_game_day_check check (game_day>=0);
+
 -- BEGIN SQL53 RESTATEMENTS
 -- S-2.0-07: latest definition in 50-raids.sql. Existing runs and jobs retain their seed.
 create or replace function private.raid_start_bookings(target bigint) returns void
@@ -255,6 +272,99 @@ language sql volatile security invoker set search_path='' as $$
       sweep_retry_at_ms=null
     from public.payment_settings s where p.order_id=$1 and s.singleton and p.environment=s.environment;
 $$;
+
+-- S-2.0-08: latest redemption body from SQL36. Valid redemptions and receipt replays bypass the miss budget.
+create or replace function public.redeem_coupon(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare
+  command jsonb:=input->'command'; raw_code text; digest bytea; request jsonb;
+  prior public.operation_receipts%rowtype; gid uuid; coupon private.coupons%rowtype;
+  wrong_code text; now_ms bigint; today bigint;
+  max_slots smallint; free_slot smallint; redemption uuid; receipt uuid; capacity integer; result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if jsonb_typeof(input) is distinct from 'object' or jsonb_typeof(command) is distinct from 'object'
+    or operation_id is null or input-'command'<>'{}'::jsonb then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  raw_code:=command->>'code';
+  if command-array['kind','operationId','code']<>'{}'::jsonb or command->>'kind' is distinct from 'redeem-coupon'
+    or command->>'operationId' is distinct from operation_id::text
+    or jsonb_typeof(command->'code') is distinct from 'string' or raw_code collate "C" !~ '^[A-Za-z0-9 -]{4,40}$' then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  digest:=private.coupon_code_digest(raw_code);
+  request:=jsonb_build_object('kind','redeem-coupon','operationId',operation_id);
+
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select r.* into prior from public.operation_receipts r
+    where digest is not null and r.owner_id=actor_id and r.operation_id=redeem_coupon.operation_id;
+  if found then
+    if prior.request is distinct from request or prior.request_digest is distinct from digest then
+      return jsonb_build_object('ok',false,'code','conflict');
+    end if;
+    return prior.result;
+  end if;
+
+  -- No gladiator means a miss regardless of the code. Skip its lookup, including any wait on a matching row.
+  select g.id into gid from public.gladiators g where g.owner_id=actor_id for no key update;
+  if gid is not null then
+    if digest is null then return jsonb_build_object('ok',false,'code','invalid'); end if;
+    select c.* into coupon from private.coupons c where c.code_digest=digest for update;
+  end if;
+  -- Check expiry after the coupon lock. Both the ordinary miss and its limit decision come after classification.
+  now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  if gid is null or coupon.id is null or coupon.expires_at_ms<=now_ms or coupon.revoked_at_ms is not null
+    or coupon.redemptions>=coupon.max_redemptions then
+    wrong_code:='not-found';
+  elsif exists(select 1 from private.coupon_redemptions r where r.coupon_id=coupon.id and r.owner_id=actor_id) then
+    wrong_code:='redeemed';
+  end if;
+
+  if wrong_code is not null then
+    today:=private.planning_now_ms()/14400000;
+    insert into private.coupon_failures as f(owner_id,game_day,failures) values(actor_id,today,1)
+      on conflict (owner_id) do update set game_day=excluded.game_day,
+        failures=case when f.game_day=excluded.game_day then f.failures+1 else 1 end
+      where f.game_day<>excluded.game_day or f.failures<20;
+    if not found then
+      return jsonb_build_object('ok',false,'code','coupon-wrong-code-limit');
+    end if;
+    return jsonb_build_object('ok',false,'code',wrong_code);
+  end if;
+  if coupon.sku='bag-slots' then
+    select p.max_per_account into strict max_slots from public.paid_catalog p where p.sku=coupon.sku;
+    if private.bag_slots_committed(actor_id)>=max_slots then return jsonb_build_object('ok',false,'code','owned'); end if;
+    select min(s)::smallint into free_slot from generate_series(1,max_slots) s
+      where not exists(select 1 from public.entitlements e where e.owner_id=actor_id
+        and e.sku=coupon.sku and e.slot=s and e.status='active');
+  else
+    if exists(select 1 from public.entitlements e where e.owner_id=actor_id and e.sku=coupon.sku and e.status='active') then
+      return jsonb_build_object('ok',false,'code','owned');
+    end if;
+    free_slot:=1;
+  end if;
+
+  redemption:=gen_random_uuid();
+  receipt:=gen_random_uuid();
+  update private.coupons c set redemptions=c.redemptions+1 where c.id=coupon.id;
+  insert into private.coupon_redemptions(id,coupon_id,owner_id,redeemed_at_ms) values(redemption,coupon.id,actor_id,now_ms);
+  insert into public.entitlements(owner_id,sku,slot,source,redemption_id,granted_at_ms)
+    values(actor_id,coupon.sku,free_slot,'coupon',redemption,now_ms);
+  if coupon.sku<>'bag-slots' or private.bag_slots_committed(actor_id)>=max_slots then
+    update public.payment_orders o set status='cancelled',updated_at_ms=greatest(o.updated_at_ms,now_ms),
+      closed_at_ms=greatest(o.updated_at_ms,now_ms)
+      where o.owner_id=actor_id and o.sku=coupon.sku and o.status in ('created','open');
+  end if;
+  capacity:=private.bag_capacity(gid);
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,
+    'value',jsonb_build_object('sku',coupon.sku,'bagSlotsBought',(capacity-60)/10,'capacity',capacity));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,gid,request,digest,result);
+  return result;
+end $$;
+revoke all on function public.redeem_coupon(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.redeem_coupon(uuid,uuid,jsonb) to service_role;
 
 -- END SQL53 RESTATEMENTS
 

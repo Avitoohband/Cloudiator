@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { makeCases, snapshot } from './class-coverage.ts';
 import { coverageBuild, coverageClasses, coverageRoles } from './class-coverage-builds.ts';
@@ -62,13 +63,35 @@ const round2Upper: Record<string, Record<string, HardBossPressure>> = {
   'skychain-bastion:challenge:3': skychainRound2,
 };
 const round1Candidates = { ...baseCandidates, ...extraCandidates };
+const rageBases = {
+  15: [[.50, 1, 3], [.50, .80, 2.50]],
+  20: [[.65, .80, 2.50], [.50, .80, 3]],
+  25: [[.50, .80, 3], [.65, 1, 3]],
+  30: [[.50, .80, 2.50], [.50, .80, 2.60], [.50, .80, 3]],
+} as const;
+// Step interval in ms, damage increment, action-rate increment, maximum steps.
+const rageProfiles = {
+  'late-strike': [1000, 1.25, 0, 1],
+  'late-quick': [1000, 0, 2, 1],
+  'late-burst': [1000, .75, 2, 1],
+  'late-onslaught': [1000, 1.50, 3, 1],
+  ramp: [1000, .50, .75, 4],
+  'steep-ramp': [800, .75, 1.25, 4],
+  'late-surge': [1000, 2, 4, 1],
+} as const;
+const round3Deep = Object.fromEntries(Object.entries(rageBases).flatMap(([depth, bases]) =>
+  bases.flatMap(([health, interval, damage], base) => [8_000, 9_000, 10_000, 11_000, 12_000, 13_000].flatMap(afterMs =>
+    Object.entries(rageProfiles).map(([profile, [everyMs, damageStep, intervalStep, maxSteps]]) =>
+      [`r3-deep-${depth}-${base + 1}-${afterMs}-${profile}`, { health, interval, damage,
+        rage: { afterMs, everyMs, damageStep, intervalStep, maxSteps } }] as const)))));
 const candidates: Record<Candidate, HardBossPressure> = {
-  ...round1Candidates, ...deepRound2, ...siltgateRound2, ...ashvaultRound2, ...skychainRound2,
+  ...round1Candidates, ...deepRound2, ...siltgateRound2, ...ashvaultRound2, ...skychainRound2, ...round3Deep,
 };
 const heldSeed = 'hard-mode:2026-11-27:held';
 const freshSeed = 'hard-mode:2026-11-27:fresh:1';
 const preparedFreshSeed = 'hard-mode:2026-11-28:fresh:2';
 const secondPreparedFreshSeed = 'hard-mode:2026-11-29:fresh:3';
+const thirdPreparedFreshSeed = 'hard-mode:2026-11-29:fresh:4';
 const standardBands = [[.20, .85], [.45, .95], [.55, .97]] as const;
 const challengeBands = [[.25, .75], [.35, .85]] as const;
 const legacyTiers = { 'wolf-den': 1, 'raider-stronghold': 5, 'troll-hall': 10 } as const;
@@ -78,7 +101,7 @@ type Cell = { id: string; group: string; seedKey: string; band: Band } & ({
 } | { kind: 'dungeon'; input: DungeonRunInput; upper: boolean });
 type Human = Extract<DungeonSeat, { kind: 'human' }>;
 
-function preparedCells(round2: boolean): Cell[] {
+export function preparedCells(round2: boolean): Cell[] {
   const depths = [15, 20, 25, 30] as const satisfies readonly DeepDepth[];
   const shopTiers = Object.values(CATALOG_V1.items).filter(item => item.rarity === 'common' && item.moneyPrice !== null)
     .map(item => item.tier);
@@ -230,26 +253,29 @@ type Row = { id: string; group: string; band: Band; upper: boolean; prepared?: t
 type Selected = Record<string, Candidate>;
 const candidateNames = Object.keys(candidates) as Candidate[];
 const baseCandidateNames = Object.keys(baseCandidates) as Candidate[];
-const phase = (fresh: boolean, prepared: boolean, round2: boolean) => fresh
-  ? { seed: round2 ? secondPreparedFreshSeed : prepared ? preparedFreshSeed : freshSeed, samples: 512 }
+const phase = (fresh: boolean, prepared: boolean, round2: boolean, round3: boolean) => fresh
+  ? { seed: round3 ? thirdPreparedFreshSeed : round2 ? secondPreparedFreshSeed : prepared ? preparedFreshSeed : freshSeed, samples: 512 }
   : { seed: heldSeed, samples: prepared ? 256 : 96 };
 const legacySelections = { 'wolf-den': 'cadence', 'raider-stronghold': 'cadence', 'troll-hall': 'health' } satisfies Selected;
 
 type HeldReadback = { rows: Row[]; references: Row[]; selected: Selected; seed: string; samples: number };
-function runPartition(fresh: boolean, prepared: boolean, round2: boolean, selected: Selected,
+const isDeepRow = (row: Row) => row.group.startsWith('deep-');
+function runPartition(fresh: boolean, prepared: boolean, round2: boolean, round3: boolean, selected: Selected,
   worker: number, workers: number, previous?: string): Row[] {
-  const { seed, samples } = phase(fresh, prepared, round2);
+  const { seed, samples } = phase(fresh, prepared, round2, round3);
   const baseline: HeldReadback | undefined = previous ? JSON.parse(readFileSync(previous, 'utf8')) : undefined;
   const original = (prepared ? baseline?.references : baseline?.rows) ?? [];
   const prior = new Map(original.filter(row => !round2 || row.upper).map(row => [row.id, row]));
-  const fixtures = prepared ? [...preparedCells(round2), ...(fresh ? cells() : [])] : cells();
-  return fixtures.filter((_cell, index) => index % workers === worker).map(cell => {
+  const fixtures = prepared ? [...preparedCells(round2 || round3), ...(fresh ? cells() : [])] : cells();
+  const sampled = round3 ? fixtures.filter(cell => cell.kind === 'deep') : fixtures;
+  return sampled.filter((_cell, index) => index % workers === worker).map(cell => {
     const old = prior.get(cell.id);
     const canExtend = prepared && old?.upper && old.normal.rate >= cell.band[0]
       && baseCandidateNames.every(name => referenceFailures(old, old.hard[name]!).length > 0);
     if (fresh && !Object.hasOwn(candidates, selected[cell.group])) throw Error(`Missing held selection for ${cell.group}`);
     let screen = canExtend ? Object.keys(round1Candidates) : baseCandidateNames;
     if (fresh) screen = [selected[cell.group]];
+    else if (round3) screen = Object.keys(round3Deep).filter(name => name.startsWith(`r3-${cell.group}-`));
     else if (round2) {
       if (cell.kind === 'deep') screen = [...Object.keys(round1Candidates), ...Object.keys(deepRound2)];
       else {
@@ -317,16 +343,19 @@ function summarize(rows: Row[], selected: Selected, samples: number) {
 }
 
 if (!isMainThread) {
-  parentPort!.postMessage(runPartition(workerData.fresh, workerData.prepared, workerData.round2, workerData.selected,
+  parentPort!.postMessage(runPartition(workerData.fresh, workerData.prepared, workerData.round2, workerData.round3, workerData.selected,
     workerData.worker, workerData.workers, workerData.previous));
 } else if (process.argv[1]?.endsWith('hard-mode.ts')) {
-  const [, , stage, output, selection, workerCount = '3'] = process.argv;
-  if (!['held', 'extend', 'fresh', 'prepared-held', 'prepared-extend', 'prepared-fresh', 'prepared-round2-held', 'prepared-round2-fresh'].includes(stage) || !output) {
-    throw Error('Use hard-mode.ts [prepared-|prepared-round2-]held|extend|fresh OUTPUT [HELD_JSON]');
+  const [, , stage, output, selection, workerCount = '3', inheritedFresh] = process.argv;
+  if (!['held', 'extend', 'fresh', 'prepared-held', 'prepared-extend', 'prepared-fresh', 'prepared-round2-held', 'prepared-round2-fresh',
+    'prepared-round3-held', 'prepared-round3-fresh'].includes(stage) || !output) {
+    throw Error('Use hard-mode.ts [prepared-|prepared-round2-|prepared-round3-]held|extend|fresh OUTPUT [HELD_JSON] [WORKERS] [ROUND2_FRESH_JSON]');
   }
   const fresh = stage.endsWith('fresh');
   const prepared = stage.startsWith('prepared-');
   const round2 = stage.startsWith('prepared-round2-');
+  const round3 = stage.startsWith('prepared-round3-');
+  if (prepared && existsSync(output)) throw Error('Use a new output path for a prepared screen');
   const readback: HeldReadback | undefined = fresh || round2 ? JSON.parse(readFileSync(selection, 'utf8')) : undefined;
   const selected: Selected = fresh ? readback!.selected : {};
   if (round2) {
@@ -340,20 +369,42 @@ if (!isMainThread) {
       throw Error(fresh ? 'Fresh confirmation requires the round-2 held readback' : 'Round 2 requires the extended round-1 held readback');
     }
   }
+  let retained: { source: string; seed: string; sha256: string; references: number; diagnostics: number } | undefined;
+  let carriedRows: Row[] = [];
+  if (round3 && fresh) {
+    const held = readback!;
+    if (held.seed !== heldSeed || held.samples !== 256 || held.references.length !== 12 || !held.references.every(row => {
+      const name = held.selected[row.group];
+      return isDeepRow(row) && Object.hasOwn(round3Deep, name) && row.hard[name];
+    })) throw Error('Fresh confirmation requires the round-3 Deep held readback');
+    const original = readFileSync(inheritedFresh);
+    const prior: HeldReadback = JSON.parse(original.toString('utf8'));
+    const upper = prior.references.filter(row => row.upper);
+    const rest = prior.rows.filter(row => !isDeepRow(row));
+    if (prior.seed !== secondPreparedFreshSeed || prior.samples !== 512 || upper.length !== 15 || rest.length !== 360
+      || !upper.every(row => {
+        const hard = row.hard[prior.selected[row.group]];
+        return hard && referenceFailures(row, hard).length === 0;
+      })) throw Error('Round 3 requires the passed upper results from round-2 fresh');
+    for (const row of [...upper, ...rest]) selected[row.group] = prior.selected[row.group];
+    carriedRows = [...upper, ...rest];
+    retained = { source: inheritedFresh, seed: prior.seed, sha256: createHash('sha256').update(original).digest('hex'),
+      references: upper.length, diagnostics: rest.length };
+  }
   const workers = Number(workerCount);
   if (!Number.isSafeInteger(workers) || workers < 1) throw Error('Invalid worker count');
   const parts = await Promise.all(Array.from({ length: workers }, (_, worker) => new Promise<Row[]>((resolve, reject) => {
-    const task = new Worker(new URL(import.meta.url), { workerData: { fresh, prepared, round2, selected, worker, workers,
+    const task = new Worker(new URL(import.meta.url), { workerData: { fresh, prepared, round2, round3, selected, worker, workers,
       previous: stage.endsWith('extend') || (round2 && !fresh) ? selection : undefined } });
     task.once('message', resolve);
     task.once('error', reject);
     task.once('exit', code => { if (code !== 0) reject(Error(`Balance worker exited ${code}`)); });
   })));
-  const rows = parts.flat().sort((a, b) => a.id.localeCompare(b.id));
+  const rows = [...parts.flat(), ...carriedRows].sort((a, b) => a.id.localeCompare(b.id));
   const references = rows.filter(row => row.prepared);
   const diagnosticRows = rows.filter(row => !row.prepared);
   const final = fresh ? selected : { ...(prepared ? legacySelections : {}), ...select(rows, prepared) };
-  const protocol = phase(fresh, prepared, round2);
+  const protocol = phase(fresh, prepared, round2, round3);
   const summary = diagnosticRows.length ? summarize(diagnosticRows, final, protocol.samples) : null;
   const referenceSummary = prepared ? {
     ...summarize(references, final, protocol.samples),
@@ -363,6 +414,7 @@ if (!isMainThread) {
     }),
   } : undefined;
   writeFileSync(output, `${JSON.stringify({ ...protocol, candidates, selected: final, summary, referenceSummary,
+    ...(retained ? { retained } : {}),
     ...(prepared ? { references } : {}), rows: diagnosticRows }, null, 2)}\n`, prepared ? { flag: 'wx' } : undefined);
   console.log(JSON.stringify({ summary, referenceSummary }));
 }

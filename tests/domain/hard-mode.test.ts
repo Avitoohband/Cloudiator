@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { parseCommand } from '../../supabase/functions/_shared/backend/commands.ts';
+import { roundedDamage } from '../../supabase/functions/_shared/domain/combat.ts';
 import { planDungeonRun } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import { groupDungeon } from '../../supabase/functions/_shared/domain/dungeon-grouping.ts';
 import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
 import { bossGearRarity, HARD_RARITY_LIFT } from '../../supabase/functions/_shared/domain/hard-mode.ts';
+import { simulatePveExpeditionFight } from '../../supabase/functions/_shared/domain/party-combat.ts';
 import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4.ts';
+import type { BattleInput, FighterSnapshot } from '../../supabase/functions/_shared/domain/types.ts';
 import { makeCases } from '../../scripts/balance/class-coverage.ts';
+import { preparedCells } from '../../scripts/balance/hard-mode.ts';
 
 const operationId = '11111111-1111-4111-8111-111111111111';
 const fixtures = makeCases();
@@ -54,9 +58,57 @@ describe('Hard mode', () => {
       .toBeGreaterThan(normal.encounters.at(-1)!.battleLog.participants[1].maxHealth);
   });
 
+  it('raises Hard Deep boss damage and action rate at elapsed fight-time steps', () => {
+    const snapshot: FighterSnapshot = {
+      rulesVersion: 'v4', classId: null, stance: 'balanced',
+      attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 },
+      maxHealth: 10_000, armor: 0, weaponDamage: 100, baseDamage: 100, attackIntervalMs: 1000,
+      efficiency: 1, equipmentSilhouettes: [], arenaHitBonus: 0,
+    };
+    const fight: BattleInput = { battleId: 'rage-clock', rulesVersion: 'v4', rules: RULES_V4, fighters: [
+      { id: 'guard', gladiatorId: 'guard', name: 'Guard', snapshot: { ...snapshot, attackIntervalMs: 121_000 } },
+      { id: 'boss', gladiatorId: null, name: 'Boss', snapshot },
+    ] };
+    const rage = { afterMs: 2000, everyMs: 500, damageStep: .5, intervalStep: 2, maxSteps: 2 };
+    const hard = { deepBoostEvery: 3, rage };
+    const baseline = simulatePveExpeditionFight(fight, 'rage-clock', {}, undefined, 'deep-final');
+    const escalated = simulatePveExpeditionFight(fight, 'rage-clock', {}, undefined, 'deep-final', hard);
+    expect(escalated.events.filter(event => event.elapsedMs < 2000)).toEqual(baseline.events.filter(event => event.elapsedMs < 2000));
+    const attacks = escalated.events.flatMap(event => event.kind === 'attack' ? [event] : []);
+    expect(attacks.slice(0, 7).map(event => event.elapsedMs)).toEqual([1000, 2000, 2333, 2666, 2916, 3166, 3416]);
+    const hits = attacks.filter(event => event.hit);
+    expect(hits.some(hit => hit.elapsedMs >= 2000 && hit.elapsedMs < 2500)).toBe(true);
+    expect(hits.some(hit => hit.elapsedMs >= 2500)).toBe(true);
+    for (const hit of hits) {
+      const factor = hit.elapsedMs < 2000 ? 1 : hit.elapsedMs < 2500 ? 1.5 : 2;
+      expect(hit.damage).toBe(roundedDamage(snapshot, snapshot, RULES_V4, hit.critical, factor));
+    }
+  });
+
+  it('limits rage to the Hard Deep final boss and caps each hit at 30% Health', () => {
+    const kit = fixtures.find(cell => cell.kind === 'deep' && cell.level === 15 && cell.cohort === 'mixed')!;
+    if (kit.kind !== 'deep') throw new Error('Missing Deep kit');
+    const seed = 'hard-deep-test';
+    const pressure = { health: 1.10, interval: 1 };
+    const escalated = { ...pressure, rage: { afterMs: 3000, everyMs: 2000, damageStep: 20, intervalStep: .5, maxSteps: 2 } };
+    const input = { ...kit.input, choice: { kind: 'deep', depth: 15, difficulty: 'hard' } } as const;
+    const plainHard = planExpedition(input, seed, RULES_V4, pressure);
+    const ragingHard = planExpedition(input, seed, RULES_V4, escalated);
+    expect(ragingHard).toEqual(planExpedition(input, seed, RULES_V4, escalated));
+    expect(planExpedition(kit.input, seed, RULES_V4, escalated)).toEqual(planExpedition(kit.input, seed, RULES_V4));
+    expect(ragingHard.encounters.slice(0, 3)).toEqual(plainHard.encounters.slice(0, 3));
+    const finale = ragingHard.encounters[3].battleLog;
+    const plainFinale = plainHard.encounters[3].battleLog;
+    expect(finale.events.filter(event => event.elapsedMs < 3000)).toEqual(plainFinale.events.filter(event => event.elapsedMs < 3000));
+    expect(finale.events).not.toEqual(plainFinale.events);
+    const [player, boss] = finale.participants;
+    const bossHits = finale.events.flatMap(event => event.kind === 'attack' && event.attackerId === boss.id ? [event.damage] : []);
+    expect(Math.max(...bossHits)).toBe(Math.floor(player.maxHealth * .30));
+  });
+
   it('changes only the final dungeon fight and freezes at most one alternate boss drop', () => {
-    const cell = fixtures.find(row => row.kind === 'dungeon' && row.dungeonId === 'siltgate-cistern'
-      && row.mode === 'standard' && row.humans === 3 && row.classId === 'guardian' && row.roleId === 'tank')!;
+    // Use the registered trio so the installed pressure can exercise both combat and boss loot.
+    const cell = preparedCells(true).find(row => row.id === 'prepared-siltgate-cistern-standard-3')!;
     if (cell.kind !== 'dungeon') throw new Error('Missing dungeon kit');
     let upgrades = 0;
     for (let index = 0; index < 32; index++) {

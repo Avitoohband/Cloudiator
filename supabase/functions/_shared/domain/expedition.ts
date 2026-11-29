@@ -168,8 +168,9 @@ function planNewSolo(snapshot: ActivitySnapshot, seed: Seed, rules: Rules,
           snapshot: monsterFighter(boss, rules) }] };
     const fightSeed = `${seed}:encounter:${index + 1}`;
     const policy = trip.deep && last ? 'deep-final' : undefined;
+    const hardAction = harder ? { ...HARD_DEEP_ACTION, rage: harder.rage } : undefined;
     const log = options === undefined && !harder ? simulateBattle(fight, fightSeed, policy)
-      : simulatePveExpeditionFight(fight, fightSeed, options ?? {}, undefined, policy, harder ? HARD_DEEP_ACTION : undefined);
+      : simulatePveExpeditionFight(fight, fightSeed, options ?? {}, undefined, policy, hardAction);
     left -= log.events.filter(event => event.kind === 'potion' && event.drinkerId === gladiatorId).length;
     const won = log.winnerId === gladiatorId, end = offset + log.durationMs;
     encounters.push({ index: index + 1, dependsOn: index ? index : null, revealOffsetMs: offset,

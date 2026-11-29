@@ -19,11 +19,11 @@ Freeze difficulty, actual format, roster, fallbacks and the encounter version be
 
 ## Boss pressure and targets
 
-Start the Hard calibration with the normal room encounters, between-room recovery, enemy elements, potion handling, hire rules and targeting. Each Hard recipe adds pressure at its final boss, with health and action interval tested independently. Apply the 30% maximum-Health cap per boss hit and keep the authored visual cues. The proposals below are the first behavior choices to simulate.
+Hard uses the normal room encounters, between-room recovery, enemy elements, potion handling, hire rules and targeting. Each Hard recipe adds pressure at its final boss and applies the 30% maximum-Health cap per boss hit. The authored visual cues still apply.
 
-| Site | Proposed Hard boss behavior |
+| Site | Hard boss behavior |
 | --- | --- |
-| The Deep, depths 15 / 20 / 25 / 30 | After half Health, use the existing boosted hit every third boss action instead of every fourth. Tune base pressure by depth. |
+| The Deep, depths 15 / 20 / 25 / 30 | After half Health, use the existing boosted hit every third boss action instead of every fourth. Starting on the first boss action on or after 9 / 11 / 10 / 8 seconds, multiply its hit damage by 2.25, subject to the same 30% maximum-Health cap. Its action interval stays the same when rage starts. |
 | Wolf Den, Raider Stronghold, Troll Hall | Use the existing attacks. At half Health, shorten the boss action interval. Calibrate each site independently. |
 | Siltgate Cistern | Use the existing sweep every third boss action instead of every fourth. |
 | Ashvault Foundry | Start the existing recurring sweep at a higher Health threshold. Screen 60% as the first Hard candidate. |
@@ -32,11 +32,11 @@ Start the Hard calibration with the normal room encounters, between-room recover
 | Prepared Hard run | Full-clear target |
 | --- | ---: |
 | The Deep, Common kit | 50–95% |
-| The Deep, mixed kit | 70–98% |
+| The Deep, mixed kit (diagnostic) | 70–98% |
 | Standard dungeon, 1 / 2 / 3 humans | 20–85% / 45–95% / 55–97% |
 | Party challenge, 2 / 3 humans | 25–75% / 35–85% |
 
-Use the previously proposed prepared bands. For Deep, match the original depth-specific potion supply and compare prepared Common and mixed kits at each depth. For dungeons, use the published coverage roster, builds and kit policy at the upper sites, and register equivalent at-level prepared builds for the legacy sites. Keep the no-role reference checks on Normal. Hold the tuning variables and seeds fixed for screening, repeat on fresh matched seeds, and report samples and Wilson intervals. An individual prepared cohort should have a lower clear rate on Hard than on the matching Normal run. Show this comparison even where the Hard point target is met. Check all class and role fixtures, phase transitions, same-time attacks, 25–65 second winning boss medians in upper dungeons, zero timeouts, the hit cap, and comparable replacement within 3 pp or 3.5 pp at Troll Hall. [Earlier prepared targets and fixtures](../../balance/2026-11-27-class-coverage-retune.md) · [Role limits](../../balance/2026-11-26-roles-sim.md)
+The release gate applies to the 12 prepared Common-drop Deep references and 15 prepared upper-dungeon line-ups registered in the balance report. Compare Hard to matched Normal on the same seeds and require Hard at or below Normal, a 25–65 s winning boss median in upper dungeons, a 30% maximum boss hit, zero timeouts, and a +10% maximum projected net payout per calendar and per stamina. All 27 passed using round 3's fresh Deep results and round 2's retained upper results. The full class-and-role spread, including Deep mixed drops and legacy dungeons, is diagnostic. The existing Normal reference bands and role limits still apply. [Prepared references and confirmation](../../balance/2026-11-27-hard-mode-sim.md#round-3-fresh-reference-readback) · [Role limits](../../balance/2026-11-26-roles-sim.md)
 
 ## Better rewards and weekly budget
 
@@ -56,6 +56,7 @@ Keep existing activity names, approved base hints, mode text and controls. Show 
 | Locked Hard dungeon | `Win this dungeon on Normal to unlock Hard.` |
 | Either Deep difficulty | `Both difficulties share your weekly attempt.` |
 | Hard Deep boss | `The final boss hits harder more often after half Health.` |
+| Hard choice and Deep boss card (proposed, awaiting Avi) | `On Hard, the final boss grows stronger as the fight goes on.` |
 | Hard Wolf Den boss | `The Alpha of the Den attacks faster after half Health.` |
 | Hard Raider Stronghold boss | `The Raider Warlord attacks faster after half Health.` |
 | Hard Troll Hall boss | `The Troll King attacks faster after half Health.` |
@@ -83,6 +84,7 @@ Reuse the **Difficulty**, **Normal** and **Hard** strings on the accepted party,
    Decided 2026-11-27: Avi approved the recommended answer
 4. **Hard balance gate.** The first fresh confirmation missed 244 of 480 clear bands across the full class-and-role spread. Gate Hard on agreed prepared reference kits and party line-ups, keeping the full spread and duration checks as reported diagnostics (**recommended**), or revise the boss mechanics so every class and role stays in band.
    Decided 2026-11-28: Avi approved the recommended answer (prepared reference kits). Weaker builds may lose more often on Hard; it stays opt-in and the build tips show what works.
+5. **Boss rage on Hard (Recommended).** Decided 2026-11-29: Avi approved an escalation during the Hard Deep final boss fight. The boss grows stronger as the fight goes on, putting more pressure on slow tank wins and giving fast builds time to finish before most of the added pressure.
 
 ## Mockup evidence
 

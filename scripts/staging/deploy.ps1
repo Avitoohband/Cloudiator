@@ -80,7 +80,7 @@ function Assert-StagingLink {
 function Assert-StagingSecrets {
     Assert-OrdinaryItem $SecretsPath
     $names = @('PAYPAL_ENV', 'PAYPAL_CLIENT_ID', 'PAYPAL_CLIENT_SECRET', 'PAYPAL_MERCHANT_ID',
-        'PAYPAL_WEBHOOK_ID', 'PAYMENT_RETURN_ORIGIN', 'PAYMENT_RECONCILE_SECRET', 'GAME_ALLOWED_ORIGINS')
+        'PAYPAL_WEBHOOK_ID', 'PAYMENT_WEBHOOK_SECRET', 'PAYMENT_RETURN_ORIGIN', 'PAYMENT_RECONCILE_SECRET', 'GAME_ALLOWED_ORIGINS')
     $values = @{}
     foreach ($line in [IO.File]::ReadAllLines($SecretsPath)) {
         $entry = $line -split '=', 2
@@ -92,6 +92,7 @@ function Assert-StagingSecrets {
     if ($values.Count -ne $names.Count -or $values.PAYPAL_ENV -cne 'sandbox' -or
         $values.PAYMENT_RETURN_ORIGIN -cne 'https://example.com' -or
         $values.GAME_ALLOWED_ORIGINS -cne 'https://example.com' -or
+        $values.PAYMENT_WEBHOOK_SECRET -cnotmatch '^[a-f0-9]{64}$' -or
         $values.PAYMENT_RECONCILE_SECRET -cnotmatch '^[a-f0-9]{64}$') {
         throw 'The staging dotenv file is missing a required setting or contains an invalid value.'
     }
@@ -199,15 +200,15 @@ for ($index = 0; $index -lt $migrations.Count; $index++) {
 }
 Write-Output 'Linked staging migration history verified M01 through M42.'
 
+Assert-StagingSecrets
+$secrets = Invoke-StagingJson @('secrets', 'set', '--env-file', $SecretsPath) 'Setting staging secrets'
+if ($secrets.project_ref -cne $ProjectRef -or $secrets.count -ne 9) {
+    throw 'Secret upload did not confirm the staging ref and the nine approved settings.'
+}
+Write-Output 'Set the nine approved secrets on staging.'
+
 # The staged config.toml supplies each function's verify_jwt setting.
 foreach ($slug in $Functions) {
     $null = Invoke-StagingCli @('functions', 'deploy', $slug, '--use-docker') "Deploying $slug"
     Write-Output "Deployed $slug to staging."
 }
-
-Assert-StagingSecrets
-$secrets = Invoke-StagingJson @('secrets', 'set', '--env-file', $SecretsPath) 'Setting staging secrets'
-if ($secrets.project_ref -cne $ProjectRef -or $secrets.count -ne 8) {
-    throw 'Secret upload did not confirm the staging ref and the eight approved settings.'
-}
-Write-Output 'Set the eight approved secrets on staging.'

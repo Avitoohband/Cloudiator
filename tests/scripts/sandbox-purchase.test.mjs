@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createOutput, parseArgs } from '../../scripts/sandbox-purchase.mjs';
+import { createOutput, parseArgs, rejectedBareWebhook } from '../../scripts/sandbox-purchase.mjs';
 
 const orderId = 'd98151c6-c345-4efc-a174-995475d233ad';
 const providerOrderId = 'SANDBOXORDER123';
@@ -32,6 +32,12 @@ test('targets only the fixed staging backend and requires staging for the forged
     ['--target', 'staging', 'forged-webhook', 'extra'], ['--target', 'staging', 'cancel', '--target', 'staging']]) {
     assert.throws(() => parseArgs(args), /^Error: Usage: node scripts\/sandbox-purchase\.mjs /);
   }
+});
+
+test('requires the handler callback refusal on a bare staging webhook request', () => {
+  assert.equal(rejectedBareWebhook({ status: 401, body: { ok: false, code: 'unauthenticated' } }), true);
+  assert.equal(rejectedBareWebhook({ status: 400, body: { ok: false, code: 'invalid' } }), false);
+  assert.equal(rejectedBareWebhook({ status: 401, body: { error: 'gateway refusal' } }), false);
 });
 
 test('outputs only allowlisted checkout and ledger data, even with fake credentials in input', () => {

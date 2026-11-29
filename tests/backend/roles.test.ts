@@ -10,7 +10,7 @@ const worn = { kind: 'save-pve-role', operationId, expectedRevision: 0, roleId: 
 const custom = { ...worn, stance: 'defensive', gearMode: 'custom', equipment: { weapon: itemId, offHand: null, head: null, body: null, feet: null } };
 const noRole = { kind: 'save-pve-role', operationId, expectedRevision: 1, roleId: null };
 
-async function dispatch(body: unknown, authenticated = true) {
+async function dispatch(body: unknown, authenticated = true, retry: number | null = null) {
   const calls: { rpc: string; args: unknown }[] = [];
   const value = { revision: 0, level: 3, roleId: null, effectiveSlotIndex: null, presets: {}, progress: {
     tank: { xp: 0, level: 1 }, summoner: { xp: 0, level: 1 }, buffer: { xp: 0, level: 1 }, ranger: { xp: 0, level: 1 },
@@ -19,6 +19,7 @@ async function dispatch(body: unknown, authenticated = true) {
     const rpc = new URL(String(input)).pathname.split('/').at(-1)!;
     calls.push({ rpc, args: JSON.parse(String(init?.body)) });
     if (rpc === 'consume_command_rate') return Response.json(null);
+    if (rpc === 'consume_read_rate') return Response.json(retry);
     return Response.json(rpc === 'pve_roles_read' ? { ok: true, value } : { ok: true, receiptId: operationId, value });
   } } });
   const response = await handleCommand(new Request('https://game.example', {
@@ -45,10 +46,20 @@ it('reads the verified player’s roles through a private uncached request', asy
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(await response.json()).toEqual({ ok: true, value });
-  expect(calls).toEqual([{ rpc: 'pve_roles_read', args: { actor_id: accountId } }]);
+  expect(calls).toEqual([
+    { rpc: 'consume_read_rate', args: { actor_id: accountId } },
+    { rpc: 'pve_roles_read', args: { actor_id: accountId } },
+  ]);
   const anonymous = await dispatch({ kind: 'read-pve-roles' }, false);
   expect(anonymous.response.status).toBe(401);
   expect(anonymous.calls).toEqual([]);
+});
+
+it.each(['read-pve-roles', 'read-hard-mode'])('does not start %s when the shared account budget is exhausted', async kind => {
+  const { response, calls } = await dispatch({ kind }, true, 4500);
+  expect(response.status).toBe(429);
+  expect(await response.json()).toEqual({ ok: false, code: 'rate-limited', retryAfterMs: 4500 });
+  expect(calls).toEqual([{ rpc: 'consume_read_rate', args: { actor_id: accountId } }]);
 });
 
 it('passes the selected preset through the existing command budget and guarded write', async () => {

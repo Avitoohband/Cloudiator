@@ -47,6 +47,7 @@ These strings retain `// new: show Avi` in source. Approved mockup copy is uncha
 | Used coupon | You already used this code. |
 | Already owned coupon | You already have this, so the code was not used. |
 | Coupon limit | Too many tries today. Try again tomorrow. |
+| Wrong-code limit (S-2.0-08) | Too many wrong codes today. Try again tomorrow. |
 | Owned checkout | You already have this. |
 | Checkout limit | Too many checkout attempts today. Try again tomorrow. |
 | Signed out | Your session has ended. Sign in again to pay. |

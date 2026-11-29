@@ -12,6 +12,19 @@ for existing orders. The selected database environment must match Edge `PAYPAL_E
 checkout, settle in-flight orders and review outstanding cases in the old environment. The payment functions only act on
 the configured environment. Avi opens live checkout only after the seller checks and release approval.
 
+Keep test payments in the separate sandbox or local project. Before switching to `live` or reopening a restored live
+project, keep the game and payment traffic closed and run the owner-only provenance audit:
+
+```sql
+select private.live_payment_provenance_violations() as violations;
+```
+
+The count must be zero. It covers active PayPal grants without a live order and unresolved fake or Sandbox orders.
+Document remediation with Avi before proceeding if the count is positive. Use the correct payment environment to settle
+open test orders and the existing audited revocation workflow for test grants. After approval, set `environment = 'live'`
+while checkout is paused, configure Edge to match and open checkout using the statements below. SQL53 checks provenance
+when switching to `live` and opening checkout, and the restore report checks it for backups configured for live payments.
+
 ```sql
 select environment, checkout_enabled from public.payment_settings where singleton;
 
@@ -140,9 +153,10 @@ where o.id = '<order-id>'::uuid and o.environment = '<confirmed-environment>';
   and chargebacks in PayPal. Recheck or verify delivery of the relevant webhook. A full refund or reversal revokes the
   affected order's active grant and clears its equipped Supporter Banner or camp dog if present. Partial refunds and open
   disputes can hold the order for review while a prior grant remains active. Revoking a grant in Cloudiator moves no money.
-- **Webhook failures.** Check the endpoint URL, registered event types, PayPal app and `PAYPAL_WEBHOOK_ID`, then compare
-  PayPal's delivery status with the Edge response code. Structural/header failures give `400`, a bad signature gives
-  `401`, the shared verified limit gives `429`, and retryable verification or reconciliation failures can give `503`.
+- **Webhook failures.** Check the registered callback and events in the PayPal app, confirm `PAYPAL_WEBHOOK_ID` and
+  callback admission, and compare PayPal's delivery status with the Edge response code. Structural/header failures
+  give `400`. A missing or incorrect callback credential or signature gives `401`. The shared verified limit gives
+  `429`. Retryable verification or reconciliation failures can give `503`.
   After correcting the cause, use PayPal redelivery and recheck the affected order if needed. The sweep is a fallback
   for recent captures. Use actual sandbox events to check signature handling.
 - **Stuck `capturing` order.** Look up the PayPal order before retrying anything, then request `recheck_payment_order`.
@@ -208,7 +222,9 @@ select coupon_id, code from private.create_coupon(
 );
 ```
 
-For an existing code, enter it at PowerShell's hidden prompt and pass it over stdin:
+Prefer generated codes, which contain 80 random bits. A custom code must have at least 16 randomly generated
+alphanumeric characters. Issuance counts characters after removing spaces and hyphens. Enter a custom code at
+PowerShell's hidden prompt and pass it over stdin:
 
 ```powershell
 $couponInput = Read-Host -AsSecureString 'Coupon code'
@@ -264,13 +280,44 @@ Verify the entitlement status and revoke reason against that ID. Use PayPal sepa
   observes the run deadline. The response exposes `checked`, `changed`, `failed` and `cleanupOk`.
 - A scheduled run selects up to 20 orders in the current environment. Unfinished orders become due after ten minutes.
   Oldest eligible checks go first in each group. Up to ten places are reserved for `paid` or `review` captures within
-  180 days of the last order status change. Acknowledged sweep rows wait a day. The first scheduled tick each hour can
-  run only the sweep if its oldest capture is already at least an hour overdue. Orders skipped or interrupted by the
-  deadline keep their place. A sustained delay calls for checking the backlog, cron and Edge results.
-- The webhook has two budgets. Structurally valid, supported requests reach a per-isolate PayPal verification bucket
+  180 days of the last order status change. Successful sweeps wait a day. A failed or interrupted paid/review sweep
+  schedules a ten-minute retry that can cross the cutoff. The retry write has a two-second deadline. Orders skipped
+  before checking keep their place. The first scheduled tick each hour can run only the sweep if its oldest capture
+  is already at least an hour overdue. A sustained delay calls for checking the backlog, cron and Edge results.
+- In Sandbox and live, a request must present the private callback credential before the handler reads its body.
+  Structurally valid, supported requests that pass admission reach a per-isolate PayPal verification bucket
   of 30 admissions, with one token returned every two seconds. Exhaustion returns `503` with a retry delay. Only a
   verified signature reaches the shared database budget of 120 verified requests per rolling minute. Exhaustion there
   returns `429` with a retry delay. The independent capture sweep can catch missed refunds and reversals.
+
+### Webhook callback admission
+
+Set `PAYMENT_WEBHOOK_SECRET` for the webhook in Sandbox and live to 32 independently generated random bytes in
+lowercase hexadecimal. Use a different value for each deployment environment. Register the private callback as
+`https://<project>.supabase.co/functions/v1/payment-webhook?callback=<64-lowercase-hex-characters>` in the matching
+PayPal app. Set `PAYPAL_WEBHOOK_ID` to that registration's ID. The callback query has a single exact parameter. PayPal
+signature verification still checks the original event against the configured app and webhook before any settlement
+work. The loopback fake continues to verify its fixture signatures without a callback credential.
+
+With checkout disabled, submit a disposable callback value through the intended ingress and verify query redaction
+in access logs, traces, error reporting and exported telemetry before registering the real credential. If an ingress
+surface retains the query, keep hosted activation paused until query redaction is verified. In Sandbox, verify that
+PayPal accepts the registered URL and delivers its query unchanged. Use a real completed payment and a refund to verify
+signature acceptance and settlement, then resend the same event and check that it creates no additional transition.
+Check that traffic without the credential receives `401` while valid deliveries continue settling across instances.
+Keep the registered URL and secret values in the restricted operator and PayPal settings. Saved evidence may record
+timestamps, delivery status and counts.
+
+For 2.0 verification, use the reviewed migration set through SQL53 and matching Edge sources in the isolated Sandbox
+project. Validate and install the callback credential before deploying the webhook. The Task 15 staging script below
+pins the historical M01–M42 migration set.
+
+To rotate the callback, add a fresh `PAYMENT_WEBHOOK_SECRET_NEXT` to the webhook's Edge configuration. Then edit the
+URL on the existing PayPal webhook registration, preserving its ID. Verify a signed delivery to the new URL and review
+any deliveries still retrying. When the new route is confirmed, set `PAYMENT_WEBHOOK_SECRET` to the new value and remove
+`PAYMENT_WEBHOOK_SECRET_NEXT`. Confirm the retired URL returns `401`. For the first cutover of an existing registration,
+pause checkout, prepare the new secret and callback together, and verify a signed delivery before reopening. Monitor
+recent orders and PayPal's retry queue during the change.
 
 ## Fake and sandbox environments
 
@@ -325,6 +372,9 @@ refund step and record the guest card option separately.
 
 ### Task 15 Part B (staging)
 
+This procedure records the M01–M42 staging exercise. For the 2.0 fixes, use a reviewed Sandbox deployment through
+SQL53 and the [current callback checks](#webhook-callback-admission).
+
 Use Avi's free Frankfurt project `zfjmhzhpzmfomedkxbhl` and the same **PayPal Sandbox REST app** as Part A. The isolated
 Supabase workdir is `C:\Avi\Studies\Projects\Cloudiator\staging-workdir`. `cloudiator` is production. Never link Design
 or use the `claude` worktree for this run. Keep passwords, keys, approval URLs and webhook payloads out of chat and saved
@@ -349,8 +399,11 @@ terminal logs.
    & $Cli link --project-ref zfjmhzhpzmfomedkxbhl --workdir $Stage --profile supabase
    ```
 
-3. Avi opens the PayPal Developer Dashboard, switches to **Sandbox**, opens the Part A REST app and adds this webhook:
-   `https://zfjmhzhpzmfomedkxbhl.supabase.co/functions/v1/payment-webhook`.
+3. Verify ingress query redaction as described under [Webhook callback admission](#webhook-callback-admission). Avi opens
+   the PayPal Developer Dashboard, switches to **Sandbox**, and opens the Part A REST app. Register
+   `https://zfjmhzhpzmfomedkxbhl.supabase.co/functions/v1/payment-webhook?callback=<callback-secret>` with the
+   `PAYMENT_WEBHOOK_SECRET` value that the Part A generator saved privately in `.env.edge.sandbox.local`. If the file
+   predates callback admission, generate it again before registration. Keep the value out of the terminal and evidence.
    The merged handler accepts these events. Subscribe to the matching entries offered by PayPal for that app.
 
    - `CHECKOUT.ORDER.APPROVED`
@@ -363,7 +416,7 @@ terminal logs.
    - `CUSTOMER.DISPUTE.CREATED`
 
    Avi copies the new webhook ID and enters it privately. Node 22.19 or later is required. The generator reads the
-   Part A `.env.edge.sandbox.local` in memory, writes the eight staging settings and prints their names. Supabase
+   Part A `.env.edge.sandbox.local` in memory, writes the nine staging settings and prints their names. Supabase
    supplies the hosted URL and keys. Keep the generated file for the reconcile step. Its bearer is fresh on each generation.
 
    ```powershell
@@ -374,8 +427,8 @@ terminal logs.
 
 4. Claude deploys from the linked staging workdir with Docker Desktop running for Edge bundling. The script checks the
    staging link, requires all 42 exact migration filenames and empty seeds and roles in the structured dry run, pushes
-   the migrations, deploys the four staged functions using `verify_jwt = false` from `config.toml`, and sets the Edge
-   secrets. A non-pristine or partially applied project stops the migration gate. Keep the reconcile Vault URL and
+   the migrations, sets the Edge secrets, then deploys the four staged functions using `verify_jwt = false` from
+   `config.toml`. A non-pristine or partially applied project stops the migration gate. Keep the reconcile Vault URL and
    secret unset so the signed webhook proof runs independently of scheduled reconciliation.
 
    ```powershell
@@ -383,7 +436,8 @@ terminal logs.
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Design\scripts\staging\deploy.ps1"
    ```
 
-5. Claude opens checkout on staging. Expect one row with `sandbox` and `checkout_enabled: true`. The harness uses
+5. Repeat the query-redaction probe against the deployed webhook. Claude opens checkout on staging when the probe
+   passes. Expect one row with `sandbox` and `checkout_enabled: true`. The harness uses
    staging's legacy `anon` and `service_role` API keys and hosted email Auth. It creates its disposable test user
    through Auth Admin, installs its Google test identity through the linked Management API, and creates the test
    gladiator through `game-command`.
@@ -428,8 +482,8 @@ terminal logs.
 8. Avi issues a **full refund** in the PayPal Sandbox seller account for the Supporter Banner purchase. Match PayPal's
    invoice reference to its printed Cloudiator order UUID. Require a 2xx `PAYMENT.CAPTURE.REFUNDED` delivery and rerun
    the staging SQL readback **before** invoking reconciliation. Expect `refunded`, zero active grants, one refunded
-   grant and one `refund_events`. Then run the refund-check and forged case. The forgery must receive the handler's
-   HTTP `400 invalid` response and leave the payment rows unchanged. Wait for outstanding legitimate deliveries to
+   grant and one `refund_events`. Then run the refund-check and forged case. The bare callback probe must receive the handler's
+   HTTP `401 unauthenticated` response and leave the payment rows unchanged. Wait for outstanding legitimate deliveries to
    settle before taking the before and after snapshots.
 
    ```powershell
@@ -487,7 +541,7 @@ Keep coupon plaintext out of records and logs. Retain only the references needed
 | Paid/accounting orders and entitlements | Seven-year accounting policy for Avi to confirm with his accountant. Automatic cleanup has no seven-year purge. |
 | Payment events | 180 days from receipt. The reconciler's cleanup removes up to 500 older events per pass. |
 | Unpaid orders | 90 days from last update for `cancelled` or `failed` rows without an entitlement or linked refund/reversal tombstone. Cleanup removes up to 500 eligible orders per pass. Their private provider rows cascade. |
-| Coupon failure budget | Ten failed attempts per account per UTC day. The per-account row holds only the last failure day and its count. The next day's first failure overwrites the old counter. There is no nightly deletion. |
+| Coupon failure budget | Twenty wrong codes per account per game day, using the same boundary as the action cap. Further wrong codes receive `coupon-wrong-code-limit`. Eligible codes still redeem. The next game day's first miss overwrites the stored day and count. |
 | `private.payment_reversals` | Keep indefinitely. Each tombstone records environment, capture ID, full-refund or reversal kind and time. It prevents a late completion from granting after that capture was refunded or reversed, even after event cleanup. Partial refunds and disputes do not make tombstones. |
 
 ### Account erasure

@@ -57,5 +57,5 @@ test('SQL50 resolves dated raids in the shared calendar and replays before Hard 
   assert.match(restatements[1], /add constraint activities_resolved_kind_check[^;]+'raid'/);
   assert.match(restatements[1], /create or replace function private\.title_measures\([\s\S]+?"prince-tavin-rescued":0/);
   const economy = read('../db/economy.test.ts');
-  assert.match(economy, /\[46, 'roles'\],\s*\[48, 'rotations'\],\s*\[49, 'crossovers'\],\s*\[50, 'raids'\],\s*\[51, 'hard-mode'\],\s*\[52, 'clock-volatility'\]\]/);
+  assert.match(economy, /\[46, 'roles'\],\s*\[48, 'rotations'\],\s*\[49, 'crossovers'\],\s*\[50, 'raids'\],\s*\[51, 'hard-mode'\],\s*\[52, 'clock-volatility'\],\s*'pve30-weapon-retune\.sql',\s*\[53, 'security-2'\]\]/);
 });

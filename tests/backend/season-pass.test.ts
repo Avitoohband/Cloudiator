@@ -63,4 +63,50 @@ describe('Season pass read bridge', () => {
     expect(consume(null)).toBeNull();
     expect(consume(null)).toBe(25);
   });
+
+  it('limits one verified account while leaving another account and the public preview available', () => {
+    let now = 0;
+    const consume = createSeasonReadBudget(() => now);
+    for (let i = 0; i < 60; i++) expect(consume(actorId)).toBeNull();
+    expect(consume(actorId)).toBe(1000);
+    expect(consume('22222222-2222-4222-8222-222222222222')).toBeNull();
+    expect(consume(null)).toBeNull();
+    now = 1000;
+    expect(consume(actorId)).toBeNull();
+  });
+
+  it('reclaims fully refilled account entries when the read budget reaches its size limit', () => {
+    let now = 0;
+    const consume = createSeasonReadBudget(() => now);
+    for (let i = 0; i < 4096; i++) expect(consume(`verified-${i}`)).toBeNull();
+    expect(consume(actorId)).toBe(60_000);
+    expect(consume(null)).toBeNull();
+    now = 60_000;
+    expect(consume(actorId)).toBeNull();
+  });
+
+  it('bounds Auth work from rejected credentials and leaves the public preview available', async () => {
+    let now = 0;
+    const read = vi.fn(async () => null);
+    const verifyActor = vi.fn(async (request: Request) => {
+      if (request.headers.get('Authorization') !== 'Bearer member') throw Error('bad token');
+      return { userId: actorId };
+    });
+    const handle = createSeasonPassHandler({ read, verifyActor, allowedOrigins: [], now: () => now });
+    const send = (token: string, source = '192.0.2.1') => handle(new Request(endpoint, { headers: {
+      Authorization: `Bearer ${token}`, 'X-Forwarded-For': source, 'CF-Connecting-IP': source,
+    } }));
+    for (let i = 0; i < 120; i++) expect((await send(`invalid-${i}`)).status).toBe(401);
+    for (const token of ['invalid-retry', 'member']) {
+      const response = await send(token, '192.0.2.99');
+      expect(response.status).toBe(429);
+      expect(await response.json()).toEqual({ ok: false, code: 'rate-limited', retryAfterMs: 25 });
+    }
+    expect(verifyActor).toHaveBeenCalledTimes(120);
+    expect(read).not.toHaveBeenCalled();
+    expect((await handle(new Request(endpoint))).status).toBe(200);
+    now = 25;
+    expect((await send('member')).status).toBe(200);
+    expect(read.mock.calls).toEqual([[null], [actorId]]);
+  });
 });

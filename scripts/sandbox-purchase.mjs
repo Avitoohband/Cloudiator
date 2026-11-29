@@ -37,6 +37,10 @@ export function parseArgs(args) {
   throw new Error(usage);
 }
 
+export function rejectedBareWebhook({ status, body }) {
+  return status === 401 && body?.ok === false && body.code === 'unauthenticated';
+}
+
 export function createOutput(write, credentials) {
   return {
     approval(mode, { orderId, approvalUrl, providerOrderId }) {
@@ -377,10 +381,10 @@ async function main(args) {
       }, 'payment-webhook');
       stage = 'Checking that the unsigned webhook left staging payment state unchanged';
       const unchanged = before === stagingPaymentFingerprint();
-      const refused = status === 400 && body?.ok === false && body.code === 'invalid';
+      const refused = rejectedBareWebhook({ status, body });
       record.webhook = { refused, unchanged };
       if (!refused || !unchanged) throw new Error('Unsigned webhook check failed.');
-      console.log('Unsigned webhook refused with HTTP 400. Staging payment rows unchanged.');
+      console.log('Bare webhook refused with HTTP 401. Staging payment rows unchanged.');
     } else if (mode === 'refund-check') {
       stage = 'Finding the paid sandbox order and its entitlement';
       record.before = await readSnapshot(selection.orderId);

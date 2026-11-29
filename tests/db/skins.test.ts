@@ -237,7 +237,7 @@ describe('account-owned skins (SQL41)', () => {
   it('blocks issuing coupons or Renown entitlements for skin SKUs', async () => {
     const owner = await fighter();
     const sku = skuOf(skinIds[0]);
-    await expect(sql`select private.create_coupon('SKIN-NO-COUPON',${sku},1,
+    await expect(sql`select private.create_coupon(null,${sku},1,
       floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Skin test')`).rejects.toMatchObject({ code: '23514' });
     await expect(sql`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
       values(${owner.id},${sku},1,'renown',0)`).rejects.toMatchObject({ code: '23514' });

@@ -17,6 +17,7 @@
 --     friendPairsConsistent      the social tables are present as a set; links are canonical, bound to their players and unblocked
 --     friendlySparReplaysConsistent  spar ownership, consent, frozen inputs and seven-day lifetime agree. Pending invites require an unblocked pair.
 --     dungeonPartiesConsistent   party ownership, cutoff consent, unique active seats, capacity and private relation grants agree
+--     livePaymentProvenance      a restored live database must have no active test-backed PayPal grant or unresolved test order
 -- It is read-only, so tests/db/restore-world.test.ts also runs it against the local database.
 with tables as (
   select n.nspname||'.'||c.relname as name, format('%I.%I',n.nspname,c.relname) as ident
@@ -133,6 +134,21 @@ with tables as (
               or has_any_column_privilege('authenticated',relation.oid,'SELECT,INSERT,UPDATE,REFERENCES'))) as n
     $dungeon_parties$,false,true,'')))[1]::text::bigint end as dungeon_parties_consistent
   from party_schema
+), payment_schema as (
+  select count(*) as present from tables where name in ('public.payment_settings','public.payment_orders','public.entitlements')
+), payment_state as (
+  -- Also read backups from before SQL53 by checking the ledger directly.
+  select case when present=0 then 0 when present<>3 then 1 else
+    (xpath('/row/n/text()',query_to_xml($payment_provenance$
+      select case when not exists (select 1 from public.payment_settings where singleton) then 1
+        when exists (select 1 from public.payment_settings where singleton and environment='live') then
+          (select count(*) from public.entitlements e left join public.payment_orders o on o.id=e.order_id
+            where e.source='paypal' and e.status='active' and o.environment is distinct from 'live')
+          +(select count(*) from public.payment_orders o
+            where o.environment<>'live' and o.status in ('created','open','capturing','pending','review'))
+        else 0 end as n
+    $payment_provenance$,false,true,'')))[1]::text::bigint end as live_payment_provenance
+  from payment_schema
 ), v as (
   select
     (select (count(*)-count(distinct (gladiator_id,slot_index)))+(count(*)-count(distinct activity_id))+(count(*)-count(distinct receipt_id))
@@ -176,5 +192,6 @@ select jsonb_build_object(
     'guardsIntact',jsonb_build_object('ok',guards_intact=0,'violations',guards_intact),
     'friendPairsConsistent',jsonb_build_object('ok',friend_pairs_consistent=0,'violations',friend_pairs_consistent),
     'friendlySparReplaysConsistent',jsonb_build_object('ok',friendly_spar_replays_consistent=0,'violations',friendly_spar_replays_consistent),
-    'dungeonPartiesConsistent',jsonb_build_object('ok',dungeon_parties_consistent=0,'violations',dungeon_parties_consistent)))::text as restore_check
-from v cross join social_state cross join party_state;
+    'dungeonPartiesConsistent',jsonb_build_object('ok',dungeon_parties_consistent=0,'violations',dungeon_parties_consistent),
+    'livePaymentProvenance',jsonb_build_object('ok',live_payment_provenance=0,'violations',live_payment_provenance)))::text as restore_check
+from v cross join social_state cross join party_state cross join payment_state;

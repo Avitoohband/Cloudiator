@@ -255,7 +255,7 @@ export type CommandDependencies = {
   database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle'
     | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
-    & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead'
+    & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead' | 'consumeReadRate'
       | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand'>>;
   allowedOrigins: readonly string[];
 };
@@ -275,14 +275,13 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       try { body = await readCommandBody(request); }
       catch (error) { invalidStatus = error instanceof RangeError ? 413 : 400; }
     }
-    if (exact(body, ['kind']) && body.kind === 'read-hard-mode') {
-      if (!deps.database.hardModeRead) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
-      const result = await deps.database.hardModeRead(actor);
-      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
-    }
-    if (exact(body, ['kind']) && body.kind === 'read-pve-roles') {
-      if (!deps.database.pveRolesRead) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
-      const result = await deps.database.pveRolesRead(actor);
+    if (exact(body, ['kind']) && (body.kind === 'read-hard-mode' || body.kind === 'read-pve-roles')) {
+      const read = body.kind === 'read-hard-mode' ? deps.database.hardModeRead : deps.database.pveRolesRead;
+      if (!read || !deps.database.consumeReadRate) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+      const retry = await deps.database.consumeReadRate(actor);
+      if (retry === -1) return jsonResponse({ ok: false, code: 'unauthenticated' }, 401, origin);
+      if (retry !== null) return jsonResponse({ ok: false, code: 'rate-limited', retryAfterMs: retry }, 429, origin);
+      const result = await read(actor);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     if (exact(body, ['kind']) && body.kind === 'read-rotations') {

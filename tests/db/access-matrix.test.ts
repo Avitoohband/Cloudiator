@@ -488,6 +488,7 @@ const SERVICE_ROLE = [
   'function public.consume_command_rate(uuid, boolean): EXECUTE',
   // S-03 (2.0): the Game Info MCP credential's own rate budget, charged by the game-info Edge function.
   'function public.consume_mcp_rate(): EXECUTE',
+  'function public.consume_read_rate(uuid): EXECUTE',
   'function public.consume_webhook_rate(boolean): EXECUTE',
   'function public.coordinate_work(): EXECUTE',
   'function public.create_gladiator(uuid, uuid, jsonb): EXECUTE',
@@ -517,6 +518,7 @@ const SERVICE_ROLE = [
   'function public.hard_mode_read(uuid): EXECUTE',
   'function public.homes_command(uuid, uuid, jsonb): EXECUTE',
   'function public.homes_read(uuid, text, text, uuid): EXECUTE',
+  'function public.mark_payment_check_failed(uuid): EXECUTE',
   'function public.mark_payment_checked(uuid): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
   'function public.payment_orders_due(integer): EXECUTE',
@@ -572,7 +574,7 @@ const SERVICE_ROLE = [
   'relation private.coordinator: DELETE,INSERT,SELECT,UPDATE',
   'relation private.cosmetic_event_offers: SELECT',
   'relation private.cosmetic_events: SELECT',
-  // 2.0 payments (SQL36 section 6): redeem_coupon updates the UTC-day failure counter and the coupon's use count, and records a redemption.
+  // 2.0 payments (SQL36 and SQL53): redeem_coupon updates the game-day failure counter or the coupon's use count and redemption.
   'relation private.coupon_failures: INSERT,SELECT,UPDATE',
   'relation private.coupon_redemptions: INSERT,SELECT',
   'relation private.coupons: SELECT,UPDATE',
@@ -1356,7 +1358,7 @@ describe('release access matrix', () => {
     for (const fn of ['public.reserve_payment_order(uuid, text)', 'public.attach_payment_order(uuid, text, text)', 'public.begin_payment_capture(uuid, uuid)',
       'public.payment_order_facts(uuid)', 'public.apply_payment_outcome(jsonb)', 'private.guard_entitlement()', 'private.guard_payment_order()',
       'private.guard_payment_provider_order()', 'public.cleanup_payment_records()', 'public.consume_webhook_rate(boolean)',
-      'public.mark_payment_checked(uuid)', 'public.payment_orders_due(integer)']) {
+      'public.mark_payment_checked(uuid)', 'public.mark_payment_check_failed(uuid)', 'public.payment_orders_due(integer)']) {
       expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
         has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
         from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility: 'v', config: ['search_path=""'],

@@ -24,7 +24,7 @@ export function preflightResponse(origin: string | null, methods = 'POST, OPTION
  * inventory-full, sold, expired, daily-limit (patch 1.9: the day's 5 feedback are sent; S-01, 2.0: the day's 200 free changes
  * of appearance, title, tournament opt-in and banner or pet are made), level-required (S-04, 2.0: a Marketplace purchase by a
  * gladiator below level 3), action-limit (2.0, SQL34 A1: the account's 1,000 receipted commands of the game day are sent),
- * and the payments refusals owned, redeemed and paused.
+ * and the payments refusals owned, redeemed, paused and coupon-wrong-code-limit.
  */
 export function statusFor(code: ApiErrorCode): number {
   if (code === 'unauthenticated') return 401;

@@ -96,6 +96,14 @@ describe('compareRestore', () => {
     } });
   });
 
+  it('requires live payment provenance even when the restored table counts match', () => {
+    const invariants: Record<string, { ok: boolean; violations: number }> = passing();
+    delete invariants.livePaymentProvenance;
+    expect(compareRestore(manifest, observed({ invariants }))).toMatchObject({ ok: false, mismatches: [], invariants: {
+      livePaymentProvenance: { ok: false, violations: null },
+    } });
+  });
+
   it('requires a replayed resume with no duplicate grant and no lost item when a resume is given', () => {
     expect(compareRestore(manifest, observed({ resume: replayed }))).toMatchObject({ ok: true, resume: { ...replayed, ok: true,
       probes: { secondSettlement: { ok: true }, deleteSettledSlot: { ok: true }, deleteReceipt: { ok: true } } } });

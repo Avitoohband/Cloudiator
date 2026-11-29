@@ -62,6 +62,16 @@ describe('payment reads and checkout', () => {
     setup(); vi.stubGlobal('fetch', async () => json({ ok: false, code, retryAfterMs: 1000 }, code === 'rate-limited' ? 429 : 409));
     expect(await createLiveGateway().checkout({ action: 'create', sku: 'camp-dog' })).toEqual({ ok: false, code, retryAfterMs: 1000 });
   });
+  it('preserves the wrong-code limit refusal from a coupon redemption', async () => {
+    setup();
+    const command = { kind: 'redeem-coupon', operationId: orderId, code: 'CAMP-2026-GIFT' } as const;
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      expect(input).toBe(supabaseUrl + '/functions/v1/game-command');
+      expect(JSON.parse(String(init.body))).toEqual(command);
+      return json({ ok: false, code: 'coupon-wrong-code-limit' }, 409);
+    });
+    await expect(createLiveGateway().command(command)).resolves.toEqual({ ok: false, code: 'coupon-wrong-code-limit' });
+  });
   it('rejects malformed successes, another order id and an untrusted approval URL', async () => {
     setup(); const gateway = createLiveGateway();
     for (const body of [{ ok: true, orderId, status: 'unknown' }, { ok: true, orderId: 'invalid', status: 'open' },

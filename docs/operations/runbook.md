@@ -691,7 +691,9 @@ account, and the restore then refuses.
    the live database. Then remove the backup-commit worktree.
 5. **The rest of Part 2, roles as labelled there,** in Decision 2's order: the Edge secrets (on a new project
    `set-worker-secret.mjs` creates both Vault names, never `update_secret`; ["Secret rotation"](#secret-rotation)), the
-   functions, the probes, the Pages variables and the client.
+   functions, the probes, the Pages variables and the client. For a live payments target, run the owner-only provenance
+   audit in the [payments runbook](payments.md#checkout-and-prices) after applying SQL53 and before opening game or
+   payment traffic. This also covers a restored backup whose database settings still point to a test environment.
 6. **The scheduler [Avi]:** the restored season epoch stays; enable with the deployment checklist's Activation step 4
    statement (the epoch and both Vault names must exist), then `select private.cleanup_tick();`.
 7. **Health:** the health check until `slotsBehind` is `0`. Catch-up replays every boundary since the backup at up to 6 a

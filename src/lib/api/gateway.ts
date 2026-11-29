@@ -213,6 +213,7 @@ type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
 
 const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'conflict', 'processing', 'insufficient-funds', 'inventory-full', 'sold', 'expired',
   'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required', 'action-limit', 'owned', 'redeemed', 'paused',
+  'coupon-wrong-code-limit',
   'player-unavailable', 'friends-full', 'requests-full', 'replay-expired', 'already-in-party', 'afternoon-started',
   'tournament-conflict', 'raid-cleared', 'raid-attempts-used',
   'trophy-unavailable', 'invite-limit', 'invite-pair-limit', 'invite-open-limit', 'disabled'] satisfies readonly ApiErrorCode[];

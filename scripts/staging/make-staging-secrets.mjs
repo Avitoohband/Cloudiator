@@ -20,12 +20,14 @@ export function selectStagingSecrets(contents, webhookId) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(webhookId ?? '') || webhookId === 'pending-part-b') {
     throw new Error('PAYPAL_WEBHOOK_ID');
   }
+  if (!/^[a-f0-9]{64}$/.test(source.PAYMENT_WEBHOOK_SECRET ?? '')) throw new Error('PAYMENT_WEBHOOK_SECRET');
   const selected = {
     PAYPAL_ENV: source.PAYPAL_ENV,
     PAYPAL_CLIENT_ID: source.PAYPAL_CLIENT_ID,
     PAYPAL_CLIENT_SECRET: source.PAYPAL_CLIENT_SECRET,
     PAYPAL_MERCHANT_ID: source.PAYPAL_MERCHANT_ID,
     PAYPAL_WEBHOOK_ID: webhookId,
+    PAYMENT_WEBHOOK_SECRET: source.PAYMENT_WEBHOOK_SECRET,
     PAYMENT_RETURN_ORIGIN: origin,
     PAYMENT_RECONCILE_SECRET: randomBytes(32).toString('hex'),
     GAME_ALLOWED_ORIGINS: origin,
@@ -66,7 +68,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     main(process.argv.slice(2));
   } catch (error) {
-    const names = ['PAYPAL_ENV', ...sourceNames, 'PAYPAL_WEBHOOK_ID'];
+    const names = ['PAYPAL_ENV', ...sourceNames, 'PAYPAL_WEBHOOK_ID', 'PAYMENT_WEBHOOK_SECRET'];
     console.error(names.includes(error?.message) ? error.message : 'Could not write .env.staging.local.');
     process.exitCode = 1;
   }

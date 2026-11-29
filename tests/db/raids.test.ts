@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import type { TransactionSql } from 'postgres';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -185,6 +185,38 @@ describe('Raids booking and privacy', () => {
 });
 
 describe('Raid departures and quest gates', () => {
+  it('keeps the seed independent of revealed raid identifiers and freezes it across retries', async () => {
+    const owner = await player(27), stranger = await player();
+    await at(CUTOFF - 1, async q => { accepted(await command(q, owner, plan())); });
+    expect(await runBoundary(TARGET)).toMatchObject({ status: 'complete' });
+    const [{ id, seed, activityId }] = await sql`select r.id,r.seed,m.afternoon_activity_id as "activityId"
+      from private.raid_runs r join private.raid_run_members m on m.run_id=r.id where m.gladiator_id=${owner.gid}`;
+    await at(CUTOFF, async q => {
+      const [{ reply }] = await q`select public.raid_run_read(${owner.id},${activityId}) as reply`;
+      const live = accepted(reply);
+      expect(live).toMatchObject({ runId: id, stage: 'active' });
+      expect(live).not.toHaveProperty('seed');
+      const oldSeed = createHash('sha256').update(`raid:${live.runId}`).digest('hex');
+      expect(seed === oldSeed).toBe(false);
+      const [other] = await q`select public.raid_run_read(${stranger.id},${activityId}) as reply`;
+      expect(other.reply).toEqual({ ok: false, code: 'not-found' });
+    });
+    const take = async () => {
+      const job = (await claim('simulation')).find(candidate => candidate.activityId === activityId);
+      if (!job) throw Error('The frozen raid job was not claimable');
+      return job;
+    };
+    const first = await take();
+    expect(first.seed === seed && (first.snapshot as RaidSegmentInput).seed === seed).toBe(true);
+    await sql`update private.jobs set lease_until_ms=floor(extract(epoch from clock_timestamp())*1000)::bigint-1 where id=${first.id}`;
+    const retry = await take();
+    expect(retry.id).toEqual(first.id);
+    expect(retry.token).not.toEqual(first.token);
+    expect(retry.seed === first.seed).toBe(true);
+    expect(planRaidSegment(retry.snapshot as RaidSegmentInput, retry.seed, RULES_V4))
+      .toEqual(planRaidSegment(first.snapshot as RaidSegmentInput, first.seed, RULES_V4));
+  });
+
   it('publishes a solo afternoon, debits 60 once, and waits for its checkpoint before continuing the evening', async () => {
     const owner = await player(27);
     const rotated = [{ morning: REST, afternoon: { kind: 'training' }, evening: REST },

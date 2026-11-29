@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, randomInt } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
@@ -7,8 +7,10 @@ import type { Sku } from '../../supabase/functions/_shared/contracts/payments.ts
 import { account, admin, anonymous, creation, directEdge, resetIdentity, sql } from '../fixtures/db.ts';
 
 const database = createDatabase(admin);
-const UTC_DAY_MS = 86_400_000;
+const GAME_DAY_MS = 14_400_000;
 const notFound = { ok: false, code: 'not-found' };
+const redeemed = { ok: false, code: 'redeemed' };
+const wrongCodeLimit = { ok: false, code: 'coupon-wrong-code-limit' };
 const owned = { ok: false, code: 'owned' };
 const invalid = { ok: false, code: 'invalid' };
 const testCode = () => 'TEST-' + randomBytes(10).toString('hex').toUpperCase();
@@ -43,7 +45,16 @@ const granted = (sku: Sku, bagSlotsBought = 0, capacity = 60) =>
 const uses = (coupon: Coupon) => sql`select redemptions from private.coupons where id=${coupon.id}`;
 const receipts = (owner: Pick<Fighter, 'id'>) => sql`select request, request_digest, result from public.operation_receipts
   where owner_id=${owner.id} and request->>'kind'='redeem-coupon'`;
-const failures = (owner: Pick<Fighter, 'id'>) => sql`select utc_day::int, failures from private.coupon_failures where owner_id=${owner.id}`;
+const failures = (owner: Pick<Fighter, 'id'>, q = sql) => q`select game_day::int, failures from private.coupon_failures where owner_id=${owner.id}`;
+const seedFailures = (owner: Pick<Fighter, 'id'>, day: number, count: number, q = sql) => q`
+  insert into private.coupon_failures(owner_id,game_day,failures) values(${owner.id},${day},${count})`;
+
+async function currentGameDay(minRemainingMs: number) {
+  const now = async () => Number((await sql`select private.planning_now_ms() as ms`)[0].ms);
+  const remaining = GAME_DAY_MS - (await now()) % GAME_DAY_MS;
+  if (remaining < minRemainingMs) await new Promise(resolve => setTimeout(resolve, remaining + 50));
+  return Math.floor(await now() / GAME_DAY_MS);
+}
 
 async function seedPayPalOrder(owner: Fighter, sku: Sku, status: 'created' | 'open' | 'capturing' | 'pending' | 'paid') {
   const id = randomUUID();
@@ -68,7 +79,7 @@ async function waitForCouponCalls(count: number) {
     if (waiting >= count) return;
     await new Promise(resolve => setTimeout(resolve, 25));
   }
-  throw Error(`fewer than ${count} coupon calls waited for the row lock`);
+  throw Error(`fewer than ${count} coupon calls waited for a lock`);
 }
 
 describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
@@ -82,11 +93,14 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     const firstResult = await redeem(first, coupon, operationId);
     expect(firstResult).toEqual(granted('camp-dog'));
     expect(await redeem(first, coupon, operationId)).toEqual(firstResult);
-    expect(await redeem(first, coupon)).toEqual({ ok: false, code: 'redeemed' });
+    expect(await failures(first)).toEqual([]);
+    expect(await redeem(first, coupon)).toEqual(redeemed);
+    const retryFailures = await failures(first);
+    expect(retryFailures).toEqual([{ game_day: expect.any(Number), failures: 1 }]);
     const sameSku = await issue('camp-dog');
     expect(await redeem(first, sameSku)).toEqual(owned);
     expect(await uses(sameSku)).toEqual([{ redemptions: 0 }]);
-    expect(await failures(first)).toEqual([]);
+    expect(await failures(first)).toEqual(retryFailures);
     expect(await redeem(second, coupon)).toEqual(granted('camp-dog'));
     expect(await redeem(third, coupon)).toEqual(notFound);
     expect(await redeem(first, coupon, operationId)).toEqual(firstResult);
@@ -115,7 +129,7 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
 
   it('redeems a code typed in lower case with spaces', async () => {
     const owner = await fighter();
-    const normalized = testCode();
+    const normalized = 'TEST-' + randomBytes(6).toString('hex').toUpperCase();
     const provided = ' '.repeat(40) + normalized.toLowerCase();
     const [coupon] = await sql<{ id: string; code: string }[]>`
       select coupon_id as id, code from private.create_coupon(${provided},'supporter-banner',1,${await dbNow() + 3_600_000},'DB coupon fixture')`;
@@ -129,62 +143,150 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await uses(coupon)).toEqual([{ redemptions: 1 }]);
   });
 
-  it('answers not-found alike for unknown, expired, revoked and used-up codes and daily-limit after 10 failures in a UTC day', async () => {
+  it('refuses new custom codes with fewer than 16 normalized alphanumeric characters', async () => {
+    const expiresAt = await dbNow() + 3_600_000;
+    for (const code of ['ABCD', ' A - B ----------------- C - D ', 'ABCD-EFGH-IJKL-MNO']) {
+      await expect(sql`select 1 from private.create_coupon(${code},'camp-dog',1,${expiresAt},'Short coupon fixture')`)
+        .rejects.toMatchObject({ message: 'custom coupon codes require at least 16 alphanumeric characters' });
+      expect(await sql`select 1 from private.coupons where code_digest=private.coupon_code_digest(${code})`).toEqual([]);
+    }
+  });
+
+  it('redeems generated codes and replays their original receipt', async () => {
+    const owner = await fighter();
+    const [coupon] = await sql<{ id: string; code: string }[]>`select coupon_id as id,code
+      from private.create_coupon(null,'camp-dog',1,${await dbNow() + 3_600_000},'Generated coupon fixture')`;
+    const operationId = randomUUID();
+    const result = await redeem(owner, coupon, operationId);
+    expect(result).toEqual(granted('camp-dog'));
+    expect(await redeem(owner, coupon, operationId)).toEqual(result);
+    expect(await uses(coupon)).toEqual([{ redemptions: 1 }]);
+  });
+
+  it('continues to redeem an already-issued short coupon', async () => {
+    const owner = await fighter();
+    const issuedAt = await dbNow();
+    // A fresh short code each run: a fixed one collides with the row an earlier run of this file left behind.
+    const code = `A${randomInt(36 ** 5).toString(36).toUpperCase().padStart(5, '0')}`;
+    const digest = createHash('sha256').update(code).digest();
+    const [{ id }] = await sql<{ id: string }[]>`insert into private.coupons(code_digest,sku,max_redemptions,created_at_ms,expires_at_ms,note)
+      values(${digest},'camp-dog',1,${issuedAt},${issuedAt + 3_600_000},'Legacy coupon fixture') returning id`;
+    expect(await redeem(owner, { id, code })).toEqual(granted('camp-dog'));
+  });
+
+  it('counts unknown, expired, revoked, used-up and already-redeemed coupons toward 20 misses per game day', async () => {
     const owner = await fighter();
     const other = await fighter();
     const expired = await issue();
     const revoked = await issue();
     const used = await issue();
-    const valid = await issue('supporter-banner');
+    const alreadyRedeemed = await issue('supporter-banner', 2);
     await sql`update private.coupons set expires_at_ms=${await dbNow() - 1} where id=${expired.id}`;
     await sql`select private.revoke_coupon(${revoked.id})`;
     expect(await redeem(other, used)).toEqual(granted('camp-dog'));
-    const unknown = redeemCommand(testCode());
-    const commands = [unknown, redeemCommand(expired.code), redeemCommand(revoked.code), redeemCommand(used.code)];
+    expect(await redeem(owner, alreadyRedeemed)).toEqual(granted('supporter-banner'));
+    const misses = [testCode(), expired.code, revoked.code, used.code].map(code => ({ command: redeemCommand(code), refusal: notFound }));
+    misses.push({ command: redeemCommand(alreadyRedeemed.code), refusal: redeemed });
     // A repeated miss still costs an attempt because a miss never writes a receipt.
-    const untilMidnight = UTC_DAY_MS - (await dbNow()) % UTC_DAY_MS;
-    if (untilMidnight < 5000) await new Promise(resolve => setTimeout(resolve, untilMidnight + 50));
-    const today = Math.floor(await dbNow() / UTC_DAY_MS);
-    for (let i = 0; i < 10; i++) {
-      expect(await database.redeemCoupon(owner.actor, commands[i % commands.length])).toEqual(notFound);
-      expect(await failures(owner)).toEqual([{ utc_day: today, failures: i + 1 }]);
+    const today = await currentGameDay(10_000);
+    for (let i = 0; i < 20; i++) {
+      const { command, refusal } = misses[i % misses.length];
+      expect(await database.redeemCoupon(owner.actor, command)).toEqual(refusal);
+      expect(await failures(owner)).toEqual([{ game_day: today, failures: i + 1 }]);
     }
-    expect(await database.redeemCoupon(owner.actor, unknown)).toEqual({ ok: false, code: 'daily-limit' });
-    expect(await redeem(owner, valid)).toEqual({ ok: false, code: 'daily-limit' });
-    expect(await receipts(owner)).toEqual([]);
+    for (const { command } of misses) {
+      expect(await database.redeemCoupon(owner.actor, command)).toEqual(wrongCodeLimit);
+    }
+    expect(await failures(owner)).toEqual([{ game_day: today, failures: 20 }]);
+    expect(await receipts(owner)).toHaveLength(1);
     expect(await failures(other)).toEqual([]);
-    expect(await redeem(other, valid)).toEqual(granted('supporter-banner'));
+    expect(await database.redeemCoupon(other.actor, misses[0].command)).toEqual(notFound);
+    expect(await failures(other)).toEqual([{ game_day: today, failures: 1 }]);
+  }, 20_000);
 
-    // Move the stored counter to yesterday without altering the database clock.
-    await sql`update private.coupon_failures set utc_day=${today - 1} where owner_id=${owner.id}`;
-    expect(await database.redeemCoupon(owner.actor, unknown)).toEqual(notFound);
-    expect(await failures(owner)).toEqual([{ utc_day: today, failures: 1 }]);
-    expect(await receipts(owner)).toEqual([]);
+  it('redeems and replays a valid coupon with the wrong-code budget exhausted', async () => {
+    const owner = await fighter();
+    const valid = await issue('supporter-banner');
+    const day = await currentGameDay(5000);
+    await seedFailures(owner, day, 20);
+    const operationId = randomUUID();
+    const result = await redeem(owner, valid, operationId);
+    expect(result).toEqual(granted('supporter-banner'));
+    expect(await redeem(owner, valid, operationId)).toEqual(result);
+    expect(await database.redeemCoupon(owner.actor, redeemCommand(testCode()))).toEqual(wrongCodeLimit);
+    expect(await failures(owner)).toEqual([{ game_day: day, failures: 20 }]);
+    expect(await uses(valid)).toEqual([{ redemptions: 1 }]);
+    expect(await receipts(owner)).toHaveLength(1);
+  }, 15_000);
+
+  it('starts a new budget at the next game-day boundary within the same UTC date', async () => {
+    const owner = await fighter();
+    const command = redeemCommand(testCode());
+    const boundary = Date.UTC(2027, 0, 4, 4);
+    const day = boundary / GAME_DAY_MS;
+    // Roll back the planning clock override and all failure-counter writes.
+    const rollback = Error('discard coupon clock fixture');
+    await expect(sql.begin(async tx => {
+      const setClock = (ms: number) => tx.unsafe(`create or replace function private.planning_now_ms() returns bigint
+        language sql volatile security invoker set search_path='' as 'select ${ms}::bigint'`);
+      const tryCode = async () => (await tx`select public.redeem_coupon(${owner.id},${command.operationId},
+        ${tx.json({ command })}) as result`)[0].result;
+      await seedFailures(owner, day - 1, 20, tx);
+      await setClock(boundary - 1);
+      expect(await tryCode()).toEqual(wrongCodeLimit);
+      await setClock(boundary);
+      expect(await tryCode()).toEqual(notFound);
+      expect(await failures(owner, tx)).toEqual([{ game_day: day, failures: 1 }]);
+      throw rollback;
+    })).rejects.toBe(rollback);
   });
 
   it('enforces the coupon failure budget through authenticated game-command before gladiator creation', async () => {
     const owner = await account();
     const valid = await issue();
-    const untilMidnight = UTC_DAY_MS - (await dbNow()) % UTC_DAY_MS;
-    if (untilMidnight < 12_000) await new Promise(resolve => setTimeout(resolve, untilMidnight + 50));
-    const today = Math.floor(await dbNow() / UTC_DAY_MS);
+    const today = await currentGameDay(12_000);
     const tryCode = (code: string) => directEdge(owner.token, redeemCommand(code));
     // The Edge parser admits this string, although its normalized form is invalid.
     const malformedCode = '- A B C -';
-    const attempts = [valid.code, testCode(), malformedCode, ...Array.from({ length: 7 }, testCode)];
+    const attempts = [valid.code, testCode(), malformedCode];
 
     expect(await sql`select id from public.gladiators where owner_id=${owner.id}`).toEqual([]);
+    await seedFailures(owner, today, 17);
     for (const [index, code] of attempts.entries()) {
       expect(tryCode(code)).toEqual({ status: 404, origin: expect.any(String), body: notFound });
-      expect(await failures(owner)).toEqual([{ utc_day: today, failures: index + 1 }]);
+      expect(await failures(owner)).toEqual([{ game_day: today, failures: index + 18 }]);
     }
     for (const code of [testCode(), valid.code, malformedCode]) {
-      expect(tryCode(code)).toEqual({ status: 409, origin: expect.any(String), body: { ok: false, code: 'daily-limit' } });
+      expect(tryCode(code)).toEqual({ status: 409, origin: expect.any(String), body: wrongCodeLimit });
     }
-    expect(await failures(owner)).toEqual([{ utc_day: today, failures: 10 }]);
+    expect(await failures(owner)).toEqual([{ game_day: today, failures: 20 }]);
     expect(await uses(valid)).toEqual([{ redemptions: 0 }]);
     expect(await receipts(owner)).toEqual([]);
   }, 35_000);
+
+  it.each([
+    { before: 18, codes: ['not-found', 'not-found'] },
+    { before: 19, codes: ['coupon-wrong-code-limit', 'not-found'] },
+  ])('serializes two concurrent misses for an account with $before previous misses', async ({ before, codes }) => {
+    const owner = await fighter();
+    const day = await currentGameDay(10_000);
+    await seedFailures(owner, day, before);
+    const attempts: ReturnType<typeof database.redeemCoupon>[] = [];
+    try {
+      await sql.begin(async tx => {
+        await tx`select id from public.gladiators where id=${owner.gid} for no key update`;
+        attempts.push(database.redeemCoupon(owner.actor, redeemCommand(testCode())),
+          database.redeemCoupon(owner.actor, redeemCommand(testCode())));
+        await waitForCouponCalls(2);
+      });
+    } finally {
+      await Promise.allSettled(attempts);
+    }
+    const results = await Promise.all(attempts);
+    expect(results.map(result => result.ok ? 'ok' : result.code).sort()).toEqual(codes);
+    expect(await failures(owner)).toEqual([{ game_day: day, failures: 20 }]);
+    expect(await receipts(owner)).toEqual([]);
+  }, 20_000);
 
   it('grants one redemption of a one-use code to two concurrent accounts', async () => {
     const [first, second] = await Promise.all([fighter(), fighter()]);

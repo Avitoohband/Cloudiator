@@ -59,6 +59,7 @@ export function couponError(code: string): string {
   if (code === 'action-limit') return ACTION_LIMIT_TEXT;
   if (code === 'redeemed') return 'You already used this code.';
   if (code === 'owned') return 'You already have this, so the code was not used.';
+  if (code === 'coupon-wrong-code-limit') return 'Too many wrong codes today. Try again tomorrow.';
   if (code === 'daily-limit') return 'Too many tries today. Try again tomorrow.';
   if (['not-found', 'invalid', 'expired'].includes(code)) return 'That code is not valid. Check it and try again.';
   return SUPPORTER_TEXT.commandUnknown;

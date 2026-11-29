@@ -1,5 +1,6 @@
 import { isPaymentUuid } from '../contracts/payments.ts';
 import type { Actor } from './auth.ts';
+import { createAuthAdmission } from './auth-admission.ts';
 import { jsonResponse, preflightResponse } from './http.ts';
 import { createSeasonReadBudget } from './season-pass.ts';
 
@@ -9,9 +10,8 @@ type Dependencies = {
   verifyActor(request: Request): Promise<Actor>;
   read(actorId: string | null, scope: Scope): Promise<unknown>;
   consumeRate?(actorId: string | null): number | null;
+  now?(): number;
 };
-
-const crossoverBudget = createSeasonReadBudget();
 
 function parseScope(url: string): Scope | null {
   const params = new URL(url).searchParams;
@@ -27,7 +27,8 @@ function parseScope(url: string): Scope | null {
 }
 
 export function createCrossoversHandler(deps: Dependencies) {
-  const consumeRate = deps.consumeRate ?? crossoverBudget;
+  const consumeRate = deps.consumeRate ?? createSeasonReadBudget(deps.now);
+  const admitAuth = createAuthAdmission(deps.verifyActor, deps.now);
   return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('Origin');
     if (origin && !deps.allowedOrigins.includes(origin)) return jsonResponse({ ok: false, code: 'invalid' }, 403, null);
@@ -39,8 +40,9 @@ export function createCrossoversHandler(deps: Dependencies) {
 
     let actorId: string | null = null;
     if (request.headers.has('Authorization')) {
-      try { actorId = (await deps.verifyActor(request)).userId; }
-      catch { return reply({ ok: false, code: 'unauthenticated' }, 401); }
+      const admission = await admitAuth(request);
+      if ('code' in admission) return reply({ ok: false, ...admission }, admission.code === 'unauthenticated' ? 401 : 429);
+      actorId = admission.actor.userId;
     }
     try {
       const retry = consumeRate(actorId);

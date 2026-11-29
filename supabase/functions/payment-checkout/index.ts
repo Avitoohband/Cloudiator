@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { makeVerifier } from '../_shared/backend/auth.ts';
+import { authFetch } from '../_shared/backend/auth-admission.ts';
 import { createCheckoutHandler, createPaymentStore } from '../_shared/backend/payments.ts';
 import { makePayPalClient, paypalConfig } from '../_shared/backend/paypal.ts';
 
@@ -12,7 +13,7 @@ const allowedOrigins = required('GAME_ALLOWED_ORIGINS').split(',').map(origin =>
 if (allowedOrigins.some(origin => !origin || new URL(origin).origin !== origin)) throw Error('Origins must be exact origins');
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const url = required('SUPABASE_URL');
-const verifyActor = makeVerifier(createClient(url, required('SUPABASE_ANON_KEY'), options));
+const verifyActor = makeVerifier(createClient(url, required('SUPABASE_ANON_KEY'), { ...options, global: { fetch: authFetch } }));
 const database = createClient(url, required('SUPABASE_SERVICE_ROLE_KEY'), options);
 const config = paypalConfig(name => Deno.env.get(name), allowedOrigins);
 Deno.serve(createCheckoutHandler({ allowedOrigins, verifyActor, paypal: makePayPalClient(config, fetch), store: createPaymentStore(database), env: config.env,

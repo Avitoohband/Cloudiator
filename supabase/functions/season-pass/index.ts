@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { makeVerifier } from '../_shared/backend/auth.ts';
+import { authFetch } from '../_shared/backend/auth-admission.ts';
 import { createSeasonPassHandler } from '../_shared/backend/season-pass.ts';
 
 function required(name: string): string {
@@ -13,7 +14,7 @@ if (allowedOrigins.some(origin => !origin || new URL(origin).origin !== origin))
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const url = required('SUPABASE_URL');
 const database = createClient(url, required('SUPABASE_SERVICE_ROLE_KEY'), options);
-const verifyActor = makeVerifier(createClient(url, required('SUPABASE_ANON_KEY'), options));
+const verifyActor = makeVerifier(createClient(url, required('SUPABASE_ANON_KEY'), { ...options, global: { fetch: authFetch } }));
 
 Deno.serve(createSeasonPassHandler({
   allowedOrigins,

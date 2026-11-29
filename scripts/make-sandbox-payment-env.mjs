@@ -1,6 +1,6 @@
 // Writes .env.edge.sandbox.local for the PayPal sandbox test (payments Task 15) from .env.edge.local, in memory only.
 // Keeps every non-payment line and Avi's sandbox PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET and PAYPAL_MERCHANT_ID; replaces
-// the other PAYPAL_* / PAYMENT_* lines with the sandbox settings and a fresh reconcile secret. Prints variable NAMES only,
+// the other PAYPAL_* / PAYMENT_* lines with the sandbox settings and fresh callback and reconcile secrets. Prints variable NAMES only,
 // never values, and never changes .env.edge.local. Usage: node scripts/make-sandbox-payment-env.mjs [returnOrigin] [webhookId]
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -39,6 +39,7 @@ try {
   const added = {
     PAYPAL_ENV: 'sandbox',
     PAYPAL_WEBHOOK_ID: webhookId,
+    PAYMENT_WEBHOOK_SECRET: randomBytes(32).toString('hex'),
     PAYMENT_RETURN_ORIGIN: returnOrigin,
     PAYMENT_RECONCILE_SECRET: randomBytes(24).toString('hex'),
   };

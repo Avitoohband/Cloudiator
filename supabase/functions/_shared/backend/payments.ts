@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Actor } from './auth.ts';
+import { createAuthAdmission } from './auth-admission.ts';
 import type { ApiErrorCode } from '../contracts/commands.ts';
 import type { CaptureFacts, CheckoutResult, LocalOrder, OrderFacts, OrderStatus, PayEnv, PaymentOutcome, Sku } from '../contracts/payments.ts';
 import { isPaymentUuid, isSeasonPassSku, parseCheckoutRequest, ORDER_STATUSES } from '../contracts/payments.ts';
@@ -21,8 +22,9 @@ export type PaymentStore = {
   facts(orderId: string): Promise<PaymentRecord | null>;
   apply(outcome: PaymentOutcome): Promise<CheckoutResult>;
   due(batch: number): Promise<PaymentRecord[]>;
-  /** Acknowledge a finished check attempt only; due must not advance rows merely because they were selected. */
+  /** Acknowledge a completed sweep or rotate an unfinished order after its check attempt. */
   checked(orderId: string): Promise<void>;
+  checkFailed(orderId: string): Promise<void>;
   cleanup(): Promise<unknown>;
   /** Only successfully verified deliveries may reach the database budget. Junk never touches SQL. */
   consumeWebhookRate(lane: 'verified'): Promise<number | null>;
@@ -90,13 +92,15 @@ async function capture(deps: Dependencies, order: PaymentRecord, actorId: string
 export function createCheckoutHandler(deps: Dependencies & {
   allowedOrigins: readonly string[]; verifyActor(request: Request): Promise<Actor>; consumeRate(actorId: string): Promise<number | null>;
 }): (request: Request) => Promise<Response> {
+  const admitAuth = createAuthAdmission(deps.verifyActor);
   return async request => {
     const origin = request.headers.get('Origin');
     if (origin && !deps.allowedOrigins.includes(origin)) return jsonResponse(refused('invalid'), 403, null);
     if (request.method === 'OPTIONS') return preflightResponse(origin);
     if (request.method !== 'POST') return jsonResponse(refused('invalid'), 405, origin);
-    let actor: Actor;
-    try { actor = await deps.verifyActor(request); } catch { return reply(refused('unauthenticated'), origin); }
+    const admission = await admitAuth(request);
+    if ('code' in admission) return reply({ ok: false, ...admission }, origin);
+    const { actor } = admission;
     try {
       const retry = await deps.consumeRate(actor.userId);
       if (retry === -1) return reply(refused('unauthenticated'), origin);
@@ -180,10 +184,20 @@ export function createVerificationBudget(now: () => number = () => performance.n
 }
 // Shared even if more than one handler is constructed in an isolate. Tests can inject an isolated clock/budget.
 const verificationBudget = createVerificationBudget();
-export function createWebhookHandler(deps: Dependencies & { consumeVerification?: () => number | null }): (request: Request) => Promise<Response> {
+export function createWebhookHandler(deps: Dependencies & {
+  callbackSecret?: string; nextCallbackSecret?: string; consumeVerification?: () => number | null;
+}): (request: Request) => Promise<Response> {
   const consumeVerification = deps.consumeVerification ?? verificationBudget;
+  const callbackSecrets = deps.env === 'fake' ? [] : [deps.callbackSecret ?? '', ...(deps.nextCallbackSecret === undefined ? [] : [deps.nextCallbackSecret])];
+  if (callbackSecrets.some(secret => !/^[a-f0-9]{64}$/.test(secret))) throw Error('payment-webhook-configuration');
   return async request => {
     if (request.method !== 'POST') return jsonResponse(refused('invalid'), 405, null);
+    if (callbackSecrets.length) {
+      const callback = /^\?callback=([a-f0-9]{64})$/.exec(new URL(request.url).search);
+      if (!callback) return reply(refused('unauthenticated'));
+      const matches = await Promise.all(callbackSecrets.map(secret => bearerMatches(secret, `Bearer ${callback[1]}`)));
+      if (!matches.some(Boolean)) return reply(refused('unauthenticated'));
+    }
     let event: { id: string; event_type: string; resource: Record<string, unknown> };
     let rawEvent: string;
     try {
@@ -198,7 +212,7 @@ export function createWebhookHandler(deps: Dependencies & { consumeVerification?
       if (deps.paypal.config.env !== deps.env) return unavailable();
       const wait = consumeVerification();
       if (wait !== null) return jsonResponse({ ...refused('unavailable'), retryAfterMs: wait }, 503, null);
-      // Invalid signatures cannot consume the verified lane or suppress PayPal's refund/reversal deliveries.
+      // The callback credential admits verification. Only the PayPal signature admits settlement and the SQL budget.
       if (!await deps.paypal.verifyWebhook(request.headers, rawEvent)) return reply(refused('unauthenticated'));
       const retry = await deps.store.consumeWebhookRate('verified');
       if (retry !== null) return reply({ ok: false, code: 'rate-limited', retryAfterMs: retry });
@@ -327,9 +341,12 @@ export function createReconcileHandler(deps: Dependencies & { secret: string; ne
             if (!result.ok || result.status === 'capturing') failed = true;
             else if (result.status !== current.status) counts.changed++;
           } catch { failed = true; }
-          // Never acknowledge a row skipped by the cap/deadline, interrupted mid-check, or from another environment.
-          if (!run.signal.aborted && performance.now() < deadline && current.environment === deps.env) {
-            try { await deps.store.checked(current.orderId); } catch { failed = true; }
+          if (current.environment === deps.env) {
+            try {
+              // A started sweep may fail at the deadline. Preserve its retry without acknowledging success.
+              if (failed && sweep(current)) await deps.store.checkFailed(current.orderId);
+              else if (!run.signal.aborted && performance.now() < deadline) await deps.store.checked(current.orderId);
+            } catch { failed = true; }
           }
           if (failed) counts.failed++;
         }
@@ -344,8 +361,9 @@ export function createReconcileHandler(deps: Dependencies & { secret: string; ne
 
 /** Server-only adapter. RPC exceptions are never exposed, and private provider records are never queried over the Data API. */
 export function createPaymentStore(client: SupabaseClient): PaymentStore {
-  async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
-    const { data, error } = await client.rpc(name, args);
+  async function rpc<T>(name: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    const query = client.rpc(name, args);
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
     if (error) throw Error('payment-store-unavailable');
     return data as T;
   }
@@ -377,6 +395,7 @@ export function createPaymentStore(client: SupabaseClient): PaymentStore {
     },
     due: batch => rpc('payment_orders_due', { batch: Math.min(20, Math.max(1, batch)) }),
     checked: async orderId => { await rpc('mark_payment_checked', { order_id: orderId }); },
+    checkFailed: async orderId => { await rpc('mark_payment_check_failed', { order_id: orderId }, AbortSignal.timeout(2_000)); },
     cleanup: () => rpc('cleanup_payment_records'),
     consumeWebhookRate: () => rpc('consume_webhook_rate', { verified: true }),
   };

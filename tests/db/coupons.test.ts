@@ -115,7 +115,7 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
 
   it('redeems a code typed in lower case with spaces', async () => {
     const owner = await fighter();
-    const normalized = testCode();
+    const normalized = 'TEST-' + randomBytes(6).toString('hex').toUpperCase();
     const provided = ' '.repeat(40) + normalized.toLowerCase();
     const [coupon] = await sql<{ id: string; code: string }[]>`
       select coupon_id as id, code from private.create_coupon(${provided},'supporter-banner',1,${await dbNow() + 3_600_000},'DB coupon fixture')`;
@@ -127,6 +127,36 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await redeem(owner, coupon, operationId)).toEqual(result);
     expect(await redeem(owner, await issue('camp-dog'), operationId)).toEqual({ ok: false, code: 'conflict' });
     expect(await uses(coupon)).toEqual([{ redemptions: 1 }]);
+  });
+
+  it('refuses new custom codes with fewer than 16 normalized alphanumeric characters', async () => {
+    const expiresAt = await dbNow() + 3_600_000;
+    for (const code of ['ABCD', ' A - B ----------------- C - D ', 'ABCD-EFGH-IJKL-MNO']) {
+      await expect(sql`select 1 from private.create_coupon(${code},'camp-dog',1,${expiresAt},'Short coupon fixture')`)
+        .rejects.toMatchObject({ message: 'custom coupon codes require at least 16 alphanumeric characters' });
+      expect(await sql`select 1 from private.coupons where code_digest=private.coupon_code_digest(${code})`).toEqual([]);
+    }
+  });
+
+  it('redeems generated codes and replays their original receipt', async () => {
+    const owner = await fighter();
+    const [coupon] = await sql<{ id: string; code: string }[]>`select coupon_id as id,code
+      from private.create_coupon(null,'camp-dog',1,${await dbNow() + 3_600_000},'Generated coupon fixture')`;
+    const operationId = randomUUID();
+    const result = await redeem(owner, coupon, operationId);
+    expect(result).toEqual(granted('camp-dog'));
+    expect(await redeem(owner, coupon, operationId)).toEqual(result);
+    expect(await uses(coupon)).toEqual([{ redemptions: 1 }]);
+  });
+
+  it('continues to redeem an already-issued short coupon', async () => {
+    const owner = await fighter();
+    const issuedAt = await dbNow();
+    const code = 'A7JQ';
+    const digest = createHash('sha256').update(code).digest();
+    const [{ id }] = await sql<{ id: string }[]>`insert into private.coupons(code_digest,sku,max_redemptions,created_at_ms,expires_at_ms,note)
+      values(${digest},'camp-dog',1,${issuedAt},${issuedAt + 3_600_000},'Legacy coupon fixture') returning id`;
+    expect(await redeem(owner, { id, code })).toEqual(granted('camp-dog'));
   });
 
   it('answers not-found alike for unknown, expired, revoked and used-up codes and daily-limit after 10 failures in a UTC day', async () => {

@@ -14,7 +14,8 @@ describe('static payment security boundary', () => {
     expect(policy).not.toMatch(/paypal/i); expect(policy).toContain("form-action 'self'");
     expect(policy).toContain("connect-src 'self' https://cloudiator.supabase.co");
   });
-  it.each(['PAYPAL_CLIENT_SECRET', 'PAYPAL_WEBHOOK_ID', 'PAYPAL_MERCHANT_ID', 'PAYMENT_RECONCILE_SECRET'])('rejects the server-only name %s in an exported asset', name => {
+  it.each(['PAYPAL_CLIENT_SECRET', 'PAYPAL_WEBHOOK_ID', 'PAYPAL_MERCHANT_ID', 'PAYMENT_RECONCILE_SECRET', 'PAYMENT_WEBHOOK_SECRET',
+    'PAYMENT_WEBHOOK_SECRET_NEXT'])('rejects the server-only name %s in an exported asset', name => {
     expect(FORBIDDEN.some(pattern => pattern.test(name))).toBe(true);
     expect(FORBIDDEN.some(pattern => pattern.test(name.toLowerCase()))).toBe(true);
     expect(forbiddenMaterial(name)).toEqual(['backend']);

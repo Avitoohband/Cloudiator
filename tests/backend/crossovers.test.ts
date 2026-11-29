@@ -55,4 +55,22 @@ describe('crossovers Edge read', () => {
     expect((await f.request()).status).toBe(429);
     expect(f.read).not.toHaveBeenCalled();
   });
+
+  it('bounds Auth work even when verified reads are already rate-limited', async () => {
+    const read = vi.fn(async () => empty);
+    const otherActor = '33333333-3333-4333-8333-333333333333';
+    const verifyActor = vi.fn(async (request: Request) => ({
+      userId: request.headers.get('Authorization') === 'Bearer another-member' ? otherActor : actorId,
+    }));
+    const handle = createCrossoversHandler({ allowedOrigins: [], read, verifyActor, now: () => 0 });
+    const send = (token: string) => handle(new Request(endpoint, { headers: { Authorization: `Bearer ${token}` } }));
+    for (let i = 0; i < 60; i++) expect((await send('member')).status).toBe(200);
+    expect((await send('member')).status).toBe(429);
+    expect((await send('another-member')).status).toBe(200);
+    for (let i = 0; i < 58; i++) expect((await send('member')).status).toBe(429);
+    expect((await send('another-member')).status).toBe(429);
+    expect(verifyActor).toHaveBeenCalledTimes(120);
+    expect(read).toHaveBeenCalledTimes(61);
+    expect((await handle(new Request(endpoint))).status).toBe(200);
+  });
 });

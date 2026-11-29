@@ -768,14 +768,18 @@ const LISTING = 'C3D4E5F6-A7B8-4C9D-8E0F-1A2B3C4D5E6F', ITEM = 'F1E2D3C4-B5A6-49
 it('uses only the authenticated account for the receiptless Hard mode read', async () => {
   const sent: Sent[] = [];
   const result = { ok: true, value: { unlockedDepths: [15], unlockedDungeons: ['wolf-den'], dungeonBonusWeekStartMs: null } };
-  const database = createDatabase(backend(name => name === 'hard_mode_read' ? json(result) : json(null, 500), sent));
-  const routed = { ...deps, database: { ...deps.database, hardModeRead: database.hardModeRead } };
+  const database = createDatabase(backend(name => name === 'hard_mode_read' ? json(result)
+    : name === 'consume_read_rate' ? json(null) : json(null, 500), sent));
+  const routed = { ...deps, database: { ...deps.database, hardModeRead: database.hardModeRead, consumeReadRate: database.consumeReadRate } };
   const response = await handleCommand(req({ kind: 'read-hard-mode' }), routed);
   expect([response.status, await response.json()]).toEqual([200, result]);
-  expect(sent).toEqual([{ method: 'POST', path: '/rest/v1/rpc/hard_mode_read', search: '', body: { actor_id: operationId } }]);
+  expect(sent).toEqual([
+    { method: 'POST', path: '/rest/v1/rpc/consume_read_rate', search: '', body: { actor_id: operationId } },
+    { method: 'POST', path: '/rest/v1/rpc/hard_mode_read', search: '', body: { actor_id: operationId } },
+  ]);
   const spoofed = await handleCommand(req({ kind: 'read-hard-mode', actorId: ACTOR }), routed);
   expect(spoofed.status).toBe(400);
-  expect(sent).toHaveLength(1);
+  expect(sent).toHaveLength(2);
 });
 
 it('sends canonical item commands to their RPCs and maps transaction aborts to processing (2.0 items)', async () => {
@@ -1391,9 +1395,9 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     rotationCommand: () => database.rotationCommand(actor, { kind: 'set-day-override', operationId: OPERATION,
       expectedVersion: 0, slotIndex: 1, choice: { kind: 'rest' } }),
   };
-  // Every database method sends a receipted command except the rate charge, the two read marks and the private reads: a new
+  // Every database method sends a receipted command except the rate charges, the two read marks and the private reads: a new
   // receipted method fails here until it maps the cap too.
-  const receiptless = ['consumeRateLimit', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead',
+  const receiptless = ['consumeRateLimit', 'consumeReadRate', 'readMessage', 'seeNotifications', 'loadOwnedInventory', 'friendsRead', 'dungeonPartiesRead',
     'deepRead', 'homeRead', 'supporterShopRead', 'pveRolesRead', 'hardModeRead', 'scheduleRotationsRead', 'raidsRead', 'raidRunRead'];
   expect(Object.keys(calls).sort()).toEqual(Object.keys(database).filter(name => !receiptless.includes(name)).sort());
   for (const [name, call] of Object.entries(calls)) expect(await call(), name).toEqual({ ok: false, code: 'action-limit' });

@@ -431,6 +431,29 @@ describe.skipIf(process.env.LOCAL_FAKE_PAYPAL !== 'true')('payments on the local
     expect((await orderRow(old)).checked_at_ms).toBeNull();
   });
 
+  it('retries a failed paid sweep across the cutoff and clears the retry after revoking the grant', async () => {
+    const buyer = await fighter();
+    const order = opened(buyer.token, 'camp-dog');
+    expect(checkout(buyer.token, await returnFromFake(order, 'approve'))).toMatchObject(result(order, 'paid'));
+    await control({ action: 'refund', captureId: await captureId(order), deliver: false });
+    await age(order, 179 * day);
+    expect((await store.due(20)).map(row => row.orderId)).toContain(order.orderId);
+    await store.checkFailed(order.orderId);
+    const [failed] = await sql`select checked_at_ms, sweep_retry_at_ms > floor(extract(epoch from clock_timestamp()) * 1000) as waiting
+      from private.payment_provider_orders where order_id=${order.orderId}`;
+    expect(failed).toEqual({ checked_at_ms: null, waiting: true });
+    expect((await store.due(20)).map(row => row.orderId)).not.toContain(order.orderId);
+
+    await age(order, 181 * day);
+    await sql`update private.payment_provider_orders set sweep_retry_at_ms=0 where order_id=${order.orderId}`;
+    expect((await store.due(20)).map(row => row.orderId)).toContain(order.orderId);
+    expect(reconcile()).toMatchObject({ status: 200, body: { checked: 1, changed: 1, failed: 0, cleanupOk: true } });
+    expect(await grants(order)).toEqual([{ ...activeGrant('camp-dog'), status: 'revoked', revoke_reason: 'refund' }]);
+    const [retried] = await sql`select checked_at_ms is not null as checked, sweep_retry_at_ms
+      from private.payment_provider_orders where order_id=${order.orderId}`;
+    expect(retried).toEqual({ checked: true, sweep_retry_at_ms: null });
+  });
+
   it('purges only bounded expired records and rejects unsafe direct order inserts and deletes', async () => {
     const buyer = await fighter(), expired = opened(buyer.token, 'camp-dog');
     expect(checkout(buyer.token, await returnFromFake(expired, 'cancel'))).toMatchObject(result(expired, 'cancelled'));

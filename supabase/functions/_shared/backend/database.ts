@@ -333,6 +333,11 @@ export function createDatabase(client: SupabaseClient) {
       if (error) throw new Error('rate-limit-unavailable');
       return data as number | null;
     },
+    async consumeReadRate(actor: Actor): Promise<number | null> {
+      const { data, error } = await client.rpc('consume_read_rate', { actor_id: actor.userId });
+      if (error) throw new Error('read-rate-limit-unavailable');
+      return data as number | null;
+    },
     async createGladiator(actor: Actor, command: Creation, sourceCode?: string): Promise<CommandResult<CreationValue>> {
       const input = prepareCreation(command);
       const { data, error } = await client.rpc('create_gladiator', { actor_id: actor.userId, operation_id: command.operationId,

@@ -119,6 +119,32 @@ describe('persistent identity', () => {
     expect(await database.consumeRateLimit({ userId: second.id }, false)).toBeNull();
   });
 
+  it('charges Roles and Hard Mode reads to the shared window without refreshing presence', async () => {
+    const owner = await account();
+    const actor = { userId: owner.id };
+    expect(await database.createGladiator(actor, creation('Read Rate Owner'))).toMatchObject({ ok: true });
+    await sql`insert into private.owner_signals(owner_id,last_signal_ms) values(${owner.id},1)
+      on conflict(owner_id) do update set last_signal_ms=excluded.last_signal_ms`;
+    await sql`insert into private.command_attempts(actor_id,is_creation,attempted_at)
+      select ${owner.id},false,clock_timestamp() from generate_series(1,59)`;
+
+    expect(await send(owner.token, { kind: 'read-pve-roles' })).toMatchObject({ ok: true });
+    const limited = await handleCommand(request(owner.token, { kind: 'read-hard-mode' }), deps);
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({ code: 'rate-limited', retryAfterMs: expect.any(Number) });
+    expect(await database.scheduleRotationsRead(actor)).toMatchObject({ ok: false, code: 'rate-limited' });
+    expect(await sql`select count(*)::int as n from private.command_attempts where actor_id=${owner.id} and not is_creation`)
+      .toEqual([{ n: 60 }]);
+
+    await sql`update private.command_attempts set attempted_at=clock_timestamp()-interval '61 seconds' where actor_id=${owner.id}`;
+    expect(await send(owner.token, { kind: 'read-hard-mode' })).toMatchObject({ ok: true });
+    expect(await sql`select last_signal_ms::int from private.owner_signals where owner_id=${owner.id}`).toEqual([{ last_signal_ms: 1 }]);
+    expect(await sql`select count(*)::int as n from public.operation_receipts where owner_id=${owner.id}`).toEqual([{ n: 1 }]);
+    for (const client of [anonymous, owner.client]) {
+      expect((await client.rpc('consume_read_rate', { actor_id: owner.id })).error?.code).toBe('42501');
+    }
+  });
+
   it('rejects invalid SQL creation inputs without partial state', async () => {
     const owner = await account();
     const command = creation('SQL Validation');

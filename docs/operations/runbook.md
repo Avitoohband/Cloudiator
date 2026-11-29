@@ -39,6 +39,13 @@ and rotate the database password in the dashboard.
 
 See [Coupon operations](payments.md#coupon-operations) to issue a coupon or revoke a coupon or entitlement.
 
+### Weekly PayPal dispute check
+
+In the PayPal dashboard, list disputes opened in the last 7 days. For each dispute, match every capture ID to its
+Cloudiator order and confirm each matching order is flagged for `review`. If an expected flag is missing, record the
+PayPal case, capture and Cloudiator order IDs in the restricted accounting record, verify webhook delivery, and
+escalate to Avi for manual review. [Payment review and incidents](payments.md#review-and-incidents).
+
 ## Health check
 
 ```powershell

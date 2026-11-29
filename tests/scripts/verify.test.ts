@@ -578,7 +578,7 @@ describe('the Edge access-time refresh (C22)', { timeout: 30_000 }, () => {
     } finally { rmSync(base, { recursive: true, force: true }); }
   });
 
-  it.skipIf(!windows)('refreshes a folder whose parent listing has a stale modification time', () => {
+  it.skipIf(!windows)('refreshes a folder whose parent listing has a stale modification time', ({ skip }) => {
     const root = mkdtempSync(join(tmpdir(), 'cloudiator-stale-mtime-'));
     const shared = join(root, '_shared');
     try {
@@ -595,7 +595,7 @@ describe('the Edge access-time refresh (C22)', { timeout: 30_000 }, () => {
       ].join('\n')], { encoding: 'utf8', env: { ...process.env, CLOUDIATOR_ATIME_TEST_ROOT: root } });
       const [listed, direct] = times.trim().split(/\r?\n/);
       expect(times.trim(), 'Expected both modification times in ticks').toMatch(/^\d+\r?\n\d+$/);
-      expect(listed, 'Expected NTFS to report a stale modification time in the parent listing').not.toBe(direct);
+      if (listed === direct) skip('NTFS reported the same modification time in the parent listing and direct lookup.');
 
       // The direct read refreshes the listing, so make it stale again before the walk.
       sleep(1_200);

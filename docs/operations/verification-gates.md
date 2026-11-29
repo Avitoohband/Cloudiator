@@ -58,6 +58,8 @@ config in both development and static modes and check every referenced local
 server/helper entrypoint and its dependencies. Keep the strict project, worker,
 retry and repetition settings, and save setup hashes before the first run.
 
+For a shared read-only `node_modules` junction, check the target and follow the [Browser helper preflight override](../../AGENTS.md#browser-helper-preflight---persistent-project-override) for a temporary shared Turbopack root.
+
 The NPC config was copied without its ignored `serve-static-3800.mjs` helper,
 so all four static shards could not start. Restoring the verified helper and
 checking both modes passed the supplemental static suite; the next full run's

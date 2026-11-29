@@ -137,7 +137,31 @@ describe('persistent identity', () => {
       .toEqual([{ n: 60 }]);
 
     await sql`update private.command_attempts set attempted_at=clock_timestamp()-interval '61 seconds' where actor_id=${owner.id}`;
-    expect(await send(owner.token, { kind: 'read-hard-mode' })).toMatchObject({ ok: true });
+    // The Data API needs to see a committed Hard rollout for the successful read.
+    const [previous] = await sql`select private.active_rules_version() as active_version, pve_roles_from_slot,
+      exists(select 1 from private.rules_versions where version='v4') as had_v4
+      from private.coordinator where singleton`;
+    expect(previous?.active_version).toEqual(expect.any(String));
+    await sql.begin(async q => {
+      await q`update private.rules_versions set active=false where active and version<>'v4'`;
+      await q`insert into private.rules_versions(version,active) values('v4',true)
+        on conflict(version) do update set active=true where not rules_versions.active`;
+      await q`update private.coordinator set pve_roles_from_slot=1 where singleton`;
+    });
+    try {
+      expect(await send(owner.token, { kind: 'read-hard-mode' })).toEqual({ ok: true,
+        value: { unlockedDepths: [], unlockedDungeons: [], dungeonBonusWeekStartMs: null } });
+    } finally {
+      await sql.begin(async q => {
+        await q`update private.coordinator set pve_roles_from_slot=${previous.pve_roles_from_slot} where singleton`;
+        // Reactivating the previous version also restores the public rules mirror at commit.
+        await q`update private.rules_versions set active=false where active and version<>${previous.active_version}`;
+        await q`update private.rules_versions set active=true where version=${previous.active_version} and not active`;
+        if (!previous.had_v4) await q`delete from private.rules_versions where version='v4'`;
+      });
+    }
+    expect(await sql`select count(*)::int as n from private.command_attempts where actor_id=${owner.id} and not is_creation`)
+      .toEqual([{ n: 1 }]);
     expect(await sql`select last_signal_ms::int from private.owner_signals where owner_id=${owner.id}`).toEqual([{ last_signal_ms: 1 }]);
     expect(await sql`select count(*)::int as n from public.operation_receipts where owner_id=${owner.id}`).toEqual([{ n: 1 }]);
     for (const client of [anonymous, owner.client]) {

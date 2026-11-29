@@ -174,7 +174,9 @@ describe.skipIf(process.env.LOCAL_FAKE_PAYPAL !== 'true')('payments on the local
         return outcome;
       } },
     });
-    const beforeApproval = await attempt(new Request(gameOrigin, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    // The in-process verifier is stubbed, but pre-Auth admission still requires the buyer's bearer.
+    const beforeApproval = await attempt(new Request(gameOrigin, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: gameOrigin, Authorization: `Bearer ${buyer.token}` },
       body: JSON.stringify({ action: 'capture', orderId: order.orderId }) }));
     expect({ status: beforeApproval.status, body: await beforeApproval.json() }).toEqual(result(order, 'open'));
     expect(await capturePosts()).toHaveLength(1);

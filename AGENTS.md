@@ -134,6 +134,19 @@ could be cancelled only through a custom fetch. Tested fix:
 seconds), pinned by `tests/backend/auth-admission.test.ts`. The rule as a
 general practice is adopted, not separately tested.
 
+Avi approved two test-fixture rules on 2026-11-29 (same section, 2.0 security
+run lessons). (1) When an Edge function admits a request before a stubbed Auth
+verifier runs, the test request still sends the player's bearer and game
+origin, as the client does. (2) A DB test that reads through the Data API with
+a feature switch or rules version turned on commits that setting, then
+restores the previous value in `finally`; a rolled-back fixture is invisible
+to the Edge request's own connection. Observed: the SQL53 run's focused DB
+stage failed three cases (a Hard read with rules v4 still inactive, and two
+coupon-cosmetic captures sent without a bearer, refused 401 by admission).
+Tested fix (f50a9be): the fixtures send the bearer and commit and restore the
+settings; the focused run passed 174/174 and the full run 1,094/1,094. The
+rules as a general practice are adopted, not separately tested.
+
 ## Managed Windows Supabase CLI — approved local guidance
 
 Avi approved this supplement on 2026-11-07 for **Supabase CLI**. If managed

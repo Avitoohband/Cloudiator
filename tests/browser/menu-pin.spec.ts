@@ -214,7 +214,7 @@ test.describe('the phone layout', () => {
     await expect(rail(page).getByRole('button', { name: /^(Pin|Unpin) menu$|^Menu position$/ })).toHaveCount(0);
     await rail(page).getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(settings(page).getByText('Menu options are available with a mouse or trackpad.')).toHaveCount(0);
-    await expect(settings(page).getByRole('switch')).toHaveCount(0);
+    await expect(pinSwitch(page)).toHaveCount(0);
     await expect(positions(page)).toHaveCount(0);
     // Task 11: Names and titles work on phones too.
     await expect(settings(page).getByRole('radiogroup', { name: 'Names', exact: true }).getByRole('radio')).toHaveCount(3);

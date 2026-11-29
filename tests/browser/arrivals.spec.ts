@@ -64,6 +64,21 @@ const showingForOn = async (page: Page, seconds: number) => {
   const elapsed = await page.evaluate(() => performance.now() - (window as unknown as { __shownAt: number }).__shownAt);
   await page.clock.runFor(Math.max(0, seconds * 1_000 - elapsed));
 };
+
+/** Start the banner after the camp is ready, then advance its clock explicitly. */
+async function openTimedArrival(page: Page) {
+  const beforeArrival = worldOf();
+  const live = await routeLiveReads(page.context(), { world: beforeArrival });
+  await page.clock.install();
+  await watchBannerShown(page);
+  await page.goto('/game/');
+  await waitForCamp(page, beforeArrival.actors.length);
+  live.setWorld({ ...worldOf(ursa), revision: 'arrivals-2' });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(banner(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Find Ursa', exact: true })).toBeEnabled();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+}
 type Box = { x: number; y: number; width: number; height: number };
 /** Whether two boxes share no area. */
 const clear = (a: Box, b: Box) => a.x >= b.x + b.width - 0.5 || b.x >= a.x + a.width - 0.5 || a.y >= b.y + b.height - 0.5 || b.y >= a.y + a.height - 0.5;
@@ -147,68 +162,55 @@ test.describe('Patch A: a new player is announced', () => {
     expect(await seenOnDevice(page)).toEqual([IDS.ursa, IDS.nero, IDS.vita]);
   });
 
-  test('stays 15 s, longer while hovered or focused, then goes', async ({ page, context }, testInfo) => {
-    const world = worldOf(ursa);
-    await routeLiveReads(context, { world });
-    await page.clock.install();
-    await watchBannerShown(page);
-    /** A fresh visit with the banner showing and the clock stopped: from here it moves only when the test moves it. */
-    const visit = async () => {
-      await page.evaluate(key => localStorage.removeItem(key), ARRIVALS_KEY).catch(() => undefined);
-      await page.goto('/game/');
-      await expect(banner(page)).toBeVisible();
-      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
-      // Find is off until the camp scene is ready (its `findReason`), and an off button cannot take the focus. The clock stays paused while the scene
-      // gets ready (its loading is network and promises, not timers), so no banner time is spent waiting: the checks below count from the first
-      // visible banner and run from here (arrivals:150 failed about 1 run in 8 when a focus was made too early, Task 30 fix round 3).
-      await expect(page.getByRole('button', { name: 'Find Ursa', exact: true })).toBeEnabled({ timeout: 45_000 });
-    };
-    const showingFor = (seconds: number) => showingForOn(page, seconds);
-
+  test('times the arrival banner to 15 s and remembers the newcomer', async ({ page }) => {
+    await openTimedArrival(page);
     // 14.5 s: still there, not fading. 15.5 s: gone, and remembered.
-    await visit();
-    await showingFor(14.5);
+    await showingForOn(page, 14.5);
     await expect(banner(page)).toBeVisible();
     await expect(banner(page)).not.toHaveAttribute('data-fading', 'true');
-    await showingFor(15.5);
+    await showingForOn(page, 15.5);
     await expect(banner(page)).toHaveCount(0);
     expect(await seenOnDevice(page)).toEqual([IDS.ursa]);
+  });
 
-    // Held by a pointer: hovered at 10 s it is still there at 30 s, and gone 5.5 s after the pointer leaves (a pointer is the desktop's).
-    if (testInfo.project.name === 'desktop') {
-      await visit();
-      await showingFor(10);
-      const box = await boxOf(banner(page));
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await showingFor(30);
-      await expect(banner(page)).toBeVisible();
-      await expect(banner(page)).not.toHaveAttribute('data-fading', 'true');
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height + 200);
-      await page.clock.runFor(4_500);
-      await expect(banner(page)).toBeVisible();
-      await page.clock.runFor(1_000);
-      await expect(banner(page)).toHaveCount(0);
-    }
-
-    // Held by the focus: the same with the focus on Find from 10 s to 30 s.
-    await visit();
-    await showingFor(10);
-    await page.getByRole('button', { name: 'Find Ursa', exact: true }).focus();
-    await showingFor(30);
+  test('pauses the arrival banner timer while hovered', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'This case uses pointer hover.');
+    await openTimedArrival(page);
+    await showingForOn(page, 10);
+    const box = await boxOf(banner(page));
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await showingForOn(page, 30);
     await expect(banner(page)).toBeVisible();
     await expect(banner(page)).not.toHaveAttribute('data-fading', 'true');
-    await page.getByRole('button', { name: 'Find Ursa', exact: true }).blur();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height + 200);
     await page.clock.runFor(4_500);
     await expect(banner(page)).toBeVisible();
     await page.clock.runFor(1_000);
     await expect(banner(page)).toHaveCount(0);
+  });
 
-    // With reduced motion there is no fade: it is gone as soon as the 15 s are over (a fade would keep it 0.4 s longer).
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await visit();
-    await showingFor(14.5);
+  test('pauses the arrival banner timer while Find is focused', async ({ page }) => {
+    await openTimedArrival(page);
+    await showingForOn(page, 10);
+    const find = page.getByRole('button', { name: 'Find Ursa', exact: true });
+    await find.focus();
+    await expect(find).toBeFocused();
+    await showingForOn(page, 30);
     await expect(banner(page)).toBeVisible();
-    await showingFor(15.05);
+    await expect(banner(page)).not.toHaveAttribute('data-fading', 'true');
+    await find.blur();
+    await page.clock.runFor(4_500);
+    await expect(banner(page)).toBeVisible();
+    await page.clock.runFor(1_000);
+    await expect(banner(page)).toHaveCount(0);
+  });
+
+  test('removes the arrival banner at 15 s without fading in reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openTimedArrival(page);
+    await showingForOn(page, 14.5);
+    await expect(banner(page)).toBeVisible();
+    await showingForOn(page, 15.05);
     await expect(banner(page)).toHaveCount(0, { timeout: 250 });
   });
 

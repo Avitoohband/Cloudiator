@@ -203,6 +203,8 @@ test.describe('release accessibility in the fixture preview', () => {
     await press('Escape');
     await expect(info).toBeHidden();
     await expect(gameInfo).toBeFocused();
+    await press('Tab');
+    await expect(cornerChip(page).getByRole('button', { name: 'Turn sound on', exact: true })).toBeFocused();
     // The sign-in notice's Dismiss: the notice goes, and the focus stays on the page.
     await press('Tab');
     await expect(page.getByRole('button', { name: 'Dismiss', exact: true })).toBeFocused();

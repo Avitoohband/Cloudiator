@@ -6,17 +6,17 @@ export type SoundId = MusicId | EffectId;
 type SoundEntry = { file: string | null; loop: boolean; use: string };
 export type SoundManifest = Record<SoundId, SoundEntry>;
 
-/** A null file is silent. Add self-hosted, versioned paths after the sources are approved. */
+/** A null file is silent. Shipped paths match the audio entries in the generated asset manifest. */
 export const SOUND_MANIFEST: SoundManifest = {
-  'camp-music': { file: null, loop: true, use: 'Camp, including open menus' },
-  'arena-music': { file: null, loop: true, use: 'Arena, tournament, practice and friend-spar battles' },
-  'dungeon-music': { file: null, loop: true, use: 'Dungeon runs and room or boss replays' },
-  hit: { file: null, loop: false, use: 'Recorded ordinary hit during forward playback' },
-  crit: { file: null, loop: false, use: 'Recorded critical hit in place of the ordinary hit' },
-  potion: { file: null, loop: false, use: 'Revealed health potion or confirmed stamina potion' },
-  'ui-click': { file: null, loop: false, use: 'Deliberate activation of a selected game control' },
-  reward: { file: null, loop: false, use: 'Confirmed daily claim or first view of a newly earned activity reward' },
-  'level-up': { file: null, loop: false, use: 'First presentation of an authoritative owner level increase' },
+  'camp-music': { file: '/assets/audio/camp-music.abe924a2f5.mp3', loop: true, use: 'Camp, including open menus' },
+  'arena-music': { file: '/assets/audio/arena-music.92a53cc29a.mp3', loop: true, use: 'Arena, tournament, practice and friend-spar battles' },
+  'dungeon-music': { file: '/assets/audio/dungeon-music.d73243348e.mp3', loop: true, use: 'Dungeon runs and room or boss replays' },
+  hit: { file: '/assets/audio/hit.773e223df8.mp3', loop: false, use: 'Recorded ordinary hit during forward playback' },
+  crit: { file: '/assets/audio/crit.58789700c6.mp3', loop: false, use: 'Recorded critical hit in place of the ordinary hit' },
+  potion: { file: '/assets/audio/potion.f896b4f3a1.mp3', loop: false, use: 'Revealed health potion or confirmed stamina potion' },
+  'ui-click': { file: '/assets/audio/ui-click.d585c0c3fb.mp3', loop: false, use: 'Deliberate activation of a selected game control' },
+  reward: { file: '/assets/audio/reward.dbd9bf78ef.mp3', loop: false, use: 'Confirmed daily claim or first view of a newly earned activity reward' },
+  'level-up': { file: '/assets/audio/level-up.ae94570d8f.mp3', loop: false, use: 'First presentation of an authoritative owner level increase' },
 };
 
 export const SCENE_MUSIC: Record<SoundScene, MusicId | null> = {

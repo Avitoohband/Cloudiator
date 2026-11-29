@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from './fixtures';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
+import { SOUND_MANIFEST } from '../../src/features/audio/sound-manifest';
 import { campReady, closeMenu, cornerChip, openMenu, quietArrivals } from './shell-helpers';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
@@ -103,11 +104,12 @@ test.describe('sound on this device', () => {
     await expect(restored.getByText('Sound is on', { exact: true })).toBeVisible();
     await expect(restored.getByRole('slider', { name: 'Music volume' })).toHaveAttribute('aria-valuetext', '31%');
     await expect(restored.getByRole('slider', { name: 'Sound effects volume' })).toHaveAttribute('aria-valuetext', '0%');
+    expect(audioPaths).toEqual([]);
     await restored.getByRole('button', { name: 'Unmute music' }).click();
     await expect(restored.getByRole('slider', { name: 'Music volume' })).toHaveAttribute('aria-valuetext', '31%');
     await closeMenu(page);
     await expect(quick).toHaveAccessibleName('Turn sound off');
-    expect(audioPaths).toEqual([]);
+    await expect.poll(() => audioPaths).toEqual([SOUND_MANIFEST['camp-music'].file]);
   });
 
   test('shares the Arena header speaker with camp and leaves Back and the replay counter clear', async ({ page }, info) => {

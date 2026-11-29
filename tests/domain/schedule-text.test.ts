@@ -3,6 +3,7 @@ import type { ActivityChoice, DayScheduleValue, Phase, Schedule } from '@contrac
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V4 } from '@domain/rules-v4';
 import type { Rules } from '@domain/types';
 import { arenaNote, choiceHint, choiceKey, choiceLabel, choiceOf, choicesFor, dungeonNote, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, tournamentEntryText } from '../../src/features/schedule/schedule-text';
 import { trainingRoom } from '../../src/features/schedule/training-cap';
@@ -29,6 +30,17 @@ const plain = (text: string) => text.replaceAll('\xA0', ' ');
 const TRAINING: ActivityChoice = { kind: 'training' }, REST: ActivityChoice = { kind: 'rest' }, ARENA: ActivityChoice = { kind: 'arena' };
 const WOODLAND: ActivityChoice = { kind: 'expedition', expeditionId: 'woodland' };
 const key = (choices: ActivityChoice[]) => choices.map(c => c.kind === 'expedition' ? `expedition:${c.expeditionId}` : c.kind);
+
+it('distinguishes planned Hard dungeon runs while retaining the Normal activity keys', () => {
+  const normal = { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'challenge' } as const;
+  const hard = { ...normal, difficulty: 'hard' } as const;
+  expect(choiceKey(normal)).toBe('dungeon:siltgate-cistern:challenge');
+  expect(choiceKey(hard)).toBe('dungeon:siltgate-cistern:challenge:hard');
+  expect(choiceOf(choiceKey(hard), RULES_V4)).toEqual(hard);
+  expect(choiceOf('dungeon:wolf-den:hard', RULES_V4)).toEqual({ kind: 'dungeon', dungeonId: 'wolf-den', difficulty: 'hard' });
+  expect(choiceOf('dungeon:wolf-den:challenge:hard', RULES_V4)).toBeUndefined();
+  expect(choiceOf('dungeon:wolf-den:hard', RULES_V2)).toBeUndefined();
+});
 
 describe('choicesFor', () => {
   it('omits Arena in the morning and the afternoon and lists it in the evening', () => {

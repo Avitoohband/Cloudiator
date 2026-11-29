@@ -3,6 +3,7 @@ import type { BoundDropConversion, ItemStats } from '../contracts/events.ts';
 import type { Catalog, CatalogItem, PotionEntry, Rules, SalvageEntry } from './types.ts';
 import { RULES_V1 } from './rules-v1.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
+import { PVE_ORIGINAL_WEAPON_DAMAGE } from './catalog-v2.ts';
 import { maximumProgressionLevel, salvageSellValue } from './economy.ts';
 import { isPotion } from './potions.ts';
 import { isRulesV4 } from './rules.ts';
@@ -164,7 +165,8 @@ export function applyXp(level: number, xp: number, award: number, rules: Rules =
 /**
  * Highest legal-loadout score of `items`, retained against `previousMax` so it never decreases. The spec's score is
  * `4 × weapon damage × (1000 / interval) + 2 × total armor` from immutable item stats, one item per slot, with a
- * two-handed weapon excluding the off-hand. Renown gear counts its arena modifier (weapon damage and armor × 1.1).
+ * two-handed weapon excluding the off-hand. The PvE weapon retune keeps the original league contribution.
+ * Renown gear counts its arena modifier (weapon damage and armor × 1.1).
  * Salvage and unknown entries do not score. The result is kept to two decimals, rounded down.
  */
 export function historicalGearScore(items: readonly ScoredItem[], previousMax: number): number {
@@ -179,7 +181,9 @@ export function historicalGearScore(items: readonly ScoredItem[], previousMax: n
     const arena = item.origin === 'renown' ? RULES_V1.shops.renownArenaMultiplier : 1;
     if (entry.slot === 'weapon') {
       if (intervalMs <= 0) continue;
-      const term = gearDamageWeight * damage * arena * 1000 / intervalMs;
+      const originalDamage = item.catalogVersion === 'v2' && damage === entry.stats.damage
+        ? PVE_ORIGINAL_WEAPON_DAMAGE[item.catalogId] : undefined;
+      const term = gearDamageWeight * (originalDamage ?? damage) * arena * 1000 / intervalMs;
       const hand = entry.hands === 2 ? 'twoHand' : 'oneHand';
       best[hand] = Math.max(best[hand], term);
     } else {

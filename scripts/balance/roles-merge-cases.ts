@@ -1,5 +1,5 @@
 import type { DeepDepth, DungeonMode, NewDungeonId, NewExpeditionId } from '../../supabase/functions/_shared/contracts/commands.ts';
-import { CATALOG_V2, PVE_DUNGEONS, PVE_EXPEDITIONS, PVE_TEMPLATES } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
+import { CATALOG_V2, PVE_DUNGEONS, PVE_EXPEDITIONS, PVE_ORIGINAL_WEAPON_DAMAGE, PVE_TEMPLATES } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
 import { helperAllocations, hiredRolesFor, type DungeonSeat } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import type { PveRole } from '../../supabase/functions/_shared/domain/pve-profile.ts';
 import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4.ts';
@@ -9,6 +9,7 @@ import { buildAt } from './verify-v3.ts';
 import type { DungeonCase, ExpeditionCase } from './roles-matrix.ts';
 
 type Tier = keyof typeof PVE_TEMPLATES;
+export type PvEReferenceGear = 'historical' | 'refreshed';
 type Human = Extract<DungeonSeat, { kind: 'human' }>;
 const profiles = [
   { classId: 'guardian', stance: 'defensive' },
@@ -27,14 +28,17 @@ const newRouteRoles = [
   { id: 'ranger', level: 3, ability: 'longshot' },
 ] as const satisfies readonly PveRole[];
 
-function newBuild(level: number, tier: Tier, profile: number, uncommon: readonly EquipmentSlot[] = []): BuildSnapshot {
+function newBuild(level: number, tier: Tier, profile: number, uncommon: readonly EquipmentSlot[] = [],
+  gear: PvEReferenceGear = 'refreshed'): BuildSnapshot {
   const ownerId = profiles[profile].classId;
   const templates = PVE_TEMPLATES[tier];
   const at = (template: number, slot: EquipmentSlot): ItemInstance => {
     const rarity = uncommon.includes(slot) ? 'uncommon' : 'common';
     const catalogId = `${templates[template]}:${tier}:${rarity}`;
     const { stats, binding } = CATALOG_V2.items[catalogId];
-    return { id: `${ownerId}-${slot}`, ownerId, catalogId, catalogVersion: 'v2', tier, rarity, stats,
+    const rolledDamage = gear === 'historical' ? PVE_ORIGINAL_WEAPON_DAMAGE[catalogId] : undefined;
+    return { id: `${ownerId}-${slot}`, ownerId, catalogId, catalogVersion: 'v2', tier, rarity,
+      stats: rolledDamage === undefined ? stats : { ...stats, damage: rolledDamage },
       binding, origin: 'expedition', quantity: 1, reservation: null };
   };
   const twoHanded = profile === 2;
@@ -47,14 +51,14 @@ const priorDungeonTier: Record<NewDungeonId, Tier> = { 'siltgate-cistern': 15, '
 const standardBands = [[.08, .18], [.18, .35], [.25, .45]] as const;
 const challengeBand = [.10, .25] as const;
 
-export function upperDungeons(): DungeonCase[] {
+export function upperDungeons(gear: PvEReferenceGear = 'refreshed'): DungeonCase[] {
   return (Object.keys(PVE_DUNGEONS) as NewDungeonId[]).flatMap(dungeonId => {
     const { requiredLevel } = PVE_DUNGEONS[dungeonId];
     const size = (mode: DungeonMode, humans: number, mixed: boolean): DungeonCase => {
       const seats = profiles.slice(0, humans).map((profile, seat): Human => ({
         kind: 'human', seat: seat as Human['seat'], gladiatorId: profile.classId, name: profile.classId,
         activityId: `activity-${profile.classId}`, level: requiredLevel,
-        build: newBuild(requiredLevel, priorDungeonTier[dungeonId], seat),
+        build: newBuild(requiredLevel, priorDungeonTier[dungeonId], seat, [], gear),
       }));
       const hirelings: DungeonSeat[] = hiredRolesFor(seats.map(seat => seat.build.stance))
         .map((role, i) => ({ seat: (seats.length + i) as Human['seat'], kind: 'hireling', role }));

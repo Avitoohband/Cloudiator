@@ -107,9 +107,11 @@ type DungeonTuning = Readonly<{ helperIntervalBasisPoints?: number; bossHealthRe
 const dungeonTuning: Readonly<Record<string, Readonly<Partial<Record<number, DungeonTuning>>>>> = freezeDomain({
   'troll-hall': { 2: { helperIntervalBasisPoints: 10_250 }, 3: { bossHealthReduction: 6 } },
 });
+const trollHallV4Trio: DungeonTuning = freezeDomain({ bossHealthReduction: 10 });
 
 /** Entry roster only. A fighter falling during a run cannot change the stored encounter. */
-export function pveDungeonTuning(id: string, humans: number): DungeonTuning | undefined {
+export function pveDungeonTuning(id: string, humans: number, rulesVersion: string): DungeonTuning | undefined {
+  if (rulesVersion === 'v4' && id === 'troll-hall' && humans === 3) return trollHallV4Trio;
   return Object.hasOwn(dungeonTuning, id) ? dungeonTuning[id][humans] : undefined;
 }
 

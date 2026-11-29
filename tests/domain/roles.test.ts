@@ -28,17 +28,17 @@ function pve(...units: SkirmishUnit[]) {
 
 const wait = { attackIntervalMs: 20_000 };
 
-function trollHall(humanCount: 1 | 2 | 3, enabled: boolean) {
+function trollHall(humanCount: 1 | 2 | 3, enabled: boolean, retained: typeof RULES_V3 | typeof RULES_V4 = RULES_V3) {
   const classes = ['berserker', 'guardian', 'duelist'] as const;
   const stances = (['defensive', 'defensive', 'balanced'] as const).slice(0, humanCount);
   const humans: DungeonSeat[] = stances.map((stance, index) => ({ kind: 'human', seat: index as 0 | 1 | 2,
     gladiatorId: classes[index], name: classes[index], activityId: `troll-test-${index}`, level: 12,
-    build: { ...buildAt(12, classes[index], 'sword', 'medium'), stance },
+    build: { ...buildAt(12, classes[index], 'sword', 'medium'), stance, rulesVersion: retained.version },
     ...(enabled ? { pve: { version: 'pve-v1' as const, role: null } } : {}) }));
   const helpers: DungeonSeat[] = hiredRolesFor(stances).map((role, index) => ({ kind: 'hireling', seat: (humanCount + index) as 1 | 2, role }));
   const input: DungeonRunInput = { kind: 'dungeon', runId: 'troll-retune-test', slotIndex: 1, startsAtMs: RULES_V3.clock.slotMs,
-    rulesVersion: 'v3', dungeonId: 'troll-hall', seats: [...humans, ...helpers], ...(enabled ? { pveVersion: 'pve-v1' as const } : {}) };
-  return planDungeonRun(input, 'roles-dungeon-tuning-regression', RULES_V3);
+    rulesVersion: retained.version, dungeonId: 'troll-hall', seats: [...humans, ...helpers], ...(enabled ? { pveVersion: 'pve-v1' as const } : {}) };
+  return planDungeonRun(input, 'roles-dungeon-tuning-regression', retained);
 }
 const attacksIn = (log: PartyBattleLog) => log.events.filter(event => event.kind === 'attack');
 
@@ -78,6 +78,16 @@ describe('PvE combat profile', () => {
     expect(tunedDuo.boss).toEqual(legacyDuo.boss);
     const legacyTrio = trollHall(3, false), tunedTrio = trollHall(3, true);
     expect(tunedTrio.boss).toEqual({ ...legacyTrio.boss!, maxHp: legacyTrio.boss!.maxHp - 6 });
+  });
+
+  it('gives the v4 player trio the held-selected boss adjustment with the same duo hire interval', () => {
+    const normalTrio = trollHall(3, false, RULES_V4);
+    expect(trollHall(3, true, RULES_V4).boss).toEqual({ ...normalTrio.boss!, maxHp: normalTrio.boss!.maxHp - 10 });
+    const normalDuo = trollHall(2, false, RULES_V4);
+    const profiledDuo = trollHall(2, true, RULES_V4);
+    expect(profiledDuo.boss).toEqual(normalDuo.boss);
+    const hire = (plan: ReturnType<typeof trollHall>) => plan.fights[0].log.participants.find(unit => unit.role === 'hireling');
+    expect(hire(profiledDuo)?.attackIntervalMs).toBe(Math.round(hire(normalDuo)!.attackIntervalMs * 1.025));
   });
 
   it('uses armor on the physical part, resistance on Ember, and rounds after adding both', () => {

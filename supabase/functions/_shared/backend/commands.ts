@@ -31,6 +31,7 @@ const integer = (v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) => typeof v
 const oneOf = (v: unknown, values: readonly string[]) => typeof v === 'string' && values.includes(v);
 const afternoonIndex = (v: unknown) => typeof v === 'number' && integer(v, 0, Math.floor(Number.MAX_SAFE_INTEGER / RULES_V1.clock.slotMs) - 1)
   && RULES_V1.clock.phases[v % RULES_V1.clock.phases.length] === 'afternoon';
+const hardShape = (value: Record<string, unknown>) => !Object.hasOwn(value, 'difficulty') || value.difficulty === 'hard';
 const dungeonShape = (id: unknown, mode: unknown) => typeof id === 'string' && Object.hasOwn(CATALOG_V2.dungeons, id)
   && (mode === undefined || mode === 'standard' || mode === 'challenge' && isNewDungeonId(id));
 const attributeKeys = ['strength', 'agility', 'vitality', 'endurance', 'precision'];
@@ -151,9 +152,11 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'create-dungeon-party': {
       const fields = ['dungeonId', 'slotIndex', 'targetGladiatorId'];
       if (Object.hasOwn(value, 'dungeonMode')) fields.push('dungeonMode');
-      const destination = value.dungeonId === 'ironwake-redoubt' ? value.dungeonMode === undefined
-        : value.dungeonId === 'cinder-aerie' ? value.dungeonMode === undefined || oneOf(value.dungeonMode, ['standard', 'challenge'])
-          : dungeonShape(value.dungeonId, value.dungeonMode);
+      const hasDifficulty = Object.hasOwn(value, 'difficulty');
+      if (hasDifficulty) fields.push('difficulty');
+      const destination = value.dungeonId === 'ironwake-redoubt' ? !hasDifficulty && value.dungeonMode === undefined
+        : value.dungeonId === 'cinder-aerie' ? !hasDifficulty && (value.dungeonMode === undefined || oneOf(value.dungeonMode, ['standard', 'challenge']))
+          : hardShape(value) && dungeonShape(value.dungeonId, value.dungeonMode);
       valid = shape(...fields) && uuid(value.targetGladiatorId) && destination
         && afternoonIndex(value.slotIndex); break;
     }
@@ -163,7 +166,8 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'plan-deep': case 'cancel-deep': {
       const fields = value.kind === 'plan-deep' ? ['slotIndex', 'depth'] : ['slotIndex'];
       if (Object.hasOwn(value, 'expectedVersion')) fields.push('expectedVersion');
-      valid = shape(...fields) && afternoonIndex(value.slotIndex)
+      if (value.kind === 'plan-deep' && Object.hasOwn(value, 'difficulty')) fields.push('difficulty');
+      valid = shape(...fields) && hardShape(value) && afternoonIndex(value.slotIndex)
         && (value.expectedVersion === undefined || integer(value.expectedVersion, 1))
         && (value.kind === 'cancel-deep' || typeof value.depth === 'number' && Object.hasOwn(DEEP_DEPTHS, value.depth)); break;
     }
@@ -251,7 +255,7 @@ export type CommandDependencies = {
   database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle'
     | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
-    & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead'
+    & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead'
       | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand'>>;
   allowedOrigins: readonly string[];
 };
@@ -270,6 +274,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
     else {
       try { body = await readCommandBody(request); }
       catch (error) { invalidStatus = error instanceof RangeError ? 413 : 400; }
+    }
+    if (exact(body, ['kind']) && body.kind === 'read-hard-mode') {
+      if (!deps.database.hardModeRead) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
+      const result = await deps.database.hardModeRead(actor);
+      return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     if (exact(body, ['kind']) && body.kind === 'read-pve-roles') {
       if (!deps.database.pveRolesRead) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);

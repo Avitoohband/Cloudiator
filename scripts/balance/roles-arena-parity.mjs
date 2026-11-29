@@ -37,7 +37,8 @@ function snapshot(out, version) {
   const commits = { retained: retained[version], candidate: 'worktree' };
   const candidateCommit = git('rev-parse', 'HEAD').toString().trim();
   const controlCommit = git('rev-parse', commits.retained).toString().trim();
-  const candidateParent = version === 'v4' ? 'MERGE_HEAD' : candidateCommit;
+  const mergeHead = git('rev-parse', '--git-path', 'MERGE_HEAD').toString().trim();
+  const candidateParent = version === 'v4' && existsSync(resolve(root, mergeHead)) ? 'MERGE_HEAD' : candidateCommit;
   assert.equal(git('merge-base', controlCommit, candidateParent).toString().trim(), controlCommit,
     'Candidate commit does not descend from the retained baseline');
   const tracked = git('ls-tree', '-r', '--name-only', commits.retained, domain, contracts, ...directFiles).toString().trim().split(/\r?\n/);

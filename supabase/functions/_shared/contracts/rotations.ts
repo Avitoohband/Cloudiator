@@ -15,7 +15,7 @@ export type RotationCommand = { operationId: OperationId; expectedVersion: numbe
 );
 export type RotationMutationValue = { version: number; effectiveSlot: number };
 export type RotationReadRequest = { kind: 'read-rotations' };
-export type RotationRestReason = 'level' | 'disabled' | 'lockout';
+export type RotationRestReason = 'level' | 'disabled' | 'lockout' | 'hard-locked';
 export type RotationPlanSource = 'daily' | 'rotation' | 'override' | 'party' | 'deep' | 'raid';
 export type RaidCalendarChoice = { kind: 'raid' } & (
   | { content: 'ironwake-redoubt'; mode: 'solo' | 'party'; segment: 1 | 2 }
@@ -55,7 +55,8 @@ export const rotationSlotIndex = (value: unknown): value is number => whole(valu
 export const rotationMorning = (value: unknown): value is number => rotationSlotIndex(value) && value % phases.length === 0;
 export const rotationPhase = (slot: number): Phase => phases[slot % phases.length];
 export const isRotationCommandKind = (kind: string): kind is RotationCommand['kind'] => ROTATION_COMMANDS.some(value => value === kind);
-export const rotationRestReason = (value: unknown): value is RotationRestReason => value === 'level' || value === 'disabled' || value === 'lockout';
+export const rotationRestReason = (value: unknown): value is RotationRestReason =>
+  value === 'level' || value === 'disabled' || value === 'lockout' || value === 'hard-locked';
 
 export function scheduleDayShape(value: unknown): value is Schedule {
   return record(value) && Object.keys(value).length === phases.length && phases.every(phase => {
@@ -83,7 +84,10 @@ function rotationReadChoice(value: unknown, phase: Phase, source?: RotationPlanS
     return value.content === 'cinder-aerie' && initial && (value.mode === 'standard' || value.mode === 'challenge');
   }
   if (source === 'deep' && phase === 'afternoon' && record(value) && value.kind === 'deep') {
-    return Object.keys(value).length === 2 && typeof value.depth === 'number' && Object.hasOwn(DEEP_DEPTHS, value.depth);
+    const hasDifficulty = 'difficulty' in value;
+    return Object.keys(value).length === 2 + Number(hasDifficulty)
+      && Object.hasOwn(value, 'depth') && typeof value.depth === 'number' && Object.hasOwn(DEEP_DEPTHS, value.depth)
+      && (!hasDifficulty || Object.hasOwn(value, 'difficulty') && value.difficulty === 'hard');
   }
   return scheduledChoiceShape(value) && choiceAllowedInPhase(phase, value, RULES_V4);
 }

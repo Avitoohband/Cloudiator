@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ActivityChoice, DayScheduleValue, GameCommand, Phase, Schedule } from '@contracts/commands';
+import type { HardModeState } from '@contracts/hard-mode';
 import type { OwnerState } from '@contracts/reads';
 import type { ScheduleRotationsRead } from '@contracts/rotations';
 import { nextPhaseStart } from '@domain/clock';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { isPveVersion, PVE_VERSION } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
@@ -27,7 +29,10 @@ import { useRunningRest } from './use-running-rest';
 import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, destination, dungeonAdvice, dungeonNote, expeditionXpHint, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
 import { AtlasIcon } from '../shops/ShopArt';
 import { DeepSchedule } from './DeepSchedule';
+import { utcWeekStartMs } from './deep-schedule-state';
+import { HARD_CHALLENGE_HINT, HARD_DUNGEON_LOCK, HARD_REST_NOTICE, HardDifficulty, HardDungeonDetails } from './HardDifficulty';
 import { PvePicker } from './PvePicker';
+import { PvePreparation } from './PvePreparation';
 import styles from './PvePicker.module.css';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
@@ -60,11 +65,12 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * how far the point cap lets Training go, Arena says tournament entry is free, a Rest's number allows for the daily Training limit, and a
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
-export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onWatchDeep, deepRequest = 0,
+export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onOpenBattlePlan, onWatchDeep, deepRequest = 0,
   raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
+  onOpenBattlePlan?(): void;
   onWatchDeep?: (id: string) => void;
   onTournaments?: () => void;
   rotations?: { read: ScheduleRotationsRead | null; refresh(minimumVersion?: number): Promise<ScheduleRotationsRead | null> };
@@ -82,6 +88,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState<Phase | null>(null);
   const [deep, setDeep] = useState(deepRequest > 0);
+  const [preparationOpen, setPreparationOpen] = useState(false);
   const [raidPage, setRaidPage] = useState<{ tab: RaidTab; openerId?: string; dateId?: string } | null>(raidRequest > 0 ? { tab: 'quest' } : null);
   useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); setRaidPage(null); } }, [deepRequest]);
   useEffect(() => { if (raidRequest) { setDeep(false); setPicking(null); setRaidPage({ tab: 'quest' }); } }, [raidRequest]);
@@ -94,6 +101,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const { outcome, begin, end, target } = useOutcomeFocus(busy);
   /** The slot the shared clock is in; the estimates and the running part depend on nothing else. Null until mounted. */
   const [slot, setSlot] = useState<number | null>(null);
+  const [hardModeRead, setHardModeRead] = useState<{ gladiatorId: string; value: HardModeState } | null>(null);
+  const hardMode = hardModeRead?.gladiatorId === owner.gladiatorId ? hardModeRead.value : null;
   const sending = useRef(false), mounted = useRef(false);
   const attempt = useRef<Edit | null>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -110,6 +119,14 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     return () => { window.clearInterval(timer); off(); document.removeEventListener('visibilitychange', update); };
   }, [clock]);
   useEffect(() => {
+    if (rules.version !== 'v4' || slot === null || !gateway.readHardMode) return;
+    let current = true;
+    void gateway.readHardMode().then(value => {
+      if (current) setHardModeRead({ gladiatorId: owner.gladiatorId, value });
+    }, () => { /* Legacy transport can still schedule Normal. */ });
+    return () => { current = false; };
+  }, [gateway, owner.gladiatorId, owner.processedSlotIndex, slot, rules.version]);
+  useEffect(() => {
     if (draftVersion.current !== owner.scheduleVersion) {
       draftVersion.current = owner.scheduleVersion; setDraft(owner.schedule); attempt.current = null;
       if (!conflictRefresh.current) setError('');
@@ -125,6 +142,19 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const outcomeShown = message || error ? outcomeId : undefined;
   function edit(phase: Phase, choice: ActivityChoice) {
     attempt.current = null; setDraft({ ...draft, [phase]: choice }); setError(''); setMessage(null); setRefused(false);
+  }
+  function choose(phase: Phase, choice: ActivityChoice) {
+    if (choice.kind === 'dungeon') {
+      const current = draft[phase], saved = owner.schedule[phase];
+      if (current.kind === 'dungeon' && current.dungeonId === choice.dungeonId) choice = current;
+      else if (saved.kind === 'dungeon' && saved.dungeonId === choice.dungeonId) choice = saved;
+    }
+    edit(phase, choice);
+    if (phase === 'afternoon') setDeep(false);
+  }
+  function changeDifficulty(phase: Phase, choice: Extract<ActivityChoice, { kind: 'dungeon' }>, hard: boolean) {
+    const { difficulty: _difficulty, ...normal } = choice;
+    edit(phase, hard ? { ...normal, difficulty: 'hard' } : normal);
   }
   function undo() {
     if (sending.current) return;
@@ -184,7 +214,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     [slot, slotStart, owner, draft, costs, rules]);
   /** Patch 1.9 Task 29: the part running now when it rests instead of its plan (the owner's own activity row says what was planned and why). */
   const rested = useRunningRest(gateway, owner, slot);
-  const truth = rested && running ? {
+  const activity = owner.currentActivity;
+  const hardRested = activity?.kind === 'rest' && activity.restReason === 'hard-locked'
+    && slot === Math.floor(activity.startsAtMs / SLOT_MS);
+  const truth = rested && running && !hardRested ? {
     lines: runningRestLines({ planned: rested.planned, destination: rested.destination, reason: rested.reason, had: owner.stamina.current,
       needed: costs ? costs[rested.planned] ?? null : null }, rules),
     notice: runningRestNotice({ phase: running.phase, planned: rested.planned, reason: rested.reason,
@@ -194,6 +227,15 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     ? <RestGainText text={restHint(slot === null ? null : projectRest({ phase, nowMs: slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn }))} />
     : choiceHint(draft[phase], clockMode, rules, room);
   const elementPreview = isPveVersion(PVE_VERSION, rules.version);
+  const afternoon = draft.afternoon;
+  const showingDeep = rules.version === 'v4' && deep;
+  const preparationKind = showingDeep ? 'deep' : afternoon.kind === 'expedition' ? 'expedition'
+    : afternoon.kind === 'dungeon' ? afternoon.dungeonMode ?? 'standard' : null;
+  const preparation = elementPreview && preparationKind !== null
+    ? <PvePreparation kind={preparationKind} owner={owner} open={preparationOpen}
+      expeditionId={afternoon.kind === 'expedition' ? afternoon.expeditionId : undefined}
+      onToggle={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan} />
+    : null;
   const partyRows = () => {
     if (!parties) return null;
     const { read, open } = parties;
@@ -203,14 +245,17 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     const pick = draft.afternoon.kind === 'dungeon' && !read.party ? draft.afternoon : null;
     return <>
       {scheduled && <div className={partyStyles.entry}>
-        <div><strong>Party</strong><small>{dungeonName(scheduled.dungeonId)} · {afternoonText(scheduled.slotIndex, nowMs, clockMode)}</small></div>
-        {openButton(scheduled.dungeonId === 'ironwake-redoubt' ? 'Raid party' : 'Dungeon party', { kind: 'roster', dungeonId: scheduled.dungeonId, slotIndex: scheduled.slotIndex,
-          ...('dungeonMode' in scheduled && scheduled.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) })}
+        <div><strong>Party</strong><small>{dungeonName(scheduled.dungeonId)}{scheduled.difficulty === 'hard' && ' · Hard'} · {afternoonText(scheduled.slotIndex, nowMs, clockMode)}</small></div>
+        {openButton(scheduled.dungeonId === 'ironwake-redoubt' ? 'Raid party' : 'Dungeon party', { kind: 'roster', slotIndex: scheduled.slotIndex,
+          ...('dungeonMode' in scheduled && scheduled.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}),
+          ...(raidSite(scheduled.dungeonId) ? { dungeonId: scheduled.dungeonId }
+            : { dungeonId: scheduled.dungeonId, ...(scheduled.difficulty === 'hard' ? { difficulty: 'hard' as const } : {}) }) })}
       </div>}
       {pick && <div className={partyStyles.entry}>
-        <div><strong>Party</strong><small>Auto grouping</small></div>
+        <div><strong>Party</strong><small>Auto grouping{pick.difficulty === 'hard' && ' · Hard'}</small></div>
         {openButton('Choose party', { kind: 'pick', dungeonId: pick.dungeonId, slotIndex: read.slotIndex,
-          ...(pick.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) })}
+          ...(pick.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}),
+          ...(pick.difficulty === 'hard' ? { difficulty: 'hard' } : {}) })}
       </div>}
       {pick && read.ownPveRole !== undefined && <div className={partyStyles.entry}>
         <div><strong>Your role</strong><small>{pveRoleLabel(read.ownPveRole)}</small></div>
@@ -235,7 +280,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const daily = <div className="planning-form">
     <h2>Repeating schedule</h2>
     <p className="muted">Edits apply to the next occurrence that has not started. Your current activity continues.</p>
-    {running && <p role="note" className="schedule-running">{truth ? truth.notice : runningNotice(running, nextPhaseStart(running.phase, slotStart), nowMs, clockMode)}</p>}
+    {running && <p role="note" className="schedule-running">{hardRested ? HARD_REST_NOTICE
+      : truth ? truth.notice : runningNotice(running, nextPhaseStart(running.phase, slotStart), nowMs, clockMode)}</p>}
     <div className="schedule-grid">{PHASES.map((phase, index) => {
       const isRunning = running?.phase === phase;
       const arena = arenaNote(phase, rules), dungeon = dungeonNote(phase, rules);
@@ -255,7 +301,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       options.sort((a, b) => Number(a.choice.kind === 'dungeon') - Number(b.choice.kind === 'dungeon'));
       const picked = draft[phase];
       const modern = rules.version === 'v4';
-      const challenge = modern && picked.kind === 'dungeon' && (destination(picked)?.requiredLevel ?? 0) > 12;
+      const challenge = modern && !showingDeep && picked.kind === 'dungeon' && (destination(picked)?.requiredLevel ?? 0) > 12;
+      const hard = picked.kind === 'dungeon' && picked.difficulty === 'hard';
+      const saved = owner.schedule[phase];
+      const savedHard = picked.kind === 'dungeon' && saved.kind === 'dungeon' && saved.dungeonId === picked.dungeonId && saved.difficulty === 'hard';
       const described = [arena ? arenaLine : '', dungeon ? dungeonLine : '', advice ? adviceLine : '', hintLine, mark ? markLine : '', marked && outcomeShown ? outcomeShown : ''].filter(Boolean).join(' ');
       const xpHint = modern ? expeditionXpHint(picked, rules) : null;
       return <article className={`schedule-slot slot-${index}`} key={phase} data-running={isRunning ? '' : undefined}>
@@ -267,7 +316,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         <label htmlFor={`schedule-${phase}`}>{phase} activity</label>
         {modern ? <PvePicker phase={phase} selected={picked} options={options} busy={busy} open={picking === phase}
           setOpen={isOpen => setPicking(current => isOpen ? phase : current === phase ? null : current)}
-          onChoose={choice => { edit(phase, choice); if (phase === 'afternoon') setDeep(false); }}
+          onChoose={choice => choose(phase, choice)}
           selectDeep={phase === 'afternoon' ? () => setDeep(true) : undefined}
           selectRaids={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'raids' }); } : undefined}
           selectAerie={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'dungeon' }); } : undefined}
@@ -287,15 +336,24 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         {elementPreview && selected.kind === 'dungeon' && <DungeonElementPreview dungeonId={selected.dungeonId} />}
         <p id={hintLine} className="slot-hint">{hintFor(phase)}</p>
         {xpHint && <p className="slot-hint">{xpHint}</p>}
+        {modern && !showingDeep && (hardMode || savedHard) && picked.kind === 'dungeon' && <HardDifficulty hard={hard}
+          locked={(hardMode?.unlockedDungeons.includes(picked.dungeonId) ?? savedHard) ? null : HARD_DUNGEON_LOCK}
+          disabled={busy} onChange={value => changeDifficulty(phase, picked, value)}>
+          {hard && hardMode && <HardDungeonDetails dungeonId={picked.dungeonId}
+            fullRewards={level <= (CATALOG_V2.dungeons[picked.dungeonId].fullRewardsMaxLevel ?? Infinity)}
+            bonusUsed={slot !== null && utcWeekStartMs(nextPhaseStart(phase, slotStart)) === hardMode.dungeonBonusWeekStartMs} />}
+        </HardDifficulty>}
         {challenge && picked.kind === 'dungeon' && <div className={styles.challenge}>
           <label><input type="checkbox" checked={picked.dungeonMode === 'challenge'} disabled={busy}
             aria-describedby={`${panelId}-challenge-hint`} onChange={event => edit(phase, { ...picked, dungeonMode: event.currentTarget.checked ? 'challenge' : 'standard' })} />Party challenge</label>
-          <div id={`${panelId}-challenge-hint`}><p>Needs 2 players. Falls back to the standard run.</p><p>Less recovery between rooms. Better boss loot.</p></div>
+          <div id={`${panelId}-challenge-hint`}><p>{hard ? HARD_CHALLENGE_HINT : 'Needs 2 players. Falls back to the standard run.'}</p><p>Less recovery between rooms. Better boss loot.</p></div>
         </div>}
-        {modern && phase === 'afternoon' && deep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
-          clock={clockMode} nowMs={nowMs} slot={slot} refresh={async () => { await Promise.all([refresh(), rotations?.refresh()]); }}
+        {phase === 'afternoon' && !showingDeep && preparation}
+        {phase === 'afternoon' && showingDeep && <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex}
+          clock={clockMode} nowMs={nowMs} slot={slot} hardMode={hardMode}
+          refresh={async () => { await Promise.all([refresh(), rotations?.refresh()]); }}
           onBack={() => { document.getElementById('schedule-afternoon')?.focus({ preventScroll: true }); setDeep(false); }}
-          onWatch={onWatchDeep} />}
+          onWatch={onWatchDeep} preparation={preparation} />}
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}
         {phase === 'afternoon' && partyRows()}
@@ -324,7 +382,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   if (!rotations?.read?.available) return raidView ?? daily;
   return <RotationsPanel read={rotations.read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
     rules={rules} clock={clockMode} nowMs={nowMs} slot={slot} costs={costs} parties={parties} deepRequest={deepRequest}
-    onWatchDeep={onWatchDeep} onTournaments={onTournaments} raidView={raidView}
+    onWatchDeep={onWatchDeep} onTournaments={onTournaments} hardMode={hardMode} onOpenBattlePlan={onOpenBattlePlan} raidView={raidView}
     raidManagement={raids && onWatchRaid ? { booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
       open: (content, openerId, dateId) => setRaidPage({ tab: content === 'ironwake-redoubt' ? 'raids' : 'dungeon', openerId, dateId }),
       watch: onWatchRaid } : undefined}>{daily}</RotationsPanel>;

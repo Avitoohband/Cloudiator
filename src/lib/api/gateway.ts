@@ -4,6 +4,8 @@ import { isFriendCommandKind, type FriendProfile, type FriendsPage, type Friends
 import { isHomeCommandKind, type HomeGuest, type HomeNotices, type HomeOwner, type HomeRead } from '@contracts/homes';
 import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonPartiesReadRequest } from '@contracts/parties';
 import type { PveRolesReadRequest, PveRolesState } from '@contracts/roles';
+import type { HardModeState } from '@contracts/hard-mode';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import type { RaidOwnerRead, RaidReadRequest, RaidRunRead } from '@contracts/raids';
 import { isRotationCommandKind, isRotationMutationValue, parseScheduleRotationsRead, type RotationReadRequest, type ScheduleRotationsRead } from '@contracts/rotations';
 import type { ReplayLook } from '../../game/replay-looks';
@@ -25,12 +27,23 @@ import {
 export { GatewayReadError, type NotificationsRead, type ProfileRead, type RestedActivity, type ResultsSinceRead, type RevisionRead, type ShownMessage } from './reads';
 
 type DeepReadRequest = { kind: 'read-deep' };
+type HardModeReadRequest = { kind: 'read-hard-mode' };
+type SocialRead = FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HardModeReadRequest | HomeRead
+  | PveRolesReadRequest | RaidReadRequest | RotationReadRequest;
 const validDepth = (depth: number): depth is DeepDepth => depth === 15 || depth === 20 || depth === 25 || depth === 30;
 const validIndex = (value: number) => Number.isSafeInteger(value) && value >= 0;
 function checkedDeep(value: DeepRead): DeepRead {
   if (!validIndex(value.slotIndex) || !validIndex(value.weekStartMs) || typeof value.attemptUsed !== 'boolean'
     || !(value.booking === null || value.booking && validDepth(value.booking.depth) && validIndex(value.booking.slotIndex)
       && validIndex(value.booking.version) && ['planned', 'started', 'rested'].includes(value.booking.status))) {
+    throw new GatewayReadError('unavailable');
+  }
+  return value;
+}
+function checkedHardMode(value: HardModeState): HardModeState {
+  if (!Array.isArray(value.unlockedDepths) || !value.unlockedDepths.every(validDepth)
+    || !Array.isArray(value.unlockedDungeons) || !value.unlockedDungeons.every(id => typeof id === 'string' && Object.hasOwn(CATALOG_V2.dungeons, id))
+    || !(value.dungeonBonusWeekStartMs === null || validIndex(value.dungeonBonusWeekStartMs))) {
     throw new GatewayReadError('unavailable');
   }
   return value;
@@ -70,6 +83,7 @@ export interface GameGateway {
   sparReplay?(sparId: string): Promise<FriendSparReplay>;
   dungeonParties?(targetId?: string): Promise<DungeonPartiesRead>;
   readPveRoles?(): Promise<PveRolesState>;
+  readHardMode?(): Promise<HardModeState>;
   readRotations?(): Promise<ScheduleRotationsRead>;
   deep?(): Promise<DeepRead>;
   raids?(): Promise<RaidOwnerRead>;
@@ -292,7 +306,7 @@ export function createLiveGateway(): GameGateway {
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | SupporterShopReadRequest | PveRolesReadRequest | RaidReadRequest | RotationReadRequest):
+  async function post(input: GameCommand | SocialRead | SupporterShopReadRequest):
     Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean; status: number }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
@@ -306,7 +320,7 @@ export function createLiveGateway(): GameGateway {
       return { sent: true, result: await response.json() as unknown, httpOk: response.ok, status: response.status };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
   }
-  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HomeRead | PveRolesReadRequest | RaidReadRequest | RotationReadRequest): Promise<T> {
+  function readSocial<T>(input: SocialRead): Promise<T> {
     return read(async () => {
       const answer = await post(input);
       if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
@@ -354,6 +368,7 @@ export function createLiveGateway(): GameGateway {
     homeNotices: cursor => readSocial<HomeNotices>({ kind: 'read-homes', pane: 'notifications', ...(cursor ? { cursor } : {}) }),
     homeVisit: targetId => readSocial<HomeGuest>({ kind: 'read-homes', pane: 'visit', targetId }),
     readPveRoles: () => readSocial<PveRolesState>({ kind: 'read-pve-roles' }),
+    async readHardMode() { return checkedHardMode(await readSocial<HardModeState>({ kind: 'read-hard-mode' })); },
     async readRotations() {
       const value = parseScheduleRotationsRead(await readSocial<unknown>({ kind: 'read-rotations' }));
       if (!value) throw new GatewayReadError('unavailable');

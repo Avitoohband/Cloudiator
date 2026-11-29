@@ -15,8 +15,12 @@ export function scheduledChoiceShape(value: unknown): value is ActivityChoice {
   }
   if (value.kind !== 'dungeon' || !('dungeonId' in value) || !Object.hasOwn(value, 'dungeonId')
     || typeof value.dungeonId !== 'string' || !Object.hasOwn(CATALOG_V2.dungeons, value.dungeonId)) return false;
-  return 'dungeonMode' in value ? Object.hasOwn(value, 'dungeonMode') && count === 3
-    && (value.dungeonMode === 'standard' || value.dungeonMode === 'challenge' && isNewDungeonId(value.dungeonId)) : count === 2;
+  const hasMode = 'dungeonMode' in value;
+  const hasDifficulty = 'difficulty' in value;
+  return count === 2 + Number(hasMode) + Number(hasDifficulty)
+    && (!hasMode || Object.hasOwn(value, 'dungeonMode')
+      && (value.dungeonMode === 'standard' || value.dungeonMode === 'challenge' && isNewDungeonId(value.dungeonId)))
+    && (!hasDifficulty || Object.hasOwn(value, 'difficulty') && value.difficulty === 'hard');
 }
 
 /**
@@ -29,7 +33,7 @@ export function choiceAllowedInPhase(phase: Phase, choice: ActivityChoice, rules
   if (choice.kind === 'expedition' && isNewExpeditionId(choice.expeditionId)) return isRulesV4(rules);
   if (choice.kind === 'dungeon') {
     const modern = isNewDungeonId(choice.dungeonId);
-    return (!modern || isRulesV4(rules)) && (choice.dungeonMode !== 'challenge' || modern)
+    return ((!modern && choice.difficulty === undefined) || isRulesV4(rules)) && (choice.dungeonMode !== 'challenge' || modern)
       && hasV2Economy(rules) && rules.schedule.dungeonPhases.some(allowed => allowed === phase);
   }
   return true;

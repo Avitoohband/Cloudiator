@@ -3,7 +3,7 @@ import type { ActivitySnapshot, BattleInput, Catalog, DeepReadonly, Expedition, 
 import type { LootGrant } from './inventory.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
 import { CATALOG_V2, DEEP_DEPTHS, isNewExpeditionId, PVE_EXPEDITIONS } from './catalog-v2.ts';
-import type { DeepDepth, NewExpeditionId } from '../contracts/commands.ts';
+import type { DeepDepth, HardDifficulty, NewExpeditionId } from '../contracts/commands.ts';
 import { expeditionReward } from './economy.ts';
 import { makeFighter, simulateBattle } from './combat.ts';
 import { seededRandom } from './random.ts';
@@ -13,6 +13,7 @@ import { participantPotion } from './potions.ts';
 import { simulatePveExpeditionFight } from './party-combat.ts';
 import { buildElementProfile, effectivePveBuild, expeditionElementProfile, hasPveBow } from './pve-profile.ts';
 import { pveGearLoot, salvageLoot } from './pve-loot.ts';
+import { HARD_DEEP_ACTION, HARD_DEEP_PRESSURE, HARD_RARITY_LIFT, type HardBossPressure } from './hard-mode.ts';
 import { PVE_SOLO_TUNING } from './pve-solo-tuning.ts';
 import { frozenDungeonHumanFighter, monsterFighter } from './dungeon.ts';
 
@@ -21,7 +22,7 @@ export type ExpeditionEncounter = { index: number; dependsOn: number | null; rev
 export type ExpeditionRewards = { xp: number; money: number; loot: LootGrant[] };
 /** Private immutable authority. Only individual due stages may enter a public read model. */
 export type ExpeditionPlan = DeepReadonly<{ activityId: string; rulesVersion: string; catalogVersion: string;
-  expeditionId: string; success: boolean; encounters: ExpeditionEncounter[]; stages: RevealedStage[]; rewards: ExpeditionRewards }>;
+  expeditionId: string; difficulty?: HardDifficulty; success: boolean; encounters: ExpeditionEncounter[]; stages: RevealedStage[]; rewards: ExpeditionRewards }>;
 
 const CREATURES = { woodland: ['dire-wolf', 'timber-wolf', 'dire-wolf'], outpost: ['raider', 'raider-archer', 'raider'],
   mountain: ['rock-troll', 'frost-troll', 'rock-troll'] } as const;
@@ -57,14 +58,16 @@ function pveSetup(snapshot: ActivitySnapshot) {
  * `rules` is the retained constant itself: a copy of a retained version, even an equal one, is refused with
  * `requireRetained`'s own message. Future catalog versions require explicit retained implementations.
  */
-export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Rules): ExpeditionPlan {
+export function planExpedition(snapshot: ActivitySnapshot, seed: Seed, rules: Rules, hardPressure?: HardBossPressure): ExpeditionPlan {
   if (!Object.hasOwn(RETAINED_RULES, rules.version)) throw new RangeError('Unsupported expedition snapshot');
   requireRetained(rules);
   if (snapshot.rulesVersion !== rules.version || snapshot.build.rulesVersion !== rules.version) throw new RangeError('Unsupported expedition snapshot');
   const choice = snapshot.choice;
   if (choice.kind === 'deep') {
     if (!isRulesV4(rules) || !Object.hasOwn(DEEP_DEPTHS, choice.depth)) throw new RangeError('Unsupported Deep snapshot');
-    return planNewSolo(snapshot, seed, rules, deepTrip(choice.depth));
+    if (choice.difficulty !== undefined && choice.difficulty !== 'hard') throw new RangeError('Unsupported Deep difficulty');
+    const pressure = choice.difficulty === 'hard' ? hardPressure ?? HARD_DEEP_PRESSURE[choice.depth] : undefined;
+    return planNewSolo(snapshot, seed, rules, deepTrip(choice.depth), pressure);
   }
   if (choice.kind !== 'expedition') throw new RangeError('Unsupported expedition snapshot');
   if (isNewExpeditionId(choice.expeditionId)) {
@@ -135,7 +138,7 @@ function expeditionTrip(id: NewExpeditionId) {
 }
 
 function planNewSolo(snapshot: ActivitySnapshot, seed: Seed, rules: Rules,
-  trip: ReturnType<typeof deepTrip> | ReturnType<typeof expeditionTrip>): ExpeditionPlan {
+  trip: ReturnType<typeof deepTrip> | ReturnType<typeof expeditionTrip>, pressure?: HardBossPressure): ExpeditionPlan {
   if (snapshot.starting.level < trip.level) throw new RangeError('Locked trip');
   const { build, options } = pveSetup(snapshot);
   const tuning = options === undefined ? undefined : PVE_SOLO_TUNING[trip.id];
@@ -155,14 +158,18 @@ function planNewSolo(snapshot: ActivitySnapshot, seed: Seed, rules: Rules,
     const last = index + 1 === trip.enemies.length;
     const offset = (index + 1) * trip.interval;
     const potion = participantPotion(player, snapshot.healthPotion, left, rules);
+    const baseEnemy = tuned ? { ...enemy, ...tuned } : enemy;
+    const harder = last ? pressure : undefined;
+    const boss = harder ? { ...baseEnemy, maxHp: Math.round(baseEnemy.maxHp * harder.health),
+      intervalMs: Math.round(baseEnemy.intervalMs * harder.interval), damage: Math.round(baseEnemy.damage * (harder.damage ?? 1)) } : baseEnemy;
     const fight: BattleInput = { battleId: `${activityId}:encounter:${index + 1}`, rulesVersion: rules.version, rules,
       fighters: [{ id: gladiatorId, gladiatorId, name: 'Gladiator', snapshot: player, startingHealth: hp, ...(potion ? { potion } : {}) },
         { id: `creature:${enemy.creature}:${index + 1}`, gladiatorId: null, name: enemy.name,
-          snapshot: monsterFighter(tuned ? { ...enemy, ...tuned } : enemy, rules) }] };
+          snapshot: monsterFighter(boss, rules) }] };
     const fightSeed = `${seed}:encounter:${index + 1}`;
     const policy = trip.deep && last ? 'deep-final' : undefined;
-    const log = options === undefined ? simulateBattle(fight, fightSeed, policy)
-      : simulatePveExpeditionFight(fight, fightSeed, options, undefined, policy);
+    const log = options === undefined && !harder ? simulateBattle(fight, fightSeed, policy)
+      : simulatePveExpeditionFight(fight, fightSeed, options ?? {}, undefined, policy, harder ? HARD_DEEP_ACTION : undefined);
     left -= log.events.filter(event => event.kind === 'potion' && event.drinkerId === gladiatorId).length;
     const won = log.winnerId === gladiatorId, end = offset + log.durationMs;
     encounters.push({ index: index + 1, dependsOn: index ? index : null, revealOffsetMs: offset,
@@ -181,7 +188,7 @@ function planNewSolo(snapshot: ActivitySnapshot, seed: Seed, rules: Rules,
   }
   stage('return', slotMs, slotMs, 'Arrive at camp');
   const loot = success ? [salvageLoot(trip.boss.salvageQuantity), ...pveGearLoot(trip.level, trip.boss.gearChance,
-    trip.rarity, seededRandom(`${seed}:loot`), 'weights' in trip ? trip.weights : undefined)] : [];
+    trip.rarity, seededRandom(`${seed}:loot`), 'weights' in trip ? trip.weights : undefined, pressure ? HARD_RARITY_LIFT : 0)] : [];
   return freezeDomain({ activityId, rulesVersion: rules.version, catalogVersion: CATALOG_V2.version,
-    expeditionId: trip.id, success, encounters, stages, rewards: { xp, money, loot } });
+    expeditionId: trip.id, ...(pressure ? { difficulty: 'hard' as const } : {}), success, encounters, stages, rewards: { xp, money, loot } });
 }

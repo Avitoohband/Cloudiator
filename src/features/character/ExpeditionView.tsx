@@ -293,6 +293,7 @@ export function ExpeditionUnavailable({ fixture, reason, overCamp = false, summa
     <Title id={titleId}>{deep ? 'The Deep' : reason === 'not-yet' ? 'This expedition is not available yet' : reason === 'expired' ? 'This expedition’s replays are no longer kept'
       : 'This expedition is not available'}</Title>
     {reason === 'expired' && summary ? <>
+      {deep && summary.deep?.difficulty === 'hard' && <p>Difficulty · Hard</p>}
       <strong className={styles.verdict}>{deep ? summary.success ? 'Delve cleared' : 'Delve ended' : summary.success ? 'Success' : 'Defeated'}</strong>
       {summary.success || deep ? <><p className={styles.note}>{deep ? 'You kept the rewards from cleared encounters.' : 'Credited rewards'}</p>
         <ul className={styles.rewards}>{rewardLines(summary).map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ul></>
@@ -401,6 +402,9 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   const byId = gladiatorId ? world?.actors.find(a => a.gladiatorId === gladiatorId) ?? null : null;
   const environment = deep ? 'deep' : environmentOf(timeline, byActivity);
   const activeDepth = owner?.currentActivity?.kind === 'deep' && owner.currentActivity.id === activityId ? owner.currentActivity.depth : null;
+  const hard = deep && ((timeline?.summary?.deep ?? timeline?.completion?.deep)?.difficulty === 'hard'
+    || byActivity?.difficulty === 'hard'
+    || owner?.currentActivity?.id === activityId && owner.currentActivity.difficulty === 'hard');
   const depth = timeline?.summary?.deep?.depth ?? timeline?.completion?.deep?.depth
     ?? activeDepth ?? Number(byActivity?.location.split(':')[1] ?? 0);
   const depthInfo = depth === 15 || depth === 20 || depth === 25 || depth === 30 ? DEEP_DEPTHS[depth] : null;
@@ -723,7 +727,8 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
     <section className={styles.view} aria-labelledby={titleId}>
       <header className={styles.header}>
         <div className={styles.heading}>
-          <p className="eyebrow">{deep ? depthInfo && `Depth ${depthInfo.level}` : who ? `EXPEDITION · ${who}` : 'EXPEDITION'}</p>
+          <p className="eyebrow">{deep ? <>{depthInfo && `Depth ${depthInfo.level}`}{hard && (depthInfo ? ' · Hard' : 'Hard')}</>
+            : who ? `EXPEDITION · ${who}` : 'EXPEDITION'}</p>
           <Title id={titleId}>{expedition}</Title>
         </div>
         <div className={styles.modes}>

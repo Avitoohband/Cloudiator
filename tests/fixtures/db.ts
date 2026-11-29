@@ -87,6 +87,10 @@ export async function resetIdentity() {
   await sql`truncate private.title_backfills`;
   // Task 23.8: owners' activity signals are keyed by the account, outside the gladiators cascade.
   await sql`truncate private.owner_signals`;
+  // SQL51 weekly dungeon claims belong to accounts and survive a gladiator reset.
+  if ((await sql`select to_regclass('private.hard_mode_dungeon_claims') is not null as present`)[0].present) {
+    await sql`truncate private.hard_mode_dungeon_claims`;
+  }
   // S-01 (2.0, M38): each account's free-change budget (its game day and count), also keyed by the account.
   await sql`truncate private.free_changes`;
   // The action cap (2.0, SQL34 A1, M40): each account's receipted commands of its game day, also keyed by the account.

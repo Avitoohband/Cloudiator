@@ -18,7 +18,9 @@ export type PlannedKind = Exclude<ActivityChoice['kind'], 'rest'>;
 /** Why a planned activity became Rest in the authoritative slot result. */
 export type RestReason = 'stamina' | 'limit' | 'deep' | RotationRestReason;
 const DEEP_RESTED = 'You rested instead. Your attempt is still available.';
-const UNAVAILABLE_REASON: Record<RotationRestReason, string> = { level: 'level requirement', disabled: 'activity unavailable', lockout: 'activity locked' };
+const UNAVAILABLE_REASON: Record<RotationRestReason, string> = {
+  level: 'level requirement', disabled: 'activity unavailable', lockout: 'activity locked', 'hard-locked': 'Hard locked',
+};
 
 const KIND: Record<PlannedKind, string> = { training: 'Training', expedition: 'Expedition', arena: 'Arena', dungeon: 'Dungeon', deep: 'The Deep' };
 /** "an Expedition", "a Dungeon", "Arena", "Training": the kind as the running note names it. */

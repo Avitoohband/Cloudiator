@@ -27,17 +27,18 @@ export type Attributes = { strength: number; agility: number; vitality: number; 
 export type DungeonId = 'wolf-den' | 'raider-stronghold' | 'troll-hall';
 export type NewDungeonId = 'siltgate-cistern' | 'ashvault-foundry' | 'skychain-bastion';
 export type DungeonSiteId = DungeonId | NewDungeonId;
+export type HardDifficulty = 'hard';
 export type DungeonMode = 'standard' | 'challenge';
 export type LegacyExpeditionId = 'woodland' | 'outpost' | 'mountain';
 export type NewExpeditionId = 'slatewater-ford' | 'cinderstep-pass' | 'stormglass-ridge' | 'sunbreak-summit';
 export type ExpeditionId = LegacyExpeditionId | NewExpeditionId;
 export type DeepDepth = 15 | 20 | 25 | 30;
 export type DeepCommand = { operationId: OperationId; slotIndex: number; expectedVersion?: number }
-  & ({ kind: 'plan-deep'; depth: DeepDepth } | { kind: 'cancel-deep' });
+  & ({ kind: 'plan-deep'; depth: DeepDepth; difficulty?: HardDifficulty } | { kind: 'cancel-deep' });
 export type ActivityChoice = { kind: 'training' | 'rest' | 'arena' }
   | { kind: 'expedition'; expeditionId: ExpeditionId }
-  | { kind: 'dungeon'; dungeonId: DungeonSiteId; dungeonMode?: DungeonMode }
-  | { kind: 'deep'; depth: DeepDepth };
+  | { kind: 'dungeon'; dungeonId: DungeonSiteId; dungeonMode?: DungeonMode; difficulty?: HardDifficulty }
+  | { kind: 'deep'; depth: DeepDepth; difficulty?: HardDifficulty };
 export type Schedule = Record<Phase, ActivityChoice>;
 export type EquipmentSlot = 'weapon' | 'offHand' | 'head' | 'body' | 'feet';
 export type Equipment = Record<EquipmentSlot, string | null>;

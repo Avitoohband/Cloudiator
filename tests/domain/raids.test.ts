@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cells } from '../../scripts/balance/raids-sim.ts';
+import { PVE_ORIGINAL_WEAPON_DAMAGE } from '@domain/catalog-v2.ts';
 import { planRaidSegment, type RaidSegmentInput } from '@domain/raids.ts';
 import { RULES_V4 } from '@domain/rules-v4.ts';
 
@@ -31,7 +32,13 @@ describe('raid segment planning', () => {
 
   it('finishes an early loss as a terminal no-combat evening without a chest', () => {
     const seed = 'raids-v4-keeper-calibration:30001';
-    const member = { ...roster('ironwake-solo-no-role')[0], healthPotion: undefined };
+    const original = roster('ironwake-solo-no-role')[0];
+    const weapon = original.build.equipment.weapon!;
+    const damage = PVE_ORIGINAL_WEAPON_DAMAGE[weapon.catalogId];
+    if (damage === undefined) throw new Error('Expected a retained Ridgewire roll');
+    // Existing drops retain their rolls. Pin the pre-retune Ridgewire for this seeded room-three loss.
+    const member = { ...original, healthPotion: undefined, build: { ...original.build,
+      equipment: { ...original.build.equipment, weapon: { ...weapon, stats: { ...weapon.stats, damage } } } } };
     const input = { ...first('ironwake-redoubt', 'solo', seed), seats: [member] };
     const afternoon = planRaidSegment(input, seed, RULES_V4);
     expect(afternoon.carry.defeated).toBe(true);

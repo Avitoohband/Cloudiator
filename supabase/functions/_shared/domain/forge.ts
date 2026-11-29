@@ -1,5 +1,6 @@
 import type { ItemInstance } from '../contracts/reads.ts';
 import { catalogItem } from './catalog.ts';
+import { isRulesV4 } from './rules.ts';
 import { freezeDomain, type Rules } from './types.ts';
 
 export const SALVAGE_YIELD = freezeDomain({ byTier: { 1: 1, 5: 2, 10: 3 }, byRarity: { common: 0, uncommon: 1, rare: 2 } });
@@ -37,7 +38,14 @@ export function upgradeCost(upgrade: number): number | null {
 
 export function forgeDamage(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'upgrade'> & Partial<Pick<ItemInstance, 'catalogVersion'>>, rules: Rules): number {
   const perUpgrade = (rules as { forge?: { damagePerUpgrade: Partial<Record<ItemInstance['tier'], number>> } }).forge?.damagePerUpgrade[item.tier] ?? 0;
-  return perUpgrade === 0 || !isWeapon(item) ? 0 : perUpgrade * upgradeOf(item);
+  if (perUpgrade === 0) return 0;
+  const weapon = catalogItem(item.catalogVersion ?? 'v1', item.catalogId);
+  if (weapon?.slot !== 'weapon') return 0;
+  if (item.catalogVersion === 'v2' && weapon.hands === 2 && isRulesV4(rules)) {
+    const progression: Partial<Record<ItemInstance['tier'], number>> = rules.forge.twoHandedPveDamagePerUpgrade;
+    return (progression[item.tier] ?? perUpgrade) * upgradeOf(item);
+  }
+  return perUpgrade * upgradeOf(item);
 }
 
 export function forgedDamage(item: Pick<ItemInstance, 'catalogId' | 'tier' | 'upgrade' | 'stats'> & Partial<Pick<ItemInstance, 'catalogVersion'>>, rules: Rules): number {

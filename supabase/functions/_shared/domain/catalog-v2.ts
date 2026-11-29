@@ -13,20 +13,21 @@ function balanced(level: number): Attributes {
 
 const itemTiers = [15, 17, 20, 22, 25, 27, 30] as const;
 // Listed order is weapon, two-handed weapon, shield, head, body and feet. Expedition weights follow this order.
+// The final value on a retuned weapon is its original Common damage used for Arena eligibility and existing hire kits.
 const tierGear = [
-  [ ['Slatewater Axe', 'axe', 20, 1400, 6], ['Reedstring Bow', 'bow', 15, 1100, 3],
+  [ ['Slatewater Axe', 'axe', 20, 1400, 6], ['Reedstring Bow', 'bow', 20, 1100, 3, 15],
     ['Ford Buckler', 'round-shield', 6.5, 5], ['Silt Hood', 'leather-hood', 4, 1], ['Ford Coat', 'light-armor', 8, 5], ['Reedwalk Boots', 'light-boots', 3, 2] ],
-  [ ['Siltgate Blade', 'sword', 18, 1000, 4], ['Canal Pike', 'spear', 21, 1200, 6],
+  [ ['Siltgate Blade', 'sword', 18, 1000, 4], ['Canal Pike', 'spear', 27, 1200, 6, 21],
     ['Sluice Shield', 'round-shield', 7, 5], ['Cistern Helm', 'iron-helmet', 6.5, 4], ['Sluiceplate', 'heavy-armor', 12, 11], ['Mooring Boots', 'heavy-boots', 4, 4] ],
-  [ ['Cinderstep Axe', 'axe', 24, 1175, 6], ['Embercord Bow', 'bow', 28, 1100, 3],
+  [ ['Cinderstep Axe', 'axe', 24, 1175, 6], ['Embercord Bow', 'bow', 31, 1100, 3, 28],
     ['Ashwood Shield', 'round-shield', 7.5, 5], ['Kiln Hood', 'leather-hood', 6, 1], ['Cinderweave Coat', 'light-armor', 12, 5], ['Cinderstep Boots', 'light-boots', 4, 2] ],
-  [ ['Bellows Blade', 'sword', 23, 1000, 4], ['Ashvault Spear', 'spear', 27, 1200, 6],
+  [ ['Bellows Blade', 'sword', 23, 1000, 4], ['Ashvault Spear', 'spear', 33, 1200, 6, 27],
     ['Clinker Shield', 'round-shield', 8, 5], ['Bellows Helm', 'iron-helmet', 7, 4], ['Ashvault Plate', 'heavy-armor', 13, 11], ['Rivet Boots', 'heavy-boots', 4.5, 4] ],
-  [ ['Stormglass Axe', 'axe', 29, 1125, 6], ['Ridgewire Bow', 'bow', 33, 1100, 3],
+  [ ['Stormglass Axe', 'axe', 29, 1125, 6], ['Ridgewire Bow', 'bow', 36, 1100, 3, 33],
     ['Stormglass Shield', 'round-shield', 8.5, 5], ['Ridge Hood', 'leather-hood', 7, 1], ['Windbreak Coat', 'light-armor', 12.5, 5], ['Ridgewalk Boots', 'light-boots', 4.5, 2] ],
-  [ ['Chainward Blade', 'sword', 27, 1000, 4], ['Skychain Spear', 'spear', 31, 1200, 6],
+  [ ['Chainward Blade', 'sword', 27, 1000, 4], ['Skychain Spear', 'spear', 40, 1200, 6, 31],
     ['Bastion Shield', 'round-shield', 9, 5], ['Skychain Helm', 'iron-helmet', 7.5, 4], ['Chainward Plate', 'heavy-armor', 14, 11], ['Chainstep Boots', 'heavy-boots', 5, 4] ],
-  [ ['Sunbreak Blade', 'sword', 30, 1000, 4], ['Horizon Bow', 'bow', 29, 1100, 3],
+  [ ['Sunbreak Blade', 'sword', 30, 1000, 4], ['Horizon Bow', 'bow', 41, 1100, 3, 29],
     ['Summit Shield', 'round-shield', 9, 5], ['Sunbreak Helm', 'iron-helmet', 8, 4], ['Summit Plate', 'heavy-armor', 14, 11], ['Crest Boots', 'heavy-boots', 5, 4] ],
 ] as const;
 type NewTier = typeof itemTiers[number];
@@ -35,14 +36,18 @@ const slots = ['weapon', 'weapon', 'offHand', 'head', 'body', 'feet'] as const;
 const hands = [1, 2, 0, 0, 0, 0] as const;
 const slug = (name: string) => name.toLowerCase().replaceAll(' ', '-');
 const items: Record<string, CatalogItem> = Object.create(null);
+const originalWeaponDamage: Record<string, number> = Object.create(null);
 const poolTemplates = {} as Record<NewTier, string[]>;
 for (const [i, tier] of itemTiers.entries()) {
   poolTemplates[tier] = tierGear[i].map(([name]) => slug(name));
-  for (const [n, [name, arenaTemplate, amount, intervalOrWeight, weaponWeight]] of tierGear[i].entries()) {
+  for (const [n, [name, arenaTemplate, amount, intervalOrWeight, weaponWeight, originalAmount]] of tierGear[i].entries()) {
     const slot = slots[n], templateId = poolTemplates[tier][n];
     for (const rarity of rarityNames) {
       const scaled = Math.round(amount * RULES_V3.rarities[rarity].stats * 100) / 100;
       const id = `${templateId}:${tier}:${rarity}`;
+      if (originalAmount !== undefined) {
+        originalWeaponDamage[id] = Math.round(originalAmount * RULES_V3.rarities[rarity].stats * 100) / 100;
+      }
       items[id] = { id, name, templateId, arenaTemplate, slot, hands: hands[n], tier, rarity, binding: 'bound',
         moneyPrice: null, renownPrice: null, npcSellValue: null, stats: { damage: slot === 'weapon' ? scaled : 0,
           intervalMs: slot === 'weapon' ? intervalOrWeight : 0, armor: slot === 'weapon' ? 0 : scaled,
@@ -51,6 +56,7 @@ for (const [i, tier] of itemTiers.entries()) {
   }
 }
 export const PVE_TEMPLATES = freezeDomain(poolTemplates);
+export const PVE_ORIGINAL_WEAPON_DAMAGE: Readonly<Partial<Record<string, number>>> = freezeDomain(originalWeaponDamage);
 
 function expedition(id: NewExpeditionId, name: string, level: DeepDepth, names: [string, string, string],
   hp: number, damage: number, intervalMs: number, armor: number, xp: number, money: number, salvageQuantity: number,

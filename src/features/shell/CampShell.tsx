@@ -1044,6 +1044,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
         parties={partyRead ? { read: partyRead, open: openParty } : undefined} onOpenRoles={rolesOwner ? openRoles : undefined} deepRequest={deepRequest}
+        onOpenBattlePlan={openBattlePlan}
         raids={raidOwner ? raids : undefined} raidRequest={raidRequest} onOpenHome={() => show('home')}
         onWatchRaid={activityId => openScene({ kind: 'raid', activityId, from: 'schedule' })}
         rotations={rotations} onTournaments={() => show('tournaments')}

@@ -15,7 +15,10 @@ alter table private.boundaries add column if not exists rotations_enabled boolea
   check (not rotations_enabled or rules_version='v4');
 alter table public.schedules add column if not exists rotation_version bigint not null default 0
   check (rotation_version between 0 and 9007199254740991);
-alter table public.activities add column if not exists rest_reason text
+-- Named, so SQL51 can replace it (an inline check spanning two columns would be named activities_check1).
+alter table public.activities add column if not exists rest_reason text;
+alter table public.activities drop constraint if exists activities_rest_reason_check,
+  add constraint activities_rest_reason_check
   check (rest_reason is null or (rest_reason in ('level','disabled','lockout') and resolved_kind is not distinct from 'rest'));
 alter table private.activity_snapshots add column if not exists plan_origin jsonb
   check (plan_origin is null or jsonb_typeof(plan_origin)='object');

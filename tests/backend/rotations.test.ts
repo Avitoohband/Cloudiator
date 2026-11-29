@@ -41,6 +41,20 @@ it('accepts the full matrix, approved control intents, and exact-slot pin or cle
   }
 });
 
+it('accepts exact Hard dungeon choices in a saved day, in a rotation, and on an afternoon pin', () => {
+  const choice = { ...normalDay.afternoon, difficulty: 'hard' };
+  const hardDay = { ...normalDay, afternoon: choice };
+  for (const command of [
+    { kind: 'edit-schedule', operationId, expectedVersion: 1, phase: 'afternoon', choice },
+    { kind: 'edit-day-schedule', operationId, expectedVersion: 1, day: hardDay },
+    { ...save, days: [hardDay, normalDay, normalDay] },
+    { ...pin, slotIndex: 304, choice },
+  ]) expect(parseCommand(command)).toEqual(command);
+  for (const extra of [{ difficulty: 'normal' }, { difficulty: undefined }, { dungeonId: 'cinder-aerie' }, { accountId }]) {
+    expect(parseCommand({ ...pin, slotIndex: 304, choice: { ...choice, ...extra } })).toBeNull();
+  }
+});
+
 it('rejects extra identity, malformed versions, dates, choices and phases', () => {
   const day = (choices: object) => ({ ...save, days: [{ ...normalDay, ...choices }, normalDay, normalDay] });
   for (const invalid of [{ ...save, accountId }, { ...save, expectedVersion: -1 }, { ...save, effectiveSlot: 304 }, { ...save, days: [normalDay] },
@@ -97,4 +111,23 @@ it('validates four exact owner dates, optional frozen results, and a dated Deep'
   const incorrect = structuredClone(snapshot);
   incorrect.days[1].slots[1].source = 'rotation';
   expect(parseScheduleRotationsRead(incorrect)).toBeNull();
+});
+
+it('preserves Hard dated and stored choices alongside both Ironwake segments in the calendar', () => {
+  const hard = { ...normalDay.afternoon, difficulty: 'hard' };
+  const days = [100, 101, 102, 103].map(dayIndex => ({ dayIndex, rotationDay: null, slots: ['morning', 'afternoon', 'evening'].map((phase, part) => ({
+    slotIndex: dayIndex * 3 + part, phase, choice: rest as unknown, baseChoice: rest, dayChoice: null, source: 'daily', status: 'future',
+  })) }));
+  Object.assign(days[0].slots[1], { choice: hard, baseChoice: hard, source: 'party', restReason: 'hard-locked' });
+  Object.assign(days[1].slots[1], { choice: { kind: 'deep', depth: 15, difficulty: 'hard' }, source: 'deep' });
+  for (const segment of [1, 2]) Object.assign(days[2].slots[segment], {
+    choice: { kind: 'raid', content: 'ironwake-redoubt', mode: 'party', segment }, source: 'raid',
+  });
+  const snapshot = { ...read, active: Array(3).fill({ ...normalDay, afternoon: hard }), days };
+  expect(parseScheduleRotationsRead(snapshot)).toEqual(snapshot);
+  for (const extra of [{ difficulty: 'normal' }, { future: true }]) {
+    const incorrect = structuredClone(snapshot);
+    Object.assign(incorrect.days[1].slots[1].choice as object, extra);
+    expect(parseScheduleRotationsRead(incorrect)).toBeNull();
+  }
 });

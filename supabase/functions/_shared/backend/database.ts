@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FriendCommand, FriendCommandValue, FriendsRead, FriendsReadResult } from '../contracts/friends.ts';
 import type { DungeonPartiesReadRequest, DungeonPartiesReadResult, DungeonPartyCommand, DungeonPartyCommandValue } from '../contracts/parties.ts';
 import type { HomeCommand, HomeCommandValue, HomeRead, HomeReadResult } from '../contracts/homes.ts';
+import type { HardModeReadResult } from '../contracts/hard-mode.ts';
 import type { PveRolesState, PveRolesReadResult, SavePveRoleCommand } from '../contracts/roles.ts';
 import type { RaidOwnerRead, RaidReadResult, RaidRunRead, RaidsCommand } from '../contracts/raids.ts';
 import type { RotationCommand, RotationMutationValue, ScheduleRotationsReadResult } from '../contracts/rotations.ts';
@@ -182,6 +183,11 @@ export function prepareCreation(command: Creation) {
 }
 export function createDatabase(client: SupabaseClient) {
   return {
+    async hardModeRead(actor: Actor): Promise<HardModeReadResult> {
+      const { data, error } = await client.rpc('hard_mode_read', { actor_id: actor.userId });
+      if (error || data === null) throw new Error('hard-mode-read-unavailable');
+      return data as HardModeReadResult;
+    },
     async scheduleRotationsRead(actor: Actor): Promise<ScheduleRotationsReadResult> {
       const { data, error } = await client.rpc('schedule_rotations_read', { actor_id: actor.userId });
       if (error || data === null) throw new Error('schedule-rotations-read-unavailable');

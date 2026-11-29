@@ -56,7 +56,12 @@ export function eveningText(name: string, bouts: ResultBouts): string {
 }
 
 /** The kind of activity, as the row's second line names it: "Arena evening" for a v3 evening (2.0, its `bouts` known). */
-export const resultKind = (row: ResultRow, bouts: ResultBouts | null = null) => (row.summary.resolvedKind === 'arena' && bouts ? 'Arena evening' : KIND[row.summary.resolvedKind]);
+export function resultKind(row: ResultRow, bouts: ResultBouts | null = null): string {
+  const { resolvedKind, dungeon, deep } = row.summary;
+  if (resolvedKind === 'arena' && bouts) return 'Arena evening';
+  const hard = resolvedKind === 'dungeon' && dungeon?.difficulty === 'hard' || resolvedKind === 'deep' && deep?.difficulty === 'hard';
+  return `${KIND[resolvedKind]}${hard ? ' · Hard' : ''}`;
+}
 
 /**
  * When a result settled, in the viewer's time zone (or `timeZone`, for tests) and the form `clock` asks for (the device's clock

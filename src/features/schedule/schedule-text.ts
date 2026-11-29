@@ -50,14 +50,21 @@ export function destination(choice: ActivityChoice) {
 /** The select value also distinguishes two saved choices of the same kind. */
 export function choiceKey(choice: ActivityChoice): string {
   if (choice.kind === 'expedition') return `expedition:${choice.expeditionId}`;
-  if (choice.kind === 'dungeon') return `dungeon:${choice.dungeonId}${choice.dungeonMode === 'challenge' ? ':challenge' : ''}`;
+  if (choice.kind === 'dungeon') return `dungeon:${choice.dungeonId}${choice.dungeonMode === 'challenge' ? ':challenge' : ''}${choice.difficulty === 'hard' ? ':hard' : ''}`;
   return choice.kind;
 }
 
 export function choiceOf(value: string, rules: Rules = RULES_V1): ActivityChoice | undefined {
-  if (rules.version === 'v4' && value.endsWith(':challenge')) {
-    const choice = allChoices(rules).find(choice => choiceKey(choice) === value.slice(0, -':challenge'.length));
-    return choice?.kind === 'dungeon' && isNewDungeonId(choice.dungeonId) ? { ...choice, dungeonMode: 'challenge' } : undefined;
+  if (rules.version === 'v4') {
+    const hard = value.endsWith(':hard');
+    const modeKey = hard ? value.slice(0, -':hard'.length) : value;
+    const challenge = modeKey.endsWith(':challenge');
+    if (hard || challenge) {
+      const siteKey = challenge ? modeKey.slice(0, -':challenge'.length) : modeKey;
+      const choice = allChoices(rules).find(choice => choiceKey(choice) === siteKey);
+      if (choice?.kind !== 'dungeon' || challenge && !isNewDungeonId(choice.dungeonId)) return undefined;
+      return { ...choice, ...(challenge ? { dungeonMode: 'challenge' } : {}), ...(hard ? { difficulty: 'hard' } : {}) };
+    }
   }
   return allChoices(rules).find(choice => choiceKey(choice) === value);
 }
@@ -100,7 +107,8 @@ export function dungeonNote(phase: Phase, rules: Rules = RULES_V1): string | nul
 export function choiceLabel(choice: ActivityChoice): string {
   const place = destination(choice);
   const kind = capital(choice.kind);
-  return place === null ? kind : `${kind}: ${place.name}`;
+  const hard = choice.kind === 'dungeon' && choice.difficulty === 'hard';
+  return place === null ? kind : `${kind}: ${place.name}${hard ? ' · Hard' : ''}`;
 }
 
 /** A choice as its select option reads: a destination also names the level that opens it. */

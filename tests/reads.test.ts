@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { HISTORY_PAGE, readHistory, readHistoryCounts, readMarket, readOwnRewards, readProfile, readRecent, readResultsSince, readSeasons, readStandingOf, readStandings, readTimeline, readTournament, readDungeonFight,
+import { HISTORY_PAGE, parseDungeonFightRef, readHistory, readHistoryCounts, readMarket, readOwnRewards, readProfile, readRecent, readResultsSince, readSeasons, readStandingOf, readStandings, readTimeline, readTournament, readDungeonFight,
   readTournamentLog, readWorld } from '../src/lib/api/reads';
 import { tournamentLookupId } from '../src/lib/tournament-id';
+
+it('accepts the four dungeon replay formats with an exact site and safe numeric index', () => {
+  for (const mode of ['', ':challenge', ':hard', ':hard:challenge']) {
+    const runId = `dungeon:373249:siltgate-cistern${mode}:2`;
+    expect(parseDungeonFightRef(runId, 4)).toEqual({ runId, ordinal: 4 });
+  }
+  expect(parseDungeonFightRef('dungeon:373249:siltgate-cistern:challenge:hard:2', 4)).toBeNull();
+  expect(parseDungeonFightRef('dungeon:373249:unknown:hard:2', 4)).toBeNull();
+  expect(parseDungeonFightRef('dungeon:373249:siltgate-cistern:hard:9007199254740992', 4)).toBeNull();
+});
 
 function transport(rows: Record<string, unknown>, calls: string[]) {
   return createClient('http://127.0.0.1:54321', 'test-key', { auth: { persistSession: false }, global: { fetch: async (input) => {

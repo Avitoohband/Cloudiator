@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ActivityChoice, Phase, Schedule } from '../../supabase/functions/_shared/contracts/commands';
+import type { DungeonParty, DungeonPartyCommand } from '../../supabase/functions/_shared/contracts/parties';
 import type { RaidCalendarChoice, RotationCommand, RotationDays, ScheduleRotationsRead } from '../../supabase/functions/_shared/contracts/rotations';
 import type { RaidBooking, RaidsCommand } from '../../supabase/functions/_shared/contracts/raids';
 import { ownerFixture } from '../fixtures/domain';
@@ -18,8 +19,8 @@ const ROTATION: RotationDays = [
   { ...FALLBACK, afternoon: { kind: 'training' } },
 ];
 
-async function rotationsFixture(context: BrowserContext, { level = 25, active = false, booked = false, raid = false }: {
-  level?: number; active?: boolean; booked?: boolean; raid?: boolean;
+async function rotationsFixture(context: BrowserContext, { level = 25, active = false, booked = false, raid = false, hard = false }: {
+  level?: number; active?: boolean; booked?: boolean; raid?: boolean; hard?: boolean;
 } = {}) {
   const user = await seedSession(context);
   const runningSlot = MORNING + (booked || raid ? 1 : 0);
@@ -39,6 +40,9 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
   const bookedSlot = MORNING + 4;
   const nextMorning = MORNING + PHASES.length;
   const cancelledRaids: Extract<RaidsCommand, { kind: 'cancel-raid' }>[] = [];
+  const createdParties: Extract<DungeonPartyCommand, { kind: 'create-dungeon-party' }>[] = [];
+  const friend = { gladiatorId: randomUUID(), name: 'Varro', level: 25 };
+  let party: DungeonParty | null = null;
   let raidBooking: RaidBooking | null = raid ? { content: 'ironwake-redoubt', mode: 'solo', slotIndex: bookedSlot, version: 1 } : null;
   if (raid) pins.set(bookedSlot + 1, REST);
 
@@ -69,10 +73,24 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
   const intercept: Parameters<BrowserContext['route']>[1] = async route => {
     const request = route.request();
     if (request.method() !== 'POST') return route.fallback();
-    const command = request.postDataJSON() as RotationCommand | RaidsCommand | { kind: 'read-rotations' | 'read-raids' };
+    const command = request.postDataJSON() as RotationCommand | RaidsCommand | DungeonPartyCommand
+      | { kind: 'read-rotations' | 'read-raids' | 'read-hard-mode' | 'read-dungeon-parties' };
     const answer = (json: unknown, status = 200) => route.fulfill({ status,
       headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, json });
     if (command.kind === 'read-rotations') return answer({ ok: true, value: calendar() });
+    if (hard && command.kind === 'read-hard-mode') {
+      return answer({ ok: true, value: { unlockedDepths: [], unlockedDungeons: ['siltgate-cistern'], dungeonBonusWeekStartMs: null } });
+    }
+    if (hard && command.kind === 'read-dungeon-parties') {
+      return answer({ ok: true, value: { slotIndex: MORNING + 1, party, departure: null, friends: [friend], invites: [] } });
+    }
+    if (hard && command.kind === 'create-dungeon-party' && command.dungeonId === 'siltgate-cistern') {
+      createdParties.push(command);
+      party = { id: randomUUID(), dungeonId: command.dungeonId, slotIndex: command.slotIndex,
+        dungeonMode: command.dungeonMode, difficulty: command.difficulty, version: 1,
+        members: [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] };
+      return answer({ ok: true, receiptId: randomUUID(), value: party });
+    }
     if (command.kind === 'read-raids' && raid) return answer({ ok: true, value: { slotIndex: bookedSlot, weekStartMs: Date.UTC(2026, 9, 5),
       resetAtMs: Date.UTC(2026, 9, 12), raid: { startsUsed: 0, cleared: false }, aerie: { chestTaken: false },
       booking: raidBooking, questStep: 0, activeActivityId: null, results: [] } });
@@ -108,7 +126,7 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
   };
   await context.route(endpoint, intercept);
   await Promise.all(context.pages().map(page => page.route(endpoint, intercept)));
-  return { commands, cancelledRaids, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; } };
+  return { commands, cancelledRaids, createdParties, friend, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; } };
 }
 
 const section = (page: Page, phase: Phase) => page.getByRole('article', { name: new RegExp(`^${phase}$`, 'i') });
@@ -138,6 +156,31 @@ test.describe('live Schedule rotations', () => {
     await button(page, 'Repeating schedule').click();
     await expect(schedule.getByRole('button', { name: 'Morning activity' })).toBeEnabled();
     expect(fixture.commands).toHaveLength(0);
+  });
+
+  test('saves Hard in a day plan and invites at that difficulty from the date card', async ({ page, context }) => {
+    const fixture = await rotationsFixture(context, { hard: true });
+    await page.goto('/game/');
+    const schedule = await openMenu(page, 'Schedule');
+    await tab(page, 'Day plans').click();
+    const afternoon = section(page, 'afternoon');
+    await afternoon.getByRole('button', { name: 'Change once Afternoon' }).click();
+    await schedule.getByRole('button', { name: /Siltgate Cistern/ }).click();
+    await schedule.getByRole('radio', { name: 'Hard', exact: true }).check();
+    await schedule.getByRole('checkbox', { name: 'Party challenge', exact: true }).check();
+    await schedule.getByRole('button', { name: 'Preparation', exact: true }).click();
+    await expect(schedule.getByText('Plan who will protect the party and who will deal damage. Bring Health potions for the boss.')).toBeVisible();
+    await button(page, 'Save this change').click();
+    await expect(afternoon).toContainText('Siltgate Cistern · Hard');
+    expect(fixture.commands).toEqual([expect.objectContaining({ kind: 'set-day-override', slotIndex: MORNING + 1,
+      choice: { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'challenge', difficulty: 'hard' } })]);
+    await afternoon.getByRole('button', { name: 'Choose party', exact: true }).click();
+    const chooseParty = page.getByRole('dialog', { name: 'Choose party', exact: true });
+    await expect(chooseParty.getByText('All players must accept this difficulty.', { exact: true })).toBeVisible();
+    await chooseParty.getByRole('button', { name: 'Invite Varro', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Dungeon party', exact: true }).getByText('Hard', { exact: true })).toBeVisible();
+    expect(fixture.createdParties).toEqual([expect.objectContaining({ kind: 'create-dungeon-party', slotIndex: MORNING + 1,
+      dungeonId: 'siltgate-cistern', dungeonMode: 'challenge', difficulty: 'hard', targetGladiatorId: fixture.friend.gladiatorId })]);
   });
 
   test('keeps template changes when switching days and queues the new plan for the next game morning', async ({ page, context }) => {

@@ -189,6 +189,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.raid_slot_claims': { retention: 'operational', windowSlots: 2 },
   'private.raid_weeks': { retention: 'operational', windowSlots: 14 * RETENTION.slotsPerDay },
   'private.raid_quest_progress': { retention: 'player' },
+  // SQL51: at most ten first clears per gladiator and at most one claim per owner per scheduled UTC week.
+  'private.hard_mode_unlocks': { retention: 'player' },
+  'private.hard_mode_dungeon_claims': { retention: 'player' },
   'private.pve30_activation': { retention: 'singleton' },
   'public.pve30_adjustments': { retention: 'player' },
   // SQL44: fixed settings and catalogs, one home and up to six placements per player, and 48-hour invitations.

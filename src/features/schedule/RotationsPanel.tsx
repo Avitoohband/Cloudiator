@@ -2,11 +2,12 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
+import type { HardModeState } from '@contracts/hard-mode';
 import type { OwnerState } from '@contracts/reads';
 import type { RaidBooking, RaidContent } from '@contracts/raids';
 import type { RotationCalendarDay, RotationCommand, RotationDays, RotationMutationValue, RotationSlot, RotationSlotChoice, ScheduleRotationsRead } from '@contracts/rotations';
 import { nextPhaseStart } from '@domain/clock';
-import { isNewDungeonId } from '@domain/catalog-v2';
+import { CATALOG_V2, isNewDungeonId } from '@domain/catalog-v2';
 import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { ClockMode } from '../../lib/clock-setting';
@@ -20,6 +21,9 @@ import { PHASES, choiceHint, choiceKey, choiceLabel, choicesFor, destination, ex
 import { restedResultText, slotMark } from './stamina-text';
 import { trainingRoom } from './training-cap';
 import { DeepSchedule } from './DeepSchedule';
+import { utcWeekStartMs } from './deep-schedule-state';
+import { HARD_CHALLENGE_HINT, HARD_DUNGEON_LOCK, HardDifficulty, HardDungeonDetails } from './HardDifficulty';
+import { PvePreparation } from './PvePreparation';
 import styles from './RotationsPanel.module.css';
 
 const LOCKED = 'Rotations and day plans unlock at level 5.';
@@ -37,7 +41,8 @@ type RefreshCalendar = (minimumVersion?: number) => Promise<ScheduleRotationsRea
 
 const repeated = (day: Schedule): RotationDays => [{ ...day }, { ...day }, { ...day }];
 const calendarLabel = (offset: number) => offset === 0 ? 'Today' : offset === 1 ? 'Next game day' : `In ${offset} game days`;
-const displayChoice = (choice: RotationSlotChoice) => choice.kind === 'raid' ? raidName(choice.content) : choice.kind === 'deep' ? 'The Deep' : choiceLabel(choice);
+const displayChoice = (choice: RotationSlotChoice) => choice.kind === 'raid' ? raidName(choice.content)
+  : choice.kind === 'deep' ? `The Deep${choice.difficulty === 'hard' ? ' · Hard' : ''}` : choiceLabel(choice);
 const templateOf = (read: ScheduleRotationsRead) => read.pending?.days ?? read.active ?? read.saved;
 const booked = (slot: RotationSlot) => slot.source === 'party' || slot.source === 'deep' || slot.source === 'raid';
 
@@ -62,29 +67,46 @@ function SlotCard({ phase, choice, tournament, children, action }: { phase: Phas
   </article>;
 }
 
-function PickerChoices({ picker, level, rules, change }: { picker: Picker; level: number; rules: Rules; change(choice: ActivityChoice): void }) {
+function PickerChoices({ picker, level, rules, hardMode, bonusUsed, busy, change }: {
+  picker: Picker; level: number; rules: Rules; hardMode: HardModeState | null; bonusUsed: boolean; busy: boolean;
+  change(choice: ActivityChoice): void;
+}) {
   const choices = [...choicesFor(picker.phase, level, rules).map(choice => ({ choice, locked: false })),
     ...lockedChoices(picker.phase, level, rules).map(choice => ({ choice, locked: true }))];
   choices.sort((left, right) => Number(left.choice.kind === 'dungeon') - Number(right.choice.kind === 'dungeon'));
   const current = picker.choice;
   const canChallenge = current.kind === 'dungeon' && isNewDungeonId(current.dungeonId) && level >= (destination(current)?.requiredLevel ?? Infinity);
+  const hard = current.kind === 'dungeon' && current.difficulty === 'hard';
   return <>
-    <div className={styles.choices}>{choices.map(({ choice, locked }) => <button key={choiceKey(choice)} type="button"
-      disabled={locked} aria-pressed={choiceKey(choice) === choiceKey(current) || current.kind === 'dungeon' && choice.kind === 'dungeon' && current.dungeonId === choice.dungeonId}
-      onClick={() => change(choice)}>
-      {optionLabel(choice)}{locked && <small>Level {destination(choice)?.requiredLevel} needed</small>}
-      {!locked && expeditionXpHint(choice, rules) && <small>{expeditionXpHint(choice, rules)}</small>}
-    </button>)}</div>
+    <div className={styles.choices}>{choices.map(({ choice, locked }) => {
+      const sameDungeon = current.kind === 'dungeon' && choice.kind === 'dungeon' && current.dungeonId === choice.dungeonId;
+      return <button key={choiceKey(choice)} type="button" disabled={locked}
+        aria-pressed={sameDungeon || choiceKey(choice) === choiceKey(current)} onClick={() => change(sameDungeon ? current : choice)}>
+        {optionLabel(choice)}{locked && <small>Level {destination(choice)?.requiredLevel} needed</small>}
+        {!locked && expeditionXpHint(choice, rules) && <small>{expeditionXpHint(choice, rules)}</small>}
+      </button>;
+    })}</div>
+    {rules.version === 'v4' && current.kind === 'dungeon' && (hardMode || hard) && <HardDifficulty hard={hard}
+      locked={(hardMode?.unlockedDungeons.includes(current.dungeonId) ?? hard) ? null : HARD_DUNGEON_LOCK}
+      disabled={busy} onChange={value => {
+        const { difficulty: _difficulty, ...normal } = current;
+        change(value ? { ...normal, difficulty: 'hard' } : normal);
+      }}>
+      {hard && hardMode && <HardDungeonDetails dungeonId={current.dungeonId} bonusUsed={bonusUsed}
+        fullRewards={level <= (CATALOG_V2.dungeons[current.dungeonId].fullRewardsMaxLevel ?? Infinity)} />}
+    </HardDifficulty>}
     {canChallenge && <label className={styles.challenge}><input type="checkbox" checked={current.dungeonMode === 'challenge'}
       onChange={event => change({ ...current, dungeonMode: event.currentTarget.checked ? 'challenge' : 'standard' })} />Party challenge</label>}
+    {canChallenge && hard && current.dungeonMode === 'challenge' && <p>{HARD_CHALLENGE_HINT}</p>}
   </>;
 }
 
 export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gateway, rules, clock, nowMs, slot, costs, parties,
-  deepRequest, onWatchDeep, onTournaments, raidView, raidManagement, children }: {
+  deepRequest, onWatchDeep, onTournaments, hardMode, onOpenBattlePlan, raidView, raidManagement, children }: {
   read: ScheduleRotationsRead; refreshCalendar: RefreshCalendar; refreshOwner(): Promise<void>;
   owner: OwnerState; gateway: GameGateway; rules: Rules; clock: ClockMode; nowMs: number; slot: number | null; costs: ActivityCosts | null;
   parties?: ScheduleParties; deepRequest: number; onWatchDeep?: (id: string) => void; onTournaments?: () => void; children: ReactNode;
+  hardMode: HardModeState | null; onOpenBattlePlan?(): void;
   raidView?: ReactNode;
   raidManagement?: { booking: RaidBooking | null; activeActivityId: string | null;
     open(content: RaidContent, openerId: string, dateId: string): void; watch(activityId: string): void };
@@ -96,6 +118,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   const [picker, setPicker] = useState<Picker | null>(null);
   const [pause, setPause] = useState<{ version: number; effectiveSlot: number } | null>(null);
   const [deep, setDeep] = useState(false);
+  const [preparationOpen, setPreparationOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const panelId = useId();
@@ -265,7 +288,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const party = parties?.read.party;
     const partyButton = management && dungeon && parties && (entry.source !== 'party' || party?.slotIndex === entry.slotIndex) && <button type="button" data-party-trigger=""
       disabled={busy} onClick={event => parties.open({ kind: booked(entry) ? 'roster' : 'pick', dungeonId: dungeon.dungeonId,
-        dungeonMode: dungeon.dungeonMode, slotIndex: entry.slotIndex }, event.currentTarget)}>{booked(entry) ? 'Dungeon party' : 'Choose party'}</button>;
+        dungeonMode: dungeon.dungeonMode, difficulty: dungeon.difficulty, slotIndex: entry.slotIndex }, event.currentTarget)}>{booked(entry) ? 'Dungeon party' : 'Choose party'}</button>;
     const activityId = entry.status === 'running' ? raidManagement?.activeActivityId : null;
     const booking = raidManagement?.booking;
     const raidButton = raid && raidManagement && (activityId ? <button type="button" onClick={() => raidManagement.watch(activityId)}>Watch live</button>
@@ -300,6 +323,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   const pickerChoiceAllowed = picker && choicesFor(picker.phase, level, rules).some(choice => choiceKey(choice) === choiceKey(picker.choice)
     || choice.kind === 'dungeon' && picker.choice.kind === 'dungeon' && choice.dungeonId === picker.choice.dungeonId);
   const retryingSlot = feedback?.retry?.kind === 'set-day-override' ? feedback.retry : null;
+  const preparation = (kind: 'deep' | 'expedition' | 'standard' | 'challenge', expeditionId?: Extract<ActivityChoice, { kind: 'expedition' }>['expeditionId']) =>
+    rules.version === 'v4' && <PvePreparation kind={kind} expeditionId={expeditionId} owner={owner} open={preparationOpen}
+      onToggle={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan} />;
 
   if (raidView) return raidView;
   return <>
@@ -317,12 +343,17 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
         className={`${styles.notice} ${shownFeedback.error ? styles.error : styles.success}`}>{shownFeedback.text}</p>}
       {busy && <p role="status" className={styles.notice}>{tab === 'days' ? 'Saving day plan…' : 'Saving rotation…'}</p>}
       {deep ? <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex} nowMs={nowMs} slot={slot} clock={clock}
-        refresh={async () => { await Promise.all([refreshOwner(), refreshCalendar()]); }} onBack={() => { setDeep(false); restoreOpener(); }} onWatch={onWatchDeep} />
+        refresh={async () => { await Promise.all([refreshOwner(), refreshCalendar()]); }} onBack={() => { setDeep(false); restoreOpener(); }} onWatch={onWatchDeep}
+        hardMode={hardMode} preparation={preparation('deep')} />
         : picker ? <>
           {/* Distinct keys: the picker and panel headings share a position, and a reused node kept focus after Escape. */}
           <h2 key="picker-heading" ref={heading} tabIndex={-1}>{dayPicker ? 'Change this slot' : `Choose ${picker.phase} activity`}</h2>
           <p>{dayPicker ? `${calendarLabel((calendar?.dayIndex ?? read.dayIndex) - read.dayIndex)} · ${dateAt(picker.target)} · ${PHASE_LABEL[picker.phase]}` : `Day ${day + 1}`}</p>
-          <PickerChoices picker={picker} level={level} rules={rules} change={choice => { if (!busy) { resetAttempt(); setPicker({ ...picker, choice }); } }} />
+          <PickerChoices picker={picker} level={level} rules={rules} hardMode={hardMode} busy={busy}
+            bonusUsed={!!dayPicker && utcWeekStartMs(picker.target * rules.clock.slotMs) === hardMode?.dungeonBonusWeekStartMs}
+            change={choice => { if (!busy) { resetAttempt(); setPicker({ ...picker, choice }); } }} />
+          {picker.phase === 'afternoon' && (picker.choice.kind === 'expedition' ? preparation('expedition', picker.choice.expeditionId)
+            : picker.choice.kind === 'dungeon' ? preparation(picker.choice.dungeonMode ?? 'standard') : null)}
           <PanelFooter><div className={styles.actions}>
             {dayPicker ? <button type="button" className="primary-button" disabled={retryingSlot ? retryingSlot.choice === null : !pickerAllowed || !pickerChoiceAllowed}
               aria-disabled={busy || undefined} onClick={() => saveSlot(picker.choice)}>Save this change</button>

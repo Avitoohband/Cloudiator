@@ -102,6 +102,8 @@
 .abilities, .build { min-width: 0; margin: 0 0 .7rem; padding: 0; border: 0; }
 .abilities legend, .build legend { font-weight: 700; }
 .abilities p, .build p { margin: .3rem 0 .4rem; font-size: .8rem; color: #e0d2c8; }
+.detail .gearTip { margin: .4rem 0; padding-inline-start: .55rem; border-inline-start: 2px solid #e7b96a; color: #e0d2c8; font-size: .8rem; }
+.gearTip span { display: block; margin-block-start: .12rem; }
 .abilities .choice + .choice { margin-top: .35rem; }
 .build { margin-bottom: 0; }
 .buildActions { display: flex; gap: .3rem; flex-wrap: wrap; }

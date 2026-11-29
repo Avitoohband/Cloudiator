@@ -174,6 +174,7 @@ const SERVICE_ROLE = [
   'column private.bots.role: SELECT',
   'column private.deep_bookings.created_at_ms: UPDATE',
   'column private.deep_bookings.depth: UPDATE',
+  'column private.deep_bookings.difficulty: UPDATE',
   'column private.deep_bookings.status: UPDATE',
   'column private.deep_bookings.version: UPDATE',
   // SQL37: only acceptance, lease and replay completion fields can be updated on the social flows.
@@ -327,6 +328,13 @@ const SERVICE_ROLE = [
   'function private.guard_tournament_bout(): EXECUTE',
   'function private.guard_tournament_bout_result(): EXECUTE',
   'function private.guard_wallet_checkpoint(): EXECUTE',
+  'function private.hard_mode_available(uuid, text, bigint, text): EXECUTE',
+  'function private.hard_mode_content_key(text, jsonb): EXECUTE',
+  'function private.hard_mode_dungeon_loot_valid(jsonb, jsonb): EXECUTE',
+  'function private.hard_mode_dungeon_rewards(uuid, bigint, jsonb): EXECUTE',
+  'function private.hard_mode_field(text): EXECUTE',
+  'function private.hard_mode_read(uuid): EXECUTE',
+  'function private.hard_mode_unlocked(uuid, text): EXECUTE',
   // Patch 2.0 (M40, SQL34 Task 9b): the most health potions an activity's fights can drink, and the units a gladiator may still list,
   // sell or discard beside its set-aside ones.
   'function private.health_potion_most(text, integer): EXECUTE',
@@ -506,6 +514,7 @@ const SERVICE_ROLE = [
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
+  'function public.hard_mode_read(uuid): EXECUTE',
   'function public.homes_command(uuid, uuid, jsonb): EXECUTE',
   'function public.homes_read(uuid, text, text, uuid): EXECUTE',
   'function public.mark_payment_checked(uuid): EXECUTE',
@@ -587,6 +596,8 @@ const SERVICE_ROLE = [
   'relation private.game_info_audit: INSERT',
   'relation private.game_info_drafts: SELECT,UPDATE',
   'relation private.game_info_editors: SELECT',
+  'relation private.hard_mode_dungeon_claims: INSERT,SELECT',
+  'relation private.hard_mode_unlocks: INSERT,SELECT',
   'relation private.home_invites: DELETE,INSERT,SELECT',
   'relation private.home_placements: DELETE,INSERT,SELECT',
   'relation private.home_settings: SELECT',
@@ -1467,7 +1478,7 @@ describe('release access matrix', () => {
     const rows = await audit();
     expect(lines(rows.filter(r => ['security-definer', 'search-path'].includes(r.section)))).toEqual([]);
     // S-02 (2.0): a client role executes exactly the two history functions (anon and authenticated; PUBLIC none), and both are
-    // invoker, stable, with an empty search path.
+    // invoker, volatile (they read the clock: SQL52), with an empty search path.
     expect(lines(rows.filter(r => r.section === 'function' && CLIENT_ROLES.includes(r.grantee))))
       .toEqual(CLIENT_FUNCTIONS.flatMap(f => [`function ${f} anon EXECUTE`, `function ${f} authenticated EXECUTE`]).sort());
     expect(await sql`select p.oid::regprocedure::text as fn, p.prosecdef as definer, p.proconfig as config, p.provolatile as volatility,
@@ -1475,7 +1486,7 @@ describe('release access matrix', () => {
       has_function_privilege('service_role', p.oid, 'EXECUTE') as service from pg_proc p
       where p.pronamespace='public'::regnamespace and p.proname in ('gladiator_history_page', 'gladiator_history_tally') order by 1`)
       .toEqual(['gladiator_history_page(uuid,text,bigint,text)', 'gladiator_history_tally(uuid)'].map(fn => ({ fn, definer: false,
-        config: ['search_path=""'], volatility: 's', anon: true, authenticated: true, service: true })));
+        config: ['search_path=""'], volatility: 'v', anon: true, authenticated: true, service: true })));
     // Every function in public and private outside extensions is audited: the backend's and the owner-only ones together.
     const [{ count }] = await sql`select count(*)::int as count from pg_proc p where p.pronamespace in ('public'::regnamespace,'private'::regnamespace)
       and not exists (select 1 from pg_depend d where d.classid='pg_proc'::regclass and d.objid=p.oid and d.deptype='e')`;

@@ -1,8 +1,12 @@
-import type { ActivityId, ApiErrorCode, DungeonMode, DungeonSiteId, GladiatorId, OperationId } from './commands.ts';
+import type { ActivityId, ApiErrorCode, DungeonMode, HardDifficulty, DungeonSiteId, GladiatorId, OperationId } from './commands.ts';
 import type { PveRoleSummary } from './roles.ts';
 import type { RaidContent } from './raids.ts';
 
 export type DatedPartyDestination = DungeonSiteId | RaidContent;
+export type DatedPartyChoice = { dungeonMode?: DungeonMode } & (
+  | { dungeonId: DungeonSiteId; difficulty?: HardDifficulty }
+  | { dungeonId: RaidContent; difficulty?: never }
+);
 
 export const DUNGEON_PARTY_COMMAND_KINDS = [
   'create-dungeon-party', 'invite-to-dungeon-party', 'answer-dungeon-party-invite',
@@ -12,7 +16,7 @@ type DungeonPartyCommandKind = typeof DUNGEON_PARTY_COMMAND_KINDS[number];
 type PartyRevision = { partyId: string; expectedVersion: number };
 
 export type DungeonPartyCommand = { operationId: OperationId } & (
-  | { kind: 'create-dungeon-party'; dungeonId: DatedPartyDestination; dungeonMode?: DungeonMode; slotIndex: number; targetGladiatorId: GladiatorId }
+  | ({ kind: 'create-dungeon-party'; slotIndex: number; targetGladiatorId: GladiatorId } & DatedPartyChoice)
   | ({ kind: 'invite-to-dungeon-party'; targetGladiatorId: GladiatorId } & PartyRevision)
   | { kind: 'answer-dungeon-party-invite'; inviteId: string; expectedVersion: number; decision: 'accept' | 'decline' }
   | ({ kind: 'cancel-dungeon-party-invite'; inviteId: string } & PartyRevision)
@@ -25,14 +29,14 @@ export type DungeonPartiesReadRequest = { kind: 'read-dungeon-parties'; targetId
 export type DungeonPartyFriend = { gladiatorId: GladiatorId; name: string; level: number };
 export type DungeonPartyMember = { inviteId: string; gladiatorId: GladiatorId; name: string;
   status: 'leader' | 'pending' | 'accepted'; pveRole?: PveRoleSummary | null };
-export type DungeonParty = {
-  id: string; dungeonId: DatedPartyDestination; dungeonMode?: DungeonMode; slotIndex: number; version: number; members: DungeonPartyMember[];
+export type DungeonParty = DatedPartyChoice & {
+  id: string; slotIndex: number; version: number; members: DungeonPartyMember[];
 };
-export type DungeonPartyInvite = {
-  id: string; partyId: string; dungeonId: DatedPartyDestination; dungeonMode?: DungeonMode; slotIndex: number; version: number; inviterName: string; createdAtMs: number;
+export type DungeonPartyInvite = DatedPartyChoice & {
+  id: string; partyId: string; slotIndex: number; version: number; inviterName: string; createdAtMs: number;
 };
-export type DungeonPartyDeparture = {
-  dungeonId: DatedPartyDestination; dungeonMode?: DungeonMode; challengeFallback?: boolean; slotIndex: number; activityId: ActivityId | null;
+export type DungeonPartyDeparture = DatedPartyChoice & {
+  challengeFallback?: boolean; restReason?: 'hard-locked'; slotIndex: number; activityId: ActivityId | null;
   status: 'preparing' | 'entering' | 'regrouped' | 'rest' | 'cancelled';
   members?: { gladiatorId: GladiatorId; name: string; pveRole: PveRoleSummary | null }[];
 };

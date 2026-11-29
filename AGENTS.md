@@ -329,8 +329,17 @@ Avi approved two more rules on 2026-11-27 (2.0 batch-2 merge lessons):
 - **A function that reads the clock is VOLATILE.** A database function that samples the clock (clock_timestamp,
   statement_timestamp, or helpers built on them such as planning_now_ms and cosmetic_event_now) must be VOLATILE; an
   offline check in the SQL source tests guards this so a build without a database catches it. Observed three times
-  (two PvE-30 helpers and crossovers_read). Tested fix: each was marked VOLATILE and db lint passed. The offline check is
-  adopted and not built yet.
+  (two PvE-30 helpers and crossovers_read). Tested fix: each was marked VOLATILE and db lint passed. The offline check
+  is built (`tests/sql-clock-volatility.test.ts`, 2.0 merge 81f1493).
+
+Avi approved one more rule on 2026-11-29 (2.0 Hard-mode DB run lessons):
+- **Name every CHECK and guard an optional column.** In a SQL source, add a column without an inline check, then
+  `drop constraint if exists <name>, add constraint <name> check (...)`, so a later source can replace it by name. A
+  check on a column that may be null starts with `<column> is null or`. Observed: SQL48's inline check on `rest_reason`
+  (it also reads `resolved_kind`) was auto-named `activities_check1`, so SQL51's drop by name missed it and every
+  Hard-locked rest was refused; SQL51's `difficulty` check on `dungeon_parties` had no null guard and refused every
+  Normal raid party. Tested fix: the named SQL48 check and the guarded SQL51 check passed the full DB run (1,076/1,076,
+  81f1493). The rule as a general practice is adopted, not separately tested.
 
 # Postgres concurrency — persistent project override
 

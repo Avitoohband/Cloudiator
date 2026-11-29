@@ -2734,6 +2734,13 @@ and the tested corrections below support this workflow:
    Compare the replayed database with the source for function bodies/search_path, role ACLs, policies, triggers and invoker-view settings; confirm any re-emitted unchanged function bodies match their previous migration. Run owning and affected access-denial tests against that artifact, then
    lint and advisors. Document actual evidence and remaining limitations.
 
+When writing the SQL source (Avi, 2026-11-29): add a column without an inline
+check, then `drop constraint if exists <name>, add constraint <name> check (...)`,
+so a later source can replace the check by name; a check on a column that may be
+null starts with `<column> is null or`. An inline check that reads two columns
+is auto-named `<table>_checkN` (SQL48's became `activities_check1`), and a later
+drop by its expected name silently misses it. See AGENTS.md for the evidence.
+
 Task 6's corrected draft passed 26 database/Auth/Edge tests after clean replay.
 Task 7 separately verified M01–M04 with 61 tests. These are observed results,
 not verification of an untested future migration or a hosted deployment.

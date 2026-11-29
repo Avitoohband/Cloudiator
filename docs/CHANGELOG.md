@@ -50,7 +50,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Pet cats, dogs, rabbits and birds. Townsfolk gather behind Arena spectators nightly. Hide Dec 1–31 UTC Christmas snow, lights, tree and wreaths in Settings. Build a home, show off trophies and invite friends over.
 - The 28-day Season pass has free and $4.99 cosmetic tracks with rewards at 7 and 21 claimed days. Daily reward is separate. Buy $2.99 skins in the Supporter shop and equip under Looks. Use Show gear on the gladiator card.
 - Reach level 30 and earn up to 140 base attribute points. Explore new maps: expeditions at 15, 20, 25 and 30 and dungeons at 17, 22 and 27. Find drop-only weapons and armor for levels 15–30. See each expedition's XP.
-- Set a battle plan before fights: stance, potion timing and targets. Build and level PvE roles: Tank, Summoner, Buffer and Ranger, each with its own abilities, plus elemental damage and defense in PvE.
+- Set a battle plan: stance, potion timing and targets. Level PvE roles (Tank, Summoner, Buffer, Ranger) with abilities and elements. Build tips sit by the points. Win on Normal to unlock Hard in The Deep and dungeons.
 - Enter The Deep, a weekly solo delve from level 15. Raid Ironwake Redoubt solo or in a party. Rescue Prince Tavin from the dragon Veyr. Guild raids follow guilds. Plan 3-day rotations for Training, fights, trips and Rest.
 - Timed events offer skins to buy and titles to earn, starting with Lantern Vigil. Bought skins stay yours. Clear The Deep at depth 30 for the Maximus title. Gladiators made before 2.0 get the Pioneer title.
 

@@ -153,6 +153,8 @@ async function player(page: Page, setup: Setup = {}) {
   const sync = () => { live.setMessages(server.messages); live.setNotifications(server.notifications); live.setOwner(ownerOf(server)); };
   await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
     if (route.request().method() !== 'POST' || isPresence(route.request())) return route.fallback();
+    // Receipts read the supporter shop's orders (2.0): the shared fixture answers that read.
+    if ((route.request().postDataJSON() as { kind?: string } | null)?.kind === 'read-supporter-shop') return route.fallback();
     const command = route.request().postDataJSON() as GameCommand;
     commands.push(command);
     const cors = { 'access-control-allow-origin': '*' };

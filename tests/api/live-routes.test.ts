@@ -37,11 +37,14 @@ test('the shared browser transport handles the Deep read and leaves booking muta
       postDataJSON: () => ({ kind }) }), fulfill,
   } as unknown as Route);
   await call('read-deep');
+  await call('read-rotations');
+  expect(fulfill).toHaveBeenCalledTimes(2);
   expect(fulfill).toHaveBeenCalledWith(expect.objectContaining({
     status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, code: 'unavailable' }),
   }));
   expect(live.requests).toEqual([]);
   await expect(call('plan-deep')).rejects.toThrow('Unexpected live transport request POST /functions/v1/game-command');
+  await expect(call('save-rotation')).rejects.toThrow('Unexpected live transport request POST /functions/v1/game-command');
 });
 
 test('the shared browser transport answers background home notices and leaves room reads to the feature fixture', async () => {

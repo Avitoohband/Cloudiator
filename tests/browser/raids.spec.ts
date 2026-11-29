@@ -1,0 +1,219 @@
+import { expect, test, type BrowserContext, type Page } from './fixtures';
+import { ownerFixture, worldFixture } from '../fixtures/domain';
+import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
+import type { RaidCue, RaidOwnerRead, RaidRunRead } from '@contracts/raids';
+import { noHorizontalScroll } from './a11y-helpers';
+import { routeLiveReads, seedSession } from './live-routes';
+import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
+
+const slotIndex = 373249;
+const nowMs = slotIndex * 4_800_000 - 10_000;
+const weekStartMs = Date.UTC(2026, 9, 5);
+const nextWeekMs = weekStartMs + 604_800_000;
+const runId = '49540a3d-7f32-49a1-aa10-1200d1ed4911';
+const heroId = '49540a3d-7f32-49a1-aa10-1200d1ed4912';
+
+async function player(context: BrowserContext, page: Page, locked = false, questStep: number = 0,
+  scenario?: { run?: RaidRunRead; liveNow?: number; scene?: 'live' | 'replay'; abandon?: boolean;
+    nextWeek?: boolean; ownerRaid?: Partial<Pick<RaidOwnerRead, 'activeActivityId' | 'results'>> }) {
+  const user = await seedSession(context);
+  await quietArrivals(context);
+  const serverNow = scenario?.liveNow ?? nowMs;
+  await routeLiveReads(context, { owner: { ...ownerFixture, currentActivity: null, processedSlotIndex: slotIndex - 1,
+    progression: { ...ownerFixture.progression, level: 30 } }, ownerAccountId: user.id,
+    world: { ...worldFixture, serverNowMs: serverNow, slotIndex: Math.floor(serverNow / 4_800_000) }, rulesVersion: 'v4', serverNowMs: () => serverNow });
+  const commands: Record<string, unknown>[] = [];
+  let booking: { content: string; mode: string; slotIndex: number; version: number } | null = null;
+  let party: { id: string; dungeonId: string; dungeonMode?: string; slotIndex: number; version: number; members: unknown[] } | null = null;
+  const friend = { gladiatorId: heroId, name: 'Varro', level: 30 };
+  const targetSlot = scenario?.nextWeek ? nextWeekMs / 4_800_000 + 1 : slotIndex;
+  const targetWeek = scenario?.nextWeek ? nextWeekMs : weekStartMs;
+  const raid = () => ({ slotIndex: targetSlot, weekStartMs: targetWeek, resetAtMs: targetWeek + 604_800_000,
+    raid: { startsUsed: locked ? 2 : 0, cleared: false }, aerie: { chestTaken: questStep > 1 }, booking,
+    questStep, activeActivityId: null, results: [], ...scenario?.ownerRaid, ...(scenario?.abandon ? { rested: 'raid' } : {}) });
+  await page.route('**/functions/v1/game-command', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const command = route.request().postDataJSON() as Record<string, unknown>;
+    const reply = (value: unknown) => route.fulfill({ json: { ok: true, receiptId: 'raid-receipt', value }, headers: {
+      'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*',
+    } });
+    switch (command.kind) {
+      case 'read-raids': return reply(raid());
+      case 'read-raid-run':
+        if (scenario?.run && scenario.run.activityId === command.activityId) return reply(scenario.run);
+        return route.fallback();
+      case 'read-dungeon-parties': return reply({ slotIndex: targetSlot, party, friends: [friend], invites: [], departure: null });
+      case 'plan-solo-raid':
+        commands.push(command); booking = { content: 'ironwake-redoubt', mode: 'solo', slotIndex: targetSlot, version: 1 }; return reply(booking);
+      case 'cancel-raid': commands.push(command); booking = null; return reply(null);
+      case 'create-dungeon-party':
+        commands.push(command);
+        party = { id: runId, dungeonId: String(command.dungeonId), slotIndex: targetSlot, version: 1, members: [
+          { inviteId: runId, gladiatorId: ownerFixture.gladiatorId, name: ownerFixture.name, status: 'leader' },
+          { inviteId: heroId, gladiatorId: heroId, name: friend.name, status: 'pending' },
+        ], ...(command.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) };
+        booking = { content: String(command.dungeonId), mode: command.dungeonMode === 'challenge' ? 'challenge' : 'standard', slotIndex: targetSlot, version: 1 };
+        return reply({ id: runId, status: 'pending' });
+      case 'accept-quest': commands.push(command); questStep = 2; return reply({ questStep });
+      case 'finish-quest': commands.push(command); questStep = 4; return reply({ questStep });
+      default: return route.fallback();
+    }
+  });
+  await page.goto(scenario?.run && scenario.scene ? `/game/?view=raid&activity=${scenario.run.activityId}${scenario.scene === 'replay' ? '&play=trip' : ''}` : '/game/');
+  await expectOwnerShown(page, ownerFixture.name);
+  return commands;
+}
+
+async function openRaids(page: Page) {
+  const schedule = await openMenu(page, 'Schedule');
+  await schedule.getByRole('button', { name: 'Afternoon activity' }).click();
+  await schedule.getByRole('button', { name: 'Raids', exact: true }).click();
+  return schedule;
+}
+
+const fightLog = DUNGEON_FIXTURES['full-victory'].fights[3].log;
+const run = (content: RaidRunRead['content'], stage: RaidRunRead['stage'], reached: number, veyr: RaidCue[] = []): RaidRunRead => {
+  const isRaid = content === 'ironwake-redoubt';
+  const minutes = isRaid ? [16, 40, 64, 104, 144] : [16, 32, 48, 64];
+  return { activityId: runId, runId, content, mode: isRaid ? 'party' : 'challenge', startSlotIndex: slotIndex,
+    endAtMs: (slotIndex + (isRaid ? 2 : 1)) * 4_800_000, stage,
+    stages: minutes.slice(0, reached).map((minute, index) => ({ ordinal: index + 1, offsetMs: 60_000 * minute,
+      won: stage !== 'defeat' || index + 1 !== reached, log: fightLog, cues: !isRaid && index === 3 ? veyr : [] })) };
+};
+
+test.describe('Raids and the dragon', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Signed-in raids use development-only routed reads.');
+  test.beforeEach(async ({ page }, info) => {
+    await page.setViewportSize(info.project.name === 'mobile' ? { width: 360, height: 740 } : { width: 1280, height: 720 });
+  });
+
+  test('the weekly Ironwake lock applies to both buttons but leaves the Aerie open', async ({ context, page }) => {
+    await player(context, page, true);
+    const schedule = await openRaids(page);
+    await expect(schedule.getByText('No attempts left this week')).toBeVisible();
+    await expect(schedule.getByRole('button', { name: 'Choose solo' })).toBeDisabled();
+    await expect(schedule.getByRole('button', { name: 'Choose party' })).toBeDisabled();
+    await schedule.getByRole('button', { name: 'Dungeon', exact: true }).click();
+    await expect(schedule.getByRole('heading', { name: 'The Cinder Aerie' })).toBeVisible();
+    await expect(schedule.getByRole('button', { name: 'Choose party' })).toBeEnabled();
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('books and cancels the two-slot Ironwake run without submitting a repeating schedule edit', async ({ context, page }) => {
+    const commands = await player(context, page);
+    const schedule = await openRaids(page);
+    await schedule.getByRole('button', { name: 'Choose solo' }).click();
+    await expect(schedule.getByText('This replaces two slots.')).toBeVisible();
+    await schedule.getByRole('button', { name: 'Plan solo raid' }).click();
+    await expect(schedule.getByText('Raid planned')).toBeVisible();
+    await schedule.getByRole('button', { name: 'Dungeon', exact: true }).click();
+    await schedule.getByRole('button', { name: 'View schedule' }).click();
+    await expect(schedule.getByText('Raid planned')).toBeVisible();
+    await schedule.getByRole('button', { name: 'Cancel raid' }).press('Enter');
+    await expect(schedule.getByRole('button', { name: 'Choose solo' })).toBeEnabled();
+    await expect(schedule.getByText('Raid cancelled. Your usual schedule applies.')).toBeFocused();
+    expect(commands).toEqual([{ kind: 'plan-solo-raid', operationId: expect.any(String), slotIndex },
+      { kind: 'cancel-raid', operationId: expect.any(String), slotIndex, expectedVersion: 1 }]);
+  });
+
+  test('books the next week while watching the previous week remains available', async ({ context, page }) => {
+    const commands = await player(context, page, false, 0, { nextWeek: true, liveNow: nextWeekMs - 3_600_000,
+      ownerRaid: { activeActivityId: runId } });
+    const schedule = await openRaids(page);
+    await expect(schedule.getByRole('button', { name: 'Watch live' })).toBeVisible();
+    await schedule.getByRole('button', { name: 'Choose solo' }).click();
+    await schedule.getByRole('button', { name: 'Plan solo raid' }).click();
+    await expect(schedule.getByText('Raid planned')).toBeVisible();
+    await schedule.getByRole('button', { name: 'Back to Raids' }).click();
+    await expect(schedule.getByRole('button', { name: 'Watch live' })).toBeVisible();
+    await expect(schedule.getByRole('button', { name: 'View schedule' })).toBeVisible();
+    expect(commands).toEqual([{ kind: 'plan-solo-raid', operationId: expect.any(String), slotIndex: nextWeekMs / 4_800_000 + 1 }]);
+  });
+
+  test('an Aerie booking keeps its difficulty and the completed quest still grants its trophy after a spent chest', async ({ context, page }) => {
+    const commands = await player(context, page, false, 3);
+    const schedule = await openRaids(page);
+    await schedule.getByRole('button', { name: 'Dungeon', exact: true }).click();
+    await expect(schedule.getByText('Chest already opened')).toBeVisible();
+    await schedule.getByRole('button', { name: 'Party challenge', exact: true }).click();
+    await schedule.getByRole('button', { name: 'Choose party' }).click();
+    await page.getByRole('button', { name: 'Invite Varro' }).click();
+    await expect(page.getByText('Invite sent', { exact: true })).toBeVisible();
+    await page.locator('[data-dungeon-party]').getByRole('button', { name: 'Back to Schedule' }).first().click();
+    await expect(schedule.getByRole('button', { name: 'Party challenge', exact: true })).toBeDisabled();
+    await schedule.getByRole('button', { name: 'Save Prince Tavin', exact: true }).click();
+    await schedule.getByRole('button', { name: 'Meet Tavin at camp', exact: true }).click();
+    await expect(schedule.getByText('Tavin’s signal lantern')).toBeVisible();
+    expect(commands).toContainEqual(expect.objectContaining({ kind: 'create-dungeon-party', dungeonId: 'cinder-aerie', dungeonMode: 'challenge' }));
+    expect(commands).toContainEqual(expect.objectContaining({ kind: 'finish-quest', questId: 'save-prince-tavin' }));
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('a short party preserves both the attempt and evening', async ({ context, page }) => {
+    await player(context, page, false, 0, { abandon: true });
+    const schedule = await openRaids(page);
+    await expect(schedule.getByText('2 of 2 attempts left this week')).toBeVisible();
+    await expect(schedule.getByText(/Your attempt is still available. Your evening is free./)).toBeVisible();
+    await expect(schedule.getByRole('button', { name: 'Choose party' })).toBeEnabled();
+  });
+
+  test('opens the second segment on its real map without revealing the final fight', async ({ context, page }) => {
+    await player(context, page, false, 0, { run: run('ironwake-redoubt', 'active', 4), scene: 'live', liveNow: slotIndex * 4_800_000 + 104 * 60_000 });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.getByRole('heading', { name: 'Ironwake Redoubt' })).toBeVisible();
+    await expect(scene.getByText('Evening continuation')).toBeVisible();
+    await expect(scene.getByRole('heading', { name: 'Minute 104 of 160' })).toBeVisible();
+    await expect(scene.locator('[aria-current="step"]')).toContainText('Command yard');
+    await expect(scene.locator('[data-raid-map="ironwake-redoubt"]')).toHaveAttribute('data-ready', 'true');
+    await expect(scene.getByText('The keeper sweeps with its chain.')).toHaveCount(0);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('reveals each Veyr cue at its replay point and removes it on rewind', async ({ context, page }) => {
+    const veyr: RaidCue[] = [
+      { elapsedMs: 1, cue: 'breath-warning' }, { elapsedMs: 2, cue: 'breath' }, { elapsedMs: 3, cue: 'guard-open' },
+      { elapsedMs: 4, cue: 'guard-close' }, { elapsedMs: 5, cue: 'wing-warning' }, { elapsedMs: 6, cue: 'wing-sweep' },
+    ];
+    await player(context, page, false, 0, { run: run('cinder-aerie', 'victory', 4, veyr), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    for (let i = 0; i < 4; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
+    const range = scene.getByRole('slider', { name: 'Replay' });
+    const dragon = scene.locator('[data-dragon-pose]');
+    const texts = ['Veyr draws a breath.', 'Veyr breathes across the party.', 'Veyr’s chest is exposed.',
+      'Veyr closes its guard.', 'Veyr spreads its wings.', 'Veyr sweeps the ledge.'];
+    const poses = ['inhale', 'breath', 'open', 'idle', 'wing', 'wing'];
+    await expect(scene.getByText(texts[0], { exact: true })).toHaveCount(0);
+    for (const [index, text] of texts.entries()) {
+      await range.press('ArrowRight');
+      await expect(scene.getByText(text, { exact: true }).first()).toBeVisible();
+      await expect(dragon).toHaveAttribute('data-dragon-pose', poses[index]);
+    }
+    await scene.getByRole('button', { name: 'Watch from the start' }).click();
+    await expect(scene.getByText('Veyr draws a breath.', { exact: true })).toHaveCount(0);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('keeps the weekly chest private and opens its replay from Your rewards', async ({ context, page }) => {
+    const aerie = run('cinder-aerie', 'victory', 4);
+    await player(context, page, false, 0, { run: aerie, liveNow: aerie.endAtMs + 1000,
+      ownerRaid: { results: [{ activityId: runId, content: 'cinder-aerie', mode: 'challenge', startSlotIndex: slotIndex,
+        result: 'victory', chestStatus: 'opened', replayExpiresAtMs: aerie.endAtMs + 604_800_000,
+        rewards: { xp: 0, money: 60, loot: [{ catalogId: 'salvage', catalogVersion: 'v1', quantity: 10 }],
+          boundOverflow: [{ catalogId: 'siltgate-blade:17:uncommon', catalogVersion: 'v2', salvage: 2 }] } }] } });
+    const results = await openMenu(page, 'Results');
+    await results.getByRole('tab', { name: 'Everyone' }).click();
+    await expect(results.getByText('Weekly chest opened.')).toHaveCount(0);
+    await results.getByRole('tab', { name: 'Your rewards' }).click();
+    await expect(results.getByRole('heading', { name: 'The Cinder Aerie' })).toBeVisible();
+    await expect(results.getByText('Weekly chest opened.')).toBeVisible();
+    await expect(results.getByText('Max level')).toBeVisible();
+    await expect(results.getByText('+60 gold', { exact: true })).toBeVisible();
+    await expect(results.getByText('+10 Salvage', { exact: true })).toBeVisible();
+    await expect(results.getByText('Bag full. Siltgate Blade became 2 Salvage.')).toBeVisible();
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await results.getByRole('button', { name: 'Replay', exact: true }).click();
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.getByRole('heading', { name: 'The Cinder Aerie' })).toBeVisible();
+    await expect(scene.getByRole('slider', { name: 'Replay' })).toBeVisible();
+  });
+});

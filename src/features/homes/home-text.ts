@@ -15,6 +15,7 @@ export const HOME_TROPHY_TEXT: Record<HomeTrophyId, { name: string; need: string
   kingslayer: { name: 'Troll King’s crown', need: 'Beat the Troll King.' },
   finalist: { name: 'Finalist’s shield', need: 'Reach a tournament final.' },
   victor: { name: 'Victor’s cup', need: 'Win a tournament.' },
+  'aerie-rescuer': { name: 'Tavin’s signal lantern', need: 'Save Prince Tavin' },
 };
 
 export const HOME_SAVE_TEXT: Partial<Record<HomeStatus, string>> = {

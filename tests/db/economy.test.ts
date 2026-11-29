@@ -91,7 +91,7 @@ async function reapply(source: string) {
  * restores the Pioneer title source constraint, title rules, creation and cutover after SQL22-24 and SQL35, and SQL46
  * restores the PvE roles definitions on top of SQL42-44 (SQL45 and SQL46 share no object).
  * SQL48–52 restore rotations, crossovers, raids, Hard mode and clock volatility in apply order.
- * Installed tables, constraints, rollout metadata, new triggers and seed data stay outside historical replay.
+ * New tables, rollout metadata, seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
@@ -105,12 +105,6 @@ async function reapplyEconomy() {
     const restatements = source.match(new RegExp(`-- BEGIN SQL${number} RESTATEMENTS\\r?\\n([\\s\\S]+?)-- END SQL${number} RESTATEMENTS`));
     if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);
     await reapply(restatements[1]);
-    // The SQL50 DB-run fix appends this shared counter after the replay marker.
-    if (number === 50) {
-      const titleMeasures = source.match(/^create or replace function private\.title_measures\([\s\S]+?^\$\$;/m);
-      if (!titleMeasures) throw Error('Missing SQL50 title measures');
-      if (!restatements[1].includes(titleMeasures[0])) await reapply(titleMeasures[0]);
-    }
   }
   const weaponRetune = readFileSync(new URL('pve30-weapon-retune.sql', folder), 'utf8');
   await reapply(weaponRetune.replace(/^begin;\r?\n|^commit;\r?\n?/gm, ''));

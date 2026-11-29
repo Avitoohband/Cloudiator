@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityId, Attributes, ClassId, DungeonSiteId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
 import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { PveRoleXp } from '@contracts/roles';
+import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
 import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
   TournamentBout, TournamentEntrant, TournamentPlacement, TournamentView, WorldSnapshot,
@@ -17,7 +18,7 @@ import { STAMINA_POTION } from '@domain/potions';
 import { isElementProfile, isPveRole, isPveVersion, PVE_ABILITIES, PVE_ELEMENTS, type PveRole, type PveElementId } from '@domain/pve-profile';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V4 } from '@domain/rules-v4';
-import { TITLES_V1, titleById } from '@domain/titles';
+import { TITLE_CATALOG, titleById } from '@domain/titles';
 import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournament-id';
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
 import { patchSortKey, type PatchEntry } from '../patch';
@@ -248,10 +249,10 @@ export function publicBuildOf(value: unknown): PublicBuild | null {
   }
   return { stance: value.stance as Stance, allocations, equipment };
 }
-/** Earned ids only, never source or timestamp metadata; malformed/unknown lists have no known titles. */
+/** Earned ids only. Keep known titles alongside an ID from a newer catalog. */
 export function publicTitlesOf(value: unknown): string[] {
-  if (!Array.isArray(value) || value.some(id => titleById(id) === null)) return [];
-  return TITLES_V1.filter(title => value.includes(title.id)).map(title => title.id);
+  if (!Array.isArray(value) || value.some(id => typeof id !== 'string')) return [];
+  return TITLE_CATALOG.filter(title => value.includes(title.id)).map(title => title.id);
 }
 function achievementsOf(value: unknown): Achievements | null {
   if (!record(value) || !count(value.arenaWins) || !count(value.dungeonClears) || !count(value.expeditionsWon)
@@ -527,9 +528,11 @@ export async function readMessages(client: SupabaseClient): Promise<GameMessage[
   const messages: GameMessage[] = [];
   for (const row of rows.slice(0, MESSAGES_PAGE)) {
     const body = messageBlocks(row.body), id = Number(row.id), publishedAtMs = Number(row.published_at_ms);
-    if ((row.kind !== 'patch-notes' && row.kind !== 'admin' && row.kind !== 'team-reply') || (row.action !== null && row.action !== 'change-look') || typeof row.title !== 'string'
+    const action = row.action;
+    if (action !== null && action !== 'change-look' && (action !== 'open-event' || row.kind !== 'admin')) continue;
+    if ((row.kind !== 'patch-notes' && row.kind !== 'admin' && row.kind !== 'team-reply') || typeof row.title !== 'string'
       || typeof row.preview !== 'string' || body === null || !Number.isSafeInteger(id) || !Number.isSafeInteger(publishedAtMs)) continue;
-    messages.push({ id, kind: row.kind, title: row.title, preview: row.preview, body, action: row.action, publishedAtMs });
+    messages.push({ id, kind: row.kind, title: row.title, preview: row.preview, body, action, publishedAtMs });
   }
   return messages;
 }
@@ -777,22 +780,23 @@ export async function readResultsSince(client: SupabaseClient, gladiatorId: Glad
 /**
  * Patch 1.9 Task 29: one of the owner's own rests that replaced a planned activity (the boundary's "Resting (not enough stamina)", or a v2
  * Training request past the day's limit), from the owner-only `activities` row: the kind planned (`requested.kind`), its destination's
- * name, the reason (`fallback` true: stamina; false with a Training planned: the daily limit), when it settled (null while it runs) and the
+ * name and reason, when it settled (null while it runs), and the
  * gladiator's name. Owner only: other players never see a reason or the planned activity.
  */
 export type RestedActivity = {
   activityId: string; settledAtMs: number | null; planned: 'training' | 'expedition' | 'arena' | 'dungeon' | 'deep'; destination: string | null;
-  reason: 'stamina' | 'limit' | 'deep'; name: string | null;
+  reason: 'stamina' | 'limit' | 'deep' | RotationRestReason; name: string | null;
 };
-type RestedRow = { id?: unknown; settled_at_ms?: unknown; fallback?: unknown; planned?: unknown; expedition?: unknown; dungeon?: unknown; gladiators?: unknown };
+type RestedRow = { id?: unknown; settled_at_ms?: unknown; fallback?: unknown; rest_reason?: unknown; planned?: unknown; expedition?: unknown; dungeon?: unknown; gladiators?: unknown };
 const PLANNED: readonly string[] = ['training', 'expedition', 'arena', 'dungeon', 'deep'];
 /** How many rests one read asks for (the Notifications tab's page, and at most one Results page's own rows by id). */
 const RESTED_PAGE = 50;
 function restedOf(row: RestedRow): RestedActivity | null {
   if (typeof row.id !== 'string' || typeof row.planned !== 'string' || !PLANNED.includes(row.planned) || typeof row.fallback !== 'boolean') return null;
   const planned = row.planned as RestedActivity['planned'];
-  // The daily limit makes a Rest of a Training only, with no stamina fallback; any other kind becomes a Rest only for lack of stamina.
-  const reason = row.fallback ? planned === 'deep' ? 'deep' : 'stamina' : planned === 'training' ? 'limit' : null;
+  const reason = row.fallback
+    ? rotationRestReason(row.rest_reason) ? row.rest_reason : planned === 'deep' ? 'deep' : 'stamina'
+    : planned === 'training' ? 'limit' : null;
   if (!reason) return null;
   const settled = row.settled_at_ms === null || row.settled_at_ms === undefined ? null : Number(row.settled_at_ms);
   if (settled !== null && !Number.isSafeInteger(settled)) return null;
@@ -810,7 +814,7 @@ function restedOf(row: RestedRow): RestedActivity | null {
  * first, for the Notifications tab. Only these columns cross; a row this client cannot read, and an ordinary Rest, are left out.
  */
 export async function readRested(client: SupabaseClient, activityIds?: readonly string[]): Promise<RestedActivity[]> {
-  const select = 'id,settled_at_ms,fallback,planned:requested->>kind,expedition:requested->>expeditionId,dungeon:requested->>dungeonId,gladiators(name)';
+  const select = 'id,settled_at_ms,fallback,rest_reason,planned:requested->>kind,expedition:requested->>expeditionId,dungeon:requested->>dungeonId,gladiators(name)';
   let rows: RestedRow[];
   if (activityIds) {
     if (!Array.isArray(activityIds) || activityIds.length > RESTED_PAGE || activityIds.some(id => typeof id !== 'string' || !GLADIATOR_ID.test(id))) throw new GatewayReadError('unavailable');

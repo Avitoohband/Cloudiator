@@ -1,5 +1,6 @@
 import type { BattleAbility, BattleAction, BattleLog, BattlePotion, PartyAttack, PartyBattleLog, PartyCombatant, PartyRole, PartyVictory } from '../contracts/events.ts';
 import type { NewDungeonId } from '../contracts/commands.ts';
+import type { RaidCueId } from '../contracts/raids.ts';
 import { attackHitProbability, criticalProbability, roundedDamage, validFighter, validParticipantPotion } from './combat.ts';
 import { isSpiritAbility, PveAbilities, RALLY_FACTOR, SPIRIT_FACTOR, WEAPON_CAST_FACTORS } from './pve-abilities.ts';
 import { pveHit } from './pve-damage.ts';
@@ -60,15 +61,21 @@ function validPveUnit(unit: SkirmishUnit, enabled: boolean): boolean {
     && (unit.hasBow === undefined || (enabled && human && typeof unit.hasBow === 'boolean'));
 }
 
+type RaidBossPolicy = { kind: 'ironwake' | 'aerie'; normalStrike?: number; cue(elapsedMs: number, cue: RaidCueId): void };
+
 /** Simulate a v2 party fight with a separate log and seeded stream. Unit order stays stable within each side. */
-export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewDungeonId | 'deep-final', hard?: HardBossAction): PartyBattleLog {
+export function simulateSkirmish(input: SkirmishInput, seed: Seed,
+  policy?: NewDungeonId | 'deep-final' | RaidBossPolicy, hard?: HardBossAction): PartyBattleLog {
   if (!input) throw new RangeError('Invalid party combat input');
   const { battleId, rulesVersion, rules, dungeonTargetingVersion, pveVersion } = input;
   const pve = pveVersion !== undefined;
+  const raid = typeof policy === 'object' ? policy : undefined;
   if (typeof battleId !== 'string' || !battleId || !rules || !hasV2Economy(rules) || rulesVersion !== rules.version
     || !rules.dungeon || !positiveInteger(rules.combat?.minimumIntervalMs) || !positiveInteger(rules.combat?.maximumDurationMs)
     || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER
     || ((policy !== undefined || hard !== undefined) && !isRulesV4(rules))
+    || (raid && (hard !== undefined || !pve || !['ironwake', 'aerie'].includes(raid.kind) || typeof raid.cue !== 'function'
+      || (raid.normalStrike !== undefined && (raid.kind !== 'ironwake' || !positiveInteger(raid.normalStrike)))))
     || !Array.isArray(input.units) || input.units.length < 2 || input.units.length > 12
     || (pve && !isPveVersion(pveVersion, rulesVersion))
     || (dungeonTargetingVersion !== undefined && (!isRulesV3(rules) || dungeonTargetingVersion !== 1))) {
@@ -87,6 +94,7 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
     sides[unit.side].push(index);
   }
   if (sides.some(side => side.length < 1 || side.length > 6)) throw new RangeError('Invalid party combat side size');
+  if (raid && (sides[1].length !== 1 || units[sides[1][0]].role !== 'major')) throw new RangeError('Invalid raid boss snapshot');
 
   const { targetWeights, sweepEvery, sweepFactor } = rules.dungeon;
   const random = seededRandom(seed);
@@ -99,6 +107,7 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
   const turns = units.map(() => 0);
   const abilities = pve && units.some(unit => unit.pveRole) ? new PveAbilities(units) : undefined;
   const halfTurns = units.map(() => 0);
+  let secondPhase = false, openGuard = -1;
   const limit = rules.combat.maximumDurationMs;
   let durationMs = limit;
   while (true) {
@@ -107,6 +116,16 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
     const groupHp = hp.slice();
     const party = sides[0].filter(index => groupHp[index] > 0);
     const monsters = sides[1].filter(index => groupHp[index] > 0);
+    let openAfterBatch = -1;
+    const major = monsters[0];
+    if (raid?.kind === 'aerie' && major !== undefined && next[major] === elapsedMs) {
+      const action = turns[major] % 6 + 1;
+      if (action === 1 && groupHp[major] * 2 <= units[major].snapshot.maxHealth) secondPhase = true;
+      if (action === 6 && openGuard !== -1) {
+        openGuard = -1;
+        raid.cue(elapsedMs, 'guard-close');
+      }
+    }
     const announce = (event: Omit<BattleAbility, 'kind' | 'sequence' | 'elapsedMs'>) =>
       events.push({ kind: 'ability', sequence: events.length, elapsedMs, ...event });
     const casts = abilities?.begin(elapsedMs, party, monsters.length, next, announce);
@@ -121,8 +140,11 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
       return { target: lowestHealth(enemies) };
     };
     const attack = (index: number, target: number, options: { sweep: boolean; factor: number; element?: ElementAttack;
-      targetReason?: TargetReason; linked?: BattleAction['pveAbility']; shield?: ReturnType<PveAbilities['consumeShield']>; spirit?: true }) => {
-      const unit = units[index], attacker = unit.snapshot, defender = units[target].snapshot;
+      targetReason?: TargetReason; linked?: BattleAction['pveAbility']; shield?: ReturnType<PveAbilities['consumeShield']>; spirit?: true;
+      baseDamage?: number }) => {
+      const unit = units[index], seenDefender = units[target].snapshot;
+      const attacker = options.baseDamage === undefined ? unit.snapshot : { ...unit.snapshot, baseDamage: options.baseDamage };
+      const defender = target === openGuard ? { ...seenDefender, armor: seenDefender.armor * .75 } : seenDefender;
       const hit = random() < attackHitProbability(attacker, defender, rules);
       const criticalRoll = options.spirit ? 1 : random();
       const critical = hit && criticalRoll < criticalProbability(attacker.attributes.precision, rules);
@@ -165,8 +187,21 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
         const atThreshold = boss && groupHp[index] * 100 <= unit.snapshot.maxHealth * (hard?.ashvaultTriggerPercent ?? 50);
         if (atThreshold) halfTurns[index]++;
         const deepFinal = policy === 'deep-final';
+        const dragonAction = boss && raid?.kind === 'aerie' ? (turns[index] - 1) % 6 + 1 : 0;
+        if (dragonAction === 3 || (dragonAction === 1 && secondPhase)) {
+          raid!.cue(elapsedMs, dragonAction === 3 ? 'breath-warning' : 'wing-warning');
+          continue;
+        }
+        const breath = dragonAction === 4, wing = dragonAction === 2 && secondPhase;
+        if (breath) { raid!.cue(elapsedMs, 'breath'); openAfterBatch = index; }
+        if (wing) raid!.cue(elapsedMs, 'wing-sweep');
         const cadence = hard?.sweepEvery ?? sweepEvery;
-        const sweep = boss && !deepFinal && (policy === 'ashvault-foundry' ? atThreshold && halfTurns[index] % 3 === 0 : turns[index] % cadence === 0);
+        const sweep = dragonAction ? breath || wing : boss && !deepFinal &&
+          (policy === 'ashvault-foundry' ? atThreshold && halfTurns[index] % 3 === 0 : turns[index] % cadence === 0);
+        if (boss && raid?.kind === 'ironwake') {
+          if (turns[index] % sweepEvery === sweepEvery - 1) raid.cue(elapsedMs, 'chain-warning');
+          if (sweep) raid.cue(elapsedMs, 'chain-sweep');
+        }
         const boosted = deepFinal && atThreshold && halfTurns[index] % (hard?.deepBoostEvery ?? 4) === 0;
         const postSweepFocus = boss && policy === 'skychain-bastion' && turns[index] > cadence && turns[index] % cadence === 1;
         let targets: readonly number[];
@@ -197,9 +232,12 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
         const shield = sweep ? abilities?.consumeShield(elapsedMs) : undefined;
         // Targets and scheduled attackers use pre-group health. The visible deltas use the actual event order.
         targets.forEach((target, shot) => {
-          const base = cast ? (WEAPON_CAST_FACTORS[cast] as readonly number[])[shot] : sweep ? sweepFactor : boosted ? 1.15 : 1;
+          const base = cast ? (WEAPON_CAST_FACTORS[cast] as readonly number[])[shot]
+            : breath ? .6 : wing ? .55 : sweep ? sweepFactor : boosted ? 1.15 : 1;
           attack(index, target, { sweep, factor: rally ? Math.round(base * RALLY_FACTOR * 10_000) / 10_000 : base,
-            element: unit.elements?.attack, targetReason: shot === 0 ? targetReason : undefined, linked, shield });
+            element: breath ? { element: 'ember', basisPoints: 3500 } : unit.elements?.attack,
+            baseDamage: boss && !sweep ? raid?.normalStrike : undefined,
+            targetReason: shot === 0 ? targetReason : undefined, linked, shield });
         });
       }
     }
@@ -208,6 +246,10 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed, policy?: NewD
       const element = spirit.ability === 'call-ember-spirit' ? 'ember' : 'frost';
       attack(spirit.caster, target, { sweep: false, factor: SPIRIT_FACTOR, element: { element, basisPoints: 10_000 },
         linked: { ability: spirit.ability, sourceId: units[spirit.caster].id }, targetReason: reason, spirit: true });
+    }
+    if (openAfterBatch !== -1) {
+      openGuard = openAfterBatch;
+      raid!.cue(elapsedMs, 'guard-open');
     }
     if (sides.some(side => side.every(index => hp[index] === 0))) { durationMs = elapsedMs; break; }
     for (let index = 0; index < units.length; index++) if (hp[index] === 0) next[index] = limit + 1;

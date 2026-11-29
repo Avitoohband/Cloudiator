@@ -27,21 +27,21 @@ it("draws Atticus's card: Silver league, Pathfinder first with ★, six titles, 
   const html = render(), words = text(html);
   expect(html).toContain('aria-label="Atticus, showoff card"');
   expect(html).toContain('aria-label="Close"');
-  for (const value of ['Showoff card · Silver league', 'Atticus', 'Pathfinder', 'Duelist', 'Level 2', 'Silver league', 'Worn gear', 'Sword +2', 'Weapon', 'Off hand', 'Head', 'Body', 'Feet', 'None', 'Titles · 6 of 37', '★ Pathfinder', 'Arena evenings won', '31', 'Best tournament', '2nd', 'Dungeon clears', 'Expeditions won', '58']) expect(words).toContain(value);
+  for (const value of ['Showoff card · Silver league', 'Atticus', 'Pathfinder', 'Duelist', 'Level 2', 'Silver league', 'Worn gear', 'Sword +2', 'Weapon', 'Off hand', 'Head', 'Body', 'Feet', 'None', 'Titles · 6 of 38', '★ Pathfinder', 'Arena evenings won', '31', 'Best tournament', '2nd', 'Dungeon clears', 'Expeditions won', '58']) expect(words).toContain(value);
   expect(words.indexOf('★ Pathfinder')).toBeLessThan(words.indexOf('Wanderer'));
   expect(html.match(/data-showoff-slot=/g)).toHaveLength(5);
 });
 it('counts Pioneer only on a holder’s card and stars it only when worn', () => {
   const holder = { ...PROFILE, titles: [...PROFILE.titles, 'pioneer'], titlesEarned: 7 };
   const unworn = text(render(holder));
-  expect(unworn).toContain('Titles · 7 of 38');
+  expect(unworn).toContain('Titles · 7 of 39');
   expect(unworn).toContain('Pioneer');
   expect(unworn).not.toContain('★ Pioneer');
   expect(unworn).toContain('★ Pathfinder');
 
   const worn = text(render({ ...holder, actor: { ...holder.actor, title: 'pioneer' } }));
   expect(worn).toContain('Atticus Pioneer');
-  expect(worn).toContain('Titles · 7 of 38 ★ Pioneer');
+  expect(worn).toContain('Titles · 7 of 39 ★ Pioneer');
   expect(text(render())).not.toContain('Pioneer');
 });
 it('shows no gold, renown, rating, schedule or stamina (showoff)', () => {
@@ -55,7 +55,7 @@ it('writes the looks line only with a banner (showoff)', () => {
 it('shows no titles yet and unavailable achievements without inventing counts (showoff)', () => {
   const html = render({ ...PROFILE, titles: [], achievements: null });
   expect(text(html)).toContain('No titles yet.');
-  expect(text(html)).toContain('Titles · 0 of 37');
+  expect(text(html)).toContain('Titles · 0 of 38');
   expect(html.match(/<dd>—<\/dd>/g)).toHaveLength(4);
 });
 it('draws a Platinum or Diamond (2.0) card without a league badge until their art lands (showoff)', () => {

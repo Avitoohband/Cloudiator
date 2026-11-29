@@ -37,7 +37,7 @@ function inArenaGate(x, y) {
   return Math.abs(((deg - ARENA.gateAngle + 540) % 360) - 180) < ARENA.gateHalfWidth;
 }
 
-class MapBuilder {
+export class MapBuilder {
   constructor(id, width, height, tileset, propAtlas, propMeta) {
     Object.assign(this, { id, width, height, tileset, propAtlas, propMeta });
     this.vertices = Array.from({ length: height + 1 }, () => new Array(width + 1).fill(0));

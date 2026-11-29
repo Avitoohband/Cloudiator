@@ -332,6 +332,9 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
       if (social) return social;
     }
     if (url.pathname === '/functions/v1/game-info' && request.method() === 'POST') return json(route, { ok: false, code: 'forbidden' }, 403);
+    if (url.pathname === '/functions/v1/crossovers' && request.method() === 'GET') {
+      return json(route, { ok: true, value: { serverNowMs: now(), event: null, orders: [], nextOrderCursor: null, returnOrder: null } });
+    }
     if (url.pathname === '/functions/v1/season-pass' && request.method() === 'GET') {
       return json(route, { ok: true, value: { phase: 'empty', utcDay: new Date(now()).toISOString().slice(0, 10),
         remainingDays: 0, checkoutOpen: false, season: null, progress: null } });
@@ -348,7 +351,8 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     // A table or view, or (S-02) one of the two history functions, which the app calls with GET: `table` names either.
     const path = /^\/rest\/v1\/(rpc\/)?([a-z_]+)$/.exec(url.pathname), table = path?.[2], rpc = path?.[1] !== undefined;
     if (!table || request.method() !== 'GET' || rpc !== HISTORY_FUNCTIONS.includes(table)) {
-      throw new Error(`Unexpected live transport request ${request.method()} ${url.pathname}`);
+      const kind = url.pathname === '/functions/v1/game-command' ? ` (kind ${String(commandKind(request))})` : '';
+      throw new Error(`Unexpected live transport request ${request.method()} ${url.pathname}${kind}`);
     }
     const reader = readerOf(request);
     requests.push({ table, reader, query: url.searchParams, at: Date.now() });
@@ -432,7 +436,10 @@ function socialRead(route: Route): Promise<void> | undefined {
   const request = route.request();
   const body = commandBody(request);
   if (body?.kind === 'read-friends') return emptyFriends(route);
-  if (body?.kind === 'read-dungeon-parties' || body?.kind === 'read-deep' || body?.kind === 'read-hard-mode') return json(route, { ok: false, code: 'unavailable' }, 503);
+  if (body?.kind === 'read-dungeon-parties' || body?.kind === 'read-deep' || body?.kind === 'read-hard-mode' || body?.kind === 'read-rotations') {
+    return json(route, { ok: false, code: 'unavailable' }, 503);
+  }
+  if (body?.kind === 'read-raids' || body?.kind === 'read-raid-run') return json(route, { ok: false, code: 'not-found' }, 404);
   if (body?.kind === 'read-homes' && body.pane === 'notifications') {
     const reader = readerOf(request);
     if (!reader || reader === INVALID_READER) return json(route, { ok: false, code: 'unauthenticated' }, 401);

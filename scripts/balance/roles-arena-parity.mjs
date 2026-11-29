@@ -13,7 +13,7 @@ const shared = 'supabase/functions/_shared';
 const domain = `${shared}/domain`;
 const contracts = `${shared}/contracts`;
 const browser = 'src/features/practice/practice.ts';
-const directFiles = [
+export const directFiles = [
   `${shared}/backend/jobs.ts`, `${shared}/backend/failure.ts`, `${shared}/backend/friend-spars.ts`,
   browser, 'src/features/character/profile-card.ts', 'src/features/inventory/gear.ts',
   'src/features/build/fixed-build.ts', 'src/features/build/target-priority.ts', 'src/lib/api/command-attempt.ts',
@@ -61,7 +61,7 @@ function snapshot(out, version) {
 }
 
 /** Match the browser bundle's aliases while loading the exact registered originals in Node. */
-function bindSnapshots(out, variants) {
+export function bindSnapshots(out, variants) {
   const directories = Object.entries(variants).map(([variant, sources]) => [resolve(out, variant), sources]);
   return registerHooks({ resolve(specifier, context, nextResolve) {
     if (!context.parentURL?.startsWith('file:')) return nextResolve(specifier, context);
@@ -78,18 +78,18 @@ function bindSnapshots(out, variants) {
   } });
 }
 
-async function load(out, variant, version) {
+export async function load(out, variant, version) {
   const from = file => import(pathToFileURL(resolve(out, variant, file)).href);
-  const [rules, catalog, combat, arena, dungeon, tournament, jobs, spar, practice] = await Promise.all([
+  const [rules, catalog, combat, arena, dungeon, tournament, jobs, spar, practice, legacy] = await Promise.all([
     from(`${domain}/rules-${version}.ts`), from(`${domain}/catalog-${version === 'v4' ? 'v2' : 'v1'}.ts`), from(`${domain}/combat.ts`),
     from(`${domain}/arena.ts`), from(`${domain}/dungeon.ts`), from(`${domain}/tournament.ts`),
-    from(`${shared}/backend/jobs.ts`), from(`${shared}/backend/friend-spars.ts`), from(browser),
+    from(`${shared}/backend/jobs.ts`), from(`${shared}/backend/friend-spars.ts`), from(browser), from(`${domain}/rules-v1.ts`),
   ]);
-  return { rules: version === 'v4' ? rules.RULES_V4 : rules.RULES_V3,
+  return { rules: rules[`RULES_${version.toUpperCase()}`], legacyRules: legacy.RULES_V1,
     catalog: version === 'v4' ? catalog.CATALOG_V2 : catalog.CATALOG_V1, combat, arena, dungeon, tournament, jobs, spar, practice };
 }
 
-function registeredInputs(catalog, rules, first, count) {
+export function registeredInputs(catalog, rules, first, count) {
   const weapons = ['sword', 'axe', 'spear', 'bow', 'sword'];
   const classes = ['berserker', 'guardian', 'duelist'];
   const stances = ['defensive', 'balanced', 'offensive'];
@@ -129,7 +129,7 @@ function registeredInputs(catalog, rules, first, count) {
     })) };
 }
 
-function prepare(engine, member, slotIndex, targetPriority) {
+export function prepare(engine, member, slotIndex, targetPriority) {
   const build = targetPriority === undefined ? member.build : { ...member.build, targetPriority };
   return engine.jobs.prepareActivity({ gladiatorId: member.gladiatorId, slotIndex, rulesVersion: engine.rules.version,
     build, items: member.items, level: member.level, earnedPoints: member.earnedPoints, trainingActivitiesEarlierInDay: 0 }, engine.rules);
@@ -141,7 +141,7 @@ function entrant(member, prepared, slotIndex) {
     ...(member.healthPotion ? { healthPotion: member.healthPotion } : {}) };
 }
 
-function run(engine, fixture, index, seed) {
+export function run(engine, fixture, index, seed) {
   const { rules, jobs, arena, combat, dungeon, tournament, spar, practice } = engine;
   const { arenaSlot, tournamentSlot } = fixture;
   const prepared = fixture.arena.map(member => prepare(engine, member, arenaSlot));
@@ -168,12 +168,14 @@ function run(engine, fixture, index, seed) {
   const arenaResults = assignments.map(simulate);
   const npc = assignments.find(assignment => assignment.kind === 'npc');
   // SQL's bot selection is outside this offline check. Exercise the sent-to-worker simulation branch using the frozen NPC stats.
-  const bot = simulate({ ...npc, kind: 'bot', battleId: `${npc.battleId}:bot`,
+  const bot = rules.version === 'v1' ? undefined : simulate({ ...npc, kind: 'bot', battleId: `${npc.battleId}:bot`,
     opponent: { id: 'fixture-bot', name: 'Fixture bot', snapshot: npc.opponent.snapshot } });
   const eveningRatings = entrants.map(e => {
     const outcomes = arenaResults.flatMap(fight => fight.outcomes).filter(outcome => outcome.gladiatorId === e.gladiatorId);
-    assert.equal(outcomes.length, 3, 'Every Arena entrant needs three outcomes');
-    return { gladiatorId: e.gladiatorId, rating: arena.eveningRating(e.rating, outcomes.map(outcome => outcome.ratingDelta), rules),
+    assert.equal(outcomes.length, rules.arenaEvening?.bouts ?? 1, 'Every Arena entrant needs their frozen bout count');
+    const rating = rules.arenaEvening ? arena.eveningRating(e.rating, outcomes.map(outcome => outcome.ratingDelta), rules)
+      : e.rating + outcomes[0].ratingDelta;
+    return { gladiatorId: e.gladiatorId, rating,
       renown: outcomes.reduce((total, outcome) => total + outcome.rewards.renown, 0) };
   });
   const tournamentEntrants = entrants.map(e => ({ ...e, slotIndex: tournamentSlot }));
@@ -193,11 +195,13 @@ function run(engine, fixture, index, seed) {
   }
   assert.ok(tournamentResults.at(-1)?.outcomes, 'Terminal tournament settlement was not exercised');
 
-  const practiceMark = { ...participants[0], look: null };
+  const practiceSide = (side, i) => ({ ...side, look: null,
+    snapshot: rules.version === 'v2' ? combat.makeFighter({ ...prepared[i].snapshot, rulesVersion: 'v1' }, 'arena', engine.legacyRules) : side.snapshot });
+  const practiceMark = practiceSide(participants[0], 0);
   const practiceDummy = practice.dummySide(practice.presetSetup(['balanced', 'tank', 'glass-cannon'][index % 3], 12), rules);
   const practiceLog = practice.runPractice(practiceMark, practiceDummy, `${seed}:practice`);
-  const practiceCopyLog = practice.runPractice(practiceMark, { ...participants[1], look: null }, `${seed}:practice-copy`);
-  const sparLog = spar.simulateFriendSpar({ id: 'fa120000-90ac-4000-a000-000000000100', rulesVersion: rules.version,
+  const practiceCopyLog = practice.runPractice(practiceMark, practiceSide(participants[1], 1), `${seed}:practice-copy`);
+  const sparLog = spar.simulateFriendSpar({ id: 'fa120000-90ac-4000-a000-000000000100', rulesVersion: practiceMark.snapshot.rulesVersion,
     seed: hash(`${seed}:spar`), sides: fixture.arena.slice(0, 2).map((member, i) => ({ ...member, name: `Fighter ${i + 1}`, appearance: null })) });
 
   const dungeonInput = fixture.dungeons[index % fixture.dungeons.length];
@@ -207,10 +211,12 @@ function run(engine, fixture, index, seed) {
     build: prepare(engine, member, slotIndex).snapshot, ...(member.healthPotion ? { healthPotion: member.healthPotion } : {}) }));
   const input = { kind: 'dungeon', runId: `parity:${dungeonInput.id}`, slotIndex, startsAtMs: slotIndex * rules.clock.slotMs,
     dungeonId: dungeonInput.id, seats, rulesVersion: rules.version };
-  const unstamped = dungeon.planDungeonRun(input, `${seed}:dungeon`, rules);
-  const explicit = dungeon.planDungeonRun({ ...input, dungeonTargetingVersion: 1,
-    seats: seats.map(seat => ({ ...seat, targetPriority: 'lowest-health' })) }, `${seed}:dungeon`, rules);
-  assert.equal(JSON.stringify(unstamped), JSON.stringify(explicit), 'Default dungeon Battle plan changed unprofiled bytes');
+  const unstamped = rules.dungeon ? dungeon.planDungeonRun(input, `${seed}:dungeon`, rules) : undefined;
+  if (rules.arenaEvening) {
+    const explicit = dungeon.planDungeonRun({ ...input, dungeonTargetingVersion: 1,
+      seats: seats.map(seat => ({ ...seat, targetPriority: 'lowest-health' })) }, `${seed}:dungeon`, rules);
+    assert.equal(JSON.stringify(unstamped), JSON.stringify(explicit), 'Default dungeon Battle plan changed unprofiled bytes');
+  }
 
   const { id: expeditionId, member } = fixture.expeditions[index % fixture.expeditions.length];
   const trip = prepare(engine, member, slotIndex);
@@ -273,4 +279,4 @@ async function main() {
   } finally { loader.deregister(); }
 }
 
-await main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main();

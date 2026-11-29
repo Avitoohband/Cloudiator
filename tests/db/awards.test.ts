@@ -21,7 +21,7 @@ const DAY = 86_400_000;
 /** The two hand-given titles, in catalog order. */
 const GIVEN = TITLES_V1.filter(t => t.measure === 'award').map(t => t.id);
 const NON_PLAY_MEASURES = ['award', 'pioneer-release'];
-const BY_PLAY = TITLES_V1.filter(t => !NON_PLAY_MEASURES.includes(t.measure)).map(t => t.id);
+const BY_PLAY = TITLES_V1.filter(t => !NON_PLAY_MEASURES.includes(t.measure) && t.measure !== 'prince-tavin-rescued').map(t => t.id);
 
 async function fighter() {
   const owner = await account();
@@ -266,7 +266,7 @@ describe('never earned by play', () => {
     }
     // The counter table accepts these names. Even if such data exists, the ordinary evaluator must skip both categories.
     const [{ injected }] = await sql`select private.title_measures(${f.gid}, ${at}) as injected`;
-    expect(injected).toMatchObject({ award: 1_000_000, 'pioneer-release': 1_000_000 });
+    expect(injected).toMatchObject({ award: 1_000_000, 'pioneer-release': 1_000_000, 'prince-tavin-rescued': 1_000_000 });
     await award(f.gid, at);
     // Every ordinary title is still granted.
     expect(await idsOf(f.gid)).toEqual([...BY_PLAY].sort());

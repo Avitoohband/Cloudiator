@@ -1,6 +1,6 @@
 -- Hard difficulty follows SQL48 rotations, SQL49 crossovers and SQL50 raids.
 -- SQL51 restates the shared objects listed before their definitions below.
--- Latest SQL48/49 sources checked at 10f2563c, and SQL50 at f2c183aa.
+-- SQL48–50 checked at e9306df. Shared SQL50 definitions are unchanged from f2c183aa.
 begin;
 
 do $$

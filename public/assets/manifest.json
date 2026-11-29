@@ -126,10 +126,10 @@
  },
  "atlases": {
   "gladiators": {
-   "image": "actors/gladiators.f18be36107.png",
+   "image": "actors/gladiators.e19165b848.png",
    "data": "actors/gladiators.json",
    "width": 2048,
-   "height": 3584,
+   "height": 3840,
    "kind": "actor"
   },
   "npcs": {
@@ -258,6 +258,27 @@
    "height": 473,
    "kind": "environment"
   },
+  "ironwake-redoubt": {
+   "image": "raids/ironwake-redoubt.8754375ebf.png",
+   "data": "raids/ironwake-redoubt.json",
+   "width": 1009,
+   "height": 254,
+   "kind": "environment"
+  },
+  "cinder-aerie": {
+   "image": "raids/cinder-aerie.a9ca851510.png",
+   "data": "raids/cinder-aerie.json",
+   "width": 1007,
+   "height": 182,
+   "kind": "environment"
+  },
+  "raid-art": {
+   "image": "raids/actors.d162d92d1a.png",
+   "data": "raids/actors.json",
+   "width": 970,
+   "height": 178,
+   "kind": "raid"
+  },
   "effects": {
    "image": "effects/combat.24a3bf1210.png",
    "data": "effects/combat.json",
@@ -294,7 +315,7 @@
    "kind": "props"
   },
   "homes": {
-   "image": "homes/room.92763ce924.png",
+   "image": "homes/room.460b2c88ec.png",
    "data": "homes/room.json",
    "width": 706,
    "height": 427,
@@ -8102,6 +8123,16 @@
      "tintable": false
     },
     {
+     "id": "skin-copper-lantern",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
+     "id": "skin-copper-lantern-female",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
      "id": "hair",
      "slot": "hair",
      "tintable": true,
@@ -8194,6 +8225,10 @@
     "bellgrove-guardian": {
      "male": "skin-bellgrove-guardian",
      "female": "skin-bellgrove-guardian-female"
+    },
+    "copper-lantern": {
+     "male": "skin-copper-lantern",
+     "female": "skin-copper-lantern-female"
     }
    },
    "animations": {
@@ -10250,7 +10285,8 @@
    "warlords-end": "trophy/warlords-end",
    "kingslayer": "trophy/kingslayer",
    "finalist": "trophy/finalist",
-   "victor": "trophy/victor"
+   "victor": "trophy/victor",
+   "aerie-rescuer": "trophy/aerie-rescuer"
   },
   "sleep": {
    "x": 148,
@@ -10385,6 +10421,19 @@
     "interact": "home"
    }
   }
+ },
+ "raidArt": {
+  "atlas": "raid-art",
+  "dragon": {
+   "idle": "veyr/idle",
+   "inhale": "veyr/inhale",
+   "breath": "veyr/breath",
+   "wing": "veyr/wing",
+   "open": "veyr/open",
+   "defeat": "veyr/defeat",
+   "rear": "veyr/rear"
+  },
+  "tavin": "tavin-portrait"
  },
  "campLife": {
   "atlas": "camp-animals",
@@ -10866,6 +10915,18 @@
    "data": "expeditions/deep-map.json",
    "tilesAtlas": "deep",
    "propsAtlas": "deep"
+  },
+  {
+   "id": "ironwake-redoubt",
+   "data": "raids/ironwake-redoubt-map.json",
+   "tilesAtlas": "ironwake-redoubt",
+   "propsAtlas": "ironwake-redoubt"
+  },
+  {
+   "id": "cinder-aerie",
+   "data": "raids/cinder-aerie-map.json",
+   "tilesAtlas": "cinder-aerie",
+   "propsAtlas": "cinder-aerie"
   }
  ],
  "provenance": [
@@ -10914,9 +10975,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/gladiators.f18be36107.png",
-   "sha256": "f18be36107b52f750f0a6b5474700f607b3f3ea65d3fac46e08efc813ec18f2f",
-   "bytes": 235616,
+   "file": "actors/gladiators.e19165b848.png",
+   "sha256": "e19165b848f3a41a00b1a8f947a29019808b52460bfc6780aed3f476a09bf1ca",
+   "bytes": 262133,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [
@@ -10937,8 +10998,8 @@
   },
   {
    "file": "actors/gladiators.json",
-   "sha256": "d4920904c3bdc97cdfaf8a5e9be035fa7697f0c896bda215a62b517d026b7216",
-   "bytes": 417951,
+   "sha256": "f445f6b0a14197ab151c774ce34b99382895360c0961edd6dd1fcc90d4c686b1",
+   "bytes": 452751,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [
@@ -12036,14 +12097,15 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "homes/room.92763ce924.png",
-   "sha256": "92763ce924565563d6f7bb444de71eb11ceaf1688692de68b99f561944b53924",
-   "bytes": 19858,
+   "file": "homes/room.460b2c88ec.png",
+   "sha256": "460b2c88ec325bb37f8c3c7b3504741120a715a7b05df9a6e00ca9b921c6b30a",
+   "bytes": 19972,
    "source": "generated",
    "generator": "assets/source/generators/homes.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -12056,13 +12118,182 @@
   },
   {
    "file": "homes/room.json",
-   "sha256": "e86f69c5dabb73304a36a42ff7cd295f8c7a253f874f3c01b60d894f33a5bd08",
-   "bytes": 3151,
+   "sha256": "6332a96ba5bcc148f0817dc591f1f2bdf2926b9a9cf5c5c90810211fbe84e9f4",
+   "bytes": 3392,
    "source": "generated",
    "generator": "assets/source/generators/homes.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
     "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/actors.d162d92d1a.png",
+   "sha256": "d162d92d1af84a3a7de68a63ffe1445fb18f7fc9fda42ea12b2c04bedac7b537",
+   "bytes": 9170,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-art.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/actors.json",
+   "sha256": "2fbb30b766332eb02919357deee27e2f54d9e4b83fc9fc72bef7457168c6227b",
+   "bytes": 2018,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-art.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/cinder-aerie-map.json",
+   "sha256": "de3b9bec8feb302b6a3924d1edbf75ad2d9536d11eafd9e7c8fadfb186278ec7",
+   "bytes": 12844,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/cinder-aerie.a9ca851510.png",
+   "sha256": "a9ca851510abc89083524fb6b3944dcd02d329ff8b42f372aa9d9a516118ccd1",
+   "bytes": 13582,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/cinder-aerie.json",
+   "sha256": "40ab1b80218eda296f75058e9e0884e965b64cd9a8a5cf39ed50f73a399b1780",
+   "bytes": 10786,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/ironwake-redoubt-map.json",
+   "sha256": "57b33f7fd2af5d68522c78ca5f4503ccfd367afa2bb24c129aa9d71f5937cf4d",
+   "bytes": 11640,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/ironwake-redoubt.8754375ebf.png",
+   "sha256": "8754375ebf65c9efbba1b42c06617c00471cf5a6725f02b6ef6833b9f4e17384",
+   "bytes": 14697,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
+    "assets/source/generators/tiles.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "raids/ironwake-redoubt.json",
+   "sha256": "2eb7bc441795b6584ae4074d81664989621fa8da8ef82abe0264f567227249ee",
+   "bytes": 11283,
+   "source": "generated",
+   "generator": "assets/source/generators/raid-maps.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
+    "assets/source/generators/raid-art.mjs",
+    "assets/source/generators/tiles.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",

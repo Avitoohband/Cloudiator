@@ -57,6 +57,8 @@ import { useGameState } from '../character/useGameState';
 import { CharacterPanel, PLAN_SECTION } from '../character/CharacterPanel';
 import { skinRefundTransition, withOwnerLooks } from '../character/looks';
 import { receiptRows } from '../messages/receipts';
+import { supporterOrder } from '../../lib/api/crossovers';
+import { useCrossovers } from '../events/useCrossovers';
 import { ownRestingText } from '../character/activity-status';
 import { campViewReason } from '../character/actor-text';
 import { CreateCharacter } from '../character/CreateCharacter';
@@ -74,10 +76,15 @@ import { ProfileLayer, type CompareProp } from '../character/ProfileCard';
 import { OwnShowoff } from '../showoff/ShowoffCard';
 import { ownBuild } from '../character/profile-card';
 import { SchedulePanel } from '../schedule/SchedulePanel';
-import { activityCosts, partVerdicts } from '../schedule/rest-stamina';
+import { RaidRewards } from '../raids/RaidRewards';
+import { useRaidRead } from '../raids/useRaidRead';
+import { QUEST_NAME, raidSite } from '../raids/raid-state';
+import type { RaidResultSummary } from '@contracts/raids';
+import { activityCosts, calendarChoiceAvailable, forecastCalendar, partVerdicts } from '../schedule/rest-stamina';
 import { nextSlotNotice, restingNowPopup } from '../schedule/stamina-text';
 import { useRunningRest } from '../schedule/use-running-rest';
 import { useMinuteNow } from '../schedule/use-minute-now';
+import { useRotations } from '../schedule/use-rotations';
 import { DungeonPartyPanel, type PartyEntry } from '../dungeon/DungeonPartyPanel';
 import { useDungeonParties } from '../dungeon/useDungeonParties';
 import { InventoryPanel } from '../inventory/InventoryPanel';
@@ -238,7 +245,7 @@ function SampleLink({ view, label, onOpen }: { view: Exclude<SceneView, { kind: 
 }
 
 /** Results: the recent results (a player's My bouts first), and in fixture mode the sample replays and expeditions below them, opened as scenes. */
-function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, onWatch, onOpen, bouts, choice, onChoose, onWatchBout, rules, soundSeenThroughMs }: {
+function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, onWatch, onOpen, bouts, choice, onChoose, onWatchBout, rules, soundSeenThroughMs, raidResults }: {
   fixture: boolean; samples: Samples; previewFailed: boolean; reads: GameGateway | null; viewerId: string | null; clock: DisplayClock;
   onWatch(activityId: string, kind: PublicActivitySummary['resolvedKind'], origin?: 'rewards'): void;
   onOpen(view: SceneView): void;
@@ -246,6 +253,7 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
   onWatchBout(bout: MyBout, filter: BoutFilter): void;
   rules: Rules;
   soundSeenThroughMs?: number;
+  raidResults?: readonly RaidResultSummary[];
 }) {
   // The sample rows sit in the Results menu, which stays open beneath the scene: Back says Results.
   const sample = (view: Exclude<SceneView, { kind: 'bout' }>): Exclude<SceneView, { kind: 'bout' }> => ({ ...view, from: 'results' });
@@ -254,6 +262,8 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
       filter={choice.filter} onFilter={filter => onChoose({ filter })} onWatchBout={onWatchBout} loadRewards={reads.notifications}
       loadRested={reads.rested ? ids => reads.rested!(ids) : undefined} rules={rules} soundSeenThroughMs={soundSeenThroughMs} />
       : <p role="status">{previewFailed ? 'The fixture preview could not be loaded.' : 'Loading local preview…'}</p>}
+    {choice.view === 'rewards' && viewerId && raidResults && <RaidRewards results={raidResults} now={clock.now()}
+      onWatch={activityId => onOpen({ kind: 'raid', activityId, play: 'trip', from: 'rewards' })} />}
     {fixture && samples.replays.length > 0 && <nav className="sample-replays" aria-label="Sample replays">
       <p className="eyebrow">SAMPLE REPLAYS</p>
       <ul>{samples.replays.map(r => <li key={r.activityId}><SampleLink view={sample({ kind: 'replay', activityId: r.activityId })} label={r.label} onOpen={onOpen} /></li>)}</ul>
@@ -359,6 +369,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const homeKey = homeGateway && owner ? requestAccount + ':' + owner.gladiatorId : null;
   const seasonScope = !fixture && requestAccount !== undefined ? requestAccount ?? 'visitor' : null;
   const season = useSeasonPass(seasonScope, gateway.seasonPass, nowMs, supporterReadKey(owner));
+  const crossoverScope = !fixture && viewer === 'player' && owner && typeof requestAccount === 'string' && gateway.crossovers
+    ? `${requestAccount}:${owner.gladiatorId}` : null;
+  const crossoverInvalidation = JSON.stringify([supporterReadKey(owner), owner?.inbox?.unread, owner?.inbox?.newNotifications, owner?.progression.xp]);
+  const crossovers = useCrossovers(crossoverScope, gateway.crossovers, clock, crossoverInvalidation);
   const menus = menusFor(viewer, { seasonalShop: season.pass?.phase === 'sale', homes: !!homeGateway });
   const [messagesRequest, setMessagesRequest] = useState<MessagesRequest | null>(null);
   const messageRequests = useRef(0);
@@ -428,6 +442,17 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     ? `${requestAccount}:${owner.gladiatorId}` : null;
   const partyOwner = hasV2Economy(game.rules) ? liveOwner : null;
   const { read: partyRead, refresh: refreshParties } = useDungeonParties(partyOwner, gateway.dungeonParties, open === 'schedule', game.slotIndex);
+  const raidOwner = game.rules.version === 'v4' ? liveOwner : null;
+  const raids = useRaidRead(raidOwner, gateway.raids, game.slotIndex, open === 'schedule' || open === 'results');
+  const livingRaid = raids.read?.activeActivityId ?? (owner?.currentActivity?.kind === 'raid' && owner.currentActivity.status === 'active'
+    ? owner.currentActivity.id : null);
+  const rotationOwner = game.rules.version === 'v4' && owner?.rotationVersion !== undefined ? liveOwner : null;
+  const rotations = useRotations(rotationOwner, gateway.readRotations, game.slotIndex, game.publishedSlotIndex,
+    owner?.scheduleVersion, owner?.rotationVersion, owner?.progression.level, open === 'schedule');
+  const refreshPartyAndCalendar = useCallback(async () => {
+    const [party] = await Promise.all([refreshParties(), rotations.refresh(), raids.refresh()]);
+    return party;
+  }, [refreshParties, rotations.refresh, raids.refresh]);
   const rolesOwner = gateway.readPveRoles && isPveVersion(PVE_VERSION, game.rules.version) ? liveOwner : null;
   const [roleRequest, setRoleRequest] = useState<{ owner: string; opener: HTMLElement } | null>(null);
   const rolesOpen = rolesOwner !== null && roleRequest?.owner === rolesOwner;
@@ -603,6 +628,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // Scenes over the camp: a history entry each; the bridge opens and closes them.
   const { open: openScene, close: closeScene, replace: replaceScene } = useSceneHistory();
   const [deepRequest, setDeepRequest] = useState(0);
+  const [raidRequest, setRaidRequest] = useState(0);
   const openedDeepLink = useRef(false);
   useEffect(() => {
     if (!deepLink || !owner || game.rules.version !== 'v4' || openedDeepLink.current) return;
@@ -693,8 +719,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     send: command => gateway.command<SendFeedbackValue>(command),
     clock,
   } : undefined), [feedbackOn, gateway, clock]);
-  const receiptsKey = supporterReadKey(owner);
-  const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows((await reads.supporterShop()).orders, clock)) : undefined, [reads, clock, receiptsKey]);
+  const eventOrders = crossovers.read?.orders;
+  const receiptsKey = JSON.stringify([supporterReadKey(owner), eventOrders]);
+  const loadReceipts = useMemo(() => reads ? coalescedRead(async () => receiptRows([
+    ...(await reads.supporterShop()).orders, ...(eventOrders ?? []).map(supporterOrder),
+  ], clock)) : undefined, [reads, clock, receiptsKey]);
   const messaging = useMemo<MessagingActions | undefined>(() => reads ? {
     feedback,
     homeInvites: homeGateway && homeKey ? {
@@ -921,9 +950,18 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const ownCosts = useMemo(() => (owner && viewer === 'player' ? activityCosts(owner, game.rules) : null), [owner, viewer, game.rules]);
   const staminaNotice = useMemo(() => {
     if (!owner || viewer !== 'player' || !ownCosts) return null;
+    if (rotations.read?.available && rotations.read.unlocked) {
+      const next = Math.floor(nowMs / SLOT_MS_SHELL) + 1;
+      const entry = rotations.read.days.flatMap(day => day.slots).find(slot => slot.slotIndex === next && slot.status === 'future');
+      if (!entry?.choice || entry.choice.kind === 'raid' || !calendarChoiceAvailable(entry, owner.progression.level, game.rules)) return null;
+      const verdict = forecastCalendar(rotations.read, owner, ownCosts, nowMs, game.rules).get(next) ?? null;
+      return nextSlotNotice({ verdicts: { morning: null, afternoon: null, evening: null, [entry.phase]: verdict },
+        day: { ...owner.schedule, [entry.phase]: entry.choice }, nowMs, dismissed: dismissedNext, rules: game.rules });
+    }
+    if (!rotations.read && owner.rotationVersion) return null;
     const verdicts = partVerdicts({ nowMs, owner, day: owner.schedule, costs: ownCosts, rules: game.rules, tournamentOptIn: owner.tournamentOptIn });
     return nextSlotNotice({ verdicts, day: owner.schedule, nowMs, dismissed: dismissedNext, rules: game.rules });
-  }, [owner, viewer, ownCosts, nowMs, dismissedNext, game.rules]);
+  }, [owner, viewer, ownCosts, nowMs, dismissedNext, game.rules, rotations.read]);
   // The RUNNING slot rests instead of its plan (the Schedule's running-card condition, `useRunningRest`): a pop-up in the same column, once per
   // slot. The pre-slot notice belongs to the next slot, this one to the running slot; both stack when both hold.
   const runningSlot = Math.floor(nowMs / SLOT_MS_SHELL);
@@ -974,6 +1012,21 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false }));
   };
   const seasonShop = { pass: season.pass, failed: season.failed, focused: seasonShopFocus, refreshPass: season.refresh, onBack: openSeasonGift };
+  const ownerMessaging = messaging && crossoverScope && gateway.crossovers ? { ...messaging, crossovers: {
+    scope: crossoverScope, load: gateway.crossovers, clock, invalidation: crossoverInvalidation,
+    shop: () => {
+      openSupporter();
+      window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-event-sale-heading]')?.focus({ preventScroll: false }));
+    },
+    schedule: () => show('schedule'),
+    looks: openLooks, titles: openTitlePicker,
+  } } : messaging;
+  const crossoverShop = crossoverScope ? {
+    read: crossovers.read, refresh: crossovers.refresh,
+    onEvent: (eventMessageId: number) => {
+      setMessagesRequest({ tab: 'messages', n: ++messageRequests.current, account: requestAccount, owner: choiceKey, eventMessageId });
+    },
+  } : undefined;
   const content = (id: MenuId) => {
     switch (id) {
       case 'gladiator': return <OwnShowoff actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
@@ -991,13 +1044,17 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         } } : undefined} />}</OwnShowoff>;
       case 'schedule': return owner && !fixture ? <SchedulePanel key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={game.refreshOwner} clock={clock} rules={game.rules}
         parties={partyRead ? { read: partyRead, open: openParty } : undefined} onOpenRoles={rolesOwner ? openRoles : undefined} deepRequest={deepRequest}
-        onOpenBattlePlan={openBattlePlan} onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
+        onOpenBattlePlan={openBattlePlan}
+        raids={raidOwner ? raids : undefined} raidRequest={raidRequest} onOpenHome={() => show('home')}
+        onWatchRaid={activityId => openScene({ kind: 'raid', activityId, from: 'schedule' })}
+        rotations={rotations} onTournaments={() => show('tournaments')}
+        onWatchDeep={activityId => openScene({ kind: 'deep', activityId, from: 'schedule' })} />
         : <SchedulePreview owner={owner} />;
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}
         initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} onSectionRequestHandled={sectionRequestHandled}
         paymentReturn={shownPaymentReturn} onReturnHandled={returnHandled}
-        openLooks={openLooks} seasonShop={seasonScope ? seasonShop : undefined} />
+        openLooks={openLooks} seasonShop={seasonScope ? seasonShop : undefined} crossovers={crossoverShop} />
         : season.pass?.phase === 'sale' ? <VisitorSeasonShop season={seasonShop} /> : null;
       // Anyone browses; the command gateway is a player's only, so a visitor's or a new account's panel cannot send one.
       case 'market': return reads ? <MarketPanel key={ownerId ?? viewer} reads={reads} gateway={viewer === 'player' ? gateway : null} owner={owner} viewer={viewer}
@@ -1013,6 +1070,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onWatchBout={(tournamentId, boutId) => openScene({ kind: 'bout', tournamentId, boutId, from: 'tournaments' })} />;
       case 'results': return <ResultsMenu fixture={fixture} samples={samples} previewFailed={previewError} reads={reads} viewerId={ownerId} clock={clock}
         onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules}
+        raidResults={raids.read?.results}
         soundSeenThroughMs={!fixture && viewingCamp && !modal && !summaryOpen ? owner?.inbox.notificationsSeenMs : undefined} />;
       case 'home': return homeGateway && <HomeOwnerPanel key={homeKey} gateway={homeGateway}
         sleeper={ownActor && homeOverflow?.slotIndex === game.slotIndex && homeOverflow.actorIds.includes(ownActor.gladiatorId) ? ownActor : undefined}
@@ -1034,7 +1092,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       <h1 className={styles.sr}>Cloudiator — Hearthstone Camp</h1>
       <MenuRail menus={menus} state={{ revealed: railShown, open }} place={prefs.place} send={send} onToggle={id => send({ toggle: id })}
         zoom={sceneUnavailable ? null : direction => bridge.emit('camera-zoom', { direction })} />
-      <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={messaging} daily={daily} messagesRequest={currentMessagesRequest}
+      <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={ownerMessaging} daily={daily} messagesRequest={currentMessagesRequest}
         season={seasonScope && owner && viewer === 'player' ? { view: season, scope: seasonScope, gladiatorId: owner.gladiatorId, gateway,
           request: seasonGift, onShop: openSeasonShop, onLooks: openLooks } : undefined}
         visitorSeason={seasonScope ? { view: season, request: seasonGift, onShop: openSeasonShop } : undefined}
@@ -1071,12 +1129,18 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
           </div>}
         </div>
       </div>
-      {away.state && scene === null && !practising && !summaryOpen && <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />}
+      {scene === null && !practising && !summaryOpen && (livingRaid ? <div className={styles.away}>
+        <button type="button" className={styles.awayMain} data-away-main onClick={() => openFromAway({ kind: 'raid', activityId: livingRaid })}>
+          <span className={styles.awayText}><b>{owner?.name}</b></span><span className={styles.awayGo}>Watch live</span></button>
+      </div> : away.state ? <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />
+        : raidOwner && owner && owner.progression.level >= 27 && raids.read?.questStep !== 4 && <div className={styles.away}>
+          <button type="button" className={styles.awayMain} onClick={() => { setRaidRequest(request => request + 1); show('schedule'); }}>
+            <span className={styles.awayText}>{QUEST_NAME}</span></button></div>)}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (
         <MenuSurface key={menu.id} menu={menu} open={menu.id === open} covered={menu.id === open && (covering || (friendsOpen && (compact || friendsCover)) || (partyOpen !== null && (compact || partyCovers)))}
           paged={PAGED_MENUS.has(menu.id) || menu.id === 'home'} wide={menu.id === 'schedule' && game.rules.version === 'v4'}
           onClose={() => {
-            if (menu.id === 'schedule') setDeepRequest(0);
+            if (menu.id === 'schedule') { setDeepRequest(0); setRaidRequest(0); }
             if (menu.id === 'inventory' && seasonShopFocus) openSeasonGift();
             else close(menu.id);
           }}>{content(menu.id)}</MenuSurface>
@@ -1087,8 +1151,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         menuPlace={prefs.place} covered={!!card} onCover={setFriendsCover} onClose={closeFriends} onWatch={friends.watch}
         step={friends.step} resumeReplayId={friends.resumeReplayId} onNavigate={friends.navigate} onPanel={friends.toPanel} />}
         {partyOpen && partyRead && owner && hasV2Economy(game.rules) && <DungeonPartyPanel key={partyOpen.serial} entry={partyOpen.entry} data={partyRead} owner={owner} gateway={gateway}
-          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty} refresh={refreshParties} onOpenRoles={rolesOwner ? openRoles : undefined}
-        onWatch={activityId => openScene({ kind: 'dungeon', activityId, from: 'schedule' })} />}
+          baseStamina={game.rules.activityStamina.dungeon} clock={clock} compact={compact} menuPlace={prefs.place} onCover={setPartyCovers} onClose={closeParty}
+          refresh={refreshPartyAndCalendar} onOpenRoles={rolesOwner ? openRoles : undefined}
+          onWatch={(activityId, site) => openScene({ kind: raidSite(site) ? 'raid' : 'dungeon', activityId, from: 'schedule' })} />}
       {card && <ProfileLayer key={card.n} target={card} world={world} reads={reads} ownerId={ownerId} ownPlace={ownPlace} roster={roster} sceneStatus={game.sceneStatus}
         nowMs={nowMs}
         following={following} menuPlace={prefs.place} onClose={() => closeCard(true)} onCover={setCardCovers} onOpenMenu={id => { closeCard(false); show(id); }}
@@ -1129,6 +1194,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       </main>
       {scene && <SceneOverlay view={scene} gateway={reads} state={game} fixture={fixture} bouts={bouts} tournamentSamples={samples.tournaments} onReplace={replaceScene}
         onClose={() => bridge.emit('return-camp', {})} onWatch={openScene} historyName={historyName}
+        onRaidResults={raidOwner ? () => { cameFrom.current = 'results'; chooseResults({ view: 'rewards' }); show('results'); closeScene(); void raids.refresh(); } : undefined}
         onBackToDeep={owner ? () => { cameFrom.current = 'schedule'; setDeepRequest(request => request + 1); show('schedule'); closeScene(); } : undefined} />}
       {joining.creating && (
         <CreateCharacter key={account ?? 'none'} gateway={gateway} onCreated={joining.created} onDismiss={joining.dismiss} onFocusLost={focusOffer} rules={game.rules} />
@@ -1140,6 +1206,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       {friends.replay && <FriendSparScene replay={friends.replay} readLooks={reads?.looks} onClose={closeFriends} />}
       {titleOpen && pickerOwner && reads && (
         <TitlePicker key={pickerOwner.gladiatorId} owner={pickerOwner} gateway={reads} refresh={refreshTitle} preview={fixture} onWorn={titleAnswered}
+          crossoverEvent={crossovers.read?.event ?? null}
           onClose={closeTitle} />
       )}
       {rolesOpen && owner && <RolePicker key={owner.gladiatorId} owner={owner} rules={game.rules} gateway={gateway} onClose={closeRoles}

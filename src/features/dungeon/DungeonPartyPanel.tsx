@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { DungeonMode, DungeonSiteId } from '@contracts/commands';
-import type { DungeonPartiesRead, DungeonPartyCommand, DungeonPartyInvite } from '@contracts/parties';
+import type { DatedPartyChoice, DatedPartyDestination, DungeonPartiesRead, DungeonPartyCommand, DungeonPartyInvite } from '@contracts/parties';
 import type { PveRoleSummary } from '@contracts/roles';
 import { CATALOG_V2 } from '@domain/catalog-v2';
 import { GatewayReadError, type GameGateway } from '../../lib/api/gateway';
@@ -14,11 +13,13 @@ import { useMinuteNow } from '../schedule/use-minute-now';
 import { HARD_CHALLENGE_HINT, HARD_REST_NOTICE } from '../schedule/HardDifficulty';
 import type { MenuPlace } from '../shell/menu-prefs';
 import { pveRoleLabel } from '../roles/role-text';
+import { RaidTimes } from '../raids/RaidSchedule';
+import { raidCost, raidLevel, raidName, raidSite } from '../raids/raid-state';
 import { afternoonText, dungeonName, INVITE_CLOSED, PARTY_CANCELLED, PARTY_CHANGED, partyInviteText, partyRefusal } from './party-text';
 import styles from './DungeonPartyPanel.module.css';
 
 export type PartyEntry = { kind: 'invite'; invite: DungeonPartyInvite }
-  | { kind: 'pick' | 'roster'; dungeonId: DungeonSiteId; slotIndex: number; dungeonMode?: DungeonMode; difficulty?: 'hard' };
+  | ({ kind: 'pick' | 'roster'; slotIndex: number } & DatedPartyChoice);
 export type ScheduleParties = { read: DungeonPartiesRead; open(entry: PartyEntry, opener: HTMLElement): void };
 
 type Unsent<T> = T extends DungeonPartyCommand ? Omit<T, 'operationId'> : never;
@@ -37,7 +38,7 @@ function Seat({ name, status, level, role, action }: {
 export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, clock, compact, menuPlace, onCover, onClose, onWatch, refresh, onOpenRoles }: {
   entry: PartyEntry; data: DungeonPartiesRead; owner: { gladiatorId: string; name: string }; baseStamina: number;
   gateway: GameGateway; clock: DisplayClock; compact: boolean; menuPlace: MenuPlace;
-  onCover(value: boolean): void; onClose(): void; onWatch(activityId: string): void;
+  onCover(value: boolean): void; onClose(): void; onWatch(activityId: string, destination: DatedPartyDestination): void;
   refresh(): Promise<DungeonPartiesRead | null>;
   onOpenRoles?(opener: HTMLElement): void;
 }) {
@@ -65,15 +66,20 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
     ? currentInvite.version >= inviteRead.invite.version ? currentInvite : inviteRead.invite : undefined;
   const expired = inviteRead?.kind === 'expired' || (inviteRead?.kind === 'ready' && !currentInvite);
   const chosen = entry.kind === 'invite' ? invite ?? (inviteRead?.kind === 'ready' ? inviteRead.invite : entry.invite) : entry;
-  const dungeon = CATALOG_V2.dungeons[chosen.dungeonId];
+  const site = raidSite(chosen.dungeonId) ? chosen.dungeonId : null;
+  const ironwake = site === 'ironwake-redoubt';
+  const dungeon = raidSite(chosen.dungeonId) ? { id: chosen.dungeonId, name: raidName(chosen.dungeonId), requiredLevel: raidLevel(chosen.dungeonId) }
+    : CATALOG_V2.dungeons[chosen.dungeonId];
+  const cost = site ? raidCost(site) : baseStamina;
   const mode = chosen.dungeonMode ?? 'standard';
-  const hard = chosen.difficulty === 'hard';
+  const hard = !site && chosen.difficulty === 'hard';
   const time = afternoonText(chosen.slotIndex, now, clockMode);
   const party = data.party?.slotIndex === chosen.slotIndex && data.party.dungeonId === chosen.dungeonId
     && (data.party.dungeonMode ?? 'standard') === mode && (data.party.difficulty === 'hard') === hard ? data.party : null;
   const departure = data.departure?.slotIndex === chosen.slotIndex && data.departure.dungeonId === chosen.dungeonId ? data.departure : null;
   const leader = party?.members.some(member => member.status === 'leader' && member.gladiatorId === owner.gladiatorId) ?? false;
-  const title = view === 'invite' ? 'Dungeon invite' : view === 'pick' ? 'Choose party' : 'Dungeon party';
+  const title = view === 'invite' ? ironwake ? 'Raid invite' : 'Dungeon invite' : view === 'pick' ? 'Choose party' : ironwake ? 'Raid party' : 'Dungeon party';
+  const times = site && <RaidTimes site={site} slot={chosen.slotIndex} clock={clockMode} now={now} />;
 
   useEffect(() => {
     mounted.current = true;
@@ -172,7 +178,8 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   const context = <p className={styles.context}>{dungeon.name} · {time}</p>;
   const difficulty = (isHard: boolean) => isHard && <p className={styles.copy}>Difficulty · <strong>Hard</strong></p>;
   const consent = hard && <>{difficulty(hard)}<p className={styles.copy}>All players must accept this difficulty.</p></>;
-  const challenge = mode === 'challenge' && <p className={styles.copy}>Party challenge · {hard ? HARD_CHALLENGE_HINT : 'Needs 2 players. Falls back to the standard run.'}</p>;
+  const challenge = mode === 'challenge' && <p className={styles.copy}>{site ? 'Party challenge'
+    : `Party challenge · ${hard ? HARD_CHALLENGE_HINT : 'Needs 2 players. Falls back to the standard run.'}`}</p>;
   let content: ReactNode;
   let announcement = '';
   if (completed) {
@@ -184,9 +191,9 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       : inviteRead?.kind === 'failed' ? <footer className={styles.foot}><button type="button" onClick={() => { setInviteRead(null); setLookup(value => value + 1); }}>Try again</button>{back}</footer>
       : <>
         <p className={styles.context}>{entry.kind === 'invite' && partyInviteText(entry.invite.inviterName, dungeon.id)}</p>
-        <p>{time}</p><p>{baseStamina} base stamina</p>
+        {times ?? <><p>{time}</p><p>{cost} base stamina</p></>}
         {consent}{challenge}
-        <p className={styles.copy}>If you accept, you’ll do this dungeon for one afternoon.</p>
+        <p className={styles.copy}>{ironwake ? 'If you accept, this raid takes your afternoon and evening.' : 'If you accept, you’ll do this dungeon for one afternoon.'}</p>
         <p className={styles.copy}>Your repeating schedule stays the same.</p>
         <footer className={styles.foot}>{invite && <>
           {action('Accept', () => {
@@ -203,7 +210,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       entering: `Your party is entering ${dungeon.name}.`,
       regrouped: 'Your party could not enter together. You joined automatic grouping.',
       cancelled: PARTY_CANCELLED,
-      rest: 'Resting',
+      rest: site ? 'You rested instead. Too few players could enter.' : 'Resting',
     };
     announcement = departure.restReason === 'hard-locked' ? HARD_REST_NOTICE : lines[departure.status];
     content = <>{departure.status === 'preparing' && context}<p className={styles.note}>{announcement}</p>
@@ -215,11 +222,15 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
         <p className={styles.copy}>Roles locked for this run.</p>
         <ul>{departure.members.map(member => <Seat key={member.gladiatorId} name={member.name} role={member.pveRole} />)}</ul>
       </>}
-      {departure.status !== 'preparing' && <footer className={styles.foot}>{watch && action('Watch live', () => onWatch(watch), { primary: true })}{back}</footer>}</>;
+      {departure.status === 'rest' && site && <p>{ironwake ? 'Your attempt is still available. Your evening is free.'
+        : 'Your chest is still available if you haven’t opened it this week.'}</p>}
+      {departure.status !== 'preparing' && <footer className={styles.foot}>{watch && action('Watch live', () => onWatch(watch, chosen.dungeonId), { primary: true })}{back}</footer>}</>;
   } else if (view === 'pick') {
     const friends = data.friends.filter(friend => !party?.members.some(member => member.gladiatorId === friend.gladiatorId));
     const hasRoom = !party || (leader && party.members.length < 3);
-    content = <>{context}<p>Level {dungeon.requiredLevel} · {baseStamina} base stamina</p>
+    content = <>{context}<p>Level {dungeon.requiredLevel} · {cost} base stamina</p>{times}
+      {site && <p className={styles.copy}>Bring at least 2 players. A pair gets a hired fighter.</p>}
+      {ironwake && <p className={styles.copy}>This replaces two slots. You’ll skip your evening activity for this run.</p>}
       {consent}{challenge}
       <p className={styles.copy}>For this run only. Your repeating schedule stays the same.</p>
       <h3>Friends</h3>
@@ -227,8 +238,9 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
         status={friend.level < dungeon.requiredLevel ? `Level ${dungeon.requiredLevel} needed` : undefined}
         action={hasRoom && friend.level >= dungeon.requiredLevel ? action('Invite', () => send(party
           ? { kind: 'invite-to-dungeon-party', partyId: party.id, expectedVersion: party.version, targetGladiatorId: friend.gladiatorId }
-          : { kind: 'create-dungeon-party', dungeonId: dungeon.id, slotIndex: chosen.slotIndex,
-            ...(mode === 'challenge' ? { dungeonMode: mode } : {}), ...(hard ? { difficulty: 'hard' } : {}),
+          : { kind: 'create-dungeon-party', slotIndex: chosen.slotIndex,
+            ...(raidSite(dungeon.id) ? { dungeonId: dungeon.id } : { dungeonId: dungeon.id, ...(hard ? { difficulty: 'hard' as const } : {}) }),
+            ...(mode === 'challenge' ? { dungeonMode: mode } : {}),
             targetGladiatorId: friend.gladiatorId }, friend.name),
         { name: `Invite ${friend.name}`, primary: true }) : undefined} />)}</ul>
       {(!hasRoom || !friends.some(friend => friend.level >= dungeon.requiredLevel)) && <p className={styles.copy}>No friends can join this run.</p>}
@@ -245,7 +257,9 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
         role={member.status === 'pending' ? undefined : member.pveRole}
         action={leader && member.status === 'pending' ? action('Cancel invite', () => send({ kind: 'cancel-dungeon-party-invite',
           partyId: party.id, inviteId: member.inviteId, expectedVersion: party.version }), { name: `Cancel invite for ${member.name}` }) : undefined} />)}
-        {Array.from({ length: Math.max(0, 3 - party.members.length) }, (_, index) => <Seat key={index} name="Open seat" />)}</ul>
+        {Array.from({ length: Math.max(0, 3 - party.members.length) }, (_, index) => site && party.members.length === 2 && party.members.every(member => member.status !== 'pending')
+          ? <Seat key={index} name="Hired fighter" status="Fills an open seat at departure." /> : <Seat key={index} name="Open seat" />)}</ul>
+      {site && party.members.some(member => member.status === 'pending') && <p>Waiting for your party. An invite takes a seat until it’s answered.</p>}
       {ownRole !== undefined && <>
         <div className={styles.entry}>
           <div><strong>Your role</strong><small>{pveRoleLabel(ownRole)}</small></div>
@@ -256,6 +270,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       <p className={styles.copy}>Your party enters when the afternoon starts.</p>
       <p className={styles.copy}>Entry depends on level and stamina.</p>
       <footer className={styles.foot}>
+        {site && back}
         {leader && party.members.length < 3 && action('Invite players', () => changeView('pick'), { primary: true })}
         {leader ? action('Cancel party', () => send({ kind: 'cancel-dungeon-party', partyId: party.id, expectedVersion: party.version }))
           : action('Leave party', () => send({ kind: 'leave-dungeon-party', partyId: party.id, expectedVersion: party.version }))}

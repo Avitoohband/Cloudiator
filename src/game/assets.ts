@@ -21,6 +21,9 @@ import siltgateAtlas from '../../public/assets/expeditions/siltgate-cistern.json
 import ashvaultAtlas from '../../public/assets/expeditions/ashvault-foundry.json';
 import skychainAtlas from '../../public/assets/expeditions/skychain-bastion.json';
 import deepAtlas from '../../public/assets/expeditions/deep.json';
+import ironwakeAtlas from '../../public/assets/raids/ironwake-redoubt.json';
+import aerieAtlas from '../../public/assets/raids/cinder-aerie.json';
+import raidArtAtlas from '../../public/assets/raids/actors.json';
 import effectsAtlas from '../../public/assets/effects/combat.json';
 import iconsAtlas from '../../public/assets/ui/icons.json';
 import looksAtlas from '../../public/assets/ui/looks.json';
@@ -38,6 +41,8 @@ import siltgateMap from '../../public/assets/expeditions/siltgate-cistern-map.js
 import ashvaultMap from '../../public/assets/expeditions/ashvault-foundry-map.json';
 import skychainMap from '../../public/assets/expeditions/skychain-bastion-map.json';
 import deepMap from '../../public/assets/expeditions/deep-map.json';
+import ironwakeMap from '../../public/assets/raids/ironwake-redoubt-map.json';
+import aerieMap from '../../public/assets/raids/cinder-aerie-map.json';
 
 export const ACTIONS = ['idle', 'walk', 'weights', 'practice', 'spar', 'sit', 'eat', 'sleep', 'search', 'attack', 'hit', 'defend', 'evade', 'defeat', 'victory'] as const;
 export type ActionId = (typeof ACTIONS)[number];
@@ -47,7 +52,11 @@ export const PVE_MAP_IDS = ['slatewater-ford', 'cinderstep-pass', 'stormglass-ri
   'siltgate-cistern', 'ashvault-foundry', 'skychain-bastion', 'deep'] as const;
 export type PveMapId = (typeof PVE_MAP_IDS)[number];
 export type DeepArtDepth = 15 | 20 | 25 | 30;
-export type MapId = 'camp' | 'woodland' | 'outpost' | 'mountain' | PveMapId;
+export const RAID_MAP_IDS = ['ironwake-redoubt', 'cinder-aerie'] as const;
+export type RaidMapId = (typeof RAID_MAP_IDS)[number];
+export type ExpeditionMapId = 'woodland' | 'outpost' | 'mountain' | PveMapId;
+export type MapId = 'camp' | ExpeditionMapId;
+export type WorldMapId = MapId | RaidMapId;
 
 export type PropMeta = {
   footprint: { w: number; d: number };
@@ -58,9 +67,9 @@ export type PropMeta = {
   light?: { radius: number; color: string };
 };
 export type FrameRect = { x: number; y: number; w: number; h: number; anchorX: number; anchorY: number; meta?: PropMeta };
-export type AtlasKind = 'actor' | 'tiles' | 'props' | 'environment' | 'effects' | 'icons' | 'looks' | 'backdrop';
+export type AtlasKind = 'actor' | 'tiles' | 'props' | 'environment' | 'effects' | 'icons' | 'looks' | 'backdrop' | 'raid';
 /** A close-up backdrop: the Arena, the tournament arena (Task 28) or an expedition. */
-export type CloseupTheme = 'arena' | 'tournament' | Exclude<MapId, 'camp'>;
+export type CloseupTheme = 'arena' | 'tournament' | ExpeditionMapId;
 export type AtlasDef = { key: string; image: string; data: string; width: number; height: number; kind: AtlasKind; frames: Record<string, FrameRect> };
 export type AnimationDef = { atlas: string; frames: string[]; durationsMs: number[]; loop: boolean };
 export type DirectionalAnimation = { se: string; ne?: string };
@@ -87,17 +96,23 @@ export type ExpeditionLayout = {
   encounters: { index: 1 | 2 | 3 | 4; x: number; y: number; enemyX: number; enemyY: number; facing: Direction; enemyFacing: Direction; creature: string }[];
   searchSpots: TilePoint[]; safePoint: TilePoint;
 };
+export type RaidStageAnchor = TilePoint & {
+  id: string; label: string; minute: number; enemyX: number; enemyY: number; landmark: string;
+};
+export type RaidLayout = { route: TilePoint[]; stages: RaidStageAnchor[]; safePoint: TilePoint; end: TilePoint };
+export type DragonPose = 'idle' | 'inhale' | 'breath' | 'wing' | 'open' | 'defeat' | 'rear';
 export type MapData = {
-  id: MapId; width: number; height: number; tileWidth: number; tileHeight: number;
+  id: WorldMapId; width: number; height: number; tileWidth: number; tileHeight: number;
   tilesAtlas: string; propsAtlas: string; projection: string;
   vertices: string[]; groundFrames: string[]; ground: number[]; walkable: string[];
   props: MapProp[]; zones: MapZone[]; lights: MapLight[]; spawn: TilePoint;
   paths: { nodes: { id: string; x: number; y: number }[]; edges: [string, string][] };
   arena?: { centre: [number, number]; radius: number };
   expedition?: ExpeditionLayout;
+  raid?: RaidLayout;
 };
 export type ProvenanceRecord = { file: string; sha256: string; bytes: number; source: string; generator: string; inputs: string[]; command: string; license: string };
-export type MapFile = { id: MapId; data: string; tilesAtlas: string; propsAtlas: string };
+export type MapFile = { id: WorldMapId; data: string; tilesAtlas: string; propsAtlas: string };
 export type CampAnimalId = 'cat' | 'dog' | 'rabbit' | 'bird';
 export type CampAnimalAction = 'idle' | 'move' | 'react';
 export type CampAnimalRoute = { id: CampAnimalId; priority: number; points: TilePoint[] };
@@ -141,9 +156,9 @@ export type AssetManifest = {
       walk: { tilesPerSecond: number };
     };
     npcs: { id: string; name: string; role: string; atlas: string; animations: Partial<ActorAnimations<'idle' | 'walk' | 'talk' | 'tend'>> }[];
-    creatures: { id: string; name: string; expedition: Exclude<MapId, 'camp'>; atlas: string; animations: Partial<ActorAnimations<CreatureAction>> }[];
+    creatures: { id: string; name: string; expedition: ExpeditionMapId; atlas: string; animations: Partial<ActorAnimations<CreatureAction>> }[];
     /** Creature IDs shown at each destination's encounter markers. */
-    encounterCreatures: Record<Exclude<MapId, 'camp'>, string[]>;
+    encounterCreatures: Record<ExpeditionMapId, string[]>;
     deepCreatures: Record<DeepArtDepth, readonly [string, string, string, string]>;
   };
   effects: Record<EffectId, string>;
@@ -154,6 +169,7 @@ export type AssetManifest = {
   campLife: CampLifeArt;
   campSeasonal: Record<string, CampSeasonalArt>;
   homes: HomeArt;
+  raidArt: { atlas: string; dragon: Record<DragonPose, string>; tavin: string };
   /** Side-on close-up fight view: backdrops (in art pixels) drawn at an integer scale behind two fighters. */
   closeups: {
     atlas: string; width: number; height: number; scale: number;
@@ -192,6 +208,8 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'expeditions/stormglass-ridge.json': stormglassAtlas, 'expeditions/sunbreak-summit.json': sunbreakAtlas,
   'expeditions/siltgate-cistern.json': siltgateAtlas, 'expeditions/ashvault-foundry.json': ashvaultAtlas,
   'expeditions/skychain-bastion.json': skychainAtlas, 'expeditions/deep.json': deepAtlas,
+  'raids/ironwake-redoubt.json': ironwakeAtlas, 'raids/cinder-aerie.json': aerieAtlas,
+  'raids/actors.json': raidArtAtlas,
   'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'battle/closeups.json': closeupsAtlas,
   'homes/room.json': homesAtlas,
 };
@@ -202,6 +220,7 @@ const MAP_DATA: Record<string, unknown> = {
   'expeditions/stormglass-ridge-map.json': stormglassMap, 'expeditions/sunbreak-summit-map.json': sunbreakMap,
   'expeditions/siltgate-cistern-map.json': siltgateMap, 'expeditions/ashvault-foundry-map.json': ashvaultMap,
   'expeditions/skychain-bastion-map.json': skychainMap, 'expeditions/deep-map.json': deepMap,
+  'raids/ironwake-redoubt-map.json': ironwakeMap, 'raids/cinder-aerie-map.json': aerieMap,
 };
 
 let cached: AssetManifest | null = null;
@@ -411,6 +430,15 @@ export function validateMaps(manifest: AssetManifest): string[] {
       for (const enc of e.encounters) {
         if (!reach.has(key(enc.x, enc.y))) errors.push(`${map.id}: encounter ${enc.index} unreachable`);
         if (!at(enc.enemyX, enc.enemyY)) errors.push(`${map.id}: encounter ${enc.index} enemy tile blocked`);
+      }
+    }
+    if (map.raid) {
+      const r = map.raid;
+      for (const p of [r.end, r.safePoint, ...r.route]) if (!reach.has(key(p.x, p.y))) errors.push(`${map.id}: raid point ${p.x},${p.y} unreachable`);
+      for (const stage of r.stages) {
+        if (!reach.has(key(stage.x, stage.y))) errors.push(`${map.id}: stage ${stage.id} unreachable`);
+        if (!at(stage.enemyX, stage.enemyY)) errors.push(`${map.id}: stage ${stage.id} enemy tile blocked`);
+        if (!map.props.some(prop => prop.frame === stage.landmark)) errors.push(`${map.id}: stage ${stage.id} missing landmark ${stage.landmark}`);
       }
     }
   }

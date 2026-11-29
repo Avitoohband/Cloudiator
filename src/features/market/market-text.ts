@@ -206,7 +206,8 @@ export function marketErrorText(code: ApiErrorCode, kind: MarketKind): string {
     case 'unavailable': case 'daily-limit': case 'owned': case 'redeemed': case 'paused':
     case 'player-unavailable': case 'friends-full': case 'requests-full': case 'replay-expired':
     case 'already-in-party': case 'afternoon-started': case 'trophy-unavailable': case 'invite-limit':
-    case 'invite-pair-limit': case 'invite-open-limit': case 'disabled': return 'This request could not be confirmed. Retry the same request.';
+    case 'invite-pair-limit': case 'invite-open-limit': case 'disabled':
+    case 'tournament-conflict': case 'raid-cleared': case 'raid-attempts-used': return 'This request could not be confirmed. Retry the same request.';
     case 'rate-limited': return 'Too many requests right now. Wait a moment, then retry the same request.';
     case 'unauthenticated': return 'Your session has ended. Sign in again to trade.';
     case 'insufficient-funds': return 'Not enough available gold for this purchase. Held fees cannot be spent.';

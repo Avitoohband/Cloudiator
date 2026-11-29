@@ -6,6 +6,8 @@ import { isDungeonPartyCommandKind, type DungeonPartiesRead, type DungeonParties
 import type { PveRolesReadRequest, PveRolesState } from '@contracts/roles';
 import type { HardModeState } from '@contracts/hard-mode';
 import { CATALOG_V2 } from '@domain/catalog-v2';
+import type { RaidOwnerRead, RaidReadRequest, RaidRunRead } from '@contracts/raids';
+import { isRotationCommandKind, isRotationMutationValue, parseScheduleRotationsRead, type RotationReadRequest, type ScheduleRotationsRead } from '@contracts/rotations';
 import type { ReplayLook } from '../../game/replay-looks';
 import type { DeepRead, HistoryCounts, HistoryKind, HistoryPage, MarketPage, OwnFeedback, OwnerState, ResultsPage, SeasonView, StandingRow, StandingsPage, TournamentView, WorldSnapshot } from '@contracts/reads';
 import type { PatchEntry } from '../patch';
@@ -14,6 +16,7 @@ import type { CheckoutRequest, CheckoutResult, SupporterShopReadRequest } from '
 import { isPaymentUuid, ORDER_STATUSES, parseCheckoutRequest } from '@contracts/payments';
 import { isApprovalUrl, parseSupporterShop, readSupporterShop, type SupporterShopRead } from './payments';
 import { parseSeasonPass, type SeasonPass } from './season-pass';
+import { crossoverSearch, parseCrossovers, type CrossoverQuery, type CrossoverRead } from './crossovers';
 export type { SupporterShopRead } from './payments';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
@@ -25,6 +28,8 @@ export { GatewayReadError, type NotificationsRead, type ProfileRead, type Rested
 
 type DeepReadRequest = { kind: 'read-deep' };
 type HardModeReadRequest = { kind: 'read-hard-mode' };
+type SocialRead = FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HardModeReadRequest | HomeRead
+  | PveRolesReadRequest | RaidReadRequest | RotationReadRequest;
 const validDepth = (depth: number): depth is DeepDepth => depth === 15 || depth === 20 || depth === 25 || depth === 30;
 const validIndex = (value: number) => Number.isSafeInteger(value) && value >= 0;
 function checkedDeep(value: DeepRead): DeepRead {
@@ -62,6 +67,7 @@ export interface GameGateway {
   owner(): Promise<OwnerState>;
   supporterShop(): Promise<SupporterShopRead>;
   seasonPass?(): Promise<SeasonPass>;
+  crossovers?(query?: CrossoverQuery): Promise<CrossoverRead>;
   checkout(request: CheckoutRequest): Promise<CheckoutResult>;
   world(): Promise<WorldSnapshot>;
   /** The world's revision and the server's time, and the server's newest patch (`latestPatch`, null when missing or malformed). */
@@ -78,7 +84,10 @@ export interface GameGateway {
   dungeonParties?(targetId?: string): Promise<DungeonPartiesRead>;
   readPveRoles?(): Promise<PveRolesState>;
   readHardMode?(): Promise<HardModeState>;
+  readRotations?(): Promise<ScheduleRotationsRead>;
   deep?(): Promise<DeepRead>;
+  raids?(): Promise<RaidOwnerRead>;
+  raidRun?(activityId: string): Promise<RaidRunRead>;
   homeOwner?(): Promise<HomeOwner>;
   homeNotices?(cursor?: string): Promise<HomeNotices>;
   homeVisit?(inviteId: string): Promise<HomeGuest>;
@@ -205,6 +214,7 @@ type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
 const API_ERROR_CODES: readonly string[] = ['unauthenticated', 'invalid', 'conflict', 'processing', 'insufficient-funds', 'inventory-full', 'sold', 'expired',
   'not-found', 'rate-limited', 'unavailable', 'daily-limit', 'level-required', 'action-limit', 'owned', 'redeemed', 'paused',
   'player-unavailable', 'friends-full', 'requests-full', 'replay-expired', 'already-in-party', 'afternoon-started',
+  'tournament-conflict', 'raid-cleared', 'raid-attempts-used',
   'trophy-unavailable', 'invite-limit', 'invite-pair-limit', 'invite-open-limit', 'disabled'] satisfies readonly ApiErrorCode[];
 /**
  * S-01 (2.0): the free changes, whose success may carry no receipt (nothing changed: `FreeChangeResult`). They share 200 changes a game
@@ -271,12 +281,32 @@ export function createLiveGateway(): GameGateway {
       return result.value;
     } catch (error) { throw error instanceof GatewayReadError ? error : new GatewayReadError('unavailable'); }
   }
+  /** Public Edge read with optional, identity-scoped owner fields. */
+  async function readEdge<T>(path: string, parse: (raw: unknown) => T): Promise<T> {
+    const client = getBrowserClient();
+    if (!client) throw new GatewayReadError('unavailable');
+    const ticket = epoch;
+    try {
+      const before = await client.auth.getSession(), session = before.data.session;
+      if (before.error || (session && (session.expires_at ?? 0) * 1000 <= Date.now())) throw new GatewayReadError('unauthenticated');
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/${path}`, {
+        cache: 'no-store', headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+          ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+      });
+      const result: unknown = await response.json();
+      const after = await client.auth.getSession();
+      if (ticket !== epoch || after.error || after.data.session?.user.id !== session?.user.id) throw new GatewayReadError('unauthenticated');
+      if (response.ok && result && typeof result === 'object' && 'ok' in result && result.ok === true && 'value' in result) return parse(result.value);
+      if (response.status === 401) throw new GatewayReadError('unauthenticated');
+      throw new GatewayReadError('unavailable');
+    } catch (error) { throw error instanceof GatewayReadError ? error : new GatewayReadError('unavailable'); }
+  }
   /**
    * Posts a command to the `game-command` Edge function with the session's token. Refused locally (`sent: false`) without a
    * configured backend, without a live session, or when the request or its JSON answer fails; otherwise the parsed answer
    * and whether its HTTP status was a success (fetch keeps the typed business error envelope on non-2xx statuses).
    */
-  async function post(input: GameCommand | FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HardModeReadRequest | HomeRead | SupporterShopReadRequest | PveRolesReadRequest):
+  async function post(input: GameCommand | SocialRead | SupporterShopReadRequest):
     Promise<{ sent: false; refusal: { ok: false; code: 'unavailable' | 'unauthenticated' } } | { sent: true; result: unknown; httpOk: boolean; status: number }> {
     const client = getBrowserClient();
     if (!client) return { sent: false, refusal: { ok: false, code: 'unavailable' } };
@@ -290,7 +320,7 @@ export function createLiveGateway(): GameGateway {
       return { sent: true, result: await response.json() as unknown, httpOk: response.ok, status: response.status };
     } catch { return { sent: false, refusal: { ok: false, code: 'unavailable' } }; }
   }
-  function readSocial<T>(input: FriendsRead | DungeonPartiesReadRequest | DeepReadRequest | HardModeReadRequest | HomeRead | PveRolesReadRequest): Promise<T> {
+  function readSocial<T>(input: SocialRead): Promise<T> {
     return read(async () => {
       const answer = await post(input);
       if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
@@ -339,6 +369,11 @@ export function createLiveGateway(): GameGateway {
     homeVisit: targetId => readSocial<HomeGuest>({ kind: 'read-homes', pane: 'visit', targetId }),
     readPveRoles: () => readSocial<PveRolesState>({ kind: 'read-pve-roles' }),
     async readHardMode() { return checkedHardMode(await readSocial<HardModeState>({ kind: 'read-hard-mode' })); },
+    async readRotations() {
+      const value = parseScheduleRotationsRead(await readSocial<unknown>({ kind: 'read-rotations' }));
+      if (!value) throw new GatewayReadError('unavailable');
+      return value;
+    },
     async dungeonParties(targetId) {
       const value = await readSocial<DungeonPartiesRead>({ kind: 'read-dungeon-parties', ...(targetId ? { targetId } : {}) });
       if (!Number.isSafeInteger(value.slotIndex) || !Array.isArray(value.invites) || !Array.isArray(value.friends)
@@ -346,6 +381,26 @@ export function createLiveGateway(): GameGateway {
       return value;
     },
     async deep() { return checkedDeep(await readSocial<DeepRead>({ kind: 'read-deep' })); },
+    async raids() {
+      const value = await readSocial<RaidOwnerRead>({ kind: 'read-raids' });
+      if (!validIndex(value.slotIndex) || !validIndex(value.weekStartMs) || !validIndex(value.resetAtMs)
+        || ![0, 1, 2].includes(value.raid?.startsUsed) || typeof value.raid?.cleared !== 'boolean'
+        || typeof value.aerie?.chestTaken !== 'boolean' || !Array.isArray(value.results)
+        || value.results.some(result => !isPaymentUuid(result?.activityId) || !['ironwake-redoubt', 'cinder-aerie'].includes(result?.content)
+          || !['victory', 'defeat'].includes(result?.result) || !Array.isArray(result.rewards?.loot))
+        || ![0, 1, 2, 3, 4].includes(value.questStep)) throw new GatewayReadError('unavailable');
+      return value;
+    },
+    async raidRun(activityId) {
+      if (!isPaymentUuid(activityId)) throw new GatewayReadError('not-found');
+      const value = await readSocial<RaidRunRead>({ kind: 'read-raid-run', activityId });
+      if (value.activityId !== activityId || !validIndex(value.startSlotIndex) || !validIndex(value.endAtMs)
+        || !['ironwake-redoubt', 'cinder-aerie'].includes(value.content) || !['active', 'victory', 'defeat'].includes(value.stage)
+        || !Array.isArray(value.stages) || value.stages.length > (value.content === 'ironwake-redoubt' ? 5 : 4)
+        || value.stages.some((stage, index) => stage?.ordinal !== index + 1 || !validIndex(stage.offsetMs) || !Array.isArray(stage.cues)
+          || !Array.isArray(stage.log?.participants) || !Array.isArray(stage.log.events))) throw new GatewayReadError('unavailable');
+      return value;
+    },
     subscribeSession(listener) {
       const client = getBrowserClient();
       if (!client) return () => {};
@@ -360,16 +415,20 @@ export function createLiveGateway(): GameGateway {
     },
     async command<T>(input: CommandInput): Promise<CommandResult<T>> {
       // A presence has no receipt: it goes through `sendPresence`.
-      if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
+      if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !isRotationCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward',
         'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'claim-season-day', 'claim-season-reward',
-        'plan-deep', 'cancel-deep', 'save-pve-role'].includes(input.kind)) {
+        'plan-deep', 'cancel-deep', 'save-pve-role', 'plan-solo-raid', 'cancel-raid', 'accept-quest', 'finish-quest'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
       }
       const answer = await post(input);
       if (!answer.sent) return answer.refusal;
       const { result, httpOk } = answer;
       if (result && typeof result === 'object' && 'ok' in result) {
+        if (isRotationCommandKind(input.kind) && result.ok === true && httpOk) {
+          if (!('value' in result) || !isRotationMutationValue(result.value)) return { ok: false, code: 'unavailable' };
+          if (!('receiptId' in result)) return { ok: true, receiptId: '', value: result.value as T };
+        }
         if (result.ok === true && httpOk && 'receiptId' in result && typeof result.receiptId === 'string' && 'value' in result) return result as CommandResult<T>;
         // A read mark writes no receipt (like a presence, but it answers a value): its success is `{ ok: true, value: { messageId } }`
         // for the message that was asked. It is reported with an empty receipt id, because it has none and every other command's
@@ -426,24 +485,13 @@ export function createLiveGateway(): GameGateway {
       }
       throw new GatewayReadError('unavailable');
     }),
-    async seasonPass() {
-      const client = getBrowserClient();
-      if (!client) throw new GatewayReadError('unavailable');
-      const ticket = epoch;
-      try {
-        const before = await client.auth.getSession(), session = before.data.session;
-        if (before.error || (session && (session.expires_at ?? 0) * 1000 <= Date.now())) throw new GatewayReadError('unauthenticated');
-        const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/season-pass`, {
-          cache: 'no-store', headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-            ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-        });
-        const result: unknown = await response.json();
-        const after = await client.auth.getSession();
-        if (ticket !== epoch || after.error || after.data.session?.user.id !== session?.user.id) throw new GatewayReadError('unauthenticated');
-        if (response.ok && result && typeof result === 'object' && 'ok' in result && result.ok === true && 'value' in result) return parseSeasonPass(result.value);
-        if (response.status === 401) throw new GatewayReadError('unauthenticated');
-        throw new GatewayReadError('unavailable');
-      } catch (error) { throw error instanceof GatewayReadError ? error : new GatewayReadError('unavailable'); }
+    seasonPass: () => readEdge('season-pass', parseSeasonPass),
+    async crossovers(input) {
+      const query = crossoverSearch(input).toString();
+      const result = await readEdge(query ? `crossovers?${query}` : 'crossovers', parseCrossovers);
+      if ((input?.messageId && result.event && result.event.messageId !== input.messageId)
+        || (result.returnOrder && result.returnOrder.id !== input?.orderId)) throw new GatewayReadError('unavailable');
+      return result;
     },
     async checkout(input) {
       const request = parseCheckoutRequest(input);

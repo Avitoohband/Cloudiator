@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { OwnerState } from '@contracts/reads';
-import { TITLES_V1 } from '@domain/titles';
+import { TITLES_V1, TITLE_FAMILIES } from '@domain/titles';
 import { LATER_TITLES, pickerCounts, pickerGroups, wornStatus } from '@/features/titles/title-picker';
 import { WEAR_REFUSED, keepsWearAttempt, shownWornTitle, wearAttemptFor, type WornAnswer } from '@/features/titles/title-wear';
 import { TitleButton } from '@/features/titles/TitlePicker';
@@ -23,11 +23,11 @@ const names = (rows: readonly { name: string }[]) => rows.map(row => row.name);
 
 describe('the picker', () => {
   // A hand-given title is shown only to its holder. All counts what is shown.
-  it('counts the earned titles and the titles shown: 35, or 36 for a holder of a hand-given one', () => {
-    expect(pickerCounts(aster())).toEqual({ earned: 8, all: 35 });
-    expect(pickerCounts({ titles: [] })).toEqual({ earned: 0, all: 35 });
-    expect(pickerCounts(withAsterAward(aster()))).toEqual({ earned: 9, all: 36 });
-    expect(TITLES_V1).toHaveLength(38);
+  it('counts the earned titles and the titles shown: 36, or 37 for a holder of a hand-given one', () => {
+    expect(pickerCounts(aster())).toEqual({ earned: 8, all: 36 });
+    expect(pickerCounts({ titles: [] })).toEqual({ earned: 0, all: 36 });
+    expect(pickerCounts(withAsterAward(aster()))).toEqual({ earned: 9, all: 37 });
+    expect(TITLES_V1).toHaveLength(39);
   });
 
   it('lists Pioneer after Founder only when held, in both picker tabs and their counts', () => {
@@ -41,8 +41,8 @@ describe('the picker', () => {
         { id: 'pioneer', name: 'Pioneer', rule: 'Created a gladiator before Cloudiator 2.0.', earned: true, progress: null, share: 1 },
       ]);
     }
-    expect(pickerCounts(nonholder)).toEqual({ earned: 8, all: 35 });
-    expect(pickerCounts(holder)).toEqual({ earned: 9, all: 36 });
+    expect(pickerCounts(nonholder)).toEqual({ earned: 8, all: 36 });
+    expect(pickerCounts(holder)).toEqual({ earned: 9, all: 37 });
   });
 
   it('shows a hand-given title only to its holder, in Earned and in All', () => {
@@ -56,7 +56,7 @@ describe('the picker', () => {
     expect(rowsOf(holder, 'all').filter(r => r.id === 'game-master' || r.id === 'high-ground').map(r => r.id)).toEqual(['game-master']);
     // The other hand-given title stays hidden, and Special keeps its catalog order (Game Master after Bannerman).
     expect(pickerGroups(holder, 'all')[0].rows.map(r => r.name)).toEqual(['Founder', 'Old Guard', 'Bannerman', 'Game Master']);
-    expect(rowsOf(holder, 'all')).toHaveLength(36);
+    expect(rowsOf(holder, 'all')).toHaveLength(37);
   });
 
   it('lists the earned titles by family, in the families\' order, leaving out empty families', () => {
@@ -75,15 +75,18 @@ describe('the picker', () => {
     expect(groups.flatMap(g => g.rows).every(row => row.earned && row.progress === null)).toBe(true);
   });
 
-  it('lists all 35 in All, a locked one with its progress', () => {
+  it('lists all 36 in All, a locked one with its progress', () => {
     const groups = pickerGroups(aster(6), 'all');
     expect(groups.map(g => g.family)).toEqual(['Special', 'Expeditions', 'Dungeons', 'Training', 'Arena', 'Tournaments', 'Seasons', 'Gear collection', 'Wealth']);
     const rows = groups.flatMap(g => g.rows);
-    expect(rows.map(r => r.id)).toEqual(TITLES_V1.map(t => t.id).filter(id => !['game-master', 'high-ground', 'pioneer'].includes(id)));
+    expect(rows.map(r => r.id)).toEqual(TITLE_FAMILIES.flatMap(family => TITLES_V1
+      .filter(title => title.family === family.id && !['game-master', 'high-ground', 'pioneer'].includes(title.id))
+      .map(title => title.id)));
     const row = (id: string) => rows.find(r => r.id === id)!;
     expect(row('pathfinder')).toEqual({ id: 'pathfinder', name: 'Pathfinder', rule: '50 expeditions won', earned: false, progress: '34 of 50', share: 0.68 });
     expect(row('troll-slayer').progress).toBe('Opens at level 10');
     expect(row('kingslayer').progress).toBe('Opens at level 12');
+    expect(row('aerie-rescuer')).toMatchObject({ name: 'Aerie rescuer', rule: 'Save Prince Tavin', earned: false });
     expect(row('raiders-bane').progress).toBe('13 of 25');
     expect(row('patrician')).toMatchObject({ earned: false, progress: '1,240 of 4,000', share: 0.31 });
     expect(row('old-guard').progress).toBe('21 of 100 days');
@@ -106,7 +109,7 @@ describe('the picker', () => {
     const owner = aster();
     owner.titles = [...owner.titles, { id: 'outfitter', earnedAtMs: 1, activityId: null, source: 'history', detail: null },
       { id: 'founder', earnedAtMs: 2, activityId: null, source: 'joined', detail: null }];
-    expect(pickerCounts(owner)).toEqual({ earned: 8, all: 35 });
+    expect(pickerCounts(owner)).toEqual({ earned: 8, all: 36 });
     expect(pickerGroups(owner, 'earned').flatMap(g => g.rows)).toHaveLength(8);
     expect(pickerGroups(owner, 'all').flatMap(g => g.rows).some(r => r.id === 'outfitter')).toBe(false);
   });

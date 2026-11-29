@@ -51,6 +51,10 @@ verify_jwt = false
 [functions.season-pass]
 verify_jwt = false
 
+# Public event announcements and optionally verified, owner-scoped history.
+[functions.crossovers]
+verify_jwt = false
+
 # The checkout handler verifies the Google session through Auth and checks exact allowed origins.
 [functions.payment-checkout]
 verify_jwt = false

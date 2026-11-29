@@ -7,8 +7,9 @@ import styles from './PvePicker.module.css';
 
 type ChoiceRow = { choice: ActivityChoice; shut: boolean };
 
-export function PvePicker({ phase, selected, options, onChoose, selectDeep, busy, open, setOpen, ...description }: PickDescription & {
+export function PvePicker({ phase, selected, options, onChoose, selectDeep, selectRaids, selectAerie, busy, open, setOpen, ...description }: PickDescription & {
   phase: Phase; selected: ActivityChoice; options: ChoiceRow[]; onChoose(choice: ActivityChoice): void; selectDeep?: () => void; busy: boolean;
+  selectRaids?: () => void; selectAerie?: () => void;
   open: boolean; setOpen(value: boolean): void;
 }) {
   const controlsId = useId();
@@ -39,6 +40,8 @@ export function PvePicker({ phase, selected, options, onChoose, selectDeep, busy
         </button>;
       })}
       {selectDeep && <button type="button" onClick={() => { selectDeep(); close(); }}>The Deep</button>}
+      {selectAerie && <button type="button" onClick={() => { selectAerie(); close(); }}>The Cinder Aerie</button>}
+      {selectRaids && <button type="button" onClick={() => { selectRaids(); close(); }}>Raids</button>}
     </div>}
   </div>;
 }

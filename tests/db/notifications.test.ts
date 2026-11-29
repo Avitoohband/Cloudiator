@@ -294,8 +294,9 @@ describe('notifications', () => {
     // staminaPotions, the stamina potions drunk this game day and when the next game day starts, and healthPotionsSetAside, the health
     // potions the gladiator's unsettled fights set aside (Task 9b). The 2.0 balance (M41) adds attributeReset and attributeResetUsedAtMs, the
     // free attribute reset (null for a gladiator without one, as this one: no rules switch has run). SQL36 adds the owner's looks and bag slots.
+    // SQL48 (rotations) adds rotationVersion, the owner's rotation plan version.
     expect(Object.keys(state).sort()).toEqual(['appearance', 'attributeReset', 'attributeResetUsedAtMs', 'buildVersion', 'buyBack', 'currentActivity', 'currentBuild', 'dailyReward', 'gladiatorId', 'healthPotionsSetAside', 'inbox', 'inventory', 'inventoryCapacity', 'looks', 'name',
-      'ownedCosmetics', 'pendingBuild', 'processedSlotIndex', 'progression', 'reservedFees', 'restingUntilSlot', 'schedule', 'scheduleVersion', 'stamina', 'staminaPotions', 'titleProgress',
+      'ownedCosmetics', 'pendingBuild', 'processedSlotIndex', 'progression', 'reservedFees', 'restingUntilSlot', 'rotationVersion', 'schedule', 'scheduleVersion', 'stamina', 'staminaPotions', 'titleProgress',
       'titles', 'tournamentOptIn', 'wallets', 'wornTitle']);
     expect(Object.keys(state.inbox as object).sort()).toEqual(['newNotifications', 'notificationsSeenMs', 'readIds', 'sinceMs', 'unread']);
     // And the view is still an invoker view: the owner sees only its own row.

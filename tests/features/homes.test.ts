@@ -1,11 +1,22 @@
 import { expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { homePlacementAction } from '../../supabase/functions/_shared/domain/homes';
+import { HomeTrophyArt } from '../../src/features/homes/HomeRoomArt';
+import { HOME_TROPHY_TEXT } from '../../src/features/homes/home-text';
 import { watchHomeVisit, type HomeVisitState } from '../../src/features/homes/home-visit';
 
 const invitation = {
   hostName: 'Galen', tier: 2 as const, placements: [{ spot: 2, trophyId: 'wanderer' as const }],
   serverTimeMs: 5_000, expiresAtMs: 65_000,
 };
+
+it('gives the Aerie rescue trophy its Home label, requirement and art', () => {
+  const trophy = 'aerie-rescuer';
+  expect(HOME_TROPHY_TEXT[trophy]).toEqual({ name: 'Tavin’s signal lantern', need: 'Save Prince Tavin' });
+  const icon = renderToStaticMarkup(createElement(HomeTrophyArt, { trophy }));
+  expect(icon).toContain('background-image:url(/assets/homes/room.');
+});
 
 it('moves an already displayed trophy, swaps into occupied spots, and leaves the same spot alone', () => {
   const positions = [{ spot: 1, trophyId: 'wanderer' as const }, { spot: 2, trophyId: 'victor' as const }];

@@ -1,0 +1,11 @@
+.detail { padding: 16px; }
+.detail h3, .detail h4 { margin: 0 0 8px; color: #f5dfa5; }
+.detail h3 { font: 700 1.3rem Georgia, serif; }
+.detail h4 { font-size: 1rem; }
+.detail p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.objective { padding: 12px; margin: 12px 0; border: 1px solid #675831; border-radius: 8px; background: #272319; }
+.objective > :last-child { margin-bottom: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail button { min-height: 44px; padding: 8px 12px; color: #f6e2ad; background: #352e21; border: 1px solid #8a6e38; border-radius: 8px; font: inherit; cursor: pointer; }
+.detail button:focus-visible, .detail h3:focus-visible { outline: 2px solid #f3d18a; outline-offset: 2px; }
+@media (max-width: 480px) { .actions > button { width: 100%; } }

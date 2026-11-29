@@ -94,7 +94,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   visitorSeason?: { view: SeasonPassView; request: GiftSeasonRequest | null; onShop(): void };
   onOpenSeasonSheet?(): void;
   /** Opens the messages panel on Notifications, or (patch 1.9) on My feedback. */
-  messagesRequest?: Pick<MessagesRequest, 'tab' | 'n' | 'row'> | null;
+  messagesRequest?: Pick<MessagesRequest, 'tab' | 'n' | 'row' | 'eventMessageId'> | null;
   /** The server's newest patch (the sync's): ahead of this build, the menu offers Reload. */
   latestPatch?: string | null;
   /** Opens the change-look dialog from the look note's Change look button (the messages panel closes first; the shell owns the dialog). */
@@ -257,7 +257,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
             if (popover !== 'daily') onOpenSeasonSheet?.();
             setPopover(popover === 'daily' ? null : 'daily');
           }} />}
-        {messaging && inbox && <MessagesButton key={`${owner?.gladiatorId}:${requestedTab?.n ?? 'ordinary'}`} initialTab={requestedTab?.tab} initialRow={requestedTab?.row} inbox={inbox} {...messaging}
+    {messaging && inbox && <MessagesButton key={`${owner?.gladiatorId}:${requestedTab?.n ?? 'ordinary'}`} initialTab={requestedTab?.tab} initialRow={requestedTab?.row}
+      initialEventMessageId={requestedTab?.eventMessageId} inbox={inbox} {...messaging}
           watch={messaging.watch ? { kept: messaging.watch.kept, open: note => { setPopover(null); messaging.watch!.open(note); } } : undefined} changeLook={onChangeLook} open={popover === 'messages'} panelId={messagesId}
           social={messaging.social ? { load: messaging.social.load, open: row => { setPopover(null); messaging.social!.open(row); } } : undefined}
           dungeonInvites={messaging.dungeonInvites ? { items: messaging.dungeonInvites.items, open: invite => { setPopover(null); messaging.dungeonInvites!.open(invite); } } : undefined}

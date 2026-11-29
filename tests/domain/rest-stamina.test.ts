@@ -6,7 +6,7 @@ import { validateBuild } from '@domain/build';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { activityCost, deriveStats } from '@domain/stats';
-import { activityCosts, projectRest, restHint, restingGain, restingGainText, type ActivityCosts } from '../../src/features/schedule/rest-stamina';
+import { activityCosts, calendarVerdicts, projectRest, restHint, restingGain, restingGainText, type ActivityCosts } from '../../src/features/schedule/rest-stamina';
 import { itemFixture, ownerFixture } from '../fixtures/domain';
 
 // Patch A item 6: what a Rest gives back. Written apart from the code: a slot is 80 minutes from the epoch, and slot n is phase
@@ -18,6 +18,65 @@ const evening = EVENING_SLOT * SLOT + 25 * 60_000;
 
 const BASE: ActivityCosts = { training: 20, expedition: 30, arena: 25, tournament: 25, rest: 0 };
 const day: Schedule = { morning: { kind: 'training' }, afternoon: { kind: 'expedition', expeditionId: 'woodland' }, evening: { kind: 'rest' } };
+
+describe('calendarVerdicts', () => {
+  it('walks effective dated choices in order and uses the next day’s recovery and Training count', () => {
+    const forecast = calendarVerdicts({
+      nowMs: morning, owner: { ...owner(60), settledTrainings: { beforeSlotIndex: MORNING_SLOT, count: 0 } },
+      costs: { ...BASE, dungeon: 40, deep: 45, tournament: 0 }, rules: RULES_V2, tournamentOptIn: false,
+      choices: [
+        { slotIndex: AFTERNOON_SLOT, choice: { kind: 'deep', depth: 15 } },
+        { slotIndex: EVENING_SLOT, choice: { kind: 'arena' } },
+        { slotIndex: EVENING_SLOT + 1, choice: { kind: 'training' } },
+        { slotIndex: EVENING_SLOT + 2, choice: { kind: 'training' } },
+        { slotIndex: EVENING_SLOT + 3, choice: { kind: 'training' } },
+        { slotIndex: EVENING_SLOT + 4, choice: { kind: 'training' } },
+      ],
+    });
+    expect(forecast.get(AFTERNOON_SLOT)).toEqual({ kind: 'runs', after: 15 });
+    expect(forecast.get(EVENING_SLOT)).toEqual({ kind: 'stamina', needs: 25, has: 15 });
+    expect(forecast.get(EVENING_SLOT + 1)).toEqual({ kind: 'runs', after: 84 });
+    expect(forecast.get(EVENING_SLOT + 3)).toEqual({ kind: 'limit' });
+    expect(forecast.get(EVENING_SLOT + 4)).toEqual({ kind: 'runs', after: 84 });
+  });
+
+  it('stops making claims after a missing slot or a pending gear change', () => {
+    for (const gear of [false, true]) {
+      const forecast = calendarVerdicts({
+        nowMs: morning, owner: { ...owner(60), pendingBuild: gear ? pendingAt(EVENING_SLOT) : null }, costs: BASE,
+        choices: [
+          { slotIndex: AFTERNOON_SLOT, choice: { kind: 'rest' } },
+          ...(gear ? [{ slotIndex: EVENING_SLOT, choice: { kind: 'rest' } } as const] : []),
+          { slotIndex: EVENING_SLOT + 1, choice: { kind: 'rest' } },
+          { slotIndex: EVENING_SLOT + 2, choice: { kind: 'training' } },
+        ],
+      });
+      expect(forecast.get(AFTERNOON_SLOT)).toEqual({ kind: 'runs', after: 104 });
+      expect(forecast.get(EVENING_SLOT)).toBeUndefined();
+      expect(forecast.get(EVENING_SLOT + 1)).toBeUndefined();
+      expect(forecast.get(EVENING_SLOT + 2)).toBeUndefined();
+    }
+  });
+
+  it('charges the Ironwake start once and withholds the evening forecast if the afternoon cannot start', () => {
+    const plan = { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo' } as const;
+    const choices = [{ slotIndex: AFTERNOON_SLOT, choice: { ...plan, segment: 1 } },
+      { slotIndex: EVENING_SLOT, choice: { ...plan, segment: 2 } }] as const;
+    const costs = { ...BASE, ironwakeRaid: 72, aerieRaid: 48 };
+    const enough = calendarVerdicts({ nowMs: morning, owner: owner(80), costs, choices });
+    expect(enough.get(AFTERNOON_SLOT)).toEqual({ kind: 'runs', after: 8 });
+    expect(enough.get(EVENING_SLOT)).toEqual({ kind: 'runs', after: 8 });
+    const short = calendarVerdicts({ nowMs: morning, owner: owner(70), costs, choices });
+    expect(short.get(AFTERNOON_SLOT)).toEqual({ kind: 'stamina', needs: 72, has: 70 });
+    expect(short.has(EVENING_SLOT)).toBe(false);
+    const aerie = calendarVerdicts({ nowMs: morning, owner: owner(80), costs, choices: [
+      { slotIndex: AFTERNOON_SLOT, choice: { kind: 'raid', content: 'cinder-aerie', mode: 'challenge', segment: 1 } },
+      { slotIndex: EVENING_SLOT, choice: { kind: 'arena' } },
+    ] });
+    expect(aerie.get(AFTERNOON_SLOT)).toEqual({ kind: 'runs', after: 32 });
+    expect(aerie.get(EVENING_SLOT)).toEqual({ kind: 'runs', after: 7 });
+  });
+});
 
 /** An owner at `stamina` (of 104) whose current activity is `kind`, in the slot `slot` (the one already paid and processed). */
 function owner(stamina: number, kind: 'training' | 'rest' | 'expedition' = 'training', slot = MORNING_SLOT): Pick<OwnerState, 'stamina' | 'currentActivity' | 'pendingBuild' | 'processedSlotIndex'> {

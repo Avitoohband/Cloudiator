@@ -24,10 +24,13 @@ export type PartyReplayFrame = {
   readonly result: PartyReplayResult | null;
 };
 
-const groupsByLog = new WeakMap<PartyBattleLog, readonly PartyReplayGroup[]>();
+type PartyReplayLog = Pick<PartyBattleLog, 'events' | 'participants' | 'durationMs'>
+  & Partial<Pick<PartyBattleLog, 'tieBreakReason' | 'finalHp'>>;
+
+const groupsByLog = new WeakMap<PartyReplayLog, readonly PartyReplayGroup[]>();
 
 /** The revealed event sequence is chronological. Every event at a timestamp advances as one group. */
-export function groupPartyReplay(log: PartyBattleLog): readonly PartyReplayGroup[] {
+export function groupPartyReplay(log: PartyReplayLog): readonly PartyReplayGroup[] {
   const cached = groupsByLog.get(log);
   if (cached) return cached;
 
@@ -50,7 +53,7 @@ export function groupPartyReplay(log: PartyBattleLog): readonly PartyReplayGroup
 }
 
 /** Reconstruct the frame from the log at any position, including after seeking backwards. */
-export function reducePartyReplay(log: PartyBattleLog, throughMs: number): PartyReplayFrame {
+export function reducePartyReplay(log: PartyReplayLog, throughMs: number): PartyReplayFrame {
   const through = Math.min(log.durationMs, Math.max(0, Number.isNaN(throughMs) ? 0 : throughMs));
   const hp = log.participants.map(participant => participant.initialHealth);
   const indices = new Map(log.participants.map((participant, index) => [participant.id, index]));
@@ -64,7 +67,7 @@ export function reducePartyReplay(log: PartyBattleLog, throughMs: number): Party
     appliedEvents += next.events.length;
     for (const event of next.events) {
       if (event.kind === 'victory') {
-        result = { winnerSide: event.winnerSide, victoryReason: event.reason, tieBreakReason: log.tieBreakReason };
+        result = { winnerSide: event.winnerSide, victoryReason: event.reason, tieBreakReason: log.tieBreakReason ?? null };
       } else if (event.kind === 'attack' || event.kind === 'potion') {
         const target = indices.get(event.kind === 'potion' ? event.drinkerId : event.defenderId);
         if (target !== undefined) hp[target] = event.healthAfter;
@@ -74,7 +77,7 @@ export function reducePartyReplay(log: PartyBattleLog, throughMs: number): Party
 
   return {
     throughMs: through,
-    hp: result ? [...log.finalHp] : hp,
+    hp: result && log.finalHp ? [...log.finalHp] : hp,
     maxHp: log.participants.map(participant => participant.maxHealth),
     groupIndex: group?.index ?? -1,
     group,

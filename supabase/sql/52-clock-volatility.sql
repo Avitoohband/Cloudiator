@@ -169,7 +169,7 @@ begin
     'asOfMs',as_of_ms,'coverageStartMs',covered_from,'coverageEndMs',covered_until,'rows',counts);
 end $$;
 
--- 50-raids.sql:287
+-- 50-raids.sql:283 at e9306df
 create or replace function private.raid_week_refusal(owner uuid,target bigint) returns text
 language sql volatile security invoker set search_path='' as $$
   select case when w.pending_run_id is not null or w.attempt_reveals_at_ms>least(target*4800000,private.planning_now_ms()) then 'processing'
@@ -178,7 +178,7 @@ language sql volatile security invoker set search_path='' as $$
     and w.week_start_ms=private.pve30_week_start(target)
 $$;
 
--- 50-raids.sql:337
+-- 50-raids.sql:333 at e9306df
 create or replace function private.raid_ready(gid uuid,choice jsonb,target bigint) returns boolean
 language sql volatile security invoker set search_path='' as $$
   select exists(select 1 from private.raid_slot_claims c join private.raid_bookings b on b.id=c.booking_id

@@ -203,6 +203,20 @@ const SERVICE_ROLE = [
   'column private.payment_events.audit_at_ms: UPDATE',
   'column private.payment_events.outcome_kind: UPDATE',
   'column private.payment_events.received_at_ms: UPDATE',
+  'column private.raid_bookings.status: UPDATE',
+  'column private.raid_bookings.version: UPDATE',
+  'column private.raid_quest_progress.accepted_at_ms: UPDATE',
+  'column private.raid_quest_progress.rescue_activity_id: UPDATE',
+  'column private.raid_quest_progress.skychain_activity_id: UPDATE',
+  'column private.raid_quest_progress.turned_in_at_ms: UPDATE',
+  'column private.raid_run_members.evening_activity_id: UPDATE',
+  'column private.raid_runs.afternoon: UPDATE',
+  'column private.raid_runs.evening: UPDATE',
+  'column private.raid_weeks.attempt_reveals_at_ms: UPDATE',
+  'column private.raid_weeks.chest_activity_id: UPDATE',
+  'column private.raid_weeks.cleared: UPDATE',
+  'column private.raid_weeks.pending_run_id: UPDATE',
+  'column private.raid_weeks.starts_used: UPDATE',
   'column private.social_send_limits.created_at: UPDATE',
   // Patch 1.9 (M34): the backend answers feedback (public.review_feedback moves an item to read or answered, and records its answer)
   // and posts the team reply itself (only the columns a reply sets); a buy back marks its sale bought back.
@@ -266,13 +280,16 @@ const SERVICE_ROLE = [
   'function private.close_season(bigint, bigint): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): settlement takes the drunk health potions from the stacks still held.
   'function private.consume_health_potions(uuid, integer): EXECUTE',
+  'function private.cosmetic_event_now(): EXECUTE',
   'function private.coupon_code_digest(text): EXECUTE',
+  'function private.crossover_activity_title(): EXECUTE',
   'function private.dependencies_ready(uuid): EXECUTE',
   'function private.dungeon_party_active(uuid, bigint): EXECUTE',
   'function private.dungeon_party_required_level(text): EXECUTE',
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
   'function private.economy_tournament_slot(bigint): EXECUTE',
   'function private.evening_rating_gain(bigint, bigint): EXECUTE',
+  'function private.event_sale_refusal(text, timestamp with time zone): EXECUTE',
   'function private.expedition_rewards(uuid, jsonb): EXECUTE',
   'function private.expire_seller_listings(uuid, bigint): EXECUTE',
   'function private.founder_cutoff_ms(): EXECUTE',
@@ -329,6 +346,7 @@ const SERVICE_ROLE = [
   'function private.index_league_v3(bigint, bigint, numeric): EXECUTE',
   'function private.initial_schedule_revision(): EXECUTE',
   'function private.inventory_command(uuid, uuid, jsonb, text): EXECUTE',
+  'function private.is_event_skin_sku(text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
   'function private.league_rank(text): EXECUTE',
   'function private.live_home_invites(uuid, boolean, timestamp with time zone): EXECUTE',
@@ -376,18 +394,43 @@ const SERVICE_ROLE = [
   'function private.pve_role_level(integer): EXECUTE',
   'function private.pve_snapshot(uuid, bigint, integer, jsonb, text): EXECUTE',
   'function private.pve_valid_role(jsonb): EXECUTE',
+  'function private.raid_accept_segment(uuid, jsonb): EXECUTE',
+  'function private.raid_add_claims(uuid, uuid, bigint, text): EXECUTE',
+  'function private.raid_admission_enabled(bigint): EXECUTE',
+  'function private.raid_checkpoint_afternoon(uuid): EXECUTE',
+  'function private.raid_continuing(uuid, bigint): EXECUTE',
+  'function private.raid_final_plan(private.raid_runs): EXECUTE',
+  'function private.raid_is_afternoon_checkpoint(uuid): EXECUTE',
+  'function private.raid_level(text): EXECUTE',
+  'function private.raid_prepare_jobs(uuid, uuid): EXECUTE',
+  'function private.raid_quest_step(uuid): EXECUTE',
+  'function private.raid_ready(uuid, jsonb, bigint): EXECUTE',
+  'function private.raid_segment_input(private.raid_runs, integer): EXECUTE',
+  'function private.raid_settlement_input(uuid): EXECUTE',
+  'function private.raid_settlement_result(uuid, jsonb): EXECUTE',
+  'function private.raid_skychain_proof(uuid, uuid): EXECUTE',
+  'function private.raid_slot_conflict(uuid, bigint, uuid): EXECUTE',
+  'function private.raid_start_bookings(bigint): EXECUTE',
+  'function private.raid_tournament_conflict(uuid, bigint): EXECUTE',
+  'function private.raid_week_refusal(uuid, bigint): EXECUTE',
   'function private.receipted_command_kinds(): EXECUTE',
   // Titles (M28): the ownership measures, recomputed by the item triggers inside the backend's writes.
   'function private.refresh_item_counters(uuid): EXECUTE',
   // Task 23.3 latency fix (M19): public.claim_jobs, which runs as service_role, asks whether a settlement waits only on due reveals.
   'function private.released_by_due_reveals(uuid, bigint): EXECUTE',
+  'function private.resolve_schedule_slot(uuid, uuid, bigint, text, boolean): EXECUTE',
   'function private.resume_operator_job(uuid): EXECUTE',
+  'function private.rotation_calendar_value(uuid, bigint): EXECUTE',
+  'function private.rotation_choice_reason(jsonb, text, text, bigint): EXECUTE',
+  'function private.rotation_entry_reason(jsonb, text, text, bigint, uuid): EXECUTE',
+  'function private.rotation_plan_for_slot(private.schedule_rotations, bigint): EXECUTE',
   // 2.0 balance (SQL35 section 1, M41): the v2-or-later capabilities test the restated boundary, pairing and command functions call.
   'function private.rules_at_least_v2(text): EXECUTE',
   'function private.safe_battle_log(jsonb): EXECUTE',
   'function private.safe_integer(jsonb, numeric): EXECUTE',
   'function private.safe_party_log(jsonb): EXECUTE',
   'function private.safe_pve_log(jsonb, jsonb, boolean): EXECUTE',
+  'function private.safe_pve_log(jsonb, jsonb, boolean, boolean): EXECUTE',
   'function private.safe_settlement(jsonb): EXECUTE',
   'function private.schedule_effective_slot(text, bigint): EXECUTE',
   'function private.season_bounds(bigint): EXECUTE',
@@ -449,9 +492,9 @@ const SERVICE_ROLE = [
   'function public.coordinate_work(): EXECUTE',
   'function public.create_gladiator(uuid, uuid, jsonb): EXECUTE',
   'function public.create_listing(uuid, uuid, jsonb): EXECUTE',
+  'function public.crossovers_read(uuid, bigint, uuid, uuid): EXECUTE',
   'function public.deep_command(uuid, uuid, jsonb): EXECUTE',
   'function public.deep_read(uuid): EXECUTE',
-  'function public.hard_mode_read(uuid): EXECUTE',
   'function public.discard_item(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command drink-stamina-potion, backend only like claim_daily_reward.
   'function public.drink_stamina_potion(uuid, uuid, jsonb): EXECUTE',
@@ -471,6 +514,7 @@ const SERVICE_ROLE = [
   // S-02 (2.0): the two history functions every reader calls (CLIENT_FUNCTIONS); the backend may call them too.
   'function public.gladiator_history_page(uuid, text, bigint, text): EXECUTE',
   'function public.gladiator_history_tally(uuid): EXECUTE',
+  'function public.hard_mode_read(uuid): EXECUTE',
   'function public.homes_command(uuid, uuid, jsonb): EXECUTE',
   'function public.homes_read(uuid, text, text, uuid): EXECUTE',
   'function public.mark_payment_checked(uuid): EXECUTE',
@@ -479,6 +523,9 @@ const SERVICE_ROLE = [
   'function public.pve_roles_command(uuid, uuid, jsonb): EXECUTE',
   'function public.pve_roles_read(uuid): EXECUTE',
   'function public.queue_build(uuid, uuid, jsonb): EXECUTE',
+  'function public.raid_run_read(uuid, uuid): EXECUTE',
+  'function public.raids_command(uuid, uuid, jsonb): EXECUTE',
+  'function public.raids_read(uuid): EXECUTE',
   // Game messages (M25): marking a message read, backend only and without a receipt. post_message, hide_message and
   // valid_message_body (the table's CHECK, run as the owner) are operator-only: no client role and not service_role.
   'function public.read_message(uuid, bigint): EXECUTE',
@@ -489,8 +536,10 @@ const SERVICE_ROLE = [
   // Patch 1.9 (M34, M36): the feedback actions behind the game-info Edge function: an editor's (the allowlist is SQL's check) or the
   // MCP credential's (list, mark read, suggest; never answer). M36 replaced M34's (uuid, jsonb) with the caller kind, as edit_game_info.
   'function public.review_feedback(uuid, boolean, jsonb): EXECUTE',
+  'function public.rotation_command(uuid, uuid, jsonb): EXECUTE',
   // Patch 2.0 (M40): the command salvage-item, backend only like drink_stamina_potion.
   'function public.salvage_item(uuid, uuid, jsonb): EXECUTE',
+  'function public.schedule_rotations_read(uuid): EXECUTE',
   'function public.season_pass_command(uuid, uuid, jsonb): EXECUTE',
   'function public.season_pass_state(uuid): EXECUTE',
   // Notifications (M25): marking the player's own results seen, backend only and without a receipt, like read_message.
@@ -521,20 +570,21 @@ const SERVICE_ROLE = [
   // private.charge_command_day.
   'relation private.command_days: INSERT,SELECT,UPDATE',
   'relation private.coordinator: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.cosmetic_event_offers: SELECT',
+  'relation private.cosmetic_events: SELECT',
   // 2.0 payments (SQL36 section 6): redeem_coupon updates the UTC-day failure counter and the coupon's use count, and records a redemption.
   'relation private.coupon_failures: INSERT,SELECT,UPDATE',
   'relation private.coupon_redemptions: INSERT,SELECT',
   'relation private.coupons: SELECT,UPDATE',
   'relation private.deep_attempts: DELETE,INSERT,SELECT',
   'relation private.deep_bookings: DELETE,INSERT,SELECT',
-  'relation private.hard_mode_dungeon_claims: INSERT,SELECT',
-  'relation private.hard_mode_unlocks: INSERT,SELECT',
   'relation private.dispatch_log: SELECT',
   'relation private.dungeon_parties: DELETE,INSERT,SELECT',
   'relation private.dungeon_party_members: DELETE,INSERT,SELECT',
   'relation private.dungeon_results: DELETE,INSERT,SELECT',
   'relation private.dungeon_run_members: DELETE,INSERT,SELECT',
   'relation private.dungeon_runs: DELETE,INSERT,SELECT',
+  'relation private.event_title_days: INSERT,SELECT',
   'relation private.expedition_plans: DELETE,INSERT,SELECT',
   // S-01 (2.0, M38): each account's free-change budget (game day and count), upserted by private.charge_free_change.
   'relation private.free_changes: INSERT,SELECT,UPDATE',
@@ -546,6 +596,8 @@ const SERVICE_ROLE = [
   'relation private.game_info_audit: INSERT',
   'relation private.game_info_drafts: SELECT,UPDATE',
   'relation private.game_info_editors: SELECT',
+  'relation private.hard_mode_dungeon_claims: INSERT,SELECT',
+  'relation private.hard_mode_unlocks: INSERT,SELECT',
   'relation private.home_invites: DELETE,INSERT,SELECT',
   'relation private.home_placements: DELETE,INSERT,SELECT',
   'relation private.home_settings: SELECT',
@@ -575,8 +627,16 @@ const SERVICE_ROLE = [
   'relation private.pve_role_presets: INSERT,SELECT,UPDATE',
   'relation private.pve_role_progress: INSERT,SELECT,UPDATE',
   'relation private.pve_role_selection: INSERT,SELECT,UPDATE',
+  'relation private.raid_bookings: DELETE,INSERT,SELECT',
+  'relation private.raid_quest_progress: DELETE,INSERT,SELECT',
+  'relation private.raid_run_members: DELETE,INSERT,SELECT',
+  'relation private.raid_runs: DELETE,INSERT,SELECT',
+  'relation private.raid_slot_claims: DELETE,INSERT,SELECT',
+  'relation private.raid_weeks: DELETE,INSERT,SELECT',
   'relation private.retention_state: SELECT',
   'relation private.rules_versions: SELECT',
+  'relation private.schedule_day_overrides: DELETE,INSERT,SELECT,UPDATE',
+  'relation private.schedule_rotations: INSERT,SELECT,UPDATE',
   'relation private.scheduler: SELECT',
   'relation private.season_awards: INSERT,SELECT',
   'relation private.season_epoch: SELECT',
@@ -1554,6 +1614,24 @@ describe('release access matrix', () => {
     }
   });
 
+  it('keeps cosmetic event config and progress private and the read RPC service-only', async () => {
+    for (const name of ['private.cosmetic_events', 'private.cosmetic_event_offers', 'private.event_title_days']) {
+      expect(await sql`select relrowsecurity as rls,has_table_privilege('anon',oid,'SELECT') as anon,
+        has_table_privilege('authenticated',oid,'SELECT') as authenticated from pg_class where oid=${name}::regclass`)
+        .toEqual([{ rls: true, anon: false, authenticated: false }]);
+    }
+    const ownerFunctions = ['private.stage_cosmetic_event(text,timestamp with time zone,timestamp with time zone,text)',
+      'private.publish_cosmetic_event(text)', 'private.cancel_cosmetic_event(text)', 'private.hide_cosmetic_event(text)',
+      'private.set_cosmetic_event_checkout_paused(text,boolean)', 'private.purge_event_title_days(integer)',
+      'private.replace_cancelled_cosmetic_event(text,text,timestamp with time zone,timestamp with time zone,text)'];
+    for (const signature of ['public.crossovers_read(uuid,bigint,uuid,uuid)', ...ownerFunctions]) {
+      expect(await sql`select prosecdef as definer,proconfig as config,
+        has_function_privilege('anon',oid,'EXECUTE') as anon,has_function_privilege('authenticated',oid,'EXECUTE') as authenticated,
+        has_function_privilege('service_role',oid,'EXECUTE') as service from pg_proc where oid=${signature}::regprocedure`)
+        .toEqual([{ definer: false, config: ['search_path=""'], anon: false, authenticated: false, service: !ownerFunctions.includes(signature) }]);
+    }
+  });
+
   it('keeps all three PvE role stores private and returns only the verified actor’s seeded role state', async () => {
     const tables = ['private.pve_role_selection', 'private.pve_role_presets', 'private.pve_role_progress'];
     const endpoints = ['public.pve_roles_read(uuid)', 'public.pve_roles_command(uuid, uuid, jsonb)'];
@@ -1607,6 +1685,23 @@ describe('release access matrix', () => {
       for (const table of tables) {
         expect((await client.schema('private').from(table.split('.')[1]).select('*')).error?.code).toBe('PGRST106');
       }
+    }
+  });
+
+  it('requires the verified backend path for rotation and dated override storage and RPCs', async () => {
+    const tables = ['private.schedule_rotations', 'private.schedule_day_overrides'];
+    const endpoints = ['public.schedule_rotations_read(uuid)', 'public.rotation_command(uuid, uuid, jsonb)'];
+    expect((await audit()).filter(row => CLIENT_ROLES.includes(row.grantee)
+      && (tables.includes(relationOf(row.object)) || endpoints.includes(row.object)))).toEqual([]);
+    for (const table of tables) {
+      expect(await sql`select c.relrowsecurity as rls,p.polname as policy,
+        array(select pg_get_userbyid(role) from unnest(p.polroles) role) as roles
+        from pg_class c join pg_policy p on p.polrelid=c.oid where c.oid=${table}::regclass`)
+        .toEqual([{ rls: true, policy: 'backend_only', roles: ['service_role'] }]);
+    }
+    for (const signature of endpoints) {
+      expect(await sql`select prosecdef as definer,proconfig as config from pg_proc where oid=to_regprocedure(${signature})`)
+        .toEqual([{ definer: false, config: ['search_path=""'] }]);
     }
   });
 

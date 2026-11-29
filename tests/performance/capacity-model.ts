@@ -92,6 +92,7 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'private.bot_slot_duty': { retention: 'detail' },
   'private.boundary_members': { retention: 'detail' }, 'private.expedition_plans': { retention: 'detail' },
   'private.dungeon_runs': { retention: 'detail' }, 'private.dungeon_run_members': { retention: 'detail' },
+  'private.raid_runs': { retention: 'detail' }, 'private.raid_run_members': { retention: 'detail' },
   'private.dungeon_results': { retention: 'detail' }, 'public.dungeon_fights': { retention: 'detail' },
   'private.job_attempts': { retention: 'detail' }, 'private.job_dependencies': { retention: 'detail' },
   'private.jobs': { retention: 'detail', compactAfterSlots: JOB_PAYLOAD_SLOTS },
@@ -108,6 +109,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   'public.operation_receipts': { retention: 'permanent', compactAfterSlots: RETENTION.summarySlots },
   'public.gladiators': { retention: 'player' }, 'public.builds': { retention: 'player' }, 'public.schedules': { retention: 'player' },
   'public.schedule_revisions': { retention: 'player' }, 'public.wallets': { retention: 'player' }, 'private.wallet_checkpoints': { retention: 'player' },
+  // SQL48: one bounded rotation row and at most four dated override rows per character.
+  'private.schedule_rotations': { retention: 'player' }, 'private.schedule_day_overrides': { retention: 'player' },
   'public.item_instances': { retention: 'player' }, 'public.owned_cosmetics': { retention: 'player' }, 'public.pending_build_items': { retention: 'player' },
   'private.pending_build_preparations': { retention: 'player' }, 'public.public_profiles': { retention: 'player' },
   'public.world_actors': { retention: 'player' }, 'private.market_listings': { retention: 'player' }, 'public.market_offers': { retention: 'player' },
@@ -181,6 +184,11 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL42: one future Deep booking with a replay window and one started attempt per owner and UTC week.
   'private.deep_bookings': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
   'private.deep_attempts': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  // SQL50: dated reservations and their slot claims, weekly account limits, and permanent quest proof per gladiator.
+  'private.raid_bookings': { retention: 'operational', windowSlots: 8 * RETENTION.slotsPerDay },
+  'private.raid_slot_claims': { retention: 'operational', windowSlots: 2 },
+  'private.raid_weeks': { retention: 'operational', windowSlots: 14 * RETENTION.slotsPerDay },
+  'private.raid_quest_progress': { retention: 'player' },
   // SQL51: at most ten first clears per gladiator and at most one claim per owner per scheduled UTC week.
   'private.hard_mode_unlocks': { retention: 'player' },
   'private.hard_mode_dungeon_claims': { retention: 'player' },
@@ -212,6 +220,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // The cutover marker and operator registry are bounded configuration. Linked sign-up attribution expires at 90 days.
   'private.pioneer_launch': { retention: 'singleton' }, 'private.signup_source_codes': { retention: 'singleton' },
   'private.signup_sources': { retention: 'operational', windowSlots: RETENTION.summarySlots },
+  'private.cosmetic_events': { retention: 'singleton' }, 'private.cosmetic_event_offers': { retention: 'singleton' },
+  // At most three proof rows per player for each event, kept permanently when the player earned the title.
+  'private.event_title_days': { retention: 'player' },
   // Season pass audit records are bounded at 28 UTC days and four cosmetic grants per owner and published pass.
   'private.season_pass_days': { retention: 'player' }, 'private.season_pass_reward_claims': { retention: 'player' },
   // The release definitions and normalized entitlement catalog only grow with operator-published content.

@@ -29,9 +29,10 @@ export type ItemInstance = {
   reservation: { kind: 'equipment' | 'pending-build' | 'listing'; referenceId: string } | null;
 };
 export type CurrentActivity = {
-  id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep';
+  id: ActivityId; kind: 'orientation' | 'training' | 'rest' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep' | 'raid';
   status: 'queued' | 'active' | 'processing' | 'completed';
-  startsAtMs: number; endsAtMs: number; label: string; depth?: DeepDepth; deepRested?: boolean; difficulty?: HardDifficulty; restReason?: 'hard-locked';
+  startsAtMs: number; endsAtMs: number; label: string; depth?: DeepDepth; deepRested?: boolean; difficulty?: HardDifficulty;
+  restReason?: import('./rotations.ts').RotationRestReason;
 };
 /** Dated weekly booking and attempt state. Only the signed-in owner may read it. */
 export type DeepRead = { slotIndex: number; weekStartMs: number; attemptUsed: boolean;
@@ -52,6 +53,8 @@ export type OwnerState = {
   /** Monotonic queue/replace/cancel revision; currentBuild.version changes only on activation. */
   buildVersion: number;
   schedule: Schedule; scheduleVersion: number;
+  /** Private calendar revision. A legacy read may omit it. */
+  rotationVersion?: number;
   wallets: { money: number; renown: number }; reservedFees: { money: number; renown: number };
   inventory: ItemInstance[]; inventoryCapacity: number;
   /** Active paid Looks and the current bag-slot count since SQL36. Older server reads may omit this key. */
@@ -181,7 +184,7 @@ export type MessageBlock = { p: string } | { li: string };
  * `recipient_id`; every other kind is for everyone), and the owner read's unread count counts it for that account only.
  */
 export type GameMessage = {
-  id: number; kind: 'patch-notes' | 'admin' | 'team-reply'; title: string; preview: string; body: MessageBlock[]; action: 'change-look' | null; publishedAtMs: number;
+  id: number; kind: 'patch-notes' | 'admin' | 'team-reply'; title: string; preview: string; body: MessageBlock[]; action: 'change-look' | 'open-event' | null; publishedAtMs: number;
 };
 /** Whitelisted public projection: never spread an OwnerState into this shape. */
 export type CampLocation = 'orientation' | 'camp' | 'training' | 'rest' | 'arena' | 'tournament'

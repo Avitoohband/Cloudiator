@@ -2,21 +2,21 @@
 
 Every atlas, map and manifest file in `public/assets/` is generated from the code in this
 folder. This code is the art source: change a generator, rebuild, and review the result. Never
-edit the generated PNG or JSON files by hand. The one exception is `public/assets/gallery.html`,
-a hand-written inspection page that has its own provenance record.
+edit the generated PNG or JSON files by hand. `public/assets/gallery.html` is a hand-written
+inspection page. The approved encoded audio is described under [Audio](#audio).
 
 **Production method (approved by Avi on 2026-10-12):** original pixel art written as deterministic
 code, in the colorful-fantasy, angled-isometric style of reference panels A
 (`docs/superpowers/specs/references/`). No image-generation output, downloaded packs or other
-third-party assets are used. The plan's wording ("image-generation tool or free licensed packs")
+third-party assets are used for the artwork. The plan's wording ("image-generation tool or free licensed packs")
 was replaced by this route on purpose. Task 11 records this as an approved deviation.
 
 ## Commands
 
 | Command | Effect |
 | --- | --- |
-| `node assets/source/build-assets.mjs` | Rebuild every file in `public/assets` plus `provenance.json`, and remove an atlas image's superseded content-addressed versions. |
-| `node assets/source/build-assets.mjs --check` | Fail if any committed file differs from a fresh build, or if an orphan file (a stale content-addressed image, or an atlas image at an old unhashed path) sits in `public/assets`. `tests/assets` runs this check. |
+| `node assets/source/build-assets.mjs` | Verify the encoded audio, rebuild the generated assets and `provenance.json`, and remove superseded atlas images. |
+| `node assets/source/build-assets.mjs --check` | Verify generated files, pinned audio hashes and the absence of orphan files in `public/assets`. `tests/assets` runs this check. |
 | `node assets/source/tools/review-sheets.mjs` | Rewrite the review images in `docs/operations/art-review/`. |
 | `node assets/source/tools/review-sheets.mjs --appearance [dir]` | Write only the appearance sheets (male and female bodies with each hair style, idle and walk, 1× and 4×, three colour sets, armour alignment) to `dir`, by default `node_modules/.cache/appearance-sheets/` (not committed). |
 | `node assets/source/tools/review-sheets.mjs --pets [dir]` | Write the camp dog's idle, walk and sit frames in all four directions beside a gladiator, and the Supporter Banner and dog icons, at 1× and 4× to `dir` (default `docs/operations/art-review/pets/`). |
@@ -54,6 +54,33 @@ scene's "art could not load" notice until it is reloaded, like a tab left open a
 `tests/assets/manifest.test.ts` now refuse any atlas image that is not a manifest atlas's current content-named version. To
 keep an old release's images for its open tabs again, restore a `retained.mjs` list and its `--check` handling from git history
 (`git show 8ed0697:assets/source/retained.mjs`), and delete them in the next art release.
+
+## Audio
+
+The nine MP3s under `public/assets/audio/` are approved media. `audio.mjs` pins their full SHA-256 hashes and credits. The build verifies the bytes and writes the relative paths and credits into both manifests. To replace a file, give the encoded MP3 a name with its new ten-digit hash prefix, update `audio.mjs` and `src/features/audio/sound-manifest.ts`, remove the superseded MP3, and rebuild. The untracked `.sfx-download/` and `.music-source/` folders hold the ZIP, extracted WAVs and working files.
+
+The six effects are by artisticdude. The listing declares CC0 and the downloaded ZIP contains no separate license notice or ZIP comment. Avi’s three music files were made under his Suno Pro plan. The individual song links and source WAV hashes are in `audio.mjs`. [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) · [Suno Pro commercial-use rights](https://help.suno.com/en/articles/2416769-do-i-own-the-songs-i-create-with-suno)
+
+FFmpeg 7.1.1 and `libmp3lame` encoded 48 kHz CBR MP3 with metadata stripped and a Xing/LAME gapless header. The effects use 64 kbps mono. Trim only edge silence, based on a −55 dBFS threshold with a few milliseconds of margin. Fade the first 2 ms and last 4 ms, average the stereo channels, then apply the listed gain.
+
+| Effect | WAV relative to `RPG Sound Pack/` | Source in–out (s) | Gain (dB) |
+| --- | --- | ---: | ---: |
+| Hit | `inventory/metal-small2.wav` | 0–0.207 | −1.16 |
+| Crit | `inventory/metal-small3.wav` | 0.014–0.293 | 0 |
+| Potion | `inventory/bottle.wav` | 0.013–0.388 | 0 |
+| UI click | `interface/interface1.wav` | 0.015–0.142 | −1.83 |
+| Reward | `inventory/metal-ringing.wav` | 0.004–0.494 | −0.69 |
+| Level-up | `battle/magic1.wav` | 0.024–0.661 | 0 |
+
+The loops use 96 kbps stereo. Measure the beats in the source and take the range below with one second of preroll and 0.75 s after the cut. Use FFmpeg `atempo` with the listed factor to match the requested BPM while preserving pitch. At 48 kHz, start at `round(48000 / atempo)` frames into that segment. Take exactly `bars × 4 × 60 / BPM` seconds. Over the final 100 ms, blend the outgoing audio into the 100 ms immediately before the loop start with cosine and sine gains, so the last mixed sample leads into the first loop sample. Apply the gain before encoding.
+
+| Loop | Source in–out (s) | Bars at BPM | `atempo` | Gain (dB) | Decoded LUFS-I | dBTP |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Camp | 7.900–49.660 | 16 at 90 | 0.978750000 | −4.17 | −19.45 | −8.24 |
+| Arena | 2.120–42.120 | 20 at 120 | 1.000000000 | −3.47 | −19.44 | −6.54 |
+| Dungeon | 27.390–63.860 | 12 at 80 | 1.013055556 | −4.16 | −19.44 | −8.33 |
+
+Decoded stereo RMS in dBFS (100 ms before, 100 ms centered on, 100 ms after the wrap) was −23.70 / −25.32 / −20.51 for Camp, −22.89 / −25.20 / −20.19 for Arena, and −22.80 / −21.92 / −20.35 for Dungeon. Nobody has listened to the assets in-game yet. Audition the edits and confirm browser decoding and gapless playback before release.
 
 ## Layout
 

@@ -187,6 +187,7 @@ export type AssetManifest = {
   mapFiles: MapFile[];
   icons: Record<string, string>;
   looks: Record<string, { icon: string; banner?: string; pet?: string }>;
+  audio: Record<import('../features/audio/sound-manifest').SoundId, string>;
   maps: MapData[];
   provenance: ProvenanceRecord[];
 };
@@ -292,7 +293,7 @@ export function validateFrameBounds(manifest: AssetManifest): string[] {
   return errors;
 }
 
-/** Every shipped image, atlas table and map has a provenance record with hash, generator and license. */
+/** Every shipped image, atlas table, map and sound has a provenance record with hash, generator and license. */
 export function validateProvenance(manifest: AssetManifest): string[] {
   const errors: string[] = [];
   const records = new Map<string, ProvenanceRecord>();
@@ -307,6 +308,7 @@ export function validateProvenance(manifest: AssetManifest): string[] {
   const required = [
     ...Object.values(manifest.atlases).flatMap(a => [a.image, a.data]),
     ...manifest.mapFiles.map(m => m.data),
+    ...Object.values(manifest.audio),
   ];
   for (const file of required) if (!records.has(file)) errors.push(`${file} has no provenance record`);
   return errors;

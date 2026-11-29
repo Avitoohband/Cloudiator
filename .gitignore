@@ -15,5 +15,7 @@ supabase/.temp/
 *.key
 *.log
 .backups/
+/.sfx-download/
+/.music-source/
 # The bench seed (scripts/bench-seed.mjs, Task 24.2b): generated, run once in the bench project, never committed.
 /bench-seed.sql

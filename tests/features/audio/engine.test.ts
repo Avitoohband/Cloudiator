@@ -38,18 +38,25 @@ async function flushLoads() {
 }
 
 describe('audio engine', () => {
-  it('stays silent with the shipped catalog and never asks for missing files', async () => {
+  it('keeps the shipped catalog silent until opt-in and loads each sound on demand', async () => {
     const { context, request, sources } = fakeAudio();
     const engine = createAudioEngine(context, SOUND_MANIFEST, request);
-    expect(Object.values(SOUND_MANIFEST)).toHaveLength(9);
-    expect(Object.values(SOUND_MANIFEST).every(sound => sound.file === null)).toBe(true);
-    engine.sync(mix, 'camp', true);
+    engine.sync(DEFAULT_AUDIO_PREFERENCES, 'camp', true);
     engine.play('potion');
-    engine.sync(mix, 'arena', true);
-    engine.sync(mix, 'dungeon', true);
     await flushLoads();
     expect(request).not.toHaveBeenCalled();
     expect(sources).toHaveLength(0);
+
+    engine.sync(mix, 'camp', true);
+    await flushLoads();
+    expect(request.mock.calls.map(([path]) => path)).toEqual([SOUND_MANIFEST['camp-music'].file]);
+    expect(sources.map(sound => sound.loop)).toEqual([true]);
+
+    engine.play('potion');
+    await flushLoads();
+    engine.play('potion');
+    expect(request.mock.calls.map(([path]) => path)).toEqual([SOUND_MANIFEST['camp-music'].file, SOUND_MANIFEST.potion.file]);
+    expect(sources.map(sound => sound.loop)).toEqual([true, false]);
   });
 
   it('loads only audible channels and keeps the gains independent', async () => {
@@ -128,7 +135,7 @@ describe('audio engine', () => {
 
   it('cancels in-flight effect loads when leaving a scene', async () => {
     const { context, request, sources } = fakeAudio();
-    const engine = createAudioEngine(context, { ...configured, 'dungeon-music': SOUND_MANIFEST['dungeon-music'] }, request);
+    const engine = createAudioEngine(context, { ...configured, 'dungeon-music': { ...configured['dungeon-music'], file: null } }, request);
     engine.sync(mix, 'expedition', true);
     engine.play('hit');
     const previous = request.mock.calls[0][1]?.signal;

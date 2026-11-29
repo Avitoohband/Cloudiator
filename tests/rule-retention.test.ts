@@ -80,7 +80,7 @@ function retentionFindings(file: string, sql: string): string[] {
       if (IN_PROGRESS.includes(target)) findings.push(`rewrites in-progress state: ${at}`);
       else if (!REVIEWED_UPDATES.get(file)?.some(reviewed => reviewed.test(s))) findings.push(`unreviewed backfill: ${at}`);
     }
-    if (/^insert into "?private"?\."?rules_versions"?/.test(s) && !/on conflict do nothing$/.test(s)) findings.push(`changes a rules version: ${at}`);
+    if (/^insert into "?private"?\."?rules_versions"?/.test(s) && !/on conflict (?:\(version\) )?do nothing$/.test(s)) findings.push(`changes a rules version: ${at}`);
     const dropped = /^drop trigger (?:if exists )?"?(guard\w*)"? on ("?\w+"?\."?\w+"?)/.exec(s);
     if (dropped && !createdGuards.has(name(dropped[2]))) findings.push(`drops a guard without its replacement: ${at}`);
   }
@@ -112,6 +112,7 @@ describe('in-progress snapshots across migrations', () => {
       create or replace function private.f() returns void language plpgsql as $$ begin delete from private.jobs; update private.jobs set status='x'; end $$;
       alter table "public"."world_revision_state" add column "published_slot_index" bigint;
       insert into private.rules_versions(version,active) values('v1',true) on conflict do nothing;
+      insert into private.rules_versions(version,active) values ('v4',false) on conflict (version) do nothing;
       drop trigger if exists "guard_frozen" on "public"."tournament_bout_results";
       CREATE TRIGGER guard_tournament_bout_result BEFORE UPDATE ON public.tournament_bout_results FOR EACH ROW EXECUTE FUNCTION private.g();
       comment on table private.jobs is 'delete from private.jobs; is only text';
@@ -126,8 +127,8 @@ describe('in-progress snapshots across migrations', () => {
   it('gives every rules version a migration seeds the worker executors of each job kind', () => {
     const seeded = MIGRATIONS.flatMap(file => topLevelStatements(read(file))
       .flatMap(s => /^insert into "?private"?\."?rules_versions"?\s*\(version,\s*active\) values\s*\('(\w+)'/i.exec(s)?.[1] ?? []));
-    // M27 and M41 seed v2 and v3 inactive. Each version has its own owner-only switch.
-    expect(seeded).toEqual(['v1', 'v2', 'v3']);
+    // M27, M41 and M44 seed v2, v3 and v4 inactive. Each version has its own owner-only switch.
+    expect(seeded).toEqual(['v1', 'v2', 'v3', 'v4']);
     for (const version of seeded) {
       expect(Object.keys(DEFAULT_EXECUTORS), version).toContain(version);
       // Settlements run in SQL (settle_activity); every other kind needs this version's executor.

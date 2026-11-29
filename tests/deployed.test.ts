@@ -269,7 +269,8 @@ describe('anonDenied', () => {
       expect(Object.values(probe.body ?? {}).every(value => value === null), probe.label).toBe(true);
       expect(signatures(probe.profile ?? 'public', probe.path.slice('/rest/v1/rpc/'.length)), probe.label).toContainEqual(args);
     }
-    expect(signatures('private', 'cleanup_tick')).toEqual([[]]);
+    // Every definition of cleanup_tick takes no arguments (M44 restates it with the same signature).
+    expect(new Set(signatures('private', 'cleanup_tick').map(args => args.join(',')))).toEqual(new Set(['']));
   });
 
   it('filters every update and delete on is.null of a NOT NULL primary-key column, so no row can match', () => {

@@ -764,6 +764,25 @@ Tested correction: the verified helper was restored, both-mode preflight and
 the supplemental static checks passed, and the next full run's static phase
 passed. That full run still failed on a separate Windows transport error.
 
+Avi approved this extension on 2026-11-29 for worktrees that share a read-only
+`node_modules` junction. Before a development browser run, check the junction's
+resolved target (`Get-Item -LiteralPath node_modules | Select-Object LinkType, Target`).
+If the target is outside the Turbopack root, save the original `next.config.ts`
+bytes and hash, then temporarily set `turbopack.root` to the absolute common
+parent of the worktree and the junction target before starting Playwright.
+Restore the original bytes in cleanup after the run, including after failure,
+and verify the restored hash.
+
+During the 2.0 gate triage in `design-f` on 2026-11-29, we observed that the
+development server could not resolve `next/package.json` through the junction
+to Design's `node_modules`, so Playwright could not start the browser cases.
+The tested fix set the temporary root at the `Cloudiator` parent and let all 19
+affected specs run serially on desktop and mobile. The three repaired specs
+then passed with 108 passes and 32 expected skips, and the original config was
+restored byte for byte. The general practice is adopted as guidance based on
+this run.
+See the [triage evidence](codex-evidence/p20-gate-serial/README.md).
+
 # New tables and historical replay - persistent project override
 
 Avi approved this supplement on 2026-11-11 for

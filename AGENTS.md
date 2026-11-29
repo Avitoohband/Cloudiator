@@ -367,6 +367,12 @@ Avi approved one more rule on 2026-11-29 (2.0 Hard-mode DB run lessons):
   Hard-locked rest was refused; SQL51's `difficulty` check on `dungeon_parties` had no null guard and refused every
   Normal raid party. Tested fix: the named SQL48 check and the guarded SQL51 check passed the full DB run (1,076/1,076,
   81f1493). The rule as a general practice is adopted, not separately tested.
+- **Check generated renames.** Search every generated draft for a column dropped and added in the same table; if
+  the source renames it, replace the pair with the source's guarded `rename column`, then prove values and ordinal
+  survive with a populated rollback check (a row on the previous migration, apply the draft in a transaction, read the
+  row and `pg_attribute`, roll back). Approved by Avi on 2026-11-29. Observed with CLI 2.120.0 (pg-delta): the M45
+  draft dropped and re-added `coupon_failures.utc_day` as `game_day`, which would erase its values. Tested fix: the
+  guarded rename kept the row (20421|7) at ordinal 2, and the replays matched the source (M45, 5c1ecee).
 
 # Postgres concurrency — persistent project override
 

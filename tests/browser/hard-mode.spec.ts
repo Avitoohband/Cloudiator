@@ -118,6 +118,8 @@ test.describe('Approved Hard difficulty', () => {
     await expect(hard).toBeFocused();
     await expect(hard).toBeChecked();
     await expect(section.getByText('The final boss hits harder more often after half Health.', { exact: true })).toBeVisible();
+    // Avi approved the boss-rage line on 2026-11-29 (Deep-only wording).
+    await expect(section.getByText('In The Deep on Hard, the boss grows stronger as the fight goes on.', { exact: true })).toBeVisible();
     await expect(section.getByText('A Hard win can drop higher-rarity gear.', { exact: true })).toBeVisible();
     await section.getByRole('button', { name: 'Plan The Deep', exact: true }).click();
     await expect(section.getByRole('button', { name: 'Cancel delve', exact: true })).toBeVisible();

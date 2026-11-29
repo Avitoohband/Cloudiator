@@ -70,6 +70,8 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed,
   const { battleId, rulesVersion, rules, dungeonTargetingVersion, pveVersion } = input;
   const pve = pveVersion !== undefined;
   const raid = typeof policy === 'object' ? policy : undefined;
+  const deepFinal = policy === 'deep-final';
+  const rage = hard?.rage;
   if (typeof battleId !== 'string' || !battleId || !rules || !hasV2Economy(rules) || rulesVersion !== rules.version
     || !rules.dungeon || !positiveInteger(rules.combat?.minimumIntervalMs) || !positiveInteger(rules.combat?.maximumDurationMs)
     || rules.combat.maximumDurationMs === Number.MAX_SAFE_INTEGER
@@ -80,6 +82,11 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed,
     || (pve && !isPveVersion(pveVersion, rulesVersion))
     || (dungeonTargetingVersion !== undefined && (!isRulesV3(rules) || dungeonTargetingVersion !== 1))) {
     throw new RangeError('Invalid party combat input');
+  }
+  if (rage !== undefined && (!deepFinal || !pve || !Number.isSafeInteger(rage.afterMs) || rage.afterMs < 0
+    || !positiveInteger(rage.everyMs) || !positiveInteger(rage.maxSteps)
+    || ![rage.damageStep, rage.intervalStep].every(step => Number.isFinite(step) && step >= 0))) {
+    throw new RangeError('Invalid Hard Deep rage');
   }
   const units: readonly SkirmishUnit[] = input.units;
   const sides: [number[], number[]] = [[], []];
@@ -176,17 +183,22 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed,
       for (const index of standing) {
         if (next[index] !== elapsedMs) continue;
         const unit = units[index];
-        const quicker = unit.role === 'major' && hard?.quickerAfterHalf !== undefined
+        const boss = unit.role === 'major';
+        const quicker = boss && hard?.quickerAfterHalf !== undefined
           && groupHp[index] * 2 <= unit.snapshot.maxHealth;
-        const interval = quicker ? Math.max(1, Math.round(unit.snapshot.attackIntervalMs * hard!.quickerAfterHalf!)) : unit.snapshot.attackIntervalMs;
+        const baseInterval = quicker ? Math.max(1, Math.round(unit.snapshot.attackIntervalMs * hard!.quickerAfterHalf!)) : unit.snapshot.attackIntervalMs;
+        // Rage takes effect on this strike and its next scheduled interval. Earlier attacks retain their timing.
+        const rageSteps = boss && rage && elapsedMs >= rage.afterMs
+          ? Math.min(rage.maxSteps, 1 + Math.floor((elapsedMs - rage.afterMs) / rage.everyMs)) : 0;
+        const interval = rageSteps
+          ? Math.max(rules.combat.minimumIntervalMs, Math.round(baseInterval / (1 + rageSteps * rage!.intervalStep))) : baseInterval;
+        const rageDamage = rageSteps ? 1 + rageSteps * rage!.damageStep : 1;
         next[index] = interval > limit - elapsedMs ? limit + 1 : elapsedMs + interval;
         const cast = casts?.get(index);
         if (isSpiritAbility(cast)) continue;
-        const boss = unit.role === 'major';
         if (boss) turns[index]++;
         const atThreshold = boss && groupHp[index] * 100 <= unit.snapshot.maxHealth * (hard?.ashvaultTriggerPercent ?? 50);
         if (atThreshold) halfTurns[index]++;
-        const deepFinal = policy === 'deep-final';
         const dragonAction = boss && raid?.kind === 'aerie' ? (turns[index] - 1) % 6 + 1 : 0;
         if (dragonAction === 3 || (dragonAction === 1 && secondPhase)) {
           raid!.cue(elapsedMs, dragonAction === 3 ? 'breath-warning' : 'wing-warning');
@@ -234,7 +246,8 @@ export function simulateSkirmish(input: SkirmishInput, seed: Seed,
         targets.forEach((target, shot) => {
           const base = cast ? (WEAPON_CAST_FACTORS[cast] as readonly number[])[shot]
             : breath ? .6 : wing ? .55 : sweep ? sweepFactor : boosted ? 1.15 : 1;
-          attack(index, target, { sweep, factor: rally ? Math.round(base * RALLY_FACTOR * 10_000) / 10_000 : base,
+          const factor = base * rageDamage;
+          attack(index, target, { sweep, factor: rally ? Math.round(factor * RALLY_FACTOR * 10_000) / 10_000 : factor,
             element: breath ? { element: 'ember', basisPoints: 3500 } : unit.elements?.attack,
             baseDamage: boss && !sweep ? raid?.normalStrike : undefined,
             targetReason: shot === 0 ? targetReason : undefined, linked, shield });

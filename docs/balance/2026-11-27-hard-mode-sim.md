@@ -1,5 +1,7 @@
 # Hard mode balance
 
+The [round 3 confirmation](#round-3-fresh-reference-readback) passed all 27 prepared references and the calendar gate.
+
 ## Preregistration
 
 Normal keeps its existing bands and 31 reference controls. Hard uses the prepared-player bands approved on 2026-11-27. Report per-cell 95% Wilson intervals, every failed gate, and Hard minus matched Normal clear rate. Challenge retains its separate party format.
@@ -255,3 +257,78 @@ Retain the upper selections as the candidate for a later joint confirmation and 
 Test a Hard-only escalation after the final Deep boss has been fighting awhile, within the current hit cap. On the selected fresh settings, successful Guardian final fights took about 15–19 seconds at the median, while Berserker and Duelist took about 6–9 seconds. This gives a specific timing difference to work with while preserving the reference kits. Depth 30 Berserker also needs a small adjustment around 95%. These are follow-up options only.
 
 The player copy makes no clear guarantee across builds. The changes are limited to this report and the two balance scripts. TypeScript, 18 focused unit and SQL-source tests, and two economy tests passed. The blocked gate stopped the work before browser reruns. Claude can check SQL51/52 after SQL48–50 on the merged branch and run the [DB and browser handoff](../superpowers/specs/2026-11-27-hard-mode-design.md#sql-handoff) while the Hard release awaits a passing calibration.
+
+## Prepared reference kits, round 3
+
+Preregistered on 2026-11-29 from `520166b`, before sampling. Carry forward the exact round-2 kits, allocations, potions, line-ups and gates. All 15 selected upper-dungeon reference results, the 225 upper diagnostic cells and the 135 legacy diagnostic cells are carried forward from `hard-mode:2026-11-29:fresh:3`. Evaluate new pressure only for the 12 Deep references and the 120 original Deep diagnostic cells. [Decision 5](../superpowers/specs/2026-11-27-hard-mode-design.md#avis-decisions)
+
+Each candidate applies to the final boss of Hard Deep only. Keep the rooms, recovery, loot, potion rules and the existing after-half-Health boosted hit. Start the clock on the final fight's first millisecond. On each boss action at or after the threshold, determine the current step as one plus the completed step intervals since the threshold, up to the listed maximum. Multiply hit damage by `1 + step × damage increment` and divide the next action interval by `1 + step × action-rate increment`. Apply the existing 30% maximum hit cap and the 250 ms minimum action interval. Before the threshold, the boss uses the registered base pressure.
+
+Use the Cartesian product of the eligible base tuple, each threshold (**8, 9, 10, 11, 12 and 13 seconds**) and each profile below. A tuple lists base Health, interval and damage multipliers. The other base tuples provide early-fight headroom within the held anchors screened in round 2. Depth 30 also has a smaller intervening damage step to bracket its Berserker ceiling miss.
+
+| Depth | Round-2 base | Additional bases |
+| --- | --- | --- |
+| 15 | 0.50 / 1.00 / 3.00 | 0.50 / 0.80 / 2.50 |
+| 20 | 0.65 / 0.80 / 2.50 | 0.50 / 0.80 / 3.00 |
+| 25 | 0.50 / 0.80 / 3.00 | 0.65 / 1.00 / 3.00 |
+| 30 | 0.50 / 0.80 / 2.50 | 0.50 / 0.80 / 2.60 and 0.50 / 0.80 / 3.00 |
+
+| Escalation profile | Step interval (s) | Damage increment | Action-rate increment | Maximum steps |
+| --- | ---: | ---: | ---: | ---: |
+| Late strike | 1.0 | 1.25 | 0 | 1 |
+| Late quick | 1.0 | 0 | 2.00 | 1 |
+| Late burst | 1.0 | 0.75 | 2.00 | 1 |
+| Late onslaught | 1.0 | 1.50 | 3.00 | 1 |
+| Ramp | 1.0 | 0.50 | 0.75 | 4 |
+| Steep ramp | 0.8 | 0.75 | 1.25 | 4 |
+| Late surge | 1.0 | 2.00 | 4.00 | 1 |
+
+Use three workers and offsets 0–255 under `hard-mode:2026-11-27:held`. Take one setting per depth, ranked across its three classes by the existing safety checks, failed checks, band distance and margin to the closest gate. Open `hard-mode:2026-11-29:fresh:4` only after selection, with offsets 0–511 for matched Normal and Hard. Confirm the 50–95% Deep Common bands, Hard at or below matched Normal, a 30% maximum hit and zero timeouts. Retain the passed 25–65 s upper boss medians and existing upper clear-band gates from round 2. All 480 class-and-role cells remain diagnostic, including the 70–98% mixed-drop Deep band. Require the existing 32 combined reference calendar schedules to stay within +10% net cash and cash per stamina at 7 and 28 days. Install only a bundle that passes all 27 references and the calendar gate. Use one fresh stream.
+
+### Round 3 held selection
+
+All **12 Deep references** fit the bands. The 12 matched Normal records reproduced round 2 exactly on the same held seeds. Every depth selected Late strike, a single damage increase. The base Health multiplier is 0.50 and the base interval multiplier is 0.80 at all four depths. [Held screen](../../.superpowers/hard-mode-evidence/2026-11-29-round3-held.json)
+
+| Depth | Base damage multiplier | First strike at or after | Rage damage multiplier | Rage action interval change |
+| --- | ---: | ---: | ---: | --- |
+| 15 | 2.50 | 9 s | 2.25 | None |
+| 20 | 3.00 | 11 s | 2.25 | None |
+| 25 | 3.00 | 10 s | 2.25 | None |
+| 30 | 2.60 | 8 s | 2.25 | None |
+
+Reproduce with `hard-mode.ts prepared-round3-held HELD_JSON _ 3` and `hard-mode.ts prepared-round3-fresh FRESH_JSON HELD_JSON 3 ROUND2_FRESH_JSON` under `node --experimental-transform-types`. The fresh artifact records the source, seed and digest of the retained round-2 results.
+
+### Round 3 fresh reference readback
+
+**BALANCE GATE PASSED.** All **27 references** passed. The 12 new Deep results used 512 matched attempts each. All 15 upper references retained the exact verified round-2 results, including winning boss medians of 42.68–62.64 seconds. Hard cleared less often than matched Normal in every reference, the maximum hit was 30.00%, and there were zero timeouts. The approved bundle is installed for Hard Deep and the three upper dungeons. [Fresh readback](../../.superpowers/hard-mode-evidence/2026-11-29-fresh-4.json) · [Retained upper results](#round-2-fresh-reference-readback)
+
+| Depth | Class | Normal clear | Hard wins | Hard clear | Hard Wilson 95% | Winning boss median |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 15 | Guardian | 100.00% | 349 / 512 | 68.16% | 64.01–72.05% | 14.28 s |
+| 15 | Berserker | 100.00% | 444 / 512 | 86.72% | 83.50–89.39% | 7.14 s |
+| 15 | Duelist | 98.05% | 318 / 512 | 62.11% | 57.83–66.21% | 7.78 s |
+| 20 | Guardian | 100.00% | 321 / 512 | 62.70% | 58.43–66.78% | 13.33 s |
+| 20 | Berserker | 100.00% | 376 / 512 | 73.44% | 69.45–77.08% | 6.14 s |
+| 20 | Duelist | 99.80% | 308 / 512 | 60.16% | 55.86–64.31% | 6.58 s |
+| 25 | Guardian | 100.00% | 358 / 512 | 69.92% | 65.81–73.73% | 14.28 s |
+| 25 | Berserker | 100.00% | 422 / 512 | 82.42% | 78.89–85.47% | 6.03 s |
+| 25 | Duelist | 99.61% | 274 / 512 | 53.52% | 49.19–57.79% | 7.07 s |
+| 30 | Guardian | 100.00% | 409 / 512 | 79.88% | 76.19–83.13% | 15.23 s |
+| 30 | Berserker | 100.00% | 449 / 512 | 87.70% | 84.57–90.26% | 6.78 s |
+| 30 | Duelist | 100.00% | 332 / 512 | 64.84% | 60.61–68.85% | 6.77 s |
+
+The gate uses point estimates. Depth 25 Duelist has the smallest reference margin above the Deep floor, at 3.52 pp, and its interval crosses 50%. On each depth the Berserker and Duelist median win finished before the rage threshold. Guardian's median win took longer than the threshold.
+
+### Round 3 diagnostics and economy
+
+The full spread recorded **259 of 480** clear-band misses. Of the 120 newly sampled Deep cells, Common had 19 misses (17.77–89.65% clear rates) and mixed had 24 (33.98–95.90%). The 360 retained dungeon cells contributed 216 misses. No cell cleared above matched Normal and one tied. There were zero timeouts, zero upper winning-median misses, and a 30.00% maximum hit.
+
+The **256 of 256** calendar comparisons passed. Across the 7- and 28-day reference schedules, the largest projected change in net cash per calendar and per stamina was **−4.32%** at the 5-point rarity lift and **−4.28%** at the 10-point lift, within +10%. The model uses fixed matched calendars. [Calendar readback](../../.superpowers/hard-mode-evidence/2026-11-29-round3-economy.json)
+
+### Round 3 installation checks
+
+The live pressure entries matched all 22 settings in the verified bundle, including the three retained legacy settings. The rage tests pin elapsed-time steps, the defender hit cap and isolation to the Hard Deep final boss. The dungeon loot test uses the registered Siltgate trio so it exercises the upgrade against the installed pressure.
+
+The restricted unit suite passed 4,403 cases with 102 verified named exclusions and the Deno fixture file excluded by path. All 35 SQL-source and clock checks and both economy tests passed. TypeScript passed. The standard Deno lookup missed the cached Supabase npm package, and offline manual mode with installed modules passed eight entrypoint checks and six Edge tests. [Verification evidence](../../.superpowers/hard-mode-round3/)
+
+The seven focused dev browser specs had 242 passes, one expected skip and one desktop dungeon timeout. The trace showed a dev refresh during the route transition. The timed-out case passed by itself and the full dungeon spec passed 18/18 at one worker, covering all 243 applicable cases across the runs. [Initial run](../../.superpowers/hard-mode-round3/browser-results.json) · [Isolated case](../../.superpowers/hard-mode-round3/browser-dungeon-isolated.json) · [Serial dungeon](../../.superpowers/hard-mode-round3/browser-dungeon-serial.json)

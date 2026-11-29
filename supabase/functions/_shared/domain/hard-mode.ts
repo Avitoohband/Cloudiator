@@ -3,15 +3,22 @@ import type { ItemRarity } from '../contracts/events.ts';
 import { isNewDungeonId } from './catalog-v2.ts';
 import { freezeDomain } from './types.ts';
 
-export type HardBossPressure = Readonly<{ health: number; interval: number; damage?: number }>;
+type DeepBossRage = Readonly<{
+  afterMs: number; everyMs: number; damageStep: number; intervalStep: number; maxSteps: number;
+}>;
+export type HardBossPressure = Readonly<{ health: number; interval: number; damage?: number; rage?: DeepBossRage }>;
 export type HardBossAction = Readonly<{ quickerAfterHalf?: number; sweepEvery?: number; ashvaultTriggerPercent?: number;
-  deepBoostEvery?: number }>;
+  deepBoostEvery?: number; rage?: DeepBossRage }>;
+
+const lateStrike = (afterMs: number): DeepBossRage => ({
+  afterMs, everyMs: 1000, damageStep: 1.25, intervalStep: 0, maxSteps: 1,
+});
 
 export const HARD_DEEP_PRESSURE: Readonly<Record<DeepDepth, HardBossPressure>> = freezeDomain({
-  15: { health: 1.4, interval: 1 },
-  20: { health: 1.4, interval: 1 },
-  25: { health: 1.28, interval: 1 },
-  30: { health: 1.4, interval: 0.85 },
+  15: { health: .50, interval: .80, damage: 2.50, rage: lateStrike(9000) },
+  20: { health: .50, interval: .80, damage: 3, rage: lateStrike(11000) },
+  25: { health: .50, interval: .80, damage: 3, rage: lateStrike(10000) },
+  30: { health: .50, interval: .80, damage: 2.60, rage: lateStrike(8000) },
 });
 
 const legacyPressure: Readonly<Record<DungeonId, HardBossPressure>> = freezeDomain({
@@ -22,16 +29,16 @@ const legacyPressure: Readonly<Record<DungeonId, HardBossPressure>> = freezeDoma
 
 const upperPressure: Readonly<Record<NewDungeonId, Record<DungeonMode, readonly HardBossPressure[]>>> = freezeDomain({
   'siltgate-cistern': {
-    standard: [{ health: 1, interval: 1 }, { health: 1, interval: 0.88, damage: 1.12 }, { health: 1.4, interval: 0.85 }],
-    challenge: [{ health: 1.4, interval: 0.85 }, { health: 1.4, interval: 0.85 }],
+    standard: [{ health: .80, interval: .92, damage: 1.65 }, { health: 1, interval: .75, damage: 1.50 }, { health: 1, interval: .80, damage: 1.85 }],
+    challenge: [{ health: 1, interval: .80, damage: 1.85 }, { health: 1, interval: .78, damage: 2.02 }],
   },
   'ashvault-foundry': {
-    standard: [{ health: 1, interval: 1 }, { health: 1, interval: 1, damage: 1.2 }, { health: 1, interval: 0.88, damage: 1.12 }],
-    challenge: [{ health: 1.28, interval: 1 }, { health: 1.4, interval: 1 }],
+    standard: [{ health: 1, interval: .88, damage: 1.12 }, { health: 1.10, interval: .88 }, { health: 1.10, interval: .86, damage: 1.14 }],
+    challenge: [{ health: .80, interval: .92, damage: 1.65 }, { health: .80, interval: .92, damage: 1.65 }],
   },
   'skychain-bastion': {
-    standard: [{ health: 1, interval: 1 }, { health: 1, interval: 1 }, { health: 1.06, interval: 1 }],
-    challenge: [{ health: 1, interval: 1, damage: 1.2 }, { health: 1, interval: 1, damage: 1.1 }],
+    standard: [{ health: .86, interval: 1, damage: 1.12 }, { health: .86, interval: 1, damage: 1.12 }, { health: .86, interval: 1, damage: 1.12 }],
+    challenge: [{ health: .90, interval: 1, damage: 1.22 }, { health: .86, interval: 1, damage: 1.19 }],
   },
 });
 

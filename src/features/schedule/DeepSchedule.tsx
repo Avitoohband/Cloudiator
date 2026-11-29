@@ -127,7 +127,8 @@ export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, re
     {(hardMode || bookedHard) && <HardDifficulty hard={hard} locked={hardUnlocked ? null : HARD_DEPTH_LOCK}
       disabled={busy || !!read?.attemptUsed || owner.progression.level < depth} onChange={value => choose(depth, value)}>
       <p>Both difficulties share your weekly attempt.</p>
-      {hard && <><p>The final boss hits harder more often after half Health.</p><p>A Hard win can drop higher-rarity gear.</p></>}
+      {hard && <><p>The final boss hits harder more often after half Health.</p>
+        <p>In The Deep on Hard, the boss grows stronger as the fight goes on.</p><p>A Hard win can drop higher-rarity gear.</p></>}
     </HardDifficulty>}
     {preparation}
     {time && <p role="status">The Deep is planned for {time}.{booked?.difficulty === 'hard' && ' · Hard'}</p>}

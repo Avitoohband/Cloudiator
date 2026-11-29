@@ -43,11 +43,32 @@ const extraCandidates = {
   shortWound: { health: .85, interval: 1, damage: 1.45 },
   shortSevere: { health: .80, interval: .92, damage: 1.65 },
 } satisfies Record<string, HardBossPressure>;
-const candidates = { ...baseCandidates, ...extraCandidates };
-type Candidate = keyof typeof candidates;
+type Candidate = string;
+function pressureGrid(prefix: string, health: readonly number[], interval: readonly number[], damage: readonly number[]) {
+  return Object.fromEntries(health.flatMap(hp => interval.flatMap(pace => damage.map(attack =>
+    [`r2-${prefix}-${hp}-${pace}-${attack}`, { health: hp, interval: pace, damage: attack }] as const))));
+}
+
+const deepRound2 = pressureGrid('deep', [.50, .65, .80, .95, 1.10], [.80, 1], [1.50, 2, 2.50, 3]);
+const siltgateRound2 = pressureGrid('siltgate', [1], [.76, .78, .80], [1.90, 1.96, 2.02]);
+const ashvaultRound2 = pressureGrid('ashvault', [1.10], [.86, .88], [1.06, 1.10, 1.14]);
+const skychainRound2 = pressureGrid('skychain', [.86, .88, .90], [1], [1.08, 1.12, 1.16, 1.19]);
+const round2Upper: Record<string, Record<string, HardBossPressure>> = {
+  'siltgate-cistern:challenge:3': siltgateRound2,
+  'ashvault-foundry:standard:3': ashvaultRound2,
+  'skychain-bastion:standard:1': skychainRound2,
+  'skychain-bastion:standard:2': skychainRound2,
+  'skychain-bastion:standard:3': skychainRound2,
+  'skychain-bastion:challenge:3': skychainRound2,
+};
+const round1Candidates = { ...baseCandidates, ...extraCandidates };
+const candidates: Record<Candidate, HardBossPressure> = {
+  ...round1Candidates, ...deepRound2, ...siltgateRound2, ...ashvaultRound2, ...skychainRound2,
+};
 const heldSeed = 'hard-mode:2026-11-27:held';
 const freshSeed = 'hard-mode:2026-11-27:fresh:1';
 const preparedFreshSeed = 'hard-mode:2026-11-28:fresh:2';
+const secondPreparedFreshSeed = 'hard-mode:2026-11-29:fresh:3';
 const standardBands = [[.20, .85], [.45, .95], [.55, .97]] as const;
 const challengeBands = [[.25, .75], [.35, .85]] as const;
 const legacyTiers = { 'wolf-den': 1, 'raider-stronghold': 5, 'troll-hall': 10 } as const;
@@ -57,7 +78,7 @@ type Cell = { id: string; group: string; seedKey: string; band: Band } & ({
 } | { kind: 'dungeon'; input: DungeonRunInput; upper: boolean });
 type Human = Extract<DungeonSeat, { kind: 'human' }>;
 
-function preparedCells(): Cell[] {
+function preparedCells(round2: boolean): Cell[] {
   const depths = [15, 20, 25, 30] as const satisfies readonly DeepDepth[];
   const shopTiers = Object.values(CATALOG_V1.items).filter(item => item.rarity === 'common' && item.moneyPrice !== null)
     .map(item => item.tier);
@@ -67,7 +88,9 @@ function preparedCells(): Cell[] {
   });
   const potions = { count: 2, belowPercent: DEFAULT_HEALTH_POTION_BELOW } as const;
   const deep = depths.flatMap(depth => coverageClasses.map((classId): Cell => {
-    const kit = coverageBuild(depth, classId, 'none', shopKit(depth));
+    const kit = coverageBuild(depth, classId, 'none', round2
+      ? { maxTier: depth, deepReferenceWeapon: classId === 'duelist' ? 'bow' : 'sword' }
+      : shopKit(depth));
     const group = `deep-${depth}`;
     return { id: `prepared-${group}-${classId}`, kind: 'deep', group, seedKey: group, band: [.50, .95],
       input: snapshot({ kind: 'deep', depth }, depth, kit.worn, kit.build, null, potions.count) };
@@ -131,6 +154,7 @@ function measure(cell: Cell, seedPrefix: string, samples: number, candidate?: Ca
   let money = 0, xp = 0, cash = 0, bonusCash = 0, gearCount = 0, rares = 0, bonusRares = 0, eligible = 0;
   const durations: number[] = [];
   const difficulty = candidate ? { difficulty: 'hard' as const } : {};
+  const pressure = candidate ? candidates[candidate] : undefined;
   const cashValue = (loot: LootGrant) => {
     const salvagePrice = salvageSellValue(RULES_V4);
     if (loot.catalogId === 'salvage') return loot.quantity * salvagePrice;
@@ -157,7 +181,7 @@ function measure(cell: Cell, seedPrefix: string, samples: number, candidate?: Ca
     if (cell.kind === 'deep') {
       const choice = cell.input.choice;
       if (choice.kind !== 'deep') throw Error('Deep fixture requires a depth');
-      const plan = planExpedition({ ...cell.input, choice: { ...choice, ...difficulty } }, seed, RULES_V4, candidate && candidates[candidate]);
+      const plan = planExpedition({ ...cell.input, choice: { ...choice, ...difficulty } }, seed, RULES_V4, pressure);
       wins += Number(plan.success);
       timeouts += plan.encounters.filter(fight => fight.battleLog.durationMs === RULES_V4.combat.maximumDurationMs).length;
       const potions = plan.encounters.reduce((n, fight) => n + fight.battleLog.events.filter(event => event.kind === 'potion').length, 0);
@@ -176,7 +200,7 @@ function measure(cell: Cell, seedPrefix: string, samples: number, candidate?: Ca
         maxBossHit = Math.max(maxBossHit, event.damage / boss.participants[0].maxHealth);
       }
     } else {
-      const plan = planDungeonRun({ ...cell.input, ...difficulty }, seed, RULES_V4, candidate && candidates[candidate]);
+      const plan = planDungeonRun({ ...cell.input, ...difficulty }, seed, RULES_V4, pressure);
       timeouts += plan.fights.filter(fight => fight.log.durationMs === RULES_V4.combat.maximumDurationMs).length;
       const focus = plan.outcomes[0];
       payouts(focus.rewards, plan.fights.reduce((n, fight) => n + fight.log.events.filter(event =>
@@ -206,22 +230,34 @@ type Row = { id: string; group: string; band: Band; upper: boolean; prepared?: t
 type Selected = Record<string, Candidate>;
 const candidateNames = Object.keys(candidates) as Candidate[];
 const baseCandidateNames = Object.keys(baseCandidates) as Candidate[];
-const phase = (fresh: boolean, prepared: boolean) => fresh
-  ? { seed: prepared ? preparedFreshSeed : freshSeed, samples: 512 }
+const phase = (fresh: boolean, prepared: boolean, round2: boolean) => fresh
+  ? { seed: round2 ? secondPreparedFreshSeed : prepared ? preparedFreshSeed : freshSeed, samples: 512 }
   : { seed: heldSeed, samples: prepared ? 256 : 96 };
 const legacySelections = { 'wolf-den': 'cadence', 'raider-stronghold': 'cadence', 'troll-hall': 'health' } satisfies Selected;
 
-function runPartition(fresh: boolean, prepared: boolean, selected: Selected, worker: number, workers: number, previous?: string): Row[] {
-  const { seed, samples } = phase(fresh, prepared);
-  const original: Row[] = previous ? JSON.parse(readFileSync(previous, 'utf8'))[prepared ? 'references' : 'rows'] : [];
-  const prior = new Map(original.map(row => [row.id, row]));
-  const fixtures = prepared ? [...preparedCells(), ...(fresh ? cells() : [])] : cells();
+type HeldReadback = { rows: Row[]; references: Row[]; selected: Selected; seed: string; samples: number };
+function runPartition(fresh: boolean, prepared: boolean, round2: boolean, selected: Selected,
+  worker: number, workers: number, previous?: string): Row[] {
+  const { seed, samples } = phase(fresh, prepared, round2);
+  const baseline: HeldReadback | undefined = previous ? JSON.parse(readFileSync(previous, 'utf8')) : undefined;
+  const original = (prepared ? baseline?.references : baseline?.rows) ?? [];
+  const prior = new Map(original.filter(row => !round2 || row.upper).map(row => [row.id, row]));
+  const fixtures = prepared ? [...preparedCells(round2), ...(fresh ? cells() : [])] : cells();
   return fixtures.filter((_cell, index) => index % workers === worker).map(cell => {
     const old = prior.get(cell.id);
     const canExtend = prepared && old?.upper && old.normal.rate >= cell.band[0]
       && baseCandidateNames.every(name => referenceFailures(old, old.hard[name]!).length > 0);
     if (fresh && !Object.hasOwn(candidates, selected[cell.group])) throw Error(`Missing held selection for ${cell.group}`);
-    const screen = fresh ? [selected[cell.group]] : canExtend ? candidateNames : baseCandidateNames;
+    let screen = canExtend ? Object.keys(round1Candidates) : baseCandidateNames;
+    if (fresh) screen = [selected[cell.group]];
+    else if (round2) {
+      if (cell.kind === 'deep') screen = [...Object.keys(round1Candidates), ...Object.keys(deepRound2)];
+      else {
+        const additions = round2Upper[cell.group];
+        if (!old || !baseline) throw Error(`Missing prior upper held data for ${cell.group}`);
+        screen = additions ? [...Object.keys(old.hard), ...Object.keys(additions)] : [baseline.selected[cell.group]];
+      }
+    }
     return {
       id: cell.id, group: cell.group, band: cell.band, upper: cell.kind === 'dungeon' && cell.upper,
       ...(cell.id.startsWith('prepared-') ? { prepared: true as const } : {}),
@@ -281,20 +317,34 @@ function summarize(rows: Row[], selected: Selected, samples: number) {
 }
 
 if (!isMainThread) {
-  parentPort!.postMessage(runPartition(workerData.fresh, workerData.prepared, workerData.selected, workerData.worker, workerData.workers, workerData.previous));
+  parentPort!.postMessage(runPartition(workerData.fresh, workerData.prepared, workerData.round2, workerData.selected,
+    workerData.worker, workerData.workers, workerData.previous));
 } else if (process.argv[1]?.endsWith('hard-mode.ts')) {
   const [, , stage, output, selection, workerCount = '3'] = process.argv;
-  if (!['held', 'extend', 'fresh', 'prepared-held', 'prepared-extend', 'prepared-fresh'].includes(stage) || !output) {
-    throw Error('Use hard-mode.ts held|prepared-held OUTPUT, or extend|fresh|prepared-extend|prepared-fresh OUTPUT HELD_JSON');
+  if (!['held', 'extend', 'fresh', 'prepared-held', 'prepared-extend', 'prepared-fresh', 'prepared-round2-held', 'prepared-round2-fresh'].includes(stage) || !output) {
+    throw Error('Use hard-mode.ts [prepared-|prepared-round2-]held|extend|fresh OUTPUT [HELD_JSON]');
   }
   const fresh = stage.endsWith('fresh');
   const prepared = stage.startsWith('prepared-');
-  const selected: Selected = fresh ? JSON.parse(readFileSync(selection, 'utf8')).selected : {};
+  const round2 = stage.startsWith('prepared-round2-');
+  const readback: HeldReadback | undefined = fresh || round2 ? JSON.parse(readFileSync(selection, 'utf8')) : undefined;
+  const selected: Selected = fresh ? readback!.selected : {};
+  if (round2) {
+    const refs = readback?.references;
+    const validHeld = readback?.seed === heldSeed && readback.samples === 256 && refs?.length === 27
+      && refs.every(row => row.hard[readback.selected[row.group]]);
+    const expectedScreen = fresh
+      ? refs?.some(row => row.group === 'deep-15' && Object.hasOwn(row.hard, 'r2-deep-0.5-0.8-1.5'))
+      : refs?.some(row => row.group === 'skychain-bastion:challenge:2' && Object.hasOwn(row.hard, 'shortStrike'));
+    if (!validHeld || !expectedScreen) {
+      throw Error(fresh ? 'Fresh confirmation requires the round-2 held readback' : 'Round 2 requires the extended round-1 held readback');
+    }
+  }
   const workers = Number(workerCount);
   if (!Number.isSafeInteger(workers) || workers < 1) throw Error('Invalid worker count');
   const parts = await Promise.all(Array.from({ length: workers }, (_, worker) => new Promise<Row[]>((resolve, reject) => {
-    const task = new Worker(new URL(import.meta.url), { workerData: { fresh, prepared, selected, worker, workers,
-      previous: stage.endsWith('extend') ? selection : undefined } });
+    const task = new Worker(new URL(import.meta.url), { workerData: { fresh, prepared, round2, selected, worker, workers,
+      previous: stage.endsWith('extend') || (round2 && !fresh) ? selection : undefined } });
     task.once('message', resolve);
     task.once('error', reject);
     task.once('exit', code => { if (code !== 0) reject(Error(`Balance worker exited ${code}`)); });
@@ -303,7 +353,7 @@ if (!isMainThread) {
   const references = rows.filter(row => row.prepared);
   const diagnosticRows = rows.filter(row => !row.prepared);
   const final = fresh ? selected : { ...(prepared ? legacySelections : {}), ...select(rows, prepared) };
-  const protocol = phase(fresh, prepared);
+  const protocol = phase(fresh, prepared, round2);
   const summary = diagnosticRows.length ? summarize(diagnosticRows, final, protocol.samples) : null;
   const referenceSummary = prepared ? {
     ...summarize(references, final, protocol.samples),

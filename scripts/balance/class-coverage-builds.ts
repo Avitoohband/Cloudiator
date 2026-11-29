@@ -1,6 +1,6 @@
 import { validateBuild } from '../../supabase/functions/_shared/domain/build.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
-import { CATALOG_V2 } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
+import { CATALOG_V2, PVE_TEMPLATES } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
 import { forgedDamage } from '../../supabase/functions/_shared/domain/forge.ts';
 import { buildElementProfile, hasPveBow, type PveRole } from '../../supabase/functions/_shared/domain/pve-profile.ts';
 import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4.ts';
@@ -29,11 +29,13 @@ export const coverageSoloRoles: Record<CoverageRole, PveRole | null> = {
 };
 
 type GearTier = 1 | 5 | 10 | 15 | 17 | 20 | 22 | 25 | 27 | 30;
+type DropWeapon = 'sword' | 'bow';
 export type CoverageKit = {
   maxTier: GearTier;
   uncommonSlots?: readonly EquipmentSlot[];
   weaponUpgrade?: 1;
   goldShop?: true;
+  deepReferenceWeapon?: DropWeapon;
 };
 const sources: Record<GearTier, string> = {
   1: 'Gold shop', 5: 'Gold shop', 10: 'Gold shop', 15: 'Slatewater Ford', 17: 'Siltgate Cistern', 20: 'Cinderstep Pass',
@@ -90,7 +92,7 @@ function piece(entry: CatalogItem, ownerId: string, upgrade?: 1): ItemInstance {
 
 function validatedKit(level: number, classId: ClassId, roleId: CoverageRole, kit: CoverageKit, ownerId: string): BuildSnapshot {
   const { stance, weapons, armor: preferredArmor } = buildPreference(classId, roleId);
-  const armor = kit.goldShop ? allArmor : preferredArmor;
+  const armor = kit.goldShop || kit.deepReferenceWeapon ? allArmor : preferredArmor;
   // At 30 the 140-point cap includes 10 additional Training points over this prior-report anchor.
   const points = 10 + 4 * level;
   const allocations = classAllocations(classId, points);
@@ -102,13 +104,16 @@ function validatedKit(level: number, classId: ClassId, roleId: CoverageRole, kit
     return pool.filter(entry => entry.slot === slot && entry.tier >= Math.min(10, kit.maxTier)
       && entry.tier <= kit.maxTier && families.includes(familyOf(entry))
       && (!kit.goldShop || (entry.tier === kit.maxTier && entry.moneyPrice !== null))
+      && (!kit.deepReferenceWeapon || entry.tier === 10
+        || (entry.tier !== 1 && entry.tier !== 5 && PVE_TEMPLATES[entry.tier].includes(entry.templateId)))
       && (entry.rarity === 'common' || (upgradeRarity && entry.rarity === 'uncommon')));
   };
   const weaponDps = (entry: CatalogItem) => {
     const item = piece(entry, ownerId, kit.weaponUpgrade);
     return (forgedDamage(item, RULES_V4) + strength * RULES_V4.combat.strengthDamage) / item.stats.intervalMs;
   };
-  const weapon = entries('weapon', weapons).sort((a, b) => weaponDps(b) - weaponDps(a) || b.tier - a.tier)[0];
+  const weapon = entries('weapon', kit.deepReferenceWeapon ? [kit.deepReferenceWeapon] : weapons)
+    .sort((a, b) => weaponDps(b) - weaponDps(a) || b.tier - a.tier)[0];
   if (!weapon) throw new Error(`No weapon for ${classId}/${roleId} at level ${level}`);
 
   const armorPieces = (slot: EquipmentSlot, families: readonly string[]) => families.map(family =>
@@ -130,7 +135,9 @@ function validatedKit(level: number, classId: ClassId, roleId: CoverageRole, kit
   const gear = { weapon, offHand: selected.offHand, head: selected.head, body: selected.body, feet: selected.feet };
   const owned = slots.flatMap(slot => {
     const entry = gear[slot];
-    return entry ? [piece(entry, ownerId, slot === 'weapon' ? kit.weaponUpgrade : undefined)] : [];
+    if (!entry) return [];
+    const item = piece(entry, ownerId, slot === 'weapon' ? kit.weaponUpgrade : undefined);
+    return [kit.deepReferenceWeapon ? { ...item, origin: 'expedition' as const } : item];
   });
   const ids = Object.fromEntries(slots.map(slot => [slot, owned.find(item => item.id.startsWith(`${ownerId}-${slot}-`))?.id ?? null])) as Record<EquipmentSlot, string | null>;
   const validation = validateBuild({ classId, stance, allocation: allocations, equipment: ids }, owned, points, level, RULES_V4);
@@ -148,8 +155,10 @@ export function coverageBuild(level: number, classId: ClassId, roleId: CoverageR
     const item = build.equipment[slot];
     return [slot, item && { catalogId: item.catalogId, family: familyOf(CATALOG_V2.items[item.catalogId]),
       tier: item.tier, rarity: item.rarity, upgrade: item.upgrade ?? 0,
-      source: item.tier === 10 && item.origin !== 'shop' ? 'Mountain Pass / Troll Hall' : sources[item.tier as GearTier],
-      channel: item.origin === 'shop' ? 'shop' : [17, 22, 27].includes(item.tier) ? 'dungeon' : 'expedition' }];
+      source: kit.deepReferenceWeapon
+        ? ({ 10: 'Troll Hall', 17: 'Siltgate Cistern', 22: 'Ashvault Foundry', 27: 'Skychain Bastion' } as Record<number, string>)[item.tier] ?? `The Deep ${item.tier}`
+        : item.tier === 10 && item.origin !== 'shop' ? 'Mountain Pass / Troll Hall' : sources[item.tier as GearTier],
+      channel: item.origin === 'shop' ? 'shop' : (kit.deepReferenceWeapon ? [10, 17, 22, 27] : [17, 22, 27]).includes(item.tier) ? 'dungeon' : 'expedition' }];
   }));
   return { build, worn, role, gear, derived: deriveStats(build, RULES_V4), elements: buildElementProfile(build) };
 }

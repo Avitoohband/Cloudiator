@@ -164,3 +164,94 @@ The held-selected bundle in the tables is the closest tested option. Six fresh D
 For upper parties, the closest direction is to add a little more pressure to the **Siltgate Challenge** and **Ashvault Standard** trios, which missed their clear ceilings. For the four slow Skychain lanes, test shorter boss fights with a smaller damage increase than Short Strike. On held seeds, Short Strike put those durations at **59.98–63.78 s**, with clear rates **0.47–14.77 pp below** their floors. Relaxing its damage modifier would need fresh validation after the reference-kit decision.
 
 Player-facing Hard text describes eligibility, preparation, and possible rewards. It makes no promise that every build can clear, so it needed no replacement. TypeScript, 18 focused Hard, build-tip and SQL-source tests, and two economy tests passed. The fresh result stopped the calibration before any game-data installation or browser rerun. Claude's local SQL51/52, DB, and merged integration checks remain in the [Hard handoff](../superpowers/specs/2026-11-27-hard-mode-design.md#sql-handoff).
+
+## Prepared reference kits, round 2
+
+Preregistered on 2026-11-29 from `1c59e9e`, before any combat sample for this round. Deep uses existing, unupgraded Common drops at or below its entry level. Keep the round-1 allocations, stances, No role, shield use, and two Health potions at the default 40% threshold. Keep the registered weapon preferences: Sword or Axe for Guardian and Berserker and Spear or Bow for Duelist. This round carries the Sword family through every depth and uses the Bow family for Duelist. At depth 15, Reedstring Bow is the allowed alternate to the old Spear. The strongest eligible Common Spear is still tier 10, the same one used in round 1. Every kit below fits its load limit.
+
+| Depth | Classes | Weapon | Shield | Head / body / feet |
+| --- | --- | --- | --- | --- |
+| 15 | Guardian and Berserker | Sword (10) | Ford Buckler (15) | Iron helmet (10), Heavy armor (10), Heavy boots (10) |
+| 15 | Duelist | Reedstring Bow (15) | — | Iron helmet (10), Heavy armor (10), Heavy boots (10) |
+| 20 | Guardian and Berserker | Siltgate Blade (17) | Ashwood Shield (20) | Cistern Helm (17), Cinderweave Coat (20), Cinderstep Boots (20) |
+| 20 | Duelist | Embercord Bow (20) | — | Cistern Helm (17), Cinderweave Coat (20), Cinderstep Boots (20) |
+| 25 | Guardian and Berserker | Bellows Blade (22) | Stormglass Shield (25) | Ridge Hood (25), Ashvault Plate (22), Ridgewalk Boots (25) |
+| 25 | Duelist | Ridgewire Bow (25) | — | Ridge Hood (25), Ashvault Plate (22), Ridgewalk Boots (25) |
+| 30 | Guardian and Berserker | Sunbreak Blade (30) | Summit Shield (30) | Ridge Hood (25), Summit Plate (30), Crest Boots (30) |
+| 30 | Duelist | Horizon Bow (30) | — | Sunbreak Helm (30), Summit Plate (30), Crest Boots (30) |
+
+Troll Hall drops the tier-10 pieces. Siltgate and Ashvault drop tiers 17 and 22. Normal clears of The Deep at 15, 20, 25 and 30 can drop the pieces at those depths before the player chooses Hard. All upper references keep the round-1 shop gear, levels, line-ups, roles, hires and two potions per human.
+
+Apply the round-1 gates to the same 27 reference cells. Deep Common must clear **50–95%**, upper Standard at 1 / 2 / 3 humans **20–85% / 45–95% / 55–97%**, and Challenge at 2 / 3 humans **25–75% / 35–85%**. Compare Hard to the same seeds in Normal and require Hard at or below Normal, a **25–65 s** upper winning boss median, a **30%** maximum boss hit, zero timeouts, and at most **+10%** net cash and cash per stamina in the existing reference calendar model. The full 480-cell class-and-role spread, its median checks, and the **70–98%** Deep mixed-drop band remain diagnostics.
+
+Use three workers. Use offsets 0–255 under the existing `hard-mode:2026-11-27:held` namespace for selection. Reuse identical round-1 upper held rows. Carry forward the held selections for the nine upper lanes outside the requested adjustments. Screen prior held options plus the following registered grids in the six named lanes. Deep screens the 21 existing candidates plus its registered grid, using the same setting for all three classes at a depth. Pressure multipliers apply to the final boss only. Fixed action scripts, hit cap, rooms and rewards remain in the simulation. Use the round-1 ranking and margins on held outcomes only.
+
+| Lane | Health multipliers | Action interval multipliers | Damage multipliers |
+| --- | --- | --- | --- |
+| Deep at all four depths | 0.50, 0.65, 0.80, 0.95, 1.10 | 0.80, 1.00 | 1.50, 2.00, 2.50, 3.00 |
+| Siltgate Challenge trio | 1.00 | 0.76, 0.78, 0.80 | 1.90, 1.96, 2.02 |
+| Ashvault Standard trio | 1.10 | 0.86, 0.88 | 1.06, 1.10, 1.14 |
+| Skychain Standard 1 / 2 / 3 and Challenge 3 | 0.86, 0.88, 0.90 | 1.00 | 1.08, 1.12, 1.16, 1.19 |
+
+Each grid is the full product of the listed values. Deep's short-Health, stronger-hit candidates test pressure against high-mitigation kits while retaining the per-hit cap. Skychain's new damage multipliers all fall below Short Strike's 1.22. Preserve the current legacy recipes in the diagnostic matrix. Confirm only the held-selected bundle on offsets 0–511 in `hard-mode:2026-11-29:fresh:3` for all references and diagnostics. Use the existing 32 reference schedules, both 7- and 28-day horizons, and 5- and 10-point rarity lifts. Install the selected pressure only if every reference and the economy gate pass. Open one fresh stream.
+
+### Round 2 held selection
+
+The registered screen passed **23 of 27** references. All 15 upper cells passed, and the Common drops brought all eight Deep Berserker and Duelist references into band. The four Deep Guardians were still at 99.61%, 95.70%, 100.00% and 100.00% (depths 15 / 20 / 25 / 30). The selected bundle had zero timeouts and a 30.00% maximum boss hit. [Held selection and per-candidate readback](../../.superpowers/hard-mode-evidence/2026-11-29-held.json)
+
+The commands are `hard-mode.ts prepared-round2-held HELD_JSON ROUND1_EXTENDED_HELD_JSON 3` and `hard-mode.ts prepared-round2-fresh FRESH_JSON HELD_JSON 3` with `node --experimental-transform-types`. The round-1 input is the 256-seed extended held readback, and the fresh command accepts the round-2 held screen.
+
+### Round 2 fresh reference readback
+
+**BALANCE GATE BLOCKED.** The single fresh stream passed **23 of 27** references, including all 15 upper-dungeon cohorts. Four Deep references exceeded the 95% ceiling. Depth 15 Guardian was 4.41 pp over, Depth 25 Guardian 4.61 pp, Depth 30 Guardian 5.00 pp, and Depth 30 Berserker 1.29 pp. Every reference cleared at or below matched Normal. The largest hit was 30.00% of defender Health and there were zero timeouts. The held-selected values stay in the readback. No game-data installation or second fresh stream followed this result. [Fresh paired results, exact win counts and Wilson intervals](../../.superpowers/hard-mode-evidence/2026-11-29-fresh-3.json)
+
+The Deep table shows **Normal → Hard** with 512 attempts each. The boss Health / interval / damage multiplier tuple applies to all three classes at its depth.
+
+| Depth | Selected tuple | Guardian | Berserker | Duelist |
+| --- | --- | ---: | ---: | ---: |
+| 15 | 0.50 / 1.00 / 3.00 | 100.00% → **99.41%** | 100.00% → 92.58% | 97.85% → 68.55% |
+| 20 | 0.65 / 0.80 / 2.50 | 100.00% → 93.55% | 100.00% → 61.72% | 100.00% → 51.76% |
+| 25 | 0.50 / 0.80 / 3.00 | 100.00% → **99.61%** | 100.00% → 84.96% | 99.80% → 53.52% |
+| 30 | 0.50 / 0.80 / 2.50 | 100.00% → **100.00%** | 100.00% → **96.29%** | 99.61% → 75.20% |
+
+| Upper site | Format and humans | Selected pressure | Normal | Hard | Winning boss median |
+| --- | --- | --- | ---: | ---: | ---: |
+| Siltgate | Standard 1 | Short Severe | 100.00% | 45.31% | 60.93 s |
+| Siltgate | Standard 2 | Swift Heavy Strike | 100.00% | 82.81% | 58.41 s |
+| Siltgate | Standard 3 | Severe | 100.00% | 90.63% | 51.00 s |
+| Siltgate | Challenge 2 | Severe | 100.00% | 30.66% | 59.02 s |
+| Siltgate | Challenge 3 | 1.00 / 0.78 / 2.02 | 100.00% | 62.50% | 52.22 s |
+| Ashvault | Standard 1 | Quicker Strike | 97.66% | 47.27% | 55.34 s |
+| Ashvault | Standard 2 | Quicker Health | 100.00% | 91.99% | 57.42 s |
+| Ashvault | Standard 3 | 1.10 / 0.86 / 1.14 | 100.00% | 55.08% | 62.64 s |
+| Ashvault | Challenge 2 | Short Severe | 100.00% | 51.56% | 42.68 s |
+| Ashvault | Challenge 3 | Short Severe | 100.00% | 49.02% | 46.65 s |
+| Skychain | Standard 1 | 0.86 / 1.00 / 1.12 | 63.09% | 47.27% | 58.07 s |
+| Skychain | Standard 2 | 0.86 / 1.00 / 1.12 | 90.23% | 76.95% | 58.11 s |
+| Skychain | Standard 3 | 0.86 / 1.00 / 1.12 | 89.45% | 76.56% | 60.93 s |
+| Skychain | Challenge 2 | Short Strike | 80.86% | 36.91% | 59.98 s |
+| Skychain | Challenge 3 | 0.86 / 1.00 / 1.19 | 79.69% | 53.71% | 60.93 s |
+
+Ashvault Standard trio passed at 282 of 512 wins (55.08%). One fewer win would miss the floor. Its Wilson interval was 50.75–59.33%.
+
+### Round 2 diagnostics and economy
+
+The full spread recorded **283 of 480** clear-band misses and **zero upper duration misses**. Thirteen cells tied Normal and every other cell cleared less often. There were zero timeouts and the maximum boss hit was 30.00%.
+
+| Diagnostic cohort | Cells | Hard clear range | Clear-band misses | Winning boss median range |
+| --- | ---: | ---: | ---: | ---: |
+| Deep Common drops | 60 | 17.19–100.00% | 31 | 4.74–19.04 s |
+| Deep mixed drops | 60 | 25.78–100.00% | 36 | 5.69–19.04 s |
+| Upper Standard | 135 | 0.00–100.00% | 86 | 30.16–63.78 s |
+| Upper Challenge | 90 | 0.00–99.41% | 59 | 30.45–63.31 s |
+| Legacy Standard | 135 | 0.00–99.80% | 71 | 39.49–77.59 s |
+
+All **256** reference comparisons passed across 32 calendars. The largest net cash and cash-per-stamina changes were **−2.78%** for the 5-point lift and **−2.64%** for the 10-point lift. At 10 points, the largest weekly rarity premium was 1.62 Gold-equivalent and 0.202 expected Rare drops. The existing model covers fixed matched calendars. Live claim settlement and raid displacement still require the merged DB and economy runs. [Calendar readback](../../.superpowers/hard-mode-evidence/2026-11-29-economy.json)
+
+### Round 2 closest option
+
+Retain the upper selections as the candidate for a later joint confirmation and focus the next design decision on Deep. The Common drops removed the former Normal-clear ceiling for all three classes. The held grid still produced a trade-off. Among tested candidates where Berserker and Duelist met their gates, the lowest Guardian rates were 99.61%, 95.70%, 100.00% and 100.00% at depths 15 / 20 / 25 / 30. More raw pressure can bring Guardian into band by pushing a faster kit below 50%. For example, at Depth 25 the held 0.65 / 0.80 / 3.00 tuple moved Guardian to 94.14% and Duelist to 23.05%.
+
+Test a Hard-only escalation after the final Deep boss has been fighting awhile, within the current hit cap. On the selected fresh settings, successful Guardian final fights took about 15–19 seconds at the median, while Berserker and Duelist took about 6–9 seconds. This gives a specific timing difference to work with while preserving the reference kits. Depth 30 Berserker also needs a small adjustment around 95%. These are follow-up options only.
+
+The player copy makes no clear guarantee across builds. The changes are limited to this report and the two balance scripts. TypeScript, 18 focused unit and SQL-source tests, and two economy tests passed. The blocked gate stopped the work before browser reruns. Claude can check SQL51/52 after SQL48–50 on the merged branch and run the [DB and browser handoff](../superpowers/specs/2026-11-27-hard-mode-design.md#sql-handoff) while the Hard release awaits a passing calibration.

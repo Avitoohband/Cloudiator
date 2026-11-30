@@ -47,4 +47,16 @@ describe('display clock', () => {
     clock.freeze(3);
     expect(seen).toHaveBeenCalledTimes(2);
   });
+
+  it('records the first server sync while holding a time frozen at startup', () => {
+    const clock = createDisplayClock(() => 0);
+    clock.freeze(2_000_000);
+    expect(clock.synced()).toBe(false);
+    const listener = vi.fn();
+    clock.subscribe(listener);
+    clock.sync(9_000_000);
+    expect(clock.synced()).toBe(true);
+    expect(clock.now()).toBe(2_000_000);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
 });

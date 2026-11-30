@@ -6,7 +6,7 @@ export type DisplayClock = {
   now(): number;
   /** True once a server time has been given. */
   synced(): boolean;
-  /** A server time from a read: anchors the clock the first time, afterwards only moves it forward. */
+  /** The first server sample marks the clock synced even while frozen. Later samples only advance a running clock. */
   sync(serverNowMs: number): void;
   /** Holds the clock at a time (null lets it run on from there). Server reads never move a frozen clock. */
   freeze(ms: number | null): void;
@@ -25,7 +25,7 @@ export function createDisplayClock(perf: () => number = () => performance.now(),
     now,
     synced: () => anchor !== null,
     sync(serverNowMs) {
-      if (!Number.isFinite(serverNowMs) || frozenAt !== null) return;
+      if (!Number.isFinite(serverNowMs) || (anchor !== null && frozenAt !== null)) return;
       if (!anchor || serverNowMs > running()) {
         anchor = { serverMs: serverNowMs, at: perf() };
         for (const listener of [...listeners]) listener();

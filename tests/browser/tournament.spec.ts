@@ -156,6 +156,20 @@ test.describe('tournament registration and brackets', () => {
   test.skip(production, 'The tournament samples need the fixture preview, which production exports never include.');
   test.use({ timezoneId: 'UTC' });
 
+  test('scrolls the tournament menu when the wheel is over a fully visible Entrants list', async ({ page }, info) => {
+    await page.setViewportSize(info.project.name === 'mobile' ? { width: 360, height: 740 } : { width: 1280, height: 720 });
+    await tournamentFlow.openAtMinute(page, 'completed', 85);
+    const body = page.getByRole('dialog', { name: 'Tournaments', exact: true }).getByTestId('menu-body');
+    const list = body.getByRole('region', { name: 'Entrants' }).getByRole('list');
+    await list.hover();
+    const before = await body.evaluate(element => ({
+      position: element.scrollTop, maximum: element.scrollHeight - element.clientHeight,
+    }));
+    expect(before.maximum).toBeGreaterThan(before.position);
+    await page.mouse.wheel(0, 240);
+    await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(before.position);
+  });
+
   // Task 31 fix round 1 (M-C): the 8-placement settled bracket of the unit test: page 1 holds six, page 2 the two 5th places.
   test('pages the settled bracket placements, page 2 holding the rest', async ({ page }) => {
     await tournamentFlow.openAtMinute(page, 'completed', 85);

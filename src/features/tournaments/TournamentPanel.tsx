@@ -262,7 +262,7 @@ export function TournamentBracketView({ model, onRound, onWatch }: {
       {state.entrants.length > 0 && (
         <section aria-label="Entrants" className={styles.entrants}>
           <h5>Entrants ({state.entrants.length})</h5>
-          <PagingScope>
+          <PagingScope bodyClassName={styles.entrantsScroll}>
             <ul ref={entrantsPaged.listRef as RefObject<HTMLUListElement | null>}>{entrantsPaged.rows.map(e => (
               <li key={e.gladiatorId} data-role={e.role ?? 'none'} aria-current={e.gladiatorId === model.viewerId ? 'true' : undefined} data-page-row="" tabIndex={-1}>
                 <span className={styles.name}>{e.name}</span>{e.gladiatorId === model.viewerId && <span className={styles.you}>You</span>}

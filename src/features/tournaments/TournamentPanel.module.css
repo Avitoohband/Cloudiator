@@ -235,6 +235,10 @@
   font-size: 0.9rem;
 }
 
+.entrants .entrantsScroll {
+  overscroll-behavior-y: auto;
+}
+
 .entrants ul {
   list-style: none;
   margin: 0;

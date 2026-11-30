@@ -223,4 +223,34 @@ test.describe('wildlife and the evening crowd in camp', () => {
     await expect.poll(async () => (await crowd()).length).toBe(cap);
     expect(await crowd()).not.toEqual(first);
   });
+
+  for (const frozen of [false, true]) {
+    const clockMode = frozen ? 'with the film clock frozen at startup' : 'after ordinary clock sync';
+    test(`shows townsfolk on a quiet Tuesday game evening ${clockMode}`, async ({ page, context }, info) => {
+      const quietEvening = Date.UTC(2026, 11, 1, 18, 50);
+      await routeLiveReads(context, { world: emptyWorld(quietEvening), rulesVersion: 'v4', serverNowMs: () => quietEvening });
+      if (frozen) await page.addInitScript(at => {
+        let shell: typeof window.__cloudiatorShell;
+        Object.defineProperty(window, '__cloudiatorShell', {
+          configurable: true,
+          get: () => shell,
+          set(next: typeof shell) {
+            shell = next;
+            shell?.clock.freeze(at);
+          },
+        });
+      }, quietEvening);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/game/');
+      await campReady(page);
+      await camera(page, 25, 24, 0.5);
+
+      const cap = info.project.name === 'mobile' ? 2 : 4;
+      await expect.poll(async () => (await life(page)).crowd.length).toBe(cap);
+      if (frozen) expect(await page.evaluate(() => window.__cloudiatorShell!.clock.frozen())).toBe(quietEvening);
+      const camp = await scene(page);
+      expect(camp.tournament.spectators).toEqual([]);
+      expect(camp.players).toBe(0);
+    });
+  }
 });

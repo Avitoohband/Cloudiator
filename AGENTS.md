@@ -412,6 +412,14 @@ In the 200-player capacity run, dispatch cadence accounted for 300 of the
 fix's measurement pending Claude's re-measurement.
 [200-player capacity evidence](docs/operations/release-evidence.md#20-capacity-at-200-players-2026-11-30)
 
+Avi approved this extension on 2026-11-30 for **Monitoring & Diagnostics**.
+Keep deferral counts split by cause before aggregating scheduled queue measurements.
+The first v4 capacity run recorded one deferral in slot 301. The combined counter
+left its cause unknown because it counted both exhausted retries against a busy
+coordinator and claimed jobs skipped at the compute limit.
+The tested fix (`6f5a9e4`) reports the two causes separately by tick. The offline
+tests passed and Claude's v4 rerun result is pending.
+
 # Build and browser output separation — persistent project override
 
 Avi approved this override on 2026-10-14 for the Superpowers

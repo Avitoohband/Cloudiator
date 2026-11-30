@@ -7,7 +7,7 @@ import { describeFailure, Failure, isLoopback, parseDatabaseUrl } from './operat
 
 // Task 23.3 capacity report (plan 2026-10-19-task-23-release-readiness, Task 23.3; docs/operations/release-evidence.md,
 // "Lane A: capacity"):
-//   node scripts/resource-report.mjs [--players 50] [--viewers 50] [--slots K]
+//   node scripts/resource-report.mjs [--players 50] [--viewers 50] [--slots K] [--rules v1|v4]
 // Local only. It discovers this checkout's Supabase stack in memory, as scripts/test-db.mjs and scripts/health.mjs do: the
 // status output, keys and connection strings are never printed, the database URL is parsed by scripts/operator-db.mjs, and
 // anything that is not loopback is refused. It then runs the two measurement suites with these parameters and prints one
@@ -21,20 +21,28 @@ import { describeFailure, Failure, isLoopback, parseDatabaseUrl } from './operat
 // --viewers sets the visitor count of the egress model only. The suites' own output goes to stderr. The capacity suite checks
 // its budgets only with CAPACITY_GATE=1 in the environment (Task 23.6's release gate sets it); the verdicts and the exit code
 // of this report do not depend on it.
+// --rules v4 runs the release workload and scores its boundary latency with a 96 s headroom target.
 // Exit codes: 0 every budget below 100 %, 1 a budget at or over 100 %, a missing measurement or a failed suite (the report
 // still prints what was measured), 2 a usage or discovery failure ({"ok":false,"code":…} on stdout). A measurement the suites
 // did not produce (a section a failed suite never wrote, an absent number, a boundary window that never published) is
-// reported as "missing", never as ok.
+// reported as "missing", never as ok. The v4 run also exits 1 if the worst boundary exceeds 96 s.
 // Follow docs/operations/verification-gates.md: nothing else may build, browse or edit in the worktree that serves Edge while
 // this runs, and the Edge container's start time must be the same before and after.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const LIMITS = { players: [3, 200], viewers: [0, 10_000], slots: [4, 12] };
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
+  /** @type {{ players: number, viewers: number, slots: number, rules?: 'v4' }} */
   const options = { players: 50, viewers: 50, slots: 4 };
   for (let i = 0; i < argv.length; i += 2) {
-    const name = /^--(players|viewers|slots)$/.exec(argv[i] ?? '')?.[1];
     const raw = argv[i + 1] ?? '';
+    if (argv[i] === '--rules') {
+      if (raw === 'v4') options.rules = raw;
+      else if (raw === 'v1') delete options.rules;
+      else throw new Failure('usage');
+      continue;
+    }
+    const name = /^--(players|viewers|slots)$/.exec(argv[i] ?? '')?.[1];
     const value = Number(raw);
     if (!name || !/^\d{1,6}$/.test(raw) || value < LIMITS[name][0] || value > LIMITS[name][1]) throw new Failure('usage');
     options[name] = value;
@@ -92,11 +100,11 @@ const months = list => Object.fromEntries(list.map(m => [`${m.days}d`, { raw: Ma
  * missing when the measurement is not there). Any missing or blocker line fails it. The one-year database figures are a
  * named risk at any share, never a blocker (Task 23.7, Avi's decision 2026-10-19: the 90-day figures must stay under the
  * 500 MB budget; the year's growth waits for the after-launch compactions of the database budget design).
- * @param {{ players: number, viewers: number, slots: number }} options
- * @param {{ worker?: any, capacity?: any, seasonClose?: any, standings?: any }} sections the parsed sections; absent ones are null
+ * @param {{ players: number, viewers: number, slots: number, rules?: 'v4' }} options
+ * @param {{ worker?: any, capacity?: any, capacityV4?: any, seasonClose?: any, standings?: any }} sections the parsed sections; absent ones are null
  * @param {boolean} passed whether both suites passed
  */
-export function report(options, { worker = null, capacity = null, seasonClose = null, standings = null }, passed) {
+export function report(options, { worker = null, capacity = null, capacityV4 = null, seasonClose = null, standings = null }, passed) {
   const budgets = [];
   const add = (name, used, budget, { riskOnly = false } = {}) => {
     const share = measured(used) / measured(budget), measuredVerdict = verdict(share);
@@ -107,6 +115,14 @@ export function report(options, { worker = null, capacity = null, seasonClose = 
   /** A section the suites never wrote: its budgets are missing. */
   const absent = name => budgets.push({ name, used: null, budget: null, percent: null, status: 'missing' });
   let database = null, invocations = null, egress = null, boundary = null;
+  if (options.rules === 'v4') {
+    const windows = capacityV4?.rules === 'v4' && Array.isArray(capacityV4.windows) ? capacityV4.windows : [];
+    const targetMs = 120_000;
+    add(`boundary publication at ${options.players} characters (v4 worst window)`, worst(windows.map(w => w.publishedMs)), targetMs);
+    boundary = { targetMs, publishedMs: { mixed: windows.map(w => [w.slot, w.publishedMs]) } };
+    return { ok: passed && budgets[0].status === 'ok', target: 'local', options, database, invocations, egress, boundary,
+      worker: null, seasonClose: null, standings: null, budgets, measured: capacityV4 };
+  }
   if (capacity) {
     const db = d => ({ bytesPerSlot: Math.round(d.bytesPerSlot), steadyStateBytes: Math.round(d.steadyStateBytes), atOneYearBytes: Math.round(d.atOneYear.bytes),
       permanentBytesPerMonth: d.permanentBytesPerMonth, seasonBytesPerMonth: d.seasonBytesPerMonth, monthsToBudget: d.monthsToBudget,
@@ -161,11 +177,11 @@ function main() {
   try {
     // Never an operator connection string: the suites reach only the discovered local stack.
     const base = { ...process.env, CAPACITY_REPORT_DIR: dir, CAPACITY_PLAYERS: String(options.players), CAPACITY_VIEWERS: String(options.viewers),
-      CAPACITY_SLOTS: String(options.slots) };
+      CAPACITY_SLOTS: String(options.slots), CAPACITY_RULES: options.rules ?? 'v1' };
     delete base.CLOUDIATOR_DB_URL;
-    const unit = suite('vitest.config.ts', 'tests/performance/simulation.test.ts', base);
+    const unit = options.rules === 'v4' || suite('vitest.config.ts', 'tests/performance/simulation.test.ts', base);
     const db = suite('vitest.db.config.ts', 'tests/db/capacity.test.ts', { ...base, ...local });
-    const sections = Object.fromEntries(['worker', 'capacity', 'seasonClose', 'standings'].map(name => [name, section(dir, name)]));
+    const sections = Object.fromEntries(['worker', 'capacity', 'capacityV4', 'seasonClose', 'standings'].map(name => [name, section(dir, name)]));
     const result = report(options, sections, unit && db);
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     return result.ok ? 0 : 1;

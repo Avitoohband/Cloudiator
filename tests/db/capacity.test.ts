@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { sql, resetIdentity } from '../fixtures/db.ts';
-import { CAPACITY, logSection, measureCadence, measureDungeonCapacity, measureSeasonClose, measureStandings, measureWorld, writeSection } from '../fixtures/capacity.ts';
+import { CAPACITY, logSection, measureCadence, measureDungeonCapacity, measureSeasonClose, measureStandings, measureV4Capacity, measureWorld, writeSection } from '../fixtures/capacity.ts';
+import { v4CapacityPlan } from '../performance/capacity-workload.ts';
 import { BUDGETS, RETENTION, TABLE_CLASSES, projectDatabase, projectDungeonDatabase, projectDungeonPayload, projectEgress,
   projectInvocations, share, type DatabaseMeasure } from '../performance/capacity-model.ts';
 
@@ -35,9 +36,52 @@ const GATE = process.env.CAPACITY_GATE === '1';
 const TARGET_CHARACTERS = 50;
 let retained: { mixed: DatabaseMeasure; default: DatabaseMeasure } | undefined;
 
-afterAll(async () => { await resetIdentity(); await sql.end(); });
+afterAll(async () => { if (CAPACITY.rules === 'v1') await resetIdentity(); await sql.end(); });
 
-describe('Task 23.3: capacity against the free-tier budgets', () => {
+if (CAPACITY.rules === 'v4') it('publishes the active v4 workload with the real worker', async () => {
+  const { measured, flagged } = await measureV4Capacity(CAPACITY);
+  logSection('v4 capacity', measured);
+  writeSection('capacityV4', measured);
+  expect(measured.windows.map(w => w.slot)).toEqual(Array.from({ length: CAPACITY.slots }, (_, index) => 300 + index));
+  expect(flagged).toEqual([]);
+  for (const w of measured.windows) {
+    expect(w.rulesVersion, `slot ${w.slot}`).toBe('v4');
+    expect(w.statusesOk, `slot ${w.slot}`).toBe(true);
+    expect(w.deferred, `slot ${w.slot} deferred work`).toBe(0);
+    expect(w.dispatched, `slot ${w.slot}`).toBeGreaterThan(0);
+    expect(Object.values(w.activities).reduce((total, count) => total + count, 0), `slot ${w.slot}`).toBe(CAPACITY.players);
+    expect(w.settledByPublication, `slot ${w.slot} predecessor settlements`).toBe(CAPACITY.players);
+    expect(w.publishedMs, `slot ${w.slot}`).not.toBeNull();
+    expect(w.publishedMs, `slot ${w.slot}`).toBeLessThan(120_000);
+  }
+  const [morning, afternoon, evening] = measured.windows;
+  const plan = v4CapacityPlan(CAPACITY.players);
+  const expeditions: Record<string, number> = {};
+  for (const { schedule } of plan.characters) {
+    const choice = schedule.morning;
+    if (choice.kind === 'expedition') expeditions[choice.expeditionId] = (expeditions[choice.expeditionId] ?? 0) + 1;
+  }
+  expect(morning.expeditions).toEqual(expeditions);
+  if (plan.characters.some(({ schedule }) => schedule.afternoon.kind === 'dungeon' && schedule.afternoon.dungeonId === 'skychain-bastion')) {
+    expect(afternoon.dungeons['skychain-bastion']).toBeGreaterThan(0);
+  }
+  expect(afternoon.deepAttempts).toEqual({ 15: plan.deep.length });
+  expect(afternoon.raidAfternoon).toBe(1);
+  expect(evening.raidEvening).toBe(1);
+  expect(evening.tournamentEntrants).toBe(plan.tournament.length >= 2 ? plan.tournament.length : 0);
+  for (const w of measured.windows.filter(w => w.slot % 3 === 1)) {
+    expect(w.dungeonParties, `slot ${w.slot} dungeon parties`).toBe(plan.parties.length);
+    expect(w.dungeons['wolf-den'], `slot ${w.slot} Wolf Den runs`).toBeGreaterThanOrEqual(Math.max(1, plan.parties.length));
+    expect(w.hiredFighters, `slot ${w.slot} hired fighters`).toBeGreaterThanOrEqual(Math.max(1, plan.parties.length));
+  }
+  for (const w of measured.windows.filter(w => w.slot % 3 === 2)) {
+    const entrants = w.activities.arena;
+    expect(entrants, `slot ${w.slot} Arena entrants`).toBeGreaterThan(0);
+    expect(w.arenaRounds, `slot ${w.slot} completed Arena seats by round`).toEqual({ 1: entrants, 2: entrants, 3: entrants });
+  }
+}, 1_800_000);
+
+if (CAPACITY.rules === 'v1') describe('Task 23.3: capacity against the free-tier budgets', () => {
   it('measures database growth, invocations and egress over accelerated boundaries with the real worker', async () => {
     const world = await measureWorld(CAPACITY);
     retained = { mixed: world.database, default: world.plainDatabase };

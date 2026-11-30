@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { report, verdict } from '../../scripts/resource-report.mjs';
+import { parseArgs, report, verdict } from '../../scripts/resource-report.mjs';
 
 // Task 23.3 fix round 1 (review Minor 3): scripts/resource-report.mjs must never print "ok" for a measurement it does not
 // have. A missing number (a boundary window that never published, a section field that is absent) and a section a failed
@@ -27,6 +27,28 @@ function sections(published: (number | null)[] = [61_500, 61_600]) {
   };
 }
 const line = (result: ReturnType<typeof report>, prefix: string) => result.budgets.filter((b: { name: string }) => b.name.startsWith(prefix));
+
+it('opts into v4 without changing the legacy default options', () => {
+  expect(parseArgs([])).toEqual(OPTIONS);
+  expect(parseArgs(['--rules', 'v1'])).toEqual(OPTIONS);
+  expect(parseArgs(['--rules', 'v4', '--players', '200', '--slots', '6'])).toEqual({ ...OPTIONS, rules: 'v4', players: 200, slots: 6 });
+  expect(() => parseArgs(['--rules', 'v3'])).toThrow();
+  expect(() => parseArgs(['--rules'])).toThrow();
+});
+
+it('scores v4 publication from all mixed windows using the same latency budget', () => {
+  const capacityV4 = { rules: 'v4', windows: [{ slot: 300, publishedMs: 62_800 }, { slot: 301, publishedMs: 95_000 }] };
+  const result = report({ ...OPTIONS, rules: 'v4' }, { capacityV4 }, true);
+  expect(result).toMatchObject({ ok: true, measured: capacityV4,
+    boundary: { targetMs: 120_000, publishedMs: { mixed: [[300, 62_800], [301, 95_000]] } } });
+  expect(line(result, 'boundary publication')).toEqual([expect.objectContaining({ used: 95_000, budget: 120_000, status: 'ok' })]);
+  const late = report({ ...OPTIONS, rules: 'v4' }, { capacityV4: { ...capacityV4, windows: [{ slot: 300, publishedMs: 96_001 }] } }, true);
+  expect(late.ok).toBe(false);
+  expect(line(late, 'boundary publication')).toEqual([expect.objectContaining({ status: 'risk' })]);
+  const missing = report({ ...OPTIONS, rules: 'v4' }, { capacityV4: { ...capacityV4, windows: [{ slot: 300, publishedMs: null }] } }, true);
+  expect(missing.ok).toBe(false);
+  expect(line(missing, 'boundary publication')).toEqual([expect.objectContaining({ status: 'missing' })]);
+});
 
 describe('resource-report.mjs verdicts', () => {
   it('calls only a measured share ok, risk or blocker', () => {

@@ -5,11 +5,14 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { sql, account, admin, resetIdentity, creation, serverClockFetch } from './db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { CATALOG_V2 } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
 import { slotAt } from '../../supabase/functions/_shared/domain/clock.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
 import { isTournamentSlot } from '../../supabase/functions/_shared/domain/tournament-slot.ts';
 import { seasonAt } from '../../supabase/functions/_shared/domain/season.ts';
 import type { WorkerReport } from '../../supabase/functions/_shared/domain/types.ts';
+import type { ActivityChoice, Schedule } from '../../supabase/functions/_shared/contracts/commands.ts';
+import { v4CapacityPlan, type CapacityCharacter } from '../performance/capacity-workload.ts';
 import { readMarket, readOwner, readProfile, readRecent, readRevision, readSeasons, readStandingOf, readStandings, readTimeline, readTournament,
   readTournamentLog, readWorld } from '../../src/lib/api/reads.ts';
 import { BLOAT_ALLOWANCE, DISPATCH_PER_MINUTE, MAX_INVENTORY_ITEMS, RETENTION, TABLE_CLASSES, physicalAfternoonSlope, type DatabaseMeasure, type EgressMeasure,
@@ -47,8 +50,15 @@ export const CAPACITY = Object.freeze({
   players: bounded('CAPACITY_PLAYERS', 50, 3, 200),
   viewers: bounded('CAPACITY_VIEWERS', 50, 0, 10_000),
   slots: bounded('CAPACITY_SLOTS', 4, 4, 12),
+  rules: capacityRules(process.env.CAPACITY_RULES),
   commandsPerPlayerPerDay: 10,
 });
+
+function capacityRules(value: string | undefined): 'v1' | 'v4' {
+  if (value === undefined || value === 'v1') return 'v1';
+  if (value === 'v4') return 'v4';
+  throw new Error('CAPACITY_RULES must be v1 or v4');
+}
 
 /**
  * Slots of the measurement world: 299 warms up (a cold boundary with nothing to settle), then 300, 301, … are measured. Slot
@@ -61,20 +71,24 @@ const WARM_UP = 299, FIRST = 300, TOURNAMENT = 302;
 
 type Report = WorkerReport;
 // Operator-only world controls for the isolated local test database (tests/db/restore-world.test.ts).
-async function resetWorld(published: number | null) {
+async function resetMeasurementRows(published: number | null) {
   await resetIdentity();
   await sql`truncate private.boundaries, private.boundary_work, private.dispatch_log`;
   await sql`update private.coordinator set published_slot=${published}, lease_token=null, lease_until_ms=0, last_error=null,
     last_failed_slot=null where singleton`;
+}
+
+async function resetWorld(published: number | null) {
+  await resetMeasurementRows(published);
   await sql`update private.rules_versions set active=false where version<>'v1'`;
   await sql`delete from private.rules_versions where version not in ('v1','v2')`;
   await sql`update private.rules_versions set active=true where version='v1'`;
   await sql`update private.scheduler set enabled=false where singleton`;
 }
 
-type Choice = { kind: 'arena' | 'training' | 'rest' } | { kind: 'expedition'; expeditionId: 'woodland' } | { kind: 'dungeon'; dungeonId: 'troll-hall' };
-type Choices = { morning: Choice; afternoon: Choice; evening: Choice };
-const ARENA: Choice = { kind: 'arena' }, TRAINING: Choice = { kind: 'training' }, WOODLAND: Choice = { kind: 'expedition', expeditionId: 'woodland' };
+type Choices = Schedule;
+const ARENA: ActivityChoice = { kind: 'arena' }, TRAINING: ActivityChoice = { kind: 'training' };
+const WOODLAND: ActivityChoice = { kind: 'expedition', expeditionId: 'woodland' }, REST: ActivityChoice = { kind: 'rest' };
 /**
  * Three schedules in rotation, so each regular slot mixes about a third Arena, a third Woodland expedition and a third
  * Training, and every character asks for Arena in the evening: on the tournament slot all of them enter one Bronze bracket.
@@ -119,6 +133,36 @@ async function player(i: number, firstSlot: number, schedules: Choices[] = SCHED
   return { ...owner, gid, name, group: i % 3 };
 }
 type Player = Awaited<ReturnType<typeof player>>;
+
+async function v4Player(index: number, profile: CapacityCharacter, optIn: boolean) {
+  const owner = await player(index, WARM_UP, [{ ...profile.schedule, evening: REST }], optIn);
+  const points = 10 + 4 * (profile.level - 1);
+  const strength = Math.floor(points / 3), agility = Math.floor(points / 10);
+  const vitality = Math.floor(points / 4), endurance = Math.floor(points / 4);
+  const allocations = { strength, agility, vitality, endurance, precision: points - strength - agility - vitality - endurance };
+  await sql.begin(async tx => {
+    const [{ current }] = await tx`select current_build as current from public.builds where gladiator_id=${owner.gid}`;
+    const equipment = { ...current.equipment };
+    if (profile.gear) {
+      for (const slot of ['weapon', 'body'] as const) {
+        const entry = CATALOG_V2.items[profile.gear[slot]], id = randomUUID();
+        await tx`update public.item_instances set item=jsonb_set(item,'{reservation}','null'::jsonb) where id=${equipment[slot]}`;
+        const item = { id, ownerId: owner.gid, catalogId: entry.id, catalogVersion: 'v2', tier: entry.tier, rarity: entry.rarity,
+          stats: entry.stats, binding: entry.binding, quantity: 1, origin: 'expedition', reservation: { kind: 'equipment', referenceId: owner.gid } };
+        await tx`insert into public.item_instances(id,gladiator_id,item) values(${id},${owner.gid},${tx.json(item)})`;
+        equipment[slot] = id;
+      }
+    }
+    await tx`update public.builds set current_build=${tx.json({ ...current, allocations, equipment })} where gladiator_id=${owner.gid}`;
+    await tx`update public.gladiators set level=${profile.level},earned_points=${points} where id=${owner.gid}`;
+    if (profile.schedule.evening.kind === 'arena') {
+      await tx`update public.schedules set version=2,schedule=${tx.json(profile.schedule)} where gladiator_id=${owner.gid}`;
+      await tx`insert into public.schedule_revisions(gladiator_id,version,phase,choice,received_at_ms,effective_slot_index)
+        values(${owner.gid},2,'evening',${tx.json(profile.schedule.evening)},${FIRST * SLOT - 1},${FIRST + 2})`;
+    }
+  });
+  return owner;
+}
 /** `n` real characters, created 25 at a time (the Auth admin API and the creation RPC run concurrently). */
 async function many<T>(n: number, make: (i: number) => Promise<T>): Promise<T[]> {
   const all: T[] = [];
@@ -555,6 +599,130 @@ async function compactedJobsCheck(run: World, measured: Record<string, Measured>
 }
 const windowSummary = (list: Window[]) => list.map(({ statuses, workMs, rows: _rows, ...w }) => ({ ...w, statusesOk: statuses.every(s => s === 200),
   meanWorkMs: workMs.length ? Math.round(mean(workMs)) : 0, maxWorkMs: workMs.length ? Math.round(Math.max(...workMs)) : 0 }));
+
+async function v4Settings() {
+  const [settings] = await sql`select r.version,w.rules_version as "publishedVersion",
+    exists(select 1 from private.rules_versions where version='v4') as "retainedV4",
+    c.dungeon_targeting_from_slot as targeting,c.pve_roles_from_slot as roles,c.raids_from_slot as raids,
+    c.rotations_from_slot as rotations,c.rotations_off_from_slot as "rotationsOff",s.enabled
+    from private.rules_versions r cross join private.coordinator c cross join private.scheduler s cross join public.world_revision_state w
+    where r.active and c.singleton and s.singleton and w.singleton`;
+  if (!settings) throw new Error('Missing active rules or scheduler settings');
+  return settings;
+}
+
+async function seedV4Bookings(plan: ReturnType<typeof v4CapacityPlan>, players: Player[], slots: number) {
+  const afternoon = FIRST + 1, bookingTime = afternoon * SLOT - 1;
+  await sql.begin(async tx => {
+    // Only booking commands need the fixed historical clock. Restore it before commit and before the worker sees the rows.
+    const [{ definition }] = await tx`select pg_get_functiondef('private.planning_now_ms()'::regprocedure) as definition`;
+    await tx.unsafe(`create or replace function private.planning_now_ms() returns bigint language sql volatile
+      security invoker set search_path='' as 'select ${bookingTime}::bigint'`);
+    const raidOperation = randomUUID();
+    const [{ raid }] = await tx`select public.raids_command(${players[plan.raid].id},${raidOperation},${tx.json({
+      kind: 'plan-solo-raid', operationId: raidOperation, slotIndex: afternoon,
+    })}) as raid`;
+    if (!raid.ok) throw new Error(`Capacity raid booking refused: ${raid.code}`);
+    for (const index of plan.deep) {
+      const operation = randomUUID();
+      const [{ deep }] = await tx`select public.deep_command(${players[index].id},${operation},${tx.json({
+        kind: 'plan-deep', operationId: operation, slotIndex: afternoon, depth: plan.characters[index].depth!,
+      })}) as deep`;
+      if (!deep.ok) throw new Error(`Capacity Deep booking refused: ${deep.code}`);
+    }
+    await tx.unsafe(definition);
+    for (let slot = afternoon; slot < FIRST + slots; slot += 3) {
+      for (const [first, second] of plan.parties) {
+        const leader = players[first], peer = players[second];
+        const [{ id }] = await tx`insert into private.dungeon_parties(leader_gladiator_id,leader_owner_id,dungeon_id,slot_index,created_at_ms)
+          values(${leader.gid},${leader.id},'wolf-den',${slot},${bookingTime}) returning id`;
+        await tx`insert into private.dungeon_party_members(party_id,gladiator_id,owner_id,slot_index,status,invited_at_ms,accepted_at_ms)
+          values(${id},${leader.gid},${leader.id},${slot},'accepted',${bookingTime},${bookingTime}),
+            (${id},${peer.gid},${peer.id},${slot},'accepted',${bookingTime},${bookingTime})`;
+      }
+    }
+  });
+}
+
+async function v4WindowCoverage(slot: number) {
+  const [coverage] = await sql<{
+    rulesVersion: string | null; settledByPublication: number; expeditions: Record<string, number>; dungeons: Record<string, number>;
+    dungeonParties: number; hiredFighters: number; deepAttempts: Record<string, number>; raidAfternoon: number; raidEvening: number;
+    arenaRounds: Record<string, number>;
+  }[]>`select
+    (select rules_version from private.boundaries where slot_index=${slot}) as "rulesVersion",
+    (select count(*)::int from public.activities a join private.boundaries b on b.slot_index=${slot}
+      where a.slot_index=${slot - 1} and a.status='completed' and a.settled_at_ms<=b.completed_at_ms) as "settledByPublication",
+    (select coalesce(jsonb_object_agg(destination,n),'{}') from
+      (select requested->>'expeditionId' as destination,count(*)::int as n from public.activities
+        where slot_index=${slot} and resolved_kind='expedition' group by 1) e) as expeditions,
+    (select coalesce(jsonb_object_agg(dungeon_id,n),'{}') from
+      (select dungeon_id,count(*)::int as n from private.dungeon_runs where slot_index=${slot} group by dungeon_id) d) as dungeons,
+    (select count(distinct s.snapshot->>'dungeonPartyId')::int from private.activity_snapshots s
+      join private.dungeon_run_members m on m.activity_id=s.activity_id join private.dungeon_runs d on d.run_id=m.run_id
+      where d.slot_index=${slot}) as "dungeonParties",
+    (select count(*)::int from private.dungeon_runs d cross join lateral jsonb_array_elements(d.assignment->'seats') seat
+      where d.slot_index=${slot} and seat->>'kind'='hireling') as "hiredFighters",
+    (select coalesce(jsonb_object_agg(depth,n),'{}') from
+      (select depth,count(*)::int as n from private.deep_attempts where slot_index=${slot} group by depth) d) as "deepAttempts",
+    (select count(*)::int from private.raid_runs where start_slot_index=${slot} and afternoon is not null) as "raidAfternoon",
+    (select count(*)::int from private.raid_runs where start_slot_index=${slot - 1} and evening is not null) as "raidEvening",
+    (select coalesce(jsonb_object_agg(round,n),'{}') from
+      (select a.round,count(*)::int as n from private.arena_assignments a join private.arena_results r using(battle_id)
+        join private.arena_assignment_sides s using(battle_id) where a.slot_index=${slot} group by a.round) rounds) as "arenaRounds"`;
+  return coverage;
+}
+
+/** Measure the v4 release path with its own committed settings and no legacy resource extrapolation. */
+export async function measureV4Capacity(options: typeof CAPACITY) {
+  const previous = await v4Settings();
+  try {
+    await sql`update private.scheduler set enabled=false where singleton`;
+    await resetMeasurementRows(WARM_UP - 1);
+    await sql.begin(async tx => {
+      await tx`update private.rules_versions set active=false where active`;
+      await tx`insert into private.rules_versions(version,active) values('v4',true) on conflict(version) do update set active=true`;
+      await tx`update private.coordinator set dungeon_targeting_from_slot=${WARM_UP},pve_roles_from_slot=${WARM_UP},
+        raids_from_slot=${FIRST + 1},rotations_from_slot=${FIRST},rotations_off_from_slot=null where singleton`;
+    });
+    const [{ rules }] = await sql`select rules_version as rules from public.world_revision_state where singleton`;
+    if (rules !== 'v4') throw new Error('The committed v4 rules were not published');
+    const plan = v4CapacityPlan(options.players);
+    const optedIn = new Set(plan.tournament);
+    const players = await many(options.players, i => v4Player(i, plan.characters[i], optedIn.has(i)));
+    await seedV4Bookings(plan, players, options.slots);
+    const tables = await gameTables();
+    return await withWorker(async tick => {
+      const windows = [], flagged: Report[] = [];
+      const revision = { value: (await sql`select revision from public.world_revision`)[0].revision as string };
+      let before = await counts(tables);
+      for (let slot = WARM_UP; slot < FIRST + options.slots; slot++) {
+        const { window, after, flagged: bad } = await runWindow(slot, tick, tables, before, revision);
+        before = after;
+        flagged.push(...bad);
+        if (slot >= FIRST) windows.push({ ...windowSummary([window])[0], ...await v4WindowCoverage(slot) });
+      }
+      const measured = { rules: 'v4' as const, players: options.players, warmUpSlot: WARM_UP, windows, workerIssues: flagged.length,
+        dispatches: windows.reduce((total, w) => total + w.dispatched, 0) };
+      return { measured, flagged };
+    });
+  } finally {
+    try {
+      await resetMeasurementRows(null);
+    } finally {
+      await sql.begin(async tx => {
+        await tx`update private.rules_versions set active=false where active`;
+        if (!previous.retainedV4) await tx`delete from private.rules_versions where version='v4'`;
+        await tx`update private.rules_versions set active=true where version=${previous.version}`;
+        await tx`update private.coordinator set dungeon_targeting_from_slot=${previous.targeting},pve_roles_from_slot=${previous.roles},
+          raids_from_slot=${previous.raids},rotations_from_slot=${previous.rotations},rotations_off_from_slot=${previous.rotationsOff} where singleton`;
+        await tx`update private.scheduler set enabled=${previous.enabled} where singleton`;
+      });
+      if (JSON.stringify(await v4Settings()) !== JSON.stringify(previous)) throw new Error('The v4 measurement settings were not restored');
+    }
+  }
+}
+
 const perSlotRows = (tables: Record<string, Measured>) => Object.fromEntries(Object.entries(tables).filter(([, t]) => t.regularRows || t.tournamentRows)
   .map(([n, t]) => [n, { regular: Math.round(t.regularRows * 10) / 10, tournament: Math.round(t.tournamentRows * 10) / 10,
     bytesPerRow: Math.round(t.bytesPerRow), tuple: Math.round(t.tupleBytes), index: Math.round(t.indexBytes),

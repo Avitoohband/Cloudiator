@@ -28,7 +28,7 @@ The 50-character baseline was 61.6 s. At 200, the final tick begins at +180, +24
 | Step | Change | Expected gain |
 | --- | --- | --- |
 | 1 | After a saturated settlement or preparation claim, allow 80 extra jobs per worker while coordination reports that phase waiting or is busy. Use up to four 20-job settlement claims to fit whole reveal bundles. Claim extra preparations one at a time so each can check the compute budget before leasing another. Start extra claims within 12 s of worker entry. Keep five dispatches per minute and keep the current dispatch sizing for the first measurement. | Up to 500 simple jobs of one blocking kind per tick across five workers, 25% above the worst observed 400-job predecessor wave. If that wave drains at cutoff and 200 preparations plus pairing finish at minute 1, the cadence falls from 180–300 s to at most 60 s. Allow roughly 5–20 s for the heavier tick and completion, giving a provisional worst-window estimate of 65–80 s and a 220–237 s saving against the 301.563 s baseline. |
-| 2 | Measure the same 200-character load with the real local stack, including prior settlements finished at cutoff, dispatches, worker HTTP results, deferred work and worst boundary time. Repeat under the active v4 release rules with representative expedition, Arena, tournament, dungeon and raid work before treating the result as a release-load guarantee. | Verification step. Accept the measured workload only if every window publishes within 120 s and the worst is at most 96 s, with clean worker results and an unchanged Edge start timestamp. |
+| 2 | Measure the same 200-character load with the real local stack, including prior settlements finished at cutoff, dispatches, worker HTTP results, deferred work and worst boundary time. Repeat under the active v4 release rules with expeditions, dungeon parties and hired fighters, The Deep, a raid, three-bout Arena evenings and a tournament. | The v1 re-measurement passed at 62.847 s. Accept the v4 workload if every window publishes within 120 s and the worst is at most 96 s, with clean worker results and an unchanged Edge start timestamp. |
 | 3 | If the refill runs into its time limit or exposes a new SQL bottleneck, profile tick wall time by claim, per-job completion and coordination. Inspect plans on the measured backlog and batch a confirmed hot statement or use a supported index when the plan shows unnecessary scanning. Consider adjusting the dispatch divisor after measuring monthly invocations with the current sizing. | Each full minute recovered saves 60 s. SQL or RPC savings within a tick depend on the profile. A divisor change can reduce calls and should still launch five workers for 400 due jobs. |
 
 Doubling dispatches or shortening the scheduler interval would add invocation pressure at a load where the modeled dispatch ceiling already exceeds the planning budget. A single larger claim would lease more work at once and widen the number of jobs exposed to each interrupted invocation. Repeating the existing claim keeps each lease batch and each write fenced by the same database routines.
@@ -39,11 +39,31 @@ The 500-job figure assumes five saturated workers can use their full budgets. Bu
 
 - Exercise the actual worker against the existing in-memory database port. Check the 100-job cap, bounded claim sizes and fenced reveal-before-settlement writes, including when the reveal exhausts the compute budget. Show that a saturated claim can continue while the coordinator is busy, and small batches use the ordinary budget.
 - Stop refilling when a claim returns empty or the elapsed or compute limit has been reached. Show that a slow preparation leaves the tail unleased and that finishing preparation can release pairing in the same invocation. Keep the ordinary simple path and the existing pairing and combat limits.
-- Run units and typecheck offline. Claude runs the real stack measurement. The current 200-character fixture forces v1 rules. Its separate v2 dungeon check runs at 50 characters. [Capacity test](../../../tests/db/capacity.test.ts) · [Rules fixture](../../../tests/fixtures/capacity.ts)
+- Run units and typecheck offline. Claude runs the real stack measurement. The default report keeps the v1 workloads and its separate 50-character v2 dungeon check. The v4 report measures the six release-workload boundaries and their worker activity. [Capacity test](../../../tests/db/capacity.test.ts) · [Rules fixture](../../../tests/fixtures/capacity.ts)
 
 ## Local re-measurement for Claude
 
 Use the reviewed worker change in the local Design checkout serving Edge. Confirm the local schema is M01–M45 (`20261129131256_security_2.sql` is the last migration), with the local test worker already configured. The worker change uses the M45 schema as-is. Keep this checkout idle for the run and store logs outside `.next`. [Edge stability procedure](../../operations/verification-gates.md)
+
+Claude measured `92931cc` under v1 at 200 characters. The worst of nine windows was **62.847 s**, 52.4% of the 120 s budget, down from 301.563 s. Edge stayed stable and worker and invocation results were unchanged. The report exited 1 because of the separate resource budgets. [v1 report](../../../../logs/p20-tick-20261130/measure-v1/report.json) · [Edge evidence](../../../../logs/p20-tick-20261130/measure-v1/run.txt)
+
+Run the v4 workload with this command. The fixture commits v4 and the targeting, PvE roles, raids and rotations rollout slots before the worker runs. It restores the previous settings in `finally`. The v4 run scores boundary latency and records worker dispatches and workload counts. The v1 resource projections still use the default command.
+
+```powershell
+node.exe scripts/resource-report.mjs --rules v4 --players 200 --viewers 200 --slots 6
+```
+
+| Slot | Fixture coverage at 200 characters |
+| --- | --- |
+| 299, warm-up | Rest only. The next window measures settling these activities. |
+| 300 | 140 expeditions across Woodland, Outpost, Mountain, Slatewater Ford, Cinderstep Pass and Stormglass Ridge, plus Training and Rest. |
+| 301 | 20 booked Wolf Den duos with hired fighters, a Skychain Bastion cohort, 20 depth-15 Deep attempts and the afternoon Ironwake Redoubt segment. |
+| 302 | Ironwake Redoubt's evening segment, a 20-player Bronze tournament and three completed bouts per regular Arena entrant. |
+| 303 | The morning mix resumes after the tournament, raid and Arena settlements. |
+| 304 | The Wolf Den parties and their hires return. The Skychain Bastion cohort can fall back to Rest if stamina is short. The first afternoon's one-off bookings have ended. |
+| 305 | A regular Arena evening with three completed bouts per entrant. |
+
+Each report window gives the frozen rules version, resolved activities, predecessor settlements by cutoff and publication, first ticks, dispatch and job counts, worker HTTP status, deferrals and the activity-specific counts in the table above. The test writes the report before checking coverage and the 120 s limit.
 
 ```powershell
 Set-Location -LiteralPath 'C:/Avi/Studies/Projects/Cloudiator/design'
@@ -66,12 +86,12 @@ if ((docker inspect -f '{{.State.StartedAt}}' $edge) -ne $before) { throw 'Retry
 node.exe --input-type=module -e "const r = await fetch('http://127.0.0.1:54321/functions/v1/game-worker', {signal:AbortSignal.timeout(5000)}); if (r.status !== 401 || (await r.json()).code !== 'unauthenticated') process.exit(1)"
 if ($LASTEXITCODE -ne 0) { throw 'Worker probe failed' }
 
-$evidence = New-Item -ItemType Directory -Path ('../logs/p20-tick-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$evidence = New-Item -ItemType Directory -Path ('../logs/p20-tick-v4-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $reportPath = Join-Path $evidence.FullName 'report.json'
 $suitesPath = Join-Path $evidence.FullName 'suites.log'
 $run = Start-Process -WindowStyle Hidden -Wait -PassThru -FilePath (Get-Command node.exe).Source `
   -WorkingDirectory (Get-Location).Path `
-  -ArgumentList @('scripts/resource-report.mjs','--players','200','--viewers','200','--slots','6') `
+  -ArgumentList @('scripts/resource-report.mjs','--rules','v4','--players','200','--viewers','200','--slots','6') `
   -RedirectStandardOutput $reportPath -RedirectStandardError $suitesPath
 $after = docker inspect -f '{{.State.StartedAt}}' $edge
 "exit $($run.ExitCode), Edge before $before, after $after" | Set-Content -LiteralPath (Join-Path $evidence.FullName 'run.txt')
@@ -79,19 +99,17 @@ if ($LASTEXITCODE -ne 0 -or $after -ne $before) { throw 'Discard this measuremen
 if ($run.ExitCode -notin 0,1) { throw 'Capacity report did not complete' }
 Get-Content -LiteralPath $suitesPath
 $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
-$mixed = @($report.measured.windows)
-$default = @($report.measured.defaultSchedule.windows)
-$windows = $mixed + $default
-$windows | Format-Table slot, publishedMs, previousSettlements, settledInCutoffTick, maxWorkMs, dispatched, deferred, statusesOk
-if ($mixed.Count -ne 6 -or $default.Count -ne 3 -or ($windows | Where-Object {
-  $null -eq $_.publishedMs -or $_.publishedMs -gt 96000 -or -not $_.statusesOk -or $_.deferred -gt 0
+$windows = @($report.measured.windows)
+$windows | Format-Table slot, rulesVersion, publishedMs, settledInCutoffTick, settledByPublication, maxWorkMs, dispatched, deferred, statusesOk
+if (-not $report.ok -or $windows.Count -ne 6 -or $report.measured.workerIssues -ne 0 -or ($windows | Where-Object {
+  $_.rulesVersion -ne 'v4' -or $null -eq $_.publishedMs -or $_.publishedMs -gt 96000 -or $_.settledByPublication -ne 200 -or -not $_.statusesOk -or $_.deferred -gt 0
 })) { throw 'Boundary headroom or worker check failed' }
 ```
 
-Confirm both suites passed in `suites.log`. Exit 1 can still accompany a passing boundary if the separate free-tier budgets are exceeded. Compare all nine windows and cutoff settlement counts against the saved baseline. Then run the affected DB regression files serially on settled Edge and compare its start time before and after that run too.
+Confirm the v4 capacity test passed in `suites.log`. Exit 1 on v4 means the suite failed, the timing was missing, or a window exceeded the 96 s headroom target. Compare cutoff settlements and worst publication time with the saved v1 run, allowing for the different workload. Then run the affected DB regression files serially on settled Edge and compare its start time before and after that run too.
 
 ```powershell
 npm.cmd run test:db -- tests/db/activities.test.ts tests/db/arena.test.ts tests/db/dungeons.test.ts tests/db/expeditions.test.ts tests/db/tournaments.test.ts
 ```
 
-If the Arena case publishes earlier, check whether its minute-1 assertion about remaining simple work still describes a pending boundary. Keep its settlement, preparation, pairing, publication and simulation ordering checks and the per-minute dispatch formula. After the like-for-like comparison, repeat with 200 characters using active v4 and the release feature settings to measure the workloads that the legacy fixture does not cover.
+If the Arena case publishes earlier, check whether its minute-1 assertion about remaining simple work still describes a pending boundary. Keep its settlement, preparation, pairing, publication and simulation ordering checks and the per-minute dispatch formula.

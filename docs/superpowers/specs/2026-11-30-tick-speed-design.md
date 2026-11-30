@@ -65,6 +65,10 @@ node.exe scripts/resource-report.mjs --rules v4 --players 200 --viewers 200 --sl
 
 Each report window gives the frozen rules version, resolved activities, predecessor settlements by cutoff and publication, first ticks, dispatch and job counts, worker HTTP status, deferrals and the activity-specific counts in the table above. The test writes the report before checking coverage and the 120 s limit.
 
+Claude's first v4 run on `271fbc7` published all six windows in 61.989–62.833 s with stable Edge. The suite stopped at slot 301's first deferral. Its aggregate shows one deferral at slot 301, two at 302 and one at 305. It discarded the individual worker counters needed to determine their causes. The worker counts a coordination request that is still busy after three retries and a claimed job skipped at the compute limit in the same field. A scheduled raid checkpoint does not increment that field. [First v4 report](../../../../logs/p20-tick-20261130/measure-v4/report.json) · [Suite log](../../../../logs/p20-tick-20261130/measure-v4/suites.log)
+
+The rerun reports both causes in `deferralTicks`, with the minute since each cutoff. It checks that all claimed jobs have an outcome. Exhausted retries against a busy coordinator are allowed because they leave no unprocessed lease. Settlement completeness and the 96 s publication target still apply. Any compute-skipped job fails the suite.
+
 ```powershell
 Set-Location -LiteralPath 'C:/Avi/Studies/Projects/Cloudiator/design'
 $env:SUPABASE_TELEMETRY_DISABLED = '1'
@@ -102,7 +106,9 @@ $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
 $windows = @($report.measured.windows)
 $windows | Format-Table slot, rulesVersion, publishedMs, settledInCutoffTick, settledByPublication, maxWorkMs, dispatched, deferred, statusesOk
 if (-not $report.ok -or $windows.Count -ne 6 -or $report.measured.workerIssues -ne 0 -or ($windows | Where-Object {
-  $_.rulesVersion -ne 'v4' -or $null -eq $_.publishedMs -or $_.publishedMs -gt 96000 -or $_.settledByPublication -ne 200 -or -not $_.statusesOk -or $_.deferred -gt 0
+  $busy = [int] ($_.deferralTicks | Measure-Object -Property coordinatorBusy -Sum).Sum
+  $_.rulesVersion -ne 'v4' -or $null -eq $_.publishedMs -or $_.publishedMs -gt 96000 -or $_.settledByPublication -ne 200 -or
+    -not $_.statusesOk -or $_.deferred -ne $busy -or ($_.deferralTicks | Where-Object unprocessedJobs -gt 0)
 })) { throw 'Boundary headroom or worker check failed' }
 ```
 

@@ -13,6 +13,7 @@ import { seasonAt } from '../../supabase/functions/_shared/domain/season.ts';
 import type { WorkerReport } from '../../supabase/functions/_shared/domain/types.ts';
 import type { ActivityChoice, Schedule } from '../../supabase/functions/_shared/contracts/commands.ts';
 import { v4CapacityPlan, type CapacityCharacter } from '../performance/capacity-workload.ts';
+import { summarizeWorkerDeferrals } from '../performance/worker-deferrals.ts';
 import { readMarket, readOwner, readProfile, readRecent, readRevision, readSeasons, readStandingOf, readStandings, readTimeline, readTournament,
   readTournamentLog, readWorld } from '../../src/lib/api/reads.ts';
 import { BLOAT_ALLOWANCE, DISPATCH_PER_MINUTE, MAX_INVENTORY_ITEMS, RETENTION, TABLE_CLASSES, physicalAfternoonSlope, type DatabaseMeasure, type EgressMeasure,
@@ -302,18 +303,24 @@ type Window = { slot: number; tournament: boolean; dispatched: number; invocatio
   /** The previous slot's settlements, and how many of them the cutoff tick's invocations completed (before minute 1). */
   previousSettlements: number; settledInCutoffTick: number };
 /** One slot of production cadence: a tick every minute of its 80, 300 ms into the minute, counting what the worker did. */
-async function runWindow(slot: number, tick: (at: number) => Promise<Tick>, tables: string[], before: Record<string, number>, revision: { value: string }) {
+async function runWindow(slot: number, tick: (at: number) => Promise<Tick>, tables: string[], before: Record<string, number>,
+  revision: { value: string }, trackDeferrals = false) {
   const cutoff = slot * SLOT;
   const w: Omit<Window, 'rows' | 'activities' | 'tournamentEntrants' | 'publishedMs' | 'previousSettlements' | 'settledInCutoffTick'> = { slot,
     tournament: isTournamentSlot(slotAt(cutoff)), dispatched: 0, invocations: 0, deferred: 0, statuses: [], changedMinutes: 0, workMs: [], byKind: {},
     firstTicks: [] };
   const flagged: Report[] = [];
+  const deferralTicks: ({ minute: number } & ReturnType<typeof summarizeWorkerDeferrals>)[] = [];
   for (let k = 0; k < RULES_V1.clock.slotMs / MINUTE; k++) {
     const t = await tick(cutoff + k * MINUTE + 300);
     w.dispatched += t.dispatched;
     w.invocations += t.reports.length;
     w.statuses.push(...t.statuses);
     if (k < 3) w.firstTicks.push({ k, dispatched: t.dispatched, claimableSimple: t.claimableSimple });
+    if (trackDeferrals) {
+      const counts = summarizeWorkerDeferrals(t.reports);
+      if (counts.coordinatorBusy || counts.unprocessedJobs) deferralTicks.push({ minute: k, ...counts });
+    }
     for (const r of t.reports) {
       w.deferred += r.deferred ?? 0;
       for (const [kind, n] of Object.entries(r.byKind)) w.byKind[kind] = (w.byKind[kind] ?? 0) + n;
@@ -332,7 +339,7 @@ async function runWindow(slot: number, tick: (at: number) => Promise<Tick>, tabl
     group by 1`).map(r => [r.kind as string, r.n as number]));
   return { window: { ...w, rows: Object.fromEntries(tables.map(t => [t, after[t] - (before[t] ?? 0)])), activities,
     tournamentEntrants: activities.tournament ?? 0, publishedMs: p.published === null ? null : Number(p.published) - cutoff,
-    previousSettlements: p.previous as number, settledInCutoffTick: p.at_cutoff as number } as Window, after, flagged };
+    previousSettlements: p.previous as number, settledInCutoffTick: p.at_cutoff as number } as Window, after, flagged, deferralTicks };
 }
 
 // ---- Reads and their sizes -------------------------------------------------------------------------------------------
@@ -697,10 +704,10 @@ export async function measureV4Capacity(options: typeof CAPACITY) {
       const revision = { value: (await sql`select revision from public.world_revision`)[0].revision as string };
       let before = await counts(tables);
       for (let slot = WARM_UP; slot < FIRST + options.slots; slot++) {
-        const { window, after, flagged: bad } = await runWindow(slot, tick, tables, before, revision);
+        const { window, after, flagged: bad, deferralTicks } = await runWindow(slot, tick, tables, before, revision, true);
         before = after;
         flagged.push(...bad);
-        if (slot >= FIRST) windows.push({ ...windowSummary([window])[0], ...await v4WindowCoverage(slot) });
+        if (slot >= FIRST) windows.push({ ...windowSummary([window])[0], deferralTicks, ...await v4WindowCoverage(slot) });
       }
       const measured = { rules: 'v4' as const, players: options.players, warmUpSlot: WARM_UP, windows, workerIssues: flagged.length,
         dispatches: windows.reduce((total, w) => total + w.dispatched, 0) };

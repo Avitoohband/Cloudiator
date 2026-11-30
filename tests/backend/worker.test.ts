@@ -22,6 +22,7 @@ import { itemFixture, ownerFixture } from '../fixtures/domain.ts';
 import { planDungeonRun } from '../../supabase/functions/_shared/domain/dungeon.ts';
 import type { DungeonGroupingInput } from '../../supabase/functions/_shared/domain/dungeon-grouping.ts';
 import { partyInput } from '../fixtures/dungeon-builds.ts';
+import { summarizeWorkerDeferrals } from '../performance/worker-deferrals.ts';
 
 const SECRET = 'unit-worker-secret-0123456789abcdef0123456789';
 const gid = '0d5f8471-d919-428f-9ab7-058c95821757';
@@ -669,6 +670,7 @@ describe('fenced worker orchestration', () => {
       'claim', 'claim', 'claim']);
     expect(sleeps).toEqual([250, 250, 250]);
     expect(report).toMatchObject({ claimed: 1, completed: 1, deferred: 1, coordination: { ok: true, busy: true } });
+    expect(summarizeWorkerDeferrals([report])).toEqual({ coordinatorBusy: 1, unprocessedJobs: 0 });
   });
   it('adds up to 250 ms of random jitter to each retry, so invocations that finished together do not retry in step', async () => {
     // Observed in Task 23.2: five invocations of one tick finished their simulations together; with fixed 250 ms waits each
@@ -801,6 +803,7 @@ describe('fenced worker orchestration', () => {
     const result = await runWorker({ database, executors, workerId: 'budget', cpuNow: () => cpu });
     expect(result).toMatchObject({ claimed: 2, completed: 1, deferred: 1 });
     expect(calls.filter(c => c.name === 'complete')).toHaveLength(1);
+    expect(summarizeWorkerDeferrals([result])).toEqual({ coordinatorBusy: 0, unprocessedJobs: 1 });
   });
   it('still claims and runs due jobs when coordination itself is unavailable', async () => {
     const job = lease('settlement');

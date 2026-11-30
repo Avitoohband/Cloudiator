@@ -397,6 +397,21 @@ newly tested fixes and migration-only replay evidence. See
 verification checklist. Task 9's final verification was still pending when
 this approved guidance was added; do not treat this note as a passed test.
 
+# Postgres scheduled queue diagnostics — persistent project override
+
+Avi approved this supplement on 2026-11-30 for the
+`supabase:supabase-postgres-best-practices` skill's **Monitoring & Diagnostics**
+section.
+
+Before tuning SQL in a scheduled job queue, compare the number of due jobs,
+dispatch capacity (workers × jobs per claim × tick cadence, accounting for
+multiple claims per worker), and measured processing time per tick.
+
+In the 200-player capacity run, dispatch cadence accounted for 300 of the
+301.6 s worst boundary publication time. The guidance is adopted, with the
+fix's measurement pending Claude's re-measurement.
+[200-player capacity evidence](docs/operations/release-evidence.md#20-capacity-at-200-players-2026-11-30)
+
 # Build and browser output separation — persistent project override
 
 Avi approved this override on 2026-10-14 for the Superpowers

@@ -35,6 +35,8 @@ The 301.6 s boundary was on the new-character schedule. The longest mixed-schedu
 50-character worst boundary was 61.6 s after M19. Task 23.7’s M21 follow-up projected 409.8 MiB at 90 days for 50 characters on
 mixed schedules. “Blocker” applies to the 200-player scenario and the budgets above. [50-character baseline](#budgets) · [M21 follow-up](#task-237-the-database-re-measured-m21)
 
+Compare due jobs, dispatch capacity and processing time per tick before tuning SQL. [Scheduled queue diagnostics](../../AGENTS.md#postgres-scheduled-queue-diagnostics--persistent-project-override)
+
 ## Lane A: capacity
 
 **Status (Task 23.7, 2026-10-19): the database is within its 500 MB budget at 90 days in both scenarios; after a year it is a

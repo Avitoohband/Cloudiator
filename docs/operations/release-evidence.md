@@ -18,7 +18,7 @@ Both suites passed (2/2 simulation and 5/5 database). The report exited 1 becaus
 
 | Metric | Used | Budget | Share | Verdict |
 | --- | ---: | ---: | ---: | --- |
-| Boundary publication, worst of nine windows | 301.6 s | 120 s | 251.3% | Blocker |
+| Boundary publication after the tick fix, worst of six v4 windows | 62.6 s | 120 s | 52.2% | OK |
 | Database at 90 days, mixed schedules | 1.652 GB | 500 MiB | 315.1% | Blocker |
 | Database at 90 days, new-character schedule | 1.462 GB | 500 MiB | 278.8% | Blocker |
 | Database after one year, mixed / new-character schedules | 2.683 / 2.285 GB | 500 MiB | 511.7% / 435.9% | Risk |
@@ -31,9 +31,12 @@ Both suites passed (2/2 simulation and 5/5 database). The report exited 1 becaus
 | Season close, 4 leagues × 500 rows | 48.6 ms | 43,950 ms | 0.1% | Pass |
 | Standings page / one row, at 1,000 rows | 4.6 / 4.3 ms | 750 ms | 0.6% / 0.6% | Pass |
 
-The 301.6 s boundary was on the new-character schedule. The longest mixed-schedule boundary took 242.2 s. Task 23.3’s
-50-character worst boundary was 61.6 s after M19. Task 23.7’s M21 follow-up projected 409.8 MiB at 90 days for 50 characters on
-mixed schedules. “Blocker” applies to the 200-player scenario and the budgets above. [50-character baseline](#budgets) · [M21 follow-up](#task-237-the-database-re-measured-m21)
+Before the tick fix, the worst v1 boundary was 301.563 s (251.3% of budget) on the new-character schedule. The longest mixed-schedule boundary took 242.2 s. The v1 re-measurement on `92931cc` brought the worst window to 62.847 s (52.4%), with stable Edge. The first v4 run on `271fbc7` met the timing target at 62.833 s worst and failed the suite on an aggregate deferral assertion at slot 301. [Before the fix](../../../logs/p20-capacity-20261130/report.json) · [v1 re-measurement](../../../logs/p20-tick-20261130/measure-v1/report.json) · [First v4 report](../../../logs/p20-tick-20261130/measure-v4/report.json) · [First v4 suite log](../../../logs/p20-tick-20261130/measure-v4/suites.log)
+
+The v4 rerun on `6f5a9e4` ran `node scripts/resource-report.mjs --rules v4 --players 200 --viewers 200 --slots 6`. Slots 300–305 published in 62.1, 62.6, 62.6, 62.1, 62.5 and 62.6 s. The worst was 62.623 s, within the 96 s headroom target. All six windows settled 200 predecessor activities by publication. The split counters recorded zero unprocessed jobs and four coordinator-busy deferrals, one in slot 302 and three in slot 305. The suite passed 1/1, the command exited 0 and Edge `StartedAt` matched before and after. The other budget rows above are from the original v1 measurement. [v4 rerun report](../../../logs/p20-tick-20261130/measure-v4b/report.json) · [Suite log](../../../logs/p20-tick-20261130/measure-v4b/suites.log) · [Exit and Edge record](../../../logs/p20-tick-20261130/measure-v4b/run.txt)
+
+Task 23.3’s 50-character worst boundary was 61.6 s after M19. Task 23.7’s M21 follow-up projected 409.8 MiB at 90 days for
+50 characters on mixed schedules. The resource blockers above apply to the 200-player scenario and its planning budgets. [50-character baseline](#budgets) · [M21 follow-up](#task-237-the-database-re-measured-m21)
 
 Compare due jobs, dispatch capacity and processing time per tick before tuning SQL. [Scheduled queue diagnostics](../../AGENTS.md#postgres-scheduled-queue-diagnostics--persistent-project-override)
 

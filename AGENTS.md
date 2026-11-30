@@ -408,8 +408,9 @@ dispatch capacity (workers × jobs per claim × tick cadence, accounting for
 multiple claims per worker), and measured processing time per tick.
 
 In the 200-player capacity run, dispatch cadence accounted for 300 of the
-301.6 s worst boundary publication time. The guidance is adopted, with the
-fix's measurement pending Claude's re-measurement.
+301.6 s worst boundary publication time. With the tick fix, Claude measured
+62.8 s worst under v1 and 62.6 s under v4. The v4 rerun passed 1/1 and Edge
+stayed stable. The guidance is adopted.
 [200-player capacity evidence](docs/operations/release-evidence.md#20-capacity-at-200-players-2026-11-30)
 
 Avi approved this extension on 2026-11-30 for **Monitoring & Diagnostics**.
@@ -418,7 +419,8 @@ The first v4 capacity run recorded one deferral in slot 301. The combined counte
 left its cause unknown because it counted both exhausted retries against a busy
 coordinator and claimed jobs skipped at the compute limit.
 The tested fix (`6f5a9e4`) reports the two causes separately by tick. The offline
-tests passed and Claude's v4 rerun result is pending.
+tests passed. Claude's v4 rerun passed 1/1 and reported four coordinator-busy
+deferrals and zero unprocessed jobs. The first run's slot 301 cause is unknown.
 
 # Build and browser output separation — persistent project override
 

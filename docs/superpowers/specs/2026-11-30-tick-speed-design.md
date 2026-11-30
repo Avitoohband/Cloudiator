@@ -28,7 +28,7 @@ The 50-character baseline was 61.6 s. At 200, the final tick begins at +180, +24
 | Step | Change | Expected gain |
 | --- | --- | --- |
 | 1 | After a saturated settlement or preparation claim, allow 80 extra jobs per worker while coordination reports that phase waiting or is busy. Use up to four 20-job settlement claims to fit whole reveal bundles. Claim extra preparations one at a time so each can check the compute budget before leasing another. Start extra claims within 12 s of worker entry. Keep five dispatches per minute and keep the current dispatch sizing for the first measurement. | Up to 500 simple jobs of one blocking kind per tick across five workers, 25% above the worst observed 400-job predecessor wave. If that wave drains at cutoff and 200 preparations plus pairing finish at minute 1, the cadence falls from 180–300 s to at most 60 s. Allow roughly 5–20 s for the heavier tick and completion, giving a provisional worst-window estimate of 65–80 s and a 220–237 s saving against the 301.563 s baseline. |
-| 2 | Measure the same 200-character load with the real local stack, including prior settlements finished at cutoff, dispatches, worker HTTP results, deferred work and worst boundary time. Repeat under the active v4 release rules with expeditions, dungeon parties and hired fighters, The Deep, a raid, three-bout Arena evenings and a tournament. | The v1 re-measurement passed at 62.847 s. Accept the v4 workload if every window publishes within 120 s and the worst is at most 96 s, with clean worker results and an unchanged Edge start timestamp. |
+| 2 | Measure the same 200-character load with the real local stack, including prior settlements finished at cutoff, dispatches, worker HTTP results, deferred work and worst boundary time. Repeat under the active v4 release rules with expeditions, dungeon parties and hired fighters, The Deep, a raid, three-bout Arena evenings and a tournament. | v1 published in at most 62.847 s. The v4 rerun passed with a worst window of 62.623 s, within the 96 s headroom target. Edge stayed stable. |
 | 3 | If the refill runs into its time limit or exposes a new SQL bottleneck, profile tick wall time by claim, per-job completion and coordination. Inspect plans on the measured backlog and batch a confirmed hot statement or use a supported index when the plan shows unnecessary scanning. Consider adjusting the dispatch divisor after measuring monthly invocations with the current sizing. | Each full minute recovered saves 60 s. SQL or RPC savings within a tick depend on the profile. A divisor change can reduce calls and should still launch five workers for 400 due jobs. |
 
 Doubling dispatches or shortening the scheduler interval would add invocation pressure at a load where the modeled dispatch ceiling already exceeds the planning budget. A single larger claim would lease more work at once and widen the number of jobs exposed to each interrupted invocation. Repeating the existing claim keeps each lease batch and each write fenced by the same database routines.
@@ -68,6 +68,17 @@ Each report window gives the frozen rules version, resolved activities, predeces
 Claude's first v4 run on `271fbc7` published all six windows in 61.989–62.833 s with stable Edge. The suite stopped at slot 301's first deferral. Its aggregate shows one deferral at slot 301, two at 302 and one at 305. It discarded the individual worker counters needed to determine their causes. The worker counts a coordination request that is still busy after three retries and a claimed job skipped at the compute limit in the same field. A scheduled raid checkpoint does not increment that field. [First v4 report](../../../../logs/p20-tick-20261130/measure-v4/report.json) · [Suite log](../../../../logs/p20-tick-20261130/measure-v4/suites.log)
 
 The rerun reports both causes in `deferralTicks`, with the minute since each cutoff. It checks that all claimed jobs have an outcome. Exhausted retries against a busy coordinator are allowed because they leave no unprocessed lease. Settlement completeness and the 96 s publication target still apply. Any compute-skipped job fails the suite.
+
+Claude's v4 rerun on `6f5a9e4` passed 1/1 and exited 0. The worst window took **62.623 s** (52.2% of 120 s), with all six windows under the 96 s target and all 200 predecessor activities settled by publication in every window. Edge `StartedAt` stayed at `2026-11-30T10:16:44.814662725Z`. [v4 rerun report](../../../../logs/p20-tick-20261130/measure-v4b/report.json) · [Suite log](../../../../logs/p20-tick-20261130/measure-v4b/suites.log) · [Exit and Edge record](../../../../logs/p20-tick-20261130/measure-v4b/run.txt)
+
+| Slot | Publication | Coordinator-busy deferrals | Unprocessed jobs |
+| --- | ---: | ---: | ---: |
+| 300 | 62.063 s | 0 | 0 |
+| 301 | 62.558 s | 0 | 0 |
+| 302 | 62.614 s | 1 | 0 |
+| 303 | 62.080 s | 0 | 0 |
+| 304 | 62.547 s | 0 | 0 |
+| 305 | 62.623 s | 3 | 0 |
 
 ```powershell
 Set-Location -LiteralPath 'C:/Avi/Studies/Projects/Cloudiator/design'

@@ -335,7 +335,7 @@ Avi's promotion plan of 2026-11-26.
 120. **Hard mode calibration (Avi, 2026-11-28 and 2026-11-29).** The first Hard balance check missed most bands across
      every class and role. Avi chose "Test on prepared kits" (balance Hard for prepared reference builds and party
      line-ups; the full spread stays a report) and "Accept as sample noise" for Troll Hall's duo Salvage (−10.41%). Claude
-     let The Deep's reference kits use the Common drops players earn there. When tanky builds still found Hard Deep too
+     let The Deep's reference kits use the Common drops players earn there (Avi confirmed it on 2026-11-30). When tanky builds still found Hard Deep too
      easy, Avi chose "Boss rage on Hard": the Deep boss grows stronger as the fight goes on, and he approved the line "In
      The Deep on Hard, the boss grows stronger as the fight goes on." All 27 reference checks passed. Placed in the 2.0
      [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).

@@ -158,6 +158,28 @@ test.describe('live Schedule rotations', () => {
     expect(fixture.commands).toHaveLength(0);
   });
 
+  test('renders Party challenge in sentence case in Day plans and the repeating schedule', async ({ page, context }) => {
+    await rotationsFixture(context);
+    await page.goto('/game/');
+    const schedule = await openMenu(page, 'Schedule');
+    const challenge = schedule.getByRole('checkbox', { name: 'Party challenge', exact: true });
+    const label = challenge.locator('..');
+    const cistern = schedule.getByRole('button', { name: /Siltgate Cistern/ });
+
+    await tab(page, 'Day plans').click();
+    const change = section(page, 'afternoon').getByRole('button', { name: 'Change once Afternoon' });
+    await change.click();
+    await cistern.click();
+    await expect(label).toHaveText('Party challenge', { useInnerText: true });
+
+    await challenge.press('Escape');
+    await expect(change).toBeFocused();
+    await button(page, 'Repeating schedule').click();
+    await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
+    await cistern.click();
+    await expect(label).toHaveText('Party challenge', { useInnerText: true });
+  });
+
   test('saves Hard in a day plan and invites at that difficulty from the date card', async ({ page, context }) => {
     const fixture = await rotationsFixture(context, { hard: true });
     await page.goto('/game/');

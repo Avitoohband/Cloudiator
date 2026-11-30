@@ -1,7 +1,39 @@
 # Release evidence
 
-Task 23's record of what was measured, on what, and what remains open before the public release. Each lane writes its own
-section; the controller merges them.
+Cloudiator’s record of release measurements, test environments and open issues. The original Task 23 evidence is organized
+by lane.
+
+## 2.0 capacity at 200 players (2026-11-30)
+
+**Avi’s decision (2026-11-30).** Proceed with the 2.0 release for the current 21 players on the Free plan. Codex will speed up the game tick in parallel. Review Supabase Pro (about $25/month) when the game reaches roughly 40 players or the physical database nears 400 MB. Upgrading requires Avi’s explicit go. [Weekly capacity check](runbook.md#weekly-20-capacity-check) · [Supabase pricing](https://supabase.com/pricing)
+
+The local Design stack replayed M01–M45. `node scripts/resource-report.mjs --players 200 --viewers 200 --slots 6` ran the
+worker simulation and the local capacity suite. The fixture ran 200 characters through six measured slots on mixed schedules
+and three on the new-character schedule, with warm-up and the real Edge worker. The database projection uses measured local
+row sizes and retention windows. The traffic model combines local Data API response sizes, 200 modeled viewers and 10
+commands per player per day. The dispatch ceiling assumes maximum worker dispatches throughout the month. These are local
+timings and projections against Cloudiator’s operating budgets.
+
+Both suites passed (2/2 simulation and 5/5 database). The report exited 1 because budget checks failed. The Edge start time matched before and after (`2026-11-30T07:25:23.526613345Z`). [Report JSON](../../../logs/p20-capacity-20261130/report.json) · [Suite log](../../../logs/p20-capacity-20261130/suites.log) · [Exit and Edge record](../../../logs/p20-capacity-20261130/run.txt)
+
+| Metric | Used | Budget | Share | Verdict |
+| --- | ---: | ---: | ---: | --- |
+| Boundary publication, worst of nine windows | 301.6 s | 120 s | 251.3% | Blocker |
+| Database at 90 days, mixed schedules | 1.652 GB | 500 MiB | 315.1% | Blocker |
+| Database at 90 days, new-character schedule | 1.462 GB | 500 MiB | 278.8% | Blocker |
+| Database after one year, mixed / new-character schedules | 2.683 / 2.285 GB | 500 MiB | 511.7% / 435.9% | Risk |
+| Gzip client egress, 30–31 days | 6.093–6.231 GB | 3 GB | 203.1–207.7% | Blocker |
+| Raw client egress, 30–31 days | 30.113–30.805 GB | 3 GB | 1,003.8–1,026.8% | Blocker |
+| Raw egress with backend traffic, 30–31 days | 36.343–37.178 GB | 3 GB | 1,211.4–1,239.3% | Blocker |
+| Projected worker and command invocations, 30–31 days | 150,906–155,923 | 300,000 | 50.3–52.0% | Pass |
+| Invocations at the dispatch ceiling, 30–31 days | 336,000–347,200 | 300,000 | 112.0–115.7% | Blocker |
+| Worst worker workload, tournament bout batch | 192.3 ms | 2,000 ms | 9.6% | Pass |
+| Season close, 4 leagues × 500 rows | 48.6 ms | 43,950 ms | 0.1% | Pass |
+| Standings page / one row, at 1,000 rows | 4.6 / 4.3 ms | 750 ms | 0.6% / 0.6% | Pass |
+
+The 301.6 s boundary was on the new-character schedule. The longest mixed-schedule boundary took 242.2 s. Task 23.3’s
+50-character worst boundary was 61.6 s after M19. Task 23.7’s M21 follow-up projected 409.8 MiB at 90 days for 50 characters on
+mixed schedules. “Blocker” applies to the 200-player scenario and the budgets above. [50-character baseline](#budgets) · [M21 follow-up](#task-237-the-database-re-measured-m21)
 
 ## Lane A: capacity
 

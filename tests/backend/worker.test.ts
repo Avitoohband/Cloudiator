@@ -494,6 +494,111 @@ describe('fenced worker orchestration', () => {
     const executors: ExecutorRegistry = { v1: { prepare: () => ({ kind: 'prepare' }), pair: () => ({ kind: 'pair' }) } };
     return { database, calls, executors };
   }
+  it('drains a blocked settlement wave in fenced claims of twenty, up to one hundred per invocation', async () => {
+    const settlements = Array.from({ length: 108 }, () => lease('settlement'));
+    const expected = settlements.slice(0, 100).map(job => [job.activityId, job.token]);
+    const { database, calls } = port({ settlement: settlements });
+    database.coordinate = async () => ({ ok: true, publishedSlot: 299,
+      boundaries: [{ ok: true, slotIndex: 300, phase: 1, status: 'waiting', wait: 'settlement' }] });
+
+    const report = await runWorker({ database, workerId: 'cutoff', cpuNow: () => 0 });
+
+    expect(report).toMatchObject({ completed: 100, byKind: { settlement: 100 } });
+    expect(calls.filter(c => c.name === 'claim').map(c => c.args.slice(1))).toEqual(Array.from({ length: 5 }, () => ['settlement', 20]));
+    expect(calls.filter(c => c.name === 'settle').map(c => c.args)).toEqual(expected);
+    expect(settlements).toHaveLength(8);
+  });
+  it('drains due settlement work when the coordinator is busy and reveal bundles leave spare claim slots', async () => {
+    const settlements = Array.from({ length: 18 }, () => [lease('reveal'), lease('settlement')]).flat();
+    const expected = settlements.map(job => [job.kind === 'reveal' ? job.id : job.activityId, job.token]);
+    const { database, calls } = port({ settlement: settlements });
+    const claim = database.claim;
+    database.claim = (worker, kind, limit) => claim(worker, kind, Math.min(limit, 18));
+    database.coordinate = async () => ({ ok: true, busy: true, publishedSlot: 299 });
+
+    const report = await runWorker({ database, workerId: 'busy-cutoff', cpuNow: () => 0, sleep: async () => {} });
+
+    expect(report).toMatchObject({ completed: 36, byKind: { settlement: 18, reveal: 18 } });
+    expect(calls.filter(c => c.name === 'complete' || c.name === 'settle').map(c => c.args.slice(0, 2))).toEqual(expected);
+    expect(settlements).toHaveLength(0);
+  });
+  it('finishes a leased settlement bundle when its refill reveal spends the compute budget', async () => {
+    let cpu = 0;
+    const reveal = lease('reveal');
+    const settlement = lease('settlement');
+    const next = lease('settlement');
+    const settlements = [...Array.from({ length: 20 }, () => lease('settlement')), reveal, settlement, next];
+    const { database, calls } = port({ settlement: settlements });
+    const claim = database.claim;
+    database.claim = (worker, kind, limit) => claim(worker, kind, settlements.length === 3 ? 2 : limit);
+    database.coordinate = async () => ({ ok: true, publishedSlot: 299,
+      boundaries: [{ ok: true, slotIndex: 300, phase: 1, status: 'waiting', wait: 'settlement' }] });
+    const executors: ExecutorRegistry = { v1: { reveal: () => { cpu += WORKER_LIMITS.cpuMs; return {}; } } };
+
+    const report = await runWorker({ database, workerId: 'compute-cutoff', executors, cpuNow: () => cpu });
+
+    expect(report).toMatchObject({ claimed: 22, completed: 22 });
+    expect(report.deferred).toBeUndefined();
+    expect(calls.filter(c => c.name === 'complete' || c.name === 'settle').slice(-2).map(c => c.args.slice(0, 2)))
+      .toEqual([[reveal.id, reveal.token], [settlement.activityId, settlement.token]]);
+    expect(settlements).toEqual([next]);
+  });
+  it('finishes a blocked preparation wave and coordinates the pairing it releases in the same invocation', async () => {
+    const preparations = Array.from({ length: 65 }, () => lease('prepare'));
+    const prepareIds = preparations.map(p => p.id);
+    const pairs = [lease('pair'), lease('pair')];
+    const pairIds = pairs.map(p => p.id);
+    const { database, calls, executors } = pairingBoundary({ prepare: preparations, pair: pairs }, 65);
+
+    const report = await runWorker({ database, workerId: 'prepare-wave', executors, cpuNow: () => 0 });
+
+    expect(report).toMatchObject({ completed: 67, byKind: { prepare: 65, pair: 2 }, coordination: { publishedSlot: 300 } });
+    expect(calls.filter(c => c.name === 'complete').map(c => c.args[0])).toEqual([...prepareIds, ...pairIds]);
+  });
+  it('leaves remaining preparations unleased when a refill job spends the compute budget', async () => {
+    let cpu = 0;
+    const preparations = Array.from({ length: 25 }, () => lease('prepare'));
+    const last = preparations[20];
+    const left = preparations.slice(21);
+    const { database, executors } = pairingBoundary({ prepare: preparations }, 25);
+    const timed: ExecutorRegistry = { v1: { ...executors.v1, prepare: job => {
+      if (job.id === last.id) cpu += WORKER_LIMITS.cpuMs;
+      return executors.v1.prepare!(job);
+    } } };
+
+    const report = await runWorker({ database, workerId: 'compute-wave', executors: timed, cpuNow: () => cpu });
+
+    expect(report).toMatchObject({ claimed: 21, completed: 21 });
+    expect(report.deferred).toBeUndefined();
+    expect(preparations).toEqual(left);
+  });
+  it('keeps the normal budget for a small preparation claim left over after settlements', async () => {
+    const preparations = Array.from({ length: 25 }, () => lease('prepare'));
+    const { database, executors } = pairingBoundary({ settlement: Array.from({ length: 10 }, () => lease('settlement')),
+      prepare: preparations }, 25);
+
+    const report = await runWorker({ database, workerId: 'ordinary-cutoff', executors, cpuNow: () => 0 });
+
+    expect(report.byKind).toMatchObject({ settlement: 10, prepare: 10, pair: 0 });
+    expect(preparations).toHaveLength(15);
+  });
+  it('finishes the current settlement claim when the refill time limit passes and leaves the tail unleased', async () => {
+    let elapsed = 0;
+    const settlements = Array.from({ length: 65 }, () => lease('settlement'));
+    const left = settlements.slice(40);
+    const { database, calls } = port({ settlement: settlements }, () => {
+      elapsed += 400;
+      return { ok: true };
+    });
+    database.coordinate = async () => ({ ok: true, publishedSlot: 299,
+      boundaries: [{ ok: true, slotIndex: 300, phase: 1, status: 'waiting', wait: 'settlement' }] });
+
+    const report = await runWorker({ database, workerId: 'timed-wave', cpuNow: () => elapsed });
+
+    expect(report).toMatchObject({ claimed: 40, completed: 40 });
+    expect(calls.filter(c => c.name === 'claim').map(c => c.args.slice(1))).toEqual([['settlement', 20], ['settlement', 20]]);
+    expect(settlements).toEqual(left);
+  });
   it('claims the pairing jobs its own coordination released after spending its simple budget, one at a time', async () => {
     // The invocation that completes a boundary's last preparation has usually spent its twenty simple jobs; without this
     // claim the released pairing would wait a whole scheduled minute for the next dispatch.
@@ -540,14 +645,13 @@ describe('fenced worker orchestration', () => {
     expect(queues.pair).toEqual(left);
     expect(report).toMatchObject({ claimed: 25, completed: 25, byKind: { prepare: 20, pair: WORKER_LIMITS.combat } });
   });
-  it('claims nothing after the simple loop when its final coordination waits on anything but pairing', async () => {
-    // The budget is spent with five preparations still outstanding: the boundary still waits on preparation, so neither the
-    // waiting pairing job nor a simulation is claimed by this invocation.
-    const queues = { prepare: Array.from({ length: 25 }, () => lease('prepare')), pair: [lease('pair', { gladiatorId: null })], simulation: [lease('simulation')] };
+  it('stops refilling when the unfinished preparations are held by other workers', async () => {
+    // The boundary waits on five preparations that this port cannot claim. Pairing and simulation stay untouched.
+    const queues = { prepare: Array.from({ length: 20 }, () => lease('prepare')), pair: [lease('pair', { gladiatorId: null })], simulation: [lease('simulation')] };
     const { database, calls, executors } = pairingBoundary(queues, 25);
     const report = await runWorker({ database, workerId: 'worker-u', executors });
-    expect(calls.filter(c => c.name === 'claim').map(c => c.args.slice(1))).toEqual([['settlement', 20], ['prepare', 20]]);
-    expect([queues.prepare.length, queues.pair.length, queues.simulation.length]).toEqual([5, 1, 1]);
+    expect(calls.filter(c => c.name === 'claim').map(c => c.args.slice(1))).toEqual([['settlement', 20], ['prepare', 20], ['prepare', 1]]);
+    expect([queues.prepare.length, queues.pair.length, queues.simulation.length]).toEqual([0, 1, 1]);
     expect(report).toMatchObject({ claimed: 20, byKind: { prepare: 20, pair: 0, simulation: 0 },
       coordination: { boundaries: [{ status: 'waiting', wait: 'preparation' }] } });
   });

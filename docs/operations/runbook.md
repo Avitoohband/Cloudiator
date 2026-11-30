@@ -734,10 +734,10 @@ check fails with `connection-failed` and players cannot load the game.
 
 ## Budgets in the hosting dashboard
 
-The free-tier budgets are 500 MB database (warning at 400 MB; Avi's decision, 2026-10-19), **3 GB monthly egress** and
-**300,000 monthly Edge Function invocations**. The
-health report covers only the database size (`resources`, the `database-size` alert); the Edge runtime exposes no
-per-request CPU (`cpu: "not available"`), and egress and invocations are read in the dashboard:
+Cloudiator’s planning budgets for the free tier are 500 MiB of database space (warning at 400 MiB), **3 GB monthly egress** and
+**300,000 monthly Edge Function invocations**. The health report covers database size (`resources`, the `database-size` alert).
+The Edge runtime omits per-request CPU (`cpu: "not available"`). Read egress, invocations and current plan allowances in the dashboard. [Supabase pricing](https://supabase.com/pricing)
+
 - Open the organization's usage page in the Supabase dashboard for the current billing cycle.
 - **Egress:** compare the cycle's total with 3 GB, and the daily trend with 3 GB divided by the days in the cycle (about
   100 MB a day). A sudden rise usually means a client polling too often or large replays being read.
@@ -745,6 +745,26 @@ per-request CPU (`cpu: "not available"`), and egress and invocations are read in
   minute (`private.scheduler.max_dispatch_per_minute`, at most 7,200 a day) and only for claimable work; the rest is player
   commands. If the trend crosses the daily share, lower `max_dispatch_per_minute` (1–5) and check for clients retrying commands.
 - Record the three numbers with each weekly export.
+
+### Weekly 2.0 capacity check
+
+With each weekly production export, record the date, the number of human players with a gladiator, and the physical database
+size. Read `resources.databaseBytes` from the production health check. [Health check](#health-check)
+
+For the player count, Avi runs this read-only aggregate in the production SQL editor. Each account has one gladiator and
+the filter excludes the game’s bots.
+
+```sql
+select count(*) as human_players
+from public.gladiators as gladiator
+where not exists (
+  select 1
+  from private.bots as bot
+  where bot.gladiator_id = gladiator.id
+);
+```
+
+Compare both totals with the previous week. When the game reaches roughly 40 human players or the physical database nears the 400 MB warning (400 MiB, 419,430,400 bytes), show Avi the readings and seek his explicit go for Supabase Pro, which starts at about $25/month. [2.0 capacity decision](release-evidence.md#20-capacity-at-200-players-2026-11-30) · [Supabase pricing](https://supabase.com/pricing)
 
 ## Release access audit
 

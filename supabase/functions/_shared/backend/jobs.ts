@@ -29,6 +29,8 @@ import type { FailureCode } from './failure.ts';
 
 /** Spec 10.4 batch limits and lease length; CPU measurements may lower the batch sizes without changing semantics. */
 export const WORKER_LIMITS = Object.freeze({ simple: 20, combat: 5, cpuMs: 2_000, leaseMs: 120_000, renewBelowMs: 60_000 });
+// Leave time for a final batch, coordination and the HTTP response after the last refill starts.
+const BOUNDARY_REFILL = Object.freeze({ jobs: 4 * WORKER_LIMITS.simple, startBeforeMs: 12_000 });
 /**
  * Task 23.2 Decision 4 (C2): a coordination after this invocation's work that answers `busy` met another invocation's
  * coordination, which may have begun before that work committed and so not see it. Retry at most `attempts` times, at least
@@ -380,13 +382,15 @@ export const DEFAULT_EXECUTORS: ExecutorRegistry = Object.freeze({ v1: executors
   v3: executorsFor(RULES_V3), v4: executorsFor(RULES_V4) });
 
 /**
- * One bounded invocation: settle, then prepare, then pair, then reveal (≤20 simple), then any pairing its own coordination
- * released (≤5, claimed one at a time within the compute budget), or else ≤5 combat simulations.
+ * One bounded invocation: settle, then prepare, then pair, then reveal (≤20 ordinary simple jobs). A boundary waiting
+ * on settlements or preparations can refill that kind with up to 80 additional jobs. Pairing its
+ * coordination releases can still claim ≤5 one at a time. A worker with no simple work can claim ≤5 combat simulations.
  */
 export async function runWorker(deps: WorkerDependencies): Promise<WorkerReport> {
   const executors = deps.executors ?? DEFAULT_EXECUTORS;
   const now = deps.now ?? Date.now;
   const cpuNow = deps.cpuNow ?? (() => performance.now());
+  const started = cpuNow();
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
   const random = deps.random ?? Math.random;
   let computeMs = 0;
@@ -425,11 +429,13 @@ export async function runWorker(deps: WorkerDependencies): Promise<WorkerReport>
     if (!executor) throw new WorkerFailure('unsupported-executor');
     return executor(job, { database: deps.database });
   }
-  async function process(raw: JobLease): Promise<void> {
+  async function process(raw: JobLease, settlementRefill = false): Promise<void> {
     let job = freezeDomain(structuredClone(raw)) as JobLease;
     report.claimed += 1;
     report.byKind[job.kind] += 1;
-    if (computeMs >= WORKER_LIMITS.cpuMs) { report.deferred = (report.deferred ?? 0) + 1; return; }
+    // Finish a refill's already-leased settlement work and its reveal dependencies before checking for another claim.
+    const finishRefill = settlementRefill && (job.kind === 'settlement' || job.kind === 'reveal');
+    if (!finishRefill && computeMs >= WORKER_LIMITS.cpuMs) { report.deferred = (report.deferred ?? 0) + 1; return; }
     try {
       async function renewIfNeeded(): Promise<boolean> {
         if (job.expiresAtMs - now() >= WORKER_LIMITS.renewBelowMs) return true;
@@ -471,6 +477,7 @@ export async function runWorker(deps: WorkerDependencies): Promise<WorkerReport>
   // them behind each other (observed in Task 23.2: the fifth of five then exhausted its retries).
   report.coordination = await coordinateOnce();
   let simple = WORKER_LIMITS.simple;
+  let refillBudget = BOUNDARY_REFILL.jobs;
   // Pairing follows preparation: completed preparations release a boundary's phases 5–7, whose pairing jobs this same
   // invocation can then claim before any reveal.
   for (const kind of ['settlement', 'prepare', 'pair', 'reveal'] as const satisfies readonly JobKind[]) {
@@ -481,6 +488,24 @@ export async function runWorker(deps: WorkerDependencies): Promise<WorkerReport>
     for (const job of jobs) await process(job);
     // Settled slots or completed preparation can release the next ordered boundary phase.
     report.coordination = await coordinate();
+    const wait = kind === 'settlement' ? 'settlement' : kind === 'prepare' ? 'preparation' : null;
+    // A settlement bundle can contain a reveal and three member settlements, leaving up to three claim slots empty.
+    const minBatch = WORKER_LIMITS.simple - (kind === 'settlement' ? 3 : 0);
+    if (wait === null || jobs.length < minBatch) continue;
+    if (!report.coordination.busy && !report.coordination.boundaries?.some(b => b.status === 'waiting' && b.wait === wait)) continue;
+
+    // Preserve SQL's settlement bundles. Claim extra preparations one at a time so reaching the compute limit on
+    // one preparation leaves the rest eligible for another worker immediately.
+    const refillSize = kind === 'settlement' ? WORKER_LIMITS.simple : 1;
+    let worked = false;
+    while (refillBudget >= refillSize && computeMs < WORKER_LIMITS.cpuMs && cpuNow() - started < BOUNDARY_REFILL.startBeforeMs) {
+      const extra = await deps.database.claim(deps.workerId, kind, refillSize);
+      if (!extra.length) break;
+      refillBudget -= refillSize;
+      for (const job of extra) await process(job, kind === 'settlement');
+      worked = true;
+    }
+    if (worked) report.coordination = await coordinate();
   }
   // The invocation that completes a boundary's last preparation has usually spent its simple budget, so the pairing jobs
   // its own coordination released would wait a whole scheduled minute. Claim them one at a time, at most the combat batch

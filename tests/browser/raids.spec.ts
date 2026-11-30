@@ -193,6 +193,48 @@ test.describe('Raids and the dragon', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
+  test('plays Veyr’s breath pose and callout before the simultaneous open guard', async ({ context, page }) => {
+    const breathAt = 5000;
+    await player(context, page, false, 0, { run: run('cinder-aerie', 'victory', 4, [
+      { elapsedMs: breathAt, cue: 'breath' }, { elapsedMs: breathAt, cue: 'guard-open' },
+    ]), scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    for (let i = 0; i < 4; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const seek = (ms: number) => slider.fill(String(64 * 60_000 + ms));
+    const dragon = scene.locator('[data-dragon-pose]');
+    const breath = scene.getByText('Veyr breathes across the party.', { exact: true });
+    const guard = scene.getByText('Veyr’s chest is exposed.', { exact: true });
+    await seek(breathAt - 1);
+    await expect(breath).toHaveCount(0);
+    await seek(breathAt + 120);
+    await expect(dragon).toHaveAttribute('data-dragon-pose', 'breath');
+    await expect(breath).toHaveCount(2);
+    await expect(guard).toHaveCount(1);
+    await seek(breathAt + 1000);
+    await expect(dragon).toHaveAttribute('data-dragon-pose', 'open');
+    await expect(guard).toHaveCount(2);
+    await seek(breathAt - 1);
+    await expect(dragon).toHaveAttribute('data-dragon-pose', 'idle');
+    await expect(guard).toHaveCount(0);
+  });
+
+  test('clears Veyr’s wing warning from the callout after the boss falls', async ({ context, page }) => {
+    const aerie = run('cinder-aerie', 'victory', 4, [{ elapsedMs: 1, cue: 'wing-warning' }]);
+    await player(context, page, false, 0, { run: aerie, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    for (let i = 0; i < 4; i++) await scene.getByRole('button', { name: 'Next fight' }).click();
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const warning = scene.getByText('Veyr spreads its wings.', { exact: true });
+    await slider.press('ArrowRight');
+    await expect(warning).toHaveCount(2);
+    await slider.fill(String(aerie.stages[3].offsetMs + fightLog.durationMs));
+    await expect(scene.locator('[data-dragon-pose]')).toHaveAttribute('data-dragon-pose', 'defeat');
+    await expect(warning).toHaveCount(1);
+    await expect(scene.getByText('Veyr falls.', { exact: true })).toBeVisible();
+    await expect(slider).toBeFocused();
+  });
+
   test('keeps the weekly chest private and opens its replay from Your rewards', async ({ context, page }) => {
     const aerie = run('cinder-aerie', 'victory', 4);
     await player(context, page, false, 0, { run: aerie, liveNow: aerie.endAtMs + 1000,

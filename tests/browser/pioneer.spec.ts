@@ -29,7 +29,7 @@ test.describe('2.0 Pioneer', () => {
     await page.setViewportSize(testInfo.project.name === 'mobile' ? { width: 360, height: 740 } : { width: 1280, height: 720 });
   });
 
-  test('announces the release grant, preserves Founder until Wear, and shows worn Pioneer on Showoff', async ({ page, context }, testInfo) => {
+  test('announces the grant, spaces the Pioneer wear notice, and shows the worn title on Showoff', async ({ page, context }, testInfo) => {
     const user = await seedSession(context);
     let owner = withAsterTitles(structuredClone(ownerFixture));
     owner.titles = [...owner.titles, { id: 'pioneer', earnedAtMs: worldFixture.serverNowMs, activityId: null, source: 'release', detail: null }];
@@ -37,7 +37,7 @@ test.describe('2.0 Pioneer', () => {
     const world = { ...worldFixture, actors: [actor, ...worldFixture.actors.slice(1)] };
     const profile: ProfileRead = { actor, combatStrength: null, rating: 0, prestige: [], banner: false,
       titlesEarned: 9, titles: owner.titles.map(title => title.id), build: null, joinedAtMs: null, arenaRecord: null, achievements: null };
-    const live = await routeLiveReads(context, { world, owner, ownerAccountId: user.id, rulesVersion: 'v3', profiles: { [actor.gladiatorId]: profile } });
+    const live = await routeLiveReads(context, { world, owner, ownerAccountId: user.id, rulesVersion: 'v4', profiles: { [actor.gladiatorId]: profile } });
     await context.addInitScript(({ id, held }) => {
       localStorage.setItem('cloudiator.titles-seen.v1', JSON.stringify({ [id]: held }));
     }, { id: owner.gladiatorId, held: ASTER_TITLES.map(title => title.id) });
@@ -92,7 +92,11 @@ test.describe('2.0 Pioneer', () => {
     await pioneer.check();
     await picker.getByRole('button', { name: 'Wear title', exact: true }).click();
     await expect(picker).toBeHidden();
-    await expect(page.getByTestId('title-status')).toHaveText('You now wear Pioneer.');
+    const status = page.getByTestId('title-status');
+    await expect(status).toHaveText('You now wear Pioneer.');
+    await expect(page.getByRole('button', { name: 'Title: Pioneer. Choose your title', exact: true })).toBeFocused();
+    const gap = await status.evaluate(node => node.getBoundingClientRect().top - node.previousElementSibling!.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(6);
     expect(worn).toEqual(['pioneer']);
 
     await page.reload();

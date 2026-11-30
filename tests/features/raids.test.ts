@@ -75,10 +75,10 @@ describe('raids client state', () => {
   });
 
   it('does not reveal a queued attack cue before its clock time', () => {
-    const cues = [{ elapsedMs: 4000, kind: 'breath-warning' }, { elapsedMs: 5000, kind: 'breath' }];
+    const cues = [{ elapsedMs: 4000, cue: 'breath-warning' }, { elapsedMs: 5000, cue: 'breath' }] as const;
     expect(cueAt(cues, 3999)).toBeNull();
-    expect(cueAt(cues, 4000)?.kind).toBe('breath-warning');
-    expect(cueAt(cues, 5000)?.kind).toBe('breath');
-    expect(cueAt(cues, 4300)?.kind).toBe('breath-warning');
+    expect(cueAt(cues, 4000)?.cue).toBe('breath-warning');
+    expect(cueAt(cues, 5000)?.cue).toBe('breath');
+    expect(cueAt(cues, 4300)?.cue).toBe('breath-warning');
   });
 });

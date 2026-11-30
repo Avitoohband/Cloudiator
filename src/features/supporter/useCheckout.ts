@@ -9,7 +9,7 @@ import type { OwnerLooks } from '@contracts/reads';
 import { openApproval, type readPayPalReturn } from './paypal-return';
 
 export type CardState = 'idle' | 'confirm' | 'opening' | 'confirming' | 'owned' | 'cancelled' | 'pending' | 'failed' | 'revoked' | 'error';
-type Snapshot = { state: CardState; code?: string };
+type Snapshot = { state: CardState; code?: string; paymentConfirmed?: true };
 export type PayPalReturn = NonNullable<ReturnType<typeof readPayPalReturn>>;
 type ShopOrder = SupporterShopRead['orders'][number];
 type LooksOwner = { looks?: { owned: Readonly<OwnerLooks['owned']>; bagSlotsBought: number }; inventoryCapacity: number };
@@ -45,7 +45,7 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
   function status(status: ShopOrder['status'], fromReturn = true): boolean {
     if (status === 'paid') {
       if (verified) paidOrder = tracking;
-      stop(); put({ state: 'owned' }); void refresh(); return true;
+      stop(); put({ state: 'owned', paymentConfirmed: true }); void refresh(); return true;
     }
     if (status === 'pending') { stop(); put({ state: 'pending' }); return true; }
     if (status === 'cancelled' || status === 'failed') { stop(); put({ state: fromReturn ? status : 'idle' }); return true; }

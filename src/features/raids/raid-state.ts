@@ -1,3 +1,5 @@
+import type { RaidCue } from '@contracts/raids';
+
 export type RaidSite = 'ironwake-redoubt' | 'cinder-aerie';
 
 const stages = {
@@ -36,7 +38,17 @@ export function raidFrame<T extends { ordinal: number; offsetMs: number; won: bo
   return { minute: Math.floor(ms / RAID_MINUTE), duration, reached, evening: duration === 160 && ms >= 80 * RAID_MINUTE, stopped };
 }
 
-export function cueAt<T extends { elapsedMs: number }>(cues: readonly T[], elapsedMs: number): T | null {
-  for (let i = cues.length - 1; i >= 0; i--) if (cues[i].elapsedMs <= elapsedMs) return cues[i];
+const BREATH_DISPLAY_MS = 600;
+
+export function cueAt(cues: readonly RaidCue[], elapsedMs: number): RaidCue | null {
+  for (let i = cues.length - 1; i >= 0; i--) {
+    const cue = cues[i];
+    if (cue.elapsedMs > elapsedMs) continue;
+    const previous = cues[i - 1];
+    // Combat opens the guard in the breath's batch. Give the breath a visible beat before showing that guard.
+    if (cue.cue === 'guard-open' && previous?.cue === 'breath' && previous.elapsedMs === cue.elapsedMs
+      && elapsedMs - cue.elapsedMs < BREATH_DISPLAY_MS) return previous;
+    return cue;
+  }
   return null;
 }

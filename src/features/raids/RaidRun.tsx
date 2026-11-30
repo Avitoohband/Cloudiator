@@ -89,8 +89,6 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults }:
   const frame = read ? raidFrame(read.content, ms, read.stages) : null;
   const last = frame?.reached.at(-1);
   const lastTime = last ? Math.max(0, Math.min(last.log.durationMs, ms - last.offsetMs)) : 0;
-  const cue = last && cueAt(last.cues, lastTime);
-  const shownCue = cue ? cues[cue.cue] : undefined;
   const inFight = !!last && lastTime < last.log.durationMs;
   const safePoint = !!frame?.stopped && !inFight;
   useEffect(() => {
@@ -112,6 +110,9 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults }:
   const ironwake = read.content === 'ironwake-redoubt', names = raidStages(read.content);
   const stageName = last ? names[last.ordinal - 1] : 'Travelling to the first fight';
   const boss = !ironwake && last?.ordinal === 4;
+  const bossFell = boss && !inFight && last.won === true;
+  const cue = bossFell ? null : last && cueAt(last.cues, lastTime);
+  const shownCue = cue ? cues[cue.cue] : undefined;
   const log = last?.log;
   const battle = log ? reducePartyReplay(log, lastTime) : null;
   const next = read.stages.find(stage => stage.offsetMs > ms && !safePoint);
@@ -122,12 +123,12 @@ export function RaidRun({ gateway, activityId, clock, play, onPlay, onResults }:
       <p>{play ? 'Replay' : read.stage === 'active' ? 'Watch live' : null}</p></header>
     <div className={styles.stage}>
       <RaidMap site={read.content} ordinal={last?.ordinal ?? 0} stopped={safePoint} />
-      {boss && !safePoint && <span className={styles.dragon}><RaidArt kind={!inFight && last.won ? 'defeat' : shownCue?.pose ?? 'idle'} width={340} /></span>}
+      {boss && !safePoint && <span className={styles.dragon}><RaidArt kind={bossFell ? 'defeat' : shownCue?.pose ?? 'idle'} width={340} /></span>}
       <p className={styles.mapCaption}>{stageName}</p>
     </div>
     <div className={styles.callout}><strong>{shownCue?.move ?? stageName}</strong>
       <p>{safePoint ? ironwake ? 'You returned to the safe point. Your evening is still reserved.' : 'The party left the aerie.'
-        : shownCue?.line ?? 'Fights play automatically.'}</p></div>
+        : bossFell ? 'Veyr falls.' : shownCue?.line ?? 'Fights play automatically.'}</p></div>
     {battle && log && <ul className={styles.roster}>{log.participants.map((fighter, index) => <li key={fighter.id}>
       <strong>{fighter.name}</strong><progress aria-label={fighter.name} max={battle.maxHp[index]} value={battle.hp[index]} />
       <small>{battle.hp[index]} / {battle.maxHp[index]}</small></li>)}</ul>}

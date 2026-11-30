@@ -3,16 +3,37 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V4 } from '@domain/rules-v4';
+import { CATALOG_V2 } from '@domain/catalog-v2';
+import type { Rules } from '@domain/types';
 import type { OwnerState } from '@contracts/reads';
+import { prepareBuild } from '../../supabase/functions/_shared/backend/database';
 import { BuildPanel } from '../../src/features/build/BuildPanel';
 import { SchedulePanel } from '../../src/features/schedule/SchedulePanel';
 import { createDisplayClock } from '../../src/game/display-clock';
 import type { GameGateway } from '../../src/lib/api/gateway';
-import { ownerFixture } from '../fixtures/domain';
+import { itemFixture, ownerFixture } from '../fixtures/domain';
 
 const clock = createDisplayClock();
 clock.freeze(1791590400000);
 const common = { clock, gateway: {} as GameGateway, refresh: async () => {} };
+
+it('renders a valid v4 build preview with a worn drop-only weapon', () => {
+  const blade = { ...itemFixture(CATALOG_V2.items['siltgate-blade:17:uncommon']), catalogVersion: 'v2', origin: 'expedition' as const };
+  const owner: OwnerState = { ...ownerFixture, rulesVersion: 'v4', inventory: [blade],
+    progression: { ...ownerFixture.progression, level: 17 },
+    currentBuild: { ...ownerFixture.currentBuild, equipment: { ...ownerFixture.currentBuild.equipment, weapon: blade.id } } };
+  const { classId, stance, allocations, equipment } = owner.currentBuild;
+  const command = { kind: 'queue-build', classId, stance, allocation: allocations, equipment,
+    operationId: 'd76246ef-597c-41c1-aef6-9d3d92e56cb0', expectedVersion: owner.buildVersion } as const;
+  const prepared = prepareBuild(command, owner);
+  expect(prepared?.snapshot).toMatchObject({ rulesVersion: 'v4', equipment: { weapon: blade } });
+  expect(prepareBuild(command, { ...owner, rulesVersion: 'v3' })).toBeNull();
+
+  const render = (rules: Rules) => renderToStaticMarkup(createElement(BuildPanel, { ...common, owner, rules }));
+  expect(render(RULES_V4)).toMatch(/<button class="primary-button" type="submit">Queue build<\/button>/);
+  expect(render(RULES_V4)).toContain(`Maximum stamina: ${prepared!.staminaMaximum}`);
+  expect(render(RULES_V2)).toContain('Review your build: item.');
+});
 
 it.each([
   ['guardian', 'Build Vitality and Endurance. A shield helps in long fights.'],

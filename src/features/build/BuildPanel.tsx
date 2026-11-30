@@ -6,13 +6,13 @@ import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
 import type { BuildInput, Rules } from '@domain/types';
 import { itemName } from '../inventory/item-presentation';
 import { validateBuild } from '@domain/build';
-import { CATALOG_V1 } from '@domain/catalog-v1';
-import { RULES_V1 } from '@domain/rules-v1';
+import { maximumBasePoints } from '@domain/economy';
 import { isRulesV3 } from '@domain/rules';
 import { HEALTH_POTION_SHARES, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
 import { deriveStats, preserveStamina } from '@domain/stats';
 import { TARGET_PRIORITIES, type TargetPriority } from '@domain/strategy';
 import type { GameGateway } from '../../lib/api/gateway';
+import { displayRules } from '../../lib/rules-version';
 import type { DisplayClock } from '../../game/display-clock';
 import { dayText } from '../../lib/time-format';
 import { splitNote, suggestedSplit } from '../character/class-bonus';
@@ -70,8 +70,6 @@ type PointsNote = { text: string; undo: Attributes | null };
 const NO_NOTE: PointsNote = { text: '', undo: null };
 /** Which fields a build validation reason names (Task 23.5): the attribute points, or the equipment. */
 const EQUIPMENT_REASONS = new Set(['item', 'slot', 'level', 'reserved', 'two-handed']);
-/** An attribute value the build rules accept: a whole number from 0 to the cap (`validateBuild`'s bounded integer). */
-const wholePoints = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= RULES_V1.attributes.maximumPoints;
 type BuildCommand = Extract<GameCommand, { kind: 'queue-build' | 'cancel-build' }>;
 function BuildSummary({ build, inventory, freeReset = false, targetPriority }: {
   build: BuildView; inventory: ItemInstance[]; freeReset?: boolean; targetPriority?: TargetPriority;
@@ -83,7 +81,9 @@ function BuildSummary({ build, inventory, freeReset = false, targetPriority }: {
     {equipmentSlots.map(slot => { const item = inventory.find(item => item.id === build.equipment[slot]); return <div key={slot}><dt>{slot}</dt><dd>{item ? itemName(item) : 'None'}</dd></div>; })}</dl></>;
 }
 
-export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; rules?: Rules }) {
+export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRules(owner.rulesVersion) }: {
+  owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; rules?: Rules;
+}) {
   /** The shared display clock's time to the minute: the pending build's effective time is shown against it (Task 23.10). */
   const nowMs = useMinuteNow(clock);
   const clockMode = useClockMode();
@@ -155,22 +155,26 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
     (focusAfter === 'undo' ? undoButton : suggestButton).current?.focus();
     setFocusAfter(null);
   }, [focusAfter]);
-  const valid = validateBuild(draft, owner.inventory, owner.progression.earnedAttributePoints, owner.progression.level);
+  const valid = validateBuild(draft, owner.inventory, owner.progression.earnedAttributePoints, owner.progression.level, rules);
   // The review message names its fields: they are marked invalid and described by it (Task 23.5). More points than earned
   // marks every attribute; an attribute that is not a whole number in range (`invalid-input`) marks that one alone, or every
   // attribute when only their sum is over the cap.
-  const notWhole = attributes.filter(key => !wholePoints(draft.allocation[key]));
+  const pointsCap = maximumBasePoints(rules);
+  const notWhole = attributes.filter(key => {
+    const points = draft.allocation[key];
+    return !Number.isSafeInteger(points) || points < 0 || points > pointsCap;
+  });
   const pointsInvalid = (key: typeof attributes[number]) => !valid.ok
     && (valid.reason === 'points' || (valid.reason === 'invalid-input' && (notWhole.length ? notWhole.includes(key)
-      : attributes.reduce((sum, k) => sum + draft.allocation[k], 0) > RULES_V1.attributes.maximumPoints)));
+      : attributes.reduce((sum, k) => sum + draft.allocation[k], 0) > pointsCap)));
   const equipmentInvalid = !valid.ok && EQUIPMENT_REASONS.has(valid.reason);
   const reviewed = (invalid: boolean) => (invalid ? { 'aria-invalid': true, 'aria-describedby': reviewId } : {});
-  const stats = valid.ok ? deriveStats(valid.snapshot, RULES_V1) : null;
+  const stats = valid.ok ? deriveStats(valid.snapshot, rules) : null;
   /** The points earned, how many are left of them, and the floor of each attribute: the current build's value (permanent), or 0 with the free reset on. */
   const earned = owner.progression.earnedAttributePoints, left = pointsLeft(draft.allocation, earned);
   const floorOf = (key: keyof Attributes) => (resetOn ? 0 : owner.currentBuild.allocations[key]);
   /** The pending build's effective time, or '' when it cannot be shown: its line is then left out. */
-  const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * RULES_V1.clock.slotMs, nowMs, clockMode) : '';
+  const effective = owner.pendingBuild ? slotTimeText(owner.pendingBuild.effectiveSlotIndex * rules.clock.slotMs, nowMs, clockMode) : '';
   function update(next: BuildInput & Partial<Pick<BuildDraft, 'healthPotionBelow' | 'targetPriority'>>, note = '', undo: Attributes | null = null) {
     attempt.current = null; setDraft({ ...next, healthPotionBelow: next.healthPotionBelow ?? draft.healthPotionBelow,
       targetPriority: next.targetPriority ?? draft.targetPriority });
@@ -265,13 +269,13 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
       </legend>
         <div className="build-class"><p>Class: {title(draft.classId)}</p><ClassChips classId={draft.classId} /></div>
         <div className={targeting ? styles.selectors : undefined}>
-          <div><label htmlFor="build-stance">Stance</label><select id="build-stance" value={draft.stance} onChange={e => update({ ...draft, stance: e.target.value as Stance })}>{Object.keys(RULES_V1.stances).map(value => <option key={value}>{value}</option>)}</select></div>
+          <div><label htmlFor="build-stance">Stance</label><select id="build-stance" value={draft.stance} onChange={e => update({ ...draft, stance: e.target.value as Stance })}>{Object.keys(rules.stances).map(value => <option key={value}>{value}</option>)}</select></div>
           <div><label htmlFor="build-potion">Health potion</label><select id="build-potion" value={healthPotionBelowOf(draft)} aria-describedby={potionHelpId}
             onChange={e => update({ ...draft, healthPotionBelow: Number(e.target.value) as HealthPotionBelow })}>
             {HEALTH_POTION_SHARES.map(share => <option key={share} value={share}>{share === 0 ? 'Never drink one' : `Below ${share}% health`}</option>)}
           </select></div>
         </div>
-        <p id={potionHelpId} className="build-potion-help">In a fight your gladiator drinks a health potion by itself when its health falls below this share: one a fight, while you have potions ({healthPotions} now).{rules && isRulesV3(rules) ? ` ${EVENING_POTIONS}` : ''} Saved with the build, as stance is: it applies from the next slot.</p>
+        <p id={potionHelpId} className="build-potion-help">In a fight your gladiator drinks a health potion by itself when its health falls below this share: one a fight, while you have potions ({healthPotions} now).{isRulesV3(rules) ? ` ${EVENING_POTIONS}` : ''} Saved with the build, as stance is: it applies from the next slot.</p>
         {targeting && <fieldset className={styles.targetChoices} aria-describedby={`${targetId}-help`}>
           <legend className={styles.targetLegend}><AtlasIcon frame="battle-plan" size={16} />Target priority</legend>
           <p id={`${targetId}-help`} className={styles.help}>Used in dungeon fights with more than one enemy.</p>
@@ -291,7 +295,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules }: { owner: O
           <p className="build-counter" role="status" data-done={left === 0}>{left === 0 ? `All ${earned} spent` : `${left} of ${earned} left`}</p>
           {left > 0 && <button type="button" ref={suggestButton} className="build-suggest" onClick={suggest}>Suggested for {title(draft.classId)}</button>}
         </div>
-        {rules && isRulesV3(rules) && <p className={styles.pveTip}>
+        {isRulesV3(rules) && <p className={styles.pveTip}>
           <strong>PvE build tip</strong><span>{PVE_BUILD_TIPS[draft.classId]}</span>
         </p>}
         <div className="build-points">{attributes.map(key => { const floor = floorOf(key), value = draft.allocation[key];

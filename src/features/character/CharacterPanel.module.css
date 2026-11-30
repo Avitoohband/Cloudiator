@@ -72,7 +72,7 @@
 
 /* After a wear: "You now wear {name}." A polite live region, there from the start and boxless while empty. */
 .titleStatus {
-  margin: -0.4rem 0 1rem;
+  margin: 0.5rem 0 1rem;
   padding: 0.35rem 0.6rem;
   border: 1px solid #5d8f5a;
   border-radius: 8px;

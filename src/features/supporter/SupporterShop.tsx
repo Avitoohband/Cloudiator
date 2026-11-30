@@ -89,17 +89,21 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
   const skin = isSkinSku(item.sku) ? item.sku.slice(5) as SkinId : null;
   const legacy = isLegacySku(item.sku) ? SUPPORTER_ITEMS[item.sku] : null;
   const name = legacy?.name ?? skuName(item.sku), description = skin ? SKINS[skin].description : legacy?.description;
+  const itemDescription = description === TEXT.skinIntro ? null : description;
   const flow = useCheckout(item.sku, { gateway, owner, shop, refresh, reference, onReturnHandled, read: sale?.read });
   const [previewOpen, setPreviewOpen] = useState(false), [previewMessage, setPreviewMessage] = useState(false);
   const [renownOpen, setRenownOpen] = useState(false), [renownBusy, setRenownBusy] = useState(false);
   const [renownError, setRenownError] = useState('');
   const attempt = useRef<GameCommand | null>(null), lock = useRef(false), alive = useRef(false);
   const notice = useRef<HTMLElement | null>(null), previousState = useRef(flow.state);
+  const looksAction = useRef<HTMLButtonElement>(null);
   const noticeRef = (element: HTMLElement | null) => { notice.current = element; };
   const { outcome: renownOutcome, begin, end, target } = useOutcomeFocus(renownBusy);
   useLayoutEffect(() => {
     const before = previousState.current; previousState.current = flow.state;
-    if (before !== flow.state && ['confirm', 'opening', 'confirming'].includes(before) && focusLost()) notice.current?.focus();
+    if (before !== flow.state && ['confirm', 'opening', 'confirming'].includes(before) && focusLost()) {
+      (notice.current ?? looksAction.current)?.focus();
+    }
   }, [flow.state]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const bag = item.sku === 'bag-slots', bought = owner.looks?.bagSlotsBought ?? Math.max(0, Math.min(3, Math.floor((owner.inventoryCapacity - 60) / 10)));
@@ -107,6 +111,8 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
   const waiting = flow.state === 'opening' || flow.state === 'confirming' || flow.state === 'pending' || (flow.state === 'error' && flow.code === 'review');
   const renownPrice = item.renownPrice;
   const owned = !bag && (flow.state === 'owned' || (skin !== null && owner.looks?.owned.includes(item.sku)));
+  const showReceipt = flow.state === 'owned' && (flow.paymentConfirmed
+    || (!bag && shop.orders.some(order => order.sku === item.sku && order.status === 'paid')));
   const canBuy = !sale || sale.checkoutOpen;
   const buyDisabled = waiting || maximum || !shop.checkoutOpen || renownBusy || !canBuy;
   function confirmPayPal() {
@@ -138,12 +144,12 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     <h3 id={heading}>{legacy && <ItemIcon catalogId={item.sku} size={32} />}{name}</h3>
     {legacy && <p className={styles.type}>{legacy.type}</p>}
     {skin && <div className={styles.skinThumbnail} aria-hidden="true"><SkinPortrait id={skin} scale={1} /></div>}
-    <p>{description}</p>
+    {itemDescription && <p>{itemDescription}</p>}
     <p className={styles.price}>{price}{bag ? renownPrice !== null && <> or <CurrencyIcon currency="renown" size={14} /> {renownPrice} renown</> : ' · one time'}</p>
     {bag && bought > 0 && <p ref={renownError ? undefined : renownOutcome} tabIndex={-1} {...(renownError ? {} : target)} className={styles.good} role="status">{bagSlotsLine(bought, owner.inventoryCapacity)}</p>}
     {flow.state === 'opening' && <div ref={noticeRef} tabIndex={-1} role="status" className={styles.notice}><OpeningNotice /></div>}
     {flow.state === 'confirming' && <div ref={noticeRef} tabIndex={-1} role="status" className={styles.notice}><b>{TEXT.confirming}</b><progress aria-label={TEXT.confirming} /><p>{TEXT.confirmingHelp}</p></div>}
-    {flow.state === 'owned' && <p ref={noticeRef} tabIndex={-1} className={styles.good} role="status">{TEXT.confirmed}</p>}
+    {showReceipt && <p ref={noticeRef} tabIndex={-1} className={styles.good} role="status">{TEXT.confirmed}</p>}
     {flow.state === 'cancelled' && <p role="status">{TEXT.cancelled}</p>}
     {flow.state === 'pending' && <p ref={noticeRef} tabIndex={-1} className={styles.pending} role="status">{sale ? EVENT_TEXT.pending : pendingText(item.sku)}</p>}
     {flow.state === 'failed' && <p className={styles.error} role="alert">{TEXT.failed}</p>}
@@ -154,7 +160,7 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     <div className={styles.actions}>
       {skin && <button type="button" aria-label={`Preview ${name}`} aria-haspopup="dialog" aria-controls={previewId} data-focus-fallback={sale?.fallbackId}
         onClick={() => setPreviewOpen(true)}>Preview</button>}
-      {owned ? <><button type="button" disabled>✓ Owned</button><button type="button" className={styles.link} data-focus-fallback={sale?.fallbackId}
+      {owned ? <><button type="button" disabled>✓ Owned</button><button ref={looksAction} type="button" className={styles.link} data-focus-fallback={sale?.fallbackId}
         onClick={openLooks}>{skin ? TEXT.skinLooks : TEXT.choose}</button></>
         : sale && (flow.state === 'pending' || flow.state === 'confirming') ? <button type="button" aria-disabled={flow.state === 'confirming' || undefined}
           data-focus-fallback={sale.fallbackId} onClick={() => void flow.check()}>Check status</button>
@@ -175,7 +181,7 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
       confirm={owned ? TEXT.skinLooks : buyDisabled ? undefined : `Buy for ${price}`} confirmLabel={!owned ? `Buy ${name} for ${price}` : undefined}
       onConfirm={() => { setPreviewOpen(false); if (owned) openLooks(); else if (!buyDisabled) confirmPayPal(); }}>
       {previewOpen && <><div className={styles.skinPreview} data-skin-preview={skin}><SkinPortrait id={skin} scale={2} /></div>
-        <p>{description}</p><p>{TEXT.skinIntro}</p></>}
+        {itemDescription && <p>{itemDescription}</p>}<p>{TEXT.skinIntro}</p></>}
     </SupporterDialog>}
     <SupporterDialog open={flow.state === 'confirm' && !owned && canBuy} title={`Buy ${name}`} focusFallbackId={sale?.fallbackId}
       confirm="Continue to PayPal" onConfirm={() => { if (!owned && canBuy) void flow.create(); }} onClose={flow.dismiss}>

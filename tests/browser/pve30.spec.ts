@@ -128,6 +128,33 @@ test.describe('PvE to level 30', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
+  test('fits the Party challenge checkbox and label inside the Schedule panel', async ({ context, page }) => {
+    await player(context, page, 30);
+    const schedule = await openMenu(page, 'Schedule');
+    await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
+    await schedule.getByRole('button', { name: /Siltgate Cistern/ }).click();
+    const checkbox = schedule.getByRole('checkbox', { name: 'Party challenge', exact: true });
+    await expect(checkbox).toBeVisible();
+    const layout = await checkbox.evaluate(input => {
+      const label = input.closest('label')!;
+      const panel = input.closest('[role="dialog"], dialog')!.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label.lastChild!);
+      const bounds = text.getBoundingClientRect();
+      const control = input.getBoundingClientRect();
+      return { width: control.width, height: control.height,
+        fits: bounds.width > 0 && bounds.left >= panel.left && bounds.right <= panel.right,
+        labelHeight: label.getBoundingClientRect().height };
+    });
+    expect(layout.fits).toBe(true);
+    expect(layout.width).toBeLessThanOrEqual(24);
+    expect(layout.height).toBeLessThanOrEqual(24);
+    expect(layout.labelHeight).toBeGreaterThanOrEqual(44);
+    await checkbox.press('Space');
+    await expect(checkbox).toBeChecked();
+    await expect(checkbox).toBeFocused();
+  });
+
   test('plans and cancels one afternoon in The Deep without saving the repeating schedule', async ({ context, page }) => {
     const flow = await player(context, page, 17);
     flow.interruptBookingRead();
@@ -193,6 +220,26 @@ test.describe('PvE to level 30', () => {
     await expect(card.getByText('20.7', { exact: true })).toBeVisible();
     await expect(card.getByText('Uses tier 10 stats in Arena and tournaments.')).toBeVisible();
     await expect(card.getByRole('button', { name: /^Wear Siltgate Blade, level 17 uncommon/i })).toBeDisabled();
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('queues a build with a worn level-17 drop-only weapon', async ({ context, page }) => {
+    const flow = await player(context, page, 17, 10, 10, [sampleItem]);
+    const owner = flow.owner();
+    flow.putOwner({ ...owner, currentBuild: { ...owner.currentBuild,
+      equipment: { ...owner.currentBuild.equipment, weapon: sampleItem.id } } });
+    await page.reload();
+    await expectOwnerShown(page, owner.name);
+    const plan = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    const queue = plan.getByRole('button', { name: 'Queue build', exact: true });
+    await expect(queue).toBeEnabled();
+    await expect(plan.getByText('Review your build: item.', { exact: true })).toHaveCount(0);
+    await plan.getByRole('combobox', { name: 'Stance', exact: true }).selectOption('defensive');
+    await queue.click();
+    await expect.poll(() => flow.sent).toEqual([
+      expect.objectContaining({ kind: 'queue-build', stance: 'defensive', equipment: { weapon: sampleItem.id,
+        offHand: null, head: null, body: null, feet: null } }),
+    ]);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 

@@ -5,9 +5,7 @@ import type { Equipment, EquipmentSlot } from '@contracts/commands';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import type { BuildInput, Rules } from '@domain/types';
 import { validateBuild } from '@domain/build';
-import { CATALOG_V1 } from '@domain/catalog-v1';
 import { catalogItem } from '@domain/catalog';
-import { RULES_V1 } from '@domain/rules-v1';
 import { deriveStats } from '@domain/stats';
 import { ItemIcon, ItemStats } from '../inventory/ItemPresentation';
 import { itemName } from '../inventory/item-presentation';
@@ -65,9 +63,9 @@ export function EquipmentDetails({ label, item, instance, empty, note, detailsRe
   </div>;
 }
 
-function buildStats(draft: BuildInput, owner: OwnerState) {
-  const result = validateBuild(draft, owner.inventory, owner.progression.earnedAttributePoints, owner.progression.level);
-  return result.ok ? deriveStats(result.snapshot, RULES_V1) : null;
+function buildStats(draft: BuildInput, owner: OwnerState, rules: Rules) {
+  const result = validateBuild(draft, owner.inventory, owner.progression.earnedAttributePoints, owner.progression.level, rules);
+  return result.ok ? deriveStats(result.snapshot, rules) : null;
 }
 
 function equip(draft: BuildInput, slot: EquipmentSlot, item: ItemInstance | undefined): BuildInput {
@@ -87,7 +85,7 @@ type Inspection = { slot: EquipmentSlot; optionId?: string | null };
 
 export function BuildEquipment({ draft, owner, busy, reviewId, onChange, rules }: {
   draft: BuildInput; owner: OwnerState; busy: boolean; reviewId?: string; onChange(next: BuildInput): void;
-  rules?: Rules;
+  rules: Rules;
 }) {
   const { inventory, progression } = owner;
   const [activeSlot, setActiveSlot] = useState<EquipmentSlot>();
@@ -110,7 +108,7 @@ export function BuildEquipment({ draft, owner, busy, reviewId, onChange, rules }
   const inspected = inspectingOption ? replacements.find(item => item.id === inspection.optionId)
     : inspectedSlot && slotItem(draft.equipment, inventory, inspectedSlot);
   const nextStats = inspectingOption && openSlot && (inspected || inspection.optionId === null) && !choiceProblem(inspected, progression.level)
-    ? buildStats(equip(draft, openSlot, inspected), owner) : null;
+    ? buildStats(equip(draft, openSlot, inspected), owner, rules) : null;
   const inspectedProblem = inspectingOption ? choiceProblem(inspected, progression.level) : undefined;
   const notes = [inspectedProblem, inspectingOption && twoHanded(inspected) && 'A two-handed weapon uses the off-hand slot.',
     !!nextStats?.overload && 'This would overload your gladiator.'].filter(Boolean);

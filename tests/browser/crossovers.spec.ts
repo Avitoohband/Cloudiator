@@ -101,7 +101,7 @@ test.describe('limited-time skins and titles', () => {
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
   });
 
-  test('announces the event in Messages and lets the player preview the skin before checkout starts', async ({ page, context }) => {
+  test('previews Copper Lantern before checkout starts and displays the cosmetic disclaimer once per view', async ({ page, context }) => {
     const live = await setup(context, 'announced');
     await page.goto('/game/');
     const panel = await eventMessage(page);
@@ -110,10 +110,18 @@ test.describe('limited-time skins and titles', () => {
     await panel.getByRole('button', { name: 'View event shop', exact: true }).click();
     const shop = page.getByRole('region', { name: 'Supporter shop', exact: true });
     await expect(shop).toContainText('Limited-time event');
-    await shop.getByRole('button', { name: 'Preview Copper Lantern', exact: true }).click();
+    const opener = shop.getByRole('button', { name: 'Preview Copper Lantern', exact: true });
+    const disclaimer = 'Looks only. No combat bonuses.';
+    const sale = shop.getByRole('region', { name: 'Lantern Vigil', exact: true });
+    await expect(opener).toBeVisible();
+    await expect(sale.getByText(disclaimer, { exact: true })).toHaveCount(1);
+    await opener.click();
     const art = page.getByRole('dialog', { name: 'Copper Lantern', exact: true });
-    await expect(art).toContainText('Looks only. No combat bonuses.');
+    await expect(art.getByText(disclaimer, { exact: true })).toHaveCount(1);
     await expect(art.getByRole('button', { name: /Buy/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(art).toBeHidden();
+    await expect(opener).toBeFocused();
     expect(live.checkouts).toEqual([]);
     expect(await noHorizontalScroll(page)).toBe(true);
   });

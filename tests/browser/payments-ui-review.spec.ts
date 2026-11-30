@@ -39,6 +39,21 @@ test.describe('payments UI review regressions', () => {
     await closeMenu(page); menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
     const bag = menu.locator('[data-sku="bag-slots"]'); await expect(bag).toContainText('Bought 1 of 3: your bag has 70 slots.'); await expect(bag).not.toContainText('Payment confirmed');
   });
+
+  test('shows a receipt line for paid ownership and omits it for a granted item', async ({ page, context }, info) => {
+    await page.setViewportSize(info.project.name === 'mobile' ? { width: 360, height: 740 } : { width: 1280, height: 720 });
+    await supporterFlow(context, { status: 'paid', sku: 'supporter-banner', owned: ['camp-dog'] });
+    await page.goto('/game/');
+    const shop = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
+    const paid = shop.locator('[data-sku="supporter-banner"]');
+    const granted = shop.locator('[data-sku="camp-dog"]');
+    await expect(paid).toHaveAttribute('data-payment-state', 'owned');
+    await expect(granted).toHaveAttribute('data-payment-state', 'owned');
+    await expect(paid).toContainText('A receipt is in your Messages.');
+    await expect(granted).not.toContainText('Payment confirmed');
+    await expect(granted.getByRole('button', { name: /Owned/ })).toBeDisabled();
+    await expect(granted.getByRole('button', { name: /Choose it in My gladiator/ })).toBeEnabled();
+  });
   test('a review order shows the existing review notice with Buy disabled', async ({ page, context }) => {
     await supporterFlow(context, { status: 'review' }); await page.goto('/game/');
     const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');

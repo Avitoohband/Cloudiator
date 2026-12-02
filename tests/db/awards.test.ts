@@ -13,12 +13,14 @@ import type { OwnerState } from '../../supabase/functions/_shared/contracts/read
 // gives one: the account lock, then the gladiator row; the title row once (source 'award', at the database time); the title worn
 // at once; the deferred projector republishes the gladiator at commit. A second call for the same pair changes nothing.
 // SQL45 adds Pioneer (measure `pioneer-release`, source 'release'). Its separate 2.0 cutover grants it once and preserves wear.
+// Patch 2.0.1 (Avi, 2026-12-02; source supabase/sql/54-quality-title.sql, migration M46) adds a third hand-given title, Quality
+// Evaluation Lead, after High Ground: the same rule shape, given the same way.
 const commands = createDatabase(admin);
 beforeEach(async () => { await resetIdentity(); await sql`update private.scheduler set enabled=false where singleton`; });
 afterAll(() => sql.end());
 
 const DAY = 86_400_000;
-/** The two hand-given titles, in catalog order. */
+/** The hand-given titles, in catalog order. */
 const GIVEN = TITLES_V1.filter(t => t.measure === 'award').map(t => t.id);
 const NON_PLAY_MEASURES = ['award', 'pioneer-release'];
 const BY_PLAY = TITLES_V1.filter(t => !NON_PLAY_MEASURES.includes(t.measure) && t.measure !== 'prince-tavin-rescued').map(t => t.id);
@@ -170,10 +172,39 @@ describe('giving a title', () => {
       where p.titles_earned <> (select count(*) from public.gladiator_titles t where t.gladiator_id=p.gladiator_id)`).toEqual([{ n: 0 }]);
   });
 
+  // Patch 2.0.1: Quality Evaluation Lead is given as Game Master and High Ground are: once, worn at once, a notice; never twice.
+  it('gives Quality Evaluation Lead once, worn at once, with a notice, and changes nothing on a second call', async () => {
+    const f = await tiro();
+    expect(await give(f.gid, 'high-ground')).toEqual({ ok: true, given: true, worn: 'high-ground' });
+    const notices = (await ownerState(f)).inbox.newNotifications, before = await dbNow();
+    expect(await give(f.gid, 'quality-evaluation-lead')).toEqual({ ok: true, given: true, worn: 'quality-evaluation-lead' });
+    const given = (await titlesOf(f.gid)).find(t => t.id === 'quality-evaluation-lead')!;
+    expect(given).toEqual({ id: 'quality-evaluation-lead', at: given.at, activity: null, source: 'award', detail: null });
+    expect(given.at).toBeGreaterThanOrEqual(before);
+    expect(await idsOf(f.gid)).toEqual(['high-ground', 'quality-evaluation-lead', 'tiro']);
+    const reads = await visitorReads(f.gid);
+    expect([reads.actor.title, reads.profile.titlesEarned]).toEqual(['quality-evaluation-lead', 3]);
+    const state = await ownerState(f);
+    expect(state.wornTitle).toBe('quality-evaluation-lead');
+    expect(state.inbox.newNotifications).toBe(notices + 1);
+    // The player switches back; given again, nothing changes.
+    expect(await wearAs(f, 'tiro')).toMatchObject({ ok: true });
+    const titles = await titlesOf(f.gid), version = await rowVersion(f.gid);
+    expect(await give(f.gid, 'quality-evaluation-lead')).toEqual({ ok: true, given: false, worn: 'tiro' });
+    expect([await titlesOf(f.gid), await wornOf(f.gid), await rowVersion(f.gid)]).toEqual([titles, 'tiro', version]);
+    expect(await wearAs(f, 'quality-evaluation-lead')).toMatchObject({ ok: true });
+    expect(await wornOf(f.gid)).toBe('quality-evaluation-lead');
+    // Nobody else may wear it without holding it.
+    const other = await tiro();
+    expect(await wearAs(other, 'quality-evaluation-lead')).toMatchObject({ ok: false, code: 'invalid' });
+    expect(await wornOf(other.gid)).toBe('tiro');
+  });
+
   it('refuses play and release titles, unknown ids and unknown gladiators, writing nothing', async () => {
     const f = await tiro();
     const titles = await titlesOf(f.gid), version = await rowVersion(f.gid), revision = await worldRevision();
-    for (const titleId of ['croesus', 'tiro', 'founder', 'bannerman', 'den-breaker', 'pioneer', 'Game Master', 'GAME-MASTER', 'game-master ', '', null]) {
+    for (const titleId of ['croesus', 'tiro', 'founder', 'bannerman', 'den-breaker', 'pioneer', 'Game Master', 'GAME-MASTER', 'game-master ',
+      'Quality Evaluation Lead', 'quality-evaluation', 'quality-evaluation-lead ', '', null]) {
       expect(await failure(() => give(f.gid, titleId)), JSON.stringify(titleId)).toMatchObject({ code: '23514' });
     }
     for (const gid of [randomUUID(), null]) {
@@ -271,7 +302,7 @@ describe('never earned by play', () => {
     // Every ordinary title is still granted.
     expect(await idsOf(f.gid)).toEqual([...BY_PLAY].sort());
     expect(BY_PLAY).toHaveLength(35);
-    expect(GIVEN).toEqual(['game-master', 'high-ground']);
+    expect(GIVEN).toEqual(['game-master', 'high-ground', 'quality-evaluation-lead']);
   });
 
   it('never awards hand-given or release titles with a real settlement', async () => {
@@ -385,5 +416,56 @@ it('ships M29 completed from 23-awards.sql: the rules before their grants, the s
   expect(checkAt).toBeLessThan(pos('private.give_title'));
   const reload = once("notify pgrst, 'reload schema';");
   expect(code.slice(at(acls[2]) + acls[2].length, reload).trim()).toBe('');
+  expect(code.slice(reload + "notify pgrst, 'reload schema';".length).trim()).toBe('');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// M46, Patch 2.0.1's one migration: generated by the CLI's pg-delta engine from the tested 54-quality-title.sql applied once to a
+// clean M01-M45 reset, then completed from that source (AGENTS.md "Generated migration completion"; the M29 test's shape above).
+it('ships M46 completed from 54-quality-title.sql: the 40 rules with their source ACL, then the reload, and nothing else', () => {
+  const dir = new URL('../../supabase/migrations/', import.meta.url);
+  const all = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+  const files = all.filter(name => name.endsWith('_quality_title.sql'));
+  expect(files).toHaveLength(1);
+  expect(files[0]).toMatch(/^\d{14}_quality_title\.sql$/);
+  // The 46th migration, after M45 (2.0's security fixes).
+  expect(all[44]).toBe('20261129131256_security_2.sql');
+  expect(all[45]).toBe(files[0]);
+  const m46 = readFileSync(new URL(files[0], dir), 'utf8');
+  expect(m46).not.toContain('\r');
+  const source = readFileSync(new URL('../../supabase/sql/54-quality-title.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const code = m46.replace(/--[^\n]*/g, comment => ' '.repeat(comment.length));
+  const at = (needle: string) => { const i = code.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i; };
+  const once = (needle: string) => { const i = at(needle); expect(code.indexOf(needle, i + 1), `${needle} once`).toBe(-1); return i; };
+  const topLevel = (sql: string) => sql.replace(/(\$\w*\$)[^]*?\1/g, '$body$').replace(/--[^\n]*/g, '');
+
+  const header = m46.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+  for (const token of ['Supabase CLI 2.120.0', 'db pull quality_title --local --schema public,private --diff-engine pg-delta --yes',
+    'supabase/sql/54-quality-title.sql', 'M01-M45']) expect(header, token).toContain(token);
+  expect(m46).not.toContain('-- pg-delta: transaction=false');
+  expect(topLevel(m46)).not.toMatch(/^\s*(?:begin|commit|rollback|end)\s*;/im);
+  expect(topLevel(m46)).not.toMatch(/^\s*(?:insert|update|delete|truncate|call|perform|select|alter|drop|create table|create trigger)\b/im);
+
+  // The source's one function, with the source's body character for character, and no other.
+  const definitions = (sql: string) => [...sql.matchAll(/^create (?:or replace )?function "?(\w+)"?\."?(\w+)"?\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\3\s*;/gim)]
+    .map(match => ({ name: `${match[1]}.${match[2]}`, body: match[4], index: match.index! }));
+  const expected = definitions(source), shipped = definitions(m46);
+  expect(expected.map(({ name }) => name)).toEqual(['private.title_rules']);
+  expect(shipped.map(({ name }) => name)).toEqual(['private.title_rules']);
+  expect(code.match(/^create (?:or replace )?function /gim)).toHaveLength(1);
+  expect(shipped[0].body).toBe(expected[0].body);
+  expect(JSON.parse(shipped[0].body.match(/'(\[[^']*\])'::jsonb/)![1])).toEqual(
+    TITLES_V1.map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
+
+  // The source's ACL statements and no other, after the function: the revoke, then the grant to the backend.
+  const acls = source.match(/^(?:revoke|grant) [^;]*;/gm)!;
+  expect(acls).toEqual(['revoke all on function private.title_rules() from public,anon,authenticated,service_role;',
+    'grant execute on function private.title_rules() to service_role;']);
+  for (const statement of acls) once(statement);
+  expect(code.match(/^(?:revoke|grant)\b/gim)).toHaveLength(2);
+  expect(at(acls[0])).toBeGreaterThan(shipped[0].index);
+  expect(at(acls[1])).toBeGreaterThan(at(acls[0]));
+  const reload = once("notify pgrst, 'reload schema';");
+  expect(code.slice(at(acls[1]) + acls[1].length, reload).trim()).toBe('');
   expect(code.slice(reload + "notify pgrst, 'reload schema';".length).trim()).toBe('');
 });

@@ -1199,7 +1199,7 @@ describe('dungeon settlement', () => {
         const [{ result }] = await tx`select public.settle_expedition(${job.activityId},${job.token},${tx.json(prepared as never)}) as result`;
         expect(result).toMatchObject({ ok: true, summary: { success: true } });
         const titles = await tx`select title_id,source,activity_id from public.gladiator_titles where gladiator_id=${owner.gid}
-          and title_id=any(${[...clearTitles, 'game-master', 'high-ground']}::text[]) order by title_id`;
+          and title_id=any(${[...clearTitles, 'game-master', 'high-ground', 'quality-evaluation-lead']}::text[]) order by title_id`;
         expect(titles).toEqual((index ? [firstClear, 'dungeoneer'].sort() : [firstClear])
           .map(title_id => ({ title_id, source: 'result', activity_id: job.activityId })));
         expect((await tx`select private.title_measures(${owner.gid},${slotEnd}) as measures`)[0].measures)

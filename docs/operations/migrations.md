@@ -1,5 +1,38 @@
 # Local identity backend and migrations
 
+## Quality Evaluation Lead (M46, patch 2.0.1), verified locally only
+
+`20261202135417_quality_title.sql` follows M45 and is Patch 2.0.1's one database change: a third hand-given title,
+`quality-evaluation-lead` ("Quality Evaluation Lead", rule line "Finds the bugs before they find you", measure `award`,
+threshold 1, untiered, after `high-ground`; Avi, 2026-12-02, [roadmap](../ROADMAP.md)). Its source is
+`supabase/sql/54-quality-title.sql` (SHA-256 `bfff64c0626949194d404ae4db1c0ff778e29a8ddfefbd69fbf297bb50afb108`), which
+restates `private.title_rules()` from `50-raids.sql` with the one new row (40 rules) and its 45-pioneer ACL (EXECUTE for
+`service_role` only). The sealed migration SHA-256 is `5d070f2d8d5f6ebc7e749437f52ca0912f40aeaa74a1685de6fa3581cf2cd8ad`.
+`private.give_title` is unchanged: it already accepts any rule whose measure is `award`, and `private.award_titles` skips that
+measure. Replacing the function locks no table. Evidence: parent `logs/p201-m46-20261202/`.
+
+- **Generation.** The labelled stack was reset to M45 (`db reset --local --no-seed --yes`); its fingerprint (3,031 lines) and
+  access audit (1,208 rows) matched the sealed M45 `replay2` files byte for byte. SQL54 applied once through the psql fallback;
+  the fingerprint changed in exactly one line (`title_rules`' body hash), the audit and history not at all, and source lint
+  passed. CLI 2.120.0 ran `db pull quality_title --local --schema public,private --diff-engine pg-delta --yes`
+  (13:54:15–13:54:24 UTC, image list unchanged). The 52-line draft (SHA-256 `7396add6…4df4735`) held `SET LOCAL
+  check_function_bodies = off` and the one function, its body byte-identical to the source's.
+- **Completion** (`complete-m46.mjs`, hashed before use): a provenance header, the source's revoke and grant on `title_rules`
+  after the function (CREATE OR REPLACE keeps grants, so none was generated), and the schema reload last. 72 lines, LF only.
+- **Replay.** Two clean M01–M46 resets each matched the source-applied fingerprint and audit byte for byte and added exactly M46
+  to history (46 entries). Lint passed; advisors gave 125 INFO and no WARN or ERROR, as for M45. Readback: `title_rules`
+  immutable, invoker, `search_path=""`, `{postgres=X/postgres,service_role=X/postgres}`, 40 rules; `give_title` still
+  `{postgres=X/postgres}`.
+- **Tests.** `tests/db/awards.test.ts` gives Quality Evaluation Lead once (worn, notice, actor, count), changes nothing on a
+  second call, refuses a non-holder's wear, and pins M46's shape ("ships M46…"; it failed on the as-generated draft and on each
+  of 12 mutants, the file then restored byte for byte). `tests/db/titles.test.ts` pins 40 rules. On M45 the two behavioural
+  cases failed (39 rules; `give_title` refused the id with 23514). `tests/db/economy.test.ts` `reapplyEconomy()` ends with
+  `[54, 'quality-title']`, because re-committing SQL22–24 restores older rule lists (the M34 lesson).
+- **Release** (each step needs Avi's go): `db push --dry-run --skip-vault --agent no --output-format json` lists exactly this
+  file, then `db push --skip-vault`; then deploy `game-command`, whose `wear-title` check reads the shared catalog (as for
+  M29), and the client; then `select private.give_title(<id>, 'quality-evaluation-lead')`, answering `{"ok": true, "given":
+  true, "worn": "quality-evaluation-lead"}`. Read-back: `select jsonb_array_length(private.title_rules())` is 40.
+
 ## Security fixes (M45), verified locally only
 
 `20261129131256_security_2.sql` follows M44 and adds the database changes for the Patch 2.0 security review and the coupon wrong-code limit. The sealed artifact was committed as `5c1ecee`. It adds four routines and one trigger, replaces five routines in place, and alters columns and CHECKs on two existing tables. The SHA-256 of `supabase/sql/53-security-2.sql` is `20192b8f34e58b9525da65dd237c765a0f431e0d3a988d7517475d554aade64a`. The sealed migration SHA-256 is `6a0b82e5b5e03aa334069c39ee0f1a9f9d16ff574951619a75a5d25a323a6efe`. [Seal](../../../logs/p20-m45-20261129/seal.json), [Completion guide](../../../logs/p20-m45-20261129/completion-guide.md)

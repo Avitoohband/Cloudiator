@@ -107,7 +107,7 @@ test.describe('2.0 Pioneer', () => {
     await profileDialog.getByRole('button', { name: '✦ Showoff card', exact: true }).click();
     const card = page.getByRole('dialog', { name: `${owner.name}, showoff card`, exact: true });
     await expect(card.getByText('Pioneer', { exact: true })).toBeVisible();
-    await expect(card.getByRole('heading', { name: 'Titles · 9 of 39', exact: true })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Titles · 9 of 40', exact: true })).toBeVisible();
     await expect(card.getByText('★ Pioneer', { exact: true })).toBeVisible();
     await expect(card.getByText('Founder', { exact: true })).toBeVisible();
     if (testInfo.project.name === 'mobile') await withinPhone(page, card);

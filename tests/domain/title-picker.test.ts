@@ -27,7 +27,7 @@ describe('the picker', () => {
     expect(pickerCounts(aster())).toEqual({ earned: 8, all: 36 });
     expect(pickerCounts({ titles: [] })).toEqual({ earned: 0, all: 36 });
     expect(pickerCounts(withAsterAward(aster()))).toEqual({ earned: 9, all: 37 });
-    expect(TITLES_V1).toHaveLength(39);
+    expect(TITLES_V1).toHaveLength(40);
   });
 
   it('lists Pioneer after Founder only when held, in both picker tabs and their counts', () => {
@@ -47,16 +47,36 @@ describe('the picker', () => {
 
   it('shows a hand-given title only to its holder, in Earned and in All', () => {
     const rowsOf = (owner: OwnerState, view: 'earned' | 'all') => pickerGroups(owner, view).flatMap(g => g.rows);
+    const given = ['game-master', 'high-ground', 'quality-evaluation-lead'];
     for (const view of ['earned', 'all'] as const) {
-      expect(rowsOf(aster(), view).some(r => r.id === 'game-master' || r.id === 'high-ground'), view).toBe(false);
+      expect(rowsOf(aster(), view).some(r => given.includes(r.id)), view).toBe(false);
     }
     const holder = withAsterAward(aster());
     expect(rowsOf(holder, 'earned').find(r => r.id === 'game-master')).toEqual({ id: 'game-master', name: 'Game Master', rule: "The game's Game Master",
       earned: true, progress: null, share: 1 });
-    expect(rowsOf(holder, 'all').filter(r => r.id === 'game-master' || r.id === 'high-ground').map(r => r.id)).toEqual(['game-master']);
-    // The other hand-given title stays hidden, and Special keeps its catalog order (Game Master after Bannerman).
+    expect(rowsOf(holder, 'all').filter(r => given.includes(r.id)).map(r => r.id)).toEqual(['game-master']);
+    // The other hand-given titles stay hidden, and Special keeps its catalog order (Game Master after Bannerman).
     expect(pickerGroups(holder, 'all')[0].rows.map(r => r.name)).toEqual(['Founder', 'Old Guard', 'Bannerman', 'Game Master']);
     expect(rowsOf(holder, 'all')).toHaveLength(37);
+  });
+
+  // Patch 2.0.1 (Avi, 2026-12-02): Quality Evaluation Lead, the third hand-given title, after High Ground.
+  it('shows Quality Evaluation Lead only to its holder, after the other hand-given titles held', () => {
+    const qel = { id: 'quality-evaluation-lead', earnedAtMs: 1_796_000_000_000, activityId: null, source: 'award' as const, detail: null };
+    const holder: OwnerState = { ...withAsterAward(aster()), titles: [...withAsterAward(aster()).titles, qel,
+      { ...qel, id: 'high-ground', earnedAtMs: 1_796_000_000_001 }] };
+    expect(pickerCounts(holder)).toEqual({ earned: 11, all: 39 });
+    for (const view of ['earned', 'all'] as const) {
+      expect(pickerGroups(holder, view)[0].rows.map(r => r.name), view).toEqual(view === 'earned'
+        ? ['Founder', 'Game Master', 'High Ground', 'Quality Evaluation Lead']
+        : ['Founder', 'Old Guard', 'Bannerman', 'Game Master', 'High Ground', 'Quality Evaluation Lead']);
+    }
+    expect(pickerGroups(holder, 'earned')[0].rows.at(-1)).toEqual({ id: 'quality-evaluation-lead', name: 'Quality Evaluation Lead',
+      rule: 'Finds the bugs before they find you', earned: true, progress: null, share: 1 });
+    // Held alone, it is the only hand-given title shown.
+    const alone: OwnerState = { ...aster(), titles: [...aster().titles, qel] };
+    expect(pickerCounts(alone)).toEqual({ earned: 9, all: 37 });
+    expect(pickerGroups(alone, 'all')[0].rows.map(r => r.id)).toEqual(['founder', 'old-guard', 'bannerman', 'quality-evaluation-lead']);
   });
 
   it('lists the earned titles by family, in the families\' order, leaving out empty families', () => {
@@ -80,7 +100,7 @@ describe('the picker', () => {
     expect(groups.map(g => g.family)).toEqual(['Special', 'Expeditions', 'Dungeons', 'Training', 'Arena', 'Tournaments', 'Seasons', 'Gear collection', 'Wealth']);
     const rows = groups.flatMap(g => g.rows);
     expect(rows.map(r => r.id)).toEqual(TITLE_FAMILIES.flatMap(family => TITLES_V1
-      .filter(title => title.family === family.id && !['game-master', 'high-ground', 'pioneer'].includes(title.id))
+      .filter(title => title.family === family.id && !['game-master', 'high-ground', 'quality-evaluation-lead', 'pioneer'].includes(title.id))
       .map(title => title.id)));
     const row = (id: string) => rows.find(r => r.id === id)!;
     expect(row('pathfinder')).toEqual({ id: 'pathfinder', name: 'Pathfinder', rule: '50 expeditions won', earned: false, progress: '34 of 50', share: 0.68 });

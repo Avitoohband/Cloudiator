@@ -91,7 +91,8 @@ async function reapply(source: string) {
  * restores the Pioneer title source constraint, title rules, creation and cutover after SQL22-24 and SQL35, and SQL46
  * restores the PvE roles definitions on top of SQL42-44 (SQL45 and SQL46 share no object).
  * SQL48–52 restore rotations, crossovers, raids, Hard mode and clock volatility in apply order.
- * SQL53 follows the weapon retune to restore the payment and raid security definitions. New tables, rollout metadata,
+ * SQL53 follows the weapon retune to restore the payment and raid security definitions. SQL54 (2.0.1) restores the title rules
+ * with Quality Evaluation Lead, which re-committing SQL22, SQL23 and SQL24 rolls back to fewer rules. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -101,7 +102,8 @@ async function reapplyEconomy() {
   for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
   const restatementChain = [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [42, 'pve30'],
     [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
-    [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2']] as const;
+    [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
+    [54, 'quality-title']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');

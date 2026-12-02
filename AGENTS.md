@@ -862,6 +862,27 @@ in progress and caps it at level 30 and 140 points; 1,118/1,118 DB tests passed
 locally and the hosted switch ran at 17:45 UTC. The precheck itself is adopted,
 not yet tested on a release.
 
+# Browser timeouts only on the GitHub runner - persistent project override
+
+Avi approved this supplement on 2026-12-02 for `superpowers:systematic-debugging`,
+**Phase 1: Root Cause Investigation** (gather evidence). Keep vendor skill caches
+unchanged.
+
+When a browser case times out only on the GPU-less GitHub runner, first read the
+failed trace's step times and the runner's `?perf=1` renderer line and frame rate.
+Change no timeout or retry first. Each step taking about a second with no hang means the
+camp is drawn by SwiftShader and composited in software. Every camp frame is then
+read back on the page's main thread. Reproduce locally with Chrome args
+`--use-angle=swiftshader --disable-gpu-compositing`. Pin Chrome to 4 CPUs, and pin its
+GPU process again after launch, because it resets its own affinity.
+
+Observed 2026-12-02: six release runs (`00afe078` to `7f52bb81`) failed only
+desktop Game Info cases at 30 s. The runner showed SwiftShader at 3 fps on desktop.
+Tested once: the emulation reproduced the failure with two workers and passed 54/54
+with one. The one-worker fix is `51f561ce`, and its CI trial is branch
+`claude/ci-one-worker`. See [the gate guide](docs/operations/verification-gates.md#the-production-browser-gate-on-the-github-runner).
+The rule as a general practice is adopted, not separately tested.
+
 # Recording future plans (Avi, 2026-11-12)
 
 Every decided future plan (a new feature or idea, an item moved between

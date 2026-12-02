@@ -844,6 +844,24 @@ including the exact queued instance and two-handed off-hand behavior; see
 The combined gate on `2727cff` then passed 12/12. The rule as reusable guidance
 is approved for future runs.
 
+# Release preconditions on production data - persistent project override
+
+Avi approved this supplement on 2026-12-02 for
+`superpowers:verification-before-completion`, **The Gate Function**. Keep vendor
+skill caches unchanged.
+
+Before release day, check with read-only production queries that every state a
+release step waits for actually occurs (for example a slot with no unfinished
+PvE work). If it never occurs, change the step or the code before release day.
+
+Observed in the 2.0 release (2026-12-02): `private.activate_pve30()` required
+zero unfinished Training, expedition, dungeon or Deep work, but every one of the
+last 18 production slots had 3 to 15, so the evening wait ended without the
+switch. Tested fix: M47 (`55-pve30-in-flight.sql`) lets the switch run with work
+in progress and caps it at level 30 and 140 points; 1,118/1,118 DB tests passed
+locally and the hosted switch ran at 17:45 UTC. The precheck itself is adopted,
+not yet tested on a release.
+
 # Recording future plans (Avi, 2026-11-12)
 
 Every decided future plan (a new feature or idea, an item moved between

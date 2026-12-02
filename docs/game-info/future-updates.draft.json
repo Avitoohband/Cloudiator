@@ -62,6 +62,11 @@
       "id": "cleaner-menus",
       "title": "Cleaner menus",
       "body": "Schedule, Inventory and shops, and My gladiator will show fewer buttons at once and less text, with things easier to find and a calmer layout."
+    },
+    {
+      "id": "merchant-shop-button",
+      "title": "Merchants talk, then open their shop",
+      "body": "Clicking the Healer will show what she says, with a Shop button in her speech bubble to open Potions. Potions are also in Shops under Potions."
     }
   ]
 }

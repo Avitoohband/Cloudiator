@@ -225,6 +225,38 @@ Approved by Avi on 2026-11-25. Playwright runs `fullyParallel` with its default 
 
 **Observed 2026-11-25 (M43 dev stage):** two default parallel runs each failed the same three `dungeon.spec.ts` cases (the map stayed at "Opening the dungeon map…" past 5 s; no page errors) while a Codex balance simulation ran. **Tested:** the two cases passed alone, both with and without the Sound `noAudio` setting, and the serial run of all three specs passed 50/50. The rule as a general practice is adopted, not separately tested.
 
+## The production browser gate on the GitHub runner
+
+Ruling of 2026-12-02 (Claude, systematic debugging of the red `release` runs; recorded for Avi's review). On the GitHub runner
+(`CLOUDIATOR_CI=github`) the gate runs the production browser stage with one worker: `scripts/verify.mjs` adds
+`--workers=1` there, and the summary line shows it. Tests, assertions, timeouts and retries are unchanged. The local
+gate of record keeps Playwright's default worker count. A sharded run already uses one worker per shard.
+
+- **Observed:** six `release` runs failed the production stage, from `43688408631` (`00afe078`) through `46946751241`
+  (`7f52bb81`, both attempts). The release runs on `2886b6f8`, `c858a37a`, `ce34fcfd` and `1f1e15ec` failed the same way.
+  Only desktop `tests/browser/game-info.spec.ts` cases failed, each at the 30 s test timeout. The mobile runs of the same
+  cases passed. The one passing release run (`d30deed`) still took 17–29.5 s for them on desktop.
+- **Not a hang:** the traces show every Playwright step finishing, but each one took about 1 s (a click took 5.3 s).
+  The runner has no GPU. The `?perf=1` overlay on the runner reads
+  `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) …), SwiftShader driver)`, at 3 fps on desktop and 9 fps on
+  mobile. Chrome composites in software there, and its console logs `GPU stall due to ReadPixels`.
+- **Why it is slow:** with software compositing, every frame of the WebGL camp is read back on the page's main thread. So
+  each Playwright step waits for a camp frame. The camp canvas is the viewport, and Phaser ignores the device pixel ratio:
+  1280 × 720 on desktop is 2.7 times the pixels of 412 × 839 on mobile. Two workers' camps share the runner's 4 vCPUs.
+  The Game Info cases make about 35 steps each after the camp starts.
+- **Reproduced on Windows:** Chrome with `--use-angle=swiftshader --disable-gpu-compositing` gives the runner's renderer
+  string and the ReadPixels stall. With Chrome, its GPU process and the workers pinned to 4 logical CPUs, round trips grew from 2 ms
+  (GPU compositing) to the length of a frame. The full production run with two workers then failed the same desktop case
+  at the timeout (`… Task 21 item 9`), with `both Game Info tabs …` at 29.5 s. That is the runner's pattern. With one
+  worker the whole run passed 54/54 in 2.7 min, faster than 3.4 min with two. The desktop Game Info cases took 8.5, 12.2
+  and 18.2 s. Repeated five times with one worker, all 30 Game Info runs passed; the slowest desktop case took 18.4–19.8 s.
+  Only a CI run on the runner proves the setting there.
+- **Not a product failure:** on this PC's GPU the camp runs at 171 fps, and a step's round trip takes 1–2 ms. A player
+  whose browser composites in software would still find the page slow behind the camp. That is a possible product
+  improvement, not part of this fix.
+- **Evidence:** `.superpowers/ci-swiftshader-20261202/` in the Design worktree holds the probe, the emulation config,
+  the pinning runner and every log.
+
 ## Parallel work
 
 Separate git worktrees have separate `.next` directories. They may run gates at the same time as long as each uses its own Playwright port and its own static server port.

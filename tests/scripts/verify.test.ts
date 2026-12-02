@@ -394,11 +394,29 @@ describe('the CI exception: the development browser suite is not run on the GitH
     expect(ci.map(step => step.id)).toEqual(ORDER);
     expect(ci.filter(step => step.notRun).map(step => step.id)).toEqual(['browser']);
     expect(byId(ci, 'browser').notRun).toEqual({ label: 'development browser suite', reason: 'runner too slow' });
-    // Nothing else about any step changes, and the production gate stays exactly what it was.
-    const strip = (steps: Step[]) => steps.map(({ notRun: _notRun, ...step }) => step);
+    // Nothing else about any step changes; the production gate keeps its tests and only runs one worker (the next case).
+    const strip = (steps: Step[]) => steps.map(({ notRun: _notRun, ...step }) => step).filter(step => step.id !== 'production');
     expect(strip(gateSteps({ ci: true }))).toEqual(strip(gateSteps()));
     expect(byId(ci, 'production').notRun).toBeUndefined();
     expect(byId(ci, 'production').needs).toEqual(['browser-build']);
+  });
+
+  // The 2026-12-02 ruling (release runs 43688408631 … 46946751241): the runner has no GPU, so Chrome draws the camp with
+  // SwiftShader and composites in software, which reads every camp frame back on the page's main thread; each Playwright step
+  // then waits for a frame (about 345 ms at the desktop's 1280 × 720 on the runner), and two workers' camps share its 4 vCPUs.
+  // On CI the production gate therefore runs one worker: the same tests, assertions, timeouts and retries, said on its line.
+  it('runs the production browser gate with one worker on the runner and says so; locally and in shards nothing changes', async () => {
+    const local = byId(gateSteps(), 'production');
+    const ci = byId(gateSteps({ ci: true }), 'production');
+    expect(local.args!.some(arg => arg.startsWith('--workers'))).toBe(false);
+    expect(ci.args).toEqual([...local.args!, '--workers=1']);
+    expect(ci.display).toBe(`${local.display} --workers=1`);
+    expect({ ...ci, args: local.args, display: local.display }).toEqual(local);
+    // A sharded run already gives each shard one worker (runBrowserShards), so the step's own arguments stay as they were.
+    expect(byId(gateSteps({ ci: true, browserShards: 4 }), 'production').args).toEqual(byId(gateSteps({ browserShards: 4 }), 'production').args);
+    const { io } = fakeIo();
+    const summary = summarize(await runGate(gateSteps({ ci: true }), io));
+    expect(lineOf(summary.text, 'production')).toMatch(/^ {2}passed {9}production {6}PLAYWRIGHT_STATIC=true PLAYWRIGHT_STATIC_ROOT=\.next\/browser-test npx playwright test --workers=1 {2}\[/);
   });
 
   it('does not run the browser step, says so on its line and in the result, and still passes: exit 0', async () => {

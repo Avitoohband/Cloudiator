@@ -47,6 +47,16 @@
       "title": "Prize draws for pets and skins",
       "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. You earn your chance by playing; no purchase is needed. Details come later.",
       "patch": "2.1"
+    },
+    {
+      "id": "deep-raids-day-plans",
+      "title": "The Deep and raids from Day plans",
+      "body": "The next afternoon in Day plans will always offer The Deep, The Cinder Aerie and Raids, even when that afternoon is planned as a dungeon."
+    },
+    {
+      "id": "more-ludus-nimbus-bots",
+      "title": "More Ludus Nimbus gladiators",
+      "body": "New Ludus Nimbus gladiators at higher levels will join parties and Arena nights for the level 15 to 30 dungeons, The Deep and raids."
     }
   ]
 }

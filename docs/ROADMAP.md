@@ -1,6 +1,6 @@
 # Cloudiator roadmap
 
-Updated 2026-11-26. Production is **1.9.4**. **2.0** is the full release, with real-money payments, balance changes and the gameplay from Future Updates. Avi named the release on 2026-11-12 (1.10 became 2.0 and 1.11 became 2.1) and expanded its scope on 2026-11-26. Items marked *recommended* are Claude's or Codex's recommendations. The later items are grouped by area and have no assigned patch number unless stated.
+Updated 2026-12-02. Production is **2.0.1**. **2.0** is the full release, with real-money payments, balance changes and the gameplay from Future Updates. Avi named the release on 2026-11-12 (1.10 became 2.0 and 1.11 became 2.1) and expanded its scope on 2026-11-26. Items marked *recommended* are Claude's or Codex's recommendations. The later items are grouped by area and have no assigned patch number unless stated.
 
 ## Patch overview
 
@@ -25,6 +25,7 @@ Updated 2026-11-26. Production is **1.9.4**. **2.0** is the full release, with r
 | 1.9.4 | Live (2026-11-26, client 1f1e15e) | Campaign links open the live camp with a dismissible welcome designed for phones. Choose Play free in your browser for the existing Google sign-in or Explore the camp to keep watching. Signed-in players go straight to camp. The browser keeps the first approved campaign source for 30 days. [Design](superpowers/specs/2026-11-26-front-door-design.md) |
 | 2.0 | Planned. The full release moves back by weeks to include the expanded gameplay scope. | After the security pass, penetration test and scaling prep. Real-money payments, the Supporter Banner, pet follower, bag slots, dyes, original anime-style skins ($2.99 each) and a season pass. Combat and economy balance, salvage and the forge, daily login rewards, potions, harder bosses, three Arena bouts an evening, and an Arena league rework with Platinum, Diamond and demotion at season end. Also planned are wider menus, Friends and free spars, dungeon parties with friends, optional sound, a Christmas camp theme, pettable animals and an evening crowd. A level cap of 30 brings new expeditions, dungeons, drop-only gear and The Deep. Plan battles and several game days ahead, try new party roles, build homes and show trophies, take on solo and party raids and the dragon, and earn the Maximus title. The limited-time crossover event system ships in 2.0. Licensed events start once a partner agrees. |
 | 2.0.1 | Planned (Avi, 2026-12-02): right after the 2.0 release | A hand-given title, QEL (card line "Quality Evaluation Lead"; Avi shortened the name so it shows in full in camp), given to 100PoniPower. The level-30 switch fix (M47: work already running when level 30 switches on is capped instead of refused; database part applied with 2.0 on 2026-12-02). |
+| 2.0.2 | Planned (Avi, 2026-12-02); the patch number is *recommended* | Day plans: the next afternoon's card always offers The Deep, The Cinder Aerie and Raids, even when that afternoon is a dungeon (today it shows only Choose party then). A small client change; mockup first. |
 | 2.1 | Planned (Avi, 2026-12-02): work starts after 2.0 ships | Forge materials such as copper and iron, and armor upgrades; Halloween and more seasonal events; guilds, then guild raids; licensed crossover events once a partner agrees; and free prize draws for pet and skin codes. Mockups first. The previously planned level 15–30 content moved into 2.0. |
 
 Release details and dates are in the [changelog](CHANGELOG.md).
@@ -155,6 +156,7 @@ Avi, 2026-12-02, pointing at the patch film's coming-next list: "let's do that, 
 - **Guilds, then guild raids.** Create or join a guild first; a guild raid built on the 2.0 raids follows in the same patch.
 - **Crossover events.** The 2.0 event system runs licensed crossovers; each one waits for the partner's agreement and license.
 - **Prize draws.** Free draws for pet and skin codes, 5 to 10 winners a draw (see [Prize draws](#prize-draws-avi-2026-12-02-21)).
+- **More Ludus Nimbus bots at higher levels.** Avi, 2026-12-02: "for later, more bots are should be added (Ludus Nimbus) to fit with the new game content, higher levels bots." Today's five bots are levels 3 to 12; new ones would fill parties and Arena nights for the level 15–30 dungeons, The Deep's level band and raids. Placement in 2.1 is *recommended* (Avi said "for later").
 
 ## Marketing and ads (planned; not tied to a patch yet)
 

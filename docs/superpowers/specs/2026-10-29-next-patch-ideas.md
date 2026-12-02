@@ -357,3 +357,7 @@ Avi's promotion plan of 2026-11-26.
      they find you" (hand-given, like Game Master), built as patch 2.0.1 right after the 2.0 release, then given to 100PoniPower.
      Placed in the [roadmap](../../ROADMAP.md) (2.0.1 row). Later the same day the full name proved too long for the camp label
      (cut to "Quality Evaluati…"), so Avi chose: "make it QEL, and in the desc write the full name".
+
+124. **The Deep and raids from Day plans (Avi, 2026-12-02).** "in the day plans\roations there are no deep, cinder aerie and raids." They are next-afternoon bookings made from the Repeating schedule's afternoon picker; Day plans shows The Deep only on the next afternoon's card and only when that afternoon is not a dungeon (Indigo's is), and never offers raids. In the form Avi chose: the next afternoon's card always offers The Deep, The Cinder Aerie and Raids, even on a dungeon afternoon (not any coming afternoon; rotations unchanged). Placed in the [roadmap](../../ROADMAP.md) (2.0.2 row, number *recommended*) and the [Future Updates draft](../../game-info/future-updates.draft.json). Mockup first.
+
+125. **Higher-level Ludus Nimbus bots (Avi, 2026-12-02).** "for later, more bots are should be added (Ludus Nimbus) to fit with the new game content, higher levels bots." Today's bots are levels 3 to 12. Placed in the [roadmap](../../ROADMAP.md) (2.1 details, placement *recommended*) and the [Future Updates draft](../../game-info/future-updates.draft.json).

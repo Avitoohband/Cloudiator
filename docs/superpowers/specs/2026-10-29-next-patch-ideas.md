@@ -339,3 +339,8 @@ Avi's promotion plan of 2026-11-26.
      easy, Avi chose "Boss rage on Hard": the Deep boss grows stronger as the fight goes on, and he approved the line "In
      The Deep on Hard, the boss grows stronger as the fight goes on." All 27 reference checks passed. Placed in the 2.0
      [roadmap](../../ROADMAP.md) and the [Future Updates draft](../../game-info/future-updates.draft.json).
+121. **Prize draws (Avi, 2026-12-02).** "I also want to add to the game like gacha, where people can achieve redeem codes for pets,
+     maybe skins. It should be like a lottery, and maybe 5 to 10 people can earn that. Every few weeks or months, we will
+     decide it later." Claude's recommendation: free entry earned by playing, never paid (a giveaway, not gambling), 5-10
+     winners a draw, prizes as one-time redeem codes. Placed under later ideas in the [roadmap](../../ROADMAP.md) and in the
+     [Future Updates draft](../../game-info/future-updates.draft.json); timing and rules decided later.

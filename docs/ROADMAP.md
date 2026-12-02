@@ -155,6 +155,10 @@ Avi, 2026-11-13: "Add to future plans the marketing thing, how to market the gam
 
 ## Later patches and ideas
 
+### Prize draws (Avi, 2026-12-02; after 2.0, timing later)
+
+- **Prize draws for pets and skins.** Avi: "like gacha, where people can achieve redeem codes for pets, maybe skins. It should be like a lottery, and maybe 5 to 10 people can earn that. Every few weeks or months, we will decide it later." *Recommended* (Claude): free entry only, earned by playing (for example one ticket per active game day), never bought with money, so it stays a giveaway and not gambling; 5 to 10 winners per draw, drawn by the server with published odds; prizes are one-time redeem codes through the existing Supporter shop redemption; cadence, prizes and ticket rules decided later. Mockup first.
+
 ### Inventory, equipment, and menus
 
 - **1.9, in development.** Square inventory grid with recognizable pixel-art items. My gladiator shows stats and weight for worn and replacement gear on hover, focus, or tap.

@@ -30,6 +30,10 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
+## 2.0.1 — The QEL title (in progress, not yet released)
+
+- A new special title, QEL (Quality Evaluation Lead), honors a player who helps find bugs. It arrives in Notifications with Wear.
+
 ## 2.0 — Level 30, raids, Friends and a new balance (2026-12-02)
 
 - New gladiators get 100 gold and can shop, list and sell. Marketplace buying opens at level 3. Per game day, change looks, worn titles and tournament entries up to 200 times and save up to 1,000 actions. Unchanged choices don’t count.

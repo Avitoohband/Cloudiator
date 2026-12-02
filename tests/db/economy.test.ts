@@ -103,7 +103,7 @@ async function reapplyEconomy() {
   const restatementChain = [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [42, 'pve30'],
     [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
-    [54, 'quality-title']] as const;
+    [54, 'quality-title'], [55, 'pve30-in-flight']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');

@@ -156,6 +156,7 @@ Avi, 2026-12-02, pointing at the patch film's coming-next list: "let's do that, 
 - **Guilds, then guild raids.** Create or join a guild first; a guild raid built on the 2.0 raids follows in the same patch.
 - **Crossover events.** The 2.0 event system runs licensed crossovers; each one waits for the partner's agreement and license.
 - **Prize draws.** Free draws for pet and skin codes, 5 to 10 winners a draw (see [Prize draws](#prize-draws-avi-2026-12-02-21)).
+- **Cleaner menus.** Avi, 2026-12-02: "the menus are too messy, should solve that somehow". All menus (Schedule, Inventory and shops, My gladiator): fewer buttons shown at once, less text, things easier to find, and an even layout. Mockups over real screenshots first. Placement in 2.1 is *recommended*.
 - **More Ludus Nimbus bots at higher levels.** Avi, 2026-12-02: "for later, more bots are should be added (Ludus Nimbus) to fit with the new game content, higher levels bots." Today's five bots are levels 3 to 12; new ones would fill parties and Arena nights for the level 15–30 dungeons, The Deep's level band and raids. Placement in 2.1 is *recommended* (Avi said "for later").
 
 ## Marketing and ads (planned; not tied to a patch yet)

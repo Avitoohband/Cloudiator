@@ -57,6 +57,11 @@
       "id": "more-ludus-nimbus-bots",
       "title": "More Ludus Nimbus gladiators",
       "body": "New Ludus Nimbus gladiators at higher levels will join parties and Arena nights for the level 15 to 30 dungeons, The Deep and raids."
+    },
+    {
+      "id": "cleaner-menus",
+      "title": "Cleaner menus",
+      "body": "Schedule, Inventory and shops, and My gladiator will show fewer buttons at once and less text, with things easier to find and a calmer layout."
     }
   ]
 }

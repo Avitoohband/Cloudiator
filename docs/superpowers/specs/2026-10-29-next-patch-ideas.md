@@ -344,3 +344,10 @@ Avi's promotion plan of 2026-11-26.
      decide it later." Claude's recommendation: free entry earned by playing, never paid (a giveaway, not gambling), 5-10
      winners a draw, prizes as one-time redeem codes. Placed under later ideas in the [roadmap](../../ROADMAP.md) and in the
      [Future Updates draft](../../game-info/future-updates.draft.json); timing and rules decided later.
+
+122. **Patch 2.1 scope (Avi, 2026-12-02).** Pointing at the 2.0 patch film's coming-next list, Avi said: "let's do that,
+     after we release 2.0 we start working on those". The list: forge materials (copper, iron) and armor upgrades; Halloween
+     and more seasonal events; guild raids, after guilds arrive; crossover events, if a partner agrees; and the prize draw
+     (idea 121). In the form he named the patch 2.1 and chose guilds first in the same patch so guild raids can follow.
+     Placed in the [roadmap](../../ROADMAP.md) (2.1 row and details) and the
+     [Future Updates draft](../../game-info/future-updates.draft.json) (new 2.1 entries; prize draws marked 2.1).

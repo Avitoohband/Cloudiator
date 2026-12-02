@@ -39,7 +39,7 @@
     {
       "id": "forge",
       "title": "Salvage and the forge",
-      "body": "Salvage unused gear from its card, even account-bound gear: you get 1, 2 or 3 salvage by item level, more for uncommon and rare. At the Forge, spend salvage to upgrade a weapon from +1 to +3; salvaging an upgraded weapon gives back the salvage its upgrades cost. Materials such as copper and iron, and armor upgrades, come later.",
+      "body": "Salvage unused gear from its card, even account-bound gear: you get 1, 2 or 3 salvage by item level, more for uncommon and rare. At the Forge, spend salvage to upgrade a weapon from +1 to +3; salvaging an upgraded weapon gives back the salvage its upgrades cost. Materials such as copper and iron, and armor upgrades, come in 2.1.",
       "patch": "2.0"
     },
     {
@@ -81,7 +81,7 @@
     {
       "id": "seasonal",
       "title": "Events and seasonal camp themes",
-      "body": "From December 1 through 31 (UTC) each year, camp gets snow on the ground, steady lights, a Christmas tree and wreaths. Decorations are on by default. Turn them off in Settings. Halloween decorations and seasonal events are planned for later.",
+      "body": "From December 1 through 31 (UTC) each year, camp gets snow on the ground, steady lights, a Christmas tree and wreaths. Decorations are on by default. Turn them off in Settings. Halloween decorations and more seasonal events are planned for 2.1.",
       "patch": "2.0"
     },
     {
@@ -165,7 +165,7 @@
     {
       "id": "raids",
       "title": "Raids",
-      "body": "Ironwake Redoubt is a level-27 raid you can take on solo or with a party. It takes your afternoon and evening for one stamina cost. You get two starts and one reward chest a week. Guild raids are planned for after guilds arrive.",
+      "body": "Ironwake Redoubt is a level-27 raid you can take on solo or with a party. It takes your afternoon and evening for one stamina cost. You get two starts and one reward chest a week. Guilds and guild raids are planned for 2.1.",
       "patch": "2.0"
     },
     {
@@ -213,7 +213,32 @@
     {
       "id": "prize-draws",
       "title": "Prize draws for pets and skins",
-      "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. You earn your chance by playing; no purchase is needed. Details come later."
+      "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. You earn your chance by playing; no purchase is needed. Details come later.",
+      "patch": "2.1"
+    },
+    {
+      "id": "forge-materials",
+      "title": "Forge materials and armor upgrades",
+      "body": "Forge materials such as copper and iron will come from expeditions and other places. Use them at the Forge to take your gear further, and upgrade armor there too, not only weapons. Details come later.",
+      "patch": "2.1"
+    },
+    {
+      "id": "halloween",
+      "title": "Halloween and more seasonal events",
+      "body": "Camp gets Halloween decorations, which you can turn off in Settings like the Christmas theme. More seasonal events follow through the year.",
+      "patch": "2.1"
+    },
+    {
+      "id": "guilds",
+      "title": "Guilds and guild raids",
+      "body": "Create or join a guild with other players. Once guilds arrive, guild raids let a guild take on a raid together. Details come later.",
+      "patch": "2.1"
+    },
+    {
+      "id": "crossover-events",
+      "title": "Crossover events",
+      "body": "Limited-time crossover events with other games, creators or brands, each one only once a partner agrees. Event skins change appearance only, and you keep the skins you buy and the titles you earn.",
+      "patch": "2.1"
     }
   ]
 }

@@ -1,220 +1,22 @@
 {
   "entries": [
     {
-      "id": "my-gladiator-ui",
-      "title": "Equipment names and Watch live",
-      "body": "My gladiator shows the chosen or inspected equipment's name, rarity and level above Worn/New, including on phones. From Overview, Watch live reopens your running expedition or dungeon after you close its live view.",
-      "patch": "2.0"
-    },
-    {
-      "id": "parties",
-      "title": "Choose your dungeon party",
-      "body": "From Schedule, invite friends you have already added to a dungeon party for one afternoon at a time. Your party enters automatically when the afternoon starts. If two of you enter together, a hired fighter fills the third seat. You can still use automatic grouping.",
-      "patch": "2.0"
-    },
-    {
-      "id": "friends",
-      "title": "Friends and friend requests",
-      "body": "Open Friends from Gladiators to send and accept friend requests or invite a friend to a free spar. The fight uses both builds as they are when your friend accepts. You can both watch the same replay for seven days. Spars cost no stamina or schedule slot and give no rewards or rating changes.",
-      "patch": "2.0"
-    },
-    {
-      "id": "homes",
-      "title": "Homes and trophies",
-      "body": "Build a home, show off your trophies, and invite friends over as guests.",
-      "patch": "2.0"
-    },
-    {
-      "id": "wider-menus",
-      "title": "Wider menus",
-      "body": "Menu width starts at Standard. Choose Wide in Settings to fit more items and give cards more room in Inventory and shops, My gladiator and Marketplace on large screens.",
-      "patch": "2.0"
-    },
-    {
-      "id": "progression-cap",
-      "title": "Level and attribute caps",
-      "body": "Level 30 is the maximum. You can earn up to 140 base attribute points, and Training keeps earning them until you reach 140. Gear and class bonuses are added on top. Arena leagues move to fit level 30, so every league stays within reach. Gladiators above the limits will be adjusted and keep their history. Existing gladiators get one optional free attribute reset for the cap and combat changes. Look for class tips in Messages.",
-      "patch": "2.0"
-    },
-    {
-      "id": "forge",
-      "title": "Salvage and the forge",
-      "body": "Salvage unused gear from its card, even account-bound gear: you get 1, 2 or 3 salvage by item level, more for uncommon and rare. At the Forge, spend salvage to upgrade a weapon from +1 to +3; salvaging an upgraded weapon gives back the salvage its upgrades cost. Materials such as copper and iron, and armor upgrades, come in 2.1.",
-      "patch": "2.0"
-    },
-    {
-      "id": "gear-balance",
-      "title": "Gear bonuses and combat balance",
-      "body": "Critical hits come less often but hit harder. Two-handed weapons, Spear and Bow get a real edge over a one-handed weapon and shield, and each weapon plays differently in the Arena. Renown weapons get slightly better aim instead of extra damage. Because the new Arena health formula weakens Vitality-heavy builds, you can reset your attributes once for free when 2.0 arrives (optional). Gear weight, stat bonuses, and matching-set effects are explored later.",
-      "patch": "2.0"
-    },
-    {
-      "id": "strategy",
-      "title": "More strategy in fights",
-      "body": "Fights depend less on luck: set a battle plan before a fight, such as your stance, when to drink a potion, and whom to target.",
-      "patch": "2.0"
-    },
-    {
-      "id": "pve-roles",
-      "title": "PvE builds and party roles",
-      "body": "Choose a role for expeditions and dungeons: Tank, Summoner, Buffer or Ranger. Each role has its own abilities, gear presets and role levels to grow. Elemental damage and resistance come to PvE. Arena fights are not affected.",
-      "patch": "2.0"
-    },
-    {
-      "id": "expedition-xp",
-      "title": "Tougher expeditions",
-      "body": "Take on higher-level expeditions and The Deep, a solo delve from level 15 that you can attempt once a week. The new dungeons add a Party challenge for parties with at least two players; a pair gets a hired fighter. See how much XP each expedition pays.",
-      "patch": "2.0"
-    },
-    {
-      "id": "rotations",
-      "title": "Plan several game days ahead",
-      "body": "Plan a three-game-day rotation that repeats, and change single slots when you need to. The Deep and booked dungeon parties take priority on their afternoon. Rotations unlock at level 5.",
-      "patch": "2.0"
-    },
-    {
-      "id": "camp-life",
-      "title": "More life in camp",
-      "body": "Cats, dogs, rabbits and birds wander the camp. Tap or click one to pet it and see a short line and pose. Petting gives no reward. A small crowd gathers behind the Arena spectators every evening and changes each game day. Up to four animals and four townsfolk appear at once on desktop, and up to two of each on phones.",
-      "patch": "2.0"
-    },
-    {
-      "id": "seasonal",
-      "title": "Events and seasonal camp themes",
-      "body": "From December 1 through 31 (UTC) each year, camp gets snow on the ground, steady lights, a Christmas tree and wreaths. Decorations are on by default. Turn them off in Settings. Halloween decorations and more seasonal events are planned for 2.1.",
-      "patch": "2.0"
-    },
-    {
-      "id": "audio",
-      "title": "Music and sound effects",
-      "body": "Sound starts off. Use the speaker in camp and scene headers to turn it on or off. Music starts at 30% and sound effects at 60%. Adjust and mute them separately in Settings, with your choices remembered on each device. The music and licensed effects pack will be chosen with Avi before any downloads, using his own Suno songs for the music.",
-      "patch": "2.0"
-    },
-    {
-      "id": "cosmetics",
-      "title": "Original skins, banners and pets",
-      "body": "Buy original anime-style skins for $2.99 USD each in the Supporter shop. Choose a skin under Looks in My gladiator alongside your banner and pet. A skin covers your gear in camp, the Arena, dungeons, replays and Showoff. Use Show gear on the gladiator card to see equipped gear. Skins give no combat or progression bonuses. Look for the Supporter Banner, Camp dog and weapon and armor dyes in 2.0 too.",
-      "patch": "2.0"
-    },
-    {
-      "id": "showoff-card",
-      "title": "Showoff card",
-      "body": "A \"Showoff card\" button on every gladiator's card opens a big card with the gladiator's equipped look, banner, pet, titles and achievements. In 2.0, it shows the skin you own and wear. It shows nothing private, such as gold or loot. Dyes will show too.",
-      "patch": "2.0"
-    },
-    {
-      "id": "crossovers",
-      "title": "Limited-time skins and titles",
-      "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. Licensed crossovers can follow once a partner agrees. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
-      "patch": "2.0"
-    },
-    {
-      "id": "daily-reward",
-      "title": "Daily login reward",
-      "body": "A gift button by Messages shows a gold dot when your daily reward is ready. Claim it once a day; seven days in a row ends with a bigger prize, and a missed day starts the streak again.",
-      "patch": "2.0"
-    },
-    {
-      "id": "potions",
-      "title": "Stamina and health potions",
-      "body": "The Healer sells potions for gold. A stamina potion restores 30 stamina, at most 2 per game day. A health potion is drunk by itself in a fight when health falls below a share you set next to Stance. Potions a fight may drink are set aside from the cutoff until it ends.",
-      "patch": "2.0"
-    },
-    {
-      "id": "harder-bosses",
-      "title": "Harder bosses and gear you cannot buy",
-      "body": "Dungeon bosses become a real challenge: fights last about twice as long, no boss hit takes more than 30% of a gladiator's health, and a full party at the dungeon level wins about one time in four. Dungeon helpers get stronger, so a solo run with two helpers wins about one time in ten, and adding a player never makes a party's chances noticeably worse. Boss rewards go up so a run still pays about what it pays today. Troll Hall is hardest for light armor: bring medium or heavy armor. Gear above level 10 is never sold in shops: level 12 weapons and armor, including new kinds with their own looks, drop only from dungeon bosses.",
-      "patch": "2.0"
-    },
-    {
-      "id": "arena-evenings",
-      "title": "Three Arena bouts an evening",
-      "body": "Each Arena entry will get three bouts in an evening, never against the same opponent twice. You will meet fresh faces first, and NPC or bot fighters fill in when there are not enough players. A full evening pays about 50% more renown than one bout does today, with smaller rating changes per bout.",
-      "patch": "2.0"
-    },
-    {
-      "id": "league-rework",
-      "title": "More leagues, and falling back",
-      "body": "Platinum and Diamond join between Gold and Champion. At the end of each season, the few gladiators with the lowest win rate in a league drop one league if they fought enough bouts. A gladiator just promoted is safe for one season. New league badges and titles are coming too.",
-      "patch": "2.0"
-    },
-    {
-      "id": "earlier-tournaments",
-      "title": "Earlier tournaments",
-      "body": "Pick any league’s tournaments from the past seven days, see their brackets and placements, and watch their bouts while the replays are kept.",
-      "patch": "2.0"
-    },
-    {
-      "id": "payments",
-      "title": "Bag slots and a real-money shop",
-      "body": "A Supporter shop in Inventory and shops, paid through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power. Bag slots (10 at a time, up to 3 times) can also be bought with renown, and coupon codes from giveaways add items too. Optional ads are being looked at too, such as a short ad for a small stamina refill; nothing is decided yet.",
-      "patch": "2.0"
-    },
-    {
-      "id": "market-level",
-      "title": "Marketplace buying from level 3",
-      "body": "Buying from other players on the Marketplace will unlock when your gladiator reaches level 3. New gladiators still start with 100 gold for the shops, and anyone can sell. This keeps people from moving starting gold out of many new accounts.",
-      "patch": "2.0"
-    },
-    {
-      "id": "more-content",
-      "title": "Higher levels and more content",
-      "body": "The level cap is 30. New expeditions open at levels 15, 20, 25, and 30, and new dungeons at levels 17, 22, and 27, each on a map of its own. Gear for levels 15–30, including new weapons and armor, comes only from drops.",
-      "patch": "2.0"
-    },
-    {
-      "id": "raids",
-      "title": "Raids",
-      "body": "Ironwake Redoubt is a level-27 raid you can take on solo or with a party. It takes your afternoon and evening for one stamina cost. You get two starts and one reward chest a week. Guilds and guild raids are planned for 2.1.",
+      "id": "real-money-shop",
+      "title": "The Supporter shop opens for payments soon",
+      "body": "The Supporter shop in Inventory and shops will take payments soon, through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power: the Supporter Banner, the Camp dog, +10 bag slots and original anime-style skins for $2.99 USD each. Bag slots can also be bought with renown.",
       "patch": "2.0"
     },
     {
       "id": "season-pass",
       "title": "Seasonal pass",
-      "body": "Each season lasts 28 days. Everyone can use the free track to earn the Oak and Pine banners. The cosmetic track costs $4.99 USD once per season and offers the Ember banner and Ember hound. Claim one season day at a time, separately from Daily reward. Missed days do not reset your progress. Earn rewards at 7 and 21 claimed days. Sales stop 48 hours before the season ends. Claim earned rewards for up to 7 days after the season ends.",
+      "body": "The first Seasonal pass starts soon. Each season lasts 28 days. Everyone can use the free track to earn the Oak and Pine banners. The cosmetic track costs $4.99 USD once per season and offers the Ember banner and Ember hound. Claim one season day at a time, separately from Daily reward. Missed days do not reset your progress. Earn rewards at 7 and 21 claimed days.",
       "patch": "2.0"
     },
     {
-      "id": "menu-options",
-      "title": "Smaller menus that scroll",
-      "body": "Menus get smaller, and long lists scroll by default. Two buttons at the top of every menu, and Settings, switch between one scrolling list and pages, and between Small, Medium and Large menus.",
+      "id": "crossovers",
+      "title": "Limited-time skins and titles",
+      "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, starts soon and runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
       "patch": "2.0"
-    },
-    {
-      "id": "dragon",
-      "title": "The dragon",
-      "body": "The Cinder Aerie is a level-30 party dungeon: fight the dragon Veyr and rescue Prince Tavin. The quest starts after you win at Skychain Bastion, and level-30 friends can join you without it. One boss chest a week, and you can keep helping friends after.",
-      "patch": "2.0"
-    },
-    {
-      "id": "maximus-title",
-      "title": "The Maximus title",
-      "body": "Earn the Maximus title by clearing The Deep at depth 30.",
-      "patch": "2.0"
-    },
-    {
-      "id": "pioneer-title",
-      "title": "The Pioneer title",
-      "body": "Create your gladiator before 2.0 launches, and it receives the Pioneer title when 2.0 arrives. Thank you for playing early.",
-      "patch": "2.0"
-    },
-    {
-      "id": "build-tips",
-      "title": "Build tips for every class",
-      "body": "Short tips next to your attribute points, and a Preparation row before expeditions, dungeons and The Deep, show what helps your class and role. Bows and spears get stronger at levels 15 to 30.",
-      "patch": "2.0"
-    },
-    {
-      "id": "hard-mode",
-      "title": "A harder mode for The Deep and dungeons",
-      "body": "Win a depth of The Deep or a dungeon on Normal to unlock Hard there. Hard bosses are tougher, and in The Deep the boss grows stronger as the fight goes on. Your first Hard dungeon boss win each week can drop higher-rarity gear. The Deep keeps one weekly attempt for both difficulties. The normal versions stay as they are.",
-      "patch": "2.0"
-    },
-    {
-      "id": "prize-draws",
-      "title": "Prize draws for pets and skins",
-      "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. You earn your chance by playing; no purchase is needed. Details come later.",
-      "patch": "2.1"
     },
     {
       "id": "forge-materials",
@@ -238,6 +40,12 @@
       "id": "crossover-events",
       "title": "Crossover events",
       "body": "Limited-time crossover events with other games, creators or brands, each one only once a partner agrees. Event skins change appearance only, and you keep the skins you buy and the titles you earn.",
+      "patch": "2.1"
+    },
+    {
+      "id": "prize-draws",
+      "title": "Prize draws for pets and skins",
+      "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. You earn your chance by playing; no purchase is needed. Details come later.",
       "patch": "2.1"
     }
   ]

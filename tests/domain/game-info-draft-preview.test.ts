@@ -15,7 +15,8 @@ describe('the fixture preview of the Game Info drafts (?mode=fixture&info=draft)
     const future = draft('future-updates');
     expect(pages.wiki?.document.entries.map(entry => entry.id)).toEqual(wiki.entries.map(entry => entry.id));
     expect(pages.future?.document.entries).toEqual(future.entries);
-    expect(future.entries.length).toBeGreaterThan(20);
+    // Shipped plans leave Future Updates at each release (2.0 left 8), so only require more than one entry here.
+    expect(future.entries.length).toBeGreaterThan(1);
     expect(pages.future?.document.entries.filter(entry => entry.patch).length).toBeGreaterThan(0);
   });
 

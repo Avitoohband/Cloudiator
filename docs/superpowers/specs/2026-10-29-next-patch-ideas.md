@@ -351,3 +351,8 @@ Avi's promotion plan of 2026-11-26.
      (idea 121). In the form he named the patch 2.1 and chose guilds first in the same patch so guild raids can follow.
      Placed in the [roadmap](../../ROADMAP.md) (2.1 row and details) and the
      [Future Updates draft](../../game-info/future-updates.draft.json) (new 2.1 entries; prize draws marked 2.1).
+
+123. **Quality Evaluation Lead title (Avi, 2026-12-02).** "i want to give a title for 100ponipower "Quality Evaluation Lead" and u can do a
+     vaiation of it with humor". In the form Avi chose the name Quality Evaluation Lead with the card line "Finds the bugs before
+     they find you" (hand-given, like Game Master), built as patch 2.0.1 right after the 2.0 release, then given to 100PoniPower.
+     Placed in the [roadmap](../../ROADMAP.md) (2.0.1 row).

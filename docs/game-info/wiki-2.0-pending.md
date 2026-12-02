@@ -110,7 +110,7 @@ In Schedule, press Plan The Deep to book one afternoon. This solo delve has its 
 
 ## The Deep on Hard [The Deep, new topic]
 
-Win a depth on Normal to unlock Hard for that depth. On Hard, the final boss grows stronger during the fight and hits harder more often below half Health. A Hard win can drop higher-rarity gear.
+Win a depth on Normal to unlock Hard for that depth. In The Deep on Hard, the boss grows stronger as the fight goes on and hits harder more often below half Health. A Hard win can drop higher-rarity gear.
 
 ## Ironwake Redoubt [Raids and the dragon, new topic]
 

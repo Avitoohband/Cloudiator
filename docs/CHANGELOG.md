@@ -30,7 +30,9 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
-## 2.0.1 — The QEL title (in progress, not yet released)
+## 2.0.1 — The QEL title (2026-12-02)
+
+Released 2026-12-02: M46, M47 (the level-30 switch fix), game-command and the client; the Game Master gave QEL to 100PoniPower. No patch note.
 
 - A new special title, QEL (Quality Evaluation Lead), honors a player who helps find bugs. It arrives in Notifications with Wear.
 

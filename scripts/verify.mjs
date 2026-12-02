@@ -46,6 +46,18 @@
  * starts. The `--json` document says it at its top level too (Task 24.2c): `notRun` lists the step, and `resultLine` is the
  * summary's result line, so a reader that never opens `results` does not see a bare pass.
  *
+ * The production gate's one worker on CI (ruling, 2026-12-02): with CLOUDIATOR_CI=github the production browser step runs
+ * `--workers=1` (its summary line says so); the tests, assertions, timeouts and retries are unchanged, and locally it keeps
+ * Playwright's default. Observed: release runs from 43688408631 (00afe078) to 46946751241 (7f52bb81) failed only desktop
+ * Game Info cases, each at the 30 s test timeout, with no hang: every Playwright step took about 1 s. The runner has no GPU,
+ * so Chrome draws the camp with SwiftShader (the `?perf=1` overlay there: desktop 3 fps, mobile 9 fps) and composites in
+ * software, which reads each camp frame back on the page's main thread ("GPU stall due to ReadPixels"), so every step waits
+ * for a frame, and two workers' camps share the runner's 4 vCPUs; the desktop canvas (1280 × 720) has 2.7 times the mobile
+ * one's pixels (412 × 839). Reproduced on Windows with `--use-angle=swiftshader --disable-gpu-compositing` and Chrome pinned
+ * to 4 logical CPUs: two workers failed the same desktop case at the timeout; one worker passed the whole production run
+ * (54/54, 2.7 min instead of 3.4) with the desktop Game Info cases at 8.5, 12.2 and 18.2 s. Evidence and the method:
+ * docs/operations/verification-gates.md ("The production browser gate on the GitHub runner").
+ *
  * Options: --config <playwright config> (both browser steps), --dev-port <n>, --static-port <n> (the repository config's
  * ports; defaults 3100 and 4173), --results <dir> (test-results), --json <file> (the results as JSON), --edge-quiet <s> (30),
  * --edge-timeout <s> (300), --browser-shards <N> (1, maximum 32; opt-in sequential browser/server lifetimes).
@@ -100,7 +112,8 @@ export const KNOWN_BLOCKERS = Object.freeze([]);
 /**
  * The gate's steps, in order. `guide` is the step as the approved docs/operations/verification-gates.md writes it in its
  * "Safe order in one worktree" (the Edge settle and the database tests follow its database rule instead).
- * `ci` (the CI exception above): the development browser step is marked `notRun`, and runGate reports it without running it.
+ * `ci` (the CI exception above): the development browser step is marked `notRun`, and runGate reports it without running it;
+ * the production browser step runs one worker (`--workers=1`, the 2026-12-02 ruling above), shown on its line.
  * @param {{ config?: string, devPort?: number, staticPort?: number, dbReport?: string, results?: string, ci?: boolean, browserShards?: number }} options
  * @returns {Step[]}
  */
@@ -112,6 +125,8 @@ export function gateSteps(options = {}) {
   const report = (name) => join(tmpdir(), `cloudiator-verify-${process.pid}-${name}.json`);
   const dbReport = options.dbReport ?? report('db');
   const browserOptions = name => options.browserShards > 1 ? { browserShards: validShards(options.browserShards), results: join(results, name) } : {};
+  // The production gate's one worker on the runner (the 2026-12-02 ruling in the header). Shards already run one worker each.
+  const oneWorker = options.ci && !(options.browserShards > 1) ? ['--workers=1'] : [];
   return [
     { id: 'unit', title: 'Unit, backend and asset tests', display: 'npm test', guide: 'npm test', ...npm('test') },
     { id: 'typecheck', title: 'Type checks (TypeScript, Deno)', display: 'npm run typecheck', guide: 'npm run typecheck', ...npm('run', 'typecheck') },
@@ -139,9 +154,10 @@ export function gateSteps(options = {}) {
     { id: 'browser-static', title: 'Static scan of .next/browser-test', display: 'npm run verify:static -- .next/browser-test',
       guide: 'npm run verify:static -- .next/browser-test',
       ...npm('run', 'verify:static', '--', '.next/browser-test'), needs: ['browser-build'] },
-    { id: 'production', title: 'Production browser gate', display: 'PLAYWRIGHT_STATIC=true PLAYWRIGHT_STATIC_ROOT=.next/browser-test npx playwright test',
+    { id: 'production', title: 'Production browser gate',
+      display: ['PLAYWRIGHT_STATIC=true PLAYWRIGHT_STATIC_ROOT=.next/browser-test npx playwright test', ...oneWorker].join(' '),
       guide: 'PLAYWRIGHT_STATIC=true PLAYWRIGHT_STATIC_ROOT=.next/browser-test npx playwright test',
-      kind: 'browser', report: report('production'), ...node(...playwright('production')), ...browserOptions('production'), env: { PLAYWRIGHT_STATIC: 'true',
+      kind: 'browser', report: report('production'), ...node(...playwright('production'), ...oneWorker), ...browserOptions('production'), env: { PLAYWRIGHT_STATIC: 'true',
         PLAYWRIGHT_STATIC_ROOT: '.next/browser-test', PLAYWRIGHT_JSON_OUTPUT_NAME: report('production'),
         ...(options.staticPort ? { PLAYWRIGHT_STATIC_PORT: String(options.staticPort) } : {}) }, needs: ['browser-build'] },
     // core.safecrlf=false only silences the line-ending notices of a Windows checkout (core.autocrlf), which are no finding.

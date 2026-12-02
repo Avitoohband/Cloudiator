@@ -17,6 +17,10 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 | Video | Made | Covers |
 | --- | --- | --- |
+| [cloudiator-patch-2-0-payments-and-balance](https://youtu.be/55qch2muVBE) | 2026-12-02 (521.8 s; public about 20:00 Israel) | 2.0: all released bullets, plus 1.9.1–1.9.4 ("Since 1.9"); ends with coming-next plans, including prize draws. Says the Supporter shop opens for payments soon, Season pass and Lantern Vigil later. |
+| [cloudiator-patch-1-9-game-info](https://youtu.be/TUc5PSPIr98) | 2026-11-15 (272.7 s; public 15 Nov, 10:00 Israel) | 1.9: Game Info and the Wiki, the pixel-art inventory, practice fights. Cut before 1.9 shipped; two scenes were stand-ins (away summary mockup, watch). |
+| [cloudiator-patch-1-8-party-dungeons](https://youtu.be/XsSvz7SrhbA) | 2026-11-08 (49 s trailer; published that day) | 1.8 trailer: party dungeons and Ludus Nimbus (Wolf Den, Raider Stronghold, Troll Hall). |
+| [cloudiator-patch-1-7-titles](https://youtu.be/rzyGTxaGbrI) | 2026-11-06 (published about 21:50 Israel) | 1.7: wearable titles, Founder and your history (the seven released bullets). |
 | [patch-1-6-economy](https://youtu.be/WrzLvSFmEpQ) | 2026-11-05 (82.4 s; published about 16:35 Israel) | 1.6: all ten released bullets ("A new economy: slower levels and prizes by league"). |
 | [patch-1-5-1-update-and-roadmap](https://youtu.be/vjJBTTAEjww) | 2026-11-02 (133 s; scheduled 3 Nov, 10:00 Israel) | 1.3.1, 1.4, 1.5 and original 1.5.1: 30 released feature bullets. Brief 1.6–1.8 preview is explicitly planned. |
 | `messages-look-and-beds-update` | 2026-10-29 (rendered 09:41 UTC) | 1.3. It was rendered before 1.3.1 shipped. |
@@ -24,7 +28,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 | `appearance-and-ui-update` | 2026-10-28 | 1.1 and 1.2. It showed 1.3's free look change as "coming soon". It did not show 1.2.1. |
 | `concept-video` | 2026-10-23 | Before 1.0: the concept trailer. |
 
-**Last video's patch: 1.6.** The 5 Nov film covers all ten 1.6 bullets. Patches 1.7, 1.7.1 and 1.8 are new since.
+**Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
 ## 2.0 — Level 30, raids, Friends and a new balance (2026-12-02)
 

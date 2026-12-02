@@ -1,5 +1,57 @@
 # Local identity backend and migrations
 
+## Level-30 switch with work in progress (M47, patch 2.0.1), verified locally only
+
+`20261202165635_pve30_in_flight.sql` follows M46 and lets release step 8b's level-30 switch run while PvE work is in progress. On
+2026-12-02 production (2.0, rules v3 active, v4 retained) had 3–15 Training, expedition or dungeon activities in progress in each of
+the last 18 slots, and `private.activate_pve30()` refused while any was not completed, so the switch could never run. The refusal kept
+pre-v4 work from settling after the switch: the worker settles each job under its own frozen version, so a v3 trip can end at level 31
+or at level 30 with XP and a v3 Training adds points uncapped, which the unchanged v4 guard `private.guard_pve30_progression` refuses
+(23514). Avi chose to fix the switch: work already running finishes under its own rules, then is capped at level 30 and 140 points.
+The source is `supabase/sql/55-pve30-in-flight.sql` (SHA-256 `6123b904ce42ac09c4b5b3f6e2513db765d907f7fc2ca56a80c2e0915bfb348e`),
+which restates four functions with the minimal change and each one's ACL as its last ACL statement states it. The sealed migration
+SHA-256 is `65ca01d981e25680a8ba1b99db77f55788cd68e9f5ed31666461e015750d5e12`. Replacing the functions locks no table; no Edge or
+TypeScript change. Evidence: parent `logs/p201-m47-20261202/`.
+
+- **What changes.** `activate_pve30` (from SQL42) refuses only while a boundary is open (55000, the same message); every other check
+  stays (v3 with v4 retained, read committed, the current slot published). `settle_rewards` (from SQL42): a Training frozen under a
+  version other than v4 and settled while v4 is active credits at most `greatest(0, 140 - earned)`, reported as `attributePoints`.
+  `expedition_rewards` (from SQL42) and `dungeon_rewards` (from SQL51): a plan whose `rulesVersion` is not v4 (unversioned counts as
+  not v4) settled while v4 is active writes `least(level, 30)` and XP 0 at level 30. Every existing check is kept; v4 work, and all
+  work while v4 is inactive, settles exactly as before. A bot's Training completes without a grant, so it only blocked the switch.
+- **Generation.** The labelled stack was reset to M46 (`db reset --local --no-seed --yes`); its fingerprint (3,031 lines), access
+  audit (1,208 rows) and history (46 entries) matched the sealed M46 `replay2` files byte for byte. SQL55 applied once through the
+  psql fallback; the fingerprint changed in exactly the four functions' body hashes (ACLs, invoker and `search_path=""` unchanged),
+  the audit and history not at all, and source lint passed. CLI 2.120.0 ran `db pull pve30_in_flight --local --schema public,private
+  --diff-engine pg-delta --yes` (16:56:33–16:56:42 UTC, image list unchanged). The 280-line draft (SHA-256 `b89d2481…697307f7a`) held
+  `SET LOCAL check_function_bodies = off` and the four functions, each body byte-identical to the source's.
+- **Completion** (`complete-m47.mjs`, hashed before use): a provenance header, each function's source revoke and grant right after
+  it (CREATE OR REPLACE keeps grants, so none was generated), and the schema reload last; the generated order is kept. 316 lines, LF.
+- **Replay.** Two clean M01–M47 resets each matched the source-applied fingerprint and audit byte for byte and added exactly M47 to
+  history (47 entries). Lint passed; advisors gave 125 INFO and no WARN or ERROR, the same findings as M46. Readback: the four
+  functions invoker, volatile, `search_path=""`, bodies equal to SQL55; `activate_pve30` `{postgres=X/postgres}`, the other three
+  `{postgres=X/postgres,service_role=X/postgres}`; the guard and its trigger unchanged.
+- **Tests.** `tests/db/pve30.test.ts` "level-30 activation with work in progress" (22 cases). On M46 ten failed: the switch with a v3
+  Training and a v3 expedition in progress, and the end-to-end case, with 55000; two v3 Training cases and six pre-v4 trip cases
+  (expedition and dungeon: past level 30, level 30 with XP, an unversioned plan) with 23514. The open-boundary refusal, the v4 Training
+  allowance, a v3 Training before the switch, low-level and pre-switch trips, v4 trips and the v4 capped-progression refusal passed
+  on both. The end-to-end case runs a real v3 morning (one Training at level 35, two Woodland trips at level 31 and at level 29 with
+  2,899 XP), switches at minute 1 of that published slot (a clock stand-in restored in the same transaction, byte-checked), opens the
+  next boundary under v4 and drains the slot with the real worker: every job completed, the boundary complete, all three at level 30
+  with 0 XP and at most 140 points. "Ships M47…" pins the migration's shape; it failed on the as-generated draft and on each of 12
+  mutants, the file then restored byte for byte. `tests/db/economy.test.ts` `reapplyEconomy()` ends with `[55, 'pve30-in-flight']`:
+  without it the chain left SQL42/SQL51's `settle_rewards`, `expedition_rewards` and `dungeon_rewards` installed (control run).
+  Design Edge was restarted hidden with fake PayPal and settled before each suite (worker 401, StartedAt stable during it). Focused
+  DB (pve30, expeditions, dungeons, hard-mode, economy, titles, retention, access-matrix): 288/288 in 8 files. Full DB: 1,118/1,118
+  in 72 files (907 s). Vitest 4,562/4,562 in 326 files; typecheck passed (TypeScript, the Edge entrypoint check, six Deno tests).
+- **Release** (each step needs Avi's go): after M46's push, or together with it, `db push --dry-run --skip-vault --agent no
+  --output-format json` must list exactly M46 and M47 (`dryRun` true, `upToDate` false, empty `seeds` and `roles`), then
+  `db push --skip-vault`; verify both in linked history. M47 needs no Edge deploy (M46's `game-command` deploy stands). Read-back:
+  `select position('public.activities' in prosrc) = 0 from pg_proc where oid = 'private.activate_pve30()'::regprocedure` is true.
+  Then step 8b's `select private.activate_pve30();` needs only no open boundary and the current slot published, not a slot without
+  PvE work. After it, watch the next boundary settle the switched slot: no settlement job in `operator`, no 23514, the boundary
+  complete.
+
 ## Quality Evaluation Lead (M46, patch 2.0.1), verified locally only
 
 `20261202135417_quality_title.sql` follows M45 and is Patch 2.0.1's one database change: a third hand-given title,

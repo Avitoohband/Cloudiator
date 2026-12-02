@@ -68,11 +68,11 @@ describe('the picker', () => {
     expect(pickerCounts(holder)).toEqual({ earned: 11, all: 39 });
     for (const view of ['earned', 'all'] as const) {
       expect(pickerGroups(holder, view)[0].rows.map(r => r.name), view).toEqual(view === 'earned'
-        ? ['Founder', 'Game Master', 'High Ground', 'Quality Evaluation Lead']
-        : ['Founder', 'Old Guard', 'Bannerman', 'Game Master', 'High Ground', 'Quality Evaluation Lead']);
+        ? ['Founder', 'Game Master', 'High Ground', 'QEL']
+        : ['Founder', 'Old Guard', 'Bannerman', 'Game Master', 'High Ground', 'QEL']);
     }
-    expect(pickerGroups(holder, 'earned')[0].rows.at(-1)).toEqual({ id: 'quality-evaluation-lead', name: 'Quality Evaluation Lead',
-      rule: 'Finds the bugs before they find you', earned: true, progress: null, share: 1 });
+    expect(pickerGroups(holder, 'earned')[0].rows.at(-1)).toEqual({ id: 'quality-evaluation-lead', name: 'QEL',
+      rule: 'Quality Evaluation Lead', earned: true, progress: null, share: 1 });
     // Held alone, it is the only hand-given title shown.
     const alone: OwnerState = { ...aster(), titles: [...aster().titles, qel] };
     expect(pickerCounts(alone)).toEqual({ earned: 9, all: 37 });

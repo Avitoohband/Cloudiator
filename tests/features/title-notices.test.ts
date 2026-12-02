@@ -55,10 +55,10 @@ describe('titleNotices', () => {
       { key: 'award:8000', kind: 'earned', atMs: 8_000, heading: 'New title: High Ground', rows: [{ id: 'high-ground', name: 'High Ground', detail: 'Given by the Game Master' }] },
       { key: 'award:7000', kind: 'earned', atMs: 7_000, heading: 'New title: Game Master', rows: [{ id: 'game-master', name: 'Game Master', detail: "The game's Game Master" }] },
     ]);
-    // Patch 2.0.1: Quality Evaluation Lead, the same notice with its own rule line.
+    // Patch 2.0.1: QEL, the same notice with its rule line spelling out Quality Evaluation Lead.
     expect(titleNotices([title('quality-evaluation-lead', 9_000, 'award')])).toEqual<TitleNotice[]>([
-      { key: 'award:9000', kind: 'earned', atMs: 9_000, heading: 'New title: Quality Evaluation Lead',
-        rows: [{ id: 'quality-evaluation-lead', name: 'Quality Evaluation Lead', detail: 'Finds the bugs before they find you' }] },
+      { key: 'award:9000', kind: 'earned', atMs: 9_000, heading: 'New title: QEL',
+        rows: [{ id: 'quality-evaluation-lead', name: 'QEL', detail: 'Quality Evaluation Lead' }] },
     ]);
   });
 

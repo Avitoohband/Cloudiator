@@ -12,7 +12,7 @@ const SPEC_ROWS = [
   ['bannerman', 'Bannerman', 'special', 'Own the Arena banner', 'banner', 1, null],
   ['game-master', 'Game Master', 'special', "The game's Game Master", 'award', 1, null],
   ['high-ground', 'High Ground', 'special', 'Given by the Game Master', 'award', 1, null],
-  ['quality-evaluation-lead', 'Quality Evaluation Lead', 'special', 'Finds the bugs before they find you', 'award', 1, null],
+  ['quality-evaluation-lead', 'QEL', 'special', 'Quality Evaluation Lead', 'award', 1, null],
   ['wanderer', 'Wanderer', 'expeditions', '10 expeditions won', 'expeditions-won', 10, 1],
   ['pathfinder', 'Pathfinder', 'expeditions', '50 expeditions won', 'expeditions-won', 50, 2],
   ['trailblazer', 'Trailblazer', 'expeditions', '200 expeditions won', 'expeditions-won', 200, 3],
@@ -57,9 +57,9 @@ describe('the titles catalog', () => {
       'invictus', 'finalist', 'victor', 'triumphator', 'medalist', 'champion', 'thrice-crowned', 'collector', 'curator',
       'antiquarian', 'tempered', 'connoisseur', 'rare-find', 'moneyed', 'patrician', 'croesus', 'aerie-rescuer']);
     expect(TITLES_V1.every(t => /^[a-z][a-z-]{1,30}$/.test(t.id))).toBe(true);
-    // The spec's 18-character names hold for every title but Quality Evaluation Lead (23), the name Avi chose for 2.0.1's
-    // hand-given title (docs/ROADMAP.md, 2.0.1).
-    expect(TITLES_V1.filter(t => t.name.length > 18).map(t => [t.id, t.name.length])).toEqual([['quality-evaluation-lead', 23]]);
+    // The spec's 18-character names hold for every title; 2.0.1's hand-given title is named QEL, its card line spelling out
+    // Quality Evaluation Lead (Avi, 2026-12-02, so the name shows in full in camp).
+    expect(TITLES_V1.filter(t => t.name.length > 18).map(t => [t.id, t.name.length])).toEqual([]);
     expect(Math.max(...TITLES_V1.filter(t => t.id !== 'quality-evaluation-lead').map(t => t.name.length))).toBe(17);
     expect(TITLE_FAMILIES.map(f => f.name)).toEqual(['Special', 'Expeditions', 'Dungeons', 'Training', 'Arena', 'Tournaments', 'Seasons', 'Gear collection', 'Wealth']);
     expect(Object.isFrozen(TITLES_V1[0])).toBe(true);
@@ -76,7 +76,7 @@ describe('the titles catalog', () => {
   it('has 36 earned rules, three hand-given titles and one release title', () => {
     expect(TITLES_V1.filter(t => t.measure === 'award').map(t => [t.id, t.name, t.rule])).toEqual([
       ['game-master', 'Game Master', "The game's Game Master"], ['high-ground', 'High Ground', 'Given by the Game Master'],
-      ['quality-evaluation-lead', 'Quality Evaluation Lead', 'Finds the bugs before they find you']]);
+      ['quality-evaluation-lead', 'QEL', 'Quality Evaluation Lead']]);
     expect(TITLES_V1.filter(t => t.measure === 'award').every(t => t.family === 'special' && t.threshold === 1 && t.tier === null)).toBe(true);
     expect(TITLES_V1.filter(t => t.measure === 'pioneer-release').map(t => t.id)).toEqual(['pioneer']);
     expect(TITLES_V1.filter(t => t.measure !== 'award' && t.measure !== 'pioneer-release')).toHaveLength(36);

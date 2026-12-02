@@ -355,4 +355,5 @@ Avi's promotion plan of 2026-11-26.
 123. **Quality Evaluation Lead title (Avi, 2026-12-02).** "i want to give a title for 100ponipower "Quality Evaluation Lead" and u can do a
      vaiation of it with humor". In the form Avi chose the name Quality Evaluation Lead with the card line "Finds the bugs before
      they find you" (hand-given, like Game Master), built as patch 2.0.1 right after the 2.0 release, then given to 100PoniPower.
-     Placed in the [roadmap](../../ROADMAP.md) (2.0.1 row).
+     Placed in the [roadmap](../../ROADMAP.md) (2.0.1 row). Later the same day the full name proved too long for the camp label
+     (cut to "Quality Evaluati…"), so Avi chose: "make it QEL, and in the desc write the full name".

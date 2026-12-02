@@ -31,7 +31,7 @@ export const TITLES_V1: readonly TitleDefinition[] = freezeDomain([
   row('game-master', 'Game Master', 'special', "The game's Game Master", 'award', 1),
   row('high-ground', 'High Ground', 'special', 'Given by the Game Master', 'award', 1),
   // Patch 2.0.1 (Avi, 2026-12-02): a third hand-given title. Its 23-character name is Avi's; the other names keep the spec's 18.
-  row('quality-evaluation-lead', 'Quality Evaluation Lead', 'special', 'Finds the bugs before they find you', 'award', 1),
+  row('quality-evaluation-lead', 'QEL', 'special', 'Quality Evaluation Lead', 'award', 1),
   row('wanderer', 'Wanderer', 'expeditions', '10 expeditions won', 'expeditions-won', 10, 1),
   row('pathfinder', 'Pathfinder', 'expeditions', '50 expeditions won', 'expeditions-won', 50, 2),
   row('trailblazer', 'Trailblazer', 'expeditions', '200 expeditions won', 'expeditions-won', 200, 3),

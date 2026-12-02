@@ -3,7 +3,7 @@
 ## Quality Evaluation Lead (M46, patch 2.0.1), verified locally only
 
 `20261202135417_quality_title.sql` follows M45 and is Patch 2.0.1's one database change: a third hand-given title,
-`quality-evaluation-lead` ("Quality Evaluation Lead", rule line "Finds the bugs before they find you", measure `award`,
+`quality-evaluation-lead` (shown as "QEL" with the rule line "Quality Evaluation Lead"; first drafted as "Quality Evaluation Lead" with "Finds the bugs before they find you", which the source's header comment keeps; Avi renamed it the same day so the camp label shows in full. Names live only in TITLES_V1, so M46 is unchanged; measure `award`,
 threshold 1, untiered, after `high-ground`; Avi, 2026-12-02, [roadmap](../ROADMAP.md)). Its source is
 `supabase/sql/54-quality-title.sql` (SHA-256 `bfff64c0626949194d404ae4db1c0ff778e29a8ddfefbd69fbf297bb50afb108`), which
 restates `private.title_rules()` from `50-raids.sql` with the one new row (40 rules) and its 45-pioneer ACL (EXECUTE for

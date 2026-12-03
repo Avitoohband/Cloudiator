@@ -158,6 +158,7 @@ Avi, 2026-12-02, pointing at the patch film's coming-next list: "let's do that, 
 - **Prize draws.** Free draws for pet and skin codes, 5 to 10 winners a draw (see [Prize draws](#prize-draws-avi-2026-12-02-21)).
 - **Cleaner menus.** Avi, 2026-12-02: "the menus are too messy, should solve that somehow". All menus (Schedule, Inventory and shops, My gladiator): fewer buttons shown at once, less text, things easier to find, and an even layout. Avi: "the menues should be bigger, and more space in between stuff"; after trying Large menus with Wide he chose to start from there, so Large + Wide becomes the starting default, with more spacing. Mockups over real screenshots first. Placement in 2.1 is *recommended*.
 - **More pets for sale.** Avi, 2026-12-03: "also add pets"; in the form he meant more pets for the Supporter shop. Today the camp dog ($3.99) is the only paid pet. New pets follow the gladiator like the dog and give no combat bonus. Designs first. Placement in 2.1 is *recommended*.
+- **A polearm with an axe head.** Avi, 2026-12-03: "I want to have a polearm with axe head, two-handed weapons." A new two-handed weapon type beside the spear and the two-handed sword, with its own art and combat role (balance checks first). Placement in 2.1 is *recommended*.
 - **More Ludus Nimbus bots at higher levels.** Avi, 2026-12-02: "for later, more bots are should be added (Ludus Nimbus) to fit with the new game content, higher levels bots." Today's five bots are levels 3 to 12; new ones would fill parties and Arena nights for the level 15–30 dungeons, The Deep's level band and raids. Placement in 2.1 is *recommended* (Avi said "for later").
 
 ## Marketing and ads (planned; not tied to a patch yet)
@@ -169,6 +170,10 @@ Avi, 2026-11-13: "Add to future plans the marketing thing, how to market the gam
 - **Ads inside the game.** Because the game runs in the browser it can show ads to earn money in the early days, for example an optional short ad that refills some stamina. *Recommended*: opt-in rewarded ads only (never forced, never over the camp), a daily limit, no combat power from ads, and the same privacy and consent review as payments; design and balance it with 2.0 (payments and balance), since a stamina refill changes the economy. The ad provider, its rules for browser games and the consent banner are open questions.
 
 ## Later patches and ideas
+
+### Town and marriages (Avi, 2026-12-03; no patch yet)
+
+Avi: "in the future, like a town where we can see all the gladiator houses, and gladiator can get married with each other. The marriage costs money, and it gives special titles and other cosmetic things." A town view of every gladiator's home (building on the 2.0 Homes), and marriage between two gladiators that costs money and grants special titles and cosmetics. Open: whether the cost is game gold or a real-money purchase, how both players agree, and what a divorce does. Designs and mockups first.
 
 ### Prize draws (Avi, 2026-12-02; 2.1)
 

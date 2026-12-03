@@ -77,6 +77,16 @@
       "id": "christmas-deer",
       "title": "A Christmas deer",
       "body": "A deer that follows your gladiator, for sale in the Supporter shop only in December. After 31 December it leaves the shop until next Christmas; if you bought it, it stays yours. Like every paid item, it gives no combat bonus."
+    },
+    {
+      "id": "axe-polearm",
+      "title": "A polearm with an axe head",
+      "body": "A new two-handed weapon: a long polearm topped with an axe head."
+    },
+    {
+      "id": "town-and-marriage",
+      "title": "A town of homes, and marriages",
+      "body": "Later: a town where you can see every gladiator's home, and gladiators can marry each other. A wedding costs money and brings special titles and looks."
     }
   ]
 }

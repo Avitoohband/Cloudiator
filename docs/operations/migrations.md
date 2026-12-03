@@ -18,8 +18,12 @@ migration SHA-256 is `91ad8e458c3bf9bcf070b5f0f96df44133ae74398e9ddea50166ed5ee7
   published pass the milestone guard refuses it and the push fails. Each restatement from its latest source with only the deer
   added: `clear_unowned_season_looks` and `revoke_entitlement` (SQL40), `set_looks` (SQL49), `project_character` (SQL51) and the
   owner read `public.owner_state` (SQL51, its owned-looks list); `guard_season_pass` (SQL40) publishes a complete pass of five
-  milestones, not four. Checkout, the sale phase and the Season pass read already use `sales_end_at`. The shared contracts
-  (`SEASON_REWARDS`, `PET_LOOKS`, `PaidLooks`) admit the deer; `game-command` checks `claim-season-reward` and `set-looks` with them.
+  milestones, not four. In the database, checkout, the sale phase and the Season pass read already use `sales_end_at`; the client
+  does not. Its parser (`src/lib/api/season-pass.ts`, as in the 2.0.1 client) accepts exactly four rewards and a sale that ends
+  exactly 2 days before the pass, so a published pass with the deer or an early sale end is unavailable to it until 2.0.2's
+  client changes that parser. The client also reads each boundary only as a UTC midnight, which the database does not check for
+  `sales_end_at`, so a sale end must be published as one. The shared contracts (`SEASON_REWARDS`, `PET_LOOKS`, `PaidLooks`) admit
+  the deer; `game-command` checks `claim-season-reward` and `set-looks` with them.
 - **Generation.** The labelled stack was reset to M47 (`db reset --local --no-seed --yes`); its fingerprint (3,031 lines), access
   audit (1,208 rows) and history (47 entries) matched the sealed M47 `replay2` files byte for byte. A rolled-back provenance check
   (`provenance.mjs`) showed the latest sources' CHECKs and view reproduce the installed definitions, and `bodies.mjs` that the five
@@ -56,15 +60,27 @@ migration SHA-256 is `91ad8e458c3bf9bcf070b5f0f96df44133ae74398e9ddea50166ed5ee7
   files (821 s), with `CLOUDIATOR_EDGE_ENV=.env.edge.fake.local` so the fake-PayPal Edge cases run (a first full run without it
   skipped those 23 and passed the other 1,102). Vitest 4,567/4,567 in 326 files; typecheck passed (TypeScript, eight Edge
   entrypoint checks, six Deno tests).
+- **Deviations from the workflow.** The first RED run on M47 (`db-red-on-m47.log`, run directly, not through the settling wrapper)
+  overlapped an Edge container recreate (StartedAt 14:34:06 before, 15:04:34 after); AGENTS.md says to discard such a run and rerun
+  it. It was rerun in the fix round: a fresh reset up to M47 (`db reset --local --no-seed --yes --version 20261202165635`; its
+  fingerprint, audit and 47-entry history byte-equal to the M47 baseline), then the same two files through the settling wrapper
+  with Edge stable (StartedAt 16:02:04 before and after): the same seven cases failed for the same reasons and 19 passed, among
+  them the file-only "ships M48…" case, which passes once the migration file exists (`db-red-on-m47-rerun.log`; both logs kept).
+  A clean reset then restored M48, byte-equal to `replay2`. Reader provenance: `readback.mjs` was edited after its first use (the
+  replay1 readback) so that it records, instead of throwing on, a differing body for the economy control run; the earlier readers
+  and scripts (`capture.mjs`, `bodies.mjs`, `provenance.mjs`, the compose, generate and complete scripts) were not hashed before
+  they first ran. Their hashes were recorded before the economy-chain and `replay2` readbacks and still verify
+  (`reader-hashes.txt`); the fix round's scripts were hashed before use (`reader-hashes-fix1.txt`).
 - **Release** (each step needs Avi's go): with M47 in linked history, `db push --dry-run --skip-vault --agent no --output-format
   json` must list exactly M48 (`dryRun` true, `upToDate` false, empty `seeds` and `roles`), then `db push --skip-vault`; verify it
   in linked history. Push while the Winter pass is still a draft, in a quiet window: the five CHECK replacements take ACCESS
   EXCLUSIVE on `entitlement_products`, `season_passes`, `season_pass_milestones`, `entitlements` and `gladiators` while they check
-  the existing rows, and the view replacement on `owner_state`. Then deploy `game-command` (shared contracts) and the client that
-  shows five rewards (2.0.2 Task 5): the 2.0.1 client accepts exactly four rewards, so the Season pass read is unavailable to it
-  once M48 is in. Read-back: `select count(*) from private.season_pass_milestones m join private.season_passes s on s.id=m.season_id
-  where s.access_sku='season-pass-winter'` is 5 and the pass is still `draft`. Publish with the sale end as in
-  [Publishing the Winter pass](payments.md#publishing-the-winter-pass).
+  the existing rows, and the view replacement on `owner_state`. Pushing M48 alone is safe for the 2.0.1 client while the pass is
+  a draft: the Season pass read answers `phase: 'empty'` with no season, which that client accepts. Deploy `game-command` (shared
+  contracts). Read-back: `select count(*) from private.season_pass_milestones m join private.season_passes s on s.id=m.season_id
+  where s.access_sku='season-pass-winter'` is 5 and the pass is still `draft`. The gate is publishing the pass, not pushing M48:
+  publish only after the 2.0.2 client, which accepts five rewards and an early sale end, is live, with a UTC-midnight sale end, as
+  in [Publishing the Winter pass](payments.md#publishing-the-winter-pass).
 
 ## Level-30 switch with work in progress (M47, patch 2.0.1), verified locally only
 

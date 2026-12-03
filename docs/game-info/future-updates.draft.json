@@ -97,6 +97,21 @@
       "id": "auto-stamina-potions",
       "title": "Drink stamina potions automatically",
       "body": "A switch on My gladiator will let your gladiator drink his own stamina potions when the next activity needs more stamina, instead of resting. The limit of two stamina potions per game day stays."
+    },
+    {
+      "id": "bigger-daily-reward",
+      "title": "A bigger daily reward",
+      "body": "The daily reward will pay more gold, and more as your gladiator levels up. Day 7 will bring a supply chest with stamina and health potions, salvage and renown."
+    },
+    {
+      "id": "easier-friends",
+      "title": "Friends that are easier to find",
+      "body": "You will be able to add a friend from any gladiator's profile, including when you click them in the camp. A new friend request will play a sound and show a short note, and My gladiator will get a Friends button."
+    },
+    {
+      "id": "more-game-sounds",
+      "title": "More sounds in the game",
+      "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music."
     }
   ]
 }

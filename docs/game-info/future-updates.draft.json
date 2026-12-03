@@ -67,6 +67,11 @@
       "id": "merchant-shop-button",
       "title": "Merchants talk, then open their shop",
       "body": "Clicking the Healer will show what she says, with a Shop button in her speech bubble to open Potions. Potions are also in Shops under Potions."
+    },
+    {
+      "id": "more-pets",
+      "title": "More pets",
+      "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog. Like every paid item, they give no combat bonus."
     }
   ]
 }

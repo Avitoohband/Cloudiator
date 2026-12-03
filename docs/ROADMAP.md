@@ -157,6 +157,7 @@ Avi, 2026-12-02, pointing at the patch film's coming-next list: "let's do that, 
 - **Crossover events.** The 2.0 event system runs licensed crossovers; each one waits for the partner's agreement and license.
 - **Prize draws.** Free draws for pet and skin codes, 5 to 10 winners a draw (see [Prize draws](#prize-draws-avi-2026-12-02-21)).
 - **Cleaner menus.** Avi, 2026-12-02: "the menus are too messy, should solve that somehow". All menus (Schedule, Inventory and shops, My gladiator): fewer buttons shown at once, less text, things easier to find, and an even layout. Avi: "the menues should be bigger, and more space in between stuff"; after trying Large menus with Wide he chose to start from there, so Large + Wide becomes the starting default, with more spacing. Mockups over real screenshots first. Placement in 2.1 is *recommended*.
+- **More pets for sale.** Avi, 2026-12-03: "also add pets"; in the form he meant more pets for the Supporter shop. Today the camp dog ($3.99) is the only paid pet. New pets follow the gladiator like the dog and give no combat bonus. Designs first. Placement in 2.1 is *recommended*.
 - **More Ludus Nimbus bots at higher levels.** Avi, 2026-12-02: "for later, more bots are should be added (Ludus Nimbus) to fit with the new game content, higher levels bots." Today's five bots are levels 3 to 12; new ones would fill parties and Arena nights for the level 15–30 dungeons, The Deep's level band and raids. Placement in 2.1 is *recommended* (Avi said "for later").
 
 ## Marketing and ads (planned; not tied to a patch yet)

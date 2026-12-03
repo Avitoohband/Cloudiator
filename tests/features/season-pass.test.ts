@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseSeasonPass } from '../../src/lib/api/season-pass';
+import { parseSeasonPass, SEASON_REWARDS } from '../../src/lib/api/season-pass';
 import { PASS_TEXT, reachableMilestones, seasonReady, seasonUtcBoundary } from '../../src/features/season-pass/season-pass-text';
-import { looksCommand } from '../../src/features/character/looks';
+import { looksCommand, looksFor } from '../../src/features/character/looks';
 import { ownerLooksOf, publicLooksOf } from '../../src/lib/api/looks';
+import { looksText } from '../../src/features/showoff/showoff-text';
 import { createCheckoutFlow } from '../../src/features/supporter/useCheckout';
 import type { CheckoutRequest, CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
 import { ownerFixture } from '../fixtures/domain';
@@ -12,6 +13,7 @@ const milestones = [
   { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
   { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
   { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
+  { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
 ];
 const wire = {
   phase: 'sale', remainingDays: 8, utcDay: '2026-12-19', checkoutOpen: true,
@@ -36,15 +38,56 @@ describe('Season pass client reads', () => {
 
   it('keeps visitor previews public and refuses mismatched reward identities', () => {
     const visitor = parseSeasonPass({ ...wire, progress: null });
-    expect(visitor.season?.rewards.map(reward => reward.sku)).toEqual(['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound']);
+    expect(visitor.season?.rewards.map(reward => reward.sku)).toEqual(['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer']);
     expect(seasonReady(visitor)).toBe(false);
     const tampered = structuredClone(wire);
     tampered.progress.rewards[0].sku = 'ember-hound';
     expect(() => parseSeasonPass(tampered)).toThrow();
   });
+
+  it('accepts exactly the five published milestones and refuses an unknown sixth', () => {
+    expect(parseSeasonPass(wire).season?.rewards).toHaveLength(5);
+    const sixth = { track: 'cosmetic', milestoneId: 'gold-hound', requiredDays: 25, sku: 'gold-hound' };
+    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: [...milestones, sixth] } })).toThrow();
+    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: milestones.slice(0, 4) } })).toThrow();
+    const wrongDay = milestones.map(row => row.sku === 'christmas-deer' ? { ...row, requiredDays: 21 } : row);
+    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: wrongDay } })).toThrow();
+  });
+
+  it('pass_shows_deer_at_25_days: the cosmetic track lists Ember banner 7, Ember hound 21, Christmas deer 25', () => {
+    const cosmetic = parseSeasonPass(wire).season!.rewards.filter(reward => reward.track === 'cosmetic')
+      .sort((a, b) => a.requiredDays - b.requiredDays).map(reward => [reward.sku, reward.requiredDays]);
+    expect(cosmetic).toEqual([['ember-banner', 7], ['ember-hound', 21], ['christmas-deer', 25]]);
+    expect(SEASON_REWARDS['christmas-deer'].name).toBe('Christmas deer');
+  });
+
+  it('accepts an early sale end (at least two days before the pass ends) and refuses a late or backwards one', () => {
+    const early = { ...wire.season, startsAt: '2026-12-10T00:00:00+00:00', salesEndAt: '2027-01-01T00:00:00+00:00',
+      endsAt: '2027-01-07T00:00:00+00:00', claimsEndAt: '2027-01-14T00:00:00+00:00' };
+    expect(parseSeasonPass({ ...wire, season: early, progress: null }).season?.salesEndAt).toBe('2027-01-01T00:00:00+00:00');
+    const late = { ...early, salesEndAt: '2027-01-06T00:00:00+00:00' };
+    expect(() => parseSeasonPass({ ...wire, season: late, progress: null })).toThrow();
+    const backwards = { ...early, salesEndAt: '2026-12-10T00:00:00+00:00' };
+    expect(() => parseSeasonPass({ ...wire, season: backwards, progress: null })).toThrow();
+    const offBoundary = { ...early, salesEndAt: '2027-01-01T06:00:00+00:00' };
+    expect(() => parseSeasonPass({ ...wire, season: offBoundary, progress: null })).toThrow();
+  });
 });
 
 describe('Season pass Looks', () => {
+  it('owned_deer_can_be_worn_and_follows: Looks offers the deer only when owned and projects it publicly', () => {
+    const owned = ownerLooksOf({ banner: 'none', pet: 'christmas-deer', owned: ['christmas-deer'], bagSlotsBought: 0 });
+    expect(owned).toMatchObject({ pet: 'christmas-deer', owned: ['christmas-deer'] });
+    expect(ownerLooksOf({ banner: 'none', pet: 'christmas-deer', owned: [], bagSlotsBought: 0 })?.pet).toBeNull();
+    expect(publicLooksOf({ banner: 'none', pet: 'christmas-deer' })).toEqual({ banner: null, pet: 'christmas-deer' });
+    expect(looksFor({ ...ownerFixture, looks: owned })).toMatchObject({ pet: 'christmas-deer', pets: ['christmas-deer'] });
+    expect(looksCommand({ ...ownerFixture, looks: ownerLooksOf({ banner: 'none', pet: null, owned: ['christmas-deer'], bagSlotsBought: 0 }) }, { pet: 'christmas-deer' }, wire.season.id))
+      .toEqual({ kind: 'set-looks', operationId: wire.season.id, banner: 'none', pet: 'christmas-deer' });
+    const unowned = { ...ownerFixture, looks: ownerLooksOf({ banner: 'none', pet: null, owned: [], bagSlotsBought: 0 }) };
+    expect(looksCommand(unowned, { pet: 'christmas-deer' }, wire.season.id)).toBeNull();
+    expect(looksText({ banner: null, pet: 'christmas-deer' })).toBe('Looks: Christmas deer.');
+  });
+
   it('allows owned looks explicitly, projects only equipped variants, and refuses a revoked hound', () => {
     const looks = ownerLooksOf({ banner: 'oak-banner', pet: 'ember-hound', owned: ['oak-banner', 'pine-banner', 'invalid'], bagSlotsBought: 0 });
     expect(looks).toEqual({ banner: 'oak-banner', pet: null, owned: ['oak-banner', 'pine-banner'], bagSlotsBought: 0 });

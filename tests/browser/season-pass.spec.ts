@@ -10,6 +10,8 @@ import type { OrderStatus } from '../../supabase/functions/_shared/contracts/pay
 import type { SupporterShopRead } from '../../src/lib/api/payments';
 
 const DAY = 86_400_000, START = Date.UTC(2026, 11, 1), END = START + 28 * DAY;
+/** An early sale end (2.0.2): sales stop 5 days before the pass ends, not 2. */
+const SALES_END_EARLY = END - 5 * DAY;
 const id = 'c7f25250-fe5a-48a2-9d3d-7ce2b869131f';
 const sku = 'season-pass-winter';
 const iso = (time: number) => new Date(time).toISOString();
@@ -18,6 +20,7 @@ const rewards = [
   { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
   { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
   { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
+  { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
 ];
 const gift = (page: Page) => page.locator('[data-daily-reward-button]');
 const panel = (page: Page) => page.locator('[data-daily-reward-panel]');
@@ -25,7 +28,7 @@ const tab = (page: Page, name: string) => panel(page).getByRole('tab', { name, e
 const payPal = `${SUPABASE_URL}/season-paypal`;
 
 async function setup(page: Page, options: { progress?: number; now?: number; visitor?: boolean; empty?: boolean; readError?: boolean;
-  failDay?: boolean; dailyDone?: boolean; status?: OrderStatus; paused?: boolean; url?: string; name?: string; equipped?: boolean } = {}) {
+  failDay?: boolean; dailyDone?: boolean; status?: OrderStatus; paused?: boolean; url?: string; name?: string; equipped?: boolean; earlySaleEnd?: boolean } = {}) {
   const context = page.context(), user = options.visitor ? null : await seedSession(context);
   const now = options.now ?? START + 6 * DAY, orderId = randomUUID(), nextDayAtMs = now + DAY;
   const owner = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(now / 4_800_000) };
@@ -86,8 +89,8 @@ async function setup(page: Page, options: { progress?: number; now?: number; vis
     const utcDay = iso(now).slice(0, 10);
     requests.push(utcDay);
     if (readError) return route.fulfill({ ...answer, status: 503, json: { message: 'Unavailable' } });
-    const phase = now < END - 2 * DAY ? 'sale' : now < END ? 'active' : now < END + 7 * DAY ? 'grace' : 'archived';
-    const season = { id, title: 'Winter pass', sku, startsAt: iso(START), salesEndAt: iso(END - 2 * DAY),
+    const phase = now < (options.earlySaleEnd ? SALES_END_EARLY : END - 2 * DAY) ? 'sale' : now < END ? 'active' : now < END + 7 * DAY ? 'grace' : 'archived';
+    const season = { id, title: 'Winter pass', sku, startsAt: iso(START), salesEndAt: iso(options.earlySaleEnd ? SALES_END_EARLY : END - 2 * DAY),
       endsAt: iso(END), claimsEndAt: iso(END + 7 * DAY), amountMinor: 499, currency: 'USD', rewards };
     const progress = user && { claimedDays, claimedToday, dayClaimable: now < END && !claimedToday,
       access: status === 'paid' ? 'active' : status === 'refunded' ? 'revoked' : 'none',
@@ -182,6 +185,28 @@ test.describe('Season pass in the live camp', () => {
     await expect(panel(page).getByRole('button', { name: 'Claim reward, Ember banner' })).toBeVisible();
     await expect(panel(page).getByRole('tab', { name: 'Cosmetic track', exact: true })).toBeFocused();
     expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('pass_shows_deer_at_25_days: the cosmetic track lists Ember banner 7, Ember hound 21 and Christmas deer 25', async ({ page }) => {
+    await setup(page, { progress: 3 });
+    await gift(page).click();
+    await tab(page, 'Season pass').click();
+    await tab(page, 'Cosmetic track').click();
+    const rows = panel(page).getByRole('tabpanel', { name: 'Season pass', exact: true });
+    for (const [name, day] of [['Ember banner', 7], ['Ember hound', 21], ['Christmas deer', 25]] as const) {
+      await expect(rows.getByText(name, { exact: true })).toBeVisible();
+      await expect(rows.getByText(`Day ${day}`, { exact: true })).toBeVisible();
+    }
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('an early sale end shows in the pass and checkout stays open before it', async ({ page }) => {
+    await setup(page, { progress: 13, now: START + 20 * DAY, earlySaleEnd: true });
+    await gift(page).click();
+    await tab(page, 'Season pass').click();
+    await tab(page, 'Cosmetic track').click();
+    await expect(panel(page)).toContainText('Sales end 24 December, 00:00 UTC');
+    await expect(panel(page).getByRole('button', { name: 'Get cosmetic track' })).toBeVisible();
   });
 
   test('the scrollable pass fits under wrapped corner controls at 360 px', async ({ page }) => {

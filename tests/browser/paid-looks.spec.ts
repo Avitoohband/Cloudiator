@@ -12,7 +12,7 @@ test.describe('paid Looks in Worn equipment', () => {
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
     const looks = menu.getByRole('region', { name: 'Looks', exact: true });
     await expect(sectionStrip(menu).getByRole('button', { name: /^Go to section:/ })).toHaveCount(5);
-    await expect(looks).toContainText('No pet yet'); await expect(looks.getByRole('button', { name: 'Arena banner', exact: true })).toHaveCount(0);
+    await expect(looks).toContainText('No pet yet'); await expect(looks.getByRole('button', { name: 'Christmas deer', exact: true })).toHaveCount(0); await expect(looks.getByRole('button', { name: 'Arena banner', exact: true })).toHaveCount(0);
     await expect(looks.getByRole('button', { name: '✦ Open my Showoff card' })).toBeVisible();
     await looks.getByRole('group', { name: 'Banner', exact: true }).getByRole('button', { name: 'None', exact: true }).click(); expect(flow.commands).toHaveLength(0);
     await looks.getByRole('button', { name: 'Camp dog: in the Supporter shop ›', exact: true }).click();
@@ -46,6 +46,24 @@ test.describe('paid Looks in Worn equipment', () => {
     await expect.poll(() => page.evaluate(() => window.__cloudiatorCamp?.state()?.pets.length)).toBe(1);
     flow.setOrder('refunded'); await sync.nextSyncPoll();
     await expect(looks.getByRole('button', { name: 'Camp dog', exact: true })).toHaveCount(0); await expect(looks).toContainText('No pet yet');
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorCamp?.state()?.pets.length)).toBe(0);
+  });
+  test('owned_deer_can_be_worn_and_follows: Looks offers the Christmas deer only when owned; the camp draws its frames', async ({ page, context }) => {
+    const flow = await supporterFlow(context, { owned: ['camp-dog'] });
+    flow.owner.looks!.owned.push('christmas-deer'); flow.publish();
+    await page.goto('/game/'); await campReady(page);
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment'), looks = menu.getByRole('region', { name: 'Looks', exact: true });
+    const pet = looks.getByRole('group', { name: 'Pet', exact: true });
+    const deer = pet.getByRole('button', { name: 'Christmas deer', exact: true });
+    await expect(deer).toHaveAttribute('aria-pressed', 'false');
+    await deer.click(); await expect(deer).toHaveAttribute('aria-pressed', 'true');
+    await expect(looks.locator('p', { hasText: /^Christmas deer$/ })).toBeVisible();
+    expect(flow.commands.at(-1)).toMatchObject({ kind: 'set-looks', pet: 'christmas-deer' });
+    await expect.poll(() => page.evaluate(() => window.__cloudiatorCamp?.state()?.pets.some(entry => entry.frame.startsWith('pet-christmas-deer/')) ?? false)).toBe(true);
+    await looks.getByRole('button', { name: /Open my Showoff card/ }).click();
+    await expect(page.locator('[data-showoff] [data-showoff-pet="christmas-deer"]')).toBeVisible();
+    await page.locator('[data-showoff]').getByRole('button', { name: 'Close' }).click();
+    await pet.getByRole('button', { name: 'None', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__cloudiatorCamp?.state()?.pets.length)).toBe(0);
   });
 });

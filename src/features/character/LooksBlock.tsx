@@ -5,7 +5,7 @@ import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { SKINS } from '@domain/skins';
 import { ACTION_LIMIT_TEXT, DAILY_CHANGES_TEXT, keepsAttempt } from '@/lib/api/command-attempt';
-import { isSeasonBanner, SEASON_REWARDS } from '@/lib/api/season-pass';
+import { isSeasonBanner, isSeasonPet, SEASON_REWARDS } from '@/lib/api/season-pass';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { AtlasIcon } from '../shops/ShopArt';
 import { ActorPortrait } from './ActorPortrait';
@@ -77,13 +77,13 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
     </div>
     <div className={styles.row}>
       <span className={styles.slot} aria-hidden="true">{looks.pet === 'camp-dog' ? <ItemIcon catalogId="camp-dog" />
-        : looks.pet === 'ember-hound' ? <AtlasIcon frame="ember-hound" size={28} /> : '—'}</span>
-      <div className={styles.content}><h5>Pet</h5><p>{looks.pet === 'ember-hound' ? SEASON_REWARDS['ember-hound'].name
-        : looks.dog ? looks.pet === 'none' ? 'None · you own the camp dog' : 'Camp dog · follows your gladiator in the camp' : looks.hound ? 'None' : 'No pet yet'}</p>
+        : isSeasonPet(looks.pet) ? <AtlasIcon frame={looks.pet} size={28} /> : '—'}</span>
+      <div className={styles.content}><h5>Pet</h5><p>{isSeasonPet(looks.pet) ? SEASON_REWARDS[looks.pet].name
+        : looks.dog ? looks.pet === 'none' ? 'None · you own the camp dog' : 'Camp dog · follows your gladiator in the camp' : looks.pets.length ? 'None' : 'No pet yet'}</p>
         <div className={styles.chips} role="group" aria-label="Pet">
           {chip('None', looks.pet === 'none', { pet: 'none' })}
           {looks.dog && chip('Camp dog', looks.pet === 'camp-dog', { pet: 'camp-dog' })}
-          {looks.hound && chip(SEASON_REWARDS['ember-hound'].name, looks.pet === 'ember-hound', { pet: 'ember-hound' })}
+          {looks.pets.map(pet => chip(SEASON_REWARDS[pet].name, looks.pet === pet, { pet }))}
         </div>
         {!looks.dog && <button className={styles.link} type="button" onClick={() => openShop()}>Camp dog: in the Supporter shop ›</button>}
       </div>

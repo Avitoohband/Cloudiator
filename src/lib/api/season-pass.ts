@@ -5,12 +5,15 @@ export const SEASON_REWARDS = {
   'pine-banner': { track: 'free', requiredDays: 21, name: 'Pine banner' },
   'ember-banner': { track: 'cosmetic', requiredDays: 7, name: 'Ember banner' },
   'ember-hound': { track: 'cosmetic', requiredDays: 21, name: 'Ember hound' },
+  'christmas-deer': { track: 'cosmetic', requiredDays: 25, name: 'Christmas deer' },
 } as const;
 export type SeasonRewardSku = keyof typeof SEASON_REWARDS;
-export type SeasonBanner = Exclude<SeasonRewardSku, 'ember-hound'>;
+/** The pass's pet rewards; every other reward is a banner. */
+export type SeasonPet = 'ember-hound' | 'christmas-deer';
+export type SeasonBanner = Exclude<SeasonRewardSku, SeasonPet>;
 export type SeasonTrack = 'free' | 'cosmetic';
 export type SeasonSku = Extract<Sku, `season-pass-${string}`>;
-export type SeasonReward = { track: SeasonTrack; milestoneId: SeasonRewardSku; requiredDays: 7 | 21; sku: SeasonRewardSku };
+export type SeasonReward = { track: SeasonTrack; milestoneId: SeasonRewardSku; requiredDays: 7 | 21 | 25; sku: SeasonRewardSku };
 export type SeasonMilestone = SeasonReward & { claimed: boolean; claimable: boolean };
 type Phase = 'empty' | 'sale' | 'active' | 'grace' | 'archived';
 export type SeasonPass = {
@@ -25,7 +28,8 @@ export type SeasonPass = {
 };
 
 export const isSeasonReward = (value: unknown): value is SeasonRewardSku => typeof value === 'string' && Object.hasOwn(SEASON_REWARDS, value);
-export const isSeasonBanner = (value: unknown): value is SeasonBanner => isSeasonReward(value) && value !== 'ember-hound';
+export const isSeasonPet = (value: unknown): value is SeasonPet => value === 'ember-hound' || value === 'christmas-deer';
+export const isSeasonBanner = (value: unknown): value is SeasonBanner => isSeasonReward(value) && !isSeasonPet(value);
 
 const phases: readonly Phase[] = ['empty', 'sale', 'active', 'grace', 'archived'];
 const dayMs = 86_400_000;
@@ -49,7 +53,7 @@ function parseRewards(value: unknown): SeasonReward[] {
   });
 }
 
-/** Accept only the published four milestones and the bounded server-calculated progress. */
+/** Accept only the published five milestones and the bounded server-calculated progress. */
 export function parseSeasonPass(raw: unknown): SeasonPass {
   if (!record(raw) || !phases.includes(raw.phase as Phase) || !utcDate(raw.utcDay)
     || !integer(raw.remainingDays, 28) || typeof raw.checkoutOpen !== 'boolean') throw unavailable();
@@ -63,7 +67,7 @@ export function parseSeasonPass(raw: unknown): SeasonPass {
     || !isSeasonPassSku(season.sku) || !boundary(season.startsAt) || !boundary(season.salesEndAt) || !boundary(season.endsAt)
     || !boundary(season.claimsEndAt) || !integer(season.amountMinor, 1_000_000) || !season.amountMinor || season.currency !== 'USD'
     || Date.parse(season.endsAt) - Date.parse(season.startsAt) !== 28 * dayMs
-    || Date.parse(season.endsAt) - Date.parse(season.salesEndAt) !== 2 * dayMs
+    || !(Date.parse(season.salesEndAt) > Date.parse(season.startsAt) && Date.parse(season.endsAt) - Date.parse(season.salesEndAt) >= 2 * dayMs)
     || Date.parse(season.claimsEndAt) - Date.parse(season.endsAt) !== 7 * dayMs) throw unavailable();
   const rewards = parseRewards(season.rewards);
   let progress: SeasonPass['progress'] = null;

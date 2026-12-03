@@ -241,17 +241,22 @@ describe('Supporter icons and existing art', () => {
 });
 
 describe('pet art review sheet', () => {
-  it('writes every source and mirrored frame plus both icons at 1x and nearest-neighbour 4x beside a gladiator', () => {
+  // The camp dog's sheet (the default) and the Christmas deer's (--pet christmas-deer), whose icon row puts the deer's
+  // reward icon beside the dog's.
+  it.each([
+    ['camp-dog', [], 'pets', NEW_ICONS],
+    ['christmas-deer', ['--pet', 'christmas-deer'], 'pets-christmas-deer', ['christmas-deer', 'camp-dog']],
+  ])('writes every %s source and mirrored frame plus its icons at 1x and nearest-neighbour 4x beside a gladiator', (id, args, prefix, icons) => {
     const out = mkdtempSync(join(tmpdir(), 'cloudiator-pets-'));
     try {
-      execFileSync(process.execPath, [join(ROOT, 'assets/source/tools/review-sheets.mjs'), '--pets', out]);
-      const normal = decodePng(readFileSync(join(out, 'pets-1x.png')));
-      const big = decodePng(readFileSync(join(out, 'pets-4x.png')));
+      execFileSync(process.execPath, [join(ROOT, 'assets/source/tools/review-sheets.mjs'), '--pets', out, ...args]);
+      const normal = decodePng(readFileSync(join(out, `${prefix}-1x.png`)));
+      const big = decodePng(readFileSync(join(out, `${prefix}-4x.png`)));
       expect([big.width, big.height]).toEqual([normal.width * 4, normal.height * 4]);
       // 12 labelled action/direction rows, each with a 64px gladiator, then all 64px pet frames. The last row holds the icons.
       expect([normal.width, normal.height]).toEqual([448, 13 * 74]);
       const manifest = readJson(join(PUBLIC, 'manifest.json'));
-      const pet = manifest.pets[0];
+      const pet = manifest.pets.find((entry: { id: string }) => entry.id === id);
       const atlas = manifest.atlases.pets;
       const table = readJson(join(PUBLIC, atlas.data));
       const image = decodePng(readFileSync(join(PUBLIC, atlas.image)));
@@ -275,13 +280,13 @@ describe('pet art review sheet', () => {
       const iconAtlas = manifest.atlases.icons;
       const iconTable = readJson(join(PUBLIC, iconAtlas.data));
       const iconImage = decodePng(readFileSync(join(PUBLIC, iconAtlas.image)));
-      NEW_ICONS.forEach((id, index) => {
-        const rect = iconTable.frames[id].frame;
+      icons.forEach((icon, index) => {
+        const rect = iconTable.frames[icon].frame;
         for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
           const from = ((rect.y + y) * iconImage.width + rect.x + x) * 4;
           if (iconImage.rgba[from + 3] === 0) continue;
           const to = ((12 * 74 + 34 + y) * normal.width + index * 64 + 24 + x) * 4;
-          if (!Buffer.from(normal.rgba.subarray(to, to + 4)).equals(iconImage.rgba.subarray(from, from + 4))) mismatches.push(`${id} ${x},${y}`);
+          if (!Buffer.from(normal.rgba.subarray(to, to + 4)).equals(iconImage.rgba.subarray(from, from + 4))) mismatches.push(`${icon} ${x},${y}`);
         }
       });
       expect(mismatches).toEqual([]);

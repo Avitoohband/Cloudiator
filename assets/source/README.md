@@ -20,6 +20,7 @@ was replaced by this route on purpose. Task 11 records this as an approved devia
 | `node assets/source/tools/review-sheets.mjs` | Rewrite the review images in `docs/operations/art-review/`. |
 | `node assets/source/tools/review-sheets.mjs --appearance [dir]` | Write only the appearance sheets (male and female bodies with each hair style, idle and walk, 1× and 4×, three colour sets, armour alignment) to `dir`, by default `node_modules/.cache/appearance-sheets/` (not committed). |
 | `node assets/source/tools/review-sheets.mjs --pets [dir]` | Write the camp dog's idle, walk and sit frames in all four directions beside a gladiator, and the Supporter Banner and dog icons, at 1× and 4× to `dir` (default `docs/operations/art-review/pets/`). |
+| `node assets/source/tools/review-sheets.mjs --pets [dir] --pet <id>` | Write the same sheet for another companion, such as `christmas-deer`, as `pets-<id>-1x.png` and `pets-<id>-4x.png`, with its reward icon beside the dog's. |
 | `node assets/source/tools/review-sheets.mjs --season-pass [dir]` | Write the Ember hound's idle, walk and sit frames in all four directions beside a gladiator, all four reward icons and the three equipped banners, at 1× and 4× to `dir` (default `docs/operations/art-review/season-pass/`). |
 | `node assets/source/tools/review-sheets.mjs --camp-scenery [dir]` | Write animal poses, town silhouettes and every Christmas prop at 1× and 4× to `dir` (default `docs/operations/art-review/camp-scenery/`). |
 | `node assets/source/tools/render-map.mjs <map> <out.png> [scale] [--actors]` | Render one map offline. |
@@ -93,8 +94,8 @@ Decoded stereo RMS in dBFS (100 ms before, 100 ms centered on, 100 ms after the 
   NPC clothing, the porter's shoulder crate and troll features.
 - `generators/gladiator.mjs`, `npcs.mjs`, `creatures.mjs`: actor packages.
 - `generators/skins.mjs`: the original Ashroad Ronin, Threadstep Ninja, Bellgrove Guardian and Copper Lantern costumes. Copper Lantern pairs charcoal cloth and teal wraps with an asymmetric copper plate and a shuttered amber hip lantern. The fixed palettes and details follow the same pose, depth slots and anchors in both body fits. Costume cells are packed after the existing gladiator cells.
-- `generators/pets.mjs`: the camp dog and Ember hound (idle, walk and sit, SE/NE plus mirrored SW/NW, at the gladiator's walk speed).
-- `generators/season-looks.mjs`: Season pass reward icons, equipped Showoff banners and manifest look IDs. Oak uses leaf-green cloth and an oak emblem, Pine uses teal cloth and a conifer, and Ember uses red cloth and a flame.
+- `generators/pets.mjs`: the camp dog, Ember hound and Christmas deer (idle, walk and sit, SE/NE plus mirrored SW/NW, at the gladiator's walk speed). The deer, the Winter pass reward of patch 2.0.2, ports the concept Avi saw on 2026-12-03: the dog's outline and browns, antlers, a red scarf with a gold bell and a red nose. Its sit is a deer's rest, legs folded under it.
+- `generators/season-looks.mjs`: Season pass reward icons, equipped Showoff banners and manifest look IDs. Oak uses leaf-green cloth and an oak emblem, Pine uses teal cloth and a conifer, and Ember uses red cloth and a flame. The Christmas deer's icon is its face, like the dog's, with antlers, a red nose and the scarf and bell.
 - `generators/camp-animals.mjs`: original camp wildlife poses and the plain-coated dog rig variant.
 - `generators/christmas.mjs`: static Christmas tree, ground snow, palisade lights and wreaths.
 - `generators/tiles.mjs`: corner-based 64×32 isometric autotiles. There are 16 masks per environment.

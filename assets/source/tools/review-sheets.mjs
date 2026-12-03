@@ -9,6 +9,8 @@
 //   node assets/source/tools/review-sheets.mjs --appearance [dir]
 // With --pets it writes only the camp dog and Supporter icon sheets, at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --pets [dir]
+// With --pet <id> as well it writes that companion's sheet (pets-<id>-1x.png and -4x.png), its reward icon beside the dog's:
+//   node assets/source/tools/review-sheets.mjs --pets [dir] --pet christmas-deer
 // With --season-pass it writes the banner art, reward icons, and hound in all facings at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --season-pass [dir]
 // With --camp-scenery it writes the optional holiday props, animal poses and civilian samples at 1x and 4x:
@@ -40,6 +42,8 @@ const flag = process.argv.indexOf('--appearance');
 const APPEARANCE = flag >= 0;
 const petFlag = process.argv.indexOf('--pets');
 const PETS = petFlag >= 0;
+const companionFlag = process.argv.indexOf('--pet');
+const COMPANION = companionFlag >= 0 ? process.argv[companionFlag + 1] : 'camp-dog';
 const seasonFlag = process.argv.indexOf('--season-pass');
 const SEASON_PASS = seasonFlag >= 0;
 const sceneryFlag = process.argv.indexOf('--camp-scenery');
@@ -140,8 +144,9 @@ if (PETS || SEASON_PASS) {
   const [layers, [skin, cloth, hair]] = loadouts['sword-shield'];
   const tints = { skin, cloth, hair };
   const rows = [];
-  const companionId = SEASON_PASS ? manifest.looks['ember-hound'].pet : 'camp-dog';
+  const companionId = SEASON_PASS ? manifest.looks['ember-hound'].pet : COMPANION;
   const pet = manifest.pets.find(entry => entry.id === companionId);
+  if (!pet) throw new Error(`unknown companion ${companionId}`);
   for (const [action, dirs] of Object.entries(pet.animations)) {
     for (const dir of ['se', 'sw', 'ne', 'nw']) {
       const { source, flipX } = manifest.directions[dir];
@@ -160,13 +165,15 @@ if (PETS || SEASON_PASS) {
     rows.push(looks.map(look => cell(look.label, frame('icons', manifest.icons[look.icon]), false, 24, 24)));
     rows.push(looks.filter(look => look.banner).map(look => cell(look.label, frame('looks', look.banner), false, 16, 8)));
   } else {
+    const [lookId, look] = Object.entries(manifest.looks).find(([, entry]) => entry.pet === companionId) ?? [];
     rows.push([
-      cell('BANNER', frame('icons', manifest.icons['supporter-banner']), false, 24, 24),
+      look ? cell(lookId.replaceAll('-', ' ').toUpperCase(), frame('icons', manifest.icons[look.icon]), false, 24, 24)
+        : cell('BANNER', frame('icons', manifest.icons['supporter-banner']), false, 24, 24),
       cell('DOG', frame('icons', manifest.icons['camp-dog']), false, 24, 24),
     ]);
   }
   const sheet = grid(rows, [64, 74], ['sand1', 'sand2']);
-  const prefix = SEASON_PASS ? 'season-pass' : 'pets';
+  const prefix = SEASON_PASS ? 'season-pass' : companionId === 'camp-dog' ? 'pets' : `pets-${companionId}`;
   save(`${prefix}-1x.png`, sheet, 1);
   save(`${prefix}-4x.png`, sheet, 4);
   process.exit(0);

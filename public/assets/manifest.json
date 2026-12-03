@@ -147,10 +147,10 @@
    "kind": "actor"
   },
   "pets": {
-   "image": "actors/pets.6bd3eea5d1.png",
+   "image": "actors/pets.bf6e27a7c2.png",
    "data": "actors/pets.json",
    "width": 768,
-   "height": 256,
+   "height": 384,
    "kind": "actor"
   },
   "camp": {
@@ -287,7 +287,7 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.967129f52e.png",
+   "image": "ui/icons.7a34e551eb.png",
    "data": "ui/icons.json",
    "width": 192,
    "height": 144,
@@ -7443,6 +7443,102 @@
    ],
    "loop": true
   },
+  "pet-christmas-deer/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-christmas-deer/idle/se/0",
+    "pet-christmas-deer/idle/se/1",
+    "pet-christmas-deer/idle/se/2",
+    "pet-christmas-deer/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-christmas-deer/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-christmas-deer/idle/ne/0",
+    "pet-christmas-deer/idle/ne/1",
+    "pet-christmas-deer/idle/ne/2",
+    "pet-christmas-deer/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-christmas-deer/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-christmas-deer/walk/se/0",
+    "pet-christmas-deer/walk/se/1",
+    "pet-christmas-deer/walk/se/2",
+    "pet-christmas-deer/walk/se/3",
+    "pet-christmas-deer/walk/se/4",
+    "pet-christmas-deer/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-christmas-deer/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-christmas-deer/walk/ne/0",
+    "pet-christmas-deer/walk/ne/1",
+    "pet-christmas-deer/walk/ne/2",
+    "pet-christmas-deer/walk/ne/3",
+    "pet-christmas-deer/walk/ne/4",
+    "pet-christmas-deer/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-christmas-deer/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-christmas-deer/sit/se/0",
+    "pet-christmas-deer/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "pet-christmas-deer/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-christmas-deer/sit/ne/0",
+    "pet-christmas-deer/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
   "camp-animal-cat/idle/se": {
    "atlas": "camp-animals",
    "frames": [
@@ -10121,6 +10217,32 @@
    "walk": {
     "tilesPerSecond": 1
    }
+  },
+  {
+   "id": "christmas-deer",
+   "name": "Christmas deer",
+   "atlas": "pets",
+   "anchor": {
+    "x": 32,
+    "y": 58
+   },
+   "animations": {
+    "idle": {
+     "se": "pet-christmas-deer/idle/se",
+     "ne": "pet-christmas-deer/idle/ne"
+    },
+    "walk": {
+     "se": "pet-christmas-deer/walk/se",
+     "ne": "pet-christmas-deer/walk/ne"
+    },
+    "sit": {
+     "se": "pet-christmas-deer/sit/se",
+     "ne": "pet-christmas-deer/sit/ne"
+    }
+   },
+   "walk": {
+    "tilesPerSecond": 1
+   }
   }
  ],
  "campSeasonal": {
@@ -10767,6 +10889,7 @@
   "pine-banner": "pine-banner",
   "ember-banner": "ember-banner",
   "ember-hound": "ember-hound",
+  "christmas-deer": "christmas-deer",
   "pve-role-tank": "pve-role-tank",
   "pve-role-summoner": "pve-role-summoner",
   "pve-role-buffer": "pve-role-buffer",
@@ -10841,6 +10964,10 @@
   "ember-hound": {
    "icon": "ember-hound",
    "pet": "ember-hound"
+  },
+  "christmas-deer": {
+   "icon": "christmas-deer",
+   "pet": "christmas-deer"
   }
  },
  "audio": {
@@ -11072,9 +11199,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/pets.6bd3eea5d1.png",
-   "sha256": "6bd3eea5d1832d39881ccf962ad1ce307ff2ff3bc063f7ad27706c081f63b891",
-   "bytes": 7139,
+   "file": "actors/pets.bf6e27a7c2.png",
+   "sha256": "bf6e27a7c2f100d889933b34271d5ee8428809086bdb9c143d8e53fc66d613dc",
+   "bytes": 11612,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
@@ -11092,8 +11219,8 @@
   },
   {
    "file": "actors/pets.json",
-   "sha256": "bac9ddd582da2bd095bea40cb66fc6ceb7d47a05ef83c7af92002cf4da871cda",
-   "bytes": 11311,
+   "sha256": "9a67f09204d1f992258c013a43dd6c562179ca74a11996d4ab1aa72a5ab16264",
+   "bytes": 17013,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
@@ -12454,9 +12581,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.967129f52e.png",
-   "sha256": "967129f52e0ae01ec7c62675e6043dc194ac159d93485065a5f73648758f1f48",
-   "bytes": 6378,
+   "file": "ui/icons.7a34e551eb.png",
+   "sha256": "7a34e551eb47c93d11ca0e313e4d9485b4c293080f1283c4c365b66d8e6c687a",
+   "bytes": 6477,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -12476,8 +12603,8 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "bbdccbec6190a230f2b7e8d03f889cd47d7d3e2a44256c44a8f0db4adccbde62",
-   "bytes": 22181,
+   "sha256": "241d184f23202f5d2437d06a310b855138de6d599170802d76dc0aebe351bb49",
+   "bytes": 22399,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [

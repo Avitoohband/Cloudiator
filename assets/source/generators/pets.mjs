@@ -6,6 +6,7 @@ import { ANCHOR, FRAME, GROUND, clearBorder } from './rig.mjs';
 export const PETS = [
   { id: 'camp-dog', name: 'Camp dog' },
   { id: 'ember-hound', name: 'Ember hound' },
+  { id: 'christmas-deer', name: 'Christmas deer' },
 ];
 
 const POSES = {
@@ -150,7 +151,121 @@ function drawEmberHound(pose, dir) {
   return c;
 }
 
-const renderers = { 'camp-dog': drawDog, 'ember-hound': drawEmberHound };
+const SCARF = shade('crimson1', 'crimson2', 'crimson3');
+
+/** Antler beams and tines as [x0, y0, x1, y1] from the base, two points each (the approved concept, 2026-12-03). */
+const NEAR_ANTLER = [[0, 0, -2, -8], [-1, -3, -4, -5], [-2, -8, -5, -11], [-2, -8, 0, -12], [-1, -6, 1, -8]];
+const FAR_ANTLER = [[3, 0, 5, -7], [4, -3, 7, -5], [5, -7, 4, -10], [5, -7, 7, -9]];
+
+// The Winter pass deer: the camp dog's outline and browns, long legs, antlers, a red scarf with a gold bell and a red nose.
+function drawChristmasDeer(pose, dir) {
+  const c = new PixelCanvas(FRAME, FRAME);
+  const m = () => c.mask();
+  const rear = dir === 'ne';
+  const seated = pose.seated ?? false;
+  const wag = pose.wag ?? 0;
+  const breath = pose.breath ?? 0;
+  // Walking away, the rump is nearer the viewer and the shoulders sit higher, as with the dog.
+  const tilt = rear ? 1 : 0;
+  const y = seated ? 50 : GROUND - 17 + (pose.bob ?? 0);
+  const hip = [19.5, y - 0.5 + tilt];
+  const chest = [34.5, y - 0.5 - tilt];
+
+  const antlers = (beams, x, top) => beams.reduce((mask, [x0, y0, x1, y1]) => mask.line(x + x0, top + y0, x + x1, top + y1), m());
+  const stride = pose.stride ?? 0;
+  // Thin legs with dark hooves. Opposite diagonal legs move together, as the dog's do.
+  const leg = (x, step, far) => {
+    const footY = GROUND - 1 - (far ? 1 : 0) - Math.round(Math.max(0, step) * 2);
+    const footX = x + Math.round(step * 2.5);
+    const knee = [x + Math.round(step), Math.round((y + 2 + footY) / 2)];
+    // A 2px line covers its end row and the row below, so the hoof row ends on footY.
+    c.stamp(m().line(x, y + 2, ...knee, 2).line(...knee, footX, footY - 1, 2), far ? FAR_FUR : FUR);
+    c.paint(m().rect(footX, footY, 2, 1), 'wood4');
+    c.set(footX + (far ? 1 : 0), footY - 1, far ? 'leather3' : 'wood1');
+  };
+  // Resting, the deer folds its legs under it: a foreleg tucked forward and a hind hoof showing under the haunch.
+  const foldedLeg = (from, to, far) => {
+    c.stamp(m().line(...from, ...to, 2).rect(to[0] + 1, to[1], 2, 2), far ? FAR_FUR : FUR);
+    c.paint(m().rect(to[0] + 2, to[1], 1, 2), 'wood4');
+  };
+  if (seated) {
+    foldedLeg([36, 52], [39, 55], true);
+  } else {
+    leg(chest[0] - 2, -stride, true);
+    leg(hip[0] - 1, stride, true);
+    leg(hip[0] + 1.5, -stride, false);
+    leg(chest[0] + 0.5, stride, false);
+  }
+
+  // The head dips on the dog's breathing frames.
+  const hy = y - 15 - tilt + breath;
+  const hx = 43;
+  // The neck joins the torso in one outlined silhouette, as in the concept.
+  const neck = m().limb(chest[0] - 1, chest[1], hx - 3, hy + 3, 6, 5.5);
+  const torso = m().ellipse(27, y + 0.5, 11, 6.2 + breath * 0.4).ellipse(...hip, 5.8, 5.8).ellipse(...chest, 5.6, 5.8);
+  // The far antler stands behind the head.
+  c.stamp(antlers(FAR_ANTLER, hx - 1, hy - 4), 'wood1');
+  const body = torso.clone().union(neck);
+  c.stamp(body, FUR);
+  c.paint(m().rect(14, y + 4, 28, 3).intersect(torso), 'leather2');
+  c.paint(m().line(23, y + 5, 32, y + 5).intersect(torso), 'sand1');
+  if (!rear) c.paint(m().line(chest[0] + 4, chest[1] - 2, hx - 1, hy + 4).intersect(body), 'wood1');
+  if (rear) c.paint(m().ellipse(hip[0] - 3, hip[1] - 1, 2.8, 3.6).intersect(torso), CREAM);
+  if (seated) {
+    c.stamp(m().ellipse(hip[0] + 1, 52, 5, 3.6), FUR);
+    foldedLeg([hip[0] + 4, 54], [hip[0] + 7, 55], false);
+    foldedLeg([chest[0], 53], [chest[0] + 4, 55], false);
+  }
+  // A white-tipped tail tuft that flicks with the dog's wag.
+  const tail = [hip[0] - 5.5, hip[1] - 3.5 - Math.round(wag)];
+  c.stamp(m().ellipse(...tail, 2, 2.4), FUR);
+  c.paint(m().ellipse(tail[0] - 0.5, tail[1] - 1, 1.5, 1.4), rear ? 'canvas1' : CREAM);
+
+  // Scarf around the neck, its ends hanging back over the shoulder. From the front the gold bell hangs on the chest;
+  // from behind the knot and both ends show.
+  const knot = [chest[0], y - 7 - tilt];
+  c.stamp(m().line(...knot, knot[0] - 3, knot[1] + 4, 2), 'crimson3');
+  if (rear) c.stamp(m().line(...knot, knot[0] - 1, knot[1] + 5, 2), 'crimson3');
+  c.stamp(m().line(...knot, knot[0] + 5, knot[1] + 2, 3), SCARF);
+  if (rear) {
+    c.paint(m().rect(knot[0] - 1, knot[1] - 1, 2, 2), 'crimson3');
+  } else {
+    c.stamp(m().rect(knot[0] + 4, knot[1] + 3, 2, 2), 'gold2');
+    c.set(knot[0] + 5, knot[1] + 4, 'gold3');
+    c.set(knot[0] + 4, knot[1] + 2, 'gold1');
+  }
+
+  // Ears: a leaf pointing up and back, flicking on the idle's widest wag. From behind the far ear shows too.
+  const flick = wag >= 1 ? 1 : 0;
+  c.stamp(m().polygon([[hx - 2, hy], [hx - 9, hy - 4 - flick], [hx - 7, hy - 6 - flick], [hx - 1, hy - 4]]), EAR);
+  c.paint(m().line(hx - 7, hy - 5 - flick, hx - 3, hy - 3), 'sand1');
+  if (rear) {
+    c.stamp(m().polygon([[hx + 2, hy - 4], [hx + 8, hy - 6 - flick], [hx + 8, hy - 4 - flick], [hx + 4, hy - 1]]), EAR);
+    c.paint(m().line(hx + 4, hy - 4, hx + 7, hy - 5 - flick), 'sand1');
+  }
+
+  // Head, muzzle and the red nose in one outlined shape.
+  const muzzle = rear ? m().ellipse(hx + 3.5, hy + 0.8, 2.6, 2) : m().ellipse(hx + 4.5, hy + 1.8, 3.4, 2.4);
+  const nose = rear ? m().rect(hx + 5, hy, 1, 2) : m().rect(hx + 7, hy + 1, 2, 2);
+  const head = m().ellipse(hx, hy, 5, 4).union(muzzle).union(nose);
+  c.stamp(head, FUR);
+  if (rear) {
+    c.paint(m().ellipse(hx - 1, hy - 1, 2.4, 2.2), 'wood1');
+  } else {
+    c.paint(muzzle, CREAM);
+    c.paint(m().line(hx + 3, hy + 3, hx + 5, hy + 3), 'sand2');
+    c.set(hx + 1, hy - 1, 'outline');
+    c.set(hx + 1, hy, 'outline');
+    c.set(hx + 2, hy - 1, 'canvas1');
+  }
+  c.paint(nose, 'crimson1');
+  if (!rear) c.set(hx + 8, hy + 1, 'fire1');
+  c.stamp(antlers(NEAR_ANTLER, hx - 1, hy - 4), 'sand2');
+  clearBorder(c);
+  return c;
+}
+
+const renderers = { 'camp-dog': drawDog, 'ember-hound': drawEmberHound, 'christmas-deer': drawChristmasDeer };
 
 export function renderPets() {
   const frames = [];

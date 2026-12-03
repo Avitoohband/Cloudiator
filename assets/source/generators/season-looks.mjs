@@ -23,6 +23,7 @@ const BANNERS = {
 export const SEASON_LOOKS = {
   ...Object.fromEntries(Object.keys(BANNERS).map(id => [id, { icon: id, banner: id }])),
   'ember-hound': { icon: 'ember-hound', pet: 'ember-hound' },
+  'christmas-deer': { icon: 'christmas-deer', pet: 'christmas-deer' },
 };
 
 function paintEmblem(canvas, { glyph, emblem }, left, top, scale) {
@@ -47,6 +48,23 @@ export const SEASON_ICONS = {
     c.set(8, 8, 'outline');
     c.set(8, 7, 'fire1');
     c.set(12, 10, 'outline');
+  },
+  // The Winter pass deer, face on like the camp dog's icon: two-point antlers, the dog's browns, a red nose,
+  // and the red scarf with its gold bell in place of the dog's collar and tag.
+  'christmas-deer': (c, m) => {
+    const antlers = m();
+    for (const [x, y] of [[2, 1], [2, 2], [3, 3], [4, 3], [4, 4], [5, 2], [5, 1], [4, 2]]) antlers.add(x, y).add(15 - x, y);
+    c.stamp(antlers, 'sand2');
+    c.stamp(m().ellipse(4, 7.5, 2, 1.3).ellipse(12, 7.5, 2, 1.3), shade('leather1', 'leather2', 'leather3'));
+    const muzzle = m().ellipse(8, 10.6, 2.6, 1.8);
+    c.stamp(m().ellipse(8, 8.2, 3.2, 3.9).union(muzzle), shade('wood1', 'leather1', 'leather2'));
+    c.paint(muzzle, shade('canvas1', 'sand1', 'sand2'));
+    c.set(6, 8, 'outline'); c.set(9, 8, 'outline');
+    c.paint(m().rect(7, 10, 2, 2), 'crimson1');
+    c.set(7, 10, 'fire1');
+    c.paint(m().line(4, 13, 11, 13, 1), 'crimson2');
+    c.paint(m().rect(7, 14, 2, 1), 'gold2');
+    c.set(6, 14, 'crimson3'); c.set(9, 14, 'crimson3');
   },
 };
 

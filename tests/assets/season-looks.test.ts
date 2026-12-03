@@ -77,3 +77,46 @@ it('animates the Ember hound in idle, walk and sit loops with both source facing
   expect(manifest.directions.sw).toEqual({ source: 'se', flipX: true });
   expect(manifest.directions.nw).toEqual({ source: 'ne', flipX: true });
 });
+
+it('maps the Christmas deer to a palette-locked icon with its red scarf, gold bell and red nose', () => {
+  expect(manifest.looks?.['christmas-deer']).toEqual({ icon: 'christmas-deer', pet: 'christmas-deer' });
+  const icon = sprite('icons', 'christmas-deer');
+  expect([icon.frame.w, icon.frame.h]).toEqual([16, 16]);
+  for (const colour of ['crimson1', 'crimson2', 'gold2', 'sand2', 'leather1']) expect(icon.colours, colour).toContain(colour);
+});
+
+it('gives the Christmas deer every camp dog frame, frame for frame, with the scarf, bell and nose', () => {
+  const dog = manifest.pets.find(pet => pet.id === 'camp-dog')!;
+  const deer = manifest.pets.find(pet => pet.id === 'christmas-deer');
+  expect(deer).toMatchObject({ name: 'Christmas deer', atlas: 'pets', anchor: dog.anchor, walk: dog.walk });
+  const rename = (name: string) => name.replace(/^pet-camp-dog\//, 'pet-christmas-deer/');
+  // The same actions, facings, frame counts, timings and loops as the dog, so the camp can swap one for the other.
+  expect(deer!.animations).toEqual(Object.fromEntries(Object.entries(dog.animations)
+    .map(([action, dirs]) => [action, Object.fromEntries(Object.entries(dirs).map(([dir, key]) => [dir, rename(key!)]))])));
+  const dogFrames = Object.keys(manifest.atlases.pets.frames).filter(name => name.startsWith('pet-camp-dog/'));
+  expect(Object.keys(manifest.atlases.pets.frames).filter(name => name.startsWith('pet-christmas-deer/'))).toEqual(dogFrames.map(rename));
+  for (const [action, dirs] of Object.entries(dog.animations)) {
+    const firstFrames: string[] = [];
+    for (const facing of ['se', 'ne'] as const) {
+      const dogAnimation = manifest.animations[dirs[facing]!];
+      const animation = manifest.animations[rename(dirs[facing]!)];
+      expect(animation).toEqual({ ...dogAnimation, frames: dogAnimation.frames.map(rename) });
+      const poses = animation.frames.map((name, i) => {
+        const { canvas, colours, frame } = sprite('pets', name);
+        expect([frame.w, frame.h, frame.anchorX, frame.anchorY], name).toEqual([64, 64, 32, 58]);
+        const { minX, maxX, minY, maxY } = canvas.opaqueMask().bounds();
+        // Antlers make the deer taller than the dog: the approved concept stands 50 rows, and the rear view's raised
+        // shoulders and the walk's bob add up to 2. It stays inside the frame and on the dog's ground row.
+        expect(maxY - minY + 1, `${name}: height`).toBeLessThanOrEqual(52);
+        expect([minX > 1, maxX < 62, minY > 1, maxY >= 56 && maxY <= 58, minX < 32 && maxX > 32], name).toEqual([true, true, true, true, true]);
+        expect(colours.has('crimson2'), `${name}: red scarf`).toBe(true);
+        if (facing === 'se') for (const colour of ['gold2', 'crimson1']) expect(colours.has(colour), `${name}: ${colour}`).toBe(true);
+        expect(hash(canvas.data), `${name}: differs from the dog`).not.toBe(hash(sprite('pets', dogAnimation.frames[i]).canvas.data));
+        return hash(canvas.data);
+      });
+      expect(new Set(poses).size, `${action}/${facing}: animated`).toBe(poses.length);
+      firstFrames.push(poses[0]);
+    }
+    expect(firstFrames[0], `${action}: rear view`).not.toBe(firstFrames[1]);
+  }
+});

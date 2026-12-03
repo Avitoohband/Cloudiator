@@ -330,6 +330,9 @@ and test harness. Regenerating it creates fresh fake credentials, so restart bot
    database container via `host.docker.internal:54399`.
 2. Serve Edge with `--env-file .env.edge.fake.local` and use database `payment_settings.environment = 'fake'`.
    In the DB test shell set `$env:CLOUDIATOR_EDGE_ENV = '.env.edge.fake.local'` before `npm run test:db`.
+3. With both running, `node scripts/sandbox-purchase.mjs --target fake <case>` runs any harness case end to end with no
+   pause: the fake checkout page approves (or cancels), and for `refund-check` the fake refunds the capture in full before
+   reconciliation. A pass case publishes the local Winter pass draft for that case and restores the draft afterwards.
 
 ### Task 15 Part A — PayPal Sandbox against the local stack
 
@@ -504,6 +507,49 @@ terminal logs.
     opens the Supabase dashboard for `zfjmhzhpzmfomedkxbhl`. In that project's **Settings → General**, confirm the ref
     and choose **Delete project**. Leave the project named `cloudiator` alone. After deletion the isolated local workdir
     can be removed.
+
+### 2.0 Sandbox repeat (staging, M47)
+
+Avi approved on 2026-12-03, before live checkout opens: repeat Part B on staging with production's 2.0.1 backend (commit
+`7f52bb81`, M01–M47) and also buy the **Winter pass** ($4.99) and one $2.99 skin, **Ashroad Ronin**. Staging is at M42
+with `sandbox` and checkout closed. Every command is pinned to `zfjmhzhpzmfomedkxbhl`; nothing touches production.
+Stop at any `STOP` line or error: nothing after it ran. Evidence goes to parent `logs/p20-sandbox-repeat-20261203/` and
+the harness's `results.jsonl`.
+
+Before starting: Docker Desktop runs, and the DPAPI vault holds `CLOUDIATOR_STAGING_DB_PASSWORD`. The vault's name list
+lacks it: with Avi's go Claude adds `'CLOUDIATOR_STAGING_DB_PASSWORD' = 'Supabase DATABASE password of cloudiator-staging'`
+to `VaultNames` in `~\.cloudiator\vault.ps1`, then Avi runs `~\.cloudiator\set-one-secret.ps1 -Name CLOUDIATOR_STAGING_DB_PASSWORD`
+and pastes the staging database password (reset it in the staging project's database settings if unknown).
+
+Claude runs each step from the Design root in one PowerShell session. **Go** marks a hosted write that needs Avi's go.
+
+```powershell
+Set-Location -LiteralPath 'C:\Avi\Studies\Projects\Cloudiator\design'
+function Update-Staging { powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\staging\update-2-0.ps1 @args }
+function Invoke-Harness { node .\scripts\sandbox-purchase.mjs --target staging @args }
+```
+
+| # | Claude runs | Avi | Expected |
+|---|---|---|---|
+| 1 | `Update-Staging -Mode check` | | Staging link, CLI 2.120.0, backend identical to `7f52bb81`, vault password saved, Docker version. The 25 Nov `.env.staging.local` likely shows `8 of 9`, missing `PAYMENT_WEBHOOK_SECRET`. |
+| 2 | `Update-Staging -Mode stage` | | M01–M47 staged from git blobs (added: the five 2.0 files); Edge export `edge-7f52bb81` (85 files, LF, hashes verified). |
+| 3 | `Update-Staging -Mode secrets` | | Names only. Expect `MISSING PAYMENT_WEBHOOK_SECRET (payment-webhook)` and `GAME_WORKER_SECRET` as not needed. Any other `MISSING`: stop and ask Avi. |
+| 4 | **Go:** `Update-Staging -Mode set-webhook-secret` | Go | Adds a fresh callback secret to `.env.staging.local` if absent and sets only that name: `Set PAYMENT_WEBHOOK_SECRET on zfjmhzhpzmfomedkxbhl (1 name)`. |
+| 5 | `Update-Staging -Mode dryrun` | | `OK dry run:` the five files M43–M47; no seeds or roles. |
+| 6 | **Go:** `Update-Staging -Mode push` | Go | Dry run again, `OK push:` the same five, `OK linked history: 47 migrations applied, last 20261202165635.` |
+| 7 | **Go:** `Update-Staging -Mode deploy` | Go | Eight bundling and deploying lines, then `OK all eight functions are active and were updated by this deploy.` |
+| 8 | `Update-Staging -Mode secrets`, then `Update-Staging -Mode webhook-url` | In the PayPal Developer Dashboard (**Sandbox**, the Part A app, **Webhooks**), edit the staging webhook's URL: paste, keep its ID and eight events, save, clear the clipboard. | `OK every setting …`; the address is copied, never shown. |
+| 9 | `Invoke-Harness forged-webhook` | | `Bare webhook refused with HTTP 401. Staging payment rows unchanged.` |
+| 10 | **Go:** `Update-Staging -Mode publish-pass -StartDate <today, UTC>`, then `-Mode pass-state` | Go | `OK Winter pass published:` start at 00:00 UTC, sales end +26 days, end +28, claims end +35. Permanent on staging. `phase sale`. |
+| 11 | **Go:** `Update-Staging -Mode open-checkout` | Go | `Staging checkout open: environment sandbox, checkout_enabled True.` |
+| 12 | `Invoke-Harness buy season-pass` | Open the printed URL, approve $4.99 as the Sandbox buyer (or try the guest card). After the redirect to example.com, wait. | While paused, Claude reruns `Invoke-Harness readback <orderId>` until `Order paid (season-pass-winter) … Winter pass access: active.` and `Webhook events: 1 capture-completed`. Avi resends that `PAYMENT.CAPTURE.COMPLETED` in Sandbox Webhook Events (2xx both times); the readback stays the same. Avi presses Enter; the same line repeats. |
+| 13 | `Invoke-Harness buy skin ashroad-ronin` | Approve $2.99, press Enter after the redirect. | `Order paid (skin:ashroad-ronin) … Paid orders for this SKU: 1. Skin owned: yes.` |
+| 14 | `Invoke-Harness buy supporter-banner`, `buy camp-dog`, `buy bag-slots`, `cancel` | Approve each and press Enter; on `cancel`, cancel on PayPal first. | Each buy: `paid`, `1 active`, `Paid orders for this SKU: 1`. Cancel: `cancelled`, `0 active`. |
+| 15 | `Invoke-Harness readback <pass orderId>`, then `Invoke-Harness refund-check <pass orderId>` | First refund the Winter pass in full in the Sandbox **seller** account (invoice = the pass order UUID); its `PAYMENT.CAPTURE.REFUNDED` shows 2xx. | Readback: `refunded`, `Winter pass access: revoked`, `1 full-refund`. Refund check: `Order refunded (season-pass-winter). Entitlements: 0 active, 1 revoked. Paid orders for this SKU: 0. Winter pass access: revoked.` |
+| 16 | **Go:** `Update-Staging -Mode close-checkout` | Go | `Staging checkout closed: environment sandbox, checkout_enabled False.` |
+
+Record the order UUIDs and outcomes under the evidence below. The published staging pass stays (it cannot be unpublished).
+Keep `.env.staging.local` until Avi decides on staging (Part B step 10); remove it then.
 
 ## Payment secret rotation
 

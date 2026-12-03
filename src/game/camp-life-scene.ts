@@ -44,7 +44,7 @@ export class CampLifeScene {
   private readonly crowd: Crowd[];
   private readonly ring: Phaser.GameObjects.Ellipse;
   private readonly reaction = new PetReaction();
-  private readonly reactionFrame: TalkFrame = { seq: 0, npcId: '', name: '', line: '', index: 0, count: 0,
+  private readonly reactionFrame: TalkFrame = { seq: 0, npcId: '', name: '', line: '', index: 0, count: 0, merchant: null,
     x: 0, top: 0, feet: 0, visible: true, fading: false };
   private announced = false;
   private focusId: CampAnimalId | null = null;

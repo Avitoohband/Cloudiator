@@ -238,6 +238,32 @@
   background: #8a5414;
 }
 
+.bubbleShop {
+  pointer-events: auto;
+  display: block;
+  min-height: 44px;
+  min-width: 88px;
+  margin: 6px 0 0 auto;
+  padding: 0 14px;
+  cursor: pointer;
+  background: #8a5414;
+  color: #fffaf0;
+  border: 0;
+  font: bold 12px/1 Consolas, 'Courier New', monospace;
+  box-shadow: 0 -2px 0 0 #1a1423, 0 2px 0 0 #1a1423, -2px 0 0 0 #1a1423, 2px 0 0 0 #1a1423, inset 2px 2px 0 0 #b9782a,
+    inset -2px -2px 0 0 #5d390d;
+}
+
+.bubbleShop:hover,
+.bubbleShop:focus-visible {
+  background: #a3661c;
+}
+
+.bubbleShop:focus-visible {
+  outline: 2px solid #1a1423;
+  outline-offset: 3px;
+}
+
 .bubbleTail {
   position: absolute;
   top: 100%;

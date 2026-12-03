@@ -32,7 +32,7 @@ import { lightingAt } from './lighting';
 import { drawSlices, hidesActor, type PlacedImage } from './depth';
 import type { ArenaFightSummary, SceneBridge } from './bridge';
 import { DEFAULT_LABEL_PREFS, FADED_LABEL_ALPHA, labelScale, labelsShown as namesShown, tidyLabels, type LabelPrefs, type TidyItem } from './labels';
-import { NPC_LINES, TALK_FADE_MS, TalkLines, talkHoldMs } from './npc-talk';
+import { NPC_LINES, TALK_FADE_MS, TalkLines, merchantOf, talkHoldMs, type Merchant } from './npc-talk';
 import { SLEEP_BODY_CENTRE, SLEEP_NAME_LIFT, createZzz, destroyZzz, drawZzz, ensureZzzTexture, zzzDebug, type ZzzSprites } from './sleep-zzz';
 import { CampLifeScene, type AnimalControl, type CampLifeDebug } from './camp-life-scene';
 import type { CampAnimalId } from './camp-life';
@@ -75,6 +75,8 @@ export type CampSceneDeps = {
  */
 export type TalkFrame = {
   seq: number; npcId: string; name: string; line: string; index: number; count: number;
+  /** Patch 2.0.2: the merchant this NPC is (its bubble gets a Shop button and stays until dismissed), else null. */
+  merchant: Merchant | null;
   x: number; top: number; feet: number; visible: boolean; fading: boolean;
 };
 
@@ -624,7 +626,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const index = talkLines.next(npcId);
       const line = lines[index];
       talkSeq += 1;
-      talk = { id, npcId, name: v.name, index, line, at: deps.now(), holdMs: talkHoldMs(line), seq: talkSeq };
+      talk = { id, npcId, name: v.name, index, line, at: deps.now(), holdMs: talkHoldMs(line, npcId), seq: talkSeq };
     }
 
     /** One view per round (`npc:<npcId>`), in the round's art and name; several guards share the Gate Guard's art. */
@@ -637,11 +639,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const sprite = this.add.sprite(0, 0, npc.atlas, manifest.animations[npc.animations.idle!.se].frames[0]);
         const id = `npc:${routine.npcId}`;
         const container = this.makeContainer([sprite], id, true);
-        // A click talks, for players and visitors alike; Brutus and Livia too (their stalls open the shops, Task 11).
+        // A click talks, for players and visitors alike; the three merchants too: their bubble's Shop button opens the shop (2.0.2).
         container.on('pointerup', (pointer: PhaserNS.Input.Pointer) => {
           if (dragged(pointer)) return;
           this.talkTo(id);
-          if (routine.npcId === 'healer') deps.bridge.emit('open-merchant', { merchant: 'healer' });
         });
         views.set(id, {
           id, kind: 'npc', name, container, layers: [{ id: 'npc', sprite }], look: '', label: this.makeLabel(name).setColor('#ffe48f'),
@@ -1152,7 +1153,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const s = worldToScreen(v.x, v.y);
       const top = v.label.visible ? v.label.y - v.label.displayHeight : s.y - PLATE_LIFT;
       deps.onTalk?.({
-        seq: talk.seq, npcId: talk.npcId, name: talk.name, line: talk.line, index: talk.index, count: NPC_LINES[talk.npcId]?.length ?? 4,
+        seq: talk.seq, npcId: talk.npcId, name: talk.name, line: talk.line, index: talk.index, count: NPC_LINES[talk.npcId]?.length ?? 4, merchant: merchantOf(talk.npcId),
         x: (s.x - cam.worldView.x) * cam.zoom, top: (top - cam.worldView.y) * cam.zoom, feet: (s.y - cam.worldView.y) * cam.zoom,
         visible: v.container.visible, fading: elapsed >= talk.holdMs,
       });

@@ -34,6 +34,7 @@ const LINES = {
     "Train four hundred times and you'll earn my title. Then we spar.",
   ],
   cook: "They call me Old Marta. I've stirred this pot since before you.",
+  healer: "I'm Sister Iona. Bring me your bruises, not your excuses.",
   smith: "Name's Brutus. Every blade in this camp came off my anvil.",
   armorer: "I'm Livia. Brutus makes holes; I make sure they're not in you.",
 };
@@ -121,6 +122,7 @@ async function stallUnderBubble(page: Page, frame: 'stall-weapons' | 'stall-armo
   const b = (await bubble(page).boundingBox())!;
   const anchor = worldToScreen(prop.x, prop.y);
   const bodies = actors.filter(a => a.visible).map(a => worldToScreen(a.x, a.y));
+  const shop = await bubble(page).getByTestId('npc-bubble-shop').boundingBox();
   for (let y = b.y + 4; y < b.y + b.height - 4; y += 4) {
     for (let x = b.x + 4; x < b.x + b.width - 4; x += 4) {
       const wx = view.x + (x - box.x) / z, wy = view.y + (y - box.y) / z;
@@ -128,6 +130,7 @@ async function stallUnderBubble(page: Page, frame: 'stall-weapons' | 'stall-armo
       // Solid stall around the point, not its 1 px outline, where a sub-pixel difference decides.
       if ([[0, 0], [-3, -3], [3, -3], [-3, 3], [3, 3]].some(([dx, dy]) => !opaque(frame, fx + dx, fy + dy))) continue;
       if (bodies.some(p => Math.abs(p.x - wx) < 16 && wy > p.y - 50 && wy < p.y + 4)) continue;
+      if (shop && x > shop.x - 4 && x < shop.x + shop.width + 4 && y > shop.y - 4 && y < shop.y + shop.height + 4) continue;
       return { x, y };
     }
   }
@@ -389,6 +392,71 @@ test.describe('talking camp NPCs', () => {
     await clickStall(page, 'stall-weapons');
     await expect(inventory).toBeVisible();
     await expect(pressed()).toHaveText(['Weapons']);
+  });
+
+  // Patch 2.0.2, Task 2 (Avi approved the mockup 2026-12-03): the merchants talk first; a Shop button in their bubble opens the shop.
+  const shopButton = (page: Page) => bubble(page).getByTestId('npc-bubble-shop');
+  const shops = (page: Page) => menuDialog(page, 'Inventory and shops');
+  const pressedFilter = (page: Page) => shops(page).getByRole('group', { name: 'Shop filters', exact: true }).getByRole('button', { pressed: true });
+
+  test('healer_talks_without_opening_shops', async ({ page }) => {
+    await openCamp(page);
+    await expectOwnerShown(page, 'Aster');
+    await clickBody(page, 'npc:healer');
+    await expectLine(page, 'Sister Iona', LINES.healer, 0);
+    await expect(shopButton(page)).toBeVisible();
+    await expect(shopButton(page)).toHaveText('Shop');
+    await expect(shops(page)).toHaveCount(0);
+  });
+
+  test('shop_opens_the_right_shop', async ({ page }) => {
+    await openCamp(page);
+    await expectOwnerShown(page, 'Aster');
+    for (const [id, filter] of [['npc:healer', 'Potions'], ['npc:smith', 'Weapons'], ['npc:armorer', 'Armor']] as const) {
+      await clickBody(page, id);
+      await expect(shopButton(page)).toBeVisible();
+      await expect(shops(page)).toHaveCount(0);
+      await shopButton(page).click();
+      await expect(shops(page)).toBeVisible();
+      await expect(pressedFilter(page)).toHaveText([filter]);
+      await closeMenu(page);
+    }
+  });
+
+  test('merchant_bubble_stays_until_click_elsewhere', async ({ page }) => {
+    await openCamp(page);
+    await clickBody(page, 'npc:smith');
+    await expect(shopButton(page)).toBeVisible();
+    // Well past the 4 to 6 s other NPCs hold: 8 s on the camp's clock.
+    const t0 = await page.evaluate(() => window.__cloudiatorShell!.clock.now());
+    await page.evaluate(ms => window.__cloudiatorCamp!.freezeClock(ms), t0 + 8_000);
+    await nextFrames(page);
+    await expect(bubble(page)).toBeVisible();
+    await expect(bubble(page)).not.toHaveAttribute('data-fading', 'true');
+    await tapAt(page, await emptyGround(page));
+    await expect(bubble(page)).toHaveCount(0);
+    await clickBody(page, 'npc:armorer');
+    await expect(shopButton(page)).toBeVisible();
+    if (!(await touchLayout(page))) {
+      await page.keyboard.press('Escape');
+      await expect(bubble(page)).toHaveCount(0);
+    }
+  });
+
+  test('shop_button_is_44px_and_bubble_passes_other_clicks', async ({ page }) => {
+    await openCamp(page);
+    await expectOwnerShown(page, 'Aster');
+    await clickBody(page, 'npc:smith');
+    const button = (await shopButton(page).boundingBox())!;
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    // The bubble's text takes no click: it reaches the stall's awning underneath, which opens its shop.
+    const text = (await bubble(page).getByTestId('npc-bubble-line').boundingBox())!;
+    const at = await stallUnderBubble(page, 'stall-weapons');
+    expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y) instanceof HTMLCanvasElement, at)).toBe(true);
+    expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y) instanceof HTMLCanvasElement, { x: text.x + text.width / 2, y: text.y + text.height / 2 })).toBe(true);
+    await tapAt(page, at);
+    await expect(shops(page)).toBeVisible();
+    await expect(pressedFilter(page)).toHaveText(['Weapons']);
   });
 
   test('visitors talk too, and a stall still asks them to sign in', async ({ page }) => {

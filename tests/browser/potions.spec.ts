@@ -106,7 +106,7 @@ test.describe('potions through the live client transport', () => {
     await expect(gladiator.getByRole('combobox', { name: 'Stance', exact: true })).toBeInViewport();
   });
 
-  test('a Healer click opens Shops on Potions (potions)', async ({ page, context }) => {
+  test('a Healer click shows her bubble; its Shop button opens Shops on Potions (potions)', async ({ page, context }) => {
     await itemsFlow(context); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/game/');
     await expectOwnerShown(page, 'Aster');
     await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true);
@@ -118,6 +118,9 @@ test.describe('potions through the live client transport', () => {
     const at = (await page.evaluate(() => window.__cloudiatorCamp!.screenOf('npc:healer')))!;
     const canvas = (await page.locator('canvas').boundingBox())!;
     await page.mouse.click(canvas.x + at.x, canvas.y + at.y - 6);
+    // Patch 2.0.2: Iona talks first; her bubble's Shop button opens Shops.
+    await expect(menuDialog(page, 'Inventory and shops')).toHaveCount(0);
+    await page.getByTestId('npc-bubble-shop').click();
     const menu = menuDialog(page, 'Inventory and shops');
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('group', { name: 'Shop filters' }).getByRole('button', { name: 'Potions', exact: true })).toHaveAttribute('aria-pressed', 'true');

@@ -586,7 +586,8 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
             <button type="button" className={styles.reload} onClick={reload}>Reload</button>
           </div>
           : <p id={statusId} className={styles.status} role="status">{status.kind === 'loading' ? 'Opening the camp…' : ''}</p>}
-        {!unavailable && <TalkBubble sink={talkSink} hud={!framed} insets={talkInsets} />}
+        {!unavailable && <TalkBubble sink={talkSink} hud={!framed} insets={talkInsets}
+          onShop={merchant => bridge.emit('open-merchant', { merchant })} />}
       </div>
       {/* Keyboard and touch equivalents of clicking a fighting pair, below the view so they never cover it. */}
       {framed && !unavailable && fights.length > 0 && (

@@ -3,7 +3,7 @@
 // and sits over the NPC's head, inside the view.
 import { describe, expect, it } from 'vitest';
 import { NPC_ROUTINES } from '@/game/npcs';
-import { NPC_LINES, TALK_FADE_MS, TalkLines, placeTalkBubble, talkHoldMs } from '@/game/npc-talk';
+import { NPC_LINES, TALK_FADE_MS, TalkLines, merchantOf, placeTalkBubble, talkHoldMs } from '@/game/npc-talk';
 
 describe('the NPC lines', () => {
   it('give every NPC round four lines, 56 in all, each under 70 characters', () => {
@@ -104,5 +104,24 @@ describe('where the bubble sits', () => {
     expect(at.below).toBe(false);
     // Clear of the bar, nothing moves.
     expect(placeTalkBubble({ x: 400, top: 500, feet: 550 }, size, view, { ...margin, bottom: 72 }).top).toBe(500 - 8 - 60);
+  });
+});
+
+// Patch 2.0.2, Task 2: a merchant's bubble stays until the player clicks elsewhere or presses Escape.
+describe('merchants talk first', () => {
+  it('merchants_hold_until_dismissed', () => {
+    const line = NPC_LINES.healer[0];
+    expect(talkHoldMs(line, 'healer')).toBe(Number.POSITIVE_INFINITY);
+    expect(talkHoldMs(line, 'smith')).toBe(Number.POSITIVE_INFINITY);
+    expect(talkHoldMs(line, 'armorer')).toBe(Number.POSITIVE_INFINITY);
+    expect(talkHoldMs(NPC_LINES.cook[0], 'cook')).toBe(talkHoldMs(NPC_LINES.cook[0]));
+    expect(talkHoldMs(NPC_LINES.cook[0], 'cook')).toBeLessThanOrEqual(6000);
+  });
+
+  it('merchant_of_maps_three_npcs', () => {
+    expect(merchantOf('healer')).toBe('healer');
+    expect(merchantOf('smith')).toBe('weapons');
+    expect(merchantOf('armorer')).toBe('armor');
+    for (const id of ['cook', 'trainer', 'guard', 'herald', 'nobody']) expect(merchantOf(id), id).toBeNull();
   });
 });

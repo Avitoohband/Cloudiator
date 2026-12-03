@@ -97,8 +97,20 @@ export const TALK_FADE_MS = 400;
 /** The tail under the bubble, from its bottom edge to the name or head it points at (CSS px). */
 export const TALK_TAIL_PX = 8;
 
-/** How long a line stays before it fades: 2 s plus 0.3 s a word, 4 to 6 s. */
-export function talkHoldMs(line: string): number {
+/** The three merchants of the camp, as the bridge's `open-merchant` names them. */
+export type Merchant = 'healer' | 'weapons' | 'armor';
+/** Patch 2.0.2: Sister Iona, Brutus and Livia talk first; their bubble has a Shop button and stays until dismissed. */
+export const MERCHANT_OF: Readonly<Record<'healer' | 'smith' | 'armorer', Merchant>> = { healer: 'healer', smith: 'weapons', armorer: 'armor' };
+export function merchantOf(npcId: string): Merchant | null {
+  return Object.hasOwn(MERCHANT_OF, npcId) ? MERCHANT_OF[npcId as keyof typeof MERCHANT_OF] : null;
+}
+
+/**
+ * How long a line stays before it fades: 2 s plus 0.3 s a word, 4 to 6 s. A merchant's line never times out: it stays
+ * until a click elsewhere or Escape (so a player can reach the Shop button).
+ */
+export function talkHoldMs(line: string, npcId?: string): number {
+  if (npcId !== undefined && merchantOf(npcId)) return Number.POSITIVE_INFINITY;
   const words = line.trim().split(/\s+/).filter(Boolean).length;
   return Math.min(6000, Math.max(4000, 2000 + 300 * words));
 }

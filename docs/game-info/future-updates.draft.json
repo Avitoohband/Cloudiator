@@ -72,6 +72,11 @@
       "id": "more-pets",
       "title": "More pets",
       "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog. Like every paid item, they give no combat bonus."
+    },
+    {
+      "id": "christmas-deer",
+      "title": "A Christmas deer",
+      "body": "A deer that follows your gladiator, for sale in the Supporter shop only in December. After 31 December it leaves the shop until next Christmas; if you bought it, it stays yours. Like every paid item, it gives no combat bonus."
     }
   ]
 }

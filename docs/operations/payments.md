@@ -551,6 +551,28 @@ function Invoke-Harness { node .\scripts\sandbox-purchase.mjs --target staging @
 Record the order UUIDs and outcomes under the evidence below. The published staging pass stays (it cannot be unpublished).
 Keep `.env.staging.local` until Avi decides on staging (Part B step 10); remove it then.
 
+#### Evidence, 2026-12-03 (Sandbox repeat on staging at M47, passed)
+
+Order references only; no keys, tokens or personal data. Logs: parent `logs/p20-sandbox-repeat-20261203/`.
+
+- **Update:** staging went from M42 to M47 (dry run listed exactly the five 2.0 files; linked history 47) and all eight
+  functions deployed from `7f52bb81` (ACTIVE, updated by this deploy). `PAYMENT_WEBHOOK_SECRET` was the one missing
+  setting and was set. The bare (forged) webhook was refused with 401 and changed nothing.
+- **Webhook address:** after Avi's dashboard edit, the Sandbox webhook (…7455) still had no `?callback=` key, so staging
+  refused PayPal's notices and the first approved order stayed open. With Avi's yes it was set through the Sandbox API
+  (`webhook-fix.mjs`) and read back as matching. Check the address with `webhook-check.mjs` after any dashboard edit.
+- **Winter pass** `e4b5f80b-029d-4ad0-9d61-e6a13c597495`: approved by Avi; captured by `payment-reconcile` (the
+  harness could not get its Enter while Avi was away from the terminal); paid, one active grant, pass access active, one
+  `capture-completed` notice. A Sandbox API resend of that same event (202) left one notice and one grant. A full refund
+  (Avi's yes, Sandbox API, `refund-one.mjs`) gave `refunded`, 0 active and 1 revoked grant, access revoked, one
+  `full-refund` notice; `refund-check` agreed.
+- **Skin** Ashroad Ronin `304bbcdf-d738-4f4e-89ce-5fc996e2416c`: paid, owned. **Supporter Banner**
+  `e70a381f-9b0d-4f85-aa3a-c1a0d56158d4`, **camp dog** `81199282-b56b-4752-bfb4-8caea8ba1adc`, **bag slots**
+  `1c8ec499-3422-43e4-bd6a-ef3467208f6e`: each paid with one active grant. **Cancel**
+  `c04f3dd1-ce81-4fb7-97fb-56cc3b81f376`: cancelled, nothing granted. Enter came from `gate.mjs` (a flag file Claude
+  created after each of Avi's approvals).
+- Staging checkout closed afterwards (`sandbox`, `checkout_enabled` false); the staging Winter pass stays published.
+
 ## Payment secret rotation
 
 - **PayPal client secret.** Avi creates a new secret on the intended PayPal REST app. Avi installs it as

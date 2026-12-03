@@ -20,6 +20,7 @@ import { calendarChoiceAvailable, forecastCalendar, type ActivityCosts, type Par
 import { PHASES, choiceHint, choiceKey, choiceLabel, choicesFor, destination, expeditionXpHint, lockedChoices, optionLabel, scheduleRefusal } from './schedule-text';
 import { restedResultText, slotMark } from './stamina-text';
 import { trainingRoom } from './training-cap';
+import { afternoonBookings } from './afternoon-bookings';
 import { DeepSchedule } from './DeepSchedule';
 import { utcWeekStartMs } from './deep-schedule-state';
 import { HARD_CHALLENGE_HINT, HARD_DUNGEON_LOCK, HardDifficulty, HardDungeonDetails } from './HardDifficulty';
@@ -62,8 +63,8 @@ function SlotCard({ phase, choice, tournament, children, action }: { phase: Phas
     <div className={styles.choice}>{tournament ? <strong>Tournament</strong> : choice && <><strong>{displayChoice(choice)}</strong>
       {(choice.kind === 'dungeon' && choice.dungeonMode === 'challenge' || choice.kind === 'raid' && choice.mode === 'challenge') && <small>Party challenge</small>}
       {choice.kind === 'raid' && choice.segment === 2 && <small>Evening continuation</small>}</>}</div>
-    {action && <div>{action}</div>}
     {children && <div className={styles.details}>{children}</div>}
+    {action && <div className={styles.actionRow}>{action}</div>}
   </article>;
 }
 
@@ -282,9 +283,19 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const choice = entry.choice;
     const dungeon = choice?.kind === 'dungeon' ? choice : null;
     const raid = choice?.kind === 'raid' ? choice : null;
-    const deepButton = management && !dungeon && !raid && gateway.deep && level >= 15 && <button id={`${panelId}-date-${entry.slotIndex}-deep`} type="button" onClick={event => {
+    const dateId = `${panelId}-date-${Math.floor(entry.slotIndex / PHASES.length)}`;
+    const deepButton = management && !dungeon && !raid && booked(entry) && gateway.deep && level >= 15 && <button id={`${panelId}-date-${entry.slotIndex}-deep`} type="button" onClick={event => {
       rememberOpener(event.currentTarget); setDeep(true);
     }}>The Deep</button>;
+    const bookings = management && !raid && !booked(entry) ? afternoonBookings(level, { deep: !!gateway.deep, raids: !!raidManagement }) : [];
+    const bookingRow = bookings.length > 0 && <>
+      <p className={styles.bookLabel}>Or book this afternoon:</p>
+      <div className={styles.cardActions}>{bookings.map(entry_ => <button key={entry_.id} id={`${panelId}-date-${entry.slotIndex}-${entry_.id}`} type="button" disabled={entry_.locked}
+        onClick={event => {
+          if (entry_.id === 'deep') { rememberOpener(event.currentTarget); setDeep(true); }
+          else raidManagement?.open(entry_.id, event.currentTarget.id, dateId);
+        }}>{entry_.label}{entry_.locked && <small>Level {entry_.needed} needed</small>}</button>)}</div>
+    </>;
     const party = parties?.read.party;
     const partyButton = management && dungeon && parties && (entry.source !== 'party' || party?.slotIndex === entry.slotIndex) && <button type="button" data-party-trigger=""
       disabled={busy} onClick={event => parties.open({ kind: booked(entry) ? 'roster' : 'pick', dungeonId: dungeon.dungeonId,
@@ -299,7 +310,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       aria-label={`${entry.dayChoice ? 'Edit' : 'Change once'} ${PHASE_LABEL[entry.phase]}`}
       onClick={event => edit(choice, entry.phase, event.currentTarget, entry)}>{entry.dayChoice ? 'Edit' : 'Change once'}</button>;
     return <SlotCard key={entry.slotIndex} phase={entry.phase} choice={entry.resolvedKind === 'rest' ? { kind: 'rest' } : entry.choice} tournament={entry.resolvedKind === 'tournament'}
-      action={<div className={styles.cardActions}>{editButton}{partyButton}{deepButton}{raidButton}</div>}>{slotDetails(entry, forecast.get(entry.slotIndex) ?? null)}</SlotCard>;
+      action={<><div className={styles.cardActions}>{editButton}{partyButton}{deepButton}{raidButton}</div>{bookingRow}</>}>{slotDetails(entry, forecast.get(entry.slotIndex) ?? null)}</SlotCard>;
   }
 
   function calendarPanel(active: RotationCalendarDay) {

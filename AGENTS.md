@@ -170,6 +170,15 @@ and write docker `--format` label templates with escaped quotes
 generating M33 with CLI 2.120.0; tested fix: the M33-M35 `generate.ps1` and
 `replay.ps1` scripts. Adopted as guidance, not separately tested.
 
+Avi approved on 2026-12-03 (Sandbox repeat lesson): Windows PowerShell 5.1
+puts a BOM in front of text piped into a native command, even when
+`$OutputEncoding` is BOM-less UTF-8. Pass paths as arguments instead of piping
+them, and have scripts that read piped text strip a leading BOM. Observed:
+`git hash-object --stdin-paths` failed on the first piped path while building
+the staging update kit (`scripts/staging/update-2-0.ps1`). Tested fix: the kit
+passes the paths as arguments and its reader strips a BOM. The rule as a general
+practice is adopted, not separately tested.
+
 ## Windows Docker startup — approved local guidance
 
 Avi approved this extension on 2026-10-14 for **Supabase CLI**. Before retrying

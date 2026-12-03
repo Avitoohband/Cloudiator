@@ -10,10 +10,10 @@ import type { SavePveRoleCommand } from './roles.ts';
 import type { RaidsCommand } from './raids.ts';
 import type { RotationCommand } from './rotations.ts';
 
-export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound'] as const;
+export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer'] as const;
 export type SeasonRewardSku = typeof SEASON_REWARDS[number];
 export const BANNER_LOOKS = ['none', 'arena', 'supporter', 'oak-banner', 'pine-banner', 'ember-banner'] as const;
-export const PET_LOOKS = ['none', 'camp-dog', 'ember-hound'] as const;
+export const PET_LOOKS = ['none', 'camp-dog', 'ember-hound', 'christmas-deer'] as const;
 
 /** Wire values are plain JSON. Boundary validators enforce safe integer ranges and UUIDs. */
 export type GladiatorId = string;

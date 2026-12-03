@@ -15,7 +15,8 @@ export function publicLooksOf(raw: unknown): PaidLooks | undefined {
 export function ownerLooksOf(raw: unknown): OwnerLooks | undefined {
   if (raw === undefined || raw === null) return undefined;
   const value = record(raw) ? raw : {};
-  const owned = Array.isArray(value.owned) ? [...new Set(value.owned.filter(item => isSku(item) || isSeasonReward(item)))] : [];
+  // The contract's pet may name a reward this client cannot show yet (2.0.2's deer, until Task 5); compare in the contract's type.
+  const owned: OwnerLooks['owned'] = Array.isArray(value.owned) ? [...new Set(value.owned.filter(item => isSku(item) || isSeasonReward(item)))] : [];
   const displayed = publicLooksOf(value)!;
   const banner = displayed.banner === 'arena' || (displayed.banner === 'supporter' && owned.includes('supporter-banner'))
     || (isSeasonBanner(displayed.banner) && owned.includes(displayed.banner));

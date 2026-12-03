@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { TransactionSql } from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { account, admin, anonymous, creation, resetIdentity, sql } from '../fixtures/db.ts';
@@ -90,6 +91,14 @@ async function openOrder(q: TransactionSql, actorId: string) {
   return { orderId, providerOrderId, captureId };
 }
 
+/** Buys the pass and settles the payment as completed. */
+async function buyPass(q: TransactionSql, actorId: string) {
+  const order = await openOrder(q, actorId);
+  expect(await startCapture(q, order.orderId, actorId)).toMatchObject({ captureKey: expect.any(String) });
+  expect(await settle(q, order, 'completed')).toMatchObject({ status: 'paid' });
+  return order;
+}
+
 const looks = async (q: TransactionSql, actorId: string) =>
   (await q`select state->'looks' as looks from public.owner_state where owner_id=${actorId}::uuid`)[0].looks;
 
@@ -172,7 +181,8 @@ describe('Season pass (SQL40)', () => {
       await clock(q, 0);
       const preview = await state(q);
       expect(preview).toMatchObject({ phase: 'sale', progress: null, remainingDays: 28, utcDay: '2040-01-01',
-        season: { id: seasonId, amountMinor: 499, rewards: [{ sku: 'oak-banner' }, { sku: 'pine-banner' }, { sku: 'ember-banner' }, { sku: 'ember-hound' }] } });
+        season: { id: seasonId, amountMinor: 499, rewards: [{ sku: 'oak-banner' }, { sku: 'pine-banner' }, { sku: 'ember-banner' },
+          { sku: 'ember-hound' }, { sku: 'christmas-deer' }] } });
       expect(await state(q, owner.id)).toMatchObject({ progress: { claimedDays: 0, dayClaimable: true } });
       await clock(q, 26, -1);
       expect(await state(q)).toMatchObject({ phase: 'sale', checkoutOpen: true, remainingDays: 3 });
@@ -452,6 +462,187 @@ describe('Season pass (SQL40)', () => {
       expect(await q`select id from public.entitlements where sku=${sku}`).toHaveLength(0);
       expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
       expect(await command(q, owner.id, request(owner, seasonId, 'oak-banner'))).toEqual(invalid);
+    });
+  });
+
+  // Patch 2.0.2 (SQL56, M48): the Christmas deer joins the cosmetic track at 25 claimed days, and the sale may end early.
+  it('cosmetic_track_has_three_rewards: the Ember banner at 7, the Ember hound at 21 and the Christmas deer at 25 claimed days', async () => {
+    await scenario(async (q, seasonId) => {
+      const cosmetic = [
+        { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+        { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
+        { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
+      ];
+      expect((await state(q)).season.rewards).toEqual([
+        { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
+        { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' }, ...cosmetic]);
+      expect(await q`select milestone_id,required_days::int,reward_sku from private.season_pass_milestones
+        where season_id=${seasonId}::uuid and track_id='cosmetic' order by required_days`).toEqual(cosmetic.map(reward =>
+        ({ milestone_id: reward.milestoneId, required_days: reward.requiredDays, reward_sku: reward.sku })));
+      expect(await q`select product_type from private.entitlement_products where sku='christmas-deer'`)
+        .toEqual([{ product_type: 'season-reward' }]);
+    });
+  });
+
+  it('deer_claims_at_25_days_once: 24 claimed days are refused, the 25th grants the deer once and a second claim replays', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await earnDays(q, owner, seasonId, 24);
+      await buyPass(q, owner.id);
+      const early = request(owner, seasonId, 'christmas-deer');
+      expect(await command(q, owner.id, early)).toEqual(invalid);
+      expect(await q`select operation_id from public.operation_receipts where operation_id=${early.operationId}::uuid`).toHaveLength(0);
+      expect(await command(q, owner.id, request(owner, seasonId, 'ember-hound'))).toMatchObject(receipt(seasonId, 'ember-hound'));
+      const deerRow = (claimed: boolean, claimable: boolean) => expect.objectContaining({ track: 'cosmetic', milestoneId: 'christmas-deer',
+        requiredDays: 25, sku: 'christmas-deer', claimed, claimable });
+      expect(await state(q, owner.id)).toMatchObject({ progress: { claimedDays: 24, rewards: expect.arrayContaining([deerRow(false, false)]) } });
+      await clock(q, 24);
+      expect(await command(q, owner.id, request(owner, seasonId))).toMatchObject(receipt(seasonId));
+      expect(await state(q, owner.id)).toMatchObject({ progress: { claimedDays: 25, rewards: expect.arrayContaining([deerRow(false, true)]) } });
+      const claim = request(owner, seasonId, 'christmas-deer');
+      const granted = await command(q, owner.id, claim);
+      expect(granted).toMatchObject(receipt(seasonId, 'christmas-deer'));
+      expect(await command(q, owner.id, claim)).toEqual(granted);
+      expect(await command(q, owner.id, request(owner, seasonId, 'christmas-deer'))).toEqual(granted);
+      expect(await q`select sku,slot,source,status,requires_access_sku from public.entitlements
+        where owner_id=${owner.id}::uuid and sku='christmas-deer'`).toEqual([
+        { sku: 'christmas-deer', slot: 1, source: 'season-pass', status: 'active', requires_access_sku: sku },
+      ]);
+      expect(await q`select track_id,milestone_id from private.season_pass_reward_claims
+        where owner_id=${owner.id}::uuid and reward_sku='christmas-deer'`).toEqual([{ track_id: 'cosmetic', milestone_id: 'christmas-deer' }]);
+      expect(await state(q, owner.id)).toMatchObject({ progress: { rewards: expect.arrayContaining([deerRow(true, false)]) } });
+      expect(await looks(q, owner.id)).toMatchObject({ pet: null, owned: ['christmas-deer', 'ember-hound'] });
+    });
+  });
+
+  it('pass_sale_end_bounds: the sale may end before the pass does, never before its start or within 2 days of its end', async () => {
+    const owner = await fighter(), late = await fighter();
+    const startsAt = '2026-12-10T00:00:00Z', endsAt = '2027-01-07T00:00:00Z', claimsEndAt = '2027-01-14T00:00:00Z';
+    const publish = (q: TransactionSql, salesEndAt: string) => q`update private.season_passes set starts_at=${startsAt}::timestamptz,
+      sales_end_at=${salesEndAt}::timestamptz, ends_at=${endsAt}::timestamptz, claims_end_at=${claimsEndAt}::timestamptz,
+      status='published' where access_sku=${sku} and status='draft' returning id`;
+    const at = (q: TransactionSql, time: string) => q`select set_config('cloudiator.test_season_pass_now',${time},true)`;
+    try {
+      await sql.begin(async q => {
+        await q`create or replace function private.season_pass_now() returns timestamptz
+          language sql volatile security invoker set search_path='' as
+          $$ select current_setting('cloudiator.test_season_pass_now')::timestamptz $$`;
+        await at(q, startsAt);
+        await q`update public.payment_settings set checkout_enabled=true, environment='fake' where singleton`;
+        // Before the start, at the start, and later than 2 days before the end (just after, and at the end itself).
+        for (const salesEndAt of ['2026-12-09T23:59:59Z', startsAt, '2027-01-05T00:00:01Z', endsAt]) {
+          await expect(q.savepoint(nested => publish(nested, salesEndAt)), salesEndAt).rejects.toMatchObject({ code: '23514' });
+        }
+        const [published] = await publish(q, '2027-01-01T00:00:00Z');
+        expect(published?.id).toEqual(expect.any(String));
+        await at(q, '2026-12-31T23:59:59.999Z');
+        expect(await state(q)).toMatchObject({ phase: 'sale', checkoutOpen: true, season: { startsAt: '2026-12-10T00:00:00Z',
+          salesEndAt: '2027-01-01T00:00:00Z', endsAt, claimsEndAt } });
+        await at(q, '2027-01-01T00:00:00Z');
+        expect(await reserve(q, late.id)).toEqual(invalid);
+        expect(await q`select id from public.payment_orders where owner_id=${late.id}::uuid`).toHaveLength(0);
+        expect(await state(q)).toMatchObject({ phase: 'active', checkoutOpen: false, remainingDays: 6 });
+        expect(await command(q, owner.id, request(owner, published.id as string))).toMatchObject(receipt(published.id as string));
+        await at(q, '2026-12-31T23:59:59.999Z');
+        expect(await reserve(q, owner.id)).toMatchObject({ ok: true, order: { sku, status: 'created' } });
+        throw rollbackOnly;
+      });
+    } catch (error) {
+      if (error !== rollbackOnly) throw error;
+    }
+  });
+
+  it('refund_revokes_deer_and_clears_worn_pet: a pass refund takes the Ember hound and the deer and clears a worn deer', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await earnDays(q, owner, seasonId, 25);
+      const order = await buyPass(q, owner.id);
+      for (const milestoneId of ['ember-hound', 'christmas-deer']) {
+        expect(await command(q, owner.id, request(owner, seasonId, milestoneId))).toMatchObject(receipt(seasonId, milestoneId));
+      }
+      expect(await equip(q, owner, 'none', 'christmas-deer')).toMatchObject({ ok: true, value: { banner: 'none', pet: 'christmas-deer' } });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: 'christmas-deer', skin: null });
+      expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
+      expect(await looks(q, owner.id)).toEqual({ banner: 'none', pet: null, skin: null, refundedSkin: null, bagSlotsBought: 0, owned: [] });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null });
+      expect(await equip(q, owner, 'none', 'christmas-deer')).toEqual(invalid);
+      expect(await equip(q, owner, 'none', 'ember-hound')).toEqual(invalid);
+      // A confirmed repurchase restores both. Revoking the deer itself clears it from the gladiator and keeps the hound.
+      await buyPass(q, owner.id);
+      expect(await looks(q, owner.id)).toMatchObject({ pet: null, owned: ['christmas-deer', 'ember-hound'] });
+      expect(await equip(q, owner, 'none', 'christmas-deer')).toMatchObject({ ok: true, value: { pet: 'christmas-deer' } });
+      const [deer] = await q`select id from public.entitlements where owner_id=${owner.id}::uuid and sku='christmas-deer'`;
+      await q`select private.revoke_entitlement(${deer.id}::uuid)`;
+      expect(await q`select status from public.entitlements where id=${deer.id}::uuid`).toEqual([{ status: 'revoked' }]);
+      expect(await looks(q, owner.id)).toMatchObject({ pet: null, owned: ['ember-hound'] });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null });
+      expect(await equip(q, owner, 'none', 'ember-hound')).toMatchObject({ ok: true, value: { pet: 'ember-hound' } });
+    });
+  });
+
+  it('ships M48 completed from 56-christmas-deer.sql: its CHECKs and inserts verbatim, the five functions with their ACLs, the view, then the reload', () => {
+    // Would catch: a migration that drifts from the tested source, deparses a CHECK, drops the view or its data, loses or misplaces
+    // an ACL statement, or adds any other statement.
+    const dir = new URL('../../supabase/migrations/', import.meta.url);
+    const all = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+    const files = all.filter(name => name.endsWith('_christmas_deer.sql'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d{14}_christmas_deer\.sql$/);
+    // The 48th migration, after M47 (2.0.1's level-30 switch with work in progress).
+    expect(all[46]).toBe('20261202165635_pve30_in_flight.sql');
+    expect(all[47]).toBe(files[0]);
+    const m48 = readFileSync(new URL(files[0], dir), 'utf8');
+    expect(m48).not.toContain('\r');
+    const source = readFileSync(new URL('../../supabase/sql/56-christmas-deer.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const header = m48.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+    for (const token of ['Supabase CLI 2.120.0', 'db pull christmas_deer --local --schema public,private --diff-engine pg-delta --yes',
+      'supabase/sql/56-christmas-deer.sql', 'M01-M47']) expect(header, token).toContain(token);
+
+    // SET LOCAL, then the source's sections 1-4 verbatim: five CHECKs as the source writes them and the two inserts.
+    const sections = source.match(/\nbegin;\n\n([^]*?)\n-- BEGIN SQL56 RESTATEMENTS\n/)![1];
+    expect(sections.match(/^alter table [^;]*;/gm)).toHaveLength(5);
+    expect(sections.match(/^insert into [^;]*;/gm)).toHaveLength(2);
+    for (const token of ["'christmas-deer','season-reward'", "sales_end_at>starts_at and sales_end_at<=ends_at-interval '48 hours'",
+      "('cosmetic',25,'christmas-deer')", "'cosmetic','christmas-deer',25,'christmas-deer'"]) expect(sections, token).toContain(token);
+    const set = 'SET local check_function_bodies = off;\n\n';
+    const prefix = header + '\n' + set + "-- Completion 2: the source's sections 1-4, verbatim.\n" + sections + '\n';
+    expect(m48.startsWith(prefix)).toBe(true);
+    const rest = m48.slice(prefix.length);
+    // The view as the source states it (create or replace keeps its grants), after the functions; then the schema reload, last.
+    const view = source.match(/^create or replace view public\.owner_state [^]*?\n {2}\) entitled;\n/m)![0];
+    expect(view).toContain("'ember-hound','christmas-deer') or starts_with(e.sku,'skin:')");
+    expect(rest.split(view)).toHaveLength(2);
+    const viewAt = rest.indexOf(view);
+    const blank = (text: string) => text.replace(/--[^\n]*/g, comment => ' '.repeat(comment.length));
+    expect(blank(rest.slice(viewAt + view.length)).trim()).toBe("notify pgrst, 'reload schema';");
+    const functionsPart = rest.slice(0, viewAt);
+    const code = blank(functionsPart);
+    // Before the view only functions and their ACL statements start a line: no other statement, view, transaction or data.
+    const topLevel = code.replace(/(\$\w*\$)[^]*?\1/g, '$body$');
+    for (const line of topLevel.match(/^[A-Za-z].*$/gm)!) {
+      expect(line).toMatch(/^(?:CREATE OR REPLACE FUNCTION |revoke all on function |grant execute on function )/);
+    }
+
+    // The source's five functions, each body character for character, in the generated order, and no other.
+    const definitions = (text: string) => [...text.matchAll(/^create (?:or replace )?function "?(\w+)"?\."?(\w+)"?\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\3\s*;/gim)]
+      .map(match => ({ name: `${match[1]}.${match[2]}`, body: match[4], start: match.index!, end: match.index! + match[0].length }));
+    const expected = Object.fromEntries(definitions(source).map(({ name, body }) => [name, body]));
+    const order = ['private.clear_unowned_season_looks', 'private.guard_season_pass', 'private.project_character', 'private.revoke_entitlement',
+      'public.set_looks'];
+    expect(Object.keys(expected).sort()).toEqual(order);
+    const shipped = definitions(functionsPart);
+    expect(shipped.map(({ name }) => name)).toEqual(order);
+    for (const { name, body } of shipped) expect(body, name).toBe(expected[name]);
+    expect(code.match(/^create (?:or replace )?function /gim)).toHaveLength(5);
+
+    // Each function's ACL statements from the source, right after it, revoke first; eight in all and no other.
+    const acls = source.match(/^(?:revoke|grant) [^;]*;/gm)!;
+    expect(acls).toHaveLength(8);
+    expect(code.match(/^(?:revoke|grant)\b/gim)).toHaveLength(8);
+    shipped.forEach(({ name, end }, i) => {
+      const own = acls.filter(statement => statement.includes(` ${name}(`));
+      expect(own.length, name).toBeGreaterThan(0);
+      expect(code.slice(end, shipped[i + 1]?.start ?? code.length).match(/^(?:revoke|grant) [^;]*;/gm), name).toEqual(own);
     });
   });
 });

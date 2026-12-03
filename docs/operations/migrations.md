@@ -1,5 +1,71 @@
 # Local identity backend and migrations
 
+## Christmas deer and an early pass sale end (M48, patch 2.0.2), verified locally only
+
+`20261203150959_christmas_deer.sql` follows M47. It adds the Christmas deer, a pet with no combat bonus, as the Winter pass's last
+reward on the cosmetic track at 25 claimed days, and lets the pass sale end before the pass does (Avi, 2026-12-03;
+[design](../superpowers/specs/2026-12-03-patch-2-0-2-design.md), [roadmap](../ROADMAP.md), 2.0.2). SQL40 fixed the pass at four
+rewards: the catalog kinds, the milestone set, the grant origin, the `look_pet` check, the ownership functions, the owner read and
+the publish guard each listed or counted them, and its date rule tied the sale end to two days before the end. The source is
+`supabase/sql/56-christmas-deer.sql` (SHA-256 `37f170ac9a2c5c2fd52f6759dde485207b823a7e20daa1db3192d44fafc00c4c`). The sealed
+migration SHA-256 is `91ad8e458c3bf9bcf070b5f0f96df44133ae74398e9ddea50166ed5ee7dd03b2`. Evidence: parent `logs/p202-m48-20261203/`.
+
+- **What changes.** Five CHECKs, each dropped and added by name with the source's predicate: `entitlement_products_check` (from
+  SQL49), `season_pass_milestones_check`, `entitlements_season_origin_check` and `gladiators_look_pet_check` (from SQL40) admit
+  `christmas-deer`; `season_passes_check` (SQL40) replaces `sales_end_at = ends_at - 48h` with `sales_end_at > starts_at and
+  sales_end_at <= ends_at - 48h` (the 672 h length and the 168 h claim grace unchanged). Two rows: the `christmas-deer`
+  season-reward product and the Winter pass milestone `('cosmetic', 'christmas-deer', 25)`; the insert names no status, so on a
+  published pass the milestone guard refuses it and the push fails. Each restatement from its latest source with only the deer
+  added: `clear_unowned_season_looks` and `revoke_entitlement` (SQL40), `set_looks` (SQL49), `project_character` (SQL51) and the
+  owner read `public.owner_state` (SQL51, its owned-looks list); `guard_season_pass` (SQL40) publishes a complete pass of five
+  milestones, not four. Checkout, the sale phase and the Season pass read already use `sales_end_at`. The shared contracts
+  (`SEASON_REWARDS`, `PET_LOOKS`, `PaidLooks`) admit the deer; `game-command` checks `claim-season-reward` and `set-looks` with them.
+- **Generation.** The labelled stack was reset to M47 (`db reset --local --no-seed --yes`); its fingerprint (3,031 lines), access
+  audit (1,208 rows) and history (47 entries) matched the sealed M47 `replay2` files byte for byte. A rolled-back provenance check
+  (`provenance.mjs`) showed the latest sources' CHECKs and view reproduce the installed definitions, and `bodies.mjs` that the five
+  functions' installed bodies equal SQL40, SQL49 and SQL51's. SQL56 applied once through the psql fallback; the fingerprint changed
+  in exactly 11 lines (five function hashes, the view hash, five CHECK definitions; ACLs, invoker and `search_path=""` unchanged),
+  the audit and history not at all, and source lint passed. CLI 2.120.0 ran `db pull christmas_deer --local --schema
+  public,private --diff-engine pg-delta --yes` (15:09:57–15:10:06 UTC, image list unchanged). The 477-line draft (SHA-256
+  `af318884…6160d289`) dropped and recreated `owner_state` with seven role-by-role revokes and grants, split each CHECK into a
+  drop and a deparsed add, and held the five functions, each body byte-identical to the source's; it had no data statements.
+- **Completion** (`complete-m48.mjs`): a provenance header; the source's sections 1–4 verbatim in place of the CHECK drops and
+  deparsed adds (the M25 lesson), with the two inserts; the five functions as generated, in the generated order, each followed by
+  its source revoke and grant; the view as the source's `create or replace view` (grants kept) in place of the generated drop,
+  create and seven ACL statements; the schema reload last. 439 lines, LF.
+- **Replay.** Two clean M01–M48 resets each matched the source-applied fingerprint and audit byte for byte and added exactly M48 to
+  history (48 entries). Lint passed; advisors gave 125 INFO and no WARN or ERROR, byte-identical to M47's. Readback: the five
+  functions invoker, volatile, `search_path=""`, bodies equal to SQL56 and M48; `guard_season_pass` and `revoke_entitlement`
+  `{postgres=X/postgres}`, the other three `{postgres=X/postgres,service_role=X/postgres}`; the deer product; the Winter pass a
+  draft with five milestones; `owner_state` `security_invoker=true` with unchanged grants; no public or private function, CHECK or
+  view naming the Ember hound without the deer.
+- **Tests.** `tests/db/season-pass.test.ts` adds `cosmetic_track_has_three_rewards`, `deer_claims_at_25_days_once` (24 days refused,
+  the 25th grants one entitlement, a second claim replays), `pass_sale_end_bounds` (a sale end of 2027-01-01 for a 2026-12-10 start
+  publishes; before or at the start, or later than 48 hours before the end, 23514; checkout refused from the sale end while day
+  claims go on) and `refund_revokes_deer_and_clears_worn_pet` (a pass refund, then an operator revocation of the deer alone); its
+  preview case now expects five rewards. `tests/db/paid-looks.test.ts` adds `wears_deer_only_when_owned` (refused before the
+  claim, then worn, read by the owner and shown in the world and profile reads) and `no_installed_list_names_hound_without_deer`
+  (every public or private function, CHECK and view that lists the Ember hound also lists the deer; the nine are pinned by name).
+  On M47 seven failed, all for the missing deer or the old date rule. `tests/backend/commands.test.ts` pins the contracts (the deer
+  as a reward claim and a pet, never a banner); it failed before the contract change. "Ships M48…" pins the migration's shape: it
+  failed on the as-generated draft and on each of 19 mutants, the file then restored byte for byte. `tests/db/economy.test.ts`
+  `reapplyEconomy()` ends with `[56, 'christmas-deer']`: without it the chain left `set_looks`, `project_character`,
+  `revoke_entitlement` and `owner_state` without the deer (control run). `src/lib/api/looks.ts` only types its owned list as the
+  contract's, so the client compiles until 2.0.2's client task shows the deer. Edge served the Design worktree with fake PayPal and
+  settled before each suite (worker 401, StartedAt stable during it). Focused DB (13 files): 262/262. Full DB: 1,125/1,125 in 72
+  files (821 s), with `CLOUDIATOR_EDGE_ENV=.env.edge.fake.local` so the fake-PayPal Edge cases run (a first full run without it
+  skipped those 23 and passed the other 1,102). Vitest 4,567/4,567 in 326 files; typecheck passed (TypeScript, eight Edge
+  entrypoint checks, six Deno tests).
+- **Release** (each step needs Avi's go): with M47 in linked history, `db push --dry-run --skip-vault --agent no --output-format
+  json` must list exactly M48 (`dryRun` true, `upToDate` false, empty `seeds` and `roles`), then `db push --skip-vault`; verify it
+  in linked history. Push while the Winter pass is still a draft, in a quiet window: the five CHECK replacements take ACCESS
+  EXCLUSIVE on `entitlement_products`, `season_passes`, `season_pass_milestones`, `entitlements` and `gladiators` while they check
+  the existing rows, and the view replacement on `owner_state`. Then deploy `game-command` (shared contracts) and the client that
+  shows five rewards (2.0.2 Task 5): the 2.0.1 client accepts exactly four rewards, so the Season pass read is unavailable to it
+  once M48 is in. Read-back: `select count(*) from private.season_pass_milestones m join private.season_passes s on s.id=m.season_id
+  where s.access_sku='season-pass-winter'` is 5 and the pass is still `draft`. Publish with the sale end as in
+  [Publishing the Winter pass](payments.md#publishing-the-winter-pass).
+
 ## Level-30 switch with work in progress (M47, patch 2.0.1), verified locally only
 
 `20261202165635_pve30_in_flight.sql` follows M46 and lets release step 8b's level-30 switch run while PvE work is in progress. On

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { account, admin, anonymous, creation, resetIdentity, sql } from '../fixtures/db.ts';
+import { command, equip, settle } from '../fixtures/season-pass-db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
 import { createPaymentStore } from '../../supabase/functions/_shared/backend/payments.ts';
 import type { SetLooksCommand } from '../../supabase/functions/_shared/contracts/commands.ts';
@@ -278,5 +279,90 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     await pay(owner, 'supporter-banner');
     expect(await storedLooks(owner)).toEqual(retained);
     await see({ banner: 'supporter', pet: null });
+  });
+
+  // Patch 2.0.2 (SQL56, M48): the Christmas deer, the Winter pass's reward at 25 claimed days.
+  it('wears_deer_only_when_owned: the Christmas deer is worn and shown only while its owner holds it', async () => {
+    const owner = await fighter(), other = await fighter();
+    const rollbackOnly = new Error('roll back the local season and test clock');
+    try {
+      await sql.begin(async q => {
+        // The stand-in is installed only inside this rollback transaction. No other database session observes it.
+        await q`create or replace function private.season_pass_now() returns timestamptz
+          language sql volatile security invoker set search_path='' as
+          $$ select current_setting('cloudiator.test_season_pass_now')::timestamptz $$`;
+        const day = (offset: number) => q`select set_config('cloudiator.test_season_pass_now',
+          ${new Date(Date.UTC(2040, 0, 1 + offset)).toISOString()},true)`;
+        await day(0);
+        const [season] = await q`update private.season_passes set starts_at='2040-01-01T00:00:00Z', sales_end_at='2040-01-27T00:00:00Z',
+          ends_at='2040-01-29T00:00:00Z', claims_end_at='2040-02-05T00:00:00Z', status='published'
+          where access_sku='season-pass-winter' and status='draft' returning id`;
+        const seasonId = season.id as string;
+        const claim = (who: Fighter, milestoneId?: string) => command(q, who.id, { kind: milestoneId ? 'claim-season-reward' : 'claim-season-day',
+          operationId: randomUUID(), seasonId, gladiatorId: who.gid, ...(milestoneId ? { milestoneId } : {}) });
+        const wearer = async () => (await q`select look_pet from public.gladiators where id=${owner.gid}`)[0].look_pet;
+        expect(await equip(q, owner, 'none', 'christmas-deer')).toEqual(invalid);
+        expect(await wearer()).toBeNull();
+        for (let offset = 0; offset < 25; offset++) {
+          await day(offset);
+          expect(await claim(owner)).toMatchObject({ ok: true });
+        }
+        expect(await claim(owner, 'christmas-deer')).toEqual(invalid);
+        const [{ result: reserved }] = await q`select public.reserve_payment_order(${owner.id}::uuid,'season-pass-winter') as result`;
+        expect(reserved).toMatchObject({ ok: true, order: { status: 'created' } });
+        const order = { orderId: reserved.order.id as string, providerOrderId: `ORDER-${randomUUID()}`, captureId: `CAPTURE-${randomUUID()}` };
+        expect((await q`select public.attach_payment_order(${order.orderId}::uuid,${order.providerOrderId},
+          'http://127.0.0.1/checkoutnow') as result`)[0].result).toEqual({ ok: true });
+        expect((await q`select public.begin_payment_capture(${order.orderId}::uuid,${owner.id}::uuid) as result`)[0].result)
+          .toMatchObject({ captureKey: expect.any(String) });
+        expect(await settle(q, order, 'completed')).toMatchObject({ status: 'paid' });
+        expect(await claim(owner, 'christmas-deer')).toMatchObject({ ok: true, value: { seasonId, milestoneId: 'christmas-deer' } });
+
+        const worn = await equip(q, owner, 'none', 'christmas-deer');
+        expect(worn).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'none', pet: 'christmas-deer' } });
+        expect(await wearer()).toBe('christmas-deer');
+        expect((await q`select state->'looks' as looks from public.owner_state where owner_id=${owner.id}::uuid`)[0].looks)
+          .toMatchObject({ pet: 'christmas-deer', owned: ['christmas-deer'] });
+        await q`set constraints all immediate`;
+        expect((await q`select actor->'looks' as looks from public.world_actor_reads where gladiator_id=${owner.gid}`)[0].looks)
+          .toEqual({ banner: null, pet: 'christmas-deer', skin: null });
+        expect((await q`select profile->'actor'->'looks' as looks from public.public_profile_reads where gladiator_id=${owner.gid}`)[0].looks)
+          .toEqual({ banner: null, pet: 'christmas-deer', skin: null });
+        // Someone who does not hold the deer cannot wear it, and an unknown pet is refused.
+        expect(await equip(q, other, 'none', 'christmas-deer')).toEqual(invalid);
+        expect(await equip(q, owner, 'none', 'christmas-reindeer')).toEqual(invalid);
+        expect(await wearer()).toBe('christmas-deer');
+        throw rollbackOnly;
+      });
+    } catch (error) {
+      if (error !== rollbackOnly) throw error;
+    }
+  });
+
+  it('no_installed_list_names_hound_without_deer: every installed definition that lists the Ember hound also lists the deer', async () => {
+    // Would catch: a function, CHECK or view that admits the Ember hound but not the Christmas deer (a new category's live lists).
+    const definitions = await sql<{ name: string; definition: string }[]>`
+      select 'function '||n.nspname||'.'||p.proname as name, pg_get_functiondef(p.oid) as definition
+        from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind in ('f','p')
+      union all
+      select 'constraint '||n.nspname||'.'||t.relname||'.'||c.conname, pg_get_constraintdef(c.oid)
+        from pg_constraint c join pg_class t on t.oid=c.conrelid join pg_namespace n on n.oid=t.relnamespace
+        where n.nspname in ('public','private')
+      union all
+      select 'view '||n.nspname||'.'||v.relname, pg_get_viewdef(v.oid)
+        from pg_class v join pg_namespace n on n.oid=v.relnamespace where n.nspname in ('public','private') and v.relkind in ('v','m')`;
+    const hound = definitions.filter(row => row.definition.includes('ember-hound'));
+    expect(hound.map(row => row.name).sort()).toEqual([
+      'constraint private.entitlement_products.entitlement_products_check',
+      'constraint private.season_pass_milestones.season_pass_milestones_check',
+      'constraint public.entitlements.entitlements_season_origin_check',
+      'constraint public.gladiators.gladiators_look_pet_check',
+      'function private.clear_unowned_season_looks',
+      'function private.project_character',
+      'function private.revoke_entitlement',
+      'function public.set_looks',
+      'view public.owner_state',
+    ]);
+    expect(hound.filter(row => !row.definition.includes('christmas-deer')).map(row => row.name)).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { COMMAND_KINDS, RECEIPTED_KINDS, handleCommand, parseCommand, type CommandDependencies } from '../../supabase/functions/_shared/backend/commands.ts';
 import { ACTION_CAP_SQLSTATE, createDatabase, prepareBuild, prepareBuyBack, prepareItemSale } from '../../supabase/functions/_shared/backend/database.ts';
 import { statusFor } from '../../supabase/functions/_shared/backend/http.ts';
+import { PET_LOOKS, SEASON_REWARDS } from '../../supabase/functions/_shared/contracts/commands.ts';
 import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
 import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
@@ -42,6 +43,17 @@ it('accepts only exact Season pass claim shapes and counts both actions against 
   }
   expect(parseCommand({ ...seasonReward, milestoneId: 'unknown-reward' })).toBeNull();
   expect(parseCommand({ ...seasonDay, milestoneId: 'oak-banner' })).toBeNull();
+});
+
+it('admits the Christmas deer as a Season pass reward claim and as a worn pet, never as a banner (2.0.2, SQL56)', () => {
+  expect(SEASON_REWARDS).toEqual(['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer']);
+  expect(PET_LOOKS).toEqual(['none', 'camp-dog', 'ember-hound', 'christmas-deer']);
+  const deer = { ...seasonReward, milestoneId: 'christmas-deer' };
+  expect(parseCommand(deer)).toEqual(deer);
+  const wear = { kind: 'set-looks', operationId, pet: 'christmas-deer' };
+  expect(parseCommand(wear)).toEqual(wear);
+  expect(parseCommand({ kind: 'set-looks', operationId, banner: 'christmas-deer' })).toBeNull();
+  expect(parseCommand({ ...wear, pet: 'christmas-reindeer' })).toBeNull();
 });
 
 it('routes a Season pass claim to its RPC only after the verified actor passes the rate limit', async () => {

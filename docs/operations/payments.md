@@ -178,12 +178,21 @@ where o.id = '<order-id>'::uuid and o.environment = '<confirmed-environment>';
 ## Publishing the Winter pass
 
 SQL40 seeds a dormant **Winter pass** with the `season-pass-winter` SKU at 499 USD minor units. After Avi gives the production go
-and supplies the UTC start date, keep checkout paused and publish the draft using the approved date in place of the placeholder.
+and supplies the UTC start date and the sale end, keep checkout paused and publish the draft using the approved values in place of
+the placeholders.
+
+Since M48 (Patch 2.0.2) the pass has five rewards, the Christmas deer at 25 claimed days being the fifth, and its sale may end
+before the pass does: `sales_end_at` must be after `starts_at` and at the latest 48 hours before `ends_at` (`starts_at + 624
+hours`). The pass still lasts 672 hours and claims still end 168 hours after it. For the 2026 Winter pass the sale ends at
+`2027-01-01T00:00:00Z`, the end of 31 December (Avi, 2026-12-03), which needs a start from 2026-12-06 to 2026-12-31; with an
+earlier start the sale can end no later than `starts_at + 624 hours`. Push M48 (and deploy `game-command`) before publishing:
+on a published pass M48's milestone insert is refused, and publishing requires all five milestones.
 
 ```sql
-with launch as (select date '<approved UTC date>'::timestamp at time zone 'UTC' as starts_at)
+with launch as (select date '<approved UTC date>'::timestamp at time zone 'UTC' as starts_at,
+  timestamptz '<approved UTC sale end, for example 2027-01-01T00:00:00Z>' as sales_end_at)
 update private.season_passes pass
-set starts_at=launch.starts_at, sales_end_at=launch.starts_at+interval '624 hours',
+set starts_at=launch.starts_at, sales_end_at=launch.sales_end_at,
   ends_at=launch.starts_at+interval '672 hours', claims_end_at=launch.starts_at+interval '840 hours', status='published'
 from launch
 where pass.access_sku='season-pass-winter' and pass.status='draft'
@@ -191,7 +200,8 @@ returning pass.id, pass.access_sku, pass.status, pass.starts_at, pass.sales_end_
 ```
 
 Require one returned row and verify the four UTC boundaries, then confirm the Season pass reads and the separate Daily reward
-before enabling checkout through the approved payments procedure. Dates, track definitions and reward IDs are fixed once published.
+before enabling checkout through the approved payments procedure. A sale end outside its bounds is refused with 23514
+(`season_passes_check`) and nothing changes. Dates, track definitions and reward IDs are fixed once published.
 The ended pass remains readable after grace. Removing that preview is an operator change to `status='hidden'` after `claims_end_at`.
 A future pass needs its own approved name, product and unique reward variants.
 

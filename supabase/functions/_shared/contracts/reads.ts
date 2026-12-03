@@ -6,7 +6,8 @@ import type { TargetPriority } from '../domain/strategy.ts';
 import type { Sku } from './payments.ts';
 import type { SkinId } from '../domain/skins.ts';
 
-export type PaidLooks = { banner: 'arena' | 'supporter' | Exclude<SeasonRewardSku, 'ember-hound'> | null; pet: 'camp-dog' | 'ember-hound' | null;
+export type PaidLooks = { banner: 'arena' | 'supporter' | Exclude<SeasonRewardSku, 'ember-hound' | 'christmas-deer'> | null;
+  pet: 'camp-dog' | 'ember-hound' | 'christmas-deer' | null;
   skin?: SkinId | null };
 export type OwnerLooks = { banner: PaidLooks['banner'] | 'none'; pet: PaidLooks['pet']; skin?: SkinId | null; refundedSkin?: SkinId | null;
   owned: (Sku | SeasonRewardSku)[]; bagSlotsBought: number };

@@ -51,7 +51,7 @@
     {
       "id": "deep-raids-day-plans",
       "title": "The Deep and raids from Day plans",
-      "body": "The next afternoon in Day plans will always offer The Deep, The Cinder Aerie and Raids, even when that afternoon is planned as a dungeon."
+      "body": "Every Day plans card will show its buttons under the details, and the next afternoon will always offer The Deep, The Cinder Aerie and Raids, greyed with the level needed until you reach it."
     },
     {
       "id": "more-ludus-nimbus-bots",
@@ -61,12 +61,12 @@
     {
       "id": "cleaner-menus",
       "title": "Cleaner menus",
-      "body": "Schedule, Inventory and shops, and My gladiator will show fewer buttons at once and less text, with things easier to find and a calmer layout."
+      "body": "Menus will be bigger and roomier: one main button on each card with the rest under More, short text with the details folded away, and Back and Next that say where they go."
     },
     {
       "id": "merchant-shop-button",
       "title": "Merchants talk, then open their shop",
-      "body": "Clicking the Healer will show what she says, with a Shop button in her speech bubble to open Potions. Potions are also in Shops under Potions."
+      "body": "Clicking a merchant will show what they say, with a Shop button in their speech bubble: the Healer opens Potions, the weaponsmith Weapons and the armorer Armor. The bubble stays until you click elsewhere."
     },
     {
       "id": "more-pets",
@@ -76,7 +76,7 @@
     {
       "id": "christmas-deer",
       "title": "A Christmas deer and Christmas skins",
-      "body": "A deer that follows your gladiator comes with the Winter Season pass. Christmas skins will be for sale only in December and come back next Christmas; if you bought one, it stays yours. Paid items give no combat bonus."
+      "body": "A deer that follows your gladiator is the final reward of the Winter Season pass, sold until 31 December. Christmas skins will be for sale only in December and come back next Christmas; if you bought one, it stays yours. Paid items give no combat bonus."
     },
     {
       "id": "axe-polearm",

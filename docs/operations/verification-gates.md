@@ -250,7 +250,12 @@ gate of record keeps Playwright's default worker count. A sharded run already us
   at the timeout (`… Task 21 item 9`), with `both Game Info tabs …` at 29.5 s. That is the runner's pattern. With one
   worker the whole run passed 54/54 in 2.7 min, faster than 3.4 min with two. The desktop Game Info cases took 8.5, 12.2
   and 18.2 s. Repeated five times with one worker, all 30 Game Info runs passed; the slowest desktop case took 18.4–19.8 s.
-  Only a CI run on the runner proves the setting there.
+- **Tested on the runner (2026-12-02):** branch `claude/ci-one-worker` (`68ad90f5`) is `release` `7f52bb81` plus this
+  change alone. Its run `46971885028` passed all twelve steps (`Result: PASSED (development browser suite not run on
+  CI)`). The production stage ran `--workers=1`: 54 passed in 3 min 21 s, against 3 failed in 4 min 35 s in run
+  `46946751241` on the same source. The desktop Game Info cases took 9.3, 13.5 and 19.8 s, against 31.9, 31.7 and 32.0 s
+  (timed out). The slowest desktop case still uses two thirds of the 30 s budget: if it grows, read its trace before
+  changing anything.
 - **Not a product failure:** on this PC's GPU the camp runs at 171 fps, and a step's round trip takes 1–2 ms. A player
   whose browser composites in software would still find the page slow behind the camp. That is a possible product
   improvement, not part of this fix.

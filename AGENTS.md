@@ -879,8 +879,8 @@ GPU process again after launch, because it resets its own affinity.
 Observed 2026-12-02: six release runs (`00afe078` to `7f52bb81`) failed only
 desktop Game Info cases at 30 s. The runner showed SwiftShader at 3 fps on desktop.
 Tested once: the emulation reproduced the failure with two workers and passed 54/54
-with one. The one-worker fix is `51f561ce`, and its CI trial is branch
-`claude/ci-one-worker`. See [the gate guide](docs/operations/verification-gates.md#the-production-browser-gate-on-the-github-runner).
+with one. The one-worker fix is `51f561ce`. Its CI trial on branch
+`claude/ci-one-worker`, run `46971885028`, passed: desktop Game Info took 9.3–19.8 s. See [the gate guide](docs/operations/verification-gates.md#the-production-browser-gate-on-the-github-runner).
 The rule as a general practice is adopted, not separately tested.
 
 # Recording future plans (Avi, 2026-11-12)

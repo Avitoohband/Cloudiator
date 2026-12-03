@@ -91,7 +91,12 @@
     {
       "id": "shop-front-page",
       "title": "A new Supporter shop front page",
-      "body": "The Supporter shop will open on a front page with the Supporter Banner and the limited-time offers, such as Christmas items and the Season pass, with tabs for Skins, Cosmetics, Pets and more."
+      "body": "The Supporter shop will open on a front page with the Supporter Banner and the limited-time offers, such as Christmas items and the Season pass, with tabs for Skins, Cosmetics, Pets and more. A Shop button in the main menu will take you straight there."
+    },
+    {
+      "id": "auto-stamina-potions",
+      "title": "Drink stamina potions automatically",
+      "body": "A switch on My gladiator will let your gladiator drink his own stamina potions when the next activity needs more stamina, instead of resting. The limit of two stamina potions per game day stays."
     }
   ]
 }

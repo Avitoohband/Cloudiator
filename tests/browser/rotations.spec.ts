@@ -19,8 +19,8 @@ const ROTATION: RotationDays = [
   { ...FALLBACK, afternoon: { kind: 'training' } },
 ];
 
-async function rotationsFixture(context: BrowserContext, { level = 25, active = false, booked = false, raid = false, hard = false, afternoon }: {
-  level?: number; active?: boolean; booked?: boolean; raid?: boolean; hard?: boolean; afternoon?: ActivityChoice;
+async function rotationsFixture(context: BrowserContext, { level = 25, active = false, booked = false, raid = false, hard = false, afternoon, partyBooked = false }: {
+  level?: number; active?: boolean; booked?: boolean; raid?: boolean; hard?: boolean; afternoon?: ActivityChoice; partyBooked?: boolean;
 } = {}) {
   const user = await seedSession(context);
   const runningSlot = MORNING + (booked || raid ? 1 : 0);
@@ -42,7 +42,8 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
   const cancelledRaids: Extract<RaidsCommand, { kind: 'cancel-raid' }>[] = [];
   const createdParties: Extract<DungeonPartyCommand, { kind: 'create-dungeon-party' }>[] = [];
   const friend = { gladiatorId: randomUUID(), name: 'Varro', level: 25 };
-  let party: DungeonParty | null = null;
+  let party: DungeonParty | null = partyBooked ? { id: randomUUID(), dungeonId: 'siltgate-cistern', slotIndex: MORNING + 1, dungeonMode: 'standard', version: 1,
+    members: [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] } : null;
   let raidBooking: RaidBooking | null = raid ? { content: 'ironwake-redoubt', mode: 'solo', slotIndex: bookedSlot, version: 1 } : null;
   if (raid) pins.set(bookedSlot + 1, REST);
 
@@ -61,7 +62,7 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
           const raidChoice: RaidCalendarChoice | null = raidBooking && (slotIndex === bookedSlot || slotIndex === bookedSlot + 1)
             ? { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment: slotIndex === bookedSlot ? 1 : 2 } : null;
           return { slotIndex, phase, choice: raidChoice ?? (deep ? { kind: 'deep', depth: 15 } : dayChoice ?? baseChoice),
-            baseChoice, dayChoice, source: raidChoice ? 'raid' : deep ? 'deep' : dayChoice ? 'override' : currentPlan ? 'rotation' : 'daily',
+            baseChoice, dayChoice, source: raidChoice ? 'raid' : deep ? 'deep' : partyBooked && slotIndex === MORNING + 1 ? 'party' : dayChoice ? 'override' : currentPlan ? 'rotation' : 'daily',
             ...(raidChoice ? { editable: false } : {}),
             status: slotIndex < runningSlot ? 'ended' : slotIndex === runningSlot ? 'running' : 'future' };
         }) };
@@ -81,7 +82,7 @@ async function rotationsFixture(context: BrowserContext, { level = 25, active = 
     if (hard && command.kind === 'read-hard-mode') {
       return answer({ ok: true, value: { unlockedDepths: [], unlockedDungeons: ['siltgate-cistern'], dungeonBonusWeekStartMs: null } });
     }
-    if ((hard || afternoon) && command.kind === 'read-dungeon-parties') {
+    if ((hard || afternoon || partyBooked) && command.kind === 'read-dungeon-parties') {
       return answer({ ok: true, value: { slotIndex: MORNING + 1, party, departure: null, friends: [friend], invites: [] } });
     }
     if (hard && command.kind === 'create-dungeon-party' && command.dungeonId === 'siltgate-cistern') {
@@ -328,6 +329,17 @@ test.describe('live Schedule rotations', () => {
     await expect(page.getByRole('heading', { name: 'The Cinder Aerie' })).toBeVisible();
   });
 
+  test('party_booked_afternoon_offers_no_bookings', async ({ page, context }) => {
+    await rotationsFixture(context, { level: 30, partyBooked: true, afternoon: { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'standard' } });
+    await page.goto('/game/');
+    await openMenu(page, 'Schedule');
+    await tab(page, 'Day plans').click();
+    const afternoon = section(page, 'afternoon');
+    await expect(afternoon.getByRole('button', { name: 'Dungeon party', exact: true })).toBeVisible();
+    await expect(afternoon.getByText('Or book this afternoon:')).toHaveCount(0);
+    await expect(afternoon.getByRole('button', { name: /^The Deep|Cinder Aerie|^Raids/ })).toHaveCount(0);
+  });
+
   test('booked_afternoon_offers_no_bookings', async ({ page, context }) => {
     await rotationsFixture(context, { level: 30, active: true, booked: true });
     await page.goto('/game/');
@@ -353,10 +365,21 @@ test.describe('live Schedule rotations', () => {
       expect(actions).not.toBeNull();
       expect(actions!.y).toBeGreaterThanOrEqual(details!.y + details!.height - 1);
     }
-    await button(page, 'Today').click();
-    const name = section(page, 'afternoon').locator('strong').first();
-    const box = await name.boundingBox();
-    expect(box!.height).toBeLessThan(30);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('a_long_dungeon_name_stays_on_one_line_at_380px', async ({ page, context }) => {
+    // No `active` rotation: the fixture's dungeon afternoon applies only without a plan.
+    await rotationsFixture(context, { level: 25, afternoon: { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'standard' } });
+    await page.setViewportSize({ width: 380, height: 780 });
+    await page.goto('/game/');
+    await openMenu(page, 'Schedule');
+    await tab(page, 'Day plans').click();
+    const afternoon = section(page, 'afternoon');
+    const name = afternoon.locator('strong', { hasText: 'Siltgate Cistern' });
+    await expect(name).toBeVisible();
+    const lineHeight = await name.evaluate(element => parseFloat(getComputedStyle(element).lineHeight) || parseFloat(getComputedStyle(element).fontSize) * 1.3);
+    expect((await name.boundingBox())!.height).toBeLessThan(lineHeight * 1.5);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 

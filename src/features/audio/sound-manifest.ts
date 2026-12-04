@@ -1,6 +1,6 @@
 export type SoundScene = 'camp' | 'arena' | 'dungeon' | 'expedition';
 export type MusicId = 'camp-music' | 'arena-music' | 'dungeon-music';
-export type EffectId = 'hit' | 'crit' | 'potion' | 'ui-click' | 'reward' | 'level-up';
+export type EffectId = 'hit' | 'crit' | 'potion' | 'ui-click' | 'reward' | 'level-up' | 'friend-request';
 export type SoundId = MusicId | EffectId;
 
 type SoundEntry = { file: string | null; loop: boolean; use: string };
@@ -17,6 +17,8 @@ export const SOUND_MANIFEST: SoundManifest = {
   'ui-click': { file: '/assets/audio/ui-click.d585c0c3fb.mp3', loop: false, use: 'Deliberate activation of a selected game control' },
   reward: { file: '/assets/audio/reward.dbd9bf78ef.mp3', loop: false, use: 'Confirmed daily claim or first view of a newly earned activity reward' },
   'level-up': { file: '/assets/audio/level-up.ae94570d8f.mp3', loop: false, use: 'First presentation of an authoritative owner level increase' },
+  // Patch 2.0.2: the reward chime's file until 2.1's sound work picks a ping of its own.
+  'friend-request': { file: '/assets/audio/reward.dbd9bf78ef.mp3', loop: false, use: 'A new incoming friend request (the reward chime until 2.1)' },
 };
 
 export const SCENE_MUSIC: Record<SoundScene, MusicId | null> = {

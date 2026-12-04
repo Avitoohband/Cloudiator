@@ -1043,6 +1043,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onOpenRoles={rolesOwner ? openRoles : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}
         onWatchLive={openScene} battlePlanRequest={battlePlanRequest} planRequested={planRequested} onPlanShown={planShown}
+        onFriends={socialGateway ? () => openFriends() : undefined}
         history={owner && reads ? { reads, nowMs, onWatch: (view, kind) => {
           // ▶ Watch in My gladiator's History: the scene's origin is the owner's own History, and Back comes back to this section.
           historyNames.current.set(owner.gladiatorId, owner.name);
@@ -1171,7 +1172,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onFollow={id => { bridge.emit('follow-character', { gladiatorId: following === id ? null : id }); closeCard(false); handBack(); }}
         onWatch={(activityId, gladiatorId) => { closeCard(false); bridge.emit('open-arena', { activityId, gladiatorId }); }}
         onSpar={viewer === 'player' && owner ? practice.spar : undefined} compare={compare} rules={game.rules}
-        friends={socialGateway && open === 'gladiators' ? {
+        // Patch 2.0.2: Add friend on every card, wherever it was opened (the camp, the Arena, the Marketplace, the Gladiators list).
+        friends={socialGateway ? {
           gateway: socialGateway,
           openBlocked: () => openFriends('blocked', undefined, false, () => {
             requestAnimationFrame(() => {

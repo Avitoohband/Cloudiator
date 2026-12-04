@@ -70,6 +70,33 @@
   }
 }
 
+/* Patch 2.0.2: Friends under the name on the Overview (the Gladiators list has the same entry). */
+.friendsRow {
+  margin: 0.35rem 0 0.75rem;
+}
+
+.friendsButton {
+  min-height: 36px;
+  padding: 0.3rem 0.9rem;
+  color: var(--ink);
+  background: #ffffff12;
+  border: 1px solid #ffffff2a;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.friendsButton:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (hover: none), (max-width: 480px) {
+  .friendsButton {
+    min-height: 44px;
+  }
+}
+
 /* After a wear: "You now wear {name}." A polite live region, there from the start and boxless while empty. */
 .titleStatus {
   margin: 0.5rem 0 1rem;

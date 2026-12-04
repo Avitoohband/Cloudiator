@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import type { BattleLog } from '@contracts/events';
+import type { MarketListing, PublicActor, StandingsPage } from '@contracts/reads';
+import { CATALOG_V1 } from '@domain/catalog-v1';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 import { routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals, touchLayout } from './shell-helpers';
+import { captureTaskShot } from './task-shots';
 
 const CASSIA = { gladiatorId: '30000000-0000-4000-8000-000000000001', name: 'Cassia' };
 const LUCILLA = { gladiatorId: '30000000-0000-4000-8000-000000000002', name: 'Lucilla' };
@@ -20,12 +23,19 @@ const battle: BattleLog = { ...baseLog, battleId: SPAR, participants: [
   { ...baseLog.participants[1], name: CASSIA.name, gladiatorId: CASSIA.gladiatorId },
 ] };
 
-async function social(context: BrowserContext, page: Page, initial: 'friend' | 'invite' | 'request' | 'empty' | 'many' = 'friend') {
+/** Patch 2.0.2: what some cases add to the camp: where its people stand, more of them (a bot team), standings and market offers. */
+type Extra = { actors?: (actors: PublicActor[]) => PublicActor[]; standings?: StandingsPage[]; market?: MarketListing[] };
+
+async function social(context: BrowserContext, page: Page, initial: 'friend' | 'invite' | 'request' | 'empty' | 'many' = 'friend', extra: Extra = {}) {
   await seedSession(context);
   const actors = [CASSIA, LUCILLA, GALEN].map(player => ({ ...worldFixture.actors[0], ...player,
     ...(initial === 'invite' && player === CASSIA ? { looks: { banner: null, pet: null, skin: 'threadstep-ninja' as const } } : {}) }));
-  const live = await routeLiveReads(context, { world: { ...worldFixture, actors: [...worldFixture.actors, ...actors] }, owner: ownerFixture });
+  const camp = extra.actors ? extra.actors(actors) : actors;
+  const live = await routeLiveReads(context, { world: { ...worldFixture, actors: [...worldFixture.actors, ...camp] }, owner: ownerFixture,
+    standings: extra.standings, market: extra.market });
   const sends: Record<string, unknown>[] = [];
+  /** The cards whose friend status was read (each card with Add friend, Block player or a request button reads it). */
+  const profiles: string[] = [];
   let cassia = initial === 'empty' ? '' : 'friend';
   let galen = initial === 'request' ? 'incoming-request' : '';
   let lucilla = 'available';
@@ -33,6 +43,8 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
   let replayFail = false;
   let saveFail = false;
   let seenMs = ownerFixture.inbox?.notificationsSeenMs ?? 0;
+  /** Patch 2.0.2: incoming requests that arrive after the page has loaded, newest first. */
+  const arrived: ReturnType<typeof row>[] = [];
   const unread = (rows: { createdAtMs: number }[]) => {
     const fresh = rows.filter(notice => notice.createdAtMs > seenMs);
     return { count: fresh.length, newestAtMs: fresh[0]?.createdAtMs ?? null };
@@ -50,6 +62,7 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
     const ok = (value: unknown) => reply({ ok: true, value });
     const done = (id: string, status: string) => reply({ ok: true, receiptId: '30000000-0000-4000-8000-000000000099', value: { id, status } });
     if (input.kind === 'read-friends') {
+      if (input.pane === 'profile') profiles.push(String(input.targetId));
       if (input.pane === 'profile') return ok({ status: input.targetId === LUCILLA.gladiatorId ? lucilla : cassia || 'available',
         requestId: lucilla === 'outgoing-request' ? REQUEST : null });
       if (input.pane === 'notifications' && notices.length) {
@@ -61,11 +74,11 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
           ...(spar === 'incoming-spar' || spar === 'outgoing-spar' ? { openSpar: { id: SPAR, direction: spar === 'incoming-spar' ? 'incoming' : 'outgoing' } } : {}),
         }] : []),
           ...(galen === 'friend' ? [row(GALEN.gladiatorId, GALEN, 'friend')] : [])],
-        requests: [...(galen === 'incoming-request' ? [row(REQUEST, people.requests, galen)] : []),
+        requests: [...arrived, ...(galen === 'incoming-request' ? [row(REQUEST, people.requests, galen)] : []),
           ...(lucilla === 'outgoing-request' ? [row(REQUEST, LUCILLA, lucilla)] : [])],
         spars: spar ? [row(SPAR, people.spars, spar)] : [],
         blocked: cassia === 'blocked' ? [row(CASSIA.gladiatorId, CASSIA, cassia)] : [],
-        notifications: [...(galen === 'incoming-request' ? [row(REQUEST, GALEN, galen)] : []),
+        notifications: [...arrived, ...(galen === 'incoming-request' ? [row(REQUEST, GALEN, galen)] : []),
           ...(spar === 'incoming-spar' || spar === 'replay-ready' ? [row(SPAR, CASSIA, spar)] : [])],
       };
       const rows = pages[input.pane as keyof typeof pages] ?? [];
@@ -101,12 +114,51 @@ async function social(context: BrowserContext, page: Page, initial: 'friend' | '
   });
   await page.goto('/game/');
   await expectOwnerShown(page, ownerFixture.name);
-  return { sends, expireRequest: () => { galen = ''; }, failReplay: () => { replayFail = true; }, failSave: () => { saveFail = true; } };
+  return { sends, profiles, expireRequest: () => { galen = ''; }, failReplay: () => { replayFail = true; }, failSave: () => { saveFail = true; },
+    /** A new incoming request, created at `atMs` (after every row the page has read). */
+    request: (id: string, player: typeof CASSIA, atMs: number) => { arrived.unshift({ ...row(id, player, 'incoming-request'), createdAtMs: atMs }); },
+    inviteToSpar: () => { spar = 'incoming-spar'; } };
 }
 
 const button = (scope: Page | ReturnType<Page['getByRole']>, name: string | RegExp) => scope.getByRole('button', { name, exact: typeof name === 'string' });
 const pane = (page: Page) => page.getByRole('dialog', { name: 'Friends', exact: true });
 const profile = (page: Page) => page.getByRole('dialog', { name: 'Profile: Lucilla', exact: true });
+const card = (page: Page, name: string) => page.getByRole('dialog', { name: `Profile: ${name}`, exact: true });
+/** Patch 2.0.2: the corner chip's note for a new friend request (an empty live region until one arrives). */
+const note = (page: Page) => page.locator('[data-friend-request-note]');
+const GRIT = { gladiatorId: '30000000-0000-4000-8000-000000000007', name: 'Grit' };
+const LATE_REQUEST = '30000000-0000-4000-8000-000000000006';
+
+/** Cassia idles in the camp, away from the training ground, and the Ludus Nimbus bot Grit waits in orientation. */
+const inCamp = (actors: PublicActor[]): PublicActor[] => [
+  ...actors.map(actor => actor.gladiatorId === CASSIA.gladiatorId ? { ...actor, location: 'camp' as const, activityId: null,
+    activityStatus: 'idle' as const, startsAtMs: null, endsAtMs: null, visibleStage: null } : actor),
+  { ...worldFixture.actors[0], ...GRIT, location: 'orientation', activityId: null, activityStatus: 'idle', startsAtMs: null, endsAtMs: null,
+    visibleStage: null, botTeam: 'ludus-nimbus', botDuty: 'off-duty' },
+];
+
+/** A camp click (a tap on touch) on `id`'s body, centred at zoom 2 with the camp's clock held: it opens that gladiator's card. */
+async function clickInCamp(page: Page, id: string) {
+  await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
+  await page.evaluate(() => window.__cloudiatorCamp!.freezeClock(window.__cloudiatorShell!.clock.now()));
+  const actor = (await page.evaluate(() => window.__cloudiatorCamp!.state()!)).actors.find(unit => unit.id === id)!;
+  await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 2), { x: actor.x, y: actor.y });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+  const at = (await page.evaluate(x => window.__cloudiatorCamp!.screenOf(x), id))!;
+  const box = (await page.locator('canvas').boundingBox())!;
+  if (await touchLayout(page)) await page.touchscreen.tap(box.x + at.x, box.y + at.y - 16);
+  else await page.mouse.click(box.x + at.x, box.y + at.y - 16);
+}
+
+const standing = (rank: number, player: typeof CASSIA) => ({ rank, ...player, rating: 1000 - rank, humanWins: 1, humanLosses: 1,
+  promoted: false, inactive: false, rewardEligible: false, awardPlace: null });
+/** `player` sells a spear on the Marketplace. */
+function spearOf(player: typeof CASSIA): MarketListing {
+  const entry = CATALOG_V1.items['spear:10:rare'];
+  return { listingId: '30000000-0000-4000-8000-000000000008', seller: player,
+    item: { catalogId: entry.id, catalogVersion: CATALOG_V1.version, tier: entry.tier, rarity: entry.rarity, stats: structuredClone(entry.stats), quantity: 1 },
+    price: 450, listedAtMs: AT, expiresAtMs: AT + 7 * 24 * 3_600_000 };
+}
 
 async function openFriends(page: Page) {
   const directory = await openMenu(page, 'Gladiators');
@@ -336,5 +388,123 @@ test.describe('Friends and free spar from the live camp', () => {
       { kind: 'block-player', targetGladiatorId: CASSIA.gladiatorId },
       { kind: 'unblock-player', targetGladiatorId: CASSIA.gladiatorId },
     ]);
+  });
+
+  // Patch 2.0.2 (easier friends): Add friend on every card, wherever it was opened; a note for a new friend request; Friends on My gladiator.
+  test('add_friend_on_every_profile_card: the camp, Arena standings and the Marketplace seller band, never your own or a bot team\'s', async ({ page, context }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const standings: StandingsPage = { league: 'bronze', seasonId: '3', archived: false, nextCursor: null,
+      rows: [standing(1, { gladiatorId: ownerFixture.gladiatorId, name: ownerFixture.name }), standing(2, LUCILLA)] };
+    const state = await social(context, page, 'empty', { actors: inCamp, standings: [standings], market: [spearOf(GALEN)] });
+
+    // The camp: a human's card offers Add friend; the bot team's card offers none.
+    await clickInCamp(page, CASSIA.gladiatorId);
+    await expect(button(card(page, 'Cassia'), 'Add friend')).toBeVisible();
+    await captureTaskShot(page, `task-11-camp-card-${info.project.name}.png`);
+    await button(card(page, 'Cassia'), 'Close profile').click();
+    await clickInCamp(page, GRIT.gladiatorId);
+    const grit = card(page, 'Grit');
+    await expect(button(grit, /Follow/)).toBeVisible();
+    await expect(button(grit, 'Add friend')).toHaveCount(0);
+    await button(grit, 'Close profile').click();
+
+    // Arena standings: Lucilla's card offers Add friend; the player's own card offers none.
+    const arena = await openMenu(page, 'Arena');
+    await button(arena, 'Profile: Lucilla').click();
+    await expect(button(card(page, 'Lucilla'), 'Add friend')).toBeVisible();
+    await button(card(page, 'Lucilla'), 'Close profile').click();
+    await button(arena, `Profile: ${ownerFixture.name}`).click();
+    const own = card(page, ownerFixture.name);
+    await expect(own.getByText('YOUR GLADIATOR', { exact: true })).toBeVisible();
+    await expect(button(own, 'Add friend')).toHaveCount(0);
+    await button(own, 'Close profile').click();
+
+    // The Marketplace's seller band: the seller's card offers Add friend.
+    const market = await openMenu(page, 'Marketplace');
+    await button(market, 'View profile of Galen').click();
+    await expect(button(card(page, 'Galen'), 'Add friend')).toBeVisible();
+
+    // Neither the own card nor the bot's asked for a friend status (a development render may read a card's twice).
+    expect([...new Set(state.profiles)]).toEqual([CASSIA.gladiatorId, LUCILLA.gladiatorId, GALEN.gladiatorId]);
+    expect(state.sends).toEqual([]);
+  });
+
+  test('new_request_after_load_shows_one_note: none for the requests there at load, one for a new one, and View opens it', async ({ page, context }, info) => {
+    await page.clock.install();
+    const state = await social(context, page, 'request');
+    // The first read holds Galen's older request: it is counted in Messages, with no note.
+    await expect(button(page, 'Messages, 1 new')).toBeVisible();
+    await expect(note(page)).toHaveCount(1);
+    await expect(note(page)).toBeEmpty();
+    // Lucilla's request arrives; the next poll (every 30 s) reads it. The clock is held so the note stays for the checks.
+    state.request(LATE_REQUEST, LUCILLA, AT + 5_000);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+    await page.clock.fastForward(30_000);
+    await expect(note(page).getByText('Lucilla sent you a friend request.', { exact: true })).toBeVisible();
+    await expect(button(page, 'Messages, 2 new')).toBeVisible();
+    // Another poll reads the same request (and a spar invite): still the one note, for Lucilla.
+    state.inviteToSpar();
+    await page.clock.setSystemTime(await page.evaluate(() => Date.now() + 31_000));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(button(page, 'Messages, 3 new')).toBeVisible();
+    await expect(note(page)).toHaveCount(1);
+    await expect(note(page).getByText(/sent you a friend request/)).toHaveText('Lucilla sent you a friend request.');
+    // View opens Friends on Requests at that request, and the note goes.
+    await page.clock.resume();
+    await captureTaskShot(page, `task-11-friend-note-${info.project.name}.png`);
+    await button(note(page), 'View').click();
+    await expect(pane(page).getByRole('tab', { name: 'Requests', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(button(pane(page), 'Accept Lucilla’s friend request')).toBeFocused();
+    await expect(note(page)).toBeEmpty();
+  });
+
+  test('friend_note_focus: Close gives the focus to Messages; a note that runs out under the focus leaves it in the corner chip', async ({ page, context }) => {
+    await page.clock.install();
+    const state = await social(context, page, 'request');
+    await expect(button(page, 'Messages, 1 new')).toBeVisible();
+    state.request(LATE_REQUEST, LUCILLA, AT + 5_000);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+    await page.clock.fastForward(30_000);
+    // Close by keyboard: the note goes and Messages has the focus.
+    await button(note(page), 'Close').focus();
+    await page.keyboard.press('Enter');
+    await expect(note(page)).toBeEmpty();
+    await expect(button(page, 'Messages, 2 new')).toBeFocused();
+    // The next request's note runs out (8 s) while View has the focus: the focus stays in the corner chip, not on the page.
+    state.request('30000000-0000-4000-8000-000000000009', { gladiatorId: '30000000-0000-4000-8000-000000000010', name: 'Marcus' }, AT + 8_000);
+    await page.clock.fastForward(30_000);
+    await expect(note(page).getByText('Marcus sent you a friend request.', { exact: true })).toBeVisible();
+    await button(note(page), 'View').focus();
+    await page.clock.fastForward(8_000);
+    await expect(note(page)).toBeEmpty();
+    await expect(page.getByTestId('corner-chip').locator(':focus')).toHaveCount(1);
+  });
+
+  test('blocked_list_returns_to_a_camp_opened_card', async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { sends } = await social(context, page, 'empty', { actors: inCamp });
+    await clickInCamp(page, CASSIA.gladiatorId);
+    const cassia = card(page, 'Cassia');
+    await button(cassia, 'Block player').click();
+    await button(page.getByRole('dialog', { name: 'Block Cassia?', exact: true }), 'Block player').click();
+    const blocked = page.getByRole('dialog', { name: 'Blocked players', exact: true });
+    await expect(blocked).toBeVisible();
+    await page.goBack();
+    await expect(blocked).toHaveCount(0);
+    await expect(button(cassia, 'Unblock')).toBeVisible();
+    expect(sends).toEqual([{ kind: 'block-player', targetGladiatorId: CASSIA.gladiatorId, operationId: expect.any(String) }]);
+  });
+
+  test('friends_button_on_my_gladiator: Overview › Friends opens the Friends list', async ({ page, context }, info) => {
+    await social(context, page);
+    const mine = await openMenu(page, 'My gladiator');
+    await captureTaskShot(page, `task-11-my-gladiator-${info.project.name}.png`);
+    await button(mine, 'Friends').click();
+    await expect(pane(page)).toBeVisible();
+    await expect(button(pane(page), 'Manage Cassia')).toBeVisible();
+    // Closing Friends goes back to the Gladiators list, as it does from there.
+    await page.keyboard.press('Escape');
+    await expect(pane(page)).toHaveCount(0);
+    await expect(button(page.getByRole('dialog', { name: 'Gladiators', exact: true }), 'Friends')).toBeFocused();
   });
 });

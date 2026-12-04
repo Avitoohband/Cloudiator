@@ -8,7 +8,11 @@
 // Google sign-in: the "G" mark and "Sign in with Google to join" ("Sign in to join" on touch). Signed in without a
 // gladiator, it offers "Create your gladiator" beside the account button (Task 13.6). Names render as React text. A player also has the
 // messages button left of the pill (Task 6) and the daily gift left of Messages (2.0): the chip shows one popover at a time.
+// Patch 2.0.2: a new incoming friend request plays a sound and shows a note under the chip row for 8 s, naming the sender, with View
+// (Friends › Requests on that request) and Close.
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useFriendRequestAlert } from '../friends/friend-request-alert';
+import { requestText } from '../friends/friend-text';
 import { useFriendNotices } from '../friends/useFriendNotices';
 import { useHomeNotices } from '../homes/useHomeNotices';
 import type { OwnerState } from '@contracts/reads';
@@ -185,6 +189,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
   const showMessages = !!(messaging && inbox);
   const socialKey = editorAccount && owner && messaging?.social ? `${editorAccount}:${owner.gladiatorId}` : null;
   const friendNotices = useFriendNotices(socialKey, messaging?.social?.load, inbox?.notificationsSeenMs ?? 0);
+  const friendAlert = useFriendRequestAlert(socialKey, friendNotices);
+  const social = messaging?.social;
   const homeKey = editorAccount && owner && inbox && messaging?.homeInvites ? `${editorAccount}:${owner.gladiatorId}` : null;
   const homeNotices = useHomeNotices(homeKey, messaging?.homeInvites?.load, inbox?.notificationsSeenMs ?? 0);
   const showDaily = viewer === 'player' && !!daily && !!owner?.dailyReward;
@@ -283,6 +289,23 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
         {infoToggle}
         <SoundSpeaker />
       </div>
+      {/* The note's live region is there while the friends feed is (empty and boxless until a request arrives), so the note is announced. */}
+      {socialKey && social && <div className={friendAlert.note ? styles.friendNote : styles.sr} role="status" data-friend-request-note="">
+        {friendAlert.note && <>
+          <p>{requestText(friendAlert.note.player.name)}</p>
+          <button type="button" className={styles.reload} onClick={() => {
+            const row = friendAlert.note;
+            if (!row || !allowDiscard()) return;
+            friendAlert.dismiss();
+            setPopover(null);
+            social.open(row);
+          }}>View</button>
+          <button type="button" className={styles.dismiss} aria-label="Close" onClick={() => {
+            friendAlert.dismiss();
+            (messagesButton.current ?? toggle.current)?.focus();
+          }}>×</button>
+        </>}
+      </div>}
       {infoPanel}
       {visitorPassPanel}
       {open && (

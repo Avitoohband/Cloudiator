@@ -20,6 +20,7 @@ import { menuZoom } from '../shell/menu-zoom';
 // under the menu's title moves between them, and the bottom bar too where a section has no paged list of its own. The shell keeps the
 // section (`section`, `onSection`), so the menu reopens on the last section seen in this visit. Every section stays mounted while another
 // shows, so a draft build or an open picker is kept; only History reads when it is first shown.
+// Patch 2.0.2 (easier friends): a player's Overview has a Friends button under the name, which opens Friends (as the Gladiators list's does).
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HistoryKind, OwnerState } from '@contracts/reads';
 import { maximumBasePoints, maximumProgressionLevel } from '@domain/economy';
@@ -177,7 +178,7 @@ function SectionBox({ id, at, children }: { id: string; at: string; children: Re
 }
 
 function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, onOpenRoles, picking, setPicking, rules, location, hints, onPractice, gateway,
-  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks }: {
+  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks, onFriends }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
   titles?: TitleControls;
   onOpenRoles?(opener: HTMLElement): void;
@@ -204,6 +205,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
+  onFriends?(): void;
 }) {
   const now = useNow(clock);
   const clockMode = useClockMode();
@@ -312,6 +314,9 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
           </>}
           {/* The status after a wear: always there (empty and boxless until then), so the line is announced when it arrives. */}
           {titles && <p className={styles.titleStatus} role="status" data-testid="title-status">{titles.status ?? ''}</p>}
+          {onFriends && <p className={styles.friendsRow}>
+            <button type="button" className={styles.friendsButton} data-friends-entry="" onClick={onFriends}>Friends</button>
+          </p>}
           {(owner.attributeReset === 'available' || owner.attributeReset === 'pending') && <div className={styles.resetOffer} data-testid="reset-offer">
             <p className={`eyebrow ${styles.resetEyebrow}`}>NEW WITH 2.0 · ONCE</p>
             <p><strong>One free attribute reset.</strong> Place all your points again, for free. It is optional and your class stays.</p>
@@ -386,7 +391,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
   resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive, battlePlanRequest = 0,
-  planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks, onOpenRoles }: {
+  planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks, onOpenRoles, onFriends }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -430,6 +435,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
   onOpenRoles?(opener: HTMLElement): void;
+  /** Opens Friends (Patch 2.0.2): the Overview's Friends button; without it there is none (a visitor, the fixture preview). */
+  onFriends?(): void;
 }) {
   const retry = () => { void refreshOwner().catch(() => undefined); };
   // Patch 1.9: a Worn equipment slot opens the equip picker. On a phone the picker is a sheet over the panel body, and what it covers is hidden
@@ -443,7 +450,8 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
       titles={titles} onOpenRoles={onOpenRoles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
       refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
       onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} battlePlanRequest={battlePlanRequest}
-      planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks} />;
+      planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks}
+      onFriends={onFriends} />;
   }
   let joining: ReactNode;
   if (fixture) {

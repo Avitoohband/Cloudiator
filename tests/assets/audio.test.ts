@@ -9,10 +9,12 @@ import { forbiddenMaterial } from '../../scripts/release-scan.mjs';
 const publicAssets = join(__dirname, '..', '..', 'public', 'assets');
 const music = ['camp-music', 'arena-music', 'dungeon-music'] as const;
 const effects = ['hit', 'crit', 'potion', 'ui-click', 'reward', 'level-up'] as const;
+/** Patch 2.0.2: an effect that plays another's file until it gets its own (a new friend request rings the reward chime until 2.1). */
+const shared = ['friend-request'] as const;
 
 it('ships all nine sounds with matching content names, provenance and download budgets', () => {
   const manifest = loadAssetManifest();
-  expect(Object.keys(SOUND_MANIFEST).sort()).toEqual([...music, ...effects].sort());
+  expect(Object.keys(SOUND_MANIFEST).sort()).toEqual([...music, ...effects, ...shared].sort());
   expect(Object.keys(manifest.audio ?? {}).sort()).toEqual([...music, ...effects].sort());
 
   let effectsBytes = 0;
@@ -38,4 +40,9 @@ it('ships all nine sounds with matching content names, provenance and download b
     else effectsBytes += bytes.length;
   }
   expect(effectsBytes).toBeLessThanOrEqual(200 * 1024);
+});
+
+it('rings the reward chime for a new friend request until 2.1 gives it its own file', () => {
+  expect(SOUND_MANIFEST['friend-request']).toEqual({ file: SOUND_MANIFEST.reward.file, loop: false,
+    use: 'A new incoming friend request (the reward chime until 2.1)' });
 });

@@ -1,0 +1,62 @@
+// Patch 2.0.2: the Supporter shop's pages. It opens on Featured every time (the Supporter Banner, then what is on sale for a
+// limited time); a shortcut or a PayPal return opens the page that holds its item.
+import { isSeasonPassSku, type Sku } from '@contracts/payments';
+import { isEventSkinSku } from '@domain/skins';
+import type { CrossoverEvent } from '@/lib/api/crossovers';
+import type { SeasonPass } from '@/lib/api/season-pass';
+
+export type ShopTab = 'featured' | 'skins' | 'pets' | 'cosmetics' | 'bag-slots' | 'redeem';
+
+export const SHOP_TABS: readonly { id: ShopTab; label: string }[] = [
+  { id: 'featured', label: 'Featured' },
+  { id: 'skins', label: 'Skins' },
+  { id: 'pets', label: 'Pets' },
+  { id: 'cosmetics', label: 'Cosmetics' },
+  { id: 'bag-slots', label: 'Bag slots' },
+  { id: 'redeem', label: 'Redeem a code' },
+];
+
+/** The page that holds an item: the Supporter Banner, a season pass and an event's skins are on Featured. */
+export function tabForSku(sku: Sku): ShopTab {
+  if (sku === 'supporter-banner' || isSeasonPassSku(sku) || isEventSkinSku(sku)) return 'featured';
+  if (sku === 'camp-dog') return 'pets';
+  if (sku === 'bag-slots') return 'bag-slots';
+  return 'skins';
+}
+
+const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
+
+/** "13 days left" from a whole day on (whole days, rounded down), then "5 hours left" (rounded up, at least 1); null once it has ended. */
+export function daysLeftText(endMs: number, nowMs: number): string | null {
+  const left = endMs - nowMs;
+  if (!(left > 0)) return null;
+  if (left >= DAY_MS) {
+    const days = Math.floor(left / DAY_MS);
+    return days === 1 ? '1 day left' : `${days} days left`;
+  }
+  const hours = Math.max(1, Math.ceil(left / HOUR_MS));
+  return hours === 1 ? '1 hour left' : `${hours} hours left`;
+}
+
+/** The last UTC day of a sale that ends at `endMs` (an end at midnight belongs to the day before). */
+function lastDay(endMs: number, month: 'short' | 'long'): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month }).format(new Date(endMs - 1));
+}
+
+/** "31 Dec": the last day of a sale (the Season pass offer's tag says "Season pass · until 31 Dec"). */
+export const untilDay = (endMs: number) => lastDay(endMs, 'short');
+/** "Until 31 Dec". */
+export const untilText = (endMs: number) => `Until ${untilDay(endMs)}`;
+/** "On sale until 31 December." */
+export const saleUntilText = (endMs: number) => `On sale until ${lastDay(endMs, 'long')}.`;
+
+/**
+ * What Featured shows under "Limited time": the season pass while it is on sale, an event that has not ended, and the earliest
+ * end among those shown (for the sale line and the days-left count).
+ */
+export function limitedOffers(pass: SeasonPass | null, event: CrossoverEvent | null): { pass: boolean; event: CrossoverEvent | null; endMs: number | null } {
+  const onSale = pass?.phase === 'sale' && !!pass.season;
+  const shown = event && event.phase !== 'ended' ? event : null;
+  const ends = [...(onSale && pass?.season ? [Date.parse(pass.season.salesEndAt)] : []), ...(shown ? [shown.endMs] : [])];
+  return { pass: onSale, event: shown, endMs: ends.length ? Math.min(...ends) : null };
+}

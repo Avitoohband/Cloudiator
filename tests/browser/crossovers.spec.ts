@@ -224,20 +224,21 @@ test.describe('limited-time skins and titles', () => {
   });
 
   for (const keepFocus of [false, true]) {
-    test(keepFocus ? 'a closing sale leaves the player’s focus on Coupon code' : 'a focused buy action that closes moves focus to its status', async ({ page, context }) => {
+    test(keepFocus ? 'a closing sale leaves the player’s focus on the Supporter Banner’s Buy' : 'a focused buy action that closes moves focus to its status', async ({ page, context }) => {
       const live = await setup(context, 'active');
       await page.goto('/game/');
       const shop = await eventShop(page);
       const buy = shop.getByRole('button', { name: 'Buy Copper Lantern for $2.99 USD', exact: true });
       await buy.focus();
-      const coupon = shop.getByLabel('Coupon code', { exact: true });
-      if (keepFocus) await coupon.focus();
+      // Patch 2.0.2: the coupon form is on its own tab; another control on Featured keeps the case's intent.
+      const banner = shop.locator('[data-sku="supporter-banner"]').getByRole('button', { name: 'Buy for $2.99', exact: true });
+      if (keepFocus) await banner.focus();
       live.setPhase('ended');
       await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
       const closed = shop.getByText('The event sale is closed.', { exact: true });
       await expect(closed).toBeVisible();
       await expect(buy).toHaveCount(0);
-      await expect(keepFocus ? coupon : closed).toBeFocused();
+      await expect(keepFocus ? banner : closed).toBeFocused();
       expect(live.checkouts).toEqual([]);
     });
   }

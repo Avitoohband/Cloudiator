@@ -119,11 +119,12 @@ test.describe('release accessibility in the fixture preview', () => {
     // Every menu: Enter opens it with the focus inside; Tab walks every control in it (each named, never <body>); Escape
     // closes it and gives the focus back to its icon; Tab moves on to the next icon.
     // The gear (Settings) is drawn, and tabbed to, after the camera buttons: it is walked below.
-    const NAV_LABELS = LABELS.filter(label => label !== 'Settings');
+    // Patch 2.0.2: a player's rail has Shop after Inventory and shops; it opens that panel on the Supporter shop.
+    const NAV_LABELS = LABELS.filter(label => label !== 'Settings').flatMap(label => label === 'Inventory and shops' ? [label, 'Shop'] : [label]);
     for (const [i, label] of NAV_LABELS.entries()) {
       await expect(icon(label)).toBeFocused();
       await press('Enter');
-      const panel = menuDialog(page, label);
+      const panel = menuDialog(page, label === 'Shop' ? 'Inventory and shops' : label);
       await expect(panel).toBeVisible();
       expect(await inside(panel), `${label} takes the focus`).toBe(true);
       let steps = 0;
@@ -729,6 +730,7 @@ test.describe('release accessibility in the fixture preview', () => {
         - button "My gladiator"
         - button "Schedule"
         - button "Inventory and shops"
+        - button "Shop"
         - button "Marketplace"
         - button "Arena"
         - button "Tournaments"

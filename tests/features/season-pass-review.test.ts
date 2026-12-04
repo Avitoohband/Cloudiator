@@ -35,14 +35,19 @@ beforeEach(() => {
 });
 
 describe('Season pass review regressions', () => {
-  it('opens the regular shop from both Looks shortcuts without forwarding the click event', () => {
+  it('opens the regular shop from both Looks shortcuts without forwarding the click event (2.0.2: each on its page)', () => {
     const openShop = vi.fn();
     const owner = { ...ownerFixture, looks: { banner: null, pet: null, owned: [], bagSlotsBought: 0 } };
     const view = LooksBlock({ owner, send: async () => ({ ok: false, code: 'unavailable' }), openShop });
     const shortcuts = buttons(view).filter(node => typeof node.props.children === 'string' && node.props.children.includes('in the Supporter shop'));
     expect(shortcuts).toHaveLength(2);
     for (const button of shortcuts) button.props.onClick?.({ type: 'click', currentTarget: {} });
-    expect(openShop.mock.calls).toEqual([[], []]);
+    expect(openShop.mock.calls).toEqual([['featured'], ['pets']]);
+    // The Skin row's "Supporter shop" opens the Skins page.
+    const skins = buttons(view).filter(node => node.props.children === 'Supporter shop');
+    expect(skins).toHaveLength(1);
+    skins[0].props.onClick?.({ type: 'click', currentTarget: {} });
+    expect(openShop.mock.calls.at(-1)).toEqual(['skins']);
   });
 
   it('keeps the selected pass on a transient read failure and clears it when the account changes', async () => {

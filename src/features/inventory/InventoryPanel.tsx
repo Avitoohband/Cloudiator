@@ -28,6 +28,7 @@ import { SectionPager, SectionStrip, type Section } from '../paging/SectionPager
 import { SupporterShop, type CrossoverShop } from '../supporter/SupporterShop';
 import { supporterSections } from '../supporter/supporter-text';
 import type { PayPalReturn } from '../supporter/useCheckout';
+import type { ShopTab } from '../supporter/shop-tabs';
 import type { SeasonShop } from '../season-pass/SeasonPassShop';
 import { pageOfIndex } from '../paging/paging';
 import { usePagedList } from '../paging/usePagedList';
@@ -83,7 +84,7 @@ const SHOPS = 1, FORGE = 2, SUPPORTER = 3;
 type HeldOutcome = { place: string; message: string; error: string; retry: boolean; sold: boolean };
 
 export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1, openBattlePlan,
-  initialSection, sectionRequest = 0, onSectionRequestHandled, paymentReturn, onReturnHandled, openLooks = () => {}, seasonShop, crossovers }: {
+  initialSection, sectionRequest = 0, onSectionRequestHandled, paymentReturn, onReturnHandled, openLooks = () => {}, seasonShop, crossovers, supporterTab = 'featured' }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; preview?: boolean;
   /** The active rules (Patch 1.6): what an NPC merchant pays for salvage (10 gold a unit under v1, 4 under v2); gear values stay. */
   rules?: Rules;
@@ -98,6 +99,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   seasonShop?: SeasonShop;
   crossovers?: CrossoverShop;
   onReturnHandled?(orderId: string): void;
+  /** Patch 2.0.2: the Supporter shop's page a request for the Supporter section opens (Featured unless a shortcut names another). */
+  supporterTab?: ShopTab;
 }) {
   const sections = INVENTORY_SECTIONS;
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
@@ -143,8 +146,18 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   if (selected && selectedId !== selected.key) setSelectedId(selected.key);
   // Patch 1.9 Task 33: the menu's sections (Inventory, Shops); a merchant's click opens on Shops, and so does "Open Buy back".
   const [section, setSection] = useState(initialSection ? Math.max(0, sections.findIndex(section => section.id === initialSection)) : initialMerchant ? SHOPS : 0);
+  // Patch 2.0.2: the Supporter shop's page. Each request counts (`n`, the shop's key), so a shortcut opens its page even when the shop shows.
+  const [shopRequest, setShopRequest] = useState<{ tab: ShopTab; n: number }>({ tab: initialSection === 'supporter' ? supporterTab : 'featured', n: 0 });
   const sectionAsked = useRef(sectionRequest);
-  if (sectionAsked.current !== sectionRequest) { sectionAsked.current = sectionRequest; if (initialSection) setSection(Math.max(0, sections.findIndex(entry => entry.id === initialSection))); }
+  if (sectionAsked.current !== sectionRequest) {
+    sectionAsked.current = sectionRequest;
+    if (initialSection) setSection(Math.max(0, sections.findIndex(entry => entry.id === initialSection)));
+    if (initialSection === 'supporter') setShopRequest(request => ({ tab: supporterTab, n: request.n + 1 }));
+  }
+  // Once the shop shows on the asked page, the next visit to the section opens on Featured, as the shop always does.
+  useEffect(() => {
+    if (section === SUPPORTER && shopRequest.tab !== 'featured') setShopRequest(request => ({ ...request, tab: 'featured' }));
+  }, [section, shopRequest.tab]);
   useLayoutEffect(() => { if (initialSection) onSectionRequestHandled?.(sectionRequest); }, [initialSection, sectionRequest, onSectionRequestHandled]);
   const shownMerchant = useRef(merchantRequest);
   if (shownMerchant.current !== merchantRequest) { shownMerchant.current = merchantRequest; if (initialMerchant && section !== SHOPS) setSection(SHOPS); }
@@ -483,7 +496,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     <div className={styles.section} data-section="inventory" hidden={section !== 0}>
     {/* The strip names the section; the heading stays for the outline and screen readers. */}
     <div className="section-title"><h2 className={styles.visuallyHidden}>Inventory</h2><span>{owner.inventory.length} / {owner.inventoryCapacity} slots</span>
-      <button type="button" onClick={() => setSection(SUPPORTER)}>More bag slots ›</button></div>
+      <button type="button" onClick={() => { setShopRequest(request => ({ tab: 'bag-slots', n: request.n + 1 })); setSection(SUPPORTER); }}>More bag slots ›</button></div>
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
     <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && visibleTiles.length > 0 ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
@@ -577,7 +590,8 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         upgrade={itemId => void send({ kind: 'forge-upgrade', itemId }, undefined, 'forge')} goToInventory={() => setSection(0)} active={section === FORGE} />
     </div>
     <div className={styles.section} data-section="supporter" hidden={section !== SUPPORTER}>
-      {section === SUPPORTER && <SupporterShop key={owner.gladiatorId} owner={owner} gateway={gateway} refresh={refresh} preview={preview} openLooks={openLooks} reference={paymentReturn} onReturnHandled={onReturnHandled} season={seasonShop} crossovers={crossovers} />}
+      {section === SUPPORTER && <SupporterShop key={`${owner.gladiatorId}:${shopRequest.n}`} owner={owner} gateway={gateway} refresh={refresh} preview={preview} openLooks={openLooks} reference={paymentReturn} onReturnHandled={onReturnHandled} season={seasonShop} crossovers={crossovers}
+        clock={clock} initialTab={shopRequest.tab} />}
       {section === SUPPORTER && <PanelFooter><SectionPager sections={sections} index={section} onGo={setSection} /></PanelFooter>}
     </div>
     </div>

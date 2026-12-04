@@ -10,11 +10,8 @@ export const SUPPORTER_ITEMS: Record<CoreSku, { name: string; type: string; desc
   'bag-slots': { name: '+10 bag slots', type: 'Convenience · Account-bound', description: 'Your bag grows from 60 to 70 slots. Up to 3 times (90 slots). No combat bonus.' },
 };
 export const SUPPORTER_TEXT = {
-  head: (renown: number) => `Available renown ${renown} · Paid through PayPal: a card works without a PayPal account`,
-  intro: 'Looks and bag slots that support the game, never combat power. Paid items stay with your account and cannot be traded.',
-  couponHeading: 'REDEEM A COUPON', couponPlaceholder: 'For example CAMP-2026-GIFT',
+  couponHeading: 'Redeem a code', couponPlaceholder: 'For example CAMP-2026-GIFT',
   couponHelp: 'Codes come from giveaways and gifts. Each code works once per account.',
-  foot: 'Prices are in US dollars; PayPal may show them in your own currency. Each purchase sends a receipt to your Messages. For help with a payment, use Send feedback in Messages.',
   confirm: (_name: string, price: string) => `${price}, one time. It stays with your account.`,
   checkoutHelp: "You pay on PayPal's own page. A card works without a PayPal account. When you are done, PayPal brings you back here.",
   opening: 'Opening PayPal…', openingHelp: "Taking you to PayPal's page. Keep this tab open.",
@@ -34,7 +31,19 @@ export const SUPPORTER_TEXT = {
   review: 'This payment needs a review. For help, use Send feedback in Messages.',
   commandUnknown: 'This request could not be confirmed. Retry the same request.',
   renownTitle: 'Buy +10 bag slots', renownButton: (price: number) => `Buy for ${price} renown`,
+  // Patch 2.0.2: the featured shop and its pages.
+  limited: 'Limited time', christmasBack: 'The Christmas skins come back next December.',
+  heroEyebrow: 'Support the game', christmasNote: 'December only · back next December', allYear: 'All year',
+  petsLead: 'Pets follow your gladiator around the camp. Looks only, no combat bonus.',
+  deer: { tag: 'From the Winter pass', line: 'Follows your gladiator around the camp.',
+    note: "The Winter pass's final reward, at 25 claimed days.", button: 'See the Winter pass' },
+  cosmeticsLead: 'Banners show on your gladiator card and Showoff card.',
+  renown: (renown: number) => `Available renown ${renown}`,
+  aboutPaying: 'About paying',
+  aboutPayingText: 'Paid through PayPal: a card works without a PayPal account. Prices are in US dollars; PayPal may show them in your own currency. Paid items stay with your account and cannot be traded. For help with a payment, use Send feedback in Messages.',
 };
+/** The Christmas deer's price line on Pets: it comes with the Winter pass, at the pass's price. */
+export const deerPrice = (price: string) => `With the Winter pass (${price})`;
 export function pendingText(sku: Sku): string {
   if (isSkinSku(sku)) return SUPPORTER_TEXT.skinPending;
   if (sku === 'supporter-banner') return SUPPORTER_TEXT.pending;

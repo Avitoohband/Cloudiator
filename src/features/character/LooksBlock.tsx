@@ -12,8 +12,9 @@ import { ActorPortrait } from './ActorPortrait';
 import { looksCommand, looksFor } from './looks';
 import styles from './LooksBlock.module.css';
 import { LOOK_PREVIEW } from './look-change';
+import type { ShopTab } from '../supporter/shop-tabs';
 
-export function LooksBlock({ owner, send, openShop, openShowoff, preview = false }: { owner: OwnerState; send(command: SetLooksCommand): Promise<FreeChangeResult<unknown>>; openShop(): void; openShowoff?(): void; preview?: boolean }) {
+export function LooksBlock({ owner, send, openShop, openShowoff, preview = false }: { owner: OwnerState; send(command: SetLooksCommand): Promise<FreeChangeResult<unknown>>; openShop(tab?: ShopTab): void; openShowoff?(): void; preview?: boolean }) {
   const looks = looksFor(owner), heading = useId(), attempt = useRef<SetLooksCommand | null>(null), lock = useRef(false), alive = useRef(false);
   const normalId = useId();
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -58,7 +59,7 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
           {looks.skins.map(id => <button key={id} type="button" aria-pressed={looks.skin === id} aria-disabled={busy || undefined} data-focus-fallback={normalId}
             onClick={() => void choose({ skin: id })}>{SKINS[id].name}</button>)}
         </div>
-        <button className={styles.link} type="button" onClick={() => openShop()}>Supporter shop</button>
+        <button className={styles.link} type="button" onClick={() => openShop('skins')}>Supporter shop</button>
       </div>
     </div>
     <div className={styles.row}>
@@ -72,7 +73,7 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
           {looks.supporter && chip('Supporter Banner', looks.banner === 'supporter', { banner: 'supporter' })}
           {looks.seasonBanners.map(banner => chip(SEASON_REWARDS[banner].name, looks.banner === banner, { banner }))}
         </div>
-        {!looks.supporter && <button className={styles.link} type="button" onClick={() => openShop()}>Supporter Banner: in the Supporter shop ›</button>}
+        {!looks.supporter && <button className={styles.link} type="button" onClick={() => openShop('featured')}>Supporter Banner: in the Supporter shop ›</button>}
       </div>
     </div>
     <div className={styles.row}>
@@ -85,7 +86,7 @@ export function LooksBlock({ owner, send, openShop, openShowoff, preview = false
           {looks.dog && chip('Camp dog', looks.pet === 'camp-dog', { pet: 'camp-dog' })}
           {looks.pets.map(pet => chip(SEASON_REWARDS[pet].name, looks.pet === pet, { pet }))}
         </div>
-        {!looks.dog && <button className={styles.link} type="button" onClick={() => openShop()}>Camp dog: in the Supporter shop ›</button>}
+        {!looks.dog && <button className={styles.link} type="button" onClick={() => openShop('pets')}>Camp dog: in the Supporter shop ›</button>}
       </div>
     </div>
     {error && <p role="alert">{error}</p>}

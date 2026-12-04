@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { supporterFlow } from './supporter-helpers';
+import { openShopTab, shopTab, supporterFlow } from './supporter-helpers';
 import { openMenu } from './shell-helpers';
 import { openSection, sectionBar, sectionStrip, shownSection } from './section-helpers';
 import { expectNamedControls, noHorizontalScroll, watchFocus, focusDrops } from './a11y-helpers';
@@ -9,17 +9,23 @@ test.describe('Supporter shop on routed owner reads', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Requires development transport; production refuses routed session setup.');
 
   test('section order, catalog prices, bag shortcut and 360px stacked cards', async ({ page, context }, info) => {
-    await supporterFlow(context); await page.goto('/game/');
+    await supporterFlow(context, { skins: true }); await page.goto('/game/');
     const menu = await openMenu(page, 'Inventory and shops'); await menu.getByRole('button', { name: 'More bag slots ›', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Supporter shop');
     const circles = sectionStrip(menu).getByRole('button', { name: /^Go to section:/ });
     const forge = await sectionStrip(menu).getByRole('button', { name: 'Go to section: Forge', exact: true }).count();
     await expect(circles).toHaveCount(forge ? 4 : 3); await expect(sectionBar(menu)).toContainText(forge ? '4 of 4' : '3 of 3');
     const shop = menu.getByRole('region', { name: 'Supporter shop', exact: true });
-    for (const price of ['$2.99', '$3.99', '$1.99']) await expect(shop.getByRole('button', { name: `Buy for ${price}`, exact: true })).toBeVisible();
-    await expect(shop).toContainText('Not enough available renown (25)');
+    // Patch 2.0.2: the bag shortcut opens Bag slots; each price is on its own tab.
+    await expect(shopTab(menu, 'Bag slots')).toHaveAttribute('aria-selected', 'true');
+    for (const [tab, price] of [['Bag slots', '$1.99'], ['Featured', '$2.99'], ['Pets', '$3.99']] as const) {
+      await openShopTab(menu, tab); await expect(shop.getByRole('tabpanel').getByRole('button', { name: `Buy for ${price}`, exact: true })).toBeVisible();
+    }
+    await openShopTab(menu, 'Bag slots'); await expect(shop).toContainText('Not enough available renown (25)');
     expect(await noHorizontalScroll(page)).toBe(true);
     if (info.project.name === 'mobile') {
+      // The three skins sold all year: one card under another at 360 px.
+      await openShopTab(menu, 'Skins');
       const boxes = await shop.locator('[data-sku]').evaluateAll(elements => elements.map(element => { const r = element.getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom }; }));
       expect(boxes[1].top).toBeGreaterThanOrEqual(boxes[0].bottom); expect(boxes[2].top).toBeGreaterThanOrEqual(boxes[1].bottom);
       await expect(shownSection(menu)).toHaveText('Supporter shop');
@@ -42,21 +48,27 @@ test.describe('Supporter shop on routed owner reads', () => {
   test('Tab reaches every purchase and coupon control', async ({ page, context }) => {
     await supporterFlow(context, { renown: 500 }); await watchFocus(page); await page.goto('/game/');
     const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop'), shop = menu.getByRole('region', { name: 'Supporter shop', exact: true });
-    await shop.getByLabel('Coupon code', { exact: true }).fill('CAMP-2026-GIFT'); await expectNamedControls(shop, 'Supporter shop');
-    const controls = shop.locator('button:enabled:visible,input:visible'), count = await controls.count(), reached = new Set<number>();
-    await controls.first().focus();
-    for (let n = 0; n < count + 12; n++) {
-      for (let index = 0; index < count; index++) if (await controls.nth(index).evaluate(element => element === document.activeElement)) reached.add(index);
-      await page.keyboard.press('Tab');
+    // Patch 2.0.2: tab by tab; only the selected tab is a Tab stop (the arrows move between the tabs).
+    for (const tab of ['Featured', 'Skins', 'Pets', 'Cosmetics', 'Bag slots', 'Redeem a code']) {
+      await openShopTab(menu, tab);
+      if (tab === 'Redeem a code') await shop.getByLabel('Coupon code', { exact: true }).fill('CAMP-2026-GIFT');
+      await expectNamedControls(shop, 'Supporter shop');
+      const controls = shop.locator('button:enabled:visible:not([tabindex="-1"]),input:visible'), count = await controls.count(), reached = new Set<number>();
+      await controls.first().focus();
+      for (let n = 0; n < count + 12; n++) {
+        for (let index = 0; index < count; index++) if (await controls.nth(index).evaluate(element => element === document.activeElement)) reached.add(index);
+        await page.keyboard.press('Tab');
+      }
+      expect(reached.size, tab).toBe(count);
     }
-    expect(reached.size).toBe(count); expect(await focusDrops(page)).toEqual([]);
+    expect(await focusDrops(page)).toEqual([]);
   });
 
   test('a failed refresh retries a renown purchase with the same operation, without buying twice', async ({ page, context }) => {
     const flow = await supporterFlow(context, { renown: 900 }); let failing = false;
     await context.route(`${SUPABASE_URL}/rest/v1/owner_state*`, route => failing
       ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"message":"unavailable"}' }) : route.fallback());
-    await page.goto('/game/'); const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
+    await page.goto('/game/'); const menu = await openShopTab(await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop'), 'Bag slots');
     failing = true;
     async function buy() {
       await menu.getByRole('button', { name: 'Buy for 300 renown', exact: true }).click();
@@ -88,10 +100,11 @@ test.describe('Supporter shop on routed owner reads', () => {
 
   test('renown confirmation and coupon success/refusals keep the authoritative bag count', async ({ page, context }) => {
     const flow = await supporterFlow(context, { renown: 500 }); await page.goto('/game/');
-    const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
+    const menu = await openShopTab(await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop'), 'Bag slots');
     await menu.getByRole('button', { name: 'Buy for 300 renown', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Buy +10 bag slots', exact: true }); await expect(dialog).toContainText('300 renown from your available renown (500). Your bag grows from 60 to 70 slots.');
     await dialog.getByRole('button', { name: 'Buy for 300 renown', exact: true }).click(); await expect(menu).toContainText('Bought 1 of 3: your bag has 70 slots.');
+    await openShopTab(menu, 'Redeem a code');
     await menu.getByLabel('Coupon code', { exact: true }).fill(' camp-2026-gift '); await menu.getByRole('button', { name: 'Redeem', exact: true }).click();
     await expect(menu).toContainText('Coupon redeemed: +10 bag slots. Your bag now has 80 slots.');
     await menu.getByLabel('Coupon code', { exact: true }).fill('CAMP-2026-GIFT'); await menu.getByRole('button', { name: 'Redeem', exact: true }).click();
@@ -105,7 +118,9 @@ test.describe('Supporter shop on routed owner reads', () => {
     const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
     await expect(menu).toContainText('PayPal checkout is paused for now. Renown and coupons still work.');
     await expect(menu.getByRole('button', { name: 'Buy for $2.99', exact: true })).toBeDisabled();
+    await openShopTab(menu, 'Bag slots');
     await expect(menu.getByRole('button', { name: 'Buy for 300 renown', exact: true })).toBeEnabled();
+    await openShopTab(menu, 'Redeem a code');
     await menu.getByLabel('Coupon code', { exact: true }).fill('CAMP-2026-GIFT'); await expect(menu.getByRole('button', { name: 'Redeem', exact: true })).toBeEnabled();
   });
 });

@@ -11,11 +11,13 @@ import type { MenuPlace } from './menu-prefs';
 import { COMPACT_QUERY, RAIL_HIDE_MS, type RailEvent, type RailState } from './rail-reveal';
 import styles from './shell.module.css';
 
-export function MenuRail({ menus, state, send, onToggle, zoom, place = 'left' }: {
+export function MenuRail({ menus, state, send, onToggle, onShop, zoom, place = 'left' }: {
   menus: readonly MenuDef[];
   state: RailState;
   send(event: RailEvent): void;
   onToggle(id: MenuId): void;
+  /** Patch 2.0.2 (a player's rail): Shop, after Inventory and shops, opens that menu on the Supporter shop's Featured page. */
+  onShop?(): void;
   /** The camera buttons, while the camp view is not unavailable. */
   zoom: ((direction: 'in' | 'out' | 'reset') => void) | null;
   /** The edge the rail sits on (the pointer layout; the touch layout ignores it). `state.revealed` already counts a pinned menu. */
@@ -63,6 +65,12 @@ export function MenuRail({ menus, state, send, onToggle, zoom, place = 'left' }:
     </button>
   );
 
+  // Shop opens a section of Inventory and shops, not a panel of its own: it controls that panel and has no expanded state.
+  const shopButton = onShop && <button key="shop" type="button" className={styles.railButton} aria-label="Shop" aria-controls="menu-inventory"
+    data-menu-icon="shop" data-sound-click="" onClick={() => onShop()} onPointerEnter={name('Shop')} onFocus={name('Shop')} onPointerLeave={() => setTip(null)}>
+    <span aria-hidden="true">🛒</span>
+  </button>;
+
   return <>
     <div className={styles.edge} data-place={place} onPointerEnter={enter} onPointerLeave={leave} aria-hidden="true" />
     <div className={styles.grip} data-place={place} onPointerEnter={enter} onPointerLeave={leave} data-testid="menu-grip" aria-hidden="true" />
@@ -71,7 +79,7 @@ export function MenuRail({ menus, state, send, onToggle, zoom, place = 'left' }:
     <div ref={rail} id={railId} className={styles.rail} data-revealed={state.revealed} data-place={place} data-testid="menu-rail"
       onPointerEnter={enter} onPointerLeave={event => { setTip(null); leave(event); }} onFocus={() => send('focus-in')} onBlur={focusOut}>
       <nav className={styles.menus} aria-label="Game menus">
-        {menus.filter(menu => menu.id !== 'settings').map(menu => iconButton(menu))}
+        {menus.filter(menu => menu.id !== 'settings').flatMap(menu => menu.id === 'inventory' && shopButton ? [iconButton(menu), shopButton] : [iconButton(menu)])}
       </nav>
       {zoom && <>
         <div className={styles.sep} aria-hidden="true" />

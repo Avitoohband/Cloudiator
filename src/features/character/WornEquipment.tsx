@@ -46,6 +46,7 @@ import type { HintRowProps } from './stat-hints';
 import { useCompactLayout } from './useCompactLayout';
 import styles from './WornEquipment.module.css';
 import { LooksBlock } from './LooksBlock';
+import type { ShopTab } from '../supporter/shop-tabs';
 import { saveLooks } from './looks';
 
 /** The Remove tile's key (a tile's key is otherwise its first piece's id). */
@@ -83,7 +84,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   onPicking?(open: boolean): void;
   /** The panel's help on the Load heading (Patch 1.9 Task 10): the row's props, the label (a button with its tooltip) and a class for the row. */
   loadHelp?: { row: HintRowProps; label: ReactNode; className: string };
-  openShop?(): void;
+  openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   /** Refresh the owner's equipped Looks and the public camp immediately after a save. */
   refreshLooks?(): Promise<void>;

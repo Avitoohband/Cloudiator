@@ -12,6 +12,8 @@ import { showChoice } from './show-choice';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const LABELS = MENUS.map(m => m.label);
+/** A player's rail icons (Patch 2.0.2): Shop sits right after Inventory and shops. */
+const RAIL = LABELS.flatMap(label => label === 'Inventory and shops' ? [label, 'Shop'] : [label]);
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = async (locator: Locator): Promise<Box> => (await locator.boundingBox())!;
 const intersects = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -158,8 +160,8 @@ test.describe('the camp shell with a pointer', () => {
     await openCamp(page);
     await revealRail(page);
     const icons = railIcons(page);
-    expect(await icons.evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(LABELS);
-    for (const [i, label] of LABELS.entries()) {
+    expect(await icons.evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(RAIL);
+    for (const [i, label] of RAIL.entries()) {
       await icons.nth(i).hover();
       const tip = page.getByRole('tooltip');
       await expect(tip).toHaveText(label);
@@ -185,7 +187,7 @@ test.describe('the camp shell with a pointer', () => {
       return el?.closest('[data-testid="corner-chip"]') ? 'corner chip' : el?.getAttribute('aria-label') ?? el?.tagName ?? null;
     });
     const order = [await focused()];
-    const expected = [...LABELS.filter(label => label !== 'Settings'), 'Zoom in', 'Zoom out', 'Reset zoom', 'Settings', 'corner chip'];
+    const expected = [...RAIL.filter(label => label !== 'Settings'), 'Zoom in', 'Zoom out', 'Reset zoom', 'Settings', 'corner chip'];
     for (let i = 1; i < expected.length; i++) { await page.keyboard.press('Tab'); order.push(await focused()); }
     expect(order).toEqual(expected);
     // Back to Schedule: Enter opens its panel and moves the focus into it; Escape closes it and returns the focus.
@@ -414,7 +416,7 @@ test.describe('the camp shell on touch', () => {
     await expect(burger).toHaveAttribute('aria-expanded', 'false');
     await burger.click();
     await expect(burger).toHaveAttribute('aria-expanded', 'true');
-    await expect(railIcons(page)).toHaveCount(LABELS.length);
+    await expect(railIcons(page)).toHaveCount(RAIL.length);
     const view = page.viewportSize()!;
     const sheet = await settled(await openMenu(page, 'Arena'));
     const b = await boxOf(sheet);
@@ -446,7 +448,7 @@ test.describe('the camp shell on touch', () => {
     await openCamp(page);
     await revealRail(page);
     const icons = railIcons(page);
-    await expect(icons).toHaveCount(LABELS.length);
+    await expect(icons).toHaveCount(RAIL.length);
     const tops = await icons.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(tops).size, `icon tops ${tops.join(', ')}`).toBe(1);
     await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);

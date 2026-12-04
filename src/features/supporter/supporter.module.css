@@ -1,15 +1,53 @@
-.shop { color: #e1e4e9; font-size: .875rem; line-height: 1.55; padding: 2px 0 14px; }
+/* The shop is its own size container (Patch 2.0.2): the approved mockup's Large + Wide layout above 520 px, one column below. */
+.shop { container-type: inline-size; color: #e1e4e9; font-size: .875rem; line-height: 1.55; padding: 2px 0 14px; }
 .shop p { margin: 8px 0; }
 .head { color: #edce85; font-weight: 650; }
-.cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 18px 0; }
+.lead { color: #c3cad5; margin: 0 0 14px; }
+.lead:focus { outline: none; }
+.cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin: 14px 0 18px; }
 .card { min-width: 0; border: 1px solid #505360; border-radius: 10px; background: #20232b; padding: 16px; display: flex; flex-direction: column; }
 .card h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; color: #f5dfa5; font-size: 1rem; }
 .card h3 > span { flex: 0 0 auto; image-rendering: pixelated; }
-.skins > h2 { margin: 0; color: #f5dfa5; font-size: 1.05rem; }
+/* Patch 2.0.2: a skin's art on top of its card, as the mockup draws it (the art is decorative, so the reading order keeps the name first). */
+.card > .skinThumbnail { order: -1; min-height: 96px; margin: 0 0 12px; align-content: center; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 18px; border-bottom: 1px solid #3b3f4b; }
+.shop .tab { min-height: 48px; margin-bottom: -1px; padding: 10px 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none;
+  color: #cfc8bb; font-weight: 650; white-space: nowrap; overflow-wrap: normal; }
+.shop .tab:hover { color: #f5dfa5; }
+.shop .tab[aria-selected='true'] { color: #f2c66b; border-bottom-color: #f2c66b; }
+.page { min-width: 0; }
+.hero { display: grid; grid-template-columns: 168px minmax(0,1fr); gap: 22px; align-items: center; margin: 0 0 24px; padding: 22px;
+  border: 1px solid #8a7444; border-radius: 12px; background: linear-gradient(135deg, #2a2d38, #1c1f27); }
+.heroArt { display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; background: #171b23; image-rendering: pixelated; }
+.heroBody { min-width: 0; }
+.hero h3 { margin: 2px 0 6px; color: #f5dfa5; font: 700 1.75rem/1.15 Georgia, 'Palatino Linotype', serif; }
+.hero .actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 8px; }
+.hero .actions button { min-width: 140px; }
+.eyebrow { margin: 0; color: #edce85; font-size: .72rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.limited { margin: 0 0 18px; }
+.limitedHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px; margin-bottom: 14px; }
+.limitedHead h2 { margin: 0; color: #f2c66b; font: 700 1.4rem/1.2 Georgia, 'Palatino Linotype', serif; }
+.shop .limitedHead p { margin: 2px 0 0; color: #c3cad5; font-size: .8rem; }
+.shop .left { margin: 0; padding: 5px 12px; border: 1px solid #8a7444; border-radius: 999px; background: #2b2518; color: #f5dfa5; font-weight: 700; white-space: nowrap; }
+/* Four columns: the pass offer, then the event's three skins (its section spans three, so its cards keep the same column width). */
+.limitedRow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; align-items: start; }
+.limitedRow > * { grid-column: 1 / -1; min-width: 0; }
+.limitedRow[data-pass] > [data-season-product] { grid-column: span 1; align-self: end; }
+.limitedRow[data-pass] > .eventSale { grid-column: span 3; }
+.group { margin: 0 0 22px; }
+.group h2 { margin: 0; color: #f5dfa5; font: 700 1.15rem/1.2 Georgia, 'Palatino Linotype', serif; }
+.groupHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.tag { display: inline-block; justify-self: start; align-self: flex-start; padding: 3px 10px; border-radius: 999px; background: #e9c46a; color: #211a11; font-size: .72rem; font-weight: 750; }
+.shop p.tag { margin: 0 0 8px; }
+.note { color: #edce85; font-size: .78rem; }
+.art { display: grid; place-items: center; min-height: 96px; margin: 0 0 12px; border-radius: 6px; background: #171b23; image-rendering: pixelated; }
 .eventSale, .eventOrders { border: 1px solid #675831; border-radius: 8px; padding: 14px; margin: 14px 0; background: #242019; }
+/* Under Limited time the event block is one of the row's columns: no box of its own. */
+.limitedRow > .eventSale { margin: 0; padding: 0; border: 0; background: none; }
 .eventSale h2, .eventOrders h2 { margin: 0; color: #f5dfa5; font-size: 1.1rem; }
 .eventEyebrow { color: #edce85; font-weight: 700; }
 .eventCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-top: 12px; }
+.limitedRow > .eventSale .eventCards { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
 .eventOrder { padding: 12px 0; border-bottom: 1px solid #565044; }
 .eventOrder h3 { margin: 0; color: #f5dfa5; font-size: 1rem; }
 .eventActions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -25,7 +63,7 @@
 .shop button:disabled { opacity: .65; cursor: default; }
 .shop .primary { background: #d5ac59; border-color: #f1cb79; color: #191b20; font-weight: 750; }
 .shop .link { background: none; border-color: transparent; color: #f5d38b; text-align: left; padding-left: 0; }
-.shop :is(button,input):focus-visible { outline: 3px solid #f3d18a; outline-offset: 3px; }
+.shop :is(button,input,summary):focus-visible { outline: 3px solid #f3d18a; outline-offset: 3px; }
 .notice { border: 1px solid #7194bb; background: #263b50; border-radius: 6px; padding: 10px; margin: 10px 0; }
 .notice progress { display: block; width: 100%; height: 5px; margin: 9px 0; }
 .spinner { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -2px; animation: paypal-spin .8s linear infinite; }
@@ -33,15 +71,27 @@
 .good { color: #b7e0b9; }
 .pending { color: #f0d18e; border-left: 3px solid #d4b15b; padding-left: 10px; }
 .shop .error { color: #ffb7ac; }
-.coupon { border-top: 1px solid #565b68; padding-top: 16px; }
-.coupon h3 { color: #d8bc82; font-size: .8rem; letter-spacing: .08em; }
+.coupon h3 { margin: 0; color: #f5dfa5; font-size: 1rem; }
 .coupon label { display: block; margin: 8px 0; }
 .couponRow { display: flex; gap: 10px; }
 .coupon input { flex: 1; min-width: 0; border: 1px solid #777e8b; background: #171b23; color: #eff1f5; padding: 10px; border-radius: 5px; font: inherit; }
-.foot { color: #b8c1ce; font-size: .78rem; border-top: 1px solid #565b68; padding-top: 14px; }
+.about { margin-top: 18px; padding-top: 12px; border-top: 1px solid #565b68; color: #b8c1ce; font-size: .8rem; }
+.about summary { display: flex; align-items: center; min-height: 44px; color: #edce85; font-weight: 650; cursor: pointer; }
 .dialog { max-width: min(440px,calc(100vw - 32px)); max-height: calc(100dvh - 40px); overflow-y: auto; box-sizing: border-box; border: 1px solid #b19a69; border-radius: 12px; background: #222631; color: #eff0f5; padding: 22px; }
 .dialog::backdrop { background: rgb(8 11 17 / 80%); }
 .dialog h2 { font-size: 1.2rem; color: #f5dfa5; margin: 0 0 15px; }
 .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-@media (max-width: 740px) { .cards { grid-template-columns: 1fr; } .card { padding: 14px; } }
+/* A container of 520 px or less (a phone's sheet, a narrow panel): one column, and the tabs wrap as 44 px pills. */
+@container (max-width: 520px) {
+  .tabs { gap: 8px; border-bottom: 0; }
+  .shop .tab { min-height: 44px; margin: 0; padding: 8px 14px; border: 1px solid #555a66; border-radius: 999px; }
+  .shop .tab[aria-selected='true'] { border-color: #f2c66b; background: rgba(242,198,107,.16); }
+  .cards, .limitedRow, .limitedRow > .eventSale .eventCards { grid-template-columns: 1fr; }
+  .limitedRow[data-pass] > :is([data-season-product], .eventSale) { grid-column: 1 / -1; align-self: auto; }
+  .card { padding: 14px; }
+  .hero { grid-template-columns: 1fr; padding: 16px; gap: 14px; }
+  .heroArt { width: 120px; justify-self: center; }
+  .hero .actions { display: grid; }
+  .hero h3 { font-size: 1.45rem; }
+}
 @media (prefers-reduced-motion: reduce) { .notice progress, .spinner { animation: none; } }

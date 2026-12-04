@@ -3,66 +3,33 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { GameCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import { isLegacySku, isSeasonPassSku, skuName, type CoreSku, type SeasonPassSku } from '@contracts/payments';
-import { isEventSkinSku, isSkinSku, SKINS, type SkinId } from '@domain/skins';
+import { isLegacySku, isSeasonPassSku, skuName, type CoreSku, type SeasonPassSku, type Sku } from '@contracts/payments';
+import { CHRISTMAS_SKIN_IDS, isEventSkinSku, isSkinSku, SKINS, type SkinId } from '@domain/skins';
 import type { GameGateway } from '@/lib/api/gateway';
 import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
-import { supporterOrder, type CrossoverRead } from '@/lib/api/crossovers';
+import { supporterOrder, type CrossoverEvent, type CrossoverRead } from '@/lib/api/crossovers';
+import { SEASON_REWARDS } from '@/lib/api/season-pass';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
+import type { DisplayClock } from '@/game/display-clock';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { ActorPortrait } from '../character/ActorPortrait';
-import { CurrencyIcon } from '../shops/ShopArt';
+import { AtlasIcon, CurrencyIcon } from '../shops/ShopArt';
 import { focusLost, useOutcomeFocus } from '../shell/focus-lost';
-import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, couponError, couponSuccess, pendingText, renownConfirm, supporterReadKey } from './supporter-text';
+import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, pendingText, renownConfirm, supporterReadKey } from './supporter-text';
+import { SHOP_TABS, daysLeftText, limitedOffers, saleUntilText, tabForSku, untilText, type ShopTab } from './shop-tabs';
 import { coalescedRead, useCheckout, type PayPalReturn } from './useCheckout';
+import { SupporterDialog } from './SupporterDialog';
 import { PlayerSeasonProduct, type SeasonShop } from '../season-pass/SeasonPassShop';
 import { CrossoverOrders, type CrossoverOrderReturn } from '../events/CrossoverOrders';
 import { CROSSOVER_TEXT as EVENT_TEXT, eventBoundary } from '../events/crossover-text';
 import styles from './supporter.module.css';
 
+export { SupporterDialog };
 type CatalogItem = SupporterShopRead['catalog'][number];
 export type CrossoverShop = { read: CrossoverRead | null; refresh(): Promise<CrossoverRead | null>; onEvent(messageId: number): void };
-/** Tab and Shift+Tab wrap inside the dialog: Chrome's native modal lets Tab leave the last control for the browser's own UI. */
-function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
-  if (event.key !== 'Tab') return;
-  const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
-  if (!controls.length) return;
-  const first = controls[0], last = controls[controls.length - 1], at = document.activeElement;
-  if (event.shiftKey ? at === first || !controls.includes(at as HTMLElement) : at === last) {
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
-  }
-}
+/** The Christmas skins (Patch 2.0.2): sold each December, so their cards say they come back next December. */
+const CHRISTMAS_SKUS: ReadonlySet<Sku> = new Set(CHRISTMAS_SKIN_IDS.map(id => SKINS[id].sku));
 
-/** Modal focus containment (native showModal plus trapTab), Escape and focus restoration; no provider popup or form submission. */
-export function SupporterDialog({ open, title, children, id, closeLabel = 'Not now', confirm, confirmLabel, onConfirm, onClose, focusFallbackId }: {
-  open: boolean; title: string; children: ReactNode; id?: string; closeLabel?: string; confirm?: ReactNode; confirmLabel?: string; onConfirm?(): void; onClose(): void;
-  focusFallbackId?: string;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null), heading = useId();
-  useLayoutEffect(() => {
-    if (open && !dialog.current?.open) dialog.current?.showModal();
-    else if (!open && dialog.current?.open) dialog.current.close();
-  }, [open]);
-  useLayoutEffect(() => {
-    const current = dialog.current;
-    return () => {
-      if (!focusFallbackId || !current?.open || !current.contains(document.activeElement)) return;
-      current.close();
-      // The native opener may leave in the same commit as the modal.
-      queueMicrotask(() => {
-        if (focusLost()) document.getElementById(focusFallbackId)?.focus({ preventScroll: true });
-      });
-    };
-  }, [focusFallbackId]);
-  return <dialog id={id} ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={onClose} onKeyDown={trapTab} onClose={() => { if (open) onClose(); }}>
-    <h2 id={heading}>{title}</h2>{children}<div className={styles.buttons}>
-      <button type="button" autoFocus onClick={onClose}>{closeLabel}</button>
-      {confirm != null && <button type="button" className={styles.primary} aria-label={confirmLabel}
-        onClick={() => { dialog.current?.close(); onConfirm?.(); }}>{confirm}</button>}
-    </div>
-  </dialog>;
-}
 export function OpeningNotice() {
   return <><b><span aria-hidden="true" className={styles.spinner} data-payment-spinner="" />{TEXT.opening}</b><p>{TEXT.openingHelp}</p></>;
 }
@@ -79,10 +46,14 @@ function SkinPortrait({ id, scale }: { id: SkinId; scale: number }) {
   return <ActorPortrait actor={{ gladiatorId: `preview-skin-${id}`, appearance: PREVIEW_APPEARANCE, equipmentSilhouettes: [],
     looks: { skin: id, banner: null, pet: null } }} showGear={false} previewScale={scale} />;
 }
-function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, reference, onReturnHandled, sale }: {
+function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, reference, onReturnHandled, sale, hero, note }: {
   item: CatalogItem; owner: OwnerState; gateway: GameGateway; shop: SupporterShopRead; refresh(): Promise<void>; preview: boolean;
   openLooks(): void; reference?: PayPalReturn | null; onReturnHandled?(orderId: string): void;
   sale?: { checkoutOpen: boolean; fallbackId: string; read(): Promise<SupporterShopRead> };
+  /** Patch 2.0.2: the Supporter Banner at the top of Featured, with its art large and an eyebrow over its name. */
+  hero?: boolean;
+  /** Patch 2.0.2: a line under the description (the Christmas skins' "December only · back next December"). */
+  note?: string;
 }) {
   const heading = useId(), previewId = useId();
   const price = formatPrice(item.amountMinor, item.currency) + (sale ? ' USD' : '');
@@ -140,11 +111,13 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     } catch { if (alive.current) setRenownError(TEXT.commandUnknown); }
     finally { lock.current = false; end(); if (alive.current) setRenownBusy(false); }
   }
-  return <article className={styles.card} data-sku={item.sku} data-payment-state={flow.state} aria-labelledby={heading}>
-    <h3 id={heading}>{legacy && <ItemIcon catalogId={item.sku} size={32} />}{name}</h3>
-    {legacy && <p className={styles.type}>{legacy.type}</p>}
+  const content = <>
+    {hero && <p className={styles.eyebrow}>{TEXT.heroEyebrow}</p>}
+    <h3 id={heading}>{legacy && !hero && <ItemIcon catalogId={item.sku} size={32} />}{name}</h3>
+    {legacy && !hero && <p className={styles.type}>{legacy.type}</p>}
     {skin && <div className={styles.skinThumbnail} aria-hidden="true"><SkinPortrait id={skin} scale={1} /></div>}
     {itemDescription && <p>{itemDescription}</p>}
+    {note && <p className={styles.note}>{note}</p>}
     <p className={styles.price}>{price}{bag ? renownPrice !== null && <> or <CurrencyIcon currency="renown" size={14} /> {renownPrice} renown</> : ' · one time'}</p>
     {bag && bought > 0 && <p ref={renownError ? undefined : renownOutcome} tabIndex={-1} {...(renownError ? {} : target)} className={styles.good} role="status">{bagSlotsLine(bought, owner.inventoryCapacity)}</p>}
     {flow.state === 'opening' && <div ref={noticeRef} tabIndex={-1} role="status" className={styles.notice}><OpeningNotice /></div>}
@@ -177,6 +150,9 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
         {renownError && <p ref={renownOutcome} tabIndex={-1} {...target} role="alert" className={styles.error}>{renownError}</p>}
       </>}
     </div>
+  </>;
+  return <article className={hero ? styles.hero : styles.card} data-sku={item.sku} data-payment-state={flow.state} aria-labelledby={heading}>
+    {hero ? <><div className={styles.heroArt} aria-hidden="true"><ItemIcon catalogId={item.sku} size={96} /></div><div className={styles.heroBody}>{content}</div></> : content}
     {skin && <SupporterDialog id={previewId} open={previewOpen} title={name} closeLabel="Close" focusFallbackId={sale?.fallbackId} onClose={() => setPreviewOpen(false)}
       confirm={owned ? TEXT.skinLooks : buyDisabled ? undefined : `Buy for ${price}`} confirmLabel={!owned ? `Buy ${name} for ${price}` : undefined}
       onConfirm={() => { setPreviewOpen(false); if (owned) openLooks(); else if (!buyDisabled) confirmPayPal(); }}>
@@ -192,7 +168,22 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     </SupporterDialog>}
   </article>;
 }
-export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop, season, crossovers }: {
+
+/** The Christmas deer on Pets (Patch 2.0.2): it comes with the Winter pass, so its one button leads to the pass offer on Featured. */
+function SeasonPetCard({ price, onSee }: { price: string; onSee(): void }) {
+  const heading = useId();
+  return <article className={styles.card} data-season-pet="christmas-deer" aria-labelledby={heading}>
+    <div className={styles.art} aria-hidden="true"><AtlasIcon frame="christmas-deer" size={64} data={{ 'data-reward-icon': 'christmas-deer' }} /></div>
+    <p className={styles.tag}>{TEXT.deer.tag}</p>
+    <h3 id={heading}>{SEASON_REWARDS['christmas-deer'].name}</h3>
+    <p>{TEXT.deer.line}</p>
+    <p className={styles.note}>{TEXT.deer.note}</p>
+    <p className={styles.price}>{deerPrice(price)}</p>
+    <div className={styles.actions}><button type="button" className={styles.primary} onClick={onSee}>{TEXT.deer.button}</button></div>
+  </article>;
+}
+
+export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop, season, crossovers, clock, initialTab = 'featured' }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; preview?: boolean; openLooks(): void;
   reference?: PayPalReturn | null;
   onReturnHandled?(orderId: string): void;
@@ -200,6 +191,10 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   initialShop?: SupporterShopRead;
   season?: SeasonShop;
   crossovers?: CrossoverShop;
+  /** The game's clock, for the days left under Limited time (the device's clock when none is given). */
+  clock?: Pick<DisplayClock, 'now'>;
+  /** Patch 2.0.2: the page the shop opens on (Featured unless a shortcut asks for another). */
+  initialTab?: ShopTab;
 }) {
   const [shop, setShop] = useState<SupporterShopRead | null>(initialShop ?? null), [failed, setFailed] = useState(false);
   const [returnedSeason, setReturnedSeason] = useState<SeasonPassSku | null>(null);
@@ -207,10 +202,16 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const [returnLookup, setReturnLookup] = useState<{ id: string; state: 'missing' | 'failed' } | null>(null);
   const [returnAttempt, setReturnAttempt] = useState(0);
   const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: CoreSku } | string | null>(null);
+  const [tab, setTab] = useState<ShopTab>(initialTab);
+  /** The return whose page was chosen: a PayPal return selects its item's page once, then the player chooses. */
+  const [returnShown, setReturnShown] = useState<string | null>(null);
   const alive = useRef(false), version = useRef(0), couponLock = useRef(false), attempt = useRef<GameCommand | null>(null);
   const seenEvent = useRef<{ id: string; endMs: number } | null>(null);
+  /** The Christmas deer's button asked for the pass offer: Featured focuses its heading once it shows. */
+  const passFocus = useRef(false), panel = useRef<HTMLDivElement>(null);
   const { outcome: couponOutcome, begin, end, target } = useOutcomeFocus(couponBusy);
-  const id = useId(), skinsHeading = useId(), shopHeading = useId(), eventStatus = useId();
+  const id = useId(), shopHeading = useId(), eventStatus = useId(), tabsId = useId(), limitedHeading = useId();
+  const skinsLead = useId(), eventGroup = useId(), allYear = useId();
   const refreshEvent = crossovers?.refresh;
   const readKey = JSON.stringify([supporterReadKey(owner), season?.pass?.season?.sku, season?.pass?.progress?.access]);
   const read = useMemo(() => coalescedRead(() => gateway.supporterShop()), [gateway, readKey]);
@@ -221,6 +222,11 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   }, [read]);
   useEffect(() => { alive.current = true; void reload(); return () => { alive.current = false; version.current++; }; }, [reload]);
   useEffect(() => { if (refreshEvent) void refreshEvent(); }, [refreshEvent]);
+  useLayoutEffect(() => {
+    if (!passFocus.current || tab !== 'featured') return;
+    const heading = panel.current?.querySelector<HTMLElement>('[data-season-product] h3');
+    if (heading) { passFocus.current = false; heading.focus(); }
+  });
   const update = useCallback(async () => { await refresh(); }, [refresh]);
   async function redeem() {
     if (couponLock.current) return;
@@ -255,21 +261,28 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
     }).catch(() => { if (active) setReturnLookup({ id: reference.orderId, state: 'failed' }); });
     return () => { active = false; };
   }, [eventLookup, reference, returnedOrder, returnAttempt]);
+  // A PayPal return opens the page that holds its item (an event order's return, Featured, where Recent event orders are), once.
+  const returnPage = returnedOrder ? { id: returnedOrder.id, tab: tabForSku(returnedOrder.sku) }
+    : eventReturn ? { id: eventReturn.order.id, tab: 'featured' as const } : null;
+  if (returnPage && returnShown !== returnPage.id) { setReturnShown(returnPage.id); setTab(returnPage.tab); }
   const skins = shop?.catalog.filter(item => isSkinSku(item.sku) && !isEventSkinSku(item.sku)) ?? [];
-  const card = (item: CatalogItem) => shop && <PaidCard key={item.sku} item={item} owner={owner} gateway={gateway} shop={shop}
-    refresh={update} preview={preview} openLooks={openLooks} reference={returnedOrder?.sku === item.sku ? reference : null} onReturnHandled={onReturnHandled} />;
+  const card = (item: CatalogItem, options: { hero?: boolean } = {}) => shop && <PaidCard key={item.sku} item={item} owner={owner} gateway={gateway} shop={shop}
+    refresh={update} preview={preview} openLooks={openLooks} reference={returnedOrder?.sku === item.sku ? reference : null} onReturnHandled={onReturnHandled}
+    hero={options.hero} />;
   const returnedSeasonSku = returnedOrder && isSeasonPassSku(returnedOrder.sku) ? returnedOrder.sku : returnedSeason;
   useEffect(() => {
     if (returnedSeasonSku) setReturnedSeason(returnedSeasonSku);
   }, [returnedSeasonSku]);
   const seasonalSku = returnedSeasonSku ?? season?.pass?.season?.sku;
   const focusedSeason = !!season?.focused || !!returnedSeasonSku;
+  const event = crossovers?.read?.event;
+  const offers = limitedOffers(season?.pass ?? null, event ?? null);
+  const passOffer = offers.pass && !focusedSeason && seasonalSku === season?.pass?.season?.sku;
   const seasonProduct = seasonalSku && season && shop ? <PlayerSeasonProduct key={seasonalSku} season={season} sku={seasonalSku}
     owner={owner} gateway={gateway} shop={shop} refresh={update} refreshOrders={reload} reference={returnedOrder?.sku === seasonalSku ? reference : null}
-    onReturnHandled={onReturnHandled} focus={focusedSeason} /> : null;
+    onReturnHandled={onReturnHandled} focus={focusedSeason} offer={passOffer} /> : null;
   if (focusedSeason && seasonProduct) return <section className={styles.shop} aria-label="Supporter shop">{seasonProduct}</section>;
-  const event = crossovers?.read?.event;
-  const featured = event && event.phase !== 'ended' ? event : null;
+  const featured = offers.event;
   if (featured) seenEvent.current = featured;
   const saleClosed = !!crossovers?.read && (event?.phase === 'ended'
     || (!event && !!seenEvent.current && crossovers.read.serverNowMs >= seenEvent.current.endMs));
@@ -280,52 +293,121 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const refreshEventAndOwner = async () => {
     await Promise.all([update(), refreshEvent?.()]);
   };
-  return <section className={styles.shop} aria-label="Supporter shop" id={shopHeading} tabIndex={-1}>
-    <p className={styles.head}><CurrencyIcon currency="renown" size={14} /> {TEXT.head(Math.max(0, owner.wallets.renown - owner.reservedFees.renown))}</p><p>{TEXT.intro}</p>
-    {featured && crossovers && <section className={styles.eventSale} aria-label={featured.title}>
-      <p className={styles.eventEyebrow}>{EVENT_TEXT.label}</p>
-      <h2 tabIndex={-1} id={featured.phase === 'active' && !checkoutOpen && featured.offers.length > 0 ? undefined : eventStatus}
-        data-event-sale-heading="">{featured.title}</h2>
-      <p>{eventBoundary(featured.phase === 'announced' ? 'Starts' : 'Ends', featured.phase === 'announced' ? featured.startMs : featured.endMs)}</p>
-      {featured.phase === 'active' && !checkoutOpen && featured.offers.length > 0 && <p className={styles.pending} id={eventStatus} tabIndex={-1} role="status">{EVENT_TEXT.paused}</p>}
-      <button type="button" data-open-crossover={featured.messageId} data-focus-fallback={eventStatus}
-        onClick={() => crossovers.onEvent(featured.messageId)}>{EVENT_TEXT.view}</button>
-      {featured.offers.length > 0 && <>
-        <p>{TEXT.skinIntro}</p><p>{EVENT_TEXT.keepSkin}</p>
-        <div className={styles.eventCards}>{featured.offers.map(offer => {
-          const skinOwner = owner.looks ? { ...owner, looks: { ...owner.looks,
-            owned: [...owner.looks.owned.filter(sku => sku !== offer.sku), ...(offer.owned ? [offer.sku] : [])] } } : owner;
-          return <PaidCard key={offer.sku} item={{ ...offer, renownPrice: null, maxPerAccount: 1 }} owner={skinOwner}
-            gateway={gateway} shop={{ catalog: [], checkoutOpen, orders: orderRows.map(supporterOrder) }} refresh={refreshEventAndOwner}
-            preview={preview} openLooks={openLooks} sale={{ checkoutOpen, fallbackId: eventStatus,
-              read: async () => {
-                const read = await gateway.crossovers?.();
-                return { catalog: [], checkoutOpen: !!read?.event?.checkoutOpen, orders: (read?.orders ?? []).map(supporterOrder) };
-              } }} />;
-        })}</div>
-      </>}
-    </section>}
-    {saleClosed && <p className={styles.pending} id={eventStatus} tabIndex={-1} role="status">{EVENT_TEXT.closed}</p>}
-    {failed && <div role="alert"><p>{TEXT.loadError}</p><button type="button" onClick={() => void reload()}>Try again</button></div>}
-    {!failed && unsettledReturn && lookup === 'failed' && <div role="alert"><p>{TEXT.loadError}</p><button type="button"
-      onClick={() => { setReturnLookup(null); setReturnAttempt(n => n + 1); }}>Try again</button></div>}
-    {!shop ? !failed && <p role="status">{TEXT.loading}</p> : <>
-      {!shop.checkoutOpen && <p role="status" className={styles.pending}>{TEXT.paused}</p>}
-      {unsettledReturn && (!eventLookup || lookup === 'missing') && <p role="alert">{TEXT.unknownReturn}</p>}
-      <div className={styles.cards}>{seasonProduct}{shop.catalog.filter(item => isLegacySku(item.sku)).map(card)}</div>
-      {skins.length > 0 && <section className={styles.skins} aria-labelledby={skinsHeading}>
-        <h2 id={skinsHeading}>{TEXT.skinHeading}</h2><p>{TEXT.skinIntro}</p>
-        <div className={styles.cards}>{skins.map(card)}</div>
+  const available = Math.max(0, owner.wallets.renown - owner.reservedFees.renown);
+  const item = (sku: CoreSku) => shop?.catalog.find(entry => entry.sku === sku);
+  const banner = item('supporter-banner'), dog = item('camp-dog'), bag = item('bag-slots');
+  const seasonSale = offers.pass ? season?.pass?.season ?? null : null;
+  const left = offers.endMs === null ? null : daysLeftText(offers.endMs, clock ? clock.now() : Date.now());
+  const christmas = !!featured?.offers.some(offer => CHRISTMAS_SKUS.has(offer.sku));
+  /** An event skin's card; `fallbackId` takes the focus when the sale closes under it (its status on Featured, the page's lead on Skins). */
+  const eventCard = (offer: CrossoverEvent['offers'][number], fallbackId: string, note?: string) => {
+    const skinOwner = owner.looks ? { ...owner, looks: { ...owner.looks,
+      owned: [...owner.looks.owned.filter(sku => sku !== offer.sku), ...(offer.owned ? [offer.sku] : [])] } } : owner;
+    return <PaidCard key={offer.sku} item={{ ...offer, renownPrice: null, maxPerAccount: 1 }} owner={skinOwner}
+      gateway={gateway} shop={{ catalog: [], checkoutOpen, orders: orderRows.map(supporterOrder) }} refresh={refreshEventAndOwner}
+      preview={preview} openLooks={openLooks} note={note} sale={{ checkoutOpen, fallbackId,
+        read: async () => {
+          const read = await gateway.crossovers?.();
+          return { catalog: [], checkoutOpen: !!read?.event?.checkoutOpen, orders: (read?.orders ?? []).map(supporterOrder) };
+        } }} />;
+  };
+  function select(next: ShopTab) {
+    passFocus.current = false;
+    setTab(next);
+  }
+  function tabKeys(event: KeyboardEvent<HTMLButtonElement>, current: ShopTab) {
+    const index = SHOP_TABS.findIndex(entry => entry.id === current), count = SHOP_TABS.length;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : event.key === 'ArrowLeft' ? (index - 1 + count) % count
+      : event.key === 'ArrowRight' ? (index + 1) % count : null;
+    if (next === null) return;
+    event.preventDefault();
+    select(SHOP_TABS[next].id);
+    document.getElementById(`${tabsId}-${SHOP_TABS[next].id}`)?.focus();
+  }
+  function seeThePass() {
+    setTab('featured');
+    passFocus.current = true;
+  }
+  let page: ReactNode;
+  switch (tab) {
+    case 'featured': page = <>
+      {banner && card(banner, { hero: true })}
+      {(offers.pass || featured) && <section className={styles.limited} aria-labelledby={limitedHeading}>
+        <div className={styles.limitedHead}>
+          <div><h2 id={limitedHeading}>{TEXT.limited}</h2>
+            {offers.endMs !== null && <p>{saleUntilText(offers.endMs)}{christmas && ` ${TEXT.christmasBack}`}</p>}</div>
+          {left && <p className={styles.left}><span aria-hidden="true">⏳</span> {left}</p>}
+        </div>
+        <div className={styles.limitedRow} data-pass={passOffer && seasonProduct ? '' : undefined}>
+          {passOffer && seasonProduct}
+          {featured && crossovers && <section className={styles.eventSale} aria-label={featured.title}>
+            <p className={styles.eventEyebrow}>{EVENT_TEXT.label}</p>
+            <h2 tabIndex={-1} id={featured.phase === 'active' && !checkoutOpen && featured.offers.length > 0 ? undefined : eventStatus}
+              data-event-sale-heading="">{featured.title}</h2>
+            <p>{eventBoundary(featured.phase === 'announced' ? 'Starts' : 'Ends', featured.phase === 'announced' ? featured.startMs : featured.endMs)}</p>
+            {featured.phase === 'active' && !checkoutOpen && featured.offers.length > 0 && <p className={styles.pending} id={eventStatus} tabIndex={-1} role="status">{EVENT_TEXT.paused}</p>}
+            <button type="button" data-open-crossover={featured.messageId} data-focus-fallback={eventStatus}
+              onClick={() => crossovers.onEvent(featured.messageId)}>{EVENT_TEXT.view}</button>
+            {featured.offers.length > 0 && <>
+              <p>{TEXT.skinIntro}</p><p>{EVENT_TEXT.keepSkin}</p>
+              <div className={styles.eventCards}>{featured.offers.map(offer => eventCard(offer, eventStatus))}</div>
+            </>}
+          </section>}
+        </div>
       </section>}
-    </>}
-    {crossovers && <CrossoverOrders read={crossovers.read} returning={eventReturn} gateway={gateway} refresh={refreshEventAndOwner}
-      onReturnHandled={onReturnHandled} fallbackId={shopHeading} />}
-    <form className={styles.coupon} onSubmit={event => { event.preventDefault(); void redeem(); }}>
+      {!passOffer && seasonProduct && <div className={styles.cards}>{seasonProduct}</div>}
+      {saleClosed && <p className={styles.pending} id={eventStatus} tabIndex={-1} role="status">{EVENT_TEXT.closed}</p>}
+      {crossovers && <CrossoverOrders read={crossovers.read} returning={eventReturn} gateway={gateway} refresh={refreshEventAndOwner}
+        onReturnHandled={onReturnHandled} fallbackId={shopHeading} />}
+    </>; break;
+    case 'skins': page = <>
+      <p className={styles.lead} id={skinsLead} tabIndex={-1}>{TEXT.skinIntro}</p>
+      {featured && crossovers && featured.offers.length > 0 && <section className={styles.group} aria-labelledby={eventGroup}>
+        <div className={styles.groupHead}><h2 id={eventGroup}>{featured.title}</h2><span className={styles.tag}>{untilText(featured.endMs)}</span></div>
+        <div className={styles.cards}>{featured.offers.map(offer => eventCard(offer, skinsLead, CHRISTMAS_SKUS.has(offer.sku) ? TEXT.christmasNote : undefined))}</div>
+      </section>}
+      {skins.length > 0 && <section className={styles.group} aria-labelledby={allYear}>
+        <h2 id={allYear}>{TEXT.allYear}</h2>
+        <div className={styles.cards}>{skins.map(skin => card(skin))}</div>
+      </section>}
+    </>; break;
+    case 'pets': page = <>
+      <p className={styles.lead}>{TEXT.petsLead}</p>
+      <div className={styles.cards}>
+        {dog && card(dog)}
+        {seasonSale?.rewards.some(reward => reward.sku === 'christmas-deer') && <SeasonPetCard
+          price={formatPrice(seasonSale.amountMinor, seasonSale.currency)} onSee={seeThePass} />}
+      </div>
+    </>; break;
+    case 'cosmetics': page = <>
+      <p className={styles.lead}>{TEXT.cosmeticsLead}</p>
+      <div className={styles.cards}>{banner && card(banner)}</div>
+    </>; break;
+    case 'bag-slots': page = <>
+      <p className={styles.head}><CurrencyIcon currency="renown" size={14} /> {TEXT.renown(available)}</p>
+      <div className={styles.cards}>{bag && card(bag)}</div>
+    </>; break;
+    case 'redeem': page = <form className={styles.coupon} onSubmit={event => { event.preventDefault(); void redeem(); }}>
       <h3>{TEXT.couponHeading}</h3><label htmlFor={id}>Coupon code</label>
       <div className={styles.couponRow}><input id={id} value={code} onChange={event => setCode(event.target.value)} maxLength={40} autoComplete="off"
         placeholder={TEXT.couponPlaceholder} readOnly={couponBusy} /><button type="submit" disabled={!code.trim()} aria-disabled={couponBusy || undefined} aria-busy={couponBusy || undefined}>Redeem</button></div>
       <p>{TEXT.couponHelp}</p>{couponResult && <p ref={couponOutcome} tabIndex={-1} {...target} role="status" className={typeof couponResult === 'string' && !couponResult.startsWith('Coupon redeemed') ? styles.error : styles.good}>
         {typeof couponResult === 'string' ? couponResult : <CouponSuccessLine sku={couponResult.sku} capacity={owner.inventoryCapacity} openLooks={openLooks} />}</p>}
-    </form><p className={styles.foot}>{TEXT.foot}</p>
+    </form>; break;
+  }
+  return <section className={styles.shop} aria-label="Supporter shop" id={shopHeading} tabIndex={-1}>
+    {failed && <div role="alert"><p>{TEXT.loadError}</p><button type="button" onClick={() => void reload()}>Try again</button></div>}
+    {!failed && unsettledReturn && lookup === 'failed' && <div role="alert"><p>{TEXT.loadError}</p><button type="button"
+      onClick={() => { setReturnLookup(null); setReturnAttempt(n => n + 1); }}>Try again</button></div>}
+    {!shop && !failed && <p role="status">{TEXT.loading}</p>}
+    {shop && !shop.checkoutOpen && <p role="status" className={styles.pending}>{TEXT.paused}</p>}
+    {shop && unsettledReturn && (!eventLookup || lookup === 'missing') && <p role="alert">{TEXT.unknownReturn}</p>}
+    <div className={styles.tabs} role="tablist" aria-label="Supporter shop pages">
+      {SHOP_TABS.map(entry => <button key={entry.id} id={`${tabsId}-${entry.id}`} type="button" role="tab" className={styles.tab}
+        aria-selected={entry.id === tab} aria-controls={`${tabsId}-panel`} tabIndex={entry.id === tab ? 0 : -1}
+        onClick={() => select(entry.id)} onKeyDown={event => tabKeys(event, entry.id)}>{entry.label}</button>)}
+    </div>
+    <div ref={panel} className={styles.page} role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} data-shop-tab={tab}>{page}</div>
+    <details className={styles.about}><summary>{TEXT.aboutPaying}</summary><p>{TEXT.aboutPayingText}</p></details>
   </section>;
 }

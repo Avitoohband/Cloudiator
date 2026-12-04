@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserContext } from './fixtures';
+import { expect, type BrowserContext, type Locator } from './fixtures';
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
 import type { PublicProfile, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import type { OrderStatus, Sku } from '../../supabase/functions/_shared/contracts/payments';
@@ -10,9 +10,9 @@ import { quietArrivals } from './shell-helpers';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
 
 /** Development-only routed reads and commands; never contacts PayPal, Auth or a database. */
-export async function supporterFlow(context: BrowserContext, options: { renown?: number; renownPrice?: number; couponSku?: Sku; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: Sku[]; holdCreate?: Promise<void>; skins?: boolean } = {}) {
+export async function supporterFlow(context: BrowserContext, options: { renown?: number; renownPrice?: number; couponSku?: Sku; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: Sku[]; holdCreate?: Promise<void>; skins?: boolean; now?: number } = {}) {
   await quietArrivals(context); await seedSession(context);
-  const owner = structuredClone(ownerFixture), orderId = randomUUID(), now = Date.UTC(2026, 10, 17, 10);
+  const owner = structuredClone(ownerFixture), orderId = randomUUID(), now = options.now ?? Date.UTC(2026, 10, 17, 10);
   owner.gladiatorId = randomUUID(); owner.wallets.renown = options.renown ?? 25; owner.reservedFees.renown = 0;
   owner.looks = { banner: null, pet: null, owned: [...(options.owned ?? [])], bagSlotsBought: 0 }; owner.inventoryCapacity = 60;
   if (options.skins) owner.looks.skin = null;
@@ -107,4 +107,14 @@ export async function supporterFlow(context: BrowserContext, options: { renown?:
     return route.fallback();
   });
   return { owner, world, live, commands, orderId, setOrder, publish, payments: () => payments };
+}
+
+/** Patch 2.0.2: one of the Supporter shop's tabs (Featured, Skins, Pets, Cosmetics, Bag slots, Redeem a code). */
+export const shopTab = (menu: Locator, name: string) => menu.getByRole('tab', { name, exact: true });
+/** Selects a Supporter shop tab the way a player does and returns the menu. */
+export async function openShopTab(menu: Locator, name: string): Promise<Locator> {
+  const tab = shopTab(menu, name);
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  return menu;
 }

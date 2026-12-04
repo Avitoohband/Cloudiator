@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { supporterFlow } from './supporter-helpers';
+import { openShopTab, shopTab, supporterFlow } from './supporter-helpers';
 import { closeMenu, openMenu } from './shell-helpers';
 import { openSection, shownSection } from './section-helpers';
 import { watchSyncPoll } from './sync-poll';
@@ -35,8 +35,9 @@ test.describe('payments UI review regressions', () => {
     const flow = await supporterFlow(context, { sku: 'bag-slots', status: 'paid' }); flow.owner.looks!.bagSlotsBought = 1; flow.owner.inventoryCapacity = 70; flow.publish();
     await page.goto(`/game/?supporter=return&order=${flow.orderId}`);
     let menu = page.getByRole('dialog', { name: 'Inventory and shops', exact: true });
+    await expect(shopTab(menu, 'Bag slots')).toHaveAttribute('aria-selected', 'true');
     await expect(menu.locator('[data-sku="bag-slots"]')).toContainText('✓ Payment confirmed: it is yours. A receipt is in your Messages.');
-    await closeMenu(page); menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
+    await closeMenu(page); menu = await openShopTab(await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop'), 'Bag slots');
     const bag = menu.locator('[data-sku="bag-slots"]'); await expect(bag).toContainText('Bought 1 of 3: your bag has 70 slots.'); await expect(bag).not.toContainText('Payment confirmed');
   });
 
@@ -48,8 +49,9 @@ test.describe('payments UI review regressions', () => {
     const paid = shop.locator('[data-sku="supporter-banner"]');
     const granted = shop.locator('[data-sku="camp-dog"]');
     await expect(paid).toHaveAttribute('data-payment-state', 'owned');
-    await expect(granted).toHaveAttribute('data-payment-state', 'owned');
     await expect(paid).toContainText('A receipt is in your Messages.');
+    await openShopTab(shop, 'Pets');
+    await expect(granted).toHaveAttribute('data-payment-state', 'owned');
     await expect(granted).not.toContainText('Payment confirmed');
     await expect(granted.getByRole('button', { name: /Owned/ })).toBeDisabled();
     await expect(granted.getByRole('button', { name: /Choose it in My gladiator/ })).toBeEnabled();
@@ -80,8 +82,10 @@ test.describe('payments UI review regressions', () => {
     const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
     const count = () => flow.live.count('supporter_shop_v2');
     await expect(menu.getByRole('button', { name: 'Buy for $2.99', exact: true })).toBeVisible(); expect(count()).toBe(1);
+    await openShopTab(menu, 'Bag slots');
     flow.owner.wallets.renown++; flow.publish(); await sync.nextSyncPoll(); await sync.idle();
     await expect(menu).toContainText('Available renown 26'); expect(count()).toBe(1);
+    await openShopTab(menu, 'Pets'); expect(count()).toBe(1);
     flow.owner.looks!.owned.push('camp-dog'); flow.publish(); await sync.nextSyncPoll(); await sync.idle();
     await expect(menu.getByRole('button', { name: '✓ Owned', exact: true })).toBeVisible(); expect(count()).toBe(2);
   });
@@ -98,14 +102,14 @@ test.describe('payments UI review regressions', () => {
 
   test('the cosmetic coupon shortcut opens Looks', async ({ page, context }) => {
     await supporterFlow(context, { couponSku: 'camp-dog' }); await page.goto('/game/');
-    const shop = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
+    const shop = await openShopTab(await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop'), 'Redeem a code');
     await shop.getByLabel('Coupon code', { exact: true }).fill('CAMP-2026-GIFT'); await shop.getByRole('button', { name: 'Redeem', exact: true }).click();
     const result = shop.getByRole('status').filter({ hasText: 'Coupon redeemed: Camp dog.' }); await result.getByRole('button', { name: 'Choose it in My gladiator ›', exact: true }).click();
     const own = page.getByRole('dialog', { name: 'My gladiator', exact: true }); await expect(shownSection(own)).toHaveText('Worn equipment');
   });
   test('the renown dialog uses the routed catalog price and decorative laurels', async ({ page, context }) => {
     await supporterFlow(context, { renown: 800, renownPrice: 475 }); await page.goto('/game/');
-    const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
+    const menu = await openShopTab(await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop'), 'Bag slots');
     const buy = menu.getByRole('button', { name: 'Buy for 475 renown', exact: true }); await expect(buy.locator('[data-currency-icon="renown"]')).toBeVisible(); await buy.click();
     const dialog = page.getByRole('dialog', { name: 'Buy +10 bag slots', exact: true });
     await expect(dialog).toContainText('475 renown from your available renown (800). Your bag grows from 60 to 70 slots.');

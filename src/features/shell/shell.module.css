@@ -1091,11 +1091,12 @@
     gap: 6px;
   }
 
+  /* 44 px targets (Patch 2.0.2: the row gained a player's Shop button; every button in it keeps the touch target size). */
   .railButton {
     flex: none;
-    width: 38px;
-    height: 38px;
-    font-size: 18px;
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
   }
 
   /* Touch zooms by pinching (and windows this narrow by the wheel and keys): the row holds the menu icons only. */
@@ -1460,12 +1461,13 @@
  * above it. The reveal zone and the grip move to the same edge. The left rail is the base style above.
  */
 @media (hover: hover) and (min-width: 481px) {
-  /* The rail never leaves its space: its twelve buttons shrink (down to 24 px) to fit between its limits, 8 px from each edge. The top
+  /* The rail never leaves its space: its buttons shrink (down to 24 px) to fit between its limits, 8 px from each edge. The top
      limit on the right is the measured bottom of the chip and the notices (--menu-clear-top, set by the shell; 148 px at least). The
-     rail's length is 12 buttons + 13 gaps of 4 px + 28 px of padding, borders and separators. */
+     rail's length is N buttons + N + 1 gaps of 4 px + 28 px of padding, borders and separators: N is --rail-buttons, set by the shell
+     (12 at least; Patch 2.0.2 added a player's Shop). */
   .shell {
     --rail-avail: calc(100vh - 16px);
-    --rb: clamp(24px, calc((var(--rail-avail) - 80px) / 12), 40px);
+    --rb: clamp(24px, calc((var(--rail-avail) - 32px - var(--rail-buttons, 12) * 4px) / var(--rail-buttons, 12)), 40px);
   }
 
   .shell[data-menu-place='right'] {
@@ -1473,10 +1475,10 @@
   }
 
   /* Task 21: a very tall notice on a short window pushed a right-hand rail out of the window, even at its 24 px floor. The notices
-     column now stops where the rail's shortest length (12 buttons of 24 px and 80 px, 8 px from each end) still fits 12 px under it,
+     column now stops where the rail's shortest length (--rail-buttons buttons of 24 px, 4 px gaps and 32 px, 8 px from each end) still fits 12 px under it,
      and scrolls inside. */
   .shell[data-menu-place='right'] .notices {
-    max-height: calc(100vh - max(58px, calc(var(--chip-bottom, 0px) + 2px)) - 12px - (12 * 24px + 80px) - 16px);
+    max-height: calc(100vh - max(58px, calc(var(--chip-bottom, 0px) + 2px)) - 12px - (var(--rail-buttons, 12) * 28px + 32px) - 16px);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;

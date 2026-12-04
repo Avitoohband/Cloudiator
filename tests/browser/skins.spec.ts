@@ -2,7 +2,7 @@ import { expect, test, type Page } from './fixtures';
 import { routeLiveReads } from './live-routes';
 import { quietArrivals, openMenu } from './shell-helpers';
 import { openSection, shownSection } from './section-helpers';
-import { supporterFlow } from './supporter-helpers';
+import { shopTab, supporterFlow } from './supporter-helpers';
 import { watchSyncPoll } from './sync-poll';
 import { worldFixture } from '../fixtures/domain';
 
@@ -27,6 +27,8 @@ test.describe('Supporter shop skins', () => {
     await page.goto(`/game/?supporter=return&order=${flow.orderId}`);
     const menu = page.getByRole('dialog', { name: 'Inventory and shops', exact: true });
     await expect(shownSection(menu)).toHaveText('Supporter shop');
+    // Patch 2.0.2: the skin's return opens the Skins tab.
+    await expect(shopTab(menu, 'Skins')).toHaveAttribute('aria-selected', 'true');
     await expect(menu.getByText('Looks only. No combat bonuses.', { exact: true })).toBeVisible();
     for (const name of [ronin, 'Threadstep Ninja', 'Bellgrove Guardian']) {
       await expect(menu.getByRole('button', { name: `Preview ${name}`, exact: true })).toBeVisible();
@@ -94,6 +96,7 @@ test.describe('Supporter shop skins', () => {
     const flow = await supporterFlow(context, { skins: true, sku, status: 'pending' });
     await page.goto(`/game/?supporter=return&order=${flow.orderId}`);
     const menu = page.getByRole('dialog', { name: 'Inventory and shops', exact: true });
+    await expect(shopTab(menu, 'Skins')).toHaveAttribute('aria-selected', 'true');
     const card = menu.locator(`[data-sku="${sku}"]`);
     await expect(card).toContainText('PayPal is still checking this payment. Your skin arrives when PayPal confirms it.');
     await expect.poll(() => flow.live.checkouts).toContainEqual({ action: 'capture', orderId: flow.orderId });

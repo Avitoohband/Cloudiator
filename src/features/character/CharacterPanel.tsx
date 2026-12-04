@@ -56,6 +56,7 @@ import { useStaminaDrink } from '../inventory/useStaminaDrink';
 import { useCompactLayout } from './useCompactLayout';
 import type { Viewer } from './useGameState';
 import styles from './CharacterPanel.module.css';
+import type { ShopTab } from '../supporter/shop-tabs';
 
 const TICK_MS = 1000;
 const title = (value: string) => value[0].toUpperCase() + value.slice(1);
@@ -200,7 +201,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   /** The shell asks to show Plan a build (`CharacterPanel`'s `planRequested`), and hears when it is shown. */
   planRequested: boolean;
   onPlanShown?(): void;
-  openShop?(): void;
+  openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
 }) {
@@ -425,7 +426,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
    */
   planRequested?: boolean;
   onPlanShown?(): void;
-  openShop?(): void;
+  openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
   onOpenRoles?(opener: HTMLElement): void;

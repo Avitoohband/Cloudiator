@@ -28,6 +28,8 @@ export const PASS_TEXT = {
   getTrack: 'Get cosmetic track',
   accountBound: 'Account-bound cosmetics.',
   back: 'Back to Season pass',
+  /** Patch 2.0.2: the link on the pass offer in the Supporter shop (Featured, Limited time). */
+  open: 'Open the Season pass',
   unlocked: 'Cosmetic track unlocked.',
   closed: 'Cosmetic track sales have closed.',
   pending: 'Payment pending. Check again in a moment.',

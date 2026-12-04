@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SUPPORTER_TEXT, SUPPORTER_ITEMS, bagSlotsLine, checkoutError, couponError, couponSuccess, pendingText, renownConfirm, supporterSections } from '../../src/features/supporter/supporter-text';
+import { SUPPORTER_TEXT, SUPPORTER_ITEMS, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, pendingText, renownConfirm, supporterSections } from '../../src/features/supporter/supporter-text';
 import { cardState, createCheckoutFlow } from '../../src/features/supporter/useCheckout';
 import type { CheckoutRequest, CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
@@ -25,8 +25,8 @@ describe('approved Supporter shop words', () => {
     ] };
     const owner = { ...ownerFixture, looks: { ...ownerFixture.looks!, owned: ['skin:ashroad-ronin' as const] } };
     const html = renderToStaticMarkup(createElement(SupporterShop, { owner, gateway: {} as GameGateway,
-      refresh: async () => {}, initialShop: data, openLooks: () => {} }));
-    expect(html).toContain('>Skins</h2>');
+      refresh: async () => {}, initialShop: data, openLooks: () => {}, initialTab: 'skins' }));
+    expect(html).toContain('>All year</h2>');
     expect(html).toContain('Looks only. No combat bonuses.');
     expect(html).toContain('View in Looks');
     expect(html).not.toContain('aria-label="Buy Ashroad Ronin for $2.99"');
@@ -39,21 +39,35 @@ describe('approved Supporter shop words', () => {
   it('renders server-catalog prices, named controls and the coupon form without a browser', () => {
     const data: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [{ sku: 'supporter-banner', amountMinor: 349, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
       { sku: 'camp-dog', amountMinor: 399, currency: 'USD', renownPrice: null, maxPerAccount: 1 }, { sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 }] };
-    const html = renderToStaticMarkup(createElement(SupporterShop, { owner: { ...ownerFixture, wallets: { money: 0, renown: 25 }, reservedFees: { money: 0, renown: 0 } },
-      gateway: {} as GameGateway, refresh: async () => {}, initialShop: data, openLooks: () => {} })).replace(/<!--.*?-->/g, '');
+    // Each price on its page: the Supporter Banner on Featured, the camp dog on Pets, the bag slots on Bag slots; the coupon on Redeem a code.
+    const html = (['featured', 'pets', 'bag-slots', 'redeem'] as const).map(initialTab => renderToStaticMarkup(createElement(SupporterShop, {
+      owner: { ...ownerFixture, wallets: { money: 0, renown: 25 }, reservedFees: { money: 0, renown: 0 } },
+      gateway: {} as GameGateway, refresh: async () => {}, initialShop: data, openLooks: () => {}, initialTab })).replace(/<!--.*?-->/g, '')).join('');
     expect(html).toContain('Buy for $3.49'); expect(html).not.toContain('$2.99'); expect(html).toContain('Buy for $3.99'); expect(html).toContain('Buy for $1.99');
     expect(html).toContain('Coupon code'); expect(html).toContain('Not enough available renown (25)');
     for (const icon of ['supporter-banner', 'camp-dog', 'inventory']) expect(html).toContain(`data-item-icon="${icon}"`);
   });
-  it('keeps the approved head, cards, coupon and foot exactly', () => {
-    expect(SUPPORTER_TEXT.head(25)).toBe('Available renown 25 · Paid through PayPal: a card works without a PayPal account');
-    expect(SUPPORTER_TEXT.intro).toBe('Looks and bag slots that support the game, never combat power. Paid items stay with your account and cannot be traded.');
+  it('keeps the approved cards, coupon and featured-shop words exactly (2.0.2)', () => {
+    // The head, intro and foot lines went: their words moved to the Bag slots lead and About paying, without the receipt sentence.
+    for (const removed of ['head', 'intro', 'foot']) expect(Object.hasOwn(SUPPORTER_TEXT, removed), removed).toBe(false);
+    expect(SUPPORTER_TEXT.renown(25)).toBe('Available renown 25');
+    expect(SUPPORTER_TEXT.aboutPaying).toBe('About paying');
+    expect(SUPPORTER_TEXT.aboutPayingText).toBe('Paid through PayPal: a card works without a PayPal account. Prices are in US dollars; PayPal may show them in your own currency. Paid items stay with your account and cannot be traded. For help with a payment, use Send feedback in Messages.');
+    expect(SUPPORTER_TEXT.limited).toBe('Limited time');
+    expect(SUPPORTER_TEXT.christmasBack).toBe('The Christmas skins come back next December.');
+    expect(SUPPORTER_TEXT.heroEyebrow).toBe('Support the game');
+    expect(SUPPORTER_TEXT.christmasNote).toBe('December only · back next December');
+    expect(SUPPORTER_TEXT.allYear).toBe('All year');
+    expect(SUPPORTER_TEXT.petsLead).toBe('Pets follow your gladiator around the camp. Looks only, no combat bonus.');
+    expect(SUPPORTER_TEXT.deer).toEqual({ tag: 'From the Winter pass', line: 'Follows your gladiator around the camp.',
+      note: "The Winter pass's final reward, at 25 claimed days.", button: 'See the Winter pass' });
+    expect(deerPrice('$4.99')).toBe('With the Winter pass ($4.99)');
+    expect(SUPPORTER_TEXT.cosmeticsLead).toBe('Banners show on your gladiator card and Showoff card.');
     expect(SUPPORTER_ITEMS['supporter-banner']).toEqual({ name: 'Supporter Banner', type: 'Cosmetic · Account-bound', description: 'Shows on your gladiator card and Showoff card. A thank-you for supporting the game. No combat bonus.' });
     expect(SUPPORTER_ITEMS['camp-dog']).toEqual({ name: 'Camp dog', type: 'Pet · Cosmetic · Account-bound', description: 'Follows your gladiator around the camp and sits beside it on your Showoff card. No combat bonus.' });
     expect(SUPPORTER_ITEMS['bag-slots'].description).toBe('Your bag grows from 60 to 70 slots. Up to 3 times (90 slots). No combat bonus.');
-    expect(SUPPORTER_TEXT.couponHeading).toBe('REDEEM A COUPON'); expect(SUPPORTER_TEXT.couponPlaceholder).toBe('For example CAMP-2026-GIFT');
+    expect(SUPPORTER_TEXT.couponHeading).toBe('Redeem a code'); expect(SUPPORTER_TEXT.couponPlaceholder).toBe('For example CAMP-2026-GIFT');
     expect(SUPPORTER_TEXT.couponHelp).toBe('Codes come from giveaways and gifts. Each code works once per account.');
-    expect(SUPPORTER_TEXT.foot).toBe('Prices are in US dollars; PayPal may show them in your own currency. Each purchase sends a receipt to your Messages. For help with a payment, use Send feedback in Messages.');
   });
   it('keeps every approved checkout state and dialog sentence', () => {
     expect(SUPPORTER_TEXT.confirm('Supporter Banner', '$2.99')).toBe('$2.99, one time. It stays with your account.');
@@ -89,7 +103,8 @@ describe('approved Supporter shop words', () => {
   it('disables both bag-slot purchases at the account maximum', () => {
     const data: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [{ sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 }] };
     const owner = { ...ownerFixture, inventoryCapacity: 90, wallets: { money: 100, renown: 500 }, looks: { banner: null, pet: null, owned: [], bagSlotsBought: 3 } };
-    const html = renderToStaticMarkup(createElement(SupporterShop, { owner, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data })).replace(/<!--.*?-->/g, '');
+    const html = renderToStaticMarkup(createElement(SupporterShop, { owner, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data,
+      initialTab: 'bag-slots' })).replace(/<!--.*?-->/g, '');
     expect(html).toContain('Bought 3 of 3: your bag has 90 slots.');
     const buttons = [...html.slice(0, html.indexOf('<dialog')).matchAll(/<button([^>]*)>(.*?)<\/button>/g)]
       .filter(match => /^Buy for (?:\$1\.99|300 renown)$/.test(match[2].replace(/<[^>]*>/g, '')));

@@ -132,6 +132,19 @@
 }
 .shop h3 { margin: 0; font: 700 20px/1.2 Georgia, 'Palatino Linotype', serif; }
 .shop .rewards { width: 100%; }
+/* Patch 2.0.2: the pass offer in the Supporter shop (Featured, Limited time): one column of four, its rewards in a row. */
+.offer { justify-items: stretch; align-content: start; min-width: 0; box-sizing: border-box; border-color: #a98a4d; background: #221e1a; }
+.offer h3 { font-size: 18px; }
+.offer .rewards { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); }
+.offer .reward { grid-template-columns: 1fr; justify-items: center; min-height: 0; padding: 6px 4px; text-align: center; font-size: 12px; }
+.offer .icon { width: 38px; }
+/* The row draws each reward's icon and day, as the mockup does; a reward's name stays for screen readers (a column of 58 px broke
+   "Christmas deer" mid-word). */
+.offer .reward strong { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.offer .reward br { display: none; }
+.offer > .link { justify-self: start; }
+.tag { justify-self: start; padding: 3px 10px; border-radius: 999px; background: #e6b450; color: #211a11; font: 700 12px/1.3 system-ui, sans-serif; }
+.art { display: grid; place-items: center; min-height: 96px; border-radius: 7px; background: #141722; image-rendering: pixelated; }
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 480px) {
   .passHead { padding-left: 12px; padding-right: 12px; }

@@ -82,7 +82,7 @@ describe('payments UI review regressions', () => {
     expect(renownConfirm(800, 60, 475)).toBe('475 renown from your available renown (800). Your bag grows from 60 to 70 slots.');
     expect(SUPPORTER_TEXT.renownButton(475)).toBe('Buy for 475 renown');
     const data: SupporterShopRead = { catalog: [{ sku: 'bag-slots', amountMinor: 199, currency: 'USD', maxPerAccount: 3, renownPrice: 475 }], checkoutOpen: true, orders: [] };
-    const html = markup(createElement(SupporterShop, { owner: { ...owner, wallets: { money: 100, renown: 800 } }, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data }));
+    const html = markup(createElement(SupporterShop, { owner: { ...owner, wallets: { money: 100, renown: 800 } }, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data, initialTab: 'bag-slots' }));
     expect(html).toContain(renownConfirm(800, 60, 475)); expect(html).not.toContain('300 renown');
   });
   it('leaves opening only on a persisted pageshow and never sends a checkout command to recover (Minor 10)', async () => {
@@ -103,7 +103,7 @@ describe('payments UI review regressions', () => {
   });
   it('draws decorative laurels and an opening spinner while keeping the approved copy (Minor 11)', () => {
     const data: SupporterShopRead = { catalog: [{ sku: 'bag-slots', amountMinor: 199, currency: 'USD', maxPerAccount: 3, renownPrice: 300 }], checkoutOpen: true, orders: [] };
-    const html = markup(createElement(SupporterShop, { owner, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data }));
+    const html = markup(createElement(SupporterShop, { owner, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {}, initialShop: data, initialTab: 'bag-slots' }));
     expect((html.match(/data-currency-icon="renown"/g) ?? []).length).toBeGreaterThanOrEqual(2);
     const opening = markup(createElement(OpeningNotice)); expect(opening).toContain('data-payment-spinner'); expect(opening).toContain(SUPPORTER_TEXT.opening);
   });

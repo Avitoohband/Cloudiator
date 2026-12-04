@@ -2,12 +2,16 @@ import { useId, useLayoutEffect, useRef } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import { isSeasonPassSku, skuName, type Sku } from '@contracts/payments';
 import type { GameGateway } from '@/lib/api/gateway';
-import type { SupporterShopRead } from '@/lib/api/payments';
+import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
 import type { SeasonPass } from '@/lib/api/season-pass';
 import { RewardPreview, SeasonReadError, SeasonSignIn } from './SeasonPassCard';
 import { PASS_TEXT as TEXT, passPrice, reachableMilestones, seasonUtcBoundary } from './season-pass-text';
 import { useCheckout, type PayPalReturn } from '../supporter/useCheckout';
 import { SUPPORTER_TEXT } from '../supporter/supporter-text';
+import { SupporterDialog } from '../supporter/SupporterDialog';
+import { untilDay } from '../supporter/shop-tabs';
+import { AtlasIcon } from '../shops/ShopArt';
+import supporterStyles from '../supporter/supporter.module.css';
 import styles from './season-pass.module.css';
 
 export type SeasonShop = {
@@ -18,25 +22,36 @@ export type SeasonShop = {
   refreshPass(): Promise<SeasonPass | null>;
 };
 
-export function SeasonProduct({ pass, sku = pass?.season?.sku, focus, onBack, children }: {
-  pass: SeasonPass | null; sku?: Sku; focus?: boolean; onBack(): void; children: React.ReactNode;
+/** The product's name: "Winter pass cosmetic track". */
+const productName = (season: NonNullable<SeasonPass['season']> | null | undefined, sku?: Sku) =>
+  season ? `${season.title} cosmetic track` : sku ? skuName(sku) : TEXT.cosmetic;
+
+/**
+ * The pass as a product. `offer` (Patch 2.0.2) is the Supporter shop's card under Limited time: a tag with the sale's last day, the
+ * track's final reward drawn large, and a link that opens the Season pass (no sales-end line: the tag says it).
+ */
+export function SeasonProduct({ pass, sku = pass?.season?.sku, focus, onBack, children, offer = false }: {
+  pass: SeasonPass | null; sku?: Sku; focus?: boolean; onBack(): void; children: React.ReactNode; offer?: boolean;
 }) {
   const id = useId(), heading = useRef<HTMLHeadingElement>(null), season = pass?.season;
   useLayoutEffect(() => { if (focus) heading.current?.focus({ preventScroll: true }); }, [focus]);
-  return <article className={styles.shop} aria-labelledby={id} data-sku={sku} data-season-product="">
-    <h3 id={id} ref={heading} tabIndex={-1}>{season ? `${season.title} cosmetic track` : sku ? skuName(sku) : TEXT.cosmetic}</h3>
+  const rewards = season?.rewards.filter(reward => reward.track === 'cosmetic').sort((a, b) => a.requiredDays - b.requiredDays) ?? [];
+  const finale = offer ? rewards.at(-1) : undefined;
+  return <article className={offer ? `${styles.shop} ${styles.offer}` : styles.shop} aria-labelledby={id} data-sku={sku} data-season-product="">
+    {offer && season && <p className={styles.tag}>{`${TEXT.pass} · until ${untilDay(Date.parse(season.salesEndAt))}`}</p>}
+    {finale && <div className={styles.art} aria-hidden="true"><AtlasIcon frame={finale.sku} size={64} /></div>}
+    <h3 id={id} ref={heading} tabIndex={-1}>{productName(season, sku)}</h3>
     {season && pass && <>
       <ul className={styles.rewards}>
-        {season.rewards.filter(reward => reward.track === 'cosmetic').sort((a, b) => a.requiredDays - b.requiredDays)
-          .map(reward => <RewardPreview key={reward.sku} reward={reward} />)}
+        {rewards.map(reward => <RewardPreview key={reward.sku} reward={reward} />)}
       </ul>
       <p className={styles.price}>{passPrice(season)}</p>
       <p>{TEXT.accountBound}</p>
-      <p>Sales end {seasonUtcBoundary(season.salesEndAt, pass.utcDay)}</p>
+      {!offer && <p>Sales end {seasonUtcBoundary(season.salesEndAt, pass.utcDay)}</p>}
       {pass.progress && <p>{TEXT.dayCount(pass.progress.claimedDays)}</p>}
     </>}
     {children}
-    <button type="button" className={styles.link} onClick={onBack}>{TEXT.back}</button>
+    <button type="button" className={styles.link} onClick={onBack}>{offer ? TEXT.open : TEXT.back}</button>
   </article>;
 }
 
@@ -50,11 +65,13 @@ export function VisitorSeasonShop({ season }: { season: SeasonShop }) {
   </section>;
 }
 
-export function PlayerSeasonProduct({ season, sku, owner, gateway, shop, refresh, refreshOrders, reference, onReturnHandled, focus }: {
+export function PlayerSeasonProduct({ season, sku, owner, gateway, shop, refresh, refreshOrders, reference, onReturnHandled, focus, offer = false }: {
   season: SeasonShop; sku: Sku; owner: OwnerState; gateway: GameGateway; shop: SupporterShopRead; refresh(): Promise<void>;
   refreshOrders(): Promise<void>;
   reference?: PayPalReturn | null; onReturnHandled?(orderId: string): void;
   focus?: boolean;
+  /** Patch 2.0.2: the offer under Limited time: one gold "Buy for $4.99" that asks first (as every Supporter shop card does). */
+  offer?: boolean;
 }) {
   const pass = season.pass?.season?.sku === sku ? season.pass : null;
   const access = pass?.progress?.access;
@@ -73,7 +90,8 @@ export function PlayerSeasonProduct({ season, sku, owner, gateway, shop, refresh
   const unlocked = access === 'active' && flow.state !== 'revoked';
   const status = review ? SUPPORTER_TEXT.review : unlocked ? TEXT.unlocked : pending ? TEXT.pending : flow.state === 'cancelled'
     ? TEXT.cancelled : flow.state === 'failed' || (flow.state === 'error' && flow.code !== 'paused' && flow.code !== 'expired') ? TEXT.failed : null;
-  return <SeasonProduct pass={pass} sku={isSeasonPassSku(sku) ? sku : undefined} focus={focus} onBack={season.onBack}>
+  const name = productName(pass?.season, sku), price = pass?.season ? formatPrice(pass.season.amountMinor, pass.season.currency) : '';
+  return <SeasonProduct pass={pass} sku={isSeasonPassSku(sku) ? sku : undefined} focus={focus} onBack={season.onBack} offer={offer}>
     {season.failed && <SeasonReadError retry={season.refreshPass} />}
     {reachable?.earned && <p>{TEXT.earned}</p>}
     {reachable?.upcoming.map(day => <p key={day}>{TEXT.reach(day)}</p>)}
@@ -84,6 +102,12 @@ export function PlayerSeasonProduct({ season, sku, owner, gateway, shop, refresh
     {paused && !closed && access !== 'active' && <p className={styles.notice}>{TEXT.paused}</p>}
     {readyOrder && <button type="button" className={styles.button} aria-disabled={flow.state === 'confirming' || undefined}
       aria-busy={flow.state === 'confirming' || undefined} onClick={() => void flow.check()}>{TEXT.check}</button>}
-    {mayBuy && <button type="button" className={`${styles.button} ${styles.primary}`} onClick={() => void flow.create()}>Continue to PayPal</button>}
+    {mayBuy && !offer && <button type="button" className={`${styles.button} ${styles.primary}`} onClick={() => void flow.create()}>Continue to PayPal</button>}
+    {mayBuy && offer && <button type="button" className={`${styles.button} ${styles.primary} ${supporterStyles.primary}`}
+      onClick={() => flow.confirm()}>{`Buy for ${price}`}</button>}
+    {offer && <SupporterDialog open={flow.state === 'confirm' && mayBuy} title={`Buy ${name}`} confirm="Continue to PayPal"
+      onConfirm={() => void flow.create()} onClose={flow.dismiss}>
+      <p>{SUPPORTER_TEXT.confirm(name, price)}</p><p>{SUPPORTER_TEXT.checkoutHelp}</p>
+    </SupporterDialog>}
   </SeasonProduct>;
 }

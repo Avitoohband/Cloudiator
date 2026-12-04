@@ -91,6 +91,7 @@ import { InventoryPanel } from '../inventory/InventoryPanel';
 import { clearPayPalReturn, readPayPalReturn } from '../supporter/paypal-return';
 import { coalescedRead, type PayPalReturn } from '../supporter/useCheckout';
 import { supporterReadKey } from '../supporter/supporter-text';
+import type { ShopTab } from '../supporter/shop-tabs';
 import { VisitorSeasonShop } from '../season-pass/SeasonPassShop';
 import { useSeasonPass } from '../season-pass/useSeasonPass';
 import { MarketPanel } from '../market/MarketPanel';
@@ -417,9 +418,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }, [signInResult]);
 
-  // Close a menu and give the focus back to its icon (the ☰ button when the touch row is hidden).
-  const [focusBack, setFocusBack] = useState<MenuId | null>(null);
-  const close = useCallback((id: MenuId) => { send('escape'); setFocusBack(id); }, [send]);
+  // Close a menu and give the focus back to its icon (the ☰ button when the touch row is hidden). Patch 2.0.2: Inventory and shops
+  // opened by the rail's Shop button gives it back to Shop.
+  const [focusBack, setFocusBack] = useState<MenuId | 'shop' | null>(null);
+  const shopOpened = useRef(false);
+  const close = useCallback((id: MenuId) => { send('escape'); setFocusBack(id === 'inventory' && shopOpened.current ? 'shop' : id); }, [send]);
   useEffect(() => {
     if (focusBack === null || rail.open !== null) return;
     const icon = document.querySelector<HTMLElement>(`[data-menu-icon="${focusBack}"]`);
@@ -532,6 +535,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const [inventorySection, setInventorySection] = useState<'inventory' | 'supporter'>('inventory');
   const [supporterMerchant, setSupporterMerchant] = useState<number | undefined>(undefined);
   const [inventoryRequest, setInventoryRequest] = useState(0);
+  /** Patch 2.0.2: the Supporter shop's page the next request opens (a shortcut's page, else Featured). */
+  const [supporterTab, setSupporterTab] = useState<ShopTab>('featured');
   const [seasonShopFocus, setSeasonShopFocus] = useState(false);
   const [seasonGift, setSeasonGift] = useState<GiftSeasonRequest | null>(null);
   const seasonRequests = useRef(0);
@@ -543,9 +548,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     if (reference) setPaymentReturn({ reference, account: undefined });
     if (!reference && params.has('season-pass')) setSeasonGift({ id: ++seasonRequests.current, from: 'link' });
   }, []);
-  const openSupporter = useCallback((seasonal = false) => {
-    setSeasonShopFocus(seasonal); setSupporterMerchant(shop?.request); setInventorySection('supporter'); setInventoryRequest(n => n + 1); show('inventory');
+  const openSupporter = useCallback((seasonal = false, tab: ShopTab = 'featured') => {
+    setSeasonShopFocus(seasonal); setSupporterTab(tab); setSupporterMerchant(shop?.request); setInventorySection('supporter'); setInventoryRequest(n => n + 1); show('inventory');
   }, [show, shop?.request]);
+  useEffect(() => { if (open !== 'inventory') shopOpened.current = false; }, [open]);
+  const openShop = useCallback(() => { openSupporter(false, 'featured'); shopOpened.current = true; }, [openSupporter]);
   const openSeasonShop = useCallback(() => { openSupporter(true); void season.refresh(); }, [openSupporter, season.refresh]);
   const openSeasonGift = useCallback(() => {
     setSeasonShopFocus(false);
@@ -1031,7 +1038,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     switch (id) {
       case 'gladiator': return <OwnShowoff actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
-        openShop={openSupporter} openShowoff={openShowoff} refreshLooks={refreshLook}
+        openShop={(tab?: ShopTab) => openSupporter(false, tab)} openShowoff={openShowoff} refreshLooks={refreshLook}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onOpenRoles={rolesOwner ? openRoles : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}
@@ -1053,6 +1060,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'inventory': return owner ? <InventoryPanel key={owner.gladiatorId} owner={owner} gateway={fixture && reads ? reads : gateway} refresh={game.refreshOwner} clock={clock} preview={fixture} rules={game.rules}
         initialMerchant={shop?.merchant} merchantRequest={shop?.request} openBattlePlan={openBattlePlan}
         initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} onSectionRequestHandled={sectionRequestHandled}
+        supporterTab={supporterTab}
         paymentReturn={shownPaymentReturn} onReturnHandled={returnHandled}
         openLooks={openLooks} seasonShop={seasonScope ? seasonShop : undefined} crossovers={crossoverShop} />
         : season.pass?.phase === 'sale' ? <VisitorSeasonShop season={seasonShop} /> : null;
@@ -1088,9 +1096,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     <div ref={shellRef} className={styles.shell} data-rail={railShown ? 'shown' : 'hidden'} data-menu-place={prefs.place} data-sheet={open || summaryOpen ? 'open' : undefined} data-arrival={arrival ? 'shown' : undefined}
       data-card={card ? 'open' : undefined} data-owner-menu={owner ? '' : undefined} data-pill={fixture || fixtureRefused ? 'shown' : undefined}
       style={{ '--chip-w': `${place.chipWidth}px`, '--chip-bottom': `${place.chipBottom}px`,
-        '--panel-clear-left': `${place.panelClearLeft}px`, '--panel-clear-right': `${place.panelClearRight}px`, '--menu-clear-top': `${place.menuClearTop}px` } as CSSProperties}>
+        '--panel-clear-left': `${place.panelClearLeft}px`, '--panel-clear-right': `${place.panelClearRight}px`, '--menu-clear-top': `${place.menuClearTop}px`,
+        // The pointer rail's buttons (its menus, a player's Shop, the three camera buttons), never fewer than the 12 it was sized for.
+        '--rail-buttons': Math.max(12, menus.length + 3 + (viewer === 'player' ? 1 : 0)) } as CSSProperties}>
       <h1 className={styles.sr}>Cloudiator — Hearthstone Camp</h1>
       <MenuRail menus={menus} state={{ revealed: railShown, open }} place={prefs.place} send={send} onToggle={id => send({ toggle: id })}
+        onShop={viewer === 'player' ? openShop : undefined}
         zoom={sceneUnavailable ? null : direction => bridge.emit('camera-zoom', { direction })} />
       <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={ownerMessaging} daily={daily} messagesRequest={currentMessagesRequest}
         season={seasonScope && owner && viewer === 'player' ? { view: season, scope: seasonScope, gladiatorId: owner.gladiatorId, gateway,

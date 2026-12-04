@@ -1,0 +1,217 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { EVENT_SKIN_SKUS, SKINS } from '@domain/skins';
+import { SHOP_TABS, daysLeftText, limitedOffers, saleUntilText, tabForSku, untilText, type ShopTab } from '../../src/features/supporter/shop-tabs';
+import { SupporterShop, type CrossoverShop } from '../../src/features/supporter/SupporterShop';
+import { SUPPORTER_TEXT } from '../../src/features/supporter/supporter-text';
+import type { SeasonShop } from '../../src/features/season-pass/SeasonPassShop';
+import type { SeasonPass, SeasonReward } from '../../src/lib/api/season-pass';
+import type { CrossoverEvent } from '../../src/lib/api/crossovers';
+import type { GameGateway } from '../../src/lib/api/gateway';
+import type { SupporterShopRead } from '../../src/lib/api/payments';
+import { ownerFixture } from '../fixtures/domain';
+
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+/** The end of 31 December 2026 (UTC): the Winter pass sale and the Christmas event both end here. */
+const END = Date.UTC(2027, 0, 1);
+const REWARDS: SeasonReward[] = [
+  { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
+  { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
+  { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+  { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
+  { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
+];
+function pass(phase: SeasonPass['phase'], salesEndAt = '2027-01-01T00:00:00Z'): SeasonPass {
+  return { phase, utcDay: '2026-12-19', remainingDays: 15, checkoutOpen: true, progress: null,
+    season: { id: '8ae63d62-4940-4501-b7c6-f160ba43a067', title: 'Winter pass', sku: 'season-pass-winter',
+      startsAt: '2026-12-06T00:00:00Z', salesEndAt, endsAt: '2027-01-03T00:00:00Z', claimsEndAt: '2027-01-10T00:00:00Z',
+      amountMinor: 499, currency: 'USD', rewards: REWARDS } };
+}
+function christmas(phase: CrossoverEvent['phase'], endMs = END): CrossoverEvent {
+  return { id: 'christmas-2026', messageId: 50, title: 'Christmas', startMs: Date.UTC(2026, 11, 1), endMs, phase,
+    preview: 'Three Christmas skins, on sale until 31 December. They come back next December, and you keep the ones you buy.',
+    checkoutOpen: phase === 'active', titleId: null, days: null, earned: false,
+    offers: (['skin:saturnalia-reveler', 'skin:frostbell-legionary', 'skin:yule-night-watch'] as const)
+      .map(sku => ({ sku, amountMinor: 299, currency: 'USD' as const, owned: false })) };
+}
+
+describe('Supporter shop tabs (2.0.2)', () => {
+  it('shop_tabs_in_order', () => {
+    expect(SHOP_TABS).toEqual([
+      { id: 'featured', label: 'Featured' }, { id: 'skins', label: 'Skins' }, { id: 'pets', label: 'Pets' },
+      { id: 'cosmetics', label: 'Cosmetics' }, { id: 'bag-slots', label: 'Bag slots' }, { id: 'redeem', label: 'Redeem a code' },
+    ]);
+  });
+
+  it('tab_for_sku', () => {
+    expect(tabForSku('supporter-banner')).toBe('featured');
+    expect(tabForSku('season-pass-winter')).toBe('featured');
+    for (const sku of EVENT_SKIN_SKUS) expect(tabForSku(sku), sku).toBe('featured');
+    expect(tabForSku('camp-dog')).toBe('pets');
+    expect(tabForSku('bag-slots')).toBe('bag-slots');
+    for (const sku of ['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian'] as const) expect(tabForSku(sku), sku).toBe('skins');
+  });
+
+  it('days_left_text', () => {
+    expect(daysLeftText(END, END - 12.5 * DAY)).toBe('12 days left');
+    expect(daysLeftText(END, END - 2 * DAY)).toBe('2 days left');
+    expect(daysLeftText(END, END - DAY)).toBe('1 day left');
+    expect(daysLeftText(END, END - 5 * HOUR)).toBe('5 hours left');
+    expect(daysLeftText(END, END - 90 * MINUTE)).toBe('2 hours left');
+    expect(daysLeftText(END, END - 59 * MINUTE)).toBe('1 hour left');
+    expect(daysLeftText(END, END - 1)).toBe('1 hour left');
+    expect(daysLeftText(END, END)).toBeNull();
+    expect(daysLeftText(END, END + DAY)).toBeNull();
+  });
+
+  it('sale_until_text', () => {
+    expect(saleUntilText(END)).toBe('On sale until 31 December.');
+    expect(untilText(END)).toBe('Until 31 Dec');
+    // The UTC day of the last moment of the sale: an end at noon is still that day.
+    expect(untilText(Date.UTC(2026, 11, 24, 12))).toBe('Until 24 Dec');
+    expect(saleUntilText(Date.UTC(2026, 11, 24, 12))).toBe('On sale until 24 December.');
+  });
+
+  it('limited_offers', () => {
+    const event = christmas('active');
+    expect(limitedOffers(pass('sale'), null)).toEqual({ pass: true, event: null, endMs: END });
+    expect(limitedOffers(pass('active'), null)).toEqual({ pass: false, event: null, endMs: null });
+    expect(limitedOffers(null, event)).toEqual({ pass: false, event, endMs: END });
+    expect(limitedOffers(pass('sale'), christmas('ended'))).toEqual({ pass: true, event: null, endMs: END });
+    const announced = christmas('announced');
+    expect(limitedOffers(null, announced).event).toBe(announced);
+    expect(limitedOffers(null, null)).toEqual({ pass: false, event: null, endMs: null });
+    // The earliest end shown: a pass sale ending on 27 December comes before the event's end, and the reverse.
+    const early = Date.UTC(2026, 11, 27);
+    expect(limitedOffers(pass('sale', '2026-12-27T00:00:00Z'), event).endMs).toBe(early);
+    expect(limitedOffers(pass('sale'), christmas('active', early)).endMs).toBe(early);
+    // An ended event's end is not shown, so it never counts.
+    expect(limitedOffers(pass('sale'), christmas('ended', early)).endMs).toBe(END);
+  });
+});
+
+/** 19 December 2026, 00:00 UTC: 13 days before the end of 31 December. */
+const NOW = Date.UTC(2026, 11, 19);
+const CATALOG: SupporterShopRead = { checkoutOpen: true, orders: [], catalog: [
+  { sku: 'supporter-banner', amountMinor: 299, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+  { sku: 'camp-dog', amountMinor: 399, currency: 'USD', renownPrice: null, maxPerAccount: 1 },
+  { sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 },
+  // The server's catalog lists every skin; the event's skins are sold only through the event.
+  ...Object.values(SKINS).map(({ sku }) => ({ sku, amountMinor: 299, currency: 'USD' as const, renownPrice: null, maxPerAccount: 1 })),
+] };
+const seasonShop = (read: SeasonPass | null): SeasonShop => ({ pass: read, failed: false, focused: false, onBack() {}, refreshPass: async () => read });
+const crossoverShop = (event: CrossoverEvent | null): CrossoverShop => ({ read: { serverNowMs: NOW, event, orders: [], nextOrderCursor: null, returnOrder: null },
+  refresh: async () => null, onEvent() {} });
+type Props = Parameters<typeof SupporterShop>[0];
+function render(props: Partial<Props> = {}) {
+  const owner = { ...ownerFixture, wallets: { money: 0, renown: 25 }, reservedFees: { money: 0, renown: 0 } };
+  return renderToStaticMarkup(createElement(SupporterShop, { owner, gateway: {} as GameGateway, refresh: async () => {}, openLooks: () => {},
+    initialShop: CATALOG, season: seasonShop(pass('sale')), crossovers: crossoverShop(christmas('active')), clock: { now: () => NOW }, ...props }))
+    .replace(/<!--.*?-->/g, '');
+}
+const tabs = (html: string) => [...html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)];
+const selectedTab = (html: string) => tabs(html).filter(match => match[0].includes('aria-selected="true"')).map(match => match[1]);
+/** The markup of the one article whose attributes include `marker`. */
+const article = (html: string, marker: string) => {
+  const start = html.indexOf(marker), open = html.lastIndexOf('<article', start);
+  return start < 0 ? '' : html.slice(open, html.indexOf('</article>', start) + '</article>'.length);
+};
+const count = (html: string, text: string) => html.split(text).length - 1;
+const CHRISTMAS = ['Saturnalia Reveler', 'Frostbell Legionary', 'Yule Night Watch'];
+
+describe('the featured Supporter shop (static markup, 19 December)', () => {
+  it('opens_on_featured_with_banner_then_limited_time', () => {
+    const html = render();
+    expect(tabs(html).map(match => match[1])).toEqual(SHOP_TABS.map(tab => tab.label));
+    expect(selectedTab(html)).toEqual(['Featured']);
+    const panel = html.slice(html.indexOf('role="tabpanel"'));
+    expect(panel.match(/<article[^>]*data-sku="([^"]+)"/)?.[1]).toBe('supporter-banner');
+    expect(article(panel, 'data-sku="supporter-banner"')).toContain(SUPPORTER_TEXT.heroEyebrow);
+    expect(panel.indexOf('data-sku="supporter-banner"')).toBeLessThan(panel.indexOf('Limited time'));
+    for (const text of ['Limited time', 'On sale until 31 December.', 'The Christmas skins come back next December.', '13 days left']) expect(panel).toContain(text);
+    expect(panel).toContain('<span aria-hidden="true">⏳</span>');
+    expect(panel).toContain('>Buy for $4.99</button>');
+    expect(panel).toContain('Season pass · until 31 Dec');
+    expect(panel).toContain('aria-label="Buy Saturnalia Reveler for $2.99 USD"');
+    expect(html).not.toContain('Camp dog');
+    expect(html).not.toContain('Coupon code');
+  });
+
+  it('limited_time_hidden_without_offers', () => {
+    for (const html of [render({ season: undefined, crossovers: undefined }), render({ season: seasonShop(pass('active')), crossovers: crossoverShop(christmas('ended')) })]) {
+      expect(selectedTab(html)).toEqual(['Featured']);
+      expect(html).toContain('data-sku="supporter-banner"');
+      expect(html).not.toContain('Limited time');
+      expect(html).not.toContain('days left');
+      expect(html).not.toContain('Buy for $4.99');
+    }
+  });
+
+  it('skins_tab_lists_christmas_first', () => {
+    const html = render({ initialTab: 'skins' });
+    expect(selectedTab(html)).toEqual(['Skins']);
+    expect(html).toContain(SUPPORTER_TEXT.skinIntro);
+    const group = html.indexOf('>Christmas<'), allYear = html.indexOf(`>${SUPPORTER_TEXT.allYear}<`), ronin = html.indexOf('aria-label="Preview Ashroad Ronin"');
+    expect(group).toBeGreaterThan(-1);
+    expect(html.slice(group, allYear)).toContain('Until 31 Dec');
+    for (const name of CHRISTMAS) {
+      const preview = html.indexOf(`aria-label="Preview ${name}"`);
+      expect(preview, name).toBeGreaterThan(group);
+      expect(preview, name).toBeLessThan(allYear);
+      expect(count(html, `aria-label="Preview ${name}"`), name).toBe(1);
+    }
+    expect(allYear).toBeLessThan(ronin);
+    expect(count(html, 'December only · back next December')).toBe(3);
+    expect(html).not.toContain('Copper Lantern');
+    expect(html).not.toContain('Limited time');
+  });
+
+  it('pets_tab_offers_dog_and_deer_from_pass', () => {
+    const html = render({ initialTab: 'pets' });
+    expect(selectedTab(html)).toEqual(['Pets']);
+    expect(html).toContain(SUPPORTER_TEXT.petsLead);
+    expect(article(html, 'data-sku="camp-dog"')).toContain('>Buy for $3.99</button>');
+    const deer = article(html, 'data-season-pet="christmas-deer"');
+    for (const text of ['From the Winter pass', 'Christmas deer', 'Follows your gladiator around the camp.',
+      'The Winter pass&#x27;s final reward, at 25 claimed days.', 'With the Winter pass ($4.99)', '>See the Winter pass</button>']) expect(deer).toContain(text);
+    expect(deer).toContain('data-reward-icon="christmas-deer"');
+    expect(deer).not.toContain('Buy');
+    for (const without of [render({ initialTab: 'pets', season: seasonShop(pass('active')) }), render({ initialTab: 'pets', season: undefined })]) {
+      expect(without).toContain('data-sku="camp-dog"');
+      expect(without).not.toContain('Christmas deer');
+      expect(without).not.toContain('From the Winter pass');
+    }
+  });
+
+  it('other_tabs_hold_cosmetics_bag_slots_and_codes', () => {
+    const cosmetics = render({ initialTab: 'cosmetics' });
+    expect(selectedTab(cosmetics)).toEqual(['Cosmetics']);
+    expect(cosmetics).toContain(SUPPORTER_TEXT.cosmeticsLead);
+    expect(cosmetics).toContain('data-sku="supporter-banner"');
+    expect(cosmetics).not.toContain('Limited time');
+    const bag = render({ initialTab: 'bag-slots' });
+    expect(selectedTab(bag)).toEqual(['Bag slots']);
+    expect(bag).toContain('Available renown 25');
+    expect(article(bag, 'data-sku="bag-slots"')).toContain('+10 bag slots');
+    const codes = render({ initialTab: 'redeem' });
+    expect(selectedTab(codes)).toEqual(['Redeem a code']);
+    expect(codes).toContain('Coupon code');
+    expect(codes).toContain('>Redeem a code</h3>');
+    expect(codes).not.toContain('data-sku=');
+  });
+
+  it('about_paying_text_has_no_receipt_line', () => {
+    expect(SUPPORTER_TEXT.aboutPayingText).not.toMatch(/receipt/i);
+    for (const tab of SHOP_TABS.map(entry => entry.id) as ShopTab[]) {
+      const html = render({ initialTab: tab });
+      expect(html, tab).toContain('<summary>About paying</summary>');
+      expect(html, tab).toContain(SUPPORTER_TEXT.aboutPayingText);
+      expect(html, tab).not.toContain('Each purchase sends a receipt to your Messages.');
+      expect(html.indexOf('About paying'), tab).toBeGreaterThan(html.indexOf('role="tabpanel"'));
+    }
+    // The receipts ruling (3 Dec): the confirmation lines stay word for word.
+    expect(SUPPORTER_TEXT.confirmed).toBe('✓ Payment confirmed: it is yours. A receipt is in your Messages.');
+    expect(SUPPORTER_TEXT.confirmingHelp).toBe('This takes a few seconds. You can close the menu: the item arrives anyway, with a receipt in your Messages.');
+  });
+});

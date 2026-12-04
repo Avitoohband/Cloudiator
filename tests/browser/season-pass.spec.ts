@@ -279,14 +279,15 @@ test.describe('Season pass in the live camp', () => {
     await expect(showoff.locator('[data-showoff-pet]')).toHaveCount(0);
   });
 
-  for (const shortcut of ['Supporter Banner', 'Camp dog']) {
+  // Patch 2.0.2: each shortcut opens the regular shop on the tab that holds its item (the banner on Featured, the dog on Pets).
+  for (const [shortcut, tab] of [['Supporter Banner', 'Featured'], ['Camp dog', 'Pets']] as const) {
     test(`the ${shortcut} shortcut opens the regular shop during a pass sale`, async ({ page }) => {
       await setup(page);
       const looks = (await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment')).getByRole('region', { name: 'Looks', exact: true });
       await looks.getByRole('button', { name: `${shortcut}: in the Supporter shop ›`, exact: true }).click();
       const shop = page.getByRole('region', { name: 'Supporter shop' });
-      await expect(shop.getByRole('article', { name: 'Supporter Banner', exact: true })).toBeVisible();
-      await expect(shop.getByRole('article', { name: 'Camp dog', exact: true })).toBeVisible();
+      await expect(shop.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true');
+      await expect(shop.getByRole('article', { name: shortcut, exact: true })).toBeVisible();
     });
   }
 

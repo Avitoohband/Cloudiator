@@ -1,0 +1,220 @@
+// Patch 2.0.2 (Task 9): the featured Supporter shop. It opens on Featured (the Supporter Banner, then the Winter pass and the
+// Christmas skins under Limited time), has a tab for each kind of item, and a Shop button on the menu rail opens it.
+import { expect, test, type BrowserContext, type Page } from './fixtures';
+import { SUPABASE_URL } from './live-routes';
+import { closeMenu, expectOwnerShown, menuDialog, openMenu, railMenus, revealRail } from './shell-helpers';
+import { openSection, shownSection } from './section-helpers';
+import { noHorizontalScroll } from './a11y-helpers';
+import { openShopTab, shopTab, supporterFlow } from './supporter-helpers';
+
+const DAY = 86_400_000;
+/** Midday, 18 December 2026 (UTC): 13½ days before the Winter pass sale and the Christmas event end (31 December, end of day). */
+const NOW = Date.UTC(2026, 11, 18, 12);
+const END = Date.UTC(2027, 0, 1);
+const iso = (time: number) => new Date(time).toISOString();
+const answer = { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } };
+const CHRISTMAS = [['skin:saturnalia-reveler', 'Saturnalia Reveler'], ['skin:frostbell-legionary', 'Frostbell Legionary'],
+  ['skin:yule-night-watch', 'Yule Night Watch']] as const;
+const rewards = [
+  { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
+  { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
+  { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+  { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
+  { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
+] as const;
+
+/** The routed Supporter shop on 18 December: the catalog with every skin, an active Christmas event and the Winter pass on sale. */
+async function featuredShop(context: BrowserContext, options: Parameters<typeof supporterFlow>[1] = {}) {
+  const flow = await supporterFlow(context, { skins: true, now: NOW, ...options });
+  let ended = false;
+  await context.route(`${SUPABASE_URL}/functions/v1/crossovers**`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const event = ended ? null : {
+      id: 'christmas-2026', messageId: 50, title: 'Christmas', startMs: Date.UTC(2026, 11, 1), endMs: END, phase: 'active', checkoutOpen: true,
+      preview: 'Three Christmas skins, on sale until 31 December. They come back next December, and you keep the ones you buy.',
+      offers: CHRISTMAS.map(([sku]) => ({ sku, amountMinor: 299, currency: 'USD', owned: false })), titleId: null, days: null, earned: false,
+    };
+    return route.fulfill({ ...answer, json: { ok: true, value: { serverNowMs: ended ? END : NOW, event, orders: [], nextOrderCursor: null, returnOrder: null } } });
+  });
+  await context.route(`${SUPABASE_URL}/functions/v1/season-pass`, route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ ...answer, status: 204 });
+    const season = { id: '8ae63d62-4940-4501-b7c6-f160ba43a067', title: 'Winter pass', sku: 'season-pass-winter', startsAt: '2026-12-06T00:00:00.000Z',
+      salesEndAt: iso(END), endsAt: iso(END + 2 * DAY), claimsEndAt: iso(END + 9 * DAY), amountMinor: 499, currency: 'USD', rewards };
+    const progress = { claimedDays: 3, claimedToday: false, dayClaimable: true, access: 'none',
+      rewards: rewards.map(reward => ({ ...reward, claimed: false, claimable: false })) };
+    return route.fulfill({ ...answer, status: 200, json: { ok: true, value: { phase: 'sale', utcDay: iso(NOW).slice(0, 10), checkoutOpen: true,
+      remainingDays: 15, season, progress } } });
+  });
+  return { ...flow, endEvent: () => { ended = true; } };
+}
+
+async function openShop(page: Page) {
+  return openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
+}
+const region = (page: Page) => page.getByRole('region', { name: 'Supporter shop', exact: true });
+const selected = (page: Page) => region(page).locator('[role="tab"][aria-selected="true"]');
+
+test.describe('the featured Supporter shop', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses the development transport with routed reads (shop, event and season pass).');
+
+  test('shop_always_opens_on_featured', async ({ page, context }) => {
+    await featuredShop(context); await page.goto('/game/');
+    let menu = await openShop(page);
+    await expect(selected(page)).toHaveText('Featured');
+    await openShopTab(menu, 'Pets');
+    await expect(region(page).getByRole('tabpanel')).toContainText('Camp dog');
+    await closeMenu(page);
+    menu = await openShop(page);
+    await expect(selected(page)).toHaveText('Featured');
+    await expect(shopTab(menu, 'Pets')).toHaveAttribute('aria-selected', 'false');
+  });
+
+  test('tabs_switch_with_keyboard', async ({ page, context }) => {
+    await featuredShop(context); await page.goto('/game/');
+    const menu = await openShop(page);
+    await shopTab(menu, 'Featured').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(shopTab(menu, 'Skins')).toHaveAttribute('aria-selected', 'true');
+    await expect(shopTab(menu, 'Skins')).toBeFocused();
+    await expect(shopTab(menu, 'Featured')).toHaveAttribute('tabindex', '-1');
+    await page.keyboard.press('End');
+    await expect(shopTab(menu, 'Redeem a code')).toHaveAttribute('aria-selected', 'true');
+    await expect(shopTab(menu, 'Redeem a code')).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(shopTab(menu, 'Featured')).toHaveAttribute('aria-selected', 'true');
+    await expect(shopTab(menu, 'Featured')).toBeFocused();
+    // The arrows move between the shop's tabs, never to another section of the menu.
+    await expect(shownSection(menu)).toHaveText('Supporter shop');
+  });
+
+  test('limited_time_shows_pass_and_christmas_with_days_left', async ({ page, context }) => {
+    const flow = await featuredShop(context); await page.goto('/game/');
+    await openShop(page);
+    const panel = region(page).getByRole('tabpanel');
+    await expect(panel).toContainText('Limited time');
+    await expect(panel).toContainText('On sale until 31 December. The Christmas skins come back next December.');
+    await expect(panel).toContainText('13 days left');
+    await expect(panel).toContainText('Season pass · until 31 Dec');
+    await panel.getByRole('button', { name: 'Buy for $4.99', exact: true }).click();
+    const pass = page.getByRole('dialog', { name: 'Buy Winter pass cosmetic track', exact: true });
+    await expect(pass.getByRole('button', { name: 'Continue to PayPal', exact: true })).toBeVisible();
+    await pass.getByRole('button', { name: 'Not now', exact: true }).click();
+    await expect(pass).toBeHidden();
+    await panel.getByRole('button', { name: 'Buy Saturnalia Reveler for $2.99 USD', exact: true }).click();
+    const skin = page.getByRole('dialog', { name: 'Buy Saturnalia Reveler', exact: true });
+    await expect(skin.getByRole('button', { name: 'Continue to PayPal', exact: true })).toBeVisible();
+    await skin.getByRole('button', { name: 'Not now', exact: true }).click();
+    expect(flow.live.checkouts).toEqual([]);
+  });
+
+  test('skins_tab_lists_christmas_first_in_december', async ({ page, context }) => {
+    const flow = await featuredShop(context); await page.goto('/game/');
+    const menu = await openShopTab(await openShop(page), 'Skins');
+    const panel = region(page).getByRole('tabpanel');
+    await expect(panel.locator('article').first()).toHaveAttribute('data-sku', CHRISTMAS[0][0]);
+    await expect(panel.getByRole('heading', { name: 'Christmas', exact: true })).toBeVisible();
+    await expect(panel.getByText('December only · back next December', { exact: true })).toHaveCount(3);
+    await expect(panel.getByRole('heading', { name: 'All year', exact: true })).toBeVisible();
+    // The event ends and the read refreshes: its group goes, the skins sold all year stay.
+    flow.endEvent();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(panel.getByRole('heading', { name: 'Christmas', exact: true })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Preview Saturnalia Reveler', exact: true })).toHaveCount(0);
+    await expect(panel.getByRole('heading', { name: 'All year', exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Preview Ashroad Ronin', exact: true })).toBeVisible();
+    await expect(shopTab(menu, 'Skins')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('deer_button_opens_the_pass_offer', async ({ page, context }) => {
+    await featuredShop(context); await page.goto('/game/');
+    const menu = await openShopTab(await openShop(page), 'Pets');
+    const deer = region(page).locator('[data-season-pet="christmas-deer"]');
+    await expect(deer).toContainText('From the Winter pass');
+    await expect(deer).toContainText('With the Winter pass ($4.99)');
+    await expect(deer.getByRole('button', { name: /Buy/ })).toHaveCount(0);
+    await deer.getByRole('button', { name: 'See the Winter pass', exact: true }).click();
+    await expect(shopTab(menu, 'Featured')).toHaveAttribute('aria-selected', 'true');
+    const heading = region(page).getByRole('heading', { name: 'Winter pass cosmetic track', exact: true });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+  });
+
+  test('bag_slots_shortcut_opens_bag_slots_tab', async ({ page, context }) => {
+    await featuredShop(context); await page.goto('/game/');
+    const menu = await openMenu(page, 'Inventory and shops');
+    await menu.getByRole('button', { name: 'More bag slots ›', exact: true }).click();
+    await expect(shownSection(menu)).toHaveText('Supporter shop');
+    await expect(selected(page)).toHaveText('Bag slots');
+    const panel = region(page).getByRole('tabpanel');
+    await expect(panel).toContainText('Available renown 25');
+    await expect(panel.locator('[data-sku="bag-slots"]').getByRole('button', { name: 'Buy for $1.99', exact: true })).toBeVisible();
+  });
+
+  test('paypal_return_lands_on_the_returned_items_tab', async ({ page, context }) => {
+    const flow = await featuredShop(context, { sku: 'camp-dog', status: 'paid' });
+    await page.goto(`/game/?supporter=return&order=${flow.orderId}`);
+    const menu = page.getByRole('dialog', { name: 'Inventory and shops', exact: true });
+    await expect(shownSection(menu)).toHaveText('Supporter shop');
+    await expect(selected(page)).toHaveText('Pets');
+    const dog = region(page).locator('[data-sku="camp-dog"]');
+    await expect(dog.getByRole('button', { name: '✓ Owned', exact: true })).toBeVisible();
+    await expect(dog).toContainText('✓ Payment confirmed: it is yours. A receipt is in your Messages.');
+    await expect(page).toHaveURL(/\/game\/$/);
+  });
+
+  test('phone_tabs_wrap_and_targets_are_44px', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The phone layout.');
+    await page.setViewportSize({ width: 360, height: 780 });
+    await featuredShop(context); await page.goto('/game/');
+    const menu = await openShop(page);
+    const tabs = region(page).getByRole('tab');
+    await expect(tabs).toHaveCount(6);
+    const boxes = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect()).map(r => ({ top: Math.round(r.top), height: r.height, right: r.right })));
+    for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(new Set(boxes.map(box => box.top)).size, 'the tabs wrap onto more than one row').toBeGreaterThan(1);
+    for (const box of boxes) expect(box.right).toBeLessThanOrEqual(360);
+    for (const name of ['Featured', 'Skins', 'Pets', 'Cosmetics', 'Bag slots', 'Redeem a code']) {
+      await openShopTab(menu, name);
+      expect(await noHorizontalScroll(page), name).toBe(true);
+      expect(await region(page).evaluate(element => element.scrollWidth <= element.clientWidth), name).toBe(true);
+    }
+  });
+
+  test('menu_shop_opens_featured', async ({ page, context }) => {
+    const flow = await featuredShop(context); await page.goto('/game/');
+    await expectOwnerShown(page, flow.owner.name);
+    await revealRail(page);
+    const labels = await railMenus(page).getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+    expect(labels.indexOf('Shop')).toBe(labels.indexOf('Inventory and shops') + 1);
+    const shop = railMenus(page).getByRole('button', { name: 'Shop', exact: true });
+    await expect(shop).toHaveAttribute('aria-controls', 'menu-inventory');
+    await expect(shop).not.toHaveAttribute('aria-expanded');
+    await expect(shop).toHaveAttribute('data-menu-icon', 'shop');
+    await shop.click();
+    const menu = menuDialog(page, 'Inventory and shops');
+    await expect(menu).toBeVisible();
+    await expect(shownSection(menu)).toHaveText('Supporter shop');
+    await expect(selected(page)).toHaveText('Featured');
+    // A visitor (the signed-out fixture preview) has no Shop button.
+    await page.goto('/game/?mode=fixture&as=visitor');
+    await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
+    await revealRail(page);
+    await expect(railMenus(page).getByRole('button', { name: 'Marketplace', exact: true })).toBeVisible();
+    await expect(railMenus(page).getByRole('button', { name: 'Shop', exact: true })).toHaveCount(0);
+  });
+
+  test('menu_shop_fits_the_phone_row', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The phone layout.');
+    await page.setViewportSize({ width: 360, height: 780 });
+    const flow = await featuredShop(context); await page.goto('/game/');
+    await expectOwnerShown(page, flow.owner.name);
+    await revealRail(page);
+    const box = (label: string) => railMenus(page).getByRole('button', { name: label, exact: true }).evaluate(element => {
+      const r = element.getBoundingClientRect(); return { top: r.top, height: r.height };
+    });
+    const [shop, inventory] = [await box('Shop'), await box('Inventory and shops')];
+    expect(shop.top).toBe(inventory.top);
+    expect(shop.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});

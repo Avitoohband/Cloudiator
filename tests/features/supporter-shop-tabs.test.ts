@@ -276,6 +276,57 @@ describe('the featured Supporter shop (static markup, 19 December)', () => {
     for (const html of [pets, pass]) expect(html).toMatch(/data-pet-art="[^"]+"[^>]*width:128px;height:128px/);
   });
 
+  // Polish round 2 (Avi, 4 Dec: "Fix both"): the Winter pass offer is no taller than the skins beside it. Its cosmetic rewards sit in
+  // one row (as the mockup's), and the card carries no reach, account or day-count lines (the mockup has none; one line, at Large + Wide,
+  // made it taller than the skins). The one line on what is still within reach (the soonest reward) is in its Buy confirmation, and the
+  // Season pass's own product keeps every line.
+  it('pass_offer_is_compact_and_its_buy_names_the_soonest_reward', () => {
+    const progressed = (claimedDays: number, remainingDays: number): SeasonPass => ({ ...pass('sale'), remainingDays, progress: {
+      claimedDays, dayClaimable: true, claimedToday: false, access: 'none',
+      rewards: REWARDS.map(reward => ({ ...reward, claimed: false, claimable: false })) } });
+    const offer = (read: SeasonPass) => {
+      const html = article(render({ season: seasonShop(read) }), 'data-season-product');
+      const dialog = html.match(/<dialog[\s\S]*?<\/dialog>/)?.[0] ?? '';
+      return { card: html.replace(dialog, ''), dialog };
+    };
+    // Nothing claimed, 15 days left: days 1, 7 and 14 are within reach; the confirmation names the soonest.
+    const fresh = offer(pass('sale'));
+    expect(count(fresh.dialog, 'You can still'), 'one line').toBe(1);
+    expect(fresh.dialog).toContain('<p>You can still reach day 1.</p>');
+    // Three claimed: day 1 is earned and days 7 and 14 are within reach; still one line, the soonest.
+    const started = offer(progressed(3, 15));
+    expect(count(started.dialog, 'You can still'), 'one line').toBe(1);
+    expect(started.dialog).toContain('<p>You can still reach day 7.</p>');
+    // Nothing left within reach, but rewards earned: the earned line alone.
+    const late = offer(progressed(22, 2));
+    expect(count(late.dialog, 'You can still'), 'one line').toBe(1);
+    expect(late.dialog).toContain('<p>You can still claim rewards you’ve earned.</p>');
+    for (const { card } of [fresh, started, late]) {
+      for (const text of ['You can still', 'Account-bound cosmetics.', 'of 28 days claimed']) expect(card).not.toContain(text);
+      const row = card.match(/<ul[^>]*data-offer-rewards=""[^>]*>.*?<\/ul>/)?.[0] ?? '';
+      expect([...row.matchAll(/data-season-reward="([^"]+)"/g)].map(match => match[1]), 'the cosmetic track in one row').toEqual(
+        ['winter-supporter', 'ember-banner', 'skin:frostbell-legionary', 'ember-hound', 'christmas-deer']);
+      // Each reward keeps its name and its day for a screen reader.
+      for (const text of ['Winter Supporter', 'Christmas deer', '>Day <', '>25<']) expect(row).toContain(text);
+    }
+    // Nothing within reach: the card says so and offers no Buy.
+    const none = offer(progressed(0, 0));
+    expect(none.card).toContain('No cosmetic milestones within reach.');
+    expect(none.card).not.toContain('>Buy for $4.99</button>');
+    // The Season pass's own product (opened from the Season pass) keeps every line.
+    const focused = render({ season: { ...seasonShop(progressed(3, 15)), focused: true } });
+    for (const text of ['You can still claim rewards you’ve earned.', 'You can still reach day 7.', 'You can still reach day 14.',
+      'Account-bound cosmetics.', '3 of 28 days claimed']) expect(focused).toContain(text);
+    expect(focused).not.toContain('data-offer-rewards');
+  });
+
+  // Polish round 2: the camp dog's card has no type line, as the mockup's.
+  it('camp_dog_card_has_no_type_line', () => {
+    const dog = article(render({ initialTab: 'pets' }), 'data-sku="camp-dog"');
+    expect(dog).toContain('Camp dog');
+    expect(dog).not.toContain('Pet · Cosmetic · Account-bound');
+  });
+
   it('about_paying_text_has_no_receipt_line', () => {
     expect(SUPPORTER_TEXT.aboutPayingText).not.toMatch(/receipt/i);
     for (const tab of SHOP_TABS.map(entry => entry.id) as ShopTab[]) {

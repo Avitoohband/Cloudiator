@@ -56,6 +56,57 @@ async function openShop(page: Page) {
 const region = (page: Page) => page.getByRole('region', { name: 'Supporter shop', exact: true });
 const selected = (page: Page) => region(page).locator('[role="tab"][aria-selected="true"]');
 
+/**
+ * Polish round 2 (Avi, 4 Dec): the Winter pass offer under Limited time. Its five cosmetic rewards share one row under its art (as the
+ * mockup's), the card has no reach lines (its Buy confirmation names the soonest reward still within reach), and on a desktop its own
+ * height (the cards top-aligned for the measure) is no more than the skin cards' beside it, so the row stays as tall as the skins make
+ * it. On the phone (one column) its touch targets stay 44 px and nothing scrolls sideways.
+ */
+async function passOfferFits(page: Page, phone: boolean) {
+  const grid = region(page).locator('[data-limited-cards]');
+  const offer = grid.locator('[data-season-product]');
+  await expect(offer.getByRole('button', { name: 'Buy for $4.99', exact: true })).toBeVisible();
+  expect(await offer.evaluate(element => (element as HTMLElement).innerText), 'no reach lines on the card').not.toContain('You can still');
+  await offer.getByRole('button', { name: 'Buy for $4.99', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Buy Winter pass cosmetic track', exact: true });
+  await expect(confirm).toContainText('You can still reach day 7.');
+  await expect(confirm.getByText(/^You can still/), 'one line on what is within reach').toHaveCount(1);
+  await confirm.getByRole('button', { name: 'Not now', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  const rewards = offer.locator('[data-offer-rewards] > li');
+  await expect(rewards).toHaveCount(5);
+  const card = (await offer.boundingBox())!;
+  const boxes = await rewards.evaluateAll(items => items.map(item => {
+    const r = item.getBoundingClientRect(); return { top: Math.round(r.top), bottom: r.bottom, left: r.left, right: r.right };
+  }));
+  expect(new Set(boxes.map(box => box.top)).size, 'one row').toBe(1);
+  for (const box of boxes) {
+    expect(box.left, 'inside the card').toBeGreaterThanOrEqual(card.x);
+    expect(box.right, 'inside the card').toBeLessThanOrEqual(card.x + card.width);
+  }
+  // Under the art and above the name, as the mockup draws it.
+  const art = (await offer.locator('[data-pet-art="christmas-deer"]').boundingBox())!;
+  const heading = (await offer.getByRole('heading').boundingBox())!;
+  expect(boxes[0].top, 'under the art').toBeGreaterThanOrEqual(art.y + art.height - 1);
+  expect(boxes[0].bottom, 'above the name').toBeLessThanOrEqual(heading.y + 1);
+  if (phone) {
+    for (const control of [offer.getByRole('button', { name: 'Buy for $4.99', exact: true }),
+      offer.getByRole('button', { name: 'Open the Season pass', exact: true })]) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await noHorizontalScroll(page)).toBe(true);
+    expect(await region(page).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    return;
+  }
+  const heights = await grid.evaluate(element => {
+    const row = element as HTMLElement;
+    row.style.alignItems = 'start';
+    const result = [...row.children].map(child => Math.round(child.getBoundingClientRect().height));
+    row.style.alignItems = '';
+    return result;
+  });
+  expect(heights).toHaveLength(4);
+  expect(heights[0], `the pass offer beside the skins (${heights.join(', ')} px)`).toBeLessThanOrEqual(Math.max(...heights.slice(1)));
+}
+
 test.describe('the featured Supporter shop', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses the development transport with routed reads (shop, event and season pass).');
 
@@ -157,6 +208,16 @@ test.describe('the featured Supporter shop', () => {
       await expect(art).toBeVisible();
       expect((await art.boundingBox())!.height, pet).toBe(128);
     }
+    // Polish round 2: the camp dog's card has no type line, as the mockup's.
+    await expect(panel.locator('[data-sku="camp-dog"]')).not.toContainText('Pet · Cosmetic · Account-bound');
+  });
+
+  // Polish round 2 (Avi, 4 Dec: "Fix both"): the Winter pass offer at Large (this group) and at Large + Wide (the next).
+  test('pass_offer_is_no_taller_than_the_skins_large', async ({ page, context }, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
+    await featuredShop(context); await page.goto('/game/');
+    await openShop(page);
+    await passOfferFits(page, info.project.name === 'mobile');
   });
 
   test('skins_tab_lists_christmas_first_in_december', async ({ page, context }) => {
@@ -268,5 +329,17 @@ test.describe('the featured Supporter shop', () => {
     expect(shop.top).toBe(inventory.top);
     expect(shop.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});
+
+test.describe('the featured Supporter shop at Large + Wide', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Uses the development transport with routed reads (shop, event and season pass).');
+  test.use({ menuPrefs: { lists: 'pages', size: 'large', width: 'wide' } });
+
+  test('pass_offer_is_no_taller_than_the_skins_wide', async ({ page, context }, info) => {
+    test.skip(info.project.name === 'mobile', 'Wide is a desktop width (the phone runs in the Large group).');
+    await featuredShop(context); await page.goto('/game/');
+    await openShop(page);
+    await passOfferFits(page, false);
   });
 });

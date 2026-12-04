@@ -118,7 +118,8 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     {pet && <div className={styles.art} aria-hidden="true"><PetArt pet={pet} /></div>}
     {hero && <p className={styles.eyebrow}>{TEXT.heroEyebrow}</p>}
     <h3 id={heading}>{legacy && !hero && !pet && <ItemIcon catalogId={item.sku} size={32} />}{name}</h3>
-    {legacy && !hero && <p className={styles.type}>{legacy.type}</p>}
+    {/* The camp dog's card has no type line, as the mockup's (polish round 2). */}
+    {legacy && !hero && !pet && <p className={styles.type}>{legacy.type}</p>}
     {skin && <div className={styles.skinThumbnail} data-skin-thumbnail="" aria-hidden="true"><SkinPortrait id={skin} scale={2} /></div>}
     {itemDescription && <p>{itemDescription}</p>}
     {note && <p className={styles.note}>{note}</p>}

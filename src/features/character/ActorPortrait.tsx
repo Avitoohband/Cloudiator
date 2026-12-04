@@ -5,7 +5,7 @@
 // the class line say who it is.
 import { useEffect, useMemo, useState } from 'react';
 import type { PublicActor } from '@contracts/reads';
-import { skinLayerFor } from '../../game/actors';
+import { skinHeadFor, skinLayerFor } from '../../game/actors';
 import { PREVIEW_ANCHOR, PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, actorLayers, frameId, hexColour, layerStyle, nextFrame } from './look-picker';
 import { ATLAS_IMAGE, loadAtlas, type Atlas } from './look-atlas';
 import { useReducedMotion } from './LookPreview';
@@ -40,7 +40,10 @@ export function ActorPortrait({ actor, showGear = false, previewScale }: {
   const appearance = actor.appearance ?? null;
   const requestedSkin = showGear || actor.botTeam === 'ludus-nimbus' ? null : actor.looks?.skin;
   const costume = skinLayerFor(appearance, requestedSkin);
-  const skin = costume && atlas && Array.from({ length: PREVIEW_FRAME_COUNT }, (_, i) => frameId(costume, i)).every(id => atlas.frames[id]) ? requestedSkin : null;
+  // The skin is drawn only when every idle frame of its costume and of its head piece (a wreath, a hood) is in the atlas.
+  const skinArt = costume ? [costume, skinHeadFor(requestedSkin)?.layer].filter((layer): layer is string => !!layer) : [];
+  const skin = costume && atlas && skinArt.every(layer => Array.from({ length: PREVIEW_FRAME_COUNT }, (_, i) => frameId(layer, i)).every(id => atlas.frames[id]))
+    ? requestedSkin : null;
   const layers = useMemo(() => actorLayers(appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin),
     [appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin]);
   const scale = previewScale ?? SCALE;

@@ -152,6 +152,8 @@ export type AssetManifest = {
     gladiator: {
       atlas: string; anchor: { x: number; y: number }; layers: GladiatorLayer[];
       skinLayers: Record<string, { male: string; female: string }>;
+      /** A skin's head piece (Christmas skins, 2.0.2): one untinted layer for both bodies, after the hair or in its place. */
+      skinHeads: Record<string, { layer: string; hidesHair: boolean }>;
       animations: ActorAnimations<ActionId | AttackVariant>; attackVariants: Record<string, AttackVariant>; notes: string;
       walk: { tilesPerSecond: number };
     };

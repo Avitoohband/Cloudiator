@@ -218,7 +218,9 @@ describe('Supporter icons and existing art', () => {
     }
   });
 
-  it('preserves the pixels, placement and pivots of the 1,349 gladiator frames before skins', () => {
+  // A frame's place in the atlas moved when the atlas grew to 48 columns for the Christmas skins (2.0.2); this pin was then
+  // recomputed without it and gave the same value on the 32-column atlas before that change and on the new one.
+  it('preserves the pixels and pivots of the 1,349 gladiator frames before skins', () => {
     const manifest = readJson(join(PUBLIC, 'manifest.json'));
     const atlas = manifest.atlases.gladiators;
     const table = readJson(join(PUBLIC, atlas.data));
@@ -227,16 +229,15 @@ describe('Supporter icons and existing art', () => {
     expect(originalNames).toHaveLength(1349);
     const hash = createHash('sha256');
     for (const name of originalNames) {
-      const frame = table.frames[name];
+      const { frame: { x, y, w, h }, ...rest } = table.frames[name];
       hash.update(name);
-      hash.update(JSON.stringify(frame));
-      const { x, y, w, h } = frame.frame;
+      hash.update(JSON.stringify({ ...rest, size: { w, h } }));
       for (let row = y; row < y + h; row++) {
         const start = (row * image.width + x) * 4;
         hash.update(image.rgba.subarray(start, start + w * 4));
       }
     }
-    expect(hash.digest('hex')).toBe('8f30674146ead7032e75bbbee9cd4fe4a64ab4bf59c5508378cfd785cf337bd3');
+    expect(hash.digest('hex')).toBe('6a1378bc90a1fef88505c8975e469ce2720d7c777f697625e367160ddfc2ee72');
   });
 });
 

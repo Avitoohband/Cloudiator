@@ -17,6 +17,14 @@ describe('crossover cosmetic compatibility', () => {
     expect(parseCommand(request)).toEqual(request);
   });
 
+  it('sends each Christmas skin to Looks through the existing command', () => {
+    for (const skin of ['saturnalia-reveler', 'frostbell-legionary', 'yule-night-watch']) {
+      const request = { kind: 'set-looks', operationId, skin };
+      expect(parseCommand(request), skin).toEqual(request);
+    }
+    expect(parseCommand({ kind: 'set-looks', operationId, skin: 'yule-nightwatch' })).toBeNull();
+  });
+
   it('ships the two fits of Copper Lantern against the ordinary pose frames', () => {
     const gladiator = loadAssetManifest().actors.gladiator;
     expect(gladiator.skinLayers?.['copper-lantern']).toEqual({ male: 'skin-copper-lantern', female: 'skin-copper-lantern-female' });

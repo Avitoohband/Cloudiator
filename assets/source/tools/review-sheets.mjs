@@ -15,6 +15,9 @@
 //   node assets/source/tools/review-sheets.mjs --season-pass [dir]
 // With --camp-scenery it writes the optional holiday props, animal poses and civilian samples at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --camp-scenery [dir]
+// With --skins it writes the Christmas skins on both bodies with each hair style (idle SE and NE, the SE walk, asleep) at 1x
+// and 4x, to docs/operations/art-review/skins by default:
+//   node assets/source/tools/review-sheets.mjs --skins [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -48,8 +51,12 @@ const seasonFlag = process.argv.indexOf('--season-pass');
 const SEASON_PASS = seasonFlag >= 0;
 const sceneryFlag = process.argv.indexOf('--camp-scenery');
 const SCENERY = sceneryFlag >= 0;
+const skinsFlag = process.argv.indexOf('--skins');
+const SKINS = skinsFlag >= 0;
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = SCENERY
+const OUT = SKINS
+  ? resolve(suppliedDir(skinsFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'skins'))
+  : SCENERY
   ? resolve(suppliedDir(sceneryFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'camp-scenery'))
   : SEASON_PASS
   ? resolve(suppliedDir(seasonFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'season-pass'))
@@ -99,6 +106,28 @@ const loadouts = {
 };
 const tintKey = new Map(g.layers.map(l => [l.id, l.tint]));
 
+// Small bitmap labels keep the checkpoint sheets entirely offline and on the same integer pixel grid.
+const FONT = {
+  A: '010/101/111/101/101', B: '110/101/110/101/110', C: '011/100/100/100/011',
+  D: '110/101/101/101/110', E: '111/100/110/100/111', F: '111/100/110/100/100', G: '011/100/101/101/011',
+  H: '101/101/111/101/101', I: '111/010/010/010/111', K: '101/101/110/101/101', L: '100/100/100/100/111',
+  M: '101/111/111/101/101', N: '101/111/111/111/101', O: '010/101/101/101/010',
+  P: '110/101/110/100/100', R: '110/101/110/101/101', S: '011/100/010/001/110',
+  T: '111/010/010/010/010', U: '101/101/101/101/111', V: '101/101/101/101/010', W: '101/101/111/111/101',
+  Y: '101/101/010/010/010',
+  0: '111/101/101/101/111', 1: '010/110/010/010/111', 2: '110/001/010/100/111',
+  3: '110/001/010/001/110', 4: '101/101/111/001/001', 5: '111/100/110/001/110',
+};
+const label = (c, text, x, y) => [...text].forEach((ch, i) => (FONT[ch] ?? '').split('/').forEach((row, ry) =>
+  [...row].forEach((bit, rx) => { if (bit === '1') c.set(x + i * 4 + rx, y + ry, 'outline'); })));
+/** A 64x74 cell: a one-line label, then the image 10 px down. */
+const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
+  const c = new PixelCanvas(64, 74);
+  label(c, name, 2, 2);
+  c.blit(img, dx, 10 + dy, { flipX });
+  return c;
+};
+
 // Wildlife columns: idle, move, react. Each species has one row per authored facing.
 // Civilian row: the idle frame reused for each member of the evening crowd.
 if (SCENERY) {
@@ -121,26 +150,47 @@ if (SCENERY) {
   process.exit(0);
 }
 
-// ----------------------------------------------------------------- companion and cosmetic checkpoints
-if (PETS || SEASON_PASS) {
-  // Small bitmap labels keep the sheet entirely offline and on the same integer pixel grid.
-  const FONT = {
-    A: '010/101/111/101/101', B: '110/101/110/101/110', C: '011/100/100/100/011',
-    D: '110/101/101/101/110', E: '111/100/110/100/111', G: '011/100/101/101/011',
-    H: '101/101/111/101/101', I: '111/010/010/010/111', K: '101/101/110/101/101', L: '100/100/100/100/111',
-    M: '101/111/111/101/101', N: '101/111/111/111/101', O: '010/101/101/101/010',
-    P: '110/101/110/100/100', R: '110/101/110/101/101', S: '011/100/010/001/110',
-    T: '111/010/010/010/010', U: '101/101/101/101/111', W: '101/101/111/111/101',
-    0: '111/101/101/101/111', 1: '010/110/010/010/111', 2: '110/001/010/100/111',
-    3: '110/001/010/001/110', 4: '101/101/111/001/001', 5: '111/100/110/001/110',
+// ----------------------------------------------------------------- Christmas skins checkpoint (--skins only)
+// One row per look: each Christmas skin on each body with each hair style. Columns: idle SE and NE, every SE walk frame, and
+// asleep. Layers are drawn as the game draws a skin (manifest notes): the body, the costume, the hair unless the head piece
+// hides it, the head piece, held; asleep the head piece comes off and the hair shows. Bodies and hair use creation tints.
+if (SKINS) {
+  const CHRISTMAS = { 'saturnalia-reveler': ['SATURNALIA', 'REVELER'], 'frostbell-legionary': ['FROSTBELL', 'LEGIONARY'], 'yule-night-watch': ['YULE NIGHT', 'WATCH'] };
+  // Male: tan skin, brown hair. Female: brown skin, blond hair (SKIN_TONES and HAIR_COLOURS in the shared appearance options).
+  const BODIES = { male: { layer: 'body', skin: 0xeac3a0, hair: 0x5a3418 }, female: { layer: 'body-female', skin: 0x9f6e4c, hair: 0xe6c06a } };
+  const HAIRS = { short: 'hair', long: 'hair-long', ponytail: 'hair-ponytail', bald: null };
+  const order = new Map(g.layers.map((layer, i) => [layer.id, i]));
+  const look = (skin, body, hair, asleep) => {
+    const head = asleep ? null : g.skinHeads[skin] ?? null;
+    const layers = [BODIES[body].layer, g.skinLayers[skin][body], 'held'];
+    if (hair && !head?.hidesHair) layers.push(hair);
+    if (head) layers.push(head.layer);
+    return layers.sort((a, b) => order.get(a) - order.get(b));
   };
-  const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
-    const c = new PixelCanvas(64, 74);
-    [...name].forEach((ch, i) => (FONT[ch] ?? '').split('/').forEach((row, y) =>
-      [...row].forEach((bit, x) => { if (bit === '1') c.set(2 + i * 4 + x, 2 + y, 'outline'); })));
-    c.blit(img, dx, 10 + dy, { flipX });
+  const compose = (layers, tints, bodyFrame) => {
+    const c = new PixelCanvas(64, 64);
+    for (const l of layers) c.blit(tinted(frame(g.atlas, bodyFrame.replace(/^body\//, `${l}/`)), tints[tintKey.get(l)]), 0, 0);
     return c;
   };
+  const frames = (action, dir) => manifest.animations[g.animations[action][dir]].frames;
+  const columns = [['IDLE SE', frames('idle', 'se')[0], false], ['IDLE NE', frames('idle', 'ne')[0], false],
+    ...frames('walk', 'se').map((name, i) => [`WALK SE ${i}`, name, false]), ['SLEEP', frames('sleep', 'se')[0], true]];
+  const rows = [];
+  for (const [skin, title] of Object.entries(CHRISTMAS)) for (const [body, tints] of Object.entries(BODIES)) {
+    for (const [hairName, hair] of Object.entries(HAIRS)) {
+      const heading = new PixelCanvas(64, 74);
+      [...title, body.toUpperCase(), hairName.toUpperCase()].forEach((text, i) => label(heading, text, 2, 2 + i * 8));
+      rows.push([heading, ...columns.map(([name, bodyFrame, asleep]) => cell(name, compose(look(skin, body, hair, asleep), tints, bodyFrame)))]);
+    }
+  }
+  const sheet = grid(rows, [64, 74], ['sand1', 'sand2']);
+  save('skins-christmas-1x.png', sheet, 1);
+  save('skins-christmas-4x.png', sheet, 4);
+  process.exit(0);
+}
+
+// ----------------------------------------------------------------- companion and cosmetic checkpoints
+if (PETS || SEASON_PASS) {
   const [layers, [skin, cloth, hair]] = loadouts['sword-shield'];
   const tints = { skin, cloth, hair };
   const rows = [];

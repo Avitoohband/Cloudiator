@@ -128,6 +128,24 @@ test.describe('Supporter shop skins', () => {
     await expect(showoff).toContainText(ronin);
   });
 
+  test('profile_card_draws_the_hood_without_hair', async ({ page, context }) => {
+    await quietArrivals(context);
+    const appearance = { body: 'female', hair: 'long', skin: 1, hairColor: 2, cloth: 3 } as const;
+    const actor = { ...worldFixture.actors[0], appearance, looks: { banner: null, pet: null, skin: 'yule-night-watch' } } as const;
+    const world = { ...structuredClone(worldFixture), actors: [actor] };
+    await routeLiveReads(context, { world, profiles: { [actor.gladiatorId]: { actor, rating: 1000, combatStrength: null, prestige: [] } } });
+    await page.goto('/game/');
+    const card = await openProfile(page, actor.name);
+    const look = card.getByTestId('profile-look');
+    await expect(look).toHaveAttribute('data-skin', 'yule-night-watch');
+    await expect(look.locator('[data-layer="skin-yule-night-watch-head"]')).toHaveCount(1);
+    await expect(look.locator('[data-layer="skin-yule-night-watch-female"]')).toHaveCount(1);
+    await expect(look.locator('[data-layer^="hair"]')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Show gear', exact: true }).click();
+    await expect(look.locator('[data-layer="hair-long"]')).toHaveCount(1);
+    await expect(look.locator('[data-layer^="skin-"]')).toHaveCount(0);
+  });
+
   test('uses a fresh public profile that has already removed a refunded skin', async ({ page, context }) => {
     await quietArrivals(context);
     const actor = { ...worldFixture.actors[0], looks: { banner: null, pet: null, skin } } as const;

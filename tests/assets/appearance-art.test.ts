@@ -36,7 +36,7 @@ const count = (mask: boolean[]) => mask.filter(Boolean).length;
 const minus = (a: boolean[], b: boolean[]) => a.map((v, i) => v && !b[i]);
 
 describe('gladiator appearance art', () => {
-  it.each(['ashroad-ronin', 'threadstep-ninja', 'bellgrove-guardian'])('paints both bodies of %s in every posed and directed frame', skin => {
+  it.each(['ashroad-ronin', 'threadstep-ninja', 'bellgrove-guardian', 'saturnalia-reveler', 'frostbell-legionary', 'yule-night-watch'])('paints both bodies of %s in every posed and directed frame', skin => {
     for (const suffix of ['', '-female']) {
       const id = `skin-${skin}${suffix}`;
       expect(gladiator.layers.find(layer => layer.id === id)).toMatchObject({ slot: 'costume', tintable: false });
@@ -61,8 +61,34 @@ describe('gladiator appearance art', () => {
     }
   });
 
-  it('keeps the gladiator atlas under 4096 px tall', () => {
+  // Christmas skins (2.0.2): one untinted head piece for both bodies, drawn over the hair (the wreath) or in its place (the hood).
+  it('christmas_head_pieces_have_every_frame', () => {
+    expect(gladiator.skinHeads).toEqual({
+      'saturnalia-reveler': { layer: 'skin-saturnalia-reveler-head', hidesHair: false },
+      'yule-night-watch': { layer: 'skin-yule-night-watch-head', hidesHair: true },
+    });
+    for (const id of ['skin-saturnalia-reveler-head', 'skin-yule-night-watch-head']) {
+      expect(gladiator.layers.find(layer => layer.id === id), id).toEqual({ id, slot: 'costume-head', tintable: false });
+      for (const bodyFrame of bodyFrames) {
+        const name = layerFrame(id, bodyFrame);
+        expect(atlas.frames[name], name).toMatchObject({ anchorX: atlas.frames[bodyFrame].anchorX, anchorY: atlas.frames[bodyFrame].anchorY });
+      }
+      expect(count(opaque(`${id}/idle/se/0`)), id).toBeGreaterThan(20);
+    }
+  });
+
+  it('wreath_sits_on_the_hair', () => {
+    for (const frame of ['idle/se/0', 'idle/ne/0']) {
+      const wreath = opaque(`skin-saturnalia-reveler-head/${frame}`);
+      const hair = opaque(`hair/${frame}`);
+      expect(count(wreath.map((v, i) => v && hair[i])), frame).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps the gladiator atlas under 4096 px both ways', () => {
+    expect(png.width).toBe(atlas.width);
     expect(png.height).toBe(atlas.height);
+    expect(atlas.width).toBeLessThan(4096);
     expect(atlas.height).toBeLessThan(4096);
   });
 

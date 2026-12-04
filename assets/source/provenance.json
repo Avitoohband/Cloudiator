@@ -52,9 +52,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "actors/gladiators.e19165b848.png",
-      "sha256": "e19165b848f3a41a00b1a8f947a29019808b52460bfc6780aed3f476a09bf1ca",
-      "bytes": 262133,
+      "file": "actors/gladiators.3e64847326.png",
+      "sha256": "3e648473263c3bfe4d08f27ebad9ba08d25c9fa183dc1fd26008b0196cbe8a93",
+      "bytes": 353938,
       "source": "generated",
       "generator": "assets/source/generators/gladiator.mjs",
       "inputs": [
@@ -75,8 +75,8 @@
     },
     {
       "file": "actors/gladiators.json",
-      "sha256": "f445f6b0a14197ab151c774ce34b99382895360c0961edd6dd1fcc90d4c686b1",
-      "bytes": 452751,
+      "sha256": "ef48647b17cb1e77664bacf07fa249869a67a09688f4542fe06d7bdaf4b4db78",
+      "bytes": 594308,
       "source": "generated",
       "generator": "assets/source/generators/gladiator.mjs",
       "inputs": [

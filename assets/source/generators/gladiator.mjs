@@ -1,13 +1,14 @@
 // Gladiator layered animation package: one reusable body plus aligned equipment layers.
 import { renderLayers } from './rig.mjs';
 import { GLADIATOR_ACTIONS } from './poses.mjs';
-import { COSTUME_PAINTERS } from './skins.mjs';
+import { COSTUME_PAINTERS, HEAD_PAINTERS } from './skins.mjs';
 import { RAMP, SKIN, accent, body, chestWrap, heavyArmor, held, helmet, helmetCrest, hood, kilt, lightArmor, hair, shield, weapon, wristWraps } from './outfits.mjs';
 
 /**
  * Runtime draw order (back to front). Depth inside a frame is resolved by slot clipping. A gladiator draws one body
  * (body, or body-female for a female body), its clothes (cloth or cloth-female) and at most one hair layer (hair is
  * short; hair-long, hair-ponytail; none when bald). Equipment is shared: the female layers stay inside the male masks.
+ * A skin's head piece (slot `costume-head`: a wreath, a hood) is one untinted layer for both bodies, drawn after the hair.
  * `held` is always drawn, last and untinted: what is carried, and the sleeper's eye cover.
  */
 export const GLADIATOR_LAYERS = [
@@ -19,6 +20,7 @@ export const GLADIATOR_LAYERS = [
   { id: 'hair', slot: 'hair', tintable: true, tint: 'hair' },
   { id: 'hair-long', slot: 'hair', tintable: true, tint: 'hair' },
   { id: 'hair-ponytail', slot: 'hair', tintable: true, tint: 'hair' },
+  ...Object.keys(HEAD_PAINTERS).map(id => ({ id, slot: 'costume-head', tintable: false })),
   { id: 'armor-light', slot: 'body-armor', tintable: false },
   { id: 'armor-heavy', slot: 'body-armor', tintable: false },
   { id: 'accent', slot: 'accent', tintable: true, tint: 'cloth' },
@@ -54,6 +56,7 @@ export const PAINTERS = {
   'offhand-shield': shield(RAMP.teal, RAMP.gold),
   held: held(),
   ...COSTUME_PAINTERS,
+  ...HEAD_PAINTERS,
 };
 
 const VIEW_DIR = { front: 'se', back: 'ne' };
@@ -71,7 +74,8 @@ export function renderGladiator() {
       def.frames.forEach((pose, i) => {
         const layers = renderLayers(pose, view, PAINTERS);
         for (const layer of GLADIATOR_LAYERS) {
-          const atlasFrames = layer.slot === 'costume' ? costumes : frames;
+          // Skin art (costumes and their head pieces) follows every other frame in the atlas.
+          const atlasFrames = layer.slot.startsWith('costume') ? costumes : frames;
           atlasFrames.push({ name: `${layer.id}/${action}/${dir}/${i}`, canvas: layers[layer.id], ...anchor });
         }
         names.push(`body/${action}/${dir}/${i}`);

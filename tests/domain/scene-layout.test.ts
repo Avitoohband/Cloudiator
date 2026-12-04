@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { CLICK_TRAVEL_PX, clampView, isClick, stepZoom, zoomAround, ZOOM_LIMITS, ZOOM_STEP } from '@/game/camera';
 import { findPath, gridFromMap } from '@/game/paths';
 import { BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance } from '@domain/appearance';
-import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, skinLayerFor, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
+import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, skinHeadFor, skinLayerFor, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
 import { drawSlices, frontEdgeY, hidesActor, propSlices } from '@/game/depth';
 import { NPC_ROUTINES, NPC_WALK_TILES_PER_SECOND, npcPostTiles, planNpcPosition, routineSlack, type NpcPosition } from '@/game/npcs';
 import { phaseLighting } from '@/game/lighting';
@@ -47,6 +47,46 @@ it('uses the normal outfit for the whole camp animation if any worn costume fram
     .toEqual(['body', 'cloth', 'hair', 'accent', 'weapon-sword', 'offhand-shield', 'held']);
   expect(planActorRoutine({ ...worn, looks: { banner: null, pet: null, skin: 'threadstep-ninja' } }, SLOT, incomplete).layers)
     .toEqual(['body', 'skin-threadstep-ninja', 'hair', 'held']);
+});
+
+// Christmas skins (2.0.2): the Saturnalia Reveler's wreath draws over the hair, the Yule Night Watch's hood replaces it, and
+// asleep the head piece comes off so the hair shows, as head gear does.
+const chosen = (body: Appearance['body'], hair: Appearance['hair']): Appearance => ({ body, hair, skin: 1, hairColor: 2, cloth: 3 });
+
+it('head_piece_draws_over_hair', () => {
+  expect(layersFor([], chosen('female', 'long'), 'saturnalia-reveler'))
+    .toEqual(['body-female', 'skin-saturnalia-reveler-female', 'hair-long', 'skin-saturnalia-reveler-head', 'held']);
+});
+
+it('hood_hides_hair', () => {
+  for (const hair of HAIRS) for (const body of BODIES) {
+    const layers = layersFor(['weapon-sword', 'head-helmet'], chosen(body, hair), 'yule-night-watch');
+    expect(layers.filter(id => id.startsWith('hair')), `${body} ${hair}`).toEqual([]);
+    expect(layers, `${body} ${hair}`).toContain('skin-yule-night-watch-head');
+  }
+});
+
+it('head_piece_comes_off_to_sleep', () => {
+  expect(sleepLayersFor([], chosen('male', 'short'), 'yule-night-watch')).toEqual(['body', 'skin-yule-night-watch', 'hair', 'held']);
+  expect(sleepLayersFor(['head-hood'], chosen('female', 'ponytail'), 'saturnalia-reveler'))
+    .toEqual(['body-female', 'skin-saturnalia-reveler-female', 'hair-ponytail', 'held']);
+});
+
+it('skin_without_head_piece_keeps_hair', () => {
+  expect(layersFor([], chosen('male', 'short'), 'frostbell-legionary')).toEqual(['body', 'skin-frostbell-legionary', 'hair', 'held']);
+});
+
+it('incomplete_head_piece_falls_back_to_normal_look', () => {
+  const id = manifest.actors.gladiator.atlas, atlas = manifest.atlases[id];
+  const frames = Object.fromEntries(Object.entries(atlas.frames).filter(([name]) => !name.startsWith('skin-yule-night-watch-head/')));
+  const incomplete = { ...manifest, atlases: { ...manifest.atlases, [id]: { ...atlas, frames } } };
+  for (const body of BODIES) {
+    const { layers } = lookFor(chosen(body, 'short'), 'g', ['weapon-sword'], 'yule-night-watch', incomplete);
+    expect(layers.filter(layer => layer.startsWith('skin-')), body).toEqual([]);
+  }
+  // The complete manifest wears it.
+  expect(lookFor(chosen('male', 'short'), 'g', ['weapon-sword'], 'yule-night-watch', manifest).layers)
+    .toEqual(['body', 'skin-yule-night-watch', 'skin-yule-night-watch-head', 'held']);
 });
 
 describe('isometric projection', () => {
@@ -239,6 +279,13 @@ describe('actor routines', () => {
         expect(skinLayerFor({ ...legacyAppearance(id), body }, id)).toBe(costume[body]);
       }
     }
+    // A skin's head piece comes from the manifest and draws right after the hair layers.
+    for (const id of Object.keys(manifest.actors.gladiator.skinLayers)) {
+      expect(skinHeadFor(id), id).toEqual(manifest.actors.gladiator.skinHeads[id] ?? null);
+    }
+    expect(skinHeadFor('missing')).toBeNull();
+    const heads = Object.values(manifest.actors.gladiator.skinHeads).map(head => head.layer);
+    expect(LAYER_ORDER.slice(LAYER_ORDER.indexOf('hair-ponytail') + 1, LAYER_ORDER.indexOf('hair-ponytail') + 1 + heads.length)).toEqual(heads);
   });
 
   it('draws the legacy look, today\'s layers and hash colours, for a gladiator with no appearance', () => {

@@ -12,7 +12,7 @@ import { packAtlas, phaserAtlasJson } from './tools/atlas.mjs';
 import { decodePng, encodePng } from './tools/png.mjs';
 import { PALETTE } from './tools/palette.mjs';
 import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
-import { COSTUME_LAYERS } from './generators/skins.mjs';
+import { COSTUME_LAYERS, SKIN_HEADS } from './generators/skins.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
 import { PETS, renderPets } from './generators/pets.mjs';
@@ -96,7 +96,7 @@ const propFrames = list => list.map(({ name, canvas, anchorX, anchorY, ...meta }
 // ----------------------------------------------------------------- actors
 const gladiator = renderGladiator();
 const RIG = [src('generators/rig.mjs'), src('generators/poses.mjs'), src('generators/outfits.mjs')];
-addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 32 }, [...RIG, src('generators/skins.mjs')]);
+addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 48 }, [...RIG, src('generators/skins.mjs')]);
 Object.assign(animations, gladiator.animations);
 const npcs = renderNpcs();
 addAtlas('npcs', 'actors/npcs.png', actorFrames(npcs.frames), 'actor', src('generators/npcs.mjs'), { columns: 24 }, RIG);
@@ -227,10 +227,11 @@ const manifest = {
       anchor: { x: ANCHOR.x, y: ANCHOR.y },
       layers: GLADIATOR_LAYERS,
       skinLayers: COSTUME_LAYERS,
+      skinHeads: SKIN_HEADS,
       animations: actionMap('gladiator', [...REQUIRED_ACTIONS, ...Object.values(ATTACK_VARIANTS)], ['idle', 'walk']),
       attackVariants: ATTACK_VARIANTS,
       walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
-      notes: 'Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin draws its costume layer from skinLayers in place of clothes, accent, and equipment. Both looks draw held for carried props and the sleeper\'s eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed\'s head tile centre; place each frame by its own pivot.',
+      notes: 'Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin draws its costume layer from skinLayers in place of clothes, accent, and equipment. A skin named in skinHeads also draws its head piece layer (one layer for both bodies) after the hair layers; a head piece with hidesHair draws in place of the hair, and asleep the head piece comes off and the hair shows. Both looks draw held for carried props and the sleeper\'s eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed\'s head tile centre; place each frame by its own pivot.',
     },
     npcs: NPCS.map(n => ({ id: n.id, name: n.name, role: n.role, atlas: 'npcs', animations: actionMap(`npc-${n.id}`, ['idle', 'walk', 'talk', 'tend'], ['idle', 'walk']) })),
     creatures: CREATURES.map(c => ({ id: c.id, name: c.name, expedition: c.expedition, atlas: 'creatures', animations: actionMap(`creature-${c.id}`, CREATURE_ACTIONS, []) })),

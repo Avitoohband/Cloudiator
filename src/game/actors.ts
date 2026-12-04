@@ -99,8 +99,17 @@ export const EQUIPMENT_LAYERS: Readonly<Record<string, string | null>> = manifes
 const COSTUMES = Object.fromEntries(Object.entries(SKINS).map(([id, { artKey }]) =>
   [id, { male: artKey, female: `${artKey}-female` }] as const));
 
-/** Must equal the manifest's gladiator layer order (tested): bodies, normal clothes, costumes, hair, gear and held props. */
-export const LAYER_ORDER = ['body', 'body-female', 'cloth', 'cloth-female', ...Object.values(COSTUMES).flatMap(figure => Object.values(figure)), 'hair', 'hair-long', 'hair-ponytail', 'armor-light', 'armor-heavy', 'accent', 'head-hood', 'head-helmet', 'head-helmet-crest', 'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield', 'held'];
+/** A skin's head piece (a wreath, a hood): one untinted layer for both bodies, drawn after the hair or in its place. */
+export type SkinHead = { layer: string; hidesHair: boolean };
+const SKIN_HEADS: Readonly<Record<string, SkinHead>> = manifest.actors.gladiator.skinHeads;
+
+/** The head piece a skin draws over (or instead of) the hair, from the manifest's `skinHeads`; null for a skin without one. */
+export function skinHeadFor(skin: unknown): SkinHead | null {
+  return isSkinId(skin) && Object.hasOwn(SKIN_HEADS, skin) ? SKIN_HEADS[skin] : null;
+}
+
+/** Must equal the manifest's gladiator layer order (tested): bodies, normal clothes, costumes, hair, skin head pieces, gear and held props. */
+export const LAYER_ORDER = ['body', 'body-female', 'cloth', 'cloth-female', ...Object.values(COSTUMES).flatMap(figure => Object.values(figure)), 'hair', 'hair-long', 'hair-ponytail', ...Object.values(SKIN_HEADS).map(head => head.layer), 'armor-light', 'armor-heavy', 'accent', 'head-hood', 'head-helmet', 'head-helmet-crest', 'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield', 'held'];
 const WEAPON_LAYERS = ['weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow'];
 
 /**
@@ -125,18 +134,24 @@ export function skinLayerFor(appearance: Appearance | null, skin: unknown): stri
 
 const completeCostumes = new WeakMap<AssetManifest, ReadonlySet<string>>();
 
-/** The game can switch to the normal outfit before playing any frame of an incomplete costume. */
+/**
+ * The game can switch to the normal outfit before playing any frame of an incomplete costume. A costume counts only when it and
+ * its skin's head piece (if any) have every body frame, on the body's anchors.
+ */
 function availableCostumes(manifest: AssetManifest): ReadonlySet<string> {
   const prior = completeCostumes.get(manifest);
   if (prior) return prior;
   const gladiator = manifest.actors.gladiator;
   const atlas = manifest.atlases[gladiator.atlas];
   const baseFrames = Object.entries(atlas?.frames ?? {}).filter(([name]) => name.startsWith('body/'));
-  const ids = Object.values(gladiator.skinLayers).flatMap(figures => Object.values(figures));
-  const available = new Set(ids.filter(id => baseFrames.length > 0 && baseFrames.every(([name, body]) => {
-    const frame = atlas.frames[`${id}${name.slice('body'.length)}`];
+  const complete = (layer: string) => baseFrames.length > 0 && baseFrames.every(([name, body]) => {
+    const frame = atlas.frames[`${layer}${name.slice('body'.length)}`];
     return frame?.anchorX === body.anchorX && frame?.anchorY === body.anchorY;
-  })));
+  });
+  const available = new Set(Object.entries(gladiator.skinLayers).flatMap(([skin, figures]) => {
+    const head = skinHeadFor(skin);
+    return Object.values(figures).filter(id => complete(id) && (!head || complete(head.layer)));
+  }));
   completeCostumes.set(manifest, available);
   return available;
 }
@@ -144,16 +159,26 @@ function availableCostumes(manifest: AssetManifest): ReadonlySet<string> {
 /** The hair layer of each style; bald draws none. `hair` is the short hair. */
 const HAIR_LAYER: Record<HairId, string | null> = { short: 'hair', long: 'hair-long', ponytail: 'hair-ponytail', bald: null };
 
+/** A skin's look, in manifest order: the body, the costume, the hair unless the head piece is drawn in its place, the head piece, held. */
+function skinLook(appearance: Appearance | null, costume: string, head: SkinHead | null): string[] {
+  const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
+  const wanted = new Set([appearance?.body === 'female' ? 'body-female' : 'body', costume, 'held']);
+  if (hair && !head?.hidesHair) wanted.add(hair);
+  if (head) wanted.add(head.layer);
+  return LAYER_ORDER.filter(id => wanted.has(id));
+}
+
 /**
  * The layers a gladiator draws, in manifest order. Without an `appearance` (the legacy look) that is the male body, its clothes
  * and short hair; otherwise a female body swaps in `body-female` and `cloth-female`, and the hair style picks its own layer (or
- * none when bald). Head gear hides any hair; every equipment layer is shared by both bodies.
+ * none when bald). Head gear hides any hair; every equipment layer is shared by both bodies. A skin draws its costume instead of
+ * clothes and gear, and its head piece after the hair (a hood in place of the hair).
  */
 export function layersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown): string[] {
   const female = appearance?.body === 'female';
   const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
   const costume = skinLayerFor(appearance, skin);
-  if (costume) return [female ? 'body-female' : 'body', costume, ...(hair ? [hair] : []), 'held'];
+  if (costume) return skinLook(appearance, costume, skinHeadFor(skin));
   const mapped = new Set(silhouettes.map(equipmentLayer).filter((id): id is string => !!id));
   const has = (id: string) => mapped.has(id);
   const weapon = WEAPON_LAYERS.find(has);
@@ -171,8 +196,13 @@ export function layersFor(silhouettes: readonly string[], appearance: Appearance
 /** What a gladiator takes off to sleep: body armor, hood, helmet and its crest (Patch 1.9). Weapons and shield stay: their sleep frames are empty. */
 export const SLEEP_HIDDEN_LAYERS: ReadonlySet<string> = new Set(['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest']);
 
-/** The layers drawn asleep: `layersFor` of the gear without what `SLEEP_HIDDEN_LAYERS` names, so the hair comes back with no head gear. */
+/**
+ * The layers drawn asleep: `layersFor` of the gear without what `SLEEP_HIDDEN_LAYERS` names, so the hair comes back with no head gear.
+ * A skin's head piece comes off the same way: its costume and the hair stay.
+ */
 export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown): string[] {
+  const costume = skinLayerFor(appearance, skin);
+  if (costume) return skinLook(appearance, costume, null);
   return layersFor(silhouettes.filter(silhouette => !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '')), appearance, skin);
 }
 

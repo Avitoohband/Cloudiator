@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PublicActor } from '@contracts/reads';
 import { parseCommand } from '../../supabase/functions/_shared/backend/commands';
-import { SKINS, isSkinId, isSkinSku } from '../../supabase/functions/_shared/domain/skins';
+import { CHRISTMAS_SKIN_IDS, EVENT_SKIN_SKUS, SKINS, isEventSkinSku, isSkinId, isSkinSku } from '../../supabase/functions/_shared/domain/skins';
+import { SKU_NAMES } from '../../supabase/functions/_shared/contracts/payments';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { LooksBlock } from '../../src/features/character/LooksBlock';
 import { looksCommand, looksFor, skinRefundTransition, withOwnerLooks } from '../../src/features/character/looks';
@@ -19,12 +20,37 @@ const wearing = { ...ownerFixture, looks: { banner: 'none' as const, pet: 'camp-
 const previousWear = { gladiatorId: wearing.gladiatorId, skin: ashroad };
 
 describe('account-owned skins', () => {
-  it('recognizes the three launch originals and the event skin by their exact paid SKUs', () => {
-    expect(Object.values(SKINS).map(skin => skin.sku)).toEqual(['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian', 'skin:copper-lantern']);
+  it('recognizes the three launch originals and the event skins by their exact paid SKUs', () => {
+    expect(Object.values(SKINS).map(skin => skin.sku)).toEqual(['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian', 'skin:copper-lantern',
+      'skin:saturnalia-reveler', 'skin:frostbell-legionary', 'skin:yule-night-watch']);
     expect(isSkinId(ashroad)).toBe(true);
     expect(isSkinId('constructor')).toBe(false);
     expect(isSkinSku('skin:threadstep-ninja')).toBe(true);
+    expect(isSkinSku('skin:yule-night-watch')).toBe(true);
+    expect(isSkinSku('skin:yule-nightwatch')).toBe(false);
     expect(isSkinSku('skin:season-pass')).toBe(false);
+  });
+
+  it('christmas_skins_are_event_skins', () => {
+    expect(CHRISTMAS_SKIN_IDS).toEqual(['saturnalia-reveler', 'frostbell-legionary', 'yule-night-watch']);
+    expect(EVENT_SKIN_SKUS).toEqual(['skin:copper-lantern', 'skin:saturnalia-reveler', 'skin:frostbell-legionary', 'skin:yule-night-watch']);
+    for (const sku of ['skin:copper-lantern', 'skin:saturnalia-reveler', 'skin:frostbell-legionary', 'skin:yule-night-watch']) {
+      expect(isEventSkinSku(sku), sku).toBe(true);
+    }
+    for (const sku of ['skin:ashroad-ronin', 'skin:threadstep-ninja', 'skin:bellgrove-guardian', 'saturnalia-reveler', 'skin:yule-nightwatch', null]) {
+      expect(isEventSkinSku(sku), String(sku)).toBe(false);
+    }
+    expect(Object.fromEntries(CHRISTMAS_SKIN_IDS.map(id => [id, SKINS[id]]))).toEqual({
+      'saturnalia-reveler': { sku: 'skin:saturnalia-reveler', name: 'Saturnalia Reveler',
+        description: 'A white festival tunic with red stripes, a red cloak and a laurel wreath with berries.', artKey: 'skin-saturnalia-reveler' },
+      'frostbell-legionary': { sku: 'skin:frostbell-legionary', name: 'Frostbell Legionary',
+        description: 'Red festival armor trimmed with white fur and a belt of gold bells.', artKey: 'skin-frostbell-legionary' },
+      'yule-night-watch': { sku: 'skin:yule-night-watch', name: 'Yule Night Watch',
+        description: 'A pine-green hooded cloak dusted with snow, a holly pin and a small lantern.', artKey: 'skin-yule-night-watch' },
+    });
+    expect(SKU_NAMES['skin:yule-night-watch']).toBe('Yule Night Watch');
+    expect(SKU_NAMES['skin:saturnalia-reveler']).toBe('Saturnalia Reveler');
+    expect(SKU_NAMES['skin:frostbell-legionary']).toBe('Frostbell Legionary');
   });
 
   it('accepts partial and legacy Looks commands but refuses empty, unknown or malformed slots', () => {

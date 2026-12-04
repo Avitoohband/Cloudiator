@@ -126,10 +126,10 @@
  },
  "atlases": {
   "gladiators": {
-   "image": "actors/gladiators.e19165b848.png",
+   "image": "actors/gladiators.3e64847326.png",
    "data": "actors/gladiators.json",
-   "width": 2048,
-   "height": 3840,
+   "width": 3072,
+   "height": 3328,
    "kind": "actor"
   },
   "npcs": {
@@ -8229,6 +8229,36 @@
      "tintable": false
     },
     {
+     "id": "skin-saturnalia-reveler",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
+     "id": "skin-saturnalia-reveler-female",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
+     "id": "skin-frostbell-legionary",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
+     "id": "skin-frostbell-legionary-female",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
+     "id": "skin-yule-night-watch",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
+     "id": "skin-yule-night-watch-female",
+     "slot": "costume",
+     "tintable": false
+    },
+    {
      "id": "hair",
      "slot": "hair",
      "tintable": true,
@@ -8245,6 +8275,16 @@
      "slot": "hair",
      "tintable": true,
      "tint": "hair"
+    },
+    {
+     "id": "skin-saturnalia-reveler-head",
+     "slot": "costume-head",
+     "tintable": false
+    },
+    {
+     "id": "skin-yule-night-watch-head",
+     "slot": "costume-head",
+     "tintable": false
     },
     {
      "id": "armor-light",
@@ -8325,6 +8365,28 @@
     "copper-lantern": {
      "male": "skin-copper-lantern",
      "female": "skin-copper-lantern-female"
+    },
+    "saturnalia-reveler": {
+     "male": "skin-saturnalia-reveler",
+     "female": "skin-saturnalia-reveler-female"
+    },
+    "frostbell-legionary": {
+     "male": "skin-frostbell-legionary",
+     "female": "skin-frostbell-legionary-female"
+    },
+    "yule-night-watch": {
+     "male": "skin-yule-night-watch",
+     "female": "skin-yule-night-watch-female"
+    }
+   },
+   "skinHeads": {
+    "saturnalia-reveler": {
+     "layer": "skin-saturnalia-reveler-head",
+     "hidesHair": false
+    },
+    "yule-night-watch": {
+     "layer": "skin-yule-night-watch-head",
+     "hidesHair": true
     }
    },
    "animations": {
@@ -8389,7 +8451,7 @@
    "walk": {
     "tilesPerSecond": 1
    },
-   "notes": "Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin draws its costume layer from skinLayers in place of clothes, accent, and equipment. Both looks draw held for carried props and the sleeper's eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed's head tile centre; place each frame by its own pivot."
+   "notes": "Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin draws its costume layer from skinLayers in place of clothes, accent, and equipment. A skin named in skinHeads also draws its head piece layer (one layer for both bodies) after the hair layers; a head piece with hidesHair draws in place of the hair, and asleep the head piece comes off and the hair shows. Both looks draw held for carried props and the sleeper's eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed's head tile centre; place each frame by its own pivot."
   },
   "npcs": [
    {
@@ -11113,9 +11175,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/gladiators.e19165b848.png",
-   "sha256": "e19165b848f3a41a00b1a8f947a29019808b52460bfc6780aed3f476a09bf1ca",
-   "bytes": 262133,
+   "file": "actors/gladiators.3e64847326.png",
+   "sha256": "3e648473263c3bfe4d08f27ebad9ba08d25c9fa183dc1fd26008b0196cbe8a93",
+   "bytes": 353938,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [
@@ -11136,8 +11198,8 @@
   },
   {
    "file": "actors/gladiators.json",
-   "sha256": "f445f6b0a14197ab151c774ce34b99382895360c0961edd6dd1fcc90d4c686b1",
-   "bytes": 452751,
+   "sha256": "ef48647b17cb1e77664bacf07fa249869a67a09688f4542fe06d7bdaf4b4db78",
+   "bytes": 594308,
    "source": "generated",
    "generator": "assets/source/generators/gladiator.mjs",
    "inputs": [

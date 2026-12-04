@@ -112,6 +112,24 @@
       "id": "more-game-sounds",
       "title": "More sounds in the game",
       "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music."
+    },
+    {
+      "id": "bug-fix-notices",
+      "title": "Notices about bugs and fixes",
+      "body": "When you enter the game, a short line at the top will tell you about a bug we know of, or one we just fixed. Close it with the X; each notice goes away after a few hours.",
+      "patch": "2.0.3"
+    },
+    {
+      "id": "schedule-picture-tiles",
+      "title": "Pictures for your day plans",
+      "body": "Choosing Morning, Afternoon or Evening will show picture tiles instead of a list: the Arena, an expedition, the dragon of the Cinder Aerie and more. Each tile says what your gladiator does there and what items, gold and XP he can get.",
+      "patch": "2.1"
+    },
+    {
+      "id": "friend-search",
+      "title": "Search for friends",
+      "body": "The Friends menu will get a search box that suggests gladiator names as you type, so you can add a friend in a few clicks.",
+      "patch": "2.1"
     }
   ]
 }

@@ -130,6 +130,12 @@
       "title": "Search for friends",
       "body": "The Friends menu will get a search box that suggests gladiator names as you type, so you can add a friend in a few clicks.",
       "patch": "2.1"
+    },
+    {
+      "id": "message-filters",
+      "title": "Filters for Messages and Notifications",
+      "body": "Messages and Notifications will get filters, so you can show only admin messages, patch notes, receipts or other kinds.",
+      "patch": "2.1"
     }
   ]
 }

@@ -8,6 +8,10 @@ screen, and which video already showed it. Updated 2026-11-01: patch 1.5 is live
 
 The last video, `messages-look-and-beds-update` (2026-10-29), covered patch 1.3. Since then:
 
+**In progress: 2.0.2** (Christmas skins, a Featured shop and bigger daily rewards)
+
+- 2.0.2 · Three Christmas skins, a Featured shop page and a Shop button; the Winter pass's Christmas deer; a daily reward that grows with level with a Day 7 supply chest; Add friend on every card, a friend-request note and a Friends button; Shop in the merchants' speech bubbles; Deep, Raids and Cinder Aerie in Day plans. Rows are in the tables below.
+
 **In progress: 1.9.4**
 
 - 1.9.4 · Open a campaign link on a phone as a visitor. Show the welcome, choose Explore the camp, then show how to sign in from the camp. The Camp Life link is in Game Info.
@@ -143,6 +147,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | A Rest shows its stamina | A Rest says how much stamina it gives back, in the Schedule and on My gladiator. | 1.4 | Live | Schedule, under a Rest (test player) | — |
 | Training limit | Training gives a point until your gladiator has 10 + 4 × its level in points; at that limit the Schedule says Training is full and until which level, and Notifications say a Training gave no point. At most two Training activities run per game day: another request becomes a Rest, and the Schedule warns before saving. | 1.6 | Live | Schedule, under a Training choice and above Save, once v2 is active (after the economy switch) | 1.6 update |
 | Stamina warnings | The Schedule marks a part that will not run (not enough stamina, or a third Training of a game day) and says the stamina after the parts that do; a notice warns before the next slot, and a pop-up says when your gladiator is resting instead of its plan now (each with Open schedule and dismiss, once per slot, kept after a reload); the running card says so too; Notifications and your own Results line say it rested instead and why (others still see only "finished resting"). After a lost expedition fight the expedition view and the away button say it rests at the safe return point. | 1.9 | Built | Live test player with low stamina and an expedition planned → camp notice, Schedule | — |
+| Day plans offer Deep and raids | The next afternoon's Day plans card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30); a locked one shows the level you need. | 2.0.2 | Built | Live (dev) mode with a test player: Schedule › Rotation › Day plans › the next afternoon | — |
 
 ### Expeditions and dungeons
 
@@ -224,7 +229,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Gold | Money is called gold everywhere; your amount is unchanged. | 1.3 | Live | Marketplace; My gladiator | Messages update |
 | Marketplace buying from level 3 | Buying from other players on the Marketplace unlocks when your gladiator reaches level 3: below it every Buy is disabled and says "Buying unlocks at level 3". Selling, listing and the shops are open from the start, and new gladiators still get 100 gold. | 2.0 | Built | Fixture camp → Marketplace (Aster is level 1: every Buy reads "Buying unlocks at level 3"); a level 3 test player buys as before | — |
 | Earlier tournaments | Under the league buttons, Latest and Earlier open each league's tournaments of the past seven days, with brackets, placements and bout replays. | 2.0 | Built | Live (dev) mode with a test player (the fixture preview has no league or date buttons): Tournaments → Brackets → Earlier · <date> | — |
-| Daily reward | A gift button by Messages with a gold dot when the day's reward waits; seven day tiles; one claim a day from 00:00 UTC; Day 7 pays 1 salvage and 2 renown. | 2.0 | Built | Fixture camp → the gift button left of Messages (Day 3 ready; Claim says it is unavailable in the preview); to claim, live (dev) mode with a test player | — |
+| Daily reward | A gift button by Messages with a gold dot when the day's reward waits; seven day tiles; one claim a day from 00:00 UTC; Days 1 to 6 pay gold that grows with level, and Day 7 is a supply chest (since 2.0.2). | 2.0 | Built | Fixture camp → the gift button left of Messages (Day 3 ready; Claim says it is unavailable in the preview); to claim, live (dev) mode with a test player | — |
 | Daily action cap | Each account can make up to 1,000 saved actions a game day (purchases, sales, listings, schedule and build changes and the like). | 2.0 | Built | Fixture: none; live (dev) with a test player at the cap: "Too many actions today. Try again tomorrow." | — |
 | Potions at the Healer | The Healer sells a stamina potion for 20 gold and a health potion for 15 in Shops, under Potions; up to 10 of a kind share one bag slot. | 2.0 | Built | Fixture camp → Inventory and shops › Shops › Potions; click the Healer in camp | — |
 | Stamina potion | A stamina potion gives +30 stamina, up to 2 each game day: drink it from its card in Inventory or beside the stamina bar in My gladiator. | 2.0 | Built | Fixture camp → Inventory › a potion tile; My gladiator › the stamina bar | — |
@@ -237,6 +242,16 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Showoff card | ✦ Showoff card on every gladiator's card opens a big card with the gladiator's portrait, worn gear, titles and four achievements. | 2.0 | Built | Fixture camp → any gladiator's card › ✦ Showoff card | — |
 | Salvage at 4 gold | Salvage sells to merchants for 4 gold instead of 10 (a game message warns a day before). | 1.6 | Live | A merchant sale after the economy switch | 1.6 update |
 | A new economy | When 1.6 goes live everyone's gold is cut to a quarter; levels, items, points and renown stay, and shop prices do not change. | 1.6 | Live | Not visual: the patch note says it | 1.6 update |
+| Merchants say Shop | Sister Iona, Brutus and Livia talk first; Shop in their speech bubble opens Potions, Weapons or Armor. | 2.0.2 | Built | Fixture camp → click Sister Iona, Brutus or Livia, then Shop | — |
+| Christmas skins | Saturnalia Reveler, Frostbell Legionary and Yule Night Watch cost $2.99 each in December only, come back next December and stay yours once bought. | 2.0.2 | Built | Signed-in Supporter shop › Skins in December; then My gladiator › Worn equipment › Looks | — |
+| Wreath and hood | The Saturnalia Reveler wears a laurel wreath over the hair and the Yule Night Watch a snowy hood; both come off while the gladiator sleeps. Skins change looks only. | 2.0.2 | Built | Fixture camp with a Christmas skin chosen in Looks; then a sleeping gladiator | — |
+| Featured page | The Supporter shop opens on Featured: the Supporter Banner and the limited-time offers with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code. | 2.0.2 | Built | Fixture camp → Inventory and shops › Supporter shop | — |
+| Shop button | A Shop button in the main menu, next to Inventory and shops, opens the Supporter shop. | 2.0.2 | Built | Fixture camp → the main menu, then the Shop button | — |
+| Christmas deer | The Winter Season pass's $4.99 track ends with a Christmas deer at 25 claimed days; it follows the gladiator around the camp, and it is worn under Looks. | 2.0.2 | Built | Fixture camp with `&looks=supporter` (deer) → Worn equipment › Looks | — |
+| Winter pass sold until 31 December | The Winter Season pass is on sale until 31 December; the pass and its claims still run to their usual end. | 2.0.2 | Built | Signed-in Supporter shop › Featured, with the days left | — |
+| Winter pass title and skin | The $4.99 track also gives the Winter Supporter title at 1 claimed day and the Frostbell Legionary skin at 14; a skin already bought is kept, never doubled. | 2.0.2 | Built | Season pass (test player after the pass is published): Claim reward at 1 and 14 days | — |
+| Daily reward grows with level | Days 1 to 6 give 10 to 20 gold plus 10% a level (40 to 80 gold at level 30). Day 7 is a supply chest: 2 stamina potions, 1 health potion, 3 salvage and 10 renown. | 2.0.2 | Built | Fixture camp → the gift button; to claim, live (dev) mode with a test player | — |
+| Full bag on Day 7 | If the bag is full, the Day 7 supplies that do not fit are sold for their selling price. | 2.0.2 | Built | Live (dev) mode with a test player with a full bag, claiming Day 7 | — |
 
 ### Messages and notifications
 
@@ -264,6 +279,9 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Camp Life playlist | Watch the Camp Life comedy series on YouTube from either Game Info tab. | 1.9.3 | Built | Camp → Game Info → Watch Camp Life on YouTube | — |
 | Arena banner on the profile | A bought Arena banner shows on your profile card. | 1.6 | Live | Fixture camp → Gladiators → Aster (she owns it): the 🚩 Arena banner pill under her name; Inventory → Armorer: the shop's banner lines | 1.6 update |
 | Bot gladiators | A named team of bot gladiators fills dungeon seats and lives in the camp. | 1.8 | Planned 1.8 | Being designed | — |
+| Add friend everywhere | Add friend is on every gladiator's card wherever it opens: the camp, the Arena or the Marketplace. | 2.0.2 | Built | Fixture camp → any gladiator's card; Arena and Marketplace cards | — |
+| Friend request note | A new friend request shows a short note with the sender's name. | 2.0.2 | Built | Live (dev) mode with two test players: send a request, watch the other tab | — |
+| Friends button | My gladiator has a Friends button for your friends and requests. | 2.0.2 | Built | Fixture camp → My gladiator › Friends | — |
 
 ### Titles
 

@@ -30,6 +30,26 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
+## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards
+
+### Built
+
+- Day plans: the next afternoon's card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30). A locked one shows the level you need.
+- Sister Iona, Brutus and Livia talk first now. Press Shop in their speech bubble to open Potions, Weapons or Armor.
+- The Winter Season pass has a new final reward on its $4.99 track: a Christmas deer that follows your gladiator around the camp, at 25 claimed days. Wear it under Looks.
+- The Winter Season pass is sold until 31 December. The pass and its claims still run to their usual end.
+- Three Christmas skins, Saturnalia Reveler, Frostbell Legionary and Yule Night Watch, are $2.99 each in December only. They come back next December, and you keep the ones you buy.
+- The Saturnalia Reveler wears a laurel wreath over the hair and the Yule Night Watch a snowy hood. Both come off while your gladiator sleeps. Skins change looks only.
+- The Supporter shop opens on a Featured page: the Supporter Banner and the limited-time offers with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code.
+- A Shop button in the main menu, next to Inventory and shops, opens the Supporter shop.
+- The Winter pass's $4.99 track also gives the Winter Supporter title at 1 claimed day and the Frostbell Legionary skin at 14. Already bought the skin? You keep it; nothing is doubled.
+- Daily reward grows with your level: Days 1 to 6 give 10 to 20 gold plus 10% a level (40 to 80 gold at level 30). Day 7 is a supply chest: 2 stamina potions, 1 health potion, 3 salvage and 10 renown.
+- If your bag is full, the Day 7 supplies that do not fit are sold for their selling price.
+- Add friend is on every gladiator's card now, wherever you open it: in the camp, the Arena or the Marketplace.
+- A new friend request shows a short note with the sender's name.
+- My gladiator has a Friends button for your friends and requests.
+- Fixed (4 December): one Deep reward could hold the whole world, so changes and claims were refused for hours. The world settles it now, and the missed hours were paid out.
+
 ## 2.0.1 — The QEL title (2026-12-02)
 
 Released 2026-12-02: M46, M47 (the level-30 switch fix), game-command and the client; the Game Master gave QEL to 100PoniPower. No patch note.

@@ -223,6 +223,12 @@ before enabling checkout through the approved payments procedure. A sale end out
 The ended pass remains readable after grace. Removing that preview is an operator change to `status='hidden'` after `claims_end_at`.
 A future pass needs its own approved name, product and unique reward variants.
 
+### Known limits of the Winter pass and their operator remedies
+
+- **A pass claim of an already bought Frostbell Legionary adds no entitlement.** The unique active index allows one per SKU, so the claim is recorded and nothing is added. If that $2.99 purchase is later refunded, the player loses the skin although the pass claimed it. Remedy: insert the pass entitlement for the existing claim.
+- **A pass refunded first leaves an unowned skin entitlement active.** Buying the skin then answers `owned`. Remedy: run `private.revoke_entitlement` on that row.
+- **After a pass refund, the public profile may still list `winter-supporter` among held titles.** The row is never deleted. The title can no longer be worn or shown in the owner read.
+
 ## Christmas skins each December
 
 Since M49 (Patch 2.0.2) three event skins, the Saturnalia Reveler, the Frostbell Legionary and the Yule Night Watch

@@ -11,8 +11,8 @@ A): SQL36's claim paid a fixed 10, 10, 15, 15, 20, 20 gold and on Day 7 1 salvag
 (1 + level / 10), rounded half up, at the gladiator's level when claiming (11, 11, 17, 17, 22, 22 at level 1; 20, 20, 30, 30, 40, 40
 at level 10; 40, 40, 60, 60, 80, 80 at level 30), and Day 7 is a supply chest of 2 stamina potions, 1 health potion, 3 salvage and
 10 renown, no gold. The sealed migration SHA-256 is `6cde281a545db8522a8d3974fbd8df6b6260d0a32d4942e17fc3bf68e39ce4c1`. Evidence:
-part 1 in parent `logs/p202-sql58-part1-20261204/`, the migration in `.superpowers/sdd/2026-12-03-patch-2-0-2/task-10-evidence/` of
-the Design worktree.
+part 1 in parent `logs/p202-sql58-part1-20261204/`, the migration (generation, replays, tests, mutants and the
+SHA-256 list) in parent `logs/p202-m50-20261204/`.
 
 - **What changes, part 1.** `entitlement_products_check` (SQL57) admits `winter-supporter` as a season reward, with its product row;
   `season_pass_milestones_check` (SQL56) admits `('cosmetic', 1, 'winter-supporter')` and `('cosmetic', 14,
@@ -63,8 +63,9 @@ the Design worktree.
   `search_path=""`, `{postgres=X/postgres,service_role=X/postgres}`.
 - **Tests.** `tests/db/daily-reward.test.ts` pays the level-1 amounts and the Day 7 supplies across a week; adds
   `daily_gold_by_level_at_claim` (levels 10 and 30, and a level raised between two claims),
-  `daily_gold_matches_the_domain_for_every_level` (the database's claim against the domain's `dailyGold` for every level 1 to 30 and
-  each base 10, 15 and 20: 90 claims), `day_7_supplies_join_stacks_then_free_slots` (a listed and a pending-build stack are passed
+  `daily_gold_matches_the_domain_for_every_level` (each of the 90 claims, every level 1 to 30 and each base 10, 15 and 20, returns
+  the result gold that the domain's `dailyGold` gives; it does not read the ledger row, whose amount `daily_gold_by_level_at_claim`
+  covers at levels 1, 7, 10 and 30), `day_7_supplies_join_stacks_then_free_slots` (a listed and a pending-build stack are passed
   over), `day_7_full_bag_sells_what_does_not_fit` (34 gold under v2 and 52 under v1; one free slot takes the stamina potions; the
   overflow bound refused one coin above the limit and accepted at it), `daily_gold_counts_toward_no_title`, a `place_daily_units`
   case (22023 for a bad id or count, a 2,000-unit salvage placement, no EXECUTE for `anon` or `authenticated`) and the file-only

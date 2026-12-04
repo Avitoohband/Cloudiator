@@ -1,0 +1,94 @@
+# Wiki changes to make when 2.0.2 ships
+
+The Wiki explains live features only. Apply this copy when 2.0.2 ships, after the copy in `wiki-2.0-pending.md` (the sections of that file not yet in `wiki.draft.json` are the three new topics Supporter shop, Season pass and Limited-time events, plus Limited titles). Brackets give the topic title. Add the copy to that topic unless the section gives a placement or replacement. Keep the existing guide links.
+
+Measured with this copy applied on top of the 2.0 copy and the Wiki draft of 4 December: 25 of 40 topics and 23,969 of 24,000 bytes (the count the server checks: `octet_length(document::text)`, 2.0 copy applied in its shortened form below, Limited-time events held back). Script: `.superpowers/sdd/2026-12-03-patch-2-0-2/task-6-wiki-measure.mjs`.
+
+## Future Updates at release
+
+When 2.0.2 ships, remove these entries from `future-updates.draft.json`: `shop-front-page`, `christmas-deer`, `bigger-daily-reward`, `easier-friends`, `merchant-shop-button` and `deep-raids-day-plans`. Keep `season-pass` (it already names Winter Supporter and Frostbell Legionary) and `real-money-shop`: they move out only when live checkout opens and the Winter pass is published, not with 2.0.2. Do not edit the draft before the release.
+
+## Day plans bookings [Your daily schedule]
+
+In Day plans, the next afternoon's card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30). A locked one shows the level you need.
+
+## Merchant Shop [Shops and Marketplace]
+
+*Also remove “Brutus and Livia talk too; click their stalls to open the shops.” from Camp life.*
+
+Sister Iona, Brutus and Livia talk first. Press Shop in their speech bubble to open Potions, Weapons or Armor.
+
+## Christmas skins [Supporter shop]
+
+In December, the Supporter shop sells three Christmas skins for $2.99 USD each: Saturnalia Reveler, Frostbell Legionary and Yule Night Watch. They come back each December, and a skin you buy stays yours all year. The Reveler's wreath sits over the hair and the Night Watch's hood covers it; both come off while your gladiator sleeps. Skins change looks only.
+
+## Featured page and the Shop button [Supporter shop]
+
+*Replace the first sentence of Supporter shop and payments.*
+
+Press 🛒 Shop in the menu, or open Inventory and shops › Supporter shop. The shop opens on Featured: the Supporter Banner and, while they last, limited-time offers such as the Season pass and the Christmas skins, with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code.
+
+## Winter pass rewards [Season pass]
+
+The Winter pass's $4.99 USD track gives the Winter Supporter title at 1 claimed day, the Ember banner at 7, the Frostbell Legionary skin at 14, the Ember hound at 21 and the Christmas deer at 25. The free track gives the Oak banner at 7 and the Pine banner at 21. Already bought Frostbell Legionary? Claiming it keeps the one you have. A refunded pass takes back its rewards, never a skin you bought on its own. The Winter pass is sold until 31 December.
+
+## Christmas deer [Season pass]
+
+The Christmas deer follows your gladiator around the camp. Wear it under Looks.
+
+## Daily reward [Shops and Marketplace]
+
+*Replace the Daily reward paragraph.*
+
+The gift button by Messages shows a gold dot when a reward is ready. Choose Daily reward and press Claim once a day from 00:00 UTC. Days 1 to 6 give 10, 10, 15, 15, 20 and 20 gold, plus 10% for each level your gladiator has when you claim: 20 to 40 gold at level 10, 40 to 80 at level 30. Day 7 is a supply chest: 2 stamina potions, 1 health potion, 3 salvage and 10 renown. If your bag is full, what does not fit is sold for its selling price. Miss a day and the streak starts again at Day 1.
+
+## Adding friends [Friends and spars]
+
+*Replace the first sentence (“On another player's card, choose Add friend.”).*
+
+Open any gladiator's card, in the camp, the Arena, the Marketplace or the Gladiators list, and press Add friend. My gladiator has a Friends button for your friends and requests. A new friend request shows a short note with the sender's name; press View to answer it.
+
+## Shortened 2.0 copy (replaces the same sections of wiki-2.0-pending.md)
+
+The Wiki holds 24,000 bytes. The 2.0 copy not yet in the draft plus the 2.0.2 copy above comes to more than that, so the 2.0 sections below are applied in this shorter form, Limited-time events waits until a first event has dates, and the Ashroad Ronin, Threadstep Ninja and Bellgrove Guardian sentence of Skins, banners and pets waits until those skins are built (they are not in the client; the Wiki explains live features only). No 2.0.2 change was dropped or shortened.
+
+### Supporter shop and payments [Supporter shop, new topic]
+
+*Follows the Featured page sentence above, which replaces the first sentence.*
+
+The Supporter Banner costs $2.99 USD and the Camp dog $3.99 USD. Add 10 bag slots for $1.99 USD or 300 renown, up to 90 slots. Redeem each code once per account.
+
+Choose Continue to PayPal; a card works without a PayPal account. The item arrives after PayPal confirms, with a receipt in Messages. Purchases give no combat bonus. A full refund removes the item. Use Send feedback in Messages for payment help.
+
+### Skins, banners and pets [Supporter shop, new topic]
+
+Set Skin, Banner and Pet in My gladiator › Worn equipment › Looks. Use Normal look or None to remove one. Find the Arena banner in the Armorer's Renown view. Pets follow you in camp.
+
+Skins show in camp, fights, replays and Showoff; Show gear on a card shows the gear underneath. The Christmas skins are above.
+
+### Season pass [Season pass, new topic]
+
+Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. Sales close 48 hours before the end; you have seven days after the end to claim.
+
+### Sentences to remove from published topics
+
+Each line is a topic and a sentence to delete, to keep the Wiki within 24,000 bytes. Each only repeats another topic or states what the screen already says.
+
+- Results, replays, and messages | Patch history lists earlier updates.
+- Results, replays, and messages | Camp notices let you open Schedule.
+- Results, replays, and messages | Replies carry a Team reply tag.
+- Results, replays, and messages | Keep passwords and personal details out.
+- Party dungeons | Watch live or replay from Results.
+- Party dungeons | Easier dungeons can pay less at higher levels.
+- Menus and settings | This browser remembers menu settings.
+- Menus and settings | Your choice is saved in this browser only.
+- Menus and settings | Where names overlap, the nearer one stays.
+- Titles and profiles | Earned titles can appear in Notifications or results.
+- Start in camp | Visitors can explore the camp without signing in.
+- Stamina and Rest | Check your load and capacity before planning a busy day.
+- Results, replays, and messages | Results and Notifications say why you rested.
+- Results, replays, and messages | Use the tick on a message or Mark all to mark messages read.
+- Titles and profiles | New marks stay until you see the title.
+- Titles and profiles | A shorter Attack speed is better.
+- Party dungeons | Hired fighters are stronger.
+- Menus and settings | Only changes count.

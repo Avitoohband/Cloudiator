@@ -26,6 +26,19 @@ describe('friend request alert', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
+  it('first_read_warms_the_sound', () => {
+    // The sound is loaded ahead of time, so the first request of a session is heard (the engine drops a cue it has not loaded).
+    const play = vi.fn<(effect: EffectId) => void>();
+    const preload = vi.fn<(effect: EffectId) => void>();
+    const watch = createFriendRequestAlert(play, preload);
+    watch.observe([OLD], false);
+    expect(preload.mock.calls).toEqual([['friend-request']]);
+    expect(play).not.toHaveBeenCalled();
+    expect(watch.observe([NEW, OLD], false)).toEqual(NEW);
+    expect(preload).toHaveBeenCalledTimes(1);
+    expect(play.mock.calls).toEqual([['friend-request']]);
+  });
+
   it('alerts_once_per_new_request', () => {
     const { play, alert: watch } = alert();
     watch.observe([OLD], false);

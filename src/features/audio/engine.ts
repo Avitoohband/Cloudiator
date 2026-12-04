@@ -28,6 +28,8 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
   const failed = new Set<SoundId>();
   const effects = new Map<EffectId, AudioBuffer>();
   const effectLoads = new Map<EffectId, AbortController>();
+  /** Cues to have ready before their first play (a rare cue such as a friend request would otherwise drop its only play). */
+  const warm = new Set<EffectId>();
   const voices = new Set<AudioBufferSourceNode>();
 
   async function load(id: SoundId, controller: AbortController): Promise<AudioBuffer | null> {
@@ -114,6 +116,18 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
     }
   }
 
+  /** Fetches and decodes an effect into the cache (nothing plays); a cached, loading, failed or file-less cue is left alone. */
+  function loadEffect(id: EffectId) {
+    if (!manifest[id].file || failed.has(id) || effects.has(id) || effectLoads.has(id)) return;
+    const controller = new AbortController();
+    effectLoads.set(id, controller);
+    void load(id, controller).then(decoded => {
+      if (effectLoads.get(id) !== controller) return;
+      effectLoads.delete(id);
+      if (decoded) effects.set(id, decoded);
+    });
+  }
+
   function cancelEffectLoads() {
     for (const controller of effectLoads.values()) controller.abort();
     effectLoads.clear();
@@ -143,20 +157,18 @@ export function createAudioEngine(context: AudioContext, manifest: SoundManifest
       desiredMusic = scene && levels.music > 0 ? SCENE_MUSIC[scene] : null;
       reconcileMusic();
       if (levels.effects === 0) stopEffects();
+      else for (const id of warm) loadEffect(id);
+    },
+    /** Has `id` ready before its first play: it loads while effects are audible (now or after a later sync) and never plays by itself. */
+    preload(id: EffectId) {
+      warm.add(id);
+      if (levels.effects > 0) loadEffect(id);
     },
     play(id: EffectId) {
       if (levels.effects === 0 || !manifest[id].file || failed.has(id)) return;
       const buffer = effects.get(id);
       if (!buffer) {
-        if (!effectLoads.has(id)) {
-          const controller = new AbortController();
-          effectLoads.set(id, controller);
-          void load(id, controller).then(decoded => {
-            if (effectLoads.get(id) !== controller) return;
-            effectLoads.delete(id);
-            if (decoded) effects.set(id, decoded);
-          });
-        }
+        loadEffect(id);
         return;
       }
       if (voices.size >= MAX_EFFECT_VOICES) return;

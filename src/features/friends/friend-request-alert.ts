@@ -5,7 +5,7 @@
 // gladiator, and those that arrive while the tab is hidden, are only recorded: they wait in Messages › Notifications.
 import { useEffect, useRef, useState } from 'react';
 import type { FriendRow } from '@contracts/friends';
-import { playSound } from '../audio/sound';
+import { playSound, preloadSound } from '../audio/sound';
 import type { EffectId } from '../audio/sound-manifest';
 import type { FriendNoticeFeed } from './useFriendNotices';
 
@@ -22,8 +22,10 @@ export function newIncomingRequests(seen: ReadonlySet<string>, rows: readonly Fr
  * and a visible one records them, plays the sound once and returns the newest new request (null when there is none). A request
  * older than the newest request already read is not new: it was there before (a later page of Notifications, or an older row
  * moving up into the first page), so it is only recorded. Only requests set that bar: a newer row of another kind hides none.
+ * The first read also asks for the sound to be loaded (`preload`): the engine drops a cue it has not loaded, so without it the
+ * first request of a session would be silent.
  */
-export function createFriendRequestAlert(play: (effect: EffectId) => void) {
+export function createFriendRequestAlert(play: (effect: EffectId) => void, preload?: (effect: EffectId) => void) {
   const seen = new Set<string>();
   let first = true;
   let newest = -Infinity;
@@ -34,7 +36,11 @@ export function createFriendRequestAlert(play: (effect: EffectId) => void) {
         seen.add(row.id);
         if (row.status === 'incoming-request') newest = Math.max(newest, row.createdAtMs);
       }
-      if (first) { first = false; return null; }
+      if (first) {
+        first = false;
+        preload?.('friend-request');
+        return null;
+      }
       if (hidden || fresh.length === 0) return null;
       play('friend-request');
       return fresh[0];
@@ -54,7 +60,7 @@ export function useFriendRequestAlert(ownerKey: string | null, feed: FriendNotic
   useEffect(() => {
     if (!ownerKey) { alert.current = null; return; }
     if (!ready) return;
-    if (alert.current?.key !== ownerKey) alert.current = { key: ownerKey, watch: createFriendRequestAlert(playSound) };
+    if (alert.current?.key !== ownerKey) alert.current = { key: ownerKey, watch: createFriendRequestAlert(playSound, preloadSound) };
     const row = alert.current.watch.observe(rows, document.hidden);
     if (row) setNote({ key: ownerKey, row });
   }, [ownerKey, ready, rows]);

@@ -22,6 +22,8 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
   let unavailable = false;
   let resumeTimer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<() => void>();
+  /** Effects asked to be ready before their first play; handed to the engine once it exists (never a reason to create one). */
+  const preloads = new Set<EffectId>();
 
   function audible() {
     const { music, effects } = audioLevels(store.read());
@@ -53,6 +55,7 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
       engineRequested = true;
       void services.loadEngine(context).then(loaded => {
         engine = loaded;
+        for (const effect of preloads) loaded.preload(effect);
         refresh();
       }).catch(() => { /* A failed module or browser audio implementation leaves the game silent. */ });
     }
@@ -126,5 +129,10 @@ export function createSoundController(store: ReturnType<typeof createAudioPrefer
       if (trusted && !wasAudible) unlock(false);
     },
     play(effect: EffectId) { if (eligible()) engine?.play(effect); },
+    /** Has `effect` loaded ahead of its first play; it creates and resumes nothing (the engine waits for the player's gesture). */
+    preload(effect: EffectId) {
+      preloads.add(effect);
+      engine?.preload(effect);
+    },
   };
 }

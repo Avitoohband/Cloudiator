@@ -150,6 +150,16 @@ async function clickInCamp(page: Page, id: string) {
   else await page.mouse.click(box.x + at.x, box.y + at.y - 16);
 }
 
+/**
+ * The next poll of the friends feed with the clock held: the clock moves on 31 s and the tab comes back, which runs the check the
+ * 30 s timer runs, without running timers. The feed also re-reads whenever the camp's messaging changes, so a request can be read
+ * before any poll; a timer run (fastForward) would then also run that note's 8 s timer and take the note away unseen.
+ */
+async function nextPoll(page: Page) {
+  await page.clock.setSystemTime(await page.evaluate(() => Date.now() + 31_000));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+}
+
 const standing = (rank: number, player: typeof CASSIA) => ({ rank, ...player, rating: 1000 - rank, humanWins: 1, humanLosses: 1,
   promoted: false, inactive: false, rewardEligible: false, awardPlace: null });
 /** `player` sells a spear on the Marketplace. */
@@ -436,16 +446,15 @@ test.describe('Friends and free spar from the live camp', () => {
     await expect(button(page, 'Messages, 1 new')).toBeVisible();
     await expect(note(page)).toHaveCount(1);
     await expect(note(page)).toBeEmpty();
-    // Lucilla's request arrives; the next poll (every 30 s) reads it. The clock is held so the note stays for the checks.
-    state.request(LATE_REQUEST, LUCILLA, AT + 5_000);
+    // The clock is held from here, so the note stays for the checks. Lucilla's request arrives; the next poll reads it.
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
-    await page.clock.fastForward(30_000);
+    state.request(LATE_REQUEST, LUCILLA, AT + 5_000);
+    await nextPoll(page);
     await expect(note(page).getByText('Lucilla sent you a friend request.', { exact: true })).toBeVisible();
     await expect(button(page, 'Messages, 2 new')).toBeVisible();
     // Another poll reads the same request (and a spar invite): still the one note, for Lucilla.
     state.inviteToSpar();
-    await page.clock.setSystemTime(await page.evaluate(() => Date.now() + 31_000));
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await nextPoll(page);
     await expect(button(page, 'Messages, 3 new')).toBeVisible();
     await expect(note(page)).toHaveCount(1);
     await expect(note(page).getByText(/sent you a friend request/)).toHaveText('Lucilla sent you a friend request.');
@@ -462,9 +471,9 @@ test.describe('Friends and free spar from the live camp', () => {
     await page.clock.install();
     const state = await social(context, page, 'request');
     await expect(button(page, 'Messages, 1 new')).toBeVisible();
-    state.request(LATE_REQUEST, LUCILLA, AT + 5_000);
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
-    await page.clock.fastForward(30_000);
+    state.request(LATE_REQUEST, LUCILLA, AT + 5_000);
+    await nextPoll(page);
     // Close by keyboard: the note goes and Messages has the focus.
     await button(note(page), 'Close').focus();
     await page.keyboard.press('Enter');
@@ -472,7 +481,7 @@ test.describe('Friends and free spar from the live camp', () => {
     await expect(button(page, 'Messages, 2 new')).toBeFocused();
     // The next request's note runs out (8 s) while View has the focus: the focus stays in the corner chip, not on the page.
     state.request('30000000-0000-4000-8000-000000000009', { gladiatorId: '30000000-0000-4000-8000-000000000010', name: 'Marcus' }, AT + 8_000);
-    await page.clock.fastForward(30_000);
+    await nextPoll(page);
     await expect(note(page).getByText('Marcus sent you a friend request.', { exact: true })).toBeVisible();
     await button(note(page), 'View').focus();
     await page.clock.fastForward(8_000);

@@ -7,7 +7,7 @@ function mockController(saved: string | null = null) {
   const context = new EventTarget() as EventTarget & { state: AudioContextState; resume: () => Promise<void> };
   context.state = 'suspended';
   context.resume = vi.fn(async () => { context.state = 'running'; });
-  const engine = { sync: vi.fn(), play: vi.fn() };
+  const engine = { sync: vi.fn(), play: vi.fn(), preload: vi.fn() };
   const createContext = vi.fn(() => context as unknown as AudioContext);
   const loadEngine = vi.fn(async () => engine);
   const controller = createSoundController(preferences, { createContext, loadEngine });
@@ -138,6 +138,20 @@ describe('sound gesture and paint boundary', () => {
     await Promise.resolve();
     expect(context.resume).toHaveBeenCalledTimes(2);
     expect(controller.read().blocked).toBe(false);
+  });
+
+  it('keeps a preload for the engine without creating or resuming a context', async () => {
+    const { controller, createContext, context, engine } = mockController();
+    controller.preload('friend-request');
+    controller.painted();
+    expect(createContext).not.toHaveBeenCalled();
+    controller.toggle(true);
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(engine.sync).toHaveBeenCalled());
+    expect(engine.preload.mock.calls).toEqual([['friend-request']]);
+    controller.preload('reward');
+    expect(engine.preload).toHaveBeenLastCalledWith('reward');
+    expect(context.resume).toHaveBeenCalledTimes(1);
   });
 
   it('allows a foreground fade while the next scene is loading', async () => {

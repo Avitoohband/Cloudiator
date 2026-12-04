@@ -27,6 +27,9 @@ export function useSound() {
 
 export function playSound(effect: EffectId) { audio.play(effect); }
 
+/** Loads `effect` ahead of its first play, once sound is on (an unloaded cue is dropped, not queued). Never plays or unlocks audio. */
+export function preloadSound(effect: EffectId) { audio.preload(effect); }
+
 const scenes = new Map<string, SoundScene | null>();
 let sceneUpdateQueued = false;
 let stopListening: (() => void) | undefined;

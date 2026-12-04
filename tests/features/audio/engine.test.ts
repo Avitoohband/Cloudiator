@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { FriendRow } from '@contracts/friends';
 import { createAudioEngine } from '../../../src/features/audio/engine';
+import { createFriendRequestAlert } from '../../../src/features/friends/friend-request-alert';
 import { DEFAULT_AUDIO_PREFERENCES } from '../../../src/features/audio/preferences';
 import { SOUND_MANIFEST } from '../../../src/features/audio/sound-manifest';
 
@@ -131,6 +133,38 @@ describe('audio engine', () => {
     await flushLoads();
     expect(request).toHaveBeenCalledTimes(2);
     expect(sources).toHaveLength(0);
+  });
+
+  it('warms a preloaded cue only while effects are audible, and never plays it by itself', async () => {
+    const { context, request, sources } = fakeAudio();
+    const engine = createAudioEngine(context, SOUND_MANIFEST, request);
+    engine.preload('friend-request');
+    engine.sync({ ...mix, musicMuted: true, effectsMuted: true }, 'camp', true);
+    engine.sync({ ...mix, musicMuted: true }, 'camp', false);
+    await flushLoads();
+    expect(request).not.toHaveBeenCalled();
+    engine.sync({ ...mix, musicMuted: true }, 'camp', true);
+    await flushLoads();
+    expect(request.mock.calls.map(([path]) => path)).toEqual([SOUND_MANIFEST['friend-request'].file]);
+    expect(sources).toHaveLength(0);
+    engine.play('friend-request');
+    expect(sources).toHaveLength(1);
+  });
+
+  it('hears the first friend request of a session: the alert\'s silent first read warms its sound', async () => {
+    const { context, sources } = fakeAudio();
+    const engine = createAudioEngine(context, SOUND_MANIFEST, fakeAudio().request);
+    engine.sync({ ...mix, musicMuted: true }, 'camp', true);
+    const alert = createFriendRequestAlert(engine.play, engine.preload);
+    const old: FriendRow = { id: 'old', player: { gladiatorId: '30000000-0000-4000-8000-000000000003', name: 'Galen' },
+      status: 'incoming-request', createdAtMs: 1 };
+    const fresh: FriendRow = { id: 'new', player: { gladiatorId: '30000000-0000-4000-8000-000000000002', name: 'Lucilla' },
+      status: 'incoming-request', createdAtMs: 2 };
+    expect(alert.observe([old], false)).toBeNull();
+    await flushLoads();
+    expect(sources).toHaveLength(0);
+    expect(alert.observe([fresh, old], false)).toEqual(fresh);
+    expect(sources).toHaveLength(1);
   });
 
   it('cancels in-flight effect loads when leaving a scene', async () => {

@@ -1734,3 +1734,28 @@ Closing and reopening an already open panel fetches the new link.
 - The 1.8.1 history statement was generated from the finalized changelog for separate approval. It uses one feature and no message link. Its SHA-256 is `038011087e539c25635323d291743370ca91f00367f6ad384fef621dd2e536c4`. Evidence is in parent `logs/profile-stat-help-20261109/`.
 - Avi separately approved publication. The linked owner operation verified the project, deployed client SHA and prior history state, then recorded the entry once at 07:12:56.009 UTC. Readback confirmed one 1.8.1 row titled “Clearer gladiator stats,” its exact feature, a null message link, the 1.8 link to message 11 and public revision 1.8.1. See `patch-history-preflight.json`, `patch-history-tool-hashes.json` and `patch-history-readback.json` in the same evidence directory.
 
+## Hotfix: stuck Deep settlement — 2026-12-04
+
+- Symptom: from 3 Dec 22:40 UTC every player command answered "The world is processing the latest results" (a player's report,
+  4 Dec). Health: `boundary-behind`, `boundary-waiting` (`waitReason: operator`) and `operator-jobs`: settlement
+  `e91aaf4b-13de-4e25-88c2-40f7ef1a7c81` (slot 374236, rules v4) failed three times with `execution-failed`. No lock waits.
+- Cause, from read-only reads and a local replay of the worker's own input: the job settled the first Deep trip on live. The
+  worker's grant planner succeeded, but `private.pve30_grant_valid` returned false because `private.pve30_item_matches`
+  rejected the drop `stormglass-shield:25:uncommon`: the worker's catalog gave armor 9.77 (float `Math.round` of 8.5 x 1.15
+  = 9.775), SQL expects 9.78 (`numeric round`). `settle_expedition` raised, the RPC error became `execution-failed`. Only
+  `windbreak-coat:25:uncommon` (14.37 against 14.38) has the same defect. That trip was the only plan dropping either item, and
+  no bag held one.
+- Fix `c0ff3930` on `claude/hotfix-2.0.1-deep` from `release` `7f52bb81`: exact decimal rarity scaling in `catalog-v2.ts`.
+  A before/after dump of the whole v2 catalog differs only in those two armor values. A domain test and a DB test (all 126
+  PvE drops through the worker's grant planner into `pve30_item_matches`) failed on the two items before the fix and passed
+  after it. Full vitest 4,563 passed, typecheck passed, `tests/db/pve30.test.ts` 48/48.
+- Avi made a new scoped access token (90 days; projects cloudiator and cloudiator-staging; Edge Functions, function secrets,
+  Database and Migrations read and write; project settings, advisors, logs, database config and pooling read only) and
+  saved it himself in the vault. Before deploying, the live sources were compared: game-command v14 came from `644eaf9`,
+  whose functions equal the release's; game-worker v8's folder differed from the hotfix tree only by 2.0.1's QEL title and
+  the fix.
+- On Avi's go, CLI 2.120.0 deployed from the hotfix worktree: game-worker v8 -> v9 (13:34:25 UTC), game-command v14 -> v15
+  (13:34:35 UTC). `select private.resume_operator_job('e91aaf4b-…')` answered `{"ok":true}` at 13:34:55 UTC; attempt 4
+  completed, the shield is in the bag with armor 9.78, and operator jobs are 0.
+- Catch-up: slot 374237 published at about 13:43 UTC. Each expedition's reveal steps clear one per tick, so each behind slot
+  takes several minutes; 10 slots remained then. Evidence: parent `logs/hotfix-20261204-deep/`.

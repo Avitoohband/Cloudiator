@@ -12,13 +12,16 @@ const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const DAY_MS = 86_400_000, NOW = worldFixture.serverNowMs;
 const NEXT = (Math.floor(NOW / DAY_MS) + 1) * DAY_MS;
 const ready: DailyRewardState = { day: 3, missed: false, nextDayAtMs: NEXT, claimed: null };
-const paid: DailyRewardValue = { day: 3, gold: 15, renown: 0, salvage: 0, salvageSoldFor: 0, nextDayAtMs: NEXT };
+// Patch 2.0.2: the fixture's gladiator is level 1 (ownerFixture), so Days 1 to 6 pay 11, 11, 17, 17, 22, 22 and Day 7 is the supply chest.
+const paid: DailyRewardValue = { day: 3, gold: 17, renown: 0, salvage: 0, salvageSoldFor: 0, staminaPotions: 0, healthPotions: 0, potionsSoldFor: 0, nextDayAtMs: NEXT };
+const CHEST = { gold: 0, renown: 10, salvage: 3, staminaPotions: 2, healthPotions: 1 };
 const gift = (page: Page) => page.locator('[data-daily-reward-button]');
 const card = (page: Page) => page.locator('[data-daily-reward-panel]');
 const claim = (page: Page) => card(page).getByRole('button', { name: /^Claim / });
 
 /** The owner read and command transport stand in for SQL33; no claim decision is made by the UI. */
-async function player(page: Page, options: { reward?: DailyRewardState; replies?: ('ok' | 'unavailable' | 'daily-limit')[]; away?: boolean; delayMs?: number } = {}) {
+async function player(page: Page, options: { reward?: DailyRewardState; replies?: ('ok' | 'unavailable' | 'daily-limit')[]; away?: boolean; delayMs?: number;
+  chest?: Partial<DailyRewardValue> } = {}) {
   const user = await seedSession(page.context());
   let now = NOW;
   let owner: OwnerState = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(now / 4_800_000),
@@ -47,10 +50,10 @@ async function player(page: Page, options: { reward?: DailyRewardState; replies?
     const reply = replies.shift() ?? 'ok';
     if (reply === 'unavailable') return answer(503, { ok: false, code: 'unavailable' });
     const day = owner.dailyReward!.day;
-    const value: DailyRewardValue = day === 7 ? { ...paid, day, gold: 0, renown: 2, salvageSoldFor: 4, nextDayAtMs: owner.dailyReward!.nextDayAtMs }
-      : { ...paid, day, gold: [10, 10, 15, 15, 20, 20][day - 1], nextDayAtMs: owner.dailyReward!.nextDayAtMs };
-    owner = { ...owner, dailyReward: { ...owner.dailyReward!, claimed: value },
-      wallets: { ...owner.wallets, money: owner.wallets.money + value.gold + value.salvageSoldFor, renown: owner.wallets.renown + value.renown } };
+    const value: DailyRewardValue = day === 7 ? { ...paid, ...CHEST, ...options.chest, day, nextDayAtMs: owner.dailyReward!.nextDayAtMs }
+      : { ...paid, day, gold: [11, 11, 17, 17, 22, 22][day - 1], nextDayAtMs: owner.dailyReward!.nextDayAtMs };
+    owner = { ...owner, dailyReward: { ...owner.dailyReward!, claimed: value }, wallets: { ...owner.wallets,
+      money: owner.wallets.money + value.gold + value.salvageSoldFor + (value.potionsSoldFor ?? 0), renown: owner.wallets.renown + value.renown } };
     live.setOwner(owner);
     return reply === 'daily-limit' ? answer(409, { ok: false, code: 'daily-limit' }) : answer(200, { ok: true, receiptId: randomUUID(), value });
   });
@@ -96,19 +99,19 @@ test.describe('Daily reward with the live transport', () => {
     await expect(card(page)).toHaveCount(0);
   });
 
-  test('claims Day 3: Claimed today: +15 gold, the dot goes and the corner gold rises (daily reward)', async ({ page }) => {
+  test('claims Day 3: Claimed today: +17 gold, the dot goes and the corner gold rises (daily reward)', async ({ page }) => {
     const server = await player(page);
     const money = server.owner().wallets.money;
     await gift(page).click();
     await claim(page).click();
-    await expect(card(page)).toContainText('Claimed today: +15 gold');
+    await expect(card(page)).toContainText('Claimed today: +17 gold');
     expect(server.commands).toEqual([{ kind: 'claim-daily-reward', operationId: expect.stringMatching(/^[0-9a-f-]{36}$/) }]);
     await expect(gift(page)).toHaveAccessibleName('Daily reward');
     await expect(gift(page).getByTestId('daily-reward-dot')).toHaveCount(0);
     // The same corner gold is in the account menu on touch and on the chip on desktop.
     await chipToggle(page).click();
-    await expect(page.getByTestId('bar-money')).toContainText(String(money + 15));
-    await expect(page.getByTestId('chip-money')).toContainText(String(money + 15));
+    await expect(page.getByTestId('bar-money')).toContainText(String(money + 17));
+    await expect(page.getByTestId('chip-money')).toContainText(String(money + 17));
   });
 
   test('a lost answer keeps the operation id, and a daily-limit answer shows today’s claim with no error (daily reward)', async ({ page }) => {
@@ -117,14 +120,14 @@ test.describe('Daily reward with the live transport', () => {
     await claim(page).click();
     await expect(card(page).getByRole('alert')).toHaveText('The claim could not be confirmed. Retry to confirm the same claim.');
     await claim(page).click();
-    await expect(card(page)).toContainText('Claimed today: +15 gold');
+    await expect(card(page)).toContainText('Claimed today: +17 gold');
     expect(server.commands[1]).toEqual(server.commands[0]);
     server.setReward(ready);
     await page.reload();
     await expectOwnerShown(page, ownerFixture.name);
     await gift(page).click();
     await claim(page).click();
-    await expect(card(page)).toContainText('Claimed today: +15 gold');
+    await expect(card(page)).toContainText('Claimed today: +17 gold');
     await expect(card(page).getByRole('alert')).toHaveCount(0);
   });
 
@@ -140,7 +143,7 @@ test.describe('Daily reward with the live transport', () => {
     await expect(claim(page)).toBeFocused();
     await page.keyboard.press('Enter');
     const done = card(page).getByRole('status');
-    await expect(done).toContainText('Claimed today: +15 gold');
+    await expect(done).toContainText('Claimed today: +17 gold');
     // Claim leaves the card: the claimed line takes the focus (a screen reader reads it), and the retry line goes with the claim.
     await expect(done).toBeFocused();
     await expect(card(page).getByRole('alert')).toHaveCount(0);
@@ -152,29 +155,58 @@ test.describe('Daily reward with the live transport', () => {
     const server = await player(page);
     await gift(page).click();
     await claim(page).click();
-    await expect(card(page)).toContainText('Claimed today: +15 gold');
+    await expect(card(page)).toContainText('Claimed today: +17 gold');
     server.nextDay();
     await poll.nextSyncPoll();
     await expect(card(page).getByRole('heading', { name: 'Day 4 of 7' })).toBeVisible();
-    await expect(claim(page)).toHaveAccessibleName('Claim 15 gold');
+    await expect(claim(page)).toHaveAccessibleName('Claim 17 gold');
     await expect(gift(page)).toHaveAccessibleName('Daily reward, ready to claim');
     await expect(gift(page).getByTestId('daily-reward-dot')).toBeVisible();
     await expect(card(page)).not.toContainText('Claimed today:');
   });
 
-  test('shows the broken streak, and Day 7 with the salvage sold (daily reward)', async ({ page }) => {
-    const server = await player(page, { reward: { ...ready, day: 1, missed: true } });
+  test('shows the broken streak, and Day 7 with the supplies that did not fit sold (daily reward)', async ({ page }) => {
+    // One free slot: the stamina potions take it; the health potion (6) and the salvage (3 × 4) are sold.
+    const server = await player(page, { reward: { ...ready, day: 1, missed: true },
+      chest: { healthPotions: 0, salvage: 0, potionsSoldFor: 6, salvageSoldFor: 12 } });
     await gift(page).click();
     await expect(card(page)).toContainText('You missed a day, so the streak starts again at Day 1.');
-    await expect(claim(page)).toHaveAccessibleName('Claim 10 gold');
+    await expect(claim(page)).toHaveAccessibleName('Claim 11 gold');
     server.setReward({ ...ready, day: 7 });
     await page.reload();
     await expectOwnerShown(page, ownerFixture.name);
     await gift(page).click();
-    await expect(claim(page)).toHaveAccessibleName('Claim 1 salvage and 2 renown');
+    await expect(claim(page)).toHaveAccessibleName('Claim 2 stamina potions, 1 health potion, 3 salvage and 10 renown');
     await claim(page).click();
-    await expect(card(page)).toContainText('Claimed today: +4 gold, +2 renown');
-    await expect(card(page)).toContainText('Bag full: the salvage was sold for 4 gold. Next: Day 1 of a new streak, 10 gold, at');
+    await expect(card(page)).toContainText('Claimed today: +18 gold, +2 stamina potions, +10 renown');
+    await expect(card(page)).toContainText('Bag full: supplies that did not fit were sold for 18 gold. Next: Day 1 of a new streak, 11 gold, at');
+  });
+
+  test('day_7_card_shows_supplies: the Day 7 tile shows stamina, health, salvage and renown with their amounts, inside the tile, and the claim lists them (daily reward)', async ({ page }) => {
+    await player(page, { reward: { ...ready, day: 7 } });
+    await gift(page).click();
+    const tile = card(page).locator('li[aria-label="Day 7: 2 stamina potions, 1 health potion, 3 salvage and 10 renown, today"]');
+    await expect(tile).toBeVisible();
+    const supplies = tile.locator('[data-daily-supply]');
+    await expect(supplies).toHaveCount(4);
+    expect(await supplies.evaluateAll(nodes => nodes.map(node => [node.getAttribute('data-daily-supply'), node.textContent]))).toEqual([
+      ['stamina-potion', '2'], ['health-potion', '1'], ['salvage', '3'], ['renown', '10']]);
+    await expect(tile.locator('[data-item-icon="stamina-potion"]')).toBeVisible();
+    await expect(tile.locator('[data-item-icon="health-potion"]')).toBeVisible();
+    // Each supply sits inside the tile (a 360 px phone's tile is the narrowest), and nothing scrolls sideways.
+    const box = (await tile.boundingBox())!;
+    for (const supply of await supplies.all()) {
+      const inner = (await supply.boundingBox())!;
+      expect(inner.x).toBeGreaterThanOrEqual(box.x);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+      expect(inner.y).toBeGreaterThanOrEqual(box.y);
+      expect(inner.y + inner.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+    }
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await expect(card(page)).toContainText('The supplies go to your inventory. After Day 7 the streak starts again at Day 1.');
+    await claim(page).click();
+    await expect(card(page)).toContainText('Claimed today: +2 stamina potions, +1 health potion, +3 salvage, +10 renown');
+    await expect(card(page)).toContainText('The supplies are in your inventory. Next: Day 1 of a new streak, 11 gold, at');
   });
 
   test('one popover at a time with Messages, the account menu and Game Info (daily reward)', async ({ page }) => {

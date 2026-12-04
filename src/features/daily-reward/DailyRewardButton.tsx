@@ -3,12 +3,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { ClaimDailyRewardCommand, CommandResult, DailyRewardValue } from '@contracts/commands';
 import type { DailyRewardState } from '@contracts/reads';
-import { DAILY_REWARDS, dailyRewardOf } from '@domain/daily-reward';
+import { DAILY_REWARDS, dailyRewardOf, type DailyReward } from '@domain/daily-reward';
 import type { DisplayClock } from '../../game/display-clock';
 import { attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
 import { useClockMode, type ClockMode } from '../../lib/clock-setting';
 import { progressSound } from '../audio/use-owner-sound';
 import { AtlasIcon } from '../shops/ShopArt';
+import { ItemIcon } from '../inventory/ItemPresentation';
 import type { SeasonTrack } from '@/lib/api/season-pass';
 import type { GameGateway } from '@/lib/api/gateway';
 import { GiftTabs, SeasonPassDialog, type GiftPage } from '../season-pass/SeasonPassCard';
@@ -24,16 +25,25 @@ export type DailyRewardActions = {
   ownerId?: string;
 };
 
-/** Pure card markup, shared by the live button and the static rendering tests. */
-export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, timeZone, titleId, panelId, onClaim, onClose, navigation, giftId }: {
+/** Day 7's supply chest in the order its words name it: each supply's icon and amount (a potion's icon is its item art). */
+function supplies(reward: Pick<DailyReward, 'staminaPotions' | 'healthPotions' | 'salvage' | 'renown'>, size: number) {
+  return [
+    { id: 'stamina-potion', amount: reward.staminaPotions, icon: <ItemIcon catalogId="stamina-potion" size={size} /> },
+    { id: 'health-potion', amount: reward.healthPotions, icon: <ItemIcon catalogId="health-potion" size={size} /> },
+    { id: 'salvage', amount: reward.salvage, icon: <AtlasIcon frame="salvage" size={size} /> },
+    { id: 'renown', amount: reward.renown, icon: <AtlasIcon frame="renown" size={size} /> },
+  ];
+}
+/** Pure card markup, shared by the live button and the static rendering tests. Gold is at the gladiator's `level` (2.0.2). */
+export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, timeZone, titleId, panelId, level, onClaim, onClose, navigation, giftId }: {
   state: DailyRewardState; shown: DailyRewardValue | null; busy: boolean; message: string | null;
-  nowMs: number; clock: ClockMode; timeZone?: string; titleId: string; panelId: string;
+  nowMs: number; clock: ClockMode; timeZone?: string; titleId: string; panelId: string; level: number;
   onClaim(): void; onClose(): void;
   navigation?: ReactNode; giftId?: string;
 }) {
   const day = shown?.day ?? state.day;
-  const note = shown ? claimedNote(shown, nowMs, clock, timeZone) : null;
-  const reward = dailyRewardOf(day);
+  const note = shown ? claimedNote(shown, level, nowMs, clock, timeZone) : null;
+  const reward = dailyRewardOf(day, level);
   return <div id={panelId} className={styles.panel} role="dialog" aria-labelledby={titleId} data-daily-reward-panel="">
     {navigation}
     <div className={styles.page} {...(giftId ? { id: `${giftId}-content`, role: 'tabpanel', 'aria-labelledby': `${giftId}-daily` } : {})}>
@@ -45,13 +55,14 @@ export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, tim
     <div className={styles.body}>
       {!shown && state.missed && <p className={styles.warn}>You missed a day, so the streak starts again at Day 1.</p>}
       <ol className={styles.days} aria-label="Seven days">
-        {DAILY_REWARDS.map((reward, index) => {
-          const n = index + 1, tile = tileOf(n, day, shown !== null);
+        {DAILY_REWARDS.map((_, index) => {
+          const n = index + 1, tile = tileOf(n, day, shown !== null, level), reward = dailyRewardOf(n, level);
           return <li key={n} aria-label={tile.name} className={[styles.day, n === 7 ? styles.big : '', tile.done ? styles.done : '', tile.today ? styles.today : '', tile.next ? styles.next : ''].join(' ')}>
             <span className={styles.label}>{tile.label}</span>
-            {n === 7 ? <span className={styles.two}>
-              <span><span className={styles.icon}><AtlasIcon frame="salvage" size={20} /></span><span className={styles.amount}>{reward.salvage}</span></span>
-              <span><span className={styles.icon}><AtlasIcon frame="renown" size={20} /></span><span className={styles.amount}>{reward.renown}</span></span>
+            {/* Day 7, the supply chest: four supplies in two rows, each icon with its amount beside it (it fits a 360 px phone's tile). */}
+            {n === 7 ? <span className={styles.supplies}>
+              {supplies(reward, 20).map(supply => <span key={supply.id} data-daily-supply={supply.id}>
+                <span className={styles.icon}>{supply.icon}</span><span className={styles.amount}>{supply.amount}</span></span>)}
             </span> : <><span className={styles.icon}><AtlasIcon frame="money" size={20} /></span><span className={styles.amount}>{reward.gold}</span></>}
             {tile.done && <span className={styles.check} aria-hidden="true">✓</span>}
           </li>;
@@ -60,9 +71,9 @@ export function DailyRewardCard({ state, shown, busy, message, nowMs, clock, tim
       {/* When Claim leaves under the focus, the shell's focus rescue gives it to this marked line, which a screen reader then reads. */}
       {shown ? <p className={styles.claimed} role="status" tabIndex={-1} data-focus-target=""><span aria-hidden="true">✓</span><span>Claimed today: <b>{claimedWords(shown)}</b></span></p>
         // Busy, Claim stays focusable (aria-disabled; `claim` ignores a press then): Chrome drops the focus of a disabled button.
-        : <button type="button" className={styles.claim} aria-label={`Claim ${rewardWords(day)}`} aria-disabled={busy || undefined} aria-busy={busy} onClick={onClaim} data-daily-claim="">
+        : <button type="button" className={styles.claim} aria-label={`Claim ${rewardWords(day, level)}`} aria-disabled={busy || undefined} aria-busy={busy} onClick={onClaim} data-daily-claim="">
           Claim {reward.gold ? <><AtlasIcon frame="money" size={18} />{reward.gold} gold</>
-            : <><AtlasIcon frame="salvage" size={18} />{reward.salvage} salvage and <AtlasIcon frame="renown" size={18} />{reward.renown} renown</>}
+            : supplies(reward, 18).map(supply => <span key={supply.id} className={styles.supply}>{supply.icon}<span>{supply.amount}</span></span>)}
         </button>}
       {/* A refusal line belongs to an unconfirmed claim: once the owner read shows today's claim, nothing is left to retry. */}
       {message && !shown && <p className={styles.error} role="alert">{message}</p>}
@@ -79,8 +90,8 @@ export type GiftSeason = {
   onShop(): void; onLooks(): void;
 };
 
-export function DailyRewardButton({ reward, actions, displayClock, open, panelId, onToggle, onClose, buttonRef, timeZone, season }: {
-  reward: DailyRewardState; actions: DailyRewardActions; displayClock: DisplayClock; open: boolean; panelId: string;
+export function DailyRewardButton({ reward, level, actions, displayClock, open, panelId, onToggle, onClose, buttonRef, timeZone, season }: {
+  reward: DailyRewardState; level: number; actions: DailyRewardActions; displayClock: DisplayClock; open: boolean; panelId: string;
   onToggle(): void; onClose(): void; buttonRef?: Ref<HTMLButtonElement>; timeZone?: string;
   season?: GiftSeason;
 }) {
@@ -197,7 +208,7 @@ export function DailyRewardButton({ reward, actions, displayClock, open, panelId
         claim={claimSeason} onShop={season.onShop} onLooks={season.onLooks} onClose={onClose} scrollTop={scroll.current}
         onScroll={top => { scroll.current = top; }} restore={restore} />
       : <DailyRewardCard state={reward} shown={shown} busy={busy} message={message?.nextDayAtMs === reward.nextDayAtMs ? message.text : null}
-        nowMs={nowMs} clock={clock} timeZone={timeZone} titleId={titleId} panelId={panelId} onClaim={() => void claim()} onClose={onClose}
+        nowMs={nowMs} clock={clock} timeZone={timeZone} titleId={titleId} panelId={panelId} level={level} onClaim={() => void claim()} onClose={onClose}
         navigation={navigation} giftId={showTabs ? giftId : undefined} />)}
   </>;
 }

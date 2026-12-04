@@ -97,7 +97,8 @@ async function reapply(source: string) {
  * SQL49 and SQL56 rolls back to an offer found by its SKU alone and no Christmas skins. SQL58 (2.0.2) restores the Winter pass's
  * title and skin in the title source check, title rules, award_titles, wear_title, the pass guard, the season Looks clearing,
  * revoke_entitlement and owner_state, which re-committing SQL22-24, SQL32, SQL36 and SQL40-57 rolls back to a pass without
- * Winter Supporter or the Frostbell Legionary. New tables, rollout metadata,
+ * Winter Supporter or the Frostbell Legionary, and (part 2) claim_daily_reward's bigger reward, which re-committing SQL33 and SQL36
+ * rolls back to flat gold and a Day 7 of 1 salvage and 2 renown. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {

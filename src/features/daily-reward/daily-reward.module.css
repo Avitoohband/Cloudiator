@@ -52,8 +52,9 @@
 .label { font-size: 10.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .amount { font-size: 13px; font-weight: 800; color: #ffd47a; line-height: 1.1; }
 .big { grid-column: span 2; border-color: rgba(230, 180, 80, .55); background: linear-gradient(160deg, rgba(230, 180, 80, .2), rgba(230, 180, 80, .05)); }
-.two { display: flex; gap: 12px; }
-.two > span { display: grid; justify-items: center; gap: 3px; }
+.supplies { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 2px 6px; }
+.supplies > span { display: flex; align-items: center; gap: 2px; }
+.supply { display: inline-flex; align-items: center; gap: 3px; }
 .done .icon, .done .amount { opacity: .4; }
 .done .label { opacity: .75; }
 .check { position: absolute; bottom: -6px; right: -5px; width: 17px; height: 17px; box-sizing: border-box; border-radius: 50%; background: #2f7a50; border: 2px solid #1c1a22; color: #e6ffef; font: 800 9.5px/13px system-ui; text-align: center; }
@@ -74,5 +75,5 @@
   .body { padding: 12px; }
   .days { gap: 5px; }
   .label { font-size: 10px; }
-  .two { gap: 8px; }
+  .supplies { column-gap: 3px; }
 }

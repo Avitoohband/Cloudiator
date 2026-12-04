@@ -249,7 +249,7 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
     <div ref={chip} className={styles.chip} data-testid="corner-chip" data-popover={popover ?? undefined}>
       <div className={styles.chipRow}>
         {viewer === 'no-gladiator' && <button type="button" className={styles.create} data-create-offer="" onClick={() => { if (allowDiscard()) { setPopover(null); onCreate(); } }}>Create your gladiator</button>}
-        {showDaily && daily && owner?.dailyReward && <DailyRewardButton key={owner.gladiatorId} reward={owner.dailyReward} actions={daily}
+        {showDaily && daily && owner?.dailyReward && <DailyRewardButton key={owner.gladiatorId} reward={owner.dailyReward} level={owner.progression.level} actions={daily}
           displayClock={clock} open={popover === 'daily'} panelId={dailyId} buttonRef={dailyButton} onClose={closeDaily}
           season={season ? { ...season, onShop: () => { setPopover(null); season.onShop(); }, onLooks: () => { setPopover(null); season.onLooks(); } } : undefined}
           onToggle={() => {

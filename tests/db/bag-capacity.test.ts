@@ -101,19 +101,30 @@ async function claimDay7(owner: Fighter) {
   return database.claimDailyReward(owner.actor, { kind: 'claim-daily-reward', operationId: randomUUID() });
 }
 
-async function setSalvageQuantity(owner: Fighter, id: string, quantity: number) {
+async function setStackQuantity(owner: Fighter, id: string, quantity: number) {
   await sql`update public.item_instances set item=jsonb_set(item,'{quantity}',to_jsonb(${quantity}::int))
     where gladiator_id=${owner.gid} and id=${id}`;
 }
 
-async function expectSoldDay7(owner: Fighter) {
+/**
+ * 2.0.2 (SQL58 part 2): Day 7's supply chest of 2 stamina potions, 1 health potion and 3 salvage. Checks the units `placed`, that
+ * the rest sold at their sell values (stamina 8, health 6, salvage the active rules' value) and the gold that credited.
+ */
+async function expectDay7(owner: Fighter, placed: { staminaPotions: number; healthPotions: number; salvage: number }, label = 'Day 7') {
   const before = await owner.state();
   const [{ version }] = await sql`select private.active_rules_version() as version`;
-  const value = retainedRules(version).inventory.salvageSellValue;
-  expect(await claimDay7(owner)).toMatchObject({ ok: true, value: { day: 7, salvage: 0, salvageSoldFor: value, renown: 2 } });
+  const potionsSoldFor = (2 - placed.staminaPotions) * CATALOG_V1.potions['stamina-potion'].npcSellValue
+    + (1 - placed.healthPotions) * CATALOG_V1.potions['health-potion'].npcSellValue;
+  const salvageSoldFor = (3 - placed.salvage) * retainedRules(version).inventory.salvageSellValue;
+  expect(await claimDay7(owner), label).toMatchObject({ ok: true, value: { day: 7, gold: 0, renown: 10, ...placed, potionsSoldFor, salvageSoldFor } });
   const after = await owner.state();
+  expect(after.wallets.money - before.wallets.money, label).toBe(potionsSoldFor + salvageSoldFor);
+  return { before, after };
+}
+
+async function expectSoldDay7(owner: Fighter) {
+  const { before, after } = await expectDay7(owner, { staminaPotions: 0, healthPotions: 0, salvage: 0 }, 'Day 7, all sold');
   expect(after.inventory).toEqual(before.inventory);
-  expect(after.wallets.money - before.wallets.money).toBe(value);
 }
 
 /** Leave one slot available for the following acquisition path of the same capacity. */
@@ -268,10 +279,12 @@ describe('bag capacity from active bag-slot entitlements', () => {
       expect(await buyBack(owner, refusedSale), `buy-back at ${capacity}`).toEqual(full);
       await freeNewSlot(owner, before, capacity);
 
-      expect(await claimDay7(owner), `Day 7 at ${capacity - 1}`).toMatchObject({ ok: true, value: { day: 7, salvage: 1, salvageSoldFor: 0 } });
-      const stack = (await owner.state()).inventory.find(item => item.catalogId === 'salvage');
-      expect(stack?.quantity).toBe(1);
-      await setSalvageQuantity(owner, stack!.id, 999);
+      // Day 7 with one free slot: the two stamina potions take it, the health potion and the salvage are sold.
+      const { after: chest } = await expectDay7(owner, { staminaPotions: 2, healthPotions: 0, salvage: 0 }, `Day 7 at ${capacity - 1}`);
+      const stack = chest.inventory.find(item => item.catalogId === 'stamina-potion');
+      expect(stack?.quantity).toBe(2);
+      expect(chest.inventory.filter(item => item.catalogId === 'health-potion' || item.catalogId === 'salvage')).toEqual([]);
+      await setStackQuantity(owner, stack!.id, 10);
       await expectSoldDay7(owner);
       await freeNewSlot(owner, before, capacity);
 
@@ -284,7 +297,7 @@ describe('bag capacity from active bag-slot entitlements', () => {
     }
   }, 60_000);
 
-  it('keeps every item when a refund leaves 65 items in 60 slots, lets nothing new in until below 60, and sells loot and Day 7 salvage that do not fit', async () => {
+  it('keeps every item when a refund leaves 65 items in 60 slots, lets nothing new in until below 60, and sells loot and Day 7 supplies that do not fit', async () => {
     const owner = await fighter(3), seller = await fighter();
     const sale = await sellSword(owner), listing = await listSword(seller);
     const order = await paidBag(owner);
@@ -315,16 +328,20 @@ describe('bag capacity from active bag-slot entitlements', () => {
     expect((await owner.state()).inventory).toEqual(refunded.inventory);
 
     await settleRefundedExpedition(owner);
-    await expectSoldDay7(owner);
-    await setSalvageQuantity(owner, id, 5);
-    expect(await claimDay7(owner)).toMatchObject({ ok: true, value: { day: 7, salvage: 1, salvageSoldFor: 0 } });
-    const stacked = (await owner.state()).inventory;
-    expect(stacked).toEqual(refunded.inventory.map(item => item.id === id ? { ...item, quantity: 6 } : item));
-    const potions = stacked.find(item => item.catalogId === 'stamina-potion');
+    // Day 7 over capacity: the two stamina potions join the open stack of 7; the health potion and the salvage (999) are sold.
+    const potions = refunded.inventory.find(item => item.catalogId === 'stamina-potion');
     expect(potions?.quantity).toBe(7);
+    const { after: joined } = await expectDay7(owner, { staminaPotions: 2, healthPotions: 0, salvage: 0 }, 'Day 7 at 65 of 60');
+    expect(joined.inventory).toEqual(refunded.inventory.map(item => item.id === potions!.id ? { ...item, quantity: 9 } : item));
+    await setStackQuantity(owner, id, 5);
+    // Then the salvage joins its stack of 5 and one stamina potion the stack of 9; the other and the health potion are sold.
+    const { after: stacked } = await expectDay7(owner, { staminaPotions: 1, healthPotions: 0, salvage: 3 }, 'Day 7 on open stacks');
+    expect(stacked.inventory).toEqual(refunded.inventory.map(item => item.id === id ? { ...item, quantity: 8 }
+      : item.id === potions!.id ? { ...item, quantity: 10 } : item));
+    await setStackQuantity(owner, potions!.id, 7);
     expect(await buyFromShop(owner, 'stamina-potion', 3)).toMatchObject({ ok: true, value: { itemIds: [] } });
     expect(await buyFromShop(owner, 'stamina-potion')).toEqual(full);
-    expect((await owner.state()).inventory).toEqual(stacked.map(item => item.id === potions!.id ? { ...item, quantity: 10 } : item));
+    expect((await owner.state()).inventory).toEqual(stacked.inventory);
 
     for (const [index, item] of removable.entries()) {
       expect(await database.inventory(owner.actor, { kind: 'discard-item', operationId: randomUUID(), itemId: item.id, quantity: 1 }))

@@ -358,6 +358,7 @@ const SERVICE_ROLE = [
   'function private.owns_payment_look(uuid, text): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
   'function private.pioneer_launched(): EXECUTE',
+  'function private.place_daily_units(uuid, text, integer): EXECUTE',
   'function private.planning_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.planning_now_ms(): EXECUTE',
   'function private.prepare_activity_jobs(uuid): EXECUTE',

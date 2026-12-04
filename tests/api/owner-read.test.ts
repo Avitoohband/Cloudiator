@@ -93,6 +93,25 @@ test('reads dailyReward when well formed, and leaves it out when absent or malfo
   }
   expect(Object.hasOwn(await readOwner(api(() => ownerRow()).client), 'dailyReward')).toBe(false);
 });
+
+// Patch 2.0.2 (M50): a Day 7 claim's receipt adds staminaPotions, healthPotions and potionsSoldFor. A receipt from before M50 has none of
+// them and still reads (the gift button stays); when present, each is a whole number from 0, else the read is malformed.
+test('old_day_7_receipt_still_reads: a claim without the potion keys keeps the gift button, and present keys must be counts (daily reward)', async () => {
+  const nextDayAtMs = Date.UTC(2026, 10, 17);
+  const old = { day: 7, gold: 0, renown: 2, salvage: 1, salvageSoldFor: 0, nextDayAtMs };
+  const chest = { ...old, renown: 10, salvage: 3, staminaPotions: 2, healthPotions: 1, potionsSoldFor: 0 };
+  const sold = { ...chest, salvage: 0, salvageSoldFor: 12, staminaPotions: 0, healthPotions: 0, potionsSoldFor: 22 };
+  const days1to6 = { day: 3, gold: 17, renown: 0, salvage: 0, salvageSoldFor: 0, staminaPotions: 0, healthPotions: 0, potionsSoldFor: 0, nextDayAtMs };
+  for (const claimed of [old, chest, sold, days1to6, { ...chest, healthPotions: undefined }]) {
+    const dailyReward = { day: claimed.day, missed: false, nextDayAtMs, claimed };
+    expect((await readOwner(api(() => ownerRow({ dailyReward })).client)).dailyReward, JSON.stringify(claimed)).toEqual(dailyReward);
+  }
+  for (const claimed of [{ ...chest, potionsSoldFor: -6 }, { ...chest, staminaPotions: 1.5 }, { ...chest, healthPotions: '1' },
+    { ...chest, potionsSoldFor: 2 ** 53 }, { ...chest, staminaPotions: null }, { ...chest, healthPotions: -1 }]) {
+    const owner = await readOwner(api(() => ownerRow({ dailyReward: { day: 7, missed: false, nextDayAtMs, claimed } })).client);
+    expect(Object.hasOwn(owner, 'dailyReward'), JSON.stringify(claimed)).toBe(false);
+  }
+});
 const { wornTitle: _w, titles: _t, titleProgress: _p, ...OLDER } = ownerFixture;
 const TIRO = { id: 'tiro', earnedAtMs: 5, activityId: null, source: 'history', detail: null };
 

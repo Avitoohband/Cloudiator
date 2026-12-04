@@ -1,5 +1,108 @@
 # Local identity backend and migrations
 
+## Winter pass title and skin, and a bigger daily reward (M50, patch 2.0.2), verified locally only
+
+`20261204143512_winter_pass_daily_reward.sql` follows M49. It is generated from the whole of
+`supabase/sql/58-winter-pass-daily-reward.sql` (SHA-256 `0525f2eb14f98d0ed2ad5ee73ed237642a2f968d082be2769f2cd5d3012f7e55`), which
+has two parts (Avi, 2026-12-03; [design](../superpowers/specs/2026-12-03-patch-2-0-2-design.md), [roadmap](../ROADMAP.md), 2.0.2).
+Part 1 (Task 12): the Winter pass's cosmetic track gains Winter Supporter, a title, at 1 claimed day, and the Frostbell Legionary,
+the $2.99 Christmas skin, at 14, so the track has five rewards (1, 7, 14, 21, 25 days) and the pass seven. Part 2 (Task 10, option
+A): SQL36's claim paid a fixed 10, 10, 15, 15, 20, 20 gold and on Day 7 1 salvage and 2 renown; now Days 1 to 6 pay that base gold ×
+(1 + level / 10), rounded half up, at the gladiator's level when claiming (11, 11, 17, 17, 22, 22 at level 1; 20, 20, 30, 30, 40, 40
+at level 10; 40, 40, 60, 60, 80, 80 at level 30), and Day 7 is a supply chest of 2 stamina potions, 1 health potion, 3 salvage and
+10 renown, no gold. The sealed migration SHA-256 is `6cde281a545db8522a8d3974fbd8df6b6260d0a32d4942e17fc3bf68e39ce4c1`. Evidence:
+part 1 in parent `logs/p202-sql58-part1-20261204/`, the migration in `.superpowers/sdd/2026-12-03-patch-2-0-2/task-10-evidence/` of
+the Design worktree.
+
+- **What changes, part 1.** `entitlement_products_check` (SQL57) admits `winter-supporter` as a season reward, with its product row;
+  `season_pass_milestones_check` (SQL56) admits `('cosmetic', 1, 'winter-supporter')` and `('cosmetic', 14,
+  'skin:frostbell-legionary')`, and the Winter pass gets both milestones (the inserts name no status, so on a published pass the
+  milestone guard refuses them and the push fails); `entitlements_season_origin_check` (SQL56) and `entitlements_skin_source_check`
+  (SQL41) admit the two as Season pass grants. `season_pass_command` (SQL40) accepts milestone ids with a colon, records a claim of
+  an owned skin without a second grant, and gives Winter Supporter's title row (source `season-pass`) on its claim;
+  `season_pass_state` (SQL40) shows a milestone claimed while its grant is active or the player owns the look. Restated in the SQL58
+  replay block: `gladiator_titles_source_check` (SQL45, the source `season-pass`), `title_rules` (SQL54, Winter Supporter after
+  Quality Evaluation Lead), `award_titles` (SQL50, skips the measure `season-pass`), `wear_title` (SQL32), `guard_season_pass`
+  (SQL56, seven milestones), `clear_unowned_season_looks` and `revoke_entitlement` (SQL56) and the owner read `owner_state` (SQL56).
+- **What changes, part 2.** New `private.place_daily_units(gladiator_id, catalog_id, units)` (volatile, invoker, `search_path=""`,
+  EXECUTE for `service_role` only) puts a daily reward's units of `stamina-potion`, `health-potion` or `salvage` (anything else, or
+  a negative or null count, is 22023) on the gladiator's open stacks of that item in item-id order (`v1`, below 10 for a potion and
+  999 for salvage, unreserved, not in a pending build), then in new rows of up to a full stack while the bag holds fewer rows than
+  `private.bag_capacity`, and answers the units it could not place. A new potion row has the shape a shop purchase leaves
+  (`planInventoryGrant`'s row, origin `shop`); a new salvage row the shape SQL36's Day 7 salvage had (origin `expedition`).
+  `claim_daily_reward` (SQL36, restated in the replay block) pays `((array[10,10,15,15,20,20,0])[streak]*(10+g.level)+5)/10` in
+  integer arithmetic, exactly the domain's `dailyGold` (`Math.floor` of the same integer expression), never `round()` on numeric or
+  double (AGENTS.md, worker and database parity); on Day 7 it pays 10 renown and places 2 stamina potions, then the health potion,
+  then 3 salvage through the helper, sells what did not fit (stamina 8, health 6, `CATALOG_V1`'s `npcSellValue` as
+  `inventory_command` sells them; salvage 10 under rules v1, else 4), and counts the largest possible Day 7 sale (2 × 8 + 6 + 3 ×
+  the salvage value) in its overflow check before anything is written. It answers `{day, gold, renown, salvage, salvageSoldFor,
+  staminaPotions, healthPotions, potionsSoldFor, nextDayAtMs}` (the units placed; zeros on Days 1 to 6) with one wallet update and
+  one `daily-reward` ledger row of `gold + salvageSoldFor + potionsSoldFor`. `titles_on_ledger`'s WHEN still does not list
+  `daily-reward`, so the daily gold counts toward no gold-earned title. Receipts from before M50 have no potion keys; the 2.0.2
+  client reads them as 0, and a 2.0.1 client ignores them.
+- **Generation.** The labelled stack was reset to M49 (`db reset --local --no-seed --yes`); its fingerprint (3,032 lines), access
+  audit (1,209 rows) and history (49 entries) matched the sealed M49 `replay2` files byte for byte, and `bodies.mjs` showed the
+  installed `claim_daily_reward` equal to SQL36's. SQL58 applied once through the psql fallback (label `Cloudiator` checked,
+  `ON_ERROR_STOP=1`, exit 0). The fingerprint changed in exactly the intended lines (nine function hashes, one new function, the
+  view hash and five CHECK definitions; ACLs, invoker and `search_path=""` unchanged), the audit gained only
+  `private.place_daily_units(uuid, text, integer)` EXECUTE for `service_role`, history did not change, and source lint passed. CLI
+  2.120.0 ran `db pull winter_pass_daily_reward --local --schema public,private --diff-engine pg-delta --yes` (14:35:11–14:35:19
+  UTC, image list unchanged). The 725-line draft (SHA-256 `9f20a367…bcd0685c`) dropped `owner_state` and five CHECKs, created the
+  ten functions (each body byte-identical to the source's), added the five deparsed CHECKs, recreated the view and held eleven
+  role-by-role revokes and grants; it had no data statements.
+- **Completion** (`complete-m50.mjs`): a provenance header; the source's sections 1–5 verbatim (the four CHECKs as the source writes
+  them, the M25 lesson; the three inserts; `season_pass_state`, `season_pass_command` and `place_daily_units` with the source's
+  ACLs) in place of the generated drops and adds, the generated copies of the three functions and their generated ACL statements;
+  `gladiator_titles_source_check` as the replay block writes it; the seven restated functions as generated, in the generated order
+  (`award_titles`, `clear_unowned_season_looks`, `guard_season_pass`, `revoke_entitlement`, `title_rules`, `claim_daily_reward`,
+  `wear_title`), each followed by its source ACL; the view as the source's `create or replace view` (grants kept) in place of the
+  generated drop and create; the schema reload last. No CHECK calls a function. 686 lines, LF.
+- **Replay.** Two clean M01–M50 resets each matched the source-applied fingerprint (3,033 lines) and audit (1,210 rows) byte for
+  byte and added exactly M50 to history (50 entries). Lint passed; advisors gave 125 INFO and no WARN or ERROR, the same set as
+  M49's. Readback: the ten functions' bodies equal SQL58's; `claim_daily_reward` and `place_daily_units` invoker, volatile,
+  `search_path=""`, `{postgres=X/postgres,service_role=X/postgres}`.
+- **Tests.** `tests/db/daily-reward.test.ts` pays the level-1 amounts and the Day 7 supplies across a week; adds
+  `daily_gold_by_level_at_claim` (levels 10 and 30, and a level raised between two claims),
+  `daily_gold_matches_the_domain_for_every_level` (the database's claim against the domain's `dailyGold` for every level 1 to 30 and
+  each base 10, 15 and 20: 90 claims), `day_7_supplies_join_stacks_then_free_slots` (a listed and a pending-build stack are passed
+  over), `day_7_full_bag_sells_what_does_not_fit` (34 gold under v2 and 52 under v1; one free slot takes the stamina potions; the
+  overflow bound refused one coin above the limit and accepted at it), `daily_gold_counts_toward_no_title`, a `place_daily_units`
+  case (22023 for a bad id or count, a 2,000-unit salvage placement, no EXECUTE for `anon` or `authenticated`) and the file-only
+  "ships M50…". `tests/db/bag-capacity.test.ts` checks Day 7's supplies at capacity and after a refund leaves the bag over it;
+  `tests/db/access-matrix.test.ts` pins the new EXECUTE. Part 1's cases are in `season-pass`, `titles`, `awards` and `paid-looks`
+  (Task 12), and `tests/db/economy.test.ts` `reapplyEconomy()` ends with `[58, 'winter-pass-daily-reward']`. Before the
+  implementation, on the stack as Task 12 left it, the daily-reward, bag-capacity and access-matrix files failed 17 cases, all for
+  the old amounts, the missing helper or the missing file (`red-db.log`). "Ships M50…" failed on the as-generated draft
+  (`ships-as-generated.log`) and on each of 14 mutants, the file then restored byte for byte (`mutation.log`), and passed on the
+  completed file (`ships-completed.log`). Edge served the Design worktree with fake PayPal and settled before each suite (worker
+  401, StartedAt stable during it). Focused DB (17 files of Tasks 12 and 10): 343/344, then the reader fix below and
+  `daily-reward.test.ts` 16/16. Full DB: 1,153/1,153 in 72 files (853 s), with `CLOUDIATOR_EDGE_ENV=.env.edge.fake.local`. Vitest
+  4,617/4,617 in 328 files; typecheck passed (TypeScript, eight Edge entrypoint checks, six Deno tests). `daily-reward.spec.ts`
+  passed 22/22 on desktop and mobile; after the isolated build its production run skipped all 22 (each routes backend reads or opens
+  the fixture preview).
+- **Deviations from the workflow.** The first focused run (`db-focused.log`) failed one case: the overflow case read the wallet as
+  `float8`, which this database prints with 15 significant digits (`extra_float_digits` 0), so 9,007,199,254,740,991 read back as
+  9,007,199,254,740,990; the database had paid the right amount. The test now reads the wallet as text (`db-daily-rerun.log`, then
+  `db-daily-rerun-2.log` after typing the reader for `typecheck-1-failed.log`). The new browser case first looked for the Day 7 tile
+  without the ", today" its name carries on that day (`browser-1-failed.log`); the locator was corrected.
+  `tests/db/bag-capacity.test.ts` (Day 7 at capacity and over it) and `scripts/balance/homes-sim.ts` (`dailyRewardOf` takes the
+  level; Day 7's potions are not modelled, and its 2026-11-26 report was not regenerated) changed beyond the brief's file list.
+  "Ships M50…" and its mutants ran through `scripts/test-db.mjs -t` directly (a file-only case), as M49's did. `run-db.mjs` is M49's
+  with one header line changed; its hash is in `SHA256SUMS.txt` but was not written to `reader-hashes.txt` before its first use; the
+  other scripts were hashed before use.
+- **Release** (each step needs Avi's go): with M49 in linked history, `db push --dry-run --skip-vault --agent no --output-format
+  json` must list exactly M50 (`dryRun` true, `upToDate` false, empty `seeds` and `roles`), then `db push --skip-vault`; verify it
+  in linked history. Push while the Winter pass is a draft (part 1's milestone inserts fail on a published pass), in a quiet window:
+  the CHECK replacements take ACCESS EXCLUSIVE on `entitlement_products`, `season_pass_milestones`, `entitlements` and
+  `gladiator_titles` while they check the existing rows, and the view replacement on `owner_state`. Then deploy `game-command` (it
+  bundles `SEASON_REWARDS` and `TITLES_V1`; part 2 needs no Edge change) and the 2.0.2 client. M50 goes before the client: the
+  client draws the tiles from the domain at the gladiator's level, so until it follows the old card shows the old amounts while a
+  claim pays, and its claimed line shows, the new ones, never the reverse. Read-back: `select count(*) from
+  private.season_pass_milestones m join private.season_passes s on s.id=m.season_id where s.access_sku='season-pass-winter'` is 7
+  and the pass is still `draft`; `private.place_daily_units(uuid, text, integer)` exists with EXECUTE for `service_role` only.
+  Publish the pass only after the 2.0.2 client, which accepts exactly seven rewards, is live, as in [Publishing the Winter
+  pass](payments.md#publishing-the-winter-pass).
+
 ## Christmas skins each December (M49, patch 2.0.2), verified locally only
 
 `20261204080601_christmas_skins.sql` follows M48. It adds three event skins, the Saturnalia Reveler, the Frostbell Legionary and

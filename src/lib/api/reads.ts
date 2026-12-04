@@ -74,14 +74,18 @@ function withAttributeReset(state: OwnerState): OwnerState {
   const attributeReset = raw === 'available' || raw === 'pending' || raw === 'used' ? raw : null;
   return { ...state, attributeReset, attributeResetUsedAtMs: attributeReset === 'used' && count(usedAtMs) ? usedAtMs : null };
 }
-/** An older or malformed daily-reward read keeps the gift button hidden. */
+/**
+ * An older or malformed daily-reward read keeps the gift button hidden. A claim's potion keys (2.0.2, M50) may be absent (a receipt from
+ * before M50); present, each must be a count like the others.
+ */
 function withDailyReward(state: OwnerState): OwnerState {
   const { dailyReward: raw, ...without } = state;
   if (!record(raw) || !count(raw.day) || raw.day < 1 || raw.day > 7 || typeof raw.missed !== 'boolean'
     || !count(raw.nextDayAtMs) || raw.nextDayAtMs % DAY_MS !== 0) return without;
   const claim = raw.claimed;
   if (claim !== null && (!record(claim) || claim.day !== raw.day
-    || !(['gold', 'renown', 'salvage', 'salvageSoldFor', 'nextDayAtMs'] as const).every(key => count(claim[key])))) return without;
+    || !(['gold', 'renown', 'salvage', 'salvageSoldFor', 'nextDayAtMs'] as const).every(key => count(claim[key]))
+    || !(['staminaPotions', 'healthPotions', 'potionsSoldFor'] as const).every(key => claim[key] === undefined || count(claim[key])))) return without;
   return { ...without, dailyReward: raw as OwnerState['dailyReward'] };
 }
 

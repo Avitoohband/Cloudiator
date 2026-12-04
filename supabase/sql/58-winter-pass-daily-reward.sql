@@ -23,7 +23,20 @@
 --    Winter Supporter also gives the gladiator the title row (source 'season-pass', the columns private.give_title fills) when it
 --    has none, and leaves the worn title as it is. public.season_pass_state, from 40-season-pass.sql, shows a milestone claimed
 --    when its track is owned, a claim exists, and its grant is active or the player owns the look.
--- 5. (Part 2, Task 10: a bigger daily reward.)
+--
+-- Part 2 (Task 10), a bigger daily reward (option A). What. Days 1 to 6 pay their base gold 10, 10, 15, 15, 20, 20 × (1 + level / 10),
+-- rounded half up, at the gladiator's level when claiming: (base × (10 + level) + 5) / 10 in whole numbers, exactly as the domain's
+-- dailyGold computes it for the card (11, 11, 17, 17, 22, 22 at level 1; 40, 40, 60, 60, 80, 80 at level 30). Never round() on numeric
+-- or double: the worker and the database must agree to the coin (AGENTS.md, worker and database parity). Day 7 is a supply chest: 2
+-- stamina potions, 1 health potion, 3 salvage and 10 renown, no gold. Each unit joins an open stack of its item, else takes a free bag
+-- slot, else is sold at its sell value (stamina 8 and health 6, CATALOG_V1's npcSellValue as private.inventory_command sells them;
+-- salvage 10 under rules v1, else 4) and the gold credited with the claim. Daily-reward gold still counts toward no gold-earned title.
+-- 5. Placement: private.place_daily_units (new) puts a daily reward's units of one supply (stamina-potion, health-potion or salvage;
+--    anything else is 22023) on the gladiator's open stacks of that item in item-id order (catalogVersion v1, below the stack limit,
+--    10 for a potion and 999 for salvage, unreserved, not in a pending build), then in new rows of up to a full stack while the bag
+--    holds fewer rows than private.bag_capacity, and answers the units it could not place. A new potion row has the shape a shop
+--    potion purchase leaves (planInventoryGrant's row, origin shop, through private.apply_inventory_plan, which has no SQL builder);
+--    a new salvage row the shape 36-payments.sql's Day 7 salvage had (origin expedition). The caller holds the gladiator's locks.
 -- Restatements, each from its latest source with only the Winter pass's title and skin added: gladiator_titles_source_check
 -- (45-pioneer.sql) admits the source 'season-pass'; private.title_rules (54-quality-title.sql) has Winter Supporter (measure
 -- `season-pass`) after Quality Evaluation Lead; private.award_titles (50-raids.sql) skips the measure `season-pass` as it skips
@@ -32,21 +45,33 @@
 -- seven milestones; private.clear_unowned_season_looks (56-christmas-deer.sql) also takes off an unowned Frostbell Legionary and
 -- Winter Supporter; private.revoke_entitlement (56-christmas-deer.sql) clears unowned looks when Winter Supporter is revoked; and
 -- the owner read public.owner_state (56-christmas-deer.sql) lists Winter Supporter among owned looks and leaves a 'season-pass'
--- title the owner no longer owns out of titles.
+-- title the owner no longer owns out of titles. Part 2: public.claim_daily_reward (36-payments.sql) pays the gold at the level, places
+-- Day 7's 2 stamina potions, then the health potion, then the 3 salvage through private.place_daily_units, sells what did not fit,
+-- counts the largest possible Day 7 sale (2 × 8 + 6 + 3 × the salvage value) in its overflow check before anything is written, and
+-- answers {day, gold, renown, salvage, salvageSoldFor, staminaPotions, healthPotions, potionsSoldFor, nextDayAtMs} (the units placed;
+-- zeros on Days 1 to 6) with one wallet update and one daily-reward ledger row of gold + salvageSoldFor + potionsSoldFor.
+-- private.titles_on_ledger's WHEN still does not list daily-reward.
 -- Each function's ACL as its last ACL statement states it: season_pass_state and season_pass_command (40-season-pass.sql), title_rules
 -- (54-quality-title.sql), award_titles (45-pioneer.sql) and clear_unowned_season_looks (40-season-pass.sql) EXECUTE for service_role
--- only; wear_title (32-security-fixes.sql) revoked from public, anon and authenticated, EXECUTE for service_role; guard_season_pass
+-- only; wear_title (32-security-fixes.sql) and claim_daily_reward (36-payments.sql) revoked from public, anon and authenticated, EXECUTE
+-- for service_role; the new place_daily_units likewise (EXECUTE for service_role, run inside the claim); guard_season_pass
 -- (40-season-pass.sql) and revoke_entitlement (36-payments.sql) the database owner only. CREATE OR REPLACE VIEW keeps owner_state's
 -- grants; as in every earlier owner_state restatement, none is restated (01-identity.sql's grant would drop the service role's later
 -- table privileges).
 -- Locks: each ALTER TABLE drop/add constraint takes ACCESS EXCLUSIVE on its table (entitlement_products, season_pass_milestones,
 -- entitlements, gladiator_titles) while it checks the existing rows; the inserts lock their rows and the milestone inserts the pass
--- row; the view's replacement takes ACCESS EXCLUSIVE on the view; replacing the functions locks no table. Edge: game-command bundles
+-- row; the view's replacement takes ACCESS EXCLUSIVE on the view; replacing the functions locks no table (a claim locks its own
+-- gladiator's wallet, items and streak row, as before). Edge: game-command bundles
 -- the commands contract (SEASON_REWARDS), whose claim-season-reward check admits the two new milestone ids, and the titles domain
 -- (TITLES_V1), whose wear-title check admits Winter Supporter, so game-command needs a deploy; the season-pass read bundles neither.
+-- Part 2 needs no Edge change: the claim's value passes through game-command, and no Edge entrypoint imports the daily-reward domain.
+-- Release (M50): push M50 while the Winter pass is a draft (part 1), then deploy game-command and the 2.0.2 client. The client draws
+-- the tiles from the domain at the gladiator's level, so M50 goes first: until the client follows, the old card shows the old amounts
+-- while a claim pays (and its claimed line shows) the new ones, never the reverse. A 2.0.1 client ignores the three new value keys.
+-- Receipts from before M50 have no potion keys; the 2.0.2 client reads them as 0.
 --
 -- The restatements sit in the SQL58 replay block, which tests/db/economy.test.ts reapplyEconomy() re-commits after older sources
--- (SQL22-24, SQL32, SQL36 and SQL40-57 restate these; AGENTS.md, the M34 lesson). Every statement is reapplicable.
+-- (SQL22-24, SQL32, SQL33, SQL36 and SQL40-57 restate these; AGENTS.md, the M34 lesson). Every statement is reapplicable.
 begin;
 
 -- 1. Winter Supporter is a season reward product. Latest source: 57-christmas-skins.sql (entitlement_products_check).
@@ -252,6 +277,45 @@ begin
 end $$;
 revoke all on function public.season_pass_command(uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.season_pass_command(uuid,uuid,jsonb) to service_role;
+
+-- 5. Day 7's supplies (part 2). New, outside replay: no older source defines it. ACL: EXECUTE for service_role only.
+create or replace function private.place_daily_units(gladiator_id uuid, catalog_id text, units integer) returns integer
+language plpgsql volatile security invoker set search_path='' as $$
+declare stack_limit integer; remaining integer:=place_daily_units.units; take integer; stack record; new_id uuid;
+begin
+  if place_daily_units.catalog_id is null or place_daily_units.catalog_id not in ('stamina-potion','health-potion','salvage')
+    or place_daily_units.units is null or place_daily_units.units<0 then
+    raise exception 'invalid daily supply' using errcode='22023';
+  end if;
+  stack_limit:=case place_daily_units.catalog_id when 'salvage' then 999 else 10 end;
+  -- The open stacks in item-id order, as loot fills them.
+  for stack in select i.id,(i.item->>'quantity')::integer as quantity from public.item_instances i
+      where i.gladiator_id=place_daily_units.gladiator_id and i.item->>'catalogId'=place_daily_units.catalog_id
+        and i.item->>'catalogVersion'='v1' and (i.item->>'quantity')::bigint<stack_limit and i.item->'reservation'='null'::jsonb
+        and not exists(select 1 from public.pending_build_items p where p.item_id=i.id)
+      order by i.id loop
+    exit when remaining=0;
+    take:=least(remaining,stack_limit-stack.quantity);
+    update public.item_instances i set item=jsonb_set(i.item,'{quantity}',to_jsonb(stack.quantity+take)) where i.id=stack.id;
+    remaining:=remaining-take;
+  end loop;
+  -- Then new rows of up to a full stack while the bag has a free slot.
+  while remaining>0 and (select count(*) from public.item_instances i where i.gladiator_id=place_daily_units.gladiator_id)
+      <private.bag_capacity(place_daily_units.gladiator_id) loop
+    take:=least(remaining,stack_limit);
+    new_id:=gen_random_uuid();
+    insert into public.item_instances(id,gladiator_id,item) values(new_id,place_daily_units.gladiator_id,jsonb_build_object(
+      'catalogId',place_daily_units.catalog_id,'catalogVersion','v1','tier',1,'rarity','common',
+      'stats',jsonb_build_object('damage',0,'armor',0,'weight',0,'intervalMs',0,
+        'attributes',jsonb_build_object('strength',0,'agility',0,'vitality',0,'endurance',0,'precision',0)),
+      'quantity',take,'origin',case place_daily_units.catalog_id when 'salvage' then 'expedition' else 'shop' end,
+      'binding','tradable','id',new_id,'ownerId',place_daily_units.gladiator_id,'reservation',null));
+    remaining:=remaining-take;
+  end loop;
+  return remaining;
+end $$;
+revoke all on function private.place_daily_units(uuid,text,integer) from public,anon,authenticated;
+grant execute on function private.place_daily_units(uuid,text,integer) to service_role;
 
 -- BEGIN SQL58 RESTATEMENTS
 -- Latest source: 45-pioneer.sql (gladiator_titles_source_check). A Winter pass claim writes its title with source 'season-pass'.
@@ -459,6 +523,71 @@ begin
   end if;
 end $$;
 revoke all on function private.revoke_entitlement(uuid) from public,anon,authenticated,service_role;
+
+-- Latest source: 36-payments.sql (public.claim_daily_reward). Part 2: the gold at the gladiator's level in whole numbers, and Day 7's
+-- supply chest placed through private.place_daily_units, what did not fit sold in the same ledger row. ACL as that file states it.
+create or replace function public.claim_daily_reward(actor_id uuid, operation_id uuid, input jsonb) returns jsonb
+language plpgsql volatile security invoker set search_path='' as $$
+declare c jsonb:=input->'command'; prior public.operation_receipts%rowtype; g public.gladiators%rowtype; w public.wallets%rowtype;
+  d public.daily_rewards%rowtype; receipt uuid:=gen_random_uuid(); now_ms bigint; today bigint; streak integer; pay_gold bigint;
+  pay_renown bigint; salvage_value bigint:=0; most_sold bigint:=0; stamina_placed integer:=0; health_placed integer:=0;
+  salvage_placed integer:=0; potions_sold_for bigint:=0; salvage_sold_for bigint:=0; result jsonb;
+begin
+  if actor_id is null then return jsonb_build_object('ok',false,'code','unauthenticated'); end if;
+  if operation_id is null or jsonb_typeof(c) is distinct from 'object' then return jsonb_build_object('ok',false,'code','invalid'); end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor_id::text,0));
+  select * into prior from public.operation_receipts r where r.owner_id=actor_id and r.operation_id=claim_daily_reward.operation_id;
+  if found then
+    if prior.request<>c then return jsonb_build_object('ok',false,'code','conflict'); end if;
+    return prior.result;
+  end if;
+  if (select array_agg(k order by k collate "C") from jsonb_object_keys(c) k) is distinct from array['kind','operationId']
+    or c->>'kind' is distinct from 'claim-daily-reward' or c->>'operationId' is distinct from operation_id::text then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  select * into g from public.gladiators where owner_id=actor_id for update;
+  if not found then return jsonb_build_object('ok',false,'code','not-found'); end if;
+  now_ms:=private.planning_now_ms();
+  if g.processed_slot_index<now_ms/4800000 then return jsonb_build_object('ok',false,'code','processing','retryAfterMs',1000); end if;
+  select * into w from public.wallets where gladiator_id=g.id for update;
+  perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
+  select * into d from public.daily_rewards r where r.gladiator_id=g.id for update;
+  today:=now_ms/86400000;
+  if d.gladiator_id is not null and d.claim_day>=today then return jsonb_build_object('ok',false,'code','daily-limit'); end if;
+  streak:=case when d.gladiator_id is null or d.claim_day<today-1 then 1 else d.streak_day%7+1 end;
+  -- The base gold × (1 + level / 10), rounded half up, in whole numbers (integer division), as the domain's dailyGold.
+  pay_gold:=((array[10,10,15,15,20,20,0])[streak]*(10+g.level)+5)/10;
+  pay_renown:=case when streak=7 then 10 else 0 end;
+  -- Day 7 sells at most every unit: 2 stamina potions at 8, the health potion at 6 and 3 salvage at the active rules' value.
+  if streak=7 then
+    salvage_value:=case private.active_rules_version() when 'v1' then 10 else 4 end;
+    most_sold:=2*8+6+3*salvage_value;
+  end if;
+  if w.money::numeric+pay_gold+most_sold>9007199254740991 or w.renown::numeric+pay_renown>9007199254740991 then
+    return jsonb_build_object('ok',false,'code','invalid');
+  end if;
+  -- Day 7's supplies, in this order: each unit on an open stack, else in a free slot, else sold.
+  if streak=7 then
+    stamina_placed:=2-private.place_daily_units(g.id,'stamina-potion',2);
+    health_placed:=1-private.place_daily_units(g.id,'health-potion',1);
+    salvage_placed:=3-private.place_daily_units(g.id,'salvage',3);
+    potions_sold_for:=(2-stamina_placed)*8+(1-health_placed)*6;
+    salvage_sold_for:=(3-salvage_placed)*salvage_value;
+  end if;
+  result:=jsonb_build_object('ok',true,'receiptId',receipt,'value',jsonb_build_object('day',streak,'gold',pay_gold,'renown',pay_renown,
+    'salvage',salvage_placed,'salvageSoldFor',salvage_sold_for,'staminaPotions',stamina_placed,'healthPotions',health_placed,
+    'potionsSoldFor',potions_sold_for,'nextDayAtMs',(today+1)*86400000));
+  insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+    values(actor_id,operation_id,receipt,g.id,c,sha256(convert_to(c::text,'UTF8')),result);
+  update public.wallets set money=money+pay_gold+salvage_sold_for+potions_sold_for,renown=renown+pay_renown where gladiator_id=g.id;
+  insert into public.wallet_ledger(gladiator_id,receipt_id,money_delta,renown_delta,reason)
+    values(g.id,receipt,pay_gold+salvage_sold_for+potions_sold_for,pay_renown,'daily-reward');
+  insert into public.daily_rewards(gladiator_id,claim_day,streak_day,receipt_id) values(g.id,today,streak,receipt)
+    on conflict (gladiator_id) do update set claim_day=excluded.claim_day,streak_day=excluded.streak_day,receipt_id=excluded.receipt_id;
+  return result;
+end $$;
+revoke all on function public.claim_daily_reward(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.claim_daily_reward(uuid,uuid,jsonb) to service_role;
 
 -- Latest source: 56-christmas-deer.sql (public.owner_state). Winter Supporter is listed among owned looks, and a 'season-pass'
 -- title the owner no longer owns is left out of titles. Its grants are kept.

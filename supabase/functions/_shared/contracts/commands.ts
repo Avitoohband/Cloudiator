@@ -119,8 +119,12 @@ export type SendFeedbackValue = { feedbackId: number; leftToday: number };
  * gladiator's sales of earlier game days).
  */
 export type BuyBackValue = { itemId: string; moneyDebit: number };
-/** The wallet gains gold + salvageSoldFor; salvage counts the units placed in the bag. */
-export type DailyRewardValue = { day: number; gold: number; renown: number; salvage: number; salvageSoldFor: number; nextDayAtMs: number };
+/**
+ * The wallet gains gold + salvageSoldFor + potionsSoldFor; salvage, staminaPotions and healthPotions count the units placed in the
+ * bag (2.0.2, M50: Day 7's supply chest; the potion keys are absent on receipts from before M50, and read as 0).
+ */
+export type DailyRewardValue = { day: number; gold: number; renown: number; salvage: number; salvageSoldFor: number; nextDayAtMs: number;
+  staminaPotions?: number; healthPotions?: number; potionsSoldFor?: number };
 export type SeasonPassValue = { seasonId: string; milestoneId?: SeasonRewardSku };
 export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; drunkToday: number; nextGameDayAtMs: number };
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };

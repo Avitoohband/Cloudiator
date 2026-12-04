@@ -152,7 +152,8 @@ function incomeTrace(profile: ReturnType<typeof sampleProfile>, schedule: Schedu
     const slots = plannedSlots(day, schedule, gamesPerUtcDay, dungeonId !== null);
     const active = slots[0] !== 'rest';
     streak = active ? (streak === 0 ? 1 : nextStreakDay(streak)) : 0;
-    const reward = streak ? dailyRewardOf(streak) : null;
+    // 2.0.2: the daily gold at the profile's level (Day 7's potions are not modelled; its salvage is, as loot).
+    const reward = streak ? dailyRewardOf(streak, profile.level) : null;
     const dailyLoot: LootGrant[] = reward?.salvage ? [{ catalogId: CATALOG_V1.salvage.id, origin: 'expedition',
       catalogVersion: CATALOG_V1.version, quantity: reward.salvage }] : [];
     let sell = (reward?.gold ?? 0) + liquidation(dailyLoot);

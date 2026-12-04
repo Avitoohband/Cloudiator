@@ -216,6 +216,48 @@ before enabling checkout through the approved payments procedure. A sale end out
 The ended pass remains readable after grace. Removing that preview is an operator change to `status='hidden'` after `claims_end_at`.
 A future pass needs its own approved name, product and unique reward variants.
 
+## Christmas skins each December
+
+Since M49 (Patch 2.0.2) three event skins, the Saturnalia Reveler, the Frostbell Legionary and the Yule Night Watch
+(`skin:saturnalia-reveler`, `skin:frostbell-legionary`, `skin:yule-night-watch`), sell at 299 USD minor units, one per account,
+only while that year's `christmas-<year>` event is published and on sale: 1 December 00:00 to 1 January 00:00 UTC, 31 days
+(2,678,400 s, the longest window `cosmetic_events_window_check` allows). Owners keep them and can wear them all year. M49 ships
+`christmas-2026` as an unstaged draft, checkout paused, with the three offers; nothing is on sale until it is published. Each
+order is bound to the event it was reserved under (`private.event_offer_for`), so an order from an earlier December settles
+against that year's event.
+
+**Never publish a Christmas event while a 2.0.1 client is live:** its event parser rejects the new SKUs. Lantern Vigil and any
+other cosmetic event stay outside December: `publish_cosmetic_event` refuses a publication that overlaps another published event,
+so one event is on sale at a time. Stage and publish before 1 December: staging needs a start that has not passed, and publishing
+one that has not been reached.
+
+Each year, with Avi's go, as the database owner:
+
+1. Insert the year's draft and copy the three offers from the previous year (for 2026, M49's draft already has them):
+
+   ```sql
+   insert into private.cosmetic_events(id,title,preview)
+     select 'christmas-<year>',title,preview from private.cosmetic_events where id='christmas-<year-1>'
+     returning id,status,checkout_paused;
+   insert into private.cosmetic_event_offers(event_id,sku)
+     select 'christmas-<year>',sku from private.cosmetic_event_offers where event_id='christmas-<year-1>'
+     returning event_id,sku;
+   ```
+
+   Require one event row (`draft`, checkout paused, no title rule) and three offers. Offers can be added only to a draft.
+2. Stage the window with the approval reference:
+   `select private.stage_cosmetic_event('christmas-<year>', '<year>-12-01T00:00:00Z', '<year+1>-01-01T00:00:00Z', '<approval>');`
+   A window longer than 31 days is refused with 23514 and nothing changes.
+3. Publish before 1 December, on Avi's go: `select private.publish_cosmetic_event('christmas-<year>');` posts the Messages
+   announcement (title Christmas, the event's preview) and returns its id.
+4. Open the event's checkout: `select private.set_cosmetic_event_checkout_paused('christmas-<year>', false);` The global switch
+   (`payment_settings.checkout_enabled`) still applies.
+5. Read back through `crossovers_read`, as `service_role`: `select public.crossovers_read(null, null, null, null);` must show the
+   event `christmas-<year>` with the announcement's `messageId`, title Christmas, `titleId` null and the three offers at 299 USD;
+   until 1 December `phase: 'announced'` and `checkoutOpen: false`, from 1 December `phase: 'active'` and `checkoutOpen: true`
+   (with the global switch on). After 1 January it reads `'ended'` through its announcement, and a reservation answers `expired`
+   until the next year's event starts.
+
 ## Coupon operations
 
 Run issuance from a private terminal with the intended database owner's `CLOUDIATOR_DB_URL` set as in

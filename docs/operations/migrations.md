@@ -1,5 +1,95 @@
 # Local identity backend and migrations
 
+## Christmas skins each December (M49, patch 2.0.2), verified locally only
+
+`20261204080601_christmas_skins.sql` follows M48. It adds three event skins, the Saturnalia Reveler, the Frostbell Legionary and
+the Yule Night Watch, at $2.99 each, one per account, sold only while a yearly `christmas-<year>` event is on sale (1 December to
+1 January UTC), and ships the 2026 event as a paused, unstaged draft (Avi, 2026-12-03, design A;
+[design](../superpowers/specs/2026-12-03-patch-2-0-2-design.md), [roadmap](../ROADMAP.md), 2.0.2). SQL49 sold one event skin
+through one event: the product, price and look CHECKs and `is_event_skin_sku` named only the Copper Lantern, an event lasted at
+most 30 days, `cosmetic_event_offers` was keyed by SKU alone, so a SKU belonged to one event forever, and `reserve_payment_order`
+found a SKU's event by that key. The source is `supabase/sql/57-christmas-skins.sql` (SHA-256
+`3264fdd1ce6ad047299410f3ed8ec97f0c85d7a37412631e1f9978ab3e363b66`). The sealed migration SHA-256 is
+`248296232016d5603b47f6e3b2186e148b5f8ab3bbce0df5f415de8e54f741ed`. Evidence: parent `logs/p202-m49-20261204/`.
+
+- **What changes.** Five CHECKs, each dropped and added by name with the source's predicate: `entitlement_products_check` (from
+  SQL56) lists the four SKUs under `event-skin`; `paid_catalog_copper_lantern_price_check` (SQL49) becomes
+  `paid_catalog_event_skin_price_check` (299 for all four event skins); `gladiators_look_skin_check` and
+  `gladiators_look_skin_refund_check` (SQL49) admit the three ids; SQL49's inline window CHECK, named `cosmetic_events_check1` by
+  M44, becomes `cosmetic_events_window_check` with the same predicate and an upper bound of 2,678,400 s (31 days, 1 December to 1
+  January). `cosmetic_event_offers_pkey` becomes `(event_id, sku)`, so each year's event offers the same SKUs;
+  `cosmetic_event_offers_event_idx` (the key's prefix) is dropped and `cosmetic_event_offers_sku_idx` indexes the catalog foreign
+  key. `private.is_event_skin_sku` (SQL49) names the four SKUs. New `private.event_offer_for(sku, at_time)` (stable, invoker,
+  `search_path=""`, EXECUTE for `service_role` only) picks the event a reservation binds: published events first, then those
+  started by `at_time`, the latest start first, then the rest by id; null when no event offers the SKU. Rows: three `event-skin`
+  products, three catalog rows (299 USD, no renown price, one per account, sort 24–26), the `christmas-2026` draft (title
+  Christmas, the Messages preview, no title rule, checkout paused) and its three offers. Restatements, each from its latest source
+  with only the Christmas skins added: `reserve_payment_order` (SQL49) binds `event_offer_for(c.sku, sale_at)` instead of the one
+  offer a SKU had; `set_looks` (SQL56) admits the three ids. Settlement (`apply_payment_outcome`), the provider guard, the
+  reconciler and `crossovers_read` already key every order by the event it bound at reservation, so they are unchanged. The shared
+  skins domain (`SKINS`, `EVENT_SKIN_SKUS`, `isEventSkinSku`; Task 7) already names the three skins.
+- **Generation.** The labelled stack was reset to M48 (`db reset --local --no-seed --yes`); its fingerprint (3,031 lines), access
+  audit (1,208 rows) and history (48 entries) matched the sealed M48 `replay2` files byte for byte. A rolled-back provenance check
+  (`provenance.mjs`) showed the latest sources' five CHECK predicates reproduce the installed definitions, and `bodies.mjs` that
+  the installed `is_event_skin_sku` and `reserve_payment_order` equal SQL49's and `set_looks` SQL56's. SQL57 applied once through
+  the psql fallback; the fingerprint changed in exactly the intended 23 lines (a new function, three function hashes, three CHECK
+  definitions, two CHECKs replaced under new names, the key and its index, one index dropped and one added; ACLs, invoker and
+  `search_path=""` unchanged), the audit gained only `private.event_offer_for(text, timestamp with time zone)` EXECUTE for
+  `service_role`, history did not change, and source lint passed. CLI 2.120.0 ran `db pull christmas_skins --local --schema
+  public,private --diff-engine pg-delta --yes` (08:06:00–08:06:08 UTC, image list unchanged). The 246-line draft (SHA-256
+  `04a8ced7…87c3a88b`) dropped the event index, the key and five CHECKs, created the four functions (each body byte-identical to
+  the source's), added the key and the five deparsed CHECKs, created the SKU index and gave `event_offer_for` four role-by-role
+  revokes and grants; it had no data statements.
+- **Completion** (`complete-m49.mjs`): a provenance header; the source's sections 1–5 verbatim (the CHECKs as the source writes
+  them, the M25 lesson; the key and indexes; `is_event_skin_sku` and `event_offer_for` with the source's ACLs; the four inserts)
+  in place of the generated drops and adds, the generated copies of the two functions and the four generated ACL statements; the
+  two restated functions as generated, in the generated order (`reserve_payment_order`, `set_looks`), each followed by its source
+  revoke and grant; the schema reload last. No CHECK calls a function. 267 lines, LF.
+- **Replay.** Two clean M01–M49 resets each matched the source-applied fingerprint (3,032 lines) and audit (1,209 rows) byte for
+  byte and added exactly M49 to history (49 entries). Lint passed; advisors gave 125 INFO and no WARN or ERROR, as M48, the only
+  difference being the `unused_index` notice that moved from the dropped `cosmetic_event_offers_event_idx` to the new
+  `cosmetic_event_offers_sku_idx`. Readback: the four functions' bodies equal SQL57's and M49's, invoker, `search_path=""`, each
+  `{postgres=X/postgres,service_role=X/postgres}`; the four event-skin products and catalog rows; `christmas-2026` a paused draft
+  with three offers beside Lantern Vigil's one; `event_offer_for` answers `christmas-2026` for the three SKUs and `lantern-vigil`
+  for the Copper Lantern; no public or private function, CHECK or view naming the Copper Lantern without the three skins.
+- **Tests.** `tests/db/crossovers.test.ts` adds `describe('SQL57 Christmas skins (M49)')`: `christmas_skins_ship_dormant` (the
+  products and catalog rows, the paused draft with the exact preview, the shop catalog without them, no event read, each
+  reservation `invalid`), `event_window_allows_31_days` (31 days stages, a second longer and a Lantern Vigil window under a day
+  are refused with 23514, Lantern Vigil keeps 14 days), `christmas_sale_follows_its_event` (each SKU reserves and binds
+  `christmas-2026`; paused, then expired with the event; the read lists the three offers),
+  `event_offer_for_picks_this_years_event`, `next_december_reuses_the_skus` (a `christmas-2027` draft takes the same offers, a
+  31-day window and publishes; reservations bind it; a 2026 buyer gets `owned`), `old_year_order_settles_against_its_own_event` (a
+  2026 order authorized in time pays after 2027 opens; one whose capture was refused after the 2026 end, and one authorized after
+  it, go to review), `wears_christmas_skins_only_when_owned` (owner read, world actor and public profile),
+  `refund_clears_a_worn_christmas_skin`, `no_installed_skin_list_misses_christmas` (the six definitions pinned by name),
+  `event_skin_lists_agree` (`private.is_event_skin_sku` equals the shared `isEventSkinSku` for every `SKINS` SKU) and the
+  file-only "ships M49…". `published()` and `eventReserve()` take an event id and a SKU, defaulting to Lantern Vigil's.
+  `tests/db/access-matrix.test.ts` pins the new EXECUTE. On M48 the twelve new cases failed, all for the missing skins, event,
+  function or file (`db-red-on-m48.log`, rerun as `db-red-on-m48-rerun.log`). "Ships M49…" failed on the as-generated draft and on
+  each of 21 mutants, the file then restored byte for byte (`mutation.log`). `tests/db/economy.test.ts` `reapplyEconomy()` ends
+  with `[57, 'christmas-skins']`: without it the chain left `reserve_payment_order` and `set_looks` with SQL49's and SQL56's
+  bodies (control run). Edge served the Design worktree with fake PayPal and settled before each suite (worker 401, StartedAt
+  stable during it). Focused DB (13 files): 273/273. Full DB: 1,136/1,136 in 72 files (795 s), with
+  `CLOUDIATOR_EDGE_ENV=.env.edge.fake.local`. Vitest 4,589/4,589 in 327 files; typecheck passed (TypeScript, eight Edge entrypoint
+  checks, six Deno tests).
+- **Deviations from the workflow.** The brief says M45 named the window CHECK; M44 (`content_2_0`) did. The first source run
+  (`db-green-on-source.log`) failed its file cleanup: the new `fighter()` helper creates a gladiator through the normal creation
+  command, which commits, and its account was in the set the file deletes at the end; the helper now leaves those accounts, as
+  `tests/db/coupons.test.ts` does, and the rerun (`db-green-on-source-2.log`) failed only "ships M49…", before the file existed.
+  The RED runs did not reach that helper. "Ships M49…" and its mutants ran through `scripts/test-db.mjs -t` directly (a file-only
+  case; the other 18 skipped), as M48's mutation run did. Every script was hashed before its first use and after each fix
+  (`reader-hashes.txt`); one entry at 07:57:59 has no hash line (the first `bodies.mjs` derivation wrote nothing).
+- **Release** (each step needs Avi's go): with M48 in linked history, `db push --dry-run --skip-vault --agent no --output-format
+  json` must list exactly M49 (`dryRun` true, `upToDate` false, empty `seeds` and `roles`), then `db push --skip-vault`; verify it
+  in linked history. Push in a quiet window: the CHECK and key replacements take ACCESS EXCLUSIVE on `entitlement_products`,
+  `paid_catalog`, `gladiators`, `cosmetic_events` and `cosmetic_event_offers` while they check the existing rows or rebuild the
+  key. Then deploy `game-command`, `payment-checkout`, `payment-webhook` and `payment-reconcile`, which bundle the shared skins
+  domain. Pushing M49 is safe for the 2.0.1 client while `christmas-2026` is a draft: the event read answers no event, and the
+  Supporter shop read (`supporter_shop_v2`) does not list the three skins. Read-back: three `event-skin` rows besides the Copper
+  Lantern in `private.entitlement_products`, `select status, checkout_paused from private.cosmetic_events where
+  id='christmas-2026'` is `draft`, `true`, with three offers. Publish only after the 2.0.2 client is live (the 2.0.1 event parser
+  rejects the new SKUs), as in [Christmas skins each December](payments.md#christmas-skins-each-december).
+
 ## Christmas deer and an early pass sale end (M48, patch 2.0.2), verified locally only
 
 `20261203150959_christmas_deer.sql` follows M47. It adds the Christmas deer, a pet with no combat bonus, as the Winter pass's last

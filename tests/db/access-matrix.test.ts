@@ -289,6 +289,7 @@ const SERVICE_ROLE = [
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
   'function private.economy_tournament_slot(bigint): EXECUTE',
   'function private.evening_rating_gain(bigint, bigint): EXECUTE',
+  'function private.event_offer_for(text, timestamp with time zone): EXECUTE',
   'function private.event_sale_refusal(text, timestamp with time zone): EXECUTE',
   'function private.expedition_rewards(uuid, jsonb): EXECUTE',
   'function private.expire_seller_listings(uuid, bigint): EXECUTE',

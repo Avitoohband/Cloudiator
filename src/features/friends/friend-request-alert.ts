@@ -20,8 +20,8 @@ export function newIncomingRequests(seen: ReadonlySet<string>, rows: readonly Fr
 /**
  * One account's alert. The first read records every id and stays silent; later, a hidden tab's read records the new ids silently,
  * and a visible one records them, plays the sound once and returns the newest new request (null when there is none). A request
- * older than the newest notification already read is not new: it was there before (a later page of Notifications, or an older
- * row moving up into the first page), so it is only recorded.
+ * older than the newest request already read is not new: it was there before (a later page of Notifications, or an older row
+ * moving up into the first page), so it is only recorded. Only requests set that bar: a newer row of another kind hides none.
  */
 export function createFriendRequestAlert(play: (effect: EffectId) => void) {
   const seen = new Set<string>();
@@ -32,7 +32,7 @@ export function createFriendRequestAlert(play: (effect: EffectId) => void) {
       const fresh = newIncomingRequests(seen, rows).filter(row => row.createdAtMs >= newest);
       for (const row of rows) {
         seen.add(row.id);
-        newest = Math.max(newest, row.createdAtMs);
+        if (row.status === 'incoming-request') newest = Math.max(newest, row.createdAtMs);
       }
       if (first) { first = false; return null; }
       if (hidden || fresh.length === 0) return null;

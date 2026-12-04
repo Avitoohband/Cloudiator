@@ -67,6 +67,17 @@ describe('friend request alert', () => {
     expect(play).toHaveBeenCalledTimes(1);
   });
 
+  it('newer_rows_of_other_kinds_hide_no_request', () => {
+    // Only requests set the bar: a newer sent request, friend, spar invite or replay does not hide a request read after it.
+    const { play, alert: watch } = alert();
+    watch.observe([OLD], false);
+    const others: FriendRow[] = [row('outgoing', 'outgoing-request', AT + 9_000), row('friend', 'friend', AT + 9_000),
+      row('spar', 'incoming-spar', AT + 9_000), row('replay', 'replay-ready', AT + 9_000)];
+    expect(watch.observe([...others, OLD], false)).toBeNull();
+    expect(watch.observe([...others, NEW, OLD], false)).toEqual(NEW);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
   it('lists the unseen incoming requests, newest first', () => {
     const rows = [NEW, row('friend', 'friend', AT + 9_000), OLD, NEWER];
     expect(newIncomingRequests(new Set([OLD.id]), rows)).toEqual([NEWER, NEW]);

@@ -403,10 +403,10 @@ test.describe('Game Info by the page', () => {
     const bar = pagesBar(panel);
     const label = bar.locator('b').first();
     // Combat (the 6th) is chosen, on page 2: the active option is Combat. PageDown turns to page 3 (topics 11-15): the active option is its first.
-    await expect(label).toHaveText('Page 2 of 4');
+    await expect(label).toHaveText(`Page 2 of ${Math.ceil(wiki.entries.length / 5)}`);
     await expect(list).toHaveAttribute('aria-activedescendant', await list.getByRole('option', { selected: true }).getAttribute('id') as string);
     await bar.getByRole('button', { name: 'Next page', exact: true }).click();
-    await expect(label).toHaveText('Page 3 of 4');
+    await expect(label).toHaveText(`Page 3 of ${Math.ceil(wiki.entries.length / 5)}`);
     const first = list.getByRole('option').first();
     await expect(list).toHaveAttribute('aria-activedescendant', await first.getAttribute('id') as string);
     await expect(first).toContainText(wiki.entries[10].title);
@@ -414,7 +414,7 @@ test.describe('Game Info by the page', () => {
     // ArrowDown steps from the active option: the second topic of the page is chosen, the page stays, and the active option is on it.
     await list.focus();
     await page.keyboard.press('ArrowDown');
-    await expect(label).toHaveText('Page 3 of 4');
+    await expect(label).toHaveText(`Page 3 of ${Math.ceil(wiki.entries.length / 5)}`);
     await expect(panel.getByRole('article', { name: wiki.entries[11].title })).toBeVisible();
     const second = list.getByRole('option').nth(1);
     await expect(second).toHaveAttribute('aria-selected', 'true');
@@ -477,9 +477,9 @@ test.describe('Game Info by the page', () => {
     const panel = page.getByRole('dialog', { name: 'Game Info' });
     const list = panel.getByRole('listbox', { name: 'Wiki topics' });
     const bar = pagesBar(panel), label = bar.locator('b').first();
-    await expect(label).toHaveText('Page 2 of 4');
+    await expect(label).toHaveText(`Page 2 of ${Math.ceil(wiki.entries.length / 5)}`);
     await bar.getByRole('button', { name: 'Next page', exact: true }).click();
-    await expect(label).toHaveText('Page 3 of 4');
+    await expect(label).toHaveText(`Page 3 of ${Math.ceil(wiki.entries.length / 5)}`);
     await expect(list).toBeFocused();
     const first = list.getByRole('option').first();
     await expect(first).toHaveAttribute('aria-selected', 'false');
@@ -489,40 +489,41 @@ test.describe('Game Info by the page', () => {
     await expect(list).toBeFocused();
     // Space does the same on page 1, whose first topic is active after the turn.
     await bar.getByRole('button', { name: 'Go to page 1', exact: true }).click();
-    await expect(label).toHaveText('Page 1 of 4');
+    await expect(label).toHaveText(`Page 1 of ${Math.ceil(wiki.entries.length / 5)}`);
     await expect(list).toBeFocused();
     await page.keyboard.press('Space');
     await expect(panel.getByRole('article', { name: wiki.entries[0].title })).toBeVisible();
     await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
-    await expect(label).toHaveText('Page 1 of 4');
+    await expect(label).toHaveText(`Page 1 of ${Math.ceil(wiki.entries.length / 5)}`);
   });
 
   // Final review M7 (ruled): reading text keeps its scroll. With the focus in the Wiki's text (its tab panel, the article), PageDown scrolls it;
   // the page keys turn the topics only from the topic list or its bar.
   test('PageDown scrolls the Wiki article from its text, and turns the topics from the list and its bar', async ({ page }) => {
+    const wiki = draft('wiki');
     await page.setViewportSize({ width: 1280, height: 520 });
     await page.goto('/game/?mode=fixture&info=draft');
     await cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
     const panel = page.getByRole('dialog', { name: 'Game Info' });
     const text = panel.getByRole('tabpanel', { name: 'Wiki' });
     const bar = pagesBar(panel), label = bar.locator('b').first();
-    await expect(label).toHaveText('Page 2 of 4');
+    await expect(label).toHaveText(`Page 2 of ${Math.ceil(wiki.entries.length / 5)}`);
     const scroll = () => text.evaluate(element => ({ top: element.scrollTop, room: element.scrollHeight - element.clientHeight }));
     expect((await scroll()).room, 'the article is taller than its panel').toBeGreaterThan(40);
     await text.focus();
     await page.keyboard.press('PageDown');
     await expect.poll(async () => (await scroll()).top).toBeGreaterThan(0);
-    await expect(label).toHaveText('Page 2 of 4');
+    await expect(label).toHaveText(`Page 2 of ${Math.ceil(wiki.entries.length / 5)}`);
     await page.keyboard.press('PageUp');
     await expect.poll(async () => (await scroll()).top).toBe(0);
-    await expect(label).toHaveText('Page 2 of 4');
+    await expect(label).toHaveText(`Page 2 of ${Math.ceil(wiki.entries.length / 5)}`);
     // The topic list and its bar turn the topics.
     await panel.getByRole('listbox', { name: 'Wiki topics' }).focus();
     await page.keyboard.press('PageDown');
-    await expect(label).toHaveText('Page 3 of 4');
+    await expect(label).toHaveText(`Page 3 of ${Math.ceil(wiki.entries.length / 5)}`);
     await bar.getByRole('button', { name: 'Previous page', exact: true }).focus();
     await page.keyboard.press('PageUp');
-    await expect(label).toHaveText('Page 2 of 4');
+    await expect(label).toHaveText(`Page 2 of ${Math.ceil(wiki.entries.length / 5)}`);
   });
 
   test('Future Updates keeps repeated PageDown and PageUp on its bar and leaves entry text scrolling', async ({ page }) => {
@@ -576,7 +577,7 @@ test.describe('Game Info by the page', () => {
     await page.goto('/game/?mode=fixture&info=draft');
     await cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
     const panel = page.getByRole('dialog', { name: 'Game Info' });
-    await expect(pagesBar(panel).locator('b').first()).toHaveText('Page 2 of 4');
+    await expect(pagesBar(panel).locator('b').first()).toHaveText(`Page 2 of ${Math.ceil(wiki.entries.length / 5)}`);
     const show = panel.getByRole('combobox', { name: 'Rows per page' });
     await show.focus();
     await page.keyboard.press('ArrowDown');

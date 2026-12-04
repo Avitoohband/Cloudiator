@@ -5,6 +5,7 @@ import type { BattleLog, RevealedStage, RevealedTimeline } from '../../supabase/
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
 import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
+import { dailyGold } from '../../supabase/functions/_shared/domain/daily-reward';
 import { MENUS } from '../../src/features/shell/menus';
 import { ARENA_OWNER } from '../fixtures/arena-build';
 import { itemFixture, ownerFixture, worldFixture } from '../fixtures/domain';
@@ -174,7 +175,7 @@ test.describe('release accessibility in the fixture preview', () => {
     await expect(gift).toBeFocused();
     await press('Enter');
     const daily = page.getByRole('dialog', { name: 'Day 3 of 7', exact: true });
-    await expect(daily.getByRole('button', { name: 'Claim 15 gold', exact: true })).toBeFocused();
+    await expect(daily.getByRole('button', { name: `Claim ${dailyGold(15, 1)} gold`, exact: true })).toBeFocused();
     await press('Escape');
     await expect(daily).toHaveCount(0);
     await expect(gift).toBeFocused();

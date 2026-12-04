@@ -78,6 +78,21 @@ it('animates the Ember hound in idle, walk and sit loops with both source facing
   expect(manifest.directions.nw).toEqual({ source: 'ne', flipX: true });
 });
 
+// Patch 2.0.2 (SQL58): the Winter pass's title and skin rewards each have an icon frame (neither is a Look the camp draws).
+it('draws Winter Supporter and the Frostbell Legionary as palette-locked 16x16 reward icons', () => {
+  const title = sprite('icons', 'winter-supporter');
+  expect([title.frame.w, title.frame.h]).toEqual([16, 16]);
+  for (const colour of ['crimson2', 'gold2', 'white']) expect(title.colours, `winter-supporter: ${colour}`).toContain(colour);
+  const skin = sprite('icons', 'frostbell-legionary');
+  expect([skin.frame.w, skin.frame.h]).toEqual([16, 16]);
+  for (const colour of ['crimson2', 'snow1', 'gold2']) expect(skin.colours, `frostbell-legionary: ${colour}`).toContain(colour);
+  expect(hash(title.canvas.data)).not.toBe(hash(skin.canvas.data));
+  expect(manifest.icons['winter-supporter']).toBe('winter-supporter');
+  expect(manifest.icons['frostbell-legionary']).toBe('frostbell-legionary');
+  expect(manifest.looks?.['winter-supporter']).toBeUndefined();
+  expect(manifest.looks?.['frostbell-legionary']).toBeUndefined();
+});
+
 it('maps the Christmas deer to a palette-locked icon with its red scarf, gold bell and red nose', () => {
   expect(manifest.looks?.['christmas-deer']).toEqual({ icon: 'christmas-deer', pet: 'christmas-deer' });
   const icon = sprite('icons', 'christmas-deer');

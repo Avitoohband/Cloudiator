@@ -84,7 +84,7 @@ export function ShowoffCard({ profile, looks = showoffLooksOf(profile.actor.look
   const league = capital(actor.league), title = wornTitleText(actor.title, profile.prestige);
   const titles = showoffTitles(profile.titles, actor.title), lookLine = looksText(looks);
   const titleTotal = TITLE_CATALOG.filter(entry =>
-    !['pioneer-release', 'event-expedition-days', 'deep-depth-30'].includes(entry.measure) || profile.titles.includes(entry.id)).length;
+    !['pioneer-release', 'event-expedition-days', 'deep-depth-30', 'season-pass'].includes(entry.measure) || profile.titles.includes(entry.id)).length;
   const banner = looks.banner ? bannerFrames[looks.banner]?.frame : null;
   const pet = manifest.pets.find(entry => entry.id === looks.pet);
   const petFrame = pet ? petAnimations[pet.animations.sit.se]?.frames[0] : null;

@@ -10,7 +10,9 @@ import type { SavePveRoleCommand } from './roles.ts';
 import type { RaidsCommand } from './raids.ts';
 import type { RotationCommand } from './rotations.ts';
 
-export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer'] as const;
+/** The Winter pass's seven milestone ids in milestone order (patch 2.0.2, SQL58: Winter Supporter and the Frostbell Legionary). */
+export const SEASON_REWARDS = ['oak-banner', 'pine-banner', 'winter-supporter', 'ember-banner', 'skin:frostbell-legionary', 'ember-hound',
+  'christmas-deer'] as const;
 export type SeasonRewardSku = typeof SEASON_REWARDS[number];
 export const BANNER_LOOKS = ['none', 'arena', 'supporter', 'oak-banner', 'pine-banner', 'ember-banner'] as const;
 export const PET_LOOKS = ['none', 'camp-dog', 'ember-hound', 'christmas-deer'] as const;

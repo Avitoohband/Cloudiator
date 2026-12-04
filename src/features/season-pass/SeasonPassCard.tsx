@@ -52,7 +52,8 @@ export function SeasonSignIn() {
 
 export function RewardPreview({ reward, children, nameId }: { reward: SeasonReward; children?: ReactNode; nameId?: string }) {
   return <li className={styles.reward} data-season-reward={reward.sku}>
-    <span className={styles.icon}><AtlasIcon frame={reward.sku} size={32} /></span>
+    <span className={styles.icon}><AtlasIcon frame={SEASON_REWARDS[reward.sku].icon} size={32}
+      data={{ 'data-reward-icon': SEASON_REWARDS[reward.sku].icon }} /></span>
     <span><strong id={nameId}>{SEASON_REWARDS[reward.sku].name}</strong><br /><span className={styles.muted}>Day {reward.requiredDays}</span></span>
     {children}
   </li>;
@@ -67,7 +68,8 @@ function RewardRow({ reward, trackOwned, reached, claim, onLooks }: {
     <div className={styles.rewardAction}>
       {reward.claimed && !pending ? <>
         <span className={styles.claimed}><span aria-hidden="true">✓ </span>{TEXT.claimed}</span>
-        {onLooks && <button type="button" className={styles.link} data-season-result={reward.sku} aria-describedby={nameId} onClick={onLooks}>{TEXT.looks}</button>}
+        {onLooks && SEASON_REWARDS[reward.sku].kind !== 'title' && <button type="button" className={styles.link} data-season-result={reward.sku}
+          aria-describedby={nameId} onClick={onLooks}>{TEXT.looks}</button>}
       </> : (reward.claimable || pending) && claim ? <button className={styles.button} type="button" data-season-claim={reward.sku}
         aria-label={`${TEXT.claimReward}, ${name}`} aria-disabled={claim.pending !== null || undefined}
         aria-busy={pending || undefined} onClick={() => void claim.claim(reward.sku)}>{pending ? TEXT.claiming : TEXT.claimReward}</button>

@@ -3,7 +3,7 @@ import type { OwnerState } from '@contracts/reads';
 import { isSeasonPassSku, skuName, type Sku } from '@contracts/payments';
 import type { GameGateway } from '@/lib/api/gateway';
 import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
-import type { SeasonPass } from '@/lib/api/season-pass';
+import { SEASON_REWARDS, type SeasonPass } from '@/lib/api/season-pass';
 import { RewardPreview, SeasonReadError, SeasonSignIn } from './SeasonPassCard';
 import { PASS_TEXT as TEXT, passPrice, reachableMilestones, seasonUtcBoundary } from './season-pass-text';
 import { useCheckout, type PayPalReturn } from '../supporter/useCheckout';
@@ -39,7 +39,7 @@ export function SeasonProduct({ pass, sku = pass?.season?.sku, focus, onBack, ch
   const finale = offer ? rewards.at(-1) : undefined;
   return <article className={offer ? `${styles.shop} ${styles.offer}` : styles.shop} aria-labelledby={id} data-sku={sku} data-season-product="">
     {offer && season && <p className={styles.tag}>{`${TEXT.pass} · until ${untilDay(Date.parse(season.salesEndAt))}`}</p>}
-    {finale && <div className={styles.art} aria-hidden="true"><AtlasIcon frame={finale.sku} size={64} /></div>}
+    {finale && <div className={styles.art} aria-hidden="true"><AtlasIcon frame={SEASON_REWARDS[finale.sku].icon} size={64} /></div>}
     <h3 id={id} ref={heading} tabIndex={-1}>{productName(season, sku)}</h3>
     {season && pass && <>
       <ul className={styles.rewards}>

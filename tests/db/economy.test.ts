@@ -94,7 +94,10 @@ async function reapply(source: string) {
  * SQL53 follows the weapon retune to restore the payment and raid security definitions. SQL54 (2.0.1) restores the title rules
  * with Quality Evaluation Lead, which re-committing SQL22, SQL23 and SQL24 rolls back to fewer rules. SQL57 (2.0.2) restores
  * reserve_payment_order (the event event_offer_for picks) and set_looks (the Christmas skins), which re-committing SQL36, SQL40, SQL41,
- * SQL49 and SQL56 rolls back to an offer found by its SKU alone and no Christmas skins. New tables, rollout metadata,
+ * SQL49 and SQL56 rolls back to an offer found by its SKU alone and no Christmas skins. SQL58 (2.0.2) restores the Winter pass's
+ * title and skin in the title source check, title rules, award_titles, wear_title, the pass guard, the season Looks clearing,
+ * revoke_entitlement and owner_state, which re-committing SQL22-24, SQL32, SQL36 and SQL40-57 rolls back to a pass without
+ * Winter Supporter or the Frostbell Legionary. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -105,7 +108,8 @@ async function reapplyEconomy() {
   const restatementChain = [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [42, 'pve30'],
     [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
-    [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins']] as const;
+    [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
+    [58, 'winter-pass-daily-reward']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');

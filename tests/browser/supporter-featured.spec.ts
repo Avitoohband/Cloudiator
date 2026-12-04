@@ -18,7 +18,9 @@ const CHRISTMAS = [['skin:saturnalia-reveler', 'Saturnalia Reveler'], ['skin:fro
 const rewards = [
   { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
   { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
+  { track: 'cosmetic', milestoneId: 'winter-supporter', requiredDays: 1, sku: 'winter-supporter' },
   { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+  { track: 'cosmetic', milestoneId: 'skin:frostbell-legionary', requiredDays: 14, sku: 'skin:frostbell-legionary' },
   { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
   { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
 ] as const;

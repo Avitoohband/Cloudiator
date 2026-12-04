@@ -1,19 +1,27 @@
 import { isPaymentUuid, isSeasonPassSku, type Sku } from '@contracts/payments';
 
+/**
+ * The Winter pass's seven rewards in milestone order: what each is (`kind`) and its icon frame (`icon`). Patch 2.0.2 (SQL58) adds
+ * Winter Supporter, a title, and the Frostbell Legionary, a skin also sold in the Supporter shop.
+ */
 export const SEASON_REWARDS = {
-  'oak-banner': { track: 'free', requiredDays: 7, name: 'Oak banner' },
-  'pine-banner': { track: 'free', requiredDays: 21, name: 'Pine banner' },
-  'ember-banner': { track: 'cosmetic', requiredDays: 7, name: 'Ember banner' },
-  'ember-hound': { track: 'cosmetic', requiredDays: 21, name: 'Ember hound' },
-  'christmas-deer': { track: 'cosmetic', requiredDays: 25, name: 'Christmas deer' },
+  'oak-banner': { track: 'free', requiredDays: 7, name: 'Oak banner', kind: 'banner', icon: 'oak-banner' },
+  'pine-banner': { track: 'free', requiredDays: 21, name: 'Pine banner', kind: 'banner', icon: 'pine-banner' },
+  'winter-supporter': { track: 'cosmetic', requiredDays: 1, name: 'Winter Supporter', kind: 'title', icon: 'winter-supporter' },
+  'ember-banner': { track: 'cosmetic', requiredDays: 7, name: 'Ember banner', kind: 'banner', icon: 'ember-banner' },
+  'skin:frostbell-legionary': { track: 'cosmetic', requiredDays: 14, name: 'Frostbell Legionary', kind: 'skin', icon: 'frostbell-legionary' },
+  'ember-hound': { track: 'cosmetic', requiredDays: 21, name: 'Ember hound', kind: 'pet', icon: 'ember-hound' },
+  'christmas-deer': { track: 'cosmetic', requiredDays: 25, name: 'Christmas deer', kind: 'pet', icon: 'christmas-deer' },
 } as const;
 export type SeasonRewardSku = keyof typeof SEASON_REWARDS;
-/** The pass's pet rewards; every other reward is a banner. */
-export type SeasonPet = 'ember-hound' | 'christmas-deer';
-export type SeasonBanner = Exclude<SeasonRewardSku, SeasonPet>;
+export type SeasonRewardKind = 'banner' | 'pet' | 'skin' | 'title';
+type RewardOfKind<K extends SeasonRewardKind> = { [S in SeasonRewardSku]: typeof SEASON_REWARDS[S]['kind'] extends K ? S : never }[SeasonRewardSku];
+/** The pass's pet rewards and its banner rewards. The title and the skin are neither. */
+export type SeasonPet = RewardOfKind<'pet'>;
+export type SeasonBanner = RewardOfKind<'banner'>;
 export type SeasonTrack = 'free' | 'cosmetic';
 export type SeasonSku = Extract<Sku, `season-pass-${string}`>;
-export type SeasonReward = { track: SeasonTrack; milestoneId: SeasonRewardSku; requiredDays: 7 | 21 | 25; sku: SeasonRewardSku };
+export type SeasonReward = { track: SeasonTrack; milestoneId: SeasonRewardSku; requiredDays: 1 | 7 | 14 | 21 | 25; sku: SeasonRewardSku };
 export type SeasonMilestone = SeasonReward & { claimed: boolean; claimable: boolean };
 type Phase = 'empty' | 'sale' | 'active' | 'grace' | 'archived';
 export type SeasonPass = {
@@ -28,8 +36,8 @@ export type SeasonPass = {
 };
 
 export const isSeasonReward = (value: unknown): value is SeasonRewardSku => typeof value === 'string' && Object.hasOwn(SEASON_REWARDS, value);
-export const isSeasonPet = (value: unknown): value is SeasonPet => value === 'ember-hound' || value === 'christmas-deer';
-export const isSeasonBanner = (value: unknown): value is SeasonBanner => isSeasonReward(value) && !isSeasonPet(value);
+export const isSeasonPet = (value: unknown): value is SeasonPet => isSeasonReward(value) && SEASON_REWARDS[value].kind === 'pet';
+export const isSeasonBanner = (value: unknown): value is SeasonBanner => isSeasonReward(value) && SEASON_REWARDS[value].kind === 'banner';
 
 const phases: readonly Phase[] = ['empty', 'sale', 'active', 'grace', 'archived'];
 const dayMs = 86_400_000;
@@ -53,7 +61,7 @@ function parseRewards(value: unknown): SeasonReward[] {
   });
 }
 
-/** Accept only the published five milestones and the bounded server-calculated progress. */
+/** Accept only the published seven milestones and the bounded server-calculated progress. */
 export function parseSeasonPass(raw: unknown): SeasonPass {
   if (!record(raw) || !phases.includes(raw.phase as Phase) || !utcDate(raw.utcDay)
     || !integer(raw.remainingDays, 28) || typeof raw.checkoutOpen !== 'boolean') throw unavailable();

@@ -27,7 +27,7 @@ describe('the picker', () => {
     expect(pickerCounts(aster())).toEqual({ earned: 8, all: 36 });
     expect(pickerCounts({ titles: [] })).toEqual({ earned: 0, all: 36 });
     expect(pickerCounts(withAsterAward(aster()))).toEqual({ earned: 9, all: 37 });
-    expect(TITLES_V1).toHaveLength(40);
+    expect(TITLES_V1).toHaveLength(41);
   });
 
   it('lists Pioneer after Founder only when held, in both picker tabs and their counts', () => {
@@ -79,6 +79,25 @@ describe('the picker', () => {
     expect(pickerGroups(alone, 'all')[0].rows.map(r => r.id)).toEqual(['founder', 'old-guard', 'bannerman', 'quality-evaluation-lead']);
   });
 
+  // Patch 2.0.2 (SQL58): Winter Supporter, the Winter pass's title, is held only after a claim. Like a hand-given title, All lists it
+  // only to its holder, after QEL in Special.
+  it('winter_supporter_shown_only_when_held: All counts and lists it only once held', () => {
+    const rowsOf = (owner: OwnerState, view: 'earned' | 'all') => pickerGroups(owner, view).flatMap(g => g.rows);
+    const nonholder = aster();
+    expect(pickerCounts(nonholder)).toEqual({ earned: 8, all: 36 });
+    for (const view of ['earned', 'all'] as const) expect(rowsOf(nonholder, view).map(r => r.id), view).not.toContain('winter-supporter');
+    const winter = { id: 'winter-supporter', earnedAtMs: 1_796_000_000_000, activityId: null, source: 'season-pass' as const, detail: null };
+    const holder: OwnerState = { ...nonholder, titles: [...nonholder.titles, winter] };
+    expect(pickerCounts(holder)).toEqual({ earned: 9, all: 37 });
+    expect(rowsOf(holder, 'earned').find(r => r.id === 'winter-supporter')).toEqual({ id: 'winter-supporter', name: 'Winter Supporter',
+      rule: 'A Winter pass reward at 1 claimed day.', earned: true, progress: null, share: 1 });
+    expect(pickerGroups(holder, 'all')[0].rows.map(r => r.name)).toEqual(['Founder', 'Old Guard', 'Bannerman', 'Winter Supporter']);
+    // With every hand-given title held too, it follows QEL.
+    const award = { ...winter, source: 'award' as const };
+    const all: OwnerState = { ...holder, titles: [...holder.titles, ...['game-master', 'high-ground', 'quality-evaluation-lead'].map(id => ({ ...award, id }))] };
+    expect(pickerGroups(all, 'earned')[0].rows.map(r => r.name)).toEqual(['Founder', 'Game Master', 'High Ground', 'QEL', 'Winter Supporter']);
+  });
+
   it('lists the earned titles by family, in the families\' order, leaving out empty families', () => {
     const groups = pickerGroups(aster(), 'earned');
     expect(groups.map(g => [g.family, names(g.rows)])).toEqual([
@@ -100,7 +119,8 @@ describe('the picker', () => {
     expect(groups.map(g => g.family)).toEqual(['Special', 'Expeditions', 'Dungeons', 'Training', 'Arena', 'Tournaments', 'Seasons', 'Gear collection', 'Wealth']);
     const rows = groups.flatMap(g => g.rows);
     expect(rows.map(r => r.id)).toEqual(TITLE_FAMILIES.flatMap(family => TITLES_V1
-      .filter(title => title.family === family.id && !['game-master', 'high-ground', 'quality-evaluation-lead', 'pioneer'].includes(title.id))
+      .filter(title => title.family === family.id
+        && !['game-master', 'high-ground', 'quality-evaluation-lead', 'winter-supporter', 'pioneer'].includes(title.id))
       .map(title => title.id)));
     const row = (id: string) => rows.find(r => r.id === id)!;
     expect(row('pathfinder')).toEqual({ id: 'pathfinder', name: 'Pathfinder', rule: '50 expeditions won', earned: false, progress: '34 of 50', share: 0.68 });

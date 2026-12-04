@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { account, admin, anonymous, creation, resetIdentity, sql } from '../fixtures/db.ts';
 import { command, equip, settle } from '../fixtures/season-pass-db.ts';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
+import { STORED_COUNTERS } from '../../supabase/functions/_shared/domain/titles.ts';
 
 const sku = 'season-pass-winter';
 const invalid = { ok: false, code: 'invalid' };
@@ -107,9 +108,10 @@ async function visibleLooks(q: TransactionSql, gladiatorId: string) {
   return (await q`select actor->'looks' as looks from public.world_actor_reads where gladiator_id=${gladiatorId}::uuid`)[0].looks;
 }
 
+beforeEach(resetIdentity);
+afterAll(async () => { await sql.end(); });
+
 describe('Season pass (SQL40)', () => {
-  beforeEach(resetIdentity);
-  afterAll(async () => { await sql.end(); });
 
   it('ships dormant and keeps the preview and command RPCs backend-only', async () => {
     expect((await admin.rpc('season_pass_state', { actor_id: null })).data).toMatchObject({ season: null, progress: null, phase: 'empty', checkoutOpen: false });
@@ -181,8 +183,8 @@ describe('Season pass (SQL40)', () => {
       await clock(q, 0);
       const preview = await state(q);
       expect(preview).toMatchObject({ phase: 'sale', progress: null, remainingDays: 28, utcDay: '2040-01-01',
-        season: { id: seasonId, amountMinor: 499, rewards: [{ sku: 'oak-banner' }, { sku: 'pine-banner' }, { sku: 'ember-banner' },
-          { sku: 'ember-hound' }, { sku: 'christmas-deer' }] } });
+        season: { id: seasonId, amountMinor: 499, rewards: [{ sku: 'oak-banner' }, { sku: 'pine-banner' }, { sku: 'winter-supporter' },
+          { sku: 'ember-banner' }, { sku: 'skin:frostbell-legionary' }, { sku: 'ember-hound' }, { sku: 'christmas-deer' }] } });
       expect(await state(q, owner.id)).toMatchObject({ progress: { claimedDays: 0, dayClaimable: true } });
       await clock(q, 26, -1);
       expect(await state(q)).toMatchObject({ phase: 'sale', checkoutOpen: true, remainingDays: 3 });
@@ -466,24 +468,6 @@ describe('Season pass (SQL40)', () => {
   });
 
   // Patch 2.0.2 (SQL56, M48): the Christmas deer joins the cosmetic track at 25 claimed days, and the sale may end early.
-  it('cosmetic_track_has_three_rewards: the Ember banner at 7, the Ember hound at 21 and the Christmas deer at 25 claimed days', async () => {
-    await scenario(async (q, seasonId) => {
-      const cosmetic = [
-        { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
-        { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
-        { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
-      ];
-      expect((await state(q)).season.rewards).toEqual([
-        { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
-        { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' }, ...cosmetic]);
-      expect(await q`select milestone_id,required_days::int,reward_sku from private.season_pass_milestones
-        where season_id=${seasonId}::uuid and track_id='cosmetic' order by required_days`).toEqual(cosmetic.map(reward =>
-        ({ milestone_id: reward.milestoneId, required_days: reward.requiredDays, reward_sku: reward.sku })));
-      expect(await q`select product_type from private.entitlement_products where sku='christmas-deer'`)
-        .toEqual([{ product_type: 'season-reward' }]);
-    });
-  });
-
   it('deer_claims_at_25_days_once: 24 claimed days are refused, the 25th grants the deer once and a second claim replays', async () => {
     const owner = await fighter();
     await scenario(async (q, seasonId) => {
@@ -644,5 +628,291 @@ describe('Season pass (SQL40)', () => {
       expect(own.length, name).toBeGreaterThan(0);
       expect(code.slice(end, shipped[i + 1]?.start ?? code.length).match(/^(?:revoke|grant) [^;]*;/gm), name).toEqual(own);
     });
+  });
+});
+
+// Patch 2.0.2 (SQL58 part 1): a Winter pass worth buying. Winter Supporter, a title, at 1 claimed day and the Frostbell Legionary, the
+// $2.99 Christmas skin, at 14 join the cosmetic track. Both follow the pass: a refund or a revoked pass takes them off, a repurchase
+// gives them back, and a skin bought with PayPal stays the player's.
+const TITLE = 'winter-supporter';
+const FROSTBELL = 'skin:frostbell-legionary';
+type Fighter = Awaited<ReturnType<typeof fighter>>;
+
+/** Christmas 2026 on sale from yesterday (its announcement published, the event clock at its start), then the Frostbell Legionary
+ * bought with PayPal and paid, as tests/db/crossovers.test.ts buys an event skin. */
+async function buyFrostbell(q: TransactionSql, actorId: string) {
+  const at = Date.now() - dayMs;
+  const [announcement] = await q`insert into public.game_messages(kind,title,preview,body,action,published_at_ms)
+    select 'admin',e.title,e.preview,jsonb_build_array(jsonb_build_object('p',e.title)),'open-event',${at - 1}::bigint
+    from private.cosmetic_events e where e.id='christmas-2026' returning id::int as id`;
+  await q`update private.cosmetic_events set status='published',starts_at=to_timestamp(${at}::float8/1000),
+    ends_at=to_timestamp(${at + 31 * dayMs}::float8/1000),published_at=to_timestamp(${at - 1}::float8/1000),
+    message_id=${announcement.id},approval_ref='local fixture',checkout_paused=false where id='christmas-2026'`;
+  await q`select set_config('cloudiator.test.cosmetic_clock_ms',${String(at)},true)`;
+  await q.unsafe(`create or replace function private.cosmetic_event_now() returns timestamptz
+    language sql volatile security invoker set search_path='' as $$
+      select to_timestamp(current_setting('cloudiator.test.cosmetic_clock_ms')::double precision / 1000)
+    $$;`);
+  const [{ result }] = await q`select public.reserve_payment_order(${actorId}::uuid,${FROSTBELL}) as result`;
+  expect(result).toMatchObject({ ok: true, order: { sku: FROSTBELL, amountMinor: 299 } });
+  const orderId = result.order.id as string, providerOrderId = `ORDER-${randomUUID()}`;
+  expect(await attachOrder(q, orderId, providerOrderId)).toEqual({ ok: true });
+  expect(await startCapture(q, orderId, actorId)).toMatchObject({ captureKey: expect.any(String) });
+  const fact = { orderId, providerOrderId, captureId: `CAPTURE-${randomUUID()}`, environment: 'fake', kind: 'completed',
+    eventId: null, eventType: null, amountMinor: 299, currency: 'USD' };
+  const [settled] = await q`select public.apply_payment_outcome(${q.json(fact)}) as result`;
+  expect(settled.result).toMatchObject({ status: 'paid' });
+}
+
+async function wearTitle(q: TransactionSql, actorId: string, titleId: string | null) {
+  const operationId = randomUUID();
+  const [row] = await q`select public.wear_title(${actorId}::uuid,${operationId}::uuid,
+    ${q.json({ command: { kind: 'wear-title', operationId, titleId } })}) as result`;
+  return row.result;
+}
+
+async function wearSkin(q: TransactionSql, actorId: string, skin: string | null) {
+  const operationId = randomUUID();
+  const [row] = await q`select public.set_looks(${actorId}::uuid,${operationId}::uuid,
+    ${q.json({ command: { kind: 'set-looks', operationId, skin } })}) as result`;
+  return row.result;
+}
+
+/** The gladiator's Winter Supporter rows (kept for ever, like every title row), its worn title and its worn skin. */
+async function held(q: TransactionSql, owner: Fighter) {
+  const titles = await q`select title_id,source,activity_id,detail,earned_at_ms::float8 as earned_at_ms from public.gladiator_titles
+    where gladiator_id=${owner.gladiatorId}::uuid and title_id=${TITLE}`;
+  const [gladiator] = await q`select worn_title,look_skin from public.gladiators where id=${owner.gladiatorId}::uuid`;
+  return { titles, worn: gladiator.worn_title, skin: gladiator.look_skin };
+}
+
+/** The owner read: the held title ids, the worn title and the owned looks. */
+async function ownerRead(q: TransactionSql, actorId: string) {
+  const [row] = await q`select state->'titles' as titles,state->'wornTitle' as worn,state->'looks'->'owned' as owned
+    from public.owner_state where owner_id=${actorId}::uuid`;
+  return { titles: (row.titles as { id: string }[]).map(title => title.id), worn: row.worn, owned: row.owned };
+}
+
+/** The public world actor's title, after the deferred projectors run. */
+async function visibleTitle(q: TransactionSql, gladiatorId: string) {
+  await q`set constraints all immediate`;
+  return (await q`select actor->'title' as title from public.world_actor_reads where gladiator_id=${gladiatorId}::uuid`)[0].title;
+}
+
+const milestoneRow = (milestoneId: string, claimed: boolean, claimable: boolean) =>
+  expect.objectContaining({ track: 'cosmetic', milestoneId, sku: milestoneId, claimed, claimable });
+const grants = (q: TransactionSql, actorId: string, reward: string) => q`select source,status,requires_access_sku
+  from public.entitlements where owner_id=${actorId}::uuid and sku=${reward} order by granted_at_ms,id`;
+
+describe('SQL58 Winter pass title and skin', () => {
+  it('cosmetic_track_has_five_rewards: Winter Supporter at 1, the Ember banner at 7, the Frostbell Legionary at 14, the Ember hound at 21 and the Christmas deer at 25 claimed days', async () => {
+    await scenario(async (q, seasonId) => {
+      const cosmetic = [
+        { track: 'cosmetic', milestoneId: TITLE, requiredDays: 1, sku: TITLE },
+        { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+        { track: 'cosmetic', milestoneId: FROSTBELL, requiredDays: 14, sku: FROSTBELL },
+        { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
+        { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
+      ];
+      expect((await state(q)).season.rewards).toEqual([
+        { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
+        { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' }, ...cosmetic]);
+      expect(await q`select milestone_id,required_days::int,reward_sku from private.season_pass_milestones
+        where season_id=${seasonId}::uuid and track_id='cosmetic' order by required_days`).toEqual(cosmetic.map(reward =>
+        ({ milestone_id: reward.milestoneId, required_days: reward.requiredDays, reward_sku: reward.sku })));
+      expect(await q`select sku,product_type from private.entitlement_products where sku in (${TITLE},${FROSTBELL}) order by sku collate "C"`)
+        .toEqual([{ sku: FROSTBELL, product_type: 'event-skin' }, { sku: TITLE, product_type: 'season-reward' }]);
+    });
+  });
+
+  it('publishes only a complete Winter pass: seven milestones', async () => {
+    try {
+      await sql.begin(async q => {
+        await q`delete from private.season_pass_milestones milestone using private.season_passes season
+          where milestone.season_id=season.id and season.access_sku=${sku} and milestone.milestone_id=${FROSTBELL}`;
+        expect(await q`select count(*)::int as count from private.season_pass_milestones milestone
+          join private.season_passes season on season.id=milestone.season_id where season.access_sku=${sku}`).toEqual([{ count: 6 }]);
+        await expect(q.savepoint(nested => nested`update private.season_passes set starts_at=${date(0)}::timestamptz,
+          sales_end_at=${date(26)}::timestamptz, ends_at=${date(28)}::timestamptz, claims_end_at=${date(35)}::timestamptz,
+          status='published' where access_sku=${sku} and status='draft'`)).rejects.toMatchObject({ code: 'P0001',
+          message: 'publish a complete Season pass' });
+        throw rollbackOnly;
+      });
+    } catch (error) {
+      if (error !== rollbackOnly) throw error;
+    }
+  });
+
+  it('title_claims_at_1_day: no claimed day is refused, 1 grants the title once without wearing it, and it can be worn', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await buyPass(q, owner.id);
+      const before = await held(q, owner);
+      expect(before).toEqual({ titles: [], worn: before.worn, skin: null });
+      const early = request(owner, seasonId, TITLE);
+      expect(await command(q, owner.id, early)).toEqual(invalid);
+      expect(await q`select operation_id from public.operation_receipts where operation_id=${early.operationId}::uuid`).toHaveLength(0);
+      await earnDays(q, owner, seasonId, 1);
+      const claim = request(owner, seasonId, TITLE);
+      const granted = await command(q, owner.id, claim);
+      expect(granted).toMatchObject(receipt(seasonId, TITLE));
+      expect(await command(q, owner.id, claim)).toEqual(granted);
+      expect(await command(q, owner.id, request(owner, seasonId, TITLE))).toEqual(granted);
+      expect(await grants(q, owner.id, TITLE)).toEqual([{ source: 'season-pass', status: 'active', requires_access_sku: sku }]);
+      // One title row, with the columns private.give_title fills, at the claim's time; the worn title is unchanged.
+      expect(await held(q, owner)).toEqual({ titles: [{ title_id: TITLE, source: 'season-pass', activity_id: null, detail: null,
+        earned_at_ms: start }], worn: before.worn, skin: null });
+      expect(await state(q, owner.id)).toMatchObject({ progress: { rewards: expect.arrayContaining([milestoneRow(TITLE, true, false)]) } });
+      expect(await ownerRead(q, owner.id)).toMatchObject({ worn: before.worn, owned: [TITLE] });
+      expect((await ownerRead(q, owner.id)).titles).toContain(TITLE);
+      expect(await wearTitle(q, owner.id, TITLE)).toMatchObject({ ok: true, value: { titleId: TITLE } });
+      expect(await visibleTitle(q, owner.gladiatorId)).toBe(TITLE);
+    });
+  });
+
+  it('skin_claims_at_14_days_and_can_be_worn: 13 claimed days are refused, the 14th grants the skin and Looks can wear it', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await earnDays(q, owner, seasonId, 13);
+      await buyPass(q, owner.id);
+      const early = request(owner, seasonId, FROSTBELL);
+      expect(await command(q, owner.id, early)).toEqual(invalid);
+      expect(await q`select operation_id from public.operation_receipts where operation_id=${early.operationId}::uuid`).toHaveLength(0);
+      expect(await state(q, owner.id)).toMatchObject({ progress: { rewards: expect.arrayContaining([milestoneRow(FROSTBELL, false, false)]) } });
+      await clock(q, 13);
+      expect(await command(q, owner.id, request(owner, seasonId))).toMatchObject(receipt(seasonId));
+      expect(await state(q, owner.id)).toMatchObject({ progress: { rewards: expect.arrayContaining([milestoneRow(FROSTBELL, false, true)]) } });
+      const claim = request(owner, seasonId, FROSTBELL);
+      const granted = await command(q, owner.id, claim);
+      expect(granted).toMatchObject(receipt(seasonId, FROSTBELL));
+      expect(await command(q, owner.id, claim)).toEqual(granted);
+      expect(await grants(q, owner.id, FROSTBELL)).toEqual([{ source: 'season-pass', status: 'active', requires_access_sku: sku }]);
+      expect(await state(q, owner.id)).toMatchObject({ progress: { rewards: expect.arrayContaining([milestoneRow(FROSTBELL, true, false)]) } });
+      expect(await wearSkin(q, owner.id, 'frostbell-legionary')).toMatchObject({ ok: true, value: { skin: 'frostbell-legionary' } });
+      expect(await looks(q, owner.id)).toMatchObject({ skin: 'frostbell-legionary', owned: [FROSTBELL] });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: 'frostbell-legionary' });
+    });
+  });
+
+  it('owned_skin_claim_is_recorded_without_duplicate: a player who bought the skin claims it, and keeps one active grant', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await buyFrostbell(q, owner.id);
+      await earnDays(q, owner, seasonId, 14);
+      await buyPass(q, owner.id);
+      const claim = request(owner, seasonId, FROSTBELL);
+      const granted = await command(q, owner.id, claim);
+      expect(granted).toMatchObject(receipt(seasonId, FROSTBELL));
+      expect(await command(q, owner.id, claim)).toEqual(granted);
+      expect(await command(q, owner.id, request(owner, seasonId, FROSTBELL))).toEqual(granted);
+      expect(await q`select track_id,milestone_id from private.season_pass_reward_claims
+        where owner_id=${owner.id}::uuid and reward_sku=${FROSTBELL}`).toEqual([{ track_id: 'cosmetic', milestone_id: FROSTBELL }]);
+      expect(await grants(q, owner.id, FROSTBELL)).toEqual([{ source: 'paypal', status: 'active', requires_access_sku: null }]);
+      expect(await state(q, owner.id)).toMatchObject({ progress: { rewards: expect.arrayContaining([milestoneRow(FROSTBELL, true, false)]) } });
+      expect(await looks(q, owner.id)).toMatchObject({ owned: [FROSTBELL] });
+    });
+  });
+
+  it('pass_refund_takes_back_pass_skin_and_title: a full pass refund takes off both, and a confirmed repurchase gives them back', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await earnDays(q, owner, seasonId, 14);
+      const order = await buyPass(q, owner.id);
+      for (const milestoneId of [TITLE, FROSTBELL]) {
+        expect(await command(q, owner.id, request(owner, seasonId, milestoneId))).toMatchObject(receipt(seasonId, milestoneId));
+      }
+      expect(await wearTitle(q, owner.id, TITLE)).toMatchObject({ ok: true, value: { titleId: TITLE } });
+      expect(await wearSkin(q, owner.id, 'frostbell-legionary')).toMatchObject({ ok: true, value: { skin: 'frostbell-legionary' } });
+      expect(await held(q, owner)).toMatchObject({ worn: TITLE, skin: 'frostbell-legionary' });
+      expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
+      expect(await held(q, owner)).toMatchObject({ titles: [expect.objectContaining({ title_id: TITLE })], worn: null, skin: null });
+      expect(await wearSkin(q, owner.id, 'frostbell-legionary')).toEqual(notFound);
+      expect(await wearTitle(q, owner.id, TITLE)).toEqual(notFound);
+      const refunded = await ownerRead(q, owner.id);
+      expect(refunded).toMatchObject({ worn: null, owned: [] });
+      expect(refunded.titles).not.toContain(TITLE);
+      expect(await state(q, owner.id)).toMatchObject({ progress: { access: 'revoked', rewards: expect.arrayContaining([
+        milestoneRow(TITLE, false, false), milestoneRow(FROSTBELL, false, false)]) } });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null });
+      expect(await visibleTitle(q, owner.gladiatorId)).toBeNull();
+      // A confirmed repurchase restores both, to wear again.
+      await buyPass(q, owner.id);
+      const restored = await ownerRead(q, owner.id);
+      expect(restored).toMatchObject({ worn: null, owned: [FROSTBELL, TITLE] });
+      expect(restored.titles).toContain(TITLE);
+      expect(await wearTitle(q, owner.id, TITLE)).toMatchObject({ ok: true, value: { titleId: TITLE } });
+      expect(await wearSkin(q, owner.id, 'frostbell-legionary')).toMatchObject({ ok: true, value: { skin: 'frostbell-legionary' } });
+    });
+  });
+
+  it('pass_refund_keeps_a_bought_skin: a skin bought with PayPal stays worn and owned after a pass refund', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await buyFrostbell(q, owner.id);
+      await earnDays(q, owner, seasonId, 14);
+      const order = await buyPass(q, owner.id);
+      expect(await command(q, owner.id, request(owner, seasonId, FROSTBELL))).toMatchObject(receipt(seasonId, FROSTBELL));
+      expect(await wearSkin(q, owner.id, 'frostbell-legionary')).toMatchObject({ ok: true, value: { skin: 'frostbell-legionary' } });
+      expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
+      expect(await held(q, owner)).toMatchObject({ skin: 'frostbell-legionary' });
+      expect(await looks(q, owner.id)).toMatchObject({ skin: 'frostbell-legionary', owned: [FROSTBELL] });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: 'frostbell-legionary' });
+    });
+  });
+
+  it('winter_supporter_follows_pass_access: revoking the pass, or the title alone, takes the worn title off and refuses it', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await earnDays(q, owner, seasonId, 1);
+      await buyPass(q, owner.id);
+      expect(await command(q, owner.id, request(owner, seasonId, TITLE))).toMatchObject(receipt(seasonId, TITLE));
+      expect(await wearTitle(q, owner.id, TITLE)).toMatchObject({ ok: true, value: { titleId: TITLE } });
+      const [pass] = await q`select id from public.entitlements where owner_id=${owner.id}::uuid and sku=${sku} and status='active'`;
+      await q`select private.revoke_entitlement(${pass.id}::uuid)`;
+      expect(await held(q, owner)).toMatchObject({ titles: [expect.objectContaining({ title_id: TITLE })], worn: null });
+      expect(await wearTitle(q, owner.id, TITLE)).toEqual(notFound);
+      expect((await ownerRead(q, owner.id)).titles).not.toContain(TITLE);
+      expect(await visibleTitle(q, owner.gladiatorId)).toBeNull();
+      // With the pass bought again, revoking the title's own grant takes it off too.
+      await buyPass(q, owner.id);
+      expect(await wearTitle(q, owner.id, TITLE)).toMatchObject({ ok: true, value: { titleId: TITLE } });
+      const [title] = await q`select id from public.entitlements where owner_id=${owner.id}::uuid and sku=${TITLE} and status='active'`;
+      await q`select private.revoke_entitlement(${title.id}::uuid)`;
+      expect(await held(q, owner)).toMatchObject({ worn: null });
+      expect(await wearTitle(q, owner.id, TITLE)).toEqual(notFound);
+      expect(await ownerRead(q, owner.id)).toMatchObject({ worn: null, owned: [] });
+      // Another held title is still worn as before.
+      await q`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source) values(${owner.gladiatorId}::uuid,'tiro',${start},'result')`;
+      expect(await wearTitle(q, owner.id, 'tiro')).toMatchObject({ ok: true, value: { titleId: 'tiro' } });
+    });
+  });
+
+  it('award_titles_never_grants_winter_supporter: every measure past every threshold, a season-pass counter too, earns no Winter Supporter', async () => {
+    const owner = await fighter();
+    await scenario(async q => {
+      expect(await q`select rule from jsonb_array_elements(private.title_rules()) rule where rule->>'id'=${TITLE}`)
+        .toEqual([{ rule: { id: TITLE, measure: 'season-pass', threshold: 1, tier: null } }]);
+      for (const counter of [...STORED_COUNTERS, 'season-pass']) {
+        await q`select private.set_title_count(${owner.gladiatorId}::uuid,${counter},1000000)`;
+      }
+      const [{ created }] = await q`select created_at_ms::float8 as created from public.gladiators where id=${owner.gladiatorId}::uuid`;
+      const [{ granted }] = await q`select private.award_titles(${owner.gladiatorId}::uuid,${created + 400 * dayMs}::bigint,null,'result',null)
+        as granted`;
+      expect(granted).toBeGreaterThan(30);
+      expect(await held(q, owner)).toMatchObject({ titles: [] });
+    });
+  });
+
+  it('no_season_list_misses_the_title: each installed list of season rewards names Winter Supporter', async () => {
+    const checks = await sql`select conname,pg_get_constraintdef(oid) as definition from pg_constraint
+      where conname in ('entitlement_products_check','season_pass_milestones_check','entitlements_season_origin_check') order by conname`;
+    expect(checks.map(row => row.conname)).toEqual(['entitlement_products_check', 'entitlements_season_origin_check', 'season_pass_milestones_check']);
+    for (const { conname, definition } of checks) expect(definition, conname).toContain(`'${TITLE}'`);
+    for (const name of ['private.revoke_entitlement(uuid)', 'private.clear_unowned_season_looks(uuid)']) {
+      const [{ source }] = await sql`select prosrc as source from pg_proc where oid=${name}::regprocedure`;
+      expect(source, name).toContain(`'${TITLE}'`);
+    }
+    const [{ view }] = await sql`select pg_get_viewdef('public.owner_state'::regclass) as view`;
+    expect(view).toContain(`'${TITLE}'`);
   });
 });

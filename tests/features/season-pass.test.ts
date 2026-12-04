@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseSeasonPass, SEASON_REWARDS } from '../../src/lib/api/season-pass';
+import { isSeasonBanner, isSeasonPet, parseSeasonPass, SEASON_REWARDS } from '../../src/lib/api/season-pass';
 import { PASS_TEXT, reachableMilestones, seasonReady, seasonUtcBoundary } from '../../src/features/season-pass/season-pass-text';
 import { looksCommand, looksFor } from '../../src/features/character/looks';
 import { ownerLooksOf, publicLooksOf } from '../../src/lib/api/looks';
@@ -11,7 +11,9 @@ import { ownerFixture } from '../fixtures/domain';
 const milestones = [
   { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
   { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
+  { track: 'cosmetic', milestoneId: 'winter-supporter', requiredDays: 1, sku: 'winter-supporter' },
   { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+  { track: 'cosmetic', milestoneId: 'skin:frostbell-legionary', requiredDays: 14, sku: 'skin:frostbell-legionary' },
   { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
   { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
 ];
@@ -29,8 +31,9 @@ describe('Season pass client reads', () => {
   it('uses authoritative current UTC progress and reachability', () => {
     const pass = parseSeasonPass(wire);
     expect(seasonReady(pass)).toBe(true);
-    expect(reachableMilestones(pass)).toEqual({ earned: true, upcoming: [21] });
-    expect(reachableMilestones(parseSeasonPass({ ...wire, remainingDays: 7 })).upcoming).toEqual([]);
+    expect(reachableMilestones(pass)).toEqual({ earned: true, upcoming: [14, 21] });
+    expect(reachableMilestones(parseSeasonPass({ ...wire, remainingDays: 7 })).upcoming).toEqual([14]);
+    expect(reachableMilestones(parseSeasonPass({ ...wire, remainingDays: 0 })).upcoming).toEqual([]);
     expect(seasonUtcBoundary(pass.season!.endsAt, pass.utcDay)).toBe('29 December, 00:00 UTC');
     expect(seasonUtcBoundary(pass.season!.claimsEndAt, pass.utcDay)).toBe('5 January 2027, 00:00 UTC');
     expect(PASS_TEXT.dayClaimed).toBe('Day claimed. Come back after 00:00 UTC.');
@@ -38,27 +41,55 @@ describe('Season pass client reads', () => {
 
   it('keeps visitor previews public and refuses mismatched reward identities', () => {
     const visitor = parseSeasonPass({ ...wire, progress: null });
-    expect(visitor.season?.rewards.map(reward => reward.sku)).toEqual(['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer']);
+    expect(visitor.season?.rewards.map(reward => reward.sku)).toEqual(['oak-banner', 'pine-banner', 'winter-supporter', 'ember-banner',
+      'skin:frostbell-legionary', 'ember-hound', 'christmas-deer']);
     expect(seasonReady(visitor)).toBe(false);
     const tampered = structuredClone(wire);
     tampered.progress.rewards[0].sku = 'ember-hound';
     expect(() => parseSeasonPass(tampered)).toThrow();
   });
 
-  it('accepts exactly the five published milestones and refuses an unknown sixth', () => {
-    expect(parseSeasonPass(wire).season?.rewards).toHaveLength(5);
-    const sixth = { track: 'cosmetic', milestoneId: 'gold-hound', requiredDays: 25, sku: 'gold-hound' };
-    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: [...milestones, sixth] } })).toThrow();
-    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: milestones.slice(0, 4) } })).toThrow();
-    const wrongDay = milestones.map(row => row.sku === 'christmas-deer' ? { ...row, requiredDays: 21 } : row);
-    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: wrongDay } })).toThrow();
+  // Patch 2.0.2 (SQL58): the Winter pass has seven rewards. The old five (an older server's pass) and an unknown eighth are refused.
+  it('parser_accepts_seven_rewards: accepts exactly the seven published milestones', () => {
+    expect(parseSeasonPass(wire).season?.rewards).toHaveLength(7);
+    const eighth = { track: 'cosmetic', milestoneId: 'gold-hound', requiredDays: 25, sku: 'gold-hound' };
+    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: [...milestones, eighth] } })).toThrow();
+    const oldFive = milestones.filter(row => row.sku !== 'winter-supporter' && row.sku !== 'skin:frostbell-legionary');
+    expect(oldFive).toHaveLength(5);
+    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: oldFive }, progress: null })).toThrow();
+    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: milestones.slice(0, 6) } })).toThrow();
+    for (const [reward, day] of [['christmas-deer', 21], ['winter-supporter', 7], ['skin:frostbell-legionary', 21]] as const) {
+      const wrongDay = milestones.map(row => row.sku === reward ? { ...row, requiredDays: day } : row);
+      expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: wrongDay } }), reward).toThrow();
+    }
+    const freeTitle = milestones.map(row => row.sku === 'winter-supporter' ? { ...row, track: 'free' } : row);
+    expect(() => parseSeasonPass({ ...wire, season: { ...wire.season, rewards: freeTitle } })).toThrow();
   });
 
-  it('pass_shows_deer_at_25_days: the cosmetic track lists Ember banner 7, Ember hound 21, Christmas deer 25', () => {
+  it('pass_lists_title_and_skin: the cosmetic track lists Winter Supporter 1, Ember banner 7, Frostbell Legionary 14, Ember hound 21, Christmas deer 25', () => {
     const cosmetic = parseSeasonPass(wire).season!.rewards.filter(reward => reward.track === 'cosmetic')
-      .sort((a, b) => a.requiredDays - b.requiredDays).map(reward => [reward.sku, reward.requiredDays]);
-    expect(cosmetic).toEqual([['ember-banner', 7], ['ember-hound', 21], ['christmas-deer', 25]]);
-    expect(SEASON_REWARDS['christmas-deer'].name).toBe('Christmas deer');
+      .sort((a, b) => a.requiredDays - b.requiredDays).map(reward => [SEASON_REWARDS[reward.sku].name, reward.requiredDays]);
+    expect(cosmetic).toEqual([['Winter Supporter', 1], ['Ember banner', 7], ['Frostbell Legionary', 14], ['Ember hound', 21],
+      ['Christmas deer', 25]]);
+  });
+
+  it('reward_kinds: each reward names its kind and icon; only the three banners are banners and the two pets pets', () => {
+    expect(Object.entries(SEASON_REWARDS).map(([sku, reward]) => [sku, reward.kind, reward.icon])).toEqual([
+      ['oak-banner', 'banner', 'oak-banner'], ['pine-banner', 'banner', 'pine-banner'], ['winter-supporter', 'title', 'winter-supporter'],
+      ['ember-banner', 'banner', 'ember-banner'], ['skin:frostbell-legionary', 'skin', 'frostbell-legionary'],
+      ['ember-hound', 'pet', 'ember-hound'], ['christmas-deer', 'pet', 'christmas-deer']]);
+    expect(Object.keys(SEASON_REWARDS).filter(isSeasonBanner)).toEqual(['oak-banner', 'pine-banner', 'ember-banner']);
+    expect(Object.keys(SEASON_REWARDS).filter(isSeasonPet)).toEqual(['ember-hound', 'christmas-deer']);
+    for (const reward of ['winter-supporter', 'skin:frostbell-legionary']) {
+      expect(isSeasonBanner(reward), reward).toBe(false);
+      expect(isSeasonPet(reward), reward).toBe(false);
+    }
+    // Owned, the title and the skin are never a banner or a pet in Looks or in public.
+    const owned = ownerLooksOf({ banner: 'winter-supporter', pet: 'skin:frostbell-legionary',
+      owned: ['winter-supporter', 'skin:frostbell-legionary'], bagSlotsBought: 0 });
+    expect(owned).toMatchObject({ banner: 'none', pet: null, owned: ['winter-supporter', 'skin:frostbell-legionary'] });
+    expect(publicLooksOf({ banner: 'winter-supporter', pet: 'skin:frostbell-legionary' })).toEqual({ banner: null, pet: null });
+    expect(looksFor({ ...ownerFixture, looks: owned })).toMatchObject({ seasonBanners: [], pets: [] });
   });
 
   it('accepts an early sale end (at least two days before the pass ends) and refuses a late or backwards one', () => {

@@ -181,22 +181,29 @@ SQL40 seeds a dormant **Winter pass** with the `season-pass-winter` SKU at 499 U
 and supplies the UTC start date and the sale end, keep checkout paused and publish the draft using the approved values in place of
 the placeholders.
 
-Since M48 (Patch 2.0.2) the pass has five rewards, the Christmas deer at 25 claimed days being the fifth, and its sale may end
-before the pass does: `sales_end_at` must be after `starts_at` and at the latest 48 hours before `ends_at` (`starts_at + 624
-hours`), and it must be a UTC midnight (`T00:00:00Z`). The database checks the bounds but not the midnight; the client reads each
+Since M48 and M50 (Patch 2.0.2) the pass has seven rewards: on the free track the Oak banner (7 claimed days) and the Pine banner
+(21), and on the cosmetic track the Winter Supporter title (1), the Ember banner (7), the Frostbell Legionary skin (14), the Ember
+hound (21) and the Christmas deer (25). Winter Supporter and a Frostbell Legionary claimed from the pass follow the pass like its
+other cosmetic rewards: a full refund or a revoked pass takes them off the gladiator and out of the owner read, and a confirmed
+repurchase gives them back. A Frostbell Legionary bought in the Supporter shop stays the player's; claiming it from the pass
+records the claim and adds no second grant. Play never grants Winter Supporter.
+
+The pass's sale may end before the pass does: `sales_end_at` must be after `starts_at` and at the latest 48 hours before
+`ends_at` (`starts_at + 624 hours`), and it must be a UTC midnight (`T00:00:00Z`). The database checks the bounds but not the midnight; the client reads each
 of the four boundaries only as a UTC midnight and shows any other value as unavailable. The pass still lasts 672 hours and claims
 still end 168 hours after it. For the 2026 Winter pass the sale ends at `2027-01-01T00:00:00Z`, the end of 31 December (Avi,
 2026-12-03), which needs a start from 2026-12-06 to 2026-12-31; with an earlier start the sale can end no later than
 `starts_at + 624 hours`.
 
 **Publish only after the 2.0.2 client is live.** The 2.0.1 client accepts exactly four rewards and a sale that ends exactly 2
-days before the pass, so it shows a published pass with the deer, or with an early sale end, as unavailable. Pushing M48 is safe
-while the pass is a draft: the Season pass read then answers `phase: 'empty'` with no season, which the 2.0.1 client accepts. In
+days before the pass, so it shows a published pass with the deer, or with an early sale end, as unavailable. Pushing M48 and M50 is
+safe while the pass is a draft: the Season pass read then answers `phase: 'empty'` with no season, which the 2.0.1 client accepts. In
 this order, each step with Avi's go:
-1. Push M48 while the pass is a draft (on a published pass its milestone insert is refused, and publishing needs all five
-   milestones), and deploy `game-command`, whose reward-claim and Looks checks read the shared contracts.
-2. Deploy the 2.0.2 client, which must accept five rewards and a sale end earlier than 2 days before the end, and check that it is
-   the live client.
+1. Push M48 and M50 while the pass is a draft (on a published pass their milestone inserts are refused, and publishing needs all
+   seven milestones), and deploy `game-command`, whose reward-claim, Looks and wear-title checks read the shared contracts and
+   title catalog.
+2. Deploy the 2.0.2 client, which must accept seven rewards and a sale end earlier than 2 days before the end, and check that it
+   is the live client. It shows a pass with any other reward count as unavailable.
 3. Only then publish, as below.
 
 ```sql

@@ -46,7 +46,8 @@ it('accepts only exact Season pass claim shapes and counts both actions against 
 });
 
 it('admits the Christmas deer as a Season pass reward claim and as a worn pet, never as a banner (2.0.2, SQL56)', () => {
-  expect(SEASON_REWARDS).toEqual(['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer']);
+  expect(SEASON_REWARDS).toEqual(['oak-banner', 'pine-banner', 'winter-supporter', 'ember-banner', 'skin:frostbell-legionary', 'ember-hound',
+    'christmas-deer']);
   expect(PET_LOOKS).toEqual(['none', 'camp-dog', 'ember-hound', 'christmas-deer']);
   const deer = { ...seasonReward, milestoneId: 'christmas-deer' };
   expect(parseCommand(deer)).toEqual(deer);
@@ -54,6 +55,19 @@ it('admits the Christmas deer as a Season pass reward claim and as a worn pet, n
   expect(parseCommand(wear)).toEqual(wear);
   expect(parseCommand({ kind: 'set-looks', operationId, banner: 'christmas-deer' })).toBeNull();
   expect(parseCommand({ ...wear, pet: 'christmas-reindeer' })).toBeNull();
+});
+
+// Patch 2.0.2 (SQL58): the Winter pass's title and skin are reward claims; neither is a look the Looks command accepts.
+it('admits Winter Supporter and the Frostbell Legionary as Season pass reward claims (2.0.2, SQL58)', () => {
+  for (const milestoneId of ['winter-supporter', 'skin:frostbell-legionary']) {
+    const claim = { ...seasonReward, milestoneId };
+    expect(parseCommand(claim), milestoneId).toEqual(claim);
+    expect(parseCommand({ kind: 'set-looks', operationId, banner: milestoneId }), milestoneId).toBeNull();
+    expect(parseCommand({ kind: 'set-looks', operationId, pet: milestoneId }), milestoneId).toBeNull();
+  }
+  for (const milestoneId of ['frostbell-legionary', 'skin:saturnalia-reveler', 'skin:frostbell-legionary ', 'title:winter-supporter']) {
+    expect(parseCommand({ ...seasonReward, milestoneId }), milestoneId).toBeNull();
+  }
 });
 
 it('routes a Season pass claim to its RPC only after the verified actor passes the rate limit', async () => {

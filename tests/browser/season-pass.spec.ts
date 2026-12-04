@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
 import { PAYMENT_CATALOG, SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
 import { campReady, expectOwnerShown, openMenu } from './shell-helpers';
@@ -18,7 +19,9 @@ const iso = (time: number) => new Date(time).toISOString();
 const rewards = [
   { track: 'free', milestoneId: 'oak-banner', requiredDays: 7, sku: 'oak-banner' },
   { track: 'free', milestoneId: 'pine-banner', requiredDays: 21, sku: 'pine-banner' },
+  { track: 'cosmetic', milestoneId: 'winter-supporter', requiredDays: 1, sku: 'winter-supporter' },
   { track: 'cosmetic', milestoneId: 'ember-banner', requiredDays: 7, sku: 'ember-banner' },
+  { track: 'cosmetic', milestoneId: 'skin:frostbell-legionary', requiredDays: 14, sku: 'skin:frostbell-legionary' },
   { track: 'cosmetic', milestoneId: 'ember-hound', requiredDays: 21, sku: 'ember-hound' },
   { track: 'cosmetic', milestoneId: 'christmas-deer', requiredDays: 25, sku: 'christmas-deer' },
 ];
@@ -187,15 +190,29 @@ test.describe('Season pass in the live camp', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  test('pass_shows_deer_at_25_days: the cosmetic track lists Ember banner 7, Ember hound 21 and Christmas deer 25', async ({ page }) => {
+  // Patch 2.0.2 (SQL58): Winter Supporter (a title) at 1 and the Frostbell Legionary (a skin) at 14 join the cosmetic track.
+  test('pass_lists_title_and_skin: the cosmetic track lists Winter Supporter 1, Ember banner 7, Frostbell Legionary 14, Ember hound 21 and Christmas deer 25', async ({ page }) => {
     await setup(page, { progress: 3 });
     await gift(page).click();
     await tab(page, 'Season pass').click();
     await tab(page, 'Cosmetic track').click();
     const rows = panel(page).getByRole('tabpanel', { name: 'Season pass', exact: true });
-    for (const [name, day] of [['Ember banner', 7], ['Ember hound', 21], ['Christmas deer', 25]] as const) {
-      await expect(rows.getByText(name, { exact: true })).toBeVisible();
-      await expect(rows.getByText(`Day ${day}`, { exact: true })).toBeVisible();
+    const atlas = JSON.parse(readFileSync(new URL('../../public/assets/ui/icons.json', import.meta.url), 'utf8')) as
+      { frames: Record<string, { frame: { x: number; y: number } }> };
+    const cosmetic = [['winter-supporter', 'Winter Supporter', 1, 'winter-supporter'], ['ember-banner', 'Ember banner', 7, 'ember-banner'],
+      ['skin:frostbell-legionary', 'Frostbell Legionary', 14, 'frostbell-legionary'], ['ember-hound', 'Ember hound', 21, 'ember-hound'],
+      ['christmas-deer', 'Christmas deer', 25, 'christmas-deer']] as const;
+    await expect(rows.locator('[data-season-reward]')).toHaveCount(cosmetic.length);
+    for (const [index, [reward, name, day, icon]] of cosmetic.entries()) {
+      const row = rows.locator('[data-season-reward]').nth(index);
+      await expect(row).toHaveAttribute('data-season-reward', reward);
+      await expect(row.getByText(name, { exact: true })).toBeVisible();
+      await expect(row.getByText(`Day ${day}`, { exact: true })).toBeVisible();
+      // Its own icon frame, drawn at 32 px (twice the atlas's 16).
+      const art = row.locator(`[data-reward-icon="${icon}"]`);
+      await expect(art).toBeVisible();
+      const { x, y } = atlas.frames[icon].frame;
+      await expect(art).toHaveCSS('background-position', `${-x * 2}px ${-y * 2}px`);
     }
     expect(await noHorizontalScroll(page)).toBe(true);
   });

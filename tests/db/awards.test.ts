@@ -22,7 +22,8 @@ afterAll(() => sql.end());
 const DAY = 86_400_000;
 /** The hand-given titles, in catalog order. */
 const GIVEN = TITLES_V1.filter(t => t.measure === 'award').map(t => t.id);
-const NON_PLAY_MEASURES = ['award', 'pioneer-release'];
+// Patch 2.0.2 (SQL58): Winter Supporter (measure `season-pass`) comes only from a Winter pass claim, never from play.
+const NON_PLAY_MEASURES = ['award', 'pioneer-release', 'season-pass'];
 const BY_PLAY = TITLES_V1.filter(t => !NON_PLAY_MEASURES.includes(t.measure) && t.measure !== 'prince-tavin-rescued').map(t => t.id);
 
 async function fighter() {
@@ -270,7 +271,7 @@ describe('giving a title', () => {
     const f = await fighter();
     expect(await sql`select pg_get_constraintdef(c.oid) as check from pg_constraint c
       where c.conrelid='public.gladiator_titles'::regclass and c.conname='gladiator_titles_source_check'`).toEqual([{ check:
-      "CHECK ((source = ANY (ARRAY['history'::text, 'result'::text, 'season'::text, 'shop'::text, 'market'::text, 'sale'::text, 'joined'::text, 'award'::text, 'release'::text])))" }]);
+      "CHECK ((source = ANY (ARRAY['history'::text, 'result'::text, 'season'::text, 'shop'::text, 'market'::text, 'sale'::text, 'joined'::text, 'award'::text, 'release'::text, 'season-pass'::text])))" }]);
     expect(await failure(() => sql`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source)
       values(${f.gid},'game-master',0,'gift')`)).toMatchObject({ code: '23514' });
     // Given titles are kept forever like every title.
@@ -297,7 +298,7 @@ describe('never earned by play', () => {
     }
     // The counter table accepts these names. Even if such data exists, the ordinary evaluator must skip both categories.
     const [{ injected }] = await sql`select private.title_measures(${f.gid}, ${at}) as injected`;
-    expect(injected).toMatchObject({ award: 1_000_000, 'pioneer-release': 1_000_000, 'prince-tavin-rescued': 1_000_000 });
+    expect(injected).toMatchObject({ award: 1_000_000, 'pioneer-release': 1_000_000, 'season-pass': 1_000_000, 'prince-tavin-rescued': 1_000_000 });
     await award(f.gid, at);
     // Every ordinary title is still granted.
     expect(await idsOf(f.gid)).toEqual([...BY_PLAY].sort());
@@ -454,8 +455,9 @@ it('ships M46 completed from 54-quality-title.sql: the 40 rules with their sourc
   expect(shipped.map(({ name }) => name)).toEqual(['private.title_rules']);
   expect(code.match(/^create (?:or replace )?function /gim)).toHaveLength(1);
   expect(shipped[0].body).toBe(expected[0].body);
+  // M46 shipped the 2.0.1 catalog: today's less Winter Supporter, which SQL58 (2.0.2) adds.
   expect(JSON.parse(shipped[0].body.match(/'(\[[^']*\])'::jsonb/)![1])).toEqual(
-    TITLES_V1.map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
+    TITLES_V1.filter(({ id }) => id !== 'winter-supporter').map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
 
   // The source's ACL statements and no other, after the function: the revoke, then the grant to the backend.
   const acls = source.match(/^(?:revoke|grant) [^;]*;/gm)!;

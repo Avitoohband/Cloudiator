@@ -81,14 +81,30 @@ describe('the titles catalog and awarding', () => {
       p.prosecdef as definer, p.proconfig as config from pg_proc p where p.oid='private.title_rules()'::regprocedure`;
     expect(rules).toEqual(TITLES_V1.map(({ id, measure, threshold, tier }) => ({ id, measure, threshold, tier })));
     // Pioneer is a release rule after Founder. The hand-given rules still follow Bannerman: 2.0.1's Quality Evaluation Lead after
-    // High Ground.
-    expect(rules).toHaveLength(40);
+    // High Ground. 2.0.2's Winter Supporter (SQL58), a Winter pass reward, follows it.
+    expect(rules).toHaveLength(41);
     expect(rules[1]).toEqual({ id: 'pioneer', measure: 'pioneer-release', threshold: 1, tier: null });
-    expect(rules.slice(3, 8)).toEqual([{ id: 'bannerman', measure: 'banner', threshold: 1, tier: null },
+    expect(rules.slice(3, 9)).toEqual([{ id: 'bannerman', measure: 'banner', threshold: 1, tier: null },
       { id: 'game-master', measure: 'award', threshold: 1, tier: null }, { id: 'high-ground', measure: 'award', threshold: 1, tier: null },
       { id: 'quality-evaluation-lead', measure: 'award', threshold: 1, tier: null },
+      { id: 'winter-supporter', measure: 'season-pass', threshold: 1, tier: null },
       { id: 'wanderer', measure: 'expeditions-won', threshold: 10, tier: 1 }]);
     expect({ volatility, definer, config }).toEqual({ volatility: 'i', definer: false, config: ['search_path=""'] });
+  });
+
+  // Patch 2.0.2 (SQL58): a Winter pass claim writes Winter Supporter with its own source; an unknown source is still refused.
+  it("admits the Winter pass's 'season-pass' title source and refuses an unknown one", async () => {
+    const f = await fighter();
+    const [{ check }] = await sql`select pg_get_constraintdef(c.oid) as check from pg_constraint c
+      where c.conrelid='public.gladiator_titles'::regclass and c.conname='gladiator_titles_source_check'`;
+    expect(check).toBe("CHECK ((source = ANY (ARRAY['history'::text, 'result'::text, 'season'::text, 'shop'::text, 'market'::text, 'sale'::text, "
+      + "'joined'::text, 'award'::text, 'release'::text, 'season-pass'::text])))");
+    await rolledBack(async q => {
+      await q`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source) values(${f.gid},'winter-supporter',0,'season-pass')`;
+      expect(await q`select source from public.gladiator_titles where gladiator_id=${f.gid}`).toEqual([{ source: 'season-pass' }]);
+      await expect(q.savepoint(nested => nested`insert into public.gladiator_titles(gladiator_id,title_id,earned_at_ms,source)
+        values(${f.gid},'tiro',0,'season-passes')`)).rejects.toMatchObject({ code: '23514' });
+    });
   });
 
   it("draws the founders' line at the end of season 0", async () => {

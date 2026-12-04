@@ -20,7 +20,7 @@ export type CrossoverTitleState = { phase: 'announced' | 'active' | 'ended'; tit
 const shownTo = (held: ReadonlySet<string>, rulesVersion?: string, event?: CrossoverTitleState | null) => TITLE_CATALOG.filter(title => {
   if (held.has(title.id)) return true;
   switch (title.measure) {
-    case 'award': case 'pioneer-release': return false;
+    case 'award': case 'pioneer-release': case 'season-pass': return false;
     case 'event-expedition-days': return event?.phase === 'active' && event.titleId === title.id;
     case 'deep-depth-30': return rulesVersion === 'v4';
     default: return true;

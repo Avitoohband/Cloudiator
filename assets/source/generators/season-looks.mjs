@@ -66,6 +66,23 @@ export const SEASON_ICONS = {
     c.paint(m().rect(7, 14, 2, 1), 'gold2');
     c.set(6, 14, 'crimson3'); c.set(9, 14, 'crimson3');
   },
+  // Patch 2.0.2: the Winter pass's title and skin rewards. Neither is a Look the camp draws, so SEASON_LOOKS has no entry.
+  // Winter Supporter (a title at 1 claimed day): a gold medal with a white snowflake, on a red ribbon.
+  'winter-supporter': (c, m) => {
+    c.stamp(m().polygon([[3, 1], [7, 1], [9, 7], [6, 7]]).polygon([[9, 1], [13, 1], [10, 7], [7, 7]]), shade('crimson1', 'crimson2', 'crimson3'));
+    c.stamp(m().ellipse(8, 10.5, 4, 4), BRASS);
+    c.paint(m().line(8, 8, 8, 13, 1).line(5, 10.5, 11, 10.5, 1), 'white');
+    for (const [x, y] of [[6, 9], [10, 9], [6, 12], [10, 12]]) c.set(x, y, 'white');
+  },
+  // The Frostbell Legionary (a skin at 14 claimed days): its red festival cuirass, white fur collar and belt of gold bells.
+  'frostbell-legionary': (c, m) => {
+    c.stamp(m().polygon([[3, 14], [3, 5], [6, 3], [10, 3], [13, 5], [13, 14]]).ellipse(3, 6, 2, 2).ellipse(13, 6, 2, 2),
+      shade('crimson1', 'crimson2', 'crimson3'));
+    c.paint(m().line(5, 8, 11, 8, 1).line(5, 10, 11, 10, 1), 'crimson3');
+    c.stamp(m().ellipse(8, 3.5, 4.2, 1.6), shade('white', 'snow1', 'snow2'));
+    for (const x of [5, 8, 11]) c.stamp(m().ellipse(x, 14, 1.1, 1.1), BRASS);
+    c.paint(m().rect(3, 12, 11, 1), 'gold2');
+  },
 };
 
 /** The Showoff card uses native 32×48 art at integer scale beside the actor portrait. */

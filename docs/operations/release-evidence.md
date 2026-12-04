@@ -1759,3 +1759,9 @@ Closing and reopening an already open panel fetches the new link.
   completed, the shield is in the bag with armor 9.78, and operator jobs are 0.
 - Catch-up: slot 374237 published at about 13:43 UTC. Each expedition's reveal steps clear one per tick, so each behind slot
   takes several minutes; 10 slots remained then. Evidence: parent `logs/hotfix-20261204-deep/`.
+- Cleared: published caught up with the current slot 374249 at 15:33 UTC; every gladiator (27) was processed to it, so
+  commands and the daily reward work again. Health showed no alerts at 15:36:07 UTC (`health-final.json`; the watch log is
+  `health-watch.txt`). No attempt failed during the catch-up. The hotfix push to `release` (`ecb44b6a`) served Pages
+  deployment `d428b6d4` (check: success; the canonical `/game/` asset list equals that deployment's). Its release gate failed
+  only the 3 known desktop Game Info timeouts on the GPU-less runner (fix `51f561ce`, not in `release` yet); `test:db` passed
+  1,096 there.

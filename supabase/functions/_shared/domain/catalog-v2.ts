@@ -1,5 +1,6 @@
 import type { DeepDepth, DungeonMode, NewDungeonId, NewExpeditionId } from '../contracts/commands.ts';
 import { CATALOG_V1 } from './catalog-v1.ts';
+import { decimal } from './combat-math.ts';
 import { RULES_V3 } from './rules-v3.ts';
 import { freezeDomain, type Attributes, type CatalogItem, type Dungeon, type DungeonMonster, type Expedition,
   type HiredBuild, type HiredRole } from './types.ts';
@@ -35,6 +36,16 @@ const rarityNames = ['common', 'uncommon', 'rare'] as const;
 const slots = ['weapon', 'weapon', 'offHand', 'head', 'body', 'feet'] as const;
 const hands = [1, 2, 0, 0, 0, 0] as const;
 const slug = (name: string) => name.toLowerCase().replaceAll(' ', '-');
+/**
+ * A rarity-scaled stat as SQL's `round(amount × factor, 2)` computes it: the exact decimal product, half away from zero.
+ * Float `Math.round` gave 8.5 × 1.15 = 9.775 as 9.77 where the database expects 9.78, so settlement refused that drop
+ * and the world's boundary waited behind it (hotfix 2026-12-04).
+ */
+function rarityStat(amount: number, factor: number): number {
+  const a = decimal(amount), f = decimal(factor);
+  const numerator = a.numerator * f.numerator * 100n, denominator = a.denominator * f.denominator;
+  return Number((2n * numerator + denominator) / (2n * denominator)) / 100;
+}
 const items: Record<string, CatalogItem> = Object.create(null);
 const originalWeaponDamage: Record<string, number> = Object.create(null);
 const poolTemplates = {} as Record<NewTier, string[]>;
@@ -43,10 +54,10 @@ for (const [i, tier] of itemTiers.entries()) {
   for (const [n, [name, arenaTemplate, amount, intervalOrWeight, weaponWeight, originalAmount]] of tierGear[i].entries()) {
     const slot = slots[n], templateId = poolTemplates[tier][n];
     for (const rarity of rarityNames) {
-      const scaled = Math.round(amount * RULES_V3.rarities[rarity].stats * 100) / 100;
+      const scaled = rarityStat(amount, RULES_V3.rarities[rarity].stats);
       const id = `${templateId}:${tier}:${rarity}`;
       if (originalAmount !== undefined) {
-        originalWeaponDamage[id] = Math.round(originalAmount * RULES_V3.rarities[rarity].stats * 100) / 100;
+        originalWeaponDamage[id] = rarityStat(originalAmount, RULES_V3.rarities[rarity].stats);
       }
       items[id] = { id, name, templateId, arenaTemplate, slot, hands: hands[n], tier, rarity, binding: 'bound',
         moneyPrice: null, renownPrice: null, npcSellValue: null, stats: { damage: slot === 'weapon' ? scaled : 0,

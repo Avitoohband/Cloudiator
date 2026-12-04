@@ -262,3 +262,29 @@ describe('PvE command syntax', () => {
     expect(parseCommand({ ...command, choice: { kind: 'deep', depth: 20 } })).toBeNull();
   });
 });
+
+describe('v2 gear stats round like the database', () => {
+  // Hotfix 2026-12-04: 8.5 × 1.15 is 9.775. SQL's numeric round(…, 2) gives 9.78; float Math.round gave 9.77, so the database
+  // rejected the first Deep trip that dropped this shield, and the world's boundary waited behind it.
+  const hundredths = (value: number) => BigInt(Math.round(value * 100));
+  const exactScaled = (amount: number, factor: number) => Number((hundredths(amount) * hundredths(factor) + 50n) / 100n) / 100;
+
+  it('rounds the half-way Deep armor rolls up', () => {
+    expect(CATALOG_V2.items['stormglass-shield:25:uncommon'].stats.armor).toBe(9.78);
+    expect(CATALOG_V2.items['windbreak-coat:25:uncommon'].stats.armor).toBe(14.38);
+  });
+
+  it('scales every PvE drop from its common roll with exact decimal rounding', () => {
+    const wrong: string[] = [];
+    for (const item of Object.values(CATALOG_V2.items)) {
+      if (item.binding !== 'bound' || item.rarity === 'common') continue;
+      const common = CATALOG_V2.items[`${item.templateId}:${item.tier}:common`];
+      const factor = item.rarity === 'uncommon' ? 1.15 : 1.3;
+      for (const stat of ['damage', 'armor'] as const) {
+        const expected = exactScaled(common.stats[stat], factor);
+        if (item.stats[stat] !== expected) wrong.push(`${item.id} ${stat} ${item.stats[stat]} ≠ ${expected}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+});

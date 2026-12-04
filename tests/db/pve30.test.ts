@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetIdentity, sql } from '../fixtures/db.ts';
 import { advance, completePreparations, coordinatorLease, fighter, resetWorld, rpc, runBoundary, settleDue, SLOT, TTR } from '../fixtures/boundary.ts';
 import type { ExpeditionPlan } from '../../supabase/functions/_shared/domain/expedition.ts';
-import { applyXp, type Progression } from '../../supabase/functions/_shared/domain/inventory.ts';
+import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { CATALOG_V2, PVE_TEMPLATES } from '../../supabase/functions/_shared/domain/catalog-v2.ts';
+import { applyXp, planInventoryGrant, type Progression } from '../../supabase/functions/_shared/domain/inventory.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
 import { RULES_V4 } from '../../supabase/functions/_shared/domain/rules-v4.ts';
@@ -119,6 +121,21 @@ describe('PvE to level 30 policy', () => {
         where private.pve30_item_matches(entry->'item') is distinct from (entry->>'valid')::boolean`;
     });
     expect(result).toEqual([]);
+  });
+
+  it('accepts every PvE drop exactly as the worker grants it', async () => {
+    // Hotfix 2026-12-04: the worker's float rounding gave stormglass-shield:25:uncommon armor 9.77 where SQL expects 9.78, so
+    // settlement refused the grant on every attempt. Each drop goes through the worker's own grant planner, as at settlement.
+    const drops = Object.values(CATALOG_V2.items).filter(item => (PVE_TEMPLATES as Record<number, readonly string[]>)[item.tier]?.includes(item.templateId));
+    expect(drops).toHaveLength(126);
+    const granted = drops.map(item => planInventoryGrant([], [{ catalogId: item.id, catalogVersion: 'v2', quantity: 1, origin: 'expedition' }],
+      CATALOG_V1, RULES_V4).retained[0]);
+    const rejected = await sql.begin(async q => {
+      await q`set local role service_role`;
+      return q`select entry->>'catalogId' as id from jsonb_array_elements(${q.json(granted)}::jsonb) as inputs(entry)
+        where private.pve30_item_matches(entry) is not true`;
+    });
+    expect(rejected.map(row => row.id)).toEqual([]);
   });
 
   it('accounts for every bound drop and converted Salvage exactly once', async () => {

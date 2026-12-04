@@ -739,6 +739,26 @@ while its verdict used later values. Tested separately: the corrected fresh 1.5
 anonymous probe awaited the revision listener and passed using one final snapshot;
 see the [release evidence](docs/implementation/PATCH-1.5-RELEASED-2026-11-01.md).
 
+# Worker and database parity - persistent project override
+
+Avi approved this supplement on 2026-12-04 for `superpowers:verification-before-completion`,
+**The Gate Function**. Keep vendor skill caches unchanged.
+
+When the Edge worker and SQL each compute the same value (catalog stats, rewards, grant plans)
+and SQL checks the worker's result, both sides use exact decimal arithmetic with the same
+rounding (SQL `numeric round`: half away from zero), never float `Math.round` against SQL
+`round`. A database test sends every case the worker can produce (every catalog entry and
+rarity) through the SQL check, the way settlement does.
+
+Observed on live 2.0.1, 2026-12-04: 8.5 x 1.15 = 9.775 became 9.77 in the worker's catalog and
+9.78 in `private.pve30_item_matches`. The first Deep trip that dropped
+`stormglass-shield:25:uncommon` failed settlement three times, went to operator status and held
+every player's commands for about 15 hours. Tested fix `c0ff3930`: exact decimal rarity
+scaling. The new test over all 126 PvE drops failed on the two affected items before the fix and
+passed after it, and the live job then settled. See the
+[hotfix evidence](docs/operations/release-evidence.md#hotfix-stuck-deep-settlement--2026-12-04).
+The rule as general practice is adopted, not separately tested.
+
 # Benchmark provenance - persistent project override
 
 Avi approved this supplement on 2026-11-01 for `superpowers:verification-before-completion`,

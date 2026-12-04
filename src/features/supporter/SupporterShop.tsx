@@ -298,7 +298,8 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const banner = item('supporter-banner'), dog = item('camp-dog'), bag = item('bag-slots');
   const seasonSale = offers.pass ? season?.pass?.season ?? null : null;
   const left = offers.endMs === null ? null : daysLeftText(offers.endMs, clock ? clock.now() : Date.now());
-  const christmas = !!featured?.offers.some(offer => CHRISTMAS_SKUS.has(offer.sku));
+  // The Christmas line ("they come back next December") only while the Christmas skins are on sale (not while announced).
+  const christmas = offers.eventOnSale && !!featured?.offers.some(offer => CHRISTMAS_SKUS.has(offer.sku));
   /** An event skin's card; `fallbackId` takes the focus when the sale closes under it (its status on Featured, the page's lead on Skins). */
   const eventCard = (offer: CrossoverEvent['offers'][number], fallbackId: string, note?: string) => {
     const skinOwner = owner.looks ? { ...owner, looks: { ...owner.looks,
@@ -311,6 +312,8 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
           return { catalog: [], checkoutOpen: !!read?.event?.checkoutOpen, orders: (read?.orders ?? []).map(supporterOrder) };
         } }} />;
   };
+  const limitedCards = [...(passOffer && seasonProduct ? [seasonProduct] : []),
+    ...(featured && crossovers && featured.offers.length > 0 ? featured.offers.map(offer => eventCard(offer, eventStatus)) : [])];
   function select(next: ShopTab) {
     passFocus.current = false;
     setTab(next);
@@ -338,22 +341,21 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
             {offers.endMs !== null && <p>{saleUntilText(offers.endMs)}{christmas && ` ${TEXT.christmasBack}`}</p>}</div>
           {left && <p className={styles.left}><span aria-hidden="true">⏳</span> {left}</p>}
         </div>
-        <div className={styles.limitedRow} data-pass={passOffer && seasonProduct ? '' : undefined}>
-          {passOffer && seasonProduct}
-          {featured && crossovers && <section className={styles.eventSale} aria-label={featured.title}>
+        {/* The event's header: a compact block above the cards (its ids and focus fallbacks as before). */}
+        {featured && crossovers && <section className={styles.eventSale} aria-label={featured.title}>
+          <div className={styles.eventHead}>
             <p className={styles.eventEyebrow}>{EVENT_TEXT.label}</p>
             <h2 tabIndex={-1} id={featured.phase === 'active' && !checkoutOpen && featured.offers.length > 0 ? undefined : eventStatus}
               data-event-sale-heading="">{featured.title}</h2>
             <p>{eventBoundary(featured.phase === 'announced' ? 'Starts' : 'Ends', featured.phase === 'announced' ? featured.startMs : featured.endMs)}</p>
-            {featured.phase === 'active' && !checkoutOpen && featured.offers.length > 0 && <p className={styles.pending} id={eventStatus} tabIndex={-1} role="status">{EVENT_TEXT.paused}</p>}
             <button type="button" data-open-crossover={featured.messageId} data-focus-fallback={eventStatus}
               onClick={() => crossovers.onEvent(featured.messageId)}>{EVENT_TEXT.view}</button>
-            {featured.offers.length > 0 && <>
-              <p>{TEXT.skinIntro}</p><p>{EVENT_TEXT.keepSkin}</p>
-              <div className={styles.eventCards}>{featured.offers.map(offer => eventCard(offer, eventStatus))}</div>
-            </>}
-          </section>}
-        </div>
+          </div>
+          {featured.phase === 'active' && !checkoutOpen && featured.offers.length > 0 && <p className={styles.pending} id={eventStatus} tabIndex={-1} role="status">{EVENT_TEXT.paused}</p>}
+          {featured.offers.length > 0 && <div className={styles.eventNote}><p>{TEXT.skinIntro}</p><p>{EVENT_TEXT.keepSkin}</p></div>}
+        </section>}
+        {/* One grid, as the approved mockup: the pass offer first, then the event's skins (four columns with all four). */}
+        {limitedCards.length > 0 && <div className={styles.limitedRow} data-limited-cards="" data-cols={limitedCards.length > 3 ? 4 : 3}>{limitedCards}</div>}
       </section>}
       {!passOffer && seasonProduct && <div className={styles.cards}>{seasonProduct}</div>}
       {saleClosed && <p className={styles.pending} id={eventStatus} tabIndex={-1} role="status">{EVENT_TEXT.closed}</p>}

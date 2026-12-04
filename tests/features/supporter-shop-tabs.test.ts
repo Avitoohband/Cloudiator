@@ -75,19 +75,21 @@ describe('Supporter shop tabs (2.0.2)', () => {
 
   it('limited_offers', () => {
     const event = christmas('active');
-    expect(limitedOffers(pass('sale'), null)).toEqual({ pass: true, event: null, endMs: END });
-    expect(limitedOffers(pass('active'), null)).toEqual({ pass: false, event: null, endMs: null });
-    expect(limitedOffers(null, event)).toEqual({ pass: false, event, endMs: END });
-    expect(limitedOffers(pass('sale'), christmas('ended'))).toEqual({ pass: true, event: null, endMs: END });
+    expect(limitedOffers(pass('sale'), null)).toEqual({ pass: true, event: null, eventOnSale: false, endMs: END });
+    expect(limitedOffers(pass('active'), null)).toEqual({ pass: false, event: null, eventOnSale: false, endMs: null });
+    expect(limitedOffers(null, event)).toEqual({ pass: false, event, eventOnSale: true, endMs: END });
+    expect(limitedOffers(pass('sale'), christmas('ended'))).toEqual({ pass: true, event: null, eventOnSale: false, endMs: END });
+    // Fix round 1: an announced event shows (its block says when it starts) but is not on sale yet, so it gives no end to count to.
     const announced = christmas('announced');
-    expect(limitedOffers(null, announced).event).toBe(announced);
-    expect(limitedOffers(null, null)).toEqual({ pass: false, event: null, endMs: null });
-    // The earliest end shown: a pass sale ending on 27 December comes before the event's end, and the reverse.
+    expect(limitedOffers(null, announced)).toEqual({ pass: false, event: announced, eventOnSale: false, endMs: null });
+    expect(limitedOffers(null, null)).toEqual({ pass: false, event: null, eventOnSale: false, endMs: null });
+    // The earliest end on sale: a pass sale ending on 27 December comes before the event's end, and the reverse.
     const early = Date.UTC(2026, 11, 27);
     expect(limitedOffers(pass('sale', '2026-12-27T00:00:00Z'), event).endMs).toBe(early);
     expect(limitedOffers(pass('sale'), christmas('active', early)).endMs).toBe(early);
-    // An ended event's end is not shown, so it never counts.
+    // An ended or an announced event's end never counts.
     expect(limitedOffers(pass('sale'), christmas('ended', early)).endMs).toBe(END);
+    expect(limitedOffers(pass('sale'), christmas('announced', early))).toEqual({ pass: true, event: christmas('announced', early), eventOnSale: false, endMs: END });
   });
 });
 
@@ -136,6 +138,33 @@ describe('the featured Supporter shop (static markup, 19 December)', () => {
     expect(panel).toContain('aria-label="Buy Saturnalia Reveler for $2.99 USD"');
     expect(html).not.toContain('Camp dog');
     expect(html).not.toContain('Coupon code');
+  });
+
+  // Fix round 1 (review, Important): only offers on sale now give the sale line, the Christmas line and the days left.
+  it('announced_event_adds_no_sale_line_or_countdown', () => {
+    const announced = { ...christmas('announced'), startMs: Date.UTC(2026, 11, 20), checkoutOpen: false };
+    const alone = render({ season: undefined, crossovers: crossoverShop(announced) });
+    const panel = alone.slice(alone.indexOf('role="tabpanel"'));
+    for (const text of ['Limited time', 'Limited-time event', '>Christmas</h2>', 'Starts 20 Dec at 00:00 UTC.']) expect(panel).toContain(text);
+    for (const text of ['On sale until', 'come back next December', 'days left', '⏳']) expect(panel).not.toContain(text);
+    // With the pass on sale, the line and the count are the pass's; the Christmas line waits until the skins are on sale.
+    const withPass = render({ crossovers: crossoverShop(announced) });
+    for (const text of ['On sale until 31 December.', '13 days left', 'Starts 20 Dec at 00:00 UTC.']) expect(withPass).toContain(text);
+    expect(withPass).not.toContain('come back next December');
+  });
+
+  // Fix round 1 (the approved mockup): Limited time's cards share one grid, the pass first; the event's header sits above it.
+  it('limited_time_is_one_grid_pass_first', () => {
+    const html = render(), panel = html.slice(html.indexOf('role="tabpanel"'));
+    const event = panel.indexOf('aria-label="Christmas"'), grid = panel.indexOf('data-limited-cards');
+    expect(event).toBeGreaterThan(-1);
+    expect(grid).toBeGreaterThan(event);
+    const header = panel.slice(event, grid);
+    for (const text of ['data-event-sale-heading', 'Ends 1 Jan at 00:00 UTC.', '>View event</button>', SUPPORTER_TEXT.skinIntro,
+      'You can keep wearing this skin after the event ends.', '</section>']) expect(header).toContain(text);
+    expect(header).not.toContain('<article');
+    const cards = [...panel.slice(grid).matchAll(/<article[^>]*data-sku="([^"]+)"/g)].map(match => match[1]).slice(0, 4);
+    expect(cards).toEqual(['season-pass-winter', 'skin:saturnalia-reveler', 'skin:frostbell-legionary', 'skin:yule-night-watch']);
   });
 
   it('limited_time_hidden_without_offers', () => {

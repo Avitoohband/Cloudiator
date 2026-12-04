@@ -51,12 +51,16 @@ export const untilText = (endMs: number) => `Until ${untilDay(endMs)}`;
 export const saleUntilText = (endMs: number) => `On sale until ${lastDay(endMs, 'long')}.`;
 
 /**
- * What Featured shows under "Limited time": the season pass while it is on sale, an event that has not ended, and the earliest
- * end among those shown (for the sale line and the days-left count).
+ * What Featured shows under "Limited time": the season pass while it is on sale, and an event that has not ended. Only what is on
+ * sale now (the pass in its sale, an active event: `eventOnSale`) gives an end: the earliest is the sale line's and the days-left
+ * count's. An announced event shows its own block ("Starts …") and adds no end (fix round 1, review).
  */
-export function limitedOffers(pass: SeasonPass | null, event: CrossoverEvent | null): { pass: boolean; event: CrossoverEvent | null; endMs: number | null } {
+export function limitedOffers(pass: SeasonPass | null, event: CrossoverEvent | null): {
+  pass: boolean; event: CrossoverEvent | null; eventOnSale: boolean; endMs: number | null;
+} {
   const onSale = pass?.phase === 'sale' && !!pass.season;
   const shown = event && event.phase !== 'ended' ? event : null;
-  const ends = [...(onSale && pass?.season ? [Date.parse(pass.season.salesEndAt)] : []), ...(shown ? [shown.endMs] : [])];
-  return { pass: onSale, event: shown, endMs: ends.length ? Math.min(...ends) : null };
+  const eventOnSale = shown?.phase === 'active';
+  const ends = [...(onSale && pass?.season ? [Date.parse(pass.season.salesEndAt)] : []), ...(shown && eventOnSale ? [shown.endMs] : [])];
+  return { pass: onSale, event: shown, eventOnSale, endMs: ends.length ? Math.min(...ends) : null };
 }

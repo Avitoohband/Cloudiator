@@ -107,6 +107,24 @@ test.describe('the featured Supporter shop', () => {
     expect(flow.live.checkouts).toEqual([]);
   });
 
+  // Fix round 1 (the approved mockup): one row of four equal cards, the Winter pass first; the event's header above them.
+  test('limited_time_is_one_row_of_four', async ({ page, context }, info) => {
+    test.skip(info.project.name === 'mobile', 'The desktop layout (a phone shows one column).');
+    await featuredShop(context); await page.goto('/game/');
+    await openShop(page);
+    const cards = region(page).locator('[data-limited-cards] > article');
+    await expect(cards).toHaveCount(4);
+    await expect(cards.first()).toHaveAttribute('data-sku', 'season-pass-winter');
+    const boxes = await cards.evaluateAll(elements => elements.map(element => {
+      const r = element.getBoundingClientRect(); return { top: Math.round(r.top), width: r.width };
+    }));
+    expect(new Set(boxes.map(box => box.top)).size, 'one row').toBe(1);
+    const widths = boxes.map(box => box.width);
+    expect(Math.max(...widths) - Math.min(...widths), 'equal widths').toBeLessThanOrEqual(1);
+    const heading = await region(page).locator('[data-event-sale-heading]').boundingBox();
+    expect(heading!.y + heading!.height, 'the event header is above the cards').toBeLessThanOrEqual(boxes[0].top);
+  });
+
   test('skins_tab_lists_christmas_first_in_december', async ({ page, context }) => {
     const flow = await featuredShop(context); await page.goto('/game/');
     const menu = await openShopTab(await openShop(page), 'Skins');

@@ -29,11 +29,10 @@
 .limitedHead h2 { margin: 0; color: #f2c66b; font: 700 1.4rem/1.2 Georgia, 'Palatino Linotype', serif; }
 .shop .limitedHead p { margin: 2px 0 0; color: #c3cad5; font-size: .8rem; }
 .shop .left { margin: 0; padding: 5px 12px; border: 1px solid #8a7444; border-radius: 999px; background: #2b2518; color: #f5dfa5; font-weight: 700; white-space: nowrap; }
-/* Four columns: the pass offer, then the event's three skins (its section spans three, so its cards keep the same column width). */
-.limitedRow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; align-items: start; }
-.limitedRow > * { grid-column: 1 / -1; min-width: 0; }
-.limitedRow[data-pass] > [data-season-product] { grid-column: span 1; align-self: end; }
-.limitedRow[data-pass] > .eventSale { grid-column: span 3; }
+/* One grid of equal cards: the pass offer, then the event's skins (four columns when there are four, else three). */
+.limitedRow { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; align-items: stretch; }
+.limitedRow[data-cols='4'] { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.limitedRow > * { min-width: 0; }
 .group { margin: 0 0 22px; }
 .group h2 { margin: 0; color: #f5dfa5; font: 700 1.15rem/1.2 Georgia, 'Palatino Linotype', serif; }
 .groupHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
@@ -42,12 +41,15 @@
 .note { color: #edce85; font-size: .78rem; }
 .art { display: grid; place-items: center; min-height: 96px; margin: 0 0 12px; border-radius: 6px; background: #171b23; image-rendering: pixelated; }
 .eventSale, .eventOrders { border: 1px solid #675831; border-radius: 8px; padding: 14px; margin: 14px 0; background: #242019; }
-/* Under Limited time the event block is one of the row's columns: no box of its own. */
-.limitedRow > .eventSale { margin: 0; padding: 0; border: 0; background: none; }
+/* Under Limited time the event's header is a compact block above the cards: eyebrow, title, its boundary and View event on one line. */
+.limited > .eventSale { margin: 0 0 14px; padding: 8px 14px; }
+.eventHead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.shop .eventHead p { margin: 0; }
+.eventHead button { margin-left: auto; padding: 6px 14px; }
+.eventNote { display: flex; flex-wrap: wrap; gap: 0 12px; color: #c3cad5; font-size: .8rem; }
+.shop .eventNote p { margin: 4px 0 0; }
 .eventSale h2, .eventOrders h2 { margin: 0; color: #f5dfa5; font-size: 1.1rem; }
 .eventEyebrow { color: #edce85; font-weight: 700; }
-.eventCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-top: 12px; }
-.limitedRow > .eventSale .eventCards { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
 .eventOrder { padding: 12px 0; border-bottom: 1px solid #565044; }
 .eventOrder h3 { margin: 0; color: #f5dfa5; font-size: 1rem; }
 .eventActions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -86,8 +88,8 @@
   .tabs { gap: 8px; border-bottom: 0; }
   .shop .tab { min-height: 44px; margin: 0; padding: 8px 14px; border: 1px solid #555a66; border-radius: 999px; }
   .shop .tab[aria-selected='true'] { border-color: #f2c66b; background: rgba(242,198,107,.16); }
-  .cards, .limitedRow, .limitedRow > .eventSale .eventCards { grid-template-columns: 1fr; }
-  .limitedRow[data-pass] > :is([data-season-product], .eventSale) { grid-column: 1 / -1; align-self: auto; }
+  .cards, .limitedRow, .limitedRow[data-cols='4'] { grid-template-columns: 1fr; }
+  .eventHead button { margin-left: 0; }
   .card { padding: 14px; }
   .hero { grid-template-columns: 1fr; padding: 16px; gap: 14px; }
   .heroArt { width: 120px; justify-self: center; }

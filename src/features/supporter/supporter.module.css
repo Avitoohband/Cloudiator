@@ -8,8 +8,9 @@
 .card { min-width: 0; border: 1px solid #505360; border-radius: 10px; background: #20232b; padding: 16px; display: flex; flex-direction: column; }
 .card h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; color: #f5dfa5; font-size: 1rem; }
 .card h3 > span { flex: 0 0 auto; image-rendering: pixelated; }
-/* Patch 2.0.2: a skin's art on top of its card, as the mockup draws it (the art is decorative, so the reading order keeps the name first). */
-.card > .skinThumbnail { order: -1; min-height: 96px; margin: 0 0 12px; align-content: center; }
+/* Patch 2.0.2: a skin's art on top of its card, as the mockup draws it (the art is decorative, so the reading order keeps the name first):
+   the figure at twice the art's pixels in a 132 px box (polish round). */
+.card > .skinThumbnail { order: -1; min-height: 132px; margin: 0 0 12px; align-content: center; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 18px; border-bottom: 1px solid #3b3f4b; }
 .shop .tab { min-height: 48px; margin-bottom: -1px; padding: 10px 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none;
   color: #cfc8bb; font-weight: 650; white-space: nowrap; overflow-wrap: normal; }
@@ -39,7 +40,7 @@
 .tag { display: inline-block; justify-self: start; align-self: flex-start; padding: 3px 10px; border-radius: 999px; background: #e9c46a; color: #211a11; font-size: .72rem; font-weight: 750; }
 .shop p.tag { margin: 0 0 8px; }
 .note { color: #edce85; font-size: .78rem; }
-.art { display: grid; place-items: center; min-height: 96px; margin: 0 0 12px; border-radius: 6px; background: #171b23; image-rendering: pixelated; }
+.art { display: grid; place-items: center; min-height: 132px; margin: 0 0 12px; border-radius: 6px; background: #171b23; image-rendering: pixelated; }
 .eventSale, .eventOrders { border: 1px solid #675831; border-radius: 8px; padding: 14px; margin: 14px 0; background: #242019; }
 /* Under Limited time the event's header is a compact block above the cards: eyebrow, title, its boundary and View event on one line. */
 .limited > .eventSale { margin: 0 0 14px; padding: 8px 14px; }

@@ -206,7 +206,9 @@ describe('the featured Supporter shop (static markup, 19 December)', () => {
     const deer = article(html, 'data-season-pet="christmas-deer"');
     for (const text of ['From the Winter pass', 'Christmas deer', 'Follows your gladiator around the camp.',
       'The Winter pass&#x27;s final reward, at 25 claimed days.', 'With the Winter pass ($4.99)', '>See the Winter pass</button>']) expect(deer).toContain(text);
-    expect(deer).toContain('data-reward-icon="christmas-deer"');
+    // Polish round (Avi, 4 Dec): the whole deer (its idle frame from the pets atlas), not the small reward icon.
+    expect(deer).toContain('data-pet-art="christmas-deer"');
+    expect(deer).not.toContain('data-reward-icon=');
     expect(deer).not.toContain('Buy');
     for (const without of [render({ initialTab: 'pets', season: seasonShop(pass('active')) }), render({ initialTab: 'pets', season: undefined })]) {
       expect(without).toContain('data-sku="camp-dog"');
@@ -230,6 +232,48 @@ describe('the featured Supporter shop (static markup, 19 December)', () => {
     expect(codes).toContain('Coupon code');
     expect(codes).toContain('>Redeem a code</h3>');
     expect(codes).not.toContain('data-sku=');
+  });
+
+  // Polish round (Avi, 4 Dec: "Polish to match the mockup").
+  it('skin_cards_put_buy_above_preview_and_draw_the_figure_large', () => {
+    const skins = render({ initialTab: 'skins' }), featured = render();
+    for (const [html, names] of [[skins, [...CHRISTMAS, 'Ashroad Ronin']], [featured, CHRISTMAS]] as const) {
+      for (const name of names) {
+        const card = article(html, `aria-label="Preview ${name}"`);
+        const buy = card.search(/<button[^>]*>Buy for \$2\.99<\/button>/), preview = card.indexOf('>Preview</button>');
+        expect(buy, name).toBeGreaterThan(-1);
+        expect(buy, name).toBeLessThan(preview);
+        // The figure at twice the art's pixels, as the mockup draws it (128 px for the 64 px frame).
+        expect(card, name).toMatch(/data-skin-thumbnail[^>]*>[^]*?width:128px;height:128px/);
+      }
+    }
+  });
+
+  it('visible_prices_read_one_time_without_usd', () => {
+    const visible = (html: string) => html.replace(/<[^>]*>/g, ' ');
+    for (const tab of ['featured', 'skins'] as const) {
+      const html = render({ initialTab: tab });
+      for (const name of tab === 'skins' ? [...CHRISTMAS, 'Ashroad Ronin'] : CHRISTMAS) {
+        const card = article(html, `aria-label="Preview ${name}"`);
+        expect(visible(card), name).toContain('$2.99 · one time');
+        expect(visible(card), name).not.toContain('USD');
+      }
+      expect(visible(html.slice(html.indexOf('role="tabpanel"'))), tab).not.toContain('USD');
+    }
+    // A screen reader still hears the currency on an event skin's Buy.
+    expect(render()).toContain('aria-label="Buy Saturnalia Reveler for $2.99 USD"');
+    // The Winter pass offer's price line, as the mockup's: "$4.99 · one time".
+    expect(visible(article(render(), 'data-season-product'))).toContain('$4.99 · one time');
+  });
+
+  it('pet_cards_draw_the_whole_pet', () => {
+    const pets = render({ initialTab: 'pets' });
+    expect(article(pets, 'data-sku="camp-dog"')).toContain('data-pet-art="camp-dog"');
+    expect(article(pets, 'data-season-pet="christmas-deer"')).toContain('data-pet-art="christmas-deer"');
+    const pass = article(render(), 'data-season-product');
+    expect(pass).toContain('data-pet-art="christmas-deer"');
+    // The pet's idle frame drawn at twice its 64 px.
+    for (const html of [pets, pass]) expect(html).toMatch(/data-pet-art="[^"]+"[^>]*width:128px;height:128px/);
   });
 
   it('about_paying_text_has_no_receipt_line', () => {

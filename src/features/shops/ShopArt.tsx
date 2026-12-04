@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react';
 import atlas from '../../../public/assets/ui/icons.json';
+import pets from '../../../public/assets/actors/pets.json';
+import manifest from '../../../public/assets/manifest.json';
 import { itemAtlas } from '../inventory/item-presentation';
 import type { ShopCurrency } from './shop-offers';
 import styles from './ShopPanel.module.css';
@@ -18,6 +20,28 @@ export function AtlasIcon({ frame: name, size = 12, data, className }: { frame: 
     backgroundImage: `url(${itemAtlas.url})`,
     backgroundPosition: `${-frame.x * scale}px ${-frame.y * scale}px`,
     backgroundSize: `${itemAtlas.width * scale}px ${itemAtlas.height * scale}px`,
+  }} />;
+}
+
+const petFrames: Record<string, { frame: { x: number; y: number; w: number; h: number } }> = pets.frames;
+const petAnimations: Record<string, { frames: string[] }> = manifest.animations;
+
+/**
+ * A whole pet as the camp draws it: the first frame of its idle loop facing south-east, from the pets atlas, at `scale` (Patch 2.0.2
+ * polish: the shop's pet cards and the Winter pass offer, 128 px as the approved mockup). Decorative; nothing when the art is missing.
+ */
+export function PetArt({ pet, scale = 2 }: { pet: string; scale?: number }) {
+  const entry = manifest.pets.find(candidate => candidate.id === pet);
+  const id = entry ? petAnimations[entry.animations.idle.se]?.frames[0] : undefined;
+  const frame = id ? petFrames[id]?.frame : undefined;
+  if (!frame) return null;
+  const sheet = manifest.atlases.pets;
+  return <span aria-hidden="true" data-pet-art={pet} className={styles.petArt} style={{
+    width: frame.w * scale,
+    height: frame.h * scale,
+    backgroundImage: `url(/assets/${sheet.image})`,
+    backgroundPosition: `${-frame.x * scale}px ${-frame.y * scale}px`,
+    backgroundSize: `${sheet.width * scale}px ${sheet.height * scale}px`,
   }} />;
 }
 

@@ -13,7 +13,7 @@ import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { DisplayClock } from '@/game/display-clock';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { ActorPortrait } from '../character/ActorPortrait';
-import { AtlasIcon, CurrencyIcon } from '../shops/ShopArt';
+import { CurrencyIcon, PetArt } from '../shops/ShopArt';
 import { focusLost, useOutcomeFocus } from '../shell/focus-lost';
 import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, pendingText, renownConfirm, supporterReadKey } from './supporter-text';
 import { SHOP_TABS, daysLeftText, limitedOffers, saleUntilText, tabForSku, untilText, type ShopTab } from './shop-tabs';
@@ -56,7 +56,8 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
   note?: string;
 }) {
   const heading = useId(), previewId = useId();
-  const price = formatPrice(item.amountMinor, item.currency) + (sale ? ' USD' : '');
+  // Polish round (Avi, 4 Dec): a visible price reads "$2.99 · one time"; an event skin's Buy keeps "USD" for a screen reader.
+  const price = formatPrice(item.amountMinor, item.currency), spokenPrice = price + (sale ? ' USD' : '');
   const skin = isSkinSku(item.sku) ? item.sku.slice(5) as SkinId : null;
   const legacy = isLegacySku(item.sku) ? SUPPORTER_ITEMS[item.sku] : null;
   const name = legacy?.name ?? skuName(item.sku), description = skin ? SKINS[skin].description : legacy?.description;
@@ -111,11 +112,14 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
     } catch { if (alive.current) setRenownError(TEXT.commandUnknown); }
     finally { lock.current = false; end(); if (alive.current) setRenownBusy(false); }
   }
+  // The camp dog's card draws the whole dog on top, as the approved mockup (polish round), in place of the small icon by its name.
+  const pet = !hero && item.sku === 'camp-dog' ? item.sku : null;
   const content = <>
+    {pet && <div className={styles.art} aria-hidden="true"><PetArt pet={pet} /></div>}
     {hero && <p className={styles.eyebrow}>{TEXT.heroEyebrow}</p>}
-    <h3 id={heading}>{legacy && !hero && <ItemIcon catalogId={item.sku} size={32} />}{name}</h3>
+    <h3 id={heading}>{legacy && !hero && !pet && <ItemIcon catalogId={item.sku} size={32} />}{name}</h3>
     {legacy && !hero && <p className={styles.type}>{legacy.type}</p>}
-    {skin && <div className={styles.skinThumbnail} aria-hidden="true"><SkinPortrait id={skin} scale={1} /></div>}
+    {skin && <div className={styles.skinThumbnail} data-skin-thumbnail="" aria-hidden="true"><SkinPortrait id={skin} scale={2} /></div>}
     {itemDescription && <p>{itemDescription}</p>}
     {note && <p className={styles.note}>{note}</p>}
     <p className={styles.price}>{price}{bag ? renownPrice !== null && <> or <CurrencyIcon currency="renown" size={14} /> {renownPrice} renown</> : ' · one time'}</p>
@@ -130,19 +134,20 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
       sale && flow.code === 'expired' ? EVENT_TEXT.closed : sale && flow.code === 'paused' ? EVENT_TEXT.paused
         : flow.code === 'review' ? TEXT.review : checkoutError(flow.code)}</p>}
     {previewMessage && <p role="status">{TEXT.preview}</p>}
+    {/* The gold button first, then Preview (polish round, as the approved mockup). */}
     <div className={styles.actions}>
-      {skin && <button type="button" aria-label={`Preview ${name}`} aria-haspopup="dialog" aria-controls={previewId} data-focus-fallback={sale?.fallbackId}
-        onClick={() => setPreviewOpen(true)}>Preview</button>}
       {owned ? <><button type="button" disabled>✓ Owned</button><button ref={looksAction} type="button" className={styles.link} data-focus-fallback={sale?.fallbackId}
         onClick={openLooks}>{skin ? TEXT.skinLooks : TEXT.choose}</button></>
         : sale && (flow.state === 'pending' || flow.state === 'confirming') ? <button type="button" aria-disabled={flow.state === 'confirming' || undefined}
           data-focus-fallback={sale.fallbackId} onClick={() => void flow.check()}>Check status</button>
         : canBuy && <button type="button" className={styles.primary} disabled={buyDisabled} data-focus-fallback={sale?.fallbackId}
-          aria-label={skin && !waiting && flow.state !== 'failed' ? `Buy ${name} for ${price}` : undefined}
+          aria-label={skin && !waiting && flow.state !== 'failed' ? `Buy ${name} for ${spokenPrice}` : undefined}
           onClick={confirmPayPal}>
           {flow.state === 'pending' ? 'Payment pending' : flow.state === 'opening' ? TEXT.opening : flow.state === 'confirming' ? TEXT.confirming
             : flow.state === 'failed' ? `Try again · ${price}` : `Buy for ${price}`}
         </button>}
+      {skin && <button type="button" aria-label={`Preview ${name}`} aria-haspopup="dialog" aria-controls={previewId} data-focus-fallback={sale?.fallbackId}
+        onClick={() => setPreviewOpen(true)}>Preview</button>}
       {bag && renownPrice !== null && <>
         <button type="button" disabled={maximum || waiting || available < renownPrice} aria-disabled={renownBusy || undefined} aria-busy={renownBusy || undefined}
           onClick={() => { if (!renownBusy) { if (preview) setPreviewMessage(true); else setRenownOpen(true); } }}><RenownButtonLabel price={renownPrice} /></button>
@@ -154,7 +159,7 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
   return <article className={hero ? styles.hero : styles.card} data-sku={item.sku} data-payment-state={flow.state} aria-labelledby={heading}>
     {hero ? <><div className={styles.heroArt} aria-hidden="true"><ItemIcon catalogId={item.sku} size={96} /></div><div className={styles.heroBody}>{content}</div></> : content}
     {skin && <SupporterDialog id={previewId} open={previewOpen} title={name} closeLabel="Close" focusFallbackId={sale?.fallbackId} onClose={() => setPreviewOpen(false)}
-      confirm={owned ? TEXT.skinLooks : buyDisabled ? undefined : `Buy for ${price}`} confirmLabel={!owned ? `Buy ${name} for ${price}` : undefined}
+      confirm={owned ? TEXT.skinLooks : buyDisabled ? undefined : `Buy for ${price}`} confirmLabel={!owned ? `Buy ${name} for ${spokenPrice}` : undefined}
       onConfirm={() => { setPreviewOpen(false); if (owned) openLooks(); else if (!buyDisabled) confirmPayPal(); }}>
       {previewOpen && <><div className={styles.skinPreview} data-skin-preview={skin}><SkinPortrait id={skin} scale={2} /></div>
         {itemDescription && <p>{itemDescription}</p>}<p>{TEXT.skinIntro}</p></>}
@@ -173,7 +178,7 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
 function SeasonPetCard({ price, onSee }: { price: string; onSee(): void }) {
   const heading = useId();
   return <article className={styles.card} data-season-pet="christmas-deer" aria-labelledby={heading}>
-    <div className={styles.art} aria-hidden="true"><AtlasIcon frame="christmas-deer" size={64} data={{ 'data-reward-icon': 'christmas-deer' }} /></div>
+    <div className={styles.art} aria-hidden="true"><PetArt pet="christmas-deer" /></div>
     <p className={styles.tag}>{TEXT.deer.tag}</p>
     <h3 id={heading}>{SEASON_REWARDS['christmas-deer'].name}</h3>
     <p>{TEXT.deer.line}</p>

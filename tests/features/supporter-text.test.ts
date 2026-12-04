@@ -45,7 +45,9 @@ describe('approved Supporter shop words', () => {
       gateway: {} as GameGateway, refresh: async () => {}, initialShop: data, openLooks: () => {}, initialTab })).replace(/<!--.*?-->/g, '')).join('');
     expect(html).toContain('Buy for $3.49'); expect(html).not.toContain('$2.99'); expect(html).toContain('Buy for $3.99'); expect(html).toContain('Buy for $1.99');
     expect(html).toContain('Coupon code'); expect(html).toContain('Not enough available renown (25)');
-    for (const icon of ['supporter-banner', 'camp-dog', 'inventory']) expect(html).toContain(`data-item-icon="${icon}"`);
+    for (const icon of ['supporter-banner', 'inventory']) expect(html).toContain(`data-item-icon="${icon}"`);
+    // Polish round (Avi, 4 Dec): the camp dog's card draws the whole dog from the pets atlas, as the approved mockup.
+    expect(html).toContain('data-pet-art="camp-dog"'); expect(html).not.toContain('data-item-icon="camp-dog"');
   });
   it('keeps the approved cards, coupon and featured-shop words exactly (2.0.2)', () => {
     // The head, intro and foot lines went: their words moved to the Bag slots lead and About paying, without the receipt sentence.

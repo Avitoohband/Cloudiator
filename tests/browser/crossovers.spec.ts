@@ -131,7 +131,9 @@ test.describe('limited-time skins and titles', () => {
     await page.goto('/game/');
     const shop = await eventShop(page);
     await expect(shop).toContainText('Ends 24 Dec at 00:00 UTC.');
-    await expect(shop).toContainText('$2.99 USD');
+    // Patch 2.0.2 polish (Avi, 4 Dec): the visible price reads as the shop's others; the Buy's name keeps USD for a screen reader.
+    await expect(shop).toContainText('$2.99 · one time');
+    expect(await shop.evaluate(element => (element as HTMLElement).innerText)).not.toContain('USD');
     const buy = shop.getByRole('button', { name: 'Buy Copper Lantern for $2.99 USD', exact: true });
     await expect(buy).toBeEnabled();
     if (await page.evaluate(() => window.innerWidth === 360)) expect((await buy.boundingBox())?.height).toBeGreaterThanOrEqual(44);

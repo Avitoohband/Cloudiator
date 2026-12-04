@@ -45,6 +45,14 @@
   vertical-align: middle;
 }
 
+/* A whole pet from the pets atlas (Patch 2.0.2 polish: the Supporter shop's pet cards and the Winter pass offer). */
+.petArt {
+  display: block;
+  flex: none;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
 /* The icon sits a little high, clear of the price chip. */
 .scroll .cell > [data-item-icon] { margin-top: -8px; }
 

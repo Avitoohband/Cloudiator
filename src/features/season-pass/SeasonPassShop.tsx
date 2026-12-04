@@ -10,7 +10,7 @@ import { useCheckout, type PayPalReturn } from '../supporter/useCheckout';
 import { SUPPORTER_TEXT } from '../supporter/supporter-text';
 import { SupporterDialog } from '../supporter/SupporterDialog';
 import { untilDay } from '../supporter/shop-tabs';
-import { AtlasIcon } from '../shops/ShopArt';
+import { AtlasIcon, PetArt } from '../shops/ShopArt';
 import supporterStyles from '../supporter/supporter.module.css';
 import styles from './season-pass.module.css';
 
@@ -39,13 +39,16 @@ export function SeasonProduct({ pass, sku = pass?.season?.sku, focus, onBack, ch
   const finale = offer ? rewards.at(-1) : undefined;
   return <article className={offer ? `${styles.shop} ${styles.offer}` : styles.shop} aria-labelledby={id} data-sku={sku} data-season-product="">
     {offer && season && <p className={styles.tag}>{`${TEXT.pass} · until ${untilDay(Date.parse(season.salesEndAt))}`}</p>}
-    {finale && <div className={styles.art} aria-hidden="true"><AtlasIcon frame={SEASON_REWARDS[finale.sku].icon} size={64} /></div>}
+    {/* The final reward drawn large: a pet whole, as the camp draws it (polish round), anything else by its icon. */}
+    {finale && <div className={styles.art} aria-hidden="true">{SEASON_REWARDS[finale.sku].kind === 'pet' ? <PetArt pet={finale.sku} />
+      : <AtlasIcon frame={SEASON_REWARDS[finale.sku].icon} size={64} />}</div>}
     <h3 id={id} ref={heading} tabIndex={-1}>{productName(season, sku)}</h3>
     {season && pass && <>
       <ul className={styles.rewards}>
         {rewards.map(reward => <RewardPreview key={reward.sku} reward={reward} />)}
       </ul>
-      <p className={styles.price}>{passPrice(season)}</p>
+      {/* The offer reads as the shop's other cards ("$4.99 · one time"; polish round); the Season pass panel keeps its line. */}
+      <p className={styles.price}>{offer ? `${formatPrice(season.amountMinor, season.currency)} · one time` : passPrice(season)}</p>
       <p>{TEXT.accountBound}</p>
       {!offer && <p>Sales end {seasonUtcBoundary(season.salesEndAt, pass.utcDay)}</p>}
       {pass.progress && <p>{TEXT.dayCount(pass.progress.claimedDays)}</p>}

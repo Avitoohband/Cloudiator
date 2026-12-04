@@ -127,6 +127,38 @@ test.describe('the featured Supporter shop', () => {
     expect(heading!.y + heading!.height, 'the event header is above the cards').toBeLessThanOrEqual(boxes[0].top);
   });
 
+  // Polish round (Avi, 4 Dec: "Polish to match the mockup"): Buy above Preview, prices without USD, large figures and pets.
+  test('cards_match_the_mockup_buy_first_no_usd_large_art', async ({ page, context }) => {
+    await featuredShop(context); await page.goto('/game/');
+    const menu = await openShop(page);
+    const panel = region(page).getByRole('tabpanel');
+    for (const tab of ['Featured', 'Skins']) {
+      await openShopTab(menu, tab);
+      const cards = panel.locator('article').filter({ has: page.getByRole('button', { name: /^Preview / }) });
+      expect(await cards.count(), tab).toBeGreaterThanOrEqual(3);
+      for (const card of await cards.all()) {
+        const buy = await card.getByRole('button', { name: /^Buy .* for \$2\.99/ }).boundingBox();
+        const preview = await card.getByRole('button', { name: /^Preview / }).boundingBox();
+        expect(buy!.y + buy!.height, `${tab}: Buy above Preview`).toBeLessThanOrEqual(preview!.y);
+        await expect(card).toContainText('$2.99 · one time');
+        const figure = await card.locator('[data-skin-thumbnail] > div').boundingBox();
+        expect(figure!.height, `${tab}: the figure at 128 px`).toBe(128);
+      }
+      // No "USD" anywhere a player reads (a screen reader still hears it on an event skin's Buy).
+      expect(await panel.evaluate(element => (element as HTMLElement).innerText), tab).not.toContain('USD');
+    }
+    await openShopTab(menu, 'Featured');
+    await expect(panel.getByRole('button', { name: 'Buy Saturnalia Reveler for $2.99 USD', exact: true })).toBeVisible();
+    await expect(panel.locator('[data-season-product]')).toContainText('$4.99 · one time');
+    await expect(panel.locator('[data-season-product] [data-pet-art="christmas-deer"]')).toBeVisible();
+    await openShopTab(menu, 'Pets');
+    for (const pet of ['camp-dog', 'christmas-deer']) {
+      const art = panel.locator(`[data-pet-art="${pet}"]`);
+      await expect(art).toBeVisible();
+      expect((await art.boundingBox())!.height, pet).toBe(128);
+    }
+  });
+
   test('skins_tab_lists_christmas_first_in_december', async ({ page, context }) => {
     const flow = await featuredShop(context); await page.goto('/game/');
     const menu = await openShopTab(await openShop(page), 'Skins');

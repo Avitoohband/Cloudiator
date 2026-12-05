@@ -2,7 +2,7 @@
 
 The Wiki explains live features only. Apply this copy when 2.0.2 ships, after the copy in `wiki-2.0-pending.md` (the sections of that file not yet in `wiki.draft.json` are the three new topics Supporter shop, Season pass and Limited-time events, plus Limited titles). Brackets give the topic title. Add the copy to that topic unless the section gives a placement or replacement. Keep the existing guide links.
 
-Measured with this copy applied on top of the 2.0 copy and the Wiki draft of 4 December: 25 of 40 topics and 23,969 of 24,000 bytes (the count the server checks: `octet_length(document::text)`, 2.0 copy applied in its shortened form below, Limited-time events held back). Script: `.superpowers/sdd/2026-12-03-patch-2-0-2/task-6-wiki-measure.mjs`.
+Measured with this copy applied on top of the 2.0 copy and the Wiki draft of 4 December: 25 of 40 topics and 24,702 bytes (the count the server checks: `octet_length(document::text)`). This fits the 40,000-byte limit that the 2.0.2 database update sets, and is over today's 24,000. So apply this copy to the Wiki draft only after that update is live in production. The 2.0 sections below are applied in their shorter form, and Limited-time events (Lantern Vigil) is held back until it is live. Script: `.superpowers/sdd/2026-12-03-patch-2-0-2/task-6-wiki-measure.mjs`.
 
 ## Future Updates at release
 
@@ -48,9 +48,13 @@ The gift button by Messages shows a gold dot when a reward is ready. Choose Dail
 
 Open any gladiator's card, in the camp, the Arena, the Marketplace or the Gladiators list, and press Add friend. My gladiator has a Friends button for your friends and requests. A new friend request shows a short note with the sender's name; press View to answer it.
 
+## Limited-time offers [Supporter shop]
+
+Limited-time offers, such as the Christmas skins and the Winter pass, are sold only until their end date, which Featured shows as the days left. What you buy stays yours.
+
 ## Shortened 2.0 copy (replaces the same sections of wiki-2.0-pending.md)
 
-The Wiki holds 24,000 bytes. The 2.0 copy not yet in the draft plus the 2.0.2 copy above comes to more than that, so the 2.0 sections below are applied in this shorter form, Limited-time events waits until a first event has dates, and the Ashroad Ronin, Threadstep Ninja and Bellgrove Guardian sentence of Skins, banners and pets waits until those skins are built (they are not in the client; the Wiki explains live features only). No 2.0.2 change was dropped or shortened.
+The 2.0 sections below are applied in this shorter form (same facts, fewer words), and the Ashroad Ronin, Threadstep Ninja and Bellgrove Guardian sentence of Skins, banners and pets waits until those skins are built (they are not in the client; the Wiki explains live features only). No 2.0.2 change was dropped or shortened, and no published sentence is deleted.
 
 ### Supporter shop and payments [Supporter shop, new topic]
 
@@ -68,27 +72,16 @@ Skins show in camp, fights, replays and Showoff; Show gear on a card shows the g
 
 ### Season pass [Season pass, new topic]
 
-Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. Sales close 48 hours before the end; you have seven days after the end to claim.
+Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. A pass's sale ends up to 2 days before the pass ends. You have seven days after the end to claim.
 
-### Sentences to remove from published topics
+### Tighter wording of published sentences (same facts)
 
-Each line is a topic and a sentence to delete, to keep the Wiki within 24,000 bytes. Each only repeats another topic or states what the screen already says.
+Each line is a topic, the sentence as published, and its shorter form.
 
-- Results, replays, and messages | Patch history lists earlier updates.
-- Results, replays, and messages | Camp notices let you open Schedule.
-- Results, replays, and messages | Replies carry a Team reply tag.
-- Results, replays, and messages | Keep passwords and personal details out.
-- Party dungeons | Watch live or replay from Results.
-- Party dungeons | Easier dungeons can pay less at higher levels.
-- Menus and settings | This browser remembers menu settings.
-- Menus and settings | Your choice is saved in this browser only.
-- Menus and settings | Where names overlap, the nearer one stays.
-- Titles and profiles | Earned titles can appear in Notifications or results.
-- Start in camp | Visitors can explore the camp without signing in.
-- Stamina and Rest | Check your load and capacity before planning a busy day.
-- Results, replays, and messages | Results and Notifications say why you rested.
-- Results, replays, and messages | Use the tick on a message or Mark all to mark messages read.
-- Titles and profiles | New marks stay until you see the title.
-- Titles and profiles | A shorter Attack speed is better.
-- Party dungeons | Hired fighters are stronger.
-- Menus and settings | Only changes count.
+- Your daily schedule | Each slot lasts 80 minutes in real time, so a game day takes four hours. | Each slot lasts 80 minutes, so a game day takes four hours.
+- Training and leveling | Training earns attribute points up to your current level’s Training limit. You can complete two Training sessions per game day. A third becomes Rest. | Training earns attribute points up to your level’s Training limit. Two Training sessions count per game day; a third becomes Rest.
+- Training and leveling | and a thin XP line shows in the corner chip. A lighter segment shows what your next expedition could add, as an upper estimate (“up to”). If it says the expedition can level you up, finishing it may take you to the next level. The hint uses your scheduled expedition, or the best one available if none is scheduled. | with a thin XP line in the corner chip. A lighter segment shows an upper estimate (“up to”) of what your next expedition could add, and says if it can level you up. The hint uses your scheduled expedition, or the best one available.
+- Classes and attributes | My gladiator has Attributes and Stats blocks. Hover, focus, or tap an attribute or stat to read what it means and what changes it. | In My gladiator, hover, focus or tap an attribute or stat to read what it means and what changes it.
+- Combat, dodge, and critical hits | Offensive stance deals more damage and takes more damage. Defensive stance deals less and takes less. Balanced has no stance adjustment. | Offensive stance deals and takes more damage, Defensive deals and takes less, and Balanced has no adjustment.
+- Gear and builds | Open Inventory and shops and select an item tile to check its details or use Wear. In My gladiator, hover, focus, or tap equipment to check its stats and weight, or use Plan a build to inspect replacement gear. | Select an item tile in Inventory and shops to check its details or use Wear. In My gladiator, hover, focus or tap equipment for its stats and weight, or use Plan a build to inspect replacement gear.
+- Results, replays, and messages | Schedule flags planned activities that will become Rest for lack of stamina or the two-Training limit. Camp notices let you open Schedule. Results and Notifications say why you rested. | Schedule flags activities that will become Rest (low stamina, or the two-Training limit); camp notices open Schedule, and Results and Notifications say why you rested.

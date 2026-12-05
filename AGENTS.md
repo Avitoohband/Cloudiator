@@ -120,6 +120,20 @@ applied migration against linked history. CLI 2.120.0 printed the dry-run
 filename on stderr in text mode. The JSON checks and linked history readback
 passed for M30. See the [M30 release evidence](docs/operations/release-evidence.md#patch-18-m30-applied--2026-11-08).
 
+Avi approved on 2026-12-05 (2.0.2 release lesson): when `supabase link` is
+refused for production, run `db push` (dry run and push) and `migration list`
+with `--db-url` instead, built from the production database password read from
+Avi's DPAPI vault inside the script; scrub it from saved output and never print
+it. Deploy Edge functions with the scoped vault access token and
+`--project-ref`. Check the installed version and help before use.
+Observed with CLI 2.120.0: `link` failed first because the CLI's stored login
+answered "Invalid access token", then because the scoped vault token lacks
+`api_gateway_keys_read`. Tested: M48-M51 each passed the structured dry run,
+push, history check and hosted access audit over `--db-url`, and the Edge
+deploy with the scoped token succeeded. See the
+[2.0.2 release evidence](docs/operations/release-evidence.md#patch-202-released--2026-12-05)
+and parent `logs/p202-release-20261205/step3.ps1`.
+
 ## Auth time limits in Edge — approved local guidance
 
 Avi approved this supplement on 2026-11-29 for the `supabase:supabase` skill's

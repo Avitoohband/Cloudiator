@@ -49,13 +49,19 @@
     {
       "id": "more-pets",
       "title": "More pets",
-      "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog. Like every paid item, they give no combat bonus.",
+      "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog: a little bat, a winged cat and a fluffy cloud calf that floats above the ground. Like every paid item, they give no combat bonus.",
       "patch": "2.1"
     },
     {
       "id": "house-cosmetics",
       "title": "Decorations for your home",
       "body": "A Home tab in the Supporter shop with furniture, wall banners, rugs, and roof and door styles that show in your gladiator's home. Like every paid item, they give no combat bonus.",
+      "patch": "2.1"
+    },
+    {
+      "id": "weapon-skins",
+      "title": "Weapon skins",
+      "body": "New looks for your weapon in the Supporter shop. A weapon skin changes only how the weapon looks in camp, fights and replays; its stats stay the same, and it gives no combat bonus.",
       "patch": "2.1"
     },
     {

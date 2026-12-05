@@ -105,13 +105,14 @@
     {
       "id": "aerie-without-friends",
       "title": "The Cinder Aerie without friends",
-      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon. If nobody else joins, you can still go with two hired fighters, but alone it is very hard.",
+      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
       "patch": "2.0.3"
     },
     {
       "id": "content-guide",
-      "title": "A guide to every activity",
-      "body": "One place that shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and a button that books it."
+      "title": "An Activities menu",
+      "body": "A new Activities menu shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
+      "patch": "2.0.3"
     },
     {
       "id": "schedule-picture-tiles",

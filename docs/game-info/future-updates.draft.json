@@ -59,6 +59,12 @@
       "patch": "2.1"
     },
     {
+      "id": "red-tail-secret",
+      "title": "Something with a red tail",
+      "body": "Something with a red tail hides near the camp. Those with sharp eyes may be rewarded.",
+      "patch": "2.1"
+    },
+    {
       "id": "house-cosmetics",
       "title": "Decorations for your home",
       "body": "A Home tab in the Supporter shop with furniture, wall banners, rugs, and roof and door styles that show in your gladiator's home. Like every paid item, they give no combat bonus.",

@@ -30,7 +30,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
-## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards
+## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 
 ### Built
 

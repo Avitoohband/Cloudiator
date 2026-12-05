@@ -251,7 +251,10 @@ M49's `christmas-2026` draft already has its three offers. Its 1 December start 
 
 1. Before staging, confirm the 2.0.2 client is live, live checkout is open, and Avi has said go.
 2. Stage it with a start a few minutes ahead and the end `2027-01-01T00:00:00Z`:
-   `select private.stage_cosmetic_event('christmas-2026', now() + interval '5 minutes', '2027-01-01T00:00:00Z', '<approval>');`
+   `select private.stage_cosmetic_event('christmas-2026', date_trunc('minute', now()) + interval '6 minutes', '2027-01-01T00:00:00Z', '<approval>');`
+   Round the start: `cosmetic_events_window_check` requires whole milliseconds, so a bare `now() + interval '5 minutes'` is refused
+   (23514) with its microseconds. Found on 2026-12-05 in a rolled-back local run before the production step, which then
+   used the rounded form (start 14:41:00 UTC).
    Opening late shortens the 2026 sale: it runs from that start
    to 1 January 00:00 UTC, less than 31 days.
 3. Publish at once, before the start passes: `select private.publish_cosmetic_event('christmas-2026');` This posts the Messages

@@ -1765,3 +1765,38 @@ Closing and reopening an already open panel fetches the new link.
   deployment `d428b6d4` (check: success; the canonical `/game/` asset list equals that deployment's). Its release gate failed
   only the 3 known desktop Game Info timeouts on the GPU-less runner (fix `51f561ce`, not in `release` yet); `test:db` passed
   1,096 there.
+
+## Patch 2.0.2 released — 2026-12-05
+
+Each production step on Avi's go in the release form. Scripts, outputs and audits: parent `logs/p202-release-20261205/` (its
+`README.md` and `go-times.txt`); build ledger, gate logs and the rulings list: parent `logs/p202-sdd-20261205/`.
+
+- **Gate.** `npm run verify` on `075eccf4` (private config, ports 3500, fake Edge env): 11 of 12 stages passed; the database stage
+  passed 1,132 and failed `payments-edge.test.ts` in `beforeAll` with `ECONNREFUSED 127.0.0.1:54399` (the fake PayPal fixture was
+  not running). Serialized rerun with the fixture: 23/23 (Edge StartedAt unchanged). `claude/2.0` then merged `release`
+  (`1c3e1d1e`, tree identical: the hotfix commits were already cherry-picked) and repointed the M51 evidence (`6a4bc499`,
+  docs only; `npm test` 4,632/4,632).
+- **Access.** `supabase link` was refused: the CLI's stored login answered "Invalid access token", and the scoped vault token
+  (4 Dec) lacks `api_gateway_keys_read`. Migrations therefore used `db push` / `migration list` with `--db-url` (vault
+  database password, in-process, scrubbed from outputs); the Edge deploy used the scoped vault token, as the hotfix did.
+- **Migrations** (13:41–13:47 UTC, slot 374266 at 21–27 min, no open boundary), each a structured dry run listing exactly that
+  file with no seeds or roles, a `--skip-vault` push, linked history with none pending, and a hosted access audit against a
+  local migration-only replay (`audit-ref/`): M48, M49, M50 and M51 each **AUDIT MATCH** (36 platform-default rows only,
+  0 findings). Read-backs: Winter pass 5 then 7 rewards while a draft; 3 Christmas skin products, `christmas-2026` a paused
+  draft with 3 offers; `place_daily_units` EXECUTE for `service_role` (and the owner); `valid_game_info_document` at 40,000.
+- **Edge** (13:48 UTC, from an LF blob export of `6a4bc499`): game-command v16, game-info v6, season-pass v4, crossovers v4,
+  payment-checkout/webhook/reconcile v4; game-worker "No change found" (stays v9, the hotfix build). Probes: site preflight
+  204 with the site origin and max-age 7200, foreign origin 403, worker without the secret 401.
+- **Client.** `release` fast-forwarded `ecb44b6a..6a4bc499` (includes `51f561ce`). Cloudflare Pages success at 14:18:44 UTC,
+  fresh deployment `dc5a9985` (before `d428b6d4`); canonical `/` and `/game/` and the 24 asset paths equal the deployment's,
+  12 paths new against 2.0.1. Deployed checks: 10 automatic passed; the 3 attested ones need Avi's hosted rows, as in 2.0.1.
+  GitHub `release-gate` on `6a4bc499`: **success** (run 47529544697), the first green release gate since `51f561ce`.
+- **Christmas skins** (`christmas-2026`): staged with `date_trunc('minute', now()) + 6 minutes` (the runbook's bare
+  `now() + 5 minutes` failed `cosmetic_events_window_check` in a rolled-back local run; payments.md now rounds), published
+  (announcement message 15), checkout unpaused; on sale 14:41:00 UTC to 2027-01-01 00:00 UTC. Read back at 14:41:31 UTC:
+  phase `active`, checkout open, 3 offers at $2.99.
+- **Winter pass** published: starts 2026-12-06 00:00 UTC, sale ends 2027-01-01, ends 2027-01-03, claims end 2027-01-10;
+  7 rewards.
+- **Game Info.** Wiki v16 (stages a, b and c of `wiki-2.0.2-pending.md`: 25 topics, 24,815 bytes) and Future Updates v6
+  (20 entries, 5,212 bytes), both checked first by the local `valid_game_info_document`. The repo drafts now equal them.
+- **Patch history.** `record_patch('2.0.2', …)` with the changelog's 15 lines word for word and patch note message 16.

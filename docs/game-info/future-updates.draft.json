@@ -1,18 +1,6 @@
 {
   "entries": [
     {
-      "id": "real-money-shop",
-      "title": "The Supporter shop opens for payments soon",
-      "body": "The Supporter shop in Inventory and shops will take payments soon, through PayPal: pay by card, no PayPal account needed. It sells looks and bag slots, never combat power: the Supporter Banner, the Camp dog, +10 bag slots and original anime-style skins for $2.99 USD each. Bag slots can also be bought with renown.",
-      "patch": "2.0"
-    },
-    {
-      "id": "season-pass",
-      "title": "Seasonal pass",
-      "body": "The first Seasonal pass starts soon. Each season lasts 28 days. Everyone can use the free track to earn the Oak and Pine banners. The cosmetic track costs $4.99 USD once per season and offers the Ember banner and Ember hound. Claim one season day at a time, separately from Daily reward. Missed days do not reset your progress. The free track pays at 7 and 21 claimed days. The Winter pass will also give the title Winter Supporter on your first day and the Frostbell Legionary skin at 14 days.",
-      "patch": "2.0"
-    },
-    {
       "id": "crossovers",
       "title": "Limited-time skins and titles",
       "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, starts soon and runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
@@ -49,11 +37,6 @@
       "patch": "2.1"
     },
     {
-      "id": "deep-raids-day-plans",
-      "title": "The Deep and raids from Day plans",
-      "body": "Every Day plans card will show its buttons under the details, and the next afternoon will always offer The Deep, The Cinder Aerie and Raids, greyed with the level needed until you reach it."
-    },
-    {
       "id": "more-ludus-nimbus-bots",
       "title": "More Ludus Nimbus gladiators",
       "body": "New Ludus Nimbus gladiators at higher levels will join parties and Arena nights for the level 15 to 30 dungeons, The Deep and raids."
@@ -64,19 +47,9 @@
       "body": "Menus will be bigger and roomier: one main button on each card with the rest under More, short text with the details folded away, and Back and Next that say where they go."
     },
     {
-      "id": "merchant-shop-button",
-      "title": "Merchants talk, then open their shop",
-      "body": "Clicking a merchant will show what they say, with a Shop button in their speech bubble: the Healer opens Potions, the weaponsmith Weapons and the armorer Armor. The bubble stays until you click elsewhere."
-    },
-    {
       "id": "more-pets",
       "title": "More pets",
       "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog. Like every paid item, they give no combat bonus."
-    },
-    {
-      "id": "christmas-deer",
-      "title": "A Christmas deer and Christmas skins",
-      "body": "A deer that follows your gladiator is the final reward of the Winter Season pass, sold until 31 December. Three Christmas skins, Saturnalia Reveler, Frostbell Legionary and Yule Night Watch, will be for sale only in December and come back next Christmas; if you bought one, it stays yours. Paid items give no combat bonus."
     },
     {
       "id": "axe-polearm",
@@ -89,24 +62,9 @@
       "body": "Later: a town where you can see every gladiator's home, and gladiators can marry each other. A wedding costs money and brings special titles and looks."
     },
     {
-      "id": "shop-front-page",
-      "title": "A new Supporter shop front page",
-      "body": "The Supporter shop will open on a front page with the Supporter Banner and the limited-time offers, such as Christmas items and the Season pass, with tabs for Skins, Cosmetics, Pets and more. A Shop button in the main menu will take you straight there."
-    },
-    {
       "id": "auto-stamina-potions",
       "title": "Drink stamina potions automatically",
       "body": "A switch on My gladiator will let your gladiator drink his own stamina potions when the next activity needs more stamina, instead of resting. The limit of two stamina potions per game day stays."
-    },
-    {
-      "id": "bigger-daily-reward",
-      "title": "A bigger daily reward",
-      "body": "The daily reward will pay more gold, and more as your gladiator levels up. Day 7 will bring a supply chest with stamina and health potions, salvage and renown."
-    },
-    {
-      "id": "easier-friends",
-      "title": "Friends that are easier to find",
-      "body": "You will be able to add a friend from any gladiator's profile, including when you click them in the camp. A new friend request will play a sound and show a short note, and My gladiator will get a Friends button."
     },
     {
       "id": "more-game-sounds",

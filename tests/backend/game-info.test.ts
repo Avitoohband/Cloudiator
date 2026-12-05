@@ -75,14 +75,14 @@ describe('Game Info editor endpoint', () => {
     const foreign = await send(read, 'owner-session', 'https://other.example');
     expect(foreign.status).toBe(403);
     expect(foreign.headers.has('Access-Control-Allow-Origin')).toBe(false);
-    // M40: game-info reads up to 32,768 bytes (GAME_INFO_BODY_LIMIT); game-command keeps 16,384 (tests/backend/commands.test.ts).
-    expect((await send({ action: 'save', tab: 'future', expectedVersion: 1, document: { entries: ['x'.repeat(32_768)] } }, mcpToken)).status).toBe(400);
+    // M51: game-info reads up to 49,152 bytes (GAME_INFO_BODY_LIMIT); game-command keeps 16,384 (tests/backend/commands.test.ts).
+    expect((await send({ action: 'save', tab: 'future', expectedVersion: 1, document: { entries: ['x'.repeat(49_152)] } }, mcpToken)).status).toBe(400);
     expect(edit).not.toHaveBeenCalled();
   });
 
-  // M40 (SQL34 A2): a 24,000-byte document plus its envelope fits the game-info body limit; the database decides the document's size.
-  it('reads a save body of up to 32,768 bytes (M40)', async () => {
-    expect(GAME_INFO_BODY_LIMIT).toBe(32_768);
+  // M51 (SQL59): a 40,000-byte document plus its envelope fits the game-info body limit; the database decides the document's size.
+  it('reads a save body of up to 49,152 bytes, a 40,000-byte document and its envelope (M51)', async () => {
+    expect(GAME_INFO_BODY_LIMIT).toBe(49_152);
     const { edit, handle } = await setup();
     /** A save request whose JSON body is exactly `bytes` bytes (ASCII, so one byte a character). */
     const body = (bytes: number) => {
@@ -94,13 +94,13 @@ describe('Game Info editor endpoint', () => {
     };
     const send = (text: string) => handle(new Request('https://api.example/functions/v1/game-info', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${mcpToken}` }, body: text }));
-    for (const bytes of [30_000, 32_768]) {
+    for (const bytes of [40_200, 49_152]) {
       const { input, text } = body(bytes);
       expect((await send(text)).status, String(bytes)).toBe(200);
       expect(edit).toHaveBeenLastCalledWith(null, true, input);
     }
     expect(edit).toHaveBeenCalledTimes(2);
-    expect((await send(body(32_769).text)).status).toBe(400);
+    expect((await send(body(49_153).text)).status).toBe(400);
     expect(edit).toHaveBeenCalledTimes(2);
   });
 });

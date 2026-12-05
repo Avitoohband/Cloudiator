@@ -35,10 +35,10 @@ type Dependencies = {
 };
 
 /**
- * M40 (SQL34 A2): the largest request body game-info reads, in bytes. A document may hold 24,000 bytes of jsonb text
+ * M51 (SQL59; M40's was 32,768): the largest request body game-info reads, in bytes. A document may hold 40,000 bytes of jsonb text
  * (private.valid_game_info_document decides); this leaves room for its envelope and JSON escapes. game-command keeps 16,384.
  */
-export const GAME_INFO_BODY_LIMIT = 32_768;
+export const GAME_INFO_BODY_LIMIT = 49_152;
 
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const whole = (value: unknown, minimum = 0): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;

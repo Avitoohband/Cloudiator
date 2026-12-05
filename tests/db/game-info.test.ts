@@ -174,8 +174,8 @@ describe('Game Info database boundary', () => {
       ['wiki', { ...wiki('text'), entries: [entry, entry] }], ['wiki', { ...wiki('text'), entries: [{ ...entry, title: '   ' }] }],
       ['wiki', { ...wiki('text'), entries: [{ ...entry, patch: '1.9' }] }], ['wiki', { ...wiki('text'), entries: [false] }],
       ['wiki', { ...wiki('text'), entries: [{ ...entry, id: 'Invalid ID' }] }],
-      // M40 (SQL34 A2): over 24,000 bytes of jsonb text (14 bodies of 1,800 UTF-8 bytes each).
-      ['wiki', { ...wiki('text'), entries: Array.from({ length: 14 }, (_, i) => ({ ...entry, id: `entry-${i}`, body: '漢'.repeat(600) })) }],
+      // M51 (SQL59): over 40,000 bytes of jsonb text (25 bodies of 1,800 UTF-8 bytes each).
+      ['wiki', { ...wiki('text'), entries: Array.from({ length: 25 }, (_, i) => ({ ...entry, id: `entry-${i}`, body: '漢'.repeat(600) })) }],
       ['wiki', { ...wiki('text'), entries: [{ ...entry, secret: 'private field' }] }],
       ['future', { entries: [{ ...entry, patch: '1.00' }] }],
       // M33: the document-level video slots are gone on both tabs.
@@ -207,11 +207,11 @@ describe('Game Info database boundary', () => {
     expect(await edit(null, true, save('wiki', versions.wiki, document))).toEqual({ ok: true, version: versions.wiki + 1, document });
   });
 
-  // M40 (SQL34 A2, Avi's decision of 2026-11-17): a document may hold 24,000 bytes of jsonb text on both tabs (from 14,000); the
-  // 40-entry limit, 80-character titles and 4,000-character bodies stay.
-  /** A valid ASCII document for `tab` of exactly `bytes` bytes of jsonb text: eight entries, the last body padded; the database measures it. */
-  async function sized(tab: Tab, bytes: number) {
-    const entries: Entry[] = Array.from({ length: 8 }, (_, i) => ({ id: `entry-${i}`, title: `Entry ${i}`, body: 'a'.repeat(3_000),
+  // M40 (SQL34 A2, Avi's decision of 2026-11-17) raised the document to 24,000 bytes of jsonb text on both tabs (from 14,000); M51
+  // (SQL59, Avi's decision of 2026-12-05) raises it to 40,000. The 40-entry limit, 80-character titles and 4,000-character bodies stay.
+  /** A valid ASCII document for `tab` of exactly `bytes` bytes of jsonb text: `count` entries (thirteen unless given), the last body padded; the database measures it. */
+  async function sized(tab: Tab, bytes: number, count = 13) {
+    const entries: Entry[] = Array.from({ length: count }, (_, i) => ({ id: `entry-${i}`, title: `Entry ${i}`, body: 'a'.repeat(3_000),
       ...(tab === 'future' ? { patch: '2.0' } : {}) }));
     const size = async (document: { entries: Entry[] }) =>
       (await sql`select octet_length(${sql.json(document)}::jsonb::text) as size`)[0].size as number;
@@ -223,11 +223,11 @@ describe('Game Info database boundary', () => {
     return document;
   }
 
-  it('accepts a document of exactly 24,000 bytes of jsonb text and refuses 24,001, on both tabs (M40)', async () => {
+  it('accepts a document of exactly 40,000 bytes of jsonb text and refuses 40,001, on both tabs (M51)', async () => {
     const owner = await user(true);
     for (const tab of ['wiki', 'future'] as const) {
       const { version } = await edit(owner.id, false, read(tab)) as { version: number };
-      const over = await sized(tab, 24_001), fits = await sized(tab, 24_000);
+      const over = await sized(tab, 40_001), fits = await sized(tab, 40_000);
       expect(await edit(null, true, save(tab, version, over)), tab).toEqual(invalid);
       // Compared in two steps so that a refusal prints its code, not the whole document.
       const saved = await edit(null, true, save(tab, version, fits));
@@ -239,6 +239,57 @@ describe('Game Info database boundary', () => {
       expect(shown).toEqual({ ok: true, version: version + 2, document: fits });
       expect(await published(tab)).toEqual({ tab, version: version + 2, document: fits });
     }
+  });
+
+  it('accepts the 2.0.2 Wiki copy, a draft of 24,702 bytes, on both tabs (M51)', async () => {
+    // Over M40's 24,000, under M51's 40,000: the size the 2.0.2 Wiki copy measures.
+    for (const tab of ['wiki', 'future'] as const) {
+      const document = await sized(tab, 24_702, 8);
+      const [{ ok }] = await sql.begin('read only', tx => tx`select private.valid_game_info_document(${tab}, ${tx.json(document)}::jsonb) as ok`);
+      expect(ok, tab).toBe(true);
+    }
+  });
+
+  it('ships M51 completed from 59-game-info-limit.sql: the validator, its ACL, then the reload', () => {
+    // Would catch: a migration that drifts from the tested source (a second number or rule changed), loses or misplaces the ACL,
+    // or adds any other statement.
+    const all = readdirSync(migrations).filter(name => name.endsWith('.sql')).sort();
+    const files = all.filter(name => name.endsWith('_game_info_limit.sql'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d{14}_game_info_limit\.sql$/);
+    // The 51st migration, after M50 (the Winter pass and the bigger daily reward).
+    expect(all[49]).toMatch(/^\d{14}_winter_pass_daily_reward\.sql$/);
+    expect(all[50]).toBe(files[0]);
+    const m51 = migration('_game_info_limit.sql');
+    expect(m51).not.toContain('\r');
+    const source = readFileSync(new URL('../../supabase/sql/59-game-info-limit.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const header = m51.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+    for (const token of ['Supabase CLI 2.120.0', 'db pull game_info_limit --local --schema public,private --diff-engine pg-delta --yes',
+      'supabase/sql/59-game-info-limit.sql', 'M01-M50']) expect(header, token).toContain(token);
+    const set = 'SET local check_function_bodies = off;\n\n';
+    expect(m51.startsWith(header + '\n' + set)).toBe(true);
+    const rest = m51.slice((header + '\n' + set).length);
+    const blank = (text: string) => text.replace(/--[^\n]*/g, comment => ' '.repeat(comment.length));
+    const block = source.match(/\n-- BEGIN SQL59 RESTATEMENTS\n([^]*?)-- END SQL59 RESTATEMENTS\n/)![1];
+
+    // Exactly one function, its body character for character the source's, and no other statement before the ACL.
+    const definitions = (text: string) => [...text.matchAll(/^create (?:or replace )?function "?(\w+)"?\."?(\w+)"?\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\3\s*;/gim)]
+      .map(match => ({ name: `${match[1]}.${match[2]}`, body: match[4], end: match.index! + match[0].length }));
+    const expected = definitions(block), shipped = definitions(rest);
+    expect(expected.map(({ name }) => name)).toEqual(['private.valid_game_info_document']);
+    expect(shipped.map(({ name }) => name)).toEqual(['private.valid_game_info_document']);
+    expect(shipped[0].body).toBe(expected[0].body);
+    expect(shipped[0].body.match(/octet_length\(document::text\) > (\d+)/)![1]).toBe('40000');
+    expect(blank(rest).match(/^create (?:or replace )?function /gim)).toHaveLength(1);
+
+    // The source's ACL statements, right after the function, revoke first; then only the schema reload, last.
+    const acls = block.match(/^(?:revoke|grant) [^;]*;/gm)!;
+    expect(acls).toEqual(['revoke all on function private.valid_game_info_document(text,jsonb) from public,anon,authenticated,service_role;',
+      'grant execute on function private.valid_game_info_document(text,jsonb) to service_role;']);
+    const tail = blank(rest.slice(shipped[0].end));
+    expect(tail.match(/^(?:revoke|grant) [^;]*;/gm)).toEqual(acls);
+    expect(tail.replace(/^(?:revoke|grant) [^;]*;/gm, '').trim()).toBe("notify pgrst, 'reload schema';");
+    expect(tail.trim().endsWith("notify pgrst, 'reload schema';")).toBe(true);
   });
 
   it('still refuses a 41st entry on both tabs (M40)', async () => {

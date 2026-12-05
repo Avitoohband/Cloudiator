@@ -1,5 +1,44 @@
 # Local identity backend and migrations
 
+## A Game Info document may hold 40,000 bytes (M51, patch 2.0.2), verified locally only
+
+`20261205090204_game_info_limit.sql` follows M50. It is generated from the whole of `supabase/sql/59-game-info-limit.sql` (SHA-256
+`618311cab03f0c8632f83351beca14dfed377a97ef6f94ace52af34039da3326`) (Avi, 2026-12-05, "Raise limit in 2.0.2": the 2.0.2 Wiki copy keeps
+every live rule and adds the Season pass topic, so it measures 24,702 bytes against M40's 24,000, and 2.0.3 adds more). The sealed
+migration SHA-256 is `1c2aa2125fcc09f06a74fcb104f5ac4685bf3e6bc922cceaa658ce956fff7b8b`. Evidence: in
+`.superpowers/sdd/2026-12-03-patch-2-0-2/task-13-evidence/` of the Design worktree.
+
+- **What changes.** `private.valid_game_info_document` (restated from 34-items.sql A2, M40) now allows `octet_length(document::text) >
+  40000` (from 24000), on both tabs, for the drafts and the published copies. Nothing else in the body changes (40 entries, 80-character
+  titles, 4,000-character bodies, the entry keys, ids, patch numbers and guide links), nor its ACL (revoked from public, anon,
+  authenticated and service_role; EXECUTE for service_role) or owner. No table, CHECK, trigger or row is touched; Postgres does not
+  re-check existing rows when a function body changes, and the rows are far below either limit. `GAME_INFO_BODY_LIMIT` in
+  `supabase/functions/_shared/backend/game-info.ts` is 49,152 bytes (a 40,000-byte document and its envelope; M40's was 32,768);
+  game-command keeps 16,384.
+- **Generation.** The labelled stack was reset to M50 (`db reset --local --no-seed --yes`); its fingerprint (3,033 lines), access
+  audit (1,210 rows) and history (50 entries) matched the sealed M50 `replay2` files byte for byte, and the installed validator
+  equalled SQL34's. SQL59 applied once through the psql fallback (label `Cloudiator` checked, `ON_ERROR_STOP=1`, exit 0). The
+  fingerprint changed in exactly one line, the function's hash (ACL, invoker and `search_path=""` unchanged); the audit and history
+  did not change; source lint passed. CLI 2.120.0 ran `db pull game_info_limit --local --schema public,private --diff-engine pg-delta
+  --yes` (09:02:02 to 09:02:11 UTC, image list unchanged). The draft held only the function, its body byte-identical to the source's,
+  and no ACL statement (the ACL is unchanged).
+- **Completion.** A provenance header, the generated function, the source's two ACL statements right after it (revoke first), and
+  the schema reload last. 64 lines, LF. No CHECK calls a function.
+- **Replay.** Two clean M01-M51 resets each matched the source-applied fingerprint (3,033 lines) and audit (1,210 rows) byte for
+  byte and added exactly M51 to history (51 entries). Lint passed; advisors gave 125 INFO and no WARN or ERROR, the same
+  (name, level, cache key) set as M50's.
+- **Tests.** `tests/db/game-info.test.ts`: `accepts a document of exactly 40,000 bytes of jsonb text and refuses 40,001, on both tabs
+  (M51)`, a draft of 24,702 bytes accepted on both tabs, the over-limit case now 25 bodies of 1,800 bytes, and the file-only "ships
+  M51…" case. `tests/backend/game-info.test.ts`: the limit is 49,152, bodies of 40,200 and 49,152 bytes are read and 49,153 is
+  refused. `tests/db/economy.test.ts` `reapplyEconomy()` ends with `[59, 'game-info-limit']`, because it re-commits SQL34 and so rolls
+  the limit back to 24,000. Before the implementation the backend case and three database cases failed (`red-backend.log`,
+  `red-db.log`). "Ships M51…" failed on the as-generated draft (`ships-as-generated.log`) and passed on the completed file
+  (`ships-completed.log`). Full DB: 1,132 passed and 23 skipped in 72 files (Edge StartedAt unchanged); Vitest 4,631/4,631 in 329 files;
+  typecheck passed (eight Edge entrypoint checks, six Deno tests).
+- **Release** (each step needs Avi's go): push M51 after M50 (`db push --dry-run --skip-vault --agent no --output-format json` must list
+  exactly M51, then `db push --skip-vault`; verify it in linked history), then deploy `game-info` (with the other 2.0.2 functions),
+  and apply the 2.0.2 Wiki copy only after M51 is live. Replacing the function locks no table.
+
 ## Winter pass title and skin, and a bigger daily reward (M50, patch 2.0.2), verified locally only
 
 `20261204143512_winter_pass_daily_reward.sql` follows M49. It is generated from the whole of

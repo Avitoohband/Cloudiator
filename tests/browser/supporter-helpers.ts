@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type BrowserContext, type Locator } from './fixtures';
-import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
+import type { GameCommand, SeasonRewardSku } from '../../supabase/functions/_shared/contracts/commands';
 import type { PublicProfile, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import type { OrderStatus, Sku } from '../../supabase/functions/_shared/contracts/payments';
 import { SKINS, isSkinId } from '../../supabase/functions/_shared/domain/skins';
@@ -10,7 +10,7 @@ import { quietArrivals } from './shell-helpers';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
 
 /** Development-only routed reads and commands; never contacts PayPal, Auth or a database. */
-export async function supporterFlow(context: BrowserContext, options: { renown?: number; renownPrice?: number; couponSku?: Sku; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: Sku[]; holdCreate?: Promise<void>; skins?: boolean; now?: number } = {}) {
+export async function supporterFlow(context: BrowserContext, options: { renown?: number; renownPrice?: number; couponSku?: Sku; paused?: boolean; sku?: Sku; status?: OrderStatus; owned?: (Sku | SeasonRewardSku)[]; holdCreate?: Promise<void>; skins?: boolean; now?: number } = {}) {
   await quietArrivals(context); await seedSession(context);
   const owner = structuredClone(ownerFixture), orderId = randomUUID(), now = options.now ?? Date.UTC(2026, 10, 17, 10);
   owner.gladiatorId = randomUUID(); owner.wallets.renown = options.renown ?? 25; owner.reservedFees.renown = 0;

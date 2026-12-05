@@ -99,6 +99,24 @@ test.describe('Raids and the dragon', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
+  // The 2.0.2 film (5 Dec 2026): the camp showed the Save Prince Tavin bar to every level-27+ gladiator until Schedule or
+  // Results was opened, even after the quest was done, because the quest step was read only while those menus were open.
+  test('the camp offers Save Prince Tavin only while the quest is unfinished', async ({ context, page }) => {
+    let reads = 0;
+    page.on('request', request => {
+      if (!request.url().includes('/functions/v1/game-command') || request.method() !== 'POST') return;
+      try { if ((request.postDataJSON() as { kind?: string } | null)?.kind === 'read-raids') reads++; } catch { /* not JSON */ }
+    });
+    await player(context, page, false, 4);
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await expect(page.getByRole('button', { name: 'Save Prince Tavin', exact: true })).toHaveCount(0);
+  });
+
+  test('the camp still offers Save Prince Tavin before the quest is done', async ({ context, page }) => {
+    await player(context, page, false, 0);
+    await expect(page.getByRole('button', { name: 'Save Prince Tavin', exact: true })).toBeVisible();
+  });
+
   test('books and cancels the two-slot Ironwake run without submitting a repeating schedule edit', async ({ context, page }) => {
     const commands = await player(context, page);
     const schedule = await openRaids(page);

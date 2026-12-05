@@ -46,6 +46,12 @@
   border-color: #f6ce76;
   background: var(--accent);
 }
+/* On a gladiator card the button sits in the card's actions row, whose hover rule would paint a faint white over the gold
+   and leave the dark text on the dark card (2.0.2 film, 2026-12-05). This rule outranks it and keeps a lighter gold. */
+.panel button.primary:hover:not(:disabled),
+.profileActions button.primary:hover:not(:disabled) {
+  background: #f0c262;
+}
 
 .head, .tabs, .body, .foot { padding-inline: 16px; }
 .head, .tabs, .foot { flex: none; }

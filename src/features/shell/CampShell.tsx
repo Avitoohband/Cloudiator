@@ -446,7 +446,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const partyOwner = hasV2Economy(game.rules) ? liveOwner : null;
   const { read: partyRead, refresh: refreshParties } = useDungeonParties(partyOwner, gateway.dungeonParties, open === 'schedule', game.slotIndex);
   const raidOwner = game.rules.version === 'v4' ? liveOwner : null;
-  const raids = useRaidRead(raidOwner, gateway.raids, game.slotIndex, open === 'schedule' || open === 'results');
+  const questLevel = !!owner && owner.progression.level >= 27;
+  const raids = useRaidRead(raidOwner, gateway.raids, game.slotIndex, open === 'schedule' || open === 'results', questLevel);
   const livingRaid = raids.read?.activeActivityId ?? (owner?.currentActivity?.kind === 'raid' && owner.currentActivity.status === 'active'
     ? owner.currentActivity.id : null);
   const rotationOwner = game.rules.version === 'v4' && owner?.rotationVersion !== undefined ? liveOwner : null;
@@ -556,7 +557,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const openSeasonShop = useCallback(() => { openSupporter(true); void season.refresh(); }, [openSupporter, season.refresh]);
   const openSeasonGift = useCallback(() => {
     setSeasonShopFocus(false);
-    send('escape');
+    // Leaving the menus for the Season pass puts the rail away too ('escape' keeps it out for its icon; 2.0.2 film fix).
+    send('camp-click');
     setSeasonGift({ id: ++seasonRequests.current, from: 'shop' });
     void season.refresh();
   }, [send, season.refresh]);
@@ -1145,7 +1147,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         <button type="button" className={styles.awayMain} data-away-main onClick={() => openFromAway({ kind: 'raid', activityId: livingRaid })}>
           <span className={styles.awayText}><b>{owner?.name}</b></span><span className={styles.awayGo}>Watch live</span></button>
       </div> : away.state ? <AwayButton state={away.state} onOpen={openFromAway} onClose={away.close} />
-        : raidOwner && owner && owner.progression.level >= 27 && raids.read?.questStep !== 4 && <div className={styles.away}>
+        : raidOwner && questLevel && raids.read !== null && raids.read.questStep !== 4 && <div className={styles.away}>
           <button type="button" className={styles.awayMain} onClick={() => { setRaidRequest(request => request + 1); show('schedule'); }}>
             <span className={styles.awayText}>{QUEST_NAME}</span></button></div>)}
       {menus.map(menu => (menu.id === open || menu.id === 'arena' || (menu.id === 'inventory' && rail.inventoryBehindSettings)) && (

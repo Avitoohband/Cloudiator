@@ -253,6 +253,27 @@ test.describe('the featured Supporter shop', () => {
     await expect(heading).toBeInViewport();
   });
 
+  // The 2.0.2 film (5 Dec 2026): a player who owns the deer still saw the Winter pass price and "See the Winter pass" on Pets.
+  test('deer_card_shows_owned_for_an_owner', async ({ page, context }) => {
+    await featuredShop(context, { owned: ['christmas-deer'] }); await page.goto('/game/');
+    await openShopTab(await openShop(page), 'Pets');
+    const deer = region(page).locator('[data-season-pet="christmas-deer"]');
+    await expect(deer.getByRole('button', { name: '✓ Owned', exact: true })).toBeDisabled();
+    await expect(deer).not.toContainText('With the Winter pass ($4.99)');
+    await expect(deer.getByRole('button', { name: 'See the Winter pass', exact: true })).toHaveCount(0);
+    await deer.getByRole('button', { name: 'Choose it in My gladiator ›', exact: true }).click();
+    await expect(shownSection(page.getByRole('dialog', { name: 'My gladiator', exact: true }))).toHaveText('Worn equipment');
+  });
+
+  // The 2.0.2 film (5 Dec 2026): "Open the Season pass" closed the menu but left the menu rail out over the camp.
+  test('season_pass_link_puts_the_rail_away', async ({ page, context }) => {
+    await featuredShop(context); await page.goto('/game/');
+    await openShop(page);
+    await region(page).getByRole('button', { name: 'Open the Season pass', exact: true }).click();
+    await expect(menuDialog(page, 'Inventory and shops')).toBeHidden();
+    await expect(page.getByTestId('menu-rail')).toHaveAttribute('data-revealed', 'false');
+  });
+
   test('bag_slots_shortcut_opens_bag_slots_tab', async ({ page, context }) => {
     await featuredShop(context); await page.goto('/game/');
     const menu = await openMenu(page, 'Inventory and shops');

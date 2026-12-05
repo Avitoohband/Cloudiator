@@ -175,8 +175,11 @@ function PaidCard({ item, owner, gateway, shop, refresh, preview, openLooks, ref
   </article>;
 }
 
-/** The Christmas deer on Pets (Patch 2.0.2): it comes with the Winter pass, so its one button leads to the pass offer on Featured. */
-function SeasonPetCard({ price, onSee }: { price: string; onSee(): void }) {
+/**
+ * The Christmas deer on Pets (Patch 2.0.2): it comes with the Winter pass, so its one button leads to the pass offer on Featured.
+ * An owner sees it owned, with the way to wear it, as every owned item in the shop (2.0.2 film fix, 2026-12-05).
+ */
+function SeasonPetCard({ price, onSee, owned, openLooks }: { price: string; onSee(): void; owned: boolean; openLooks(): void }) {
   const heading = useId();
   return <article className={styles.card} data-season-pet="christmas-deer" aria-labelledby={heading}>
     <div className={styles.art} aria-hidden="true"><PetArt pet="christmas-deer" /></div>
@@ -184,8 +187,10 @@ function SeasonPetCard({ price, onSee }: { price: string; onSee(): void }) {
     <h3 id={heading}>{SEASON_REWARDS['christmas-deer'].name}</h3>
     <p>{TEXT.deer.line}</p>
     <p className={styles.note}>{TEXT.deer.note}</p>
-    <p className={styles.price}>{deerPrice(price)}</p>
-    <div className={styles.actions}><button type="button" className={styles.primary} onClick={onSee}>{TEXT.deer.button}</button></div>
+    {!owned && <p className={styles.price}>{deerPrice(price)}</p>}
+    <div className={styles.actions}>{owned
+      ? <><button type="button" disabled>✓ Owned</button><button type="button" className={styles.link} onClick={openLooks}>{TEXT.choose}</button></>
+      : <button type="button" className={styles.primary} onClick={onSee}>{TEXT.deer.button}</button>}</div>
   </article>;
 }
 
@@ -384,7 +389,8 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
       <div className={styles.cards}>
         {dog && card(dog)}
         {seasonSale?.rewards.some(reward => reward.sku === 'christmas-deer') && <SeasonPetCard
-          price={formatPrice(seasonSale.amountMinor, seasonSale.currency)} onSee={seeThePass} />}
+          price={formatPrice(seasonSale.amountMinor, seasonSale.currency)} onSee={seeThePass}
+          owned={!!owner.looks?.owned.includes('christmas-deer')} openLooks={openLooks} />}
       </div>
     </>; break;
     case 'cosmetics': page = <>

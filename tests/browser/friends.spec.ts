@@ -439,7 +439,31 @@ test.describe('Friends and free spar from the live camp', () => {
     expect(state.sends).toEqual([]);
   });
 
-  test('new_request_after_load_shows_one_note: none for the requests there at load, one for a new one, and View opens it', async ({ page, context }, info) => {
+  // The 2.0.2 film (5 Dec 2026): under the pointer the card's own hover rule painted a faint white over the yellow Add friend
+  // button, so its dark text sat on the dark card.
+  test('add_friend_hover_stays_readable: the yellow button keeps a solid, readable background under the pointer', async ({ page, context }, info) => {
+    test.skip(info.project.name === 'mobile', 'Hover needs a pointer.');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await social(context, page, 'empty', { actors: inCamp });
+    await clickInCamp(page, CASSIA.gladiatorId);
+    const add = button(card(page, 'Cassia'), 'Add friend');
+    await add.hover();
+    const { color, background } = await add.evaluate(el => {
+      const style = getComputedStyle(el);
+      return { color: style.color, background: style.backgroundColor };
+    });
+    const parts = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+    const [red, green, blue, alpha = 1] = parts(background);
+    expect(alpha).toBe(1);
+    const luminance = ([r, g, b]: number[]) => {
+      const [lr, lg, lb] = [r, g, b].map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+    };
+    const [light, dark] = [luminance(parts(color)), luminance([red, green, blue])].sort((a, b) => b - a);
+    expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('new_request_after_load_shows_one_note:none for the requests there at load, one for a new one, and View opens it', async ({ page, context }, info) => {
     await page.clock.install();
     const state = await social(context, page, 'request');
     // The first read holds Galen's older request: it is counted in Messages, with no note.

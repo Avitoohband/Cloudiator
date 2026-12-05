@@ -249,14 +249,16 @@ publishing one that has not been reached. 2026 is different, as below.
 M49's `christmas-2026` draft already has its three offers. Its 1 December start has passed, so `stage_cosmetic_event` would refuse that start
 (22023). Follow the plan's Release steps instead, with Avi's go, as the database owner:
 
-1. Stage it with a start a few minutes ahead and the end `2027-01-01T00:00:00Z`:
+1. Before staging, confirm the 2.0.2 client is live, live checkout is open, and Avi has said go.
+2. Stage it with a start a few minutes ahead and the end `2027-01-01T00:00:00Z`:
    `select private.stage_cosmetic_event('christmas-2026', now() + interval '5 minutes', '2027-01-01T00:00:00Z', '<approval>');`
    Opening late shortens the 2026 sale: it runs from that start
    to 1 January 00:00 UTC, less than 31 days.
-2. Publish only after the 2.0.2 client is live and live checkout is open, on Avi's go, once the start has been reached:
-   `select private.publish_cosmetic_event('christmas-2026');` Publishing posts the Messages announcement.
-3. Unpause its checkout: `select private.set_cosmetic_event_checkout_paused('christmas-2026', false);`
-4. Read it back through `crossovers_read` as in step 5 of the yearly steps below.
+3. Publish at once, before the start passes: `select private.publish_cosmetic_event('christmas-2026');` This posts the Messages
+   announcement. If the start passes first, the publish is refused (55000); stage again with a later start (the event is still a
+   draft), then publish.
+4. Unpause its checkout: `select private.set_cosmetic_event_checkout_paused('christmas-2026', false);`
+5. Read it back through `crossovers_read` as in step 5 of the yearly steps below: the phase reads `announced`, then `active` at the start.
 
 ### Each year from 2027, with Avi's go, as the database owner:
 

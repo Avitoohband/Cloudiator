@@ -16,3 +16,6 @@ wiki-2.0.2-pending.md Limited-time offers: now "A skin you buy stays yours after
 ## W2 Wiki stages
 wiki-2.0.2-pending.md split into Stage (a) release, (b) Winter pass published, (c) Christmas event published. (a): day plans, Merchant Shop, Featured (generic wording), Daily reward, friends, supporter shop + skins topics, tighter wording. (b): Season pass topic, Winter pass rewards, Christmas deer, Featured adds Season pass, Limited-time offers (Winter pass). (c): Christmas skins, Featured and Limited-time offers restated in full, Christmas skins mention. Only the wording of Featured/Limited-time offers/Skins last sentence was split across stages; everything else verbatim. Future Updates: `christmas-deer` removal moved to stage (b) with `season-pass`.
 Measurements (script final-wiki-stages-measure.mjs): draft 23 topics/21,524 B; (a) 24/23,144; (b) 25/24,322; (c) 25/24,815. All within 40 topics / 40,000 bytes.
+
+F1 follow-up: the 2026 steps now publish before the start (publish_cosmetic_event refuses once the start has passed, 55000); re-stage with a later start if it passes.
+Commit: docs(payments): the 2026 Christmas event is published before its start (2.0.2).

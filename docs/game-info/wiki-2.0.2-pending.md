@@ -1,16 +1,30 @@
 # Wiki changes to make when 2.0.2 ships
 
-The Wiki explains live features only. Apply this copy when 2.0.2 ships, after the copy in `wiki-2.0-pending.md` (the sections of that file not yet in `wiki.draft.json` are the three new topics Supporter shop, Season pass and Limited-time events, plus Limited titles). Brackets give the topic title. Add the copy to that topic unless the section gives a placement or replacement. Keep the existing guide links.
+The Wiki explains live features only. Apply this copy in three stages, each only when its features are live: (a) at release, after the 40,000-byte limit update is live; (b) when the Winter pass is published; (c) when the Christmas event is published. Stages (b) and (c) wait because the Winter pass and the Christmas skins go on sale only when an operator publishes them, after 2.0.2 ships. The copy goes after the copy in `wiki-2.0-pending.md` (the sections of that file not yet in `wiki.draft.json` are the three new topics Supporter shop, Season pass and Limited-time events, plus Limited titles). Brackets give the topic title. Add the copy to that topic unless the section gives a placement or replacement. Keep the existing guide links. Every section is in exactly one stage; a section headed "again" or "once more" replaces the sentence an earlier stage added, and every other sentence keeps its wording.
 
-Measured with this copy applied on top of the 2.0 copy and the Wiki draft of 4 December: 25 of 40 topics and 24,749 bytes (the count the server checks: `octet_length(document::text)`). This fits the 40,000-byte limit that the 2.0.2 database update sets, and is over today's 24,000. So apply this copy to the Wiki draft only after that update is live in production. The 2.0 sections below are applied in their shorter form, and Limited-time events (Lantern Vigil) is held back until it is live. Script: `.superpowers/sdd/2026-12-03-patch-2-0-2/task-6-wiki-measure.mjs`.
+Measured on the Wiki draft of 4 December plus the 2.0 copy, with each stage applied on the one before (the count the server checks: `octet_length(document::text)`, at most 40 topics and 40,000 bytes):
+
+| After | Topics | Bytes |
+| --- | --- | --- |
+| Draft of 4 December alone | 23 | 21,524 |
+| Stage (a), release | 24 | 23,144 |
+| Stage (b), Winter pass published | 25 | 24,322 |
+| Stage (c), Christmas event published | 25 | 24,815 |
+
+All four fit the 40,000-byte limit that the 2.0.2 database update sets. Stage (c) is over today's 24,000, so apply stage (a) onward only after that update is live in production. The 2.0 sections below are applied in their shorter form, and Limited-time events (Lantern Vigil) is held back until it is live. Script: `.superpowers/sdd/2026-12-03-patch-2-0-2/final-wiki-stages-measure.mjs`.
 
 ## Future Updates at release
 
-When 2.0.2 ships, remove these entries from `future-updates.draft.json`: `shop-front-page`, `christmas-deer`, `bigger-daily-reward`, `easier-friends`, `merchant-shop-button` and `deep-raids-day-plans`. Keep `season-pass` (it already names Winter Supporter and Frostbell Legionary) and `real-money-shop`: they move out only when live checkout opens and the Winter pass is published, not with 2.0.2. Do not edit the draft before the release.
+When 2.0.2 ships, remove these entries from `future-updates.draft.json`: `shop-front-page`, `bigger-daily-reward`, `easier-friends`, `merchant-shop-button` and `deep-raids-day-plans`. Keep `season-pass` (it already names Winter Supporter and Frostbell Legionary) and `real-money-shop`: they move out only when live checkout opens and the Winter pass is published, not with 2.0.2. Do not edit the draft before the release.
+
+At stage (b), when the Winter pass is published, also remove `christmas-deer` and `season-pass` (the deer is a Winter pass reward, so it is not live before then). `real-money-shop` leaves when live checkout opens.
+
+# Stage (a): apply at release, after the 40,000-byte limit update is live
 
 ## Day plans bookings [Your daily schedule]
 
 In Day plans, the next afternoon's card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30). A locked one shows the level you need.
+
 
 ## Merchant Shop [Shops and Marketplace]
 
@@ -18,23 +32,11 @@ In Day plans, the next afternoon's card offers The Deep (level 15), Raids (level
 
 Sister Iona, Brutus and Livia talk first. Press Shop in their speech bubble to open Potions, Weapons or Armor.
 
-## Christmas skins [Supporter shop]
-
-In December, the Supporter shop sells three Christmas skins for $2.99 USD each: Saturnalia Reveler, Frostbell Legionary and Yule Night Watch. They come back each December, and a skin you buy stays yours all year. The Reveler's wreath sits over the hair and the Night Watch's hood covers it; both come off while your gladiator sleeps. Skins change looks only.
-
 ## Featured page and the Shop button [Supporter shop]
 
 *Replace the first sentence of Supporter shop and payments.*
 
-Press 🛒 Shop in the menu, or open Inventory and shops › Supporter shop. The shop opens on Featured: the Supporter Banner and, while they last, limited-time offers such as the Season pass and the Christmas skins, with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code.
-
-## Winter pass rewards [Season pass]
-
-The Winter pass's $4.99 USD track gives the Winter Supporter title at 1 claimed day, the Ember banner at 7, the Frostbell Legionary skin at 14, the Ember hound at 21 and the Christmas deer at 25. The free track gives the Oak banner at 7 and the Pine banner at 21. Already bought Frostbell Legionary? Claiming it keeps the one you have. A refunded pass takes back its rewards, never a skin you bought on its own. The Winter pass is sold until 31 December.
-
-## Christmas deer [Season pass]
-
-The Christmas deer follows your gladiator around the camp. Wear it under Looks.
+Press 🛒 Shop in the menu, or open Inventory and shops › Supporter shop. The shop opens on Featured: the Supporter Banner and, while they last, limited-time offers, with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code.
 
 ## Daily reward [Shops and Marketplace]
 
@@ -47,10 +49,6 @@ The gift button by Messages shows a gold dot when a reward is ready. Choose Dail
 *Replace the first sentence (“On another player's card, choose Add friend.”).*
 
 Open any gladiator's card, in the camp, the Arena, the Marketplace or the Gladiators list, and press Add friend. My gladiator has a Friends button for your friends and requests. A new friend request shows a short note with the sender's name; press View to answer it.
-
-## Limited-time offers [Supporter shop]
-
-Limited-time offers, such as the Christmas skins and the Winter pass, are sold only until their end date, which Featured shows as the days left. What you buy stays yours.
 
 ## Shortened 2.0 copy (replaces the same sections of wiki-2.0-pending.md)
 
@@ -68,11 +66,8 @@ Choose Continue to PayPal; a card works without a PayPal account. The item arriv
 
 Set Skin, Banner and Pet in My gladiator › Worn equipment › Looks. Use Normal look or None to remove one. Find the Arena banner in the Armorer's Renown view. Pets follow you in camp.
 
-Skins show in camp, fights, replays and Showoff; Show gear on a card shows the gear underneath. The Christmas skins are above.
+Skins show in camp, fights, replays and Showoff; Show gear on a card shows the gear underneath.
 
-### Season pass [Season pass, new topic]
-
-Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. A pass's sale ends at least 2 days before the pass ends (the Winter pass is sold until 31 December). You have seven days after the end to claim.
 
 ### Tighter wording of published sentences (same facts)
 
@@ -85,3 +80,60 @@ Each line is a topic, the sentence as published, and its shorter form.
 - Combat, dodge, and critical hits | Offensive stance deals more damage and takes more damage. Defensive stance deals less and takes less. Balanced has no stance adjustment. | Offensive stance deals and takes more damage, Defensive deals and takes less, and Balanced has no adjustment.
 - Gear and builds | Open Inventory and shops and select an item tile to check its details or use Wear. In My gladiator, hover, focus, or tap equipment to check its stats and weight, or use Plan a build to inspect replacement gear. | Select an item tile in Inventory and shops to check its details or use Wear. In My gladiator, hover, focus or tap equipment for its stats and weight, or use Plan a build to inspect replacement gear.
 - Results, replays, and messages | Schedule flags planned activities that will become Rest for lack of stamina or the two-Training limit. Camp notices let you open Schedule. Results and Notifications say why you rested. | Schedule flags activities that will become Rest (low stamina, or the two-Training limit); camp notices open Schedule, and Results and Notifications say why you rested.
+
+# Stage (b): apply when the Winter pass is published
+
+Only then does the Wiki describe the Winter pass, its rewards and the Christmas deer. The `season-pass` Future Updates entry stays until this stage.
+
+## Season pass [Season pass, new topic]
+
+*Add as its own topic.*
+
+Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. A pass's sale ends at least 2 days before the pass ends (the Winter pass is sold until 31 December). You have seven days after the end to claim.
+
+
+## Winter pass rewards [Season pass]
+
+The Winter pass's $4.99 USD track gives the Winter Supporter title at 1 claimed day, the Ember banner at 7, the Frostbell Legionary skin at 14, the Ember hound at 21 and the Christmas deer at 25. The free track gives the Oak banner at 7 and the Pine banner at 21. Already bought Frostbell Legionary? Claiming it keeps the one you have. A refunded pass takes back its rewards, never a skin you bought on its own. The Winter pass is sold until 31 December.
+
+## Christmas deer [Season pass]
+
+The Christmas deer follows your gladiator around the camp. Wear it under Looks.
+
+## Featured page and the Shop button again [Supporter shop]
+
+*Replace the Featured sentence from stage (a) with this one.*
+
+Press 🛒 Shop in the menu, or open Inventory and shops › Supporter shop. The shop opens on Featured: the Supporter Banner and, while they last, limited-time offers such as the Season pass, with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code.
+
+
+## Limited-time offers [Supporter shop]
+
+Limited-time offers, such as the Winter pass, are sold only until their end date, which Featured shows as the days left.
+
+# Stage (c): apply when the Christmas event is published
+
+Only then do the Wiki and Future Updates describe the Christmas skins as for sale.
+
+## Christmas skins [Supporter shop]
+
+In December, the Supporter shop sells three Christmas skins for $2.99 USD each: Saturnalia Reveler, Frostbell Legionary and Yule Night Watch. They come back each December, and a skin you buy stays yours all year. The Reveler's wreath sits over the hair and the Night Watch's hood covers it; both come off while your gladiator sleeps. Skins change looks only.
+
+## Featured page and the Shop button once more [Supporter shop]
+
+*Replace the Featured sentence from stage (b) with this one.*
+
+Press 🛒 Shop in the menu, or open Inventory and shops › Supporter shop. The shop opens on Featured: the Supporter Banner and, while they last, limited-time offers such as the Season pass and the Christmas skins, with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code.
+
+
+## Limited-time offers again [Supporter shop]
+
+*Replace the Limited-time offers sentence from stage (b) with this one.*
+
+Limited-time offers, such as the Christmas skins and the Winter pass, are sold only until their end date, which Featured shows as the days left. A skin you buy stays yours after the sale ends.
+
+## The Christmas skins mention [Supporter shop]
+
+*Add to Skins, banners and pets.*
+
+The Christmas skins are above.

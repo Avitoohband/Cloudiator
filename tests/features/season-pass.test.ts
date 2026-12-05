@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { isSeasonBanner, isSeasonPet, parseSeasonPass, SEASON_REWARDS } from '../../src/lib/api/season-pass';
-import { PASS_TEXT, reachableMilestones, seasonReady, seasonUtcBoundary } from '../../src/features/season-pass/season-pass-text';
+import { PASS_TEXT, outOfReachLine, reachableMilestones, seasonReady, seasonUtcBoundary } from '../../src/features/season-pass/season-pass-text';
 import { looksCommand, looksFor } from '../../src/features/character/looks';
 import { ownerLooksOf, publicLooksOf } from '../../src/lib/api/looks';
 import { looksText } from '../../src/features/showoff/showoff-text';
@@ -31,12 +31,25 @@ describe('Season pass client reads', () => {
   it('uses authoritative current UTC progress and reachability', () => {
     const pass = parseSeasonPass(wire);
     expect(seasonReady(pass)).toBe(true);
-    expect(reachableMilestones(pass)).toEqual({ earned: true, upcoming: [14, 21] });
+    expect(reachableMilestones(pass)).toMatchObject({ earned: true, upcoming: [14, 21] });
     expect(reachableMilestones(parseSeasonPass({ ...wire, remainingDays: 7 })).upcoming).toEqual([14]);
     expect(reachableMilestones(parseSeasonPass({ ...wire, remainingDays: 0 })).upcoming).toEqual([]);
     expect(seasonUtcBoundary(pass.season!.endsAt, pass.utcDay)).toBe('29 December, 00:00 UTC');
     expect(seasonUtcBoundary(pass.season!.claimsEndAt, pass.utcDay)).toBe('5 January 2027, 00:00 UTC');
     expect(PASS_TEXT.dayClaimed).toBe('Day claimed. Come back after 00:00 UTC.');
+  });
+
+  it('late_buyer_sees_out_of_reach_rewards', () => {
+    // Claimed 13, 8 days left: day 21 is reachable (13 + 8), day 25 is not.
+    expect(outOfReachLine(parseSeasonPass(wire))).toBe('Out of reach now: Christmas deer (day 25).');
+    // Claimed 10, 4 days left: day 14 is reachable; days 21 and 25 are not.
+    const late = parseSeasonPass({ ...wire, remainingDays: 4, progress: { ...wire.progress, claimedDays: 10 } });
+    expect(outOfReachLine(late)).toBe('Out of reach now: Ember hound (day 21), Christmas deer (day 25).');
+    // Early enough that everything is within reach: no line.
+    const early = parseSeasonPass({ ...wire, remainingDays: 28, progress: { ...wire.progress, claimedDays: 0 } });
+    expect(outOfReachLine(early)).toBeNull();
+    // Earned rewards are not out of reach.
+    expect(outOfReachLine(parseSeasonPass({ ...wire, remainingDays: 0, progress: { ...wire.progress, claimedDays: 25 } }))).toBeNull();
   });
 
   it('keeps visitor previews public and refuses mismatched reward identities', () => {

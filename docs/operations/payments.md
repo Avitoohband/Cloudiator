@@ -241,10 +241,24 @@ against that year's event.
 
 **Never publish a Christmas event while a 2.0.1 client is live:** its event parser rejects the new SKUs. Lantern Vigil and any
 other cosmetic event stay outside December: `publish_cosmetic_event` refuses a publication that overlaps another published event,
-so one event is on sale at a time. Stage and publish before 1 December: staging needs a start that has not passed, and publishing
-one that has not been reached.
+so one event is on sale at a time. From 2027 on, stage and publish before 1 December: staging needs a start that has not passed, and
+publishing one that has not been reached. 2026 is different, as below.
 
-Each year, with Avi's go, as the database owner:
+### First year (2026): christmas-2026 opens late
+
+M49's `christmas-2026` draft already has its three offers. Its 1 December start has passed, so `stage_cosmetic_event` would refuse that start
+(22023). Follow the plan's Release steps instead, with Avi's go, as the database owner:
+
+1. Stage it with a start a few minutes ahead and the end `2027-01-01T00:00:00Z`:
+   `select private.stage_cosmetic_event('christmas-2026', now() + interval '5 minutes', '2027-01-01T00:00:00Z', '<approval>');`
+   Opening late shortens the 2026 sale: it runs from that start
+   to 1 January 00:00 UTC, less than 31 days.
+2. Publish only after the 2.0.2 client is live and live checkout is open, on Avi's go, once the start has been reached:
+   `select private.publish_cosmetic_event('christmas-2026');` Publishing posts the Messages announcement.
+3. Unpause its checkout: `select private.set_cosmetic_event_checkout_paused('christmas-2026', false);`
+4. Read it back through `crossovers_read` as in step 5 of the yearly steps below.
+
+### Each year from 2027, with Avi's go, as the database owner:
 
 1. Insert the year's draft and copy the three offers from the previous year (for 2026, M49's draft already has them):
 
@@ -261,7 +275,7 @@ Each year, with Avi's go, as the database owner:
 2. Stage the window with the approval reference:
    `select private.stage_cosmetic_event('christmas-<year>', '<year>-12-01T00:00:00Z', '<year+1>-01-01T00:00:00Z', '<approval>');`
    A window longer than 31 days is refused with 23514 and nothing changes.
-3. Publish before 1 December, on Avi's go: `select private.publish_cosmetic_event('christmas-<year>');` posts the Messages
+3. Publish before 1 December (from 2027), on Avi's go: `select private.publish_cosmetic_event('christmas-<year>');` posts the Messages
    announcement (title Christmas, the event's preview) and returns its id.
 4. Open the event's checkout: `select private.set_cosmetic_event_checkout_paused('christmas-<year>', false);` The global switch
    (`payment_settings.checkout_enabled`) still applies.

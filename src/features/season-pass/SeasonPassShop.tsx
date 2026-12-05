@@ -5,7 +5,7 @@ import type { GameGateway } from '@/lib/api/gateway';
 import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
 import { SEASON_REWARDS, type SeasonPass, type SeasonReward } from '@/lib/api/season-pass';
 import { RewardPreview, SeasonReadError, SeasonSignIn } from './SeasonPassCard';
-import { PASS_TEXT as TEXT, passPrice, reachableMilestones, seasonUtcBoundary } from './season-pass-text';
+import { PASS_TEXT as TEXT, outOfReachLine, passPrice, reachableMilestones, seasonUtcBoundary } from './season-pass-text';
 import { useCheckout, type PayPalReturn } from '../supporter/useCheckout';
 import { SUPPORTER_TEXT } from '../supporter/supporter-text';
 import { SupporterDialog } from '../supporter/SupporterDialog';
@@ -113,6 +113,7 @@ export function PlayerSeasonProduct({ season, sku, owner, gateway, shop, refresh
   // The offer's one line on what is still within reach, in its Buy confirmation (polish round 2): the soonest reward, else the earned.
   const soonest = reachable?.upcoming[0];
   const reachLine = soonest !== undefined ? TEXT.reach(soonest) : reachable?.earned ? TEXT.earned : null;
+  const outLine = pass ? outOfReachLine(pass) : null;
   return <SeasonProduct pass={pass} sku={isSeasonPassSku(sku) ? sku : undefined} focus={focus} onBack={season.onBack} offer={offer}>
     {season.failed && <SeasonReadError retry={season.refreshPass} />}
     {!offer && reachable?.earned && <p>{TEXT.earned}</p>}
@@ -129,7 +130,7 @@ export function PlayerSeasonProduct({ season, sku, owner, gateway, shop, refresh
       onClick={() => flow.confirm()}>{`Buy for ${price}`}</button>}
     {offer && <SupporterDialog open={flow.state === 'confirm' && mayBuy} title={`Buy ${name}`} confirm="Continue to PayPal"
       onConfirm={() => void flow.create()} onClose={flow.dismiss}>
-      <p>{SUPPORTER_TEXT.confirm(name, price)}</p>{reachLine && <p>{reachLine}</p>}<p>{SUPPORTER_TEXT.checkoutHelp}</p>
+      <p>{SUPPORTER_TEXT.confirm(name, price)}</p>{reachLine && <p>{reachLine}</p>}{outLine && <p>{outLine}</p>}<p>{SUPPORTER_TEXT.checkoutHelp}</p>
     </SupporterDialog>}
   </SeasonProduct>;
 }

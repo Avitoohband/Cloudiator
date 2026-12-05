@@ -70,6 +70,7 @@ async function passOfferFits(page: Page, phone: boolean) {
   await offer.getByRole('button', { name: 'Buy for $4.99', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Buy Winter pass cosmetic track', exact: true });
   await expect(confirm).toContainText('You can still reach day 7.');
+  await expect(confirm).toContainText('Out of reach now: Ember hound (day 21), Christmas deer (day 25).');
   await expect(confirm.getByText(/^You can still/), 'one line on what is within reach').toHaveCount(1);
   await confirm.getByRole('button', { name: 'Not now', exact: true }).click();
   await expect(confirm).toBeHidden();

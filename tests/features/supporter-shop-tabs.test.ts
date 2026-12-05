@@ -293,6 +293,8 @@ describe('the featured Supporter shop (static markup, 19 December)', () => {
     const fresh = offer(pass('sale'));
     expect(count(fresh.dialog, 'You can still'), 'one line').toBe(1);
     expect(fresh.dialog).toContain('<p>You can still reach day 1.</p>');
+    expect(fresh.dialog).toContain('<p>Out of reach now: Ember hound (day 21), Christmas deer (day 25).</p>');
+    expect(offer(progressed(0, 28)).dialog, 'everything is within reach').not.toContain('Out of reach now');
     // Three claimed: day 1 is earned and days 7 and 14 are within reach; still one line, the soonest.
     const started = offer(progressed(3, 15));
     expect(count(started.dialog, 'You can still'), 'one line').toBe(1);
@@ -301,6 +303,11 @@ describe('the featured Supporter shop (static markup, 19 December)', () => {
     const late = offer(progressed(22, 2));
     expect(count(late.dialog, 'You can still'), 'one line').toBe(1);
     expect(late.dialog).toContain('<p>You can still claim rewards you’ve earned.</p>');
+    expect(late.dialog).toContain('<p>Out of reach now: Christmas deer (day 25).</p>');
+    // A buyer on day 10 with 4 days left reads the soonest reward and that the deer is out of reach.
+    const day10 = offer(progressed(10, 4));
+    expect(day10.dialog).toContain('<p>You can still reach day 14.</p>');
+    expect(day10.dialog).toContain('<p>Out of reach now: Ember hound (day 21), Christmas deer (day 25).</p>');
     for (const { card } of [fresh, started, late]) {
       for (const text of ['You can still', 'Account-bound cosmetics.', 'of 28 days claimed']) expect(card).not.toContain(text);
       const row = card.match(/<ul[^>]*data-offer-rewards=""[^>]*>.*?<\/ul>/)?.[0] ?? '';

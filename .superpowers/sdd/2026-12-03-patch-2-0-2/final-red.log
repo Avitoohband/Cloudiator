@@ -1,0 +1,25 @@
+
+ ❯ tests/features/season-pass.test.ts (10 tests | 1 failed) 25ms
+   ❯ Season pass client reads (7)
+     × late_buyer_sees_out_of_reach_rewards 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/features/season-pass.test.ts > Season pass client reads > late_buyer_sees_out_of_reach_rewards
+TypeError: outOfReachLine is not a function
+ ❯ tests/features/season-pass.test.ts:44:12
+     42|   it('late_buyer_sees_out_of_reach_rewards', () => {
+     43|     // Claimed 13, 8 days left: day 21 is reachable (13 + 8), day 25 i…
+     44|     expect(outOfReachLine(parseSeasonPass(wire))).toBe('Out of reach n…
+       |            ^
+     45|     // Claimed 10, 10 days left: days 14 and 21 reachable... day 25 no…
+     46|     const late = parseSeasonPass({ ...wire, remainingDays: 3, progress…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 9 passed (10)
+   Start at  11:39:58
+   Duration  477ms (transform 71%, import 21%, tests 7%, worker 1%)
+

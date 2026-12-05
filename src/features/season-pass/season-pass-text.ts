@@ -1,4 +1,4 @@
-import type { SeasonPass } from '@/lib/api/season-pass';
+import { SEASON_REWARDS, type SeasonPass } from '@/lib/api/season-pass';
 import { formatPrice } from '@/lib/api/payments';
 import { utcClockText } from '@/lib/time-format';
 
@@ -65,5 +65,15 @@ export function reachableMilestones(pass: SeasonPass) {
   const earned = milestones.some(reward => reward.requiredDays <= claimed);
   const upcoming = milestones.filter(reward => claimed < reward.requiredDays && reward.requiredDays <= claimed + pass.remainingDays)
     .map(reward => reward.requiredDays).sort((a, b) => a - b);
-  return { earned, upcoming };
+  // Not yet earned and no longer reachable: the same arithmetic as `upcoming`, on the other side of the bound.
+  const outOfReach = milestones.filter(reward => claimed < reward.requiredDays && reward.requiredDays > claimed + pass.remainingDays)
+    .sort((a, b) => a.requiredDays - b.requiredDays);
+  return { earned, upcoming, outOfReach };
+}
+
+/** Patch 2.0.2 final review: the offer's Buy dialog names the cosmetic rewards a late buyer can no longer reach, or nothing. */
+export function outOfReachLine(pass: SeasonPass) {
+  const { outOfReach } = reachableMilestones(pass);
+  return outOfReach.length === 0 ? null
+    : `Out of reach now: ${outOfReach.map(reward => `${SEASON_REWARDS[reward.sku].name} (day ${reward.requiredDays})`).join(', ')}.`;
 }

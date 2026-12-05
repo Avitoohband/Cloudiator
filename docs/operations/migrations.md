@@ -6,7 +6,7 @@
 `618311cab03f0c8632f83351beca14dfed377a97ef6f94ace52af34039da3326`) (Avi, 2026-12-05, "Raise limit in 2.0.2": the 2.0.2 Wiki copy keeps
 every live rule and adds the Season pass topic, so it measures 24,702 bytes against M40's 24,000, and 2.0.3 adds more). The sealed
 migration SHA-256 is `1c2aa2125fcc09f06a74fcb104f5ac4685bf3e6bc922cceaa658ce956fff7b8b`. Evidence: in
-`.superpowers/sdd/2026-12-03-patch-2-0-2/task-13-evidence/` of the Design worktree.
+parent `logs/p202-m51-20261205/`.
 
 - **What changes.** `private.valid_game_info_document` (restated from 34-items.sql A2, M40) now allows `octet_length(document::text) >
   40000` (from 24000), on both tabs, for the drafts and the published copies. Nothing else in the body changes (40 entries, 80-character

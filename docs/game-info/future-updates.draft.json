@@ -103,6 +103,17 @@
       "patch": "2.0.3"
     },
     {
+      "id": "aerie-without-friends",
+      "title": "The Cinder Aerie without friends",
+      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon. If nobody else joins, you can still go with two hired fighters, but alone it is very hard.",
+      "patch": "2.0.3"
+    },
+    {
+      "id": "content-guide",
+      "title": "A guide to every activity",
+      "body": "One place that shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and a button that books it."
+    },
+    {
       "id": "schedule-picture-tiles",
       "title": "Pictures for your day plans",
       "body": "Choosing Morning, Afternoon or Evening will show picture tiles instead of a list: the Arena, an expedition, the dragon of the Cinder Aerie and more. Each tile says what your gladiator does there and what items, gold and XP he can get.",

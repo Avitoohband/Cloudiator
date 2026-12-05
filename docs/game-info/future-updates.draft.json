@@ -53,6 +53,12 @@
       "patch": "2.1"
     },
     {
+      "id": "named-pets",
+      "title": "Name your pet",
+      "body": "You name your pet when you buy it; if you already have one, Looks asks you to name it. A pet name tag from the Supporter shop renames it. Click any pet in camp to see its name, its owner and what it has to say. The camp's own cats, dogs, rabbits and birds leave, so every pet in camp belongs to a player.",
+      "patch": "2.1"
+    },
+    {
       "id": "house-cosmetics",
       "title": "Decorations for your home",
       "body": "A Home tab in the Supporter shop with furniture, wall banners, rugs, and roof and door styles that show in your gladiator's home. Like every paid item, they give no combat bonus.",

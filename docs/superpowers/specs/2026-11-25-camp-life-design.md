@@ -1,5 +1,7 @@
 # More life in camp (Cloudiator 2.0)
 
+**Planned change for 2.1 (Avi, 2026-12-05, idea 161):** the camp's own pettable animals go away and only players' named pets stay; clicking a pet shows its name, owner and a speech bubble. This design describes the 2.0 camp.
+
 Avi approved the mockup and More life in camp for Patch 2.0 on 2026-11-25. [Open the clickable mockup](../../../.superpowers/design/2026-11-25-camp-life/mockup.html).
 
 ## Why and scope

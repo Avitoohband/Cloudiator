@@ -422,7 +422,8 @@ only and preserves `.env.edge.local`. Both files are git-ignored. Use the same g
 and test harness. Regenerating it creates fresh fake credentials, so restart both servers if it changes.
 
 1. Start `node tests/fixtures/fake-paypal.mjs --fake-env` on port 54399 and verify `/health` is reachable from the local
-   database container via `host.docker.internal:54399`.
+   database container via `host.docker.internal:54399`. For `npm run test:db` alone this step is optional: with the fake
+   env selected the runner starts and stops the fake server itself (2026-12-05).
 2. Serve Edge with `--env-file .env.edge.fake.local` and use database `payment_settings.environment = 'fake'`.
    In the DB test shell set `$env:CLOUDIATOR_EDGE_ENV = '.env.edge.fake.local'` before `npm run test:db`.
 3. With both running, `node scripts/sandbox-purchase.mjs --target fake <case>` runs any harness case end to end with no

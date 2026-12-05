@@ -120,6 +120,14 @@ Extended with Avi's approval on 2026-10-19 (Task 23.6): the last-access refresh 
 - Record the Edge container's start time before and after the run:
   `docker inspect -f '{{.State.StartedAt}}' supabase_edge_runtime_Cloudiator`.
 - If the start time changed, the container was recreated during the run. Discard that run as an infrastructure fault, and rerun once nothing else is active.
+- With the fake payment env (`CLOUDIATOR_EDGE_ENV=.env.edge.fake.local`, `PAYPAL_ENV=fake`), `npm run test:db` starts the fake
+  PayPal server itself on the checkout origin's port (54399) with that same env, checks `/health`, and stops it after the
+  tests (`scripts/fake-paypal-session.mjs`). A fake already serving the port is reused and left running; anything else on
+  the port stops the run before the tests. Approved by Avi on 2026-12-05 after the 2.0.2 gate: its database stage failed
+  `payments-edge.test.ts` with `ECONNREFUSED 127.0.0.1:54399` because nobody had started the fixture, and a serialized
+  rerun with it passed 23/23. Tested: `tests/scripts/fake-paypal-session.test.ts` (6 cases) and a focused
+  `payments-edge.test.ts` run through the runner, 23/23 with no manual fixture and the Edge start time unchanged
+  (parent `logs/p202-gatefix-20261205/`). A full gate with it is still to come.
 
 **Observed (2026-10-14, Task 16 phases 2a and 2b).** The CLI killed and recreated the Edge container a few seconds into several DB runs. One in-network request was then refused (for example 123/124). The serve log showed "File change detected (WRITE)" for Edge source files that git showed unchanged, while vitest, `tsc` or `deno check` were reading them. Other recreations coincided with a build export or the dev server. The cause is not confirmed.
 

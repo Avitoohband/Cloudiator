@@ -2,7 +2,7 @@
 
 The Wiki explains live features only. Apply this copy when 2.0.2 ships, after the copy in `wiki-2.0-pending.md` (the sections of that file not yet in `wiki.draft.json` are the three new topics Supporter shop, Season pass and Limited-time events, plus Limited titles). Brackets give the topic title. Add the copy to that topic unless the section gives a placement or replacement. Keep the existing guide links.
 
-Measured with this copy applied on top of the 2.0 copy and the Wiki draft of 4 December: 25 of 40 topics and 24,702 bytes (the count the server checks: `octet_length(document::text)`). This fits the 40,000-byte limit that the 2.0.2 database update sets, and is over today's 24,000. So apply this copy to the Wiki draft only after that update is live in production. The 2.0 sections below are applied in their shorter form, and Limited-time events (Lantern Vigil) is held back until it is live. Script: `.superpowers/sdd/2026-12-03-patch-2-0-2/task-6-wiki-measure.mjs`.
+Measured with this copy applied on top of the 2.0 copy and the Wiki draft of 4 December: 25 of 40 topics and 24,749 bytes (the count the server checks: `octet_length(document::text)`). This fits the 40,000-byte limit that the 2.0.2 database update sets, and is over today's 24,000. So apply this copy to the Wiki draft only after that update is live in production. The 2.0 sections below are applied in their shorter form, and Limited-time events (Lantern Vigil) is held back until it is live. Script: `.superpowers/sdd/2026-12-03-patch-2-0-2/task-6-wiki-measure.mjs`.
 
 ## Future Updates at release
 
@@ -72,7 +72,7 @@ Skins show in camp, fights, replays and Showoff; Show gear on a card shows the g
 
 ### Season pass [Season pass, new topic]
 
-Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. A pass's sale ends up to 2 days before the pass ends. You have seven days after the end to claim.
+Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. A pass's sale ends at least 2 days before the pass ends (the Winter pass is sold until 31 December). You have seven days after the end to claim.
 
 ### Tighter wording of published sentences (same facts)
 

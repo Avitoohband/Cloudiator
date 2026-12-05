@@ -1800,3 +1800,25 @@ Each production step on Avi's go in the release form. Scripts, outputs and audit
 - **Game Info.** Wiki v16 (stages a, b and c of `wiki-2.0.2-pending.md`: 25 topics, 24,815 bytes) and Future Updates v6
   (20 entries, 5,212 bytes), both checked first by the local `valid_game_info_document`. The repo drafts now equal them.
 - **Patch history.** `record_patch('2.0.2', …)` with the changelog's 15 lines word for word and patch note message 16.
+
+## 2.0.2 film fixes deployed — 2026-12-05
+
+Four client bugs seen while filming the 2.0.2 patch film, fixed in `7afb14ea` and pushed to `release` on Avi's go
+("Push now") at 22:00 UTC: the Save Prince Tavin bar for players who finished the quest, the dark Add friend hover on
+gladiator cards, the menu rail left out by Open the Season pass, and the Christmas deer's Pets card with no owned state.
+No database or Edge change.
+
+- **Tests.** Each fix with a browser test watched failing first. Affected browser specs 444 passed / 50 skipped (desktop
+  and mobile); unit 4,638/4,638; typecheck clean; an independent read-only review found no Critical or Important issue
+  (one deferred minor: a failed camp raid read hides the quest bar until the next slot).
+- **Gate** on `7afb14ea` (`verify.mjs`, private config): 11 of 12 stages passed (browser 2,666 dev cases, production 54,
+  builds, static, typecheck, unit, diff). The database stage had 1,131 passed and 1 failed: `restore-hosted.test.ts`
+  compares the local migration history (47 rows, to M47) with the 51 migration files; M48-M51 were applied to the local
+  schema from source, not through history. Environment, not the change; a clean local reset is pending. The 23
+  payment Edge cases were skipped because the run did not select the fake payment env; no payment code changed.
+  Edge container unchanged during the run.
+- **Pages.** Fresh deployment `d26fbe30-7517-448d-b85d-1f10c598062a` for `7afb14ea`, check success at 22:03:57 UTC. The
+  canonical `/` and `/game/` HTML and the 24 `/_next/static` paths equal the deployment's; against the pre-push baseline
+  two paths changed (one script chunk, one stylesheet), and both contain the fixes. The earlier docs-only push
+  (`e112674c`) never deployed: its Pages build stayed "Building" during Cloudflare's Pages incident, and the live site
+  stayed byte-identical to `6a4bc499` until this deployment.

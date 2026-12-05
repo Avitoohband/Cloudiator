@@ -120,6 +120,18 @@
       "patch": "2.0.3"
     },
     {
+      "id": "schedule-plan-choice",
+      "title": "Same every day or a 3-day rotation",
+      "body": "The top of Schedule will show one switch: Same every day or 3-day rotation, with the one in use marked. A change starts the next game morning. Day plans stays for one-time changes and shows which plan each slot comes from.",
+      "patch": "2.0.3"
+    },
+    {
+      "id": "quicker-buttons-2-0-3",
+      "title": "Quicker buttons",
+      "body": "The stamina notice will offer Drink a stamina potion when you have one, so your gladiator can do his plan instead of resting. My gladiator › Attributes and stats will always have a button to the attribute planner. Save Prince Tavin will let you read the story again, part by part.",
+      "patch": "2.0.3"
+    },
+    {
       "id": "schedule-picture-tiles",
       "title": "Pictures for your day plans",
       "body": "Choosing Morning, Afternoon or Evening will show picture tiles instead of a list: the Arena, an expedition, the dragon of the Cinder Aerie and more. Each tile says what your gladiator does there and what items, gold and XP he can get.",

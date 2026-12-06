@@ -1,5 +1,63 @@
 # Local identity backend and migrations
 
+## A potion stack holds 999 and split stacks merge once (M52, patch 2.0.3), verified locally only
+
+`20261206090558_potion_stack.sql` follows M51. It is generated from the whole of `supabase/sql/60-potion-stack.sql` (SHA-256
+`f4182fa98aa00e46b8bbf72c1e944dfbb09464e5b322c3dd7df95cd7449a6612`) (Avi, 2026-12-06, through the question form: "999, like salvage"
+and "Merge at release", after his bag showed stamina 6 and 10 and health 10 and 10 in four slots: "this is wrong: should be at the
+same slot"). The sealed migration SHA-256 is `3042d137bce183a720883ab10981b7b040473d2a25a8028533e116febb6a4037`. Evidence: in parent
+`logs/p203-m52-20261206/`.
+
+- **What changes.** Four functions are restated from their latest sources with the potion stack limit raised from 10 to 999 and
+  nothing else changed but the comments that name it: `private.guard_inventory_item()` and `private.apply_inventory_plan(uuid,jsonb)`
+  (42-pve30.sql's replay block), `private.inventory_command(uuid,uuid,jsonb,text)` (36-payments.sql: a potion purchase tops up the
+  open stacks under 999, then opens rows of 999; its per-purchase check `(potion and quantity>10)` stays) and
+  `private.place_daily_units(uuid,text,integer)` (58-winter-pass-daily-reward.sql section 5, Day 7's potions). Each keeps security
+  invoker, `search_path=''`, its owner and its ACL (revoked from public, anon and authenticated; EXECUTE for service_role). The
+  `item_instances` quantity CHECK already allows 1 to 999. The Edge's `POTION_STACK` is 999 (catalog `stackLimit`,
+  `planInventoryGrant`, the shop card's stack room); the new `POTION_BUY_LIMIT`, 10, bounds one purchase in the buy-shop parser and
+  the shop card's `maximum`.
+- **The merge** (once, outside the SQL60 replay block, between `-- BEGIN SQL60 MERGE` and `-- END SQL60 MERGE`, carried verbatim by
+  M52). Each gladiator's free catalog v1 potion rows of one kind (reservation JSON null, not in `pending_build_items`) join in item-id
+  order: the lowest id keeps up to 999 of the kind's total, the next up to 999 of the rest; emptied rows are deleted, so no unit is
+  lost. Listed, otherwise reserved and pending-build stacks stay apart, as do other catalog versions and salvage. Only a quantity
+  changes. A second run changes nothing. It is one DO block: the first replay showed that CLI 2.120.0 applies a migration in an
+  implicit transaction, where a top-level `LOCK TABLE` is refused ("LOCK TABLE can only be used in transaction blocks";
+  `replay1-failed-lock-outside-block.log`; the CLI rolled the whole of M52 back, history stayed at 51). Inside the block the locks
+  hold to the commit.
+- **Generation.** The labelled stack was reset to M51 (`db reset --local --no-seed --yes`); fingerprint (3,033 lines), audit (1,210
+  rows) and history (51) matched the sealed M51 `replay2` files byte for byte. SQL60 applied once through the psql fallback (label
+  checked, `ON_ERROR_STOP=1`, exit 0). The fingerprint changed in exactly four lines, the four function hashes (ACL, invoker and
+  `search_path` unchanged); audit and history did not change; the installed bodies equal SQL60's; source lint passed. CLI 2.120.0 ran
+  `db pull potion_stack --local --schema public,private --diff-engine pg-delta --yes` (09:05:57 to 09:06:05 UTC, image list
+  unchanged). The draft (324 lines) held only the four functions, each body byte-identical to the source's, and no ACL statement.
+  The final SQL60 (DO-block merge) was applied again on a fresh M51 reset: its fingerprint, audit and history equalled the first
+  source capture byte for byte, and lint passed (`source-final.*`, `lint-source-final.log`).
+- **Completion** (`complete-m52.mjs`, hashed before its run). A provenance header, `SET local check_function_bodies = off;`, the
+  four generated functions in generated order, each followed by the source's two ACL statements (revoke first), then the merge
+  verbatim with its markers (after the functions, because its UPDATE passes the item guard only once the guard allows 999), and the
+  schema reload last. 390 lines, LF. No CHECK calls a function.
+- **Replay.** Two clean M01-M52 resets each matched the source-applied fingerprint (3,033 lines) and audit (1,210 rows) byte for
+  byte and added exactly M52 to history (52 entries); the replayed bodies equal SQL60's. Lint passed; advisors gave 125 INFO and no
+  WARN or ERROR, the same (name, level, cache key) set as M51's (`advisors-vs-m51.txt`).
+- **Tests.** RED first: four unit files failed 5 of 134 for the old 10 (`red-unit.log`), then 134/134 (`green-unit.log`). On M51,
+  10 database cases failed for the old limit or the missing SQL60 (`red-db.log`). "Ships M52…" failed on the as-generated draft
+  (`ships-as-generated.log`; the other 9 potions cases passed on the source-applied database), and its DO-block assertion failed on
+  the first completion (`red-merge-block.log`). On replay1, potions, bag-capacity, daily-reward, economy and access-matrix passed
+  145/145 (`green-db.log`). `tests/db/economy.test.ts` `reapplyEconomy()` ends with `[60, 'potion-stack']` (re-committing SQL34-36
+  and the SQL42 block restores 10 in three functions; `place_daily_units` sits outside SQL58's block) and checks the four bodies
+  carry 999 after the replay. No table is added, so `tests/performance/capacity-model.ts` needs nothing. Full DB on replay2
+  (`CLOUDIATOR_EDGE_ENV=.env.edge.fake.local`): 1,158 passed in 72 files, Edge StartedAt unchanged (`db-full.log`); Vitest
+  4,639/4,639 in 330 files (`vitest-final.log`); typecheck passed (eight Edge entrypoint checks, six Deno tests, no download;
+  `typecheck.log`).
+- **Release** (each step needs Avi's go). Deploy the Edge functions that carry `POTION_STACK` 999 and push M52 back to back in a
+  quiet window, the Edge first: with the new Edge on M51 only a potion top-up past 10 is refused, whereas an old Edge after M52
+  throws `planInventoryGrant`'s RangeError for every grant of a gladiator holding a merged stack over 10. Then push M52 after M51
+  (`db push --dry-run --skip-vault --agent no --output-format json` must list exactly M52, then `db push --skip-vault`; verify it in
+  linked history). The merge takes EXCLUSIVE on `gladiators` and SHARE ROW EXCLUSIVE on `item_instances` and
+  `pending_build_items` until the commit; replacing the functions locks no table. The Wiki's "Up to 10 of a kind share one bag slot"
+  (`docs/game-info/wiki.draft.json`, `wiki-2.0-pending.md`) changes when this ships.
+
 ## A Game Info document may hold 40,000 bytes (M51, patch 2.0.2), verified locally only
 
 `20261205090204_game_info_limit.sql` follows M50. It is generated from the whole of `supabase/sql/59-game-info-limit.sql` (SHA-256

@@ -4,7 +4,7 @@ import { useId } from 'react';
 import type { OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import type { ShopOffer } from '@domain/inventory';
-import { isPotion, POTION_STACK } from '@domain/potions';
+import { isPotion, POTION_BUY_LIMIT, POTION_STACK } from '@domain/potions';
 import type { Rules } from '@domain/types';
 import { SLOT_LABELS } from '../inventory/gear';
 import { ItemIcon, ItemStats } from '../inventory/ItemPresentation';
@@ -29,7 +29,7 @@ export function OfferCard({ offer, quantity, setQuantity, owner, busy, preview, 
 }) {
   const potion = isPotion(offer.catalogId);
   const entry = isPotion(offer.catalogId) ? CATALOG_V1.potions[offer.catalogId] : CATALOG_V1.items[offer.catalogId], word = currencyWord(offer.currency);
-  const maximum = potion ? POTION_STACK : 60;
+  const maximum = potion ? POTION_BUY_LIMIT : 60;
   const validQuantity = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= maximum;
   const stackRoom = potion ? owner.inventory.filter(item => item.catalogId === offer.catalogId && item.catalogVersion === offer.catalogVersion && item.reservation === null && !owner.pendingBuild?.reservedItemIds.includes(item.id)).reduce((n, item) => n + Math.max(0, POTION_STACK - item.quantity), 0) : 0;
   const newRows = potion ? Math.ceil(Math.max(0, quantity - stackRoom) / POTION_STACK) : quantity;

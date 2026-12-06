@@ -75,6 +75,16 @@ it("lists the Healer's two potions under the Potions chip with the foot line (po
   // Topping up a stack uses no new slot, even in a full bag.
   owner.inventoryCapacity = 1;
   expect(html(createElement(OfferCard, { owner, offer, busy: false, preview: false, quantity: 1, setQuantity() {}, buy() {} }))).not.toContain('Inventory full for this purchase');
+  // SQL60 (Avi, 2026-12-06): a stack holds 999, so a stack of 10 takes 6 more in a full bag; only a full 999 needs a new slot. One
+  // purchase is still 1 to 10.
+  expect(potionShopFoot(2)).toBe('Potions are sold by the Healer, for gold. A stack of up to 999 uses one bag slot. 2 items.');
+  const buyCard = (quantity: number) => html(createElement(OfferCard, { owner, offer, busy: false, preview: false, quantity, setQuantity() {}, buy() {} }));
+  owner.inventory[0].quantity = 10;
+  expect(buyCard(6)).not.toContain('Inventory full for this purchase');
+  expect(buyCard(10)).not.toContain('Inventory full for this purchase');
+  expect(buyCard(11)).toContain('Choose a whole quantity from 1 to 10.');
+  owner.inventory[0].quantity = 999;
+  expect(buyCard(1)).toContain('Inventory full for this purchase');
 });
 
 it('words each drink refusal (potions)', () => {

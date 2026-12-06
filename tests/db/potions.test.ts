@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { Sql, TransactionSql } from 'postgres';
 import { sql, account, admin, anonymous, resetIdentity, creation, request, directEdge } from '../fixtures/db.ts';
 import { readOwner } from '../../src/lib/api/reads';
@@ -9,11 +10,11 @@ import { handleCommand } from '../../supabase/functions/_shared/backend/commands
 import type { DrinkStaminaValue, GameCommand } from '../../supabase/functions/_shared/contracts/commands.ts';
 import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
-import { POTION_STACK, STAMINA_POTION, type PotionId } from '../../supabase/functions/_shared/domain/potions.ts';
+import { POTION_BUY_LIMIT, STAMINA_POTION, type PotionId } from '../../supabase/functions/_shared/domain/potions.ts';
 
 // Patch 2.0 potions (supabase/sql/34-items.sql B1-B2, M40). The Healer sells the stamina potion for 20 gold and the health potion for
-// 15 (both tier 1, common, tradable, origin shop), 10 to a bag slot: a purchase tops up the open stack of its potion first (item-id
-// order), then opens rows of at most 10, and the 60-slot bag counts the new rows, not the units. An NPC buys them back for 8 and 6
+// 15 (both tier 1, common, tradable, origin shop), 999 to a bag slot since SQL60 (M52; 10 before), 1 to 10 a purchase: a purchase
+// tops up the open stack of its potion first (item-id order), then opens a row, and the 60-slot bag counts the new rows, not the units. An NPC buys them back for 8 and 6
 // gold each (no buy back, as salvage). A stamina potion gives +30 stamina up to the maximum, at most 2 a game day (4 hours,
 // floor(planning ms / 14,400,000)), decided wholly in SQL (public.drink_stamina_potion); the owner read carries staminaPotions.
 // Purchases go through the real handler and Edge database call, so the TypeScript plan is the one SQL checks.
@@ -134,7 +135,7 @@ beforeAll(async () => {
 }, 61_000 + 30_000);
 
 describe('potions', () => {
-  it('sells potions at the Healer for 20 and 15 gold, 10 to a slot, topping up the open stack first (potions)', { timeout: 60_000 }, async () => {
+  it('sells potions at the Healer for 20 and 15 gold, 999 to a slot, topping up the open stack first (potions, SQL60)', { timeout: 60_000 }, async () => {
     const owner = await fighter({ money: 1000 });
     const first = await send(owner.token, buy('stamina-potion', 3));
     expect(first).toMatchObject({ ok: true, value: { catalogId: 'stamina-potion', catalogVersion: 'v1', quantity: 3, currency: 'money',
@@ -147,54 +148,62 @@ describe('potions', () => {
     expect(await owner.wallet()).toEqual({ money: 940, renown: 0 });
     expect(await owner.ledger()).toEqual([{ money: -60, renown: 0, reason: 'shop-purchase', receipt: first.receiptId }]);
 
-    // 9 more: the open stack takes 7 (to 10), and the other 2 open one new row.
-    const second = await send(owner.token, buy('stamina-potion', 9));
-    expect(second).toMatchObject({ ok: true, value: { quantity: 9, moneyDebit: 180 } });
-    const [opened] = second.value!.itemIds as string[];
-    expect(second.value!.itemIds).toHaveLength(1);
-    expect(Object.fromEntries((await owner.potions('stamina-potion')).map(item => [item.id, item.quantity]))).toEqual({ [stack]: 10, [opened]: 2 });
-    expect(await owner.wallet()).toEqual({ money: 760, renown: 0 });
+    // 7 more fill the stack to 10, and 6 more join it too (Avi's stamina 10 and 6, 2026-12-06): one row of 16, no new row.
+    expect(await send(owner.token, buy('stamina-potion', 7))).toMatchObject({ ok: true, value: { itemIds: [], quantity: 7, moneyDebit: 140 } });
+    const second = await send(owner.token, buy('stamina-potion', 6));
+    expect(second).toMatchObject({ ok: true, value: { itemIds: [], quantity: 6, moneyDebit: 120 } });
+    expect((await owner.potions('stamina-potion')).map(item => [item.id, item.quantity])).toEqual([[stack, 16]]);
+    expect(await owner.wallet()).toEqual({ money: 680, renown: 0 });
 
-    // 59 items held. 12 health potions are more than one purchase may hold (10, the parser's and SQL's limit; a purchase of 1 to 10
+    // 58 items held. 12 health potions are more than one purchase may hold (10, the parser's and SQL's limit; a purchase of 1 to 10
     // opens at most one row), so nothing is written.
     await owner.fill(55);
-    expect((await owner.state()).inventory).toHaveLength(59);
+    expect((await owner.state()).inventory).toHaveLength(58);
     const snapshot = async () => ({ wallet: await owner.wallet(), items: await owner.items(), ledger: await owner.ledger() });
     let before = await snapshot();
     expect(await send(owner.token, buy('health-potion', 12))).toHaveCode('invalid');
     expect(await snapshot()).toEqual(before);
-    // 10 fit the one free slot.
-    expect(await send(owner.token, buy('health-potion', 10))).toMatchObject({ ok: true, value: { quantity: 10, moneyDebit: 150 } });
+    // 10 open a row; one more sword fills the bag.
+    const health = await send(owner.token, buy('health-potion', 10));
+    expect(health).toMatchObject({ ok: true, value: { quantity: 10, moneyDebit: 150 } });
+    const [healthStack] = health.value!.itemIds as string[];
+    await owner.fill(1);
     expect(await owner.items()).toHaveLength(60);
-    // The bag counts rows, not units: in the full bag one more health potion needs a 61st row, and so do 9 stamina potions (the open
-    // stack takes 8, the ninth needs a row): inventory-full, nothing written. 8 only top up the open stack, which a full bag allows.
+    // The bag counts rows, not units: in the full bag both stacks take more (an 11th health potion, 9 stamina potions to 25).
+    expect(await send(owner.token, buy('health-potion'))).toMatchObject({ ok: true, value: { itemIds: [], quantity: 1, moneyDebit: 15 } });
+    expect(await send(owner.token, buy('stamina-potion', 9))).toMatchObject({ ok: true, value: { itemIds: [], quantity: 9, moneyDebit: 180 } });
+    expect(Object.fromEntries((await owner.items()).filter(item => item.catalogId.endsWith('-potion')).map(item => [item.id, item.quantity])))
+      .toEqual({ [stack]: 25, [healthStack]: 11 });
+    // A full stack of 999 needs a 61st row for one more unit, and a stack of 995 one for 5: inventory-full, nothing written. 4 top it up.
+    await sql`update public.item_instances set item=jsonb_set(item,'{quantity}','999') where id=${stack}`;
+    await sql`update public.item_instances set item=jsonb_set(item,'{quantity}','995') where id=${healthStack}`;
     before = await snapshot();
-    expect(await send(owner.token, buy('health-potion'))).toHaveCode('inventory-full');
-    expect(await send(owner.token, buy('stamina-potion', 9))).toHaveCode('inventory-full');
-    expect(await snapshot()).toEqual(before);
-    expect(await send(owner.token, buy('stamina-potion', 8))).toMatchObject({ ok: true, value: { itemIds: [], quantity: 8, moneyDebit: 160 } });
-    expect(Object.fromEntries((await owner.potions('stamina-potion')).map(item => [item.id, item.quantity]))).toEqual({ [stack]: 10, [opened]: 10 });
-    // Every stack is full now: one more unit needs a 61st row.
     expect(await send(owner.token, buy('stamina-potion'))).toHaveCode('inventory-full');
+    expect(await send(owner.token, buy('health-potion', 5))).toHaveCode('inventory-full');
+    expect(await snapshot()).toEqual(before);
+    expect(await send(owner.token, buy('health-potion', 4))).toMatchObject({ ok: true, value: { itemIds: [], quantity: 4, moneyDebit: 60 } });
+    expect(Object.fromEntries((await owner.potions('health-potion')).map(item => [item.id, item.quantity]))).toEqual({ [healthStack]: 999 });
     expect(await owner.items()).toHaveLength(60);
-    expect(await owner.wallet()).toEqual({ money: 450, renown: 0 });
-    expect((await owner.ledger()).map(row => [row.money, row.reason])).toEqual([[-60, 'shop-purchase'], [-180, 'shop-purchase'],
-      [-150, 'shop-purchase'], [-160, 'shop-purchase']]);
-    // A potion row holds a whole 1 to 10, even for the operator. (Each value goes as text, cast in SQL: a parameter typed jsonb would
+    expect(await owner.wallet()).toEqual({ money: 275, renown: 0 });
+    expect((await owner.ledger()).map(row => [row.money, row.reason])).toEqual([[-60, 'shop-purchase'], [-140, 'shop-purchase'],
+      [-120, 'shop-purchase'], [-150, 'shop-purchase'], [-15, 'shop-purchase'], [-180, 'shop-purchase'], [-60, 'shop-purchase']]);
+    // A potion row holds a whole 1 to 999, even for the operator. (Each value goes as text, cast in SQL: a parameter typed jsonb would
     // be sent JSON-encoded, so every one would arrive as a string.)
-    for (const quantity of ['11', '0', '2.5', '"3"']) {
+    for (const quantity of ['1000', '0', '2.5', '"3"']) {
       await expect(sql`update public.item_instances set item=jsonb_set(item,'{quantity}',${quantity}::text::jsonb) where id=${stack}`, quantity)
         .rejects.toMatchObject({ message: 'immutable item' });
     }
-    for (const quantity of ['9', '10']) await sql`update public.item_instances set item=jsonb_set(item,'{quantity}',${quantity}::text::jsonb) where id=${stack}`;
-    expect((await owner.potions('stamina-potion')).find(item => item.id === stack)).toMatchObject({ quantity: 10 });
+    for (const quantity of ['11', '998', '999']) await sql`update public.item_instances set item=jsonb_set(item,'{quantity}',${quantity}::text::jsonb) where id=${stack}`;
+    expect((await owner.potions('stamina-potion')).find(item => item.id === stack)).toMatchObject({ quantity: 999 });
 
-    // At most 10 in one purchase: the Edge parser answers 400, and SQL refuses a prepared 11 too.
-    expect(directEdge(owner.token, buy('stamina-potion', POTION_STACK + 1))).toMatchObject({ status: 400, body: { ok: false, code: 'invalid' } });
+    // At most 10 in one purchase (POTION_BUY_LIMIT), though a stack holds 999: the Edge parser answers 400, and SQL refuses a prepared
+    // 11 too, which would be one row.
+    expect(POTION_BUY_LIMIT).toBe(10);
+    expect(directEdge(owner.token, buy('stamina-potion', POTION_BUY_LIMIT + 1))).toMatchObject({ status: 400, body: { ok: false, code: 'invalid' } });
     const other = await fighter({ money: 1000 });
-    const eleven = buy('health-potion', POTION_STACK + 1);
+    const eleven = buy('health-potion', POTION_BUY_LIMIT + 1);
     const prepared = prepareShopPurchase(eleven, await other.state());
-    expect(prepared && 'plan' in prepared ? prepared.plan.retained.map(row => row.quantity) : null).toEqual([10, 1]);
+    expect(prepared && 'plan' in prepared ? prepared.plan.retained.map(row => row.quantity) : null).toEqual([11]);
     const [{ result }] = await sql`select public.buy_shop(${other.id},${eleven.operationId},${sql.json({ command: eleven, prepared } as never)}) as result`;
     expect(result).toEqual({ ok: false, code: 'invalid' });
     expect(await other.potions('health-potion')).toEqual([]);
@@ -430,5 +439,152 @@ describe('potions', () => {
     });
     expect(await send(stranger.token, drink())).toEqual({ ok: false, code: 'not-found' });
     expect(await sql`select count(*)::int as n from public.operation_receipts where owner_id=${stranger.id}`).toEqual([{ n: 0 }]);
+  });
+});
+
+/** SQL60 (M52), read when a case needs it, and the one-time merge between its markers (outside the historical replay block). */
+const source60 = () => readFileSync(new URL('../../supabase/sql/60-potion-stack.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const mergeOf = (text: string) => text.match(/\n-- BEGIN SQL60 MERGE\n([^]*?)-- END SQL60 MERGE\n/)?.[1];
+const migrations = new URL('../../supabase/migrations/', import.meta.url);
+
+describe('potions in one bag slot (SQL60, M52)', () => {
+  it("merges each gladiator's split v1 potion stacks into one row per kind at the lowest item id, leaves held stacks apart, loses no unit and is idempotent (potions)", { timeout: 60_000 }, async () => {
+    const avi = await fighter(), apart = await fighter(), big = await fighter(), single = await fighter();
+    const merge = mergeOf(source60());
+    expect(merge).toBeDefined();
+    const sorted = (count: number) => Array.from({ length: count }, () => randomUUID()).sort();
+    const bag = async (q: Sql, f: Fighter) => (await q`select item from public.item_instances where gladiator_id=${f.gid} order by id`)
+      .map(row => row.item as ItemInstance);
+    const stacks = (items: ItemInstance[]) => items.filter(item => ['stamina-potion', 'health-potion', 'salvage'].includes(item.catalogId))
+      .map(item => [item.id, item.catalogId, item.quantity]);
+    const units = async (q: Sql) => (await q`select gladiator_id::text as gid, item->>'catalogId' as kind, sum((item->>'quantity')::int)::int as units
+      from public.item_instances group by 1, 2 order by 1, 2`).map(row => ({ ...row }));
+    const bags = async (q: Sql) => ({ units: await units(q), avi: await bag(q, avi), apart: await bag(q, apart), big: await bag(q, big),
+      single: await bag(q, single) });
+    const withoutQuantity = (items: ItemInstance[], id: string) => { const { quantity: _, ...rest } = items.find(item => item.id === id)!; return rest; };
+    await rolledBack(async tx => {
+      // Avi's bag (2026-12-06), in this item-id order: stamina 6, health 10, stamina 10, health 10.
+      const [a1, a2, a3, a4] = sorted(4);
+      await addPotion(tx, avi.gid, 'stamina-potion', 6, a1);
+      await addPotion(tx, avi.gid, 'health-potion', 10, a2);
+      await addPotion(tx, avi.gid, 'stamina-potion', 10, a3);
+      await addPotion(tx, avi.gid, 'health-potion', 10, a4);
+      // Held apart: a listed health stack of 5 and a health stack of 4 in a pending build, between free health stacks of 3 and 7; a
+      // stamina row of another catalog version (none exists today) before a v1 stamina row of 1; and salvage, which is no potion.
+      const [listed, low, pending, high, other, stamina, s1, s2] = sorted(8);
+      await addPotion(tx, apart.gid, 'health-potion', 5, listed, { kind: 'listing', referenceId: randomUUID() });
+      await addPotion(tx, apart.gid, 'health-potion', 3, low);
+      await addPotion(tx, apart.gid, 'health-potion', 4, pending, { kind: 'pending-build', referenceId: randomUUID() });
+      await tx`insert into public.pending_build_items(item_id,gladiator_id,operation_id) values(${pending},${apart.gid},${randomUUID()})`;
+      await addPotion(tx, apart.gid, 'health-potion', 7, high);
+      const entry = CATALOG_V1.potions['stamina-potion'];
+      await tx`insert into public.item_instances values(${other},${apart.gid},${tx.json({ id: other, ownerId: apart.gid, catalogId: 'stamina-potion',
+        catalogVersion: 'v0', tier: 1, rarity: 'common', stats: entry.stats, quantity: 2, origin: 'shop', binding: 'tradable', reservation: null } as never)})`;
+      await addPotion(tx, apart.gid, 'stamina-potion', 1, stamina);
+      for (const [id, quantity] of [[s1, 5], [s2, 7]] as const) {
+        await tx`insert into public.item_instances values(${id},${apart.gid},${tx.json({ id, ownerId: apart.gid, catalogId: 'salvage', catalogVersion: 'v1',
+          tier: 1, rarity: 'common', stats: CATALOG_V1.salvage.stats, quantity, origin: 'expedition', binding: 'tradable', reservation: null } as never)})`;
+      }
+      // Over 999 in all: stamina 600, 700 and 800 (2,100), and health 1 then 999 (1,000).
+      const [b1, b2, b3, h1, h2] = sorted(5);
+      for (const [id, kind, quantity] of [[b1, 'stamina-potion', 600], [b2, 'stamina-potion', 700], [b3, 'stamina-potion', 800],
+        [h1, 'health-potion', 1], [h2, 'health-potion', 999]] as const) await addPotion(tx, big.gid, kind, quantity, id);
+      // One stack alone: nothing to merge.
+      await addPotion(tx, single.gid, 'stamina-potion', 5);
+      const before = await bags(tx);
+
+      await tx.unsafe(merge!);
+      const after = await bags(tx);
+      // No unit is lost or made: every gladiator holds the same units of each item.
+      expect(after.units).toEqual(before.units);
+      // Avi: one stamina row of 16 and one health row of 20, each at the lower id; a survivor changes only in quantity.
+      expect(stacks(after.avi)).toEqual([[a1, 'stamina-potion', 16], [a2, 'health-potion', 20]]);
+      for (const id of [a1, a2]) expect(withoutQuantity(after.avi, id)).toEqual(withoutQuantity(before.avi, id));
+      expect(after.avi).toHaveLength(before.avi.length - 2);
+      // The listed 5 and the pending 4 stay as they were; the free 3 and 7 join at the lower id (10); the other version, the v1 stamina
+      // row and the salvage stay.
+      expect(stacks(after.apart)).toEqual([[listed, 'health-potion', 5], [low, 'health-potion', 10], [pending, 'health-potion', 4],
+        [other, 'stamina-potion', 2], [stamina, 'stamina-potion', 1], [s1, 'salvage', 5], [s2, 'salvage', 7]]);
+      for (const id of [listed, pending]) expect(after.apart.find(item => item.id === id)).toEqual(before.apart.find(item => item.id === id));
+      // Over 999: the survivor fills to 999 and the rest stays in the next row, in item-id order.
+      expect(stacks(after.big)).toEqual([[b1, 'stamina-potion', 999], [b2, 'stamina-potion', 999], [b3, 'stamina-potion', 102],
+        [h1, 'health-potion', 999], [h2, 'health-potion', 1]]);
+      expect(after.single).toEqual(before.single);
+
+      // Idempotent: a second run changes nothing.
+      await tx.unsafe(merge!);
+      expect(await bags(tx)).toEqual(after);
+    });
+  });
+
+  it('ships M52 completed from 60-potion-stack.sql: the four functions with their ACLs, the merge, then the reload (potions)', () => {
+    // Would catch: a migration that drifts from the tested source (another number or rule changed), loses or misplaces an ACL, drops or
+    // alters the merge (which the generator does not emit), or adds any other statement.
+    const all = readdirSync(migrations).filter(name => name.endsWith('.sql')).sort();
+    const files = all.filter(name => name.endsWith('_potion_stack.sql'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d{14}_potion_stack\.sql$/);
+    // The 52nd migration, after M51 (the Game Info limit).
+    expect(all[50]).toMatch(/^\d{14}_game_info_limit\.sql$/);
+    expect(all[51]).toBe(files[0]);
+    const m52 = readFileSync(new URL(files[0], migrations), 'utf8');
+    expect(m52).not.toContain('\r');
+    const source = source60();
+    const header = m52.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+    for (const token of ['Supabase CLI 2.120.0', 'db pull potion_stack --local --schema public,private --diff-engine pg-delta --yes',
+      'supabase/sql/60-potion-stack.sql', 'M01-M51']) expect(header, token).toContain(token);
+    const set = 'SET local check_function_bodies = off;\n\n';
+    expect(m52.startsWith(header + '\n' + set)).toBe(true);
+    const rest = m52.slice((header + '\n' + set).length);
+    const blank = (text: string) => text.replace(/--[^\n]*/g, comment => ' '.repeat(comment.length));
+    const block = source.match(/\n-- BEGIN SQL60 RESTATEMENTS\n([^]*?)-- END SQL60 RESTATEMENTS\n/)![1];
+
+    // Exactly the four functions, each body character for character the source's.
+    const definitions = (text: string) => [...text.matchAll(/^create (?:or replace )?function "?(\w+)"?\."?(\w+)"?\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\3\s*;/gim)]
+      .map(match => ({ name: `${match[1]}.${match[2]}`, body: match[4], start: match.index!, end: match.index! + match[0].length }));
+    const expected = definitions(block), shipped = definitions(rest);
+    const names = ['private.apply_inventory_plan', 'private.guard_inventory_item', 'private.inventory_command', 'private.place_daily_units'];
+    expect(expected.map(({ name }) => name).sort()).toEqual(names);
+    expect(shipped.map(({ name }) => name).sort()).toEqual(names);
+    expect(blank(rest).match(/^create (?:or replace )?function /gim)).toHaveLength(4);
+    const body = (name: string) => shipped.find(fn => fn.name === name)!.body;
+    for (const name of names) expect(body(name), name).toBe(expected.find(fn => fn.name === name)!.body);
+    // A potion stack holds 999; one purchase still at most 10.
+    expect(body('private.guard_inventory_item')).toContain("(new.item->>'quantity')::numeric not between 1 and 999");
+    expect(body('private.apply_inventory_plan')).toContain("stack_limit:=case row_item->>'catalogId' when 'salvage' then 999 else 999 end;");
+    expect(body('private.apply_inventory_plan')).toContain("(entry->>'quantity')::numeric not between 1 and 999");
+    expect(body('private.inventory_command')).toContain('select coalesce(sum(999-(i.item->>\'quantity\')::integer),0) into room');
+    expect(body('private.inventory_command')).toContain('new_rows:=(greatest(0,quantity-room)+998)/999;');
+    expect(body('private.inventory_command')).toContain('(potion and quantity>10)');
+    expect(body('private.place_daily_units')).toContain("stack_limit:=case place_daily_units.catalog_id when 'salvage' then 999 else 999 end;");
+    for (const name of names) expect(body(name), name).not.toMatch(/between 1 and 10\b|else 10 end|\b10-\(|<10\b|\+9\)\/10/);
+
+    // Each function is followed by the source's ACL for it (revoke first), and nothing else, up to the next function or the merge.
+    const acls = (text: string) => text.match(/^(?:revoke|grant) [^;]*;/gm) ?? [];
+    expect(acls(block)).toHaveLength(8);
+    const ordered = [...shipped].sort((a, b) => a.start - b.start);
+    const mergeAt = rest.indexOf('\n-- BEGIN SQL60 MERGE\n');
+    expect(mergeAt).toBeGreaterThan(ordered[3].end);
+    ordered.forEach((fn, i) => {
+      const between = blank(rest.slice(fn.end, i < 3 ? ordered[i + 1].start : mergeAt));
+      const signature = fn.name.replace(/^(\w+)\.(\w+)$/, '$1.$2(');
+      const own = acls(block).filter(acl => acl.includes(` ${signature}`));
+      expect(own, fn.name).toHaveLength(2);
+      expect(own[0], fn.name).toMatch(/^revoke all on function /);
+      expect(acls(between), fn.name).toEqual(own);
+      expect(between.replace(/^(?:revoke|grant) [^;]*;/gm, '').trim(), fn.name).toBe('');
+    });
+
+    // The merge, verbatim between its markers, outside the source's replay block; then only the schema reload, last.
+    expect(block).not.toContain('SQL60 MERGE');
+    expect(mergeOf(source)).toBeDefined();
+    // One DO block: CLI 2.120.0 applies a migration's statements in an implicit transaction, where a top-level LOCK TABLE is refused
+    // ("LOCK TABLE can only be used in transaction blocks", the first M52 replay, 2026-12-06); inside the block the locks hold.
+    const statements = blank(mergeOf(source)!).trim();
+    expect(statements.startsWith('do $$\nbegin\n') && statements.endsWith('\nend $$;')).toBe(true);
+    expect(statements.match(/\$\$/g)).toHaveLength(2);
+    expect(mergeOf(m52)).toBe(mergeOf(source));
+    const tail = blank(rest.slice(rest.indexOf('-- END SQL60 MERGE\n') + '-- END SQL60 MERGE\n'.length));
+    expect(tail.trim()).toBe("notify pgrst, 'reload schema';");
   });
 });

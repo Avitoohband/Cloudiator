@@ -5,7 +5,10 @@ export type { FrozenHealthPotion } from './types.ts';
 
 export const POTION_IDS = ['stamina-potion', 'health-potion'] as const;
 export type PotionId = typeof POTION_IDS[number];
-export const POTION_STACK = 10;
+/** A potion stack's most units: 999, like salvage, so each kind takes one bag slot (Avi, 2026-12-06; SQL60, M52). */
+export const POTION_STACK = 999;
+/** The most potions one shop purchase buys (the stack held 10 until SQL60; one purchase stays 1 to 10). */
+export const POTION_BUY_LIMIT = 10;
 export const STAMINA_POTION = freezeDomain({ restore: 30, perGameDay: 2, gameDayMs: 14_400_000 });
 export type HealthPotionBelow = 0 | 25 | 40 | 60;
 export const HEALTH_POTION_SHARES: readonly HealthPotionBelow[] = [0, 25, 40, 60];

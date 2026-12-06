@@ -258,7 +258,11 @@ describe('bag capacity from active bag-slot entitlements', () => {
       await freeNewSlot(owner, before, capacity);
 
       expect(await buyFromShop(owner, 'stamina-potion', 9), `potion purchase at ${capacity - 1}`).toMatchObject({ ok: true });
-      expect(await buyFromShop(owner, 'stamina-potion'), `potion top-up at ${capacity}`).toMatchObject({ ok: true, value: { itemIds: [] } });
+      // SQL60: a potion stack holds 999, so 10 more top it up to 19 in the full bag; at 999 one more needs a new row.
+      expect(await buyFromShop(owner, 'stamina-potion', 10), `potion top-up at ${capacity}`).toMatchObject({ ok: true, value: { itemIds: [] } });
+      const potionStack = (await owner.state()).inventory.find(item => item.catalogId === 'stamina-potion');
+      expect(potionStack?.quantity, `potion top-up at ${capacity}`).toBe(19);
+      await setStackQuantity(owner, potionStack!.id, 999);
       expect(await buyFromShop(owner, 'stamina-potion'), `new potion stack at ${capacity}`).toEqual(full);
       await freeNewSlot(owner, before, capacity);
 
@@ -284,7 +288,7 @@ describe('bag capacity from active bag-slot entitlements', () => {
       const stack = chest.inventory.find(item => item.catalogId === 'stamina-potion');
       expect(stack?.quantity).toBe(2);
       expect(chest.inventory.filter(item => item.catalogId === 'health-potion' || item.catalogId === 'salvage')).toEqual([]);
-      await setStackQuantity(owner, stack!.id, 10);
+      await setStackQuantity(owner, stack!.id, 999);
       await expectSoldDay7(owner);
       await freeNewSlot(owner, before, capacity);
 
@@ -334,11 +338,13 @@ describe('bag capacity from active bag-slot entitlements', () => {
     const { after: joined } = await expectDay7(owner, { staminaPotions: 2, healthPotions: 0, salvage: 0 }, 'Day 7 at 65 of 60');
     expect(joined.inventory).toEqual(refunded.inventory.map(item => item.id === potions!.id ? { ...item, quantity: 9 } : item));
     await setStackQuantity(owner, id, 5);
-    // Then the salvage joins its stack of 5 and one stamina potion the stack of 9; the other and the health potion are sold.
+    await setStackQuantity(owner, potions!.id, 998);
+    // Then the salvage joins its stack of 5 and one stamina potion the stack of 998 (999 is full since SQL60); the other and the health
+    // potion are sold.
     const { after: stacked } = await expectDay7(owner, { staminaPotions: 1, healthPotions: 0, salvage: 3 }, 'Day 7 on open stacks');
     expect(stacked.inventory).toEqual(refunded.inventory.map(item => item.id === id ? { ...item, quantity: 8 }
-      : item.id === potions!.id ? { ...item, quantity: 10 } : item));
-    await setStackQuantity(owner, potions!.id, 7);
+      : item.id === potions!.id ? { ...item, quantity: 999 } : item));
+    await setStackQuantity(owner, potions!.id, 996);
     expect(await buyFromShop(owner, 'stamina-potion', 3)).toMatchObject({ ok: true, value: { itemIds: [] } });
     expect(await buyFromShop(owner, 'stamina-potion')).toEqual(full);
     expect((await owner.state()).inventory).toEqual(stacked.inventory);

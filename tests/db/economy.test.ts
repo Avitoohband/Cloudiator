@@ -99,7 +99,10 @@ async function reapply(source: string) {
  * revoke_entitlement and owner_state, which re-committing SQL22-24, SQL32, SQL36 and SQL40-57 rolls back to a pass without
  * Winter Supporter or the Frostbell Legionary, and (part 2) claim_daily_reward's bigger reward, which re-committing SQL33 and SQL36
  * rolls back to flat gold and a Day 7 of 1 salvage and 2 renown. SQL59 (2.0.2) restores the Game Info document's 40,000-byte limit
- * (valid_game_info_document), which re-committing SQL34 rolls back to 24,000. New tables, rollout metadata,
+ * (valid_game_info_document), which re-committing SQL34 rolls back to 24,000. SQL60 (M52) restores the potion stack of 999 in
+ * guard_inventory_item, apply_inventory_plan and inventory_command (one purchase still at most 10), which re-committing SQL34-36
+ * and the SQL42 replay block rolls back to 10, and in place_daily_units (SQL58, outside its replay block, restated with them); its
+ * one-time merge of split potion stacks is a data step and stays outside the replay block. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -111,7 +114,7 @@ async function reapplyEconomy() {
     [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
-    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit']] as const;
+    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');
@@ -1244,6 +1247,13 @@ describe('the Arena banner', () => {
     const infoBefore = await gameInfo();
     try {
       await reapplyEconomy();
+      // SQL60 (M52) restores the potion stack of 999, which re-committing SQL34-36 rolls back to 10.
+      for (const fn of ['guard_inventory_item', 'apply_inventory_plan', 'inventory_command', 'place_daily_units']) {
+        const [{ source }] = await sql`select p.prosrc as source from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+          where n.nspname='private' and p.proname=${fn}`;
+        expect(source, fn).toMatch(/\b999\b/);
+        expect(source, fn).not.toMatch(/between 1 and 10\b|else 10 end|\b10-\(|\+9\)\/10/);
+      }
       // SQL37 restores the social command kinds after SQL36 restores the payment commands.
       expect((await sql`select private.receipted_command_kinds() as kinds`)[0].kinds).toEqual([...RECEIPTED_KINDS].sort());
       // SQL36 section 3 restores the entitlements in the owner read after SQL35's fixed-capacity view.

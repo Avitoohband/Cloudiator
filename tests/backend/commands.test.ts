@@ -6,6 +6,7 @@ import { statusFor } from '../../supabase/functions/_shared/backend/http.ts';
 import { PET_LOOKS, SEASON_REWARDS } from '../../supabase/functions/_shared/contracts/commands.ts';
 import type { ItemInstance, OwnerState } from '../../supabase/functions/_shared/contracts/reads.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
+import { POTION_BUY_LIMIT, POTION_STACK } from '../../supabase/functions/_shared/domain/potions.ts';
 import { RULES_V2 } from '../../supabase/functions/_shared/domain/rules-v2.ts';
 import type { Appearance } from '../../supabase/functions/_shared/domain/appearance.ts';
 import { ownerFixture } from '../fixtures/domain.ts';
@@ -160,9 +161,10 @@ it('accepts queue-build with freeReset: true, alone and with a health-potion sha
   expect(parseCommand({ ...reset, freeReset: true, extra: true })).toBeNull();
 });
 
-it('accepts buy-shop of a potion for 1 to 10 (potions)', () => {
+it('accepts buy-shop of a potion for 1 to 10, the purchase limit, not the stack of 999 (potions, SQL60)', () => {
+  expect([POTION_BUY_LIMIT, POTION_STACK]).toEqual([10, 999]);
   for (const catalogId of ['stamina-potion', 'health-potion']) {
-    for (const quantity of [1, 10]) {
+    for (const quantity of [1, POTION_BUY_LIMIT]) {
       const command = { kind: 'buy-shop', operationId, catalogId, catalogVersion: 'v1', quantity };
       expect(parseCommand(command)).toEqual(command);
     }

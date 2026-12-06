@@ -9,7 +9,7 @@ import { RULES_V4 } from '../domain/rules-v4.ts';
 import { validAppearance } from '../domain/appearance.ts';
 import { isSkinId } from '../domain/skins.ts';
 import { titleById } from '../domain/titles.ts';
-import { HEALTH_POTION_SHARES, POTION_STACK, isPotion } from '../domain/potions.ts';
+import { HEALTH_POTION_SHARES, POTION_BUY_LIMIT, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
 import { isTargetPriority } from '../domain/strategy.ts';
 import { choiceAllowedInPhase, scheduledChoiceShape } from '../domain/schedule-choice.ts';
@@ -91,7 +91,7 @@ export function parseCommand(value: unknown): GameCommand | null {
     }
     case 'buy-shop': valid = shape('catalogId', 'catalogVersion', 'quantity') && typeof value.catalogId === 'string'
       && (Object.hasOwn(CATALOG_V1.items, value.catalogId) || Object.hasOwn(CATALOG_V1.cosmetics, value.catalogId) || isPotion(value.catalogId))
-      && value.catalogVersion === CATALOG_V1.version && integer(value.quantity, 1, isPotion(value.catalogId) ? POTION_STACK : 999); break;
+      && value.catalogVersion === CATALOG_V1.version && integer(value.quantity, 1, isPotion(value.catalogId) ? POTION_BUY_LIMIT : 999); break;
     case 'sell-item': case 'discard-item': valid = shape('itemId', 'quantity') && uuid(value.itemId) && integer(value.quantity, 1, 999); break;
     // Whole prices from 2 (launch feedback: the lowest price, so a seller always receives something after the fee) to 1,000,000,000
     // (Task 18 Decision 2); SQL enforces the same range.

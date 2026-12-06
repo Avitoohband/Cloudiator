@@ -20,8 +20,8 @@ import { planInventoryGrant } from '../../supabase/functions/_shared/domain/inve
 // domain's dailyGold), so 11, 11, 17, 17, 22, 22 at level 1; Day 7 is a supply chest of 2 stamina potions, 1 health potion, 3 salvage
 // and 10 renown; then Day 1 again; a missed day restarts at Day 1. Each success writes one receipt, one wallet_ledger row (reason
 // daily-reward) and the gladiator's streak row (public.daily_rewards, owner-read); a refusal writes nothing. Day 7's supplies behave
-// like loot (private.place_daily_units): each unit joins an open stack of its item by item id, else takes a free slot (a new row of
-// the shape a shop potion or expedition salvage has), else is sold at its sell value (stamina 8, health 6, salvage the active rules'
+// like loot (private.place_daily_units): each unit joins an open stack of its item by item id (a stack holds 999, potions too since
+// SQL60, M52), else takes a free slot (a new row of the shape a shop potion or expedition salvage has), else is sold at its sell value (stamina 8, health 6, salvage the active rules'
 // value) in the same daily-reward ledger row. The owner read (public.owner_state) carries dailyReward by the read's database time.
 type Outcome = { ok: boolean; code?: string; receiptId?: string; retryAfterMs?: number; value?: DailyRewardValue };
 type Supply = 'stamina-potion' | 'health-potion' | 'salvage';
@@ -339,28 +339,28 @@ describe('daily reward', () => {
     expect(await ledger(sql, me.gid)).toHaveLength(1);
   });
 
-  it('day_7_supplies_join_stacks_then_free_slots: stamina 9 fills to 10 and opens a row of 1, a full health stack leaves a new row of 1, salvage 998 fills to 999 and opens a row of 2 (daily reward)', async () => {
+  it('day_7_supplies_join_stacks_then_free_slots: stamina 998 fills to 999 and opens a row of 1, a full health stack (999) leaves a new row of 1, salvage 998 fills to 999 and opens a row of 2 (daily reward, SQL60)', async () => {
     const me = await fighter();
     const day7 = D0 * DAY_MS + 7_200_000;
     await rolledBack(async tx => {
       await streakRow(tx, me, D0 - 1, 6);
       // In item-id order: a listed stamina stack of 3 and a health stack of 4 in a pending build (both passed over), then the
-      // stamina 9, the full health 10, a listed salvage 5 (passed over) and the salvage 998.
+      // stamina 998, the full health 999, a listed salvage 5 (passed over) and the salvage 998.
       const [listedStamina, pendingHealth, stamina, health, listedSalvage, salvage] = Array.from({ length: 6 }, () => randomUUID()).sort();
       const listing = () => ({ kind: 'listing' as const, referenceId: randomUUID() });
       await addStack(tx, me.gid, listedStamina, 'stamina-potion', 3, listing());
       await addStack(tx, me.gid, pendingHealth, 'health-potion', 4);
       await tx`insert into public.pending_build_items(item_id,gladiator_id,operation_id) values(${pendingHealth},${me.gid},${randomUUID()})`;
-      await addStack(tx, me.gid, stamina, 'stamina-potion', 9);
-      await addStack(tx, me.gid, health, 'health-potion', 10);
+      await addStack(tx, me.gid, stamina, 'stamina-potion', 998);
+      await addStack(tx, me.gid, health, 'health-potion', 999);
       await addStack(tx, me.gid, listedSalvage, 'salvage', 5, listing());
       await addStack(tx, me.gid, salvage, 'salvage', 998);
       const before = await written(tx, me);
       const result = await claimAt(tx, day7, me);
       expect(result).toEqual({ ok: true, receiptId: expect.any(String), value: valueOf(7, (D0 + 1) * DAY_MS) });
       // Each item's old stacks as they were or topped up, then one new row (its id is new, so it may sort anywhere).
-      for (const [catalogId, stacks, added] of [['stamina-potion', [[listedStamina, 3], [stamina, 10]], 1],
-        ['health-potion', [[pendingHealth, 4], [health, 10]], 1], ['salvage', [[listedSalvage, 5], [salvage, 999]], 2]] as const) {
+      for (const [catalogId, stacks, added] of [['stamina-potion', [[listedStamina, 3], [stamina, 999]], 1],
+        ['health-potion', [[pendingHealth, 4], [health, 999]], 1], ['salvage', [[listedSalvage, 5], [salvage, 999]], 2]] as const) {
         const rows = await itemsOf(tx, me.gid, catalogId);
         const old = new Map<string, number>(stacks.map(([id, quantity]) => [id, quantity]));
         expect(rows.filter(row => old.has(row.id)).map(row => [row.id, row.quantity]), catalogId).toEqual(stacks);
@@ -374,6 +374,24 @@ describe('daily reward', () => {
     });
   });
 
+  it('day_7_joins_stacks_past_10: a stamina stack of 10 takes both stamina potions (12) and a health stack of 10 the health potion (11), with no new potion row (daily reward, SQL60)', async () => {
+    const me = await fighter();
+    const day7 = D0 * DAY_MS + 7_200_000;
+    await rolledBack(async tx => {
+      await streakRow(tx, me, D0 - 1, 6);
+      const [stamina, health] = [randomUUID(), randomUUID()];
+      await addStack(tx, me.gid, stamina, 'stamina-potion', 10);
+      await addStack(tx, me.gid, health, 'health-potion', 10);
+      const before = await written(tx, me);
+      const result = await claimAt(tx, day7, me);
+      expect(result).toEqual({ ok: true, receiptId: expect.any(String), value: valueOf(7, (D0 + 1) * DAY_MS) });
+      expect((await itemsOf(tx, me.gid, 'stamina-potion')).map(row => [row.id, row.quantity])).toEqual([[stamina, 12]]);
+      expect((await itemsOf(tx, me.gid, 'health-potion')).map(row => [row.id, row.quantity])).toEqual([[health, 11]]);
+      // Only the salvage opens a row.
+      expect(((await written(tx, me)).items as ItemInstance[]).length).toBe((before.items as ItemInstance[]).length + 1);
+    });
+  });
+
   it('day_7_full_bag_sells_what_does_not_fit: a full bag sells all for 34 gold under v2 and 52 under v1; one free slot takes the stamina potions (daily reward)', async () => {
     const me = await fighter();
     const day7 = D0 * DAY_MS + 7_200_000;
@@ -383,8 +401,8 @@ describe('daily reward', () => {
         if (version === 'v2') await activateV2(tx);
         expect(await tx`select private.active_rules_version() as version`).toEqual([{ version }]);
         await streakRow(tx, me, D0 - 1, 6);
-        await addStack(tx, me.gid, randomUUID(), 'stamina-potion', 10);
-        await addStack(tx, me.gid, randomUUID(), 'health-potion', 10);
+        await addStack(tx, me.gid, randomUUID(), 'stamina-potion', 999);
+        await addStack(tx, me.gid, randomUUID(), 'health-potion', 999);
         await addStack(tx, me.gid, randomUUID(), 'salvage', 999);
         await fill(tx, me.gid, 60 - await itemCount(tx, me.gid));
         const before = await written(tx, me);
@@ -469,12 +487,16 @@ describe('daily reward', () => {
         await expect(tx.savepoint(sp => place(sp as unknown as Q, catalogId, units)), `${catalogId} ${units}`).rejects.toMatchObject({ code: '22023' });
       }
       expect(await written(tx, me)).toEqual(before);
-      // A stamina stack of 7 takes 3 of 5 units and a new row the other 2.
+      // A stamina stack of 10 takes all of 6 units (16; a potion stack holds 999 since SQL60), and no row opens.
       const stack = randomUUID();
-      await addStack(tx, me.gid, stack, 'stamina-potion', 7);
+      await addStack(tx, me.gid, stack, 'stamina-potion', 10);
+      expect(await place(tx, 'stamina-potion', 6)).toBe(0);
+      expect((await itemsOf(tx, me.gid, 'stamina-potion')).map(row => [row.id, row.quantity])).toEqual([[stack, 16]]);
+      // At 997 it takes 2 of 5 units and a new row the other 3.
+      await tx`update public.item_instances set item=jsonb_set(item,'{quantity}','997') where id=${stack}`;
       expect(await place(tx, 'stamina-potion', 5)).toBe(0);
       const rows = await itemsOf(tx, me.gid, 'stamina-potion');
-      expect(rows.map(row => [row.id === stack, row.quantity]).sort()).toEqual([[false, 2], [true, 10]]);
+      expect(rows.map(row => [row.id === stack, row.quantity]).sort()).toEqual([[false, 3], [true, 999]]);
       // Two free slots and 2,000 salvage: two full stacks of 999, and the 2 left over are answered.
       await fill(tx, me.gid, 58 - await itemCount(tx, me.gid));
       expect(await place(tx, 'salvage', 2000)).toBe(2);

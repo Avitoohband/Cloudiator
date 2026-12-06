@@ -109,20 +109,20 @@ describe('inventory grants', () => {
     expect(plan).toMatchObject({ stacked: [], overflowMoney: 0, slotsUsed: 59 });
   });
 
-  it('stacks potions up to 10 a slot, tops up the open stack first, and rejects shop units that do not fit (potions)', () => {
-    const early = potion('health-potion', 8, { id: '00000000-0000-4000-8000-a00000000001' });
-    const late = potion('health-potion', 6, { id: '00000000-0000-4000-8000-a00000000002' });
+  it('stacks potions up to 999 a slot, tops up the open stack first, and rejects shop units that do not fit (potions, SQL60)', () => {
+    const early = potion('health-potion', 997, { id: '00000000-0000-4000-8000-a00000000001' });
+    const late = potion('health-potion', 995, { id: '00000000-0000-4000-8000-a00000000002' });
     const listed = potion('health-potion', 1, { reservation: { kind: 'listing', referenceId: nextId() } });
     const pending = potion('health-potion', 3, { reservation: { kind: 'pending-build', referenceId: nextId() } });
     const inventory = [late, ...swords(53), listed, pending, potion('stamina-potion', 5), early];
     const before = structuredClone(inventory);
-    const plan = planInventoryGrant(inventory, [loot('health-potion', 30, 'shop')], CATALOG_V1);
+    const plan = planInventoryGrant(inventory, [loot('health-potion', 2008, 'shop')], CATALOG_V1);
     expect(plan.stacked).toEqual([{ itemId: early.id, quantity: 2 }, { itemId: late.id, quantity: 4 }]);
     expect(plan.retained).toEqual([
       { catalogId: 'health-potion', catalogVersion: 'v1', tier: 1, rarity: 'common', binding: 'tradable',
-        stats: CATALOG_V1.potions['health-potion'].stats, quantity: 10, origin: 'shop' },
+        stats: CATALOG_V1.potions['health-potion'].stats, quantity: 999, origin: 'shop' },
       { catalogId: 'health-potion', catalogVersion: 'v1', tier: 1, rarity: 'common', binding: 'tradable',
-        stats: CATALOG_V1.potions['health-potion'].stats, quantity: 10, origin: 'shop' },
+        stats: CATALOG_V1.potions['health-potion'].stats, quantity: 999, origin: 'shop' },
     ]);
     expect(plan).toMatchObject({ slotsUsed: 60, overflow: [], overflowMoney: 0, rejected: [loot('health-potion', 4, 'shop')] });
     expect(inventory).toEqual(before);
@@ -130,21 +130,34 @@ describe('inventory grants', () => {
     expect(plan.retained[1].stats.attributes.strength).toBe(0);
     expect(CATALOG_V1.potions['health-potion'].stats.attributes.strength).toBe(0);
 
-    const fullStack = potion('health-potion', 9);
+    const fullStack = potion('health-potion', 998);
     expect(planInventoryGrant([...swords(59), fullStack], [loot('health-potion', 1, 'shop')], CATALOG_V1))
       .toEqual({ retained: [], stacked: [{ itemId: fullStack.id, quantity: 1 }], overflow: [], overflowMoney: 0, rejected: [], slotsUsed: 60 });
+    expect(planInventoryGrant([...swords(59), potion('health-potion', 999)], [loot('health-potion', 1, 'shop')], CATALOG_V1))
+      .toMatchObject({ retained: [], stacked: [], rejected: [loot('health-potion', 1, 'shop')], slotsUsed: 60 });
+    // A later grant of the same potion joins the row an earlier grant of the plan opened, past the old 10.
     const repeated = planInventoryGrant(swords(58), [loot('health-potion', 3, 'shop'), loot('stamina-potion', 4, 'shop'),
       loot('health-potion', 12, 'shop'), loot('stamina-potion', 3, 'shop')], CATALOG_V1);
-    expect(repeated.retained.map(item => [item.catalogId, item.quantity])).toEqual([['health-potion', 10], ['stamina-potion', 7]]);
-    expect(repeated).toMatchObject({ stacked: [], slotsUsed: 60, overflowMoney: 0, rejected: [loot('health-potion', 5, 'shop')] });
+    expect(repeated.retained.map(item => [item.catalogId, item.quantity])).toEqual([['health-potion', 15], ['stamina-potion', 7]]);
+    expect(repeated).toMatchObject({ stacked: [], slotsUsed: 60, overflowMoney: 0, rejected: [] });
     for (const id of ['stamina-potion', 'health-potion'] as const) {
-      for (const quantity of [0, -1, 1.5, 11, Number.NaN]) {
+      for (const quantity of [0, -1, 1.5, 1000, Number.NaN]) {
         expect(() => planInventoryGrant([potion(id, quantity)], [], CATALOG_V1)).toThrow(RangeError);
       }
+      expect(planInventoryGrant([potion(id, 999)], [], CATALOG_V1)).toMatchObject({ retained: [], stacked: [], slotsUsed: 1 });
       for (const origin of ['expedition', 'renown'] as const) {
         expect(() => planInventoryGrant([], [loot(id, 1, origin)], CATALOG_V1)).toThrow(RangeError);
       }
     }
+  });
+
+  it('puts 6 more potions on a stack of 10: one row of 16, no new slot, even in a full bag (Avi, 2026-12-06; SQL60)', () => {
+    // Avi's bag held stamina 6 and 10 and health 10 and 10: with a stack of 999, the 6 join the 10.
+    const stack = potion('stamina-potion', 10);
+    const plan = planInventoryGrant([...swords(59), stack], [loot('stamina-potion', 6, 'shop')], CATALOG_V1);
+    expect(plan).toEqual({ retained: [], stacked: [{ itemId: stack.id, quantity: 6 }], overflow: [], overflowMoney: 0, rejected: [], slotsUsed: 60 });
+    // In an empty bag, 16 are one new row.
+    expect(planInventoryGrant([], [loot('health-potion', 16, 'shop')], CATALOG_V1).retained.map(item => item.quantity)).toEqual([16]);
   });
 
   it('plans expedition loot for a bag holding potion stacks and upgraded weapons (Review Focus 1)', () => {

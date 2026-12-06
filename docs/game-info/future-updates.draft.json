@@ -109,6 +109,12 @@
       "patch": "2.0.3"
     },
     {
+      "id": "potions-one-slot",
+      "title": "Potions in one bag slot",
+      "body": "Each kind of potion will sit in one bag slot, up to 999. The potions you already own will join into one slot per kind.",
+      "patch": "2.0.3"
+    },
+    {
       "id": "quicker-buttons-2-0-3",
       "title": "Quicker buttons",
       "body": "The stamina notice will offer Drink a stamina potion when you have one, so your gladiator can do his plan instead of resting. My gladiator › Attributes and stats will always have a button to the attribute planner. Save Prince Tavin will let you read the story again, part by part.",

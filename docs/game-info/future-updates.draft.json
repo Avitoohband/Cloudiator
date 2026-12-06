@@ -121,6 +121,12 @@
       "patch": "2.0.3"
     },
     {
+      "id": "weekly-calendar",
+      "title": "A week calendar for your schedule",
+      "body": "Your rotation will cover a whole week, Sunday to Saturday, with one plan for each day of the game's calendar. Day plans will show that week as a calendar, with your one-time changes on top, so you can see your gladiator's whole week at a glance.",
+      "patch": "2.1"
+    },
+    {
       "id": "quicker-buttons-2-0-3",
       "title": "Quicker buttons",
       "body": "The stamina notice will offer Drink a stamina potion when you have one, so your gladiator can do his plan instead of resting. My gladiator › Attributes and stats will always have a button to the attribute planner. Save Prince Tavin will let you read the story again, part by part.",

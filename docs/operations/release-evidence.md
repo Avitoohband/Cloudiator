@@ -1801,6 +1801,23 @@ Each production step on Avi's go in the release form. Scripts, outputs and audit
   (20 entries, 5,212 bytes), both checked first by the local `valid_game_info_document`. The repo drafts now equal them.
 - **Patch history.** `record_patch('2.0.2', …)` with the changelog's 15 lines word for word and patch note message 16.
 
+## Schedule switch and potions in one slot deployed — 2026-12-06
+
+Avi's go (2026-12-06 form): "Both when ready". Candidate `0a0c53a7` (claude/2.0: potion stack 999 + SQL60/M52 `011349aa`, schedule
+switch `21424cbf`/`f47b14ca`). Evidence: parent `logs/p203-release-20261206/` (go-times.txt, gate.log, audit, deploy and Pages files).
+
+- **Gate:** `npm run verify` on `0a0c53a7` with the fake payment env: PASSED 12/12 (db 1,158 passed, Edge container unchanged).
+- **Pre-check 11:06:53 UTC:** slot 374282, 26 min in, published, open boundaries 0, long transactions 0, 10 split potion groups.
+- **Edge 11:07:01-11:07:16 UTC** (exit 0, export `edge-0a0c53a7`, 85 LF blobs): game-command and game-worker deployed; the other six
+  "No change found". Edge first, then M52 at once (the old Edge would refuse a merged stack over 10).
+- **M52 11:07:18-11:07:23 UTC** (`20261206090558_potion_stack.sql`, push-one: dry run exactly that file, seeds 0, roles 0; history 52,
+  none pending): AUDIT M52 MATCH (1,174 hosted vs 1,210 local, 36 platform-default, 0 findings). Read-back: guard allows 999, split
+  potion groups 0, biggest potion stack 53, open boundaries 0.
+- **Client 11:07:58 UTC:** release `7afb14ea..0a0c53a7`. Pages deployment `38f6e772-3a02-4433-85ee-685315fc2fe9` success; canonical
+  `/` and `/game/` asset paths (24) equal the deployment's; 3 new paths vs the baseline, whose JS holds "Use rotation" and
+  "Use Regular schedule".
+- **Not done:** the Wiki/Future Updates drafts (schedule text rewritten, potions still "up to 10" in the Wiki) are not published.
+
 ## 2.0.2 film fixes deployed — 2026-12-05
 
 Four client bugs seen while filming the 2.0.2 patch film, fixed in `7afb14ea` and pushed to `release` on Avi's go

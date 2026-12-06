@@ -87,6 +87,7 @@ test.describe('Choose your dungeon party', () => {
     const picker = dialog(page, 'Choose party');
     await expect(picker.getByRole('heading', { name: 'Choose party' })).toBeFocused();
     await expect(picker.getByText('Level 12 needed', { exact: true })).toBeVisible();
+    await expect(picker.getByText('For this run only. Your Regular schedule stays the same.', { exact: true })).toBeVisible();
     await expect(button(picker, 'Invite Rufus')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(opener).toBeFocused();
@@ -109,12 +110,12 @@ test.describe('Choose your dungeon party', () => {
     expect(flow.sends).toEqual(Array(2).fill({ kind: 'create-dungeon-party', operationId: expect.any(String), dungeonId: 'troll-hall', slotIndex: SLOT, targetGladiatorId: VARRO.gladiatorId }));
     expect(flow.sends[0].operationId).toBe(flow.sends[1].operationId);
     await button(roster, 'Cancel party').click();
-    await expect(visibleCopy(roster, 'This party was cancelled. Your repeating schedule applies.')).toBeVisible();
+    await expect(visibleCopy(roster, 'This party was cancelled. Your Regular schedule applies.')).toBeVisible();
     await roster.getByRole('button', { name: 'Back to Schedule', exact: true }).last().click();
     await expect(activity).toHaveValue('dungeon:troll-hall');
   });
 
-  test('opens an invitation from Notifications and accepts without saving the repeating Schedule', async ({ page, context }) => {
+  test('opens an invitation from Notifications and accepts without saving the Regular schedule', async ({ page, context }) => {
     const flow = await partyFlow(context, page, true);
     await page.getByRole('button', { name: /^Messages, 1 new$/ }).click();
     const messages = page.getByTestId('messages-panel');
@@ -124,6 +125,7 @@ test.describe('Choose your dungeon party', () => {
     const invite = dialog(page, 'Dungeon invite');
     await expect(invite.getByText('Aster invited you to Troll Hall.', { exact: true })).toBeVisible();
     await expect(invite.getByText('40 base stamina', { exact: true })).toBeVisible();
+    await expect(invite.getByText('Your Regular schedule stays the same.', { exact: true })).toBeVisible();
     await button(invite, 'Accept').click();
     await expect(visibleCopy(dialog(page, 'Dungeon party'), 'You’re in the party.')).toBeVisible();
     expect(flow.sends).toEqual([{ kind: 'answer-dungeon-party-invite', operationId: expect.any(String), inviteId: INVITE, expectedVersion: 1, decision: 'accept' }]);

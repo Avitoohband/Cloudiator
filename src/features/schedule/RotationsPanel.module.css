@@ -1,5 +1,5 @@
-.tabs, .days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; margin-block: 0 .7rem; }
-.days { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: .75rem; }
+.tabs, .days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin-block: 0 .7rem; }
+.days { margin-block: .75rem; }
 .dates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tabs button, .days button, .cards button, .actions button, .choices button {
   min-height: 44px;
@@ -48,6 +48,48 @@
 .choices button:disabled { opacity: .8; color: inherit; }
 .choices small { display: block; }
 .challenge { display: flex; align-items: center; gap: .35rem; min-height: 44px; }
+
+/* The schedule switch (approved 2026-12-06): three tabs, each with its mark (In use, From 7:00 AM, Level 5). */
+.tabs button { display: grid; justify-items: center; align-content: center; gap: .2rem; line-height: 1.12; min-height: 54px; padding: .3rem; }
+.badge { display: inline-block; font-size: .64rem; font-weight: 800; letter-spacing: .05em; padding: .12rem .42rem; border-radius: 999px;
+  text-transform: uppercase; line-height: 1.1; white-space: nowrap; }
+.badge[data-kind='in'] { background: #91cbb4; color: #10201a; }
+.badge[data-kind='next'] { border: 1px solid #e6b450; color: #f6deb2; background: #3a2d17; }
+.badge[data-kind='lock'] { background: #26252b; color: #cfc8bd; border: 1px solid #5a5560; }
+.tabs button[data-locked] { color: #bdb6ad; background: #323236; border-style: dashed; border-color: #6a6670; opacity: .85; }
+.frame { display: grid; gap: .75rem; min-width: 0; }
+.frame > .notice { margin: 0; }
+/* The plan's state under the tabs. */
+.state { display: grid; gap: .45rem; padding: .6rem .7rem; border-radius: .4rem; border: 1px solid; border-inline-start-width: 4px; }
+.state p { margin: 0; font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
+.state .small { font-size: .8rem; color: inherit; opacity: .88; }
+.state[data-kind='in'] { background: #1f3a30; border-color: #80b8a2; color: #d8f0e2; }
+.state[data-kind='off'] { background: #2a2932; border-color: #7d7789; color: #ece6da; }
+.state[data-kind='next'] { background: #3a3020; border-color: #d8aa5f; color: #ffe9c2; }
+.state[data-kind='lock'] { background: #243447; border-color: #83aac4; color: #e2efff; }
+.pill { display: inline-block; font-size: .66rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: .12rem .45rem;
+  border-radius: 999px; margin-right: .35rem; vertical-align: 1px; }
+.state[data-kind='in'] .pill { background: #91cbb4; color: #10201a; }
+.state[data-kind='off'] .pill { background: #4a4655; color: #f3eee4; }
+.state[data-kind='next'] .pill { background: #e6b450; color: #2a1d05; }
+.row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.row button { margin: 0; min-height: 44px; padding: .45rem .9rem; width: auto; }
+/* "Use rotation" and "Use Regular schedule" ask first. */
+.confirm { display: grid; gap: .5rem; padding: .75rem .8rem; border: 1px solid #e6b450; border-radius: .45rem; background: #302923;
+  box-shadow: 0 0 0 3px rgba(230, 180, 80, .18); }
+.confirm h3 { margin: 0; font-family: Georgia, serif; font-size: 1.08rem; color: #fff0d2; }
+.confirm p { margin: 0; font-size: .88rem; line-height: 1.42; color: #eadfcd; overflow-wrap: anywhere; }
+/* Day plans: the plan in use, and where each slot comes from. */
+.panel .plan { margin: .1rem 0 0; font-size: .85rem; color: #d8f0e2; }
+.plan b { color: #fff; }
+.source { display: table; margin-top: .3rem; font-size: .72rem; font-weight: 700; line-height: 1.2; padding: .14rem .45rem; border-radius: .35rem; border: 1px solid; }
+.source[data-source='daily'] { color: #cfe0ff; border-color: #4a5f8a; background: #161c2b; }
+.source[data-source='rotation'] { color: #e6d6ff; border-color: #7a62a8; background: #221a30; }
+.source[data-source='override'] { color: #ffe0b2; border-color: #d8aa5f; background: #3a2c18; }
+.source[data-source='override']::before { content: '\270E\00a0'; content: '\270E\00a0' / ''; }
+.source[data-source='party'], .source[data-source='deep'], .source[data-source='raid'] { color: #d8f0e2; border-color: #5f9c86; background: #17302a; }
+/* The rotation day that is today. */
+.days .today { display: block; font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #91cbb4; line-height: 1; }
 
 @media (hover: none), (max-width: 480px) {
   .dates button { font-size: .81rem; padding-inline: .18rem; }

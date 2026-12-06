@@ -1,140 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import type { ActivityChoice, Phase, Schedule } from '../../supabase/functions/_shared/contracts/commands';
-import type { DungeonParty, DungeonPartyCommand } from '../../supabase/functions/_shared/contracts/parties';
-import type { RaidCalendarChoice, RotationCommand, RotationDays, ScheduleRotationsRead } from '../../supabase/functions/_shared/contracts/rotations';
-import type { RaidBooking, RaidsCommand } from '../../supabase/functions/_shared/contracts/raids';
-import { ownerFixture } from '../fixtures/domain';
 import { noHorizontalScroll } from './a11y-helpers';
-import { expect, test, type BrowserContext, type Page } from './fixtures';
-import { SLOT_MS, emptyWorld, routeLiveReads, seedSession } from './live-routes';
+import { expect, test } from './fixtures';
+import { FALLBACK, MORNING, PHASES, REST, ROTATION, button, morningText, rotationsFixture, section, tab } from './rotations-fixture';
 import { openMenu, quietArrivals } from './shell-helpers';
-
-const PHASES = ['morning', 'afternoon', 'evening'] as const;
-const MORNING = 373_248;
-const REST: ActivityChoice = { kind: 'rest' };
-const FALLBACK: Schedule = { morning: REST, afternoon: { kind: 'expedition', expeditionId: 'woodland' }, evening: REST };
-const ROTATION: RotationDays = [
-  { ...FALLBACK, morning: { kind: 'training' } },
-  { ...FALLBACK, evening: { kind: 'arena' } },
-  { ...FALLBACK, afternoon: { kind: 'training' } },
-];
-
-async function rotationsFixture(context: BrowserContext, { level = 25, active = false, booked = false, raid = false, hard = false, afternoon, partyBooked = false }: {
-  level?: number; active?: boolean; booked?: boolean; raid?: boolean; hard?: boolean; afternoon?: ActivityChoice; partyBooked?: boolean;
-} = {}) {
-  const user = await seedSession(context);
-  const runningSlot = MORNING + (booked || raid ? 1 : 0);
-  const world = emptyWorld(runningSlot * SLOT_MS + 5 * 60_000);
-  const owner = { ...structuredClone(ownerFixture), schedule: FALLBACK, processedSlotIndex: runningSlot, rotationVersion: 0,
-    progression: { ...ownerFixture.progression, level } };
-  await routeLiveReads(context, { world, rulesVersion: 'v4', owner, ownerAccountId: user.id, serverNowMs: () => world.serverNowMs });
-  const commands: RotationCommand[] = [];
-  let version = 0;
-  let current = active ? ROTATION : null;
-  let pending: ScheduleRotationsRead['pending'] = null;
-  let saved = current;
-  let conflict = false;
-  let loseAnswer = false;
-  const receipts = new Map<string, unknown>();
-  const pins = new Map<number, ActivityChoice>();
-  const bookedSlot = MORNING + 4;
-  const nextMorning = MORNING + PHASES.length;
-  const cancelledRaids: Extract<RaidsCommand, { kind: 'cancel-raid' }>[] = [];
-  const createdParties: Extract<DungeonPartyCommand, { kind: 'create-dungeon-party' }>[] = [];
-  const friend = { gladiatorId: randomUUID(), name: 'Varro', level: 25 };
-  let party: DungeonParty | null = partyBooked ? { id: randomUUID(), dungeonId: 'siltgate-cistern', slotIndex: MORNING + 1, dungeonMode: 'standard', version: 1,
-    members: [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] } : null;
-  let raidBooking: RaidBooking | null = raid ? { content: 'ironwake-redoubt', mode: 'solo', slotIndex: bookedSlot, version: 1 } : null;
-  if (raid) pins.set(bookedSlot + 1, REST);
-
-  function calendar(): ScheduleRotationsRead {
-    const today = MORNING / PHASES.length;
-    return { available: true, unlocked: level >= 5, version, dayIndex: today, nextMorningSlot: nextMorning, active: current, pending, saved,
-      days: [0, 1, 2, 3].map(offset => {
-        const currentPlan = offset > 0 && pending ? pending.days : current;
-        const position = currentPlan ? offset - (current ? 0 : 1) : null;
-        const rotationDay = position === null ? null : position % PHASES.length + 1;
-        return { dayIndex: today + offset, rotationDay, slots: PHASES.map((phase, index) => {
-          const slotIndex = MORNING + offset * PHASES.length + index;
-          const baseChoice = currentPlan && rotationDay ? currentPlan[rotationDay - 1][phase] : phase === 'afternoon' && afternoon ? afternoon : FALLBACK[phase];
-          const dayChoice = pins.get(slotIndex) ?? null;
-          const deep = booked && slotIndex === bookedSlot;
-          const raidChoice: RaidCalendarChoice | null = raidBooking && (slotIndex === bookedSlot || slotIndex === bookedSlot + 1)
-            ? { kind: 'raid', content: 'ironwake-redoubt', mode: 'solo', segment: slotIndex === bookedSlot ? 1 : 2 } : null;
-          return { slotIndex, phase, choice: raidChoice ?? (deep ? { kind: 'deep', depth: 15 } : dayChoice ?? baseChoice),
-            baseChoice, dayChoice, source: raidChoice ? 'raid' : deep ? 'deep' : partyBooked && slotIndex === MORNING + 1 ? 'party' : dayChoice ? 'override' : currentPlan ? 'rotation' : 'daily',
-            ...(raidChoice ? { editable: false } : {}),
-            status: slotIndex < runningSlot ? 'ended' : slotIndex === runningSlot ? 'running' : 'future' };
-        }) };
-      }),
-    };
-  }
-
-  const endpoint = 'http://127.0.0.1:54321/functions/v1/game-command';
-  const intercept: Parameters<BrowserContext['route']>[1] = async route => {
-    const request = route.request();
-    if (request.method() !== 'POST') return route.fallback();
-    const command = request.postDataJSON() as RotationCommand | RaidsCommand | DungeonPartyCommand
-      | { kind: 'read-rotations' | 'read-raids' | 'read-hard-mode' | 'read-dungeon-parties' };
-    const answer = (json: unknown, status = 200) => route.fulfill({ status,
-      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, json });
-    if (command.kind === 'read-rotations') return answer({ ok: true, value: calendar() });
-    if (hard && command.kind === 'read-hard-mode') {
-      return answer({ ok: true, value: { unlockedDepths: [], unlockedDungeons: ['siltgate-cistern'], dungeonBonusWeekStartMs: null } });
-    }
-    if ((hard || afternoon || partyBooked) && command.kind === 'read-dungeon-parties') {
-      return answer({ ok: true, value: { slotIndex: MORNING + 1, party, departure: null, friends: [friend], invites: [] } });
-    }
-    if (hard && command.kind === 'create-dungeon-party' && command.dungeonId === 'siltgate-cistern') {
-      createdParties.push(command);
-      party = { id: randomUUID(), dungeonId: command.dungeonId, slotIndex: command.slotIndex,
-        dungeonMode: command.dungeonMode, difficulty: command.difficulty, version: 1,
-        members: [{ inviteId: randomUUID(), gladiatorId: owner.gladiatorId, name: owner.name, status: 'leader' }] };
-      return answer({ ok: true, receiptId: randomUUID(), value: party });
-    }
-    if (command.kind === 'read-raids') return answer({ ok: true, value: { slotIndex: bookedSlot, weekStartMs: Date.UTC(2026, 9, 5),
-      resetAtMs: Date.UTC(2026, 9, 12), raid: { startsUsed: 0, cleared: false }, aerie: { chestTaken: false },
-      booking: raidBooking, questStep: 0, activeActivityId: null, results: [] } });
-    if (command.kind === 'cancel-raid' && raidBooking) {
-      cancelledRaids.push(command); raidBooking = null;
-      return answer({ ok: true, receiptId: randomUUID(), value: null });
-    }
-    if (command.kind !== 'save-rotation' && command.kind !== 'set-rotation-enabled' && command.kind !== 'set-day-override') return route.fallback();
-    commands.push(command);
-    const prior = receipts.get(command.operationId);
-    if (prior) return answer(prior);
-    expect(command.expectedVersion).toBe(version);
-    version++;
-    if (conflict && command.kind === 'save-rotation') {
-      conflict = false;
-      current = ROTATION;
-      saved = current;
-      return answer({ ok: false, code: 'conflict' }, 409);
-    }
-    if (command.kind === 'save-rotation') {
-      saved = command.days;
-      pending = { effectiveSlot: command.effectiveSlot, days: saved };
-    } else if (command.kind === 'set-day-override') {
-      if (command.choice) pins.set(command.slotIndex, command.choice);
-      else pins.delete(command.slotIndex);
-    } else if (command.intent === 'pause') pending = { effectiveSlot: command.effectiveSlot, days: null };
-    else if (command.intent === 'restart') pending = { effectiveSlot: command.effectiveSlot, days: saved };
-    else pending = null;
-    const receipt = { ok: true, receiptId: randomUUID(), value: { version, effectiveSlot: command.kind === 'set-day-override' ? command.slotIndex : command.effectiveSlot } };
-    receipts.set(command.operationId, receipt);
-    if (loseAnswer) { loseAnswer = false; return route.abort('failed'); }
-    return answer(receipt);
-  };
-  await context.route(endpoint, intercept);
-  await Promise.all(context.pages().map(page => page.route(endpoint, intercept)));
-  return { commands, cancelledRaids, createdParties, friend, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; } };
-}
-
-const section = (page: Page, phase: Phase) => page.getByRole('article', { name: new RegExp(`^${phase}$`, 'i') });
-const navigation = (page: Page) => page.getByRole('group', { name: 'Schedule', exact: true });
-const tab = (page: Page, name: string) => navigation(page).getByRole('button', { name, exact: true });
-// Scoped to the Schedule window: the camp's menu rail has its own Arena button.
-const button = (page: Page, name: string) => page.getByRole('dialog', { name: 'Schedule', exact: true }).getByRole('button', { name, exact: true });
+import { storeClock } from './slot-time';
 
 test.describe('live Schedule rotations', () => {
   test.beforeEach(async ({ page, context }, info) => {
@@ -143,23 +11,22 @@ test.describe('live Schedule rotations', () => {
     await quietArrivals(context);
   });
 
-  test('keeps the repeating schedule editable below the unlock', async ({ page, context }) => {
+  test('keeps the Regular schedule editable below the unlock', async ({ page, context }) => {
     const fixture = await rotationsFixture(context, { level: 4 });
     await page.goto('/game/');
     const schedule = await openMenu(page, 'Schedule');
-    await expect(schedule.getByRole('heading', { name: 'Repeating schedule', exact: true })).toBeVisible();
+    await expect(schedule.getByRole('heading', { name: 'Regular schedule', exact: true })).toBeVisible();
     await tab(page, 'Rotation').click();
-    await expect(schedule.getByText('Rotations and day plans unlock at level 5.', { exact: true })).toBeVisible();
-    await expect(button(page, 'Create rotation')).toBeDisabled();
+    await expect(schedule.getByText('Rotation unlocks at level 5: plan 3 game days that repeat, for example an expedition one day and a dungeon the next.')).toBeVisible();
+    await expect(button(page, 'Create rotation')).toHaveCount(0);
     await tab(page, 'Day plans').click();
-    await expect(schedule.getByText('Rotations and day plans unlock at level 5.', { exact: true })).toBeVisible();
+    await expect(schedule.getByText('Day plans unlock at level 5: change one slot of a coming day without changing your plan.')).toBeVisible();
     await expect(button(page, 'Change once')).toHaveCount(0);
-    await button(page, 'Repeating schedule').click();
     await expect(schedule.getByRole('button', { name: 'Morning activity' })).toBeEnabled();
     expect(fixture.commands).toHaveLength(0);
   });
 
-  test('renders Party challenge in sentence case in Day plans and the repeating schedule', async ({ page, context }) => {
+  test('renders Party challenge in sentence case in Day plans and the Regular schedule', async ({ page, context }) => {
     await rotationsFixture(context);
     await page.goto('/game/');
     const schedule = await openMenu(page, 'Schedule');
@@ -175,7 +42,7 @@ test.describe('live Schedule rotations', () => {
 
     await challenge.press('Escape');
     await expect(change).toBeFocused();
-    await button(page, 'Repeating schedule').click();
+    await tab(page, 'Regular schedule').click();
     await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
     await cistern.click();
     await expect(label).toHaveText('Party challenge', { useInnerText: true });
@@ -208,6 +75,7 @@ test.describe('live Schedule rotations', () => {
 
   test('keeps template changes when switching days and queues the new plan for the next game morning', async ({ page, context }) => {
     const fixture = await rotationsFixture(context);
+    await storeClock(context, '12');
     await page.goto('/game/');
     await openMenu(page, 'Schedule');
     await tab(page, 'Rotation').click();
@@ -227,7 +95,10 @@ test.describe('live Schedule rotations', () => {
     await button(page, 'Day 2').click();
     await expect(section(page, 'evening')).toContainText('Arena');
     await button(page, 'Save rotation').click();
-    await expect(page.getByText(/^Rotation starts /)).toBeVisible();
+    // A brand-new rotation saved on the Regular schedule starts by itself the next game morning (Avi, 2026-12-06).
+    const next = await morningText(page);
+    await expect(page.getByRole('status').filter({ hasText: `Your rotation starts the next game morning, ${next.full}, with Day 1.` })).toBeVisible();
+    await expect(tab(page, 'Rotation')).toHaveAccessibleName(`Rotation From ${next.time}`);
     expect(fixture.commands).toEqual([expect.objectContaining({ kind: 'save-rotation', expectedVersion: 0,
       effectiveSlot: MORNING + 3, days: [FALLBACK, { ...FALLBACK, evening: { kind: 'arena' } }, FALLBACK] })]);
     await page.reload();
@@ -254,11 +125,12 @@ test.describe('live Schedule rotations', () => {
     await button(page, 'Rest').click();
     await button(page, 'Save this change').click();
     await expect(page.getByText('Change saved for this slot only.', { exact: true })).toBeVisible();
-    await expect(section(page, 'evening')).toContainText('Repeating plan: Arena');
+    // The rotation runs (today is Day 1), so the next game day's evening comes from Rotation day 2, not the Regular schedule.
+    await expect(section(page, 'evening')).toContainText('Replaces Arena (Rotation day 2)');
     await section(page, 'evening').getByRole('button', { name: 'Edit Evening' }).click();
-    await button(page, 'Use repeating plan').click();
-    await expect(page.getByText('This slot is back on the repeating plan.', { exact: true })).toBeVisible();
-    await expect(section(page, 'evening')).not.toContainText('Repeating plan: Arena');
+    await button(page, 'Use Rotation day 2').click();
+    await expect(page.getByText('This slot is back on Rotation day 2.', { exact: true })).toBeVisible();
+    await expect(section(page, 'evening')).not.toContainText('Replaces Arena');
     await expect(section(page, 'evening')).toContainText('Arena');
     expect(fixture.commands).toEqual([
       expect.objectContaining({ kind: 'set-day-override', expectedVersion: 0, slotIndex: MORNING + 5, choice: REST }),
@@ -276,7 +148,9 @@ test.describe('live Schedule rotations', () => {
     await expect(afternoon).toContainText('Ironwake Redoubt');
     await expect(evening).toContainText('Evening continuation');
     await expect(evening).toContainText('Day plan: Rest');
-    await expect(evening).toContainText('Repeating plan: Arena');
+    await expect(evening).toContainText('Replaces Arena (Rotation day 2)');
+    await expect(afternoon.getByText('Booked: raid', { exact: true })).toBeVisible();
+    await expect(evening.getByText('Booked: raid', { exact: true })).toBeVisible();
     await expect(afternoon.getByRole('button', { name: 'Change once Afternoon' })).toHaveCount(0);
     await expect(evening.getByRole('button', { name: 'Edit Evening' })).toHaveCount(0);
     const viewBooking = evening.getByRole('button', { name: 'View schedule' });
@@ -289,7 +163,8 @@ test.describe('live Schedule rotations', () => {
     await button(page, 'Cancel raid').click();
     await button(page, 'Back to Schedule').click();
     await expect(button(page, 'Next game day')).toHaveAttribute('aria-pressed', 'true');
-    await expect(evening).toContainText('Changed for this slot.');
+    await expect(evening.getByText('Changed for this slot', { exact: true })).toBeVisible();
+    await expect(evening).toContainText('Replaces Arena (Rotation day 2)');
     await expect(evening.getByRole('button', { name: 'Edit Evening' })).toBeVisible();
     await expect(evening).not.toContainText('Evening continuation');
     expect(fixture.cancelledRaids).toEqual([expect.objectContaining({ kind: 'cancel-raid', slotIndex: MORNING + 4, expectedVersion: 1 })]);
@@ -383,25 +258,25 @@ test.describe('live Schedule rotations', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  test('queues a pause that keeps today’s rotation and then withdraws it', async ({ page, context }) => {
+  test('queues a switch to the Regular schedule that keeps today’s rotation and then takes it back', async ({ page, context }) => {
     const fixture = await rotationsFixture(context, { active: true });
     await page.goto('/game/');
     await openMenu(page, 'Schedule');
-    await tab(page, 'Rotation').click();
-    await button(page, 'Pause rotation').click();
-    await button(page, 'Pause rotation').click();
-    await expect(page.getByText(/^Rotation pauses /)).toBeVisible();
+    await tab(page, 'Regular schedule').click();
+    await button(page, 'Use Regular schedule').click();
+    await page.getByRole('dialog', { name: 'Use the Regular schedule?' }).getByRole('button', { name: 'Use Regular schedule', exact: true }).click();
+    await expect(tab(page, 'Regular schedule')).toContainText('From');
     await tab(page, 'Day plans').click();
     await expect(page.getByText('Rotation day 1', { exact: true })).toBeVisible();
     await button(page, 'Next game day').click();
     await expect(section(page, 'evening')).toContainText('Rest');
-    await tab(page, 'Rotation').click();
+    await tab(page, 'Regular schedule').click();
     await button(page, 'Keep rotation').click();
-    await expect(page.getByText(/^Rotation pauses /)).toHaveCount(0);
+    await expect(tab(page, 'Regular schedule')).not.toContainText('From');
     await tab(page, 'Day plans').click();
     await button(page, 'Next game day').click();
     await expect(section(page, 'evening')).toContainText('Arena');
-    expect(fixture.commands.map(command => command.kind === 'set-rotation-enabled' ? command.intent : command.kind)).toEqual(['pause', 'keep']);
+    expect(fixture.sent()).toEqual(['pause', 'keep']);
   });
 
   test('loads the latest template after a stale save and keeps keyboard focus in Schedule', async ({ page, context }) => {
@@ -431,7 +306,7 @@ test.describe('live Schedule rotations', () => {
     await button(page, 'Save rotation').click();
     await expect(page.getByText('This change could not be confirmed. Retry to confirm the same request.', { exact: true })).toBeVisible();
     await button(page, 'Save rotation').click();
-    await expect(page.getByText(/^Rotation starts /)).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Your rotation starts the next game morning' })).toBeVisible();
     expect(fixture.commands).toHaveLength(2);
     expect(fixture.commands[1]).toEqual(fixture.commands[0]);
   });
@@ -451,7 +326,7 @@ test.describe('live Schedule rotations', () => {
     fixture.loseNext();
     await button(page, 'Save this change').click();
     await expect(page.getByText('This change could not be confirmed. Retry to confirm the same request.', { exact: true })).toBeVisible();
-    await expect(button(page, 'Use repeating plan')).toBeDisabled();
+    await expect(button(page, 'Use Rotation day 1')).toBeDisabled();
     await button(page, 'Save this change').click();
     await expect(page.getByText('Change saved for this slot only.', { exact: true })).toBeVisible();
     expect(fixture.commands[2]).toEqual(fixture.commands[1]);

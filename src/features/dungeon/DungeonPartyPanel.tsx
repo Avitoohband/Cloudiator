@@ -194,7 +194,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
         {times ?? <><p>{time}</p><p>{cost} base stamina</p></>}
         {consent}{challenge}
         <p className={styles.copy}>{ironwake ? 'If you accept, this raid takes your afternoon and evening.' : 'If you accept, you’ll do this dungeon for one afternoon.'}</p>
-        <p className={styles.copy}>Your repeating schedule stays the same.</p>
+        <p className={styles.copy}>Your Regular schedule stays the same.</p>
         <footer className={styles.foot}>{invite && <>
           {action('Accept', () => {
             setInviteRead({ kind: 'ready', invite });
@@ -232,7 +232,7 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
       {site && <p className={styles.copy}>Bring at least 2 players. A pair gets a hired fighter.</p>}
       {ironwake && <p className={styles.copy}>This replaces two slots. You’ll skip your evening activity for this run.</p>}
       {consent}{challenge}
-      <p className={styles.copy}>For this run only. Your repeating schedule stays the same.</p>
+      <p className={styles.copy}>For this run only. Your Regular schedule stays the same.</p>
       <h3>Friends</h3>
       <ul>{friends.map(friend => <Seat key={friend.gladiatorId} name={friend.name} level={friend.level}
         status={friend.level < dungeon.requiredLevel ? `Level ${dungeon.requiredLevel} needed` : undefined}

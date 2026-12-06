@@ -17,7 +17,7 @@ test('management shell labels local fixture data and exposes an accessible sched
   await revealRail(page);
   await expect(railMenus(page).getByRole('button', { name: 'Schedule', exact: true })).toBeVisible();
   const schedule = await openMenu(page, 'Schedule');
-  await expect(schedule.getByRole('heading', { name: 'Repeating schedule' })).toBeVisible();
+  await expect(schedule.getByRole('heading', { name: 'Regular schedule' })).toBeVisible();
   await expect(page.getByText('Woodland Path', { exact: true })).toBeVisible();
   await expect(page.getByText('This preview cannot save schedule changes.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

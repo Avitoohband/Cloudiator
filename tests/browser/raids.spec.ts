@@ -117,7 +117,7 @@ test.describe('Raids and the dragon', () => {
     await expect(page.getByRole('button', { name: 'Save Prince Tavin', exact: true })).toBeVisible();
   });
 
-  test('books and cancels the two-slot Ironwake run without submitting a repeating schedule edit', async ({ context, page }) => {
+  test('books and cancels the two-slot Ironwake run without submitting a Regular schedule edit', async ({ context, page }) => {
     const commands = await player(context, page);
     const schedule = await openRaids(page);
     await schedule.getByRole('button', { name: 'Choose solo' }).click();

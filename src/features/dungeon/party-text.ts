@@ -12,7 +12,7 @@ export const afternoonText = (slot: number, nowMs: number, clock: ClockMode): st
   `Next afternoon · ${slotTimeText(slot * RULES_V1.clock.slotMs, nowMs, clock)}`;
 export const partyInviteText = (name: string, dungeon: DatedPartyDestination) => `${name} invited you to ${dungeonName(dungeon)}.`;
 export const INVITE_CLOSED = 'This invite is no longer available.';
-export const PARTY_CANCELLED = 'This party was cancelled. Your repeating schedule applies.';
+export const PARTY_CANCELLED = 'This party was cancelled. Your Regular schedule applies.';
 export const PARTY_CHANGED = 'This party changed. Review it and try again.';
 
 export function partyRefusal(code: ApiErrorCode, name: string | null): string {

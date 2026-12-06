@@ -126,7 +126,7 @@ At level 27, open Save Prince Tavin and press Read the note. Clear Skychain Bast
 
 ## Rotations and Day plans [Your daily schedule]
 
-At level 5, open Schedule › Rotation › Create rotation to plan three game days. Day 1 follows Day 3. Starts, edits and pauses take effect next game morning. In Day plans, choose Change once for an upcoming slot today or in the next three game days, then Save this change. Pick Use repeating plan to clear it. Bookings for The Deep, dungeon parties and raids take priority.
+At level 5, open Schedule › Rotation › Create rotation to plan three game days. Day 1 follows Day 3. A new rotation starts next game morning. The tab of the plan your gladiator follows, Regular schedule or Rotation, says In use. To switch, open the other tab and press Use rotation or Use Regular schedule: the switch starts next game morning, and your rotation starts again at Day 1. Rotation edits also take effect next game morning. In Day plans, choose Change once for an upcoming slot today or in the next three game days, then Save this change. Each slot says where it comes from. To clear a change, pick the button that names its plan, such as Use Regular schedule or Use Rotation day 2. Bookings for The Deep, dungeon parties and raids take priority.
 
 ## Arena evenings [Arena and renown]
 

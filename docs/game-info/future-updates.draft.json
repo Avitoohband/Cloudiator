@@ -104,8 +104,8 @@
     },
     {
       "id": "schedule-plan-choice",
-      "title": "Same every day or a 3-day rotation",
-      "body": "The top of Schedule will show one switch: Same every day or 3-day rotation, with the one in use marked. A change starts the next game morning. Day plans stays for one-time changes and shows which plan each slot comes from.",
+      "title": "Regular schedule, Rotation or Day plans",
+      "body": "The top of Schedule will show three tabs: Regular schedule, Rotation and Day plans. The plan your gladiator follows is marked In use, and one button switches to the other from the next game morning. Day plans shows the coming days and your one-time changes.",
       "patch": "2.0.3"
     },
     {

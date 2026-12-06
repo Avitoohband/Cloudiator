@@ -218,7 +218,7 @@ const focusTitleButton = () => {
 /** The fixture preview's schedule: the sample plan, read-only. */
 function SchedulePreview({ owner }: { owner: OwnerState | null }) {
   return <>
-    <div className="section-title"><div><p className="eyebrow">PLAN THE NEXT CHAPTER</p><h2>Repeating schedule</h2></div><span className="tag">{owner ? 'Sample plan' : 'Awaiting character'}</span></div>
+    <div className="section-title"><div><p className="eyebrow">PLAN THE NEXT CHAPTER</p><h2>Regular schedule</h2></div><span className="tag">{owner ? 'Sample plan' : 'Awaiting character'}</span></div>
     <p className="muted">A morning of practice. An afternoon of adventure. An evening to recover.</p>
     <div className="schedule-grid">{(['morning', 'afternoon', 'evening'] as Phase[]).map((phase, index) => {
       const choice = owner?.schedule[phase];

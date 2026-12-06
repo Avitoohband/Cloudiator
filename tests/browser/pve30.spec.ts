@@ -155,13 +155,14 @@ test.describe('PvE to level 30', () => {
     await expect(checkbox).toBeFocused();
   });
 
-  test('plans and cancels one afternoon in The Deep without saving the repeating schedule', async ({ context, page }) => {
+  test('plans and cancels one afternoon in The Deep without saving the Regular schedule', async ({ context, page }) => {
     const flow = await player(context, page, 17);
     flow.interruptBookingRead();
     const schedule = await openMenu(page, 'Schedule');
     await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
     await schedule.getByRole('button', { name: 'The Deep', exact: true }).click();
     await expect(schedule.getByText('1 attempt each week. Resets Monday at 00:00 UTC.')).toBeVisible();
+    await expect(schedule.getByText('For this afternoon only. Your Regular schedule stays the same.', { exact: true })).toBeVisible();
     await expect(schedule.getByRole('button', { name: 'Depth 20' })).toBeDisabled();
     await schedule.getByRole('button', { name: 'Plan The Deep' }).click();
     await expect(schedule.getByRole('button', { name: 'Cancel delve' })).toBeVisible();

@@ -51,7 +51,7 @@ const TICK_MS = 1000;
 const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited', 'action-limit'];
 
 /**
- * The repeating schedule: the whole day is one draft (a choice for each part), saved with one button as one command that the
+ * The Regular schedule: the whole day is one draft (a choice for each part), saved with one button as one command that the
  * server applies in full or not at all (launch feedback, 2026-10-25). Each part offers only the choices it may hold and
  * says what its choice costs; the part running now says so, when it ends and that a change to it
  * starts with its next occurrence.
@@ -278,7 +278,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       });
     }} /> : null;
   const daily = <div className="planning-form">
-    <h2>Repeating schedule</h2>
+    <h2>Regular schedule</h2>
     <p className="muted">Edits apply to the next occurrence that has not started. Your current activity continues.</p>
     {running && <p role="note" className="schedule-running">{hardRested ? HARD_REST_NOTICE
       : truth ? truth.notice : runningNotice(running, nextPhaseStart(running.phase, slotStart), nowMs, clockMode)}</p>}

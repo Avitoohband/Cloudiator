@@ -116,7 +116,7 @@ export function DeepSchedule({ owner, gateway, partySlot, nowMs, slot, clock, re
     <h4>The Deep</h4>
     <p>45 base stamina</p>
     <p>{DEEP_RESET_NOTICE}</p>
-    <p>For this afternoon only. Your repeating schedule stays the same.</p>
+    <p>For this afternoon only. Your Regular schedule stays the same.</p>
     <div className={styles.depths}>
       {depths.map(value => <button key={value} type="button" aria-label={`Depth ${value}`} aria-pressed={depth === value}
         disabled={owner.progression.level < value || busy || !!read?.attemptUsed}

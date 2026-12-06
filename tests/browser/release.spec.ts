@@ -89,7 +89,7 @@ test.describe('release accessibility in the fixture preview', () => {
     await expect(schedule).toHaveAccessibleName('Schedule');
     await schedule.click();
     await expect(menuDialog(page, 'Schedule')).toBeVisible();
-    await expect(menuDialog(page, 'Schedule').getByRole('heading', { name: 'Repeating schedule' })).toBeVisible();
+    await expect(menuDialog(page, 'Schedule').getByRole('heading', { name: 'Regular schedule' })).toBeVisible();
     await shot(page, testInfo, 'art-failed-schedule');
   });
 
@@ -758,7 +758,7 @@ test.describe('release accessibility in the fixture preview', () => {
       - dialog "Schedule":
         - paragraph: Schedule
         - button "Close"
-        - heading "Repeating schedule" [level=2]
+        - heading "Regular schedule" [level=2]
     `);
     // A profile card.
     const roster = await openMenu(page, 'Gladiators');

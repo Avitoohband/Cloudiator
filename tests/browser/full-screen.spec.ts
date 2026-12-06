@@ -205,7 +205,7 @@ test.describe('the camp shell with a pointer', () => {
   test('opens one panel at a time; the camp, Escape or the same icon closes it', { tag: '@render' }, async ({ page }) => {
     await openCamp(page);
     const schedule = await openMenu(page, 'Schedule');
-    await expect(schedule.getByRole('heading', { name: 'Repeating schedule' })).toBeVisible();
+    await expect(schedule.getByRole('heading', { name: 'Regular schedule' })).toBeVisible();
     const inventoryIcon = railMenus(page).getByRole('button', { name: 'Inventory and shops', exact: true });
     await inventoryIcon.click();
     await expect(menuDialog(page, 'Inventory and shops')).toBeVisible();
@@ -336,7 +336,7 @@ test.describe('the camp shell on any device', () => {
       expect(await noticeInView()).toBe(true);
     }
     const schedule = await openMenu(page, 'Schedule');
-    await expect(schedule.getByRole('heading', { name: 'Repeating schedule' })).toBeVisible();
+    await expect(schedule.getByRole('heading', { name: 'Regular schedule' })).toBeVisible();
     await revealRail(page);
     await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
   });

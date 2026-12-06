@@ -95,7 +95,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 
 **Shown in video:** Concept trailer = `concept-video` (2026-10-23) · Looks update = `appearance-and-ui-update`
 (2026-10-28) · Too Tiny = `camp-life-too-tiny` (2026-10-29) · Messages update = `messages-look-and-beds-update`
-(2026-10-29) · 1.6 update = `patch-1-6-economy` (2026-11-05, https://youtu.be/WrzLvSFmEpQ). Folders are under `D:\Avi\Projects\Animation\Cloudiator\`. "—" means no video has shown it yet.
+(2026-10-29) · 1.6 update = `patch-1-6-economy` (2026-11-05, https://youtu.be/WrzLvSFmEpQ) · Supporter shop film = `cloudiator-supporter-shop` (2026-12-04, https://youtu.be/JjI0Atk_ETs) · 2.0.2 update = `cloudiator-patch-2-0-2-christmas` (2026-12-06, https://youtu.be/ZLdAbj7AOB8). Folders are under `D:\Avi\Projects\Animation\Cloudiator\`. "—" means no video has shown it yet.
 
 ### Camp
 
@@ -134,7 +134,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Spend points | My gladiator's Attributes and stats says "48 points to spend" (or "1 point to spend") while points wait, with Spend points ›, which opens Worn equipment at Plan a build: its heading at the top of the menu, with the focus. While you were away's Open My gladiator opens there too when its Training line says "to spend". A queued build that spends them all hides the line. | 1.9.2 | Built | Test player with points to spend → My gladiator → Attributes and stats → Spend points › | — |
 | Free attribute reset | Every gladiator gets one free attribute reset with 2.0: in Plan a build choose Use free reset (once) and place the points again; the class stays, and the reset is spent when that build takes effect. | 2.0 | Built | Live (dev) mode with a test player after the 2.0 switch: My gladiator › Overview offer; Worn equipment › Plan a build › Use free reset (once) | — |
 | Looks and the camp dog | Choose your banner and pet under Looks. The Camp dog follows your gladiator in camp and sits beside it on the Showoff card. | 2.0 | Built | Fixture camp with `&looks=supporter` → My gladiator › Worn equipment › Looks, then ✦ Open my Showoff card | — |
-| Original skins | Preview or buy any of three original skins for $2.99 each. Choose a skin in Looks to cover gear in camp, the Arena, dungeons, replays and Showoff. The gladiator card has a Show gear toggle. | 2.0 | Planned | Signed-in Supporter shop › Skins, then My gladiator › Worn equipment › Looks | — |
+| Original skins | Preview or buy any of three original skins for $2.99 each. Choose a skin in Looks to cover gear in camp, the Arena, dungeons, replays and Showoff. The gladiator card has a Show gear toggle. | 2.0 | Planned | Signed-in Supporter shop › Skins, then My gladiator › Worn equipment › Looks | Supporter shop film |
 
 ### Schedule and stamina
 
@@ -147,7 +147,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | A Rest shows its stamina | A Rest says how much stamina it gives back, in the Schedule and on My gladiator. | 1.4 | Live | Schedule, under a Rest (test player) | — |
 | Training limit | Training gives a point until your gladiator has 10 + 4 × its level in points; at that limit the Schedule says Training is full and until which level, and Notifications say a Training gave no point. At most two Training activities run per game day: another request becomes a Rest, and the Schedule warns before saving. | 1.6 | Live | Schedule, under a Training choice and above Save, once v2 is active (after the economy switch) | 1.6 update |
 | Stamina warnings | The Schedule marks a part that will not run (not enough stamina, or a third Training of a game day) and says the stamina after the parts that do; a notice warns before the next slot, and a pop-up says when your gladiator is resting instead of its plan now (each with Open schedule and dismiss, once per slot, kept after a reload); the running card says so too; Notifications and your own Results line say it rested instead and why (others still see only "finished resting"). After a lost expedition fight the expedition view and the away button say it rests at the safe return point. | 1.9 | Built | Live test player with low stamina and an expedition planned → camp notice, Schedule | — |
-| Day plans offer Deep and raids | The next afternoon's Day plans card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30); a locked one shows the level you need. | 2.0.2 | Built | Live (dev) mode with a test player: Schedule › Rotation › Day plans › the next afternoon | — |
+| Day plans offer Deep and raids | The next afternoon's Day plans card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30); a locked one shows the level you need. | 2.0.2 | Built | Live (dev) mode with a test player: Schedule › Rotation › Day plans › the next afternoon | 2.0.2 update |
 
 ### Expeditions and dungeons
 
@@ -236,22 +236,22 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Health potion in fights | A health potion is drunk by itself in any fight below the share set next to Stance (40% for a new gladiator), restoring 40% of health once a fight, with the drink shown in the replay. | 2.0 | Built | Fixture camp → My gladiator › Worn equipment › Plan a build › next to Stance; a kept fight replay with a potion drink | — |
 | Salvage | Salvage unused gear from its card, even account-bound gear: 1, 2 or 3 salvage by item level, plus 1 for uncommon and 2 for rare; salvage cannot be undone. | 2.0 | Built | Fixture camp → Inventory › a gear card › Salvage | — |
 | Forge | The Forge, the third section of Inventory and shops, upgrades a weapon with salvage: +1, +2 and +3 cost 2, 4 and 6, each adding damage and staying with the weapon, named on every card, such as Sword +2. | 2.0 | Built | Fixture camp → Inventory and shops › Forge | — |
-| Supporter shop | Buy the Supporter Banner for $2.99 or the Camp dog for $3.99 on PayPal’s page. A card works without a PayPal account. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop, with both cosmetic cards in view | — |
-| +10 bag slots | Buy +10 bag slots for $1.99 or 300 renown, up to 90 slots. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop › +10 bag slots, with both prices in view | — |
+| Supporter shop | Buy the Supporter Banner for $2.99 or the Camp dog for $3.99 on PayPal’s page. A card works without a PayPal account. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop, with both cosmetic cards in view | Supporter shop film |
+| +10 bag slots | Buy +10 bag slots for $1.99 or 300 renown, up to 90 slots. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop › +10 bag slots, with both prices in view | Supporter shop film |
 | Coupons | Redeem giveaway and gift codes in the Supporter shop. Each code works once per account. | 2.0 | Built | Fixture camp → Inventory and shops › Supporter shop › REDEEM A COUPON | — |
 | Showoff card | ✦ Showoff card on every gladiator's card opens a big card with the gladiator's portrait, worn gear, titles and four achievements. | 2.0 | Built | Fixture camp → any gladiator's card › ✦ Showoff card | — |
 | Salvage at 4 gold | Salvage sells to merchants for 4 gold instead of 10 (a game message warns a day before). | 1.6 | Live | A merchant sale after the economy switch | 1.6 update |
 | A new economy | When 1.6 goes live everyone's gold is cut to a quarter; levels, items, points and renown stay, and shop prices do not change. | 1.6 | Live | Not visual: the patch note says it | 1.6 update |
-| Merchants say Shop | Sister Iona, Brutus and Livia talk first; Shop in their speech bubble opens Potions, Weapons or Armor. | 2.0.2 | Built | Fixture camp → click Sister Iona, Brutus or Livia, then Shop | — |
-| Christmas skins | Saturnalia Reveler, Frostbell Legionary and Yule Night Watch cost $2.99 each in December only, come back next December and stay yours once bought. | 2.0.2 | Built | Signed-in Supporter shop › Skins in December; then My gladiator › Worn equipment › Looks | — |
-| Wreath and hood | The Saturnalia Reveler wears a laurel wreath over the hair and the Yule Night Watch a snowy hood; both come off while the gladiator sleeps. Skins change looks only. | 2.0.2 | Built | Fixture camp with a Christmas skin chosen in Looks; then a sleeping gladiator | — |
-| Featured page | The Supporter shop opens on Featured: the Supporter Banner and the limited-time offers with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code. | 2.0.2 | Built | Fixture camp → Inventory and shops › Supporter shop | — |
-| Shop button | A Shop button in the main menu, next to Inventory and shops, opens the Supporter shop. | 2.0.2 | Built | Fixture camp → the main menu, then the Shop button | — |
-| Christmas deer | The Winter Season pass's $4.99 track ends with a Christmas deer at 25 claimed days; it follows the gladiator around the camp, and it is worn under Looks. | 2.0.2 | Built | Fixture camp with `&looks=supporter` (deer) → Worn equipment › Looks | — |
-| Winter pass sold until 31 December | The Winter Season pass is on sale until 31 December; the pass and its claims still run to their usual end. | 2.0.2 | Built | Signed-in Supporter shop › Featured, with the days left | — |
-| Winter pass title and skin | The $4.99 track also gives the Winter Supporter title at 1 claimed day and the Frostbell Legionary skin at 14; a skin already bought is kept, never doubled. | 2.0.2 | Built | Season pass (test player after the pass is published): Claim reward at 1 and 14 days | — |
-| Daily reward grows with level | Days 1 to 6 give 10 to 20 gold plus 10% a level (40 to 80 gold at level 30). Day 7 is a supply chest: 2 stamina potions, 1 health potion, 3 salvage and 10 renown. | 2.0.2 | Built | Fixture camp → the gift button; to claim, live (dev) mode with a test player | — |
-| Full bag on Day 7 | If the bag is full, the Day 7 supplies that do not fit are sold for their selling price. | 2.0.2 | Built | Live (dev) mode with a test player with a full bag, claiming Day 7 | — |
+| Merchants say Shop | Sister Iona, Brutus and Livia talk first; Shop in their speech bubble opens Potions, Weapons or Armor. | 2.0.2 | Built | Fixture camp → click Sister Iona, Brutus or Livia, then Shop | 2.0.2 update |
+| Christmas skins | Saturnalia Reveler, Frostbell Legionary and Yule Night Watch cost $2.99 each in December only, come back next December and stay yours once bought. | 2.0.2 | Built | Signed-in Supporter shop › Skins in December; then My gladiator › Worn equipment › Looks | 2.0.2 update |
+| Wreath and hood | The Saturnalia Reveler wears a laurel wreath over the hair and the Yule Night Watch a snowy hood; both come off while the gladiator sleeps. Skins change looks only. | 2.0.2 | Built | Fixture camp with a Christmas skin chosen in Looks; then a sleeping gladiator | 2.0.2 update |
+| Featured page | The Supporter shop opens on Featured: the Supporter Banner and the limited-time offers with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code. | 2.0.2 | Built | Fixture camp → Inventory and shops › Supporter shop | 2.0.2 update |
+| Shop button | A Shop button in the main menu, next to Inventory and shops, opens the Supporter shop. | 2.0.2 | Built | Fixture camp → the main menu, then the Shop button | 2.0.2 update |
+| Christmas deer | The Winter Season pass's $4.99 track ends with a Christmas deer at 25 claimed days; it follows the gladiator around the camp, and it is worn under Looks. | 2.0.2 | Built | Fixture camp with `&looks=supporter` (deer) → Worn equipment › Looks | 2.0.2 update |
+| Winter pass sold until 31 December | The Winter Season pass is on sale until 31 December; the pass and its claims still run to their usual end. | 2.0.2 | Built | Signed-in Supporter shop › Featured, with the days left | 2.0.2 update |
+| Winter pass title and skin | The $4.99 track also gives the Winter Supporter title at 1 claimed day and the Frostbell Legionary skin at 14; a skin already bought is kept, never doubled. | 2.0.2 | Built | Season pass (test player after the pass is published): Claim reward at 1 and 14 days | 2.0.2 update |
+| Daily reward grows with level | Days 1 to 6 give 10 to 20 gold plus 10% a level (40 to 80 gold at level 30). Day 7 is a supply chest: 2 stamina potions, 1 health potion, 3 salvage and 10 renown. | 2.0.2 | Built | Fixture camp → the gift button; to claim, live (dev) mode with a test player | 2.0.2 update |
+| Full bag on Day 7 | If the bag is full, the Day 7 supplies that do not fit are sold for their selling price. | 2.0.2 | Built | Live (dev) mode with a test player with a full bag, claiming Day 7 | 2.0.2 update |
 
 ### Messages and notifications
 
@@ -279,9 +279,9 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Camp Life playlist | Watch the Camp Life comedy series on YouTube from either Game Info tab. | 1.9.3 | Built | Camp → Game Info → Watch Camp Life on YouTube | — |
 | Arena banner on the profile | A bought Arena banner shows on your profile card. | 1.6 | Live | Fixture camp → Gladiators → Aster (she owns it): the 🚩 Arena banner pill under her name; Inventory → Armorer: the shop's banner lines | 1.6 update |
 | Bot gladiators | A named team of bot gladiators fills dungeon seats and lives in the camp. | 1.8 | Planned 1.8 | Being designed | — |
-| Add friend everywhere | Add friend is on every gladiator's card wherever it opens: the camp, the Arena or the Marketplace. | 2.0.2 | Built | Fixture camp → any gladiator's card; Arena and Marketplace cards | — |
-| Friend request note | A new friend request shows a short note with the sender's name. | 2.0.2 | Built | Live (dev) mode with two test players: send a request, watch the other tab | — |
-| Friends button | My gladiator has a Friends button for your friends and requests. | 2.0.2 | Built | Fixture camp → My gladiator › Friends | — |
+| Add friend everywhere | Add friend is on every gladiator's card wherever it opens: the camp, the Arena or the Marketplace. | 2.0.2 | Built | Fixture camp → any gladiator's card; Arena and Marketplace cards | 2.0.2 update |
+| Friend request note | A new friend request shows a short note with the sender's name. | 2.0.2 | Built | Live (dev) mode with two test players: send a request, watch the other tab | 2.0.2 update |
+| Friends button | My gladiator has a Friends button for your friends and requests. | 2.0.2 | Built | Fixture camp → My gladiator › Friends | 2.0.2 update |
 
 ### Titles
 

@@ -17,6 +17,8 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 | Video | Made | Covers |
 | --- | --- | --- |
+| [cloudiator-patch-2-0-2-christmas](https://youtu.be/ZLdAbj7AOB8) | 2026-12-06 (published on Indigo Labs) | 2.0.1 (the QEL title) and 2.0.2 (all 15 bullets); chapters Morning, Midday, Afternoon, Evening, Night, What's next. Kit `indigo-labs/cloudiator-patch-2-0-2-christmas`. Not shown: the schedule switch and potions in one slot (release 0a0c53a7, 6 Dec), for the next film. |
+| [cloudiator-supporter-shop](https://youtu.be/JjI0Atk_ETs) | 2026-12-04 (published on Indigo Labs) | The 2.0 Supporter shop: the Supporter Banner, the Camp dog, +10 bag slots and three original skins. Kit `indigo-labs/cloudiator-supporter-shop`. |
 | [cloudiator-patch-2-0-payments-and-balance](https://youtu.be/55qch2muVBE) | 2026-12-02 (521.8 s; public about 20:00 Israel) | 2.0: all released bullets, plus 1.9.1–1.9.4 ("Since 1.9"); ends with coming-next plans, including prize draws. Says the Supporter shop opens for payments soon, Season pass and Lantern Vigil later. |
 | [cloudiator-patch-1-9-game-info](https://youtu.be/TUc5PSPIr98) | 2026-11-15 (272.7 s; public 15 Nov, 10:00 Israel) | 1.9: Game Info and the Wiki, the pixel-art inventory, practice fights. Cut before 1.9 shipped; two scenes were stand-ins (away summary mockup, watch). |
 | [cloudiator-patch-1-8-party-dungeons](https://youtu.be/XsSvz7SrhbA) | 2026-11-08 (49 s trailer; published that day) | 1.8 trailer: party dungeons and Ludus Nimbus (Wolf Den, Raider Stronghold, Troll Hall). |

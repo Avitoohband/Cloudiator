@@ -1,6 +1,8 @@
 # Local identity backend and migrations
 
-## A potion stack holds 999 and split stacks merge once (M52, patch 2.0.3), verified locally only
+## A potion stack holds 999 and split stacks merge once (M52, patch 2.0.3), deployed 2026-12-06
+
+Deployed 2026-12-06 11:07 UTC on Avi's go (hosted audit MATCH, 0 split potion groups; see the release evidence). Avi approved the lesson below as a rule on 2026-12-06 (AGENTS.md): a migration that locks tables puts the `LOCK TABLE` and its data step inside one `DO` block, because CLI 2.120.0 runs a migration in an implicit transaction and refuses a top-level `LOCK TABLE`.
 
 `20261206090558_potion_stack.sql` follows M51. It is generated from the whole of `supabase/sql/60-potion-stack.sql` (SHA-256
 `f4182fa98aa00e46b8bbf72c1e944dfbb09464e5b322c3dd7df95cd7449a6612`) (Avi, 2026-12-06, through the question form: "999, like salvage"

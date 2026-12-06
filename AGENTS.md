@@ -301,6 +301,14 @@ and the capacity model lacked the two new tables. Tested fix: the chain ends
 with `28-feedback-buyback.sql`, both tables are classed, and the rerun passed
 662/662. Also: a CASE inside a plpgsql IF condition needs parentheses. The
 rule as a general practice is adopted, not separately tested.
+Avi approved on 2026-12-06 (M52 lesson): a migration that locks tables puts
+the `LOCK TABLE` and its data step inside one `DO` block. Observed with CLI
+2.120.0: the first M52 replay ran the migration in an implicit transaction,
+refused a top-level `LOCK TABLE` ("LOCK TABLE can only be used in transaction
+blocks") and rolled M52 back. Tested fix: the merge moved into one `DO` block in
+SQL60 and M52, and both clean replays then passed and matched the source. See
+the M52 record in [the migration guide](docs/operations/migrations.md). The rule
+as a general practice is adopted, not separately tested.
 Avi approved on 2026-11-26 (season pass lesson): DB test fixtures pass
 structured values to `jsonb` parameters with Postgres.js `q.json(object)`,
 never `JSON.stringify(...)`, which Postgres.js serializes again into a JSON

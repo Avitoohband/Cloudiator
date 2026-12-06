@@ -159,7 +159,7 @@
     {
       "id": "message-filters",
       "title": "Filters for Messages and Notifications",
-      "body": "Messages and Notifications will get filters, so you can show only admin messages, patch notes, receipts or other kinds.",
+      "body": "Messages and Notifications will get filters, so you can show only admin messages, patch notes, receipts or other kinds. An Invitations filter will show every friend, party, spar and raid invite in one place, ready to accept or decline, and a Player messages filter will show messages between players.",
       "patch": "2.1"
     },
     {

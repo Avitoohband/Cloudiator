@@ -121,6 +121,12 @@
       "patch": "2.0.3"
     },
     {
+      "id": "free-draw",
+      "title": "Free draws with prize codes",
+      "body": "We will announce prize draws in the game and in our WhatsApp group. Press Join the draw in the game to enter; it is free, one entry per player. Winners are announced in the game and the group, and their prize codes arrive in Messages, ready for Redeem a code.",
+      "patch": "2.0.3"
+    },
+    {
       "id": "weekly-calendar",
       "title": "A week calendar for your schedule",
       "body": "Your rotation will cover a whole week, Sunday to Saturday, with one plan for each day of the game's calendar. Day plans will show that week as a calendar, with your one-time changes on top, so you can see your gladiator's whole week at a glance.",

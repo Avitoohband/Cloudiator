@@ -127,6 +127,12 @@
       "patch": "2.0.3"
     },
     {
+      "id": "edgy-skin",
+      "title": "A new all-black skin",
+      "body": "A new skin is coming to the Supporter shop: all black, with dark clothes, a black hoodie and sharp edges.",
+      "patch": "2.0.3"
+    },
+    {
       "id": "weekly-calendar",
       "title": "A week calendar for your schedule",
       "body": "Your rotation will cover a whole week, Sunday to Saturday, with one plan for each day of the game's calendar. Day plans will show that week as a calendar, with your one-time changes on top, so you can see your gladiator's whole week at a glance.",

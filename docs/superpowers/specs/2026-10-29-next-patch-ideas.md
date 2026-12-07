@@ -467,3 +467,5 @@ Avi's promotion plan of 2026-11-26.
 177. **Salvage several at once (Avi, 2026-12-07).** "for item salvage, add an option to do for multiply, like selling." Avi chose "With the Showoff fix": ships with the level-30 Showoff gear fix, ahead of 2.0.3 (built 2026-12-07).
 
 178. **Showoff card shows no gear at level 30 (bug, Avi, 2026-12-07).** His Showoff card showed None in every Worn gear slot. Cause: the profile parser accepted only tiers 1, 5 and 10 and dropped the whole build for catalog v2 gear. Fixed 4b55a763; Avi chose "After the gate passes" to release it.
+
+179. **Pet dyes (Avi, 2026-12-07).** "dyes for animals too 1.99 for permenant color". A dye for a pet: $1.99, and the color is permanent (unlike the 30-day gear dyes). Placed with the gear colors in 2.1 (roadmap "Weapon skins" line, Future Updates "gear-colors"); colors per pet are *recommended* to be chosen at mockup time.

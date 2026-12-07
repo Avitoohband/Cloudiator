@@ -11,8 +11,8 @@ export const salvageBody = (name: string, n: number, tier: number, refund = 0) =
 export const salvageDone = (name: string, n: number, owned: number) => `Salvaged the ${name}: +${n} salvage. You have ${owned} salvage.`;
 
 // Salvage several pieces of one tile (Avi, 2026-12-07: "for item salvage, add an option to do for multiply, like selling"): a stack's Salvage
-// box words its count, progress and outcome as the Sell box words a sale of several pieces.
-/** The Salvage box's button for `quantity` pieces of `name`, `each` the salvage one piece gives: "Salvage 2 × Sword · 4 salvage". */
+// button words its count, progress and outcome as Sell words a sale of several pieces.
+/** A stack's Salvage button (in its Sell or salvage box) for `quantity` pieces of `name`, `each` the salvage one piece gives: "Salvage 2 × Sword · 4 salvage". */
 export const salvageTileButton = (name: string, quantity: number, each: number) => quantity > 1 ? `Salvage ${quantity} × ${name} · ${quantity * each} salvage` : `Salvage ${name} · ${each} salvage`;
 /** The confirmation's heading: one piece as before ("Salvage the Sword?"), several with their count ("Salvage 3 × Sword?"). */
 export const salvageHeading = (name: string, count = 1) => count > 1 ? `Salvage ${count} × ${name}?` : `Salvage the ${name}?`;

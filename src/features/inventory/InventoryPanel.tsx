@@ -112,11 +112,10 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   /** Patch 1.9: the last outcome was a gear sale, so it offers "Open Buy back"; and how many times that was pressed (the Shops open on Buy back). */
   const [sold, setSold] = useState(false), [buyBackRequest, setBuyBackRequest] = useState(0);
   const [confirmation, setConfirmation] = useState<{ itemId: string; quantity: number } | 'stale' | null>(null);
-  /** One piece (the card's Salvage), or `count` pieces of a stack's tile (its Salvage box, Avi 2026-12-07: "like selling"). */
+  /** One piece (the card's Salvage), or `count` pieces of a stack's tile (the Salvage in its Sell or salvage box, Avi 2026-12-07). */
   const [salvageConfirmation, setSalvageConfirmation] = useState<{ itemId: string } | { tileKey: string; count: number } | 'stale' | null>(null);
+  /** How many units of a material, or pieces of a stack, by tile: a stack's one quantity serves its Sell and its Salvage (2026-12-07). */
   const [quantities, setQuantities] = useState<Record<string, number>>({});
-  /** How many pieces of a stack its Salvage box salvages, by tile, as `quantities` holds its Sell box's. */
-  const [salvageQuantities, setSalvageQuantities] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState<Filter>('All');
   const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -429,7 +428,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   async function salvageTile(tile: StackTile, quantity: number) {
     const name = itemName(tile.items[0]), list = stackSaleItems(tile, quantity);
     if (list.length === 0 || sending.current || sellLock.current) return;
-    const reset = () => setSalvageQuantities(values => { const { [tile.key]: _gone, ...rest } = values; return rest; });
+    const reset = () => setQuantities(values => { const { [tile.key]: _gone, ...rest } = values; return rest; });
     if (list.length === 1) {
       const result = await send({ kind: 'salvage-item', itemId: list[0].id }, undefined, 'sale');
       if (result?.ok && mounted.current) reset();
@@ -482,14 +481,14 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         : value === null ? 'Account-bound: cannot sell to NPCs' : !askable ? `Enter a quantity from 1 to ${count}` : '';
     /** "Listed for sale" is already said by the availability line (and heard there once): the Sell box repeats it for the eye only. */
     const listedNote = !material && item.reservation?.kind === 'listing';
-    const sellLabel = here ? `Selling ${itemName(item)}…` : sellable && askable ? `Sell ${quantity > 1 ? `${quantity} × ` : ''}${itemName(item)} · ${(value ?? 0) * quantity} gold` : `Sell ${itemName(item)}`;
-    // Salvage several (Avi, 2026-12-07: "like selling"): a stack's Salvage has its own box, with a quantity, "of N" and Max, as its Sell has.
-    // Its pieces are never reserved (only free pieces stack), so the box needs no reason for being off.
+    // A quantity the stack no longer holds (it shrank under a run) names no count on either button.
+    const sellLabel = here ? `Selling ${itemName(item)}…` : sellable && valid ? `Sell ${quantity > 1 ? `${quantity} × ` : ''}${itemName(item)} · ${(value ?? 0) * quantity} gold` : `Sell ${itemName(item)}`;
+    // Salvage several (Avi, 2026-12-07: "like selling", then "the quantity should be both for the sell and salvage"): a stack's box sells or
+    // salvages, with one quantity, "of N" and Max for both. Its pieces are never reserved (only free pieces stack), so Salvage needs no reason
+    // for being off; Sell keeps its own (an account-bound stack).
     const salvageStack = count > 1 && salvage !== null;
-    const salvageQuantity = salvageStack ? salvageQuantities[tile.key] ?? 1 : 1;
-    const salvageValid = Number.isSafeInteger(salvageQuantity) && salvageQuantity >= 1 && salvageQuantity <= count;
-    const salvageAskable = salvageValid || running !== null;
-    const salvageLabel = salvaging ? `Salvaging ${itemName(item)}…` : salvageAskable ? salvageTileButton(itemName(item), salvageQuantity, salvage ?? 0) : `Salvage ${itemName(item)}`;
+    const salvageLabel = salvaging ? `Salvaging ${itemName(item)}…` : valid ? salvageTileButton(itemName(item), quantity, salvage ?? 0) : `Salvage ${itemName(item)}`;
+    const boxNote = salvageStack && !askable ? `Enter a quantity from 1 to ${count}` : sellNote;
     return <article key={item.id} className={styles.card} data-testid={`item-${item.id}`} data-rarity={item.rarity}>
       <div className={styles.cardHead}>
         <ItemIcon catalogId={item.catalogId} size={48} />
@@ -530,35 +529,25 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         }}>Discard</button>
       </div>
       {!material && <div className={styles.sellBox}>
-        <h4>Sell to the NPC</h4>
-        {count > 1 && sellable && <div className={styles.qtyRow}>
-          <label>Quantity <input type="number" min="1" max={count} step="1" value={quantity || ''} readOnly={locked} aria-label={`Quantity of ${itemName(item)} to sell`}
+        <h4>{salvageStack ? 'Sell or salvage' : 'Sell to the NPC'}</h4>
+        {count > 1 && (sellable || salvageStack) && <div className={styles.qtyRow}>
+          <label>Quantity <input type="number" min="1" max={count} step="1" value={quantity || ''} readOnly={locked} aria-label={`Quantity of ${itemName(item)} to ${!salvageStack ? 'sell' : sellable ? 'sell or salvage' : 'salvage'}`}
             onChange={event => setQuantities(values => ({ ...values, [tile.key]: Number(event.target.value) }))} /></label>
           <span className={styles.of}>of {count}</span>
           <button type="button" className={styles.max} {...busyProps} onClick={() => { if (!locked) setQuantities(values => ({ ...values, [tile.key]: count })); }}>Max</button>
         </div>}
         <button type="button" className={styles.sellButton} disabled={!here && (!sellable || !valid)} {...busyProps} aria-describedby={listedNote ? (state === 'listed' ? blockedId : listingId) : undefined} onClick={() => void sellTile(tile, quantity)}>{sellLabel}</button>
-        <p className={styles.sellNote} aria-live={listedNote ? undefined : 'polite'} aria-hidden={listedNote ? true : undefined}>{sellNote}</p>
+        {/* Salvage cannot be undone: the run starts once the player has confirmed it (`salvageTile`). */}
+        {salvageStack && <button type="button" className={styles.sellButton} disabled={!salvaging && !valid} {...busyProps} onClick={() => {
+          if (sending.current || sellLock.current) return;
+          if (preview) setMessage('Actions are unavailable in this preview.');
+          else if (stackSaleItems(tile, quantity).length) setSalvageConfirmation({ tileKey: tile.key, count: quantity });
+        }}>{salvageLabel}</button>}
+        <p className={styles.sellNote} aria-live={listedNote ? undefined : 'polite'} aria-hidden={listedNote ? true : undefined}>{boxNote}</p>
         {here && <div className={styles.progress} role="status">
           <span>Selling {here.name}: {here.done} of {here.total} sold</span>
           <div className={styles.track} role="progressbar" aria-label="Sales completed" aria-valuemin={0} aria-valuemax={here.total} aria-valuenow={here.done}><i style={{ width: `${Math.round(100 * here.done / here.total)}%` }} /></div>
         </div>}
-      </div>}
-      {salvageStack && <div className={styles.sellBox}>
-        <h4>Salvage for the forge</h4>
-        <div className={styles.qtyRow}>
-          <label>Quantity <input type="number" min="1" max={count} step="1" value={salvageQuantity || ''} readOnly={locked} aria-label={`Quantity of ${itemName(item)} to salvage`}
-            onChange={event => setSalvageQuantities(values => ({ ...values, [tile.key]: Number(event.target.value) }))} /></label>
-          <span className={styles.of}>of {count}</span>
-          <button type="button" className={styles.max} {...busyProps} aria-label="Max to salvage" onClick={() => { if (!locked) setSalvageQuantities(values => ({ ...values, [tile.key]: count })); }}>Max</button>
-        </div>
-        {/* Salvage cannot be undone: the run starts once the player has confirmed it (`salvageTile`). */}
-        <button type="button" className={styles.sellButton} disabled={!salvaging && !salvageValid} {...busyProps} onClick={() => {
-          if (sending.current || sellLock.current) return;
-          if (preview) setMessage('Actions are unavailable in this preview.');
-          else if (stackSaleItems(tile, salvageQuantity).length) setSalvageConfirmation({ tileKey: tile.key, count: salvageQuantity });
-        }}>{salvageLabel}</button>
-        <p className={styles.sellNote} aria-live="polite">{salvageAskable ? '' : `Enter a quantity from 1 to ${count}`}</p>
         {salvaging && <div className={styles.progress} role="status">
           <span>{salvageProgress(salvaging.name, salvaging.done, salvaging.total)}</span>
           <div className={styles.track} role="progressbar" aria-label="Pieces salvaged" aria-valuemin={0} aria-valuemax={salvaging.total} aria-valuenow={salvaging.done}><i style={{ width: `${Math.round(100 * salvaging.done / salvaging.total)}%` }} /></div>
@@ -696,7 +685,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
       <button type="button" className={styles.drinkButton} {...busyProps} disabled={!canConfirmSalvage} onClick={() => {
         if (sending.current || !salvageRequest || !canConfirmSalvage) return;
         salvageDialog.current?.close(); setSalvageConfirmation(null);
-        // A stack's Salvage box salvages its pieces as its Sell box sells them, its outcome above the card; the card's Salvage, one piece.
+        // A stack's box salvages its pieces as it sells them, its outcome above the card; a single piece's Salvage, one piece.
         if ('tileKey' in salvageRequest) { if (salvageTileNow) void salvageTile(salvageTileNow, salvageRequest.count); }
         else void send({ kind: 'salvage-item', itemId: salvageRequest.itemId }, undefined, 'trade');
       }}>{salvageButton((yieldAmount ?? 0) * salvageCount)} <AtlasIcon frame="salvage" size={18} /></button>

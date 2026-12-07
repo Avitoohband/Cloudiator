@@ -152,6 +152,8 @@
 .sellButton { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #ae864a; border-radius: 6px; background: #4b3726; color: var(--gold); font-weight: 700; text-align: center; text-wrap: balance; }
 .sellButton:hover:not(:disabled) { background: #5a4430; }
 .sellButton:disabled { background: #292526; color: #cbbfae; border-color: #655847; }
+/* A stack's box: Salvage under Sell (2026-12-07). */
+.sellButton + .sellButton { margin-top: 8px; }
 .sellNote { min-height: 1.1em; margin: 6px 0 0 !important; font-size: .78rem !important; color: #ffd9a0; }
 .progress { margin-top: 8px; padding: 8px 10px; border: 1px solid #3d5a8a; border-radius: 8px; background: #101a2c; font-size: .85rem; }
 .track { height: 8px; margin-top: 6px; border-radius: 99px; background: #25324b; overflow: hidden; }

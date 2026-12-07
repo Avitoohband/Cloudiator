@@ -213,15 +213,18 @@ export function CreateCharacter({ gateway, onCreated, onDismiss, onFocusLost, ru
   }
   // "Not now" and Escape close the dialog here, in the same event, so the focus can be put back at once: the browser gives
   // it back to what had it before the dialog opened, and when nothing had (the dialog opened on its own), `onFocusLost`.
+  // The dismissal is reported here too, not on the dialog's close event: the browser fires that event a moment later, and
+  // an offer pressed in between would reopen the dialog only for the late event to close it again (7 Dec 2026).
   const close = () => {
     const element = dialog.current;
     element?.close();
     // Right after close() the browser may still report the focus inside the closed dialog (it is fixed up to <body> later).
     const active = document.activeElement;
     if (!active || active === document.body || element?.contains(active)) onFocusLost?.();
+    onDismiss();
   };
   // While a creation is being confirmed the dialog stays open, so its outcome is shown.
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onClose={onDismiss}
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!sending.current) close(); }}>
     <form className={`creation-form ${styles.form}`} onSubmit={submit} noValidate aria-busy={busy}>
       <h2 id={titleId} ref={heading} className={styles.title} tabIndex={-1}>Create your gladiator</h2>

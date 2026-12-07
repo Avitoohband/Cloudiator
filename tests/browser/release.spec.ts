@@ -703,6 +703,23 @@ test.describe('release accessibility in the fixture preview', () => {
     });
   }
 
+  test('reopens the creation dialog when the offer is pressed right after Not now', async ({ page }) => {
+    // 7 Dec 2026: the dialog closed itself on the browser's own close event, which arrives a moment after Not now. An offer
+    // pressed inside that moment reopened nothing: the late event closed the dialog again.
+    await seedSession(page.context());
+    await routeLiveReads(page.context(), { world: emptyWorld(), owner: null });
+    await page.goto('/game/');
+    const dialog = creationDialog(page);
+    await expect(dialog).toBeVisible({ timeout: 45_000 });
+    await dialog.getByRole('button', { name: 'Not now' }).focus();
+    // The first Enter closes the dialog and puts the focus on the chip's offer; the second presses the offer at once.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(dialog, 'still open after any late close event').toBeVisible();
+  });
+
   test("records a focus left on <body> (the focus watcher's own check)", async ({ page }) => {
     // Fix round 1: a negative control for `watchFocus`. A page with no focus rescue (the replay page): the focused
     // button is removed, so the focus falls to <body>, and the watcher records exactly that one drop.

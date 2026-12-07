@@ -17,7 +17,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 | Video | Made | Covers |
 | --- | --- | --- |
-| [cloudiator-patch-2-0-2-christmas](https://youtu.be/ZLdAbj7AOB8) | 2026-12-06 (published on Indigo Labs) | 2.0.1 (the QEL title) and 2.0.2 (all 15 bullets); chapters Morning, Midday, Afternoon, Evening, Night, What's next. Kit `indigo-labs/cloudiator-patch-2-0-2-christmas`. Not shown: the schedule switch and potions in one slot (release 0a0c53a7, 6 Dec), for the next film. |
+| [cloudiator-patch-2-0-2-christmas](https://youtu.be/ZLdAbj7AOB8) | 2026-12-06 (published on Indigo Labs) | 2.0.1 (the QEL title) and 2.0.2 (its first 15 bullets); chapters Morning, Midday, Afternoon, Evening, Night, What's next. Kit `indigo-labs/cloudiator-patch-2-0-2-christmas`. Not shown: the four 2.0.2 lines dated 6 and 7 December (potions in one slot, the schedule switch, sell or salvage several, the Showoff fix), for the next film. |
 | [cloudiator-supporter-shop](https://youtu.be/JjI0Atk_ETs) | 2026-12-04 (published on Indigo Labs) | The 2.0 Supporter shop: the Supporter Banner, the Camp dog, +10 bag slots and three original skins. Kit `indigo-labs/cloudiator-supporter-shop`. |
 | [cloudiator-patch-2-0-payments-and-balance](https://youtu.be/55qch2muVBE) | 2026-12-02 (521.8 s; public about 20:00 Israel) | 2.0: all released bullets, plus 1.9.1–1.9.4 ("Since 1.9"); ends with coming-next plans, including prize draws. Says the Supporter shop opens for payments soon, Season pass and Lantern Vigil later. |
 | [cloudiator-patch-1-9-game-info](https://youtu.be/TUc5PSPIr98) | 2026-11-15 (272.7 s; public 15 Nov, 10:00 Israel) | 1.9: Game Info and the Wiki, the pixel-art inventory, practice fights. Cut before 1.9 shipped; two scenes were stand-ins (away summary mockup, watch). |
@@ -51,6 +51,10 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - A new friend request shows a short note with the sender's name.
 - My gladiator has a Friends button for your friends and requests.
 - Fixed (4 December): one Deep reward could hold the whole world, so changes and claims were refused for hours. The world settles it now, and the missed hours were paid out.
+- Added (6 December): potions of a kind share one bag slot, up to 999, like salvage. The potions you already had joined into one slot per kind.
+- Added (6 December): Schedule marks the plan your gladiator follows, Regular schedule or Rotation, as In use. Press Use rotation or Use Regular schedule to switch.
+- Added (7 December): sell or salvage several pieces of a stack at once. One Quantity and Max serve both, and you confirm once.
+- Fixed (7 December): a level-30 gladiator's Showoff card showed no worn gear. It shows the whole build again.
 
 ## 2.0.1 — The QEL title (2026-12-02)
 

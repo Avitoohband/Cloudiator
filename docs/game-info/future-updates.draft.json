@@ -121,12 +121,6 @@
       "patch": "2.0.3"
     },
     {
-      "id": "potions-one-slot",
-      "title": "Potions in one bag slot",
-      "body": "Each kind of potion will sit in one bag slot, up to 999. The potions you already own will join into one slot per kind.",
-      "patch": "2.0.3"
-    },
-    {
       "id": "stat-help-everywhere",
       "title": "Full help on attributes and stats",
       "body": "Hover an attribute in any menu to see what it does and which stats it changes. Hover a stat to see where every point comes from: each attribute with its calculation, and every other bonus such as gear, upgrades and titles, with the total.",

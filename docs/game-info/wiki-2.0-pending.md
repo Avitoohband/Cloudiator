@@ -54,7 +54,7 @@ Find PvE build tip beside your points and Gear tip in PvE roles. Check Preparati
 
 *Replace the topic body.*
 
-The Healer sells a stamina potion for 20 gold and a health potion for 15. Click the Healer to open Potions in Shops. Up to 10 of a kind share one bag slot.
+The Healer sells a stamina potion for 20 gold and a health potion for 15. Click the Healer to open Potions in Shops. Up to 999 of a kind share one bag slot.
 
 A stamina potion restores 30 stamina, up to your maximum. Drink one from its Inventory card or beside the stamina bar in My gladiator. You can drink two each game day.
 
@@ -168,7 +168,7 @@ Your home starts private. In Guests, choose Allow invitations and invite a frien
 
 New gladiators start with 100 gold. Buy standard gear with gold and Arena rewards with renown. Sell salvage for 4 gold each. Shops show goods as icons with detail cards. Search, sort or filter by Weapons, Armor, Gold or Renown. The Weaponsmith's and Armorer's stalls open their filters in camp.
 
-When selling to a merchant, choose a quantity or press Max. Buy back shows your last 10 gear sales of this game day. Until the next game day, you can buy back the same item for the gold you got if you have a free bag slot. Salvage is final.
+On a stack of the same item, choose a quantity or press Max, then Sell to the merchant or Salvage for the forge. Buy back shows your last 10 gear sales of this game day. Until the next game day, you can buy back the same item for the gold you got if you have a free bag slot. Salvage is final.
 
 At any level, list eligible gear in Marketplace › Sell. The card shows the fee and what you receive. You can have 5 listings for up to 7 days each. Filter by Weapons, Armor or My listings, search by name or sort by newest, price or level. Rows show the item's stats, time left and what a merchant would pay. View profile opens the seller's card. Buying from other players opens at level 3.
 

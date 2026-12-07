@@ -73,7 +73,19 @@
     {
       "id": "weapon-skins",
       "title": "Weapon skins",
-      "body": "New looks for your weapon in the Supporter shop. A weapon skin changes only how the weapon looks in camp, fights and replays; its stats stay the same, and it gives no combat bonus.",
+      "body": "New looks for your weapon in the Supporter shop, $3.99 each and yours to keep. A weapon skin changes only how the weapon looks in camp, fights and replays; its stats stay the same, and it gives no combat bonus.",
+      "patch": "2.1"
+    },
+    {
+      "id": "gear-colors",
+      "title": "Colors for your gear and skins",
+      "body": "Dye your worn armor or your weapon bronze, shining silver, white, black, blue, platinum and more, for 30 days: $1.99 or 200 renown, or a pack of 3 for $4.99. Colors for skins are yours to keep, $2.99 each. Colors change looks only.",
+      "patch": "2.1"
+    },
+    {
+      "id": "new-gear-looks",
+      "title": "New armors and weapons with their own looks",
+      "body": "Chainward and Chainstep gear will get their own look, different from iron, and new armors and weapons will each look different.",
       "patch": "2.1"
     },
     {
@@ -130,6 +142,18 @@
       "id": "edgy-skin",
       "title": "A new all-black skin",
       "body": "A new skin is coming to the Supporter shop: all black, with dark clothes, a black hoodie and sharp edges.",
+      "patch": "2.0.3"
+    },
+    {
+      "id": "find-my-gladiator",
+      "title": "Find your gladiator in one tap",
+      "body": "An eye button next to the Daily reward gift will move the camera to your gladiator and mark him in the camp.",
+      "patch": "2.0.3"
+    },
+    {
+      "id": "market-history",
+      "title": "Marketplace history",
+      "body": "A History tab in the Marketplace will list your past listings: what sold and for how much, and what was cancelled or expired.",
       "patch": "2.0.3"
     },
     {

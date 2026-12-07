@@ -5,7 +5,11 @@ import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { ForgePanel } from '../../src/features/forge/ForgePanel';
-import { forgeDone, salvageDone, salvageButton, salvageLine, salvageBody, spendableSalvage, forgeRefusal } from '../../src/features/forge/forge-text';
+import { forgeDone, salvageDone, salvageButton, salvageLine, salvageBody, spendableSalvage, forgeRefusal, salvageTileButton, salvageHeading, salvageSeveralBody,
+  salvageProgress, salvageSeveralDone, salvagedPart, salvageRunRefusal, salvageRunUnknown } from '../../src/features/forge/forge-text';
+import { InventoryPanel } from '../../src/features/inventory/InventoryPanel';
+import { createDisplayClock } from '../../src/game/display-clock';
+import type { GameGateway } from '../../src/lib/api/gateway';
 import { ACTION_LIMIT_TEXT } from '../../src/lib/api/command-attempt';
 import { itemFixture, ownerFixture } from '../fixtures/domain';
 
@@ -63,4 +67,51 @@ it('allows worn and bound weapons but disables listed and reserved weapons; skip
   expect(spendableSalvage(state)).toBe(7);
   expect(forgeRefusal('action-limit')).toBe(ACTION_LIMIT_TEXT);
   expect(forgeRefusal('insufficient-funds')).toBeNull();
+});
+
+// Salvage several pieces of one tile (Avi, 2026-12-07: "for item salvage, add an option to do for multiply, like selling").
+it('words a salvage of several pieces as the multi-sale words a sale (salvage several)', () => {
+  expect(salvageTileButton('Light boots', 1, 1)).toBe('Salvage Light boots · 1 salvage');
+  expect(salvageTileButton('Sword', 3, 2)).toBe('Salvage 3 × Sword · 6 salvage');
+  expect(salvageHeading('Bow')).toBe('Salvage the Bow?');
+  expect(salvageHeading('Bow', 3)).toBe('Salvage 3 × Bow?');
+  expect(salvageSeveralBody(3, 2, 5)).toBe('You get 6 salvage (level 5, 2 each). They are gone for good: salvage cannot be undone or bought back.');
+  expect(salvageSeveralBody(2, 8, 1, 6)).toBe('You get 16 salvage: 4 for level 1 and 12 back from their upgrades. They are gone for good: salvage cannot be undone or bought back.');
+  expect(salvageProgress('Sword', 1, 3)).toBe('Salvaging Sword: 1 of 3 salvaged');
+  expect(salvageSeveralDone('Sword', 3, 6, 13)).toBe('Salvaged 3 × Sword: +6 salvage. You have 13 salvage.');
+  expect(salvagedPart(0, 3, 'Sword', 0)).toBe('');
+  expect(salvagedPart(1, 3, 'Sword', 2)).toBe('Salvaged 1 of 3 Sword: +2 salvage. ');
+  expect(salvageRunRefusal('Salvaged 1 of 3 Sword: +2 salvage. ', 2, 'conflict'))
+    .toBe('Salvaged 1 of 3 Sword: +2 salvage. Salvaging piece 2 was refused: your inventory changed. Review the updated items and salvage the rest again.');
+  expect(salvageRunRefusal('', 1, 'inventory-full')).toBe('Nothing was salvaged. Salvaging piece 1 was refused: your bag is full. Review the updated items and salvage the rest again.');
+  expect(salvageRunRefusal('', 1, 'action-limit')).toBe(`Nothing was salvaged. ${ACTION_LIMIT_TEXT}`);
+  expect(salvageRunRefusal('Salvaged 2 of 5 Sword: +4 salvage. ', 3, 'action-limit')).toBe(`Salvaged 2 of 5 Sword: +4 salvage. ${ACTION_LIMIT_TEXT}`);
+  expect(salvageRunUnknown('', 1)).toBe('The result of salvaging piece 1 is unknown; check your salvage. Review the updated items and salvage the rest again.');
+  expect(salvageRunUnknown('Salvaged 1 of 3 Sword: +2 salvage. ', 2))
+    .toBe('Salvaged 1 of 3 Sword: +2 salvage. The result of salvaging piece 2 is unknown; check your salvage. Review the updated items and salvage the rest again.');
+});
+
+const clock = createDisplayClock(); clock.freeze(Date.UTC(2026, 11, 7, 6));
+const bag = (...ids: string[]) => ids.map((id, at) => ({ ...itemFixture(CATALOG_V1.items[id]), id: `${id}-${at}` }));
+const card = (inventory: ItemInstance[]) => renderToStaticMarkup(createElement(InventoryPanel, { owner: { ...structuredClone(ownerFixture), inventory }, gateway: {} as GameGateway, refresh: async () => {}, clock }))
+  .replaceAll('<!-- -->', '');
+it('gives a stack a Salvage box with a quantity, "of N", Max and the count on its button, as the Sell box has (salvage several)', () => {
+  const html = card(bag('light-boots:1:common', 'light-boots:1:common', 'light-boots:1:common'));
+  expect(html).toContain('<h4>Salvage for the forge</h4>');
+  expect(html).toContain('<input type="number" min="1" max="3" step="1" aria-label="Quantity of Light boots to salvage" value="1"/>');
+  expect(html).toMatch(/<button type="button" class="[^"]*" aria-label="Max to salvage">Max<\/button>/);
+  expect(html).toMatch(/<button type="button" class="[^"]*">Salvage Light boots · 1 salvage<\/button>/);
+  expect(html.match(/>of 3</g)).toHaveLength(2);
+  // The stack's Salvage is the box's; Wear and Discard still take one piece.
+  expect(html).toContain('Wear and Discard use one item at a time.');
+  expect(html).not.toContain('Wear, Salvage and Discard use one item at a time.');
+  expect(html).not.toContain('Salvage for 1');
+  // Account-bound gear cannot be sold to the NPC, but a stack of it salvages several just the same.
+  const bound = card(bag('sword:1:renown', 'sword:1:renown'));
+  expect(bound).toContain('aria-label="Quantity of Sword to salvage"');
+  expect(bound).not.toContain('to sell');
+  // A single piece keeps its one Salvage button in the card's actions, and no box.
+  const single = card(bag('bow:5:renown'));
+  expect(single).toContain('Salvage for 2');
+  expect(single).not.toContain('Salvage for the forge');
 });

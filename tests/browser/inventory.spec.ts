@@ -5,6 +5,7 @@ import { ownerFixture, itemFixture } from '../fixtures/domain';
 import type { ItemInstance } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { shopOffers } from '../../supabase/functions/_shared/domain/inventory';
+import { salvageYield } from '../../supabase/functions/_shared/domain/forge';
 import type { GameCommand } from '../../supabase/functions/_shared/contracts/commands';
 import { SLOT_MS, emptyWorld, isPresence, routeLiveReads } from './live-routes';
 import { menuDialog, openMenu, pageTo } from './shell-helpers';
@@ -60,8 +61,9 @@ async function inventoryFlow(context: BrowserContext, options: { gear?: boolean;
       expect(command).not.toHaveProperty('ownerId');
       if (code) return json({ ok: false, code }, 409);
       let result = receipts.get(command.operationId);
-      // A sale the test refuses (the `at`-th sell-item this page sends): the server answers it with `code` and nothing changes.
-      if (!result && command.kind === 'sell-item' && refuseAt && ++sales === refuseAt) return json({ ok: false, code: refuseCode }, 409);
+      // A sale or a salvage the test refuses (the `at`-th sell-item or salvage-item this page sends): the server answers it with `code`
+      // and nothing changes.
+      if (!result && (command.kind === 'sell-item' || command.kind === 'salvage-item') && refuseAt && ++sales === refuseAt) return json({ ok: false, code: refuseCode }, 409);
       if (!result) {
         if (command.kind === 'buy-shop') {
           if (command.catalogId === 'banner') { state.wallets.renown -= 50; state.ownedCosmetics.push({ catalogId: 'banner', catalogVersion: 'v1', binding: 'bound' }); }
@@ -75,6 +77,21 @@ async function inventoryFlow(context: BrowserContext, options: { gear?: boolean;
           if (sold && sold.quantity > command.quantity) sold.quantity -= command.quantity;
           else state.inventory = state.inventory.filter(item => item.id !== command.itemId);
           if (command.kind === 'sell-item' && sold) state.wallets.money += unit * command.quantity;
+        } else if (command.kind === 'salvage-item') {
+          // As the server does: the piece leaves, and its salvage joins the first free salvage stack (or opens one).
+          const piece = state.inventory.find(item => item.id === command.itemId);
+          if (!piece) return json({ ok: false, code: 'not-found' }, 409);
+          const salvage = salvageYield(piece)!;
+          state.inventory = state.inventory.filter(item => item.id !== piece.id);
+          let stack = state.inventory.find(item => item.catalogId === CATALOG_V1.salvage.id && item.reservation === null);
+          if (!stack) {
+            stack = { id: randomUUID(), ownerId: state.gladiatorId, catalogId: CATALOG_V1.salvage.id, catalogVersion: CATALOG_V1.version, tier: 1, rarity: 'common',
+              stats: structuredClone(CATALOG_V1.salvage.stats), quantity: 0, origin: 'expedition', binding: 'tradable', reservation: null };
+            state.inventory.push(stack);
+          }
+          stack.quantity += salvage;
+          const salvageOwned = state.inventory.filter(item => item.catalogId === CATALOG_V1.salvage.id).reduce((n, item) => n + item.quantity, 0);
+          result = { ok: true, receiptId: randomUUID(), value: { itemId: piece.id, salvage, salvageOwned } };
         } else if (command.kind === 'queue-build' || command.kind === 'cancel-build') {
           // As the server does: a stale version is a conflict, a queue replaces the pending build, a cancel clears it.
           if (command.expectedVersion !== state.buildVersion) return json({ ok: false, code: 'conflict' }, 409);
@@ -90,7 +107,7 @@ async function inventoryFlow(context: BrowserContext, options: { gear?: boolean;
             result = { ok: true, receiptId: randomUUID(), value: state.pendingBuild };
           } else { state.pendingBuild = null; result = { ok: true, receiptId: randomUUID(), value: { buildVersion: state.buildVersion } }; }
         } else throw new Error('Unexpected inventory command');
-        if (command.kind !== 'queue-build' && command.kind !== 'cancel-build') result = { ok: true, receiptId: randomUUID(), value: {} };
+        if (command.kind !== 'queue-build' && command.kind !== 'cancel-build' && command.kind !== 'salvage-item') result = { ok: true, receiptId: randomUUID(), value: {} };
         receipts.set(command.operationId, result);
       }
       if (lose) { lose = false; return route.abort('failed'); }
@@ -1988,7 +2005,7 @@ const gridTile = (inv: Locator, name: RegExp | string) => inv.getByTestId('inven
 const settled = async (locator: Locator) => { await locator.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished))); return locator; };
 const details = (inv: Locator) => inv.getByRole('region', { name: 'Item details', exact: true });
 const sellButton = (inv: Locator) => details(inv).getByRole('button', { name: /^Sell(ing)? / });
-const quantityField = (inv: Locator) => details(inv).getByRole('spinbutton', { name: /^Quantity of / });
+const quantityField = (inv: Locator) => details(inv).getByRole('spinbutton', { name: /^Quantity of .* to sell$/ });
 const bootsPieces = (count: number) => Array.from({ length: count }, () => ({ ...itemFixture(CATALOG_V1.items[BOOTS]), id: randomUUID() }));
 /** The grid's tiles as "Name, level N rarity", in order. */
 const tileNames = (inv: Locator) => inv.getByTestId('inventory-grid').locator('[data-testid^="tile-"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')!.split(',').slice(0, 2).join(',')));
@@ -2029,9 +2046,13 @@ test('shows identical pieces as one tile with a layered edge and a count, every 
   const card = details(inv);
   await expect(card).toContainText('3 owned');
   await expect(card).not.toContainText('Item 1');
-  await expect(card).toContainText('Wear, Salvage and Discard use one item at a time.');
+  // Salvage several (Avi, 2026-12-07): the stack's Salvage has its own box and quantity; Wear and Discard still take one piece.
+  await expect(card).toContainText('Wear and Discard use one item at a time.');
   await expect(card.getByText('Sell to the NPC', { exact: true })).toBeVisible();
-  await expect(card.getByText('of 3', { exact: true })).toBeVisible();
+  // The Sell box's "of 3" first, then the Salvage box's.
+  await expect(card.getByText('of 3', { exact: true })).toHaveCount(2);
+  await expect(card.getByText('of 3', { exact: true }).first()).toBeVisible();
+  await expect(card.getByText('Salvage for the forge', { exact: true })).toBeVisible();
   await expect(quantityField(inv)).toHaveValue('1');
   await expect(sellButton(inv)).toHaveText(`Sell Light boots · ${bootsValue} gold`);
   await quantityField(inv).fill('2');
@@ -2349,6 +2370,167 @@ test('a sale whose answer is lost is reported as unknown, not refused, and the b
   expect(flow.commands).toHaveLength(1);
   expect(flow.state.inventory).toHaveLength(2);
   await expect(tile(inv, boots[0])).toContainText('×2');
+});
+
+// ---- Salvage several pieces of a stack (Avi, 2026-12-07: "for item salvage, add an option to do for multiply, like selling") ------
+
+const salvageQuantity = (inv: Locator) => details(inv).getByRole('spinbutton', { name: /^Quantity of .* to salvage$/ });
+/** The stack's Salvage box button ("Salvage 2 × Light boots · 2 salvage", "Salvaging Light boots…"), not a single piece's "Salvage for 1". */
+const salvageBoxButton = (inv: Locator) => details(inv).getByRole('button', { name: /^Salvag(e|ing) (\d+ × )?Light boots/ });
+/** Holds the `at`-th salvage-item this page sends until the returned function is called. */
+async function holdSalvage(context: BrowserContext, at: number) {
+  let salvages = 0, release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await context.route('http://127.0.0.1:54321/functions/v1/game-command', async route => {
+    if (route.request().method() !== 'POST' || route.request().postDataJSON().kind !== 'salvage-item') return route.fallback();
+    if (++salvages === at) await held;
+    return route.fallback();
+  });
+  return () => release();
+}
+
+test('salvages several pieces of a stack after one confirmation, one at a time, with the progress and the result (salvage several)', async ({ page, context }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+  const flow = await inventoryFlow(context);
+  const boots = bootsPieces(3);
+  // Light boots of another level are a tile of their own: never salvaged with the stack.
+  const other = { ...itemFixture(CATALOG_V1.items['light-boots:5:common']), id: randomUUID() };
+  flow.state.inventory = [...boots, other];
+  const release = await holdSalvage(context, 2);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  const inv = inventoryRegion(menu);
+  await openCard(inv);
+  await settled(menu);
+  await expect(details(inv)).toContainText('Wear and Discard use one item at a time.');
+  await expect(details(inv).getByRole('button', { name: 'Salvage for 1', exact: true })).toHaveCount(0);
+  await expect(salvageQuantity(inv)).toHaveValue('1');
+  await expect(salvageBoxButton(inv)).toHaveText('Salvage Light boots · 1 salvage');
+  await details(inv).getByRole('button', { name: 'Max to salvage', exact: true }).click();
+  await expect(salvageQuantity(inv)).toHaveValue('3');
+  await expect(salvageBoxButton(inv)).toHaveText('Salvage 3 × Light boots · 3 salvage');
+  // The Sell box keeps its own quantity.
+  await expect(quantityField(inv)).toHaveValue('1');
+  await salvageQuantity(inv).fill('4');
+  await expect(salvageBoxButton(inv)).toBeDisabled();
+  await expect(details(inv).getByText('Enter a quantity from 1 to 3', { exact: true })).toBeVisible();
+  await salvageQuantity(inv).fill('2');
+  await salvageBoxButton(inv).click();
+  // One confirmation for the run, in the words of one piece's.
+  const dialog = page.getByRole('dialog', { name: 'Salvage 2 × Light boots?', exact: true });
+  await expect(dialog).toContainText('You get 2 salvage (level 1, 1 each). They are gone for good: salvage cannot be undone or bought back.');
+  await expect(dialog.getByRole('button', { name: 'Keep items', exact: true })).toBeVisible();
+  expect(flow.commands).toEqual([]);
+  await dialog.getByRole('button', { name: 'Salvage for 2', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  // The first piece is salvaged: the stack shows it while the second is on its way.
+  await expect(salvageBoxButton(inv)).toHaveText('Salvaging Light boots…');
+  await expect(salvageBoxButton(inv)).toHaveAttribute('aria-disabled', 'true');
+  await expect(details(inv).getByText('Salvaging Light boots: 1 of 2 salvaged', { exact: true })).toBeVisible();
+  await expect(details(inv).getByRole('progressbar', { name: 'Pieces salvaged', exact: true })).toHaveAttribute('aria-valuenow', '1');
+  await expect(tile(inv, boots[0])).toContainText('×2');
+  await settled(menu);
+  await inv.screenshot({ path: info.outputPath(`salvage-progress-${info.project.name}.png`) });
+  release();
+  await expect(details(inv).getByRole('status').filter({ hasText: 'Salvaged 2 × Light boots: +2 salvage. You have 2 salvage.' })).toBeVisible();
+  // One salvage per piece, from the end of the stack, so the stack keeps its first piece and its card.
+  expect(flow.commands).toMatchObject([{ kind: 'salvage-item', itemId: boots[2].id }, { kind: 'salvage-item', itemId: boots[1].id }]);
+  expect(new Set(flow.commands.map(command => command.operationId)).size).toBe(2);
+  expect(flow.state.inventory.some(item => item.id === other.id)).toBe(true);
+  await expect(tile(inv, boots[0])).not.toContainText('×');
+  await expect(tile(inv, boots[0])).toHaveAttribute('aria-pressed', 'true');
+  await expect(details(inv)).toContainText('1 owned');
+  await expect(details(inv).getByRole('progressbar')).toHaveCount(0);
+  // One piece left: the card's own Salvage button again, and no box.
+  await expect(salvageQuantity(inv)).toHaveCount(0);
+  await expect(details(inv).getByRole('button', { name: 'Salvage for 1', exact: true })).toBeVisible();
+  await settled(menu);
+  await inv.screenshot({ path: info.outputPath(`salvage-done-${info.project.name}.png`) });
+});
+
+test('a refused piece stops a salvage run with the partial result as an alert, and Salvage again replays that piece with the same operation id (salvage several)', async ({ page, context }) => {
+  const flow = await inventoryFlow(context);
+  const boots = bootsPieces(3);
+  flow.state.inventory = [...boots];
+  flow.refuseSale(2, 'processing');
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  const inv = inventoryRegion(menu);
+  await openCard(inv);
+  await salvageQuantity(inv).fill('3');
+  await salvageBoxButton(inv).click();
+  await page.getByRole('dialog', { name: 'Salvage 3 × Light boots?', exact: true }).getByRole('button', { name: 'Salvage for 3', exact: true }).click();
+  await expect(details(inv).getByRole('alert')).toHaveText('Salvaged 1 of 3 Light boots: +1 salvage. Salvaging piece 2 was refused: the world is processing previous results. Review the updated items and salvage the rest again.');
+  // It stopped there: no third command, and the stack shows what is left, with the quantity back to 1.
+  expect(flow.commands).toHaveLength(2);
+  await expect(tile(inv, boots[0])).toContainText('×2');
+  await expect(salvageQuantity(inv)).toHaveValue('1');
+  await expect(salvageBoxButton(inv)).toHaveText('Salvage Light boots · 1 salvage');
+  flow.refuseSale(0, '');
+  await expect(salvageBoxButton(inv)).toBeEnabled();
+  await salvageBoxButton(inv).click();
+  const dialog = page.getByRole('dialog', { name: 'Salvage the Light boots?', exact: true });
+  await expect(dialog).toContainText('You get 1 salvage (level 1). The Light boots is gone for good: salvage cannot be undone or bought back.');
+  await dialog.getByRole('button', { name: 'Salvage for 1', exact: true }).click();
+  await expect(details(inv).getByRole('status').filter({ hasText: 'Salvaged the Light boots: +1 salvage. You have 2 salvage.' })).toBeVisible();
+  expect(flow.commands.map(command => command.kind)).toEqual(['salvage-item', 'salvage-item', 'salvage-item']);
+  expect(flow.commands[2].operationId).toBe(flow.commands[1].operationId);
+  expect(flow.commands[2]).toMatchObject({ itemId: boots[1].id });
+  await expect(tile(inv, boots[0])).not.toContainText('×');
+});
+
+test('a salvage whose answer is lost is reported as unknown, not refused, and the bag is read again (salvage several)', async ({ page, context }) => {
+  const flow = await inventoryFlow(context);
+  const boots = bootsPieces(3);
+  flow.state.inventory = [...boots];
+  flow.loseNext();
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  const inv = inventoryRegion(menu);
+  await openCard(inv);
+  await salvageQuantity(inv).fill('3');
+  await salvageBoxButton(inv).click();
+  await page.getByRole('dialog', { name: 'Salvage 3 × Light boots?', exact: true }).getByRole('button', { name: 'Salvage for 3', exact: true }).click();
+  await expect(details(inv).getByRole('alert')).toHaveText('The result of salvaging piece 1 is unknown; check your salvage. Review the updated items and salvage the rest again.');
+  expect(flow.commands).toHaveLength(1);
+  expect(flow.state.inventory.filter(item => item.catalogId === BOOTS)).toHaveLength(2);
+  await expect(tile(inv, boots[0])).toContainText('×2');
+});
+
+test('keeps the keyboard on Salvage through a salvage run and gives the focus to its result (salvage several)', async ({ page, context }) => {
+  await watchFocus(page);
+  const flow = await inventoryFlow(context);
+  const boots = bootsPieces(3);
+  flow.state.inventory = [...boots];
+  const release = await holdSalvage(context, 2);
+  await page.goto('/game/');
+  const menu = await openMenu(page, 'Inventory and shops');
+  const inv = inventoryRegion(menu);
+  await settled(menu);
+  await openCard(inv);
+  await details(inv).getByRole('button', { name: 'Max to salvage', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(salvageQuantity(inv)).toHaveValue('3');
+  await page.keyboard.press('Tab');
+  await expect(salvageBoxButton(inv)).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Salvage 3 × Light boots?', exact: true });
+  await dialog.getByRole('button', { name: 'Salvage for 3', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  // The first piece is salvaged and the stack has shrunk below the quantity asked for: Salvage stays the focused, aria-disabled button.
+  await expect(details(inv).getByRole('status').filter({ hasText: 'Salvaging Light boots: 1 of 3 salvaged' })).toBeVisible();
+  await expect(tile(inv, boots[0])).toContainText('×2');
+  await expect(salvageBoxButton(inv)).toBeFocused();
+  await expect(salvageBoxButton(inv)).toHaveAttribute('aria-disabled', 'true');
+  await expect(salvageBoxButton(inv)).not.toHaveAttribute('disabled');
+  await expect(salvageBoxButton(inv)).toHaveText('Salvaging Light boots…');
+  await expect(details(inv).getByText('Enter a quantity', { exact: false })).toHaveCount(0);
+  release();
+  const result = details(inv).getByRole('status').filter({ hasText: 'Salvaged 3 × Light boots: +3 salvage. You have 3 salvage.' });
+  await expect(result).toBeVisible();
+  await expect(result).toBeFocused();
+  expect(await focusDrops(page)).toEqual([]);
+  expect(flow.commands).toHaveLength(3);
 });
 
 test('describes Sell by the listing for a listed piece above the player\'s level', async ({ page, context }) => {

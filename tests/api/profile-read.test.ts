@@ -114,3 +114,20 @@ test('reads the titles earned as a whole number from 0, else 0, and the actor\u2
     expect((await readProfile(api(profile({ actor: { ...ACTOR, title } })).client, ACTOR.gladiatorId)).actor.title, String(title)).toBe(shown);
   }
 });
+
+// Production bug (Avi, 2026-12-07): a level-30 gladiator's Showoff card showed "None" in every Worn gear slot, because the parser took
+// only tiers 1, 5 and 10 and threw away the whole build for any catalog v2 item (tiers 15 to 30).
+test('keeps a level-30 build of catalog v2 gear, and still refuses a tier the catalog never uses (showoff)', async () => {
+  const v2 = (catalogId: string, tier: number) => ({ catalogId, catalogVersion: 'v2', tier, rarity: catalogId.split(':')[2],
+    stats: { damage: 0, armor: 14.3, weight: 11, intervalMs: 0, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } } });
+  const build = { ...BUILD, equipment: { ...BUILD.equipment, body: v2('summit-plate:30:rare', 30), feet: v2('crest-boots:30:common', 30),
+    head: v2('iron-helmet:15:uncommon', 15) } };
+  const value = await readProfile(api(profile({ build })).client, ACTOR.gladiatorId);
+  expect(value.build?.equipment.body).toMatchObject({ catalogId: 'summit-plate:30:rare', catalogVersion: 'v2', tier: 30, rarity: 'rare' });
+  expect(value.build?.equipment.feet?.tier).toBe(30);
+  expect(value.build?.equipment.head?.tier).toBe(15);
+  for (const tier of [2, 31, 0, 12.5, '30']) {
+    const bad = { ...BUILD, equipment: { ...BUILD.equipment, body: { ...v2('summit-plate:30:rare', 30), tier } } };
+    expect((await readProfile(api(profile({ build: bad })).client, ACTOR.gladiatorId)).build).toBeNull();
+  }
+});

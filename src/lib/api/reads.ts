@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityId, Attributes, ClassId, DungeonSiteId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
-import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
+import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, ItemTier, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { PveRoleXp } from '@contracts/roles';
 import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
 import type {
@@ -204,6 +204,9 @@ const STANCES: readonly string[] = ['offensive', 'balanced', 'defensive'];
 const SLOTS: readonly EquipmentSlot[] = ['weapon', 'offHand', 'head', 'body', 'feet'];
 const ATTRIBUTE_NAMES = ['strength', 'agility', 'vitality', 'endurance', 'precision'] as const;
 const RARITIES: readonly string[] = ['common', 'uncommon', 'rare'];
+// Every tier an item can have: catalog v1's 1, 5 and 10, and catalog v2's level-30 gear (15 to 30). Before 2026-12-07 only 1, 5 and 10
+// passed, so a level-30 gladiator's whole build was dropped and the Showoff card showed None in every slot.
+const ITEM_TIERS = [1, 5, 10, 15, 17, 20, 22, 25, 27, 30] as const satisfies readonly ItemTier[];
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -230,11 +233,11 @@ function statsOf(value: unknown): PublicGear['stats'] | null {
 }
 /** One published item, or null for a malformed one. */
 function gearOf(value: unknown): PublicGear | null {
-  if (!record(value) || typeof value.catalogId !== 'string' || typeof value.catalogVersion !== 'string' || (value.tier !== 1 && value.tier !== 5 && value.tier !== 10)
+  if (!record(value) || typeof value.catalogId !== 'string' || typeof value.catalogVersion !== 'string' || !(ITEM_TIERS as readonly unknown[]).includes(value.tier)
     || typeof value.rarity !== 'string' || !RARITIES.includes(value.rarity)) return null;
   const stats = statsOf(value.stats);
   if (value.upgrade !== undefined && (value.upgrade !== 1 && value.upgrade !== 2 && value.upgrade !== 3)) return null;
-  return stats ? { catalogId: value.catalogId, catalogVersion: value.catalogVersion, tier: value.tier, rarity: value.rarity as ItemRarity, stats,
+  return stats ? { catalogId: value.catalogId, catalogVersion: value.catalogVersion, tier: value.tier as ItemTier, rarity: value.rarity as ItemRarity, stats,
     ...(value.upgrade === undefined ? {} : { upgrade: value.upgrade as 1 | 2 | 3 }) } : null;
 }
 /** The published build, or null when any part of it is malformed (an unknown stance, a bad point, a missing or bad slot). */

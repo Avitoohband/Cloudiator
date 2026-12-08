@@ -1818,6 +1818,31 @@ switch `21424cbf`/`f47b14ca`). Evidence: parent `logs/p203-release-20261206/` (g
   "Use Regular schedule".
 - **Not done:** the Wiki/Future Updates drafts (schedule text rewritten, potions still "up to 10" in the Wiki) are not published.
 
+## Codes for any shop item and the Winter pass extended (M53) — 2026-12-08
+
+Avi's go (2026-12-08 form): "Go, all four in order (Recommended)": client, M53, the Winter pass dates, the Wiki. Candidate
+`a4a7fc24` (claude/2.0: SQL61 `6b1eb585`, client `48f4577c`, M53 `d1e49261`, docs). Evidence: parent
+`logs/p204-m53-20261208/` (generation, replays, gate) and `logs/p204-release-20261208/` (go-times.txt, push, audit, Pages).
+
+- **Gate** on `a4a7fc24` (`npm run verify`, fake payment env): PASSED 12/12, unit 4,658, db 1,163.
+- **Client 13:09:26 UTC:** release `c0c98535..a4a7fc24` (fast-forward). Pages deployment `3c6d3db5` live at 13:12:10 UTC;
+  canonical `/` and `/game/` asset paths equal the deployment's.
+- **M53 13:13:05-13:13:07 UTC** (`20261208113219_codes_any_item.sql`, push-one: dry run exactly that file, no seeds or
+  roles): AUDIT M53 MATCH (1,174 hosted vs 1,210 local, 36 platform-default, 0 findings). Read-back: last migration
+  20261208113219, legacy coupon check gone, 92-day pass allowed, the pass guard allows an extension, long transactions 0.
+- **Winter pass 13:13:42 UTC** (`p204-pass-extend`, one published row, start 6 Dec unchanged): sale ends 2027-01-02,
+  pass ends 2027-02-01, claims end 2027-02-08 (00:00 UTC each, so sold until 1 January, runs until 31 January).
+- **Regression and hotfix.** After the extension the client refused the pass for every player: it read at most 28 days
+  left or claimed, and the pass now had 55 left. Every test pass ran exactly 28 days, so the gate could not see it.
+  Fix `97d0a6ed` (at most 92, SQL61's longest pass): the new case failed first and passed after; unit 4,659, typecheck
+  clean, supporter-shop and season-pass browser specs 50 passed. Avi's go "Deploy the fix now" at 13:24:34 UTC; Pages
+  deployment `4cb70ef9` live at 13:27:50 UTC, canonical paths equal. In game: "Ends 1 February 2027", "3 of 57 days".
+  The pass was unreadable for about 14 minutes.
+- **Wiki, published by 13:32 UTC** (in-game editor, signed in as the owner): before editing, the server draft matched the repo draft
+  apart from whitespace and the four planned edits. Season pass (sale and run dates, "While a pass runs") and Supporter
+  shop (a code can hold any shop item) saved, published and read back after a reload. Future Updates not published.
+- **Not done:** Indigo's Winter pass code is Avi's to issue in his own terminal (`issue-indigo-code.ps1`).
+
 ## Game Info published — 2026-12-08
 
 Avi's go: "Publish both now (Recommended)". The Game Info MCP credential is not in this environment, so Claude used the in-game editor in the in-app browser, signed in by Avi as the owner (about 10:45-10:57 UTC).

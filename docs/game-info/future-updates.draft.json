@@ -115,12 +115,6 @@
       "patch": "2.0.3"
     },
     {
-      "id": "schedule-plan-choice",
-      "title": "Regular schedule, Rotation or Day plans",
-      "body": "The top of Schedule will show three tabs: Regular schedule, Rotation and Day plans. The plan your gladiator follows is marked In use, and one button switches to the other from the next game morning. Day plans shows the coming days and your one-time changes.",
-      "patch": "2.0.3"
-    },
-    {
       "id": "stat-help-everywhere",
       "title": "Full help on attributes and stats",
       "body": "Hover an attribute in any menu to see what it does and which stats it changes. Hover a stat to see where every point comes from: each attribute with its calculation, and every other bonus such as gear, upgrades and titles, with the total.",

@@ -60,7 +60,7 @@ The 2.0 sections below are applied in this shorter form (same facts, fewer words
 
 *Follows the Featured page sentence above, which replaces the first sentence.*
 
-The Supporter Banner costs $2.99 USD and the Camp dog $3.99 USD. Add 10 bag slots for $1.99 USD or 300 renown, up to 90 slots. Redeem each code once per account.
+The Supporter Banner costs $2.99 USD and the Camp dog $3.99 USD. Add 10 bag slots for $1.99 USD or 300 renown, up to 90 slots. A code can hold any item the shop sells, such as the Winter pass or a skin. Redeem each code once per account.
 
 Choose Continue to PayPal; a card works without a PayPal account. The item arrives after PayPal confirms, with a receipt in Messages. Purchases give no combat bonus. A full refund removes the item. Use Send feedback in Messages for payment help.
 
@@ -91,12 +91,12 @@ Only then does the Wiki describe the Winter pass, its rewards and the Christmas 
 
 *Add as its own topic.*
 
-Open the gift button by Messages and choose Season pass. While a 28-day pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. A pass's sale ends at least 2 days before the pass ends (the Winter pass is sold until 31 December). You have seven days after the end to claim.
+Open the gift button by Messages and choose Season pass. While a pass runs, press Claim today once per UTC day, separate from Daily reward. Missed days keep your progress. Claimed days count for both tracks. Use Claim reward when a reward unlocks, and equip it in Looks. A pass's sale ends at least 2 days before the pass ends: the Winter pass is sold until 1 January and runs until 31 January. You have seven days after the end to claim.
 
 
 ## Winter pass rewards [Season pass]
 
-The Winter pass's $4.99 USD track gives the Winter Supporter title at 1 claimed day, the Ember banner at 7, the Frostbell Legionary skin at 14, the Ember hound at 21 and the Christmas deer at 25. The free track gives the Oak banner at 7 and the Pine banner at 21. Already bought Frostbell Legionary? Claiming it keeps the one you have. A refunded pass takes back its rewards, never a skin you bought on its own. The Winter pass is sold until 31 December.
+The Winter pass's $4.99 USD track gives the Winter Supporter title at 1 claimed day, the Ember banner at 7, the Frostbell Legionary skin at 14, the Ember hound at 21 and the Christmas deer at 25. The free track gives the Oak banner at 7 and the Pine banner at 21. Already bought Frostbell Legionary? Claiming it keeps the one you have. A refunded pass takes back its rewards, never a skin you bought on its own.
 
 ## Christmas deer [Season pass]
 

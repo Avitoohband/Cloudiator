@@ -1,5 +1,48 @@
 # Local identity backend and migrations
 
+## Codes for any shop item and a Winter pass that can be extended (M53, patch 2.0.2), verified locally only
+
+`20261208113219_codes_any_item.sql` follows M52. It is generated from the whole of `supabase/sql/61-codes-any-item.sql` (SHA-256
+`3e06f9871c09c389aa7d6a99ad0b927155ace237bcca91edd6cbd2e069f0e71c`) (Avi, 2026-12-08: "give indigo the season pass, cosmetic
+track", then a redeem code mechanism for that, for Chuchi's gifts and for the draws; through the question form "Add an owner gift",
+"Sale to 1 Jan, run to 31 Jan" and "Build it now"). The sealed migration SHA-256 is
+`2c737a36c3c71e31fb0622a11374f3bd4bb6f2786146453e13016b4db6a6067e`. Evidence: in parent `logs/p204-m53-20261208/` (the source and
+client tests in `logs/codes-any-item-20261208/`).
+
+- **What changes.** `private.coupons` loses `coupons_legacy_sku_check`; its foreign key to `public.paid_catalog` still limits a code
+  to an item the shop sells (the Winter pass, the skins, the Camp dog, the Supporter Banner, bag slots). `entitlements_season_origin_check`
+  and `entitlements_skin_source_check` accept source `coupon` beside `paypal` for a pass or a skin; a Season pass reward still comes
+  only from a claim, so no code holds one (a code for one is refused by the foreign key, 23503). `season_passes_check` lets a pass
+  last 28 to 92 days and end at a UTC midnight. `private.guard_season_pass()` lets an operator move a published pass's sale end, end
+  and claims end later, never earlier, while its sale runs; every other column stays fixed. `public.redeem_coupon` and the Edge are
+  unchanged: every SKU but bag slots is one per account, refused with `owned` when already active.
+- **Generation.** The labelled stack was reset to M52; fingerprint (3,033 lines), audit (1,210 rows) and history (52) matched the
+  sealed M52 `replay2` files byte for byte. SQL61 applied once through the psql fallback (exit 0). The fingerprint changed in exactly
+  the guard's hash and the four constraints (one dropped); audit and history did not change; the installed guard body equals SQL61's;
+  source lint passed. CLI 2.120.0 ran `db pull codes_any_item --local --schema public,private --diff-engine pg-delta --yes` (11:32:18
+  to 11:32:27 UTC, image list unchanged). The draft (74 lines): four constraint drops, the guard, three deparsed re-adds, no ACL.
+  Windows script policy refused the M52 `.ps1` wrappers here, so the same steps ran from a Node port (`steps.mjs`, hashed first).
+- **Completion** (`complete-m53.mjs`, hashed before its run), as M48: a provenance header, `SET local check_function_bodies = off;`,
+  the source's sections 1-3 verbatim in place of the generated drops and re-adds (so no CHECK is deparsed), the guard as generated,
+  its body byte-identical to the source's replay block, then the source's ACL (revoked from public, anon, authenticated and
+  service_role), and the schema reload last. 89 lines, LF. No CHECK calls a function.
+- **Replay.** Two clean M01-M53 resets each matched the source-applied fingerprint (3,032 lines) and audit (1,210 rows) byte for
+  byte and added exactly M53 to history (53 entries); the replayed guard equals SQL61's. Lint passed; advisors gave 125 INFO and no
+  WARN or ERROR, the same (name, level, cache key) set as M52's (`advisors-vs-m52.txt`).
+- **Tests.** RED first on M52: five database cases failed for the missing SQL61 (`codes-any-item-20261208/red.log`), then 67/67
+  (`green.log`); the client's 28-to-92-day parse and code texts failed, then passed 63/63 (`client-red.log`, `client-green.log`).
+  "Ships M53…" failed on the as-generated draft (`ships-as-generated.log`) and passed on the completion (`ships-completed.log`). On
+  replay1, season-pass, coupons, skins, economy and access-matrix passed 181/181 (`green-db-replay1.log`). SQL61's guard sits in a
+  `SQL61 RESTATEMENTS` block, and `tests/db/economy.test.ts` `reapplyEconomy()` ends with `[61, 'codes-any-item']`, because SQL56's
+  and SQL58's blocks hold the older guard; the constraints sit outside every replayed block. No table is added. Full DB on replay2
+  (`CLOUDIATOR_EDGE_ENV=.env.edge.fake.local`): 1,163 passed in 72 files, Edge StartedAt unchanged during the run (`db-full.log`);
+  Vitest 4,658/4,658 in 331 files (`vitest-final.log`); typecheck passed (`typecheck.log`).
+- **Release** (each step needs Avi's go). Deploy the client first: the live client shows any pass that is not exactly 28 days as
+  unavailable and names only three items after a code. Then push M53 after M52 (`db push --dry-run --skip-vault --agent no
+  --output-format json` must list exactly M53, then `db push --skip-vault`; verify it in linked history). Replacing the constraints
+  takes ACCESS EXCLUSIVE on `private.coupons`, `public.entitlements` and `private.season_passes` while they validate (small tables).
+  Then extend the Winter pass ([payments.md](payments.md#extending-a-published-season-pass)), and publish the Wiki's new dates.
+
 ## A potion stack holds 999 and split stacks merge once (M52, patch 2.0.3), deployed 2026-12-06
 
 Deployed 2026-12-06 11:07 UTC on Avi's go (hosted audit MATCH, 0 split potion groups; see the release evidence). Avi approved the lesson below as a rule on 2026-12-06 (AGENTS.md): a migration that locks tables puts the `LOCK TABLE` and its data step inside one `DO` block, because CLI 2.120.0 runs a migration in an implicit transaction and refuses a top-level `LOCK TABLE`.

@@ -39,7 +39,6 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Day plans: the next afternoon's card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30). A locked one shows the level you need.
 - Sister Iona, Brutus and Livia talk first now. Press Shop in their speech bubble to open Potions, Weapons or Armor.
 - The Winter Season pass has a new final reward on its $4.99 track: a Christmas deer that follows your gladiator around the camp, at 25 claimed days. Wear it under Looks.
-- The Winter Season pass is sold until 31 December. The pass and its claims still run to their usual end.
 - Three Christmas skins, Saturnalia Reveler, Frostbell Legionary and Yule Night Watch, are $2.99 each in December only. They come back next December, and you keep the ones you buy.
 - The Saturnalia Reveler wears a laurel wreath over the hair and the Yule Night Watch a snowy hood. Both come off while your gladiator sleeps. Skins change looks only.
 - The Supporter shop opens on a Featured page: the Supporter Banner and the limited-time offers with the days left. Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code.
@@ -55,6 +54,8 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Added (6 December): Schedule marks the plan your gladiator follows, Regular schedule or Rotation, as In use. Press Use rotation or Use Regular schedule to switch.
 - Added (7 December): sell or salvage several pieces of a stack at once. One Quantity and Max serve both, and you confirm once.
 - Fixed (7 December): a level-30 gladiator's Showoff card showed no worn gear. It shows the whole build again.
+- Changed (8 December): the Winter Season pass is sold until 1 January and runs until 31 January, with claims until 7 February, so late buyers can still reach the deer.
+- Added (8 December): a redeem code can hold any Supporter shop item now, such as the Winter pass or a skin. Redeem it in Supporter shop › Redeem a code.
 
 ## 2.0.1 — The QEL title (2026-12-02)
 

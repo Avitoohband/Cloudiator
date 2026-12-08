@@ -189,11 +189,12 @@ repurchase gives them back. A Frostbell Legionary bought in the Supporter shop s
 records the claim and adds no second grant. Play never grants Winter Supporter.
 
 The pass's sale may end before the pass does: `sales_end_at` must be after `starts_at` and at the latest 48 hours before
-`ends_at` (`starts_at + 624 hours`), and it must be a UTC midnight (`T00:00:00Z`). The database checks the bounds but not the midnight; the client reads each
-of the four boundaries only as a UTC midnight and shows any other value as unavailable. The pass still lasts 672 hours and claims
-still end 168 hours after it. For the 2026 Winter pass the sale ends at `2027-01-01T00:00:00Z`, the end of 31 December (Avi,
-2026-12-03), which needs a start from 2026-12-06 to 2026-12-31; with an earlier start the sale can end no later than
-`starts_at + 624 hours`.
+`ends_at`, and it must be a UTC midnight (`T00:00:00Z`). The database checks the bounds but not the midnight; the client reads each
+of the four boundaries only as a UTC midnight and shows any other value as unavailable. Since M53 (Patch 2.0.2) a pass lasts 28
+to 92 days (672 to 2,208 hours) and ends at a UTC midnight; claims still end 168 hours after it. The 2.0.2 client accepts that
+range; the clients before it accept exactly 28 days. The 2026 Winter pass was published with a start on 2026-12-06, a sale end on
+`2027-01-01T00:00:00Z`, an end on 2027-01-03 and claims to 2027-01-10; Avi then chose to extend it (2026-12-08, "Sale to 1 Jan,
+run to 31 Jan"), as in [Extending a published Season pass](#extending-a-published-season-pass).
 
 **Publish only after the 2.0.2 client is live.** The 2.0.1 client accepts exactly four rewards and a sale that ends exactly 2
 days before the pass, so it shows a published pass with the deer, or with an early sale end, as unavailable. Pushing M48 and M50 is
@@ -219,9 +220,35 @@ returning pass.id, pass.access_sku, pass.status, pass.starts_at, pass.sales_end_
 
 Require one returned row and verify the four UTC boundaries, then confirm the Season pass reads and the separate Daily reward
 before enabling checkout through the approved payments procedure. A sale end outside its bounds is refused with 23514
-(`season_passes_check`) and nothing changes. Dates, track definitions and reward IDs are fixed once published.
+(`season_passes_check`) and nothing changes. Track definitions and reward IDs are fixed once published; the dates can only be
+extended, as below.
 The ended pass remains readable after grace. Removing that preview is an operator change to `status='hidden'` after `claims_end_at`.
 A future pass needs its own approved name, product and unique reward variants.
+
+### Extending a published Season pass
+
+Since M53 (`private.guard_season_pass`) an operator can move a published pass's sale end, end and claims end later, never earlier,
+and only while its sale still runs (`now() < sales_end_at`); every other column stays fixed. The new values must still pass
+`season_passes_check`: the end at most 92 days after the start and at a UTC midnight, the sale end after the start and at the latest
+48 hours before the end, and claims ending 168 hours after the end. Anything else is refused (23514 for the check, P0001 "a published
+Season pass can only be extended, while its sale runs" for the guard) and nothing changes. Players keep their claimed days; the
+Season pass read shows the new days left, and the client counts the pass's days from its start and end.
+
+**Deploy the 2.0.2 client that accepts 28 to 92 days and push M53 first**: a client before it shows any pass that is not exactly
+28 days long as unavailable. For the 2026 Winter pass (Avi, 2026-12-08): on sale through 1 January, the pass through 31 January,
+claims through 7 February, so a player who buys on 1 January can still reach the deer at 25 claimed days. With Avi's go, as the
+database owner, before `2027-01-01T00:00:00Z`:
+
+```sql
+update private.season_passes pass
+set sales_end_at=timestamptz '2027-01-02T00:00:00Z', ends_at=timestamptz '2027-02-01T00:00:00Z',
+  claims_end_at=timestamptz '2027-02-08T00:00:00Z'
+where pass.access_sku='season-pass-winter' and pass.status='published'
+returning pass.id, pass.status, pass.starts_at, pass.sales_end_at, pass.ends_at, pass.claims_end_at;
+```
+
+Require one returned row with the start unchanged (2026-12-06 00:00 UTC) and the three new boundaries, then read the Season pass in
+the game: the days left and "N of 57 days claimed" follow the new end. Update the Wiki's dates in the same release.
 
 ### Known limits of the Winter pass and their operator remedies
 
@@ -296,8 +323,12 @@ Run issuance from a private terminal with the intended database owner's `CLOUDIA
 [Entering a connection string](runbook.md#entering-a-connection-string). Use `--remote` only for an approved hosted write.
 For hosted connections, follow the certificate verification steps in [Connections and TLS](runbook.md#connections-and-tls).
 
-`--sku` takes `supporter-banner`, `camp-dog`, or `bag-slots`. `--max-redemptions` is the total cap (1–100,000),
-and one account can redeem a code once. `--expires-at-ms` is the UTC expiry in Unix milliseconds. Use a short operator
+`--sku` takes any item the Supporter shop sells (`public.paid_catalog`): since M53 (Patch 2.0.2) that includes a Season pass
+such as `season-pass-winter` and the skins (`skin:<id>`), beside `supporter-banner`, `camp-dog` and `bag-slots`. A Season pass
+reward (the banners, the Ember hound, the Christmas deer, Winter Supporter) is not sold, so a code for one is refused with 23503;
+those are earned only by claiming days. A pass, a skin, the banner or the dog is one per account: a player who already has it gets
+`owned` and the code stays unused. Give a pass code an expiry before the pass ends; a later redemption is no use. `--max-redemptions` is the total
+cap (1–100,000), and one account can redeem a code once. `--expires-at-ms` is the UTC expiry in Unix milliseconds. Use a short operator
 note (1–200 characters) without a code in it. A distinct note lets you find the coupon's ID later. The following
 issues a generated code that expires in seven days:
 

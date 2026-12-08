@@ -1835,6 +1835,7 @@ Showoff card's worn gear (`4b55a763`), and two fixes the gate found. Evidence: p
 - **Client 08:12:40 UTC:** release `0a0c53a7..c0c98535` (fast-forward). Pages deployment
   `f47e6e86-6616-411c-be97-970c7ddcaa6d` success at 08:14:57 UTC; canonical `/` and `/game/` asset paths (24) equal the
   deployment's; 3 new paths vs the baseline, one of whose JS holds "Sell or salvage" and "Raid cancelled".
+- **Release-branch CI:** the `release-gate` run on `c0c98535` (run 48017444477) completed with success.
 - **Not done:** the Wiki and Future Updates drafts are not published.
 
 ## 2.0.2 film fixes deployed — 2026-12-05

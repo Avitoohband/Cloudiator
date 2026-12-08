@@ -134,6 +134,30 @@ test.describe('Raids and the dragon', () => {
       { kind: 'cancel-raid', operationId: expect.any(String), slotIndex, expectedVersion: 1 }]);
   });
 
+  // 8 Dec 2026 (release gate): the focus check ran on the next animation frame, which can come before React has drawn
+  // the list. It then still saw the removed Cancel raid button focused and left the focus to fall away. Here the raid
+  // schedule's own frames after the cancel run at once (the camp's frames are untouched), the slow case made certain.
+  // The development build keeps the component's name in the stack; this spec runs only there.
+  test('moves the focus to "Raid cancelled" even when a frame comes before the screen updates', async ({ context, page }) => {
+    await page.addInitScript(() => {
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = callback => {
+        if (!(window as { __framesAtOnce?: boolean }).__framesAtOnce || !new Error().stack?.includes('RaidSchedule')) return frame(callback);
+        queueMicrotask(() => callback(performance.now()));
+        return 0;
+      };
+    });
+    await player(context, page);
+    const schedule = await openRaids(page);
+    await schedule.getByRole('button', { name: 'Choose solo' }).click();
+    await schedule.getByRole('button', { name: 'Plan solo raid' }).click();
+    await expect(schedule.getByText('Raid planned')).toBeVisible();
+    await page.evaluate(() => { (window as { __framesAtOnce?: boolean }).__framesAtOnce = true; });
+    await schedule.getByRole('button', { name: 'Cancel raid' }).press('Enter');
+    await expect(schedule.getByRole('button', { name: 'Choose solo' })).toBeEnabled();
+    await expect(schedule.getByText('Raid cancelled. Your usual schedule applies.')).toBeFocused();
+  });
+
   test('books the next week while watching the previous week remains available', async ({ context, page }) => {
     const commands = await player(context, page, false, 0, { nextWeek: true, liveNow: nextWeekMs - 3_600_000,
       ownerRaid: { activeActivityId: runId } });

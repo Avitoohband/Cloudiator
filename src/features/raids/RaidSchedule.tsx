@@ -73,15 +73,26 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
     if (flight.current) return;
     setTab(next); setPanel('list'); setStatus(''); setRetry(null);
   }
+  // The focus check waits until React has drawn the outcome (8 Dec 2026): a frame requested straight from report() could
+  // come before that, while the control that was pressed (Cancel raid) was still there and focused, so nothing moved the
+  // focus once it fell away.
+  const pendingOutcome = useRef<{ opener: HTMLElement | null } | null>(null);
   function report(text: string, opener: HTMLElement | null) {
+    pendingOutcome.current = { opener };
     setStatus(text);
+  }
+  useEffect(() => {
+    const pending = pendingOutcome.current;
+    if (!pending || !status) return;
+    pendingOutcome.current = null;
+    const { opener } = pending;
     requestAnimationFrame(() => {
       // focusLost() also counts the menu surface, where the shell's focus rescue puts the focus when its control left.
       if (focusLost() || document.activeElement === opener && !opener?.isConnected) {
         outcome.current?.focus({ preventScroll: true });
       }
     });
-  }
+  }, [status]);
   async function send(command: RaidCommand) {
     if (flight.current) return;
     const opener = focusOwner.current;

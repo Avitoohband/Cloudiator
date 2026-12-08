@@ -100,8 +100,9 @@
     },
     {
       "id": "auto-stamina-potions",
-      "title": "Drink stamina potions automatically",
-      "body": "A switch on My gladiator will let your gladiator drink his own stamina potions when the next activity needs more stamina, instead of resting. The limit of two stamina potions per game day stays."
+      "title": "One place for your potions",
+      "body": "A Potions place in My gladiator will show your stamina and health potions. Switch on automatic stamina potions, and your gladiator drinks one when the next activity needs more stamina, instead of resting, up to two a game day. Then you won't see a \"not enough stamina\" notice, and Schedule tells you a potion will be drunk. Your health potion setting for fights is there too.",
+      "patch": "2.0.3"
     },
     {
       "id": "more-game-sounds",
@@ -172,6 +173,12 @@
       "id": "schedule-picture-tiles",
       "title": "Pictures for your day plans",
       "body": "Choosing Morning, Afternoon or Evening will show picture tiles instead of a list: the Arena, an expedition, the dragon of the Cinder Aerie and more. Each tile says what your gladiator does there and what items, gold and XP he can get.",
+      "patch": "2.1"
+    },
+    {
+      "id": "easier-parties",
+      "title": "Easier parties",
+      "body": "Parties for dungeons, raids and The Cinder Aerie will get the same picture tiles. You'll pick members in fewer steps, see which friends are free in that slot and their levels, see who has joined and who is ready, and know when the party runs.",
       "patch": "2.1"
     },
     {

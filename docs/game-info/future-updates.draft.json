@@ -191,6 +191,12 @@
       "title": "An Events tab",
       "body": "Activities that don't run every day, such as The Cinder Aerie and tournaments, will move out of the daily schedule into their own tab. Switch one on to sign up. On the day, you'll get a notice that your gladiator goes there instead of his usual plan.",
       "patch": "2.1"
+    },
+    {
+      "id": "bound-gear-in-sell",
+      "title": "Your account-bound gear shown in Marketplace › Sell",
+      "body": "Marketplace › Sell will also show your account-bound gear, such as the level 15 to 30 dungeon and raid pieces, greyed out, with a hint that says why it can't be listed, so nothing looks missing. It stays yours to wear or salvage.",
+      "patch": "2.0.3"
     }
   ]
 }

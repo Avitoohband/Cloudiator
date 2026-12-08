@@ -1818,6 +1818,16 @@ switch `21424cbf`/`f47b14ca`). Evidence: parent `logs/p203-release-20261206/` (g
   "Use Regular schedule".
 - **Not done:** the Wiki/Future Updates drafts (schedule text rewritten, potions still "up to 10" in the Wiki) are not published.
 
+## Game Info published — 2026-12-08
+
+Avi's go: "Publish both now (Recommended)". The Game Info MCP credential is not in this environment, so Claude used the in-game editor in the in-app browser, signed in by Avi as the owner (about 11:00-11:20 UTC).
+
+- **Before editing:** the saved server drafts of both tabs matched the published text of `ccb19907` (25 Wiki topics, 20 Future Updates), apart from whitespace, so no unpublished edit went out with this one.
+- **Wiki:** three topics changed, as in `fda4f61c`: Your daily schedule (the In use switch, `f47b14ca`), Potions (one bag slot, up to 999) and Shops and Marketplace (one Quantity and Max for Sell or salvage). Saved, then published.
+- **Future Updates:** 14 plans added, More pets and Filters for Messages and Notifications updated, and "Same every day or a 3-day rotation" removed because it is live. Before saving, all 33 entries in the editor matched the repo draft (title, text, patch). Saved, then published.
+- **Readback after reload:** Wiki 25 topics with the three new texts; Future Updates 33 plans, the removed plan gone, More pets names the cloud calf.
+- **Differs from the repo draft:** the editor gives new entries generated ids and adds them at the end, so production lists the 14 new plans last. Their text matches the repo.
+
 ## Sell or salvage several, Showoff fix and two focus fixes deployed — 2026-12-08
 
 Avi's go (2026-12-07 form): "Release after the gate (Recommended)". Client only, no database or Edge change. Candidate

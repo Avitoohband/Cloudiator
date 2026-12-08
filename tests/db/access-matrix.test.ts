@@ -282,6 +282,8 @@ const SERVICE_ROLE = [
   'function private.consume_health_potions(uuid, integer): EXECUTE',
   'function private.cosmetic_event_now(): EXECUTE',
   'function private.coupon_code_digest(text): EXECUTE',
+  // Patch 2.0.3 (SQL62, M54): the backend makes codes, reached only through public.owner_codes (private is not in the Data API).
+  'function private.create_coupon(text, text, integer, bigint, text): EXECUTE',
   'function private.crossover_activity_title(): EXECUTE',
   'function private.dependencies_ready(uuid): EXECUTE',
   'function private.dungeon_party_active(uuid, bigint): EXECUTE',
@@ -355,6 +357,8 @@ const SERVICE_ROLE = [
   'function private.market_close_listing(uuid, text, uuid): EXECUTE',
   'function private.market_command(uuid, uuid, jsonb, text): EXECUTE',
   'function private.on_dungeon_party_friendship_change(uuid, uuid, boolean, bigint): EXECUTE',
+  // Patch 2.0.3 (SQL62, M54): a code as owner_codes answers it (never the code or its digest).
+  'function private.owner_code_json(private.coupons): EXECUTE',
   'function private.owns_payment_look(uuid, text): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
   'function private.pioneer_launched(): EXECUTE',
@@ -522,6 +526,9 @@ const SERVICE_ROLE = [
   'function public.homes_read(uuid, text, text, uuid): EXECUTE',
   'function public.mark_payment_check_failed(uuid): EXECUTE',
   'function public.mark_payment_checked(uuid): EXECUTE',
+  // Patch 2.0.3 (SQL62, M54): the owner Codes tab behind the game-info Edge function: a Game Info editor's list, make and cancel
+  // (the allowlist is SQL's check); the MCP credential never.
+  'function public.owner_codes(uuid, boolean, jsonb): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
   'function public.payment_orders_due(integer): EXECUTE',
   'function public.pve_roles_command(uuid, uuid, jsonb): EXECUTE',
@@ -579,7 +586,8 @@ const SERVICE_ROLE = [
   // 2.0 payments (SQL36 and SQL53): redeem_coupon updates the game-day failure counter or the coupon's use count and redemption.
   'relation private.coupon_failures: INSERT,SELECT,UPDATE',
   'relation private.coupon_redemptions: INSERT,SELECT',
-  'relation private.coupons: SELECT,UPDATE',
+  // SQL62 (M54): owner_codes makes codes through private.create_coupon, which inserts.
+  'relation private.coupons: INSERT,SELECT,UPDATE',
   'relation private.deep_attempts: DELETE,INSERT,SELECT',
   'relation private.deep_bookings: DELETE,INSERT,SELECT',
   'relation private.dispatch_log: SELECT',
@@ -1458,7 +1466,9 @@ describe('release access matrix', () => {
 
   it('restricts coupon records and redemption to the backend and coupon administration to the database owner (2.0 payments, SQL36)', async () => {
     const rows = await audit();
-    for (const [table, privileges] of [['private.coupons', ['SELECT', 'UPDATE']],
+    // 2.0.3 (SQL62, M54): the backend also makes codes, for a Game Info editor through public.owner_codes, so it inserts coupons and
+    // executes private.create_coupon; cancelling, revoking an entitlement and clearing a skin stay the database owner's.
+    for (const [table, privileges] of [['private.coupons', ['INSERT', 'SELECT', 'UPDATE']],
       ['private.coupon_redemptions', ['INSERT', 'SELECT']], ['private.coupon_failures', ['INSERT', 'SELECT', 'UPDATE']]] as const) {
       expect(lines(rows.filter(r => relationOf(r.object) === table)).map(l => l.split(' md5:')[0]), table).toEqual([
         `policy ${table}.backend_only service_role ALL permissive`, ...privileges.map(p => `relation ${table} service_role ${p}`)]);
@@ -1466,12 +1476,12 @@ describe('release access matrix', () => {
         pg_get_expr(p.polwithcheck, p.polrelid) as check, c.relrowsecurity as rls from pg_policy p join pg_class c on c.oid=p.polrelid
         where p.polrelid=${table}::regclass`, table).toEqual([{ name: 'backend_only', roles: ['service_role'], using: 'true', check: 'true', rls: true }]);
     }
-    for (const signature of ['public.redeem_coupon(uuid, uuid, jsonb)', 'private.coupon_code_digest(text)']) {
+    for (const signature of ['public.redeem_coupon(uuid, uuid, jsonb)', 'private.coupon_code_digest(text)',
+      'private.create_coupon(text, text, integer, bigint, text)', 'public.owner_codes(uuid, boolean, jsonb)']) {
       expect(lines(rows.filter(r => r.section === 'function' && r.object === signature)), signature)
         .toEqual([`function ${signature} service_role EXECUTE`]);
     }
-    for (const signature of ['private.create_coupon(text, text, integer, bigint, text)', 'private.revoke_coupon(uuid)',
-      'private.revoke_entitlement(uuid)', 'private.clear_revoked_skin()']) {
+    for (const signature of ['private.revoke_coupon(uuid)', 'private.revoke_entitlement(uuid)', 'private.clear_revoked_skin()']) {
       expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
         where p.oid=to_regprocedure(${signature})`, signature).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
       expect(rows.filter(r => r.section === 'function' && r.object === signature), signature).toEqual([]);

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 import { GameInfoEditor } from './GameInfoEditor';
 import { FeedbackReview } from './FeedbackReview';
+import { CodesTab } from './CodesTab';
 import { listFeedback } from './feedback-review';
 import { editGameInfo, guideThumbnail, loadDraftGameInfo, loadPublishedGameInfo, type GameInfoEntry, type GameInfoPages, type GameInfoSnapshot, type GameInfoTab } from './game-info-client';
 import type { EditorProbe } from './new-feedback';
@@ -17,7 +18,9 @@ const tabs = [{ id: 'wiki', label: 'Wiki' }, { id: 'future', label: 'Future Upda
 const CAMP_LIFE_PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PLZ7qxLlpXTaY';
 /** Patch 1.9: the owner's third tab, shown only when the editor read succeeds (a Game Info editor), with its count of New feedback. */
 const FEEDBACK_TAB = { id: 'feedback', label: 'Feedback' } as const;
-type ShownTab = typeof tabs[number] | typeof FEEDBACK_TAB;
+/** Patch 2.0.3: the owner's Codes tab (redeem codes for shop items), after Feedback and shown on the same condition. */
+const CODES_TAB = { id: 'codes', label: 'Codes' } as const;
+type ShownTab = typeof tabs[number] | typeof FEEDBACK_TAB | typeof CODES_TAB;
 /** How long "Loading Game Info…" waits for the published pages before the built-in text shows. */
 const LOADING_MS = 4_000;
 const stopCopy = (event: ClipboardEvent) => event.preventDefault();
@@ -70,7 +73,7 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
   const [loadingEditor, setLoadingEditor] = useState(false);
   const [editorFailed, setEditorFailed] = useState(false);
   const [feedbackNew, setFeedbackNew] = useState(0);
-  const shownTabs: readonly ShownTab[] = canEdit ? [...tabs, FEEDBACK_TAB] : tabs;
+  const shownTabs: readonly ShownTab[] = canEdit ? [...tabs, FEEDBACK_TAB, CODES_TAB] : tabs;
   const pending = useRef(0);
   const probeReport = useRef(onEditorProbe);
   probeReport.current = onEditorProbe;
@@ -99,8 +102,8 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
     if (activeTopicId) document.getElementById(optionId(activeTopicId))?.scrollIntoView?.({ block: 'nearest' });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wikiPaged.page]);
-  /** The tab the editor works on (Wiki or Future Updates; the Feedback tab has no editor). */
-  const editTab = currentTab.id === 'feedback' ? null : currentTab.id;
+  /** The tab the editor works on (Wiki or Future Updates; the Feedback and Codes tabs have no editor). */
+  const editTab = currentTab.id === 'feedback' || currentTab.id === 'codes' ? null : currentTab.id;
   const tabId = (key: string) => `${id}-${key}-tab`;
   const panelId = (key: string) => `${id}-${key}-panel`;
   const optionId = (key: string) => `${id}-topic-${key}`;
@@ -290,6 +293,9 @@ export function GameInfoPanel({ id, onClose, update, fixture, editorAccount, onD
     </section>
     {canEdit && <section id={panelId('feedback')} role="tabpanel" aria-labelledby={tabId('feedback')} className={styles.body} hidden={currentTab.id !== 'feedback' || editing !== null}>
       {currentTab.id === 'feedback' && <FeedbackReview onCount={setFeedbackNew} />}
+    </section>}
+    {canEdit && <section id={panelId('codes')} role="tabpanel" aria-labelledby={tabId('codes')} className={styles.body} hidden={currentTab.id !== 'codes' || editing !== null}>
+      {currentTab.id === 'codes' && <CodesTab />}
     </section>}
     </PagingScope>
     {editing && editTab ? <GameInfoEditor tab={editTab} initial={editing} selectedId={article?.id ?? ''} publishedVersion={pages[editTab]?.version}

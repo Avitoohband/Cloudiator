@@ -1,0 +1,251 @@
+import type { OwnerCode, OwnerCodeItem } from '../../supabase/functions/_shared/contracts/owner-codes';
+import { ownerFixture, worldFixture } from '../fixtures/domain';
+import { contrastIssues, noHorizontalScroll } from './a11y-helpers';
+import { expect, test, type Page } from './fixtures';
+import { routeLiveReads, seedSession, SUPABASE_URL } from './live-routes';
+import { cornerChip, expectOwnerShown, quietArrivals } from './shell-helpers';
+
+// Patch 2.0.3 (the owner Codes tab, M54; the approved mockup logs/mockups-20261208/codes-tab): a Game Info editor makes redeem codes
+// for shop items in a Codes tab next to Feedback. The code shows once, with Copy, and lives only in the tab's state: leaving the tab or
+// closing Game Info clears it, and it never reaches storage or the URL. Live mode: the development-only intercepted transport stands
+// in for the `game-info` function (Task 3's codes actions).
+test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The Codes tab uses the development-only intercepted live transport.');
+
+const DAY = 86_400_000;
+const MADE = 'CAMP-7K2Q-M4XD-9PRT-B3HN';
+const longDay = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(ms);
+
+type Refusal = { status: number; json: Record<string, unknown> };
+type Server = { items: OwnerCodeItem[]; codes: OwnerCode[]; madeToday: number; lists: number; creates: Record<string, unknown>[];
+  cancels: string[]; refuseCreate: Refusal | null; refuseCancel: Refusal | null; nextCode: string };
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/** An editor (or not) with Game Info open; the codes server keeps what the tab makes and cancels. */
+async function setup(page: Page, { editor = true, codes = [] as OwnerCode[] } = {}) {
+  const context = page.context();
+  await seedSession(context);
+  await quietArrivals(context);
+  await routeLiveReads(context, { world: worldFixture, owner: ownerFixture });
+  // Copy writes here instead of the system clipboard, so the test can read what was copied.
+  await context.addInitScript(() => {
+    const copied: string[] = [];
+    (window as unknown as { __copied: string[] }).__copied = copied;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  });
+  const now = Date.now();
+  const passEndsAtMs = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate()) + 55 * DAY;
+  const server: Server = {
+    items: [
+      { sku: 'supporter-banner', onSale: true, pickable: true, passEndsAtMs: null },
+      { sku: 'camp-dog', onSale: true, pickable: true, passEndsAtMs: null },
+      { sku: 'season-pass-winter', onSale: true, pickable: true, passEndsAtMs },
+      { sku: 'season-pass-spring', onSale: false, pickable: false, passEndsAtMs: null },
+      { sku: 'skin:yule-night-watch', onSale: false, pickable: true, passEndsAtMs: null },
+      { sku: 'mystery-box', onSale: true, pickable: true, passEndsAtMs: null },
+    ],
+    codes: [...codes], madeToday: 0, lists: 0, creates: [], cancels: [], refuseCreate: null, refuseCancel: null, nextCode: MADE,
+  };
+  const published = { wiki: { version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } },
+    future: { version: 0, document: { entries: [{ id: 'parties', title: 'Party invitations', body: 'Public plan.' }] } } };
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
+  await context.route(`${SUPABASE_URL}/rest/v1/game_info_reads?**`, route => route.fulfill({ json: Object.entries(published).map(([tab, value]) => ({ tab, ...value })), headers: cors }));
+  await context.route(`${SUPABASE_URL}/functions/v1/game-info`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST' } });
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const answer = (status: number, json: unknown) => route.fulfill({ status, json, headers: cors });
+    if (!editor) return answer(403, { ok: false, code: 'forbidden' });
+    if (body.tab === 'feedback') return answer(200, { ok: true, items: [], newCount: 0 });
+    if (body.tab === 'wiki' || body.tab === 'future') return answer(200, { ok: true, ...published[body.tab] });
+    if (body.tab !== 'codes') return answer(400, { ok: false, code: 'invalid' });
+    if (body.action === 'list') {
+      server.lists++;
+      return answer(200, { ok: true, items: server.items, codes: server.codes, madeToday: server.madeToday });
+    }
+    if (body.action === 'create') {
+      server.creates.push(body);
+      if (server.refuseCreate) return answer(server.refuseCreate.status, server.refuseCreate.json);
+      const createdAtMs = Date.now();
+      const coupon: OwnerCode = { id: uuid(100 + server.creates.length), sku: String(body.sku), maxRedemptions: Number(body.maxRedemptions), redemptions: 0,
+        expiresAtMs: createdAtMs + Number(body.validDays) * DAY, revokedAtMs: null, createdAtMs, note: String(body.note), byScript: false };
+      server.codes.unshift(coupon);
+      server.madeToday++;
+      return answer(200, { ok: true, code: server.nextCode, coupon });
+    }
+    if (body.action === 'cancel') {
+      server.cancels.push(String(body.id));
+      if (server.refuseCancel) return answer(server.refuseCancel.status, server.refuseCancel.json);
+      const index = server.codes.findIndex(code => code.id === body.id);
+      if (index < 0) return answer(404, { ok: false, code: 'not-found' });
+      server.codes[index] = { ...server.codes[index], revokedAtMs: Date.now() };
+      return answer(200, { ok: true, coupon: server.codes[index] });
+    }
+    return answer(400, { ok: false, code: 'invalid' });
+  });
+  page.on('dialog', dialog => { throw new Error(`A browser dialog opened: ${dialog.message()}`); });
+  await page.goto('/game/');
+  await expectOwnerShown(page, ownerFixture.name);
+  const denied = editor ? null : page.waitForResponse(response => response.url().endsWith('/functions/v1/game-info') && response.status() === 403);
+  await openGameInfo(page);
+  if (denied) await denied;
+  return { panel: page.getByRole('dialog', { name: 'Game Info' }), server, passEndsAtMs };
+}
+
+const openGameInfo = (page: Page) => cornerChip(page).getByRole('button', { name: 'Game Info', exact: true }).click();
+const active = (n: number, over: Partial<OwnerCode> = {}): OwnerCode => ({ id: uuid(n), sku: 'camp-dog', maxRedemptions: 3, redemptions: 0,
+  expiresAtMs: Date.now() + 7 * DAY, revokedAtMs: null, createdAtMs: Date.now() - DAY, note: 'Chuchi draw', byScript: false, ...over });
+/** Whether the code text is anywhere the browser keeps or shows state: storage, the URL or the page. */
+const codeKept = (page: Page, code: string) => page.evaluate(text => {
+  const stores = [localStorage, sessionStorage].flatMap(store => Array.from({ length: store.length }, (_, i) => `${store.key(i)}=${store.getItem(store.key(i) ?? '')}`));
+  return { storage: stores.some(entry => entry.includes(text)), url: location.href.includes(text), page: document.body.innerHTML.includes(text) };
+}, code);
+
+test('shows Codes only to a Game Info editor', async ({ page }) => {
+  const { panel, server } = await setup(page, { editor: false });
+  await expect(panel.getByRole('tab', { name: 'Wiki' })).toBeVisible();
+  await expect(panel.getByRole('tab', { name: 'Codes' })).toHaveCount(0);
+  expect(server.lists).toBe(0);
+});
+
+test('reads the codes only when the editor opens the tab, newest first with each state', async ({ page }) => {
+  const { panel, server } = await setup(page, { codes: [
+    active(4),
+    active(3, { sku: 'supporter-banner', maxRedemptions: 1, redemptions: 1, note: 'Test code', byScript: true }),
+    active(2, { sku: 'mystery-box', expiresAtMs: Date.now() - DAY, note: 'Old test' }),
+    active(1, { revokedAtMs: Date.now() - DAY, note: 'Wrong item' }),
+  ] });
+  await expect(panel.getByRole('tab', { name: 'Codes' })).toBeVisible();
+  expect(server.lists).toBe(0);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  const rows = panel.getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  // Read on opening (twice in development, where React's strict mode mounts the tab twice).
+  expect(server.lists).toBeGreaterThan(0);
+  await expect(rows.nth(0)).toContainText('Camp dog');
+  await expect(rows.nth(0)).toContainText('0 of 3 used');
+  await expect(rows.nth(0)).toContainText('Active');
+  await expect(rows.nth(0).getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  await expect(rows.nth(1)).toContainText('Used up');
+  await expect(rows.nth(1)).toContainText('made by script');
+  await expect(rows.nth(2)).toContainText('mystery-box');
+  await expect(rows.nth(2)).toContainText('Ended');
+  await expect(rows.nth(3)).toContainText('Cancelled');
+  for (const index of [1, 2, 3]) await expect(rows.nth(index).getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  const item = panel.getByLabel('Item');
+  // (Playwright's toBeDisabled does not read an <option>'s own disabled attribute.)
+  await expect(item.locator('option', { hasText: 'No pass running' })).toHaveAttribute('disabled', '');
+  await expect(item.locator('option', { hasText: 'Not on sale now' })).not.toHaveAttribute('disabled');
+});
+
+test('makes a Winter pass code shown once with Copy, then lists it Active', async ({ page }) => {
+  const { panel, server, passEndsAtMs } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await panel.getByLabel('Item').selectOption('season-pass-winter');
+  await expect(panel.getByText(`The pass ends ${longDay(passEndsAtMs)}, so a code for it can last`)).toBeVisible();
+  await panel.getByLabel('Uses (1 to 1,000)').fill('1');
+  await panel.getByLabel('Days valid (1 to 90)').fill('3');
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  const made = panel.getByRole('status').filter({ hasText: 'Copy it now: it is shown only once.' });
+  await expect(made).toContainText(MADE);
+  expect(server.creates).toEqual([{ tab: 'codes', action: 'create', sku: 'season-pass-winter', maxRedemptions: 1, validDays: 3, note: 'Gift for Indigo' }]);
+  await made.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(made.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual([MADE]);
+  const row = panel.getByRole('listitem').first();
+  await expect(row).toContainText('Winter pass cosmetic track');
+  await expect(row).toContainText('0 of 1 used');
+  await expect(row).toContainText('Gift for Indigo');
+  await expect(row).toContainText('Active');
+  await expect(row).not.toContainText(MADE);
+  expect(await codeKept(page, MADE)).toEqual({ storage: false, url: false, page: true });
+});
+
+test('clears the code when the owner leaves the tab or closes Game Info', async ({ page }) => {
+  const { panel } = await setup(page);
+  const make = async () => {
+    await panel.getByRole('tab', { name: 'Codes' }).click();
+    await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+    await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+    await expect(panel.getByText(MADE)).toBeVisible();
+  };
+  await make();
+  await panel.getByRole('tab', { name: 'Wiki' }).click();
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await expect(panel.getByRole('listitem')).toHaveCount(1);
+  expect(await codeKept(page, MADE)).toEqual({ storage: false, url: false, page: false });
+  await make();
+  await panel.getByRole('button', { name: 'Close Game Info', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  expect(await codeKept(page, MADE)).toEqual({ storage: false, url: false, page: false });
+  await openGameInfo(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await expect(panel.getByRole('listitem')).toHaveCount(2);
+  expect(await codeKept(page, MADE)).toEqual({ storage: false, url: false, page: false });
+});
+
+test('refuses 60 days for the Winter pass with the pass end date in words', async ({ page }) => {
+  const { panel, server, passEndsAtMs } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await panel.getByLabel('Item').selectOption('season-pass-winter');
+  await panel.getByLabel('Days valid (1 to 90)').fill('60');
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText(`The pass ends ${longDay(passEndsAtMs)}, so this code must end by then.`);
+  expect(server.creates).toEqual([]);
+  // The server's own refusal (its clock is the authority) reads the same.
+  server.refuseCreate = { status: 400, json: { ok: false, code: 'invalid', reason: 'after-pass-end' } };
+  await panel.getByLabel('Days valid (1 to 90)').fill('54');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText(`The pass ends ${longDay(passEndsAtMs)}, so this code must end by then.`);
+  expect(server.creates).toHaveLength(1);
+});
+
+test('cancels a code with the inline Cancel code / Keep and shows Cancelled', async ({ page }) => {
+  const { panel, server } = await setup(page, { codes: [active(1)] });
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  const row = panel.getByRole('listitem').first();
+  await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const confirm = row.getByRole('group', { name: 'Cancel this code' });
+  await expect(confirm).toContainText('Cancel this code? Players can no longer redeem it.');
+  await confirm.getByRole('button', { name: 'Keep', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  expect(server.cancels).toEqual([]);
+  await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await row.getByRole('button', { name: 'Cancel code', exact: true }).click();
+  await expect(row).toContainText('Cancelled');
+  await expect(row.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  expect(server.cancels).toEqual([uuid(1)]);
+});
+
+test('shows a server refusal in words', async ({ page }) => {
+  const { panel, server } = await setup(page, { codes: [active(1)] });
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  server.refuseCreate = { status: 429, json: { ok: false, code: 'rate-limited', reason: 'daily-cap' } };
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText('You made 50 codes today. Try again tomorrow.');
+  await expect(panel.getByText('Copy it now: it is shown only once.')).toHaveCount(0);
+  server.refuseCancel = { status: 409, json: { ok: false, code: 'conflict' } };
+  const row = panel.getByRole('listitem').first();
+  await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await row.getByRole('button', { name: 'Cancel code', exact: true }).click();
+  await expect(row.getByRole('alert')).toHaveText('This code is no longer active.');
+});
+
+test('fits 360 px with no horizontal scroll and passes the contrast check', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const { panel } = await setup(page, { codes: [
+    active(2, { note: 'A long note for a long draw: Chuchi and the whole camp, 8 December, winners announced in the WhatsApp group' }),
+    active(1, { sku: 'supporter-banner', maxRedemptions: 1, redemptions: 1, byScript: true }),
+  ] });
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(MADE)).toBeVisible();
+  await panel.getByRole('listitem').nth(1).getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(panel.getByRole('group', { name: 'Cancel this code' })).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+  expect(await contrastIssues(panel)).toEqual([]);
+});

@@ -31,6 +31,13 @@ Deno.serve(createGameInfoHandler({
     if (error) throw Error('Feedback store unavailable');
     return data;
   },
+  // Patch 2.0.3 (SQL62, M54): the owner Codes tab, for a verified editor only (the handler refuses the MCP credential first). Neither
+  // the request nor the answer is logged: a create's answer holds the code.
+  async codes(actorId, input) {
+    const { data, error } = await database.rpc('owner_codes', { actor_id: actorId, mcp: false, input });
+    if (error) throw Error('Codes store unavailable');
+    return data;
+  },
   // S-03 (2.0): the verified account's shared command budget (60 a rolling minute with game-command) and the MCP credential's own (60 a
   // rolling minute). An error throws: the handler answers unavailable and calls no store.
   async consumeRate(actorId) {

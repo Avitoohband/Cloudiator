@@ -1,6 +1,7 @@
 import type { Actor } from './auth.ts';
 import { jsonResponse, preflightResponse, readCommandBody } from './http.ts';
 import { validFeedbackAnswer, validFeedbackSuggestion } from '../domain/feedback.ts';
+import { CODES_REFUSAL_REASONS, OWNER_CODE_LIMITS, type CodesRequest, type OwnerCode, type OwnerCodeItem } from '../contracts/owner-codes.ts';
 
 type Tab = 'wiki' | 'future';
 type RequestBody = { action: 'read'; tab: Tab } | { action: 'publish'; tab: Tab; expectedVersion: number } |
@@ -25,6 +26,8 @@ type Dependencies = {
   edit(actorId: string | null, mcp: boolean, input: RequestBody): Promise<unknown>;
   /** The verified editor's account with mcp false, or no account with mcp true for the MCP credential. */
   feedback(actorId: string | null, mcp: boolean, input: FeedbackRequest): Promise<unknown>;
+  /** 2.0.3 (SQL62): the owner Codes tab, public.owner_codes(actorId, false, input), for the verified editor only (never the MCP credential). */
+  codes(actorId: string, input: CodesRequest): Promise<unknown>;
   /**
    * S-03 (2.0): the verified account's shared command budget, public.consume_command_rate(actorId, false): the same 60 a rolling minute as
    * game-command, shared with it. Null admits, -1 is a system identity, and a positive result is the retry delay in milliseconds.
@@ -58,8 +61,30 @@ function parseFeedback(input: Record<string, unknown>): FeedbackRequest | null {
   return null;
 }
 
-function parse(input: unknown): RequestBody | FeedbackRequest | null {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SKU = /^[a-z0-9][a-z0-9:-]{0,63}$/;
+const CODE = /^[A-Z0-9][A-Z0-9-]{2,38}[A-Z0-9]$/;
+
+/**
+ * 2.0.3 (SQL62): exactly one codes action with exactly its keys, or null. A create's uses (1 to 1,000), days (1 to 90) and note (1 to 200
+ * characters once trimmed) are checked here too; the note goes to the store as typed (it trims), and the store decides the item.
+ */
+function parseCodes(input: Record<string, unknown>): CodesRequest | null {
+  const { action, sku, maxRedemptions, validDays, note, id } = input;
+  const size = Object.keys(input).length;
+  if (action === 'list' && size === 2) return { tab: 'codes', action };
+  if (action === 'create' && size === 6 && typeof sku === 'string' && SKU.test(sku)
+      && whole(maxRedemptions, 1) && maxRedemptions <= OWNER_CODE_LIMITS.maxUses && whole(validDays, 1) && validDays <= OWNER_CODE_LIMITS.maxDays
+      && typeof note === 'string' && note.trim().length > 0 && [...note.trim()].length <= OWNER_CODE_LIMITS.maxNote) {
+    return { tab: 'codes', action, sku, maxRedemptions, validDays, note };
+  }
+  if (action === 'cancel' && size === 3 && typeof id === 'string' && UUID.test(id)) return { tab: 'codes', action, id };
+  return null;
+}
+
+function parse(input: unknown): RequestBody | FeedbackRequest | CodesRequest | null {
   if (object(input) && input.tab === 'feedback') return parseFeedback(input);
+  if (object(input) && input.tab === 'codes') return parseCodes(input);
   if (!object(input) || (input.tab !== 'wiki' && input.tab !== 'future')) return null;
   const { action, tab, expectedVersion, document } = input;
   const size = Object.keys(input).length;
@@ -101,6 +126,35 @@ function feedbackAnswer(input: FeedbackRequest, result: unknown) {
   return result.status === 'answered' && whole(result.messageId, 1) ? { ok: true, id: result.id, status: 'answered', messageId: result.messageId } : null;
 }
 
+const nullableWhole = (value: unknown): value is number | null => value === null || whole(value);
+/** A shop item from the store, rebuilt from its keys, or null. */
+function itemOf(value: unknown): OwnerCodeItem | null {
+  if (!object(value) || typeof value.sku !== 'string' || typeof value.onSale !== 'boolean' || typeof value.pickable !== 'boolean'
+      || !nullableWhole(value.passEndsAtMs)) return null;
+  return { sku: value.sku, onSale: value.onSale, pickable: value.pickable, passEndsAtMs: value.passEndsAtMs };
+}
+/** A code from the store, rebuilt from its keys (never a code or a digest), or null. */
+function codeOf(value: unknown): OwnerCode | null {
+  if (!object(value) || typeof value.id !== 'string' || !UUID.test(value.id) || typeof value.sku !== 'string' || !whole(value.maxRedemptions, 1)
+      || !whole(value.redemptions) || !whole(value.expiresAtMs) || !nullableWhole(value.revokedAtMs) || !whole(value.createdAtMs)
+      || typeof value.note !== 'string' || typeof value.byScript !== 'boolean') return null;
+  return { id: value.id, sku: value.sku, maxRedemptions: value.maxRedemptions, redemptions: value.redemptions, expiresAtMs: value.expiresAtMs,
+    revokedAtMs: value.revokedAtMs, createdAtMs: value.createdAtMs, note: value.note, byScript: value.byScript };
+}
+/** The store's answer to a codes action, rebuilt from its expected keys only; null when it is not a success of that action. */
+function codesAnswer(input: CodesRequest, result: unknown) {
+  if (!object(result) || result.ok !== true) return null;
+  if (input.action === 'list') {
+    if (!Array.isArray(result.items) || !Array.isArray(result.codes) || !whole(result.madeToday)) return null;
+    const items = result.items.map(itemOf), codes = result.codes.map(codeOf);
+    return items.every(item => item !== null) && codes.every(code => code !== null) ? { ok: true, items, codes, madeToday: result.madeToday } : null;
+  }
+  const coupon = codeOf(result.coupon);
+  if (!coupon) return null;
+  if (input.action === 'create') return typeof result.code === 'string' && CODE.test(result.code) ? { ok: true, code: result.code, coupon } : null;
+  return { ok: true, coupon };
+}
+
 export function createGameInfoHandler(deps: Dependencies) {
   return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('Origin');
@@ -109,7 +163,7 @@ export function createGameInfoHandler(deps: Dependencies) {
     if (request.method === 'OPTIONS') return preflightResponse(origin);
     if (request.method !== 'POST') return jsonResponse({ ok: false, code: 'invalid' }, 405, origin);
 
-    let input: RequestBody | FeedbackRequest | null;
+    let input: RequestBody | FeedbackRequest | CodesRequest | null;
     try { input = parse(await readCommandBody(request, GAME_INFO_BODY_LIMIT)); } catch { return fail('invalid'); }
     if (!input) return fail('invalid');
     const authorization = request.headers.get('Authorization');
@@ -121,6 +175,8 @@ export function createGameInfoHandler(deps: Dependencies) {
     // The editor never suggests. SQL checks the same again.
     if (mcp && (input.action === 'publish' || (input.tab === 'feedback' && input.action === 'answer'))) return fail('forbidden');
     if (!mcp && input.tab === 'feedback' && input.action === 'suggest') return fail('forbidden');
+    // 2.0.3 (SQL62): codes are the editor's alone; the MCP credential is refused before any budget or store call.
+    if (mcp && input.tab === 'codes') return fail('forbidden');
     let actorId: string | null = null;
     if (!mcp) {
       try { actorId = (await deps.verifyOwner(request)).userId; } catch { return fail('forbidden'); }
@@ -137,6 +193,19 @@ export function createGameInfoHandler(deps: Dependencies) {
     }
 
     try {
+      if (input.tab === 'codes') {
+        if (actorId === null) return fail('forbidden');
+        const result = await deps.codes(actorId, input);
+        const answer = codesAnswer(input, result);
+        if (answer) return jsonResponse(answer, 200, origin);
+        // A refusal keeps its status, and its reason only when it names a field or the day's cap.
+        if (object(result) && result.ok === false && typeof result.code === 'string' && Object.hasOwn(errorStatus, result.code)) {
+          const code = result.code as Refusal;
+          const reason = typeof result.reason === 'string' && (CODES_REFUSAL_REASONS as readonly string[]).includes(result.reason) ? result.reason : null;
+          return jsonResponse(reason ? { ok: false, code, reason } : { ok: false, code }, errorStatus[code], origin);
+        }
+        return fail('unavailable');
+      }
       if (input.tab === 'feedback') {
         const result = await deps.feedback(actorId, mcp, input);
         const answer = feedbackAnswer(input, result);

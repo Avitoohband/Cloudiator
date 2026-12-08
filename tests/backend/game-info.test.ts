@@ -24,14 +24,26 @@ async function setup() {
   // S-03 (2.0): the account's shared command budget (consume_command_rate(actor, false)) and the MCP credential's own; null admits.
   const consumeRate = vi.fn(async (_actorId: string): Promise<number | null> => { order.push('consumeRate'); return null; });
   const consumeMcpRate = vi.fn(async (): Promise<number | null> => { order.push('consumeMcpRate'); return null; });
+  // 2.0.3 (SQL62): the owner Codes tab's store, public.owner_codes(actor, false, input).
+  const codes = vi.fn(async (_actorId: string, input: { action: string }): Promise<unknown> => {
+    order.push('codes');
+    return input.action === 'list' ? { ok: true, items: [campDog, winterPass], codes: [madeCode], madeToday: 3 }
+      : input.action === 'create' ? { ok: true, code: syntheticCode, coupon: madeCode } : { ok: true, coupon: { ...madeCode, revokedAtMs: 1_796_500_000_000 } };
+  });
   const handle = createGameInfoHandler({ allowedOrigins: [origin], verifyOwner, verifyMcp: await createMcpVerifier(mcpToken), edit, feedback,
-    consumeRate, consumeMcpRate });
+    codes, consumeRate, consumeMcpRate });
   const send = (body: unknown, token?: string, from?: string) => handle(new Request('https://api.example/functions/v1/game-info', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(from ? { Origin: from } : {}) }, body: JSON.stringify(body),
   }));
-  return { edit, feedback, handle, send, verifyOwner, consumeRate, consumeMcpRate, order };
+  return { edit, feedback, codes, handle, send, verifyOwner, consumeRate, consumeMcpRate, order };
 }
+/** 2.0.3 (SQL62): a shop item and a code as public.owner_codes answers them, and a synthetic code (never a real one). */
+const campDog = { sku: 'camp-dog', onSale: true, pickable: true, passEndsAtMs: null };
+const winterPass = { sku: 'season-pass-winter', onSale: false, pickable: true, passEndsAtMs: 1_801_440_000_000 };
+const madeCode = { id: '22222222-2222-4222-8222-222222222222', sku: 'camp-dog', maxRedemptions: 1, redemptions: 0, expiresAtMs: 1_797_000_000_000,
+  revokedAtMs: null, createdAtMs: 1_796_400_000_000, note: 'Gift for a tester', byScript: false };
+const syntheticCode = 'CAMP-0000-0000-0000-0000';
 const answerOf = async (response: Response) => [response.status, await response.json()];
 /** One item of the owner's feedback list (M34, M36), as review_feedback returns it. */
 const item = { id: 7, category: 'bug', text: 'The Arena timer shows a wrong number.', details: null, status: 'new', createdAtMs: 1_791_590_400_000,
@@ -282,5 +294,111 @@ describe('Game Info rate budgets (S-03)', () => {
     }
     expect(edit).not.toHaveBeenCalled();
     expect(feedback).not.toHaveBeenCalled();
+  });
+});
+
+// Patch 2.0.3 (SQL62, plan docs/superpowers/plans/2026-12-08-owner-codes-tab.md, Task 3): the owner Codes tab's actions. A verified Game
+// Info editor (the SQL allowlist decides) lists, makes and cancels redeem codes; the MCP credential never, refused before any budget or
+// store call. Each action is parsed with exactly its keys, charged the account's shared command budget before the store, and answered from
+// its expected keys only. A store refusal keeps its status and, for a known field or the daily cap, its reason.
+describe('Game Info codes actions', () => {
+  const list = { tab: 'codes', action: 'list' };
+  const create = { tab: 'codes', action: 'create', sku: 'camp-dog', maxRedemptions: 1, validDays: 7, note: 'Gift for a tester' };
+  const cancel = { tab: 'codes', action: 'cancel', id: madeCode.id };
+
+  it('parses each codes action with exactly its keys', async () => {
+    const { codes, send } = await setup();
+    const edges = { ...create, sku: 'skin:yule-night-watch', maxRedemptions: 1000, validDays: 90, note: `  ${'y'.repeat(200)}  ` };
+    const upper = { ...cancel, id: madeCode.id.toUpperCase() };
+    for (const body of [list, create, cancel, edges, upper]) {
+      expect((await send(body, 'owner-session', origin)).status, JSON.stringify(body).slice(0, 80)).toBe(200);
+    }
+    expect(codes.mock.calls).toEqual([[ownerId, list], [ownerId, create], [ownerId, cancel], [ownerId, edges], [ownerId, upper]]);
+    const { note: _note, ...noNote } = create;
+    for (const bad of [{ ...list, extra: 1 }, { tab: 'codes' }, { tab: 'codes', action: 'grant' }, noNote, { ...create, extra: true },
+      { ...create, maxRedemptions: 1001 }, { ...create, maxRedemptions: 0 }, { ...create, maxRedemptions: 1.5 }, { ...create, maxRedemptions: '1' },
+      { ...create, validDays: 0 }, { ...create, validDays: 91 }, { ...create, validDays: null }, { ...create, note: 'x'.repeat(201) },
+      { ...create, note: '   ' }, { ...create, note: 5 }, { ...create, sku: '' }, { ...create, sku: 5 }, { ...create, sku: 'Camp Dog' },
+      { ...cancel, id: 'not-a-uuid' }, { ...cancel, id: 7 }, { tab: 'codes', action: 'cancel' }, { ...cancel, note: 'x' },
+      { ...list, actorId: ownerId }, { tab: 'codes', action: 'read' }]) {
+      expect((await send(bad, 'owner-session', origin)).status, JSON.stringify(bad).slice(0, 80)).toBe(400);
+    }
+    expect(codes).toHaveBeenCalledTimes(5);
+  });
+
+  it('forbids the MCP credential every codes action before the budget or the store', async () => {
+    const { codes, send, consumeRate, consumeMcpRate, verifyOwner, order } = await setup();
+    for (const body of [list, create, cancel]) {
+      expect(await answerOf(await send(body, mcpToken)), body.action).toEqual([403, { ok: false, code: 'forbidden' }]);
+    }
+    expect(order).toEqual([]);
+    expect(codes).not.toHaveBeenCalled();
+    expect(consumeMcpRate).not.toHaveBeenCalled();
+    expect(consumeRate).not.toHaveBeenCalled();
+    expect(verifyOwner).not.toHaveBeenCalled();
+  });
+
+  it("spends the account's command budget before the store, and a 429 budget stops it", async () => {
+    const { codes, send, consumeRate, order } = await setup();
+    expect((await send(create, 'owner-session', origin)).status).toBe(200);
+    expect(order).toEqual(['verifyOwner', 'consumeRate', 'codes']);
+    expect(consumeRate.mock.calls).toEqual([[ownerId]]);
+    consumeRate.mockResolvedValueOnce(30_000);
+    expect(await answerOf(await send(create, 'owner-session', origin))).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 30_000 }]);
+    consumeRate.mockRejectedValueOnce(Error('database detail'));
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([503, { ok: false, code: 'unavailable' }]);
+    expect(codes).toHaveBeenCalledTimes(1);
+    // A session Auth refuses is charged nothing.
+    expect((await send(list, 'stranger-session', origin)).status).toBe(403);
+    expect(consumeRate).toHaveBeenCalledTimes(3);
+  });
+
+  it('rebuilds list, create and cancel answers from their expected keys only', async () => {
+    const { codes, send } = await setup();
+    const leaky = { ...madeCode, digest: 'ab'.repeat(32), code: syntheticCode };
+    codes.mockResolvedValueOnce({ ok: true, items: [{ ...campDog, price: 1 }, winterPass], codes: [leaky], madeToday: 3, extra: 'x' });
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([200, { ok: true, items: [campDog, winterPass], codes: [madeCode], madeToday: 3 }]);
+    codes.mockResolvedValueOnce({ ok: true, code: syntheticCode, coupon: leaky, digest: 'ab'.repeat(32) });
+    const [status, made] = await answerOf(await send(create, 'owner-session', origin));
+    expect(status).toBe(200);
+    expect(Object.keys(made).sort()).toEqual(['code', 'coupon', 'ok']);
+    // A boolean assertion keeps even a synthetic code's text out of failed diagnostics.
+    expect(made.code === syntheticCode).toBe(true);
+    expect(made.coupon).toEqual(madeCode);
+    codes.mockResolvedValueOnce({ ok: true, coupon: { ...leaky, revokedAtMs: 1_796_500_000_000 }, code: syntheticCode });
+    expect(await answerOf(await send(cancel, 'owner-session', origin))).toEqual([200, { ok: true, coupon: { ...madeCode, revokedAtMs: 1_796_500_000_000 } }]);
+    // A malformed success is unavailable, never passed on.
+    const malformed: [object, unknown][] = [[list, { ok: true, items: 'many', codes: [], madeToday: 0 }],
+      [list, { ok: true, items: [], codes: [{ ...madeCode, note: 5 }], madeToday: 0 }],
+      [list, { ok: true, items: [{ ...winterPass, passEndsAtMs: '1' }], codes: [], madeToday: 0 }], [list, { ok: true, items: [], codes: [], madeToday: -1 }],
+      [create, { ok: true, coupon: madeCode }], [create, { ok: true, code: '', coupon: madeCode }],
+      [create, { ok: true, code: syntheticCode, coupon: { ...madeCode, byScript: 'no' } }],
+      [cancel, { ok: true, coupon: { ...madeCode, revokedAtMs: 'now' } }], [cancel, { ok: true }]];
+    for (const [body, bad] of malformed) {
+      codes.mockResolvedValueOnce(bad);
+      expect(await answerOf(await send(body, 'owner-session', origin)), JSON.stringify(bad).slice(0, 80)).toEqual([503, { ok: false, code: 'unavailable' }]);
+    }
+  });
+
+  it('passes a store refusal through with its status and reason', async () => {
+    const { codes, send } = await setup();
+    const refusals: [object, unknown][] = [
+      [{ ok: false, code: 'invalid', reason: 'after-pass-end' }, [400, { ok: false, code: 'invalid', reason: 'after-pass-end' }]],
+      [{ ok: false, code: 'invalid', reason: 'note-code' }, [400, { ok: false, code: 'invalid', reason: 'note-code' }]],
+      [{ ok: false, code: 'invalid', reason: 'no-pass' }, [400, { ok: false, code: 'invalid', reason: 'no-pass' }]],
+      [{ ok: false, code: 'rate-limited', reason: 'daily-cap' }, [429, { ok: false, code: 'rate-limited', reason: 'daily-cap' }]],
+      [{ ok: false, code: 'not-found' }, [404, { ok: false, code: 'not-found' }]],
+      [{ ok: false, code: 'conflict' }, [409, { ok: false, code: 'conflict' }]],
+      [{ ok: false, code: 'forbidden' }, [403, { ok: false, code: 'forbidden' }]],
+      [{ ok: false, code: 'invalid', reason: 'database detail' }, [400, { ok: false, code: 'invalid' }]],
+      [{ ok: false, code: 'invalid', reason: 7 }, [400, { ok: false, code: 'invalid' }]],
+      [{ ok: false, code: 'secret' }, [503, { ok: false, code: 'unavailable' }]],
+    ];
+    for (const [refusal, answer] of refusals) {
+      codes.mockResolvedValueOnce(refusal);
+      expect(await answerOf(await send(create, 'owner-session', origin)), JSON.stringify(refusal)).toEqual(answer);
+    }
+    codes.mockRejectedValueOnce(Error('database detail'));
+    expect(await answerOf(await send(list, 'owner-session', origin))).toEqual([503, { ok: false, code: 'unavailable' }]);
   });
 });

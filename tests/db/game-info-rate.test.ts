@@ -59,6 +59,7 @@ describe('Game Info rate budget (S-03)', () => {
       verifyOwner: makeVerifier(anonymous),
       edit: (actorId, mcp, input) => rpc('edit_game_info', { actor_id: actorId, mcp, input }),
       feedback: (actorId, mcp, input) => rpc('review_feedback', { actor_id: actorId, mcp, input }),
+      codes: (actorId, input) => rpc('owner_codes', { actor_id: actorId, mcp: false, input }),
       consumeRate: async actorId => await rpc('consume_command_rate', { actor_id: actorId, is_creation: false }) as number | null,
       consumeMcpRate: async () => await rpc('consume_mcp_rate', {}) as number | null });
     const call = async (body: unknown, authorization: string, origin: string | null = null) => {

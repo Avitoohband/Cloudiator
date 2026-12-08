@@ -87,6 +87,7 @@ async function ownerEndpoint() {
     feedback: async (actorId, mcp, input) => { calls.push([actorId, mcp, input]);
       const { data, error } = await admin.rpc('review_feedback', { actor_id: actorId, mcp, input });
       if (error) throw Error('Feedback store unavailable'); return data; },
+    codes: async () => { throw Error('Redeem codes are not part of this test'); },
     consumeRate: async actorId => {
       const { data, error } = await admin.rpc('consume_command_rate', { actor_id: actorId, is_creation: false });
       if (error) throw Error('Rate budget unavailable'); return data as number | null; },

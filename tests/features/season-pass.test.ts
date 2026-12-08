@@ -133,6 +133,19 @@ describe('Season pass client reads', () => {
     expect(parseSeasonPass({ ...wire, season: season('2027-03-08T00:00:00+00:00', '2027-03-15T00:00:00+00:00') }).season)
       .toMatchObject({ endsAt: '2027-03-08T00:00:00+00:00' });
   });
+
+  it('reads the extended Winter pass on 8 December: 55 days left and up to 92 claimed, as the live server sends them', () => {
+    // Would catch: day counts still capped at 28, which made the live game call the extended pass unavailable (8 Dec 2026, 13:13 UTC).
+    const season = { ...wire.season, startsAt: '2026-12-06T00:00:00+00:00', salesEndAt: '2027-01-02T00:00:00+00:00',
+      endsAt: '2027-02-01T00:00:00+00:00', claimsEndAt: '2027-02-08T00:00:00+00:00' };
+    const live = parseSeasonPass({ ...wire, season, phase: 'sale', remainingDays: 55, progress: wire.progress && { ...wire.progress, claimedDays: 3 } });
+    expect(live).toMatchObject({ phase: 'sale', remainingDays: 55 });
+    if (wire.progress) expect(live.progress?.claimedDays).toBe(3);
+    expect(parseSeasonPass({ ...wire, season, remainingDays: 92 }).remainingDays).toBe(92);
+    if (wire.progress) expect(parseSeasonPass({ ...wire, season, progress: { ...wire.progress, claimedDays: 57 } }).progress?.claimedDays).toBe(57);
+    expect(() => parseSeasonPass({ ...wire, season, remainingDays: 93 })).toThrow();
+    if (wire.progress) expect(() => parseSeasonPass({ ...wire, season, progress: { ...wire.progress, claimedDays: 93 } })).toThrow();
+  });
 });
 
 describe('Season pass Looks', () => {

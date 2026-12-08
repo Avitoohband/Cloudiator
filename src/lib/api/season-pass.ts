@@ -41,7 +41,9 @@ export const isSeasonBanner = (value: unknown): value is SeasonBanner => isSeaso
 
 const phases: readonly Phase[] = ['empty', 'sale', 'active', 'grace', 'archived'];
 const dayMs = 86_400_000;
-const passLength = (ms: number) => ms % dayMs === 0 && ms >= 28 * dayMs && ms <= 92 * dayMs;
+/** The longest pass (SQL61's season_passes_check): its days left and claimed days are at most this. */
+const MAX_PASS_DAYS = 92;
+const passLength = (ms: number) => ms % dayMs === 0 && ms >= 28 * dayMs && ms <= MAX_PASS_DAYS * dayMs;
 /** The number of days a parsed pass runs, from its start to its end (28 to 92). */
 export const seasonDays = (season: { startsAt: string; endsAt: string }) => (Date.parse(season.endsAt) - Date.parse(season.startsAt)) / dayMs;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -67,7 +69,7 @@ function parseRewards(value: unknown): SeasonReward[] {
 /** Accept only the published seven milestones and the bounded server-calculated progress. */
 export function parseSeasonPass(raw: unknown): SeasonPass {
   if (!record(raw) || !phases.includes(raw.phase as Phase) || !utcDate(raw.utcDay)
-    || !integer(raw.remainingDays, 28) || typeof raw.checkoutOpen !== 'boolean') throw unavailable();
+    || !integer(raw.remainingDays, MAX_PASS_DAYS) || typeof raw.checkoutOpen !== 'boolean') throw unavailable();
   const { utcDay, checkoutOpen, remainingDays } = raw, phase = raw.phase as Phase;
   if (phase === 'empty') {
     if (raw.season !== null || raw.progress !== null || remainingDays !== 0) throw unavailable();
@@ -85,7 +87,7 @@ export function parseSeasonPass(raw: unknown): SeasonPass {
   let progress: SeasonPass['progress'] = null;
   if (raw.progress !== null) {
     const p = raw.progress;
-    if (!record(p) || !integer(p.claimedDays, 28) || typeof p.dayClaimable !== 'boolean' || typeof p.claimedToday !== 'boolean'
+    if (!record(p) || !integer(p.claimedDays, MAX_PASS_DAYS) || typeof p.dayClaimable !== 'boolean' || typeof p.claimedToday !== 'boolean'
       || (p.access !== 'none' && p.access !== 'active' && p.access !== 'revoked') || !Array.isArray(p.rewards)) throw unavailable();
     const rows: unknown[] = p.rewards;
     progress = { claimedDays: p.claimedDays, dayClaimable: p.dayClaimable, claimedToday: p.claimedToday, access: p.access,

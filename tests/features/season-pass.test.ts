@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isSeasonBanner, isSeasonPet, parseSeasonPass, SEASON_REWARDS } from '../../src/lib/api/season-pass';
+import { isSeasonBanner, isSeasonPet, parseSeasonPass, seasonDays, SEASON_REWARDS } from '../../src/lib/api/season-pass';
 import { PASS_TEXT, outOfReachLine, reachableMilestones, seasonReady, seasonUtcBoundary } from '../../src/features/season-pass/season-pass-text';
 import { looksCommand, looksFor } from '../../src/features/character/looks';
 import { ownerLooksOf, publicLooksOf } from '../../src/lib/api/looks';
@@ -115,6 +115,23 @@ describe('Season pass client reads', () => {
     expect(() => parseSeasonPass({ ...wire, season: backwards, progress: null })).toThrow();
     const offBoundary = { ...early, salesEndAt: '2027-01-01T06:00:00+00:00' };
     expect(() => parseSeasonPass({ ...wire, season: offBoundary, progress: null })).toThrow();
+  });
+
+  // Patch 2.0.2, 8 December (SQL61): a pass may run 28 to 92 whole days, so the Winter pass can run to 31 January.
+  it('accepts a pass of 28 to 92 whole days, counts its days, and refuses a shorter, longer or part-day one', () => {
+    const season = (endsAt: string, claimsEndAt: string) => ({ ...wire.season, startsAt: '2026-12-06T00:00:00+00:00',
+      salesEndAt: '2027-01-02T00:00:00+00:00', endsAt, claimsEndAt });
+    const winter = parseSeasonPass({ ...wire, season: season('2027-02-01T00:00:00+00:00', '2027-02-08T00:00:00+00:00') });
+    expect(winter.season?.endsAt).toBe('2027-02-01T00:00:00+00:00');
+    expect(seasonDays(winter.season!)).toBe(57);
+    expect(PASS_TEXT.dayCount(26, 57)).toBe('26 of 57 days claimed');
+    expect(seasonDays(parseSeasonPass(wire).season!)).toBe(28);
+    for (const [endsAt, claimsEndAt] of [['2027-01-03T00:00:00+00:00', '2027-01-10T00:00:00+00:00'],
+      ['2027-03-09T00:00:00+00:00', '2027-03-16T00:00:00+00:00'], ['2027-02-01T12:00:00+00:00', '2027-02-08T12:00:00+00:00']]) {
+      expect(() => parseSeasonPass({ ...wire, season: season(endsAt, claimsEndAt) }), endsAt).toThrow();
+    }
+    expect(parseSeasonPass({ ...wire, season: season('2027-03-08T00:00:00+00:00', '2027-03-15T00:00:00+00:00') }).season)
+      .toMatchObject({ endsAt: '2027-03-08T00:00:00+00:00' });
   });
 });
 

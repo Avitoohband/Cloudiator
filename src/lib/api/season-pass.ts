@@ -41,6 +41,9 @@ export const isSeasonBanner = (value: unknown): value is SeasonBanner => isSeaso
 
 const phases: readonly Phase[] = ['empty', 'sale', 'active', 'grace', 'archived'];
 const dayMs = 86_400_000;
+const passLength = (ms: number) => ms % dayMs === 0 && ms >= 28 * dayMs && ms <= 92 * dayMs;
+/** The number of days a parsed pass runs, from its start to its end (28 to 92). */
+export const seasonDays = (season: { startsAt: string; endsAt: string }) => (Date.parse(season.endsAt) - Date.parse(season.startsAt)) / dayMs;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const integer = (value: unknown, max: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max;
 const utcDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value)
@@ -74,7 +77,8 @@ export function parseSeasonPass(raw: unknown): SeasonPass {
   if (!record(season) || !isPaymentUuid(season.id) || typeof season.title !== 'string' || !/^[^\u0000-\u001f\u007f]{1,60}$/.test(season.title)
     || !isSeasonPassSku(season.sku) || !boundary(season.startsAt) || !boundary(season.salesEndAt) || !boundary(season.endsAt)
     || !boundary(season.claimsEndAt) || !integer(season.amountMinor, 1_000_000) || !season.amountMinor || season.currency !== 'USD'
-    || Date.parse(season.endsAt) - Date.parse(season.startsAt) !== 28 * dayMs
+    // A pass runs 28 to 92 whole days (2.0.2, 8 December, SQL61: the Winter pass was extended to 31 January).
+    || !passLength(Date.parse(season.endsAt) - Date.parse(season.startsAt))
     || !(Date.parse(season.salesEndAt) > Date.parse(season.startsAt) && Date.parse(season.endsAt) - Date.parse(season.salesEndAt) >= 2 * dayMs)
     || Date.parse(season.claimsEndAt) - Date.parse(season.endsAt) !== 7 * dayMs) throw unavailable();
   const rewards = parseRewards(season.rewards);

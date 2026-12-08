@@ -1,4 +1,4 @@
-import { skuName, type CoreSku, type Sku } from '@contracts/payments';
+import { isSeasonPassSku, skuName, type CoreSku, type Sku } from '@contracts/payments';
 import { isSkinSku } from '@domain/skins';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { Section } from '../paging/SectionPager';
@@ -60,8 +60,10 @@ export const renownConfirm = (available: number, capacity: number, price: number
 export function supporterReadKey(owner: OwnerState | null): string {
   return owner ? JSON.stringify([owner.gladiatorId, owner.inventoryCapacity, !!owner.looks, owner.looks?.bagSlotsBought ?? null, [...new Set(owner.looks?.owned ?? [])].sort()]) : 'none';
 }
-export function couponSuccess(sku: CoreSku, capacity: number): string {
+export function couponSuccess(sku: Sku, capacity: number): string {
+  // A code may hold any shop item since 2.0.2 (8 December, SQL61): a Winter pass opens from the gift button, not Looks.
   return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
+    : isSeasonPassSku(sku) ? `Coupon redeemed: ${skuName(sku)}. Open the gift button and choose Season pass.`
     : `Coupon redeemed: ${skuName(sku)}. Choose it in My gladiator ›`;
 }
 export function couponError(code: string): string {

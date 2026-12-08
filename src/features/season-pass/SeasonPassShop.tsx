@@ -3,7 +3,7 @@ import type { OwnerState } from '@contracts/reads';
 import { isSeasonPassSku, skuName, type Sku } from '@contracts/payments';
 import type { GameGateway } from '@/lib/api/gateway';
 import { formatPrice, type SupporterShopRead } from '@/lib/api/payments';
-import { SEASON_REWARDS, type SeasonPass, type SeasonReward } from '@/lib/api/season-pass';
+import { SEASON_REWARDS, seasonDays, type SeasonPass, type SeasonReward } from '@/lib/api/season-pass';
 import { RewardPreview, SeasonReadError, SeasonSignIn } from './SeasonPassCard';
 import { PASS_TEXT as TEXT, outOfReachLine, passPrice, reachableMilestones, seasonUtcBoundary } from './season-pass-text';
 import { useCheckout, type PayPalReturn } from '../supporter/useCheckout';
@@ -66,7 +66,7 @@ export function SeasonProduct({ pass, sku = pass?.season?.sku, focus, onBack, ch
       {!offer && <>
         <p>{TEXT.accountBound}</p>
         <p>Sales end {seasonUtcBoundary(season.salesEndAt, pass.utcDay)}</p>
-        {pass.progress && <p>{TEXT.dayCount(pass.progress.claimedDays)}</p>}
+        {pass.progress && <p>{TEXT.dayCount(pass.progress.claimedDays, seasonDays(season))}</p>}
       </>}
     </>}
     {children}

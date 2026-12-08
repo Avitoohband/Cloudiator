@@ -91,6 +91,9 @@ describe('approved Supporter shop words', () => {
     expect(bagSlotsLine(1, 70)).toBe('Bought 1 of 3: your bag has 70 slots.'); expect(bagSlotsLine(3, 90)).toBe('Bought 3 of 3: your bag has 90 slots.');
     expect(couponSuccess('bag-slots', 70)).toBe('Coupon redeemed: +10 bag slots. Your bag now has 70 slots.');
     expect(couponSuccess('camp-dog', 60)).toBe('Coupon redeemed: Camp dog. Choose it in My gladiator ›');
+    // 2.0.2, 8 December (SQL61): a code may hold the Winter pass or a skin.
+    expect(couponSuccess('season-pass-winter', 60)).toBe('Coupon redeemed: Winter pass cosmetic track. Open the gift button and choose Season pass.');
+    expect(couponSuccess('skin:yule-night-watch', 60)).toBe('Coupon redeemed: Yule Night Watch. Choose it in My gladiator ›');
     expect(couponError('not-found')).toBe('That code is not valid. Check it and try again.');
     expect(couponError('redeemed')).toBe('You already used this code.'); expect(couponError('owned')).toBe('You already have this, so the code was not used.');
     expect(couponError('daily-limit')).toBe('Too many tries today. Try again tomorrow.'); expect(couponError('action-limit')).toBe(ACTION_LIMIT_TEXT);

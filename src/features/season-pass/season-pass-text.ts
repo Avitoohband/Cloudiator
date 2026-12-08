@@ -17,7 +17,7 @@ export const PASS_TEXT = {
   dayClaimed: `Day claimed. Come back after ${utcClockText(0, 0, '24')}.`,
   claimError: 'We couldn’t confirm your claim. Try again.',
   dayNote: 'Claim one day at a time. Missed days don’t reset your progress.',
-  dayCount: (days: number) => `${days} of 28 days claimed`,
+  dayCount: (days: number, total: number) => `${days} of ${total} days claimed`,
   trackNote: 'Days you’ve already claimed count for both tracks.',
   claimReward: 'Claim reward',
   claimed: 'Claimed',

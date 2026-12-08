@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { SEASON_REWARDS, type SeasonMilestone, type SeasonPass, type SeasonReward, type SeasonTrack } from '@/lib/api/season-pass';
+import { SEASON_REWARDS, seasonDays, type SeasonMilestone, type SeasonPass, type SeasonReward, type SeasonTrack } from '@/lib/api/season-pass';
 import { AtlasIcon } from '../shops/ShopArt';
 import { GoogleMark, SIGN_IN_NOT_STARTED, useGoogleSignIn } from '../auth/SignIn';
 import { PASS_TEXT as TEXT, passPrice, seasonUtcBoundary } from './season-pass-text';
@@ -143,8 +143,8 @@ export function SeasonPassDialog({ id, giftId, navigation, view, track, selectTr
           <p>Ends {seasonUtcBoundary(season.endsAt, pass.utcDay)}</p>
           {closingText(pass) && <p className={styles.notice}>{closingText(pass)}</p>}
           {claim && progress && <div className={styles.progress}>
-            <strong>{TEXT.dayCount(progress.claimedDays)}</strong>
-            <progress value={progress.claimedDays} max={28} aria-label={TEXT.dayCount(progress.claimedDays)} />
+            <strong>{TEXT.dayCount(progress.claimedDays, seasonDays(season))}</strong>
+            <progress value={progress.claimedDays} max={seasonDays(season)} aria-label={TEXT.dayCount(progress.claimedDays, seasonDays(season))} />
             {(progress.dayClaimable || claim.pending === 'day') ? <button type="button" className={`${styles.button} ${styles.primary}`}
               data-season-claim="day" aria-disabled={claim.pending !== null || undefined} aria-busy={claim.pending === 'day' || undefined}
               onClick={() => void claim.claim('day')}>{claim.pending === 'day' ? TEXT.claiming : TEXT.claimDay}</button>

@@ -77,6 +77,9 @@ describe('payments UI review regressions', () => {
     const html = markup(createElement(CouponSuccessLine, { sku: 'camp-dog', capacity: 60, openLooks: () => {} }));
     expect(html.replace(/<[^>]*>/g, '')).toBe('Coupon redeemed: Camp dog. Choose it in My gladiator ›');
     expect(/<button[^>]*>Choose it in My gladiator ›<\/button>/.test(html)).toBe(true);
+    // 2.0.2, 8 December (SQL61): a Winter pass code names where the pass opens, with no Looks button.
+    const pass = markup(createElement(CouponSuccessLine, { sku: 'season-pass-winter', capacity: 60, openLooks: () => {} }));
+    expect(pass).toBe('Coupon redeemed: Winter pass cosmetic track. Open the gift button and choose Season pass.');
   });
   it('uses the catalog renown price throughout the confirmation (Minor 9)', () => {
     expect(renownConfirm(800, 60, 475)).toBe('475 renown from your available renown (800). Your bag grows from 60 to 70 slots.');

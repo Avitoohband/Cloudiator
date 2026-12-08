@@ -114,7 +114,7 @@ async function reapplyEconomy() {
     [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
-    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack']] as const;
+    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');

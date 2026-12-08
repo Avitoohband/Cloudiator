@@ -678,6 +678,55 @@ describe('Season pass (SQL40)', () => {
       expect(code.slice(end, shipped[i + 1]?.start ?? code.length).match(/^(?:revoke|grant) [^;]*;/gm), name).toEqual(own);
     });
   });
+
+  it('ships M53 completed from 61-codes-any-item.sql: its constraints verbatim, the pass guard with its ACL, then the reload', () => {
+    // Would catch: a migration that drifts from the tested source, deparses a CHECK, loses the guard's ACL, or adds any other statement.
+    const dir = new URL('../../supabase/migrations/', import.meta.url);
+    const all = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+    const files = all.filter(name => name.endsWith('_codes_any_item.sql'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d{14}_codes_any_item\.sql$/);
+    // The 53rd migration, after M52 (potion stacks).
+    expect(all[51]).toBe('20261206090558_potion_stack.sql');
+    expect(all[52]).toBe(files[0]);
+    const m53 = readFileSync(new URL(files[0], dir), 'utf8');
+    expect(m53).not.toContain('\r');
+    const source = readFileSync(new URL('../../supabase/sql/61-codes-any-item.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const header = m53.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+    for (const token of ['Supabase CLI 2.120.0', 'db pull codes_any_item --local --schema public,private --diff-engine pg-delta --yes',
+      'supabase/sql/61-codes-any-item.sql', 'M01-M52']) expect(header, token).toContain(token);
+
+    // SET LOCAL, then the source's sections 1-3 verbatim: the five constraint statements as the source writes them.
+    const sections = source.match(/\n(-- 1\. Codes for any catalog item\.\nalter table [^]*?\n)\n-- 4\. Extending a running pass\./)![1];
+    expect(sections.match(/^alter table [^;]*;/gm)).toHaveLength(5);
+    for (const token of ['drop constraint if exists coupons_legacy_sku_check', "(left(sku,12)<>'season-pass-' or source in ('paypal','coupon'))",
+      "or source in ('paypal','coupon') or (source='season-pass' and sku='skin:frostbell-legionary')",
+      "ends_at>=starts_at+interval '672 hours' and ends_at<=starts_at+interval '2208 hours'"]) expect(sections, token).toContain(token);
+    const set = 'SET local check_function_bodies = off;\n\n';
+    const prefix = header + '\n' + set + "-- Completion 2: the source's sections 1-3, verbatim.\n" + sections + '\n';
+    expect(m53.startsWith(prefix)).toBe(true);
+    const rest = m53.slice(prefix.length);
+    const blank = (text: string) => text.replace(/--[^\n]*/g, comment => ' '.repeat(comment.length));
+
+    // The guard, its body character for character the source block's, then the block's one ACL statement, then the reload, last.
+    const block = source.match(/\n-- BEGIN SQL61 RESTATEMENTS\n([^]*?)-- END SQL61 RESTATEMENTS\n/)![1];
+    const definitions = (text: string) => [...text.matchAll(/^create (?:or replace )?function "?(\w+)"?\."?(\w+)"?\s*\([^]*?\bas\s+(\$\w*\$)([^]*?)\3\s*;/gim)]
+      .map(match => ({ name: `${match[1]}.${match[2]}`, body: match[4], end: match.index! + match[0].length }));
+    const [expected] = definitions(block), shipped = definitions(rest);
+    expect(definitions(block)).toHaveLength(1);
+    expect(expected.name).toBe('private.guard_season_pass');
+    expect(shipped.map(({ name }) => name)).toEqual(['private.guard_season_pass']);
+    expect(blank(rest).match(/^create (?:or replace )?function /gim)).toHaveLength(1);
+    expect(shipped[0].body).toBe(expected.body);
+    expect(shipped[0].body).toContain("raise exception 'a published Season pass can only be extended, while its sale runs';");
+    const acl = block.match(/^(?:revoke|grant) [^;]*;/gm)!;
+    expect(acl).toEqual(['revoke all on function private.guard_season_pass() from public,anon,authenticated,service_role;']);
+    const after = blank(rest.slice(shipped[0].end));
+    expect(after.match(/^(?:revoke|grant) [^;]*;/gm)).toEqual(acl);
+    expect(after.replace(acl[0], '').trim()).toBe("notify pgrst, 'reload schema';");
+    expect(after.indexOf(acl[0])).toBeLessThan(after.indexOf('notify pgrst'));
+    expect(blank(rest.slice(0, rest.search(/^CREATE OR REPLACE FUNCTION /m))).trim()).toBe('');
+  });
 });
 
 // Patch 2.0.2 (SQL58 part 1): a Winter pass worth buying. Winter Supporter, a title, at 1 claimed day and the Frostbell Legionary, the

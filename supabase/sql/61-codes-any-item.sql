@@ -54,6 +54,8 @@ alter table private.season_passes drop constraint if exists season_passes_check,
 
 -- 4. Extending a running pass. Latest source: 58-winter-pass-daily-reward.sql (private.guard_season_pass). A complete pass has
 -- seven milestones. ACL as 40-season-pass.sql states it.
+-- tests/db/economy.test.ts reapplyEconomy() re-commits SQL56's and SQL58's blocks, which hold the older guard, so it ends with this one.
+-- BEGIN SQL61 RESTATEMENTS
 create or replace function private.guard_season_pass() returns trigger
 language plpgsql security invoker set search_path='' as $$
 begin
@@ -87,3 +89,4 @@ begin
   return new;
 end $$;
 revoke all on function private.guard_season_pass() from public,anon,authenticated,service_role;
+-- END SQL61 RESTATEMENTS

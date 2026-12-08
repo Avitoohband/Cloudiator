@@ -483,6 +483,21 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await receipts(owner)).toEqual([]);
   });
 
+  it('refuses a code for a Season pass reward, which only claimed days give (2.0.2, SQL61)', async () => {
+    for (const sku of ['christmas-deer', 'ember-hound', 'oak-banner', 'winter-supporter']) {
+      await expect(sql`select private.create_coupon(null,${sku},1,
+        floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Reward code test')`, sku).rejects.toMatchObject({ code: '23503' });
+    }
+  });
+
+  it('answers owned for a Winter pass code when the account already holds the pass (2.0.2, SQL61)', async () => {
+    const owner = await fighter();
+    const first = await issue('season-pass-winter'), second = await issue('season-pass-winter');
+    expect(await redeem(owner, first)).toEqual(granted('season-pass-winter'));
+    expect(await redeem(owner, second)).toEqual(owned);
+    expect(await uses(second)).toEqual([{ redemptions: 0 }]);
+  });
+
   it('takes an item back with revoke_entitlement', async () => {
     const owner = await fighter();
     const banner = await issue('supporter-banner');

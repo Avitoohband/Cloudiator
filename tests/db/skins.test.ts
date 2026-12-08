@@ -234,11 +234,16 @@ describe('account-owned skins (SQL41)', () => {
     await expectPublishedSkin(owner, null);
   });
 
-  it('blocks issuing coupons or Renown entitlements for skin SKUs', async () => {
+  it('grants a skin from a code (2.0.2, SQL61) and still blocks Renown entitlements for skin SKUs', async () => {
     const owner = await fighter();
     const sku = skuOf(skinIds[0]);
-    await expect(sql`select private.create_coupon(null,${sku},1,
-      floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Skin test')`).rejects.toMatchObject({ code: '23514' });
+    const [coupon] = await sql`select code from private.create_coupon(null,${sku},1,
+      floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Skin test')`;
+    const redeemed = await database.redeemCoupon({ userId: owner.id }, { kind: 'redeem-coupon', operationId: randomUUID(), code: coupon.code });
+    expect(redeemed).toMatchObject({ ok: true, value: { sku } });
+    expect(await sql`select source,status from public.entitlements where owner_id=${owner.id} and sku=${sku}`)
+      .toEqual([{ source: 'coupon', status: 'active' }]);
+    expect(await setLooks(owner, { skin: skinIds[0] })).toMatchObject({ ok: true });
     await expect(sql`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
       values(${owner.id},${sku},1,'renown',0)`).rejects.toMatchObject({ code: '23514' });
   });

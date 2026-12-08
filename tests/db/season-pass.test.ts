@@ -378,7 +378,7 @@ describe('Season pass (SQL40)', () => {
     });
   });
 
-  it('keeps published dates and rewards immutable and reserves access for verified payment', async () => {
+  it('keeps published dates and rewards immutable and reserves access for verified payment or a code', async () => {
     const owner = await fighter();
     await scenario(async (q, seasonId) => {
       await expect(q.savepoint(nested => nested`update private.season_passes set version=2 where id=${seasonId}::uuid`))
@@ -387,8 +387,6 @@ describe('Season pass (SQL40)', () => {
         where season_id=${seasonId}::uuid and milestone_id='oak-banner'`)).rejects.toMatchObject({ code: 'P0001' });
       await expect(q.savepoint(nested => nested`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
         values(${owner.id}::uuid,${sku},1,'renown',0)`)).rejects.toMatchObject({ code: '23514' });
-      await expect(q.savepoint(nested => nested`select * from private.create_coupon('CAMP-ZZ99-YYYY-ZZZZ-YYYY',${sku},1,${start},'test')`))
-        .rejects.toMatchObject({ code: '23514' });
       await expect(q.savepoint(nested => nested`insert into public.entitlements(owner_id,sku,slot,source,granted_at_ms)
         values(${owner.id}::uuid,'oak-banner',1,'renown',0)`)).rejects.toMatchObject({ code: '23514' });
     });
@@ -534,6 +532,57 @@ describe('Season pass (SQL40)', () => {
     } catch (error) {
       if (error !== rollbackOnly) throw error;
     }
+  });
+
+  // Patch 2.0.2, 8 December (SQL61, M53): a code may hold the Winter pass, and a running pass can be extended.
+  it('code_grants_pass: a Winter pass code opens the cosmetic track like a purchase, once per account', async () => {
+    const owner = await fighter();
+    await scenario(async (q, seasonId) => {
+      await earnDays(q, owner, seasonId, 7);
+      const [coupon] = await q`select code from private.create_coupon(null,${sku},2,
+        floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Pass code test')`;
+      const redeem = async () => {
+        const operationId = randomUUID();
+        const [row] = await q`select public.redeem_coupon(${owner.id}::uuid,${operationId}::uuid,
+          ${q.json({ command: { kind: 'redeem-coupon', operationId, code: coupon.code } })}::jsonb) as result`;
+        return row.result;
+      };
+      expect(await redeem()).toMatchObject({ ok: true, value: { sku } });
+      expect(await q`select source,status from public.entitlements where owner_id=${owner.id}::uuid and sku=${sku}`)
+        .toEqual([{ source: 'coupon', status: 'active' }]);
+      expect(await state(q, owner.id)).toMatchObject({ progress: { access: 'active', claimedDays: 7 } });
+      expect(await command(q, owner.id, request(owner, seasonId, 'ember-banner'))).toMatchObject(receipt(seasonId, 'ember-banner'));
+      expect(await redeem()).toEqual({ ok: false, code: 'redeemed' });
+    });
+  });
+
+  it('pass_extension: a published pass runs 28 to 92 days and can only be extended, while its sale runs', async () => {
+    const owner = await fighter();
+    const utc = (offset: number) => date(offset).replace('.000Z', 'Z');
+    await scenario(async (q, seasonId) => {
+      const extend = (n: TransactionSql, salesEnd: number, ends: number, extraMs = 0) => n`update private.season_passes
+        set sales_end_at=${date(salesEnd)}::timestamptz, ends_at=${date(ends, extraMs)}::timestamptz,
+        claims_end_at=${date(ends + 7, extraMs)}::timestamptz where id=${seasonId}::uuid returning id`;
+      await expect(q.savepoint(n => extend(n, 27, 93)), '93 days').rejects.toMatchObject({ code: '23514' });
+      await expect(q.savepoint(n => extend(n, 27, 56, 3_600_000)), 'not a midnight').rejects.toMatchObject({ code: '23514' });
+      await expect(q.savepoint(n => extend(n, 56, 57)), 'sale within 2 days of the end').rejects.toMatchObject({ code: '23514' });
+      await expect(q.savepoint(n => extend(n, 25, 57)), 'earlier sale end').rejects.toMatchObject({ code: 'P0001' });
+      await expect(q.savepoint(n => n`update private.season_passes set starts_at=${date(1)}::timestamptz,
+        sales_end_at=${date(27)}::timestamptz, ends_at=${date(57)}::timestamptz, claims_end_at=${date(64)}::timestamptz
+        where id=${seasonId}::uuid`), 'start moved').rejects.toMatchObject({ code: 'P0001' });
+      await clock(q, 25, dayMs - 1);
+      expect(await extend(q, 27, 57)).toHaveLength(1);
+      expect(await state(q)).toMatchObject({ phase: 'sale', season: { startsAt: utc(0), salesEndAt: utc(27), endsAt: utc(57),
+        claimsEndAt: utc(64) } });
+      await expect(q.savepoint(n => extend(n, 27, 52)), 'shorter end').rejects.toMatchObject({ code: 'P0001' });
+      await clock(q, 27);
+      await expect(q.savepoint(n => extend(n, 28, 60)), 'after the sale').rejects.toMatchObject({ code: 'P0001' });
+      await clock(q, 40);
+      expect(await state(q)).toMatchObject({ phase: 'active', remainingDays: 17 });
+      expect(await command(q, owner.id, request(owner, seasonId))).toMatchObject(receipt(seasonId));
+      await clock(q, 57);
+      expect(await state(q)).toMatchObject({ phase: 'grace' });
+    });
   });
 
   it('refund_revokes_deer_and_clears_worn_pet: a pass refund takes the Ember hound and the deer and clears a worn deer', async () => {

@@ -1818,6 +1818,25 @@ switch `21424cbf`/`f47b14ca`). Evidence: parent `logs/p203-release-20261206/` (g
   "Use Regular schedule".
 - **Not done:** the Wiki/Future Updates drafts (schedule text rewritten, potions still "up to 10" in the Wiki) are not published.
 
+## Sell or salvage several, Showoff fix and two focus fixes deployed — 2026-12-08
+
+Avi's go (2026-12-07 form): "Release after the gate (Recommended)". Client only, no database or Edge change. Candidate
+`c0c98535` (claude/2.0): one Sell or salvage box with a shared Quantity and Max (`e08b3c8c`, `5ef8bfc8`), the level-30
+Showoff card's worn gear (`4b55a763`), and two fixes the gate found. Evidence: parent `logs/salvage-many-20261207/`.
+
+- **Gate runs.** Run 1: infrastructure (Docker down). Run 2 on `5876907d`: 11/12, mobile `release.spec.ts` "dismissed by
+  keyboard (Enter on Not now)": the creation dialog dismissed itself on the native close event, which arrives after
+  close(), so an offer pressed in between was undone (isolated 20/20 failing). Fixed `ae313106` (dismissal in close());
+  new case failed first on both projects; 13 creation specs 416 passed. Run 3 on `668a2069`: 11/12, `raids.spec.ts`
+  Cancel raid focus on both projects: the focus check's frame could come before React drew the list (isolated 1 of 6).
+  Fixed `c0c98535` (check from an effect after the outcome is drawn); new case failed 1 of 4 first, 40/40 after; raid
+  and schedule specs 70 passed. Run 4 on `c0c98535`: PASSED 12/12 (db 1,158 passed; one db run discarded and rerun
+  because the Edge container was recreated, as the gate guide requires).
+- **Client 08:12:40 UTC:** release `0a0c53a7..c0c98535` (fast-forward). Pages deployment
+  `f47e6e86-6616-411c-be97-970c7ddcaa6d` success at 08:14:57 UTC; canonical `/` and `/game/` asset paths (24) equal the
+  deployment's; 3 new paths vs the baseline, one of whose JS holds "Sell or salvage" and "Raid cancelled".
+- **Not done:** the Wiki and Future Updates drafts are not published.
+
 ## 2.0.2 film fixes deployed — 2026-12-05
 
 Four client bugs seen while filming the 2.0.2 patch film, fixed in `7afb14ea` and pushed to `release` on Avi's go

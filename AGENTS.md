@@ -913,6 +913,25 @@ in progress and caps it at level 30 and 140 points; 1,118/1,118 DB tests passed
 locally and the hosted switch ran at 17:45 UTC. The precheck itself is adopted,
 not yet tested on a release.
 
+# Widened limits in live data - persistent project override
+
+Avi approved this supplement on 2026-12-08 for
+`superpowers:verification-before-completion`, **The Gate Function**. Keep vendor
+skill caches unchanged.
+
+Before a production data change that widens a limit (a longer pass, a bigger
+stack, a higher cap), find every client parser and display that reads the field,
+and add a test that feeds them the widened live values. It must fail first if a
+reader still holds the old bound. Ship that client before the data change.
+
+Observed in the M53 release (2026-12-08): the database accepted a 28-92 day
+pass, but the client still read at most 28 days left or claimed, because every
+test pass ran exactly 28 days. Extending the live Winter pass to 57 days made it
+unavailable for every player for about 14 minutes. Tested fix: `97d0a6ed` reads
+up to 92 days; its test failed first and passed after, and the live pass then
+showed "3 of 57 days". The rule as a general practice is adopted, not yet
+tested on a release.
+
 # Browser timeouts only on the GitHub runner - persistent project override
 
 Avi approved this supplement on 2026-12-02 for `superpowers:systematic-debugging`,

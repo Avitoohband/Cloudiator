@@ -270,6 +270,15 @@ gate of record keeps Playwright's default worker count. A sharded run already us
 - **Evidence:** `.superpowers/ci-swiftshader-20261202/` in the Design worktree holds the probe, the emulation config,
   the pinning runner and every log.
 
+## Widened limits in live data
+
+Avi approved this rule on 2026-12-08 (AGENTS.md, "Widened limits in live data"). A gate run only proves the values its
+tests use. Before a production data change widens a limit (a longer pass, a bigger stack, a higher cap), find every
+client parser and display that reads the field, add a test with the widened live values that fails first, and ship
+that client before the data change. In the M53 release every test pass ran exactly 28 days, so the gate passed. The
+client then refused the extended 57-day Winter pass for about 14 minutes, until `97d0a6ed`; see
+[the release record](release-evidence.md).
+
 ## Parallel work
 
 Separate git worktrees have separate `.next` directories. They may run gates at the same time as long as each uses its own Playwright port and its own static server port.

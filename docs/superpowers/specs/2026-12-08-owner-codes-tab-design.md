@@ -1,6 +1,6 @@
 # Owner Codes tab in Game Info: design
 
-Status: draft for Avi's approval (2026-12-08). Idea 183; roadmap 2.0.3 row.
+Status: approved by Avi 2026-12-08 ("Approve both": this design and the [mockup](https://claude.ai/artifact/SzoeyA8xehcPf7brTJrk8m)). Idea 183; roadmap 2.0.3 row.
 
 ## Why
 

@@ -1,5 +1,46 @@
 # Local identity backend and migrations
 
+## The owner Codes tab (M54, patch 2.0.3), verified locally only
+
+`20261208201504_owner_codes.sql` follows M53. It is generated from the whole of `supabase/sql/62-owner-codes.sql` (SHA-256
+`6d9f4e5af7acf7f4014239b3b9c4a32d68c4809b1963dc35b7f25e8594047c6a`) (Avi, 2026-12-08: "It should be like in-game menu or dashboard
+for admins to generate redeem codes"; through the question form "Codes only", "Inside Game Info", and the design and mockup
+approved). The sealed migration SHA-256 is `5507f924e673e315a3b5e9b7fc10a8fd1c767b5a56e2b2d2e52c634b754658d5`. Evidence: in parent
+`logs/p205-m54-20261208/`.
+
+- **What changes.** `private.coupons` gains `created_by` (the Game Info editor who made a code in the tab; null for the operator
+  script's codes and after the account's deletion), with its foreign key to `auth.users` (on delete set null) and an index on
+  (`created_by`, `created_at_ms`). `public.owner_codes(actor_id, mcp, input)` (the backend's alone, invoker, empty search path) lets
+  a `private.game_info_editors` account, never the MCP credential, list every shop item with its sale state, list the 50 newest codes
+  (never a code or a digest), make a code (1 to 1,000 uses, 1 to 90 days, a note; at most 50 tab-made codes a UTC day across editors,
+  under an advisory lock; a Season pass only while it runs, ending at or before the pass) and cancel an active code once.
+  `private.owner_code_json` shapes a code for the tab. The backend gains EXECUTE on `private.create_coupon` and INSERT on
+  `private.coupons`; it reaches them only through `owner_codes`, since `private` is not in the Data API. `private.revoke_coupon`
+  stays the database owner's: a cancel is `owner_codes`' own guarded update. No function is SECURITY DEFINER (the access matrix pins
+  that, so the design's "security definer" was ruled out during the build).
+- **Generation.** The labelled stack was reset to M53; fingerprint (3,032 lines), audit (1,210 rows) and history (53) matched the
+  sealed M53 `replay2` files byte for byte. SQL62 applied once through the psql fallback (exit 0). The fingerprint changed in exactly
+  the two new functions, `create_coupon`'s ACL, the table ACL, the column, its foreign key and its index; the audit gained exactly the
+  four new backend grants; history did not change; both installed bodies equal SQL62's; source lint passed. CLI 2.120.0 ran `db pull
+  owner_codes --local --schema public,private --diff-engine pg-delta --yes` (20:15:03 to 20:15:12 UTC, image list unchanged). The
+  draft (162 lines): the column, both functions, the foreign key, the index and eleven ACL statements that revoke and re-grant
+  `postgres` and `service_role` around the source's end state. The M53 Node steps ran again (`steps.mjs`, copied and hashed first).
+- **Completion** (`complete-m54.mjs`, hashed before its run): a provenance header, `SET local check_function_bodies = off;`, the
+  source's sections 1-3 verbatim in place of the generated statements (checked to cover them one for one; both generated bodies equal
+  the source's character for character), then the schema reload last. 151 lines, LF. No CHECK is added.
+- **Replay.** Two clean M01-M54 resets each matched the source-applied fingerprint (3,037 lines) and audit (1,214 rows) byte for byte
+  and added exactly M54 to history (54 entries); both replayed bodies equal SQL62's. Lint passed; advisors gave 126 INFO and no WARN
+  or ERROR: M53's set plus `unused_index` on the new `coupons_created_by_idx` (`advisors-vs-m53.txt`).
+- **Tests.** RED first on M53: all 11 database cases failed for the missing function and column (`source-t1-red.log`), then
+  passed (`source-t1-green.log`; the four affected files 112/112, `source-t1-step4.log`). "Ships M54…" failed on the as-generated
+  draft (`ships-as-generated.log`) and passed on the completion (`ships-completed.log`). On replay1, owner-codes, access-matrix,
+  coupons and season-pass passed 113/113 with the Edge runtime settled and unchanged during the run (`green-db-replay1.log`). SQL62
+  restates nothing from SQL21-25, so `reapplyEconomy()` is unchanged; no table is added.
+- **Release** (each step needs Avi's go). Push M54 after M53 (`db push --dry-run --skip-vault --agent no --output-format json` must
+  list exactly M54, then `db push --skip-vault`; verify it in linked history), then deploy the Edge function and the client that
+  show the tab. Adding the column and its foreign key takes ACCESS EXCLUSIVE on `private.coupons` (small, no rewrite) and SHARE ROW
+  EXCLUSIVE on `auth.users` briefly, to the commit.
+
 ## Codes for any shop item and a Winter pass that can be extended (M53, patch 2.0.2), verified locally only
 
 `20261208113219_codes_any_item.sql` follows M52. It is generated from the whole of `supabase/sql/61-codes-any-item.sql` (SHA-256

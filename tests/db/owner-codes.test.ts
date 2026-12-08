@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { TransactionSql } from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
@@ -326,5 +327,43 @@ describe('owner codes (SQL62)', () => {
     expect(await sql`select pg_get_constraintdef(c.oid) as def from pg_constraint c where c.conrelid='private.coupons'::regclass
       and c.contype='f' and c.conkey=array[(select a.attnum from pg_attribute a where a.attrelid='private.coupons'::regclass
       and a.attname='created_by')]::smallint[]`).toEqual([{ def: 'FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL' }]);
+  });
+
+  it('ships M54 completed from 62-owner-codes.sql: the column, the function verbatim, its ACL, then the reload', () => {
+    // Would catch: a migration that drifts from the tested source, loses an ACL, or adds any other statement.
+    const dir = new URL('../../supabase/migrations/', import.meta.url);
+    const all = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+    const files = all.filter(name => name.endsWith('_owner_codes.sql'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d{14}_owner_codes\.sql$/);
+    // The 54th migration, after M53 (codes for any shop item).
+    expect(all[52]).toBe('20261208113219_codes_any_item.sql');
+    expect(all[53]).toBe(files[0]);
+    const m54 = readFileSync(new URL(files[0], dir), 'utf8');
+    expect(m54).not.toContain('\r');
+    const source = readFileSync(new URL('../../supabase/sql/62-owner-codes.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const header = m54.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+    for (const token of ['Supabase CLI 2.120.0', 'db pull owner_codes --local --schema public,private --diff-engine pg-delta --yes',
+      'supabase/sql/62-owner-codes.sql', 'M01-M53']) expect(header, token).toContain(token);
+    // The source between begin and its reload: the column (with its foreign key and index) and the backend's grants before the
+    // functions, each function followed by its ACL.
+    const sections = source.match(/\nbegin;\n\n(-- 1\. Who made a code in the tab\.\n[^]*?\n)\nnotify pgrst, 'reload schema';\ncommit;\n$/)![1];
+    const order = ['add column if not exists created_by uuid references auth.users(id) on delete set null;',
+      'create index if not exists coupons_created_by_idx', 'grant insert on private.coupons to service_role;',
+      'grant execute on function private.create_coupon(text,text,integer,bigint,text) to service_role;',
+      'create or replace function private.owner_code_json(',
+      'revoke all on function private.owner_code_json(private.coupons) from public,anon,authenticated;',
+      'grant execute on function private.owner_code_json(private.coupons) to service_role;', 'create or replace function public.owner_codes(',
+      'revoke all on function public.owner_codes(uuid,boolean,jsonb) from public,anon,authenticated;',
+      'grant execute on function public.owner_codes(uuid,boolean,jsonb) to service_role;'];
+    const at = order.map(token => sections.indexOf(token));
+    expect(at.every(n => n >= 0), 'every statement present').toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(sections).not.toMatch(/security definer/i);
+    // Exactly: the header, SET LOCAL, those sections verbatim, then the reload, last.
+    const set = 'SET local check_function_bodies = off;\n\n';
+    const expected = header + '\n' + set + "-- Completion 2: the source's sections 1-3, verbatim.\n" + sections + '\n'
+      + '-- Completion 3.\n' + "notify pgrst, 'reload schema';\n";
+    expect(m54 === expected, 'M54 is the completed source').toBe(true);
   });
 });

@@ -1820,7 +1820,7 @@ switch `21424cbf`/`f47b14ca`). Evidence: parent `logs/p203-release-20261206/` (g
 
 ## Game Info published — 2026-12-08
 
-Avi's go: "Publish both now (Recommended)". The Game Info MCP credential is not in this environment, so Claude used the in-game editor in the in-app browser, signed in by Avi as the owner (about 11:00-11:20 UTC).
+Avi's go: "Publish both now (Recommended)". The Game Info MCP credential is not in this environment, so Claude used the in-game editor in the in-app browser, signed in by Avi as the owner (about 10:45-10:57 UTC).
 
 - **Before editing:** the saved server drafts of both tabs matched the published text of `ccb19907` (25 Wiki topics, 20 Future Updates), apart from whitespace, so no unpublished edit went out with this one.
 - **Wiki:** three topics changed, as in `fda4f61c`: Your daily schedule (the In use switch, `f47b14ca`), Potions (one bag slot, up to 999) and Shops and Marketplace (one Quantity and Max for Sell or salvage). Saved, then published.

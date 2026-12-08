@@ -319,6 +319,22 @@ M49's `christmas-2026` draft already has its three offers. Its 1 December start 
 
 ## Coupon operations
 
+### Making a code in the game (Game Info › Codes, patch 2.0.3, M54)
+
+Make codes in the game: open Game Info while signed in as a Game Info editor (`private.game_info_editors`, the same check as
+the Feedback tab) and choose **Codes**. Pick the item, the number of uses (1 to 1,000), how many days the code stays valid
+(1 to 90) and a note only editors see, then press **Make code**. The code shows once, with **Copy**: copy it straight to the
+player or the post it is for. Leaving the tab, closing Game Info or making another code clears it, and the database keeps only
+its fingerprint. A Season pass can be picked only while its published pass runs, and its code must end by the pass's end (the
+tab shows the date). **Your codes** lists the 50 newest, the tab's and the script's ("made by script"), with their uses, end
+date, note and state; **Cancel** on an active code closes it to further redemptions (players who redeemed it keep the item).
+The tab makes at most 50 codes a UTC day across all editors. Claude's Game Info connection cannot make, list or cancel codes.
+
+The script below stays as the fallback, for a code the tab cannot make (more than 1,000 uses or 90 days) or when the tab is
+unavailable.
+
+### Making a code by script (fallback)
+
 Run issuance from a private terminal with the intended database owner's `CLOUDIATOR_DB_URL` set as in
 [Entering a connection string](runbook.md#entering-a-connection-string). Use `--remote` only for an approved hosted write.
 For hosted connections, follow the certificate verification steps in [Connections and TLS](runbook.md#connections-and-tls).

@@ -87,8 +87,9 @@ Your codes (newest first)
   Ended, Cancelled). Active means not cancelled, not past its end and not used up. **Cancel** on an active code asks
   once inline ("Cancel this code? Players can no longer redeem it." with **Cancel code** / **Keep**), never a browser
   dialog. A cancelled code cannot be restored. Codes made earlier by script are listed too, marked "made by script".
-- The tab shows when the existing editor probe (the Feedback list read on opening Game Info) says the account is an
-  editor; both use `private.game_info_editors`, so there is no second probe. The codes list is read only when the tab
+- The tab shows when the existing editor probe (the Wiki draft read on opening Game Info, `GameInfoPanel.tsx`
+  `editGameInfo({ tab: 'wiki', action: 'read' })`; corrected 2026-12-08, it was named as the Feedback list read) says the
+  account is an editor; both use `private.game_info_editors`, so there is no second probe. The codes list is read only when the tab
   is opened.
 - Works at 360 px wide (mobile) and with the keyboard; results are announced to screen readers like the Feedback tab's.
 

@@ -57,9 +57,11 @@ export function CodesTab() {
   }, []);
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; ticket.current++; }; }, [load]);
   useEffect(() => { if (confirmId) keepButton.current?.focus(); }, [confirmId]);
+  // Keep and the cancel answer both close the confirm. An earlier update's effects can still be due when Keep is pressed
+  // (a slow device): they see the confirm open, so they leave the focus request for the update that closed it.
   useEffect(() => {
     const wanted = focusAfter.current;
-    if (!wanted) return;
+    if (!wanted || confirmId !== null) return;
     focusAfter.current = null;
     const row = document.getElementById(`${ids}-code-${wanted.id}`);
     const cancel = row?.querySelector<HTMLButtonElement>('[data-code-cancel]');

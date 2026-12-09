@@ -222,6 +222,34 @@ test('cancels a code with the inline Cancel code / Keep and shows Cancelled', as
   expect(server.cancels).toEqual([uuid(1)]);
 });
 
+test('puts focus back on Cancel after Keep even when Keep lands while a background update is still settling', async ({ page }) => {
+  // Would catch: the focus step running for the update before Keep's (seen once in the 2026-12-09 gate on a loaded host),
+  // which found the confirm still open and left focus on the row. A slow device: the update after a code is made outlasts
+  // React's time slice, so its effects run a task later, and Keep is pressed in between.
+  const { panel, server } = await setup(page, { codes: [active(1)] });
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  const row = panel.locator(`li[id$="-code-${uuid(1)}"]`);
+  await expect(row).toHaveCount(1);
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const confirm = panel.getByRole('group', { name: 'Cancel this code' });
+  await expect(confirm).toBeVisible();
+  await page.evaluate(() => {
+    const keep = [...document.querySelectorAll<HTMLButtonElement>('[role=group] button')].find(button => button.textContent === 'Keep')!;
+    const count = [...document.querySelectorAll('p')].find(p => / of 50 made today$/.test(p.textContent ?? ''))!;
+    const realNow = Date.now;
+    Date.now = () => { const end = performance.now() + 12; while (performance.now() < end); return realNow(); };
+    new MutationObserver((_, observer) => { observer.disconnect(); Date.now = realNow; keep.click(); })
+      .observe(count, { subtree: true, childList: true, characterData: true });
+  });
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(MADE)).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await expect(panel.getByText('1 of 50 made today')).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  expect(server.cancels).toEqual([]);
+});
+
 test('keeps a shown code when a later attempt is refused, until the next code made replaces it', async ({ page }) => {
   const { panel, server } = await setup(page);
   await panel.getByRole('tab', { name: 'Codes' }).click();

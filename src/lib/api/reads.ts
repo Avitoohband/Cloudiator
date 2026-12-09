@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityId, Attributes, ClassId, DungeonSiteId, EquipmentSlot, GladiatorId, LeagueId, Stance } from '@contracts/commands';
 import type { ActivitySummary, BattleLog, CreditedRewards, EveningBoutSummary, ItemRarity, ItemTier, PartyBattleLog, PublicActivitySummary, RevealedStage, RevealedTimeline } from '@contracts/events';
 import type { PveRoleXp } from '@contracts/roles';
+import type { WelcomeGiftStatus } from '@contracts/reads';
 import { rotationRestReason, type RotationRestReason } from '@contracts/rotations';
 import type {
   BuyBackEntry, EarnedTitle, GameMessage, GameNotification, HistoryCounts, HistoryEntry, HistoryKind, HistoryPage, ItemInstance, MarketListing, MarketPage, MessageBlock, OwnFeedback, OwnerState, PrestigeAward, PublicActor, PublicProfile, ResultsPage, RevisionState, SeasonView, StandingRow, StandingsPage,
@@ -542,6 +543,19 @@ export async function readMessages(client: SupabaseClient): Promise<GameMessage[
     messages.push({ id, kind: row.kind, title: row.title, preview: row.preview, body, action, publishedAtMs });
   }
   return messages;
+}
+/**
+ * Patch 2.0.3 (SQL64, M56): the signed-in player's welcome gift from `public.welcome_gift_state` (one row for the caller's own gladiator).
+ * Never throws: no row, an unknown status, a refusal or a failed request read as `none`, so the camp shows no card.
+ */
+export async function readWelcomeGift(client: SupabaseClient): Promise<WelcomeGiftStatus> {
+  try {
+    const { data, error } = await client.from('welcome_gift_state').select('status').limit(1);
+    const status = !error && Array.isArray(data) ? (data[0] as { status?: unknown } | undefined)?.status : undefined;
+    return status === 'ready' || status === 'claimed' ? status : 'none';
+  } catch {
+    return 'none';
+  }
 }
 /** How many of the account's own feedback My feedback lists, newest first (5 a game day: today's are always among them). */
 const FEEDBACK_PAGE = 50;

@@ -70,3 +70,16 @@ test('the shared browser transport answers background home notices and leaves ro
   await expect(call('owner', token)).rejects.toThrow('Unexpected live transport request POST /functions/v1/game-command');
   expect(live.requests).toEqual([]);
 });
+
+// Patch 2.0.3 (SQL64, M56): the welcome gift's state view, the signed-in owner's alone; no row unless a spec sets the status.
+test('the shared browser transport serves welcome_gift_state to its owner only, and no row by default (welcome gift)', async () => {
+  const { liveRows } = await import('../browser/live-routes');
+  const { ownerFixture } = await import('../fixtures/domain');
+  const now = Date.UTC(2026, 11, 9), world = emptyWorld(now), params = new URLSearchParams('select=status&limit=1');
+  const state = (reader: string | null, welcomeGift?: 'ready' | 'claimed' | 'none') =>
+    ({ world, owner: ownerFixture, now, reader, data: { world, ownerAccountId: 'owner', ...(welcomeGift ? { welcomeGift } : {}) } });
+  expect(liveRows('welcome_gift_state', params, state('owner', 'ready'))).toEqual([{ status: 'ready' }]);
+  expect(liveRows('welcome_gift_state', params, state('owner'))).toEqual([]);
+  expect(liveRows('welcome_gift_state', params, state('someone-else', 'ready'))).toEqual([]);
+  expect(liveRows('welcome_gift_state', params, state(null, 'ready'))).toBe('refused');
+});

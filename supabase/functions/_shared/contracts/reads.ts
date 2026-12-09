@@ -43,6 +43,8 @@ export type DeepReadResult = { ok: true; value: DeepRead } | { ok: false; code: 
 /** Immutable result of a dated booking mutation. The current weekly state is a separate read. */
 export type DeepBookingReceipt = { depth: DeepDepth; difficulty?: HardDifficulty; slotIndex: number; version: number; status: 'planned' | 'cancelled' };
 /** Today's claim's day, or the day a claim now pays; the server decides the UTC day and streak. */
+/** Patch 2.0.3 (SQL64, M56): the signed-in player's welcome gift, from public.welcome_gift_state; none without a row. */
+export type WelcomeGiftStatus = 'ready' | 'claimed' | 'none';
 export type DailyRewardState = { day: number; missed: boolean; nextDayAtMs: number; claimed: DailyRewardValue | null };
 /** Authenticated owner-only management DTO. No private activity planning inputs. */
 export type OwnerState = {

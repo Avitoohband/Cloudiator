@@ -220,6 +220,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
       { sku: 'bag-slots', amountMinor: 199, currency: 'USD', renownPrice: 300, maxPerAccount: 3 },
     ] }),
     checkout: async () => ({ ok: false, code: 'unavailable' }),
+    // Patch 2.0.3: the fixture preview shows no welcome gift (its command is refused like every other).
+    welcomeGift: async () => 'none' as const,
     command: async <T,>(input: GameCommand): Promise<CommandResult<T>> => {
       if (!away || input.kind !== 'see-notifications') return { ok: false, code: 'unavailable' };
       if (!Number.isSafeInteger(input.upToMs) || input.upToMs < 0) return { ok: false, code: 'invalid' };

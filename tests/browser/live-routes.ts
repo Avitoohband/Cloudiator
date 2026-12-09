@@ -7,7 +7,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { BrowserContext, Page, Request, Route } from '@playwright/test';
 import type { ActivitySummary, RevealedTimeline } from '../../supabase/functions/_shared/contracts/events';
-import type { GameMessage, MarketListing, OwnFeedback, OwnerState, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
+import type { GameMessage, MarketListing, OwnFeedback, OwnerState, WelcomeGiftStatus, PublicActor, PublicProfile, ResultRow, SeasonView, StandingsPage, TournamentView, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
 import { isLegacySku, isSeasonPassSku, parseCheckoutRequest, type CheckoutRequest, type CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
@@ -136,6 +136,8 @@ export type LiveData = {
    * order; none by default. A visitor is refused, as `anon` has no grant.
    */
   feedback?: readonly OwnFeedback[];
+  /** Patch 2.0.3 (SQL64, M56): the owner's welcome gift; absent = no row (the camp shows no card). */
+  welcomeGift?: WelcomeGiftStatus;
   /**
    * Patch 1.9 Task 27: the public history (the M37 `gladiator_history_reads` view rows, snake_case, each with its `gladiator_id`), readable by
    * visitors too. Since S-02 (2.0) the transport serves them only through the two history functions (`historyCall`): one gladiator's page
@@ -634,6 +636,9 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     // Patch 1.9 (M34): the account's own feedback, the six columns its grant serves (RLS: `owner_id = auth.uid()`).
     feedback: { private: true, rows: ownsRows ? (data.feedback ?? []).map(f => ({ id: f.id, category: f.category, text: f.text, status: f.status,
       created_at_ms: f.createdAtMs, answered_at_ms: f.answeredAtMs })) : [] },
+    // Patch 2.0.3 (M56): the signed-in owner's welcome gift (security-invoker view filtered by auth.uid()); no row unless a spec sets it.
+    welcome_gift_state: { private: true, rows: ownsRows && data.welcomeGift && owner
+      ? [{ gladiator_id: owner.gladiatorId, status: data.welcomeGift }] : [] },
   };
 }
 

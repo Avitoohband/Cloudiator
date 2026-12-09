@@ -9,7 +9,7 @@ import type { RotationCommand, RotationMutationValue, ScheduleRotationsReadResul
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
 import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
-import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, DailyRewardValue, DayScheduleValue, DeepCommand, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
+import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, ClaimWelcomeGiftCommand, DailyRewardValue, WelcomeGiftValue, DayScheduleValue, DeepCommand, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { DeepBookingReceipt, DeepReadResult, ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
 import type { SupporterShopReadResult } from '../contracts/payments.ts';
 import type { Actor } from './auth.ts';
@@ -523,6 +523,17 @@ export function createDatabase(client: SupabaseClient) {
         throw new Error('daily-reward-unavailable');
       }
       return data as CommandResult<DailyRewardValue>;
+    },
+    /** Patch 2.0.3 (SQL64): the server decides eligibility, the bag and the gift under the account lock. */
+    async claimWelcomeGift(actor: Actor, original: ClaimWelcomeGiftCommand): Promise<CommandResult<WelcomeGiftValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('claim_welcome_gift', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw new Error('welcome-gift-unavailable');
+      }
+      return data as CommandResult<WelcomeGiftValue>;
     },
     async seasonPassCommand(actor: Actor, original: SeasonPassCommand): Promise<CommandResult<SeasonPassValue>> {
       const command = { ...original, operationId: original.operationId.toLowerCase(),

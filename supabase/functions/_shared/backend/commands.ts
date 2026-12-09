@@ -116,6 +116,8 @@ export function parseCommand(value: unknown): GameCommand | null {
     // Patch 1.9: one of the caller's own sales by its id; SQL decides whether it is still there to buy back.
     case 'buy-back': valid = shape('saleId') && integer(value.saleId, 1); break;
     case 'claim-daily-reward': valid = shape(); break;
+    // Patch 2.0.3: the welcome gift, no payload; SQL64 decides eligibility.
+    case 'claim-welcome-gift': valid = shape(); break;
     case 'claim-season-day': valid = shape('gladiatorId', 'seasonId') && uuid(value.gladiatorId) && uuid(value.seasonId); break;
     case 'claim-season-reward': valid = shape('gladiatorId', 'seasonId', 'milestoneId')
       && uuid(value.gladiatorId) && uuid(value.seasonId) && oneOf(value.milestoneId, SEASON_REWARDS); break;
@@ -228,7 +230,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'create-character': true, 'edit-schedule': true, 'edit-day-schedule': true, 'queue-build': true, 'cancel-build': true, 'buy-shop': true,
   'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true,
   'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
-  'buy-back': true, 'claim-daily-reward': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
+  'buy-back': true, 'claim-daily-reward': true, 'claim-welcome-gift': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
   'claim-season-day': true, 'claim-season-reward': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
   'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
@@ -253,7 +255,7 @@ const MARKET_KINDS: readonly string[] = ['create-listing', 'cancel-listing', 'bu
 export type CommandDependencies = {
   verifyActor(request: Request): Promise<Actor>;
   database: Pick<CommandDatabase, 'consumeRateLimit' | 'createGladiator' | 'plan' | 'inventory' | 'market' | 'setTournamentOptIn' | 'changeAppearance' | 'wearTitle'
-    | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
+    | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'claimWelcomeGift' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
     & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead' | 'consumeReadRate'
       | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand'>>;
@@ -390,6 +392,7 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
             : command.kind === 'send-feedback' ? await deps.database.sendFeedback(actor, command as SendFeedbackCommand)
             : command.kind === 'buy-back' ? await deps.database.buyBack(actor, command as BuyBackCommand)
             : command.kind === 'claim-daily-reward' ? await deps.database.claimDailyReward(actor, command)
+            : command.kind === 'claim-welcome-gift' ? await deps.database.claimWelcomeGift(actor, command)
             : command.kind === 'drink-stamina-potion' ? await deps.database.drinkStaminaPotion(actor, command)
             : command.kind === 'salvage-item' ? await deps.database.salvageItem(actor, command)
             : command.kind === 'forge-upgrade' ? await deps.database.forgeUpgrade(actor, command)

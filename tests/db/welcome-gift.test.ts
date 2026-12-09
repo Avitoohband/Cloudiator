@@ -262,6 +262,12 @@ describe('welcome gift', () => {
     });
   });
 
+  it('claims through the game-command handler and answers redeemed the second time (welcome gift)', async () => {
+    const me = await fighter();
+    expect(await send(me.token, gift())).toEqual({ ok: true, receiptId: expect.any(String), value: GIFT });
+    expect(await send(me.token, gift())).toEqual({ ok: false, code: 'redeemed' });
+  });
+
   it('welcome_gift_state: ready for a new gladiator, claimed after a claim, none before the start; another account and visitors read no row (welcome gift)', async () => {
     const me = await fighter();
     const other = await fighter();

@@ -202,6 +202,7 @@ const deps: CommandDependencies = { allowedOrigins: ['http://127.0.0.1:3000'], v
     seeNotifications: async () => ({ ok: false, code: 'unavailable' }),
     sendFeedback: async () => ({ ok: false, code: 'unavailable' }), buyBack: async () => ({ ok: false, code: 'unavailable' }),
     claimDailyReward: async () => ({ ok: false, code: 'unavailable' }),
+    claimWelcomeGift: async () => ({ ok: false, code: 'unavailable' }),
     seasonPassCommand: async () => ({ ok: false, code: 'unavailable' }),
     drinkStaminaPotion: async () => ({ ok: false, code: 'unavailable' }), salvageItem: async () => ({ ok: false, code: 'unavailable' }),
     forgeUpgrade: async () => ({ ok: false, code: 'unavailable' }), buyBagSlots: async () => ({ ok: false, code: 'unavailable' }),
@@ -266,6 +267,7 @@ it('rejects missing identity before any command executes', async () => {
       seeNotifications: async () => { throw new Error('must not execute'); },
       sendFeedback: async () => { throw new Error('must not execute'); }, buyBack: async () => { throw new Error('must not execute'); },
       claimDailyReward: async () => { throw new Error('must not execute'); },
+      claimWelcomeGift: async () => { throw new Error('must not execute'); },
       seasonPassCommand: async () => { throw new Error('must not execute'); },
       drinkStaminaPotion: async () => { throw new Error('must not execute'); }, salvageItem: async () => { throw new Error('must not execute'); },
       forgeUpgrade: async () => { throw new Error('must not execute'); }, buyBagSlots: async () => { throw new Error('must not execute'); },
@@ -1246,6 +1248,52 @@ it('sends only the canonical claim to claim_daily_reward and maps transaction ab
   await expect(database.claimDailyReward({ userId: ACTOR }, dailyCommand)).rejects.toThrow('daily-reward-unavailable');
 });
 
+// Patch 2.0.3 (SQL64, M56): the welcome gift, {kind, operationId} and nothing else; the server decides eligibility and the gift.
+const giftCommand = { kind: 'claim-welcome-gift' as const, operationId };
+
+it('accepts claim-welcome-gift with the operation id and nothing else (welcome gift)', () => {
+  expect(parseCommand(giftCommand)).toEqual(giftCommand);
+  for (const extra of [{ gold: 100 }, { gladiatorId: operationId }, { healthPotions: 3 }, { gift: true }])
+    expect(parseCommand({ ...giftCommand, ...extra })).toBeNull();
+  expect(parseCommand({ ...giftCommand, operationId: 'bad' })).toBeNull();
+});
+
+it('charges the command budget, then routes claim-welcome-gift to its own database call with the verified actor (welcome gift)', async () => {
+  const calls: unknown[] = [];
+  let limited = true;
+  const value = { healthPotions: 3, staminaPotions: 3, gold: 100 };
+  const answers = [{ ok: true as const, receiptId: operationId, value }, { ok: false as const, code: 'redeemed' as const }];
+  const routed = { ...deps, database: { ...deps.database,
+    consumeRateLimit: async (actor: unknown, creation: boolean) => { calls.push({ rate: { actor, creation } }); return limited ? 900 : null; },
+    claimWelcomeGift: async (actor: unknown, command: unknown) => { calls.push({ actor, command }); return answers.shift()!; },
+  } };
+  const denied = await handleCommand(req(giftCommand), routed);
+  expect([denied.status, await denied.json()]).toEqual([429, { ok: false, code: 'rate-limited', retryAfterMs: 900 }]);
+  limited = false;
+  const success = await handleCommand(req(giftCommand), routed);
+  expect([success.status, await success.json()]).toEqual([200, { ok: true, receiptId: operationId, value }]);
+  const again = await handleCommand(req(giftCommand), routed);
+  expect([again.status, await again.json()]).toEqual([409, { ok: false, code: 'redeemed' }]);
+  expect(calls.slice(1)).toEqual(Array.from({ length: 2 }, () => [
+    { rate: { actor: { userId: operationId }, creation: false } }, { actor: { userId: operationId }, command: giftCommand },
+  ]).flat());
+});
+
+it('sends only the canonical claim to claim_welcome_gift and maps transaction aborts to processing (welcome gift)', async () => {
+  const sent: Sent[] = [];
+  const stored = { ok: true, receiptId: operationId, value: { healthPotions: 3, staminaPotions: 3, gold: 100 } };
+  let error: string | null = null;
+  const database = createDatabase(backend(() => error ? json({ code: error, message: 'private detail' }, 500) : json(stored), sent));
+  expect(await database.claimWelcomeGift({ userId: ACTOR }, { ...giftCommand, operationId: OPERATION })).toEqual(stored);
+  const command = { ...giftCommand, operationId: OPERATION.toLowerCase() };
+  expect(sent).toEqual([{ method: 'POST', path: '/rest/v1/rpc/claim_welcome_gift', search: '',
+    body: { actor_id: ACTOR, operation_id: command.operationId, input: { command } } }]);
+  for (error of ['40P01', '40001'])
+    expect(await database.claimWelcomeGift({ userId: ACTOR }, giftCommand)).toEqual({ ok: false, code: 'processing', retryAfterMs: 1000 });
+  error = 'XX000';
+  await expect(database.claimWelcomeGift({ userId: ACTOR }, giftCommand)).rejects.toThrow('welcome-gift-unavailable');
+});
+
 it('accepts send-feedback with a category, 10 to 1,000 characters after trimming and exactly the five game details or none', () => {
   expect(parseCommand(feedbackCommand)).toEqual(feedbackCommand);
   expect(parseCommand({ ...feedbackCommand, details: null })).toEqual({ ...feedbackCommand, details: null });
@@ -1407,6 +1455,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     sendFeedback: () => database.sendFeedback(actor, { kind: 'send-feedback', operationId: OPERATION, category: 'idea', text: 'A good idea here.', details: null }),
     buyBack: () => database.buyBack(actor, { kind: 'buy-back', operationId: OPERATION, saleId: 1 }),
     claimDailyReward: () => database.claimDailyReward(actor, { kind: 'claim-daily-reward', operationId: OPERATION }),
+    claimWelcomeGift: () => database.claimWelcomeGift(actor, { kind: 'claim-welcome-gift', operationId: OPERATION }),
     seasonPassCommand: () => database.seasonPassCommand(actor, seasonDay),
     drinkStaminaPotion: () => database.drinkStaminaPotion(actor, { kind: 'drink-stamina-potion', operationId: OPERATION }),
     salvageItem: () => database.salvageItem(actor, { kind: 'salvage-item', operationId: OPERATION, itemId: ITEM }),
@@ -1437,10 +1486,10 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 60 served, 57 receipted (every mutation except presence and the two read marks)', () => {
+it('lists the receipted kinds: 61 served, 58 receipted (every mutation except presence and the two read marks)', () => {
   const receipted = ['accept-quest', 'answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-deep',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
-    'cancel-listing', 'cancel-raid', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward',
+    'cancel-listing', 'cancel-raid', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward', 'claim-welcome-gift',
     'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'finish-quest', 'forge-upgrade',
     'invite-to-dungeon-party', 'leave-dungeon-party', 'plan-deep', 'plan-solo-raid', 'queue-build',
     'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'save-pve-role', 'save-rotation', 'sell-item', 'send-feedback',
@@ -1448,5 +1497,5 @@ it('lists the receipted kinds: 60 served, 57 receipted (every mutation except pr
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(60);
+  expect(new Set(COMMAND_KINDS).size).toBe(61);
 });

@@ -53,7 +53,7 @@ grant select on public.welcome_gift_state to authenticated;
 -- replay (a replay returns the stored result, another body under the same operation is conflict, both before the shape check);
 -- exactly the keys kind and operationId, kind claim-welcome-gift and operationId the call's own (as text), else invalid; the caller's
 -- own gladiator for update (not-found without one); processing while the world is behind; disabled for a gladiator created before
--- the start; the wallet, every item by id and the gift row, all for update; redeemed when the gift row exists. The bag check comes
+-- the start; the wallet and every item by id for update; redeemed when the gift row exists. The bag check comes
 -- before any write: for each potion kind, the room in the stacks private.place_daily_units would fill (catalog v1, no reservation,
 -- not in a pending build, under 999); a kind with room for fewer than its 3 units opens one new row; a claim whose new rows do not
 -- fit in private.bag_capacity is inventory-full. A wallet the gold would carry past 9,007,199,254,740,991 is invalid. Every refusal
@@ -85,7 +85,8 @@ begin
   if g.created_at_ms<start_ms then return jsonb_build_object('ok',false,'code','disabled'); end if;
   select * into w from public.wallets where gladiator_id=g.id for update;
   perform 1 from public.item_instances where gladiator_id=g.id order by id for update;
-  perform 1 from public.welcome_gifts x where x.gladiator_id=g.id for update;
+  -- No row lock: the account's advisory lock above already serializes claims (and the backend has no UPDATE on the table).
+  perform 1 from public.welcome_gifts x where x.gladiator_id=g.id;
   if found then return jsonb_build_object('ok',false,'code','redeemed'); end if;
   -- The bag, decided before anything is written: 3 units fit in one new row, so each kind opens at most one.
   foreach kind in array array['health-potion','stamina-potion'] loop
@@ -112,5 +113,25 @@ begin
 end $$;
 revoke all on function public.claim_welcome_gift(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.claim_welcome_gift(uuid,uuid,jsonb) to service_role;
+
+-- 4. The daily action cap counts the new command (SQL34 A1: tests/db/action-cap.test.ts keeps this list equal to the Edge function's
+-- RECEIPTED_KINDS). Restated from its latest source, 50-raids.sql, with claim-welcome-gift added in its sorted place; nothing else
+-- changes. Its ACL is restated as 34-items.sql and 36-payments.sql grant it.
+create or replace function private.receipted_command_kinds() returns text[]
+language sql immutable security invoker set search_path='' as $$
+  select array['accept-quest','answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-listing','buy-shop',
+    'cancel-build','cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-raid','cancel-spar-invite',
+    'change-appearance','claim-daily-reward','claim-season-day','claim-season-reward','claim-welcome-gift',
+    'create-character','create-dungeon-party','create-listing','decline-home-invite',
+    'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','finish-quest','forge-upgrade',
+    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','plan-solo-raid','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
+    'respond-to-spar-invite','revoke-home-invite','salvage-item','save-pve-role','save-rotation','sell-item','send-feedback','send-friend-request','send-home-invite',
+    'send-spar-invite','set-day-override','set-home-invitations','set-looks','set-rotation-enabled','set-tournament-opt-in','unblock-player','upgrade-home','wear-title']::text[]
+$$;
+revoke all on function private.receipted_command_kinds() from public,anon,authenticated;
+grant execute on function private.receipted_command_kinds() to service_role;
+
+-- The Data API learns the new view and function (SQL62's practice).
+notify pgrst, 'reload schema';
 
 commit;

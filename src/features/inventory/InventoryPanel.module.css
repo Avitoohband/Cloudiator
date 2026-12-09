@@ -175,6 +175,9 @@
 .gridScroll.paged {
   height: auto;
   min-height: 254px;
+  /* It never scrolls itself, so it must not keep a wheel or a swipe from the menu (Avi, 2026-12-09: "you hover the item grid, you
+     can't" scroll): `contain` on a box that cannot scroll swallowed every scroll that started over the tiles. */
+  overscroll-behavior: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }

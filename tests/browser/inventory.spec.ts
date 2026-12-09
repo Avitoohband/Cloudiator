@@ -335,6 +335,44 @@ test('the Marketplace’s Sell box keeps its fixed height and its columns with m
   expect(await picker.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(width > 380 ? 6 : 5);
 });
 
+// Avi, 2026-12-09: "when you try to scroll with the thumb or with the mouse wheel and you hover the item grid, you can't. You can scroll on
+// the card and on the menu, but not on the item grid." The paged grids (Inventory, Shops) never scroll themselves (a page is whole rows), so
+// a wheel or a swipe that starts over the tiles scrolls the menu, as it does everywhere else in it.
+for (const where of ['Inventory', 'Shops'] as const) {
+  test(`a wheel or a swipe over the ${where} grid scrolls the menu`, async ({ page, context }, info) => {
+    const flow = await inventoryFlow(context);
+    flow.state.inventory = Object.keys(CATALOG_V1.items).slice(0, 27).map(id => ({ ...itemFixture(CATALOG_V1.items[id]), id: randomUUID() }));
+    const mobile = info.project.name === 'mobile';
+    await page.setViewportSize(mobile ? { width: 360, height: 740 } : { width: 1280, height: 600 });
+    await page.goto('/game/');
+    let menu = await openMenu(page, 'Inventory and shops');
+    if (where === 'Shops') menu = await openSection(menu, 'Shops');
+    await menu.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    const grid = where === 'Inventory' ? menu.getByTestId('inventory-grid')
+      : shopsRegion(menu).getByRole('group', { name: 'Shop items', exact: true });
+    await expect(grid.getByRole('button').first()).toBeVisible();
+    const body = menu.getByTestId('menu-body');
+    expect(await body.evaluate(el => el.scrollHeight > el.clientHeight + 40)).toBe(true);
+    await body.evaluate(el => { el.scrollTop = 0; });
+    const box = (await grid.boundingBox())!;
+    const x = Math.round(box.x + box.width / 2), y = Math.round(Math.min(box.y + 40, page.viewportSize()!.height - 20));
+    if (mobile) {
+      // A thumb swipe upward from the first row of tiles, as touch events (a synthetic scroll gesture scrolls nothing in the menu).
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 10; step++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - step * 16 }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.wheel(0, 240);
+    }
+    await expect.poll(() => body.evaluate(el => el.scrollTop), { timeout: 3_000 }).toBeGreaterThan(0);
+  });
+}
+
 // Task 33 fix round 1 (review Minor 8): the discard confirmation is a modal dialog inside the menu: its arrow keys never move the section.
 test('the arrow keys in the discard confirmation leave the section alone', async ({ page, context }) => {
   const flow = await inventoryFlow(context);

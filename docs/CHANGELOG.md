@@ -37,7 +37,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 ### Built
 
 - A welcome gift: every gladiator made from 9 December gets 3 Health potions, 3 Stamina potions and 100 gold once. Press Claim gift on the Welcome gift card in the camp. Bag full? Make room and claim again.
-- Two new campaign links, for our Instagram and Android games ads, open the camp with the campaign welcome.
+- Fixed: a mouse wheel or a swipe over the item grid in Inventory and the Shops scrolls the menu again.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 

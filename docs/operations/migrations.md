@@ -40,8 +40,15 @@ approved, and "Together with the gift" for the ad links). The sealed migration S
 - **Release** (each step needs Avi's go). Push M56 after M55 (`db push --dry-run --skip-vault --agent no --output-format json` must
   list exactly M56, then `db push --skip-vault`; verify it in linked history), then deploy the game-command Edge function (it serves
   `claim-welcome-gift`), then the client (the card and the two ad link pages). Creating the table's foreign keys takes SHARE ROW
-  EXCLUSIVE on `public.gladiators` and `public.operation_receipts` briefly, to the commit; the seed takes ROW EXCLUSIVE on
-  `private.signup_source_codes`.
+  EXCLUSIVE on `public.gladiators` and `public.operation_receipts` until the commit (M39's shape on the same two tables): while it
+  waits or holds them, every insert, update or delete on either table waits too, so every receipted command, settlement and new
+  gladiator queues behind it. Push 20–60 minutes after a slot cutoff, outside Wednesday and Saturday 17:20–20:00 UTC, with no open
+  boundary; right before it, M28's `pg_stat_activity` query (no transaction older than a few seconds, or a `lock_timeout` on the
+  push's session). The seed takes ROW EXCLUSIVE on `private.signup_source_codes`. After the push, the hosted access audit
+  (`scripts/access-audit.sql`) against M55's must differ by exactly the local delta (`baseline.audit.txt` to `source.audit.txt`):
+  five new grants (`authenticated` SELECT on `public.welcome_gifts` and on `public.welcome_gift_state`, the backend's SELECT and
+  INSERT on `public.welcome_gifts`, the backend's EXECUTE on `public.claim_welcome_gift`) and the policy
+  `public.welcome_gifts.owner_read` (final review, Important 2 and Minor 11).
 
 ## The ad links (M55, patch 2.0.3), verified locally only
 

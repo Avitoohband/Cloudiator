@@ -8,6 +8,10 @@ screen, and which video already showed it. Updated 2026-11-01: patch 1.5 is live
 
 The last video, `messages-look-and-beds-update` (2026-10-29), covered patch 1.3. Since then:
 
+**In progress: 2.0.3** (a welcome gift)
+
+- 2.0.3 · A new gladiator's first camp visit: the Welcome gift card (3 Health potions, 3 Stamina potions, 100 gold), Claim gift, then "Added to your bag" and Open bag. Show it on a phone too. Fixed: a wheel or a swipe over the item grid in Inventory and the Shops scrolls the menu again.
+
 **In progress: 2.0.2** (Christmas skins, a Featured shop and bigger daily rewards)
 
 - 2.0.2 · Three Christmas skins, a Featured shop page and a Shop button; the Winter pass's Christmas deer; a daily reward that grows with level with a Day 7 supply chest; Add friend on every card, a friend-request note and a Friends button; Shop in the merchants' speech bubbles; Deep, Raids and Cinder Aerie in Day plans. Rows are in the tables below.
@@ -230,6 +234,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Marketplace buying from level 3 | Buying from other players on the Marketplace unlocks when your gladiator reaches level 3: below it every Buy is disabled and says "Buying unlocks at level 3". Selling, listing and the shops are open from the start, and new gladiators still get 100 gold. | 2.0 | Built | Fixture camp → Marketplace (Aster is level 1: every Buy reads "Buying unlocks at level 3"); a level 3 test player buys as before | — |
 | Earlier tournaments | Under the league buttons, Latest and Earlier open each league's tournaments of the past seven days, with brackets, placements and bout replays. | 2.0 | Built | Live (dev) mode with a test player (the fixture preview has no league or date buttons): Tournaments → Brackets → Earlier · <date> | — |
 | Daily reward | A gift button by Messages with a gold dot when the day's reward waits; seven day tiles; one claim a day from 00:00 UTC; Days 1 to 6 pay gold that grows with level, and Day 7 is a supply chest (since 2.0.2). | 2.0 | Built | Fixture camp → the gift button left of Messages (Day 3 ready; Claim says it is unavailable in the preview); to claim, live (dev) mode with a test player | — |
+| Welcome gift | Every gladiator made from 9 December 2026 gets, once, 3 Health potions, 3 Stamina potions and 100 gold from a Welcome gift card in the camp: Claim gift puts them in the bag; a full bag says to make room (Open bag), and the gift keeps waiting; Later or × close it until the next visit. | 2.0.3 | Built | Live (dev) mode with a test player made from 9 December (the browser spec's live transport); not in the fixture preview | —
 | Daily action cap | Each account can make up to 1,000 saved actions a game day (purchases, sales, listings, schedule and build changes and the like). | 2.0 | Built | Fixture: none; live (dev) with a test player at the cap: "Too many actions today. Try again tomorrow." | — |
 | Potions at the Healer | The Healer sells a stamina potion for 20 gold and a health potion for 15 in Shops, under Potions; up to 10 of a kind share one bag slot. | 2.0 | Built | Fixture camp → Inventory and shops › Shops › Potions; click the Healer in camp | — |
 | Stamina potion | A stamina potion gives +30 stamina, up to 2 each game day: drink it from its card in Inventory or beside the stamina bar in My gladiator. | 2.0 | Built | Fixture camp → Inventory › a potion tile; My gladiator › the stamina bar | — |

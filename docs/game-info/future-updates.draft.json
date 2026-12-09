@@ -210,6 +210,12 @@
       "title": "A welcome gift for new gladiators",
       "body": "Every gladiator made from 9 December gets a one-time welcome gift: 3 Health potions, 3 Stamina potions and 100 gold. A Welcome gift card opens in the camp; press Claim gift and it goes straight to your bag. If you close it, it waits for your next visit.",
       "patch": "2.0.3"
+    },
+    {
+      "id": "sort-direction",
+      "title": "Sort up or down",
+      "body": "Item lists get an arrow button beside Sort, in Inventory, the Shops and the Marketplace. Each sort starts in its usual order, such as the highest Damage first or names from A to Z; tap the arrow to turn the list around.",
+      "patch": "2.0.3"
     }
   ]
 }

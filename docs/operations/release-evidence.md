@@ -1894,3 +1894,28 @@ No database or Edge change.
   two paths changed (one script chunk, one stylesheet), and both contain the fixes. The earlier docs-only push
   (`e112674c`) never deployed: its Pages build stayed "Building" during Cloudflare's Pages incident, and the live site
   stayed byte-identical to `6a4bc499` until this deployment.
+
+## Owner Codes tab (M54) and the ad links (M55) released — 2026-12-09
+
+Avi's go (2026-12-09 form): "Release all 4 now (Recommended)": M54, M55, the game-info Edge function, the client.
+Candidate `a4ada2fe` (claude/2.0: Codes tab and M54, ad links `1fd79353` with M55, focus fix `d62f058b`, docs). Evidence:
+parent `logs/p205-codes-tab-20261208/`, `logs/p205-m55-20261209/` (generation, replay, gates) and
+`logs/p205-release-20261209/` (go-times.txt, pushes, audits, Edge, Pages).
+
+- **Gate** on `d62f058b` (`npm run verify`, fake payment env): 11 of 12 stages passed (unit 4,677, db 1,178 with the
+  Edge container unchanged, production 54). Browser 2,725 passed and 1 failed: `viewer.spec.ts:194` mobile with
+  `net::ERR_NO_BUFFER_SPACE`, a host fault; it passed 5/5 alone (`viewer-rerun.log`). The first gate on `1fd79353` had
+  found a real Codes tab race (Keep could lose focus when an earlier update's effects were still due); `d62f058b` fixed
+  it with a test that failed 6/6 first and passed 10/10 after. The candidate adds only docs on top of `d62f058b`.
+- **M54 12:37:35-12:37:38 UTC** (`20261208201504_owner_codes.sql`, push-one: dry run exactly that file, no seeds or
+  roles): AUDIT M54 MATCH (1,178 hosted vs 1,214 local, 36 platform-default, 0 findings).
+- **M55 12:37:50-12:37:52 UTC** (`20261209100203_ad_links.sql`): AUDIT M55 MATCH (same counts). Read-back: last
+  migration 20261209100203, the owner codes function and `created_by` column present, the backend may create codes,
+  both ad codes registered and active (11 codes), long transactions 0.
+- **Edge 12:38:06-12:38:11 UTC:** game-info v6 to v7 (12:38:13); the other seven functions unchanged.
+- **Client 12:38:32 UTC:** release `97d0a6ed..a4ada2fe` (fast-forward). Pages deployment `3cd6967d` live at 12:40:47 UTC;
+  canonical `/` and `/game/` HTML and asset paths equal the deployment's and differ from the pre-push baseline.
+  `/game/p/yt-ad-01/` and `/game/p/google-search-01/` answer 200 (404 before). `release-gate` CI on `a4ada2fe`: success
+  (run 48303726005).
+- **After release:** the Google Search ad was published by Avi at about 13:05 UTC and links to
+  `/game/p/google-search-01/`; the YouTube ad (`yt-ad-01`) is still to be set up by Avi.

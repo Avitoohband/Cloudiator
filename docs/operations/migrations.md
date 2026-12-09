@@ -1,5 +1,48 @@
 # Local identity backend and migrations
 
+## The welcome gift and two more ad links (M56, patch 2.0.3), verified locally only
+
+`20261209151038_welcome_gift.sql` follows M55. It is generated from the whole of `supabase/sql/64-welcome-gift.sql` (SHA-256
+`2ffce0fea6fe1646a0e0221f58f44ff73af5672eec313a00084088d5870dd7ae`) (Avi, 2026-12-09: "we need to release SOS ASAP the starter
+bundle"; through the question form "Free welcome gift", "Potions + gold", "Made from today on", "Welcome card with Claim", the mockup
+approved, and "Together with the gift" for the ad links). The sealed migration SHA-256 is
+`4d98017eb8c8a70c67b1affc7ed6f61b773b1189d9891d73542c24be661df807`. Evidence: in parent `logs/p205-m56-20261209/`.
+
+- **What changes.** `public.welcome_gifts` (one row per gladiator that claimed; row security, owner-read; the backend's SELECT and
+  INSERT only) and the security-invoker view `public.welcome_gift_state` (the caller's own gladiator: `ready` when it was created at
+  or after 1,796,774,400,000 ms, 2026-12-09 00:00 UTC, `claimed`, else `none`; signed-in only). `public.claim_welcome_gift(actor_id,
+  operation_id, input)` (the backend's alone, invoker, empty search path), in `claim_daily_reward`'s pattern: the account's advisory
+  lock, receipt replay, the gladiator, wallet and items for update; 3 health and 3 stamina potions through
+  `private.place_daily_units`, 100 gold with a `welcome-gift` ledger row, all or nothing (`inventory-full` when the potions cannot
+  all fit; `redeemed` once claimed; `disabled` for an older gladiator). The gift row is only read, never locked: the backend has no
+  UPDATE on the table (a `FOR UPDATE` read failed with 42501 through the handler in Task 2), and the advisory lock serializes claims.
+  `private.receipted_command_kinds()` gains `claim-welcome-gift` (the daily action cap counts it). Section 5 adds the ad codes
+  `meta-ad-01` and `google-games-01` to `private.signup_source_codes`.
+- **Generation.** The labelled stack was reset to M55; fingerprint (3,037 lines), audit (1,214 rows), history (55) and registry (11)
+  matched the sealed M55 `replay1` files byte for byte. SQL64 applied once through the psql fallback (exit 0). The fingerprint changed
+  in exactly the new table (its columns, constraints, indexes and policy), the view, the claim and the kinds function's body; the audit
+  gained exactly the five new grants and the policy; the registry gained the two codes; history did not change; both installed bodies
+  equal SQL64's; source lint passed. CLI 2.120.0 ran `db pull welcome_gift --local --schema public,private --diff-engine pg-delta
+  --yes` (15:10:37 to 15:10:46 UTC, image list unchanged). The draft (145 lines): the table, both functions, the view, the policy,
+  the foreign keys and 16 ACL statements that revoke and re-grant `postgres` and `service_role` around the source's end state; no
+  ad codes (data). The M54 Node steps ran again (`steps.mjs`, copied and hashed first).
+- **Completion** (`complete-m56.mjs`, hashed before its run): a provenance header, `SET local check_function_bodies = off;`, the
+  source's sections 1-5 verbatim in place of the generated statements (checked to cover them one for one; both generated bodies equal
+  the source's character for character), then the schema reload last. 142 lines, LF.
+- **Replay.** Two clean M01-M56 resets each matched the source-applied fingerprint (3,053 lines), audit (1,220 rows) and registry (13)
+  byte for byte and added exactly M56 to history (56 entries); both replayed bodies equal SQL64's. Lint passed; advisors equal M55's
+  (126 INFO, no WARN or ERROR; `advisors-vs-m55.txt`).
+- **Tests.** "Ships M56" failed on the as-generated draft (`ships-as-generated.log`) and passed on the completion
+  (`ships-completed.log`). On replay2, welcome-gift, access-matrix, action-cap and pioneer passed 75/75 with the Edge runtime settled
+  and unchanged (`green-db-replay2.log`). `reapplyEconomy()` re-committed SQL50's kind list without `claim-welcome-gift`: the economy
+  case failed and the list lost the kind (`economy-chain-red.txt`); the chain now ends with SQL64's section 4, and economy, action-cap
+  and welcome-gift passed 85/85 in one run (`economy-green.log`). The new table is classed in the capacity model (Task 1).
+- **Release** (each step needs Avi's go). Push M56 after M55 (`db push --dry-run --skip-vault --agent no --output-format json` must
+  list exactly M56, then `db push --skip-vault`; verify it in linked history), then deploy the game-command Edge function (it serves
+  `claim-welcome-gift`), then the client (the card and the two ad link pages). Creating the table's foreign keys takes SHARE ROW
+  EXCLUSIVE on `public.gladiators` and `public.operation_receipts` briefly, to the commit; the seed takes ROW EXCLUSIVE on
+  `private.signup_source_codes`.
+
 ## The ad links (M55, patch 2.0.3), verified locally only
 
 `20261209100203_ad_links.sql` follows M54. It adds the week-1 ad test's two campaign codes, `yt-ad-01` (YouTube Promote) and

@@ -102,8 +102,9 @@ async function reapply(source: string) {
  * (valid_game_info_document), which re-committing SQL34 rolls back to 24,000. SQL60 (M52) restores the potion stack of 999 in
  * guard_inventory_item, apply_inventory_plan and inventory_command (one purchase still at most 10), which re-committing SQL34-36
  * and the SQL42 replay block rolls back to 10, and in place_daily_units (SQL58, outside its replay block, restated with them); its
- * one-time merge of split potion stacks is a data step and stays outside the replay block. SQL62 (M54) closes the chain with its
- * backend grants on coupons and create_coupon, which re-committing SQL36 and SQL53 revokes. New tables, rollout metadata,
+ * one-time merge of split potion stacks is a data step and stays outside the replay block. SQL62 (M54) adds its backend grants on
+ * coupons and create_coupon, which re-committing SQL36 and SQL53 revokes, and SQL64 (M56) closes the chain with its section 4,
+ * receipted_command_kinds with claim-welcome-gift, which re-committing SQL50 drops. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -137,6 +138,14 @@ async function reapplyEconomy() {
   const backendGrants = ownerCodes.match(/\n-- 2\. The backend makes codes, through public\.owner_codes only\.\r?\n([\s\S]+?)\r?\n\r?\n-- 3\. /)?.[1];
   if (!backendGrants || !/^(?:grant [^;]+ to service_role;(?:\r?\n|$))+$/.test(backendGrants)) throw Error('SQL62 section 2 is not just the backend grants');
   await reapply(backendGrants);
+  // SQL64 (M56, the welcome gift) restates private.receipted_command_kinds() with claim-welcome-gift, which re-committing SQL50's
+  // block above drops: its section 4 (the function and its ACL, nothing else) closes the chain (found by the M56 economy run).
+  const welcomeGift = readFileSync(new URL('64-welcome-gift.sql', folder), 'utf8');
+  const kinds = welcomeGift.match(/\n-- 4\. The daily action cap counts the new command[^\n]*\r?\n(?:--[^\n]*\r?\n)*([\s\S]+?)\r?\n\r?\n-- 5\. /)?.[1];
+  if (!kinds || !/^create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+\r?\n\$\$;\r?\nrevoke all on function private\.receipted_command_kinds\(\) from public,anon,authenticated;\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;$/.test(kinds)) {
+    throw Error('SQL64 section 4 is not just private.receipted_command_kinds and its ACL');
+  }
+  await reapply(kinds);
 }
 
 const ROLLBACK = new Error('rollback-only');

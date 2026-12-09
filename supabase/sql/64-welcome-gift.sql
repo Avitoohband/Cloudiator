@@ -18,7 +18,8 @@
 -- Relies on: 01-identity.sql (gladiators, wallets, wallet_ledger, operation_receipts, item_instances), 34-items.sql
 -- (pending_build_items, private.bag_capacity), 60-potion-stack.sql (private.place_daily_units, the latest source).
 -- Locks: creating the table and the view and replacing the function lock nothing that a running command holds; the claim takes the
--- account's advisory lock, then its gladiator, wallet, items and gift row for update, as the daily reward does.
+-- account's advisory lock, then its gladiator, wallet and items for update, as the daily reward does (the gift row is only read:
+-- the advisory lock serializes claims, and the backend has no UPDATE on public.welcome_gifts).
 
 begin;
 

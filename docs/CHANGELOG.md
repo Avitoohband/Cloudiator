@@ -34,13 +34,12 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 ## 2.0.3 — Next (in progress, not yet released)
 
-### Planned
+### Built
 
-- A welcome gift: every gladiator made from 9 December gets 3 Health potions, 3 Stamina potions and 100 gold once, from a Welcome gift card in the camp.
+- A welcome gift: every gladiator made from 9 December gets 3 Health potions, 3 Stamina potions and 100 gold once. Press Claim gift on the Welcome gift card in the camp. Bag full? Make room and claim again.
+- Two new campaign links, for our Instagram and Android games ads, open the camp with the campaign welcome.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
-
-### Built
 
 - Day plans: the next afternoon's card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30). A locked one shows the level you need.
 - Sister Iona, Brutus and Livia talk first now. Press Shop in their speech bubble to open Potions, Weapons or Armor.

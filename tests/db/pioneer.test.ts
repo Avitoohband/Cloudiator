@@ -238,7 +238,6 @@ describe('M55 (the ad links)', () => {
     expect(files[0]).toMatch(/^\d{14}_ad_links\.sql$/);
     expect(all[53]).toBe('20261208201504_owner_codes.sql');
     expect(all[54]).toBe(files[0]);
-    expect(all).toHaveLength(55);
     const m55 = readFileSync(new URL(files[0], dir), 'utf8');
     expect(m55).not.toContain('\r');
     const header = m55.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';

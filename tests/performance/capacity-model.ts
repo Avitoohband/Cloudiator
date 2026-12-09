@@ -133,6 +133,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // Patch 2.0 (M39): one daily-reward streak row per gladiator that has claimed (its last UTC day, streak day and receipt), updated
   // in place by each claim: one row per player, kept with the gladiator.
   'public.daily_rewards': { retention: 'player' },
+  // Patch 2.0.3 (SQL64, M56): one row per gladiator that claimed its welcome gift.
+  'public.welcome_gifts': { retention: 'player' },
   // Patch 2.0 (M40): one stamina-potion row per gladiator that has drunk (the game day of its last drink and how many that day),
   // updated in place by each drink: one row per player, kept with the gladiator.
   'public.stamina_potion_days': { retention: 'player' },

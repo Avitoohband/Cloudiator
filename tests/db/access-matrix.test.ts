@@ -486,6 +486,8 @@ const SERVICE_ROLE = [
   'function public.claim_daily_reward(uuid, uuid, jsonb): EXECUTE',
   'function public.claim_friend_spars(integer): EXECUTE',
   'function public.claim_jobs(uuid, text, integer): EXECUTE',
+  // Patch 2.0.3 (SQL64, M56): the welcome gift's claim, backend only like claim_daily_reward.
+  'function public.claim_welcome_gift(uuid, uuid, jsonb): EXECUTE',
   // 2.0 payments (SQL36 section 7): the payment Edge functions' verified rate budget and bounded reconciliation and retention.
   'function public.cleanup_payment_records(): EXECUTE',
   'function public.commit_expedition_plan(uuid, uuid, jsonb): EXECUTE',
@@ -746,6 +748,8 @@ const SERVICE_ROLE = [
   'relation public.visible_events: SELECT',
   'relation public.wallet_ledger: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
   'relation public.wallets: DELETE,INSERT,MAINTAIN,SELECT,UPDATE',
+  // Patch 2.0.3 (SQL64, M56): each gladiator's welcome gift, inserted once by its claim (claim_welcome_gift).
+  'relation public.welcome_gifts: INSERT,SELECT',
   'relation public.world_actor_reads: SELECT',
   'relation public.world_actors: DELETE,INSERT,SELECT,UPDATE',
   'relation public.world_revision: SELECT',
@@ -1135,6 +1139,26 @@ describe('release access matrix', () => {
       from pg_proc p where p.oid=to_regprocedure('public.claim_daily_reward(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
       config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
     expect(lines(rows.filter(r => r.object === 'public.claim_daily_reward(uuid, uuid, jsonb)'))).toEqual(['function public.claim_daily_reward(uuid, uuid, jsonb) service_role EXECUTE']);
+  });
+
+  it('keeps the welcome gift owner-read, its state view signed-in only and its claim backend-only (M56)', async () => {
+    const rows = await audit();
+    expect(lines(rows.filter(r => relationOf(r.object) === 'public.welcome_gifts' && r.grantee !== 'service_role')).map(l => l.replace(/ md5:[0-9a-f]{32}$/, '')))
+      .toEqual(['policy public.welcome_gifts.owner_read authenticated SELECT permissive', 'relation public.welcome_gifts authenticated SELECT']);
+    expect(await sql`select p.polname as name, p.polcmd as command, p.polpermissive as permissive, p.polroles::regrole[]::text[] as roles,
+      pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid='public.welcome_gifts'::regclass`).toEqual([{ name: 'owner_read',
+      command: 'r', permissive: true, roles: ['authenticated'], using: expect.stringContaining('auth.uid()'), rls: true }]);
+    // The state view: invoker, filtered by auth.uid(), readable by a signed-in player only.
+    expect(await sql`select c.reloptions as options, has_table_privilege('anon', c.oid, 'SELECT') as anon,
+      has_table_privilege('authenticated', c.oid, 'SELECT') as authenticated, pg_get_viewdef(c.oid) like '%auth.uid()%' as filtered
+      from pg_class c where c.oid='public.welcome_gift_state'::regclass`).toEqual([{ options: ['security_invoker=true'], anon: false,
+      authenticated: true, filtered: true }]);
+    expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+      has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+      from pg_proc p where p.oid=to_regprocedure('public.claim_welcome_gift(uuid,uuid,jsonb)')`).toEqual([{ definer: false, volatility: 'v',
+      config: ['search_path=""'], acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    expect(lines(rows.filter(r => r.object === 'public.claim_welcome_gift(uuid, uuid, jsonb)'))).toEqual(['function public.claim_welcome_gift(uuid, uuid, jsonb) service_role EXECUTE']);
   });
 
   it('keeps the league demotion records backend-only (2.0 balance, M41)', async () => {
@@ -1861,6 +1885,11 @@ describe('release access matrix', () => {
       await sql`insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
         values(${ownerId},${randomUUID()},${claimed},${gid},'{"kind":"claim-daily-reward"}',${Buffer.from('matrix')},'{"ok":true}')`;
       await sql`insert into public.daily_rewards(gladiator_id,claim_day,streak_day,receipt_id) values(${gid},0,1,${claimed})`;
+      // Patch 2.0.3 (M56): a welcome gift row (owner-only by gladiator) with its claim's receipt.
+      const gifted = randomUUID();
+      await sql`insert into public.operation_receipts(owner_id,operation_id,receipt_id,gladiator_id,request,request_digest,result)
+        values(${ownerId},${randomUUID()},${gifted},${gid},'{"kind":"claim-welcome-gift"}',${Buffer.from('matrix')},'{"ok":true}')`;
+      await sql`insert into public.welcome_gifts(gladiator_id,claimed_at_ms,receipt_id) values(${gid},0,${gifted})`;
       // Patch 2.0 (M40): a stamina potion day row (owner-only by gladiator).
       await sql`insert into public.stamina_potion_days(gladiator_id,game_day,drunk) values(${gid},0,1)`;
       // Patch 2.0 (M40, SQL34 Task 9b): the health potions its activity set aside for its fights (owner-only by gladiator).

@@ -9,6 +9,8 @@ const LIFETIME = 30 * 24 * 60 * 60 * 1000;
 const APPROVED = [
   'yt-profile', 'yt-trailer', 'ig-bio', 'tiktok-bio', 'reddit-webgames-01',
   'reddit-playmygame', 'itch-page', 'indiedb-page', 'reddit-ad-01',
+  // The week-1 ad test (2.0.3, M55).
+  'yt-ad-01', 'google-search-01',
 ];
 
 function memoryStorage() {
@@ -32,7 +34,7 @@ describe('campaign paths', () => {
     expect(routes.sort()).toEqual([...PROMO_SOURCES].sort());
   });
 
-  it('issues exactly the nine approved codes and resolves their canonical paths', () => {
+  it('issues exactly the eleven approved codes and resolves their canonical paths', () => {
     expect([...PROMO_SOURCES].sort()).toEqual([...APPROVED].sort());
     for (const code of APPROVED) expect(promoSourceForPath(`/game/p/${code}/`)).toBe(code);
   });

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { prepareCreation } from '../../supabase/functions/_shared/backend/database.ts';
 import { account, creation, sql } from '../fixtures/db.ts';
 import { SLOT, resetWorld } from '../fixtures/boundary.ts';
@@ -206,5 +207,37 @@ describe('Pioneer release and campaign attribution', () => {
       await q`delete from public.gladiators where id=${gid}`;
       expect(await q`select code from private.signup_sources where gladiator_id=${gid}`).toEqual([]);
     });
+  });
+
+  it('counts a character made from each ad link (SQL63: yt-ad-01, google-search-01)', async () => {
+    await launch();
+    const youtube = await signedUp('yt-ad-01'), search = await signedUp('google-search-01');
+    expect(await sql`select gladiator_id,code from private.signup_sources order by code`).toEqual([
+      { gladiator_id: search.gid, code: 'google-search-01' }, { gladiator_id: youtube.gid, code: 'yt-ad-01' }]);
+    expect(await sql`select code,active from private.signup_source_codes where code in ('yt-ad-01','google-search-01') order by code`)
+      .toEqual([{ code: 'google-search-01', active: true }, { code: 'yt-ad-01', active: true }]);
+  });
+});
+
+describe('M55 (the ad links)', () => {
+  it('ships M55 created by migration new and completed verbatim from 63-ad-links.sql: the two codes only', () => {
+    // Would catch: a migration that drifts from the tested source, adds a statement, or loses its place after M54.
+    const dir = new URL('../../supabase/migrations/', import.meta.url);
+    const all = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+    const files = all.filter(name => name.endsWith('_ad_links.sql'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d{14}_ad_links\.sql$/);
+    expect(all[53]).toBe('20261208201504_owner_codes.sql');
+    expect(all[54]).toBe(files[0]);
+    expect(all).toHaveLength(55);
+    const m55 = readFileSync(new URL(files[0], dir), 'utf8');
+    expect(m55).not.toContain('\r');
+    const header = m55.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+    for (const token of ['Supabase CLI 2.120.0', 'migration new ad_links', 'supabase/sql/63-ad-links.sql', 'M01-M54'])
+      expect(header, token).toContain(token);
+    const source = readFileSync(new URL('../../supabase/sql/63-ad-links.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const body = source.match(/\nbegin;\n\n([^]*?\n)\ncommit;\n$/)![1];
+    expect(body).toBe("insert into private.signup_source_codes(code) values\n  ('yt-ad-01'),('google-search-01')\non conflict (code) do nothing;\n");
+    expect(m55.slice(header.length)).toBe('\n' + body);
   });
 });

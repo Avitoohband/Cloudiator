@@ -1,5 +1,30 @@
 # Local identity backend and migrations
 
+## The ad links (M55, patch 2.0.3), verified locally only
+
+`20261209100203_ad_links.sql` follows M54. It adds the week-1 ad test's two campaign codes, `yt-ad-01` (YouTube Promote) and
+`google-search-01` (Google Search), to `private.signup_source_codes`, so a character made after arriving by either link is counted
+for its ad (Avi, 2026-12-09: "go ahead, add the ad links"; character creation records only a registered, active code and drops any
+other). Source `supabase/sql/63-ad-links.sql` (SHA-256 `74fdfdd60ecf745a108a9b55d3e64cb8dad19cb409fb2a4f6ac99d9aacaff97b`); sealed migration SHA-256
+`cff256d8c2e7cd7f6cd9382e974708ab20df2a13deb5413cdfef48a05de55c42`. The client issues the same codes with a page each
+(`src/features/promo/source.ts`, `src/app/game/p/<code>/`). Evidence: in parent `logs/p205-m55-20261209/`.
+
+- **Data only.** No definition, grant or table: `reapplyEconomy()` and the capacity model need no change. `db pull` cannot see
+  data, so the CLI's `migration new ad_links` made the empty file and `complete-m55.mjs` (hashed before its run) filled it: a
+  provenance header, then SQL63's statements between its `begin` and `commit`, verbatim.
+- **Source.** Reset to M54 (twice; both captures equal the sealed M54 `replay2` files byte for byte), SQL63 applied once through the
+  psql fallback (exit 0, INSERT 0 2): fingerprint, audit and history unchanged; the registry gained exactly the two codes (11 rows).
+  The first source capture differed by one rules row only because a test ran between reset and capture; the second, with nothing
+  between, is the evidence.
+- **Tests.** RED on M54: the ad-link count and "ships M55" cases failed (`source-red-2.log`), and the two domain registry cases
+  (`domain-red.log`); the count passed after SQL63 (`source-green.log`), "ships M55" failed on the empty created file
+  (`ships-as-created.log`). On the clean M01-M55 replay the fingerprint, audit and registry equal the source's, history gained exactly
+  M55 (55 entries), lint passed and the advisors equal M54's (126 INFO); pioneer and access-matrix passed 55/55 with the Edge runtime
+  unchanged (`green-db-replay1.log`).
+- **Release** (each step needs Avi's go). Push M55 right after M54 (`db push --dry-run --skip-vault --agent no --output-format json`
+  must list exactly the expected migrations), then the Edge function and the client. A code's page exists only in the new client
+  export, so the ads start after the client release.
+
 ## The owner Codes tab (M54, patch 2.0.3), verified locally only
 
 `20261208201504_owner_codes.sql` follows M53. It is generated from the whole of `supabase/sql/62-owner-codes.sql` (SHA-256

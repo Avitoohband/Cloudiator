@@ -9,7 +9,7 @@ const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const campaignPaths = [
   '/game/p/yt-profile/', '/game/p/yt-trailer/', '/game/p/ig-bio/', '/game/p/tiktok-bio/',
   '/game/p/reddit-webgames-01/', '/game/p/reddit-playmygame/', '/game/p/itch-page/',
-  '/game/p/indiedb-page/', '/game/p/reddit-ad-01/',
+  '/game/p/indiedb-page/', '/game/p/reddit-ad-01/', '/game/p/yt-ad-01/', '/game/p/google-search-01/',
 ];
 const PROFILE = '/game/p/yt-profile/';
 const TRAILER = '/game/p/yt-trailer/';

@@ -2,6 +2,8 @@
 export const PROMO_SOURCES = [
   'yt-profile', 'yt-trailer', 'ig-bio', 'tiktok-bio', 'reddit-webgames-01',
   'reddit-playmygame', 'itch-page', 'indiedb-page', 'reddit-ad-01',
+  // 2.0.3 (M55): the week-1 ad test, YouTube Promote and Google Search.
+  'yt-ad-01', 'google-search-01',
 ] as const;
 
 export type PromoSource = (typeof PROMO_SOURCES)[number];

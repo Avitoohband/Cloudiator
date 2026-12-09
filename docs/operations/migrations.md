@@ -35,7 +35,9 @@ approved). The sealed migration SHA-256 is `5507f924e673e315a3b5e9b7fc10a8fd1c76
   passed (`source-t1-green.log`; the four affected files 112/112, `source-t1-step4.log`). "Ships M54…" failed on the as-generated
   draft (`ships-as-generated.log`) and passed on the completion (`ships-completed.log`). On replay1, owner-codes, access-matrix,
   coupons and season-pass passed 113/113 with the Edge runtime settled and unchanged during the run (`green-db-replay1.log`). SQL62
-  restates nothing from SQL21-25, so `reapplyEconomy()` is unchanged; no table is added.
+  restates nothing from SQL21-25 and no table is added, but `reapplyEconomy()` needed one step after all (the 2.0.3 gate,
+  `3d4ec9d7`): re-committing SQL36 and SQL53 revokes the backend grants SQL62 section 2 gives, so the chain now ends with that
+  section (see `tests/db/economy.test.ts`). SQL62's own header still says no change is needed; it stays as recorded.
 - **Release** (each step needs Avi's go). Push M54 after M53 (`db push --dry-run --skip-vault --agent no --output-format json` must
   list exactly M54, then `db push --skip-vault`; verify it in linked history), then deploy the Edge function and the client that
   show the tab. Adding the column and its foreign key takes ACCESS EXCLUSIVE on `private.coupons` (small, no rewrite) and SHARE ROW

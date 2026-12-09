@@ -83,6 +83,11 @@ Your codes (newest first)
   this server rule is the only guard (Claude's call; payments.md already says a pass code must end before the pass).
 - **Make code** shows the new code once, with **Copy** and the line "Copy it now: it is shown only once." Leaving the
   tab, closing Game Info or making another code clears it. The code is never written to storage, the URL or a log.
+  Added 2026-12-09 (final review): a refused attempt (a field the tab or the server refuses) leaves the shown code in place;
+  only a new code replaces it. When a make gets no answer, the tab reads the list again, so a code made all the same shows
+  up and can be cancelled.
+- Added 2026-12-09 (Avi approved): under **Make code**, "N of 50 made today", from the list's `madeToday`, counting
+  up as codes are made.
 - **Your codes**: the 50 newest, each with item, uses ("0 of 1 used"), end date, note and state (Active, Used up,
   Ended, Cancelled). Active means not cancelled, not past its end and not used up. **Cancel** on an active code asks
   once inline ("Cancel this code? Players can no longer redeem it." with **Cancel code** / **Keep**), never a browser
@@ -110,6 +115,10 @@ first (60 a rolling minute), as the feedback actions do. Answers are rebuilt fro
   `search_path = ''`, execute granted to `service_role` only. It refuses unless `mcp` is false and the actor is in
   `private.game_info_editors`, then lists, creates (through `private.create_coupon` with a generated code) or cancels
   (through `private.revoke_coupon`).
+  Superseded 2026-12-08 (build ruling): `security invoker`, not definer. The access matrix forbids SECURITY DEFINER
+  everywhere, so `service_role` instead gets INSERT on `private.coupons` and EXECUTE on `private.create_coupon` (still
+  reachable only through `public.owner_codes`: `private` is not in the Data API). Cancel is the function's own guarded
+  UPDATE of `revoked_at_ms`, not `private.revoke_coupon`, which stays the operator's. Do not restore definer.
 - `private.coupons` gains `created_by uuid` (null for codes made before M54, by script), set for every code the tab makes.
 - A cap of 50 codes made in the tab per UTC day (by `created_at_ms`, counting rows with `created_by` set, across all
   editors; Claude's call: a stolen session cannot mint codes without limit; Avi can raise it). Uses up to 1,000 and

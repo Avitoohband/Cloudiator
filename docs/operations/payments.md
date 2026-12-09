@@ -328,7 +328,7 @@ player or the post it is for. Leaving the tab, closing Game Info or making anoth
 its fingerprint. A Season pass can be picked only while its published pass runs, and its code must end by the pass's end (the
 tab shows the date). **Your codes** lists the 50 newest, the tab's and the script's ("made by script"), with their uses, end
 date, note and state; **Cancel** on an active code closes it to further redemptions (players who redeemed it keep the item).
-The tab makes at most 50 codes a UTC day across all editors. Claude's Game Info connection cannot make, list or cancel codes.
+The tab makes at most 50 codes a UTC day across all editors, and shows how many it has made today under **Make code**. Claude's Game Info connection cannot make, list or cancel codes.
 
 The script below stays as the fallback, for a code the tab cannot make (more than 1,000 uses or 90 days) or when the tab is
 unavailable.

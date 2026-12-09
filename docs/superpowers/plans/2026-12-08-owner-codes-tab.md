@@ -154,4 +154,4 @@
 - [ ] **Step 2: Run the full gate**: `npm run verify` with the fake payment env, nothing else running in this worktree. Expected: PASSED 12/12.
 - [ ] **Step 3: Commit** `docs: Codes tab built (M54), payments guide and roadmap`.
 
-Release (each step on Avi's go, not part of this plan's execution): client and Edge, then M54 with push-one and the hosted audit, then Avi makes Indigo's Winter pass code in the tab.
+Release (each step on Avi's go, not part of this plan's execution): M54 first, with push-one and the hosted audit, then the Edge function, then the client, then Avi makes Indigo's Winter pass code in the tab. (Corrected 2026-12-09 by the final review: this line first said client and Edge before M54; `docs/operations/migrations.md` has the right order. A client before its Edge shows a Codes tab that refuses every action, and an Edge before M54 says Codes are unavailable.)

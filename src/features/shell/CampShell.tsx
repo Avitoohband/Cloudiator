@@ -121,6 +121,8 @@ import { isClick } from '../../game/camera';
 import { CornerChip } from './CornerChip';
 import { PromoWelcome } from '../promo/PromoWelcome';
 import { usePromoWelcome } from '../promo/usePromoWelcome';
+import { WelcomeGiftCard } from '../welcome-gift/WelcomeGiftCard';
+import { useWelcomeGift } from '../welcome-gift/useWelcomeGift';
 import type { PromoSource } from '../promo/source';
 import { MenuRail } from './MenuRail';
 import { SettingsPanel } from './SettingsPanel';
@@ -989,6 +991,14 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const visitorJoin = useRef<HTMLButtonElement>(null);
   const restoreVisitorFocus = useRef(false);
   const dismissWelcome = () => { restoreVisitorFocus.current = true; promo.dismiss(); };
+  // Patch 2.0.3 (SQL64, M56; Avi, 2026-12-09): the Welcome gift, a player's own (never a visitor's or the fixture preview's). It waits
+  // while anything else is in front (a menu, card or scene, a modal, the patch or sign-in notice, the away summary, practice, the
+  // look and title dialogs), and comes back when that closes: the full bag's Open bag relies on it to return when the bag closes.
+  const gift = useWelcomeGift({ gateway, ownerId: !fixture && !fixtureRefused && viewer === 'player' ? ownerId : null, refresh: refreshOwner });
+  const giftShown = gift.visible && owner !== null && viewer === 'player' && !fixture && !promo.visible && !openedSurface && scene === null
+    && game.sceneStatus === 'ready' && !modal && patchNotice === null && signInNotice === null && !summaryOpen && !practising
+    && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen;
+  const closeGift = () => { gift.hide(); focusCamp(); };
   useEffect(() => {
     if (promo.visible || !restoreVisitorFocus.current) return;
     restoreVisitorFocus.current = false;
@@ -1114,6 +1124,10 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         latestPatch={game.latestPatch} onChangeLook={openLook} onOpenMenu={show} onCreate={joining.offer} titles={noticeTitles} rules={game.rules} location={ownLocation}
         hideVisitorJoin={promo.visible} visitorJoinRef={visitorJoin} onOpenGameInfo={game.session.status === 'signed-in' ? undefined : promo.dismiss} />
       {promo.visible && <PromoWelcome onDismiss={dismissWelcome} />}
+      {giftShown && owner && <WelcomeGiftCard name={owner.name} state={gift.view} failed={gift.failed}
+        onClaim={() => void gift.claim().then(outcome => { if (outcome === 'gone') focusCamp(); })}
+        onLater={closeGift} onClose={closeGift}
+        onOpenBag={() => { if (gift.view === 'claimed') gift.hide(); else gift.reopen(); show('inventory'); }} />}
       {fixture && <p className={styles.pill} role="status">Fixture mode — progress is not saved online</p>}
       {fixtureRefused && <p className={styles.pill} role="status">Fixture preview is unavailable in this build.</p>}
       <div className={styles.notices} data-notices="" data-stacked={place.stacked ? 'true' : undefined}>

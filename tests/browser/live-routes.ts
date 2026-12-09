@@ -222,6 +222,8 @@ export type LiveTransport = {
   setBouts(bouts: readonly RevealedTimeline[]): void;
   /** Replaces the account's own feedback (one was sent, read or answered). */
   setFeedback(feedback: readonly OwnFeedback[]): void;
+  /** Patch 2.0.3: the owner's welcome gift as welcome_gift_state answers it next (undefined = no row). */
+  setWelcomeGift(status: WelcomeGiftStatus | undefined): void;
   /** Replaces the revision's published slot (a slot's publication), or restores the default with undefined. */
   setPublishedSlotIndex(published: ((serverNowMs: number) => number | null) | undefined): void;
   /** Answers a table's requests `ms` later (a slow page of a load). */
@@ -398,6 +400,7 @@ export async function routeLiveReads(context: BrowserContext, initial: LiveData)
     setRests: rests => { data.rests = rests; },
     setBouts: bouts => { data.bouts = bouts; },
     setFeedback: feedback => { data.feedback = feedback; },
+    setWelcomeGift: status => { data.welcomeGift = status; },
     setPublishedSlotIndex: published => { data.publishedSlotIndex = published; },
     delay: (table, ms) => { delays.set(table, ms); },
     hold: table => {

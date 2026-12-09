@@ -1,0 +1,64 @@
+/* Patch 2.0.3: the Welcome gift card, as the approved mockup draws it (Avi, 2026-12-09): the daily reward panel's colours, a Georgia title,
+   44 px buttons. Desktop: right of the camp's centre, under the corner chip. Touch and narrow screens: under the top bar, 8 px from each side. */
+.card {
+  position: absolute;
+  z-index: 8;
+  right: 80px;
+  top: max(115px, calc(var(--chip-bottom, 0px) + 12px));
+  display: flex;
+  flex-direction: column;
+  width: 520px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - max(115px, calc(var(--chip-bottom, 0px) + 12px)) - 16px);
+  overflow: auto;
+  box-sizing: border-box;
+  border: 1px solid #2f2c3a;
+  border-radius: 12px;
+  background: #1c1a22;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
+  color: #f3f0e5;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.head { display: flex; justify-content: space-between; gap: 4px; padding: 14px 6px 12px 18px; border-bottom: 1px solid #2f2c3a; }
+.eyebrow { margin: 0 0 2px; color: #e6b450; font-size: 10.5px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+.head h2 { margin: 0; font: 700 22px/1.2 Georgia, 'Palatino Linotype', serif; overflow-wrap: anywhere; }
+.sub { margin: 4px 0 0; color: #a9a6b5; font-size: 13px; }
+.close { flex: none; width: 44px; height: 44px; margin-top: -4px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #c8d0e0; font-size: 22px; cursor: pointer; }
+
+.body { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 16px; }
+.items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.items li { display: grid; justify-items: center; gap: 4px; padding: 12px 6px 10px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 10px; background: rgba(255, 255, 255, .05); text-align: center; }
+.items svg { width: 48px; height: 48px; image-rendering: pixelated; }
+.amount { font: 800 16px/1 system-ui, sans-serif; color: #ffd47a; }
+.name { font-size: 12.5px; color: #a9a6b5; }
+
+.row { display: flex; gap: 10px; }
+.primary { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 46px; border: 0; border-radius: 9px; background: #e6b450; color: #211a11; font: 700 15px system-ui, sans-serif; cursor: pointer; }
+.secondary { min-height: 46px; padding: 0 18px; border: 1px solid #3a3946; border-radius: 9px; background: transparent; color: #f3f0e5; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+.primary:disabled, .secondary:disabled, .close:disabled { cursor: progress; opacity: .7; }
+.card button:focus-visible { outline: 2px solid #e6b450; outline-offset: 2px; }
+
+.note { margin: 0; color: #a9a6b5; font-size: 12.5px; }
+.done { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid rgba(124, 196, 150, .45); border-radius: 9px; background: rgba(47, 107, 71, .25); color: #d8ffe6; }
+.done::before { content: '✓' / ''; }
+.done b { color: #fff; }
+.warn { margin: 0; padding: 8px 12px; border: 1px solid #c9893a; border-left: 4px solid #f2a63b; border-radius: 6px; background: rgba(130, 80, 15, .35); color: #ffe2a6; font-size: 13px; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+@media (hover: none), (max-width: 480px) {
+  .card {
+    left: 8px;
+    right: 8px;
+    top: max(64px, calc(var(--chip-bottom, 0px) + 8px));
+    width: auto;
+    max-width: none;
+    max-height: calc(100% - max(64px, calc(var(--chip-bottom, 0px) + 8px)) - 8px);
+  }
+  .head { padding-left: 14px; }
+  .head h2 { font-size: 20px; }
+  .body { padding: 12px 14px 14px; }
+  .items svg { width: 40px; height: 40px; }
+}

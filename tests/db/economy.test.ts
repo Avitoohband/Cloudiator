@@ -102,7 +102,8 @@ async function reapply(source: string) {
  * (valid_game_info_document), which re-committing SQL34 rolls back to 24,000. SQL60 (M52) restores the potion stack of 999 in
  * guard_inventory_item, apply_inventory_plan and inventory_command (one purchase still at most 10), which re-committing SQL34-36
  * and the SQL42 replay block rolls back to 10, and in place_daily_units (SQL58, outside its replay block, restated with them); its
- * one-time merge of split potion stacks is a data step and stays outside the replay block. New tables, rollout metadata,
+ * one-time merge of split potion stacks is a data step and stays outside the replay block. SQL62 (M54) closes the chain with its
+ * backend grants on coupons and create_coupon, which re-committing SQL36 and SQL53 revokes. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -127,6 +128,15 @@ async function reapplyEconomy() {
     if (!restatements) throw Error(`Missing SQL${number} historical replay definitions`);
     await reapply(restatements[1]);
   }
+  // SQL62 (M54, the owner Codes tab) restates no definition and has no replay block, but re-committing SQL36 and the SQL53 block
+  // revokes the backend's INSERT on private.coupons and EXECUTE on private.create_coupon, which public.owner_codes needs: its
+  // section 2 grants them again (found by the 2.0.3 gate, where every later owner-codes and access-matrix case failed).
+  const ownerCodes = readFileSync(new URL('62-owner-codes.sql', folder), 'utf8');
+  // The section's own heading (the file's header also has a "-- 2." line), and nothing but its two grants: a block that opened a
+  // transaction here would leave a pooled connection holding private.coupons for every later test.
+  const backendGrants = ownerCodes.match(/\n-- 2\. The backend makes codes, through public\.owner_codes only\.\r?\n([\s\S]+?)\r?\n\r?\n-- 3\. /)?.[1];
+  if (!backendGrants || !/^(?:grant [^;]+ to service_role;(?:\r?\n|$))+$/.test(backendGrants)) throw Error('SQL62 section 2 is not just the backend grants');
+  await reapply(backendGrants);
 }
 
 const ROLLBACK = new Error('rollback-only');

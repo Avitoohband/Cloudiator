@@ -217,6 +217,15 @@ describe('Pioneer release and campaign attribution', () => {
     expect(await sql`select code,active from private.signup_source_codes where code in ('yt-ad-01','google-search-01') order by code`)
       .toEqual([{ code: 'google-search-01', active: true }, { code: 'yt-ad-01', active: true }]);
   });
+
+  it('counts a character made from each new ad link (SQL64: meta-ad-01, google-games-01)', async () => {
+    await launch();
+    const meta = await signedUp('meta-ad-01'), games = await signedUp('google-games-01');
+    expect(await sql`select gladiator_id,code from private.signup_sources order by code`).toEqual([
+      { gladiator_id: games.gid, code: 'google-games-01' }, { gladiator_id: meta.gid, code: 'meta-ad-01' }]);
+    expect(await sql`select code,active from private.signup_source_codes where code in ('meta-ad-01','google-games-01') order by code`)
+      .toEqual([{ code: 'google-games-01', active: true }, { code: 'meta-ad-01', active: true }]);
+  });
 });
 
 describe('M55 (the ad links)', () => {

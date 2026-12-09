@@ -15,6 +15,8 @@ Use these links after the 1.9.4 client is live and the campaign placement has Av
 | First Reddit paid creative | `reddit-ad-01` | [Open Cloudiator](https://cloudiator-arena.pages.dev/game/p/reddit-ad-01/) |
 | YouTube Promote ad, week-1 test (2.0.3) | `yt-ad-01` | [Open Cloudiator](https://cloudiator-arena.pages.dev/game/p/yt-ad-01/) |
 | Google Search ad, week-1 test (2.0.3) | `google-search-01` | [Open Cloudiator](https://cloudiator-arena.pages.dev/game/p/google-search-01/) |
+| Meta ad (Instagram and Audience Network), week-1 test (2.0.3) | `meta-ad-01` | [Open Cloudiator](https://cloudiator-arena.pages.dev/game/p/meta-ad-01/) |
+| Google games ad (Display in Android games), week-1 test (2.0.3) | `google-games-01` | [Open Cloudiator](https://cloudiator-arena.pages.dev/game/p/google-games-01/) |
 
 Keep the trailing slash. Add each new code to the [client registry](../../src/features/promo/source.ts) and add its static page under `src/app/game/p/<code>/` before deploying the export. Use a different code per linkable creative. Never recycle a code for a different placement, put user data in a code, or make up a `?ref=` link. Share the registry with the 2.0 signup implementation before accepting its attribution.
 

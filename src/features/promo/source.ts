@@ -4,6 +4,8 @@ export const PROMO_SOURCES = [
   'reddit-playmygame', 'itch-page', 'indiedb-page', 'reddit-ad-01',
   // 2.0.3 (M55): the week-1 ad test, YouTube Promote and Google Search.
   'yt-ad-01', 'google-search-01',
+  // 2.0.3 (M56): the Instagram (Meta) ad and the Google Display ad in Android games.
+  'meta-ad-01', 'google-games-01',
 ] as const;
 
 export type PromoSource = (typeof PROMO_SOURCES)[number];

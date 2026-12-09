@@ -10,6 +10,8 @@
 -- 2. public.welcome_gift_state: the caller's own gladiator and its gift status, ready, claimed or none (a security-invoker view the
 --    browser reads directly, as it reads public.owner_state, which is not restated).
 -- 3. public.claim_welcome_gift(actor_id, operation_id, input): the command, in public.claim_daily_reward's pattern (SQL33).
+-- 4. private.receipted_command_kinds() counts claim-welcome-gift for the daily action cap.
+-- 5. Two ad codes for the new ads: meta-ad-01 and google-games-01 (private.signup_source_codes, SQL45).
 -- The start time appears twice, in the view and in the claim; tests/db/welcome-gift.test.ts pins both at the boundary.
 --
 -- Reapplicable source. Committed M01-M55 are immutable; deploy only the separately generated migration M56.
@@ -130,6 +132,13 @@ language sql immutable security invoker set search_path='' as $$
 $$;
 revoke all on function private.receipted_command_kinds() from public,anon,authenticated;
 grant execute on function private.receipted_command_kinds() to service_role;
+
+-- 5. Two more ad codes (Avi, 2026-12-09: Instagram and Android games ads instead of Search; "Together with the gift"): meta-ad-01
+-- (Instagram and Meta Audience Network) and google-games-01 (Google Display in Android games). A character made after arriving by
+-- /game/p/<code>/ is counted for that ad, as SQL63's codes are. Data only; reapplicable (on conflict do nothing).
+insert into private.signup_source_codes(code) values
+  ('meta-ad-01'),('google-games-01')
+on conflict (code) do nothing;
 
 -- The Data API learns the new view and function (SQL62's practice).
 notify pgrst, 'reload schema';

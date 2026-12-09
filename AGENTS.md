@@ -542,6 +542,19 @@ the guard to the command's expected version; the ordered
 [planning regression](tests/browser/planning.spec.ts) failed before the fix and
 passed afterward on desktop and mobile.
 
+Avi approved on 2026-12-09 (Codes tab lesson): an effect that carries out a
+request kept in a ref (such as "focus this button") must check its own render's
+state and act only in the render that applied the change. An earlier
+background update's effects can still be due when a click handler sets the ref,
+and React runs them first, against the old screen. Observed in the
+2026-12-09 gate (mobile, loaded host): Keep left focus on the code's row. Tested
+fix `d62f058b`: the focus effect waits for a render with the confirm closed.
+Reproduce such gaps on purpose: slow `Date.now` during the background update's
+render so it outlasts React's time slice, and press the button from a
+MutationObserver on that update's text. The test failed 6/6 before the fix and
+passed 10/10 after; see `tests/browser/owner-codes.spec.ts`. The rule as a
+general practice is adopted, not separately tested.
+
 Avi approved on 2026-11-25 (**Client-Side Data Fetching**, season pass lesson):
 a stale response must never overwrite a verified final status (paid, refunded)
 for the same record, while a newer replacement record can still take over.

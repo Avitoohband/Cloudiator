@@ -1919,3 +1919,28 @@ parent `logs/p205-codes-tab-20261208/`, `logs/p205-m55-20261209/` (generation, r
   (run 48303726005).
 - **After release:** the Google Search ad was published by Avi at about 13:05 UTC and links to
   `/game/p/google-search-01/`; the YouTube ad (`yt-ad-01`) is still to be set up by Avi.
+
+## The welcome gift (M56, patch 2.0.3) released — 2026-12-09
+
+Avi's go (2026-12-09 form): "Go, all three at 22:25 (Recommended)": M56, the game-command Edge function, the client, at
+20:25 UTC, after Wednesday's 17:20-20:00 UTC tournament hours (M56 record, Release). Candidate `41e3aea3` (claude/2.0: the
+welcome gift plan `27bb237`, final review fixes `41a839e8`, the item grid scroll fix `cb39b497`, docs). Evidence: parent
+`logs/p205-m56-20261209/` (generation, replay, gates, RULINGS.md, ledger) and `logs/p205-gift-release-20261209/`
+(go-times.txt, push, audits, Edge, Pages).
+
+- **Gate** on `41e3aea3` (`npm run verify`, fake payment env, 4 browser shards): 12 of 12 stages passed (db 1,194 with the
+  Edge container unchanged, browser and production 2,902 of 2,902 case identities). The first gate on `27bb237` was cut off
+  by a host restart in stage 8.
+- **Before the push 20:25:36 UTC:** last migration 20261209100203, no gift table, view or function, the two new ad codes
+  absent, 11 codes, long transactions 0.
+- **M56 20:25:44-20:25:46 UTC** (`20261209151038_welcome_gift.sql`, push-one: dry run exactly that file, no seeds or roles):
+  AUDIT M56 MATCH (1,184 hosted vs 1,220 local, 36 platform-default as for M55, 0 findings). The local M55-to-M56 audit delta
+  was exactly the record's five grants and the `owner_read` policy. Read-back: last migration 20261209151038, table, view and
+  function present, `meta-ad-01` and `google-games-01` registered and active (13 codes), long transactions 0.
+- **Edge 20:26:02-20:26:08 UTC:** game-command v17 to v18 (20:26:07); the other seven functions unchanged.
+- **Client 20:26:16 UTC:** release `a4ada2fe..41e3aea3` (fast-forward). Pages deployment `394adc0e` live at 20:28:56 UTC;
+  canonical `/` and `/game/` HTML and asset paths equal the deployment's and differ from the pre-push baseline; the live
+  bundle carries the Welcome gift card. `/game/p/meta-ad-01/` and `/game/p/google-games-01/` answer 200 (404 before).
+  `release-gate` CI on `41e3aea3`: run 48397658498 (result recorded below when it finishes).
+- **Not yet done** (each needs Avi's go): Patch history 2.0.3 and its note (draft in the release folder), the Wiki gift
+  section and the Future Updates move, the Meta and Google games ads.

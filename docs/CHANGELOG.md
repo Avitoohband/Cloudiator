@@ -32,6 +32,12 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
+## 2.0.3 — Next (in progress, not yet released)
+
+### Planned
+
+- A welcome gift: every gladiator made from 9 December gets 3 Health potions, 3 Stamina potions and 100 gold once, from a Welcome gift card in the camp.
+
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 
 ### Built

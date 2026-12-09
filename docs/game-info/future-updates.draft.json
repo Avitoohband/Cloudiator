@@ -204,6 +204,12 @@
       "title": "Your account-bound gear shown in Marketplace › Sell",
       "body": "Marketplace › Sell will also show your account-bound gear, such as the level 15 to 30 dungeon and raid pieces, greyed out, with a hint that says why it can't be listed, so nothing looks missing. It stays yours to wear or salvage.",
       "patch": "2.0.3"
+    },
+    {
+      "id": "welcome-gift",
+      "title": "A welcome gift for new gladiators",
+      "body": "Every gladiator made from 9 December gets a one-time welcome gift: 3 Health potions, 3 Stamina potions and 100 gold. A Welcome gift card opens in the camp; press Claim gift and it goes straight to your bag. If you close it, it waits for your next visit.",
+      "patch": "2.0.3"
     }
   ]
 }

@@ -993,10 +993,11 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const dismissWelcome = () => { restoreVisitorFocus.current = true; promo.dismiss(); };
   // Patch 2.0.3 (SQL64, M56; Avi, 2026-12-09): the Welcome gift, a player's own (never a visitor's or the fixture preview's). It waits
   // while anything else is in front (a menu, card or scene, a modal, the patch or sign-in notice, the away summary, practice, the
-  // look and title dialogs), and comes back when that closes: the full bag's Open bag relies on it to return when the bag closes.
+  // look and title dialogs), and comes back when that closes: the full bag's Open bag relies on it to return when the bag closes. It
+  // waits for the camp to load, not for it to draw: a device without WebGL (the no-scene mode) gets it too (final review, Minor 3).
   const gift = useWelcomeGift({ gateway, ownerId: !fixture && !fixtureRefused && viewer === 'player' ? ownerId : null, refresh: refreshOwner });
   const giftShown = gift.visible && owner !== null && viewer === 'player' && !fixture && !promo.visible && !openedSurface && scene === null
-    && game.sceneStatus === 'ready' && !modal && patchNotice === null && signInNotice === null && !summaryOpen && !practising
+    && game.sceneStatus !== 'loading' && !modal && patchNotice === null && signInNotice === null && !summaryOpen && !practising
     && !practice.dialogOpen && !joining.creating && !lookOpen && !titleOpen;
   const closeGift = () => { gift.hide(); focusCamp(); };
   useEffect(() => {

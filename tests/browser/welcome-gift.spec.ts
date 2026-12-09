@@ -19,7 +19,7 @@ const button = (page: Page, name: string) => card(page).getByRole('button', { na
 type Reply = 'ok' | 'inventory-full' | 'redeemed' | 'unavailable' | 'processing';
 
 /** A signed-in player whose welcome_gift_state says `gift` (or a failed read); the command route stands in for SQL64's claim. */
-async function player(page: Page, options: { gift?: WelcomeGiftStatus; failRead?: boolean; replies?: Reply[] } = {}) {
+async function player(page: Page, options: { gift?: WelcomeGiftStatus; failRead?: boolean; replies?: Reply[]; noWebGL?: boolean } = {}) {
   const user = await seedSession(page.context());
   let owner: OwnerState = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(NOW / 4_800_000) };
   owner.inbox = { ...owner.inbox, notificationsSeenMs: NOW };
@@ -45,12 +45,22 @@ async function player(page: Page, options: { gift?: WelcomeGiftStatus; failRead?
     live.setWelcomeGift('claimed');
     return answer(200, { ok: true, receiptId: randomUUID(), value: VALUE });
   });
-  await load(page);
-  return { live, commands };
+  if (options.noWebGL) {
+    // A device that cannot draw the camp (no WebGL): the shell's no-scene mode, menus still work.
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        return /webgl/.test(type) ? null : (original as (...a: unknown[]) => RenderingContext | null).call(this, type, ...args);
+      } as typeof original;
+    });
+  }
+  await load(page, options.noWebGL);
+  return { live, commands, setOwner: (next: OwnerState) => { owner = next; live.setOwner(next); }, owner: () => owner };
 }
-async function load(page: Page) {
+async function load(page: Page, noWebGL = false) {
   await page.goto('/game/');
-  await campReady(page);
+  if (noWebGL) await expect(page.getByText(/needs WebGL/)).toBeVisible({ timeout: 30_000 });
+  else await campReady(page);
   await expectOwnerShown(page, ownerFixture.name);
 }
 
@@ -120,9 +130,13 @@ test.describe('Welcome gift with the live transport', () => {
   });
 
   test('a redeemed answer closes the card for good (welcome gift)', async ({ page }) => {
-    const { commands } = await player(page, { gift: 'ready', replies: ['redeemed'] });
+    const { commands, live, setOwner, owner } = await player(page, { gift: 'ready', replies: ['redeemed'] });
+    // Claimed in another tab meanwhile: this tab's wallet is out of date until it reads the owner again.
+    setOwner({ ...owner(), wallets: { ...owner().wallets, money: owner().wallets.money + VALUE.gold } });
+    const reads = live.count('owner_state');
     await button(page, 'Claim gift').click();
     await expect(card(page)).toHaveCount(0);
+    await expect.poll(() => live.count('owner_state'), { timeout: 3_000 }).toBeGreaterThan(reads);
     await openMenu(page, 'Inventory and shops');
     await closeMenu(page);
     await expect(card(page)).toHaveCount(0);
@@ -135,6 +149,29 @@ test.describe('Welcome gift with the live transport', () => {
     await expect(card(page).getByRole('status')).toHaveText(CLAIMED);
     expect(commands).toHaveLength(2);
     expect(commands[1]).toEqual(commands[0]);
+  });
+
+  test('an unanswered claim is sent again with the same operation, so a claim that went through shows the gift (welcome gift)', async ({ page }) => {
+    // The first send's answer is lost (the gateway reports unavailable): the server may have claimed it. Claim again replays that
+    // operation (command-attempt.ts keepsAttempt), so the player sees the gift instead of an "already claimed" close.
+    const { commands } = await player(page, { gift: 'ready', replies: ['unavailable', 'ok'] });
+    await button(page, 'Claim gift').click();
+    await expect(card(page).getByRole('alert')).toHaveText('The gift could not be claimed. Try again in a moment.');
+    await button(page, 'Claim gift').click();
+    await expect(card(page).getByRole('status')).toHaveText(CLAIMED);
+    expect(commands).toHaveLength(2);
+    expect(commands[1].operationId).toBe(commands[0].operationId);
+  });
+
+  test('shows and claims the gift where the camp cannot be drawn (no WebGL) (welcome gift)', async ({ page }) => {
+    const { commands } = await player(page, { gift: 'ready', noWebGL: true });
+    await expect(card(page)).toBeVisible();
+    await expect(button(page, 'Claim gift')).toBeFocused();
+    await button(page, 'Claim gift').click();
+    await expect(card(page).getByRole('status')).toHaveText(CLAIMED);
+    await button(page, 'Close').last().click();
+    await expect(card(page)).toHaveCount(0);
+    expect(commands).toHaveLength(1);
   });
 
   test('another refusal shows a one-line alert and keeps Claim (welcome gift)', async ({ page }) => {

@@ -5,9 +5,10 @@
 // item (every catalog item; one the shop does not sell now is marked, a pass item with no pass running cannot be picked), Uses (1 to
 // 1,000), Days valid (1 to 90; a pass item's code must end by the pass's end, shown under the item) and a Note only the editor sees. The new
 // code shows once, with Copy: it lives only in this component's state, so leaving the tab, closing Game Info or making another code clears
-// it, and it is never written to storage, the URL or a log. Your codes: the 50 newest, with their state (Active, Used up, Ended,
+// it (a refused attempt leaves it), and it is never written to storage, the URL or a log. Your codes: the 50 newest, with their state (Active, Used up, Ended,
 // Cancelled), and Cancel on an active one behind an inline confirm (never a browser dialog). The list is read when the tab opens and after
-// each make or cancel. Results are announced as the Feedback tab's are (`role="status"`, errors `role="alert"`).
+// each make or cancel, also a make whose answer was lost (the code may exist: listed, it can be cancelled). Under Make code: N of 50
+// made today (Avi, 2026-12-09). Results are announced as the Feedback tab's are (`role="status"`, errors `role="alert"`).
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { isSku, skuName } from '@contracts/payments';
 import { OWNER_CODE_LIMITS, type OwnerCode } from '@contracts/owner-codes';
@@ -72,7 +73,6 @@ export function CodesTab() {
 
   async function make() {
     if (making || !item) return;
-    setMade(null);
     const usesValue = wholeOf(uses), daysValue = wholeOf(days), noteValue = trimmed(note);
     const local = usesValue === null || usesValue < 1 || usesValue > OWNER_CODE_LIMITS.maxUses ? invalid('uses')
       : daysValue === null || daysValue < 1 || daysValue > OWNER_CODE_LIMITS.maxDays ? invalid('days')
@@ -84,7 +84,12 @@ export function CodesTab() {
     const result = await makeCode({ sku: item.sku, maxRedemptions: usesValue!, validDays: daysValue!, note: noteValue });
     if (!alive.current) return;
     setMaking(false);
-    if (!result.ok) { setFormError(refusalText(result, passEnds)); return; }
+    if (!result.ok) {
+      setFormError(refusalText(result, passEnds));
+      // No answer: the code may have been made all the same, so list it.
+      if (result.code === 'unavailable') void load();
+      return;
+    }
     setMade({ code: result.value.code, copied: false });
     setList(current => current && { ...current, codes: [result.value.coupon, ...current.codes.filter(code => code.id !== result.value.coupon.id)],
       madeToday: current.madeToday + 1 });
@@ -154,6 +159,7 @@ export function CodesTab() {
       </label>
       {formError && <p role="alert" className={styles.feedbackProblem}>{formError}</p>}
       <button type="submit" className={styles.gold} disabled={!item || !item.pickable} aria-disabled={making || undefined}>Make code</button>
+      <p className={styles.codesToday}>{`${list.madeToday} of ${OWNER_CODE_LIMITS.perDay} made today`}</p>
       {made && <div role="status" className={styles.codesMade}>
         <div className={styles.codesMadeRow}>
           <span className={styles.codesCode}>{made.code}</span>

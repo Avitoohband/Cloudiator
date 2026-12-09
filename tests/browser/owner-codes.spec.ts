@@ -12,12 +12,14 @@ import { cornerChip, expectOwnerShown, quietArrivals } from './shell-helpers';
 test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The Codes tab uses the development-only intercepted live transport.');
 
 const DAY = 86_400_000;
-const MADE = 'CAMP-7K2Q-M4XD-9PRT-B3HN';
+const MADE = 'CAMP-7K2Q-M4XD-9PRT-B3HN', NEXT = 'CAMP-W9TZ-H6JL-2FQA-C8VE';
 const longDay = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(ms);
 
 type Refusal = { status: number; json: Record<string, unknown> };
 type Server = { items: OwnerCodeItem[]; codes: OwnerCode[]; madeToday: number; lists: number; creates: Record<string, unknown>[];
-  cancels: string[]; refuseCreate: Refusal | null; refuseCancel: Refusal | null; nextCode: string };
+  cancels: string[]; refuseCreate: Refusal | null; refuseCancel: Refusal | null; nextCode: string;
+  /** The code is made, but its answer never reaches the tab (a dropped connection after the commit). */
+  loseCreate: boolean };
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -44,7 +46,7 @@ async function setup(page: Page, { editor = true, codes = [] as OwnerCode[] } = 
       { sku: 'skin:yule-night-watch', onSale: false, pickable: true, passEndsAtMs: null },
       { sku: 'mystery-box', onSale: true, pickable: true, passEndsAtMs: null },
     ],
-    codes: [...codes], madeToday: 0, lists: 0, creates: [], cancels: [], refuseCreate: null, refuseCancel: null, nextCode: MADE,
+    codes: [...codes], madeToday: 0, lists: 0, creates: [], cancels: [], refuseCreate: null, refuseCancel: null, nextCode: MADE, loseCreate: false,
   };
   const published = { wiki: { version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } },
     future: { version: 0, document: { entries: [{ id: 'parties', title: 'Party invitations', body: 'Public plan.' }] } } };
@@ -70,6 +72,7 @@ async function setup(page: Page, { editor = true, codes = [] as OwnerCode[] } = 
         expiresAtMs: createdAtMs + Number(body.validDays) * DAY, revokedAtMs: null, createdAtMs, note: String(body.note), byScript: false };
       server.codes.unshift(coupon);
       server.madeToday++;
+      if (server.loseCreate) return route.abort('failed');
       return answer(200, { ok: true, code: server.nextCode, coupon });
     }
     if (body.action === 'cancel') {
@@ -217,6 +220,71 @@ test('cancels a code with the inline Cancel code / Keep and shows Cancelled', as
   await expect(row).toContainText('Cancelled');
   await expect(row.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
   expect(server.cancels).toEqual([uuid(1)]);
+});
+
+test('keeps a shown code when a later attempt is refused, until the next code made replaces it', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(MADE)).toBeVisible();
+  // A field the tab refuses itself: the code not yet copied stays.
+  await panel.getByLabel('Uses (1 to 1,000)').fill('0');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText('Uses must be a whole number from 1 to 1,000.');
+  await expect(panel.getByText(MADE)).toBeVisible();
+  // A refusal from the server: it stays too.
+  await panel.getByLabel('Uses (1 to 1,000)').fill('1');
+  server.refuseCreate = { status: 429, json: { ok: false, code: 'rate-limited', reason: 'daily-cap' } };
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText('You made 50 codes today. Try again tomorrow.');
+  await expect(panel.getByText(MADE)).toBeVisible();
+  // The next code made takes its place.
+  server.refuseCreate = null;
+  server.nextCode = NEXT;
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(NEXT)).toBeVisible();
+  await expect(panel.getByText(MADE)).toHaveCount(0);
+  expect(server.creates).toHaveLength(3);
+});
+
+test('lists a code whose answer was lost, so the owner sees it and can cancel it', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await expect(panel.getByText('No codes yet. The codes you make show up here.')).toBeVisible();
+  server.loseCreate = true;
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText('Codes are unavailable right now. Try again.');
+  const row = panel.getByRole('listitem');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Gift for Indigo');
+  await expect(row).toContainText('Active');
+  await expect(row.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  expect(await codeKept(page, MADE)).toEqual({ storage: false, url: false, page: false });
+});
+
+test('makes a code for an item the game has no name for, under its id', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await expect(panel.getByLabel('Item').locator('option', { hasText: 'mystery-box' })).not.toHaveAttribute('disabled');
+  await panel.getByLabel('Item').selectOption('mystery-box');
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(MADE)).toBeVisible();
+  expect(server.creates).toEqual([{ tab: 'codes', action: 'create', sku: 'mystery-box', maxRedemptions: 1, validDays: 7, note: 'Gift for Indigo' }]);
+  await expect(panel.getByRole('listitem').first()).toContainText('mystery-box');
+});
+
+test('shows how many codes were made today, out of 50', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  server.madeToday = 12;
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  await expect(panel.getByText('12 of 50 made today', { exact: true })).toBeVisible();
+  await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(MADE)).toBeVisible();
+  await expect(panel.getByText('13 of 50 made today', { exact: true })).toBeVisible();
 });
 
 test('shows a server refusal in words', async ({ page }) => {

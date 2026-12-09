@@ -357,6 +357,7 @@
 .panel .codesPass { margin-top: -4px; color: #e6b450; font-size: 13px; line-height: 1.4; }
 .codesPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .codesForm > button[type='submit'] { justify-self: start; min-height: 44px; }
+.panel .codesToday { margin-top: -4px; color: #b8b2c2; font-size: 13px; }
 .codesMade { display: grid; gap: 8px; padding: 12px; border: 1px solid #e6b450; border-radius: 10px; background: #141018; }
 .codesMadeRow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .codesCode { font-family: ui-monospace, Consolas, monospace; font-size: 17px; letter-spacing: .5px; color: #f3f0e5; overflow-wrap: anywhere; user-select: all; }

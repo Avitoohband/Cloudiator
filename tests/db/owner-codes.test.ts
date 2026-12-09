@@ -121,6 +121,19 @@ describe('owner codes (SQL62)', () => {
     expect(await sql`select revoked_at_ms from private.coupons where id=${scripted}::uuid`).toEqual([{ revoked_at_ms: null }]);
   });
 
+  it('refuses an editor whose allowlist row was removed after a first code, for every action, storing nothing more', async () => {
+    const owner = await editor();
+    const first = await codes(owner.id, make({ note: 'Before removal' }));
+    expect(first.ok).toBe(true);
+    await sql`delete from private.game_info_editors where user_id=${owner.id}`;
+    const before = await couponCount();
+    for (const input of [list, make({ note: 'After removal' }), cancel(first.coupon.id)]) {
+      expect(await codes(owner.id, input), input.action).toEqual(forbidden);
+    }
+    expect(await couponCount()).toBe(before);
+    expect(await sql`select revoked_at_ms from private.coupons where id=${first.coupon.id}::uuid`).toEqual([{ revoked_at_ms: null }]);
+  });
+
   it('makes a code an editor can redeem once: the answer holds the code, the row holds only its digest and created_by', async () => {
     const owner = await editor(), first = await fighter(), second = await fighter();
     const before = await dbNow();

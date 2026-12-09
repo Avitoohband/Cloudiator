@@ -301,6 +301,18 @@ and the capacity model lacked the two new tables. Tested fix: the chain ends
 with `28-feedback-buyback.sql`, both tables are classed, and the rerun passed
 662/662. Also: a CASE inside a plpgsql IF condition needs parentheses. The
 rule as a general practice is adopted, not separately tested.
+Avi approved on 2026-12-09 (M54 lesson): when a new source grants a privilege
+that a source `reapplyEconomy()` re-commits revokes, end the chain with those
+grants too. Take a replay block from a source by its exact section heading
+(or its replay markers) and assert it holds only the expected statements.
+Observed with M54: re-committing SQL36 and SQL53 revoked service_role's
+INSERT on `private.coupons` and EXECUTE on `private.create_coupon`, and the
+2.0.3 gate failed 11 owner-codes and access-matrix cases. The first fix's
+regex matched SQL62's header comment instead and replayed `begin; alter …`
+with no commit, so a pooled connection held `private.coupons` in an open
+transaction and every later hook timed out. Tested fix `3d4ec9d7`: anchored to
+the section heading, checked to be only grants; the next gate's database stage
+passed 1,175/1,175. The rule as a general practice is adopted, not separately tested.
 Avi approved on 2026-12-06 (M52 lesson): a migration that locks tables puts
 the `LOCK TABLE` and its data step inside one `DO` block. Observed with CLI
 2.120.0: the first M52 replay ran the migration in an implicit transaction,

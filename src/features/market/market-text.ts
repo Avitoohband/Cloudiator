@@ -3,7 +3,10 @@
 // database decides every trade; these only explain it. Names render as React text where they are used.
 import type { ApiErrorCode, GameCommand } from '@contracts/commands';
 import type { ItemInstance, MarketListing, OwnerState } from '@contracts/reads';
+import { catalogItem } from '@domain/catalog';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
+import { salvageYield } from '@domain/forge';
 import { salvageSellValue } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
@@ -126,7 +129,7 @@ export const marketCountLine = (count: number, sort: SortKey, direction: SortDir
 export const ITEM_FILTERS = ['All', 'Weapons', 'Armor'] as const;
 export type ItemFilter = typeof ITEM_FILTERS[number];
 export function matchesItemFilter(catalogId: string, filter: ItemFilter): boolean {
-  const slot = CATALOG_V1.items[catalogId]?.slot;
+  const slot = CATALOG_V2.items[catalogId]?.slot;
   return filter === 'All' || (filter === 'Weapons' && slot === 'weapon') || (filter === 'Armor' && slot !== undefined && slot !== 'weapon');
 }
 /** What search and sort read from an offer: its item's name, level and stats, and its price. */
@@ -136,7 +139,7 @@ export const offerView = (listing: MarketListing): Queryable => ({
 /** What search and sort read from a piece on the Sell tab: as the Inventory reads it. */
 export const sellView = (item: ItemInstance): Queryable => ({ name: itemName(item), level: item.tier, damage: item.stats.damage, armor: item.stats.armor, weight: item.stats.weight });
 /** The Sell tab's foot (the approved mockup): what is never offered for listing. */
-export const NOT_OFFERED_TEXT = 'Not offered: equipped or reserved items, account-bound or renown gear, salvage.';
+export const NOT_OFFERED_TEXT = "Not offered: equipped or reserved items, renown gear, salvage. Account-bound gear shows greyed: it can't be listed.";
 
 type OfferItem = MarketListing['item'];
 /** A word with its first letter in upper case: "rare" is "Rare". */
@@ -190,6 +193,38 @@ export function listableItems(owner: OwnerState): ItemInstance[] {
     && item.catalogVersion === CATALOG_V1.version && item.binding === 'tradable' && item.origin !== 'renown' && item.quantity === 1
     && item.reservation === null && !held.has(item.id));
 }
+
+/**
+ * The account-bound equipment `owner` holds, worn pieces too (idea 182, the approved mockup of 2026-12-10): Sell shows them greyed
+ * after the listable gear so nothing looks missing. Equipment of either catalog version, not renown gear (bound too, but kept out),
+ * one per instance; never salvage, potions or anything outside the catalog. Nothing here can be listed: the database refuses it.
+ */
+export function boundSellItems(owner: OwnerState): ItemInstance[] {
+  return owner.inventory.filter(item => {
+    const entry = catalogItem(item.catalogVersion, item.catalogId);
+    return entry !== undefined && item.binding === 'bound' && entry.renownPrice === null && item.origin !== 'renown' && item.quantity === 1;
+  });
+}
+/** The piece is in the current build's worn equipment. */
+export const isWorn = (owner: OwnerState, item: ItemInstance): boolean => Object.values(owner.currentBuild.equipment).includes(item.id);
+/** A bound tile's hint, after a bold "Account-bound:". */
+export const boundHint = (worn: boolean): string => `can't be listed.${worn ? ' Worn.' : ''}`;
+/** A bound tile's accessible name: as a listable tile's, then why it can't be listed. */
+export const boundTileLabel = (item: ItemInstance, worn: boolean, owned: number): string =>
+  `${itemName(item)}, level ${item.tier}, ${item.rarity}, account-bound, can't be listed${worn ? ', worn' : ''}${owned > 1 ? `, ${owned} owned` : ''}`;
+/** A bound piece's grade line in the Sell card (the listable one ends "Tradable"). */
+export const boundGrade = (item: ItemInstance, worn: boolean): string => `Level ${item.tier} · ${item.rarity} · Account-bound${worn ? ' · Worn' : ''}`;
+export const BOUND_HEADING = "Can't be listed";
+export const BOUND_TEXT = "Account-bound gear from dungeons, raids and The Deep stays on your account. It can't be listed or sold to NPCs.";
+/** Where a bound piece can go instead: worn gear can't be salvaged, so it is told to take it off first. */
+export function boundAction(item: ItemInstance, worn: boolean): string {
+  if (worn) return 'You are wearing it. Take it off before you salvage it.';
+  const salvage = salvageYield(item);
+  return salvage === null ? 'Wear it, or salvage it, in Inventory.' : `Wear it, or salvage it for ${salvage} salvage, in Inventory.`;
+}
+/** The Sell tab's count line: with bound tiles shown, how many of them can be listed; without, the line it always had. */
+export const sellTilesLine = (tiles: number, listable: number, bound: number): string =>
+  `${tiles} tile${tiles === 1 ? '' : 's'} · ${bound > 0 ? `${listable} can be listed` : 'free, tradable equipment only'}`;
 
 /** The seller's active listings, as their inventory holds them: items reserved by a listing. */
 export const activeListings = (owner: OwnerState): number => owner.inventory.filter(item => item.reservation?.kind === 'listing').length;

@@ -5,10 +5,13 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ItemInstance, MarketListing, OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
+import { salvageYield } from '@domain/forge';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { createDisplayClock } from '@/game/display-clock';
 import {
+  BOUND_HEADING, BOUND_TEXT, NOT_OFFERED_TEXT, boundAction, boundGrade, boundHint, boundSellItems, boundTileLabel, isWorn, matchesItemFilter, sellTilesLine,
   BUYING_LEVEL, BUYING_LOCKED, LOWEST_PRICE_TEXT, MARKET_FEE_PERCENT, MARKET_FEE_TERMS, MARKET_SORTS, MINIMUM_PRICE, PRICE_HINT, SELL_SORTS, listableItems, listedAgo, marketCountLine, marketErrorText,
   marketFee, npcValue, npcValueText, priceProblem, sellerLine, sellerReceives, timeLeft, validPrice, WHOLE_PRICE_TEXT,
 } from '@/features/market/market-text';
@@ -154,6 +157,50 @@ describe('items a seller can list (controller ruling: equipment only)', () => {
     owner.currentBuild.equipment.head = 'worn-helmet';
     owner.pendingBuild = { build: { ...owner.currentBuild, version: 2 }, effectiveSlotIndex: 1, reservedMoney: 0, reservedItemIds: ['reserved-spear'], operationId: 'op' };
     expect(listableItems(owner).map(i => i.id)).toEqual(['free-axe', 'free-armor']);
+  });
+});
+
+describe('account-bound pieces on the Sell tab (idea 182)', () => {
+  const v2 = (id: string, key: string): ItemInstance => ({ ...itemFixture(CATALOG_V2.items[id]), id: key, catalogVersion: 'v2', origin: 'expedition', binding: 'bound' });
+  it('lists bound equipment, worn too, but never renown, salvage, potions or tradable gear', () => {
+    const owner: OwnerState = structuredClone(ownerFixture);
+    owner.inventory = [
+      item('axe:5:common', 'free-axe'),
+      item('sword:1:renown', 'renown-sword'),
+      item('light-armor:1:common', 'bound-armor', { binding: 'bound' }),
+      v2('chainward-blade:27:rare', 'worn-blade'),
+      v2('sunbreak-blade:30:uncommon', 'sun-blade'),
+      { ...item('axe:1:common', 'salvage'), catalogId: 'salvage', quantity: 12, binding: 'bound' },
+      { ...item('axe:1:common', 'potion'), catalogId: 'health-potion', quantity: 3, binding: 'bound' },
+    ];
+    owner.currentBuild.equipment.weapon = 'worn-blade';
+    expect(boundSellItems(owner).map(i => i.id)).toEqual(['bound-armor', 'worn-blade', 'sun-blade']);
+    expect(isWorn(owner, owner.inventory[3])).toBe(true);
+    expect(isWorn(owner, owner.inventory[4])).toBe(false);
+    expect(listableItems(owner).map(i => i.id)).toEqual(['free-axe']);
+  });
+  it('files v2 gear under Weapons and Armor', () => {
+    expect(matchesItemFilter('chainward-blade:27:rare', 'Weapons')).toBe(true);
+    expect(matchesItemFilter('chainward-plate:27:common', 'Armor')).toBe(true);
+    expect(matchesItemFilter('chainward-plate:27:common', 'Weapons')).toBe(false);
+  });
+  it('says why a bound piece cannot be listed', () => {
+    const blade = v2('chainward-blade:27:rare', 'b');
+    expect(boundHint(false)).toBe("can't be listed.");
+    expect(boundHint(true)).toBe("can't be listed. Worn.");
+    expect(boundTileLabel(blade, true, 1)).toBe("Chainward Blade, level 27, rare, account-bound, can't be listed, worn");
+    expect(boundTileLabel(blade, false, 2)).toBe("Chainward Blade, level 27, rare, account-bound, can't be listed, 2 owned");
+    expect(boundGrade(blade, true)).toBe('Level 27 · rare · Account-bound · Worn');
+    expect(boundGrade(blade, false)).toBe('Level 27 · rare · Account-bound');
+    expect(BOUND_HEADING).toBe("Can't be listed");
+    expect(BOUND_TEXT).toBe("Account-bound gear from dungeons, raids and The Deep stays on your account. It can't be listed or sold to NPCs.");
+    expect(salvageYield(blade)).toBeGreaterThan(0);
+    expect(boundAction(blade, false)).toBe(`Wear it, or salvage it for ${salvageYield(blade)} salvage, in Inventory.`);
+    expect(boundAction(blade, true)).toBe('You are wearing it. Take it off before you salvage it.');
+    expect(sellTilesLine(8, 4, 4)).toBe('8 tiles · 4 can be listed');
+    expect(sellTilesLine(1, 0, 1)).toBe('1 tile · 0 can be listed');
+    expect(sellTilesLine(2, 2, 0)).toBe('2 tiles · free, tradable equipment only');
+    expect(NOT_OFFERED_TEXT).toBe("Not offered: equipped or reserved items, renown gear, salvage. Account-bound gear shows greyed: it can't be listed.");
   });
 });
 

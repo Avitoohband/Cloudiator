@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { ApiErrorCode, GameCommand } from '../../supabase/functions/_shared/contracts/commands';
 import type { ItemInstance, MarketListing, OwnerState, WorldSnapshot } from '../../supabase/functions/_shared/contracts/reads';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
+import { CATALOG_V2 } from '../../supabase/functions/_shared/domain/catalog-v2';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1';
 import { WHOLE_PRICE_TEXT } from '../../src/features/market/market-text';
 import { ARENA_OWNER } from '../fixtures/arena-build';
@@ -650,7 +651,7 @@ test('lists from a tile grid of the free, tradable pieces, stacked as in the Inv
   await expect(sword).toContainText('×2');
   await expect(sell).toContainText('2 tiles · free, tradable equipment only');
   await expect(sell).toContainText('Active listings: 1 of 5');
-  await expect(sell).toContainText('Not offered: equipped or reserved items, account-bound or renown gear, salvage.');
+  await expect(sell).toContainText("Not offered: equipped or reserved items, renown gear, salvage. Account-bound gear shows greyed: it can't be listed.");
   await expect(sell).toContainText('Choose an item from the grid to list it.');
   await expect(sell.getByRole('button', { name: 'List for sale' })).toHaveCount(0);
   // One Tab stop: the arrow keys choose the next piece, as radio buttons do.
@@ -697,6 +698,83 @@ test('lists from a tile grid of the free, tradable pieces, stacked as in the Inv
   // The other sword is free: a tile of its own, with no count.
   await expect(grid.getByRole('radio', { name: 'Sword, level 1, common', exact: true })).toBeVisible();
   await expect(sell).toContainText('Active listings: 2 of 5');
+});
+
+/** A level 15-30 drop as a player holds it: account-bound, catalog v2. */
+const boundPiece = (id: string): ItemInstance => ({ ...itemFixture(CATALOG_V2.items[id]), id: randomUUID(), catalogVersion: 'v2', origin: 'expedition', binding: 'bound' });
+
+test('shows account-bound pieces greyed after the listable ones, with why they cannot be listed (idea 182)', { tag: '@render' }, async ({ page, context }, info) => {
+  const flow = await marketFlow(context, { level: 30 });
+  const worn = boundPiece('chainward-blade:27:rare'), sun = boundPiece('sunbreak-blade:30:uncommon'), plate = boundPiece('chainward-plate:27:common');
+  flow.state.inventory.push(worn, sun, plate);
+  flow.state.currentBuild.equipment.weapon = worn.id;
+  flow.live.setOwner(flow.state);
+  const market = await openMarket(page);
+  await market.getByRole('tab', { name: 'Sell', exact: true }).click();
+  const sell = market.getByRole('tabpanel', { name: 'Sell' });
+  const grid = sell.getByRole('radiogroup', { name: 'Item to list' });
+  await expect(grid.getByRole('radio')).toHaveCount(4);
+  // Listable first, then the bound pieces.
+  await expect(grid.getByRole('radio').first()).toHaveAccessibleName('Axe, level 5, common');
+  await expect(grid.locator('[data-bound="true"]')).toHaveCount(3);
+  await expect(sell).toContainText('4 tiles · 1 can be listed');
+  await expect(sell).toContainText("Not offered: equipped or reserved items, renown gear, salvage. Account-bound gear shows greyed: it can't be listed.");
+  const blade = grid.getByRole('radio', { name: "Chainward Blade, level 27, rare, account-bound, can't be listed, worn", exact: true });
+  // The hint sits inside the tile (a button's children are not in the accessibility tree), so it is found by its role attribute.
+  const hint = blade.locator('[role="tooltip"]');
+  await expect(hint).toHaveText("Account-bound: can't be listed. Worn.");
+  if (info.project.name !== 'mobile') {
+    await expect(hint).toBeHidden();
+    await blade.hover();
+    await expect(hint).toBeVisible();
+  }
+  await blade.click();
+  const box = sell.getByTestId('bound-box');
+  await expect(box).toContainText("Can't be listed");
+  await expect(box).toContainText("Account-bound gear from dungeons, raids and The Deep stays on your account. It can't be listed or sold to NPCs.");
+  await expect(box).toContainText('You are wearing it. Take it off before you salvage it.');
+  await expect(sell).toContainText('Level 27 · rare · Account-bound · Worn');
+  await expect(sell.getByLabel('Price in gold')).toHaveCount(0);
+  await expect(sell.getByRole('button', { name: 'List for sale' })).toHaveCount(0);
+  await a11yShot(page, info, 'sell-bound');
+  // Keys move across both groups: Home reaches the listable Axe and its price box, End the last bound piece and its locked box.
+  await page.keyboard.press('Home');
+  await expect(grid.getByRole('radio').first()).toBeFocused();
+  await expect(sell.getByLabel('Price in gold')).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(grid.getByRole('radio').last()).toBeFocused();
+  await expect(grid.getByRole('radio').last()).toHaveAttribute('aria-checked', 'true');
+  await expect(box).toBeVisible();
+  await expect(sell.getByLabel('Price in gold')).toHaveCount(0);
+  // A piece that is not worn says how to wear or salvage it.
+  await grid.getByRole('radio', { name: "Sunbreak Blade, level 30, uncommon, account-bound, can't be listed", exact: true }).click();
+  await expect(box).toContainText('Wear it, or salvage it for');
+  await expect(sell).toContainText('Level 30 · uncommon · Account-bound');
+  // Chips and search act inside each group.
+  await sell.getByRole('button', { name: 'Armor', exact: true }).click();
+  await expect(grid.getByRole('radio')).toHaveCount(1);
+  await expect(grid.getByRole('radio')).toHaveAccessibleName("Chainward Plate, level 27, common, account-bound, can't be listed");
+  await sell.getByRole('button', { name: 'Weapons', exact: true }).click();
+  await expect(grid.getByRole('radio')).toHaveCount(3);
+  await sell.getByRole('button', { name: 'All', exact: true }).click();
+  await sell.getByRole('searchbox', { name: 'Search your items' }).fill('sunbreak');
+  await expect(grid.getByRole('radio')).toHaveCount(1);
+  await expect(sell.getByTestId('bound-box')).toBeVisible();
+  expect(flow.commands).toEqual([]);
+});
+
+test('with only account-bound gear, Sell shows it greyed instead of "Nothing to list" (idea 182)', async ({ page, context }) => {
+  const flow = await marketFlow(context, { level: 30 });
+  flow.state.inventory = flow.state.inventory.filter(i => i.binding === 'bound' || i.reservation !== null);
+  flow.state.inventory.push(boundPiece('sunbreak-blade:30:uncommon'));
+  flow.live.setOwner(flow.state);
+  const market = await openMarket(page);
+  await market.getByRole('tab', { name: 'Sell', exact: true }).click();
+  const sell = market.getByRole('tabpanel', { name: 'Sell' });
+  await expect(sell.getByRole('radio')).toHaveCount(1);
+  await expect(sell).not.toContainText('Nothing to list right now');
+  await expect(sell).toContainText('1 tile · 0 can be listed');
+  await expect(sell).toContainText('Choose an item from the grid to list it.');
 });
 
 test('shows the seller’s class, league and level when the listing carries them, and opens the seller’s profile card', { tag: '@render' }, async ({ page, baseURL }, info) => {

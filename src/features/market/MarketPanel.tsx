@@ -13,6 +13,8 @@
 // - Sell: the items that can be listed (equipment only: tradable, not renown, bound, equipped, held by a pending build or reserved) as
 //   the Inventory's tile grid (identical pieces stacked), with search, Sort and chips; the chosen tile's card holds a whole price from
 //   2, and what the buyer pays, the market fee (5%, at least 1), what the seller receives and the NPC sale value shown before listing.
+//   After them come the account-bound pieces (idea 182, approved mockup 2026-12-10), greyed with a lock and a hint; choosing one shows
+//   its card with a "Can't be listed" box instead of the price, and nothing can be sent for it.
 // A visitor sees Browse only, with "Sign in with Google to trade"; a signed-in account without a gladiator sees Browse only,
 // with "Create your gladiator to trade". Neither ever sees a wallet or a trading control, and neither can send a command:
 // the shell gives this panel the command gateway for a player only.
@@ -46,10 +48,10 @@ import { Pager } from '../paging/Pager';
 import { PanelFooter } from '../paging/PanelFooter';
 import { CurrencyIcon } from '../shops/ShopArt';
 import {
-  BUYING_LEVEL, BUYING_LOCKED, ITEM_FILTERS, LOWEST_PRICE_TEXT, MARKET_FEE_PERCENT, MARKET_FEE_TERMS, MARKET_MINIMUM_FEE, MARKET_SORTS, MAXIMUM_LISTINGS, MAXIMUM_PRICE, MINIMUM_PRICE,
-  NOT_OFFERED_TEXT, PRICE_HINT, RETRY_CODES, SELL_SORTS, WHOLE_PRICE_TEXT, activeListings, amount, capital, itemGrade, itemName, listableItems, listedAgo,
+  BOUND_HEADING, BOUND_TEXT, BUYING_LEVEL, BUYING_LOCKED, ITEM_FILTERS, LOWEST_PRICE_TEXT, MARKET_FEE_PERCENT, MARKET_FEE_TERMS, MARKET_MINIMUM_FEE, MARKET_SORTS, MAXIMUM_LISTINGS, MAXIMUM_PRICE, MINIMUM_PRICE,
+  NOT_OFFERED_TEXT, PRICE_HINT, RETRY_CODES, SELL_SORTS, WHOLE_PRICE_TEXT, activeListings, amount, boundAction, boundGrade, boundHint, boundSellItems, boundTileLabel, capital, isWorn, itemGrade, itemName, listableItems, listedAgo,
   marketCountLine, marketErrorText, marketFee, matchesItemFilter, money, npcValueText, offerName, offerView, priceProblem, sellerInitial, sellerLine,
-  sellerReceives, sellView, timeLeft, validPrice, type ItemFilter, type MarketKind,
+  sellTilesLine, sellerReceives, sellView, timeLeft, validPrice, type ItemFilter, type MarketKind,
 } from './market-text';
 import styles from './MarketPanel.module.css';
 
@@ -60,6 +62,14 @@ const LISTING_DAYS = RULES_V1.marketplace.expiryMs / 86_400_000;
 const PREVIEW = 'Actions are unavailable in this preview.';
 /** Empty cells after the Sell tab's tiles, so its grid keeps two rows on a desktop (the Shops' shape). */
 const SELL_CELLS = 12;
+/** Room a bound tile's hint needs above the tile inside the grid's scroll box; with less, it opens below. */
+const HINT_ROOM = 64;
+
+/** The lock in a bound tile's corner (the approved mockup's). */
+function LockMark() {
+  return <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="6" rx="1.3" fill="#c9c3d2" />
+    <path d="M4 5V3.6a2 2 0 0 1 4 0V5" fill="none" stroke="#c9c3d2" strokeWidth="1.4" /></svg>;
+}
 
 export type MarketReader = Pick<GameGateway, 'market'>;
 export type OffersList = { rows: MarketListing[]; nextCursor: string | null };
@@ -342,8 +352,9 @@ function OfferList({ reads, seller, version, onRefresh, ...view }: {
  * radio buttons: one Tab stop, and the arrow keys choose the next piece. A stack lists its first piece.
  */
 function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boolean; onList(item: ItemInstance, price: number): void; rules: Rules }) {
-  const items = listableItems(owner);
-  const tiles = groupStacks(items, item => isStackable(owner, item));
+  const items = listableItems(owner), bound = boundSellItems(owner);
+  const canStack = (item: ItemInstance) => isStackable(owner, item);
+  const tiles = groupStacks(items, canStack), boundTiles = groupStacks(bound, canStack);
   const [chosen, setChosen] = useState<string | null>(null);
   const [price, setPrice] = useState('');
   const [filter, setFilter] = useState<ItemFilter>('All');
@@ -351,13 +362,25 @@ function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boo
   const [stopId, setStopId] = useState<string | null>(null);
   /** Counts tile taps: each one brings the card into view on a phone (`revealCard`). */
   const [reveal, setReveal] = useState(0);
-  const grid = useRef<HTMLDivElement>(null), cardBox = useRef<HTMLElement>(null);
+  const grid = useRef<HTMLDivElement>(null), cardBox = useRef<HTMLElement>(null), scrollBox = useRef<HTMLDivElement>(null);
+  /** Where the hovered or focused bound tile's hint opens, so it stays inside the grid's scroll box. */
+  const [hintAt, setHintAt] = useState<{ key: string; below: boolean; end: boolean } | null>(null);
   useLayoutEffect(() => { if (reveal) revealCard(cardBox.current); }, [reveal]);
   const priceId = useId(), hintId = useId(), errorId = useId(), limitId = useId(), detailsId = useId();
-  const shown = queryItems(tiles.filter(tile => matchesItemFilter(tile.items[0].catalogId, filter)), tile => sellView(tile.items[0]), query, sort, direction);
-  const hiddenBy = !shown.length && query.trim() && filter !== 'All' && queryItems(tiles, tile => sellView(tile.items[0]), query, sort, direction).length ? filter : undefined;
+  // Listable tiles first, then the bound ones; the chips, search and sort act inside each group.
+  const narrow = (group: StackTile[], by: ItemFilter) =>
+    queryItems(group.filter(t => matchesItemFilter(t.items[0].catalogId, by)), t => sellView(t.items[0]), query, sort, direction);
+  const shownListable = narrow(tiles, filter), shownBound = narrow(boundTiles, filter);
+  const shown = [...shownListable, ...shownBound];
+  const boundKeys = new Set(boundTiles.map(t => t.key));
+  const hiddenBy = !shown.length && query.trim() && filter !== 'All' && narrow(tiles, 'All').length + narrow(boundTiles, 'All').length ? filter : undefined;
   const tile = shown.find(t => t.key === chosen) ?? null;
   const item = tile?.items[0] ?? null;
+  const locked = tile !== null && boundKeys.has(tile.key), worn = item !== null && isWorn(owner, item);
+  function placeHint(key: string, target: HTMLElement) {
+    const box = scrollBox.current?.getBoundingClientRect(), rect = target.getBoundingClientRect();
+    if (box) setHintAt({ key, below: rect.top - box.top < HINT_ROOM, end: rect.left + rect.width / 2 > box.left + box.width / 2 });
+  }
   const tabStop = shown.some(t => t.key === chosen) ? chosen : shown.some(t => t.key === stopId) ? stopId : shown[0]?.key ?? null;
   const value = Number(price), valid = price.trim() !== '' && validPrice(value);
   const count = activeListings(owner), atLimit = count >= MAXIMUM_LISTINGS;
@@ -391,7 +414,7 @@ function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boo
       {`No listing fee. When an item sells, a ${MARKET_FEE_PERCENT}% market fee (rounded down, at least ${money(MARKET_MINIMUM_FEE)}) is kept from the price. A listing lasts ${LISTING_DAYS} days; cancel it any time to take the item back.`}</p>
     <p className={styles.foot}>{NOT_OFFERED_TEXT}</p>
   </>;
-  if (items.length === 0) return <div className={styles.sell}>
+  if (items.length === 0 && bound.length === 0) return <div className={styles.sell}>
     <p className={styles.nothing}>Nothing to list right now. Only free, tradable equipment can be listed: not equipped or reserved items, account-bound or renown gear, or salvage.</p>
     {fees}
   </div>;
@@ -402,29 +425,49 @@ function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boo
       <div className={styles.chips} role="group" aria-label="Item filters">
         {ITEM_FILTERS.map(option => <button key={option} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)}>{option}</button>)}
       </div>
-      <div className={inventory.gridScroll}>
+      <div ref={scrollBox} className={inventory.gridScroll}>
         {shown.length === 0 ? query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter={hiddenBy} />
           : <div className={inventory.noMatch}><span>{`No ${filter.toLowerCase()} to list.`}</span></div>
           : <div ref={grid} className={inventory.grid} role="radiogroup" aria-label="Item to list" onKeyDown={move}>
             {shown.map(t => {
-              const first = t.items[0], checked = t.key === tile?.key;
+              const first = t.items[0], checked = t.key === tile?.key, isBound = boundKeys.has(t.key), tileWorn = isBound && isWorn(owner, first);
+              const at = hintAt?.key === t.key ? hintAt : null;
               return <button key={t.key} type="button" role="radio" aria-checked={checked} className={inventory.tile} data-tile-key={t.key} data-rarity={first.rarity}
-                data-stack={t.items.length > 1 ? t.items.length : undefined} aria-label={tileLabel(t)} aria-controls={detailsId} tabIndex={t.key === tabStop ? 0 : -1}
-                onFocus={() => setStopId(t.key)} onClick={() => { choose(t.key); setReveal(n => n + 1); }}>
+                data-stack={t.items.length > 1 ? t.items.length : undefined} data-bound={isBound || undefined}
+                aria-label={isBound ? boundTileLabel(first, tileWorn, t.items.length) : tileLabel(t)} aria-controls={detailsId} tabIndex={t.key === tabStop ? 0 : -1}
+                onFocus={event => { setStopId(t.key); if (isBound) placeHint(t.key, event.currentTarget); }}
+                onPointerEnter={isBound ? event => placeHint(t.key, event.currentTarget) : undefined}
+                onClick={() => { choose(t.key); setReveal(n => n + 1); }}>
                 <ItemIcon catalogId={first.catalogId} />
                 <span className={inventory.level} aria-hidden="true">L{first.tier}</span>
                 {t.items.length > 1 && <span className={inventory.count} aria-hidden="true">×{t.items.length}</span>}
+                {isBound && <>
+                  <span className={styles.lock} aria-hidden="true"><LockMark /></span>
+                  <span className={styles.boundHint} role="tooltip" data-below={at?.below || undefined} data-end={at?.end || undefined}>
+                    <b>Account-bound:</b> {boundHint(tileWorn)}</span>
+                </>}
               </button>;
             })}
             {Array.from({ length: Math.max(0, SELL_CELLS - shown.length) }, (_, index) => <span key={index} className={inventory.emptyCell} aria-hidden="true" />)}
           </div>}
       </div>
       {query.trim() ? <MatchCount count={shown.reduce((total, t) => total + t.items.length, 0)} query={query} filter={hiddenBy} />
-        : <p className={styles.tilesLine}>{`${shown.length} tile${shown.length === 1 ? '' : 's'} · free, tradable equipment only`}</p>}
+        : <p className={styles.tilesLine}>{sellTilesLine(shown.length, shownListable.length, shownBound.length)}</p>}
       {fees}
     </div>
     <section ref={cardBox} id={detailsId} aria-label="Listing details" className={inventory.details}>
-      {item ? <article className={inventory.card} data-rarity={item.rarity}>
+      {item && locked ? <article className={inventory.card} data-rarity={item.rarity} data-bound="true">
+        <div className={inventory.cardHead}>
+          <ItemIcon catalogId={item.catalogId} size={48} />
+          <div><h3>{itemName(item)}</h3><p>{boundGrade(item, worn)}</p></div>
+        </div>
+        <ItemStats item={item} rules={rules} />
+        <div className={styles.boundBox} data-testid="bound-box">
+          <h4>{BOUND_HEADING}</h4>
+          <p>{BOUND_TEXT}</p>
+          <p className={styles.boundNext}>{boundAction(item, worn)}</p>
+        </div>
+      </article> : item ? <article className={inventory.card} data-rarity={item.rarity}>
         <div className={inventory.cardHead}>
           <ItemIcon catalogId={item.catalogId} size={48} />
           <div><h3>{itemName(item)}</h3><p>{`Level ${item.tier} · ${item.rarity} · Tradable`}</p></div>

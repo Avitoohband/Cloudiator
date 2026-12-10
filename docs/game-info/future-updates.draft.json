@@ -81,7 +81,7 @@
     },
     {
       "id": "schedule-picture-tiles",
-      "body": "Choosing Morning, Afternoon or Evening will show picture tiles instead of a list: the Arena, an expedition, the dragon of the Cinder Aerie and more. Each tile says what your gladiator does there and what items, gold and XP he can get.",
+      "body": "Choosing Morning, Afternoon or Evening will show pictures instead of a list, in two sizes. Small tiles show many places at once: the Arena, an expedition, the dragon of the Cinder Aerie and more. Big cards fill the window one at a time: swipe left and right to see each place's foes and boss, what happens there and the items, gold and XP it can give.",
       "patch": "2.1",
       "title": "Pictures for your day plans"
     },

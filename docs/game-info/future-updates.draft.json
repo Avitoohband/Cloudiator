@@ -177,7 +177,7 @@
     },
     {
       "id": "entry-4765579a-50c8-4449-b1a1-011744ec16fc",
-      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
+      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin. Choosing a party also gets a clear Confirm button, and Schedule then shows the trip you picked.",
       "patch": "2.0.3",
       "title": "The Cinder Aerie without friends"
     },
@@ -206,9 +206,21 @@
       "patch": "2.0.3"
     },
     {
+      "id": "wear-and-cosmetics",
+      "title": "Wear your rewards, and a Cosmetics tab",
+      "body": "After you claim a banner, pet or skin from the gift button, a Wear button puts it on at once. My gladiator gets a Cosmetics tab with every banner, pet, skin and other Supporter shop look you own, so you can see what you have and wear it from there.",
+      "patch": "2.0.3"
+    },
+    {
       "id": "easier-parties",
       "title": "Easier parties",
       "body": "Parties for dungeons, raids and The Cinder Aerie will get the same picture tiles. You'll pick members in fewer steps, see which friends are free in that slot and their levels, see who has joined and who is ready, and know when the party runs.",
+      "patch": "2.1"
+    },
+    {
+      "id": "rest-at-home",
+      "title": "Resting at home, seen at home",
+      "body": "When your gladiator rests at home, they are shown at their house, so other players who look at your house can see them there.",
       "patch": "2.1"
     }
   ]

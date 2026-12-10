@@ -177,7 +177,7 @@
     },
     {
       "id": "entry-4765579a-50c8-4449-b1a1-011744ec16fc",
-      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin. Choosing a party also gets a clear Confirm button, and Schedule then shows the trip you picked.",
+      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
       "patch": "2.0.3",
       "title": "The Cinder Aerie without friends"
     },
@@ -197,18 +197,6 @@
       "id": "bound-gear-in-sell",
       "title": "Your account-bound gear shown in Marketplace › Sell",
       "body": "Marketplace › Sell will also show your account-bound gear, such as the level 15 to 30 dungeon and raid pieces, greyed out, with a hint that says why it can't be listed, so nothing looks missing. It stays yours to wear or salvage.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "sort-direction",
-      "title": "Sort up or down",
-      "body": "Item lists get an arrow button beside Sort, in Inventory, the Shops and the Marketplace. Each sort starts in its usual order, such as the highest Damage first or names from A to Z; tap the arrow to turn the list around.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "wear-and-cosmetics",
-      "title": "Wear your rewards, and a Cosmetics tab",
-      "body": "After you claim a banner, pet or skin from the gift button, a Wear button puts it on at once. My gladiator gets a Cosmetics tab next to your gear, with what you wear now and every banner, pet and skin: yours to wear, what the Winter pass still gives, and what the Supporter shop sells. Inventory gets a Cosmetics chip too, so your looks show as tiles you can wear from. Looks use no bag slot.",
       "patch": "2.0.3"
     },
     {

@@ -1,6 +1,6 @@
 # Local identity backend and migrations
 
-## Codes for the season rewards (M57, patch 2.0.3), verified locally only
+## Codes for the season rewards (M57, patch 2.0.3), deployed 2026-12-10
 
 `20261210122330_codes_season_rewards.sql` follows M56. It is generated from the whole of `supabase/sql/65-codes-season-rewards.sql`
 (SHA-256 `914a50df147ca24fabfdf496e01ca65037f2774c2ce3f16cabad5472a82c06da`) (Avi, 2026-12-10: "should be able to generate
@@ -41,8 +41,14 @@ is `ce6f9f35341b4f617e93604beb4a15035007ac6947380a96b0ca803841aaf579`. Evidence:
   slot cutoff, outside Wednesday and Saturday 17:20–20:00 UTC, with no open boundary; right before it, M28's `pg_stat_activity`
   query (no transaction older than a few seconds, or a `lock_timeout` on the push's session). After the push, the hosted access audit
   (`scripts/access-audit.sql`) must equal M56's: M57 changes no grant.
+- **Released 2026-12-10** (Avi: "Go at 19:45 Israel (Recommended)"). Before: last migration M56, the coupons key on
+  `paid_catalog`, long transactions 0. Push 17:45:06-17:45:09 UTC (dry run exactly M57, no seeds or roles; history 57, none
+  pending). AUDIT M57 MATCH (1,184 hosted vs 1,220 local, 36 platform-default, 0 findings); the hosted M57 audit file equals
+  the hosted M56 one byte for byte. Read-back: key `coupons_sku_product_fk` on `private.entitlement_products`, the widened
+  check, `owner_codes` and `redeem_coupon` carry the season rewards, long transactions 0. Evidence: parent
+  `logs/p205-codes-release-20261210/` ([release evidence](release-evidence.md)).
 
-## The welcome gift and two more ad links (M56, patch 2.0.3), verified locally only
+## The welcome gift and two more ad links (M56, patch 2.0.3), deployed 2026-12-09
 
 `20261209151038_welcome_gift.sql` follows M55. It is generated from the whole of `supabase/sql/64-welcome-gift.sql` (SHA-256
 `2ffce0fea6fe1646a0e0221f58f44ff73af5672eec313a00084088d5870dd7ae`) (Avi, 2026-12-09: "we need to release SOS ASAP the starter

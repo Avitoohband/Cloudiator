@@ -360,6 +360,8 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
       'function private.clear_unowned_season_looks',
       'function private.project_character',
       'function private.revoke_entitlement',
+      // SQL65 (M57, idea 190): the Codes tab lists and makes codes for the six season rewards, the deer among them.
+      'function public.owner_codes',
       'function public.set_looks',
       'view public.owner_state',
     ]);

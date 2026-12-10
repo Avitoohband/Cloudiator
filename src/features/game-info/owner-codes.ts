@@ -6,7 +6,7 @@
 import { isSeasonPassSku, isSku, skuName } from '@contracts/payments';
 import { CODES_REFUSAL_REASONS, type CodesRefusalReason, type OwnerCode, type OwnerCodeItem } from '@contracts/owner-codes';
 import { getBrowserClient } from '../../lib/api/client';
-import { SEASON_REWARDS } from '../../lib/api/season-pass';
+import { isSeasonReward, SEASON_REWARDS } from '../../lib/api/season-pass';
 
 export type CodesCode = 'forbidden' | 'invalid' | 'rate-limited' | 'not-found' | 'conflict' | 'unavailable';
 export type CodesRefusal = { ok: false; code: CodesCode; reason?: CodesRefusalReason };
@@ -147,7 +147,7 @@ const GIVES: Record<CodeTag, string> = {
   'Not on sale': 'Not on sale now: a code still gives it.',
 };
 /** A season reward only a pass claim or a code gives (the Frostbell Legionary is also a shop skin). */
-const rewardOf = (sku: string) => sku in SEASON_REWARDS && !sku.startsWith('skin:') ? SEASON_REWARDS[sku as keyof typeof SEASON_REWARDS] : null;
+const rewardOf = (sku: string) => isSeasonReward(sku) && !sku.startsWith('skin:') ? SEASON_REWARDS[sku] : null;
 
 export function codeEntry(item: OwnerCodeItem): CodeEntry {
   const reward = rewardOf(item.sku);

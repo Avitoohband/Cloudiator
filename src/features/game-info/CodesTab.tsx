@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isSkinId } from '@domain/skins';
 import { OWNER_CODE_LIMITS, type OwnerCode } from '@contracts/owner-codes';
-import { SEASON_REWARDS } from '@/lib/api/season-pass';
+import { isSeasonReward, SEASON_REWARDS } from '@/lib/api/season-pass';
 import { ActorPortrait } from '../character/ActorPortrait';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { AtlasIcon } from '../shops/ShopArt';
@@ -36,7 +36,7 @@ function CodeArt({ entry }: { entry: CodeEntry }) {
   if (skin && isSkinId(skin)) return <ActorPortrait actor={{ gladiatorId: `code-${skin}`, appearance: PREVIEW_APPEARANCE, equipmentSilhouettes: [],
     looks: { skin, banner: null, pet: null } }} showGear={false} previewScale={1} />;
   if (entry.sku === 'supporter-banner' || entry.sku === 'camp-dog') return <ItemIcon catalogId={entry.sku} />;
-  if (entry.sku in SEASON_REWARDS) return <AtlasIcon frame={SEASON_REWARDS[entry.sku as keyof typeof SEASON_REWARDS].icon} size={30} />;
+  if (isSeasonReward(entry.sku)) return <AtlasIcon frame={SEASON_REWARDS[entry.sku].icon} size={30} />;
   if (entry.kind === 'pass') return <AtlasIcon frame="ember-banner" size={30} />;
   return <span aria-hidden="true">{entry.kind === 'bags' ? '🎒' : '🎁'}</span>;
 }
@@ -202,7 +202,7 @@ export function CodesTab() {
         <span id={field('item')}>Item</span>
         <div className={styles.codesChips} role="group" aria-label="Kind">
           {CODE_KINDS.map(chip => <button key={chip.kind} type="button" aria-pressed={kind === chip.kind} aria-label={`${chip.label}, ${counts[chip.kind]}`}
-            onClick={() => { setKind(chip.kind); setActive(0); setOpen(true); search.current?.focus(); }}>
+            onMouseDown={event => { if (open) event.preventDefault(); }} onClick={() => { setKind(chip.kind); setActive(0); setOpen(true); search.current?.focus(); }}>
             {chip.label}<span className={styles.codesCount}>{counts[chip.kind]}</span></button>)}
         </div>
         <div ref={combo} className={styles.codesCombo}
@@ -222,7 +222,7 @@ export function CodesTab() {
                 <small>{entry.kind ? KIND_WORD[entry.kind] : 'Item'}{entry.pickable ? '' : ' · No pass running'}</small></span>
               <span className={styles.codesTag} data-tag={TAG_KEY[entry.tag]}>{entry.tag}</span>
             </li>)
-              : <li className={styles.codesNone} role="option" aria-disabled="true" aria-selected="false">No item matches “{trimmed(query)}”.</li>}
+              : <li className={styles.codesNone} role="option" aria-disabled="true" aria-selected="false">{trimmed(query) ? `No item matches “${trimmed(query)}”.` : 'No item of this kind.'}</li>}
           </ul>}
         </div>
       </div>

@@ -122,6 +122,10 @@ describe('the calls', () => {
 // 2.0.3 (idea 190, the approved mockup https://claude.ai/artifact/PvzQg7VFW59T6P3PdLhduF): the Item field searches every item, with kind
 // chips and a source tag, and the season rewards can be given by code.
 describe('the item picker (idea 190)', () => {
+  it('names an id this client does not know as itself, never as an inherited property (final review, minor)', () => {
+    for (const sku of ['constructor', 'toString']) expect(codeEntry(item({ sku }))).toMatchObject({ name: sku, kind: null });
+  });
+
   const REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer', 'winter-supporter'];
   const items: OwnerCodeItem[] = [
     item({ sku: 'supporter-banner' }), item({ sku: 'camp-dog' }), item({ sku: 'bag-slots' }),

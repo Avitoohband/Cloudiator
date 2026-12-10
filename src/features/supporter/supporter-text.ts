@@ -1,5 +1,5 @@
 import { isSeasonPassSku, isSku, skuName, type CoreSku, type Sku } from '@contracts/payments';
-import { SEASON_REWARDS, type SeasonRewardSku } from '@/lib/api/season-pass';
+import { isSeasonReward, SEASON_REWARDS, type SeasonRewardSku } from '@/lib/api/season-pass';
 import { isSkinSku } from '@domain/skins';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { Section } from '../paging/SectionPager';
@@ -63,7 +63,7 @@ export function supporterReadKey(owner: OwnerState | null): string {
 }
 /** What a code can give: a shop item (2.0.2, SQL61) or a season reward (2.0.3, SQL65, idea 190). */
 export type CouponSku = Sku | SeasonRewardSku;
-export const isCouponSku = (value: unknown): value is CouponSku => isSku(value) || (typeof value === 'string' && value in SEASON_REWARDS);
+export const isCouponSku = (value: unknown): value is CouponSku => isSku(value) || isSeasonReward(value);
 export function couponSuccess(sku: CouponSku, capacity: number): string {
   // A code may hold any shop item since 2.0.2 (8 December, SQL61): a Winter pass opens from the gift button, not Looks.
   if (sku === 'winter-supporter') return 'Coupon redeemed: Winter Supporter title.';

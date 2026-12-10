@@ -384,6 +384,21 @@ test('finds the Christmas deer by typing, picks it with the keys and makes its c
   await expect(made).not.toContainText('christmas-deer');
 });
 
+// Final review minors (Avi: "Fix the 3 quick ones"): a chip narrows what was typed instead of clearing it, and a kind with no item says so.
+test('a chip keeps the typed text, and a kind with no item says so (idea 190)', async ({ page }) => {
+  const { panel } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  const box = itemBox(panel), chips = panel.getByRole('group', { name: 'Kind', exact: true });
+  await box.fill('ho');
+  await chips.getByRole('button', { name: /^Pets/ }).click();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('ho');
+  await expect(panel.getByRole('option')).toHaveText([/^Ember hound/]);
+  await box.fill('');
+  await chips.getByRole('button', { name: /^Bag slots/ }).click();
+  await expect(panel.getByRole('listbox')).toHaveText('No item of this kind.');
+});
+
 // Final review, Important 1: the arrow keys never highlight an option out of sight, and Tab leaves the list (the list itself is no stop).
 test('the highlighted suggestion stays in view, and Tab leaves and closes the list (idea 190)', async ({ page }) => {
   const { panel } = await setup(page);

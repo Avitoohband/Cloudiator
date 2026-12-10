@@ -99,6 +99,7 @@ describe('approved Supporter shop words', () => {
     expect(couponSuccess('oak-banner', 60)).toBe('Coupon redeemed: Oak banner. Choose it in My gladiator ›');
     expect(couponSuccess('winter-supporter', 60)).toBe('Coupon redeemed: Winter Supporter title.');
     expect(isCouponSku('christmas-deer') && isCouponSku('camp-dog') && !isCouponSku('mystery-box')).toBe(true);
+    expect(isCouponSku('constructor') || isCouponSku('toString'), 'inherited names are no coupon item (final review)').toBe(false);
     expect(couponError('not-found')).toBe('That code is not valid. Check it and try again.');
     expect(couponError('redeemed')).toBe('You already used this code.'); expect(couponError('owned')).toBe('You already have this, so the code was not used.');
     expect(couponError('daily-limit')).toBe('Too many tries today. Try again tomorrow.'); expect(couponError('action-limit')).toBe(ACTION_LIMIT_TEXT);

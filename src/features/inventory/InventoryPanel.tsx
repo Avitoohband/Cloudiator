@@ -39,7 +39,7 @@ import { itemDetail, itemName } from './item-presentation';
 import presentation from './ItemPresentation.module.css';
 import { ItemSearch, MatchCount, NoMatch } from './ItemSearch';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
-import { INVENTORY_SORTS, queryItems, type Queryable, type SortKey } from './item-query';
+import { INVENTORY_SORTS, queryItems, type Queryable, type SortDirection, type SortKey } from './item-query';
 import { refusalText, saleRunRefusal } from './refusal-text';
 import { drankText, drinkRefusal, inFightText, SET_ASIDE_TEXT } from './potion-text';
 import { healthPotionsSetAside, removableUnits } from './set-aside';
@@ -117,7 +117,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   /** How many units of a material, or pieces of a stack, by tile: a stack's one quantity serves its Sell and its Salvage (2026-12-07). */
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState<Filter>('All');
-  const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest');
+  const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest'), [direction, setDirection] = useState<SortDirection>('desc');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [retry, setRetry] = useState(false);
   /** A sale or a salvage of several pieces in progress: one `sell-item` or `salvage-item` per piece, in a row (`runPieces`). */
@@ -143,7 +143,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const detailsId = `${panelId}-details`;
   // Identical pieces share a tile (`groupStacks`); search, the filters and every sort read a tile by its first piece, and "Newest" is the bag's order.
   const tiles = groupStacks(owner.inventory, item => isStackable(owner, item));
-  const visibleTiles = queryItems(tiles.filter(tile => matchesFilter(tile.items[0], filter)), tile => itemView(tile.items[0], rules), query, sort);
+  const visibleTiles = queryItems(tiles.filter(tile => matchesFilter(tile.items[0], filter)), tile => itemView(tile.items[0], rules), query, sort, direction);
   const visibleCount = visibleTiles.reduce((total, tile) => total + tile.items.length, 0);
   // A search with no match under a chip that hides matches All would show says so ("No match for “sword” in Armor").
   const hiddenBy = !visibleTiles.length && query.trim() && filter !== 'All' && queryItems(tiles, tile => itemView(tile.items[0], rules), query, sort).length ? filter : undefined;
@@ -175,7 +175,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   // and the chips go back to page 1; the chosen piece stays chosen across pages, and when a change keeps it on another page, that page shows
   // (as the chosen piece was brought into view in the grid before the pages, never moving the focus).
   const { size: gridPage, gridRef, readSize, canReflow } = useGridPage();
-  const paged = usePagedList(visibleTiles, { size: gridPage, resetKey: `${filter}|${query}|${sort}`,
+  const paged = usePagedList(visibleTiles, { size: gridPage, resetKey: `${filter}|${query}|${sort}|${direction}`,
     reflow: canReflow ? { key: tile => tile.key, selected: selected?.key, readSize } : undefined });
   // The free slots that finish the page's last row: no more than the bag's free slots in All, as before the pages.
   const fill = rowFill(paged.rows.length, gridColumns(gridPage));
@@ -198,7 +198,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     const at = visibleTilesRef.current.findIndex(tile => tile.key === latest.current);
     if (at >= 0 && pageOfIndex(at, gridPageRef.current) > 1) paged.goToIndex(at);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, query, sort]);
+  }, [filter, query, sort, direction]);
   const discardRequest = confirmation === 'stale' ? null : confirmation;
   const confirmingItem = discardRequest && owner.inventory.find(item => item.id === discardRequest.itemId);
   const canConfirmDiscard = !!(discardRequest && confirmingItem && !isReserved(owner, confirmingItem) && discardRequest.quantity <= removableUnits(owner, confirmingItem));
@@ -568,7 +568,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
     <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && visibleTiles.length > 0 ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
-        <ItemSearch query={query} setQuery={setQuery} sorts={INVENTORY_SORTS} sort={sort} setSort={setSort} label="Search your items" sortLabel="Sort your items" />
+        <ItemSearch query={query} setQuery={setQuery} sorts={INVENTORY_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection} label="Search your items" sortLabel="Sort your items" />
         <div className={styles.filters} role="group" aria-label="Inventory filters">
           {filters.map(option => <button key={option} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)}>{option}</button>)}
         </div>

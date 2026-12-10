@@ -324,6 +324,48 @@
 .searchRow .sort select[data-changed] { color: var(--gold); }
 .searchRow .sort select:focus-visible { outline: none; }
 
+/* The arrow beside Sort (Avi, 9 Dec 2026; approved mockup "Sort up or down"): down for high to low or newest first, up for low to high;
+   gold when turned from the sort's usual direction, like the Sort list off its default. Its order shows on hover, focus and after a tap. */
+.searchRow .sortDirection {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid #655847;
+  border-radius: 7px;
+  background: #292526;
+  color: #e4d7c9;
+  cursor: pointer;
+}
+.searchRow .sortDirection:hover { background: #38302a; }
+.searchRow .sortDirection:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.searchRow .sortDirection svg { transition: transform .18s ease; }
+.searchRow .sortDirection[data-up] svg { transform: rotate(180deg); }
+.searchRow .sortDirection[data-flipped] { border-color: #ae864a; background: #4b3726; color: var(--gold); }
+.searchRow .sortTip {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 3;
+  padding: 3px 8px;
+  border: 1px solid #655847;
+  border-radius: 6px;
+  background: #0d0f14;
+  color: #f1ece4;
+  font-size: .78rem;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity .15s, transform .15s;
+  pointer-events: none;
+}
+.searchRow .sortDirection:hover .sortTip, .searchRow .sortDirection:focus-visible .sortTip,
+.searchRow .sortDirection[data-tip] .sortTip { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .searchRow .sortDirection svg, .searchRow .sortTip { transition: none; } }
+
 .noMatch {
   display: grid;
   place-items: center;

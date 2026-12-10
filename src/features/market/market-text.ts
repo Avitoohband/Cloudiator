@@ -7,7 +7,7 @@ import { CATALOG_V1 } from '@domain/catalog-v1';
 import { salvageSellValue } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
-import { INVENTORY_SORTS, type Queryable, type SortKey } from '../inventory/item-query';
+import { INVENTORY_SORTS, naturalDirection, type Queryable, type SortDirection, type SortKey } from '../inventory/item-query';
 import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 /**
@@ -108,13 +108,19 @@ export function sellerLine(listing: Pick<MarketListing, 'sellerClassId' | 'selle
 /** The seller avatar's letter: the first character of their name, upper case ("?" for an empty name). */
 export const sellerInitial = (name: string): string => Array.from(name.trim())[0]?.toUpperCase() ?? '?';
 
-/** Browse's Sort (Task 26): Newest (the read's own order) first, then by price both ways and by level. */
-export const MARKET_SORTS: readonly [SortKey, string][] = [['newest', 'Newest'], ['price', 'Price low-high'], ['priceDesc', 'Price high-low'], ['level', 'Level']];
+/** Browse's Sort (Task 26): Newest (the read's own order) first, then Price and Level; the arrow beside Sort turns each around (2.0.3). */
+export const MARKET_SORTS: readonly [SortKey, string][] = [['newest', 'Newest'], ['price', 'Price'], ['level', 'Level']];
 /** The Sell tab's Sort: the Inventory's, without Sell value (the NPC value is in the card). */
 export const SELL_SORTS: readonly [SortKey, string][] = INVENTORY_SORTS.filter(([key]) => key !== 'sell');
-const ORDER_WORDS: Partial<Record<SortKey, string>> = { newest: 'newest first', price: 'cheapest first', priceDesc: 'dearest first', level: 'lowest level first' };
-/** The count under Browse's list: "7 open listings · newest first". */
-export const marketCountLine = (count: number, sort: SortKey): string => `${count} open listing${count === 1 ? '' : 's'} · ${ORDER_WORDS[sort] ?? ORDER_WORDS.newest}`;
+/** Browse's order in words, the sort's usual direction first and then the one the arrow turns it to. */
+const ORDER_WORDS: Partial<Record<SortKey, [usual: string, turned: string]>> = {
+  newest: ['newest first', 'oldest first'], price: ['cheapest first', 'dearest first'], level: ['lowest level first', 'highest level first'],
+};
+/** The count under Browse's list: "7 open listings · newest first" (in the sort's usual direction when none is given). */
+export const marketCountLine = (count: number, sort: SortKey, direction: SortDirection = naturalDirection(sort)): string => {
+  const words = ORDER_WORDS[sort] ? sort : 'newest', [usual, turned] = ORDER_WORDS[words]!;
+  return `${count} open listing${count === 1 ? '' : 's'} · ${direction === naturalDirection(words) ? usual : turned}`;
+};
 
 /** The item chips of Browse and Sell, as the Inventory's: Weapons is the weapon slot, Armor every other slot (salvage shows under All only). */
 export const ITEM_FILTERS = ['All', 'Weapons', 'Armor'] as const;

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { INVENTORY_SORTS, SHOP_SORTS, matchesQuery, queryItems, type Queryable, type SortKey } from '../../src/features/inventory/item-query';
+import { INVENTORY_SORTS, SHOP_SORTS, matchesQuery, naturalDirection, queryItems, sortOrderLabel, type Queryable, type SortKey } from '../../src/features/inventory/item-query';
 
 type Cell = Queryable & { id: string };
 const cell = (id: string, name: string, rest: Partial<Queryable> = {}): Cell => ({ id, name, ...rest });
@@ -40,10 +40,35 @@ test('Damage, Armor, Weight and Sell value descend; ties keep the default order;
   expect(sorted('sell')).toBe('acbde'); // 30,20,10, then null d and banner in order
 });
 
-test('Price high-low descends, ties keep the default order (the Marketplace, Task 26)', () => {
-  expect(sorted('priceDesc')).toBe('adceb'); // 120, 120 (a before d), 80, 50, 40
-  // A cell without a price goes last, as in every sort.
-  expect(ids(queryItems([...cells, cell('f', 'Gift')], c => c, '', 'priceDesc'))).toBe('adcebf');
+// The sort arrow (Avi, 9 Dec 2026: "when sorting, should be ascending or decending option"; approved mockup "Sort up or down").
+test('each sort starts in its usual direction', () => {
+  expect(naturalDirection('newest')).toBe('desc');
+  for (const key of ['level', 'price', 'name'] as const) expect(naturalDirection(key)).toBe('asc');
+  for (const key of ['damage', 'armor', 'weight', 'sell'] as const) expect(naturalDirection(key)).toBe('desc');
+  // Without a direction, a sort keeps its usual one.
+  expect(ids(queryItems(cells, c => c, '', 'price', 'asc'))).toBe(sorted('price'));
+  expect(ids(queryItems(cells, c => c, '', 'damage', 'desc'))).toBe(sorted('damage'));
+});
+
+test('the arrow turns any sort around; ties keep the default order and a cell without the value still goes last', () => {
+  const turned = (sort: SortKey, direction: 'asc' | 'desc') => ids(queryItems(cells, c => c, '', sort, direction));
+  expect(turned('newest', 'asc')).toBe('edcba'); // oldest first
+  expect(turned('price', 'desc')).toBe('adceb'); // 120, 120 (a before d), 80, 50, 40
+  expect(ids(queryItems([...cells, cell('f', 'Gift')], c => c, '', 'price', 'desc'))).toBe('adcebf');
+  expect(turned('level', 'desc')).toBe('adbce'); // 5, 5, 1, 1, then the banner
+  expect(turned('name', 'desc')).toBe('acdbe'); // Sword, Heavy armor, Bow, Axe, Arena banner
+  expect(turned('damage', 'asc')).toBe('cbade'); // 0, 8, 9, 9, banner
+  expect(turned('sell', 'asc')).toBe('bcade'); // 10, 20, 30, then null d and banner in order
+});
+
+test('the arrow says the order in words', () => {
+  expect([sortOrderLabel('newest', 'desc'), sortOrderLabel('newest', 'asc')]).toEqual(['Newest first', 'Oldest first']);
+  expect([sortOrderLabel('level', 'asc'), sortOrderLabel('level', 'desc')]).toEqual(['Lowest first', 'Highest first']);
+  expect([sortOrderLabel('price', 'asc'), sortOrderLabel('price', 'desc')]).toEqual(['Cheapest first', 'Dearest first']);
+  expect([sortOrderLabel('name', 'asc'), sortOrderLabel('name', 'desc')]).toEqual(['A to Z', 'Z to A']);
+  expect([sortOrderLabel('damage', 'desc'), sortOrderLabel('damage', 'asc')]).toEqual(['Highest first', 'Lowest first']);
+  expect([sortOrderLabel('armor', 'desc'), sortOrderLabel('sell', 'asc')]).toEqual(['Highest first', 'Lowest first']);
+  expect([sortOrderLabel('weight', 'desc'), sortOrderLabel('weight', 'asc')]).toEqual(['Heaviest first', 'Lightest first']);
 });
 
 test('search and sort work together', () => {

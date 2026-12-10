@@ -36,7 +36,7 @@ import { GoogleMark, SIGN_IN_NOT_STARTED, useGoogleSignIn } from '../auth/SignIn
 import { ItemIcon, ItemStats } from '../inventory/ItemPresentation';
 import { itemStatLines } from '../inventory/item-presentation';
 import { ItemSearch, MatchCount, NoMatch } from '../inventory/ItemSearch';
-import { queryItems, type SortKey } from '../inventory/item-query';
+import { naturalDirection, queryItems, type SortDirection, type SortKey } from '../inventory/item-query';
 import { revealCard } from '../inventory/reveal-card';
 import { groupStacks, isStackable, type StackTile } from '../inventory/stacks';
 import inventory from '../inventory/InventoryPanel.module.css';
@@ -147,7 +147,7 @@ function SellerBand({ listing, own, onProfile }: { listing: MarketListing; own: 
  * or none. `mine` is My listings (the seller's own read).
  */
 export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCancel, onProfile, onMore, onRetry, onRefresh, onSell, onClearQuery,
-  query = '', sort = 'newest', filter = 'All', mine = false, available = null, full = false, level = null, rules = RULES_V1 }: {
+  query = '', sort = 'newest', direction = naturalDirection(sort), filter = 'All', mine = false, available = null, full = false, level = null, rules = RULES_V1 }: {
   model: OffersModel;
   access: MarketAccess;
   /** The viewer's gladiator, whose own offers say "Your listing" and offer Cancel listing, never Buy; null for a visitor. */
@@ -168,6 +168,8 @@ export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCance
   onClearQuery?(): void;
   query?: string;
   sort?: SortKey;
+  /** The order the arrow beside Sort chose; the sort's usual one when omitted. */
+  direction?: SortDirection;
   filter?: ItemFilter;
   mine?: boolean;
   /** A buyer's available gold: a dearer offer cannot be bought. */
@@ -185,19 +187,21 @@ export function MarketOffers({ model, access, ownerId, now, busy, onBuy, onCance
   const { rows, status } = model;
   const ids = useId();
   const searched = query.trim();
-  const shown = queryItems(rows.filter(row => matchesItemFilter(row.item.catalogId, filter)), offerView, query, sort);
+  /** The order differs from the load order (newest first), so it can change as more offers are read. */
+  const reorders = sort !== 'newest' || direction !== 'desc';
+  const shown = queryItems(rows.filter(row => matchesItemFilter(row.item.catalogId, filter)), offerView, query, sort, direction);
   // A search with no match under a chip that hides matches All would show says so ("No match for “bow” in Armor").
-  const hiddenBy = !shown.length && searched && filter !== 'All' && queryItems(rows, offerView, query, sort).length ? filter : undefined;
+  const hiddenBy = !shown.length && searched && filter !== 'All' && queryItems(rows, offerView, query, sort, direction).length ? filter : undefined;
   const count = searched ? `${shown.length} listing${shown.length === 1 ? '' : 's'} match “${searched}”`
-    : mine ? `${shown.length} of your ${MAXIMUM_LISTINGS} listings` : marketCountLine(shown.length, sort);
+    : mine ? `${shown.length} of your ${MAXIMUM_LISTINGS} listings` : marketCountLine(shown.length, sort, direction);
   // Three cards a page (Patch 1.9 Task 32): a chip, a search, a sort or My listings goes back to page 1; a refresh keeps the page.
   const paged = usePagedList(shown, {
     // Under a sort that re-orders the loaded offers, a read starts again at page 1 of the new order (Task 32 fix round 1, I4): the loaded count joins
-    // the key, or the page asked for would skip and repeat offers. Newest keeps the load order, so it pages on.
-    list: 'market', resetKey: `${filter}|${query}|${sort}|${mine}|${model.nextCursor !== null && sort !== 'newest' ? rows.length : ''}`,
+    // the key, or the page asked for would skip and repeat offers. Newest first keeps the load order, so it pages on (oldest first re-orders).
+    list: 'market', resetKey: `${filter}|${query}|${sort}|${direction}|${mine}|${model.nextCursor !== null && reorders ? rows.length : ''}`,
     more: model.nextCursor ? { hasMore: true, key: model.nextCursor, load: async () => { await onMore(); } } : undefined,
   });
-  const partial = model.nextCursor !== null && (sort !== 'newest' || searched !== '');
+  const partial = model.nextCursor !== null && (reorders || searched !== '');
   const foot = mine ? `A listing lasts ${LISTING_DAYS} days. Cancel it, or let it expire, to return the item to your inventory.`
     : access === 'trade' ? "Red price: not enough available gold. L = the item's level." : "L = the item's level.";
   return <div className={styles.offers}>
@@ -343,15 +347,15 @@ function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boo
   const [chosen, setChosen] = useState<string | null>(null);
   const [price, setPrice] = useState('');
   const [filter, setFilter] = useState<ItemFilter>('All');
-  const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest');
+  const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest'), [direction, setDirection] = useState<SortDirection>('desc');
   const [stopId, setStopId] = useState<string | null>(null);
   /** Counts tile taps: each one brings the card into view on a phone (`revealCard`). */
   const [reveal, setReveal] = useState(0);
   const grid = useRef<HTMLDivElement>(null), cardBox = useRef<HTMLElement>(null);
   useLayoutEffect(() => { if (reveal) revealCard(cardBox.current); }, [reveal]);
   const priceId = useId(), hintId = useId(), errorId = useId(), limitId = useId(), detailsId = useId();
-  const shown = queryItems(tiles.filter(tile => matchesItemFilter(tile.items[0].catalogId, filter)), tile => sellView(tile.items[0]), query, sort);
-  const hiddenBy = !shown.length && query.trim() && filter !== 'All' && queryItems(tiles, tile => sellView(tile.items[0]), query, sort).length ? filter : undefined;
+  const shown = queryItems(tiles.filter(tile => matchesItemFilter(tile.items[0].catalogId, filter)), tile => sellView(tile.items[0]), query, sort, direction);
+  const hiddenBy = !shown.length && query.trim() && filter !== 'All' && queryItems(tiles, tile => sellView(tile.items[0]), query, sort, direction).length ? filter : undefined;
   const tile = shown.find(t => t.key === chosen) ?? null;
   const item = tile?.items[0] ?? null;
   const tabStop = shown.some(t => t.key === chosen) ? chosen : shown.some(t => t.key === stopId) ? stopId : shown[0]?.key ?? null;
@@ -393,7 +397,8 @@ function SellForm({ owner, busy, onList, rules }: { owner: OwnerState; busy: boo
   </div>;
   return <div className={`${styles.sell} ${inventory.columns}`}>
     <div>
-      <ItemSearch query={query} setQuery={setQuery} sorts={SELL_SORTS} sort={sort} setSort={setSort} label="Search your items" sortLabel="Sort your items" />
+      <ItemSearch query={query} setQuery={setQuery} sorts={SELL_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection}
+        label="Search your items" sortLabel="Sort your items" />
       <div className={styles.chips} role="group" aria-label="Item filters">
         {ITEM_FILTERS.map(option => <button key={option} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)}>{option}</button>)}
       </div>
@@ -481,7 +486,7 @@ export function MarketPanel({ reads, gateway, owner, viewer, clock, refreshOwner
   const shown: Tab = trader ? tab : 'browse';
   const [chip, setChip] = useState<Chip>('All');
   const mine = trader && chip === 'Mine';
-  const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest');
+  const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('newest'), [direction, setDirection] = useState<SortDirection>('desc');
   const now = useNow(clock);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState(''), [retry, setRetry] = useState(false);
@@ -587,7 +592,8 @@ export function MarketPanel({ reads, gateway, owner, viewer, clock, refreshOwner
       onClick={() => { const kept = attempt.current; if (kept) void send(kept.command, kept.name, kept.price); }}>Retry request</button>}
     <div className={styles.panel} id={`${tabsId}-panel`} role={trader ? 'tabpanel' : undefined} aria-labelledby={trader ? `${tabsId}-${shown}` : undefined}>
       {shown === 'browse' && <>
-        <ItemSearch query={query} setQuery={setQuery} sorts={MARKET_SORTS} sort={sort} setSort={setSort} label="Search the Marketplace" sortLabel="Sort the Marketplace" />
+        <ItemSearch query={query} setQuery={setQuery} sorts={MARKET_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection}
+          label="Search the Marketplace" sortLabel="Sort the Marketplace" />
         <div className={styles.chips} role="group" aria-label="Marketplace filters">
           {ITEM_FILTERS.map(option => <button key={option} type="button" aria-pressed={chip === option} onClick={() => setChip(option)}>{option}</button>)}
           {trader && <button type="button" aria-pressed={mine} onClick={() => setChip('Mine')}>My listings
@@ -596,7 +602,7 @@ export function MarketPanel({ reads, gateway, owner, viewer, clock, refreshOwner
         {/* Keyed by whose listings it reads, so My listings starts empty ("Loading listings…") instead of showing the last list. */}
         <OfferList key={mine ? 'mine' : 'all'} reads={reads} seller={mine && owner ? owner.gladiatorId : null} version={version} access={access} ownerId={owner?.gladiatorId ?? null}
           now={now} busy={busy} onBuy={buy} onCancel={cancel} onProfile={onProfile ? listing => onProfile(listing.seller.gladiatorId, listing.seller.name) : undefined}
-          onSell={() => setTab('sell')} onClearQuery={() => setQuery('')} query={query} sort={sort} filter={chip === 'Mine' ? 'All' : chip} mine={mine}
+          onSell={() => setTab('sell')} onClearQuery={() => setQuery('')} query={query} sort={sort} direction={direction} filter={chip === 'Mine' ? 'All' : chip} mine={mine}
           available={trader ? available : null} full={trader && full} level={trader && owner ? owner.progression.level : null} onRefresh={refreshTrader} rules={rules} />
       </>}
       {shown === 'sell' && owner && <SellForm owner={owner} busy={busy} rules={rules} onList={(item, price) => void send({ kind: 'create-listing', itemId: item.id, price }, itemName(item), price)} />}

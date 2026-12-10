@@ -614,13 +614,16 @@ test('filters by Weapons and Armor, searches by name, and sorts by price and lev
   await expect(market).toContainText('1 listing match “bow”');
   await market.getByRole('button', { name: 'Clear search', exact: true }).click();
   const sort = market.getByRole('combobox', { name: 'Sort the Marketplace' });
-  await expect(sort.locator('option')).toHaveText(['Newest', 'Price low-high', 'Price high-low', 'Level']);
-  await sort.selectOption({ label: 'Price high-low' });
-  await expect.poll(order).toEqual(ids(...[...MARKET_ROWS].sort((a, b) => b.price - a.price)));
-  await expect(market).toContainText(`${MARKET_ROWS.length} open listings · dearest first`);
-  await sort.selectOption({ label: 'Price low-high' });
+  // One Price with the arrow beside Sort (Avi, 9 Dec 2026; approved mockup "Sort up or down").
+  await expect(sort.locator('option')).toHaveText(['Newest', 'Price', 'Level']);
+  await sort.selectOption({ label: 'Price' });
   await expect.poll(order).toEqual(ids(...[...MARKET_ROWS].sort((a, b) => a.price - b.price)));
   await expect(market).toContainText('cheapest first');
+  const arrow = market.getByRole('button', { name: /^Order: / });
+  await arrow.click();
+  await expect(arrow).toHaveAccessibleName('Order: Dearest first. Turn it around');
+  await expect.poll(order).toEqual(ids(...[...MARKET_ROWS].sort((a, b) => b.price - a.price)));
+  await expect(market).toContainText(`${MARKET_ROWS.length} open listings · dearest first`);
   await sort.selectOption({ label: 'Level' });
   await expect.poll(order).toEqual(ids(...[...MARKET_ROWS].sort((a, b) => a.item.tier - b.item.tier)));
   await expect(market).toContainText('lowest level first');
@@ -1176,7 +1179,7 @@ test.describe('the Marketplace in pages', () => {
     // A sort and a search do the same.
     await next.click();
     await expect(label).toHaveText('Page 2');
-    await market.getByRole('combobox', { name: 'Sort the Marketplace' }).selectOption({ label: 'Price low-high' });
+    await market.getByRole('combobox', { name: 'Sort the Marketplace' }).selectOption({ label: 'Price' });
     await expect(label).toHaveText('Page 1');
   });
 
@@ -1262,7 +1265,7 @@ test.describe('the Marketplace in pages', () => {
     await expect(cards).toHaveCount(3, { timeout: 45_000 });
     const bar = market.getByRole('navigation', { name: 'Pages' });
     const label = bar.locator('b').first(), next = bar.getByRole('button', { name: 'Next page', exact: true });
-    await market.getByRole('combobox', { name: 'Sort the Marketplace' }).selectOption({ label: 'Price low-high' });
+    await market.getByRole('combobox', { name: 'Sort the Marketplace' }).selectOption({ label: 'Price' });
     await expect(label).toHaveText('Page 1');
     // The cheapest of the first fifty is the 50th offer (price 755).
     await expect(cards.first()).toContainText('755');

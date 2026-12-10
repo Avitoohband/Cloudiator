@@ -23,3 +23,17 @@ Every gladiator made from 9 December 2026 on gets a welcome gift once: 3 Health 
 To bring friends to The Cinder Aerie or Ironwake Redoubt, press Choose party, press Add beside each friend, then Confirm trip. The party window, the raid page and Schedule's afternoon card then say Booked. If no friend has accepted when the afternoon starts, you rest instead and no stamina is used.
 
 At that release, also remove the sentence "Choosing a party also gets a clear Confirm button, and Schedule then shows the trip you picked." from The Cinder Aerie entry in `future-updates.draft.json`.
+
+## Sort up or down [Gear and builds; Shops and Marketplace]
+
+*Pending: apply at the 2.0.3 release that ships the sort arrow (client only), on Avi's go.*
+
+In Gear and builds, after "and use Sort to order items, for example by level or name.", add:
+
+The arrow beside Sort turns the list around, for example lowest Damage first or names from Z to A. Each sort starts in its usual order.
+
+In Shops and Marketplace, replace "search by name or sort by newest, price or level." with:
+
+search by name or sort by newest, price or level; the arrow beside Sort turns the order around.
+
+At that release, also remove the `sort-direction` entry ("Sort up or down") from `future-updates.draft.json`.

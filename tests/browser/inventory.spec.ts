@@ -1969,6 +1969,56 @@ test('searches and sorts the inventory; a chosen piece that stops matching gives
   expect(await tileIds(inv)).toEqual(all);
 });
 
+// The sort arrow (Avi, 9 Dec 2026: "in the menues, when sorting, should be ascending or decending option"; approved mockup "Sort up
+// or down"): a button beside Sort turns the order around, says the order in its name, goes gold when turned, and a new sort starts in
+// its usual direction. The same ItemSearch row serves the Inventory, the Shops, Buy back and the Marketplace.
+test('the arrow beside Sort turns the shop order around, and a new sort starts in its usual direction', async ({ page, context }, info) => {
+  await inventoryFlow(context);
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/game/');
+  const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Shops');
+  const shops = shopsRegion(menu), sort = sortSelect(shops);
+  const arrow = shops.getByRole('button', { name: /^Order: / });
+  await expect(arrow).toHaveAccessibleName('Order: Lowest first. Turn it around');
+  await expect(arrow).not.toHaveAttribute('data-flipped', /.*/);
+  const priceOf = (id: string) => shopOffers(CATALOG_V1).find(offer => offer.catalogId === id)!.unitPrice;
+  await sort.selectOption('price');
+  await expect(arrow).toHaveAccessibleName('Order: Cheapest first. Turn it around');
+  await arrow.click();
+  await expect(arrow).toHaveAccessibleName('Order: Dearest first. Turn it around');
+  await expect(arrow).toHaveAttribute('data-flipped', '');
+  let ids = await shopIds(shops);
+  expect(ids).toHaveLength(35);
+  for (let i = 1; i < ids.length; i++) expect(priceOf(ids[i]), `price ${ids[i - 1]} then ${ids[i]}`).toBeLessThanOrEqual(priceOf(ids[i - 1]));
+  // Another sort starts in its own usual direction, and the arrow turns it too.
+  await sort.selectOption('weight');
+  await expect(arrow).toHaveAccessibleName('Order: Heaviest first. Turn it around');
+  await expect(arrow).not.toHaveAttribute('data-flipped', /.*/);
+  await arrow.click();
+  await expect(arrow).toHaveAccessibleName('Order: Lightest first. Turn it around');
+  ids = await shopIds(shops);
+  for (let i = 1; i < ids.length; i++) expect(shopEntry(ids[i]).stats.weight, `weight ${ids[i - 1]} then ${ids[i]}`).toBeGreaterThanOrEqual(shopEntry(ids[i - 1]).stats.weight);
+  await arrow.click();
+  await expect(arrow).not.toHaveAttribute('data-flipped', /.*/);
+  // The row still fits a 360 px phone.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('the Inventory arrow shows the oldest items first, and back', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
+  const menu = await demoBag(page);
+  const inv = inventoryRegion(menu);
+  const allTileIds = () => acrossPages(menu, () => tileIds(inv));
+  const newest = await allTileIds();
+  const arrow = inv.getByRole('button', { name: /^Order: / });
+  await expect(arrow).toHaveAccessibleName('Order: Newest first. Turn it around');
+  await arrow.click();
+  await expect(arrow).toHaveAccessibleName('Order: Oldest first. Turn it around');
+  expect(await allTileIds()).toEqual([...newest].reverse());
+  await arrow.click();
+  expect(await allTileIds()).toEqual(newest);
+});
+
 test('sorts the inventory by level, name, damage, armor, weight and sell value, ties in the newest order', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
   const menu = await demoBag(page);

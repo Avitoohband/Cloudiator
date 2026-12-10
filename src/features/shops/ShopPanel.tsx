@@ -11,7 +11,7 @@ import { potionShopFoot } from '../inventory/potion-text';
 import type { DisplayClock } from '../../game/display-clock';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { MatchCount, ItemSearch, NoMatch } from '../inventory/ItemSearch';
-import { SHOP_SORTS, queryItems, type SortKey } from '../inventory/item-query';
+import { SHOP_SORTS, queryItems, type SortDirection, type SortKey } from '../inventory/item-query';
 import { gridColumns, rowFill, useGridPage } from '../inventory/grid-page';
 import { useCloseOnTurn, usePhoneCard } from '../inventory/phone-card';
 import inventory from '../inventory/InventoryPanel.module.css';
@@ -74,6 +74,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
   const [stopId, setStopId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [query, setQuery] = useState(''), [sort, setSort] = useState<SortKey>('level'), [backSort, setBackSort] = useState<SortKey>('newest');
+  const [direction, setDirection] = useState<SortDirection>('asc'), [backDirection, setBackDirection] = useState<SortDirection>('desc');
   const offered = buyBackSales(owner);
   // Without the list (an older server) there is no Buy back view: All shows instead.
   const view: ShopView = offered === undefined && filter === 'Buy back' ? 'All' : filter;
@@ -92,8 +93,8 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
     backChip.current?.focus({ preventScroll: true });
   }, [buyBackRequest]);
   const shownCurrency = view === 'Potions' ? 'money' : currency;
-  const choices = back ? [] : queryItems(shopChoices(view, shownCurrency), choiceView, query, sort);
-  const backCells = back ? queryItems(sales, buyBackView, query, backSort) : [];
+  const choices = back ? [] : queryItems(shopChoices(view, shownCurrency), choiceView, query, sort, direction);
+  const backCells = back ? queryItems(sales, buyBackView, query, backSort, backDirection) : [];
   const cellId = (entry: BuyBackEntry) => `sale-${entry.saleId}`;
   const ids = back ? backCells.map(cellId) : choices.map(choice => choice.id);
   const count = ids.length;
@@ -111,9 +112,9 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
   const chosen: ShopChoice | undefined = back ? undefined : choices.find(choice => choice.id === chosenKey);
   const chosenSale = back ? backCells.find(entry => cellId(entry) === chosenKey) : undefined;
   // The pages: the shop's cells and Buy back's sales, each in whole rows of the grid; the last page is padded with empty cells to whole rows.
-  const shopPaged = usePagedList(choices, { size: gridPage, resetKey: `${view}|${currency}|${query}|${sort}`,
+  const shopPaged = usePagedList(choices, { size: gridPage, resetKey: `${view}|${currency}|${query}|${sort}|${direction}`,
     reflow: canReflow && !back ? { key: choice => choice.id, selected: chosenKey, readSize } : undefined });
-  const backPaged = usePagedList(backCells, { size: gridPage, resetKey: `${query}|${backSort}`,
+  const backPaged = usePagedList(backCells, { size: gridPage, resetKey: `${query}|${backSort}|${backDirection}`,
     reflow: canReflow && back ? { key: cellId, selected: chosenKey, readSize } : undefined });
   const paged: { listRef: RefObject<HTMLElement | null>; goToIndex(index: number): void; rows: readonly unknown[] } = back ? backPaged : shopPaged;
   // A page the grid turns under an open phone card closes the card, and the new page's first cell takes the focus (`useCloseOnTurn`).
@@ -132,7 +133,7 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
     if (!changedView.current) { changedView.current = true; return; }
     const { chosenKey: key, ids: shown, size } = latest.current, at = shown.indexOf(key ?? '');
     if (at >= 0 && pageOfIndex(at, size) > 1) pagedRef.current.goToIndex(at);
-  }, [filter, currency, query, sort, backSort]);
+  }, [filter, currency, query, sort, backSort, direction, backDirection]);
   const panelIds = useId(), detailsId = `${panelIds}-details`;
   const word = currencyWord(shownCurrency);
 
@@ -206,7 +207,8 @@ export function ShopPanel({ owner, busy, preview, buy, initialMerchant, clock, b
     <div ref={phoneCard.hostRef} className={inventory.columns} data-card={phoneCard.phone && count > 0 ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
         <ItemSearch query={query} setQuery={setQuery} sorts={back ? BUY_BACK_SORTS : SHOP_SORTS} sort={back ? backSort : sort}
-          setSort={back ? setBackSort : setSort} label="Search the shops" sortLabel="Sort the shops" />
+          setSort={back ? setBackSort : setSort} direction={back ? backDirection : direction} setDirection={back ? setBackDirection : setDirection}
+          label="Search the shops" sortLabel="Sort the shops" />
         <div className={styles.bar}>
           <div className={inventory.filters} role="group" aria-label="Shop filters">
             {SHOP_FILTERS.map(option => <button key={option} type="button" aria-pressed={option === view} onClick={() => setFilter(option)}>{option}</button>)}

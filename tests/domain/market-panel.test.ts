@@ -207,15 +207,17 @@ describe('words of a listing row (Task 26)', () => {
     expect(sellerLine({ ...spear, sellerClassId: 'berserker', sellerLevel: 3 })).toBe('Berserker · Level 3');
   });
 
-  it('sorts Browse by Newest, Price low-high, Price high-low and Level, and Sell as the Inventory does without Sell value', () => {
-    expect(MARKET_SORTS).toEqual([['newest', 'Newest'], ['price', 'Price low-high'], ['priceDesc', 'Price high-low'], ['level', 'Level']]);
+  it('sorts Browse by Newest, Price and Level (one Price with the arrow, Avi 9 Dec), and Sell as the Inventory does without Sell value', () => {
+    expect(MARKET_SORTS).toEqual([['newest', 'Newest'], ['price', 'Price'], ['level', 'Level']]);
     expect(SELL_SORTS.map(([, label]) => label)).toEqual(['Newest', 'Level', 'Name', 'Damage', 'Armor', 'Weight']);
   });
 
   it('counts the listings shown in the sort’s words', () => {
     expect(marketCountLine(7, 'newest')).toBe('7 open listings · newest first');
     expect(marketCountLine(1, 'price')).toBe('1 open listing · cheapest first');
-    expect(marketCountLine(3, 'priceDesc')).toBe('3 open listings · dearest first');
+    expect(marketCountLine(3, 'price', 'desc')).toBe('3 open listings · dearest first');
+    expect(marketCountLine(4, 'newest', 'asc')).toBe('4 open listings · oldest first');
+    expect(marketCountLine(5, 'level', 'desc')).toBe('5 open listings · highest level first');
     expect(marketCountLine(2, 'level')).toBe('2 open listings · lowest level first');
   });
 });
@@ -424,11 +426,11 @@ describe('the Marketplace panel', () => {
       expect(text(offers({ query: 'bow' }))).toContain('1 listing match “bow”');
       const by = (key: (r: MarketListing) => number, direction = 1) => idsOf([...MARKET_ROWS].sort((a, b) => direction * (key(a) - key(b))));
       expect(order(offers({ sort: 'price' }))).toEqual(by(r => r.price).slice(0, 3));
-      expect(order(offers({ sort: 'priceDesc' }))).toEqual(by(r => r.price, -1).slice(0, 3));
+      expect(order(offers({ sort: 'price', direction: 'desc' }))).toEqual(by(r => r.price, -1).slice(0, 3));
       expect(order(offers({ sort: 'level' }))).toEqual(by(r => r.item.tier).slice(0, 3));
       expect(text(offers())).toContain(`Page 1 of ${Math.ceil(MARKET_ROWS.length / 3)}`);
       expect(text(offers())).toContain(`${MARKET_ROWS.length} open listings · newest first`);
-      expect(text(offers({ sort: 'priceDesc' }))).toContain(`${MARKET_ROWS.length} open listings · dearest first`);
+      expect(text(offers({ sort: 'price', direction: 'desc' }))).toContain(`${MARKET_ROWS.length} open listings · dearest first`);
       // A search the chip hides says so, and offers to clear it.
       const hidden = text(offers({ query: 'bow', filter: 'Armor' }));
       // (The shared NoMatch puts the query in bold: this test's text() spaces the tags.)

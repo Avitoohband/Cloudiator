@@ -802,6 +802,44 @@ const milestoneRow = (milestoneId: string, claimed: boolean, claimable: boolean)
 const grants = (q: TransactionSql, actorId: string, reward: string) => q`select source,status,requires_access_sku
   from public.entitlements where owner_id=${actorId}::uuid and sku=${reward} order by granted_at_ms,id`;
 
+describe('SQL65 season rewards by code (idea 190)', () => {
+  beforeEach(resetIdentity);
+
+  async function codeFor(q: TransactionSql, reward: string) {
+    const code = 'TEST' + randomUUID().replaceAll('-', '').slice(0, 20).toUpperCase();
+    await q`select private.create_coupon(${code},${reward},1,floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Pass coupon fixture')`;
+    return code;
+  }
+  async function redeemIn(q: TransactionSql, actorId: string, code: string) {
+    const operationId = randomUUID();
+    const [row] = await q`select public.redeem_coupon(${actorId}::uuid,${operationId}::uuid,
+      ${q.json({ command: { kind: 'redeem-coupon', operationId, code } })}) as result`;
+    return row.result;
+  }
+
+  it('claims a reward the player has by code without a second grant, and a pass refund leaves the coded reward', async () => {
+    await scenario(async (q, seasonId) => {
+      const owner = await fighter();
+      for (const reward of ['ember-banner', 'winter-supporter', 'oak-banner']) {
+        expect(await redeemIn(q, owner.id, await codeFor(q, reward))).toMatchObject({ ok: true, value: { sku: reward } });
+      }
+      const order = await buyPass(q, owner.id);
+      await earnDays(q, owner, seasonId, 7);
+      for (const reward of ['winter-supporter', 'ember-banner', 'oak-banner']) {
+        expect(await command(q, owner.id, request(owner, seasonId, reward))).toEqual(receipt(seasonId, reward));
+      }
+      const held = () => q`select sku, source from public.entitlements where owner_id=${owner.id}::uuid and status='active'
+        and sku in ('ember-banner','winter-supporter','oak-banner') order by sku`;
+      const coded = [{ sku: 'ember-banner', source: 'coupon' }, { sku: 'oak-banner', source: 'coupon' }, { sku: 'winter-supporter', source: 'coupon' }];
+      expect(await held()).toEqual(coded);
+      expect(await q`select count(*)::int as n from public.gladiator_titles where gladiator_id=${owner.gladiatorId}::uuid
+        and title_id='winter-supporter'`).toEqual([{ n: 1 }]);
+      expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
+      expect(await held()).toEqual(coded);
+    });
+  });
+});
+
 describe('SQL58 Winter pass title and skin', () => {
   it('cosmetic_track_has_five_rewards: Winter Supporter at 1, the Ember banner at 7, the Frostbell Legionary at 14, the Ember hound at 21 and the Christmas deer at 25 claimed days', async () => {
     await scenario(async (q, seasonId) => {

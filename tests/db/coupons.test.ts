@@ -127,6 +127,17 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await uses(revocable)).toEqual([{ redemptions: 1 }]);
   });
 
+  it('gives each season reward by code, as a coupon grant; Winter Supporter also gives its title once (SQL65, idea 190)', async () => {
+    const owner = await fighter();
+    const rewards = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer', 'winter-supporter'] as unknown as Sku[];
+    for (const sku of rewards) expect(await redeem(owner, await issue(sku))).toEqual(granted(sku));
+    expect(await sql`select sku, source from public.entitlements where owner_id=${owner.id} and status='active' order by sku`)
+      .toEqual([...rewards].sort().map(sku => ({ sku, source: 'coupon' })));
+    expect(await sql`select title_id, source from public.gladiator_titles where gladiator_id=${owner.gid}`)
+      .toEqual([{ title_id: 'winter-supporter', source: 'season-pass' }]);
+    expect(await redeem(owner, await issue('winter-supporter' as Sku))).toEqual(owned);
+  });
+
   it('redeems a code typed in lower case with spaces', async () => {
     const owner = await fighter();
     const normalized = 'TEST-' + randomBytes(6).toString('hex').toUpperCase();
@@ -483,8 +494,10 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await receipts(owner)).toEqual([]);
   });
 
-  it('refuses a code for a Season pass reward, which only claimed days give (2.0.2, SQL61)', async () => {
-    for (const sku of ['christmas-deer', 'ember-hound', 'oak-banner', 'winter-supporter']) {
+  // SQL61 (2.0.2) refused a code for a Season pass reward; SQL65 (2.0.3, idea 190, Avi: "should be able to generate everythin, lilke
+  // the dear it self") allows it. A code still holds only a known product.
+  it('refuses a code for something that is not a product (SQL65; season rewards are allowed since idea 190)', async () => {
+    for (const sku of ['dragon-egg', 'season-reward', 'skin:no-such-skin']) {
       await expect(sql`select private.create_coupon(null,${sku},1,
         floor(extract(epoch from clock_timestamp())*1000)::bigint+3600000,'Reward code test')`, sku).rejects.toMatchObject({ code: '23503' });
     }

@@ -22,6 +22,8 @@ const dailyCap = { ok: false, code: 'rate-limited', reason: 'daily-cap' };
 const rollbackOnly = new Error('rollback only');
 const PASS = 'season-pass-winter';
 const CODE_SHAPE = /^CAMP(-[0-9A-HJKMNP-TV-Z]{4}){4}$/;
+/** The season rewards a code can hold since SQL65 (idea 190), listed after the shop's items in this order. */
+const REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer', 'winter-supporter'];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Answer = Record<string, any>;
@@ -162,7 +164,7 @@ describe('owner codes (SQL62)', () => {
       [make({ maxRedemptions: -3 }), refused('uses')], [make({ maxRedemptions: 1e20 }), refused('uses')],
       [make({ validDays: 0 }), refused('days')], [make({ validDays: 91 }), refused('days')],
       [make({ note: '' }), refused('note')], [make({ note: '   ' }), refused('note')], [make({ note: 'x'.repeat(201) }), refused('note')],
-      [make({ sku: 'no-such-item' }), refused('sku')], [make({ sku: 'oak-banner' }), refused('sku')],
+      [make({ sku: 'no-such-item' }), refused('sku')], [make({ sku: 'skin:no-such-skin' }), refused('sku')],
       [make({ extra: true }), invalid], [noNote, invalid], [make({ maxRedemptions: 1.5 }), invalid], [make({ validDays: '7' }), invalid],
       [make({ note: 5 }), invalid], [make({ sku: null }), invalid], [{ tab: 'codes', action: 'grant' }, invalid],
       [{ tab: 'feedback', action: 'list' }, invalid], [{ ...list, extra: 1 }, invalid], [cancel('not-a-uuid'), invalid],
@@ -285,7 +287,7 @@ describe('owner codes (SQL62)', () => {
     const owner = await editor();
     const skin = 'skin:yule-night-watch';
     const items = (await codes(owner.id, list)).items as Answer[];
-    expect(items.map(entry => entry.sku)).toEqual((await sql`select sku from public.paid_catalog order by sort, sku`).map(row => row.sku));
+    expect(items.map(entry => entry.sku)).toEqual([...(await sql`select sku from public.paid_catalog order by sort, sku`).map(row => row.sku), ...REWARDS]);
     for (const entry of items) expect(Object.keys(entry).sort()).toEqual(['onSale', 'passEndsAtMs', 'pickable', 'sku']);
     const bySku = (sku: string) => items.find(entry => entry.sku === sku);
     expect(bySku('camp-dog')).toEqual({ sku: 'camp-dog', onSale: true, pickable: true, passEndsAtMs: null });
@@ -305,6 +307,18 @@ describe('owner codes (SQL62)', () => {
       const during = (await codesIn(q, owner.id, list)).items as Answer[];
       expect(during.find(entry => entry.sku === skin)).toEqual({ sku: skin, onSale: true, pickable: true, passEndsAtMs: null });
     });
+  });
+
+  it('lists the season rewards, never on sale and pickable, and makes a code that gives the Christmas deer (SQL65, idea 190)', async () => {
+    const owner = await editor(), player = await fighter();
+    const items = (await codes(owner.id, list)).items as Answer[];
+    expect(items.slice(-REWARDS.length)).toEqual(REWARDS.map(sku => ({ sku, onSale: false, pickable: true, passEndsAtMs: null })));
+    const made = await codes(owner.id, make({ sku: 'christmas-deer', note: 'Deer for a tester' }));
+    expect(made).toMatchObject({ ok: true, coupon: { sku: 'christmas-deer' } });
+    expect(await redeem(player.id, made.code)).toMatchObject({ ok: true, value: { sku: 'christmas-deer' } });
+    expect(await sql`select source from public.entitlements where owner_id=${player.id}::uuid and sku='christmas-deer' and status='active'`)
+      .toEqual([{ source: 'coupon' }]);
+    expect(await codes(owner.id, make({ sku: 'season-pass-autumn' }))).toEqual(refused('sku'));
   });
 
   it('cancels an active code once: then conflict; unknown id not-found; a used-up or ended code conflict', async () => {

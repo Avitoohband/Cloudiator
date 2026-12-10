@@ -104,7 +104,8 @@ async function reapply(source: string) {
  * and the SQL42 replay block rolls back to 10, and in place_daily_units (SQL58, outside its replay block, restated with them); its
  * one-time merge of split potion stacks is a data step and stays outside the replay block. SQL62 (M54) adds its backend grants on
  * coupons and create_coupon, which re-committing SQL36 and SQL53 revokes, and SQL64 (M56) closes the chain with its section 4,
- * receipted_command_kinds with claim-welcome-gift, which re-committing SQL50 drops. New tables, rollout metadata,
+ * receipted_command_kinds with claim-welcome-gift, which re-committing SQL50 drops. SQL65 (M57) restates redeem_coupon (the Winter
+ * Supporter title by code), which re-committing the SQL53 block rolls back, and season_pass_command. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -116,7 +117,7 @@ async function reapplyEconomy() {
     [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
-    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item']] as const;
+    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');

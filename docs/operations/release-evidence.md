@@ -1941,6 +1941,9 @@ welcome gift plan `27bb237`, final review fixes `41a839e8`, the item grid scroll
 - **Client 20:26:16 UTC:** release `a4ada2fe..41e3aea3` (fast-forward). Pages deployment `394adc0e` live at 20:28:56 UTC;
   canonical `/` and `/game/` HTML and asset paths equal the deployment's and differ from the pre-push baseline; the live
   bundle carries the Welcome gift card. `/game/p/meta-ad-01/` and `/game/p/google-games-01/` answer 200 (404 before).
-  `release-gate` CI on `41e3aea3`: run 48397658498 (result recorded below when it finishes).
-- **Not yet done** (each needs Avi's go): Patch history 2.0.3 and its note (draft in the release folder), the Wiki gift
-  section and the Future Updates move, the Meta and Google games ads.
+  `release-gate` CI on `41e3aea3`: success (run 48397658498, 20:55 UTC).
+- **Patch 2.0.3 recorded 2026-12-10 06:04 UTC** (Avi: "send it, but make sure those messages are brief. the youtube video
+  of the patch should conclude it"): one transaction posted patch note message 17 ("Patch 2.0.3: a welcome gift", two short
+  paragraphs) and recorded 2.0.3 in Patch history with the changelog's two lines (longest 204 characters). The changelog's
+  2.0.3 section stays in progress: the rest of 2.0.3 joins it, and the patch video concludes it.
+- **Not yet done** (each needs Avi's go): the Wiki gift section and the Future Updates move, the Meta and Google games ads.

@@ -1,0 +1,59 @@
+import type { SetLooksCommand } from '@contracts/commands';
+import type { OwnerState } from '@contracts/reads';
+import { isSkinId, SKINS } from '@domain/skins';
+import { isSeasonBanner, isSeasonPet, SEASON_REWARDS, type SeasonPass, type SeasonRewardSku } from '@/lib/api/season-pass';
+import { tabForSku, type ShopTab } from '../supporter/shop-tabs';
+import { looksFor } from './looks';
+
+/**
+ * Every banner, pet and skin a player can wear, own or get (2.0.3, idea 189): the gift menu's Wear, My gladiator's Cosmetics tab and the
+ * Inventory's Cosmetics chip all read this one list. Saving still goes through `looksCommand`, so the server keeps the last word.
+ */
+export type LookKind = 'banner' | 'pet' | 'skin';
+export type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>;
+/** Where a look comes from: the 1.6 Arena banner, the Supporter shop (and its page), or the season pass (its day and what the player can do now). */
+export type LookSource = { from: 'arena' } | { from: 'shop'; tab: ShopTab } | { from: 'pass'; day: number; state: 'claim' | 'later' | 'track' };
+export type LookEntry = { key: string; kind: LookKind; name: string; choice: LooksChoice; owned: boolean; worn: boolean; source: LookSource };
+
+const skinIds = Object.keys(SKINS).filter(isSkinId);
+const passShows = (pass: SeasonPass | null) => !!pass?.season && (pass.phase === 'sale' || pass.phase === 'active');
+
+function passSource(pass: SeasonPass | null, sku: SeasonRewardSku): LookSource {
+  const milestone = pass?.progress?.rewards.find(reward => reward.sku === sku), day = SEASON_REWARDS[sku].requiredDays;
+  const state = milestone?.claimable ? 'claim' : (pass?.progress?.claimedDays ?? 0) < day ? 'later' : 'track';
+  return { from: 'pass', day, state };
+}
+
+/** The pass reward's look, or null for a title (nothing to wear). */
+export function lookForReward(sku: SeasonRewardSku): string | null {
+  const reward = SEASON_REWARDS[sku];
+  return reward.kind === 'title' ? null : reward.kind === 'skin' ? sku.replace(/^skin:/, '') : sku;
+}
+export const takeOffChoice = (kind: LookKind): LooksChoice => kind === 'banner' ? { banner: 'none' } : kind === 'pet' ? { pet: 'none' } : { skin: null };
+export const lookByKey = (looks: readonly LookEntry[], key: string) => looks.find(look => look.key === key);
+
+const rank = (look: LookEntry) => look.worn ? 0 : look.owned ? 1 : look.source.from === 'pass' ? (look.source.state === 'claim' ? 2 : 3) : 4;
+
+export function lookCatalog(owner: OwnerState, pass: SeasonPass | null): LookEntry[] {
+  const looks = looksFor(owner), owned = owner.looks?.owned ?? [], showPass = passShows(pass);
+  const entries: LookEntry[] = [];
+  const add = (entry: LookEntry) => { if (entry.owned || entry.source.from === 'shop' || (entry.source.from === 'pass' && showPass)) entries.push(entry); };
+  if (looks.arena) add({ key: 'arena-banner', kind: 'banner', name: 'Arena banner', choice: { banner: 'arena' }, owned: true, worn: looks.banner === 'arena', source: { from: 'arena' } });
+  add({ key: 'supporter-banner', kind: 'banner', name: 'Supporter Banner', choice: { banner: 'supporter' }, owned: looks.supporter,
+    worn: looks.banner === 'supporter', source: { from: 'shop', tab: tabForSku('supporter-banner') } });
+  add({ key: 'camp-dog', kind: 'pet', name: 'Camp dog', choice: { pet: 'camp-dog' }, owned: looks.dog, worn: looks.pet === 'camp-dog',
+    source: { from: 'shop', tab: tabForSku('camp-dog') } });
+  for (const sku of Object.keys(SEASON_REWARDS) as SeasonRewardSku[]) {
+    const name = SEASON_REWARDS[sku].name, mine = owned.includes(sku), source = passSource(pass, sku);
+    if (isSeasonBanner(sku)) add({ key: sku, kind: 'banner', name, choice: { banner: sku }, owned: mine, worn: looks.banner === sku, source });
+    if (isSeasonPet(sku)) add({ key: sku, kind: 'pet', name, choice: { pet: sku }, owned: mine, worn: looks.pet === sku, source });
+  }
+  for (const id of skinIds) {
+    const sku = SKINS[id].sku, reward = sku in SEASON_REWARDS ? sku as SeasonRewardSku : null;
+    add({ key: id, kind: 'skin', name: SKINS[id].name, choice: { skin: id }, owned: looks.skins.includes(id), worn: looks.skin === id,
+      source: reward && showPass ? passSource(pass, reward) : { from: 'shop', tab: tabForSku(sku) } });
+  }
+  const kinds: LookKind[] = ['banner', 'pet', 'skin'];
+  return kinds.flatMap(kind => entries.filter(entry => entry.kind === kind).map((entry, index) => ({ entry, index }))
+    .sort((a, b) => rank(a.entry) - rank(b.entry) || a.index - b.index).map(({ entry }) => entry));
+}

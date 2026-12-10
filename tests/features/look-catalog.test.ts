@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { ownerFixture } from '../fixtures/domain';
+import { lookByKey, lookCatalog, lookForReward, takeOffChoice } from '../../src/features/character/look-catalog';
+import { SEASON_REWARDS, type SeasonPass, type SeasonRewardSku, type SeasonSku } from '../../src/lib/api/season-pass';
+
+type Owner = typeof ownerFixture;
+const withLooks = (owned: string[], worn: Partial<{ banner: string; pet: string; skin: string | null }> = {}): Owner =>
+  ({ ...ownerFixture, looks: { banner: 'none', pet: null, skin: null, owned, bagSlotsBought: 0, ...worn } } as Owner);
+
+const rewards = (Object.keys(SEASON_REWARDS) as SeasonRewardSku[]).map(sku =>
+  ({ track: SEASON_REWARDS[sku].track, milestoneId: sku, requiredDays: SEASON_REWARDS[sku].requiredDays, sku }));
+function pass(phase: SeasonPass['phase'], claimable: SeasonRewardSku[] = ['oak-banner'], claimedDays = 7): SeasonPass {
+  return { phase, utcDay: '2026-12-10', remainingDays: 50, checkoutOpen: true,
+    season: { id: '00000000-0000-4000-8000-000000000001', title: 'Winter pass', sku: 'season-pass-winter-2026' as SeasonSku,
+      startsAt: '2026-12-01T00:00:00Z', salesEndAt: '2027-01-20T00:00:00Z', endsAt: '2027-01-31T00:00:00Z', claimsEndAt: '2027-02-07T00:00:00Z',
+      amountMinor: 499, currency: 'USD', rewards },
+    progress: { claimedDays, dayClaimable: false, claimedToday: true, access: 'none',
+      rewards: rewards.map(reward => ({ ...reward, claimed: false, claimable: claimable.includes(reward.sku) })) } };
+}
+
+describe('the look catalog behind Wear, Cosmetics and the Inventory chip', () => {
+  it('marks an owned, worn pass banner and wears it by its own id', () => {
+    const oak = lookByKey(lookCatalog(withLooks(['oak-banner'], { banner: 'oak-banner' }), null), 'oak-banner');
+    expect(oak).toMatchObject({ kind: 'banner', name: 'Oak banner', owned: true, worn: true, choice: { banner: 'oak-banner' } });
+  });
+  it('shows unowned pass rewards only while a pass is on sale or active', () => {
+    const owner = withLooks([]);
+    expect(lookByKey(lookCatalog(owner, null), 'pine-banner')).toBeUndefined();
+    expect(lookByKey(lookCatalog(owner, pass('grace')), 'pine-banner')).toBeUndefined();
+    expect(lookByKey(lookCatalog(owner, pass('archived')), 'christmas-deer')).toBeUndefined();
+    expect(lookByKey(lookCatalog(owner, pass('active')), 'pine-banner')).toBeDefined();
+    expect(lookByKey(lookCatalog(withLooks(['ember-hound']), null), 'ember-hound')).toMatchObject({ owned: true });
+  });
+  it('says whether a pass reward can be claimed, opens later or needs the cosmetic track', () => {
+    const looks = lookCatalog(withLooks([]), pass('active'));
+    expect(lookByKey(looks, 'oak-banner')?.source).toEqual({ from: 'pass', day: 7, state: 'claim' });
+    expect(lookByKey(looks, 'pine-banner')?.source).toEqual({ from: 'pass', day: 21, state: 'later' });
+    expect(lookByKey(looks, 'ember-banner')?.source).toEqual({ from: 'pass', day: 7, state: 'track' });
+  });
+  it('lists the Arena banner only for its owners', () => {
+    expect(lookByKey(lookCatalog(withLooks([]), null), 'arena-banner')).toBeUndefined();
+    const arena = { ...withLooks([]), ownedCosmetics: [{ catalogId: 'banner', catalogVersion: 'v1', binding: 'bound' as const }] };
+    expect(lookByKey(lookCatalog(arena, null), 'arena-banner')).toMatchObject({ owned: true, choice: { banner: 'arena' }, source: { from: 'arena' } });
+  });
+  it('sells the Frostbell Legionary in the shop once no pass shows it', () => {
+    expect(lookByKey(lookCatalog(withLooks([]), pass('active')), 'frostbell-legionary')?.source).toMatchObject({ from: 'pass', day: 14 });
+    expect(lookByKey(lookCatalog(withLooks([]), null), 'frostbell-legionary')?.source).toEqual({ from: 'shop', tab: 'featured' });
+    expect(lookByKey(lookCatalog(withLooks([]), null), 'camp-dog')?.source).toEqual({ from: 'shop', tab: 'pets' });
+    expect(lookByKey(lookCatalog(withLooks([]), null), 'supporter-banner')).toMatchObject({ choice: { banner: 'supporter' }, source: { from: 'shop', tab: 'featured' } });
+  });
+  it('orders each kind: worn, owned, to claim, later, then the shop', () => {
+    const owner = withLooks(['camp-dog', 'skin:saturnalia-reveler', 'skin:ashroad-ronin'], { pet: 'camp-dog', skin: 'saturnalia-reveler' });
+    const looks = lookCatalog(owner, pass('active', ['oak-banner']));
+    expect(looks.filter(look => look.kind === 'banner').map(look => look.key)).toEqual(['oak-banner', 'pine-banner', 'ember-banner', 'supporter-banner']);
+    expect(looks.filter(look => look.kind === 'pet').map(look => look.key)).toEqual(['camp-dog', 'ember-hound', 'christmas-deer']);
+    expect(looks.filter(look => look.kind === 'skin').map(look => look.key).slice(0, 3)).toEqual(['saturnalia-reveler', 'ashroad-ronin', 'frostbell-legionary']);
+  });
+  it('maps a pass reward to its look and takes a kind off', () => {
+    expect(lookForReward('skin:frostbell-legionary')).toBe('frostbell-legionary');
+    expect(lookForReward('oak-banner')).toBe('oak-banner');
+    expect(lookForReward('winter-supporter')).toBeNull();
+    expect(takeOffChoice('banner')).toEqual({ banner: 'none' });
+    expect(takeOffChoice('pet')).toEqual({ pet: 'none' });
+    expect(takeOffChoice('skin')).toEqual({ skin: null });
+  });
+});

@@ -61,3 +61,13 @@ In Season pass, replace "Wear it under Looks." with:
 Wear it from the gift button or My gladiator › Worn equipment › Cosmetics.
 
 At that release, also remove the `wear-and-cosmetics` entry ("Wear your rewards, and a Cosmetics tab") from `future-updates.draft.json`.
+
+## Account-bound gear in Sell [Shops and Marketplace]
+
+*Pending: apply at the 2.0.3 release that ships greyed bound gear in Marketplace › Sell (client only), on Avi's go.*
+
+In Shops and Marketplace, after "At any level, list eligible gear in Marketplace › Sell.", add:
+
+Account-bound gear shows there too, greyed with a lock: it can't be listed, only worn or salvaged.
+
+At that release, also remove the `bound-gear-in-sell` entry ("Your account-bound gear shown in Marketplace › Sell") from `future-updates.draft.json`.

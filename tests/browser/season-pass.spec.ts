@@ -117,8 +117,8 @@ async function setup(page: Page, options: { progress?: number; now?: number; vis
       claimed.add('oak-banner'); owner.looks!.owned = ['oak-banner']; live.setOwner(structuredClone(owner));
       return success({ seasonId: id, milestoneId: 'oak-banner' });
     }
-    if (command.kind === 'set-looks' && command.banner === 'oak-banner') {
-      owner.looks!.banner = 'oak-banner'; live.setOwner(structuredClone(owner));
+    if (command.kind === 'set-looks' && (command.banner === 'oak-banner' || command.banner === 'none')) {
+      owner.looks!.banner = command.banner; live.setOwner(structuredClone(owner));
       return success({ banner: command.banner, pet: command.pet });
     }
     return route.fallback();
@@ -161,7 +161,18 @@ test.describe('Season pass in the live camp', () => {
     await expect(gift(page)).toBeFocused();
     await gift(page).click();
     await expect(tab(page, 'Season pass')).toHaveAttribute('aria-selected', 'true');
-    await panel(page).getByRole('button', { name: 'In Looks', exact: true }).click();
+    // 2.0.3 (idea 189): a claimed banner is worn and taken off from its row, then the line under the rewards leads to every look.
+    const looksSent = () => server.commands.filter(command => command.kind === 'set-looks');
+    await panel(page).getByRole('button', { name: 'Wear, Oak banner', exact: true }).click();
+    await expect(panel(page).getByRole('button', { name: 'Take off, Oak banner', exact: true })).toBeVisible();
+    await expect(panel(page).getByRole('status').filter({ hasText: 'Oak banner is on.' })).toBeVisible();
+    expect(looksSent().at(-1)).toMatchObject({ banner: 'oak-banner' });
+    await panel(page).getByRole('button', { name: 'Take off, Oak banner', exact: true }).click();
+    await expect(panel(page).getByRole('button', { name: 'Wear, Oak banner', exact: true })).toBeVisible();
+    await expect(panel(page).getByRole('status').filter({ hasText: 'Oak banner is off.' })).toBeVisible();
+    expect(looksSent().at(-1)).toMatchObject({ banner: 'none' });
+    expect(looksSent()).toHaveLength(2);
+    await panel(page).getByRole('button', { name: 'All your banners, pets and skins: My gladiator › Cosmetics ›', exact: true }).click();
     const banner = page.getByRole('group', { name: 'Banner', exact: true }).getByRole('button', { name: 'Oak banner' });
     await expect(banner).toHaveAttribute('aria-pressed', 'false');
     await banner.click();
@@ -342,7 +353,7 @@ test.describe('Season pass in the live camp', () => {
     await expect(panel(page)).toContainText('Cosmetic track access removed after a refund or reversal.');
     await expect(panel(page).getByRole('button', { name: 'Claim reward, Ember banner' })).toHaveCount(0);
     await panel(page).getByRole('tab', { name: 'Free track', exact: true }).click();
-    await panel(page).getByRole('button', { name: 'In Looks', exact: true }).click();
+    await panel(page).getByRole('button', { name: 'All your banners, pets and skins: My gladiator › Cosmetics ›', exact: true }).click();
     const banner = page.getByRole('group', { name: 'Banner', exact: true });
     await expect(banner.getByRole('button', { name: 'Oak banner' })).toBeVisible();
     await expect(banner.getByRole('button', { name: 'Ember banner' })).toHaveCount(0);

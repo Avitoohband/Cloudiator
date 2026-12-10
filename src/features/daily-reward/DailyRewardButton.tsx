@@ -12,7 +12,7 @@ import { AtlasIcon } from '../shops/ShopArt';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import type { SeasonTrack } from '@/lib/api/season-pass';
 import type { GameGateway } from '@/lib/api/gateway';
-import { GiftTabs, SeasonPassDialog, type GiftPage } from '../season-pass/SeasonPassCard';
+import { GiftTabs, SeasonPassDialog, type GiftPage, type PassWear } from '../season-pass/SeasonPassCard';
 import { PASS_TEXT, seasonReady } from '../season-pass/season-pass-text';
 import { useSeasonClaim, type SeasonPassView } from '../season-pass/useSeasonPass';
 import { claimedNote, claimedWords, claimRefusalText, dailyButtonName, PREVIEW_TEXT, readyNote, rewardWords, shownClaim, tileOf } from './daily-reward-text';
@@ -88,6 +88,8 @@ export type GiftSeasonRequest = { id: number; from: 'link' | 'shop' };
 export type GiftSeason = {
   view: SeasonPassView; scope: string; gladiatorId: string; gateway: GameGateway; request: GiftSeasonRequest | null;
   onShop(): void; onLooks(): void;
+  /** Wear and Take off on a claimed reward's row (2.0.3). */
+  wear?: PassWear;
 };
 
 export function DailyRewardButton({ reward, level, actions, displayClock, open, panelId, onToggle, onClose, buttonRef, timeZone, season }: {
@@ -205,7 +207,7 @@ export function DailyRewardButton({ reward, level, actions, displayClock, open, 
     </button>
     {open && (page === 'season' && season
       ? <SeasonPassDialog id={panelId} giftId={giftId} navigation={navigation} view={season.view} track={track} selectTrack={next => { setTrack(next); scroll.current = 0; }}
-        claim={claimSeason} onShop={season.onShop} onLooks={season.onLooks} onClose={onClose} scrollTop={scroll.current}
+        claim={claimSeason} onShop={season.onShop} onLooks={season.onLooks} wear={season.wear} onClose={onClose} scrollTop={scroll.current}
         onScroll={top => { scroll.current = top; }} restore={restore} />
       : <DailyRewardCard state={reward} shown={shown} busy={busy} message={message?.nextDayAtMs === reward.nextDayAtMs ? message.text : null}
         nowMs={nowMs} clock={clock} timeZone={timeZone} titleId={titleId} panelId={panelId} level={level} onClaim={() => void claim()} onClose={onClose}

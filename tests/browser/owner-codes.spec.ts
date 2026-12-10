@@ -378,6 +378,35 @@ test('finds the Christmas deer by typing, picks it with the keys and makes its c
   await panel.getByRole('button', { name: 'Make code', exact: true }).click();
   await expect(panel.getByText(MADE)).toBeVisible();
   expect(server.creates).toEqual([{ tab: 'codes', action: 'create', sku: 'christmas-deer', maxRedemptions: 1, validDays: 7, note: 'Deer for Indigo' }]);
+  // Final review, Important 2: Your codes names a season reward as the picker does, not by its id.
+  const made = panel.getByRole('list', { name: 'Your codes', exact: true }).getByRole('listitem').first();
+  await expect(made).toContainText('Christmas deer');
+  await expect(made).not.toContainText('christmas-deer');
+});
+
+// Final review, Important 1: the arrow keys never highlight an option out of sight, and Tab leaves the list (the list itself is no stop).
+test('the highlighted suggestion stays in view, and Tab leaves and closes the list (idea 190)', async ({ page }) => {
+  const { panel } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  const box = itemBox(panel);
+  await box.focus();
+  await expect(panel.getByRole('option')).toHaveCount(8);
+  const inView = () => panel.getByRole('listbox').evaluate(list => {
+    const chosen = list.querySelector('[aria-selected="true"]');
+    if (!chosen) return false;
+    const outer = list.getBoundingClientRect(), inner = chosen.getBoundingClientRect();
+    return inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+  });
+  await box.press('ArrowUp');
+  await expect(panel.getByRole('option').nth(7)).toHaveAttribute('aria-selected', 'true');
+  expect(await inView(), 'the last suggestion scrolls into view').toBe(true);
+  await box.press('ArrowDown');
+  await expect(panel.getByRole('option').nth(0)).toHaveAttribute('aria-selected', 'true');
+  expect(await inView(), 'the first suggestion scrolls back into view').toBe(true);
+  await box.press('Tab');
+  await expect(box).not.toBeFocused();
+  await expect(panel.getByRole('listbox')).toHaveCount(0);
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('the kind chips narrow the suggestions with their counts; Escape and a press outside keep the pick (idea 190)', async ({ page }) => {
@@ -395,6 +424,7 @@ test('the kind chips narrow the suggestions with their counts; Escape and a pres
   await expect(box).toHaveValue('Ember hound');
   await box.fill('dragon');
   await expect(panel.getByRole('listbox')).toContainText('No item matches “dragon”.');
+  expect(await contrastIssues(panel), 'the no-match line is readable (final review)').toEqual([]);
   await box.press('Escape');
   await expect(panel).toBeVisible();
   await expect(box).toHaveAttribute('aria-expanded', 'false');

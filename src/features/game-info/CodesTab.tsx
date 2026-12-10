@@ -10,7 +10,6 @@
 // each make or cancel, also a make whose answer was lost (the code may exist: listed, it can be cancelled). Under Make code: N of 50
 // made today (Avi, 2026-12-09). Results are announced as the Feedback tab's are (`role="status"`, errors `role="alert"`).
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { isSku, skuName } from '@contracts/payments';
 import { isSkinId } from '@domain/skins';
 import { OWNER_CODE_LIMITS, type OwnerCode } from '@contracts/owner-codes';
 import { SEASON_REWARDS } from '@/lib/api/season-pass';
@@ -22,7 +21,8 @@ import { CODE_KINDS, KIND_WORD, cancelCode, codeEntry, codeState, givesLine, kin
 import styles from './game-info.module.css';
 
 const STATE_TEXT: Record<CodeState, string> = { active: 'Active', used: 'Used up', ended: 'Ended', cancelled: 'Cancelled' };
-const nameOf = (sku: string) => isSku(sku) ? skuName(sku) : sku;
+/** A code's item as the picker names it (a season reward too; final review, Important 2). */
+const nameOf = (sku: string) => codeEntry({ sku, onSale: true, pickable: true, passEndsAtMs: null }).name;
 const invalid = (reason: 'uses' | 'days' | 'note' | 'after-pass-end') => ({ ok: false as const, code: 'invalid' as const, reason });
 /** A whole number typed in a field, or null. */
 const wholeOf = (text: string) => /^\s*\d{1,7}\s*$/.test(text) ? Number(text) : null;
@@ -103,6 +103,9 @@ export function CodesTab() {
   const picked = item ? codeEntry(item) : null;
   const found = list && open ? searchItems(list.items, kind, query) : [];
   const shown = Math.min(active, Math.max(0, found.length - 1));
+  // The highlighted suggestion stays in sight as the arrow keys move it through a list taller than its box (final review, Important 1).
+  const shownId = open && found.length ? `${ids}-option-${shown}` : null;
+  useEffect(() => { if (shownId) document.getElementById(shownId)?.scrollIntoView({ block: 'nearest' }); }, [shownId]);
 
   function choose(entry: CodeEntry) {
     if (!entry.pickable) return;
@@ -210,7 +213,7 @@ export function CodesTab() {
             placeholder="Search any item…" value={open ? query : picked?.name ?? ''}
             onFocus={() => { if (!open) { setOpen(true); setQuery(''); setActive(0); } }}
             onChange={event => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onSearchKey} />
-          {open && <ul id={field('items')} role="listbox" aria-label="Items" className={styles.codesOptions}>
+          {open && <ul id={field('items')} role="listbox" aria-label="Items" tabIndex={-1} className={styles.codesOptions}>
             {found.length ? found.map((entry, index) => <li key={entry.sku} id={field(`option-${index}`)} role="option" aria-selected={index === shown}
               aria-disabled={entry.pickable ? undefined : true} onMouseDown={event => { event.preventDefault(); choose(entry); }}
               onMouseMove={() => { if (index !== shown) setActive(index); }}>

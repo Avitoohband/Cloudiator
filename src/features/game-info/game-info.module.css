@@ -381,7 +381,8 @@
 .codesTag[data-tag='reward'] { background: #3a2e22; color: #f2ce82; }
 .codesTag[data-tag='event'] { background: #2c2440; color: #c9b6ff; }
 .codesTag[data-tag='off'] { background: #352a2a; color: #e8b1a8; }
-.codesOptions .codesNone { display: block; padding: 10px; color: #bdb6ad; cursor: default; opacity: 1; }
+/* li.codesNone matches li[aria-disabled] and comes later, so its full opacity holds (final review: .6 measured about 4:1). */
+.codesOptions li.codesNone { display: block; padding: 10px; color: #bdb6ad; cursor: default; opacity: 1; }
 .codesPicked { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; margin-top: -4px; padding: 8px 10px;
   border: 1px solid #3d3548; border-radius: 8px; background: #1d1825; color: #cfc8d8; font-size: 13px; line-height: 1.4; }
 .codesPicked .codesArt { width: 44px; height: 44px; }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SUPPORTER_TEXT, SUPPORTER_ITEMS, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, pendingText, renownConfirm, supporterSections } from '../../src/features/supporter/supporter-text';
+import { SUPPORTER_TEXT, SUPPORTER_ITEMS, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, isCouponSku, pendingText, renownConfirm, supporterSections } from '../../src/features/supporter/supporter-text';
 import { cardState, createCheckoutFlow } from '../../src/features/supporter/useCheckout';
 import type { CheckoutRequest, CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
@@ -94,6 +94,11 @@ describe('approved Supporter shop words', () => {
     // 2.0.2, 8 December (SQL61): a code may hold the Winter pass or a skin.
     expect(couponSuccess('season-pass-winter', 60)).toBe('Coupon redeemed: Winter pass cosmetic track. Open the gift button and choose Season pass.');
     expect(couponSuccess('skin:yule-night-watch', 60)).toBe('Coupon redeemed: Yule Night Watch. Choose it in My gladiator ›');
+    // 2.0.3 (SQL65, idea 190): a code may hold a season reward.
+    expect(couponSuccess('christmas-deer', 60)).toBe('Coupon redeemed: Christmas deer. Choose it in My gladiator ›');
+    expect(couponSuccess('oak-banner', 60)).toBe('Coupon redeemed: Oak banner. Choose it in My gladiator ›');
+    expect(couponSuccess('winter-supporter', 60)).toBe('Coupon redeemed: Winter Supporter title.');
+    expect(isCouponSku('christmas-deer') && isCouponSku('camp-dog') && !isCouponSku('mystery-box')).toBe(true);
     expect(couponError('not-found')).toBe('That code is not valid. Check it and try again.');
     expect(couponError('redeemed')).toBe('You already used this code.'); expect(couponError('owned')).toBe('You already have this, so the code was not used.');
     expect(couponError('daily-limit')).toBe('Too many tries today. Try again tomorrow.'); expect(couponError('action-limit')).toBe(ACTION_LIMIT_TEXT);

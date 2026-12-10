@@ -15,7 +15,7 @@ import { ItemIcon } from '../inventory/ItemPresentation';
 import { ActorPortrait } from '../character/ActorPortrait';
 import { CurrencyIcon, PetArt } from '../shops/ShopArt';
 import { focusLost, useOutcomeFocus } from '../shell/focus-lost';
-import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, pendingText, renownConfirm, supporterReadKey } from './supporter-text';
+import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, isCouponSku, pendingText, renownConfirm, supporterReadKey, type CouponSku } from './supporter-text';
 import { SHOP_TABS, daysLeftText, limitedOffers, saleUntilText, tabForSku, untilText, type ShopTab } from './shop-tabs';
 import { coalescedRead, useCheckout, type PayPalReturn } from './useCheckout';
 import { SupporterDialog } from './SupporterDialog';
@@ -33,9 +33,9 @@ const CHRISTMAS_SKUS: ReadonlySet<Sku> = new Set(CHRISTMAS_SKIN_IDS.map(id => SK
 export function OpeningNotice() {
   return <><b><span aria-hidden="true" className={styles.spinner} data-payment-spinner="" />{TEXT.opening}</b><p>{TEXT.openingHelp}</p></>;
 }
-export function CouponSuccessLine({ sku, capacity, openLooks }: { sku: Sku; capacity: number; openLooks(): void }) {
+export function CouponSuccessLine({ sku, capacity, openLooks }: { sku: CouponSku; capacity: number; openLooks(): void }) {
   const line = couponSuccess(sku, capacity);
-  return sku === 'bag-slots' || isSeasonPassSku(sku) ? <>{line}</> : <>{line.slice(0, -TEXT.choose.length)}<button type="button" className={styles.link} onClick={openLooks}>{TEXT.choose}</button></>;
+  return sku === 'bag-slots' || sku === 'winter-supporter' || isSeasonPassSku(sku) ? <>{line}</> : <>{line.slice(0, -TEXT.choose.length)}<button type="button" className={styles.link} onClick={openLooks}>{TEXT.choose}</button></>;
 }
 function RenownButtonLabel({ price }: { price: number }) {
   const label = TEXT.renownButton(price), amount = `${price} renown`;
@@ -212,7 +212,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const [eventReturn, setEventReturn] = useState<CrossoverOrderReturn | null>(null);
   const [returnLookup, setReturnLookup] = useState<{ id: string; state: 'missing' | 'failed' } | null>(null);
   const [returnAttempt, setReturnAttempt] = useState(0);
-  const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: Sku } | string | null>(null);
+  const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: CouponSku } | string | null>(null);
   const [tab, setTab] = useState<ShopTab>(initialTab);
   /** The return whose page was chosen: a PayPal return selects its item's page once, then the player chooses. */
   const [returnShown, setReturnShown] = useState<string | null>(null);
@@ -252,7 +252,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
       if (result.ok) {
         await update(); attempt.current = null; setCode('');
         // Fallback for an older command response without its SKU. A code may hold any shop item since 2.0.2 (SQL61).
-        if (alive.current) setCouponResult(isSku(result.value?.sku) ? { sku: result.value.sku } : 'Coupon redeemed. Your items have been refreshed.');
+        if (alive.current) setCouponResult(isCouponSku(result.value?.sku) ? { sku: result.value.sku } : 'Coupon redeemed. Your items have been refreshed.');
       } else {
         if (!['processing', 'unavailable', 'rate-limited'].includes(result.code)) attempt.current = null;
         setCouponResult(couponError(result.code));

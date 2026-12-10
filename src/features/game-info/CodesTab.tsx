@@ -9,10 +9,16 @@
 // Cancelled), and Cancel on an active one behind an inline confirm (never a browser dialog). The list is read when the tab opens and after
 // each make or cancel, also a make whose answer was lost (the code may exist: listed, it can be cancelled). Under Make code: N of 50
 // made today (Avi, 2026-12-09). Results are announced as the Feedback tab's are (`role="status"`, errors `role="alert"`).
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isSku, skuName } from '@contracts/payments';
+import { isSkinId } from '@domain/skins';
 import { OWNER_CODE_LIMITS, type OwnerCode } from '@contracts/owner-codes';
-import { cancelCode, codeState, itemLabel, listCodes, longDay, makeCode, passDaysLeft, refusalText, shortDay, type CodeState, type CodesList } from './owner-codes';
+import { SEASON_REWARDS } from '@/lib/api/season-pass';
+import { ActorPortrait } from '../character/ActorPortrait';
+import { ItemIcon } from '../inventory/ItemPresentation';
+import { AtlasIcon } from '../shops/ShopArt';
+import { CODE_KINDS, KIND_WORD, cancelCode, codeEntry, codeState, givesLine, kindCounts, listCodes, longDay, makeCode, passDaysLeft, refusalText,
+  searchItems, shortDay, type CodeEntry, type CodeKind, type CodeState, type CodesList } from './owner-codes';
 import styles from './game-info.module.css';
 
 const STATE_TEXT: Record<CodeState, string> = { active: 'Active', used: 'Used up', ended: 'Ended', cancelled: 'Cancelled' };
@@ -21,12 +27,36 @@ const invalid = (reason: 'uses' | 'days' | 'note' | 'after-pass-end') => ({ ok: 
 /** A whole number typed in a field, or null. */
 const wholeOf = (text: string) => /^\s*\d{1,7}\s*$/.test(text) ? Number(text) : null;
 const trimmed = (text: string) => text.replace(/^\s+|\s+$/g, '');
+const TAG_KEY = { 'Shop': 'shop', 'Season reward': 'reward', 'Christmas event': 'event', 'Not on sale': 'off' } as const;
+const PREVIEW_APPEARANCE = { body: 'female', hair: 'short', skin: 4, hairColor: 1, cloth: 0 } as const;
+
+/** 2.0.3 (idea 190): an item's picture in the suggestions and under the field, as the shop and the Season pass draw it. */
+function CodeArt({ entry }: { entry: CodeEntry }) {
+  const skin = entry.sku.startsWith('skin:') ? entry.sku.slice(5) : null;
+  if (skin && isSkinId(skin)) return <ActorPortrait actor={{ gladiatorId: `code-${skin}`, appearance: PREVIEW_APPEARANCE, equipmentSilhouettes: [],
+    looks: { skin, banner: null, pet: null } }} showGear={false} previewScale={1} />;
+  if (entry.sku === 'supporter-banner' || entry.sku === 'camp-dog') return <ItemIcon catalogId={entry.sku} />;
+  if (entry.sku in SEASON_REWARDS) return <AtlasIcon frame={SEASON_REWARDS[entry.sku as keyof typeof SEASON_REWARDS].icon} size={30} />;
+  if (entry.kind === 'pass') return <AtlasIcon frame="ember-banner" size={30} />;
+  return <span aria-hidden="true">{entry.kind === 'bags' ? '🎒' : '🎁'}</span>;
+}
+/** The typed text marked in a suggestion's name. */
+function marked(name: string, query: string): ReactNode {
+  const text = query.trim().toLowerCase(), at = text ? name.toLowerCase().indexOf(text) : -1;
+  return at < 0 ? name : <>{name.slice(0, at)}<mark>{name.slice(at, at + text.length)}</mark>{name.slice(at + text.length)}</>;
+}
 
 export function CodesTab() {
   const ids = useId();
   const [list, setList] = useState<CodesList | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [sku, setSku] = useState('');
+  // 2.0.3 (idea 190): the Item search. Its suggestions are open while it has the focus; the chips choose a kind.
+  const [kind, setKind] = useState<CodeKind | 'all'>('all');
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const combo = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
   const [uses, setUses] = useState(String(OWNER_CODE_LIMITS.defaultUses));
   const [days, setDays] = useState(String(OWNER_CODE_LIMITS.defaultDays));
   const [note, setNote] = useState('');
@@ -70,6 +100,32 @@ export function CodesTab() {
 
   const now = Date.now();
   const item = list?.items.find(entry => entry.sku === sku) ?? null;
+  const picked = item ? codeEntry(item) : null;
+  const found = list && open ? searchItems(list.items, kind, query) : [];
+  const shown = Math.min(active, Math.max(0, found.length - 1));
+
+  function choose(entry: CodeEntry) {
+    if (!entry.pickable) return;
+    setSku(entry.sku); setFormError(null); setOpen(false); setQuery('');
+  }
+  function closeList() { setOpen(false); setQuery(''); setActive(0); }
+  function onSearchKey(event: KeyboardEvent<HTMLInputElement>) {
+    const count = found.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) { setOpen(true); setActive(0); return; }
+      setActive(count ? (shown + (event.key === 'ArrowDown' ? 1 : count - 1)) % count : 0);
+    } else if (event.key === 'Enter') {
+      // Never the form's submit: Enter picks the suggestion (or opens the list).
+      event.preventDefault();
+      if (!open) setOpen(true);
+      else if (found[shown]) choose(found[shown]);
+    } else if (event.key === 'Escape' && open) {
+      // Closes the list only; with it closed, Escape closes Game Info as anywhere in it.
+      event.preventDefault();
+      closeList();
+    }
+  }
   const passEnds = item?.passEndsAtMs ?? null;
   const daysLeft = passEnds !== null ? passDaysLeft(passEnds, now) : null;
 
@@ -135,15 +191,42 @@ export function CodesTab() {
   }
 
   const field = (name: string) => `${ids}-${name}`;
+  const counts = kindCounts(list.items);
   return <div className={styles.codes}>
     <form className={styles.codesForm} aria-labelledby={field('make')} noValidate onSubmit={event => { event.preventDefault(); void make(); }}>
       <h3 id={field('make')}>Make a code</h3>
-      <label className={styles.codesField}>Item
-        <select value={sku} onChange={event => { setSku(event.target.value); setFormError(null); }}>
-          {list.items.length === 0 && <option value="">No items</option>}
-          {list.items.map(entry => <option key={entry.sku} value={entry.sku} disabled={!entry.pickable}>{itemLabel(entry)}</option>)}
-        </select>
-      </label>
+      <div className={styles.codesField}>
+        <span id={field('item')}>Item</span>
+        <div className={styles.codesChips} role="group" aria-label="Kind">
+          {CODE_KINDS.map(chip => <button key={chip.kind} type="button" aria-pressed={kind === chip.kind} aria-label={`${chip.label}, ${counts[chip.kind]}`}
+            onClick={() => { setKind(chip.kind); setActive(0); setOpen(true); search.current?.focus(); }}>
+            {chip.label}<span className={styles.codesCount}>{counts[chip.kind]}</span></button>)}
+        </div>
+        <div ref={combo} className={styles.codesCombo}
+          onBlur={event => { if (!combo.current?.contains(event.relatedTarget as Node | null)) closeList(); }}>
+          <span className={styles.codesGlass} aria-hidden="true">⌕</span>
+          <input ref={search} type="text" role="combobox" aria-labelledby={field('item')} aria-expanded={open} aria-controls={field('items')}
+            aria-autocomplete="list" aria-activedescendant={open && found.length ? field(`option-${shown}`) : undefined} autoComplete="off"
+            placeholder="Search any item…" value={open ? query : picked?.name ?? ''}
+            onFocus={() => { if (!open) { setOpen(true); setQuery(''); setActive(0); } }}
+            onChange={event => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onSearchKey} />
+          {open && <ul id={field('items')} role="listbox" aria-label="Items" className={styles.codesOptions}>
+            {found.length ? found.map((entry, index) => <li key={entry.sku} id={field(`option-${index}`)} role="option" aria-selected={index === shown}
+              aria-disabled={entry.pickable ? undefined : true} onMouseDown={event => { event.preventDefault(); choose(entry); }}
+              onMouseMove={() => { if (index !== shown) setActive(index); }}>
+              <span className={styles.codesArt} aria-hidden="true"><CodeArt entry={entry} /></span>
+              <span className={styles.codesOptionName} data-option-name={entry.name}>{marked(entry.name, query)}
+                <small>{entry.kind ? KIND_WORD[entry.kind] : 'Item'}{entry.pickable ? '' : ' · No pass running'}</small></span>
+              <span className={styles.codesTag} data-tag={TAG_KEY[entry.tag]}>{entry.tag}</span>
+            </li>)
+              : <li className={styles.codesNone} role="option" aria-disabled="true" aria-selected="false">No item matches “{trimmed(query)}”.</li>}
+          </ul>}
+        </div>
+      </div>
+      {picked && <div className={styles.codesPicked}>
+        <span className={styles.codesArt} aria-hidden="true"><CodeArt entry={picked} /></span>
+        <span><b>{picked.name}</b>{picked.kind ? ` · ${KIND_WORD[picked.kind]}` : ''}<br />{givesLine(picked)}</span>
+      </div>}
       {passEnds !== null && <p className={styles.codesPass}>{daysLeft !== null && daysLeft >= 1
         ? `The pass ends ${longDay(passEnds)}, so a code for it can last ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} at most.`
         : `The pass ends ${longDay(passEnds)}, too soon for a new code.`}</p>}

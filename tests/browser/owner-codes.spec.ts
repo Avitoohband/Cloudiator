@@ -22,6 +22,15 @@ type Server = { items: OwnerCodeItem[]; codes: OwnerCode[]; madeToday: number; l
   loseCreate: boolean };
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const itemBox = (panel: ReturnType<Page['locator']>) => panel.getByRole('combobox', { name: 'Item', exact: true });
+const option = (panel: ReturnType<Page['locator']>, name: string) =>
+  panel.getByRole('option').filter({ has: panel.page().locator(`[data-option-name="${name}"]`) });
+/** Types into the Item search and picks the suggestion with this name. */
+async function pickItem(panel: ReturnType<Page['locator']>, text: string, name: string) {
+  await itemBox(panel).fill(text);
+  await option(panel, name).click();
+  await expect(itemBox(panel)).toHaveValue(name);
+}
 
 /** An editor (or not) with Game Info open; the codes server keeps what the tab makes and cancels. */
 async function setup(page: Page, { editor = true, codes = [] as OwnerCode[] } = {}) {
@@ -45,6 +54,9 @@ async function setup(page: Page, { editor = true, codes = [] as OwnerCode[] } = 
       { sku: 'season-pass-spring', onSale: false, pickable: false, passEndsAtMs: null },
       { sku: 'skin:yule-night-watch', onSale: false, pickable: true, passEndsAtMs: null },
       { sku: 'mystery-box', onSale: true, pickable: true, passEndsAtMs: null },
+      // SQL65 (idea 190): the season rewards a code can give, after the shop's items.
+      ...['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer', 'winter-supporter']
+        .map(sku => ({ sku, onSale: false, pickable: true, passEndsAtMs: null })),
     ],
     codes: [...codes], madeToday: 0, lists: 0, creates: [], cancels: [], refuseCreate: null, refuseCancel: null, nextCode: MADE, loseCreate: false,
   };
@@ -134,16 +146,18 @@ test('reads the codes only when the editor opens the tab, newest first with each
   await expect(rows.nth(2)).toContainText('Ended');
   await expect(rows.nth(3)).toContainText('Cancelled');
   for (const index of [1, 2, 3]) await expect(rows.nth(index).getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
-  const item = panel.getByLabel('Item');
-  // (Playwright's toBeDisabled does not read an <option>'s own disabled attribute.)
-  await expect(item.locator('option', { hasText: 'No pass running' })).toHaveAttribute('disabled', '');
-  await expect(item.locator('option', { hasText: 'Not on sale now' })).not.toHaveAttribute('disabled');
+  await itemBox(panel).fill('cosmetic');
+  await expect(option(panel, 'Cosmetic track')).toContainText('No pass running');
+  await expect(option(panel, 'Cosmetic track')).toHaveAttribute('aria-disabled', 'true');
+  await itemBox(panel).fill('yule');
+  await expect(option(panel, 'Yule Night Watch')).toContainText('Not on sale');
+  await expect(option(panel, 'Yule Night Watch')).not.toHaveAttribute('aria-disabled', 'true');
 });
 
 test('makes a Winter pass code shown once with Copy, then lists it Active', async ({ page }) => {
   const { panel, server, passEndsAtMs } = await setup(page);
   await panel.getByRole('tab', { name: 'Codes' }).click();
-  await panel.getByLabel('Item').selectOption('season-pass-winter');
+  await pickItem(panel, 'winter pass', 'Winter pass cosmetic track');
   await expect(panel.getByText(`The pass ends ${longDay(passEndsAtMs)}, so a code for it can last`)).toBeVisible();
   await panel.getByLabel('Uses (1 to 1,000)').fill('1');
   await panel.getByLabel('Days valid (1 to 90)').fill('3');
@@ -190,7 +204,7 @@ test('clears the code when the owner leaves the tab or closes Game Info', async 
 test('refuses 60 days for the Winter pass with the pass end date in words', async ({ page }) => {
   const { panel, server, passEndsAtMs } = await setup(page);
   await panel.getByRole('tab', { name: 'Codes' }).click();
-  await panel.getByLabel('Item').selectOption('season-pass-winter');
+  await pickItem(panel, 'winter pass', 'Winter pass cosmetic track');
   await panel.getByLabel('Days valid (1 to 90)').fill('60');
   await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
   await panel.getByRole('button', { name: 'Make code', exact: true }).click();
@@ -295,8 +309,7 @@ test('lists a code whose answer was lost, so the owner sees it and can cancel it
 test('makes a code for an item the game has no name for, under its id', async ({ page }) => {
   const { panel, server } = await setup(page);
   await panel.getByRole('tab', { name: 'Codes' }).click();
-  await expect(panel.getByLabel('Item').locator('option', { hasText: 'mystery-box' })).not.toHaveAttribute('disabled');
-  await panel.getByLabel('Item').selectOption('mystery-box');
+  await pickItem(panel, 'mystery', 'mystery-box');
   await panel.getByLabel('Note (only you see it)').fill('Gift for Indigo');
   await panel.getByRole('button', { name: 'Make code', exact: true }).click();
   await expect(panel.getByText(MADE)).toBeVisible();
@@ -344,4 +357,55 @@ test('fits 360 px with no horizontal scroll and passes the contrast check', asyn
   await expect(panel.getByRole('group', { name: 'Cancel this code' })).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);
   expect(await contrastIssues(panel)).toEqual([]);
+});
+
+// 2.0.3 (idea 190, the approved mockup https://claude.ai/artifact/PvzQg7VFW59T6P3PdLhduF): the Item field is a search with suggestions
+// and kind chips, and the season rewards can be given by code.
+test('finds the Christmas deer by typing, picks it with the keys and makes its code (idea 190)', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  const box = itemBox(panel);
+  await box.fill('DEER');
+  await expect(panel.getByRole('option')).toHaveCount(1);
+  await expect(option(panel, 'Christmas deer')).toContainText('Season reward');
+  await expect(box).toHaveAttribute('aria-expanded', 'true');
+  await box.press('ArrowDown');
+  await box.press('Enter');
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await expect(box).toHaveValue('Christmas deer');
+  await expect(panel.getByText('Season reward: the code gives it as owned, no days to claim.')).toBeVisible();
+  await panel.getByLabel('Note (only you see it)').fill('Deer for Indigo');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(MADE)).toBeVisible();
+  expect(server.creates).toEqual([{ tab: 'codes', action: 'create', sku: 'christmas-deer', maxRedemptions: 1, validDays: 7, note: 'Deer for Indigo' }]);
+});
+
+test('the kind chips narrow the suggestions with their counts; Escape and a press outside keep the pick (idea 190)', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  await panel.getByRole('tab', { name: 'Codes' }).click();
+  const chips = panel.getByRole('group', { name: 'Kind', exact: true });
+  await expect(chips.getByRole('button')).toHaveText(['All12', 'Pets3', 'Banners4', 'Skins1', 'Titles1', 'Passes2', 'Bag slots0']);
+  await chips.getByRole('button', { name: /^Pets/ }).click();
+  await expect(chips.getByRole('button', { name: /^Pets/ })).toHaveAttribute('aria-pressed', 'true');
+  const box = itemBox(panel);
+  await expect(box).toBeFocused();
+  await expect(panel.getByRole('option')).toHaveText([/^Camp dog/, /^Ember hound/, /^Christmas deer/]);
+  await box.press('ArrowDown');
+  await box.press('Enter');
+  await expect(box).toHaveValue('Ember hound');
+  await box.fill('dragon');
+  await expect(panel.getByRole('listbox')).toContainText('No item matches “dragon”.');
+  await box.press('Escape');
+  await expect(panel).toBeVisible();
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await expect(box).toHaveValue('Ember hound');
+  await box.fill('oak');
+  await panel.getByRole('heading', { name: 'Make a code', exact: true }).click();
+  await expect(panel.getByRole('listbox')).toHaveCount(0);
+  await expect(box).toHaveValue('Ember hound');
+  await panel.getByLabel('Note (only you see it)').fill('Hound for Chuchi');
+  await panel.getByRole('button', { name: 'Make code', exact: true }).click();
+  await expect(panel.getByText(MADE)).toBeVisible();
+  expect(server.creates.at(-1)).toMatchObject({ sku: 'ember-hound' });
+  expect(await noHorizontalScroll(page), "the page does not scroll sideways").toBe(true);
 });

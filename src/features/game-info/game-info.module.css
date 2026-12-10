@@ -356,6 +356,37 @@
 .codesField select:focus-visible, .codesField input:focus-visible { outline: 2px solid #f2c66b; outline-offset: 1px; }
 .panel .codesPass { margin-top: -4px; color: #e6b450; font-size: 13px; line-height: 1.4; }
 .codesPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* 2.0.3 (idea 190, the approved mockup): the Item search, its kind chips, suggestions and the picked item's line. */
+.codesChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel .codesChips button { min-height: 34px; padding: 0 12px; border: 1px solid #4a4058; border-radius: 999px; background: #1d1825; color: #ece7f2;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.panel .codesChips button[aria-pressed='true'] { border-color: #e6b450; background: #3a2e22; color: #e6b450; }
+/* .85 keeps the pressed chip's count at 5.45:1 on its brown (.7 measured 4.22, under the 4.5 the contrast check needs). */
+.codesCount { margin-left: 4px; opacity: .85; font-weight: 500; }
+.codesCombo { position: relative; }
+.codesField .codesCombo input { padding-left: 34px; }
+.codesGlass { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #a79d90; pointer-events: none; }
+.codesOptions { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; margin: 0; padding: 4px; list-style: none;
+  border: 1px solid #5a4f6a; border-radius: 8px; background: #17131d; box-shadow: 0 10px 24px #0009; max-height: 300px; overflow: auto; }
+.codesOptions li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px;
+  border-radius: 6px; cursor: pointer; }
+.codesOptions li[aria-selected='true'] { background: #3a2e22; outline: 1px solid #e6b450; }
+.codesOptions li[aria-disabled='true'] { cursor: not-allowed; opacity: .6; }
+.codesArt { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; background: #0f0c13; overflow: hidden; }
+.codesOptionName { color: #f1ecf6; font-size: 14px; overflow-wrap: anywhere; }
+.codesOptionName mark { background: none; color: #e6b450; font-weight: 800; }
+.codesOptionName small { display: block; color: #938d9c; font-size: 12px; }
+.codesTag { padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.codesTag[data-tag='shop'] { background: #24382a; color: #9fe0b0; }
+.codesTag[data-tag='reward'] { background: #3a2e22; color: #f2ce82; }
+.codesTag[data-tag='event'] { background: #2c2440; color: #c9b6ff; }
+.codesTag[data-tag='off'] { background: #352a2a; color: #e8b1a8; }
+.codesOptions .codesNone { display: block; padding: 10px; color: #bdb6ad; cursor: default; opacity: 1; }
+.codesPicked { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; margin-top: -4px; padding: 8px 10px;
+  border: 1px solid #3d3548; border-radius: 8px; background: #1d1825; color: #cfc8d8; font-size: 13px; line-height: 1.4; }
+.codesPicked .codesArt { width: 44px; height: 44px; }
+.codesPicked b { color: #f1ecf6; }
+@media (max-width: 480px) { .panel .codesChips button { padding: 0 9px; font-size: 12px; } }
 .codesForm > button[type='submit'] { justify-self: start; min-height: 44px; }
 .panel .codesToday { margin-top: -4px; color: #b8b2c2; font-size: 13px; }
 .codesMade { display: grid; gap: 8px; padding: 12px; border: 1px solid #e6b450; border-radius: 10px; background: #141018; }

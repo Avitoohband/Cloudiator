@@ -95,13 +95,6 @@ export function codeState(code: OwnerCode, nowMs: number): CodeState {
   return 'active';
 }
 
-/** The shop's name for an item (its catalog id when this client has none), marked when no pass is running or the shop does not sell it now. */
-export function itemLabel(item: OwnerCodeItem): string {
-  const name = isSku(item.sku) ? skuName(item.sku) : item.sku;
-  if (!item.pickable) return `${name} · No pass running`;
-  return item.onSale ? name : `${name} · Not on sale now`;
-}
-
 /** "1 February" (UTC, the pass's own clock). */
 export const longDay = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(ms);
 /** "11 Dec" (UTC). */

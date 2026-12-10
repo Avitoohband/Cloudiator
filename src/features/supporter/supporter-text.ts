@@ -1,4 +1,5 @@
-import { isSeasonPassSku, skuName, type CoreSku, type Sku } from '@contracts/payments';
+import { isSeasonPassSku, isSku, skuName, type CoreSku, type Sku } from '@contracts/payments';
+import { SEASON_REWARDS, type SeasonRewardSku } from '@/lib/api/season-pass';
 import { isSkinSku } from '@domain/skins';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { Section } from '../paging/SectionPager';
@@ -60,11 +61,16 @@ export const renownConfirm = (available: number, capacity: number, price: number
 export function supporterReadKey(owner: OwnerState | null): string {
   return owner ? JSON.stringify([owner.gladiatorId, owner.inventoryCapacity, !!owner.looks, owner.looks?.bagSlotsBought ?? null, [...new Set(owner.looks?.owned ?? [])].sort()]) : 'none';
 }
-export function couponSuccess(sku: Sku, capacity: number): string {
+/** What a code can give: a shop item (2.0.2, SQL61) or a season reward (2.0.3, SQL65, idea 190). */
+export type CouponSku = Sku | SeasonRewardSku;
+export const isCouponSku = (value: unknown): value is CouponSku => isSku(value) || (typeof value === 'string' && value in SEASON_REWARDS);
+export function couponSuccess(sku: CouponSku, capacity: number): string {
   // A code may hold any shop item since 2.0.2 (8 December, SQL61): a Winter pass opens from the gift button, not Looks.
+  if (sku === 'winter-supporter') return 'Coupon redeemed: Winter Supporter title.';
+  const name = isSku(sku) ? skuName(sku) : SEASON_REWARDS[sku].name;
   return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
-    : isSeasonPassSku(sku) ? `Coupon redeemed: ${skuName(sku)}. Open the gift button and choose Season pass.`
-    : `Coupon redeemed: ${skuName(sku)}. Choose it in My gladiator ›`;
+    : isSeasonPassSku(sku) ? `Coupon redeemed: ${name}. Open the gift button and choose Season pass.`
+    : `Coupon redeemed: ${name}. Choose it in My gladiator ›`;
 }
 export function couponError(code: string): string {
   if (code === 'action-limit') return ACTION_LIMIT_TEXT;

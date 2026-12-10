@@ -7,7 +7,7 @@ import type { OwnerCode, OwnerCodeItem } from '@contracts/owner-codes';
 const invoke = vi.hoisted(() => ({ answer: null as null | (() => Promise<{ data: unknown; error: unknown }>) }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => invoke.answer ? { functions: { invoke: () => invoke.answer!() } } : null }));
 
-const { cancelCode, codeEntry, codeItemOf, codesListOf, codeState, givesLine, itemLabel, kindCounts, listCodes, makeCode, ownerCodeOf, refusalText, searchItems } = await import('../../src/features/game-info/owner-codes');
+const { cancelCode, codeEntry, codeItemOf, codesListOf, codeState, givesLine, kindCounts, listCodes, makeCode, ownerCodeOf, refusalText, searchItems } = await import('../../src/features/game-info/owner-codes');
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 8, 15, 40);
@@ -31,19 +31,6 @@ describe('codeState', () => {
     expect(codeState(code({ revokedAtMs: NOW - 1, redemptions: 3, expiresAtMs: NOW - 1 }), NOW)).toBe('cancelled');
     expect(codeState(code({ redemptions: 3, expiresAtMs: NOW - 1 }), NOW)).toBe('used');
     expect(codeState(code({ redemptions: 1, expiresAtMs: NOW - 1 }), NOW)).toBe('ended');
-  });
-});
-
-describe('itemLabel', () => {
-  it('uses the shop name for a known item and the raw id for one the client does not know', () => {
-    expect(itemLabel(item())).toBe('Camp dog');
-    expect(itemLabel(item({ sku: 'season-pass-winter', passEndsAtMs: Date.UTC(2027, 1, 1) }))).toBe('Winter pass cosmetic track');
-    expect(itemLabel(item({ sku: 'mystery-box' }))).toBe('mystery-box');
-  });
-
-  it('marks an item the shop does not sell now, and a pass item with no pass running', () => {
-    expect(itemLabel(item({ sku: 'skin:yule-night-watch', onSale: false }))).toMatch(/ · Not on sale now$/);
-    expect(itemLabel(item({ sku: 'season-pass-winter', onSale: false, pickable: false }))).toBe('Winter pass cosmetic track · No pass running');
   });
 });
 

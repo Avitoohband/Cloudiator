@@ -172,6 +172,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
     if (popover === null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || document.querySelector('dialog:modal')) return;
+      // An expanded combobox (the Codes tab's item search) owns Escape: it closes its list, and Game Info stays (idea 190).
+      if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"]')) return;
       event.preventDefault();
       if (infoDirty) return;
       setPopover(null);

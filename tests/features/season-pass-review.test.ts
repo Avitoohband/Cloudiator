@@ -38,7 +38,7 @@ describe('Season pass review regressions', () => {
   it('opens the regular shop on each look\'s page without forwarding the click event (2.0.2 pages; 2.0.3 Cosmetics)', () => {
     const openShop = vi.fn();
     const owner = { ...ownerFixture, looks: { banner: null, pet: null, owned: [], bagSlotsBought: 0 } };
-    const view = CosmeticsTab({ owner, send: async () => ({ ok: false, code: 'unavailable' }), openShop });
+    const view = CosmeticsTab({ owner, send: async () => ({ ok: false, code: 'unavailable' }), openShop, onSale: new Set(['skin:yule-night-watch']) });
     const label = (node: ReactElement<ClickProps>) => (node.props as { 'aria-label'?: string })['aria-label'] ?? '';
     const shop = (name: string) => buttons(view).find(node => label(node) === `${name}: see it in the Supporter shop`);
     for (const name of ['Supporter Banner', 'Camp dog', 'Ashroad Ronin', 'Yule Night Watch']) shop(name)?.props.onClick?.({ type: 'click', currentTarget: {} });

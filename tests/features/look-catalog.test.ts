@@ -42,9 +42,15 @@ describe('the look catalog behind Wear, Cosmetics and the Inventory chip', () =>
     const arena = { ...withLooks([]), ownedCosmetics: [{ catalogId: 'banner', catalogVersion: 'v1', binding: 'bound' as const }] };
     expect(lookByKey(lookCatalog(arena, null), 'arena-banner')).toMatchObject({ owned: true, choice: { banner: 'arena' }, source: { from: 'arena' } });
   });
-  it('sells the Frostbell Legionary in the shop once no pass shows it', () => {
+  it('lists an unowned event skin only while its event sells it (final review Important 2)', () => {
     expect(lookByKey(lookCatalog(withLooks([]), pass('active')), 'frostbell-legionary')?.source).toMatchObject({ from: 'pass', day: 14 });
-    expect(lookByKey(lookCatalog(withLooks([]), null), 'frostbell-legionary')?.source).toEqual({ from: 'shop', tab: 'featured' });
+    for (const key of ['frostbell-legionary', 'saturnalia-reveler', 'yule-night-watch', 'copper-lantern']) expect(lookByKey(lookCatalog(withLooks([]), null), key)).toBeUndefined();
+    const sale = new Set(['skin:yule-night-watch', 'skin:frostbell-legionary']);
+    expect(lookByKey(lookCatalog(withLooks([]), null, sale), 'yule-night-watch')?.source).toEqual({ from: 'shop', tab: 'featured' });
+    expect(lookByKey(lookCatalog(withLooks([]), null, sale), 'frostbell-legionary')?.source).toEqual({ from: 'shop', tab: 'featured' });
+    expect(lookByKey(lookCatalog(withLooks([]), null, sale), 'copper-lantern')).toBeUndefined();
+    expect(lookByKey(lookCatalog(withLooks(['skin:copper-lantern']), null), 'copper-lantern')).toMatchObject({ owned: true });
+    expect(lookByKey(lookCatalog(withLooks([]), null), 'ashroad-ronin')?.source).toEqual({ from: 'shop', tab: 'skins' });
     expect(lookByKey(lookCatalog(withLooks([]), null), 'camp-dog')?.source).toEqual({ from: 'shop', tab: 'pets' });
     expect(lookByKey(lookCatalog(withLooks([]), null), 'supporter-banner')).toMatchObject({ choice: { banner: 'supporter' }, source: { from: 'shop', tab: 'featured' } });
   });

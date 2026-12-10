@@ -73,7 +73,7 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 type Outcome = { role: 'status' | 'alert'; text: string };
 
 export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules = RULES_V2, openShop, openShowoff, refreshLooks,
-  pass = null, openPass, cosmeticsRequest = 0, onCosmeticsShown }: {
+  pass = null, looksOnSale, openPass, cosmeticsRequest = 0, onCosmeticsShown }: {
   owner: OwnerState;
   rules?: Rules;
   /** The live gateway: gear commands always go online. */
@@ -95,6 +95,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   refreshLooks?(): Promise<void>;
   /** 2.0.3 Cosmetics: the season pass (its rewards still to claim) and the gift menu's Season pass page. */
   pass?: SeasonPass | null;
+  /** The SKUs of the event skins Featured sells now; other unowned event skins are not listed. */
+  looksOnSale?: ReadonlySet<string>;
   openPass?(): void;
   /** A request (from the gift menu, a coupon line, an event) to show the Cosmetics tab; `onCosmeticsShown` clears it once shown. */
   cosmeticsRequest?: number;
@@ -107,6 +109,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   const detail = useRef<HTMLDivElement>(null), picker = useRef<HTMLDivElement>(null);
   /** What counts as the popover's own on the desktop (Patch 1.9.2): the popover, the slot row that opens and switches it, the Load heading. */
   const frame = useRef<HTMLDivElement>(null), slotRow = useRef<HTMLDivElement>(null), heading = useRef<HTMLDivElement>(null);
+  const tabRow = useRef<HTMLDivElement>(null);
   const compact = useCompactLayout();
   const triggers = useRef<Partial<Record<EquipmentSlot, HTMLButtonElement | null>>>({});
   const [inspected, setInspected] = useState<EquipmentSlot>();
@@ -197,7 +200,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     if (below > 0 && room > 0) scroller.scrollTop += Math.min(below, room);
   }, [open, chosen]);
   // Patch 1.9.2: the desktop popover closes when a press or the focus lands outside it (and outside the slot row and the Load heading, which
-  // are its own: a slot opens, switches or closes it, and Load's help opens beside it). The focus stays where the player put it (the +1 they
+  // are its own: a slot opens, switches or closes it, and Load's help opens beside it; 2.0.3: so are the Gear | Cosmetics tabs between them,
+  // which Shift+Tab passes on the way back to Load, and whose Cosmetics tab closes the picker itself). The focus stays where the player put it (the +1 they
   // pressed, the control Tab reached). A phone's sheet covers the panel body; it closes with Back or Escape only, as before.
   // A press holds the stale outcome in place until its release: a task after the pointerup, so the click it makes has landed first.
   useEffect(() => {
@@ -209,7 +213,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     };
     const away = (event: Event) => {
       const target = event.target;
-      if (target instanceof Node && [frame.current, slotRow.current, heading.current].some(own => own?.contains(target))) return;
+      if (target instanceof Node && [frame.current, slotRow.current, heading.current, tabRow.current].some(own => own?.contains(target))) return;
       if (event.type === 'pointerdown') {
         setPressing(true);
         window.addEventListener('pointerup', released, true);
@@ -470,7 +474,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       <h3 id={headingId}>Worn equipment</h3>
       {load && <p className={[load.load > load.capacity ? styles.over : '', loadHelp?.className ?? ''].join(' ').trim() || undefined} {...loadHelp?.row}>{loadHelp?.label ?? 'Load'} <strong>{statText(load.load)} / {statText(load.capacity)}</strong>{loadIsNext ? ' (next slot)' : ''}</p>}
     </div>
-    {openShop && <div className={cosmetics.tabs} role="tablist" aria-label="Worn equipment">
+    {openShop && <div ref={tabRow} className={cosmetics.tabs} role="tablist" aria-label="Worn equipment">
       {(['gear', 'cosmetics'] as const).map(name => <button key={name} id={`${tabsId}-${name}`} type="button" role="tab" aria-selected={tab === name}
         tabIndex={tab === name ? 0 : -1} data-worn-tab={name} onClick={() => chooseTab(name)}
         onKeyDown={event => {
@@ -484,7 +488,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       </button>)}
     </div>}
     {openShop && tab === 'cosmetics' ? <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-cosmetics`}>
-      <CosmeticsTab owner={owner} preview={preview} pass={pass} fresh={news.fresh} openShop={openShop} openPass={openPass} openShowoff={openShowoff}
+      <CosmeticsTab owner={owner} preview={preview} pass={pass} onSale={looksOnSale} fresh={news.fresh} openShop={openShop} openPass={openPass} openShowoff={openShowoff}
         send={command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh)} />
     </div> : <>
     <div ref={slotRow} className={inspection.slots} data-slot-row="">

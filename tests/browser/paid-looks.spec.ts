@@ -43,6 +43,24 @@ test.describe('paid Looks in Worn equipment › Cosmetics', () => {
     expect(sent.map(command => [command.banner, command.pet])).toEqual([['supporter', 'none'], ['supporter', 'camp-dog'], ['supporter', 'none'], ['none', 'none']]);
     await expectNamedControls(looks, 'Cosmetics'); expect(await noHorizontalScroll(page)).toBe(true); expect(await contrastIssues(looks)).toEqual([]);
   });
+  test('a refusal shows on the card that was pressed, and a look no longer owned falls back to the shop (final review)', async ({ page, context }, info) => {
+    const flow = await supporterFlow(context, { skins: true, owned: ['supporter-banner', 'camp-dog', 'skin:ashroad-ronin'] });
+    if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
+    await page.clock.install(); await page.goto('/game/'); await campReady(page);
+    const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
+    const card = looks.locator('[data-look="ashroad-ronin"]');
+    // Refunded on the server while the tab is open: the next owner read no longer has it.
+    flow.owner.looks!.owned = flow.owner.looks!.owned.filter(sku => sku !== 'skin:ashroad-ronin'); flow.live.setOwner(structuredClone(flow.owner));
+    await card.getByRole('button', { name: 'Wear, Ashroad Ronin', exact: true }).click();
+    await expect(card).toContainText('This look is no longer yours. Choose another look.');
+    await expect(looks.getByRole('alert')).toHaveText('This look is no longer yours. Choose another look.');
+    await expect(card.getByRole('button', { name: 'Ashroad Ronin: see it in the Supporter shop', exact: true })).toBeVisible();
+    await expect(looks.locator('[data-look="supporter-banner"]')).not.toContainText('no longer yours');
+    await looks.locator('[data-look="supporter-banner"]').getByRole('button', { name: 'Wear, Supporter Banner', exact: true }).click();
+    await expect(looks.locator('[data-look="supporter-banner"]')).toContainText('Supporter Banner is on.');
+    await expect(card).not.toContainText('no longer yours');
+    await expect(looks.getByRole('status')).toHaveText('Supporter Banner is on.');
+  });
   test('a refunded equipped dog disappears from Cosmetics and camp after the next owner read', async ({ page, context }) => {
     const flow = await supporterFlow(context, { sku: 'camp-dog', status: 'paid' }); flow.owner.looks!.pet = 'camp-dog'; flow.publish();
     await page.clock.install(); const sync = await watchSyncPoll(page); await page.goto('/game/'); await campReady(page);

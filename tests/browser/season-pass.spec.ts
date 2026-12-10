@@ -163,6 +163,10 @@ test.describe('Season pass in the live camp', () => {
     await expect(tab(page, 'Season pass')).toHaveAttribute('aria-selected', 'true');
     // 2.0.3 (idea 189): a claimed banner is worn and taken off from its row, then the line under the rewards leads to every look.
     const looksSent = () => server.commands.filter(command => command.kind === 'set-looks');
+    // The outcome line is in the accessibility tree before its first text, so "Oak banner is on." is announced (final review).
+    const outcome = panel(page).locator('[data-all-looks]').locator('xpath=preceding-sibling::p[1]');
+    await expect(outcome).toHaveAttribute('role', 'status');
+    expect(await outcome.evaluate(element => getComputedStyle(element).display)).not.toBe('none');
     await panel(page).getByRole('button', { name: 'Wear, Oak banner', exact: true }).click();
     await expect(panel(page).getByRole('button', { name: 'Take off, Oak banner', exact: true })).toBeVisible();
     await expect(panel(page).getByRole('status').filter({ hasText: 'Oak banner is on.' })).toBeVisible();

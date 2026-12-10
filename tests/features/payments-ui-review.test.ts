@@ -52,6 +52,14 @@ describe('payments UI review regressions', () => {
     const send = vi.fn(async () => result), refresh = vi.fn(async () => { throw Error('unavailable'); });
     expect(await saveLooks(command, send, refresh)).toBe(result); expect(send).toHaveBeenCalledExactlyOnceWith(command); expect(refresh).toHaveBeenCalledTimes(1);
   });
+  it('reads the owner again after a not-found refusal, but not after other refusals (2.0.3 final review)', async () => {
+    const command = { kind: 'set-looks' as const, operationId: orderId, skin: 'ashroad-ronin' as const };
+    const refresh = vi.fn(async () => {});
+    expect(await saveLooks(command, async () => ({ ok: false as const, code: 'not-found' }), refresh)).toEqual({ ok: false, code: 'not-found' });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await saveLooks(command, async () => ({ ok: false as const, code: 'daily-limit' }), refresh);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
   it('returns the same world for an already matching own look or an absent own actor (Minor 5)', () => {
     const world = { ...worldFixture, actors: [{ ...worldFixture.actors[0], looks: { banner: null, pet: null } }] };
     expect(withOwnerLooks(world, owner)).toBe(world);

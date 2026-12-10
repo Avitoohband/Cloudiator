@@ -1,6 +1,6 @@
 import type { SetLooksCommand } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
-import { isSkinId, SKINS } from '@domain/skins';
+import { isEventSkinSku, isSkinId, SKINS } from '@domain/skins';
 import { isSeasonBanner, isSeasonPet, SEASON_REWARDS, type SeasonPass, type SeasonRewardSku } from '@/lib/api/season-pass';
 import { tabForSku, type ShopTab } from '../supporter/shop-tabs';
 import { looksFor } from './looks';
@@ -34,7 +34,13 @@ export const lookByKey = (looks: readonly LookEntry[], key: string) => looks.fin
 
 const rank = (look: LookEntry) => look.worn ? 0 : look.owned ? 1 : look.source.from === 'pass' ? (look.source.state === 'claim' ? 2 : 3) : 4;
 
-export function lookCatalog(owner: OwnerState, pass: SeasonPass | null): LookEntry[] {
+const NO_SALE: ReadonlySet<string> = new Set();
+
+/**
+ * Every look the player can see: owned ones, the shop's, and the season pass rewards while the pass shows. An event skin the player does not
+ * own is listed only while its event sells it (`onSale`: the SKUs of the event Featured shows); otherwise no page offers it (final review).
+ */
+export function lookCatalog(owner: OwnerState, pass: SeasonPass | null, onSale: ReadonlySet<string> = NO_SALE): LookEntry[] {
   const looks = looksFor(owner), owned = owner.looks?.owned ?? [], showPass = passShows(pass);
   const entries: LookEntry[] = [];
   const add = (entry: LookEntry) => { if (entry.owned || entry.source.from === 'shop' || (entry.source.from === 'pass' && showPass)) entries.push(entry); };
@@ -49,9 +55,10 @@ export function lookCatalog(owner: OwnerState, pass: SeasonPass | null): LookEnt
     if (isSeasonPet(sku)) add({ key: sku, kind: 'pet', name, choice: { pet: sku }, owned: mine, worn: looks.pet === sku, source });
   }
   for (const id of skinIds) {
-    const sku = SKINS[id].sku, reward = sku in SEASON_REWARDS ? sku as SeasonRewardSku : null;
-    add({ key: id, kind: 'skin', name: SKINS[id].name, choice: { skin: id }, owned: looks.skins.includes(id), worn: looks.skin === id,
-      source: reward && showPass ? passSource(pass, reward) : { from: 'shop', tab: tabForSku(sku) } });
+    const sku = SKINS[id].sku, reward = sku in SEASON_REWARDS ? sku as SeasonRewardSku : null, mine = looks.skins.includes(id);
+    const source: LookSource = reward && showPass ? passSource(pass, reward) : { from: 'shop', tab: tabForSku(sku) };
+    if (!mine && source.from === 'shop' && isEventSkinSku(sku) && !onSale.has(sku)) continue;
+    add({ key: id, kind: 'skin', name: SKINS[id].name, choice: { skin: id }, owned: mine, worn: looks.skin === id, source });
   }
   return sortLooks(entries);
 }

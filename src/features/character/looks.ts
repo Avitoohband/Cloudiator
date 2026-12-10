@@ -57,6 +57,7 @@ export function skinRefundTransition(previous: { gladiatorId: string; skin: Skin
 /** A confirmed save remains confirmed if its follow-up read is temporarily unavailable. */
 export async function saveLooks<T>(command: SetLooksCommand, send: (command: SetLooksCommand) => Promise<FreeChangeResult<T>>, refresh: () => Promise<void>): Promise<FreeChangeResult<T>> {
   const result = await send(command);
-  if (result.ok) { try { await refresh(); } catch { /* A later owner read catches up; never report a saved choice as unsaved. */ } }
+  // A saved choice, or a look the server says is no longer the player's (refunded): read the owner again so every surface agrees.
+  if (result.ok || result.code === 'not-found') { try { await refresh(); } catch { /* A later owner read catches up; never report a saved choice as unsaved. */ } }
   return result;
 }

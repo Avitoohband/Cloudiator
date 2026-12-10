@@ -101,7 +101,7 @@
 .rewardAction:has(> .button) { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; }
 .new { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: #e6b450; color: #211a11; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 .wearOutcome { margin: 6px 0 0; color: #ade2af; font-size: 12px; }
-.wearOutcome:empty { display: none; }
+.wearOutcome:empty { margin: 0; }
 .allLooks { justify-self: start; margin-top: 6px; padding-inline: 0; text-align: left; }
 .trackDetails, .signIn { display: grid; justify-items: start; gap: 7px; margin-top: 9px; }
 .button, .link {

@@ -627,6 +627,23 @@ test.describe('equip from My gladiator (live)', () => {
     await expect(weapon).toBeFocused();
   });
 
+  test('the Cosmetics tab closes an open picker, and Gear shows the slots again (2.0.3 final review)', async ({ page, context, hasTouch }, info) => {
+    test.skip(hasTouch || info.project.name === 'mobile', 'The phone sheet covers the tabs.');
+    const sword = piece('sword:1:common'), spare = piece('sword:1:common');
+    await gearFlow(context, state => {
+      state.inventory = [sword, spare];
+      state.currentBuild.equipment = { ...state.currentBuild.equipment, weapon: sword.id };
+    });
+    await page.goto('/game/');
+    const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    await slotButton(menu, 'Weapon').click();
+    await expect(picker(menu, 'Weapon')).toBeVisible();
+    await wornRegion(menu).getByRole('tab', { name: /^Cosmetics/ }).click();
+    await wornRegion(menu).getByRole('tab', { name: 'Gear', exact: true }).click();
+    await expect(slotButton(menu, 'Weapon')).toBeVisible();
+    await expect(picker(menu, 'Weapon')).toHaveCount(0);
+  });
+
   test('the card and Wear agree on one of two same-name pieces as hover and keyboard focus move', async ({ page, context, hasTouch }, info) => {
     // AGENTS.md "Detail cards that apply an item": Sword level 1 (a stack of two) and Sword level 5, with different ids and stats. Task 33 fix 1:
     // hover and the keyboard's focus show a tile's card (they showed nothing before); Wear stays the chosen piece's and shows only beside its card.

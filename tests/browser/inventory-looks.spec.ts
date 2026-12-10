@@ -78,6 +78,45 @@ test.describe('Inventory › Cosmetics chip (2.0.3)', () => {
     await expect(menu.locator('[data-look-tile]')).toHaveCount(0);
   });
 
+  test('a look refunded while the card is open: the refusal shows, the tile goes, and no other look takes its Wear (final review)', async ({ page, context }) => {
+    const flow = await supporterFlow(context, { skins: true, owned: ['supporter-banner', 'skin:ashroad-ronin'] });
+    await page.clock.install(); await page.goto('/game/'); await campReady(page);
+    const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Inventory');
+    await cosmeticsChip(menu).click();
+    await looksGrid(menu).getByRole('button', { name: 'Ashroad Ronin', exact: true }).click();
+    flow.owner.looks!.owned = flow.owner.looks!.owned.filter(sku => sku !== 'skin:ashroad-ronin'); flow.live.setOwner(structuredClone(flow.owner));
+    await menu.locator('[data-look-card="ashroad-ronin"]').getByRole('button', { name: 'Wear, Ashroad Ronin', exact: true }).click();
+    await expect(menu.getByRole('alert')).toHaveText('This look is no longer yours. Choose another look.');
+    await expect.poll(() => tileNames(menu)).toEqual(['Supporter Banner']);
+    await expect(menu.locator('[data-look-card]')).toHaveCount(0);
+    await expect(menu.getByRole('alert')).toBeFocused();
+  });
+
+  test('a press while a save is still going is ignored, so the outcome stays on the card that saved (final review)', async ({ page, context }, info) => {
+    await supporterFlow(context, { skins: true, owned: ['supporter-banner', 'camp-dog'] });
+    let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/functions/v1/game-command', async route => {
+      let kind: unknown = null;
+      try { kind = (route.request().postDataJSON() as { kind?: unknown } | null)?.kind; } catch { /* not a command body */ }
+      if (kind === 'set-looks') await held;
+      await route.fallback();
+    });
+    const phone = info.project.name === 'mobile';
+    await page.goto('/game/'); await campReady(page);
+    const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Inventory');
+    await cosmeticsChip(menu).click();
+    await looksGrid(menu).getByRole('button', { name: 'Camp dog', exact: true }).click();
+    await menu.locator('[data-look-card="camp-dog"]').getByRole('button', { name: 'Wear, Camp dog', exact: true }).click();
+    if (phone) await menu.getByRole('button', { name: 'Close look card', exact: true }).click();
+    await looksGrid(menu).getByRole('button', { name: 'Supporter Banner', exact: true }).click();
+    await menu.locator('[data-look-card="supporter-banner"]').getByRole('button', { name: 'Wear, Supporter Banner', exact: true }).click({ force: true });
+    release();
+    await expect(looksGrid(menu).getByRole('button', { name: 'Camp dog, worn', exact: true })).toBeVisible();
+    if (phone) await menu.getByRole('button', { name: 'Close look card', exact: true }).click();
+    await looksGrid(menu).getByRole('button', { name: 'Camp dog, worn', exact: true }).click();
+    await expect(menu.locator('[data-look-card="camp-dog"]')).toContainText('Camp dog is on.');
+  });
+
   test('a look gained since the last visit is New and first, and the chip has a dot until the player leaves it', async ({ page, context }) => {
     const flow = await supporterFlow(context, { owned: ['camp-dog'] });
     await page.clock.install(); const sync = await watchSyncPoll(page);

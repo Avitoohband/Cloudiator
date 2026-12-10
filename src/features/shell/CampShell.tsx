@@ -376,6 +376,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
     ? `${requestAccount}:${owner.gladiatorId}` : null;
   const crossoverInvalidation = JSON.stringify([supporterReadKey(owner), owner?.inbox?.unread, owner?.inbox?.newNotifications, owner?.progression.xp]);
   const crossovers = useCrossovers(crossoverScope, gateway.crossovers, clock, crossoverInvalidation);
+  // The event skins Featured shows now (its event has not ended): only these are offered in Cosmetics to players who do not own them.
+  const saleEvent = crossovers.read?.event;
+  const looksOnSale = useMemo(() => new Set<string>(saleEvent && saleEvent.phase !== 'ended' ? saleEvent.offers.map(offer => offer.sku) : []), [saleEvent]);
   const menus = menusFor(viewer, { seasonalShop: season.pass?.phase === 'sale', homes: !!homeGateway });
   const [messagesRequest, setMessagesRequest] = useState<MessagesRequest | null>(null);
   const messageRequests = useRef(0);
@@ -1055,7 +1058,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'gladiator': return <OwnShowoff actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
         openShop={(tab?: ShopTab) => openSupporter(false, tab)} openShowoff={openShowoff} refreshLooks={refreshLook}
-        seasonPass={season.pass} openPass={openSeasonGift} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={() => setCosmeticsRequest(0)}
+        seasonPass={season.pass} looksOnSale={looksOnSale} openPass={openSeasonGift} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={() => setCosmeticsRequest(0)}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onOpenRoles={rolesOwner ? openRoles : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}

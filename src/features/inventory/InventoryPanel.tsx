@@ -42,7 +42,7 @@ import { inventoryLooks, LookCard, LookTile, ShopLooksTile } from './InventoryLo
 import { lookCatalog } from '../character/look-catalog';
 import { saveLooks } from '../character/looks';
 import { useNewLooks } from '../character/new-looks';
-import { useWearLook } from '../character/useWearLook';
+import { looksRefusal, useWearLook } from '../character/useWearLook';
 import type { SeasonPass } from '@/lib/api/season-pass';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
 import { INVENTORY_SORTS, queryItems, type Queryable, type SortDirection, type SortKey } from './item-query';
@@ -198,7 +198,15 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   const news = useNewLooks(owner.gladiatorId, ownedLooks.map(look => look.key));
   const looks = looksOn ? inventoryLooks(owner, news.fresh, query) : [];
   const [lookKey, setLookKey] = useState<string | null>(null), [actedOn, setActedOn] = useState<string | null>(null);
-  const chosenLook = looks.find(look => look.key === lookKey) ?? looks[0];
+  // The chosen look is no longer owned (refunded): the card says so instead of turning into another look under the player's focus.
+  const lookGone = looksOn && lookKey !== null && !ownedLooks.some(look => look.key === lookKey);
+  const chosenLook = lookGone ? undefined : looks.find(look => look.key === lookKey) ?? looks[0];
+  const goneRef = useRef<HTMLParagraphElement>(null);
+  // The pressed button went with the card: the menu (or the page) caught the focus, so it moves to the message.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (lookGone && (!active || active === document.body || active.matches('[data-menu-surface]'))) goneRef.current?.focus();
+  }, [lookGone]);
   const wear = useWearLook({ owner, preview, send: command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh) });
   // Leaving the chip (or closing the menu on it) marks the looks seen: New stays on them while the player looks at them.
   const seenLooks = useRef(news.seen);
@@ -649,7 +657,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         {inCard && heldAt('sale')}
         {looksOn ? (chosenLook ? <LookCard look={chosenLook} owner={owner} pass={seasonPass} busy={wear.busy} openLooks={openLooks}
           notice={actedOn === chosenLook.key ? wear.notice : ''} error={actedOn === chosenLook.key ? wear.error : ''}
-          onWear={() => { setActedOn(chosenLook.key); void wear.wear(chosenLook); }} onTakeOff={() => { setActedOn(chosenLook.key); void wear.takeOff(chosenLook); }} />
+          onWear={() => { if (wear.busy) return; setActedOn(chosenLook.key); void wear.wear(chosenLook); }}
+          onTakeOff={() => { if (wear.busy) return; setActedOn(chosenLook.key); void wear.takeOff(chosenLook); }} />
+          : lookGone ? <p ref={goneRef} className={styles.lookError} role="alert" tabIndex={-1}>{looksRefusal('not-found')}</p>
           : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every look.' : 'No banners, pets or skins yet. Find them in the Supporter shop.'}</p>)
         : selected ? itemCard(selected) : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every item.' : owner.inventory.length ? `No ${filter.toLowerCase()} in your inventory.` : 'Your inventory is empty.'}</p>}
       </section>

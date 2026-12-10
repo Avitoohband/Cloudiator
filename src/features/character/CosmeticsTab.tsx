@@ -37,27 +37,32 @@ export function lookSourceLine(look: LookEntry, pass: SeasonPass | null): string
  * My gladiator › Worn equipment › Cosmetics (2.0.3, idea 189, approved mockup 2026-12-10): what is worn (Skin, Banner, Pet), then every
  * banner, pet and skin with Wear or Take off, or where to get it. Saves go through `set-looks`, so the server keeps ownership and the limits.
  */
-export function CosmeticsTab({ owner, send, preview = false, pass = null, fresh = NONE, openShop, openPass, openShowoff }: {
-  owner: OwnerState; send: SendLooks; preview?: boolean; pass?: SeasonPass | null; fresh?: ReadonlySet<string>;
+export function CosmeticsTab({ owner, send, preview = false, pass = null, fresh = NONE, onSale = NONE, openShop, openPass, openShowoff }: {
+  owner: OwnerState; send: SendLooks; preview?: boolean; pass?: SeasonPass | null; fresh?: ReadonlySet<string>; onSale?: ReadonlySet<string>;
   openShop(tab?: ShopTab): void; openPass?(): void; openShowoff?(): void;
 }) {
   const wear = useWearLook({ owner, send, preview });
   const [filter, setFilter] = useState<Filter>('all');
+  // The card the player last pressed Wear or Take off on: its outcome shows there, not far above the cards (final review).
+  const [actedOn, setActedOn] = useState<string | null>(null);
   const heading = useId();
-  const all = sortLooks([...lookCatalog(owner, pass), normalLook(owner)]);
+  const all = sortLooks([...lookCatalog(owner, pass, onSale), normalLook(owner)]);
   // The order is kept while the tab is open: a card never jumps from under the pointer or the focus after Wear, Take off or a refund.
   const [order] = useState(all.map(look => look.key));
   const at = (key: string) => { const index = order.indexOf(key); return index < 0 ? order.length + all.findIndex(look => look.key === key) : index; };
   const looks = [...all].sort((a, b) => at(a.key) - at(b.key));
   const title = pass?.season?.title ?? 'Season pass';
   const busy = wear.busy || undefined;
+  // A press while a save is going changes nothing, so it must not move the outcome to its card either.
+  const press = (look: LookEntry, run: (look: LookEntry) => Promise<unknown>) => () => { if (wear.busy) return; setActedOn(look.key); void run(look); };
+  const outcome = wear.error || wear.notice;
 
   const action = (look: LookEntry) => {
     const { source, name } = look;
     if (look.worn) return look.key === 'normal' ? null : <button type="button" className={styles.quiet} aria-label={`Take off, ${name}`}
-      aria-disabled={busy} onClick={() => void wear.takeOff(look)}>Take off</button>;
+      aria-disabled={busy} onClick={press(look, wear.takeOff)}>Take off</button>;
     if (look.owned) return <button type="button" className={styles.primary} aria-label={`Wear, ${name}`} aria-disabled={busy}
-      onClick={() => void wear.wear(look)}>Wear</button>;
+      onClick={press(look, wear.wear)}>Wear</button>;
     if (source.from === 'shop') return <button type="button" aria-label={`${name}: see it in the Supporter shop`} onClick={() => openShop(source.tab)}>In the shop ›</button>;
     if (source.from !== 'pass') return null;
     if (source.state === 'later') return <span className={styles.lock}>Opens on day {source.day}</span>;
@@ -73,6 +78,7 @@ export function CosmeticsTab({ owner, send, preview = false, pass = null, fresh 
     <strong>{look.name}</strong>
     <small>{lookSourceLine(look, pass)}</small>
     <div className={styles.action}>{look.worn && <span className={styles.wearing}><span aria-hidden="true">✓ </span>Wearing</span>}{action(look)}</div>
+    {actedOn === look.key && outcome && <p className={wear.error ? styles.error : styles.notice} data-outcome="">{outcome}</p>}
   </div>;
 
   return <div className={styles.cosmetics} aria-busy={busy}>
@@ -90,7 +96,9 @@ export function CosmeticsTab({ owner, send, preview = false, pass = null, fresh 
       <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
       {KINDS.map(entry => <button key={entry.kind} type="button" aria-pressed={filter === entry.kind} onClick={() => setFilter(entry.kind)}>{entry.group}</button>)}
     </div>
-    {wear.error ? <p className={styles.error} role="alert">{wear.error}</p> : <p className={styles.notice} role="status">{wear.notice}</p>}
+    {/* Always in the accessibility tree, so the outcome is read out; it is seen on the pressed card. */}
+    <p className={styles.sr} role="status">{wear.error ? '' : wear.notice}</p>
+    <p className={styles.sr} role="alert">{wear.error}</p>
     {KINDS.filter(entry => filter === 'all' || filter === entry.kind).map(entry => <section key={entry.kind} className={styles.group} aria-label={entry.group}>
       {filter === 'all' && <h5>{entry.group}</h5>}
       <div className={styles.grid}>{looks.filter(look => look.kind === entry.kind).map(card)}</div>

@@ -20,7 +20,7 @@
 .chips button[aria-pressed=true] { border-color: #e6b450; background: #3a2e22; color: #e6b450; }
 .notice, .error { margin: 0; font-size: .85rem; }
 .notice { color: #bff0cf; }
-.notice:empty { display: none; }
+.card .notice, .card .error { font-size: .76rem; line-height: 1.25; overflow-wrap: anywhere; }
 .error { color: #ffb4aa; }
 .group { display: grid; gap: .5rem; }
 .group h5 { margin: .25rem 0 0; color: #e6b450; font: 700 .95rem/1.2 Georgia, 'Times New Roman', serif; }

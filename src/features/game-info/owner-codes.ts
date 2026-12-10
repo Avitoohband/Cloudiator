@@ -3,9 +3,10 @@
 // active code). A refusal is its code, named by the HTTP status as in feedback-review.ts, and for a field or the day's cap its reason,
 // read from the answer's JSON body. Answers are read defensively: unknown keys are dropped, a malformed entry is left out and a
 // malformed list is refused. The code text is returned to the caller and never stored or logged here.
-import { isSku, skuName } from '@contracts/payments';
+import { isSeasonPassSku, isSku, skuName } from '@contracts/payments';
 import { CODES_REFUSAL_REASONS, type CodesRefusalReason, type OwnerCode, type OwnerCodeItem } from '@contracts/owner-codes';
 import { getBrowserClient } from '../../lib/api/client';
+import { SEASON_REWARDS } from '../../lib/api/season-pass';
 
 export type CodesCode = 'forbidden' | 'invalid' | 'rate-limited' | 'not-found' | 'conflict' | 'unavailable';
 export type CodesRefusal = { ok: false; code: CodesCode; reason?: CodesRefusalReason };
@@ -133,3 +134,47 @@ export function refusalText(result: CodesRefusal, passEndsAtMs?: number | null):
   }
   return result.reason ? REASON_TEXT[result.reason] : CODE_TEXT[result.code];
 }
+
+// 2.0.3 (idea 190, the approved mockup https://claude.ai/artifact/PvzQg7VFW59T6P3PdLhduF): the Item field searches every item, by
+// name or kind word, within a kind chosen by a chip; each suggestion shows where the item comes from, and a line under the field says
+// what the code gives. The season rewards come after the shop's items (SQL65).
+export type CodeKind = 'pet' | 'banner' | 'skin' | 'title' | 'pass' | 'bags';
+export type CodeTag = 'Shop' | 'Season reward' | 'Christmas event' | 'Not on sale';
+export type CodeEntry = { sku: string; name: string; kind: CodeKind | null; tag: CodeTag; pickable: boolean };
+/** The chips, in the mockup's order. */
+export const CODE_KINDS: readonly { kind: CodeKind | 'all'; label: string }[] = [
+  { kind: 'all', label: 'All' }, { kind: 'pet', label: 'Pets' }, { kind: 'banner', label: 'Banners' }, { kind: 'skin', label: 'Skins' },
+  { kind: 'title', label: 'Titles' }, { kind: 'pass', label: 'Passes' }, { kind: 'bags', label: 'Bag slots' }];
+export const KIND_WORD: Record<CodeKind, string> = { pet: 'Pet', banner: 'Banner', skin: 'Skin', title: 'Title', pass: 'Pass', bags: 'Bag slots' };
+const CHRISTMAS_SKINS: ReadonlySet<string> = new Set(['skin:saturnalia-reveler', 'skin:frostbell-legionary', 'skin:yule-night-watch']);
+const GIVES: Record<CodeTag, string> = {
+  'Shop': 'In the shop now.',
+  'Season reward': 'Season reward: the code gives it as owned, no days to claim.',
+  'Christmas event': 'Christmas event skin: a code gives it even outside the event.',
+  'Not on sale': 'Not on sale now: a code still gives it.',
+};
+/** A season reward only a pass claim or a code gives (the Frostbell Legionary is also a shop skin). */
+const rewardOf = (sku: string) => sku in SEASON_REWARDS && !sku.startsWith('skin:') ? SEASON_REWARDS[sku as keyof typeof SEASON_REWARDS] : null;
+
+export function codeEntry(item: OwnerCodeItem): CodeEntry {
+  const reward = rewardOf(item.sku);
+  const kind: CodeKind | null = reward ? reward.kind as CodeKind : item.sku === 'supporter-banner' ? 'banner' : item.sku === 'camp-dog' ? 'pet'
+    : item.sku === 'bag-slots' ? 'bags' : isSeasonPassSku(item.sku) ? 'pass' : item.sku.startsWith('skin:') ? 'skin' : null;
+  const name = reward ? reward.name : isSku(item.sku) ? skuName(item.sku) : item.sku;
+  const tag: CodeTag = reward ? 'Season reward' : !item.onSale ? 'Not on sale' : CHRISTMAS_SKINS.has(item.sku) ? 'Christmas event' : 'Shop';
+  return { sku: item.sku, name, kind, tag, pickable: item.pickable };
+}
+/** The suggestions: within the chosen kind, by name or kind word (case and spaces around it ignored), at most 8. */
+export function searchItems(items: readonly OwnerCodeItem[], kind: CodeKind | 'all', text: string): CodeEntry[] {
+  const query = text.trim().toLowerCase();
+  return items.map(codeEntry).filter(entry => (kind === 'all' || entry.kind === kind)
+    && (!query || entry.name.toLowerCase().includes(query) || (entry.kind !== null && KIND_WORD[entry.kind].toLowerCase().includes(query))))
+    .slice(0, 8);
+}
+export function kindCounts(items: readonly OwnerCodeItem[]): Record<CodeKind | 'all', number> {
+  const counts = { all: items.length, pet: 0, banner: 0, skin: 0, title: 0, pass: 0, bags: 0 };
+  for (const entry of items.map(codeEntry)) if (entry.kind) counts[entry.kind] += 1;
+  return counts;
+}
+/** The line under the field: what a code for this item gives. */
+export const givesLine = (entry: CodeEntry) => GIVES[entry.tag];

@@ -7,7 +7,7 @@ import type { OwnerCode, OwnerCodeItem } from '@contracts/owner-codes';
 const invoke = vi.hoisted(() => ({ answer: null as null | (() => Promise<{ data: unknown; error: unknown }>) }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => invoke.answer ? { functions: { invoke: () => invoke.answer!() } } : null }));
 
-const { cancelCode, codeItemOf, codesListOf, codeState, itemLabel, listCodes, makeCode, ownerCodeOf, refusalText } = await import('../../src/features/game-info/owner-codes');
+const { cancelCode, codeEntry, codeItemOf, codesListOf, codeState, givesLine, itemLabel, kindCounts, listCodes, makeCode, ownerCodeOf, refusalText, searchItems } = await import('../../src/features/game-info/owner-codes');
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 8, 15, 40);
@@ -129,5 +129,54 @@ describe('the calls', () => {
     expect(await cancelCode(code().id)).toEqual({ ok: false, code: 'forbidden' });
     invoke.answer = null;
     expect(await cancelCode(code().id)).toEqual({ ok: false, code: 'unavailable' });
+  });
+});
+
+// 2.0.3 (idea 190, the approved mockup https://claude.ai/artifact/PvzQg7VFW59T6P3PdLhduF): the Item field searches every item, with kind
+// chips and a source tag, and the season rewards can be given by code.
+describe('the item picker (idea 190)', () => {
+  const REWARDS = ['oak-banner', 'pine-banner', 'ember-banner', 'ember-hound', 'christmas-deer', 'winter-supporter'];
+  const items: OwnerCodeItem[] = [
+    item({ sku: 'supporter-banner' }), item({ sku: 'camp-dog' }), item({ sku: 'bag-slots' }),
+    item({ sku: 'season-pass-winter', passEndsAtMs: NOW + 50 * DAY }),
+    item({ sku: 'skin:ashroad-ronin' }), item({ sku: 'skin:threadstep-ninja' }), item({ sku: 'skin:bellgrove-guardian' }),
+    item({ sku: 'skin:copper-lantern', onSale: false }), item({ sku: 'skin:saturnalia-reveler' }),
+    item({ sku: 'skin:frostbell-legionary' }), item({ sku: 'skin:yule-night-watch' }),
+    ...REWARDS.map(sku => item({ sku, onSale: false })),
+  ];
+  it('names every item with its kind and where it comes from', () => {
+    const facts = (sku: string) => { const entry = codeEntry(items.find(entry => entry.sku === sku)!); return [entry.name, entry.kind, entry.tag]; };
+    expect(facts('camp-dog')).toEqual(['Camp dog', 'pet', 'Shop']);
+    expect(facts('supporter-banner')).toEqual(['Supporter Banner', 'banner', 'Shop']);
+    expect(facts('bag-slots')).toEqual(['+10 bag slots', 'bags', 'Shop']);
+    expect(facts('season-pass-winter')).toEqual(['Winter pass cosmetic track', 'pass', 'Shop']);
+    expect(facts('skin:ashroad-ronin')).toEqual(['Ashroad Ronin', 'skin', 'Shop']);
+    expect(facts('skin:copper-lantern')).toEqual(['Copper Lantern', 'skin', 'Not on sale']);
+    expect(facts('skin:yule-night-watch')).toEqual(['Yule Night Watch', 'skin', 'Christmas event']);
+    expect(facts('christmas-deer')).toEqual(['Christmas deer', 'pet', 'Season reward']);
+    expect(facts('ember-hound')).toEqual(['Ember hound', 'pet', 'Season reward']);
+    expect(facts('oak-banner')).toEqual(['Oak banner', 'banner', 'Season reward']);
+    expect(facts('winter-supporter')).toEqual(['Winter Supporter', 'title', 'Season reward']);
+    expect(codeEntry(item({ sku: 'mystery-box' }))).toMatchObject({ name: 'mystery-box', kind: null, tag: 'Shop' });
+  });
+  it('finds by name or kind word, ignoring case and spaces, at most 8, within the chosen kind', () => {
+    const names = (kind: Parameters<typeof searchItems>[1], text: string) => searchItems(items, kind, text).map(entry => entry.name);
+    expect(names('all', '  DEER ')).toEqual(['Christmas deer']);
+    expect(names('pet', '')).toEqual(['Camp dog', 'Ember hound', 'Christmas deer']);
+    expect(names('all', 'pet')).toEqual(['Camp dog', 'Ember hound', 'Christmas deer']);
+    expect(names('banner', 'oak')).toEqual(['Oak banner']);
+    expect(names('pet', 'oak')).toEqual([]);
+    expect(names('all', 'dragon')).toEqual([]);
+    expect(searchItems(items, 'all', '')).toHaveLength(8);
+  });
+  it('counts the items of each kind for the chips', () => {
+    expect(kindCounts(items)).toEqual({ all: 17, pet: 3, banner: 4, skin: 7, title: 1, pass: 1, bags: 1 });
+  });
+  it('says what the code gives, by where the item comes from', () => {
+    const line = (sku: string) => givesLine(codeEntry(items.find(entry => entry.sku === sku)!));
+    expect(line('christmas-deer')).toBe('Season reward: the code gives it as owned, no days to claim.');
+    expect(line('camp-dog')).toBe('In the shop now.');
+    expect(line('skin:saturnalia-reveler')).toBe('Christmas event skin: a code gives it even outside the event.');
+    expect(line('skin:copper-lantern')).toBe('Not on sale now: a code still gives it.');
   });
 });

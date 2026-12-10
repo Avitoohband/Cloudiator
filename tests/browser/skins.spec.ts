@@ -41,7 +41,7 @@ test.describe('Supporter shop skins', () => {
     const preview = page.getByRole('dialog', { name: 'Threadstep Ninja', exact: true });
     await expect(preview).toContainText('A slate wrap suit with a teal knot at the shoulder.');
     await preview.getByRole('button', { name: 'Close', exact: true }).click();
-    await ashroad.getByRole('button', { name: 'View in Looks', exact: true }).click();
+    await ashroad.getByRole('button', { name: 'View in Cosmetics', exact: true }).click();
     const owner = page.getByRole('dialog', { name: 'My gladiator', exact: true });
     await expect(shownSection(owner)).toHaveText('Worn equipment');
     const looks = cosmeticsPanel(owner);
@@ -100,7 +100,7 @@ test.describe('Supporter shop skins', () => {
     const card = menu.locator(`[data-sku="${sku}"]`);
     await expect(card).toContainText('PayPal is still checking this payment. Your skin arrives when PayPal confirms it.');
     await expect.poll(() => flow.live.checkouts).toContainEqual({ action: 'capture', orderId: flow.orderId });
-    await expect(card.getByRole('button', { name: 'View in Looks', exact: true })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'View in Cosmetics', exact: true })).toHaveCount(0);
     const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
     await expect(looks.getByRole('button', { name: `Wear, ${ronin}`, exact: true })).toHaveCount(0);
   });

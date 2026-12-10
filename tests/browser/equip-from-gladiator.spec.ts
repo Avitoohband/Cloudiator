@@ -636,8 +636,11 @@ test.describe('equip from My gladiator (live)', () => {
     });
     await page.goto('/game/');
     const menu = await openMenuSection(page, 'My gladiator', 'Worn equipment');
+    await expect(wornRegion(menu).getByRole('tabpanel', { name: 'Gear', exact: true })).toBeVisible();
+    await expect(wornRegion(menu).getByRole('tab', { name: 'Gear', exact: true })).toHaveAttribute('aria-controls', /.+/);
     await slotButton(menu, 'Weapon').click();
     await expect(picker(menu, 'Weapon')).toBeVisible();
+    await expect(wornRegion(menu).getByRole('button', { name: 'Cosmetics ›', exact: true })).toBeHidden();
     await wornRegion(menu).getByRole('tab', { name: /^Cosmetics/ }).click();
     await wornRegion(menu).getByRole('tab', { name: 'Gear', exact: true }).click();
     await expect(slotButton(menu, 'Weapon')).toBeVisible();

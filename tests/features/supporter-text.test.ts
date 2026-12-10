@@ -28,7 +28,7 @@ describe('approved Supporter shop words', () => {
       refresh: async () => {}, initialShop: data, openLooks: () => {}, initialTab: 'skins' }));
     expect(html).toContain('>All year</h2>');
     expect(html).toContain('Looks only. No combat bonuses.');
-    expect(html).toContain('View in Looks');
+    expect(html).toContain('View in Cosmetics');
     expect(html).not.toContain('aria-label="Buy Ashroad Ronin for $2.99"');
     for (const name of ['Ashroad Ronin', 'Threadstep Ninja', 'Bellgrove Guardian']) {
       expect(html).toContain(`aria-label="Preview ${name}"`);

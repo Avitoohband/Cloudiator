@@ -66,4 +66,16 @@ describe('Inventory Cosmetics chip (2.0.3)', () => {
     expect([...chips.matchAll(/<button[^>]*>([^<]*)/g)].map(match => match[1])).toEqual(['All', 'Weapons', 'Armor', 'Materials', 'Potions', 'Cosmetics']);
     expect(html).not.toContain('data-look-tile'); expect(html).not.toContain('More looks in the shop');
   });
+  it('says where an owned Frostbell Legionary comes from as the Cosmetics tab does (small fixes)', () => {
+    const pass = passFixture();
+    const [look] = inventoryLooks(owner(['skin:frostbell-legionary']), new Set(), '', pass);
+    const html = renderToStaticMarkup(createElement(LookCard, { look, owner: owner(['skin:frostbell-legionary']), pass, busy: false, notice: '', error: '',
+      onWear: () => {}, onTakeOff: () => {}, openLooks: () => {} }));
+    expect(html).toContain('Skin · Winter pass · day 14');
+  });
+  it('keeps the tiles in one order whichever look is worn (small fixes)', () => {
+    const keys = (banner: string) => inventoryLooks(owner(['supporter-banner', 'oak-banner', 'pine-banner'], { banner }), new Set()).map(look => look.key);
+    expect(keys('pine-banner')).toEqual(keys('none'));
+    expect(keys('supporter')).toEqual(keys('none'));
+  });
 });

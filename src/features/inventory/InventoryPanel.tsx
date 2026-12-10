@@ -195,8 +195,9 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   // looks scroll in the grid's box. Wear and Take off send the same `set-looks` save as My gladiator › Cosmetics.
   const looksOn = filter === 'Cosmetics';
   const ownedLooks = lookCatalog(owner, null).filter(look => look.owned);
-  const news = useNewLooks(owner.gladiatorId, ownedLooks.map(look => look.key));
-  const looks = looksOn ? inventoryLooks(owner, news.fresh, query) : [];
+  // Cosmetics on screen: the Inventory section with the chip chosen (the chip stays chosen in the shops).
+  const news = useNewLooks(owner.gladiatorId, ownedLooks.map(look => look.key), looksOn && section === 0);
+  const looks = looksOn ? inventoryLooks(owner, news.fresh, query, seasonPass ?? null) : [];
   const [lookKey, setLookKey] = useState<string | null>(null), [actedOn, setActedOn] = useState<string | null>(null);
   // The chosen look is no longer owned (refunded): the card says so instead of turning into another look under the player's focus.
   const lookGone = looksOn && lookKey !== null && !ownedLooks.some(look => look.key === lookKey);
@@ -208,10 +209,6 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     if (lookGone && (!active || active === document.body || active.matches('[data-menu-surface]'))) goneRef.current?.focus();
   }, [lookGone]);
   const wear = useWearLook({ owner, preview, send: command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh) });
-  // Leaving the chip (or closing the menu on it) marks the looks seen: New stays on them while the player looks at them.
-  const seenLooks = useRef(news.seen);
-  seenLooks.current = news.seen;
-  useEffect(() => { if (!looksOn) return; return () => seenLooks.current(); }, [looksOn]);
   /** A tile to choose: a piece under an item chip, a look under Cosmetics. */
   const choosable = looksOn ? looks.length > 0 : visibleTiles.length > 0;
   // Fix round 1 (review Important 1): on a phone the chosen item's card opens over the grid (`usePhoneCard`).

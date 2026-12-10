@@ -31,7 +31,8 @@ const tab = (page: Page, name: string) => panel(page).getByRole('tab', { name, e
 const payPal = `${SUPABASE_URL}/season-paypal`;
 
 async function setup(page: Page, options: { progress?: number; now?: number; visitor?: boolean; empty?: boolean; readError?: boolean;
-  failDay?: boolean; dailyDone?: boolean; status?: OrderStatus; paused?: boolean; url?: string; name?: string; equipped?: boolean; earlySaleEnd?: boolean } = {}) {
+  failDay?: boolean; dailyDone?: boolean; status?: OrderStatus; paused?: boolean; url?: string; name?: string; equipped?: boolean; earlySaleEnd?: boolean;
+  /** The claim answers, but the owner read does not have the banner yet. */ staleClaim?: boolean } = {}) {
   const context = page.context(), user = options.visitor ? null : await seedSession(context);
   const now = options.now ?? START + 6 * DAY, orderId = randomUUID(), nextDayAtMs = now + DAY;
   const owner = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(now / 4_800_000) };
@@ -114,7 +115,7 @@ async function setup(page: Page, options: { progress?: number; now?: number; vis
       return success({ seasonId: id });
     }
     if (command.kind === 'claim-season-reward' && command.milestoneId === 'oak-banner') {
-      claimed.add('oak-banner'); owner.looks!.owned = ['oak-banner']; live.setOwner(structuredClone(owner));
+      claimed.add('oak-banner'); if (!options.staleClaim) { owner.looks!.owned = ['oak-banner']; live.setOwner(structuredClone(owner)); }
       return success({ seasonId: id, milestoneId: 'oak-banner' });
     }
     if (command.kind === 'set-looks' && (command.banner === 'oak-banner' || command.banner === 'none')) {
@@ -343,6 +344,36 @@ test.describe('Season pass in the live camp', () => {
     await expect(product.getByRole('button', { name: 'Continue to PayPal' })).toBeVisible();
     await product.getByRole('button', { name: 'Back to Season pass' }).click();
     await expect(tab(page, 'Cosmetic track')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a claim whose banner is not in the owner read yet keeps the focus on its row (small fixes)', async ({ page }) => {
+    await setup(page, { progress: 7, staleClaim: true });
+    await gift(page).click(); await tab(page, 'Season pass').click();
+    await panel(page).getByRole('button', { name: 'Claim reward, Oak banner' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(panel(page).locator('[data-season-result="oak-banner"]')).toBeFocused();
+  });
+
+  test('Wear\'s line clears on a track switch; Cosmetics asked for again keeps the focus on the tabs (small fixes)', async ({ page }) => {
+    await setup(page, { progress: 7 });
+    await gift(page).click(); await tab(page, 'Season pass').click();
+    await panel(page).getByRole('button', { name: 'Claim reward, Oak banner' }).click();
+    await panel(page).getByRole('button', { name: 'Wear, Oak banner', exact: true }).click();
+    await expect(panel(page).getByRole('status').filter({ hasText: 'Oak banner is on.' })).toBeVisible();
+    await tab(page, 'Cosmetic track').click();
+    await tab(page, 'Free track').click();
+    await expect(panel(page).getByText('Oak banner is on.')).toHaveCount(0);
+    const allLooks = () => panel(page).getByRole('button', { name: 'All your banners, pets and skins: My gladiator › Cosmetics ›', exact: true });
+    await allLooks().click();
+    const looks = cosmeticsPanel(page);
+    await expect(looks.getByRole('heading', { name: 'Cosmetics', exact: true })).toBeFocused();
+    await gift(page).click(); await expect(tab(page, 'Season pass')).toHaveAttribute('aria-selected', 'true');
+    await allLooks().click();
+    await expect(looks.getByRole('heading', { name: 'Cosmetics', exact: true })).toBeFocused();
+    const tabs = page.getByRole('tablist', { name: 'Worn equipment', exact: true });
+    await tabs.getByRole('tab', { name: 'Gear', exact: true }).click();
+    await tabs.getByRole('tab', { name: /^Cosmetics/ }).click();
+    await expect(tabs.getByRole('tab', { name: /^Cosmetics/ })).toBeFocused();
   });
 
   test('grace permits earned rewards but the archived pass leaves them read-only', async ({ page }) => {

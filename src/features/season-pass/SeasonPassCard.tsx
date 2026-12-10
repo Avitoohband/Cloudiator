@@ -94,7 +94,7 @@ function RewardRow({ reward, trackOwned, reached, claim, wearing }: {
         {claimed}
         <button type="button" className={`${styles.button} ${styles.primary}`} data-season-result={reward.sku} aria-label={`${TEXT.wear}, ${name}`}
           aria-disabled={wearing.hook.busy || undefined} onClick={() => void wearing.hook.wear(look)}>{TEXT.wear}</button>
-      </> : claimed
+      </> : <span className={styles.claimed} tabIndex={-1} data-season-result={reward.sku}><span aria-hidden="true">✓ </span>{TEXT.claimed}</span>
         : (reward.claimable || pending) && claim ? <button className={styles.button} type="button" data-season-claim={reward.sku}
         aria-label={`${TEXT.claimReward}, ${name}`} aria-disabled={claim.pending !== null || undefined}
         aria-busy={pending || undefined} onClick={() => void claim.claim(reward.sku)}>{pending ? TEXT.claiming : TEXT.claimReward}</button>
@@ -182,7 +182,7 @@ export function SeasonPassDialog({ id, giftId, navigation, view, track, selectTr
         <div ref={activeBody} id={`${trackId}-content`} className={styles.body} role="tabpanel" aria-labelledby={`${trackId}-${track}`}
           onScroll={event => onScroll?.(event.currentTarget.scrollTop)}>
           {failed && <SeasonReadError retry={refresh} />}
-          <WearScope wear={claim ? wear : undefined}>{wearing => <>
+          <WearScope key={track} wear={claim ? wear : undefined}>{wearing => <>
             <ul className={styles.rewards}>
               {(progress?.rewards ?? season.rewards.map(reward => ({ ...reward, claimed: false, claimable: false })))
                 .filter(reward => reward.track === track).sort((a, b) => a.requiredDays - b.requiredDays).map(reward =>

@@ -20,7 +20,7 @@ export const SUPPORTER_TEXT = {
   confirmed: '✓ Payment confirmed: it is yours. A receipt is in your Messages.', choose: 'Choose it in My gladiator ›',
   cancelled: 'Payment cancelled on PayPal. Nothing was charged.',
   pending: 'PayPal is still checking this payment. The banner arrives when PayPal confirms it; a message will tell you.',
-  skinHeading: 'Skins', skinIntro: 'Looks only. No combat bonuses.', skinLooks: 'View in Looks',
+  skinHeading: 'Skins', skinIntro: 'Looks only. No combat bonuses.', skinLooks: 'View in Cosmetics',
   skinPending: 'PayPal is still checking this payment. Your skin arrives when PayPal confirms it.',
   failed: "The payment did not go through, and nothing was charged. Try again, or pay another way on PayPal's page.",
   paused: 'PayPal checkout is paused for now. Renown and coupons still work.',

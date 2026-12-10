@@ -6,6 +6,8 @@
 .tabs button:focus-visible, .cosmetics button:focus-visible, .toCosmetics button:focus-visible { outline: 2px solid #f2ce82; outline-offset: 2px; }
 .dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #ff7a5c; }
 .toCosmetics { margin: 1rem 0 0; padding-top: .75rem; border-top: 1px solid #4a4136; color: #c5bba8; font-size: .88rem; }
+/* Under an open gear picker, as the details box above it (small fixes). */
+.toCosmetics[data-covered] { visibility: hidden; }
 .toCosmetics button { min-height: 44px; padding: 0 .25rem; border: 0; background: transparent; color: #f2ce82; font: inherit; font-weight: 600; cursor: pointer; }
 
 .cosmetics { display: grid; gap: .75rem; color: #e9e0cf; }

@@ -114,13 +114,11 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   const triggers = useRef<Partial<Record<EquipmentSlot, HTMLButtonElement | null>>>({});
   const [inspected, setInspected] = useState<EquipmentSlot>();
   const [open, setOpen] = useState<EquipmentSlot | null>(null);
-  /** 2.0.3 (idea 189): Gear or Cosmetics. Leaving Cosmetics (or closing it) clears the New marks. */
+  /** 2.0.3 (idea 189): Gear or Cosmetics. Opening Cosmetics marks its looks seen; their New marks stay on until it is left. */
   const [tab, setTab] = useState<'gear' | 'cosmetics'>(() => (cosmeticsRequest && openShop ? 'cosmetics' : 'gear'));
   const tabsId = useId(), tabRef = useRef(tab), cosmeticsFocus = useRef(false);
-  const news = useNewLooks(owner.gladiatorId, lookCatalog(owner, null).filter(look => look.owned).map(look => look.key));
-  const seenRef = useRef(news.seen);
-  seenRef.current = news.seen; tabRef.current = tab;
-  useEffect(() => () => { if (tabRef.current === 'cosmetics') seenRef.current(); }, []);
+  const news = useNewLooks(owner.gladiatorId, lookCatalog(owner, null).filter(look => look.owned).map(look => look.key), tab === 'cosmetics');
+  tabRef.current = tab;
   /** The chosen tile: a piece's id (any piece of its tile) or `REMOVE`. The card and its button always follow it. */
   const [chosen, setChosen] = useState<string | null>(null);
   /** The tile that holds the grid's one tab stop: the last one focused, else the chosen one, else the first. */
@@ -268,14 +266,16 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   }
   function chooseTab(next: 'gear' | 'cosmetics') {
     if (next === tab) return;
-    if (tab === 'cosmetics') news.seen();
     setOpen(null); setChosen(null); setStop(null); setPeek(null);
     setTab(next);
   }
   useEffect(() => {
     if (!cosmeticsRequest || !openShop) return;
     setOpen(null); setChosen(null); setStop(null); setPeek(null);
-    setTab('cosmetics'); cosmeticsFocus.current = true;
+    setTab('cosmetics');
+    // Already on Cosmetics, no tab change follows to take the focus there: move it now (a flag left set would pull the focus off the tabs later).
+    if (tabRef.current === 'cosmetics') document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false });
+    else cosmeticsFocus.current = true;
     onCosmeticsShown?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cosmeticsRequest]);
@@ -476,7 +476,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     </div>
     {openShop && <div ref={tabRow} className={cosmetics.tabs} role="tablist" aria-label="Worn equipment">
       {(['gear', 'cosmetics'] as const).map(name => <button key={name} id={`${tabsId}-${name}`} type="button" role="tab" aria-selected={tab === name}
-        tabIndex={tab === name ? 0 : -1} data-worn-tab={name} onClick={() => chooseTab(name)}
+        tabIndex={tab === name ? 0 : -1} aria-controls={name === 'gear' ? `${tabsId}-gear-panel` : `${tabsId}-panel`} data-worn-tab={name} onClick={() => chooseTab(name)}
         onKeyDown={event => {
           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
           event.preventDefault();
@@ -490,7 +490,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     {openShop && tab === 'cosmetics' ? <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-cosmetics`}>
       <CosmeticsTab owner={owner} preview={preview} pass={pass} onSale={looksOnSale} fresh={news.fresh} openShop={openShop} openPass={openPass} openShowoff={openShowoff}
         send={command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh)} />
-    </div> : <>
+    </div> : <div {...(openShop ? { id: `${tabsId}-gear-panel`, role: 'tabpanel', 'aria-labelledby': `${tabsId}-gear` } : {})}>
     <div ref={slotRow} className={inspection.slots} data-slot-row="">
       {equipmentSlots.map(slot => {
         const item = pieceOf(worn[slot]), then = pieceOf(next[slot]), changing = worn[slot] !== next[slot];
@@ -520,7 +520,7 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
         empty={inspected ? (worn[inspected] ? 'This equipment is unavailable.' : 'No equipment worn in this slot.')
           : wearing ? 'Choose a slot to see its stats and weight, or to change it.' : 'No equipment worn. Choose a slot to wear something from your inventory.'} />
     </div>
-    {openShop && <p className={cosmetics.toCosmetics} data-covered={covered ? '' : undefined} inert={covered}>
+    {openShop && <p className={cosmetics.toCosmetics} data-covered={covered || open ? '' : undefined} inert={covered}>
       Banners, pets and skins are in <button type="button" onClick={() => { chooseTab('cosmetics'); cosmeticsFocus.current = true; }}>Cosmetics ›</button></p>}
     {changed.length > 0 && <section className={styles.pending} aria-labelledby={pendingId} inert={covered}>
       <h4 id={pendingId}>At the next slot</h4>
@@ -537,6 +537,6 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     </section>}
     {outcome && <p ref={outcomeRef} className={`${outcome.role === 'alert' ? styles.alert : styles.message}${stale ? ` ${styles.stale}` : ''}`} role={outcome.role} tabIndex={-1} inert={covered} {...target}>{outcome.text}</p>}
     {retry && <button type="button" className={`${styles.small}${stale ? ` ${styles.stale}` : ''}`} inert={covered} {...busyProps} onClick={() => { if (attempt.current && !sending.current && !stale) void send(attempt.current, success.current); }}>Retry request</button>}
-    </>}
+    </div>}
   </section>;
 }

@@ -151,7 +151,7 @@ test.describe('limited-time skins and titles', () => {
     const panel = await eventMessage(page);
     await expect(panel).toContainText('Lantern Vigil has ended.');
     await expect(panel).toContainText('You keep the skins you bought and the titles you earned.');
-    await panel.getByRole('button', { name: 'View in Looks', exact: true }).click();
+    await panel.getByRole('button', { name: 'View in Cosmetics', exact: true }).click();
     const looks = cosmeticsPanel(page);
     await expect(wornSlot(looks, 'skin')).toContainText('Copper Lantern');
     const shop = await eventShop(page);

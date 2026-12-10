@@ -136,6 +136,25 @@ test.describe('Inventory › Cosmetics chip (2.0.3)', () => {
     await expect.poll(() => tileNames(menu)).toEqual(['Camp dog', 'Christmas deer']);
   });
 
+  test('a look gained while the player is in the shop is still New when Cosmetics opens again (small fixes)', async ({ page, context }) => {
+    const flow = await supporterFlow(context, { owned: ['supporter-banner'] });
+    await page.clock.install(); const sync = await watchSyncPoll(page);
+    await page.goto('/game/'); await campReady(page);
+    const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Inventory');
+    await cosmeticsChip(menu).click();
+    await looksGrid(menu).getByRole('button', { name: 'More looks in the shop ›', exact: true }).click();
+    await expect(shownSection(menu)).toHaveText('Supporter shop');
+    await shopTab(menu, 'Pets').click();
+    flow.owner.looks!.owned.push('camp-dog'); flow.publish(); await sync.nextSyncPoll();
+    // The dog is in the player's state (the shop says so) before the menu closes.
+    await expect(menu.locator('[data-sku="camp-dog"]').getByRole('button', { name: '✓ Owned', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    const again = await openSection(await openMenu(page, 'Inventory and shops'), 'Inventory');
+    await cosmeticsChip(again).click();
+    await expect.poll(() => tileNames(again)).toEqual(['Camp dog, new', 'Supporter Banner']);
+  });
+
   test('the shop tile opens Supporter shop on Featured; the card link opens My gladiator › Cosmetics', async ({ page, context }, info) => {
     await supporterFlow(context, { owned: ['camp-dog'] });
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });

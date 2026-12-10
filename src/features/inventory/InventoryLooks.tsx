@@ -20,13 +20,15 @@ export const LOOK_WHERE: Record<LookKind, string> = {
 };
 
 /** The owned looks the chip shows (never the Normal look): fresh ones first, then banners, pets and skins; `query` keeps those whose name has it. */
-export function inventoryLooks(owner: OwnerState, fresh: ReadonlySet<string>, query = ''): LookEntry[] {
+export function inventoryLooks(owner: OwnerState, fresh: ReadonlySet<string>, query = '', pass: SeasonPass | null = null): LookEntry[] {
   const text = query.trim().toLowerCase();
-  return lookCatalog(owner, null)
+  // New first, then banners, pets and skins, each in the catalog's order with nothing worn: wearing a look never moves its tile (small
+  // fixes; the Cosmetics tab freezes its own order).
+  const bare = owner.looks ? { ...owner, looks: { ...owner.looks, banner: 'none', pet: null, skin: null } } as OwnerState : owner;
+  const order = lookCatalog(bare, pass).map(look => look.key), at = (key: string) => order.indexOf(key);
+  return lookCatalog(owner, pass)
     .filter(look => look.owned && (!text || look.name.toLowerCase().includes(text)))
-    .map((look, index) => ({ look, index }))
-    .sort((a, b) => Number(fresh.has(b.look.key)) - Number(fresh.has(a.look.key)) || KIND_ORDER[a.look.kind] - KIND_ORDER[b.look.kind] || a.index - b.index)
-    .map(entry => entry.look);
+    .sort((a, b) => Number(fresh.has(b.key)) - Number(fresh.has(a.key)) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || at(a.key) - at(b.key));
 }
 
 /** A look's tile in the grid: its picture, New top-left, Worn top-right (as a worn piece's tile). */

@@ -8,6 +8,7 @@ import type { ClockMode } from '../../lib/clock-setting';
 import type { GameGateway } from '../../lib/api/gateway';
 import { keepsAttempt } from '../../lib/api/command-attempt';
 import type { ScheduleParties } from '../dungeon/DungeonPartyPanel';
+import { afternoonText } from '../dungeon/party-text';
 import { slotTimeText } from '../schedule/slot-time';
 import { focusLost } from '../shell/focus-lost';
 import { RaidArt } from './RaidArt';
@@ -179,6 +180,7 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
           ? 'Your attempt is still available. Your evening is free.' : 'Your chest is still available if you haven’t opened it this week.'}</p>}
         <RaidTimes site={site} slot={read.slotIndex} clock={clock} now={now} />
         {ironwake && <p><strong>Guild raids</strong> · Planned for after guilds arrive.</p>}
+        {booking?.content === site && <p className={styles.callout}><strong>✓ Booked · {afternoonText(booking.slotIndex, now, clock)}</strong></p>}
         <div className={styles.row}>{watchId && <button type="button" className="primary-button" onClick={() => onWatch(watchId)}>Watch live</button>}
           {booking ? <button type="button" onClick={openSchedule}>View schedule</button> : <>
             {ironwake && <button type="button" className={watchId ? undefined : 'primary-button'} disabled={!allow} onClick={() => setPanel('solo')}>Choose solo</button>}

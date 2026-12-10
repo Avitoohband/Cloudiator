@@ -179,7 +179,8 @@ test.describe('Raids and the dragon', () => {
     await expect(schedule.getByText('Chest already opened')).toBeVisible();
     await schedule.getByRole('button', { name: 'Party challenge', exact: true }).click();
     await schedule.getByRole('button', { name: 'Choose party' }).click();
-    await page.getByRole('button', { name: 'Invite Varro' }).click();
+    await page.getByRole('button', { name: 'Add Varro' }).click();
+    await page.getByRole('button', { name: 'Confirm trip' }).click();
     await expect(page.getByText('Invite sent', { exact: true })).toBeVisible();
     await page.locator('[data-dungeon-party]').getByRole('button', { name: 'Back to Schedule' }).first().click();
     await expect(schedule.getByRole('button', { name: 'Party challenge', exact: true })).toBeDisabled();
@@ -188,6 +189,42 @@ test.describe('Raids and the dragon', () => {
     await expect(schedule.getByText('Tavin’s signal lantern')).toBeVisible();
     expect(commands).toContainEqual(expect.objectContaining({ kind: 'create-dungeon-party', dungeonId: 'cinder-aerie', dungeonMode: 'challenge' }));
     expect(commands).toContainEqual(expect.objectContaining({ kind: 'finish-quest', questId: 'save-prince-tavin' }));
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  // Avi, 10 Dec 2026: "after choosing a party there is not confirmation button and in the schedule it shows the previous pick".
+  // Approved mockup (logs/mockups-20261210/aerie-confirm): Add only marks a friend, Confirm trip books, and the party window,
+  // the Aerie page and Schedule's afternoon card all say Booked.
+  test('books the Aerie only on Confirm trip and shows it as booked on the Aerie page and Schedule', async ({ context, page }) => {
+    const commands = await player(context, page);
+    const schedule = await openRaids(page);
+    await schedule.getByRole('button', { name: 'Dungeon', exact: true }).click();
+    await schedule.getByRole('button', { name: 'Choose party' }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose party' });
+    const confirm = picker.getByRole('button', { name: 'Confirm trip' });
+    await expect(confirm).toBeDisabled();
+    await expect(picker.getByText('Add at least 1 friend.')).toBeVisible();
+    const add = picker.getByRole('button', { name: 'Add Varro' });
+    await add.click();
+    await expect(add).toHaveAttribute('aria-pressed', 'true');
+    await expect(picker.getByText('Party: Aster + Varro')).toBeVisible();
+    expect(commands).toEqual([]);
+    await add.click();
+    await expect(add).toHaveAttribute('aria-pressed', 'false');
+    await expect(confirm).toBeDisabled();
+    await add.click();
+    await confirm.click();
+    const roster = page.getByRole('dialog', { name: 'Dungeon party' });
+    await expect(roster.getByText('✓ Booked: The Cinder Aerie')).toBeVisible();
+    await expect(roster.getByText(/^Varro has until .+ to accept\. If no friend has accepted by then, you rest instead and no stamina is used\.$/)).toBeVisible();
+    expect(commands).toEqual([{ kind: 'create-dungeon-party', operationId: expect.any(String), slotIndex, dungeonId: 'cinder-aerie', targetGladiatorId: heroId }]);
+    await roster.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(schedule.getByText(/^✓ Booked · Next afternoon · /)).toBeVisible();
+    await schedule.getByRole('button', { name: 'Back to Schedule', exact: true }).click();
+    const booked = schedule.getByTestId('afternoon-booked');
+    await expect(booked).toContainText('The Cinder Aerie · Booked');
+    await expect(booked).toContainText(/Next afternoon · .+ · replaces Expedition: Woodland Path once$/);
+    await expect(booked.getByRole('button', { name: 'View party' })).toBeVisible();
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 

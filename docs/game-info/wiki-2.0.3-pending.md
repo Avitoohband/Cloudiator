@@ -15,3 +15,11 @@ When the welcome gift ships, remove the `welcome-gift` entry from `future-update
 *Add after the first sentence of Start in camp.*
 
 Every gladiator made from 9 December 2026 on gets a welcome gift once: 3 Health potions, 3 Stamina potions and 100 gold. A Welcome gift card opens in the camp; press Claim gift and it goes straight to your bag. Later or × closes it until your next visit. If your bag is full, press Open bag, make room, then claim again: the gift keeps waiting.
+
+## Confirm trip for raid parties [Raids and the dragon]
+
+*Pending: apply at the 2.0.3 release that ships the Aerie confirm fix (client only), on Avi's go. Add after the first paragraph of Raids and the dragon.*
+
+To bring friends to The Cinder Aerie or Ironwake Redoubt, press Choose party, press Add beside each friend, then Confirm trip. The party window, the raid page and Schedule's afternoon card then say Booked. If no friend has accepted when the afternoon starts, you rest instead and no stamina is used.
+
+At that release, also remove the sentence "Choosing a party also gets a clear Confirm button, and Schedule then shows the trip you picked." from The Cinder Aerie entry in `future-updates.draft.json`.

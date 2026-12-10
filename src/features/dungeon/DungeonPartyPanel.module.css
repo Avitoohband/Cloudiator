@@ -90,3 +90,11 @@
   .panel button, .entry button { min-height: 44px; }
   .panel button.close { min-width: 44px; }
 }
+/* Aerie confirm (approved mockup, 10 Dec 2026): picked friends, the Confirm summary, the Booked line and the rest warning. */
+.panel button.added { color: #bff0cf; background: #1f3a2b; border-color: #4fb37a; }
+.panel button:disabled { opacity: .45; cursor: not-allowed; }
+.summary { margin: 0; padding: 8px 10px; border: 1px dashed #6a5f55; border-radius: 6px; }
+.summary small { display: block; margin-top: 4px; color: #cbc4bf; }
+.booked { padding: 10px 12px; border: 1.5px solid #4fb37a; border-radius: 8px; background: #18301f; }
+.booked strong { display: block; color: #bff0cf; font-size: 1.05em; }
+.warn { padding: 8px 10px; border: 1px solid #8a6a2f; border-radius: 6px; color: #f3d9a4; }

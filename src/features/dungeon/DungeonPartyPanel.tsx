@@ -10,6 +10,8 @@ import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
 import { placeCard } from '../character/ProfileCard';
 import { useMinuteNow } from '../schedule/use-minute-now';
+import { slotTimeText } from '../schedule/slot-time';
+import { RULES_V1 } from '@domain/rules-v1';
 import { HARD_CHALLENGE_HINT, HARD_REST_NOTICE } from '../schedule/HardDifficulty';
 import type { MenuPlace } from '../shell/menu-prefs';
 import { pveRoleLabel } from '../roles/role-text';
@@ -26,6 +28,8 @@ type Unsent<T> = T extends DungeonPartyCommand ? Omit<T, 'operationId'> : never;
 type Flight = { command: DungeonPartyCommand; name: string | null };
 type InviteRead = { kind: 'ready'; invite: DungeonPartyInvite } | { kind: 'expired' | 'failed' };
 const SEAT_LABEL = { leader: 'Leader', pending: 'Invite sent', accepted: 'Accepted' } as const;
+/** A raid party seats the leader and up to two friends. */
+const RAID_FRIENDS = 2;
 
 function Seat({ name, status, level, role, action }: {
   name: string; status?: string; level?: number; role?: PveRoleSummary | null; action?: ReactNode;
@@ -55,6 +59,8 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   const [retry, setRetry] = useState<Flight | null>(null);
   const [refreshNeeded, setRefreshNeeded] = useState(false);
   const [seatAnnouncement, setSeatAnnouncement] = useState('');
+  // Approved 10 Dec 2026 (Aerie confirm mockup): a new raid party is picked first and booked only by Confirm trip.
+  const [picked, setPicked] = useState<string[]>([]);
   const previousParty = useRef<DungeonPartiesRead['party']>(null);
   const mounted = useRef(false);
   const inFlight = useRef(false);
@@ -136,34 +142,36 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
     return () => { visible = false; };
   }, [gateway, inviteId, lookup, view]);
 
-  const changeView = (next: typeof view) => { setNotice(''); setRetry(null); setView(next); };
-  const run = async (flight: Flight) => {
-    if (inFlight.current) return;
+  const changeView = (next: typeof view) => { setNotice(''); setRetry(null); setPicked([]); setView(next); };
+  const run = async (flight: Flight): Promise<DungeonPartiesRead | null> => {
+    if (inFlight.current) return null;
     inFlight.current = true;
     setBusy(true);
     setNotice('');
     setRetry(null);
     try {
       const result = await gateway.command(flight.command);
-      if (!mounted.current) { void refresh(); return; }
+      if (!mounted.current) { void refresh(); return null; }
       if (!result.ok) {
         setNotice(partyRefusal(result.code, flight.name));
         if (keepsAttempt(result.code)) setRetry(flight);
         if (result.code === 'conflict' || result.code === 'expired' || result.code === 'afternoon-started') await refresh();
-        return;
+        return null;
       }
       const { command } = flight;
       const next = await refresh();
-      if (!mounted.current) return;
-      if (command.kind === 'leave-dungeon-party') { onClose(); return; }
+      if (!mounted.current) return null;
+      if (command.kind === 'leave-dungeon-party') { onClose(); return null; }
       if (command.kind === 'cancel-dungeon-party') setCompleted(PARTY_CANCELLED);
       else if (command.kind === 'answer-dungeon-party-invite' && command.decision === 'decline') setCompleted('Invite declined.');
       else {
         if (!next) setRefreshNeeded(true);
         setView('roster');
       }
+      return next;
     } catch {
       if (mounted.current) { setNotice(PARTY_CHANGED); setRetry(flight); }
+      return null;
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -228,28 +236,58 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
   } else if (view === 'pick') {
     const friends = data.friends.filter(friend => !party?.members.some(member => member.gladiatorId === friend.gladiatorId));
     const hasRoom = !party || (leader && party.members.length < 3);
+    const create = (targetGladiatorId: string) => ({ kind: 'create-dungeon-party' as const, slotIndex: chosen.slotIndex,
+      ...(raidSite(dungeon.id) ? { dungeonId: dungeon.id } : { dungeonId: dungeon.id, ...(hard ? { difficulty: 'hard' as const } : {}) }),
+      ...(mode === 'challenge' ? { dungeonMode: mode } : {}), targetGladiatorId });
+    // A new raid party (The Cinder Aerie, Ironwake) books the afternoon, so friends are only marked until Confirm trip.
+    const confirmStep = !!site && !party;
+    const chosenFriends = picked.flatMap(id => friends.filter(friend => friend.gladiatorId === id));
+    const confirmTrip = async () => {
+      const [first, ...rest] = chosenFriends;
+      if (!first || busy) return;
+      let next = await run({ command: { ...create(first.gladiatorId), operationId: crypto.randomUUID() }, name: first.name });
+      for (const friend of rest) {
+        const booked = next?.party;
+        if (!booked) break;
+        next = await run({ command: { kind: 'invite-to-dungeon-party', partyId: booked.id, expectedVersion: booked.version,
+          targetGladiatorId: friend.gladiatorId, operationId: crypto.randomUUID() }, name: friend.name });
+      }
+    };
+    const toggle = (friendId: string, name: string) => {
+      const on = picked.includes(friendId);
+      const full = !on && picked.length >= RAID_FRIENDS;
+      return <button type="button" className={on ? styles.added : undefined} aria-pressed={on} aria-label={`Add ${name}`}
+        aria-disabled={busy || full || undefined}
+        onClick={() => { if (!busy && !full) setPicked(list => on ? list.filter(id => id !== friendId) : [...list, friendId]); }}>{on ? 'Added ✓' : 'Add'}</button>;
+    };
     content = <>{context}<p>Level {dungeon.requiredLevel} · {cost} base stamina</p>{times}
       {site && <p className={styles.copy}>Bring at least 2 players. A pair gets a hired fighter.</p>}
       {ironwake && <p className={styles.copy}>This replaces two slots. You’ll skip your evening activity for this run.</p>}
       {consent}{challenge}
-      <p className={styles.copy}>For this run only. Your Regular schedule stays the same.</p>
+      {!confirmStep && <p className={styles.copy}>For this run only. Your Regular schedule stays the same.</p>}
       <h3>Friends</h3>
       <ul>{friends.map(friend => <Seat key={friend.gladiatorId} name={friend.name} level={friend.level}
         status={friend.level < dungeon.requiredLevel ? `Level ${dungeon.requiredLevel} needed` : undefined}
-        action={hasRoom && friend.level >= dungeon.requiredLevel ? action('Invite', () => send(party
-          ? { kind: 'invite-to-dungeon-party', partyId: party.id, expectedVersion: party.version, targetGladiatorId: friend.gladiatorId }
-          : { kind: 'create-dungeon-party', slotIndex: chosen.slotIndex,
-            ...(raidSite(dungeon.id) ? { dungeonId: dungeon.id } : { dungeonId: dungeon.id, ...(hard ? { difficulty: 'hard' as const } : {}) }),
-            ...(mode === 'challenge' ? { dungeonMode: mode } : {}),
-            targetGladiatorId: friend.gladiatorId }, friend.name),
-        { name: `Invite ${friend.name}`, primary: true }) : undefined} />)}</ul>
+        action={!(hasRoom && friend.level >= dungeon.requiredLevel) ? undefined : confirmStep ? toggle(friend.gladiatorId, friend.name)
+          : action('Invite', () => send(party
+            ? { kind: 'invite-to-dungeon-party', partyId: party.id, expectedVersion: party.version, targetGladiatorId: friend.gladiatorId }
+            : create(friend.gladiatorId), friend.name),
+          { name: `Invite ${friend.name}`, primary: true })} />)}</ul>
       {(!hasRoom || !friends.some(friend => friend.level >= dungeon.requiredLevel)) && <p className={styles.copy}>No friends can join this run.</p>}
-      <footer className={styles.foot}>{back}</footer></>;
+      {confirmStep && <p className={styles.summary} aria-live="polite">
+        {chosenFriends.length ? `Party: ${[owner.name, ...chosenFriends.map(friend => friend.name)].join(' + ')}` : 'Add at least 1 friend.'}
+        <small>{ironwake ? 'Confirm books your next afternoon and evening for this run only.' : 'Confirm books your next afternoon for this trip only.'} Your Regular schedule comes back after.</small></p>}
+      <footer className={styles.foot}>{back}
+        {confirmStep && <button type="button" className={styles.primary} disabled={!chosenFriends.length}
+          aria-disabled={busy || undefined} onClick={() => void confirmTrip()}>Confirm trip</button>}</footer></>;
   } else if (party) {
     const full = party.members.filter(member => member.status !== 'pending').length === 3;
     const ownRole = party.members.find(member => member.gladiatorId === owner.gladiatorId)?.pveRole;
     announcement = full ? 'Party full' : leader ? seatAnnouncement : 'You’re in the party.';
-    content = <>{context}
+    const waiting = party.members.filter(member => member.status === 'pending');
+    const noneAccepted = !party.members.some(member => member.status === 'accepted');
+    const start = slotTimeText(chosen.slotIndex * RULES_V1.clock.slotMs, now, clockMode);
+    content = <>{site ? <p className={styles.booked}><strong>✓ Booked: {dungeon.name}</strong>{time}. Your party enters when it starts.</p> : context}
       {difficulty(party.difficulty === 'hard')}
       {!leader && <p className={styles.note}>You’re in the party.</p>}
       {full && <p className={styles.note}>Party full</p>}
@@ -259,7 +297,9 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
           partyId: party.id, inviteId: member.inviteId, expectedVersion: party.version }), { name: `Cancel invite for ${member.name}` }) : undefined} />)}
         {Array.from({ length: Math.max(0, 3 - party.members.length) }, (_, index) => site && party.members.length === 2 && party.members.every(member => member.status !== 'pending')
           ? <Seat key={index} name="Hired fighter" status="Fills an open seat at departure." /> : <Seat key={index} name="Open seat" />)}</ul>
-      {site && party.members.some(member => member.status === 'pending') && <p>Waiting for your party. An invite takes a seat until it’s answered.</p>}
+      {site && waiting.length > 0 && (noneAccepted
+        ? <p className={styles.warn}>{waiting.map(member => member.name).join(' and ')} {waiting.length > 1 ? 'have' : 'has'} until {start} to accept. If no friend has accepted by then, you rest instead and no stamina is used.</p>
+        : <p>Waiting for your party. An invite takes a seat until it’s answered.</p>)}
       {ownRole !== undefined && <>
         <div className={styles.entry}>
           <div><strong>Your role</strong><small>{pveRoleLabel(ownRole)}</small></div>
@@ -267,12 +307,12 @@ export function DungeonPartyPanel({ entry, data, owner, baseStamina, gateway, cl
         </div>
         <p className={styles.roleNote}>Roles lock at departure. Any mix of roles can enter.</p>
       </>}
-      <p className={styles.copy}>Your party enters when the afternoon starts.</p>
+      {!site && <p className={styles.copy}>Your party enters when the afternoon starts.</p>}
       <p className={styles.copy}>Entry depends on level and stamina.</p>
       <footer className={styles.foot}>
-        {site && back}
-        {leader && party.members.length < 3 && action('Invite players', () => changeView('pick'), { primary: true })}
-        {leader ? action('Cancel party', () => send({ kind: 'cancel-dungeon-party', partyId: party.id, expectedVersion: party.version }))
+        {site && <button type="button" className={styles.primary} onClick={onClose}>Done</button>}
+        {leader && party.members.length < 3 && action('Invite players', () => changeView('pick'), { primary: !site })}
+        {leader ? action(site ? 'Cancel trip' : 'Cancel party', () => send({ kind: 'cancel-dungeon-party', partyId: party.id, expectedVersion: party.version }))
           : action('Leave party', () => send({ kind: 'leave-dungeon-party', partyId: party.id, expectedVersion: party.version }))}
       </footer></>;
   } else {

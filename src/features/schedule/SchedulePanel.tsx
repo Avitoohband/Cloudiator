@@ -21,12 +21,12 @@ import { DungeonElementPreview, ExpeditionElementPreview } from '../roles/elemen
 import { pveRoleLabel } from '../roles/role-text';
 import { RaidSchedule, type RaidTab } from '../raids/RaidSchedule';
 import type { RaidReadState } from '../raids/useRaidRead';
-import { raidSite } from '../raids/raid-state';
+import { raidName, raidSite } from '../raids/raid-state';
 import { RestGainText } from './RestGainText';
 import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
 import { useRunningRest } from './use-running-rest';
-import { PHASES, arenaNote, choiceHint, choiceKey, choiceOf, choicesFor, destination, dungeonAdvice, dungeonNote, expeditionXpHint, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
+import { PHASES, arenaNote, choiceHint, choiceKey, choiceLabel, choiceOf, choicesFor, destination, dungeonAdvice, dungeonNote, expeditionXpHint, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
 import { AtlasIcon } from '../shops/ShopArt';
 import { DeepSchedule } from './DeepSchedule';
 import { utcWeekStartMs } from './deep-schedule-state';
@@ -236,6 +236,9 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       expeditionId={afternoon.kind === 'expedition' ? afternoon.expeditionId : undefined}
       onToggle={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan} />
     : null;
+  // Avi, 10 Dec 2026: a booked Cinder Aerie (or Ironwake) trip shows on the afternoon card, not only the Regular pick.
+  const raidBooking = raids?.read?.booking ?? null;
+  const raidParty = parties?.read.party && raidSite(parties.read.party.dungeonId) ? parties.read.party : null;
   const partyRows = () => {
     if (!parties) return null;
     const { read, open } = parties;
@@ -243,8 +246,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       onClick={event => open(entry, event.currentTarget)}>{label}</button>;
     const scheduled = read.party ?? read.departure;
     const pick = draft.afternoon.kind === 'dungeon' && !read.party ? draft.afternoon : null;
+    // A raid party's afternoon already shows as the Booked card above the picker, with its own View party.
+    const bookedRaid = !!scheduled && raidSite(scheduled.dungeonId) && !!raids?.read?.booking;
     return <>
-      {scheduled && <div className={partyStyles.entry}>
+      {scheduled && !bookedRaid && <div className={partyStyles.entry}>
         <div><strong>Party</strong><small>{dungeonName(scheduled.dungeonId)}{scheduled.difficulty === 'hard' && ' · Hard'} · {afternoonText(scheduled.slotIndex, nowMs, clockMode)}</small></div>
         {openButton(scheduled.dungeonId === 'ironwake-redoubt' ? 'Raid party' : 'Dungeon party', { kind: 'roster', slotIndex: scheduled.slotIndex,
           ...('dungeonMode' in scheduled && scheduled.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}),
@@ -314,6 +319,14 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           <p className="running-planned">{truth.lines.planned}</p>
         </div>}
         <label htmlFor={`schedule-${phase}`}>{phase} activity</label>
+        {modern && phase === 'afternoon' && raidBooking && <div className="slot-booked" data-testid="afternoon-booked">
+          <div><strong>{raidName(raidBooking.content)} · Booked</strong>
+            {raidParty && parties && <button type="button" data-party-trigger="" onClick={event => parties.open({ kind: 'roster',
+              slotIndex: raidParty.slotIndex, dungeonId: raidParty.dungeonId,
+              ...(raidParty.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}) }, event.currentTarget)}>View party</button>}</div>
+          <small>{afternoonText(raidBooking.slotIndex, nowMs, clockMode)} · replaces {raidBooking.content === 'ironwake-redoubt'
+            ? 'your afternoon and evening' : choiceLabel(owner.schedule.afternoon)} once</small>
+        </div>}
         {modern ? <PvePicker phase={phase} selected={picked} options={options} busy={busy} open={picking === phase}
           setOpen={isOpen => setPicking(current => isOpen ? phase : current === phase ? null : current)}
           onChoose={choice => choose(phase, choice)}
@@ -357,8 +370,6 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
         {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}
         {phase === 'afternoon' && partyRows()}
-        {modern && phase === 'afternoon' && raids?.read?.booking && (!parties?.read.party || !raidSite(parties.read.party.dungeonId)) &&
-          <p className="slot-note">{raids.read.booking.mode === 'solo' ? 'Raid planned' : 'Your party is planned.'}</p>}
         {modern && phase === 'evening' && raids?.read?.booking?.content === 'ironwake-redoubt' &&
           <p className="slot-note">Takes your afternoon and evening. Uses stamina once.</p>}
         {estimate(phase)}

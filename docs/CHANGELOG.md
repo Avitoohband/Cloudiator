@@ -40,6 +40,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Fixed: a mouse wheel or a swipe over the item grid in Inventory and the Shops scrolls the menu again.
 - Fixed: a raid party (The Cinder Aerie, Ironwake) is booked only when you Add friends and press Confirm trip. The party window, the raid page and Schedule's afternoon card then say Booked, and warn that you rest if no friend accepts.
 - Sort up or down: an arrow beside Sort in Inventory, the Shops, Buy back and the Marketplace turns the list around. Each sort starts in its usual order. The Marketplace now has one Price sort.
+- Wear your looks: claimed banners, pets and skins get Wear and Take off in the gift menu. My gladiator › Worn equipment has a Cosmetics tab, and Inventory a Cosmetics chip with your looks. New marks show fresh ones.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 

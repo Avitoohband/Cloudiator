@@ -37,3 +37,25 @@ In Shops and Marketplace, replace "search by name or sort by newest, price or le
 search by name or sort by newest, price or level; the arrow beside Sort turns the order around.
 
 At that release, also remove the `sort-direction` entry ("Sort up or down") from `future-updates.draft.json`.
+
+## Wear and Cosmetics [Titles and profiles; Supporter shop; Season pass]
+
+*Pending: apply at the 2.0.3 release that ships Wear, the Cosmetics tab and the Inventory chip (client only), on Avi's go.*
+
+In Titles and profiles, replace "✦ Open my Showoff card in Looks." with:
+
+✦ Open my Showoff card in My gladiator › Worn equipment › Cosmetics.
+
+In Supporter shop, replace "Set Skin, Banner and Pet in My gladiator › Worn equipment › Looks." with:
+
+Wear a skin, banner or pet in My gladiator › Worn equipment › Cosmetics, or in Inventory under the Cosmetics chip. Looks use no bag slot and give no combat bonus.
+
+In Season pass, replace "Use Claim reward when a reward unlocks, and equip it in Looks." with:
+
+Use Claim reward when a reward unlocks, then press Wear beside it to put it on. Take off removes it again.
+
+In Season pass, replace "Wear it under Looks." with:
+
+Wear it from the gift button or My gladiator › Worn equipment › Cosmetics.
+
+At that release, also remove the `wear-and-cosmetics` entry ("Wear your rewards, and a Cosmetics tab") from `future-updates.draft.json`.

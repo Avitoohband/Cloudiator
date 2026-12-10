@@ -15,12 +15,13 @@
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
   margin-bottom: 8px;
 }
 
+/* 2.0.3: a little tighter, so the six chips (Cosmetics last) stay in one row beside the card. */
 .columns .filters button {
-  padding: 5px 9px;
+  padding: 5px 7px;
   border: 1px solid #655847;
   border-radius: 7px;
   background: #292526;
@@ -396,4 +397,63 @@
 .soldNote .linkButton:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 @media (hover: none), (max-width: 480px) {
   .soldNote .linkButton { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* 2.0.3 (idea 189, approved mockup 2026-12-10): Inventory › Cosmetics. A look's tile has New top-left and Worn top-right (`.mark`), the
+   last tile is a dashed way to the shop, and the card has Wear or Take off and the way to all looks. */
+/* A skin's portrait is a 64 px box (`ActorPortrait`): centred on the tile, its clear margin may pass the tile's edge. */
+.lookArt {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.lookNew { inset: 2px auto auto 2px; color: #1b1410; background: var(--gold); font-weight: 800; }
+.grid .lookMore {
+  border-style: dashed;
+  border-color: #8a6f43;
+  background: transparent;
+  color: var(--gold);
+  font: 600 10px/1.15 system-ui, sans-serif;
+  text-align: center;
+  padding: 3px;
+}
+.grid .lookMore:hover { background: #2a2219; }
+.columns .filters .lookDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--gold);
+  vertical-align: 2px;
+}
+.lookCardArt { display: grid; place-items: center; width: 64px; height: 64px; }
+.lookCard .cardHead { flex-wrap: nowrap; }
+.lookCard .cardHead > div { min-width: 0; }
+.card .lookQuiet { color: var(--muted); }
+.lookAction { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 6px; }
+.lookWearing { color: #8ee6ad; font-weight: 700; }
+.lookAction .lookWear { border-color: var(--gold); background: var(--gold); color: #1b1410; font-weight: 700; }
+.card .lookNotice:empty { margin: 0; }
+.card .lookError { color: #ffb4a8; }
+.card .lookAll {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font-weight: 600;
+  text-align: left;
+}
+.card .lookAll:hover { text-decoration: underline; }
+@media (hover: none), (max-width: 480px) {
+  /* The six chips in one row on a 360 px phone (the approved mockup); larger menu text wraps them as before. */
+  .columns .filters { gap: 3px; }
+  .columns .filters button { padding: 5px 5px; font-size: .76rem; }
 }

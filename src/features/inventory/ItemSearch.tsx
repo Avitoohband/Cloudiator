@@ -69,7 +69,7 @@ export function NoMatch({ query, clear, filter }: { query: string; clear(): void
  * The line under the grid: how many items match the typed text (with no match, in the filter that hides matches, as `NoMatch`); `idle`
  * is what it says while nothing is typed. It stays mounted so the first count is announced.
  */
-export function MatchCount({ count, query, idle = '', filter }: { count: number; query: string; idle?: string; filter?: string }) {
+export function MatchCount({ count, query, idle = '', filter, noun = 'item' }: { count: number; query: string; idle?: string; filter?: string; noun?: string }) {
   const text = query.trim();
-  return <p className={styles.matchCount} role="status">{text ? `${count} item${count === 1 ? '' : 's'} match “${text}”${count === 0 && filter ? ` in ${filter}` : ''}` : idle}</p>;
+  return <p className={styles.matchCount} role="status">{text ? `${count} ${noun}${count === 1 ? '' : 's'} match “${text}”${count === 0 && filter ? ` in ${filter}` : ''}` : idle}</p>;
 }

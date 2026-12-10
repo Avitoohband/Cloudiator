@@ -38,6 +38,12 @@ import { ItemIcon, ItemStats } from './ItemPresentation';
 import { itemDetail, itemName } from './item-presentation';
 import presentation from './ItemPresentation.module.css';
 import { ItemSearch, MatchCount, NoMatch } from './ItemSearch';
+import { inventoryLooks, LookCard, LookTile, ShopLooksTile } from './InventoryLooks';
+import { lookCatalog } from '../character/look-catalog';
+import { saveLooks } from '../character/looks';
+import { useNewLooks } from '../character/new-looks';
+import { useWearLook } from '../character/useWearLook';
+import type { SeasonPass } from '@/lib/api/season-pass';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
 import { INVENTORY_SORTS, queryItems, type Queryable, type SortDirection, type SortKey } from './item-query';
 import { refusalText, saleRunRefusal } from './refusal-text';
@@ -59,7 +65,8 @@ import styles from './InventoryPanel.module.css';
 type InventoryCommand = Extract<GameCommand, { kind: 'buy-shop' | 'sell-item' | 'discard-item' | 'buy-back' | 'drink-stamina-potion' | 'salvage-item' | 'forge-upgrade' }>;
 type Intent = Omit<Extract<InventoryCommand, { kind: 'buy-shop' }>, 'operationId'> | Omit<Extract<InventoryCommand, { kind: 'sell-item' | 'discard-item' }>, 'operationId'>
   | Omit<Extract<InventoryCommand, { kind: 'buy-back' | 'drink-stamina-potion' | 'salvage-item' | 'forge-upgrade' }>, 'operationId'>;
-const filters = ['All', 'Weapons', 'Armor', 'Materials', 'Potions'] as const;
+/** 2.0.3 (idea 189): Cosmetics shows the owned looks, never items; looks never show under All (Avi: "Only under Cosmetics"). */
+const filters = ['All', 'Weapons', 'Armor', 'Materials', 'Potions', 'Cosmetics'] as const;
 type Filter = typeof filters[number];
 const itemBinding = (item: ItemInstance) => item.binding === 'bound' ? 'Account-bound' : 'Tradable';
 /** Salvage and potion stacks carry a quantity on one bag row. */
@@ -89,7 +96,7 @@ const SHOPS = 1, FORGE = 2, SUPPORTER = 3;
 type HeldOutcome = { place: string; message: string; error: string; retry: boolean; sold: boolean };
 
 export function InventoryPanel({ owner, gateway, refresh, clock, preview = false, initialMerchant, merchantRequest = 0, rules = RULES_V1, openBattlePlan,
-  initialSection, sectionRequest = 0, onSectionRequestHandled, paymentReturn, onReturnHandled, openLooks = () => {}, seasonShop, crossovers, supporterTab = 'featured' }: {
+  initialSection, sectionRequest = 0, onSectionRequestHandled, paymentReturn, onReturnHandled, openLooks = () => {}, seasonShop, crossovers, supporterTab = 'featured', refreshLooks, seasonPass = null }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock; preview?: boolean;
   /** The active rules (Patch 1.6): what an NPC merchant pays for salvage (10 gold a unit under v1, 4 under v2); gear values stay. */
   rules?: Rules;
@@ -101,6 +108,10 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   initialSection?: 'inventory' | 'shops' | 'forge' | 'supporter'; sectionRequest?: number;
   onSectionRequestHandled?(request: number): void;
   paymentReturn?: PayPalReturn | null; openLooks?(): void;
+  /** Reads the owner again after a Wear or Take off in Cosmetics (the shell's look refresh; the owner refresh without it). */
+  refreshLooks?(): Promise<void>;
+  /** The Winter pass, for the name a pass reward's card gives its source ("Winter pass · day 7"). */
+  seasonPass?: SeasonPass | null;
   seasonShop?: SeasonShop;
   crossovers?: CrossoverShop;
   onReturnHandled?(orderId: string): void;
@@ -180,8 +191,23 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   // The free slots that finish the page's last row: no more than the bag's free slots in All, as before the pages.
   const fill = rowFill(paged.rows.length, gridColumns(gridPage));
   const freeCells = filter === 'All' && !query.trim() ? Math.min(fill, Math.max(0, owner.inventoryCapacity - visibleCount)) : fill;
+  // 2.0.3 (idea 189): the Cosmetics chip shows the owned banners, pets and skins as tiles (`InventoryLooks`), with no pager: a handful of
+  // looks scroll in the grid's box. Wear and Take off send the same `set-looks` save as My gladiator › Cosmetics.
+  const looksOn = filter === 'Cosmetics';
+  const ownedLooks = lookCatalog(owner, null).filter(look => look.owned);
+  const news = useNewLooks(owner.gladiatorId, ownedLooks.map(look => look.key));
+  const looks = looksOn ? inventoryLooks(owner, news.fresh, query) : [];
+  const [lookKey, setLookKey] = useState<string | null>(null), [actedOn, setActedOn] = useState<string | null>(null);
+  const chosenLook = looks.find(look => look.key === lookKey) ?? looks[0];
+  const wear = useWearLook({ owner, preview, send: command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh) });
+  // Leaving the chip (or closing the menu on it) marks the looks seen: New stays on them while the player looks at them.
+  const seenLooks = useRef(news.seen);
+  seenLooks.current = news.seen;
+  useEffect(() => { if (!looksOn) return; return () => seenLooks.current(); }, [looksOn]);
+  /** A tile to choose: a piece under an item chip, a look under Cosmetics. */
+  const choosable = looksOn ? looks.length > 0 : visibleTiles.length > 0;
   // Fix round 1 (review Important 1): on a phone the chosen item's card opens over the grid (`usePhoneCard`).
-  const phoneCard = usePhoneCard(visibleTiles.length > 0);
+  const phoneCard = usePhoneCard(choosable);
   const covered = phoneCard.open;
   // Another section hides the card's (it opens again from a tile). A page the grid turns under it closes it too, and the new page's first
   // tile takes the focus (`useCloseOnTurn`).
@@ -189,7 +215,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
   useCloseOnTurn(phoneCard, paged.page, paged.listRef as RefObject<HTMLElement | null>);
   // On a phone a closed card is not shown, so an outcome that belongs in it (a sale's, a piece's) shows at the section's end instead, never
   // left in the hidden card when the player closes it while the command is on its way (Codex review Minor 4).
-  const inCard = !(phoneCard.phone && visibleTiles.length > 0) || phoneCard.open;
+  const inCard = !(phoneCard.phone && choosable) || phoneCard.open;
   const latest = useRef(selected?.key), visibleTilesRef = useRef(visibleTiles), gridPageRef = useRef(gridPage);
   latest.current = selected?.key; visibleTilesRef.current = visibleTiles; gridPageRef.current = gridPage;
   const changedView = useRef(false);
@@ -566,15 +592,22 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     <div className="section-title"><h2 className={styles.visuallyHidden}>Inventory</h2><span>{owner.inventory.length} / {owner.inventoryCapacity} slots</span>
       <button type="button" onClick={() => { setShopRequest(request => ({ tab: 'bag-slots', n: request.n + 1 })); setSection(SUPPORTER); }}>More bag slots ›</button></div>
     {/* On a phone the chosen tile's card lies over the grid once a tile is chosen; with no tile to choose, the card's line shows below. */}
-    <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && visibleTiles.length > 0 ? (phoneCard.open ? 'open' : 'closed') : undefined}>
+    <div ref={phoneCard.hostRef} className={styles.columns} data-card={phoneCard.phone && choosable ? (phoneCard.open ? 'open' : 'closed') : undefined}>
       <div>
         <ItemSearch query={query} setQuery={setQuery} sorts={INVENTORY_SORTS} sort={sort} setSort={setSort} direction={direction} setDirection={setDirection} label="Search your items" sortLabel="Sort your items" />
         <div className={styles.filters} role="group" aria-label="Inventory filters">
-          {filters.map(option => <button key={option} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)}>{option}</button>)}
+          {filters.map(option => <button key={option} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)}>{option}
+            {option === 'Cosmetics' && !looksOn && news.fresh.size > 0 && <span className={styles.lookDot} aria-label="new" />}</button>)}
         </div>
         <div inert={covered}>
         <div ref={phoneCard.anchorRef} className={`${styles.gridScroll} ${styles.paged}`}>
-          {visibleTiles.length === 0 && query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter={hiddenBy} />
+          {looksOn ? (looks.length === 0 && query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter="Cosmetics" />
+            : <div className={styles.grid} role="group" aria-label="Your looks" data-arrow-keys="" data-testid="looks-grid">
+              {looks.map(look => <LookTile key={look.key} look={look} owner={owner} fresh={news.fresh.has(look.key)} chosen={look.key === chosenLook?.key}
+                controls={detailsId} onChoose={tile => { setLookKey(look.key); phoneCard.show(tile); }} />)}
+              <ShopLooksTile onOpen={() => { setShopRequest(request => ({ tab: 'featured', n: request.n + 1 })); setSection(SUPPORTER); }} />
+            </div>)
+          : visibleTiles.length === 0 && query.trim() ? <NoMatch query={query} clear={() => setQuery('')} filter={hiddenBy} />
             /* The page's container (`listRef`): a turn gives the focus to its first tile. `data-arrow-keys` (review Minor 7): the grid has no arrow
                keys of its own (it never had), and ← → on a tile must not move the section from under the player either, as in the shop grid. */
             : <div ref={paged.listRef as RefObject<HTMLDivElement | null>} data-page-list=""><div ref={gridRef} className={`${styles.grid} ${styles.paged}`} data-testid="inventory-grid" role="group" aria-label="Your items" data-arrow-keys="">
@@ -599,12 +632,14 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
             {Array.from({ length: freeCells }, (_, index) => <span key={`free-${index}`} className={styles.emptyCell} aria-hidden="true" />)}
           </div></div>}
         </div>
-        <MatchCount count={visibleCount} query={query} filter={hiddenBy} idle={visibleTiles.length > 0 ? `${visibleTiles.length} tile${visibleTiles.length === 1 ? '' : 's'} · ${visibleCount} item${visibleCount === 1 ? '' : 's'} · each item still uses a slot` : ''} />
+        {looksOn ? <MatchCount count={looks.length} query={query} noun="look" filter="Cosmetics"
+          idle={`${ownedLooks.length} look${ownedLooks.length === 1 ? '' : 's'} · looks use no bag slot`} />
+        : <MatchCount count={visibleCount} query={query} filter={hiddenBy} idle={visibleTiles.length > 0 ? `${visibleTiles.length} tile${visibleTiles.length === 1 ? '' : 's'} · ${visibleCount} item${visibleCount === 1 ? '' : 's'} · each item still uses a slot` : ''} />}
         </div>
       </div>
       <section ref={phoneCard.sheetRef} id={detailsId} aria-label="Item details" className={styles.details}
         onKeyDown={phoneCard.onKeyDown}>
-        {phoneCard.phone && visibleTiles.length > 0 && <button type="button" className={styles.closeCard} aria-label="Close item card" onClick={() => phoneCard.close()}>×</button>}
+        {phoneCard.phone && choosable && <button type="button" className={styles.closeCard} aria-label={looksOn ? 'Close look card' : 'Close item card'} onClick={() => phoneCard.close()}>×</button>}
         {confirmation === 'stale' && <p ref={staleDiscardNotice} role="alert" tabIndex={-1}>Your inventory changed. Review the updated inventory before discarding.</p>}
         {salvageConfirmation === 'stale' && <p ref={staleSalvageNotice} role="alert" tabIndex={-1}>Your inventory changed. Review the updated inventory before salvaging.</p>}
         {/* A discard's or a material sale's line shows in the card while it lies over the grid (a phone), else at the section's end. */}
@@ -612,7 +647,11 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
         {held?.place === 'trade' && phoneCard.open && heldAt('trade')}
         {place === 'sale' && inCard && outcomes}
         {inCard && heldAt('sale')}
-        {selected ? itemCard(selected) : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every item.' : owner.inventory.length ? `No ${filter.toLowerCase()} in your inventory.` : 'Your inventory is empty.'}</p>}
+        {looksOn ? (chosenLook ? <LookCard look={chosenLook} owner={owner} pass={seasonPass} busy={wear.busy} openLooks={openLooks}
+          notice={actedOn === chosenLook.key ? wear.notice : ''} error={actedOn === chosenLook.key ? wear.error : ''}
+          onWear={() => { setActedOn(chosenLook.key); void wear.wear(chosenLook); }} onTakeOff={() => { setActedOn(chosenLook.key); void wear.takeOff(chosenLook); }} />
+          : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every look.' : 'No banners, pets or skins yet. Find them in the Supporter shop.'}</p>)
+        : selected ? itemCard(selected) : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every item.' : owner.inventory.length ? `No ${filter.toLowerCase()} in your inventory.` : 'Your inventory is empty.'}</p>}
       </section>
     </div>
     <div inert={covered}>
@@ -644,7 +683,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
     {!inCard && section !== SHOPS && place !== 'trade' && place !== 'gear' && place !== 'buyback' && place !== 'forge' && outcomes}
     {!inCard && section !== SHOPS && held && held.place !== 'trade' && held.place !== 'gear' && held.place !== 'buyback' && held.place !== 'forge' && heldAt(held.place)}
     </div>
-    {section === 0 && !(visibleTiles.length === 0 && query.trim()) && <PanelFooter><Pager list={paged} /></PanelFooter>}
+    {section === 0 && !looksOn && !(visibleTiles.length === 0 && query.trim()) && <PanelFooter><Pager list={paged} /></PanelFooter>}
     </div>
     <div className={styles.section} data-section="shops" hidden={section !== SHOPS}>
     {/* A trade's outcome shows where the player is: a purchase's above the shops, as before the sections. */}

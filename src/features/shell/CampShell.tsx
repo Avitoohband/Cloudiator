@@ -1080,7 +1080,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         initialSection={inventorySection === 'supporter' && supporterMerchant === shop?.request ? 'supporter' : undefined} sectionRequest={inventoryRequest} onSectionRequestHandled={sectionRequestHandled}
         supporterTab={supporterTab}
         paymentReturn={shownPaymentReturn} onReturnHandled={returnHandled}
-        openLooks={openLooks} seasonShop={seasonScope ? seasonShop : undefined} crossovers={crossoverShop} />
+        openLooks={openLooks} refreshLooks={refreshLook} seasonPass={season.pass} seasonShop={seasonScope ? seasonShop : undefined} crossovers={crossoverShop} />
         : season.pass?.phase === 'sale' ? <VisitorSeasonShop season={seasonShop} /> : null;
       // Anyone browses; the command gateway is a player's only, so a visitor's or a new account's panel cannot send one.
       case 'market': return reads ? <MarketPanel key={ownerId ?? viewer} reads={reads} gateway={viewer === 'player' ? gateway : null} owner={owner} viewer={viewer}

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './fixtures';
 import { routeLiveReads } from './live-routes';
 import { quietArrivals, openMenu } from './shell-helpers';
-import { openSection, shownSection } from './section-helpers';
+import { cosmeticsPanel, openCosmetics, openSection, shownSection, wornSlot } from './section-helpers';
 import { shopTab, supporterFlow } from './supporter-helpers';
 import { watchSyncPoll } from './sync-poll';
 import { worldFixture } from '../fixtures/domain';
@@ -44,13 +44,14 @@ test.describe('Supporter shop skins', () => {
     await ashroad.getByRole('button', { name: 'View in Looks', exact: true }).click();
     const owner = page.getByRole('dialog', { name: 'My gladiator', exact: true });
     await expect(shownSection(owner)).toHaveText('Worn equipment');
-    const choices = owner.getByRole('group', { name: 'Skin', exact: true });
-    await expect(choices.getByRole('button', { name: 'Normal look', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(choices.getByRole('button', { name: 'Threadstep Ninja', exact: true })).toHaveCount(0);
+    const looks = cosmeticsPanel(owner);
+    await expect(wornSlot(looks, 'skin')).toContainText('Normal look');
+    await expect(looks.getByRole('button', { name: `Wear, ${ronin}`, exact: true })).toBeVisible();
+    await expect(looks.getByRole('button', { name: 'Wear, Threadstep Ninja', exact: true })).toHaveCount(0);
     expect(flow.commands.filter(command => command.kind === 'set-looks')).toHaveLength(0);
   });
 
-  test('equips one skin, keeps other Looks, and returns focus to Normal look after a verified refund', async ({ page, context }) => {
+  test('equips one skin, keeps other Looks, and keeps the focus on its card after a verified refund', async ({ page, context }) => {
     const flow = await supporterFlow(context, { skins: true, owned: [sku, 'supporter-banner', 'camp-dog'] });
     flow.owner.looks!.banner = 'supporter';
     flow.owner.looks!.pet = 'camp-dog';
@@ -59,17 +60,17 @@ test.describe('Supporter shop skins', () => {
     await page.clock.install();
     const sync = await watchSyncPoll(page);
     await page.goto('/game/');
-    const owner = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
-    const looks = owner.getByRole('region', { name: 'Looks', exact: true });
-    const choices = looks.getByRole('group', { name: 'Skin', exact: true });
-    const wear = choices.getByRole('button', { name: ronin, exact: true });
-    await wear.click();
-    await expect(wear).toHaveAttribute('aria-pressed', 'true');
+    const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
+    const card = looks.locator(`[data-look="${skin}"]`);
+    await card.getByRole('button', { name: `Wear, ${ronin}`, exact: true }).click();
+    const wear = card.getByRole('button', { name: `Take off, ${ronin}`, exact: true });
+    await expect(wear).toBeVisible();
+    await expect(wornSlot(looks, 'skin')).toContainText(ronin);
     expect(flow.commands.find(command => command.kind === 'set-looks')).toEqual({
       kind: 'set-looks', operationId: expect.any(String), skin,
     });
-    await expect(looks.getByRole('button', { name: 'Supporter Banner', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(looks.getByRole('button', { name: 'Camp dog', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(wornSlot(looks, 'banner')).toContainText('Supporter Banner');
+    await expect(wornSlot(looks, 'pet')).toContainText('Camp dog');
     const campLayers = () => page.evaluate(id => window.__cloudiatorCamp?.state()?.actors.find(actor => actor.id === id)?.layers ?? [], flow.owner.gladiatorId);
     await expect.poll(campLayers, { timeout: 20_000 }).toContain('skin-ashroad-ronin');
     expect(await campLayers()).not.toContain('armor-light');
@@ -84,11 +85,10 @@ test.describe('Supporter shop skins', () => {
     await sync.nextSyncPoll();
     await sync.idle();
     await expect(wear).toHaveCount(0);
-    const normal = choices.getByRole('button', { name: 'Normal look', exact: true });
-    await expect(normal).toHaveAttribute('aria-pressed', 'true');
-    await expect(normal).toBeFocused();
+    await expect(wornSlot(looks, 'skin')).toContainText('Normal look');
+    await expect(card.getByRole('button', { name: `${ronin}: see it in the Supporter shop`, exact: true })).toBeFocused();
     await expect(page.getByText('Skin refunded. Your normal look is back.', { exact: true })).toHaveCount(1);
-    await expect(looks.getByRole('button', { name: 'Camp dog', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(wornSlot(looks, 'pet')).toContainText('Camp dog');
     await expect.poll(campLayers, { timeout: 20_000 }).toContain('cloth');
   });
 
@@ -101,8 +101,8 @@ test.describe('Supporter shop skins', () => {
     await expect(card).toContainText('PayPal is still checking this payment. Your skin arrives when PayPal confirms it.');
     await expect.poll(() => flow.live.checkouts).toContainEqual({ action: 'capture', orderId: flow.orderId });
     await expect(card.getByRole('button', { name: 'View in Looks', exact: true })).toHaveCount(0);
-    const owner = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
-    await expect(owner.getByRole('group', { name: 'Skin', exact: true }).getByRole('button', { name: ronin, exact: true })).toHaveCount(0);
+    const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
+    await expect(looks.getByRole('button', { name: `Wear, ${ronin}`, exact: true })).toHaveCount(0);
   });
 
   test('shows the worn skin to a signed-out visitor and remembers the local card gear toggle', async ({ page, context }) => {

@@ -6,7 +6,7 @@ import { parseCommand } from '../../supabase/functions/_shared/backend/commands'
 import { CHRISTMAS_SKIN_IDS, EVENT_SKIN_SKUS, SKINS, isEventSkinSku, isSkinId, isSkinSku } from '../../supabase/functions/_shared/domain/skins';
 import { SKU_NAMES } from '../../supabase/functions/_shared/contracts/payments';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
-import { LooksBlock } from '../../src/features/character/LooksBlock';
+import { CosmeticsTab } from '../../src/features/character/CosmeticsTab';
 import { looksCommand, looksFor, skinRefundTransition, withOwnerLooks } from '../../src/features/character/looks';
 import { showoffLooksOf } from '../../src/features/showoff/ShowoffCard';
 import { planActorRoutine } from '../../src/game/actors';
@@ -68,15 +68,12 @@ describe('account-owned skins', () => {
     expect(looksCommand(wearing, { skin: ashroad }, operationId)).toBeNull();
     expect(looksCommand(wearing, { skin: null }, operationId)).toEqual({ ...command, skin: null });
     expect(looksCommand(wearing, { pet: 'none' }, operationId)).toEqual({ ...command, pet: 'none' });
-    const html = renderToStaticMarkup(createElement(LooksBlock, { owner: wearing, send: async () => ({ ok: true as const, value: null }), openShop() {} }));
-    expect(html).toContain('aria-label="Skin"');
-    expect(html).toContain('Normal look');
-    const normalId = html.match(/<button[^>]* id="([^"]+)"[^>]*>Normal look<\/button>/)?.[1];
-    const wornButton = html.match(/<button[^>]*>Ashroad Ronin<\/button>/)?.[0];
-    expect(normalId).toBeTruthy();
-    expect(wornButton).toContain(`data-focus-fallback="${normalId}"`);
-    expect(wornButton).toContain('aria-pressed="true"');
-    expect(html).not.toContain('Threadstep Ninja');
+    const html = renderToStaticMarkup(createElement(CosmeticsTab, { owner: wearing, send: async () => ({ ok: true as const, value: null }), openShop() {} }));
+    expect(html).toMatch(/<b>Skin<\/b><small>Ashroad Ronin<\/small>/);
+    expect(html).toContain('aria-label="Take off, Ashroad Ronin"');
+    expect(html).toContain('aria-label="Wear, Normal look"');
+    expect(html).not.toContain('Wear, Threadstep Ninja');
+    expect(html).toContain('aria-label="Threadstep Ninja: see it in the Supporter shop"');
   });
 
   it('normalizes unknown selections and keeps private fields out of public Looks', () => {

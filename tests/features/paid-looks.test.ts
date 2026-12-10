@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ownerFixture } from '../fixtures/domain';
-import { LooksBlock } from '../../src/features/character/LooksBlock';
+import { CosmeticsTab } from '../../src/features/character/CosmeticsTab';
 import { looksFor, looksCommand, profileBanner, withOwnerLooks } from '../../src/features/character/looks';
 import { publicLooksOf, ownerLooksOf } from '../../src/lib/api/looks';
 import { worldFixture } from '../fixtures/domain';
@@ -23,44 +23,44 @@ describe('equipped paid Looks and legacy Arena ownership', () => {
     expect(looksFor({ ...arenaOwner, looks: { banner: 'supporter', pet: 'camp-dog', owned: ['supporter-banner', 'camp-dog'], bagSlotsBought: 0 } })).toMatchObject({ banner: 'supporter', pet: 'camp-dog' });
   });
   it.each([
-    ['Banner', 'None · you own the Supporter Banner'],
-    ['Pet', 'None · you own the camp dog'],
-  ])('describes an owned %s row as None when the look is taken off', (row, text) => {
+    ['Banner', 'Supporter Banner'],
+    ['Pet', 'Camp dog'],
+  ])('shows an owned %s as None with Wear when the look is taken off (2.0.3 Cosmetics)', (slot, name) => {
     const owner: typeof ownerFixture = { ...ownerFixture, looks: { banner: 'none', pet: null, owned: ['supporter-banner', 'camp-dog'], bagSlotsBought: 0 } };
-    const html = renderToStaticMarkup(createElement(LooksBlock, { owner, send: async () => ({ ok: true as const, value: null }), openShop: () => {} }));
-    expect(html).toContain(`<h5>${row}</h5><p>${text}</p>`);
+    const html = renderToStaticMarkup(createElement(CosmeticsTab, { owner, send: async () => ({ ok: true as const, value: null }), openShop: () => {} }));
+    expect(html).toMatch(new RegExp(`data-worn-slot="${slot.toLowerCase()}"[^]*?<b>${slot}</b><small>None</small>`));
+    expect(html).toContain(`aria-label="Wear, ${name}"`);
   });
   it('sends no no-op or unowned selection and preserves the other row in a command', () => {
     expect(looksCommand(arenaOwner, { banner: 'arena' }, operationId)).toBeNull();
     expect(looksCommand(arenaOwner, { pet: 'camp-dog' }, operationId)).toBeNull();
     expect(looksCommand(arenaOwner, { banner: 'none' }, operationId)).toEqual({ kind: 'set-looks', banner: 'none', pet: 'none', operationId });
   });
-  it('shows pre-purchase links, owned chips only, the exact foot and an optional Showoff action', () => {
+  it('shows shop links for unowned looks, Wear only for owned ones, the foot and an optional Showoff action (2.0.3 Cosmetics)', () => {
     const props = { owner: { ...ownerFixture, ownedCosmetics: [] }, send: async () => ({ ok: true as const, value: null }), openShop: () => {} };
-    const html = renderToStaticMarkup(createElement(LooksBlock, props)).replace(/<!--.*?-->/g, '');
-    expect(html).toContain('Looks'); expect(html).toContain('No combat bonus'); expect(html).toContain('No pet yet');
-    expect(html).toContain('Supporter Banner: in the Supporter shop ›'); expect(html).toContain('Camp dog: in the Supporter shop ›');
-    expect(html).toContain('Choose None to take one off.'); expect(html).not.toContain('Open my Showoff card');
-    expect(html).not.toContain('Skins and dyes will join them here.');
-    expect(html).not.toContain('>Arena banner</button>');
+    const html = renderToStaticMarkup(createElement(CosmeticsTab, props)).replace(/<!--.*?-->/g, '');
+    expect(html).toContain('Looks give no combat bonus.'); expect(html).toMatch(/<b>Pet<\/b><small>None<\/small>/);
+    expect(html).toContain('aria-label="Supporter Banner: see it in the Supporter shop"'); expect(html).toContain('aria-label="Camp dog: see it in the Supporter shop"');
+    expect(html).not.toContain('Wear, Supporter Banner'); expect(html).not.toContain('Open my Showoff card');
+    expect(html).not.toContain('Arena banner');
     const owned = { ...arenaOwner, looks: { banner: 'supporter' as const, pet: 'camp-dog' as const, owned: ['supporter-banner', 'camp-dog'] as ('supporter-banner' | 'camp-dog')[], bagSlotsBought: 0 } };
-    const worn = renderToStaticMarkup(createElement(LooksBlock, { ...props, owner: owned, openShowoff: () => {} })).replace(/<!--.*?-->/g, '');
-    expect(worn).toContain('Supporter Banner · on your gladiator card and Showoff card'); expect(worn).toContain('Camp dog · follows your gladiator in the camp');
-    expect(worn).toContain('>Arena banner</button>'); expect(worn).toContain('✦ Open my Showoff card'); expect(worn).toContain('aria-pressed="true"');
+    const worn = renderToStaticMarkup(createElement(CosmeticsTab, { ...props, owner: owned, openShowoff: () => {} })).replace(/<!--.*?-->/g, '');
+    expect(worn).toMatch(/<b>Banner<\/b><small>Supporter Banner<\/small>/); expect(worn).toMatch(/<b>Pet<\/b><small>Camp dog<\/small>/);
+    expect(worn).toContain('aria-label="Wear, Arena banner"'); expect(worn).toContain('✦ Open my Showoff card'); expect(worn).toContain('aria-label="Take off, Camp dog"');
   });
   it('uses equipped public Looks on every profile and the old boolean only when Looks is absent', () => {
     expect(profileBanner({ banner: 'supporter', pet: null }, true)).toBe('supporter');
     expect(profileBanner({ banner: null, pet: null }, true)).toBeNull();
     expect(profileBanner(undefined, true)).toBe('arena'); expect(profileBanner(undefined, false)).toBeNull();
   });
-  it('places Looks under the gear slots, without a sixth My gladiator section', () => {
+  it('places Looks in a Cosmetics tab beside the gear, without a sixth My gladiator section (2.0.3)', () => {
     const html = renderToStaticMarkup(createElement(WornEquipment, { owner: ownerFixture, gateway: {} as GameGateway, refresh: async () => {}, clock: createDisplayClock(), openShop: () => {} }));
-    expect(html.indexOf('>Looks</h4>')).toBeGreaterThan(html.indexOf('data-slot-row'));
-    expect(html).toContain('Supporter Banner: in the Supporter shop');
+    expect(html.indexOf('role="tablist" aria-label="Worn equipment"')).toBeLessThan(html.indexOf('data-slot-row'));
+    expect(html).toContain('Banners, pets and skins are in');
   });
-  it('threads the owner Showoff opener through My gladiator and Worn equipment into Looks', () => {
+  it('threads the owner Showoff opener through My gladiator and Worn equipment into Cosmetics', () => {
     const props = { viewer: 'player' as const, session: { status: 'loading' as const, userId: null, expiresAtMs: null }, owner: ownerFixture, ownerError: null, slotIndex: 0,
-      clock: createDisplayClock(), gateway: {} as GameGateway, fixture: true, section: 3, previewFailed: false, refreshOwner: async () => {}, onCreate() {}, openShop() {}, openShowoff() {} };
+      clock: createDisplayClock(), gateway: {} as GameGateway, fixture: true, section: 3, previewFailed: false, refreshOwner: async () => {}, onCreate() {}, openShop() {}, openShowoff() {}, cosmeticsRequest: 1 };
     const html = renderToStaticMarkup(createElement(CharacterPanel, props));
     expect(html).toContain('✦ Open my Showoff card');
   });

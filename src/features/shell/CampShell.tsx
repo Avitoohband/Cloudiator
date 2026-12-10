@@ -542,6 +542,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const [supporterTab, setSupporterTab] = useState<ShopTab>('featured');
   const [seasonShopFocus, setSeasonShopFocus] = useState(false);
   const [seasonGift, setSeasonGift] = useState<GiftSeasonRequest | null>(null);
+  /** 2.0.3: a request to show My gladiator › Cosmetics (the gift menu's line, a coupon line, an event), cleared once shown. */
+  const [cosmeticsRequest, setCosmeticsRequest] = useState(0);
   const seasonRequests = useRef(0);
   const [paymentReturn, setPaymentReturn] = useState<{ reference: PayPalReturn; account: typeof requestAccount } | null>(null);
   const openedPayment = useRef<string | null>(null);
@@ -1027,6 +1029,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const ownActor = world?.actors.find(actor => actor.gladiatorId === ownerId);
   const ownLocation = ownActor?.location ?? null;
   const openLooks = () => {
+    setCosmeticsRequest(request => request + 1);
     setGladiatorSection(3);
     show('gladiator');
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false }));
@@ -1052,6 +1055,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
       case 'gladiator': return <OwnShowoff actor={viewer === 'player' ? ownActor ?? null : null} reads={reads}>{openShowoff => <CharacterPanel viewer={viewer} session={game.session} owner={owner} ownerError={game.ownerError} slotIndex={game.slotIndex}
         clock={clock} gateway={gateway} fixture={fixture} previewAs={previewAs} previewFailed={previewError} refreshOwner={game.refreshOwner}
         openShop={(tab?: ShopTab) => openSupporter(false, tab)} openShowoff={openShowoff} refreshLooks={refreshLook}
+        seasonPass={season.pass} openPass={openSeasonGift} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={() => setCosmeticsRequest(0)}
         onCreate={joining.offer} resting={game.ownResting} rules={game.rules} location={ownLocation} titles={owner ? { worn: wornTitle, status: shownTitleStatus, onOpen: openTitlePicker } : undefined}
         onOpenRoles={rolesOwner ? openRoles : undefined}
         onPractice={viewer === 'player' && owner ? practice.open : undefined} section={gladiatorSection} onSection={setGladiatorSection}

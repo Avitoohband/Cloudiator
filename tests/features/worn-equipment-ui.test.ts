@@ -25,6 +25,7 @@ vi.mock('react', async importOriginal => ({
   },
   useId: () => `picker-${hooks.index++}`,
   useCallback: (callback: unknown) => callback,
+  useMemo: (factory: () => unknown) => factory(),
   useEffect: () => {},
   useLayoutEffect: () => {},
   useSyncExternalStore: (_subscribe: unknown, _read: unknown, serverRead: () => unknown) => serverRead(),

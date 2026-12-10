@@ -11,8 +11,8 @@ import { looksFor } from './looks';
  */
 export type LookKind = 'banner' | 'pet' | 'skin';
 export type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>;
-/** Where a look comes from: the 1.6 Arena banner, the Supporter shop (and its page), or the season pass (its day and what the player can do now). */
-export type LookSource = { from: 'arena' } | { from: 'shop'; tab: ShopTab } | { from: 'pass'; day: number; state: 'claim' | 'later' | 'track' };
+/** Where a look comes from: the Normal look (always yours), the 1.6 Arena banner, the Supporter shop (and its page), or the season pass (its day and what the player can do now). */
+export type LookSource = { from: 'base' } | { from: 'arena' } | { from: 'shop'; tab: ShopTab } | { from: 'pass'; day: number; state: 'claim' | 'later' | 'track' };
 export type LookEntry = { key: string; kind: LookKind; name: string; choice: LooksChoice; owned: boolean; worn: boolean; source: LookSource };
 
 const skinIds = Object.keys(SKINS).filter(isSkinId);
@@ -53,7 +53,17 @@ export function lookCatalog(owner: OwnerState, pass: SeasonPass | null): LookEnt
     add({ key: id, kind: 'skin', name: SKINS[id].name, choice: { skin: id }, owned: looks.skins.includes(id), worn: looks.skin === id,
       source: reward && showPass ? passSource(pass, reward) : { from: 'shop', tab: tabForSku(sku) } });
   }
+  return sortLooks(entries);
+}
+
+/** Banners, then pets, then skins; in each kind: worn, owned, a pass reward to claim, one for later, then the shop's (a stable sort). */
+export function sortLooks(entries: readonly LookEntry[]): LookEntry[] {
   const kinds: LookKind[] = ['banner', 'pet', 'skin'];
   return kinds.flatMap(kind => entries.filter(entry => entry.kind === kind).map((entry, index) => ({ entry, index }))
     .sort((a, b) => rank(a.entry) - rank(b.entry) || a.index - b.index).map(({ entry }) => entry));
+}
+
+/** The Normal look: the skin slot's own look, always owned, worn whenever no skin is. My gladiator's Cosmetics lists it; Inventory does not. */
+export function normalLook(owner: OwnerState): LookEntry {
+  return { key: 'normal', kind: 'skin', name: 'Normal look', choice: { skin: null }, owned: true, worn: looksFor(owner).skin === null, source: { from: 'base' } };
 }

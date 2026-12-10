@@ -45,7 +45,11 @@ import {
 import type { HintRowProps } from './stat-hints';
 import { useCompactLayout } from './useCompactLayout';
 import styles from './WornEquipment.module.css';
-import { LooksBlock } from './LooksBlock';
+import { CosmeticsTab } from './CosmeticsTab';
+import cosmetics from './CosmeticsTab.module.css';
+import { lookCatalog } from './look-catalog';
+import { useNewLooks } from './new-looks';
+import type { SeasonPass } from '@/lib/api/season-pass';
 import type { ShopTab } from '../supporter/shop-tabs';
 import { saveLooks } from './looks';
 
@@ -68,7 +72,8 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 
 type Outcome = { role: 'status' | 'alert'; text: string };
 
-export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules = RULES_V2, openShop, openShowoff, refreshLooks }: {
+export function WornEquipment({ owner, gateway, refresh, clock, preview = false, onPicking, loadHelp, rules = RULES_V2, openShop, openShowoff, refreshLooks,
+  pass = null, openPass, cosmeticsRequest = 0, onCosmeticsShown }: {
   owner: OwnerState;
   rules?: Rules;
   /** The live gateway: gear commands always go online. */
@@ -88,6 +93,12 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   openShowoff?(): void;
   /** Refresh the owner's equipped Looks and the public camp immediately after a save. */
   refreshLooks?(): Promise<void>;
+  /** 2.0.3 Cosmetics: the season pass (its rewards still to claim) and the gift menu's Season pass page. */
+  pass?: SeasonPass | null;
+  openPass?(): void;
+  /** A request (from the gift menu, a coupon line, an event) to show the Cosmetics tab; `onCosmeticsShown` clears it once shown. */
+  cosmeticsRequest?: number;
+  onCosmeticsShown?(): void;
 }) {
   const { inventory } = owner;
   const worn = wornNow(owner), next = nextEquipment(owner), changed = changedSlots(owner);
@@ -100,6 +111,13 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
   const triggers = useRef<Partial<Record<EquipmentSlot, HTMLButtonElement | null>>>({});
   const [inspected, setInspected] = useState<EquipmentSlot>();
   const [open, setOpen] = useState<EquipmentSlot | null>(null);
+  /** 2.0.3 (idea 189): Gear or Cosmetics. Leaving Cosmetics (or closing it) clears the New marks. */
+  const [tab, setTab] = useState<'gear' | 'cosmetics'>(() => (cosmeticsRequest && openShop ? 'cosmetics' : 'gear'));
+  const tabsId = useId(), tabRef = useRef(tab), cosmeticsFocus = useRef(false);
+  const news = useNewLooks(owner.gladiatorId, lookCatalog(owner, null).filter(look => look.owned).map(look => look.key));
+  const seenRef = useRef(news.seen);
+  seenRef.current = news.seen; tabRef.current = tab;
+  useEffect(() => () => { if (tabRef.current === 'cosmetics') seenRef.current(); }, []);
   /** The chosen tile: a piece's id (any piece of its tile) or `REMOVE`. The card and its button always follow it. */
   const [chosen, setChosen] = useState<string | null>(null);
   /** The tile that holds the grid's one tab stop: the last one focused, else the chosen one, else the first. */
@@ -244,6 +262,24 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     setOpen(slot); setChosen(null); setStop(null); setPeek(null);
     if (!sending.current && (outcome || retry)) setStale(true);
   }
+  function chooseTab(next: 'gear' | 'cosmetics') {
+    if (next === tab) return;
+    if (tab === 'cosmetics') news.seen();
+    setOpen(null); setChosen(null); setStop(null); setPeek(null);
+    setTab(next);
+  }
+  useEffect(() => {
+    if (!cosmeticsRequest || !openShop) return;
+    setOpen(null); setChosen(null); setStop(null); setPeek(null);
+    setTab('cosmetics'); cosmeticsFocus.current = true;
+    onCosmeticsShown?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cosmeticsRequest]);
+  useEffect(() => {
+    if (tab !== 'cosmetics' || !cosmeticsFocus.current) return;
+    cosmeticsFocus.current = false;
+    document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false });
+  }, [tab]);
   function closePicker(slot: EquipmentSlot) {
     setOpen(null); setChosen(null); setStop(null); setPeek(null); setFocusTo(slot);
   }
@@ -434,6 +470,23 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
       <h3 id={headingId}>Worn equipment</h3>
       {load && <p className={[load.load > load.capacity ? styles.over : '', loadHelp?.className ?? ''].join(' ').trim() || undefined} {...loadHelp?.row}>{loadHelp?.label ?? 'Load'} <strong>{statText(load.load)} / {statText(load.capacity)}</strong>{loadIsNext ? ' (next slot)' : ''}</p>}
     </div>
+    {openShop && <div className={cosmetics.tabs} role="tablist" aria-label="Worn equipment">
+      {(['gear', 'cosmetics'] as const).map(name => <button key={name} id={`${tabsId}-${name}`} type="button" role="tab" aria-selected={tab === name}
+        tabIndex={tab === name ? 0 : -1} data-worn-tab={name} onClick={() => chooseTab(name)}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          const next = name === 'gear' ? 'cosmetics' : 'gear';
+          chooseTab(next);
+          document.getElementById(`${tabsId}-${next}`)?.focus();
+        }}>
+        {name === 'gear' ? 'Gear' : 'Cosmetics'}{name === 'cosmetics' && tab !== 'cosmetics' && news.fresh.size > 0 && <span className={cosmetics.dot} aria-label="new" />}
+      </button>)}
+    </div>}
+    {openShop && tab === 'cosmetics' ? <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-cosmetics`}>
+      <CosmeticsTab owner={owner} preview={preview} pass={pass} fresh={news.fresh} openShop={openShop} openPass={openPass} openShowoff={openShowoff}
+        send={command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh)} />
+    </div> : <>
     <div ref={slotRow} className={inspection.slots} data-slot-row="">
       {equipmentSlots.map(slot => {
         const item = pieceOf(worn[slot]), then = pieceOf(next[slot]), changing = worn[slot] !== next[slot];
@@ -463,10 +516,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
         empty={inspected ? (worn[inspected] ? 'This equipment is unavailable.' : 'No equipment worn in this slot.')
           : wearing ? 'Choose a slot to see its stats and weight, or to change it.' : 'No equipment worn. Choose a slot to wear something from your inventory.'} />
     </div>
-    {openShop && <div className={styles.details} data-covered={covered ? '' : undefined} inert={covered}>
-      <LooksBlock owner={owner} openShop={openShop} openShowoff={openShowoff} preview={preview}
-        send={command => saveLooks(command, command => gateway.command(command), refreshLooks ?? refresh)} />
-    </div>}
+    {openShop && <p className={cosmetics.toCosmetics} data-covered={covered ? '' : undefined} inert={covered}>
+      Banners, pets and skins are in <button type="button" onClick={() => { chooseTab('cosmetics'); cosmeticsFocus.current = true; }}>Cosmetics ›</button></p>}
     {changed.length > 0 && <section className={styles.pending} aria-labelledby={pendingId} inert={covered}>
       <h4 id={pendingId}>At the next slot</h4>
       {changed.map(slot => {
@@ -482,5 +533,6 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     </section>}
     {outcome && <p ref={outcomeRef} className={`${outcome.role === 'alert' ? styles.alert : styles.message}${stale ? ` ${styles.stale}` : ''}`} role={outcome.role} tabIndex={-1} inert={covered} {...target}>{outcome.text}</p>}
     {retry && <button type="button" className={`${styles.small}${stale ? ` ${styles.stale}` : ''}`} inert={covered} {...busyProps} onClick={() => { if (attempt.current && !sending.current && !stale) void send(attempt.current, success.current); }}>Retry request</button>}
+    </>}
   </section>;
 }

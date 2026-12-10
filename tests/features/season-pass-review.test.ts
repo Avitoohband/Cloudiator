@@ -1,6 +1,6 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LooksBlock } from '../../src/features/character/LooksBlock';
+import { CosmeticsTab } from '../../src/features/character/CosmeticsTab';
 import { useSeasonPass } from '../../src/features/season-pass/useSeasonPass';
 import { ownerFixture } from '../fixtures/domain';
 
@@ -35,19 +35,14 @@ beforeEach(() => {
 });
 
 describe('Season pass review regressions', () => {
-  it('opens the regular shop from both Looks shortcuts without forwarding the click event (2.0.2: each on its page)', () => {
+  it('opens the regular shop on each look\'s page without forwarding the click event (2.0.2 pages; 2.0.3 Cosmetics)', () => {
     const openShop = vi.fn();
     const owner = { ...ownerFixture, looks: { banner: null, pet: null, owned: [], bagSlotsBought: 0 } };
-    const view = LooksBlock({ owner, send: async () => ({ ok: false, code: 'unavailable' }), openShop });
-    const shortcuts = buttons(view).filter(node => typeof node.props.children === 'string' && node.props.children.includes('in the Supporter shop'));
-    expect(shortcuts).toHaveLength(2);
-    for (const button of shortcuts) button.props.onClick?.({ type: 'click', currentTarget: {} });
-    expect(openShop.mock.calls).toEqual([['featured'], ['pets']]);
-    // The Skin row's "Supporter shop" opens the Skins page.
-    const skins = buttons(view).filter(node => node.props.children === 'Supporter shop');
-    expect(skins).toHaveLength(1);
-    skins[0].props.onClick?.({ type: 'click', currentTarget: {} });
-    expect(openShop.mock.calls.at(-1)).toEqual(['skins']);
+    const view = CosmeticsTab({ owner, send: async () => ({ ok: false, code: 'unavailable' }), openShop });
+    const label = (node: ReactElement<ClickProps>) => (node.props as { 'aria-label'?: string })['aria-label'] ?? '';
+    const shop = (name: string) => buttons(view).find(node => label(node) === `${name}: see it in the Supporter shop`);
+    for (const name of ['Supporter Banner', 'Camp dog', 'Ashroad Ronin', 'Yule Night Watch']) shop(name)?.props.onClick?.({ type: 'click', currentTarget: {} });
+    expect(openShop.mock.calls).toEqual([['featured'], ['pets'], ['skins'], ['featured']]);
   });
 
   it('keeps the selected pass on a transient read failure and clears it when the account changes', async () => {

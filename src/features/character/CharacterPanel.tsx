@@ -1,5 +1,6 @@
 'use client';
 
+import type { SeasonPass } from '@/lib/api/season-pass';
 import { menuZoom } from '../shell/menu-zoom';
 
 // The "My gladiator" menu. A player sees a summary (name, class, level, league, stamina, wallets and the activity line
@@ -178,7 +179,7 @@ function SectionBox({ id, at, children }: { id: string; at: string; children: Re
 }
 
 function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRetry, titles, onOpenRoles, picking, setPicking, rules, location, hints, onPractice, gateway,
-  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks, onFriends }: {
+  refreshOwner, section, onSection, history, onWatchLive, battlePlanRequest, planRequested, onPlanShown, openShop, openShowoff, refreshLooks, seasonPass, openPass, cosmeticsRequest, onCosmeticsShown, onFriends }: {
   owner: OwnerState; slotIndex: number | null; clock: DisplayClock; fixture: boolean; stale: boolean; resting: boolean; onRetry(): void;
   titles?: TitleControls;
   onOpenRoles?(opener: HTMLElement): void;
@@ -205,6 +206,11 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
   openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
+  /** 2.0.3 Cosmetics: the season pass, its gift-menu page, and a request to show the Cosmetics tab (cleared once shown). */
+  seasonPass?: SeasonPass | null;
+  openPass?(): void;
+  cosmeticsRequest?: number;
+  onCosmeticsShown?(): void;
   onFriends?(): void;
 }) {
   const now = useNow(clock);
@@ -369,6 +375,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
       <SectionBox id="worn" at={at}>
         <WornEquipment key={`worn-${owner.gladiatorId}`} owner={owner} gateway={gateway} refresh={refreshOwner} clock={clock} preview={fixture} onPicking={setPicking} rules={rules}
           openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks}
+          pass={seasonPass} openPass={openPass} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={onCosmeticsShown}
           loadHelp={{ row: hints.hintRow('Load'), label: hints.hintLabel('Load', loadHelp, statNumbers.Load), className: styles.loadRow }} />
         <div className={styles.planner} data-build-planner="" data-covered={plannerCovered || undefined} inert={plannerCovered}>
           {fixture ? <p className="panel-notice">This preview cannot change the build.</p>
@@ -391,7 +398,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
 
 export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, clock, gateway, fixture, previewAs, previewFailed, refreshOwner, onCreate,
   resting = false, titles, rules = RULES_V2, location = null, onPractice, section, onSection, history, onWatchLive, battlePlanRequest = 0,
-  planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks, onOpenRoles, onFriends }: {
+  planRequested = false, onPlanShown, openShop, openShowoff, refreshLooks, seasonPass, openPass, cosmeticsRequest, onCosmeticsShown, onOpenRoles, onFriends }: {
   viewer: Viewer;
   session: SessionState;
   owner: OwnerState | null;
@@ -434,6 +441,11 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
   openShop?(tab?: ShopTab): void;
   openShowoff?(): void;
   refreshLooks?(): Promise<void>;
+  /** 2.0.3 Cosmetics: the season pass, its gift-menu page, and a request to show the Cosmetics tab (cleared once shown). */
+  seasonPass?: SeasonPass | null;
+  openPass?(): void;
+  cosmeticsRequest?: number;
+  onCosmeticsShown?(): void;
   onOpenRoles?(opener: HTMLElement): void;
   /** Opens Friends (Patch 2.0.2): the Overview's Friends button; without it there is none (a visitor, the fixture preview). */
   onFriends?(): void;
@@ -450,7 +462,7 @@ export function CharacterPanel({ viewer, session, owner, ownerError, slotIndex, 
       titles={titles} onOpenRoles={onOpenRoles} picking={picking} setPicking={setPicking} rules={rules} location={location} hints={hints} onPractice={onPractice} gateway={gateway}
       refreshOwner={refreshOwner} section={section ?? ownSection} onSection={onSection ?? setOwnSection} history={history}
       onWatchLive={!fixture && viewer === 'player' ? onWatchLive : undefined} battlePlanRequest={battlePlanRequest}
-      planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks}
+      planRequested={planRequested} onPlanShown={onPlanShown} openShop={openShop} openShowoff={openShowoff} refreshLooks={refreshLooks} seasonPass={seasonPass} openPass={openPass} cosmeticsRequest={cosmeticsRequest} onCosmeticsShown={onCosmeticsShown}
       onFriends={onFriends} />;
   }
   let joining: ReactNode;

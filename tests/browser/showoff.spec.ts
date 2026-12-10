@@ -1,3 +1,4 @@
+import { openCosmetics, openSection } from './section-helpers';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 import type { ProfileRead } from '../../src/lib/api/reads';
@@ -7,7 +8,6 @@ import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { routeLiveReads, seedSession } from './live-routes';
 import { openMenu, quietArrivals } from './shell-helpers';
 import { withinPhone } from './items-flow';
-import { openSection } from './section-helpers';
 
 async function showoffFlow(context: BrowserContext) {
   const user = await seedSession(context);
@@ -126,8 +126,8 @@ test.describe('Showoff fixture preview', () => {
   test('Looks opens the owner Showoff card and returns focus after Close and Escape (fixture Showoff)', async ({ page, context }) => {
     await quietArrivals(context); await page.setViewportSize({ width: 360, height: 780 });
     await page.goto('/game/?mode=fixture&looks=supporter');
-    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
-    const button = menu.getByRole('region', { name: 'Looks', exact: true }).getByRole('button', { name: '✦ Open my Showoff card', exact: true });
+    const menu = await openMenu(page, 'My gladiator');
+    const button = (await openCosmetics(menu)).getByRole('button', { name: '✦ Open my Showoff card', exact: true });
     await expect(button).toBeVisible();
     const box = (await button.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44);

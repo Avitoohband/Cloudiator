@@ -1,0 +1,44 @@
+/* My gladiator › Worn equipment › Cosmetics (2.0.3, idea 189), after the approved mockup of 2026-12-10. */
+.tabs { display: inline-flex; gap: 0; margin: .25rem 0 .75rem; padding: 3px; border: 1px solid #4b4345; border-radius: 8px; background: #1d1a1d; }
+.tabs button { position: relative; min-height: 36px; padding: 0 1rem; border: 0; border-radius: 6px; background: transparent; color: #d6d0c6;
+  font: 700 .95rem/1 Georgia, 'Times New Roman', serif; cursor: pointer; }
+.tabs button[aria-selected=true] { background: #e6b450; color: #1b1410; }
+.tabs button:focus-visible, .cosmetics button:focus-visible, .toCosmetics button:focus-visible { outline: 2px solid #f2ce82; outline-offset: 2px; }
+.dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #ff7a5c; }
+.toCosmetics { margin: 1rem 0 0; padding-top: .75rem; border-top: 1px solid #4a4136; color: #c5bba8; font-size: .88rem; }
+.toCosmetics button { min-height: 44px; padding: 0 .25rem; border: 0; background: transparent; color: #f2ce82; font: inherit; font-weight: 600; cursor: pointer; }
+
+.cosmetics { display: grid; gap: .75rem; color: #e9e0cf; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.slot { display: grid; justify-items: center; gap: 2px; text-align: center; min-width: 0; }
+.slotArt { display: grid; place-items: center; width: 100%; height: 64px; overflow: hidden; border: 1.5px solid #8f97ad; border-radius: 8px; background: #1a1d28; color: #8f97ad; }
+.slot b { font-size: .88rem; }
+.slot small { max-width: 100%; color: #bdb6ad; font-size: .8rem; line-height: 1.2; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chips button { min-height: 36px; padding: 0 .8rem; border: 1px solid #5a5052; border-radius: 999px; background: #2b2527; color: #f1e7d3; font: 600 .85rem/1 system-ui, sans-serif; cursor: pointer; }
+.chips button[aria-pressed=true] { border-color: #e6b450; background: #3a2e22; color: #e6b450; }
+.notice, .error { margin: 0; font-size: .85rem; }
+.notice { color: #bff0cf; }
+.notice:empty { display: none; }
+.error { color: #ffb4aa; }
+.group { display: grid; gap: .5rem; }
+.group h5 { margin: .25rem 0 0; color: #e6b450; font: 700 .95rem/1.2 Georgia, 'Times New Roman', serif; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .5rem; }
+.card { position: relative; display: grid; grid-template-rows: 68px auto auto 1fr; gap: 3px; min-width: 0; padding: .5rem; border: 1px solid #4b4345; border-radius: 8px; background: #221d20; }
+.card[data-worn] { border-color: #7fd39a; background: #1d2a22; }
+.card[data-off] { opacity: .78; }
+.card strong { font-size: .86rem; line-height: 1.2; overflow-wrap: anywhere; }
+.card small { color: #bdb6ad; font-size: .76rem; line-height: 1.25; }
+.art { display: grid; place-items: center; height: 100%; overflow: hidden; border-radius: 6px; background: #171519; }
+.flag { font-size: 28px; }
+.new { position: absolute; top: 6px; left: 6px; z-index: 1; padding: 2px 5px; border-radius: 4px; background: #e6b450; color: #1b1410; font: 800 .66rem/1 system-ui, sans-serif; }
+.action { display: flex; flex-wrap: wrap; align-items: center; align-self: end; gap: 4px 6px; margin-top: 3px; }
+.action button { min-height: 36px; padding: 0 .6rem; border: 1px solid #5a5052; border-radius: 7px; background: #3a3132; color: #f1e7d3; font: 700 .82rem/1 system-ui, sans-serif; cursor: pointer; }
+.action .primary { border-color: #e6b450; background: #e6b450; color: #1b1410; }
+.action .quiet { border-color: #5b6075; background: transparent; color: #d6d0c6; font-weight: 600; }
+.action button[aria-disabled=true] { opacity: .65; cursor: wait; }
+.wearing { color: #bff0cf; font-size: .82rem; font-weight: 700; }
+.lock { color: #bdb6ad; font-size: .8rem; }
+.foot { margin: 0; color: #bdb6ad; font-size: .82rem; }
+.showoff { justify-self: start; min-height: 44px; padding: .4rem .65rem; border: 1px solid #d5ac59; border-radius: 4px; background: #29251e; color: #f2ce82; font: inherit; font-size: .85rem; cursor: pointer; }

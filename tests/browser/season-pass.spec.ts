@@ -1,10 +1,10 @@
+import { cosmeticsPanel, openCosmetics, openSection, wornSlot } from './section-helpers';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
 import { PAYMENT_CATALOG, SUPABASE_URL, emptyWorld, isPresence, routeLiveReads, seedSession } from './live-routes';
 import { campReady, expectOwnerShown, openMenu } from './shell-helpers';
 import { noHorizontalScroll } from './a11y-helpers';
-import { openSection } from './section-helpers';
 import { watchSyncPoll } from './sync-poll';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import type { OrderStatus } from '../../supabase/functions/_shared/contracts/payments';
@@ -173,10 +173,11 @@ test.describe('Season pass in the live camp', () => {
     expect(looksSent().at(-1)).toMatchObject({ banner: 'none' });
     expect(looksSent()).toHaveLength(2);
     await panel(page).getByRole('button', { name: 'All your banners, pets and skins: My gladiator › Cosmetics ›', exact: true }).click();
-    const banner = page.getByRole('group', { name: 'Banner', exact: true }).getByRole('button', { name: 'Oak banner' });
-    await expect(banner).toHaveAttribute('aria-pressed', 'false');
-    await banner.click();
-    await expect(banner).toHaveAttribute('aria-pressed', 'true');
+    const looks = cosmeticsPanel(page);
+    await expect(looks).toBeVisible();
+    await expect(looks.getByRole('heading', { name: 'Cosmetics', exact: true })).toBeFocused();
+    await looks.getByRole('button', { name: 'Wear, Oak banner', exact: true }).click();
+    await expect(wornSlot(looks, 'banner')).toContainText('Oak banner');
     expect(server.commands.some(command => command.kind === 'claim-daily-reward')).toBe(false);
   });
 
@@ -283,9 +284,9 @@ test.describe('Season pass in the live camp', () => {
     await page.clock.install();
     const sync = await watchSyncPoll(page);
     const server = await setup(page, { progress: 21, status: 'paid', equipped: true, now: START + 21 * DAY });
-    const looks = (await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment')).getByRole('region', { name: 'Looks', exact: true });
-    await expect(looks.getByRole('button', { name: 'Ember banner' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(looks.getByRole('button', { name: 'Ember hound' })).toHaveAttribute('aria-pressed', 'true');
+    const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
+    await expect(wornSlot(looks, 'banner')).toContainText('Ember banner');
+    await expect(wornSlot(looks, 'pet')).toContainText('Ember hound');
     const hound = () => page.evaluate(() => window.__cloudiatorCamp?.state()?.pets.some(pet => pet.frame.startsWith('pet-ember-hound/')) ?? false);
     await expect.poll(hound).toBe(true);
     await looks.getByRole('button', { name: /Open my Showoff card/ }).click();
@@ -298,9 +299,10 @@ test.describe('Season pass in the live camp', () => {
     server.setStatus('refunded');
     await sync.nextSyncPoll();
     await expect.poll(() => server.live.count('owner_state')).toBeGreaterThan(ownerReads);
-    await expect(looks.getByRole('button', { name: 'Ember banner' })).toHaveCount(0);
-    await expect(looks.getByRole('button', { name: 'Ember hound' })).toHaveCount(0);
-    await expect(looks.getByRole('button', { name: 'Oak banner' })).toBeVisible();
+    await expect(wornSlot(looks, 'banner')).toContainText('None');
+    await expect(wornSlot(looks, 'pet')).toContainText('None');
+    await expect(looks.getByRole('button', { name: /^(Wear|Take off), Ember/ })).toHaveCount(0);
+    await expect(looks.getByRole('button', { name: 'Wear, Oak banner', exact: true })).toBeVisible();
     await expect.poll(hound).toBe(false);
     await looks.getByRole('button', { name: /Open my Showoff card/ }).click();
     await expect(showoff.locator('[data-showoff-banner]')).toHaveCount(0);
@@ -311,8 +313,8 @@ test.describe('Season pass in the live camp', () => {
   for (const [shortcut, tab] of [['Supporter Banner', 'Featured'], ['Camp dog', 'Pets']] as const) {
     test(`the ${shortcut} shortcut opens the regular shop during a pass sale`, async ({ page }) => {
       await setup(page);
-      const looks = (await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment')).getByRole('region', { name: 'Looks', exact: true });
-      await looks.getByRole('button', { name: `${shortcut}: in the Supporter shop ›`, exact: true }).click();
+      const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
+      await looks.getByRole('button', { name: `${shortcut}: see it in the Supporter shop`, exact: true }).click();
       const shop = page.getByRole('region', { name: 'Supporter shop' });
       await expect(shop.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true');
       await expect(shop.getByRole('article', { name: shortcut, exact: true })).toBeVisible();
@@ -354,9 +356,9 @@ test.describe('Season pass in the live camp', () => {
     await expect(panel(page).getByRole('button', { name: 'Claim reward, Ember banner' })).toHaveCount(0);
     await panel(page).getByRole('tab', { name: 'Free track', exact: true }).click();
     await panel(page).getByRole('button', { name: 'All your banners, pets and skins: My gladiator › Cosmetics ›', exact: true }).click();
-    const banner = page.getByRole('group', { name: 'Banner', exact: true });
-    await expect(banner.getByRole('button', { name: 'Oak banner' })).toBeVisible();
-    await expect(banner.getByRole('button', { name: 'Ember banner' })).toHaveCount(0);
+    const looks = cosmeticsPanel(page);
+    await expect(looks.getByRole('button', { name: 'Wear, Oak banner', exact: true })).toBeVisible();
+    await expect(looks.getByRole('button', { name: /^(Wear|Take off), Ember banner/ })).toHaveCount(0);
   });
 
   test('a visitor previews the offered rewards and sign-in when checkout is paused', async ({ page }) => {

@@ -48,3 +48,15 @@ export async function openShops(page: Page): Promise<Locator> {
   const menu = await openMenuSection(page, 'Inventory and shops', 'Shops');
   return menu.getByRole('region', { name: 'Shops', exact: true });
 }
+
+/** 2.0.3 (idea 189): My gladiator › Worn equipment's Cosmetics tab, where the looks live now (the old Looks block's place). */
+export const cosmeticsPanel = (scope: Locator | Page) => scope.getByRole('tabpanel', { name: 'Cosmetics', exact: true });
+/** Opens the Cosmetics tab of My gladiator's Worn equipment and returns its panel. */
+export async function openCosmetics(menu: Locator): Promise<Locator> {
+  const worn = await openSection(menu, 'Worn equipment');
+  await worn.getByRole('tab', { name: /^Cosmetics/ }).click();
+  await expect(cosmeticsPanel(worn)).toBeVisible();
+  return cosmeticsPanel(worn);
+}
+/** A Cosmetics slot (Skin, Banner, Pet) and the name it shows. */
+export const wornSlot = (panel: Locator, kind: 'skin' | 'banner' | 'pet') => panel.locator(`[data-worn-slot="${kind}"]`);

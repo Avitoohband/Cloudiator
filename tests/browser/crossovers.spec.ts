@@ -1,8 +1,8 @@
+import { cosmeticsPanel, openSection, wornSlot } from './section-helpers';
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 import { noHorizontalScroll } from './a11y-helpers';
 import { SLOT_MS, SUPABASE_URL, routeLiveReads, seedSession, type LiveData } from './live-routes';
 import { openMenu, quietArrivals } from './shell-helpers';
-import { openSection } from './section-helpers';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 
 const sku = 'skin:copper-lantern';
@@ -152,8 +152,8 @@ test.describe('limited-time skins and titles', () => {
     await expect(panel).toContainText('Lantern Vigil has ended.');
     await expect(panel).toContainText('You keep the skins you bought and the titles you earned.');
     await panel.getByRole('button', { name: 'View in Looks', exact: true }).click();
-    const looks = page.getByRole('region', { name: 'Looks', exact: true });
-    await expect(looks.getByRole('button', { name: 'Copper Lantern', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const looks = cosmeticsPanel(page);
+    await expect(wornSlot(looks, 'skin')).toContainText('Copper Lantern');
     const shop = await eventShop(page);
     await expect(shop.getByRole('button', { name: 'Preview Copper Lantern', exact: true })).toHaveCount(0);
     await expect(shop.getByRole('button', { name: /Buy Copper Lantern/ })).toHaveCount(0);

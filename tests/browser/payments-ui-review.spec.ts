@@ -1,7 +1,7 @@
+import { openCosmetics, openSection, shownSection } from './section-helpers';
 import { test, expect } from './fixtures';
 import { openShopTab, shopTab, supporterFlow } from './supporter-helpers';
 import { closeMenu, openMenu } from './shell-helpers';
-import { openSection, shownSection } from './section-helpers';
 import { watchSyncPoll } from './sync-poll';
 import { SUPABASE_URL } from './live-routes';
 import { LOOK_PREVIEW } from '../../src/features/character/look-change';
@@ -24,8 +24,8 @@ test.describe('payments UI review regressions', () => {
     const flow = await supporterFlow(context, { status: trigger === 'return' ? 'failed' : undefined });
     await page.goto(trigger === 'return' ? `/game/?supporter=return&order=${flow.orderId}` : '/game/');
     if (trigger === 'Looks link') {
-      const own = await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment');
-      await own.getByRole('button', { name: 'Supporter Banner: in the Supporter shop ›', exact: true }).click();
+      const own = await openCosmetics(await openMenu(page, 'My gladiator'));
+      await own.getByRole('button', { name: 'Supporter Banner: see it in the Supporter shop', exact: true }).click();
     }
     const menu = page.getByRole('dialog', { name: 'Inventory and shops', exact: true }); await expect(shownSection(menu)).toHaveText('Supporter shop');
     await closeMenu(page); const reopened = await openMenu(page, 'Inventory and shops'); await expect(shownSection(reopened)).toHaveText('Inventory');
@@ -66,14 +66,14 @@ test.describe('payments UI review regressions', () => {
   test('a saved Looks choice with a failed refresh is not reported as unsaved', async ({ page, context }) => {
     const flow = await supporterFlow(context, { owned: ['camp-dog'] }); let fail = false;
     await context.route(`${SUPABASE_URL}/rest/v1/owner_state*`, route => fail ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, body: '{}' }) : route.fallback());
-    await page.goto('/game/'); const looks = (await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment')).getByRole('region', { name: 'Looks', exact: true });
-    fail = true; await looks.getByRole('button', { name: 'Camp dog', exact: true }).click();
+    await page.goto('/game/'); const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
+    fail = true; await looks.getByRole('button', { name: 'Wear, Camp dog', exact: true }).click();
     await expect.poll(() => flow.commands.filter(command => command.kind === 'set-looks').length).toBe(1);
     await expect(looks).not.toHaveAttribute('aria-busy', 'true'); await expect(looks).not.toContainText('Your Looks could not be saved. Try again.'); fail = false;
   });
   test('Looks in fixture preview uses the existing preview notice', async ({ page }) => {
-    await page.goto('/game/?mode=fixture'); const looks = (await openSection(await openMenu(page, 'My gladiator'), 'Worn equipment')).getByRole('region', { name: 'Looks', exact: true });
-    await looks.getByRole('group', { name: 'Banner', exact: true }).getByRole('button', { name: 'None', exact: true }).click();
+    await page.goto('/game/?mode=fixture&looks=supporter'); const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
+    await looks.getByRole('button', { name: 'Take off, Supporter Banner', exact: true }).click();
     await expect(looks.getByRole('status')).toHaveText(LOOK_PREVIEW); await expect(looks).not.toContainText('Your Looks could not be saved.');
   });
 

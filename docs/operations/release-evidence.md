@@ -1946,4 +1946,10 @@ welcome gift plan `27bb237`, final review fixes `41a839e8`, the item grid scroll
   of the patch should conclude it"): one transaction posted patch note message 17 ("Patch 2.0.3: a welcome gift", two short
   paragraphs) and recorded 2.0.3 in Patch history with the changelog's two lines (longest 204 characters). The changelog's
   2.0.3 section stays in progress: the rest of 2.0.3 joins it, and the patch video concludes it.
-- **Not yet done** (each needs Avi's go): the Wiki gift section and the Future Updates move, the Meta and Google games ads.
+- **Game Info published 2026-12-10** (Avi: "Publish both now", after reviewing the list): from the live documents (Wiki v20,
+  Future Updates v8), not the repo drafts, which held stray carriage returns in four Wiki topics. Wiki v22 (25 topics, 25,670
+  bytes) adds the welcome gift to Start in camp; Future Updates v10 (36 plans, 10,850 bytes) adds One place for your potions,
+  account-bound gear in Marketplace › Sell, Sort up or down and Easier parties, gives More pets the tiny dinosaur, and drops
+  Drink stamina potions automatically (now in the Potions place); the welcome gift is not listed. The repo drafts now equal
+  the published documents; `game-info.spec.ts` 52 passed.
+- **Not yet done:** the Meta and Google games ads.

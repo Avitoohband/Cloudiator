@@ -1,5 +1,7 @@
 # Wiki changes to make when 2.0.3 ships
 
+**Applied 2026-12-10 06:2x UTC (Avi: "Publish both now"):** Wiki v22 carries the Welcome gift sentences in Start in camp; Future Updates v10 (36 plans) dropped the `welcome-gift` entry. `wiki.draft.json` and `future-updates.draft.json` now equal the published documents.
+
 The Wiki explains live features only. Apply this copy at the release that makes the welcome gift live (the database update M56, the
 game-command function and the client with the Welcome gift card), on Avi's go. Measured on the Wiki draft of 9 December
 (`wiki.draft.json`, 25 topics, 25,126 bytes): the addition below keeps 25 topics and stays far under the 40,000-byte limit.

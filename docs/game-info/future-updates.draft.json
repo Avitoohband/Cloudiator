@@ -2,101 +2,190 @@
   "entries": [
     {
       "id": "crossovers",
-      "title": "Limited-time skins and titles",
       "body": "Limited-time events offer skins to buy and titles to earn. The first, Lantern Vigil, starts soon and runs for 14 days with the Copper Lantern skin and the Vigil Keeper title. You keep the skins you buy and the titles you earn after an event ends. Skins change appearance only.",
-      "patch": "2.0"
+      "patch": "2.0",
+      "title": "Limited-time skins and titles"
     },
     {
       "id": "forge-materials",
-      "title": "Forge materials and armor upgrades",
       "body": "Forge materials such as copper and iron will come from expeditions and other places. Use them at the Forge to take your gear further, and upgrade armor there too, not only weapons. Details come later.",
-      "patch": "2.1"
+      "patch": "2.1",
+      "title": "Forge materials and armor upgrades"
     },
     {
       "id": "halloween",
-      "title": "Halloween and more seasonal events",
       "body": "Camp gets Halloween decorations, which you can turn off in Settings like the Christmas theme. More seasonal events follow through the year.",
-      "patch": "2.1"
+      "patch": "2.1",
+      "title": "Halloween and more seasonal events"
     },
     {
       "id": "guilds",
-      "title": "Guilds and guild raids",
       "body": "Create or join a guild with other players. Once guilds arrive, guild raids let a guild take on a raid together. Details come later.",
-      "patch": "2.1"
+      "patch": "2.1",
+      "title": "Guilds and guild raids"
     },
     {
       "id": "crossover-events",
-      "title": "Crossover events",
       "body": "Limited-time crossover events with other games, creators or brands, each one only once a partner agrees. Event skins change appearance only, and you keep the skins you buy and the titles you earn.",
-      "patch": "2.1"
+      "patch": "2.1",
+      "title": "Crossover events"
     },
     {
       "id": "prize-draws",
-      "title": "Prize draws for pets and skins",
       "body": "Every few weeks or months, a free prize draw will give a few players codes for pets and skins. You earn your chance by playing; no purchase is needed. Details come later.",
-      "patch": "2.1"
+      "patch": "2.1",
+      "title": "Prize draws for pets and skins"
     },
     {
       "id": "more-ludus-nimbus-bots",
-      "title": "More Ludus Nimbus gladiators",
-      "body": "New Ludus Nimbus gladiators at higher levels will join parties and Arena nights for the level 15 to 30 dungeons, The Deep and raids."
+      "body": "New Ludus Nimbus gladiators at higher levels will join parties and Arena nights for the level 15 to 30 dungeons, The Deep and raids.",
+      "title": "More Ludus Nimbus gladiators"
     },
     {
       "id": "cleaner-menus",
-      "title": "Cleaner menus",
-      "body": "Menus will be bigger and roomier: one main button on each card with the rest under More, short text with the details folded away, and Back and Next that say where they go."
+      "body": "Menus will be bigger and roomier: one main button on each card with the rest under More, short text with the details folded away, and Back and Next that say where they go.",
+      "title": "Cleaner menus"
     },
     {
       "id": "more-pets",
-      "title": "More pets",
       "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog: a little bat, a winged cat and a tiny dinosaur for $3.99 each, and a fluffy cloud calf that floats above the ground for $4.99. Like every paid item, they give no combat bonus.",
-      "patch": "2.1"
-    },
-    {
-      "id": "named-pets",
-      "title": "Name your pet",
-      "body": "You name your pet when you buy it, free; if you already have one, Looks asks you to name it. A pet name tag from the Supporter shop, 150 renown, renames it. Click any pet in camp to see its name, its owner and what it has to say. The camp's own cats, dogs, rabbits and birds leave, so every pet in camp belongs to a player.",
-      "patch": "2.1"
-    },
-    {
-      "id": "red-tail-secret",
-      "title": "Something with a red tail",
-      "body": "Something with a red tail hides near the camp. Those with sharp eyes may be rewarded.",
-      "patch": "2.1"
-    },
-    {
-      "id": "house-cosmetics",
-      "title": "Decorations for your home",
-      "body": "A Home tab in the Supporter shop with furniture, wall banners, rugs, and roof and door styles that show in your gladiator's home. Like every paid item, they give no combat bonus.",
-      "patch": "2.1"
-    },
-    {
-      "id": "weapon-skins",
-      "title": "Weapon skins",
-      "body": "New looks for your weapon in the Supporter shop, $2.49 each and yours to keep. A weapon skin changes only how the weapon looks in camp, fights and replays; its stats stay the same, and it gives no combat bonus.",
-      "patch": "2.1"
-    },
-    {
-      "id": "gear-colors",
-      "title": "Colors for your gear, skins and pets",
-      "body": "Dye your worn armor or your weapon bronze, shining silver, white, black, blue, platinum and more, for 30 days: $0.99 or 200 renown, or a pack of 3 for $1.99. Colors for skins are yours to keep, $1.99 each. Pets get colors too, yours to keep, $1.99 each. Colors change looks only.",
-      "patch": "2.1"
-    },
-    {
-      "id": "new-gear-looks",
-      "title": "New armors and weapons with their own looks",
-      "body": "Chainward and Chainstep gear will get their own look, different from iron, and new armors and weapons will each look different.",
-      "patch": "2.1"
+      "patch": "2.1",
+      "title": "More pets"
     },
     {
       "id": "axe-polearm",
-      "title": "A polearm with an axe head",
-      "body": "A new two-handed weapon: a long polearm topped with an axe head."
+      "body": "A new two-handed weapon: a long polearm topped with an axe head.",
+      "title": "A polearm with an axe head"
     },
     {
       "id": "town-and-marriage",
-      "title": "A town of homes, and marriages",
-      "body": "Later: a town where you can see every gladiator's home, and gladiators can marry each other. A wedding costs money and brings special titles and looks."
+      "body": "Later: a town where you can see every gladiator's home, and gladiators can marry each other. A wedding costs money and brings special titles and looks.",
+      "title": "A town of homes, and marriages"
+    },
+    {
+      "id": "more-game-sounds",
+      "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music.",
+      "title": "More sounds in the game"
+    },
+    {
+      "id": "bug-fix-notices",
+      "body": "When you enter the game, a short line at the top will tell you about a bug we know of, or one we just fixed. Close it with the X; each notice goes away after a few hours.",
+      "patch": "2.0.3",
+      "title": "Notices about bugs and fixes"
+    },
+    {
+      "id": "quicker-buttons-2-0-3",
+      "body": "The stamina notice will offer Drink a stamina potion when you have one, so your gladiator can do his plan instead of resting. My gladiator › Attributes and stats will always have a button to the attribute planner. Save Prince Tavin will let you read the story again, part by part.",
+      "patch": "2.0.3",
+      "title": "Quicker buttons"
+    },
+    {
+      "id": "schedule-picture-tiles",
+      "body": "Choosing Morning, Afternoon or Evening will show picture tiles instead of a list: the Arena, an expedition, the dragon of the Cinder Aerie and more. Each tile says what your gladiator does there and what items, gold and XP he can get.",
+      "patch": "2.1",
+      "title": "Pictures for your day plans"
+    },
+    {
+      "id": "friend-search",
+      "body": "The Friends menu will get a search box that suggests gladiator names as you type, so you can add a friend in a few clicks.",
+      "patch": "2.1",
+      "title": "Search for friends"
+    },
+    {
+      "id": "message-filters",
+      "body": "Messages and Notifications will get filters, so you can show only admin messages, patch notes, receipts or other kinds. An Invitations filter will show every friend, party, spar and raid invite in one place, ready to accept or decline, and a Player messages filter will show messages between players.",
+      "patch": "2.1",
+      "title": "Filters for Messages and Notifications"
+    },
+    {
+      "id": "events-tab",
+      "body": "Activities that don't run every day, such as The Cinder Aerie and tournaments, will move out of the daily schedule into their own tab. Switch one on to sign up. On the day, you'll get a notice that your gladiator goes there instead of his usual plan.",
+      "patch": "2.1",
+      "title": "An Events tab"
+    },
+    {
+      "id": "entry-5cade841-58b0-4c7c-97d9-b5af84ee2788",
+      "body": "You name your pet when you buy it, free; if you already have one, Looks asks you to name it. A pet name tag from the Supporter shop, 150 renown, renames it. Click any pet in camp to see its name, its owner and what it has to say. The camp's own cats, dogs, rabbits and birds leave, so every pet in camp belongs to a player.",
+      "patch": "2.1",
+      "title": "Name your pet"
+    },
+    {
+      "id": "entry-3f41434a-94bc-45e3-9138-d68e2a5bedc9",
+      "body": "Something with a red tail hides near the camp. Those with sharp eyes may be rewarded.",
+      "patch": "2.1",
+      "title": "Something with a red tail"
+    },
+    {
+      "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",
+      "body": "A Home tab in the Supporter shop with furniture, wall banners, rugs, and roof and door styles that show in your gladiator's home. Like every paid item, they give no combat bonus.",
+      "patch": "2.1",
+      "title": "Decorations for your home"
+    },
+    {
+      "id": "entry-8bcfd9ed-5000-43de-a959-9c2832006b68",
+      "body": "New looks for your weapon in the Supporter shop, $2.49 each and yours to keep. A weapon skin changes only how the weapon looks in camp, fights and replays; its stats stay the same, and it gives no combat bonus.",
+      "patch": "2.1",
+      "title": "Weapon skins"
+    },
+    {
+      "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",
+      "body": "Dye your worn armor or your weapon bronze, shining silver, white, black, blue, platinum and more, for 30 days: $0.99 or 200 renown, or a pack of 3 for $1.99. Colors for skins are yours to keep, $1.99 each. Pets get colors too, yours to keep, $1.99 each. Colors change looks only.",
+      "patch": "2.1",
+      "title": "Colors for your gear, skins and pets"
+    },
+    {
+      "id": "entry-b75d9b53-a773-4bc0-855c-ef19e7e67fee",
+      "body": "Chainward and Chainstep gear will get their own look, different from iron, and new armors and weapons will each look different.",
+      "patch": "2.1",
+      "title": "New armors and weapons with their own looks"
+    },
+    {
+      "id": "entry-cf1ae480-1413-4936-9c9b-bbd777577de0",
+      "body": "Hover an attribute in any menu to see what it does and which stats it changes. Hover a stat to see where every point comes from: each attribute with its calculation, and every other bonus such as gear, upgrades and titles, with the total.",
+      "patch": "2.0.3",
+      "title": "Full help on attributes and stats"
+    },
+    {
+      "id": "entry-c817605d-7a71-488c-9acf-be6065eaca08",
+      "body": "We will announce prize draws in the game and in our WhatsApp group. Press Join the draw in the game to enter; it is free, one entry per player. Winners are announced in the game and the group, and their prize codes arrive in Messages, ready for Redeem a code.",
+      "patch": "2.0.3",
+      "title": "Free draws with prize codes"
+    },
+    {
+      "id": "entry-2f272fdf-0810-465b-95bd-a13df122e4f3",
+      "body": "A new skin is coming to the Supporter shop: all black, with dark clothes, a black hoodie and sharp edges.",
+      "patch": "2.0.3",
+      "title": "A new all-black skin"
+    },
+    {
+      "id": "entry-39818f18-e5da-4393-ac74-7e9a9e61e150",
+      "body": "An eye button next to the Daily reward gift will move the camera to your gladiator and mark him in the camp.",
+      "patch": "2.0.3",
+      "title": "Find your gladiator in one tap"
+    },
+    {
+      "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
+      "body": "A History tab in the Marketplace will list your past listings: what sold and for how much, and what was cancelled or expired.",
+      "patch": "2.0.3",
+      "title": "Marketplace history"
+    },
+    {
+      "id": "entry-8f246cf9-1fc9-4dfa-9e02-0a18b2893d67",
+      "body": "Your rotation will cover a whole week, Sunday to Saturday, with one plan for each day of the game's calendar. Day plans will show that week as a calendar, with your one-time changes on top, so you can see your gladiator's whole week at a glance.",
+      "patch": "2.1",
+      "title": "A week calendar for your schedule"
+    },
+    {
+      "id": "entry-4765579a-50c8-4449-b1a1-011744ec16fc",
+      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
+      "patch": "2.0.3",
+      "title": "The Cinder Aerie without friends"
+    },
+    {
+      "id": "entry-721694f6-3af7-49ba-842d-3e2748f99224",
+      "body": "A new Activities menu shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
+      "patch": "2.0.3",
+      "title": "An Activities menu"
     },
     {
       "id": "auto-stamina-potions",
@@ -105,110 +194,9 @@
       "patch": "2.0.3"
     },
     {
-      "id": "more-game-sounds",
-      "title": "More sounds in the game",
-      "body": "Menus, shops, purchases, rewards and friend requests will get their own sounds and music."
-    },
-    {
-      "id": "bug-fix-notices",
-      "title": "Notices about bugs and fixes",
-      "body": "When you enter the game, a short line at the top will tell you about a bug we know of, or one we just fixed. Close it with the X; each notice goes away after a few hours.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "stat-help-everywhere",
-      "title": "Full help on attributes and stats",
-      "body": "Hover an attribute in any menu to see what it does and which stats it changes. Hover a stat to see where every point comes from: each attribute with its calculation, and every other bonus such as gear, upgrades and titles, with the total.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "free-draw",
-      "title": "Free draws with prize codes",
-      "body": "We will announce prize draws in the game and in our WhatsApp group. Press Join the draw in the game to enter; it is free, one entry per player. Winners are announced in the game and the group, and their prize codes arrive in Messages, ready for Redeem a code.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "edgy-skin",
-      "title": "A new all-black skin",
-      "body": "A new skin is coming to the Supporter shop: all black, with dark clothes, a black hoodie and sharp edges.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "find-my-gladiator",
-      "title": "Find your gladiator in one tap",
-      "body": "An eye button next to the Daily reward gift will move the camera to your gladiator and mark him in the camp.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "market-history",
-      "title": "Marketplace history",
-      "body": "A History tab in the Marketplace will list your past listings: what sold and for how much, and what was cancelled or expired.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "weekly-calendar",
-      "title": "A week calendar for your schedule",
-      "body": "Your rotation will cover a whole week, Sunday to Saturday, with one plan for each day of the game's calendar. Day plans will show that week as a calendar, with your one-time changes on top, so you can see your gladiator's whole week at a glance.",
-      "patch": "2.1"
-    },
-    {
-      "id": "quicker-buttons-2-0-3",
-      "title": "Quicker buttons",
-      "body": "The stamina notice will offer Drink a stamina potion when you have one, so your gladiator can do his plan instead of resting. My gladiator › Attributes and stats will always have a button to the attribute planner. Save Prince Tavin will let you read the story again, part by part.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "aerie-without-friends",
-      "title": "The Cinder Aerie without friends",
-      "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "content-guide",
-      "title": "An Activities menu",
-      "body": "A new Activities menu shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "schedule-picture-tiles",
-      "title": "Pictures for your day plans",
-      "body": "Choosing Morning, Afternoon or Evening will show picture tiles instead of a list: the Arena, an expedition, the dragon of the Cinder Aerie and more. Each tile says what your gladiator does there and what items, gold and XP he can get.",
-      "patch": "2.1"
-    },
-    {
-      "id": "easier-parties",
-      "title": "Easier parties",
-      "body": "Parties for dungeons, raids and The Cinder Aerie will get the same picture tiles. You'll pick members in fewer steps, see which friends are free in that slot and their levels, see who has joined and who is ready, and know when the party runs.",
-      "patch": "2.1"
-    },
-    {
-      "id": "friend-search",
-      "title": "Search for friends",
-      "body": "The Friends menu will get a search box that suggests gladiator names as you type, so you can add a friend in a few clicks.",
-      "patch": "2.1"
-    },
-    {
-      "id": "message-filters",
-      "title": "Filters for Messages and Notifications",
-      "body": "Messages and Notifications will get filters, so you can show only admin messages, patch notes, receipts or other kinds. An Invitations filter will show every friend, party, spar and raid invite in one place, ready to accept or decline, and a Player messages filter will show messages between players.",
-      "patch": "2.1"
-    },
-    {
-      "id": "events-tab",
-      "title": "An Events tab",
-      "body": "Activities that don't run every day, such as The Cinder Aerie and tournaments, will move out of the daily schedule into their own tab. Switch one on to sign up. On the day, you'll get a notice that your gladiator goes there instead of his usual plan.",
-      "patch": "2.1"
-    },
-    {
       "id": "bound-gear-in-sell",
       "title": "Your account-bound gear shown in Marketplace › Sell",
       "body": "Marketplace › Sell will also show your account-bound gear, such as the level 15 to 30 dungeon and raid pieces, greyed out, with a hint that says why it can't be listed, so nothing looks missing. It stays yours to wear or salvage.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "welcome-gift",
-      "title": "A welcome gift for new gladiators",
-      "body": "Every gladiator made from 9 December gets a one-time welcome gift: 3 Health potions, 3 Stamina potions and 100 gold. A Welcome gift card opens in the camp; press Claim gift and it goes straight to your bag. If you close it, it waits for your next visit.",
       "patch": "2.0.3"
     },
     {
@@ -216,6 +204,12 @@
       "title": "Sort up or down",
       "body": "Item lists get an arrow button beside Sort, in Inventory, the Shops and the Marketplace. Each sort starts in its usual order, such as the highest Damage first or names from A to Z; tap the arrow to turn the list around.",
       "patch": "2.0.3"
+    },
+    {
+      "id": "easier-parties",
+      "title": "Easier parties",
+      "body": "Parties for dungeons, raids and The Cinder Aerie will get the same picture tiles. You'll pick members in fewer steps, see which friends are free in that slot and their levels, see who has joined and who is ready, and know when the party runs.",
+      "patch": "2.1"
     }
   ]
 }

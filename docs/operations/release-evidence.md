@@ -1953,3 +1953,38 @@ welcome gift plan `27bb237`, final review fixes `41a839e8`, the item grid scroll
   Drink stamina potions automatically (now in the Potions place); the welcome gift is not listed. The repo drafts now equal
   the published documents; `game-info.spec.ts` 52 passed.
 - **Not yet done:** the Meta and Google games ads.
+
+## Codes for any item, Cosmetics, sort and the Aerie fix (M57, patch 2.0.3) released — 2026-12-10
+
+Avi's go (2026-12-10 form): "Go at 19:45 Israel (Recommended)": M57, then the client, at 17:45 UTC, 20-60 minutes after the
+17:20 UTC slot cutoff (Thursday, no tournament). No Edge function changed since `41e3aea3`. Candidate `b3259e4a` (claude/2.0:
+Wear and Cosmetics small points `27ae1d7f`, SQL65 `7c3e8a2e`, M57 `1b028e98`, the Codes picker `ef6fe601`..`b3259e4a`).
+Evidence: parent `logs/p205-m57-20261210/` (generation, replay, locks), `logs/codes-picker-20261210/` (ledger, review) and
+`logs/p205-codes-release-20261210/` (go-times.txt, push, audits, Pages; the release helpers copied from the M56 release with
+hashes in copied-from.txt and adapted-hashes.txt).
+
+- **Gate** on `b3259e4a` (`npm run verify`, fake payment env, 4 browser shards): 12 of 12 stages passed (db 1,198 with the
+  Edge container unchanged, browser and production 2,936 of 2,936 case identities).
+- **Local references:** the M56 and M57 migration-only audits are equal (1,220 rows each); M57 changes no grant.
+- **Push folder:** 57 migrations from git blobs of the candidate, only M57 new against the M56 folder, no CRLF file. The
+  helper's CRLF check had counted newlines since an earlier copy (it reported 57); it now uses `tr -cd '\r'`, tested on a CR
+  file.
+- **Before the push 17:44:59 UTC:** last migration 20261209151038, the coupons key on `paid_catalog`, the entitlements check
+  without coded rewards, `owner_codes` and `redeem_coupon` without the season rewards, long transactions 0.
+- **M57 17:45:06-17:45:09 UTC** (`20261210122330_codes_season_rewards.sql`, push-one: dry run exactly that file, no seeds or
+  roles; history 57, none pending): AUDIT M57 MATCH (1,184 hosted vs 1,220 local, 36 platform-default, 0 findings); the hosted
+  M57 audit file equals the hosted M56 one byte for byte. Read-back 17:45:17 UTC: `coupons_sku_product_fk` on
+  `private.entitlement_products`, the widened check, both functions carry the season rewards, long transactions 0.
+- **Client 17:45:27 UTC:** release `41e3aea3..b3259e4a` (fast-forward). Pages deployment `38500cc8` succeeded at 17:48:51
+  UTC; canonical `/` and `/game/` HTML and asset paths equal the deployment's and differ from the pre-push baseline (which
+  equalled the M56 release's). The live bundle carries the Cosmetics tab and the Codes picker's text.
+  `release-gate` CI on `b3259e4a`: success (run 48608043589, 18:07 UTC).
+- **Game Info published 2026-12-10 20:05 UTC** (Avi: "Publish both now (Recommended)"): the live documents (Wiki v22,
+  Future Updates v10) equalled the files they were published from (Future Updates in jsonb's key order), so the new documents
+  were built from the repo drafts by `make-gi.mjs` with exactly the copy in `wiki-2.0.3-pending.md`. Wiki v24 (25 topics, 26,393
+  bytes) adds Confirm trip to Raids and the dragon, the sort arrow to Gear and builds and Shops and Marketplace, and Wear in
+  Cosmetics to Titles and profiles, Supporter shop and Season pass; the six topics' published carriage returns are unchanged.
+  Future Updates v12 (36 plans, 10,883 bytes) drops Sort up or down, Wear your rewards and the Aerie Confirm sentence, and
+  publishes the plans recorded on 10 December (Resting at home, the updated day-plan tiles and Aerie plans). Read-back equals
+  both files; static 65 and `game-info.spec.ts` 52 passed on the drafts.
+- **Not yet done:** the 2.0.3 patch video concludes the patch.

@@ -1,5 +1,47 @@
 # Local identity backend and migrations
 
+## Codes for the season rewards (M57, patch 2.0.3), verified locally only
+
+`20261210122330_codes_season_rewards.sql` follows M56. It is generated from the whole of `supabase/sql/65-codes-season-rewards.sql`
+(SHA-256 `914a50df147ca24fabfdf496e01ca65037f2774c2ce3f16cabad5472a82c06da`) (Avi, 2026-12-10: "should be able to generate
+everythin, lilke the dear it self"; through the question form, the Codes tab mockup "Approve, build it"). The sealed migration SHA-256
+is `ce6f9f35341b4f617e93604beb4a15035007ac6947380a96b0ca803841aaf579`. Evidence: in parent `logs/p205-m57-20261210/`.
+
+- **What changes.** `private.coupons.sku` references `private.entitlement_products(sku)` (`coupons_sku_product_fk`) in place of
+  `public.paid_catalog(sku)` (`coupons_sku_fkey`), so a code can hold any product. `entitlements_season_origin_check` accepts source
+  `coupon` beside `season-pass` for the six season rewards (Oak, Pine and Ember banners, Ember hound, Christmas deer, Winter
+  Supporter); such a grant has no access SKU, so a pass refund never takes it. `public.redeem_coupon` also writes the Winter Supporter
+  title row once (source `season-pass`, which the owner read knows). `public.season_pass_command` claims a reward the player already
+  owns without a second grant. `public.owner_codes` lists the six rewards after the shop's items (`onSale` false, `pickable` true) and
+  makes codes for them. No new table, no data, ACLs unchanged.
+- **Generation.** The labelled stack was reset to M56; fingerprint (3,053 lines), audit (1,220 rows), history (56) and registry (13)
+  matched the sealed M56 `replay2` files byte for byte. SQL65 applied once through the psql fallback (exit 0; a first attempt stopped
+  on a syntax error and rolled back, `apply-source.log`). On a second clean M56 reset (`baseline2`), the source-applied state changed
+  in exactly the three function bodies, the check and the key; audit, registry and history did not change; source lint passed. CLI
+  2.120.0 ran `db pull codes_season_rewards --local --schema public,private --diff-engine pg-delta --yes` (12:23:29 to 12:23:37 UTC,
+  image list unchanged). The draft (353 lines): drop and re-add of the key and the check, the three functions, no ACL statements.
+  The M56 Node steps ran again (`steps.mjs` and helpers, copied and hashed first, `copied-from.txt`).
+- **Completion** (`complete-m57.mjs`, hashed before its run): a provenance header, `SET local check_function_bodies = off;`, the
+  source's sections 1-5 verbatim in place of the generated statements (checked to cover them one for one; the three generated bodies
+  equal the source's character for character), then the schema reload last. 363 lines, LF.
+- **Replay.** Two clean M01-M57 resets each matched the source-applied fingerprint, audit and registry byte for byte and added
+  exactly M57 to history (57 entries). Lint passed; advisors equal M56's (126 INFO, no WARN or ERROR).
+- **Tests.** "Ships M57" (`tests/db/owner-codes.test.ts`) failed on the as-generated draft (`ships-as-generated.log`) and passed on
+  the completion (`ships-completed.log`). On M56 the four new cases failed for the right reasons (`db-red.log`). Two older cases
+  pinned SQL61's refusal of season-reward codes; Avi's decision reverses it, so they now refuse non-products. `reapplyEconomy()`
+  re-committed SQL53's `redeem_coupon` and dropped the Winter Supporter title (found when coupons ran after economy); SQL65's sections
+  3-4 are its replay block and the chain ends with it. On the full M57 reset, owner-codes, coupons, season-pass, economy,
+  access-matrix, welcome-gift and seasons passed 235/235 with the Edge runtime settled and unchanged (`green-db-replay.log`).
+- **Release** (each step needs Avi's go). Push M57 after M56 (`db push --dry-run --skip-vault --agent no --output-format json` must
+  list exactly M57, then `db push --skip-vault`; verify it in linked history), then the client (the Codes picker and the coupon
+  lines). No Edge change. Locks, measured on an M56 reset in a rolled-back transaction (`locks-m56-state.txt`): ACCESS EXCLUSIVE on
+  `private.coupons`, `public.entitlements` and `public.paid_catalog` (dropping the old key), SHARE ROW EXCLUSIVE on
+  `private.entitlement_products`, until the commit; the key and the check each read their table once (both small). While held, coupon
+  redemptions, shop reads of the catalog and every entitlement write (purchases, claims, refunds) wait. Push 20–60 minutes after a
+  slot cutoff, outside Wednesday and Saturday 17:20–20:00 UTC, with no open boundary; right before it, M28's `pg_stat_activity`
+  query (no transaction older than a few seconds, or a `lock_timeout` on the push's session). After the push, the hosted access audit
+  (`scripts/access-audit.sql`) must equal M56's: M57 changes no grant.
+
 ## The welcome gift and two more ad links (M56, patch 2.0.3), verified locally only
 
 `20261209151038_welcome_gift.sql` follows M55. It is generated from the whole of `supabase/sql/64-welcome-gift.sql` (SHA-256

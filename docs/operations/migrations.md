@@ -1,5 +1,60 @@
 # Local identity backend and migrations
 
+## Bug and fix notices, level 30 armor (M58, patch 2.0.3), verified locally only
+
+`20261211122512_bug_notices.sql` follows M57. It is generated from the whole of `supabase/sql/66-bug-notices.sql` (SHA-256
+`10e111d6395ab0e2c4555b81a6a05b67e4f05bd48087e3140d9371e1fdf26d3a`) and `supabase/sql/67-level-30-armor.sql` (SHA-256
+`d3f1ab1ef589f835ec10317080bdd4a730e2e44aeacf15d23dc86101c7386c61`), one push instead of two (Avi, 2026-12-04: "I want the player
+to feel involved with the bugs and fixes"; 2026-12-11: "the level 30 shield has the same stats as the level 27, should be better",
+then "skip questions for now. do recommendations"). The sealed migration SHA-256 is
+`e92623e01d821a0da8e786c49bd78f0932aae237b0331e0bbdbe95816e064f8a`. Evidence: in parent `logs/p205-m58-20261211/`.
+
+- **What changes.** Notices: the backend-only table `private.game_notices` (kind `bug` or `fixed`, a one-line body of 1-140
+  characters, start, end and End-now times, the author, `on delete set null`), row security with policy `backend_only` for
+  `service_role`, which alone reads, inserts and updates it; the column `public.world_revision_state.notices` (a JSON array, `[]`),
+  kept by the statement trigger `mirror_game_notices` as the 3 newest live notices; `public.world_revision` restated from SQL21 with
+  the notices still live at the read; `public.owner_notices(actor_id, mcp, input)` (list, post, end; editors only, never the MCP
+  credential; 3 live, 20 posted a UTC day) for `service_role` alone. Armor: `private.pve30_item_templates` gives Summit Shield 9.5,
+  Summit Plate 15 and Crest Boots 5.5 Common armor; `private.pve30_item_matches` accepts the original and the raised values;
+  `private.level_30_armor` and the BEFORE INSERT trigger `raise_level_30_armor` store a late grant of the original armor raised; the
+  data step raises every owned piece that still has its original armor once (Uncommon x1.15, Rare x1.30), worn pieces too, with
+  `guard_inventory_item` and `guard_reserved_item` off for that one statement and `project_changed_character` run immediately
+  before they come back on. No function is SECURITY DEFINER. The Arena is unchanged (it fights level 30 pieces with level 10 stats).
+- **Generation.** The labelled stack was reset to M57; fingerprint (3,053 lines), audit (1,220 rows), history (57) and registry (13)
+  matched the M57 baseline byte for byte (`source-reset`). SQL66 and SQL67 applied once each through the psql fallback (exit 0);
+  the source-applied state (`source-clean`: fingerprint 3,084, audit 1,227) added exactly the seven grants and the policy to the
+  audit; registry and history did not change; source lint passed. CLI 2.120.0 ran `db pull bug_notices --local --schema
+  public,private --diff-engine pg-delta --yes` (12:25:11 to 12:25:20 UTC, image list kept). The draft (323 lines) dropped and
+  re-created `world_revision`, revoked nothing from the client roles on the table or `mirror_game_notices` beyond `PUBLIC`, and had
+  no data step. The M57 Node steps ran again (copied and hashed first, `copied-from.txt`; `settle-edge.mjs`'s import path fixed).
+- **Completion** (`complete-m58.mjs`, hashed before each run; run 1 stopped on its own over-strict check and wrote nothing): a
+  provenance header, `SET local check_function_bodies = off;`, SQL66's sections 1-4 and SQL67's sections 1-5 verbatim in place of
+  the generated statements (checked to cover them one for one; the seven generated bodies equal the sources' character for
+  character), SQL67's data step included, then the schema reload last. 262 lines, LF.
+- **Replay.** Two clean M01-M58 resets each matched the source-applied fingerprint, audit and registry byte for byte and added
+  exactly M58 to history (58 entries). Lint passed; advisors equal M57's plus three INFO `unused_index` lines for the new table's
+  indexes (129 INFO, no WARN or ERROR).
+- **Populated proof** (`populated.mjs`): on an M57 reset holding a level 30 fighter with a worn Summit Plate (Rare 18.2), Crest
+  Boots (Uncommon 5.75), a Summit Shield (Common 9) and a level 27 Bastion Shield (Rare 11.7), `supabase migration up --local`
+  (the push's code path) applied M58 (exit 0, history 58): armor 19.5, 6.33, 9.5 and 11.7, the plate still worn, every other field
+  unchanged, both guards and the new trigger enabled (`populated-after.txt`).
+- **Tests.** "Ships M58" (`tests/db/bug-notices.test.ts`) failed on the as-generated draft (`ships-as-generated.log`) and passed
+  on the completion (`ships-completed.log`). On the M58 replay, bug-notices, pve30, access-matrix, economy, game-info, owner-codes
+  and projections passed 212/212 with the Edge runtime settled and unchanged (`green-db-replay.log`).
+- **Release** (each step needs Avi's go). Push M58 first (`db push --dry-run --skip-vault --agent no --output-format json` must
+  list exactly M58, then `db push --skip-vault`; verify it in linked history), then the Edge functions (`game-info` for the Notices
+  tab, and the functions that grant items, so new level 30 armor is made with the new numbers; the database accepts both values and
+  raises the old one, so this order is safe), then the client. Locks, measured on the populated M57 reset in a rolled-back
+  transaction (`locks-m57-state.txt`): ACCESS EXCLUSIVE on `public.item_instances` (from `drop trigger if exists
+  raise_level_30_armor`, taken even though the trigger does not exist yet), `public.world_revision_state` (the new column and its
+  check) and `public.world_revision` (the restated view); SHARE ROW EXCLUSIVE on `auth.users` (the author key); the data step's
+  update holds ROW EXCLUSIVE on `item_instances` and, through `project_changed_character`, on the changed fighters' projections
+  (`arena_standings`, `public_profiles`, `recent_results`, `world_actors`), all until the commit. While held, every item read and
+  write and the 30-second revision read wait. The data step reads all of `item_instances` once. Push 20-60 minutes after a slot
+  cutoff, outside Wednesday and Saturday 17:20-20:00 UTC, with no open boundary; right before it, M28's `pg_stat_activity` query
+  (no transaction older than a few seconds, or a `lock_timeout` on the push's session). After the push, the hosted access audit
+  (`scripts/access-audit.sql`) must equal M57's plus exactly the seven rows above.
+
 ## Codes for the season rewards (M57, patch 2.0.3), deployed 2026-12-10
 
 `20261210122330_codes_season_rewards.sql` follows M56. It is generated from the whole of `supabase/sql/65-codes-season-rewards.sql`

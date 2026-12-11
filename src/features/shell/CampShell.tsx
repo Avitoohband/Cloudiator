@@ -134,6 +134,7 @@ import { PatchNotice, reloadPage } from './PatchNotice';
 import { BugNotice } from './BugNotice';
 import { dismissNotice, noticeToShow, readDismissedNotices } from './notices';
 import { StaminaNotice } from './StaminaNotice';
+import { OwnerStaminaNotices } from './OwnerStaminaNotices';
 import { STAMINA_DISMISSED_KEY, dismissSlot, pruneDismissedSlots, readDismissedSlots, type NoticeKind } from './stamina-dismissals';
 import { modalOpen, useModalOpen } from './modal';
 import { AwaySummaryDialog, type AwaySummaryAction } from '../away-summary/AwaySummaryDialog';
@@ -994,8 +995,9 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const runningRest = useRunningRest(viewer === 'player' && reads ? reads : NO_OWNER_READS, viewer === 'player' && owner ? owner : NO_ACTIVITY, runningSlot);
   const restingPopup = owner && viewer === 'player' ? restingNowPopup({ rested: runningRest, name: owner.name, slot: runningSlot, had: owner.stamina.current,
     needed: runningRest && ownCosts ? ownCosts[runningRest.planned] ?? null : null, dismissed: dismissedNow }, game.rules) : null;
-  const restingShown = restingPopup && scene === null && !practising && !summaryOpen ? restingPopup : null;
-  const staminaShown = staminaNotice && scene === null && !practising && !summaryOpen ? staminaNotice : null;
+  // 2.0.3 Quicker buttons: `OwnerStaminaNotices` lays both out with Drink a stamina potion; they stay empty under a scene, a practice fight
+  // or the away summary.
+  const staminaHidden = scene !== null || practising || summaryOpen;
 
   const press = useRef<{ x: number; y: number } | null>(null);
   const sceneUnavailable = game.sceneStatus === 'unavailable';
@@ -1154,10 +1156,12 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         <div className={styles.noticeList}>
           <PatchNotice number={patchNotice} compact={compact} onReload={reloadPage} onLater={() => setPatchLater(patchNotice)} />
           <BugNotice notice={bugNotice} onDismiss={id => setDismissedNotices(dismissNotice(id))} />
-          <StaminaNotice kind="now" heading={restingShown?.heading ?? 'Stamina'} text={restingShown?.text ?? null} onOpen={() => show('schedule')}
-            onDismiss={() => { if (restingShown) dismissStamina('now', restingShown.slot); }} />
-          <StaminaNotice kind="next" text={staminaShown?.text ?? null} onOpen={() => show('schedule')}
-            onDismiss={() => { if (staminaShown) dismissStamina('next', staminaShown.slot); }} />
+          {owner && viewer === 'player'
+            ? <OwnerStaminaNotices key={owner.gladiatorId} owner={owner} gateway={gateway} refreshOwner={game.refreshOwner} preview={fixture} nowMs={nowMs}
+              hidden={staminaHidden} next={staminaNotice} now={restingPopup} dismissedNext={dismissedNext} onOpen={() => show('schedule')}
+              onDismiss={dismissStamina} />
+            : <><StaminaNotice kind="now" text={null} onOpen={() => {}} onDismiss={() => {}} />
+              <StaminaNotice kind="next" text={null} onOpen={() => {}} onDismiss={() => {}} /></>}
           {/* A rejected stored session (`unauthenticated`) is signed out locally, not a lost connection (13.5 review); a
               signed-out visitor has no session to sign out, so for them a refusal is a lost connection (final review Minor 2). */}
           {!fixture && (game.syncError === 'unavailable' || (game.syncError === 'unauthenticated' && game.session.status === 'signed-out'))

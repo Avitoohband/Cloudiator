@@ -1958,8 +1958,44 @@
   overflow-wrap: anywhere;
 }
 
-.staminaBody .reload {
+/* 2.0.3 Quicker buttons (approved mockup 2026-12-11): Drink a stamina potion (gold) and an outlined Open schedule wrap on one row; the
+   count of potions, a drink's note and a refusal sit under them. */
+.staminaActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 5px;
+}
+
+.staminaOutline {
+  flex: none;
+  min-height: 32px;
+  padding: 3px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: transparent;
+  color: #f1d28a;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.staminaOutline:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.staminaFoot {
+  margin-top: 3px;
+  color: #cfc6b8;
+  font-size: 11.5px;
+}
+
+.staminaError {
+  margin-top: 3px;
+  color: #ffb4a8;
+  font-size: 12px;
 }
 
 .staminaEyebrow {
@@ -1976,7 +2012,8 @@
     font-size: 14px;
   }
 
-  .staminaNotice .reload {
+  .staminaNotice .reload,
+  .staminaNotice .staminaOutline {
     min-height: 44px;
     padding: 0 16px;
     font-size: 14px;

@@ -47,6 +47,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Level 30 armor is stronger than level 27's: Summit Shield 9.5, Summit Plate 15 and Crest Boots 5.5 Armor (Common). Pieces you already own get the new numbers too.
 
 ### Planned
+- Fairer Arena fights: armor counts for less in the Arena, everyone has more health there, and Duelists hit harder, so a Guardian no longer wins almost every fight.
 
 - Bug and fix notices: a line at the top of the camp tells you about a bug we know of or one we just fixed. Close it with ×.
 

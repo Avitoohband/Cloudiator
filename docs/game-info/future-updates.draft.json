@@ -221,6 +221,11 @@
       "title": "Every piece of gear looks different",
       "body": "Each shield, helmet, armor, pair of boots and weapon from level 15 up will get its own look on your gladiator, so you can see at a glance what someone wears. Boots will show too.",
       "patch": "2.1"
+    },
+    {
+      "id": "arena-class-balance",
+      "title": "Fairer Arena fights between classes",
+      "body": "Today a Guardian wins almost every Arena fight, because heavy gear blocks most of the damage. In the Arena, armor will count for less, every gladiator will have more health so fights last as long as now, and Duelists will hit harder. Expeditions, dungeons and raids stay as they are."
     }
   ]
 }

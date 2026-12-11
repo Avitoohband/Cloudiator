@@ -97,6 +97,7 @@ invalid by the older database.
 
 - Avi's notes on the dance preview. First note (Avi, 11 Dec 2026: "the fortnnite dance should do turn to the left side as well"):
   Camp Groove turns too. Its loop plays once facing right, then the same steps facing left (the frames mirrored), and repeats.
+  The updated preview and shop mockup were republished the same day; Avi answered "Looks good" (11 Dec 2026).
 - Avi's look at the clickable mockup of the shop's Emotes tab and the Cosmetics Emote slot, drawn over real app screenshots
   (the UI-review rule): https://claude.ai/artifact/MoqWkjaXegYtJgsQhfxVXe (made 11 Dec).
 

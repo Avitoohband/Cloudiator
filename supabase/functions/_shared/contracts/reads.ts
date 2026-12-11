@@ -70,6 +70,8 @@ export type OwnerState = {
   stamina: { current: number; maximum: number };
   /** Patch 2.0: absent from an older server's owner read. */
   staminaPotions?: { drunkToday: number; nextGameDayAtMs: number };
+  /** 2.0.3 Potions place (SQL68): drink a stamina potion by itself before an activity that would rest for stamina. Absent before M59. */
+  autoStaminaPotions?: boolean;
   /**
    * Patch 2.0 (Task 9b): the health potions the gladiator's unsettled fights set aside at their cutoff (0 when none); they cannot be
    * listed, sold or discarded until the fight ends. Absent from an older server's owner read (the client reads it as 0).

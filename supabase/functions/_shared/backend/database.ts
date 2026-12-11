@@ -143,6 +143,7 @@ export const ACTION_CAP_SQLSTATE = 'CLCAP';
 const ACTION_LIMIT = { ok: false, code: 'action-limit' } as const;
 const capped = (error: { code?: string }) => error.code === ACTION_CAP_SQLSTATE;
 export type OptInCommand = Extract<GameCommand, { kind: 'set-tournament-opt-in' }>;
+export type AutoStaminaCommand = Extract<GameCommand, { kind: 'set-auto-stamina-potions' }>;
 export type AppearanceCommand = Extract<GameCommand, { kind: 'change-appearance' }>;
 export type WearTitleCommand = Extract<GameCommand, { kind: 'wear-title' }>;
 export type ReadMessageCommand = Extract<GameCommand, { kind: 'read-message' }>;
@@ -428,6 +429,20 @@ export function createDatabase(client: SupabaseClient) {
       if (error) {
         if (capped(error)) return ACTION_LIMIT;
         throw new Error('opt-in-unavailable');
+      }
+      return data as FreeChangeResult<OptInValue>;
+    },
+    /**
+     * 2.0.3 Potions place: the automatic stamina potion switch, set exactly as the tournament opt-in is (SQL68
+     * `set_auto_stamina_potions`): receipt replay, `processing` while the world is behind, the same value with no receipt, and a
+     * change spends the shared free-change budget (`daily-limit` over it).
+     */
+    async setAutoStaminaPotions(actor: Actor, original: AutoStaminaCommand): Promise<FreeChangeResult<OptInValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('set_auto_stamina_potions', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        throw new Error('auto-stamina-unavailable');
       }
       return data as FreeChangeResult<OptInValue>;
     },

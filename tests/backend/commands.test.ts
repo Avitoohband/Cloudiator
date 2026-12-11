@@ -782,6 +782,32 @@ it('routes the tournament opt-in to its own transaction with the verified actor 
   expect(calls).toHaveLength(2);
 });
 
+// 2.0.3 Potions place: the automatic stamina potion switch is routed as the tournament opt-in is, to its own transaction.
+it('routes the automatic stamina potion switch to its own transaction with the verified actor and the parsed command only', async () => {
+  const calls: unknown[] = [];
+  const results = [{ ok: true as const, receiptId: operationId, value: { enabled: true, receivedAtMs: 7 } },
+    { ok: false as const, code: 'processing' as const, retryAfterMs: 1000 }, { ok: false as const, code: 'daily-limit' as const }];
+  const routed = { ...deps, database: { ...deps.database,
+    setTournamentOptIn: async () => { throw new Error('the switch must not reach the opt-in'); },
+    setAutoStaminaPotions: async (actor: unknown, command: unknown) => { calls.push({ actor, command }); return results.shift()!; } } };
+  const command = { kind: 'set-auto-stamina-potions', operationId, enabled: true };
+  const saved = await handleCommand(req(command), routed);
+  expect([saved.status, await saved.json()]).toEqual([200, { ok: true, receiptId: operationId, value: { enabled: true, receivedAtMs: 7 } }]);
+  const behind = await handleCommand(req(command), routed);
+  expect([behind.status, await behind.json()]).toEqual([409, { ok: false, code: 'processing', retryAfterMs: 1000 }]);
+  const spent = await handleCommand(req(command), routed);
+  expect(spent.status).toBe(statusFor('daily-limit'));
+  expect(calls).toEqual(Array(3).fill({ actor: { userId: operationId }, command }));
+  // Only a boolean, and nothing else, reaches the transaction.
+  for (const bad of [{ ...command, enabled: 'yes' }, { ...command, gladiatorId: operationId }, { kind: 'set-auto-stamina-potions', operationId }]) {
+    expect((await handleCommand(req(bad), routed)).status).toBe(400);
+  }
+  expect(calls).toHaveLength(3);
+  // A deployment whose database has no switch answers unavailable.
+  const { setAutoStaminaPotions: _dropped, ...without } = routed.database;
+  expect((await handleCommand(req(command), { ...routed, database: without })).status).toBe(503);
+});
+
 // Task 18.2: the marketplace commands. The adapter is driven over a fake Data API, as the service-role client sends it.
 type Sent = { method: string; path: string; search: string; body: unknown };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -1450,6 +1476,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     inventory: () => database.inventory(actor, { kind: 'buy-shop', operationId: OPERATION, catalogId: 'sword:1:common', catalogVersion: 'v1', quantity: 1 }),
     market: () => database.market(actor, { kind: 'buy-listing', operationId: OPERATION, listingId: LISTING }),
     setTournamentOptIn: () => database.setTournamentOptIn(actor, { kind: 'set-tournament-opt-in', operationId: OPERATION, enabled: true }),
+    setAutoStaminaPotions: () => database.setAutoStaminaPotions(actor, { kind: 'set-auto-stamina-potions', operationId: OPERATION, enabled: true }),
     changeAppearance: () => database.changeAppearance(actor, { kind: 'change-appearance', operationId: OPERATION, appearance: look }),
     wearTitle: () => database.wearTitle(actor, { kind: 'wear-title', operationId: OPERATION, titleId: null }),
     sendFeedback: () => database.sendFeedback(actor, { kind: 'send-feedback', operationId: OPERATION, category: 'idea', text: 'A good idea here.', details: null }),
@@ -1486,16 +1513,16 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 61 served, 58 receipted (every mutation except presence and the two read marks)', () => {
+it('lists the receipted kinds: 62 served, 59 receipted (every mutation except presence and the two read marks)', () => {
   const receipted = ['accept-quest', 'answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-deep',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
     'cancel-listing', 'cancel-raid', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward', 'claim-welcome-gift',
     'create-character', 'create-dungeon-party', 'create-listing', 'decline-home-invite', 'discard-item', 'drink-stamina-potion', 'edit-day-schedule', 'edit-home-trophy', 'edit-schedule', 'finish-quest', 'forge-upgrade',
     'invite-to-dungeon-party', 'leave-dungeon-party', 'plan-deep', 'plan-solo-raid', 'queue-build',
     'redeem-coupon', 'remove-friend', 'respond-to-friend-request', 'respond-to-spar-invite', 'revoke-home-invite', 'salvage-item', 'save-pve-role', 'save-rotation', 'sell-item', 'send-feedback',
-    'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-day-override', 'set-home-invitations', 'set-looks', 'set-rotation-enabled', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'wear-title'];
+    'send-friend-request', 'send-home-invite', 'send-spar-invite', 'set-auto-stamina-potions', 'set-day-override', 'set-home-invitations', 'set-looks', 'set-rotation-enabled', 'set-tournament-opt-in', 'unblock-player', 'upgrade-home', 'wear-title'];
   expect(RECEIPTED_KINDS).toEqual(COMMAND_KINDS.filter(kind => !['presence', 'read-message', 'see-notifications'].includes(kind)));
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
-  expect(new Set(COMMAND_KINDS).size).toBe(61);
+  expect(new Set(COMMAND_KINDS).size).toBe(62);
 });

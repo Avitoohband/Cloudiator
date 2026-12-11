@@ -149,6 +149,8 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | Ho
   | { kind: 'cancel-listing'; listingId: string }
   | { kind: 'buy-listing'; listingId: string }
   | { kind: 'set-tournament-opt-in'; enabled: boolean }
+  // 2.0.3 Potions place: drink a stamina potion by itself before an activity that would rest for stamina (as the opt-in, a free change).
+  | { kind: 'set-auto-stamina-potions'; enabled: boolean }
   // Change look: free and unlimited for now. The look replaces the caller's own gladiator's (the command names no gladiator).
   | { kind: 'change-appearance'; appearance: Appearance }
   // Wear an earned title, or none (`titleId: null`), on the caller's own gladiator (the command names no gladiator).

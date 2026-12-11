@@ -1,7 +1,7 @@
 import type { GameCommand, Attributes, Phase } from '../contracts/commands.ts';
 import { BANNER_LOOKS, PET_LOOKS, SEASON_REWARDS } from '../contracts/commands.ts';
 import type { Actor } from './auth.ts';
-import type { AppearanceCommand, BuyBackCommand, CommandDatabase, InventoryCommand, MarketCommand, OptInCommand, PlanningCommand, ReadMessageCommand, SeeNotificationsCommand, SendFeedbackCommand, WearTitleCommand } from './database.ts';
+import type { AppearanceCommand, AutoStaminaCommand, BuyBackCommand, CommandDatabase, InventoryCommand, MarketCommand, OptInCommand, PlanningCommand, ReadMessageCommand, SeeNotificationsCommand, SendFeedbackCommand, WearTitleCommand } from './database.ts';
 import { CATALOG_V1 } from '../domain/catalog-v1.ts';
 import { CATALOG_V2, DEEP_DEPTHS, isNewDungeonId } from '../domain/catalog-v2.ts';
 import { RULES_V1 } from '../domain/rules-v1.ts';
@@ -97,7 +97,7 @@ export function parseCommand(value: unknown): GameCommand | null {
     // (Task 18 Decision 2); SQL enforces the same range.
     case 'create-listing': valid = shape('itemId', 'price') && uuid(value.itemId) && integer(value.price, RULES_V1.marketplace.minimumPrice, RULES_V1.marketplace.maximumPrice); break;
     case 'cancel-listing': case 'buy-listing': valid = shape('listingId') && uuid(value.listingId); break;
-    case 'set-tournament-opt-in': valid = shape('enabled') && typeof value.enabled === 'boolean'; break;
+    case 'set-tournament-opt-in': case 'set-auto-stamina-potions': valid = shape('enabled') && typeof value.enabled === 'boolean'; break;
     // The look is exactly a valid one (as at creation); no gladiator is named, so only the caller's own can change.
     case 'change-appearance': valid = shape('appearance') && validAppearance(value.appearance); break;
     // A title id of the catalog, or null for none, and nothing else; no gladiator is named, so only the caller's own can change.
@@ -228,7 +228,7 @@ function parseHomeRead(value: unknown): HomeRead | null {
  */
 const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'create-character': true, 'edit-schedule': true, 'edit-day-schedule': true, 'queue-build': true, 'cancel-build': true, 'buy-shop': true,
-  'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true,
+  'sell-item': true, 'discard-item': true, 'create-listing': true, 'cancel-listing': true, 'buy-listing': true, 'set-tournament-opt-in': true, 'set-auto-stamina-potions': true,
   'change-appearance': true, 'wear-title': true, 'read-message': true, 'see-notifications': true, 'presence': true, 'send-feedback': true,
   'buy-back': true, 'claim-daily-reward': true, 'claim-welcome-gift': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
   'claim-season-day': true, 'claim-season-reward': true,
@@ -258,7 +258,7 @@ export type CommandDependencies = {
     | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'claimWelcomeGift' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
     & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead' | 'consumeReadRate'
-      | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand'>>;
+      | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand' | 'setAutoStaminaPotions'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -372,6 +372,11 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       if (!deps.database.savePveRole) return jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
       const result = await deps.database.savePveRole(actor, command);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
+    }
+    if (command.kind === 'set-auto-stamina-potions') {
+      const result = await deps.database.setAutoStaminaPotions?.(actor, command as AutoStaminaCommand);
+      return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
+        : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     }
     if (command.kind === 'save-rotation' || command.kind === 'set-rotation-enabled' || command.kind === 'set-day-override') {
       const result = await deps.database.rotationCommand?.(actor, command);

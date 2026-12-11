@@ -26,6 +26,7 @@
 --    switch on whose cost is above its stamina it drinks before the snapshot is frozen, so Arena pairing (pairing_input,
 --    accept_pairing), the worker's tournament split and the debit (boundary_start) see the stamina after the drink.
 -- 6. public.owner_state restated from 58-winter-pass-daily-reward.sql with the key autoStaminaPotions (its grants are kept).
+-- 7. private.receipted_command_kinds restated from 64-welcome-gift.sql with set-auto-stamina-potions (the daily action cap).
 --
 -- Release order: this database change first, then the Edge (game-command) that sends the new command, then the client.
 -- Relies on: 34-items.sql (stamina_potion_days, the manual drink), 51-hard-mode.sql and 58-winter-pass-daily-reward.sql (the
@@ -373,6 +374,21 @@ revoke all on function private.boundary_stamina_drink(uuid,bigint,bigint,bigint,
 grant execute on function private.boundary_stamina_drink(uuid,bigint,bigint,bigint,bigint) to service_role;
 revoke all on function public.set_auto_stamina_potions(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.set_auto_stamina_potions(uuid,uuid,jsonb) to service_role;
+-- The daily action cap counts the new command (SQL34 A1: tests/db/action-cap.test.ts keeps this list equal to the Edge function's
+-- RECEIPTED_KINDS). Restated from its latest source, 64-welcome-gift.sql, with set-auto-stamina-potions added in its sorted place.
+create or replace function private.receipted_command_kinds() returns text[]
+language sql immutable security invoker set search_path='' as $$
+  select array['accept-quest','answer-dungeon-party-invite','block-player','build-home','buy-back','buy-bag-slots','buy-listing','buy-shop',
+    'cancel-build','cancel-deep','cancel-dungeon-party','cancel-dungeon-party-invite','cancel-friend-request','cancel-listing','cancel-raid','cancel-spar-invite',
+    'change-appearance','claim-daily-reward','claim-season-day','claim-season-reward','claim-welcome-gift',
+    'create-character','create-dungeon-party','create-listing','decline-home-invite',
+    'discard-item','drink-stamina-potion','edit-day-schedule','edit-home-trophy','edit-schedule','finish-quest','forge-upgrade',
+    'invite-to-dungeon-party','leave-dungeon-party','plan-deep','plan-solo-raid','queue-build','redeem-coupon','remove-friend','respond-to-friend-request',
+    'respond-to-spar-invite','revoke-home-invite','salvage-item','save-pve-role','save-rotation','sell-item','send-feedback','send-friend-request','send-home-invite',
+    'send-spar-invite','set-auto-stamina-potions','set-day-override','set-home-invitations','set-looks','set-rotation-enabled','set-tournament-opt-in','unblock-player','upgrade-home','wear-title']::text[]
+$$;
+revoke all on function private.receipted_command_kinds() from public,anon,authenticated;
+grant execute on function private.receipted_command_kinds() to service_role;
 -- END SQL68 RESTATEMENTS
 
 notify pgrst, 'reload schema';

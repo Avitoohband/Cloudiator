@@ -1,5 +1,5 @@
 import { RULES_V3 } from './rules-v3.ts';
-import { freezeDomain } from './types.ts';
+import { freezeDomain, type ClassId } from './types.ts';
 
 /** Retain v3 combat for PvE. Freeze the level policy and new economy with newly planned activity. */
 export const RULES_V4 = freezeDomain({
@@ -12,4 +12,10 @@ export const RULES_V4 = freezeDomain({
     damagePerUpgrade: { ...RULES_V3.forge.damagePerUpgrade, 15: 3, 17: 3, 20: 4, 22: 4, 25: 5, 27: 5, 30: 6 },
     twoHandedPveDamagePerUpgrade: { 15: 4, 17: 4, 20: 5, 22: 5, 25: 6, 27: 6, 30: 7 },
   },
+  // Patch 2.0.3 Arena class balance (idea 198; docs/superpowers/specs/2026-12-11-arena-class-balance-design.md): in the Arena
+  // only, health is 175 + 5.25 per Vitality, armor counts half and the Duelist deals 30% more damage. makeFighter applies them
+  // to v4 Arena fighters, which freeze them when prepared: a fighter frozen before 2.0.3 keeps its own numbers. PvE is unchanged.
+  arenaResources: { healthBase: 175, healthPerVitality: 5.25 },
+  arenaArmorFactor: 0.5,
+  arenaClassDamage: { duelist: 1.3 } as Readonly<Partial<Record<ClassId, number>>>,
 });

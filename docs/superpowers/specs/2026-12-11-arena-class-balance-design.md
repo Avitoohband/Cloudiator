@@ -19,7 +19,10 @@ health) stops working once both wear heavy armor.
   2. health is 175 + 5.25 per Vitality (today 123 + 3.25), so fights last about as long as now;
   3. the Duelist deals 30% more damage.
 - Simulated with these values (`logs/arena-balance-20261211/final-opt3.txt`, script hash in `HASHES.txt`): Guardian vs
-  Berserker 43-56%, Guardian vs Duelist 48-56%, Berserker vs Duelist 51-56% at levels 10, 20 and 30.
+  Berserker 43-56%, Guardian vs Duelist 48-56%, Berserker vs Duelist 51-56% at levels 10, 20 and 30. These are run with
+  `--pop`: each class is a small spread of nearby levels (10-14, 18-22, 26-30) and its two usual weapons, which evens out
+  one exact build's hit-count steps (a single level 10 Guardian vs Berserker swings to about 80%). The build check
+  (2.0.3 Task 1) re-ran it on the real code: 42-57% (`after-build-pop.txt`).
 - Expeditions, dungeons, raids, the Deep and every PvE number stay exactly as they are.
 - Every text that states an Arena number says the new one: Attributes help, creation points, the class picker, the Wiki.
 
@@ -70,6 +73,6 @@ No database push.
 
 - Unit: `makeFighter` Arena values for each class at levels 10, 20 and 30 match the simulation's fighters (health, armor,
   base damage); expedition fighters are byte-identical to before for every class; v1, v2 and v3 fighters are unchanged.
-- The win rates above, re-run with the build's own `makeFighter` (no simulation overrides), within 40-60% for each pair.
+- The win rates above, re-run with the build's own `makeFighter` (no simulation overrides, `--pop`), within 40-60% for each pair.
 - Battle logs from new fighters pass the database's acceptance (`accept_arena_result`).
 - Browser: the Attributes help and class picker show the new numbers.

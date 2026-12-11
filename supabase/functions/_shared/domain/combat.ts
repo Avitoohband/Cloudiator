@@ -35,6 +35,9 @@ export function roundedDamage(attacker: FighterSnapshot, defender: FighterSnapsh
     Number((2n * total.numerator + total.denominator) / (2n * total.denominator)));
 }
 
+/** `value` rounded to cents, never -0. */
+const cents = (value: number) => Math.round(value * 100) / 100 + 0;
+
 /** Freeze effective combat stats, not owned items. Identity belongs to the battle participant. */
 export function makeFighter(build: BuildSnapshot, context: 'arena' | 'expedition', rules: Rules): FighterSnapshot {
   if (context !== 'arena' && context !== 'expedition') throw new RangeError('Unknown combat context');
@@ -52,11 +55,17 @@ export function makeFighter(build: BuildSnapshot, context: 'arena' | 'expedition
   const weaponDamage = context === 'arena'
     ? fractionValue(multiply(decimal(profile?.damage ?? stats.weaponDamage), decimal(stats.arenaWeaponMultiplier)))
     : stats.weaponDamage;
+  const armor = context === 'arena' ? stats.arenaArmor + (profile?.armor ?? 0) : stats.armor;
+  const damage = baseDamage(weaponDamage, stats.attributes.strength, rules.combat.strengthDamage);
+  // Patch 2.0.3 (RULES_V4): v4 Arena armor counts half and a class may hit harder, each rounded to cents as the balance
+  // simulation did (logs/arena-balance-20261211). Health reads v4's own arenaResources below.
+  const arenaV4 = context === 'arena' && isRulesV4(rules);
+  const classDamage = arenaV4 ? rules.arenaClassDamage[build.classId] ?? 1 : 1;
   return freezeDomain({ rulesVersion: rules.version, classId: build.classId, stance: build.stance,
     attributes: copyAttributes(stats.attributes), maxHealth: v3Arena
       ? Math.floor(rules.arenaResources.healthBase + rules.arenaResources.healthPerVitality * stats.attributes.vitality) : stats.maxHp,
-    armor: context === 'arena' ? stats.arenaArmor + (profile?.armor ?? 0) : stats.armor, weaponDamage,
-    baseDamage: baseDamage(weaponDamage, stats.attributes.strength, rules.combat.strengthDamage),
+    armor: arenaV4 ? cents(armor * rules.arenaArmorFactor) : armor, weaponDamage,
+    baseDamage: classDamage === 1 ? damage : cents(damage * classDamage),
     attackIntervalMs: Math.round(Math.max(rules.combat.minimumIntervalMs,
       intervalMs / ((1 + rules.combat.agilityRate * stats.attributes.agility) * stats.efficiency))),
     efficiency: stats.efficiency,

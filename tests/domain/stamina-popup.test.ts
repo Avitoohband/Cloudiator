@@ -31,7 +31,8 @@ describe('the pop-up shows once per slot', () => {
   const rested = { planned: 'expedition' as const, destination: 'Woodland Path', reason: 'stamina' as const };
   it('shows for the running slot until that slot is dismissed', () => {
     expect(restingNowPopup({ rested, name: 'Aster', slot: SLOT, had: 12, needed: 30, dismissed: new Set() }, RULES_V2))
-      .toEqual({ slot: SLOT, heading: 'Stamina', text: 'Aster is resting instead of the Woodland Path expedition: not enough stamina (had 12, needed 30).' });
+      .toEqual({ slot: SLOT, heading: 'Stamina', text: 'Aster is resting instead of the Woodland Path expedition: not enough stamina (had 12, needed 30).',
+        reason: 'stamina' });
     expect(restingNowPopup({ rested, name: 'Aster', slot: SLOT, had: 12, needed: 30, dismissed: new Set([SLOT]) }, RULES_V2)).toBeNull();
     // A later slot that rests instead gets its own.
     expect(restingNowPopup({ rested, name: 'Aster', slot: SLOT + 3, had: 12, needed: 30, dismissed: new Set([SLOT]) }, RULES_V2)?.slot).toBe(SLOT + 3);

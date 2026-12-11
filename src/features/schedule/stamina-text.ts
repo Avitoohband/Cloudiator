@@ -63,7 +63,7 @@ export function slotMark(verdict: PartVerdict, choice: RotationSlotChoice, rules
  */
 export function nextSlotNotice({ verdicts, day, nowMs, dismissed, rules = RULES_V2 }: {
   verdicts: Record<Phase, PartVerdict>; day: Schedule; nowMs: number; dismissed: ReadonlySet<number>; rules?: Rules;
-}): { slot: number; text: string } | null {
+}): { slot: number; text: string; reason: 'stamina' | 'limit'; activity: string } | null {
   if (!Number.isFinite(nowMs) || nowMs < 0) return null;
   const slot = Math.floor(nowMs / SLOT_MS) + 1;
   if (dismissed.has(slot)) return null;
@@ -72,7 +72,8 @@ export function nextSlotNotice({ verdicts, day, nowMs, dismissed, rules = RULES_
   if (!verdict || verdict.kind === 'runs' || verdict.kind === 'potion' || !choice || choice.kind === 'rest') return null;
   const minutes = Math.max(1, Math.ceil((slot * SLOT_MS - nowMs) / MINUTE_MS));
   const what = KIND[choice.kind];
-  return { slot, text: verdict.kind === 'stamina'
+  // 2.0.3 Quicker buttons: `reason` says whether a stamina potion helps (stamina only); `activity` names it after a drink.
+  return { slot, reason: verdict.kind === 'stamina' ? 'stamina' : 'limit', activity: what, text: verdict.kind === 'stamina'
     ? `Not enough stamina for your next ${what} (starts in ${minutes} min). Your gladiator will rest instead.`
     : `Training limit reached: your next ${what} (starts in ${minutes} min) will be a Rest (${limitOf(rules)} a game day).` };
 }
@@ -167,7 +168,8 @@ export function restingNowText({ name, planned, destination, reason, had, needed
 export function restingNowPopup({ rested, name, slot, had, needed, dismissed }: {
   rested: { planned: PlannedKind; destination: string | null; reason: RestReason } | null; name: string; slot: number; had: number | null; needed: number | null;
   dismissed: ReadonlySet<number>;
-}, rules: Rules): { slot: number; heading: string; text: string } | null {
+}, rules: Rules): { slot: number; heading: string; text: string; reason: RestReason } | null {
   if (!rested || dismissed.has(slot)) return null;
-  return { slot, ...restingNowText({ name, planned: rested.planned, destination: rested.destination, reason: rested.reason, had, needed }, rules) };
+  // 2.0.3 Quicker buttons: the reason travels with the pop-up, so only a stamina rest offers a stamina potion.
+  return { slot, reason: rested.reason, ...restingNowText({ name, planned: rested.planned, destination: rested.destination, reason: rested.reason, had, needed }, rules) };
 }

@@ -113,3 +113,19 @@ The same setting is in My gladiator › Potions, under In a fight.
 In Stamina and Rest, replace "If your gladiator cannot afford an activity, that slot becomes Rest." with:
 
 If your gladiator cannot afford an activity, that slot becomes Rest, unless the Potions switch has a stamina potion drunk first.
+
+## Quicker buttons [Potions; Classes and attributes; Raids and the dragon]
+
+*Pending: apply at the 2.0.3 release that ships the Quicker buttons (the client only), on Avi's go. At that release, also remove the `quicker-buttons-2-0-3` entry from `future-updates.draft.json`.*
+
+In Potions, after the Potions place sentences, add:
+
+When a stamina notice says your next activity will not run, or that your gladiator is resting instead, press Drink a stamina potion on it. The notice shows how many you have and how many you drank this game day, then says what the drink changed.
+
+In Classes and attributes, after "In My gladiator, hover, focus or tap an attribute or stat to read what it means and what changes it.", add:
+
+Attributes and stats always has a button to the planner: Spend points while points wait, otherwise Plan a build.
+
+In Raids and the dragon, at the end, add:
+
+Once Tavin's message is on the quest, press Read the story again to read the parts you reached, one at a time with Back and Next.

@@ -51,6 +51,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Fixed: a crowd in the camp stands on open ground. At the market nobody stands behind a stall roof, and on a busy Arena evening gladiators spread out, never on top of each other or on the wall; the extra ones wait around it.
 - Arena weapons: Strength now gives the same damage per second with any weapon, so axes and spears hit harder per swing. The Arena axe is 19 damage with 7.5 Guard, the spear 21 damage with 10 Guard.
 - A Potions place: My gladiator › Potions shows your stamina and health potions. Switch on Drink one by itself, and a tired gladiator drinks a stamina potion before an activity instead of resting. The health potion setting is there too.
+- Quicker buttons: the stamina notice has Drink a stamina potion, Attributes and stats always has Plan a build, and Save Prince Tavin has Read the story again.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 

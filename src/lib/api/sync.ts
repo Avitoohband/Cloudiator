@@ -1,5 +1,6 @@
 import type { WorldSnapshot } from '@contracts/reads';
 import type { GameGateway } from './gateway';
+import type { LiveNotice } from '../../features/shell/notices';
 
 export type SyncState = {
   world: WorldSnapshot | null; offsetMs: number | null; lastSyncMs: number | null;
@@ -15,6 +16,11 @@ export type SyncState = {
    * the account's. Only the newest read of the newest session lands.
    */
   rulesVersion: string | null;
+  /**
+   * Patch 2.0.3 (SQL66, M58): the live bug and fix notices from every revision read (none when a read names none). A failed read keeps
+   * the last ones; so does a session change, since the notices are the world's, not the account's.
+   */
+  notices: LiveNotice[];
 };
 export type SyncController = {
   start(): Promise<void>; stop(): void;
@@ -37,7 +43,8 @@ export type SyncController = {
  */
 export function createSync(gateway: GameGateway, listener: (state: SyncState) => void, options: { actors?: boolean } = {}): SyncController {
   const actors = options.actors ?? true;
-  let state: SyncState = { world: null, offsetMs: null, lastSyncMs: null, processing: false, refreshing: false, error: null, latestPatch: null, rulesVersion: null };
+  let state: SyncState = { world: null, offsetMs: null, lastSyncMs: null, processing: false, refreshing: false, error: null, latestPatch: null, rulesVersion: null,
+    notices: [] };
   let running = false, generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: Promise<void> | null = null;
@@ -54,12 +61,13 @@ export function createSync(gateway: GameGateway, listener: (state: SyncState) =>
     const work = (async () => {
       try {
         const began = Date.now();
-        const { latestPatch: latest, rulesVersion: rules, ...clock } = await gateway.revision();
+        const { latestPatch: latest, rulesVersion: rules, notices: live, ...clock } = await gateway.revision();
         const ended = Date.now();
         if (ticket !== generation || !running) return;
         // The gateway's read keeps only a well-formed number (readRevision); an older server's read names none.
         const latestPatch = typeof latest === 'string' ? latest : null;
         const rulesVersion = typeof rules === 'string' ? rules : null;
+        const notices = Array.isArray(live) ? live : [];
         const offsetMs = clock.serverNowMs - (began + ended) / 2;
         let world: WorldSnapshot;
         if (!actors) world = { ...clock, actors: [] };
@@ -68,7 +76,7 @@ export function createSync(gateway: GameGateway, listener: (state: SyncState) =>
           world = await gateway.world();
           if (ticket !== generation || !running) return;
         }
-        publish({ world, offsetMs, lastSyncMs: Date.now(), refreshing: false, latestPatch, rulesVersion,
+        publish({ world, offsetMs, lastSyncMs: Date.now(), refreshing: false, latestPatch, rulesVersion, notices,
           processing: world.actors.some(actor => actor.activityStatus === 'processing' || actor.activityStatus === 'queued'), error: null });
       } catch (error) {
         if (ticket !== generation || !running) return;
@@ -91,7 +99,8 @@ export function createSync(gateway: GameGateway, listener: (state: SyncState) =>
     start() {
       if (running) return pending ?? Promise.resolve();
       running = true; generation++;
-      publish({ world: null, offsetMs: null, lastSyncMs: null, processing: false, refreshing: false, error: null, latestPatch: null, rulesVersion: null });
+      publish({ world: null, offsetMs: null, lastSyncMs: null, processing: false, refreshing: false, error: null, latestPatch: null, rulesVersion: null,
+        notices: [] });
       if (typeof window !== 'undefined') window.addEventListener('focus', focus);
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visibility);
       unsubscribe = gateway.subscribeSession?.(changedSession);

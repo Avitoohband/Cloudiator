@@ -160,7 +160,7 @@ describe('public projection reads without a session', () => {
     const gateway = createLiveGateway();
     expect(await gateway.world()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: 301, actors: [] });
     // The revision read names the newest patch too (M26): null when the server sends none.
-    expect(await gateway.revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: 301, latestPatch: null });
+    expect(await gateway.revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: 301, latestPatch: null, notices: [] });
     expect(await gateway.timeline('act')).toMatchObject({ activityId: 'act', completion, stages: [{ id: 's1' }] });
     // A profile from before M26 reads the card's three keys (Task 11c) as null.
     expect(await gateway.profile('g1')).toEqual({ ...profile, actor: { ...profile.actor, title: null }, build: null, joinedAtMs: null, arenaRecord: null, banner: false, titlesEarned: 0, titles: [], achievements: null });
@@ -205,7 +205,7 @@ describe('public projection reads without a session', () => {
   it('retries a public read once when the account changes during it', async () => {
     let account: Session | null = null, changes = 0;
     const { tables } = api(() => account, table => { if (table === 'world_revision' && changes++ === 0) account = session('first'); });
-    expect(await createLiveGateway().revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: 301, latestPatch: null });
+    expect(await createLiveGateway().revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: 301, latestPatch: null, notices: [] });
     expect(tables).toEqual(['world_revision', 'world_revision']);
   });
 
@@ -220,10 +220,10 @@ describe('public projection reads without a session', () => {
     vi.spyOn(client.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
     holder.client = client;
     // A slot whose boundary is not yet published is still being prepared: publishedSlotIndex < slotIndex.
-    expect(await createLiveGateway().revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: 301, latestPatch: null });
+    expect(await createLiveGateway().revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: 301, latestPatch: null, notices: [] });
     published = null;
-    expect(await createLiveGateway().revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: null, latestPatch: null });
-    expect(selects).toEqual(['revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version', 'revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version']);
+    expect(await createLiveGateway().revision()).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 302, publishedSlotIndex: null, latestPatch: null, notices: [] });
+    expect(selects).toEqual(['revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version,notices', 'revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version,notices']);
   });
 
   it('throws unavailable when the account changes again during the retry', async () => {

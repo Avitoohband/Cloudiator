@@ -58,6 +58,23 @@ const REVIEWED_UPDATES = new Map<string, RegExp[]>([
   ]],
   // M36 (patch 1.9): every feedback item answered before M36 was answered by an editor (no in-progress state).
   ['20261113064712_feedback_mcp.sql', [/^update public\.feedback set answered_via='owner' where status='answered' and answered_via is null$/]],
+  // M58 (patch 2.0.3, SQL67): owned level 30 armor rises once. item_instances is not in-progress state: a snapshot keeps its own copy of
+  // the stats, so a boundary in progress fights with the armor it took; the raised piece is the one Avi asked for (2026-12-11).
+  ['20261211122512_bug_notices.sql', [
+    /^update public\.item_instances i set item=jsonb_set\(i\.item,'\{stats,armor\}',to_jsonb\(private\.level_30_armor\(i\.item\)\)\) where /,
+  ]],
+]);
+/**
+ * Reviewed top-level guard pauses: a guard disabled for one reviewed backfill and enabled again later in the same file (DDL is
+ * transactional and the pause holds the table's lock to the commit, so no other session ever writes past the disabled guard).
+ */
+const REVIEWED_PAUSES = new Map<string, RegExp[]>([
+  // M58 (patch 2.0.3, SQL67): the two item guards refuse any change of an item's stats; the armor backfill above is the only statement
+  // between the pause and the resume.
+  ['20261211122512_bug_notices.sql', [
+    /^alter table public\.item_instances disable trigger guard_inventory_item$/,
+    /^alter table public\.item_instances disable trigger guard_reserved_item$/,
+  ]],
 ]);
 const name = (raw: string) => raw.replace(/"/g, '').toLowerCase();
 
@@ -69,12 +86,24 @@ function retentionFindings(file: string, sql: string): string[] {
     const m = /^create (?:or replace )?(?:constraint )?trigger "?(guard\w*)"? .*? on ("?\w+"?\."?\w+"?)/i.exec(s);
     return m ? [name(m[2])] : [];
   }));
-  for (const statement of statements) {
-    const s = statement.toLowerCase();
+  const lower = statements.map(statement => statement.toLowerCase());
+  /** A reviewed pause of `s` (statement `index`) that a later statement of the file ends: the same table enables the same trigger. */
+  const reviewedPause = (s: string, index: number) => {
+    const paused = /^alter table ("?\w+"?\."?\w+"?) disable trigger "?(\w+)"?$/.exec(s);
+    if (!paused || !REVIEWED_PAUSES.get(file)?.some(reviewed => reviewed.test(s))) return false;
+    return lower.slice(index + 1).some(later => {
+      const resumed = /^alter table ("?\w+"?\."?\w+"?) enable trigger "?(\w+)"?$/.exec(later);
+      return resumed !== null && name(resumed[1]) === name(paused[1]) && resumed[2] === paused[2];
+    });
+  };
+  for (const [index, statement] of statements.entries()) {
+    const s = lower[index];
     const at = `${file}: ${statement.slice(0, 120)}`;
     if (/^(delete from|truncate)\b/.test(s)) findings.push(`removes rows: ${at}`);
     if (/^drop (table|schema)\b/.test(s)) findings.push(`drops a table: ${at}`);
-    if (/^alter table .*\b(drop column|rename\b|alter column \S+ (set data )?type\b|disable trigger)/.test(s)) findings.push(`rewrites a table: ${at}`);
+    if (/^alter table .*\b(drop column|rename\b|alter column \S+ (set data )?type\b|disable trigger)/.test(s) && !reviewedPause(s, index)) {
+      findings.push(`rewrites a table: ${at}`);
+    }
     if (/^update\b/.test(s)) {
       const target = name(/^update (?:only )?("?\w+"?\."?\w+"?)/.exec(s)?.[1] ?? '');
       if (IN_PROGRESS.includes(target)) findings.push(`rewrites in-progress state: ${at}`);
@@ -117,6 +146,15 @@ describe('in-progress snapshots across migrations', () => {
       CREATE TRIGGER guard_tournament_bout_result BEFORE UPDATE ON public.tournament_bout_results FOR EACH ROW EXECUTE FUNCTION private.g();
       comment on table private.jobs is 'delete from private.jobs; is only text';
     `)).toEqual([]);
+    // A reviewed guard pause passes only in its own file, and only when the file enables the same trigger again afterwards.
+    const pause = 'alter table public.item_instances disable trigger guard_inventory_item;';
+    const resume = 'alter table public.item_instances enable trigger guard_inventory_item;';
+    expect(retentionFindings('20261211122512_bug_notices.sql', `${pause} ${resume}`)).toEqual([]);
+    expect(retentionFindings('20261211122512_bug_notices.sql', pause).map(f => f.split(':')[0])).toEqual(['rewrites a table']);
+    expect(retentionFindings('20261211122512_bug_notices.sql', `${resume} ${pause}`).map(f => f.split(':')[0])).toEqual(['rewrites a table']);
+    expect(retentionFindings('20261211122512_bug_notices.sql', `${pause} alter table public.gladiators enable trigger guard_inventory_item;`)
+      .map(f => f.split(':')[0])).toEqual(['rewrites a table']);
+    expect(retentionFindings('m.sql', `${pause} ${resume}`).map(f => f.split(':')[0])).toEqual(['rewrites a table']);
   });
 
   it('holds over every migration in the history', () => {

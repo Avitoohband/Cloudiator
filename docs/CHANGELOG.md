@@ -45,11 +45,11 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Fixed: a party for The Cinder Aerie starts on Party challenge. Choose Standard before you book if you want the easier run.
 - A claimed title in the Season pass, such as Winter Supporter, has a Wear title button that opens the title picker in My gladiator.
 - Level 30 armor is stronger than level 27's: Summit Shield 9.5, Summit Plate 15 and Crest Boots 5.5 Armor (Common). Pieces you already own get the new numbers too.
+- Bug and fix notices: a line at the top of the camp tells you about a bug we know of or one we just fixed. Close it with ×.
 
 ### Planned
-- Fairer Arena fights: armor counts for less in the Arena, everyone has more health there, and Duelists hit harder, so a Guardian no longer wins almost every fight.
 
-- Bug and fix notices: a line at the top of the camp tells you about a bug we know of or one we just fixed. Close it with ×.
+- Fairer Arena fights: armor counts for less in the Arena, everyone has more health there, and Duelists hit harder, so a Guardian no longer wins almost every fight.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 

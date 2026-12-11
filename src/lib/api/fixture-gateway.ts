@@ -278,7 +278,7 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     world: async () => ({ ...structuredClone(world), publishedSlotIndex: worldFixture.slotIndex }),
     // The preview is up to date: the newest patch is this build's, and its texts are the 1.6 economy's (rules version v2, Patch 1.6).
     revision: async () => ({ revision: worldFixture.revision, serverNowMs: worldFixture.serverNowMs, slotIndex: worldFixture.slotIndex, publishedSlotIndex: worldFixture.slotIndex,
-      latestPatch: PATCH, rulesVersion: v3 ? RULES_V3.version : RULES_V2.version }),
+      latestPatch: PATCH, rulesVersion: v3 ? RULES_V3.version : RULES_V2.version, notices: [] }),
     // Sample timelines with engine-generated battle logs; every other activity stays unavailable. Expedition and Arena
     // samples hold every stage of their slot (no clock here): views show only the stages revealed by their display time.
     timeline: async id => {

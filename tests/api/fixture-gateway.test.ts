@@ -151,7 +151,7 @@ test('fixture public actors omit private owner management state', async () => {
   // economy (Patch 1.6: the fixture world answers rules version v2).
   expect(revision).toStrictEqual({
     revision: world.revision, serverNowMs: world.serverNowMs, slotIndex: world.slotIndex,
-    publishedSlotIndex: world.slotIndex, latestPatch: PATCH, rulesVersion: 'v2',
+    publishedSlotIndex: world.slotIndex, latestPatch: PATCH, rulesVersion: 'v2', notices: [],
   });
   expect(world).not.toHaveProperty('rulesVersion');
 });

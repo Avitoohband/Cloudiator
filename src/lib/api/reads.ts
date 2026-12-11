@@ -21,6 +21,7 @@ import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V4 } from '@domain/rules-v4';
 import { TITLE_CATALOG, titleById } from '@domain/titles';
 import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournament-id';
+import { parseLiveNotices, type LiveNotice } from '../../features/shell/notices';
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
 import { patchSortKey, type PatchEntry } from '../patch';
 import { ownerLooksOf, publicLooksOf } from './looks';
@@ -140,19 +141,20 @@ function withTitle(actor: PublicActor): PublicActor {
  * Patch A spec, "Patch numbers and the changelog"), null unless it is a well-formed patch number, and the active rules version
  * (`rules_version`, M27; Patch 1.6 spec, "Client"): the column's text as it is (an unknown 'v3' too; `displayRules` words it), absent when
  * the row names none or a value that is not text. A client-side type: the shared contracts under supabase/functions/_shared do not
- * change, so the Edge functions need no deploy.
+ * change, so the Edge functions need no deploy. Patch 2.0.3 (SQL66, M58): the live bug and fix notices (`notices`), the well-formed ones
+ * only (`parseLiveNotices`: a malformed column gives none and never fails the read); absent from a gateway that reads none.
  */
-export type RevisionRead = RevisionState & { latestPatch: string | null; rulesVersion?: string };
+export type RevisionRead = RevisionState & { latestPatch: string | null; rulesVersion?: string; notices?: LiveNotice[] };
 export async function readRevision(client: SupabaseClient): Promise<RevisionRead> {
-  const row = checked<{revision:string;server_now_ms:number;slot_index:number;published_slot_index:number|null;latest_patch:unknown;rules_version?:unknown}>(
-    await client.from('world_revision').select('revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version').single());
+  const row = checked<{revision:string;server_now_ms:number;slot_index:number;published_slot_index:number|null;latest_patch:unknown;rules_version?:unknown;notices?:unknown}>(
+    await client.from('world_revision').select('revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version,notices').single());
   return { revision: row.revision, serverNowMs: Number(row.server_now_ms), slotIndex: Number(row.slot_index),
     publishedSlotIndex: row.published_slot_index === null || row.published_slot_index === undefined ? null : Number(row.published_slot_index),
     latestPatch: typeof row.latest_patch === 'string' && patchSortKey(row.latest_patch) !== null ? row.latest_patch : null,
-    ...(typeof row.rules_version === 'string' ? { rulesVersion: row.rules_version } : {}) };
+    ...(typeof row.rules_version === 'string' ? { rulesVersion: row.rules_version } : {}), notices: parseLiveNotices(row.notices) };
 }
-/** A revision read as the world snapshot carries it: without the newest patch and the rules version, which the sync keeps on its own. */
-export function revisionState({ latestPatch: _latest, rulesVersion: _rules, ...state }: RevisionRead): RevisionState {
+/** A revision read as the world snapshot carries it: without the newest patch, the rules version and the notices, which the sync keeps on its own. */
+export function revisionState({ latestPatch: _latest, rulesVersion: _rules, notices: _notices, ...state }: RevisionRead): RevisionState {
   return state;
 }
 export async function readWorld(client: SupabaseClient): Promise<WorldSnapshot> {

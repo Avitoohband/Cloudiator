@@ -40,9 +40,9 @@ const message = (id: number, kind: 'patch-notes' | 'admin' = 'patch-notes') => (
 test('reads the newest patch with the revision, and only a well-formed number', async () => {
   let latest: unknown = '1.4';
   const { client, requests } = api(() => json(revisionRow(latest)));
-  expect(await readRevision(client)).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 373_604, publishedSlotIndex: 373_604, latestPatch: '1.4' });
+  expect(await readRevision(client)).toEqual({ revision: '1', serverNowMs: NOW, slotIndex: 373_604, publishedSlotIndex: 373_604, latestPatch: '1.4', notices: [] });
   expect(requests[0].table).toBe('world_revision');
-  expect(requests[0].query.get('select')).toBe('revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version');
+  expect(requests[0].query.get('select')).toBe('revision,server_now_ms,slot_index,published_slot_index,latest_patch,rules_version,notices');
   for (const value of [null, 'junk', '1.3.0', 5, undefined]) {
     latest = value;
     expect((await readRevision(client)).latestPatch, String(value)).toBeNull();
@@ -52,11 +52,26 @@ test('reads the newest patch with the revision, and only a well-formed number', 
   expect((await createLiveGateway().revision()).latestPatch).toBe('1.5');
 });
 
+// Patch 2.0.3 (SQL66, M58): the revision read carries the live bug and fix notices; the well-formed ones are kept, at most 3, and a
+// malformed column gives none without failing the read.
+test('reads the live notices with the revision, dropping malformed ones, and never fails on them', async () => {
+  const bug = { id: '33333333-3333-4333-8333-333333333333', kind: 'bug', text: 'A Deep trip is holding changes.', endsAtMs: NOW + 3_600_000 };
+  let notices: unknown = [{ ...bug, createdBy: 'x' }, { ...bug, kind: 'info' }];
+  const { client } = api(() => json({ ...revisionRow('1.4'), notices }));
+  expect((await readRevision(client)).notices).toEqual([bug]);
+  for (const value of [null, {}, 'notices', 7]) {
+    notices = value;
+    const read = await readRevision(client);
+    expect(read.notices, String(value)).toEqual([]);
+    expect(read.latestPatch).toBe('1.4');
+  }
+});
+
 // Patch 1.6 (spec "Client", "The active version"): the revision read also names the active rules version (M27's public
 // `rules_version`), as its text; a read without a text version (an older server, a malformed row) has no `rulesVersion` at all.
 test('preserves revision version text and omits the property when the read names no version', async () => {
   const row = revisionRow('1.4');
-  const expected = { revision: '1', serverNowMs: NOW, slotIndex: 373_604, publishedSlotIndex: 373_604, latestPatch: '1.4' };
+  const expected = { revision: '1', serverNowMs: NOW, slotIndex: 373_604, publishedSlotIndex: 373_604, latestPatch: '1.4', notices: [] };
   let response: typeof row & { rules_version?: unknown } = row;
   const { client, requests } = api(() => json(response));
 

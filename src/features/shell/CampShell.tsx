@@ -131,6 +131,8 @@ import type { FeedbackActions } from '../messages/feedback';
 import { DEFAULT_MENU_PREFS, useLabelPrefs, useMenuPrefs } from './menu-prefs';
 import { MenuSurface } from './MenuSurface';
 import { PatchNotice, reloadPage } from './PatchNotice';
+import { BugNotice } from './BugNotice';
+import { dismissNotice, noticeToShow, readDismissedNotices } from './notices';
 import { StaminaNotice } from './StaminaNotice';
 import { STAMINA_DISMISSED_KEY, dismissSlot, pruneDismissedSlots, readDismissedSlots, type NoticeKind } from './stamina-dismissals';
 import { modalOpen, useModalOpen } from './modal';
@@ -932,6 +934,13 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const [patchLater, setPatchLater] = useState<string | null>(null);
   const patchNotice = noticeFor({ latest: game.latestPatch, build: PATCH, blocked: scene !== null || modal || summaryOpen || joining.creating || lookOpen || titleOpen,
     later: patchLater });
+  // Patch 2.0.3 (SQL66, M58, idea 145): the newest live bug or fix notice this device has not dismissed and whose end has not passed on
+  // the server clock, under the new-patch notice and by its rule (never over a scene, a modal dialog, the away summary, joining or the
+  // look and title dialogs). The device's dismissals are read after the first render (the server render has no storage).
+  const [dismissedNotices, setDismissedNotices] = useState<readonly string[]>([]);
+  useEffect(() => { setDismissedNotices(readDismissedNotices()); }, []);
+  const bugNotice = scene !== null || modal || summaryOpen || joining.creating || lookOpen || titleOpen ? null
+    : noticeToShow(game.notices, dismissedNotices, nowMs);
 
   // Patch 1.9 Task 29: "Not enough stamina for your next Expedition (starts in 18 min)…". The player's own saved day, walked from the slot the
   // clock is in (`partVerdicts`, the Schedule's walk); shown when the NEXT slot's activity will not run, once per slot (a dismissal lasts for
@@ -1143,6 +1152,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         {arrivalSlot}
         <div className={styles.noticeList}>
           <PatchNotice number={patchNotice} compact={compact} onReload={reloadPage} onLater={() => setPatchLater(patchNotice)} />
+          <BugNotice notice={bugNotice} onDismiss={id => setDismissedNotices(dismissNotice(id))} />
           <StaminaNotice kind="now" heading={restingShown?.heading ?? 'Stamina'} text={restingShown?.text ?? null} onOpen={() => show('schedule')}
             onDismiss={() => { if (restingShown) dismissStamina('now', restingShown.slot); }} />
           <StaminaNotice kind="next" text={staminaShown?.text ?? null} onOpen={() => show('schedule')}

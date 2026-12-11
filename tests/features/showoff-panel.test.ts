@@ -29,7 +29,7 @@ function loadingState(): GameUiState {
   const asyncNoop = async () => {};
   return {
     viewer: 'loading', session: { status: 'signed-in', userId: 'owner', expiresAtMs: null }, world: worldFixture, owner: null,
-    ownerError: null, syncError: null, revision: null, slotIndex: null, clock: createDisplayClock(), publishedSlotIndex: null, latestPatch: null,
+    ownerError: null, syncError: null, revision: null, slotIndex: null, clock: createDisplayClock(), publishedSlotIndex: null, latestPatch: null, notices: [],
     rules: displayRules(undefined), ownResting: false, sceneStatus: 'loading', ownerReadStart: 0, ownerReadsStarted: () => 0,
     ownerForSummary: async () => null, refreshOwner: asyncNoop, setSceneStatus() {}, refreshWorld: asyncNoop, ownerCreated() {},
   };

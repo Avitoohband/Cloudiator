@@ -110,6 +110,11 @@ export type LiveData = {
   /** The revision read's newest patch (`latest_patch`, M26); null (no patch recorded) by default. */
   latestPatch?: string | null;
   /**
+   * Patch 2.0.3 (SQL66, M58): the revision read's live bug and fix notices (`notices`), as the server sends them ({id, kind, text,
+   * endsAtMs}, newest first, at most 3); none by default. Any value, so a test can send a malformed one.
+   */
+  notices?: readonly unknown[];
+  /**
    * The revision read's active rules version (`rules_version`, M27; Patch 1.6): 'v1' (before the economy switch) unless a test sets
    * it, 'v2' after it; null answers a malformed row.
    */
@@ -590,7 +595,7 @@ function tables({ world, owner, now, reader, data }: LiveState): Record<string, 
     entitlements: { private: true, rows: ownsRows ? (owner?.looks?.owned ?? []).map(sku => ({ sku, status: 'active' })) : [] },
     world_revision: { rows: [{ revision: world.revision, server_now_ms: now, slot_index: Math.floor(now / SLOT_MS),
       published_slot_index: data.publishedSlotIndex ? data.publishedSlotIndex(now) : Math.floor(now / SLOT_MS), latest_patch: data.latestPatch ?? null,
-      rules_version: data.rulesVersion === undefined ? 'v1' : data.rulesVersion }] },
+      rules_version: data.rulesVersion === undefined ? 'v1' : data.rulesVersion, notices: data.notices ?? [] }] },
     world_actor_reads: { rows: world.actors.map(actor => ({ gladiator_id: actor.gladiatorId, actor })) },
     // The projection keeps each award with its season index (a number); the read maps it to a PrestigeAward with a string season id.
     public_profile_reads: { rows: Object.entries(data.profiles ?? {}).map(([gladiator_id, profile]) => ({ gladiator_id,

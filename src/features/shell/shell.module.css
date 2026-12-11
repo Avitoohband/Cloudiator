@@ -1334,6 +1334,45 @@
   margin: 0;
 }
 
+/* Patch 2.0.3 (SQL66, idea 145): a known bug (amber edge) or a recent fix (green edge), under the new-patch notice, drawn like it. The
+   text wraps (a phone's long line too); × keeps its size. */
+.bugNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  box-sizing: border-box;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid #6b5520;
+  border-left: 3px solid #f2a65a;
+  border-radius: 10px;
+  background: rgba(21, 19, 28, 0.95);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.bugNotice p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.bugNotice b {
+  color: #ffd29a;
+}
+
+.bugNotice[data-kind='fixed'] {
+  border-color: #2f5a3a;
+  border-left-color: #6fcf8a;
+}
+
+.bugNotice[data-kind='fixed'] b {
+  color: #a8ecbb;
+}
+
 /* Patch 2.0.2: the note for a new friend request, under the chip row for 8 s: the sender's name, View and ×. The chip holding it stays
    above the notices (and, on touch, above a menu sheet and the profile card, as an open popover does), so View can be pressed. */
 .friendNote {
@@ -1368,7 +1407,8 @@
 /* While a corner popover is open (each offers Reload itself while the server is ahead), the notice under it steps
    aside: the menu's glass would show it through. It is only visually hidden (the .sr treatment), so a patch that comes out meanwhile is
    still announced; its two buttons are hidden outright, so the keyboard never reaches a control nobody sees. */
-.chip[data-popover] ~ .notices .patchNotice {
+.chip[data-popover] ~ .notices .patchNotice,
+.chip[data-popover] ~ .notices .bugNotice {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1381,7 +1421,8 @@
   box-shadow: none;
 }
 
-.chip[data-popover] ~ .notices .patchNotice button {
+.chip[data-popover] ~ .notices .patchNotice button,
+.chip[data-popover] ~ .notices .bugNotice button {
   visibility: hidden;
 }
 
@@ -1425,7 +1466,13 @@
     font-size: 14px;
   }
 
-  .patchNotice .dismiss {
+  .bugNotice {
+    padding: 4px 4px 4px 12px;
+    font-size: 14px;
+  }
+
+  .patchNotice .dismiss,
+  .bugNotice .dismiss {
     width: 44px;
     height: 44px;
     font-size: 18px;

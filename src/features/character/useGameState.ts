@@ -14,6 +14,7 @@ import { createPresence, type Presence, type PresenceInput } from '../../lib/api
 import { createDisplayClock, type DisplayClock } from '../../game/display-clock';
 import { withDemoCrowd } from '../../game/demo-world';
 import { displayRules } from '../../lib/rules-version';
+import type { LiveNotice } from '../shell/notices';
 
 export type Viewer = 'loading' | 'unavailable' | 'visitor' | 'no-gladiator' | 'player';
 export type GameUiState = {
@@ -24,6 +25,8 @@ export type GameUiState = {
   publishedSlotIndex: number | null;
   /** The server's newest patch from the latest revision read (Patch A, "Patch numbers and the changelog"); null when unknown. */
   latestPatch: string | null;
+  /** Patch 2.0.3 (SQL66, M58): the live bug and fix notices of the latest revision read, newest first (none until one names some). */
+  notices: readonly LiveNotice[];
   /**
    * The rules the economy's texts are worded with (Patch 1.6): `displayRules` of the active rules version the latest revision read
    * named (v1 until one names 'v2'). A retained constant, so its identity changes only with the version.
@@ -73,6 +76,8 @@ declare global {
 const FIXTURE_ACCOUNT = 'fixture-preview';
 /** A tab return reads the owner only when no read is in flight and none completed this recently (final review Minor 5). */
 const RETURN_READ_GAP_MS = 2_000;
+/** No notices: one constant, so a state without any keeps its identity. */
+const NO_NOTICES: readonly LiveNotice[] = [];
 type Seen = { revision: string | null; slotIndex: number | null };
 /**
  * The last owner read of one account: its owner, or that it has none (`missing`), and whether the latest read failed. A
@@ -200,6 +205,7 @@ export function useGameState(gateway: GameGateway | null, options: { fixture: bo
   const latestPatch = sync?.latestPatch ?? null;
   useEffect(() => { renderedPatch.current = latestPatch; }, [latestPatch]);
   const rules = displayRules(sync?.rulesVersion);
+  const notices = sync?.notices ?? NO_NOTICES;
 
   const refreshReturnedOwner = useCallback((): Promise<void> => {
     const reads = ownerReads.current;
@@ -335,7 +341,7 @@ export function useGameState(gateway: GameGateway | null, options: { fixture: bo
   useSoundOwner(!fixture && viewer === 'player' ? owner : null, clock, clock.synced());
 
   return {
-    viewer, session, world, owner, ownerError: read?.failed ? 'unavailable' : null, syncError, revision, slotIndex, publishedSlotIndex, latestPatch, rules, ownResting, clock,
+    viewer, session, world, owner, ownerError: read?.failed ? 'unavailable' : null, syncError, revision, slotIndex, publishedSlotIndex, latestPatch, notices, rules, ownResting, clock,
     sceneStatus, refreshOwner, setSceneStatus, ownerCreated, refreshWorld, ownerReadStart: read?.start ?? 0, ownerReadsStarted, ownerForSummary,
   };
 }

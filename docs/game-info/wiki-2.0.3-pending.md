@@ -71,3 +71,9 @@ In Shops and Marketplace, after "At any level, list eligible gear in Marketplace
 Account-bound gear shows there too, greyed with a lock: it can't be listed, only worn or salvaged.
 
 At that release, also remove the `bound-gear-in-sell` entry ("Your account-bound gear shown in Marketplace › Sell") from `future-updates.draft.json`.
+
+## Bug and fix notices [The camp]
+
+*Pending: apply at the 2.0.3 release that ships the notices (the database update M58, the game-info function and the client), on Avi's go. Add at the end of The camp. At that release, also remove the `bug-fix-notices` entry from `future-updates.draft.json`.*
+
+A line at the top of the camp tells you about a bug we know of or one we just fixed; close it with ×. Known bug lines have an amber edge and Fixed lines a green one. Each shows for a few hours, and × hides it on that device.

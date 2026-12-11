@@ -14,6 +14,7 @@ import { nextPhaseStart, slotAt } from '@domain/clock';
 import { trainingDailyLimit } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import { choiceAllowedInPhase } from '@domain/schedule-choice';
+import { STAMINA_POTION } from '@domain/potions';
 import { activityCost, deriveStats } from '@domain/stats';
 import { isTournamentSlot } from '@domain/tournament-slot';
 import type { ActivityCosts as RuleActivityCosts, Rules } from '@domain/types';
@@ -58,8 +59,29 @@ export function activityCosts(owner: Pick<OwnerState, 'currentBuild' | 'inventor
   } catch { return null; }
 }
 
-/** One way the walk may have gone so far: the stamina left and the actual Trainings of the game day being walked (counted up to the limit). */
-type Walk = { stamina: number; trainings: number };
+/**
+ * One way the walk may have gone so far: the stamina left and the actual Trainings of the game day being walked (counted up to the limit);
+ * 2.0.3, the stamina potions still held and those drunk this game day (both stay 0 with the switch off).
+ */
+type Walk = { stamina: number; trainings: number; potions: number; drunk: number };
+/**
+ * 2.0.3 Potions place: the automatic stamina potion switch as the walk needs it: on or off, the unreserved stamina potions held, and how
+ * many were drunk this game day (`staminaPotions.drunkToday`). Absent: off.
+ */
+export type AutoPotions = { auto: boolean; units: number; drunkToday: number };
+/**
+ * The switch as the walk needs it, from the owner read: undefined (off) with the switch off or without the day's count (an older server).
+ * The units are the stamina potions the cutoff may drink: not set aside (listed) and not in a pending build, as the server counts them.
+ */
+export function autoPotionsOf(owner: Pick<OwnerState, 'inventory' | 'pendingBuild' | 'staminaPotions' | 'autoStaminaPotions'>): AutoPotions | undefined {
+  if (owner.autoStaminaPotions !== true || !owner.staminaPotions) return undefined;
+  const reserved = new Set(owner.pendingBuild?.reservedItemIds ?? []);
+  const units = owner.inventory.filter(item => item.catalogId === 'stamina-potion' && item.reservation === null && !reserved.has(item.id))
+    .reduce((sum, item) => sum + item.quantity, 0);
+  return { auto: true, units, drunkToday: owner.staminaPotions.drunkToday };
+}
+/** Why the switch drinks none for a part that rests for stamina: none held, or the game day's two already drunk (only when true). */
+export type NoPotionReason = 'no-potion' | 'daily-limit';
 
 /**
  * The actual Trainings of the running slot's game day up to and including the running slot, as the ways they may have gone (Patch 1.6:
@@ -83,8 +105,23 @@ function trainingsSoFar(running: number, owner: Pick<OwnerState, 'currentActivit
  * What one part does on one way of the walk (Patch 1.9 Task 29): it runs (a Rest included), it becomes a Rest for lack of stamina (its
  * cost `needs` is more than the `has` left), or a v2 Training request past the day's limit becomes a Rest (`limit`).
  */
-export type PartOutcome = { kind: 'runs' } | { kind: 'stamina'; needs: number; has: number } | { kind: 'limit' };
+export type PartOutcome = { kind: 'runs' } | { kind: 'stamina'; needs: number; has: number; reason?: NoPotionReason } | { kind: 'limit' }
+  | { kind: 'potion'; needs: number; has: number; potions: 1 | 2 };
 type Step = { walk: Walk; outcome: PartOutcome };
+
+/**
+ * 2.0.3 Potions place, the server's rule (SQL68 `private.boundary_stamina_drink`): for a part costing more than the stamina left (but no
+ * more than the maximum), the fewest potions, 1 else 2, that raise it (capped at the maximum) to the cost, within the game day's two and
+ * the potions held. `n` 0 drinks none; `reason` is said only when it is the whole truth.
+ */
+function drinkFor(walk: Walk, cost: number, maximum: number): { n: 0 | 1 | 2; reason?: NoPotionReason } {
+  if (cost <= walk.stamina || cost > maximum) return { n: 0 };
+  const gain = STAMINA_POTION.restore;
+  const needed = Math.min(maximum, walk.stamina + gain) >= cost ? 1 : Math.min(maximum, walk.stamina + 2 * gain) >= cost ? 2 : 0;
+  if (needed === 0) return { n: 0 };
+  if (needed <= STAMINA_POTION.perGameDay - walk.drunk && needed <= walk.potions) return { n: needed };
+  return walk.drunk >= STAMINA_POTION.perGameDay ? { n: 0, reason: 'daily-limit' } : walk.potions === 0 ? { n: 0, reason: 'no-potion' } : { n: 0 };
+}
 
 /**
  * The ways one part may go from `walk`, as the boundary resolves it under `rules` (whose daily Training `limit` is null in v1), each with
@@ -95,11 +132,22 @@ type Step = { walk: Walk; outcome: PartOutcome };
  * - On a tournament evening an Arena that is not opted out (`optIn` false) may be a formed bracket, which costs `costs.tournament`
  *   (v2's free entry; v1's equals Arena's, so both ways agree), or regular Arena at its cost: the walk keeps both.
  */
-function step(walk: Walk, choice: RotationSlotChoice, slot: number, input: { costs: ActivityCosts; maximum: number; limit: number | null; rules: Rules; optIn: boolean | undefined }): Step[] {
-  const { costs, maximum, limit, rules, optIn } = input;
-  const rest = { stamina: maximum, trainings: walk.trainings };
-  const paid = (cost: number, counts = false): Step => (cost > walk.stamina ? { walk: rest, outcome: { kind: 'stamina', needs: cost, has: walk.stamina } }
-    : { walk: { stamina: walk.stamina - cost, trainings: walk.trainings + (counts ? 1 : 0) }, outcome: { kind: 'runs' } });
+function step(walk: Walk, choice: RotationSlotChoice, slot: number, input: { costs: ActivityCosts; maximum: number; limit: number | null; rules: Rules; optIn: boolean | undefined; auto: boolean }): Step[] {
+  const { costs, maximum, limit, rules, optIn, auto } = input;
+  const rest = { ...walk, stamina: maximum };
+  // 2.0.3: with the switch on, the cutoff first drinks what lets the part run (`drinkFor`, on the part's own cost); the part then pays from
+  // the stamina after the drink.
+  const drink = (cost: number) => (auto ? drinkFor(walk, cost, maximum) : { n: 0 as const });
+  const drunkWalk = (n: number): Walk => (n === 0 ? walk
+    : { ...walk, stamina: Math.min(maximum, walk.stamina + STAMINA_POTION.restore * n), potions: walk.potions - n, drunk: walk.drunk + n });
+  const pay = (from: Walk, cost: number, counts: boolean, n: 0 | 1 | 2): Step => ({ walk: { ...from, stamina: from.stamina - cost, trainings: from.trainings + (counts ? 1 : 0) },
+    outcome: n === 0 ? { kind: 'runs' } : { kind: 'potion', needs: cost, has: walk.stamina, potions: n } });
+  const paid = (cost: number, counts = false): Step => {
+    if (cost <= walk.stamina) return pay(walk, cost, counts, 0);
+    const { n, reason } = drink(cost);
+    if (n > 0) return pay(drunkWalk(n), cost, counts, n);
+    return { walk: rest, outcome: { kind: 'stamina', needs: cost, has: walk.stamina, ...(reason ? { reason } : {}) } };
+  };
   switch (choice.kind) {
     case 'rest': return [{ walk: rest, outcome: { kind: 'runs' } }];
     case 'training': return [limit !== null && walk.trainings >= limit ? { walk: rest, outcome: { kind: 'limit' } } : paid(costs.training, true)];
@@ -113,14 +161,16 @@ function step(walk: Walk, choice: RotationSlotChoice, slot: number, input: { cos
     case 'arena': {
       const regular = paid(costs.arena);
       if (optIn === false || !isTournamentSlot(slotAt(slot * SLOT_MS), rules)) return [regular];
-      return [regular, costs.tournament > walk.stamina ? regular : { walk: { stamina: walk.stamina - costs.tournament, trainings: walk.trainings }, outcome: { kind: 'runs' } }];
+      // The drink is decided on the Arena's cost before the bracket forms (the cutoff's snapshot), so the bracket way pays from after it.
+      const n = walk.stamina < costs.arena ? drink(costs.arena).n : 0, from = drunkWalk(n);
+      return [regular, costs.tournament > from.stamina ? regular : pay(from, costs.tournament, false, n)];
     }
   }
 }
 
 type ForecastInput = {
   nowMs: number; owner: Pick<OwnerState, 'stamina' | 'currentActivity' | 'pendingBuild' | 'processedSlotIndex' | 'settledTrainings'> & Partial<Pick<OwnerState, 'restingUntilSlot'>>;
-  costs: ActivityCosts | null; rules?: Rules; tournamentOptIn?: boolean;
+  costs: ActivityCosts | null; rules?: Rules; tournamentOptIn?: boolean; potions?: AutoPotions;
 };
 type WalkInput = ForecastInput & { day: Schedule };
 type Started = { running: number; walks: Walk[]; costs: ActivityCosts; maximum: number; limit: number | null };
@@ -130,7 +180,8 @@ type Started = { running: number; walks: Walk[]; costs: ActivityCosts; maximum: 
  * may have gone so far. Null where nothing can be told truthfully (see `projectRest`): no costs, a time or stamina that is not a usable
  * number, the slot the clock is in not processed yet or the clock behind the processed slot, or the gladiator resting at home.
  */
-function walkStart({ nowMs, owner, costs, rules = RULES_V1 }: ForecastInput): Started | null {
+function walkStart(input: ForecastInput): Started | null {
+  const { nowMs, owner, costs, rules = RULES_V1 } = input;
   if (!costs || !known(owner) || !usable(nowMs)) return null;
   let running: number;
   try { running = slotAt(Math.floor(nowMs)).index; } catch { return null; }
@@ -146,7 +197,9 @@ function walkStart({ nowMs, owner, costs, rules = RULES_V1 }: ForecastInput): St
   const { maximum } = owner.stamina;
   const limit = trainingDailyLimit(rules);
   const start = owner.currentActivity.kind === 'rest' ? maximum : owner.stamina.current;
-  const walks = (limit === null ? [0] : trainingsSoFar(running, owner, limit)).map(trainings => ({ stamina: start, trainings }));
+  const held = input.potions?.auto ? input.potions : null;
+  const walks = (limit === null ? [0] : trainingsSoFar(running, owner, limit))
+    .map(trainings => ({ stamina: start, trainings, potions: held ? Math.max(0, held.units) : 0, drunk: held ? held.drunkToday : 0 }));
   return { running, walks, costs, maximum, limit };
 }
 
@@ -154,10 +207,11 @@ function walkStart({ nowMs, owner, costs, rules = RULES_V1 }: ForecastInput): St
 function advance(walks: Walk[], index: number, choice: RotationSlotChoice, input: ForecastInput, started: Started): { walks: Walk[]; outcomes: PartOutcome[] } {
   const { rules = RULES_V1, tournamentOptIn } = input;
   const { costs, maximum, limit } = started;
-  // A new game day (its morning) starts the day's count again.
-  const from = index % PHASES.length === 0 ? walks.map(walk => ({ ...walk, trainings: 0 })) : walks;
-  const steps = from.flatMap(walk => step(walk, choice, index, { costs, maximum, limit, rules, optIn: tournamentOptIn }));
-  return { walks: [...new Map(steps.map(({ walk }) => [`${walk.stamina}:${walk.trainings}`, walk] as const)).values()], outcomes: steps.map(({ outcome }) => outcome) };
+  // A new game day (its morning) starts the day's count again: its Trainings and the stamina potions drunk.
+  const from = index % PHASES.length === 0 ? walks.map(walk => ({ ...walk, trainings: 0, drunk: 0 })) : walks;
+  const steps = from.flatMap(walk => step(walk, choice, index, { costs, maximum, limit, rules, optIn: tournamentOptIn, auto: input.potions?.auto === true }));
+  return { walks: [...new Map(steps.map(({ walk }) => [`${walk.stamina}:${walk.trainings}:${walk.potions}:${walk.drunk}`, walk] as const)).values()],
+    outcomes: steps.map(({ outcome }) => outcome) };
 }
 
 /**
@@ -203,13 +257,15 @@ export function projectRest(input: WalkInput & { phase: Phase }): RestGain {
  *   wherever the ways the walk may go disagree on what the part does (or on the stamina after it).
  * Pure: never throws.
  */
-export type PartVerdict = { kind: 'runs'; after: number } | { kind: 'stamina'; needs: number; has: number } | { kind: 'limit' } | null;
+export type PartVerdict = { kind: 'runs'; after: number } | { kind: 'stamina'; needs: number; has: number; reason?: NoPotionReason } | { kind: 'limit' }
+  | { kind: 'potion'; needs: number; has: number; potions: 1 | 2; after: number } | null;
 
 function verdictOf({ walks, outcomes }: ReturnType<typeof advance>): PartVerdict {
   if (outcomes.length === 0 || new Set(outcomes.map(outcome => JSON.stringify(outcome))).size !== 1) return null;
   const outcome = outcomes[0];
-  if (outcome.kind !== 'runs') return outcome;
-  return new Set(walks.map(walk => walk.stamina)).size === 1 ? { kind: 'runs', after: walks[0].stamina } : null;
+  if (outcome.kind !== 'runs' && outcome.kind !== 'potion') return outcome;
+  if (new Set(walks.map(walk => walk.stamina)).size !== 1) return null;
+  return outcome.kind === 'runs' ? { kind: 'runs', after: walks[0].stamina } : { ...outcome, after: walks[0].stamina };
 }
 
 export function partVerdicts(input: WalkInput): Record<Phase, PartVerdict> {
@@ -265,7 +321,7 @@ export function forecastCalendar(read: ScheduleRotationsRead, owner: OwnerState,
   const choices = read.days.flatMap(day => day.slots.map(slot => ({ slotIndex: slot.slotIndex, choice: slot.status !== 'future' ? null
     : calendarChoiceAvailable(slot, owner.progression.level, rules) ? slot.choice
       : slot.choice?.kind === 'raid' ? null : { kind: 'rest' } as const })));
-  return calendarVerdicts({ choices, owner, costs, nowMs, rules, tournamentOptIn: owner.tournamentOptIn });
+  return calendarVerdicts({ choices, owner, costs, nowMs, rules, tournamentOptIn: owner.tournamentOptIn, potions: autoPotionsOf(owner) });
 }
 
 /**

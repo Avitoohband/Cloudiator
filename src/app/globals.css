@@ -65,6 +65,9 @@ main[tabindex="-1"]:focus { outline: none; }
 .schedule-slot p.slot-warn { margin: .5rem 0 .3rem; padding: .45rem .6rem; border: 1px solid #c9893a; border-left: 4px solid #f2a63b; border-radius: 6px; background: rgba(130, 80, 15, .35); color: #ffe2a6; font-size: .8rem; font-weight: 700; overflow-wrap: anywhere; }
 .schedule-slot p.slot-warn small { display: block; margin-top: .2rem; font-weight: 500; color: #f6d9a0; font-size: .72rem; }
 .schedule-slot p.slot-after { margin: .4rem 0 0; color: #a3abbf; font-size: .75rem; }
+/* 2.0.3 Potions place: the line saying the switch will drink a stamina potion first (green), then the stamina after it (quiet). */
+.schedule-slot p.slot-drink { color: #9fe0c3; }
+.schedule-slot p.slot-drink small { display: block; margin-top: .15rem; color: #a3abbf; }
 .schedule-slot .running-truth { margin: .8rem 0 .4rem; }
 .schedule-slot .running-truth p { margin: 0; }
 .schedule-slot .running-truth .running-what { font-size: 1rem; font-weight: 800; color: var(--ink); }

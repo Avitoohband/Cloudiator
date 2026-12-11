@@ -341,7 +341,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
       </>}
       {unavailable && <p className="slot-warn">{UNAVAILABLE}</p>}
       {!unavailable && mark?.tone === 'warn' && <p className="slot-warn">{mark.text}<small>{mark.hint}</small></p>}
-      {!unavailable && mark?.tone === 'quiet' && <small>{mark.text}</small>}
+      {!unavailable && mark?.tone === 'quiet' && <small>{mark.text}{mark.hint && <> {mark.hint}</>}</small>}
     </>;
   }
 

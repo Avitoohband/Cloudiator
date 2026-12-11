@@ -80,7 +80,7 @@ import { RaidRewards } from '../raids/RaidRewards';
 import { useRaidRead } from '../raids/useRaidRead';
 import { QUEST_NAME, raidSite } from '../raids/raid-state';
 import type { RaidResultSummary } from '@contracts/raids';
-import { activityCosts, calendarChoiceAvailable, forecastCalendar, partVerdicts } from '../schedule/rest-stamina';
+import { activityCosts, autoPotionsOf, calendarChoiceAvailable, forecastCalendar, partVerdicts } from '../schedule/rest-stamina';
 import { nextSlotNotice, restingNowPopup } from '../schedule/stamina-text';
 import { useRunningRest } from '../schedule/use-running-rest';
 import { useMinuteNow } from '../schedule/use-minute-now';
@@ -984,7 +984,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         day: { ...owner.schedule, [entry.phase]: entry.choice }, nowMs, dismissed: dismissedNext, rules: game.rules });
     }
     if (!rotations.read && owner.rotationVersion) return null;
-    const verdicts = partVerdicts({ nowMs, owner, day: owner.schedule, costs: ownCosts, rules: game.rules, tournamentOptIn: owner.tournamentOptIn });
+    const verdicts = partVerdicts({ nowMs, owner, day: owner.schedule, costs: ownCosts, rules: game.rules, tournamentOptIn: owner.tournamentOptIn,
+      potions: autoPotionsOf(owner) });
     return nextSlotNotice({ verdicts, day: owner.schedule, nowMs, dismissed: dismissedNext, rules: game.rules });
   }, [owner, viewer, ownCosts, nowMs, dismissedNext, game.rules, rotations.read]);
   // The RUNNING slot rests instead of its plan (the Schedule's running-card condition, `useRunningRest`): a pop-up in the same column, once per

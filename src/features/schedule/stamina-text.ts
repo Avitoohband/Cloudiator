@@ -7,7 +7,7 @@ import { trainingDailyLimit } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
-import type { PartVerdict } from './rest-stamina';
+import type { NoPotionReason, PartVerdict } from './rest-stamina';
 
 const SLOT_MS = RULES_V1.clock.slotMs;
 const PHASES = RULES_V1.clock.phases;
@@ -34,13 +34,21 @@ const limitOf = (rules: Rules) => trainingDailyLimit(rules) ?? trainingDailyLimi
  * become a Rest, a quiet "Stamina after: N" on one that runs, and nothing on a Rest (its own line says what it gives) or a part that cannot
  * be known.
  */
-export type SlotMark = { tone: 'warn'; text: string; hint: string } | { tone: 'quiet'; text: string; hint: null } | null;
+export type SlotMark = { tone: 'warn'; text: string; hint: string } | { tone: 'quiet'; text: string; hint: string | null } | null;
+/** 2.0.3 Potions place: why the switch drinks none, as the first words of the warning's hint. */
+const NO_POTION: Record<NoPotionReason, string> = {
+  'no-potion': 'You have no stamina potion to drink. ', 'daily-limit': '2 of 2 stamina potions drunk this game day. ',
+};
 export function slotMark(verdict: PartVerdict, choice: RotationSlotChoice, rules: Rules): SlotMark {
   if (!verdict || choice.kind === 'rest') return null;
   switch (verdict.kind) {
     case 'runs': return { tone: 'quiet', text: `Stamina after: ${verdict.after}`, hint: null };
+    // 2.0.3: the switch drinks first, so the part runs (Avi: no "not enough stamina" message then).
+    case 'potion': return { tone: 'quiet', text: `🧪 ${verdict.potions === 1 ? 'A stamina potion' : '2 stamina potions'} will be drunk first: needs ${verdict.needs}, `
+      + `will have ${verdict.has} (${verdict.after + verdict.needs} after ${verdict.potions === 1 ? 'it' : 'them'}).`,
+      hint: `Stamina after: ${verdict.after}` };
     case 'stamina': return { tone: 'warn', text: '⚠ Not enough stamina: your gladiator will rest instead',
-      hint: `Needs ${verdict.needs}, will have ${verdict.has}. Add a Rest before it or pick a cheaper activity.` };
+      hint: `${verdict.reason ? NO_POTION[verdict.reason] : ''}Needs ${verdict.needs}, will have ${verdict.has}. Add a Rest before it or pick a cheaper activity.` };
     case 'limit': return { tone: 'warn', text: `⚠ Training limit: this becomes Rest (${limitOf(rules)} a game day)`,
       hint: 'Pick another activity for this part, or leave it as a Rest.' };
   }
@@ -58,7 +66,8 @@ export function nextSlotNotice({ verdicts, day, nowMs, dismissed, rules = RULES_
   const slot = Math.floor(nowMs / SLOT_MS) + 1;
   if (dismissed.has(slot)) return null;
   const phase = PHASES[slot % PHASES.length], verdict = verdicts[phase], choice = day[phase];
-  if (!verdict || verdict.kind === 'runs' || !choice || choice.kind === 'rest') return null;
+  // 2.0.3: a part the switch drinks for runs, so it has no notice (Avi: the drink removes the "not enough stamina" message).
+  if (!verdict || verdict.kind === 'runs' || verdict.kind === 'potion' || !choice || choice.kind === 'rest') return null;
   const minutes = Math.max(1, Math.ceil((slot * SLOT_MS - nowMs) / MINUTE_MS));
   const what = KIND[choice.kind];
   return { slot, text: verdict.kind === 'stamina'

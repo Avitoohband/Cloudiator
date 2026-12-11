@@ -23,7 +23,7 @@ import { RaidSchedule, type RaidTab } from '../raids/RaidSchedule';
 import type { RaidReadState } from '../raids/useRaidRead';
 import { raidName, raidSite } from '../raids/raid-state';
 import { RestGainText } from './RestGainText';
-import { activityCosts, partVerdicts, projectRest, restHint } from './rest-stamina';
+import { activityCosts, autoPotionsOf, partVerdicts, projectRest, restHint } from './rest-stamina';
 import { slotMark, runningRestLines, runningRestNotice } from './stamina-text';
 import { useRunningRest } from './use-running-rest';
 import { PHASES, arenaNote, choiceHint, choiceKey, choiceLabel, choiceOf, choicesFor, destination, dungeonAdvice, dungeonNote, expeditionXpHint, lockedChoices, optionLabel, runningNotice, runningPart, savedSummary, scheduleRefusal } from './schedule-text';
@@ -210,7 +210,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
    * Patch 1.9 Task 29: whether each part's next occurrence of the draft day will run (`partVerdicts`, the same walk as the Rest's number; all
    * unknown until mounted), marked on its card under the hint line.
    */
-  const verdicts = useMemo(() => partVerdicts({ nowMs: slot === null ? Number.NaN : slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn }),
+  const verdicts = useMemo(() => partVerdicts({ nowMs: slot === null ? Number.NaN : slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn,
+    potions: autoPotionsOf(owner) }),
     [slot, slotStart, owner, draft, costs, rules]);
   /** Patch 1.9 Task 29: the part running now when it rests instead of its plan (the owner's own activity row says what was planned and why). */
   const rested = useRunningRest(gateway, owner, slot);
@@ -224,7 +225,8 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       ends: slotTimeText(running.endsAtMs, nowMs, clockMode), next: slotTimeText(nextPhaseStart(running.phase, slotStart), nowMs, clockMode) }, rules),
   } : null;
   const hintFor = (phase: Phase) => draft[phase].kind === 'rest'
-    ? <RestGainText text={restHint(slot === null ? null : projectRest({ phase, nowMs: slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn }))} />
+    ? <RestGainText text={restHint(slot === null ? null : projectRest({ phase, nowMs: slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn,
+      potions: autoPotionsOf(owner) }))} />
     : choiceHint(draft[phase], clockMode, rules, room);
   const elementPreview = isPveVersion(PVE_VERSION, rules.version);
   const afternoon = draft.afternoon;
@@ -368,7 +370,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           onBack={() => { document.getElementById('schedule-afternoon')?.focus({ preventScroll: true }); setDeep(false); }}
           onWatch={onWatchDeep} preparation={preparation} />}
         {mark?.tone === 'warn' && <p id={markLine} className="slot-warn" data-testid={`stamina-mark-${phase}`}>{mark.text}<small>{mark.hint}</small></p>}
-        {mark?.tone === 'quiet' && <p id={markLine} className="slot-after" data-testid={`stamina-mark-${phase}`}>{mark.text}</p>}
+        {mark?.tone === 'quiet' && <p id={markLine} className={mark.hint ? 'slot-after slot-drink' : 'slot-after'} data-testid={`stamina-mark-${phase}`}>{mark.text}{mark.hint && <small>{mark.hint}</small>}</p>}
         {phase === 'afternoon' && partyRows()}
         {modern && phase === 'evening' && raids?.read?.booking?.content === 'ironwake-redoubt' &&
           <p className="slot-note">Takes your afternoon and evening. Uses stamina once.</p>}

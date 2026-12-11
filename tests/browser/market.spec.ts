@@ -763,6 +763,41 @@ test('shows account-bound pieces greyed after the listable ones, with why they c
   expect(flow.commands).toEqual([]);
 });
 
+test('a bound stack keeps its ×2 clear of the lock, and a worn copy is a tile of its own (idea 182 review)', async ({ page, context }) => {
+  const flow = await marketFlow(context, { level: 30 });
+  const pair = [boundPiece('chainward-blade:27:rare'), boundPiece('chainward-blade:27:rare')], worn = boundPiece('chainward-blade:27:rare');
+  flow.state.inventory.push(...pair, worn);
+  flow.state.currentBuild.equipment.weapon = worn.id;
+  flow.live.setOwner(flow.state);
+  const market = await openMarket(page);
+  await market.getByRole('tab', { name: 'Sell', exact: true }).click();
+  const grid = market.getByRole('tabpanel', { name: 'Sell' }).getByRole('radiogroup', { name: 'Item to list' });
+  await expect(grid.getByRole('radio')).toHaveCount(3);
+  const stack = grid.getByRole('radio', { name: "Chainward Blade, level 27, rare, account-bound, can't be listed, 2 owned", exact: true });
+  await expect(grid.getByRole('radio', { name: "Chainward Blade, level 27, rare, account-bound, can't be listed, worn", exact: true })).toBeVisible();
+  const count = await stack.getByText('×2', { exact: true }).boundingBox(), lock = await stack.locator('svg').boundingBox();
+  expect(count && lock).toBeTruthy();
+  const apart = count!.x + count!.width <= lock!.x || lock!.x + lock!.width <= count!.x || count!.y + count!.height <= lock!.y || lock!.y + lock!.height <= count!.y;
+  expect(apart).toBe(true);
+});
+
+test('hidden hints of bound tiles never make the Sell grid scroll sideways (idea 182 review)', async ({ page, context }) => {
+  const flow = await marketFlow(context, { level: 30 });
+  const ids = Object.keys(CATALOG_V2.items).filter(id => !Object.hasOwn(CATALOG_V1.items, id)).slice(0, 8);
+  flow.state.inventory.push(...ids.map(boundPiece));
+  flow.live.setOwner(flow.state);
+  const market = await openMarket(page);
+  await market.getByRole('tab', { name: 'Sell', exact: true }).click();
+  const grid = market.getByRole('tabpanel', { name: 'Sell' }).getByRole('radiogroup', { name: 'Item to list' });
+  await expect(grid.getByRole('radio')).toHaveCount(9);
+  const sideways = () => grid.evaluate(el => el.parentElement!.scrollWidth - el.parentElement!.clientWidth);
+  expect(await sideways()).toBe(0);
+  // A shown hint stays inside too: the last tile's hint opens toward the middle.
+  await grid.getByRole('radio').first().focus();
+  await page.keyboard.press('End');
+  expect(await sideways()).toBe(0);
+});
+
 test('with only account-bound gear, Sell shows it greyed instead of "Nothing to list" (idea 182)', async ({ page, context }) => {
   const flow = await marketFlow(context, { level: 30 });
   flow.state.inventory = flow.state.inventory.filter(i => i.binding === 'bound' || i.reservation !== null);

@@ -488,15 +488,16 @@
 .sell [role='radio'][aria-checked='true'][data-tile-key][data-stack] { box-shadow: inset 0 0 0 1px var(--gold), 3px 3px 0 -0.5px #4a4036, 6px 6px 0 -1px #2c2620; }
 .sell .tilesLine { margin-top: 8px; color: var(--muted); font-size: 0.8rem; }
 
-/* Account-bound pieces (idea 182, approved mockup 2026-12-10): greyed with a lock, and a hint on hover or keyboard focus. The hint opens
-   above the tile, or below it in the top row, toward the grid's middle (`data-below`, `data-end`), so the scroll box never clips it.
-   A touch screen shows it on keyboard focus only; a tap shows the card. */
+/* Account-bound pieces (idea 182, approved mockup 2026-12-10): greyed with a lock, and a hint on hover or keyboard focus. The lock sits
+   top right, clear of the level (top left) and a stack's count (bottom right). The hint opens above the tile, or below it in the top
+   row, toward the grid's middle (`data-below`, `data-end`), so the scroll box never clips it; it is not drawn until shown, so hidden
+   hints never widen the grid (final review). A touch screen shows it on keyboard focus only; a tap shows the card. */
 .sell [data-bound='true'] > [data-item-icon] { filter: grayscale(0.9) brightness(0.62); opacity: 0.7; }
 .sell article[data-bound='true'] [data-item-icon] { filter: grayscale(0.9) brightness(0.7); }
 .lock {
   position: absolute;
+  top: 3px;
   right: 3px;
-  bottom: 3px;
   display: grid;
   place-items: center;
   width: 17px;
@@ -523,15 +524,13 @@
   text-align: left;
   white-space: normal;
   pointer-events: none;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity 0.12s, visibility 0.12s;
+  display: none;
 }
 .boundHint[data-end] { right: 0; left: auto; }
 .boundHint[data-below] { top: calc(100% + 6px); bottom: auto; }
-.sell [data-bound='true']:focus-visible .boundHint { visibility: visible; opacity: 1; }
+.sell [data-bound='true']:focus-visible .boundHint { display: block; }
 @media (hover: hover) {
-  .sell [data-bound='true']:hover .boundHint { visibility: visible; opacity: 1; }
+  .sell [data-bound='true']:hover .boundHint { display: block; }
 }
 .sell .foot { margin-top: 8px; }
 .active { color: var(--ink); }

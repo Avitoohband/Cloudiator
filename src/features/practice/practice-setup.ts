@@ -5,7 +5,7 @@
 import type { Attributes, Stance } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { isRulesV3 } from '@domain/rules';
+import { isRulesV3, isRulesV4 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
@@ -103,7 +103,9 @@ export function footerText(owner: Pick<OwnerState, 'currentBuild' | 'progression
   const who = `You fight with your current build (${classWord(owner.currentBuild.classId)}, level ${owner.progression.level}).`;
   if (isRulesV3(rules)) {
     const armor = Math.round((RULES_V3.shops.renownArenaMultiplier - 1) * 100), aim = Math.round(RULES_V3.shops.renownHitBonus * 10_000) / 100;
-    return `${who} Arena rules: renown armor counts ${armor}% more, and a renown weapon aims ${aim}% better.`;
+    // Patch 2.0.3 (rules v4): armor counts half in the Arena, and Strength counts per second of a weapon's swing.
+    const v4 = isRulesV4(rules) ? 'armor counts half, slow weapons get more from Strength, ' : '';
+    return `${who} Arena rules: ${v4}renown armor counts ${armor}% more, and a renown weapon aims ${aim}% better.`;
   }
   const more = Math.round((RULES_V1.shops.renownArenaMultiplier - 1) * 100);
   return `${who} Arena rules: renown gear counts ${more}% more.`;

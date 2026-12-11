@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Attributes } from '@contracts/commands';
 import { RULES_V1 } from '@domain/rules-v1';
-import { CLASS_MEANING, bonusText, classBonuses, splitNote, suggestedShares, suggestedSplit } from '@/features/character/class-bonus';
+import { RULES_V2 } from '@domain/rules-v2';
+import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
+import { CLASS_MEANING, bonusText, classMeaningFor, classBonuses, splitNote, suggestedShares, suggestedSplit } from '@/features/character/class-bonus';
 import { ATTRIBUTE_KEYS, CLASS_SUGGESTIONS, EMPTY_ALLOCATION, pointsSpent } from '@/features/character/creation-points';
 
 const CLASSES = ['berserker', 'guardian', 'duelist'] as const;
@@ -13,7 +16,13 @@ describe('class bonuses', () => {
     expect(classBonuses('guardian').map(bonusText)).toEqual(['Vitality +5%', 'Endurance +5%']);
     expect(classBonuses('duelist').map(bonusText)).toEqual(['Agility +5%', 'Precision +5%']);
     expect(CLASS_MEANING).toEqual({ berserker: 'From points and gear alike: every hit lands harder.',
-      guardian: 'From points and gear alike: more health and more stamina.', duelist: 'From points and gear alike: faster, and hits more often. 40% more damage in the Arena.' });
+      guardian: 'From points and gear alike: more health and more stamina.', duelist: 'From points and gear alike: faster, and hits more often.' });
+  });
+
+  it('adds the Duelist\'s Arena damage bonus only under rules v4 (2.0.3)', () => {
+    expect(classMeaningFor('duelist', RULES_V4)).toBe('From points and gear alike: faster, and hits more often. 40% more damage in the Arena.');
+    for (const rules of [RULES_V1, RULES_V2, RULES_V3]) expect(classMeaningFor('duelist', rules)).toBe(CLASS_MEANING.duelist);
+    for (const classId of ['berserker', 'guardian'] as const) expect(classMeaningFor(classId, RULES_V4)).toBe(CLASS_MEANING[classId]);
   });
 
   it('lists a bonus for every multiplier above 1 and no other, in attribute order, as the percent above 1', () => {

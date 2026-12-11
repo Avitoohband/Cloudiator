@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { StandingRow } from '@contracts/reads';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import type { DemotionNotice, MyBout } from '@/lib/api/reads';
 import { counterText, eveningBoutsShown, recentEvening, recentRow, unwatchedCount, upNextText } from '@/features/bouts/bout-text';
 import { EveningRows } from '@/features/bouts/BoutRow';
@@ -89,6 +90,13 @@ describe('the move down from the rules (review Minors 2 and 3; A2)', () => {
     expect(moveDownFootnote('bronze', RULES_V3)).toBe('↓ Bronze: among the lowest 10% by win rate of this league’s gladiators with 60 or more regular Arena bouts '
       + 'against players. They fight one league lower from the next season; a gladiator promoted this season or the last is safe.');
     expect(moveDownMark('silver')).toBe('↓ Silver');
+  });
+  it('under rules v4 the Guard line shows the half the Arena counts (2.0.3)', () => {
+    const guard = (id: string, rules: typeof RULES_V3) => arenaWeaponLines({ catalogId: id, stats: structuredClone(CATALOG_V1.items[id].stats) }, rules)!
+      .find(([label]) => label === 'Guard')![1];
+    expect(guard('axe:10:common', RULES_V4)).toBe('+3.75 armor (half of 7.5)');
+    expect(guard('bow:10:common', RULES_V4)).toBe('+6.75 armor (half of 13.5)');
+    expect(guard('axe:10:common', RULES_V3)).toBe('+9.5 armor');
   });
   it('the In the Arena note takes its aim from the rules, and only a renown weapon gets the renown multiplier', () => {
     expect(ARENA_WEAPON_NOTE).toBe(`Used in the Arena and tournaments. A renown weapon aims ${RULES_V3.shops.renownHitBonus * 100}% better.`);

@@ -329,7 +329,7 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
             <p><strong>One free attribute reset.</strong> Place all your points again, for free. It is optional and your class stays.</p>
             {!fixture && <p><button type="button" className={styles.resetLink} onClick={spend}>Plan a build with it <span aria-hidden="true">›</span></button></p>}
           </div>}
-          <ClassCard classId={owner.currentBuild.classId} />
+          <ClassCard classId={owner.currentBuild.classId} rules={rules} />
           <div className={styles.activity}>
             <span className="eyebrow">{fixture ? 'SAMPLE ACTIVITY' : 'CURRENT ACTIVITY'}</span>
             {/* Patch 1.9 Task 29 (A3): the next slot's activity is named once its slot is processed, never while the server prepares it. */}

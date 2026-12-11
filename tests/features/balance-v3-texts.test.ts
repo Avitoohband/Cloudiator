@@ -6,6 +6,7 @@ import type { GameNotification, OwnerState, ResultRow } from '@contracts/reads';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import type { MyBout } from '@/lib/api/reads';
 import { parseResultBoutsRead, resultBoutsOf } from '@/lib/api/reads';
 import { boutEyebrow, chapterLabel, eveningBoutRow, eveningLine, recentEvening, unwatchedCount } from '@/features/bouts/bout-text';
@@ -171,6 +172,9 @@ describe('practice fights under the active rules', () => {
     const fight = practiceFight('dummy', ownSide(owner, RULES_V3), { gladiatorId: null, name: 'Training dummy', look: null, snapshot: dummy }, 'seed');
     expect(fight.log.participants[0].arenaHitBonus).toBe(0);
     expect(footerText(owner, false, RULES_V3)).toBe('You fight with your current build (Guardian, level 1). Arena rules: renown armor counts 10% more, and a renown weapon aims 1.25% better.');
+  });
+  it('words the footer for v4: armor counts half and slow weapons get more from Strength (2.0.3)', () => {
+    expect(footerText(owner, false, RULES_V4)).toBe('You fight with your current build (Guardian, level 1). Arena rules: armor counts half, slow weapons get more from Strength, renown armor counts 10% more, and a renown weapon aims 1.25% better.');
   });
   it('is unchanged under v1 and v2', () => {
     for (const rules of [RULES_V1, RULES_V2]) {

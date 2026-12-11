@@ -2,7 +2,9 @@
 // the rules (`RULES_V1.classes`, a multiplier on each attribute's value); the split is the creation dialog's `CLASS_SUGGESTIONS`, a
 // share of every 10 points. Nothing here is sent to the server: "Suggested for {class}" only fills the build form's fields.
 import type { Attributes, ClassId } from '@contracts/commands';
+import { isRulesV4 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
+import type { Rules } from '@domain/types';
 import { ATTRIBUTE_KEYS, CLASS_SUGGESTIONS } from './creation-points';
 
 const title = (value: string) => value[0].toUpperCase() + value.slice(1);
@@ -26,9 +28,17 @@ export function bonusText(bonus: ClassBonus): string {
 export const CLASS_MEANING: Record<ClassId, string> = {
   berserker: 'From points and gear alike: every hit lands harder.',
   guardian: 'From points and gear alike: more health and more stamina.',
-  // Patch 2.0.3 (Arena class balance): RULES_V4.arenaClassDamage.duelist 1.4.
-  duelist: 'From points and gear alike: faster, and hits more often. 40% more damage in the Arena.',
+  duelist: 'From points and gear alike: faster, and hits more often.',
 };
+
+/**
+ * The class's meaning under the active rules. Patch 2.0.3: under rules v4 a class with an Arena damage bonus
+ * (`arenaClassDamage`, the Duelist's 1.4) adds it: "40% more damage in the Arena."
+ */
+export function classMeaningFor(classId: ClassId, rules: Rules = RULES_V1): string {
+  const bonus = isRulesV4(rules) && Object.hasOwn(rules.arenaClassDamage, classId) ? rules.arenaClassDamage[classId] ?? 1 : 1;
+  return bonus > 1 ? `${CLASS_MEANING[classId]} ${Math.round((bonus - 1) * 100)}% more damage in the Arena.` : CLASS_MEANING[classId];
+}
 
 /** The suggested split of every 10 points, largest share first, ties in attribute order, zeros kept. */
 export function suggestedShares(classId: ClassId): { attribute: keyof Attributes; points: number }[] {

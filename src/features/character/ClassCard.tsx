@@ -4,7 +4,8 @@
 // layout picks one, as the Gladiators count does.
 import { Fragment, useId } from 'react';
 import type { ClassId } from '@contracts/commands';
-import { CLASS_MEANING, bonusText, classBonuses, suggestedShares } from './class-bonus';
+import type { Rules } from '@domain/types';
+import { bonusText, classBonuses, classMeaningFor, suggestedShares } from './class-bonus';
 import styles from './CharacterPanel.module.css';
 
 const title = (value: string) => value[0].toUpperCase() + value.slice(1);
@@ -16,7 +17,7 @@ export function ClassChips({ classId }: { classId: ClassId }) {
   </ul>;
 }
 
-export function ClassCard({ classId }: { classId: ClassId }) {
+export function ClassCard({ classId, rules }: { classId: ClassId; rules?: Rules }) {
   const headingId = useId();
   const shares = suggestedShares(classId);
   const biggest = Math.max(1, ...shares.map(share => share.points));
@@ -25,7 +26,7 @@ export function ClassCard({ classId }: { classId: ClassId }) {
     <section className={styles.classCard} aria-labelledby={headingId} data-testid="class-card">
       <p id={headingId} className={`eyebrow ${styles.cardEyebrow}`}>{classId.toUpperCase()} BONUSES</p>
       <ClassChips classId={classId} />
-      <p className={`${styles.meaning} ${styles.splitWide}`}>{CLASS_MEANING[classId]}</p>
+      <p className={`${styles.meaning} ${styles.splitWide}`}>{classMeaningFor(classId, rules)}</p>
       <p className={`eyebrow ${styles.cardEyebrow} ${styles.splitEyebrow} ${styles.splitWide}`}>SUGGESTED SPLIT · OF EVERY 10 POINTS</p>
       <ul className={`${styles.shares} ${styles.splitWide}`}>
         {shares.map(share => <li key={share.attribute}>

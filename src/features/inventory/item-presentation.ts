@@ -5,7 +5,7 @@ import { catalogItem } from '@domain/catalog';
 import { HEALTH_POTION_HEAL_SHARE, isPotion, STAMINA_POTION } from '@domain/potions';
 import { forgedDamage, upgradeSuffix } from '@domain/forge';
 import { arenaWeaponProfile } from '@domain/arena-weapons';
-import { isRulesV3 } from '@domain/rules';
+import { isRulesV3, isRulesV4 } from '@domain/rules';
 import { RULES_V3 } from '@domain/rules-v3';
 import type { Rules } from '@domain/types';
 import atlas from '../../../public/assets/ui/icons.json' with { type: 'json' };
@@ -103,7 +103,8 @@ export function arenaWeaponLines(item: PresentedItem & Partial<Pick<ItemInstance
     // A renown weapon's own Arena multiplier, as makeFighter applies it (x1 under v3).
     ['Damage', String(Math.round(profile.damage * (renown ? rules.shops.renownWeaponArenaMultiplier : 1) * 100) / 100)],
     ['Attack interval', `${(profile.intervalMs / 1000).toFixed(3).replace(/0$/, '')} s`],
-    ['Guard', `+${profile.armor} armor`],
+    // Patch 2.0.3: the v4 Arena counts armor half, so the Guard line shows what counts there.
+    ['Guard', isRulesV4(rules) ? `+${Math.round(profile.armor * rules.arenaArmorFactor * 100) / 100} armor (half of ${profile.armor})` : `+${profile.armor} armor`],
     ['Aim', `+${Math.round(aim * 10_000) / 100}% to hit`],
   ];
 }

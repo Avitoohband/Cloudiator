@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Sql, TransactionSql } from 'postgres';
 import { sql, resetIdentity } from '../fixtures/db.ts';
-import { advance, completePreparations, coordinatorLease, fighter, resetWorld, rpc, TRAINING, type Choices } from '../fixtures/boundary.ts';
+import { advance, completePreparations, coordinatorLease, fighter, resetWorld, rpc, runBoundary, TRAINING, type Choices } from '../fixtures/boundary.ts';
 import { prepareActivity } from '../../supabase/functions/_shared/backend/jobs.ts';
 import { RULES_V3 } from '../../supabase/functions/_shared/domain/rules-v3.ts';
 import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1.ts';
@@ -192,6 +192,81 @@ describe('the setting', () => {
     // While the world is behind, a change waits for catch-up.
     await sql`update public.gladiators set processed_slot_index=0 where id=${owner.gid}`;
     expect(await send(command(true))).toMatchObject({ ok: false, code: 'processing' });
+  });
+});
+
+// Final review (plan Task 1 Step 1's remaining cases): what the drink never takes, the bot guard, the Arena debit after a drink, and
+// the rest reasons the drink follows through the shared helper.
+describe('what the drink never takes', () => {
+  it('leaves units held by a pending build and drinks from a free stack instead', async () => {
+    const owner = await fighter({ firstSlot: 300 });
+    const [held, free] = orderedIds(2);
+    await addStamina(sql, owner.gid, 2, held);
+    await rollback(async tx => {
+      await tx`insert into public.pending_build_items(item_id,gladiator_id,operation_id) values(${held},${owner.gid},${randomUUID()})`;
+      expect(await drinkFn(tx, owner.gid, 300, 30, 5)).toBe(0);
+      expect(await units(owner.gid, tx)).toEqual([{ id: held, quantity: 2 }]);
+      await addStamina(tx, owner.gid, 1, free);
+      expect(await drinkFn(tx, owner.gid, 300, 30, 5)).toBe(1);
+      expect(await units(owner.gid, tx)).toEqual([{ id: held, quantity: 2 }]);
+    });
+  });
+
+  it('drinks nothing for a gladiator on bot duty, even with the switch on', async () => {
+    const owner = await fighter({ firstSlot: 300, stamina: 5, schedule: TRAINING });
+    await addStamina(sql, owner.gid, 3);
+    await setAuto(owner.gid);
+    await runSlot(300);
+    await rollback(async tx => {
+      const [bot] = await tx`select e.key, e.value->>'role' as role from jsonb_each(private.bot_catalog()) e
+        where not exists(select 1 from private.bots b where b.member_key=e.key) order by e.key limit 1`;
+      await tx`insert into private.bots(member_key,team,gladiator_id,role,active) values(${bot.key},'ludus-nimbus',${owner.gid},${bot.role},true)`;
+      await tx`insert into private.bot_slot_duty(slot_index,gladiator_id,directive,role) values(300,${owner.gid},'training',${bot.role})`;
+      await tx`select private.boundary_snapshot(300)`;
+      expect(await activityAt(owner.gid, 300, tx)).toMatchObject({ drunk: 0, frozen: 5 });
+      expect((await units(owner.gid, tx)).map(row => row.quantity)).toEqual([3]);
+      expect(await dayRow(owner.gid, tx)).toEqual([]);
+    });
+  });
+});
+
+describe('the Arena after a drink', () => {
+  it('runs the Arena and debits its cost from the stamina after the drink, as for a gladiator who had it', async () => {
+    const ARENA_MORNING: Choices = { morning: { kind: 'arena' }, afternoon: { kind: 'rest' }, evening: { kind: 'rest' } };
+    const tired = await fighter({ firstSlot: 300, stamina: 10, schedule: ARENA_MORNING });
+    const rested = await fighter({ firstSlot: 300, stamina: 40, schedule: ARENA_MORNING });
+    await addStamina(sql, tired.gid, 1);
+    await setAuto(tired.gid);
+    expect(await runBoundary(300)).toMatchObject({ phase: 9, status: 'complete' });
+    const arena = async (gid: string) => ({ ...(await sql`select resolved_kind as kind, fallback, stamina_debit::int as debit,
+      stamina_potions_drunk::int as drunk from public.activities where gladiator_id=${gid} and slot_index=300`)[0] });
+    expect(await arena(tired.gid)).toEqual({ kind: 'arena', fallback: false, debit: 25, drunk: 1 });
+    expect(await arena(rested.gid)).toEqual({ kind: 'arena', fallback: false, debit: 25, drunk: 0 });
+    // 10 + 30 − 25, the same as 40 − 25.
+    expect(await staminaOf(tired.gid)).toBe(await staminaOf(rested.gid));
+    expect(await units(tired.gid)).toEqual([]);
+  });
+});
+
+describe('the rest reasons the drink follows', () => {
+  it('names no cost for a locked hard mode, an unready raid or an under-level dungeon, so the cutoff drinks nothing for them', async () => {
+    // The cutoff drinks only for a row with no rest reason, not Rest, and a cost above the stamina (boundary_snapshot, SQL68).
+    const owner = await fighter({ firstSlot: 300 });
+    const helper = async (req: object, snap: object) => (await sql`select kind, rest_reason as reason, cost::int as cost
+      from private.boundary_rest_and_cost(${sql.json(req as never)},${sql.json(snap as never)},'v4',false,${owner.gid}::uuid,300)`)
+      .map(row => ({ ...row }));
+    const snap = { starting: { level: 30 }, costs: { dungeon: 40, raid: 50 }, hardModeEligible: false };
+    expect(await helper({ kind: 'dungeon', dungeonId: 'wolf-den', difficulty: 'hard' }, snap))
+      .toEqual([{ kind: 'dungeon', reason: 'hard-locked', cost: null }]);
+    expect(await helper({ kind: 'raid', segment: 1, content: 'cinder-aerie', mode: 'standard' }, snap))
+      .toEqual([{ kind: 'raid', reason: null, cost: null }]);
+    expect(await helper({ kind: 'dungeon', dungeonId: 'troll-hall' }, { ...snap, starting: { level: 11 } }))
+      .toEqual([{ kind: 'dungeon', reason: null, cost: null }]);
+    // With what they lacked, they cost: that is when the cutoff drinks.
+    expect(await helper({ kind: 'dungeon', dungeonId: 'troll-hall' }, { ...snap, starting: { level: 12 } }))
+      .toEqual([{ kind: 'dungeon', reason: null, cost: 40 }]);
+    expect(await helper({ kind: 'dungeon', dungeonId: 'wolf-den', difficulty: 'hard' }, { ...snap, hardModeEligible: true }))
+      .toEqual([{ kind: 'dungeon', reason: null, cost: 40 }]);
   });
 });
 

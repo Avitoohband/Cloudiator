@@ -53,6 +53,9 @@ Players lose activities to "Resting (not enough stamina)" while they hold stamin
   day (`slot / 3`). A day row dated that game day or later counts as that day's and keeps its later day, exactly as the manual drink counts it.
 - **Which potions:** unreserved stamina-potion units not in a pending build, first stacks by id (as the manual drink).
 - **Who:** human gladiators only (never a bot directive), any activity kind whose cost is known.
+- **Tournament evenings:** a gladiator opted into the tournament whose Arena would rest for stamina still drinks at the cutoff,
+  although the bracket would take them at 0 stamina. Avi, 2026-12-11, from the final review: "Keep drinking". The +30 stays, and
+  it covers an evening when no bracket forms.
 - **Record:** `public.activities.stamina_potions_drunk` (0-2) on the activity row, readable by its owner; the Results line reads
   it. No receipt (the boundary is not a command).
 - The owner read gains `autoStaminaPotions: boolean`.

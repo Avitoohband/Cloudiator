@@ -313,6 +313,19 @@ with no commit, so a pooled connection held `private.coupons` in an open
 transaction and every later hook timed out. Tested fix `3d4ec9d7`: anchored to
 the section heading, checked to be only grants; the next gate's database stage
 passed 1,175/1,175. The rule as a general practice is adopted, not separately tested.
+Avi approved on 2026-12-11 (M59 lesson): a new source that restates
+`public.owner_state` with a new key also adds that key to the owner read's key
+list in `tests/db/notifications.test.ts`; one that restates
+`private.receipted_command_kinds()` (a new command under the daily action
+cap) makes that function, from its own replay block, the last step of
+`reapplyEconomy()`'s chain, after SQL64's. Run both files with the owning
+feature's database tests before the full gate. Observed with M59: the affected
+files passed 313/313 on the replay, yet `economy.test.ts` and
+`action-cap.test.ts` failed 2 cases (SQL64's close dropped
+`set-auto-stamina-potions`) and the full `npm run test:db` failed the key list
+(1,218/1,219). Tested fix: the chain closes with SQL68's function and the key
+list names `autoStaminaPotions`; the next full run passed 1,223/1,223. The rule
+as a general practice is adopted, not separately tested.
 Avi approved on 2026-12-06 (M52 lesson): a migration that locks tables puts
 the `LOCK TABLE` and its data step inside one `DO` block. Observed with CLI
 2.120.0: the first M52 replay ran the migration in an implicit transaction,

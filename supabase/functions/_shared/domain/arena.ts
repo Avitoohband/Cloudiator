@@ -5,7 +5,7 @@ import { freezeDomain } from './types.ts';
 import { attackHitProbability, criticalMultiplier, criticalProbability, decimal, type Fraction, fractionValue,
   hitProbability, multiply, validFighter } from './combat.ts';
 import { RULES_V1 } from './rules-v1.ts';
-import { hasV2Economy, isRulesV3, RETAINED_RULES } from './rules.ts';
+import { hasV2Economy, isRulesV3, isRulesV4, RETAINED_RULES } from './rules.ts';
 import { seededRandom } from './random.ts';
 import { participantPotion } from './potions.ts';
 import { leaguesFor } from './leagues.ts';
@@ -107,6 +107,11 @@ const exactProbability = (probability: number): Fraction => decimal(Number(proba
  * fighter's own armor never matters; the frozen attack interval already includes efficiency. The hit and critical
  * probabilities come from the engine's formulas, normalised to 12 significant digits to remove their floating-point
  * error; every factor is then an exact decimal, and the product is rounded once, half-up, to hundredths.
+ * Under rules v4 (Patch 2.0.3) the product is also divided by the share of a reference attacker's damage that reaches
+ * the fighter: `(1 − armor reduction, capped as the engine caps it) × incoming stance × the hit probability of Precision 5
+ * against the fighter's Agility ÷ the same against the reference Agility 5`, so armor, the defensive stance and dodging
+ * count too and an armored fighter meets truly equal opponents. Dungeon grouping (`estimateArenaStrengthCents`) keeps
+ * the outgoing-only estimate.
  * The estimate orders opponents only; the seeded combat engine still decides bouts with its own probabilities.
  */
 export function estimateArenaStrength(fighter: FighterSnapshot): number {
@@ -114,7 +119,7 @@ export function estimateArenaStrength(fighter: FighterSnapshot): number {
 }
 
 function strengthOf(fighter: FighterSnapshot, rules: Rules): number {
-  return strengthCentsOf(fighter, rules) / 100;
+  return strengthCentsOf(fighter, rules, isRulesV4(rules)) / 100;
 }
 
 /** Exact strength cents for a grouping boundary, before conversion to the display value. */
@@ -122,7 +127,19 @@ export function estimateArenaStrengthCents(fighter: FighterSnapshot): number {
   return strengthCentsOf(fighter, rulesFor(fighter));
 }
 
-function strengthCentsOf(fighter: FighterSnapshot, rules: Rules): number {
+/** v4 Arena pairing: the share of a reference attacker's damage that reaches this fighter (see the estimate above). */
+function damageTaken(fighter: FighterSnapshot, rules: Rules): Fraction {
+  const armor = multiply(decimal(rules.combat.armorReductionPerPoint), decimal(fighter.armor));
+  const cap = decimal(rules.combat.maximumArmorReduction);
+  const reduction = armor.numerator * cap.denominator < cap.numerator * armor.denominator ? armor : cap;
+  const reference = rules.leagues.referenceAgility;
+  const dodge = exactProbability(hitProbability(reference, fighter.attributes.agility, rules));
+  const usual = exactProbability(hitProbability(reference, reference, rules));
+  return [{ numerator: reduction.denominator - reduction.numerator, denominator: reduction.denominator },
+    decimal(rules.stances[fighter.stance].incoming), dodge, { numerator: usual.denominator, denominator: usual.numerator }].reduce(multiply);
+}
+
+function strengthCentsOf(fighter: FighterSnapshot, rules: Rules, countTaken = false): number {
   const precision = fighter.attributes.precision;
   const criticalBonus = decimal(rules.combat.criticalDamage);
   const extra = multiply({ numerator: criticalBonus.numerator - criticalBonus.denominator, denominator: criticalBonus.denominator },
@@ -134,8 +151,10 @@ function strengthCentsOf(fighter: FighterSnapshot, rules: Rules): number {
   const hit = exactProbability(isRulesV3(rules)
     ? attackHitProbability(fighter, { ...fighter, attributes: { ...fighter.attributes, agility: rules.leagues.referenceAgility } }, rules)
     : hitProbability(precision, rules.leagues.referenceAgility, rules));
-  const total = [fighter.maxHealth, fighter.baseDamage, fighter.efficiency, rules.stances[fighter.stance].outgoing].map(decimal)
+  const outgoing = [fighter.maxHealth, fighter.baseDamage, fighter.efficiency, rules.stances[fighter.stance].outgoing].map(decimal)
     .reduce(multiply, multiply(multiply(expectedCritical, perSecond), hit));
+  const taken = countTaken ? damageTaken(fighter, rules) : undefined;
+  const total = taken ? multiply(outgoing, { numerator: taken.denominator, denominator: taken.numerator }) : outgoing;
   const cents = (200n * total.numerator + total.denominator) / (2n * total.denominator);
   if (cents > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('Arena strength exceeds the safe integer range');
   return Number(cents);

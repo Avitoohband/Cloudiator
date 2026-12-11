@@ -225,7 +225,7 @@
     {
       "id": "arena-class-balance",
       "title": "Fairer Arena fights between classes",
-      "body": "Today a Guardian wins almost every Arena fight, because heavy gear blocks most of the damage. In the Arena, armor will count for less, every gladiator will have more health so fights last as long as now, and Duelists will hit harder. Expeditions, dungeons and raids stay as they are."
+      "body": "Today a Guardian wins almost every Arena fight, because heavy gear blocks most of the damage. In the Arena, armor will count for less, every gladiator will have more health so fights last as long as now, and Duelists will hit harder. Arena opponents are picked by a combat strength that also counts armor, so well-armored gladiators meet equal foes. Expeditions, dungeons and raids stay as they are."
     },
     {
       "id": "emotes",

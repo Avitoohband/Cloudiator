@@ -55,9 +55,31 @@ snapshots and stored logs, which are never recomputed. Decided: the PvE side of 
   - armor is the Arena armor (gear plus the weapon's Guard) × 0.5, rounded to 2 decimals;
   - a Duelist's base damage is × 1.3, rounded to 2 decimals.
   The 70% damage cap is unchanged. These are exactly the simulation's steps.
-- The NPC stand-in and matchmaking strength read the frozen fighter, so they follow on their own. Strength (health × damage)
-  rises for everyone once, which leaves matchmaking, a comparison between fighters, unchanged. Leagues come from level,
+- The NPC stand-in and matchmaking strength read the frozen fighter, so they follow on their own. Leagues come from level,
   points and gear, not strength.
+- *Superseded 2026-12-11: Avi chose "Count armor in it".* This spec first said matchmaking stays unchanged because strength
+  (health × damage) rises for everyone once. The final review showed it does not: strength never counted armor, so it rose
+  ×1.5 for armored classes and ×1.9 for the Duelist, and pairing by nearest strength kept handing a Guardian lower-level
+  opponents. Under v4 the Arena strength estimate (`estimateArenaStrength`, the pairing, the evening and the bot window,
+  all from the stored `arenaStrength`) is now divided by the share of a reference attacker's damage that reaches the
+  fighter: `(1 − armor reduction, capped at 70%) × incoming stance × hit chance of Precision 5 against its Agility ÷ the
+  same against Agility 5`. Dungeon grouping (`estimateArenaStrengthCents`) keeps the old estimate. Standings' "Current
+  combat strength" rises for armored, defensive and nimble gladiators. Strength-matched fights, both usual weapons per class
+  (`logs/arena-balance-20261211/matchmaking.mts`, 100 fights a pair):
+
+  | Pairing by | Levels | Guardian beats Berserker | Guardian beats Duelist | Berserker beats Duelist |
+  |---|---|---|---|---|
+  | today's strength, 2.0 Arena | 14-26 | 100% | 99.8% | 41.8% |
+  | today's strength, 2.0.3 Arena | 14-26 | 97.5% | 87.7% | 26.5% |
+  | armor only | 14-26 | 89.1% | 45.1% | 15.8% |
+  | armor and stance | 14-26 | 40.9% | 18.4% | 27.3% |
+  | **armor, stance and dodging (built)** | 10-14 / 14-26 / 26-30 | 49.7 / 50.4 / 49.3% | 51.8 / 50.1 / 48.1% | 50.5 / 49.8 / 48.0% |
+
+  No database change: SQL stores and compares the worker's `arenaStrength` and checks only its format, so the release's quiet
+  window (below) also keeps a boundary from pairing a strength stored before the deploy with one computed after it.
+- Per-kit fights at equal level (final review, `nominal.mts`/`combos.mts`): the weapon decides more than the class. A sword
+  Guardian beats an axe Berserker 75-80%, a sword Guardian beats a sword Berserker 39%, an axe Guardian beats a sword
+  Berserker 25%. Avi chose on 2026-12-11 to tune the Arena axe in 2.0.3; the numbers wait for his OK.
 - Practice runs in the browser with the same `makeFighter`, so it matches after the client release.
 - Texts: `stat-numbers.ts`, `creation-points.ts`, `profile-card.ts` (Armor help: Arena armor counts half),
   `class-bonus.ts` (Duelist: 30% more damage in the Arena), the Wiki draft's "123 + 3.25" and the 2.0.3 Wiki pending section.

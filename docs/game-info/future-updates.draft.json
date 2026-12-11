@@ -8,7 +8,7 @@
     },
     {
       "id": "forge-materials",
-      "body": "Forge materials such as copper and iron will come from expeditions and other places. Use them at the Forge to take your gear further, and upgrade armor there too, not only weapons. Details come later.",
+      "body": "Forge materials such as copper and iron will come from expeditions and other places. Use them at the Forge to upgrade weapons past +3, and upgrade armor there too, not only weapons. The higher an item's level, the more salvage it gives, and higher-level gear gives materials too. Salvaging an upgraded weapon gives back part of the materials spent on its upgrades, plus its salvage. Details come later.",
       "patch": "2.1",
       "title": "Forge materials and armor upgrades"
     },

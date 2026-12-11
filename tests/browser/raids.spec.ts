@@ -370,4 +370,68 @@ test.describe('Raids and the dragon', () => {
     await expect(scene.getByRole('heading', { name: 'The Cinder Aerie' })).toBeVisible();
     await expect(scene.getByRole('slider', { name: 'Replay' })).toBeVisible();
   });
+
+  // ---- 2.0.3 Quicker buttons (Avi, 2026-12-04, idea 154; approved mockup 2026-12-11): Read the story again, part by part -------------
+  async function questTab(page: Page) {
+    const schedule = await openRaids(page);
+    await schedule.getByRole('button', { name: 'Save Prince Tavin', exact: true }).click();
+    return schedule;
+  }
+
+  test('reads the story again, part by part, from the meeting step (2.0.3)', async ({ context, page }) => {
+    await player(context, page, false, 3);
+    const schedule = await questTab(page);
+    const again = schedule.getByRole('button', { name: 'Read the story again', exact: true });
+    await expect(again).toHaveText('Read the story again ›');
+    await again.click();
+    await expect(schedule.getByText('The story so far · Part 1 of 3')).toBeFocused();
+    await expect(schedule.getByText('The survey crew made it down.', { exact: false })).toBeVisible();
+    await expect(schedule.getByRole('button', { name: 'Meet Tavin at camp', exact: true })).toHaveCount(0);
+    const back = schedule.getByRole('button', { name: '‹ Back', exact: true }), next = schedule.getByRole('button', { name: 'Next ›', exact: true });
+    await expect(back).toHaveAttribute('aria-disabled', 'true');
+    await next.focus();
+    await page.keyboard.press('Enter');
+    await expect(schedule.getByText('The story so far · Part 2 of 3')).toBeVisible();
+    await expect(schedule.getByText('I’ve knotted a rope through the hatch.', { exact: false })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(schedule.getByText('The story so far · Part 3 of 3')).toBeVisible();
+    await expect(schedule.getByText('You found the hatch. I’ll light the upper road again.')).toBeVisible();
+    // At the last part Next is held, and the keyboard stays on it.
+    await expect(next).toHaveAttribute('aria-disabled', 'true');
+    await expect(next).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(schedule.getByText('The story so far · Part 3 of 3')).toBeVisible();
+    await back.click();
+    await expect(schedule.getByText('The story so far · Part 2 of 3')).toBeVisible();
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await schedule.getByRole('button', { name: 'Close the story', exact: true }).click();
+    await expect(schedule.getByRole('button', { name: 'Meet Tavin at camp', exact: true })).toBeVisible();
+    await expect(again).toBeFocused();
+  });
+
+  test('shows only the parts reached, and no button before a part has left the card (2.0.3)', async ({ context, page }) => {
+    await player(context, page, false, 2);
+    const schedule = await questTab(page);
+    await schedule.getByRole('button', { name: 'Read the story again', exact: true }).click();
+    await expect(schedule.getByText('The story so far · Part 1 of 2')).toBeVisible();
+    await schedule.getByRole('button', { name: 'Next ›', exact: true }).click();
+    await expect(schedule.getByText('The story so far · Part 2 of 2')).toBeVisible();
+    await expect(schedule.getByRole('button', { name: 'Next ›', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(schedule.getByText('You found the hatch', { exact: false })).toHaveCount(0);
+  });
+
+  test('offers no Read the story again while the watchkeeper’s note is still on the card (2.0.3)', async ({ context, page }) => {
+    await player(context, page, false, 1);
+    const schedule = await questTab(page);
+    await expect(schedule.getByRole('heading', { name: 'Save Prince Tavin' })).toBeVisible();
+    await expect(schedule.getByRole('button', { name: 'Read the story again', exact: true })).toHaveCount(0);
+  });
+
+  test('keeps Read the story again once Tavin is safe (2.0.3)', async ({ context, page }) => {
+    await player(context, page, false, 4);
+    const schedule = await questTab(page);
+    await expect(schedule.getByText('Tavin’s signal lantern')).toBeVisible();
+    await schedule.getByRole('button', { name: 'Read the story again', exact: true }).click();
+    await expect(schedule.getByText('The story so far · Part 1 of 3')).toBeVisible();
+  });
 });

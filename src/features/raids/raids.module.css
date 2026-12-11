@@ -14,6 +14,17 @@
 .quest>li { padding:.35rem .4rem; background:#302734; border-radius:.3rem; }
 .quest>li span { margin-left:.5rem; font-size:.8rem; color:#ead6b8; }
 .quest [aria-current='step'],.timeline [aria-current='step'] { outline:1px solid #efbc78; }
+/* 2.0.3 Quicker buttons (approved mockup 2026-12-11): Read the story again under the steps, and the reader in the quest card. */
+.reread { justify-self:end; padding:.3rem .7rem; background:#3a3342; color:#fff0d2; border:1px solid #ffffff38; border-radius:.4rem; font-weight:600; }
+.story { display:grid; gap:.5rem; }
+.storyLabel { margin:0; font-size:.72rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#e8b75a; }
+.storyLabel:focus { outline:none; }
+.storyLabel:focus-visible { outline:1px solid #efbc78; }
+.storyDots { display:flex; gap:.6rem; }
+.storyDots i { width:8px; height:8px; border-radius:50%; background:#8f8a84; }
+.storyDots i[data-on] { background:#e8b75a; box-shadow:0 0 0 3px #e8b75a40; }
+.storyNav { justify-content:space-between; }
+.board [aria-disabled='true'] { opacity:.45; cursor:default; }
 .pixelArt { display:block; max-width:100%; height:auto; overflow:hidden; image-rendering:pixelated; }
 .pixelArt image { image-rendering:pixelated; }
 .run { display:grid; gap:.65rem; width:min(100%,920px); margin:auto; min-width:0; color:#fff0d2; }

@@ -13,6 +13,8 @@ import { slotTimeText } from '../schedule/slot-time';
 import { focusLost } from '../shell/focus-lost';
 import { RaidArt } from './RaidArt';
 import { RaidMap } from './RaidMap';
+import { TavinStory } from './TavinStory';
+import { canReread, storyReached, TAVIN_STORY } from './tavin-story';
 import { canBook, QUEST_NAME, raidCost, raidLevel, raidName, RAID_RESET, weekNotice, type RaidSite } from './raid-state';
 import type { RaidReadState } from './useRaidRead';
 import styles from './raids.module.css';
@@ -199,21 +201,34 @@ function Quest({ step, level, busy, onRead, onFinish, onAerie, partyAllowed, onH
   onAerie(opener: HTMLElement): void; partyAllowed: boolean; onHome?(): void; onSchedule?(): void;
 }) {
   const steps = ['Read the watchkeeper’s note.', 'Clear Skychain Bastion.', 'Defeat Veyr with a party.', 'Meet Tavin at camp.'];
+  const [note, message, meeting] = TAVIN_STORY;
+  // 2.0.3 Quicker buttons (idea 154): Read the story again shows the parts reached inside this card; Close the story brings the focus back.
+  const [reading, setReading] = useState(false);
+  const again = useRef<HTMLButtonElement>(null), returning = useRef(false);
+  useEffect(() => {
+    if (!reading && returning.current) { returning.current = false; again.current?.focus({ preventScroll: true }); }
+  }, [reading]);
+  if (reading) return <>
+    <p>A signal lamp still burns above Skychain Bastion.</p>
+    <TavinStory parts={storyReached(step)} onClose={() => { returning.current = true; setReading(false); }} />
+  </>;
   return <>
     <p>A signal lamp still burns above Skychain Bastion.</p>
     <ol className={styles.quest}>{steps.map((text, index) => <li key={text} aria-current={index === step ? 'step' : undefined}>
       <strong>{text}</strong><span>{index < step ? 'Done' : index === step ? 'Next step' : 'Waiting'}</span></li>)}</ol>
-    {step < 2 && <div className={styles.callout}><strong>Watchkeeper’s note</strong>
-      <p>The survey crew made it down. Prince Tavin stayed behind. Look for his lamp above Skychain Bastion.</p></div>}
+    {canReread(step) && <button ref={again} type="button" className={styles.reread} onClick={() => setReading(true)}>
+      Read the story again <span aria-hidden="true">›</span></button>}
+    {step < 2 && <div className={styles.callout}><strong>{note.title}</strong>
+      <p>{note.text}</p></div>}
     {step === 0 && <button type="button" className="primary-button" disabled={level < 27} aria-disabled={busy} onClick={event => onRead(event.currentTarget)}>Read the note</button>}
     {step === 0 && level < 27 && <p>Level 27 needed</p>}
     {step === 1 && <p>A boss win with your party counts.</p>}
-    {step === 2 && <div className={styles.callout}><strong>Tavin’s message</strong>
-      <p>I’ve knotted a rope through the hatch. When Veyr falls, follow the lamp.</p><p>Bring a party to The Cinder Aerie.</p>
+    {step === 2 && <div className={styles.callout}><strong>{message.title}</strong>
+      <p>{message.text}</p><p>Bring a party to The Cinder Aerie.</p>
       <button type="button" disabled={!onSchedule && !partyAllowed} onClick={event => onSchedule ? onSchedule() : onAerie(event.currentTarget)}>
         {onSchedule ? 'View schedule' : 'Choose party'}</button>{level < 30 && <p>Level 30 needed</p>}</div>}
-    {step >= 3 && <div className={styles.callout}><RaidArt kind="tavin" width={64} /><strong>Prince Tavin</strong>
-      <p>You found the hatch. I’ll light the upper road again.</p></div>}
+    {step >= 3 && <div className={styles.callout}><RaidArt kind="tavin" width={64} /><strong>{meeting.title}</strong>
+      <p>{meeting.text}</p></div>}
     {step === 3 && <button type="button" className="primary-button" aria-disabled={busy} onClick={event => onFinish(event.currentTarget)}>Meet Tavin at camp</button>}
     {step === 4 && <><strong>Aerie rescuer</strong><p>Tavin’s signal lantern</p><p>You can display the lantern in your home.</p>
       {onHome && <button type="button" onClick={onHome}>Open Home</button>}</>}

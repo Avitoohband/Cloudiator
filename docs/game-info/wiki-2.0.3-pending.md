@@ -97,3 +97,19 @@ Strength increases damage. In the Arena it gives the same damage per second with
 In Arena and renown, after "Choose Arena in the evening for three bouts with different foes in your league.", add:
 
 You meet gladiators of similar combat strength, which counts health, damage, armor, stance and dodging.
+
+## The Potions place [Potions; Stamina and Rest]
+
+*Pending: apply at the 2.0.3 release that ships the Potions place (the database update M59, the game-command function, then the client), on Avi's go. At that release, also remove the `auto-stamina-potions` entry from `future-updates.draft.json`.*
+
+In Potions, after "You can drink two each game day.", add:
+
+My gladiator has a Potions section with the stamina and health potions you own. Switch on "Drink one by itself before an activity": when the next activity needs more stamina than your gladiator has, your gladiator drinks the fewest stamina potions that cover it, instead of resting. The two a game day still count. Schedule says when a potion will be drunk, and the activity's message and Results say what was drunk.
+
+In Potions, after "The default is 40%.", add:
+
+The same setting is in My gladiator › Potions, under In a fight.
+
+In Stamina and Rest, replace "If your gladiator cannot afford an activity, that slot becomes Rest." with:
+
+If your gladiator cannot afford an activity, that slot becomes Rest, unless the Potions switch has a stamina potion drunk first.

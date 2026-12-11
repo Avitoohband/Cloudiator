@@ -1,5 +1,53 @@
 # Local identity backend and migrations
 
+## The Potions place (M59, patch 2.0.3), verified locally only
+
+`20261211175950_potions_place.sql` follows M58. It is generated from the whole of `supabase/sql/68-potions-place.sql` (SHA-256
+`729bdeae13bdda56b3014c78a5752e95accef34a6812c04dfa33d3c5e1cb8ece`) (Avi, 2026-12-08: "one place to mange potions for stamina and
+health, auto consume for both"; the mockup approved 2026-12-11: "Looks good", "Own Potions section", "From next activity"). The sealed
+migration SHA-256 is `bfcbf4cbd5ccdb42d14277df399feb9a1cfc0523e0651840b580eb284dbbb01d`. Evidence: in parent
+`logs/potions-place-20261211/m59/`.
+
+- **What changes.** The columns `public.gladiators.auto_stamina_potions` (boolean, default off) and
+  `public.activities.stamina_potions_drunk` (0-2, default 0, with its check); `private.boundary_rest_and_cost` (the rest reason and
+  stamina cost of one activity, shared by phases 5 and 6), `private.boundary_check_stamina` restated on it,
+  `private.boundary_stamina_drink` (the fewest potions, 1 else 2, that cover the cost, within 2 a game day) and
+  `private.boundary_snapshot` restated so that a human gladiator with the switch on drinks before the frozen snapshot;
+  `public.owner_state` restated with `autoStaminaPotions` (create or replace, its grants kept); `public.set_auto_stamina_potions`;
+  `private.receipted_command_kinds` restated with `set-auto-stamina-potions`. Each new function is for `service_role` alone. No
+  function is SECURITY DEFINER. No data step: the columns take their defaults.
+- **Generation.** The labelled stack was reset to M58; fingerprint, audit, history and registry matched M58's final capture byte
+  for byte (`source-reset`). SQL68 applied once through the psql fallback (exit 0); the source-applied state (`source-clean`:
+  fingerprint 3,090, audit 1,230) added exactly the three `service_role` EXECUTE rows to the audit; registry and history did not
+  change; source lint passed. CLI 2.120.0 ran `db pull potions_place --local --schema public,private --diff-engine pg-delta --yes`
+  (17:59:48 to 17:59:57 UTC). The draft (483 lines) dropped and re-created `owner_state` with its grants restated and had no data
+  step. The M58 Node steps ran again (copied and hashed first, `copied-from.txt`).
+- **Completion** (`complete-m59.mjs`, hashed before its one run): a provenance header, `SET local check_function_bodies = off;`,
+  SQL68's sections 1-7 verbatim in place of the generated statements (checked to cover them one for one; the six generated bodies
+  equal the source's character for character; no `drop view`), then the schema reload last. 378 lines, LF.
+- **Replay.** Two clean M01-M59 resets each matched the source-applied fingerprint, audit and registry byte for byte and added
+  exactly M59 to history (59 entries). Lint passed; advisors equal M58's (129 INFO, no WARN or ERROR).
+- **Populated proof** (`populated.mjs`, then `populated-continue.mjs` and `-2`): on an M58 reset with a world at slot 300 (one fighter
+  who played it, two who start at 301), `supabase migration up --local` applied M59 (exit 0, history 59, row counts unchanged); the
+  audit, registry and history then equal the clean replay's, and the fingerprint too but for the rules versions v3/v4 that the seed's
+  `resetWorld` deleted before the migration. The old row read 0 and every switch off; with the tired fighter's switch on (5
+  stamina, 3 potions), slot 301 drank one and trained, and the fresh fighter drank none (`populated-after2.txt`).
+- **Tests.** "Ships M59" (`tests/db/auto-stamina-potions.test.ts`) failed on the as-generated draft (`ships-as-generated.log`). On the
+  M59 replay the first run of the affected files failed 2 cases: `tests/db/economy.test.ts`'s `reapplyEconomy()` closed its chain with
+  SQL64's `receipted_command_kinds`, which drops `set-auto-stamina-potions`; it now closes with SQL68's (`economy-fix-green.log`).
+  Then auto-stamina-potions, potions, health-potions, economy, activities, tournaments, access-matrix, action-cap, parties, raids,
+  hard-mode, rotations, bug-notices, visitor-access and owner-codes passed 313/313 with the Edge runtime settled and unchanged
+  (`green-db-replay-2.log`); the raids and rotations SQL scans passed 5/5.
+- **Release** (each step needs Avi's go). Push M58, then M59 (`db push --dry-run --skip-vault --agent no --output-format json` lists
+  exactly the approved migrations; verify them in linked history), then `game-command` (v19, the new command), then the client. The
+  client must not ship before M59: its Notifications and Results reads select `activities.stamina_potions_drunk`. The live client keeps
+  working on M59 (it spreads `owner_state`, so the new key is harmless). Locks, measured on the populated M58 reset in a rolled-back
+  transaction (`locks-m58-state.txt`): ACCESS EXCLUSIVE on `public.activities` (the new column, and its check scans every row),
+  `public.gladiators` (the new column) and `public.owner_state` (the restated view); ACCESS SHARE on 25 relations the restated view
+  and functions read. While held, every owner read and boundary step waits. Push 20-60 minutes after a slot cutoff, outside Wednesday
+  and Saturday 17:20-20:00 UTC, with no open boundary; right before it, M28's `pg_stat_activity` query. After the push, the hosted
+  access audit (`scripts/access-audit.sql`) must equal M58's plus exactly the three rows above.
+
 ## Bug and fix notices, level 30 armor (M58, patch 2.0.3), verified locally only
 
 `20261211122512_bug_notices.sql` follows M57. It is generated from the whole of `supabase/sql/66-bug-notices.sql` (SHA-256

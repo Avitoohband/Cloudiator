@@ -104,7 +104,8 @@ async function reapply(source: string) {
  * and the SQL42 replay block rolls back to 10, and in place_daily_units (SQL58, outside its replay block, restated with them); its
  * one-time merge of split potion stacks is a data step and stays outside the replay block. SQL62 (M54) adds its backend grants on
  * coupons and create_coupon, which re-committing SQL36 and SQL53 revokes, and SQL64 (M56) closes the chain with its section 4,
- * receipted_command_kinds with claim-welcome-gift, which re-committing SQL50 drops. SQL65 (M57) restates redeem_coupon (the Winter
+ * receipted_command_kinds with claim-welcome-gift, which re-committing SQL50 drops (SQL68's restatement of it, with
+ * set-auto-stamina-potions, then closes the chain last). SQL65 (M57) restates redeem_coupon (the Winter
  * Supporter title by code), which re-committing the SQL53 block rolls back, and season_pass_command. SQL66 (M58) restates
  * public.world_revision with the live notices (the view and its ACL are its replay block), which replaying SQL21 rolls back; SQL21's
  * view is dropped before its replay, since a view cannot lose a column. SQL67 restates pve30_item_templates and
@@ -162,6 +163,15 @@ async function reapplyEconomy() {
     throw Error('SQL64 section 4 is not just private.receipted_command_kinds and its ACL');
   }
   await reapply(kinds);
+  // SQL68 (M59, the Potions place) restates private.receipted_command_kinds() again with set-auto-stamina-potions, which SQL64's
+  // close above drops: SQL68's function and its ACL, the end of its replay block and nothing else, close the chain last (found by the
+  // M59 replay's economy and action-cap runs).
+  const potions = readFileSync(new URL('68-potions-place.sql', folder), 'utf8');
+  const newest = potions.match(/\n(create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+?\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;)\r?\n-- END SQL68 RESTATEMENTS/)?.[1];
+  if (!newest || !newest.includes("'set-auto-stamina-potions'") || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(newest)) {
+    throw Error('SQL68 does not end its replay block with private.receipted_command_kinds and its ACL');
+  }
+  await reapply(newest);
 }
 
 const ROLLBACK = new Error('rollback-only');

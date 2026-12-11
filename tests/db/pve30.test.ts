@@ -431,6 +431,92 @@ describe('level-30 item ownership history', () => {
   });
 });
 
+describe('level 30 armor (2.0.3)', () => {
+  // Avi, 11 Dec 2026: "the level 30 shield has the same stats as the level 27, should be better". Summit Shield 9 → 9.5, Summit Plate
+  // 14 → 15, Crest Boots 5 → 5.5 (Common; Uncommon ×1.15, Rare ×1.30, rounded half away from zero), and owned pieces rise too.
+  const ARMOR = [
+    ['summit-shield', 5, [9, 10.35, 11.7], [9.5, 10.93, 12.35]],
+    ['summit-plate', 11, [14, 16.1, 18.2], [15, 17.25, 19.5]],
+    ['crest-boots', 4, [5, 5.75, 6.5], [5.5, 6.33, 7.15]],
+  ] as const;
+  const RARITIES = ['common', 'uncommon', 'rare'] as const;
+  const piece = (template: string, tier: number, rarity: string, weight: number, armor: number) => ({
+    catalogId: `${template}:${tier}:${rarity}`, catalogVersion: 'v2', tier, rarity, quantity: 1, binding: 'bound', origin: 'expedition',
+    stats: { damage: 0, intervalMs: 0, weight, armor, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } },
+  });
+  const insert = (q: TransactionSql, owner: Owner, item: ReturnType<typeof piece> & { reservation?: unknown }) => q<{ item: { stats: { armor: number } } }[]>`
+    insert into public.item_instances(id,gladiator_id,item) select ids.id,${owner.gid},
+      ${q.json({ reservation: null, ...item } as never)}::jsonb||jsonb_build_object('id',ids.id,'ownerId',${owner.gid}::text)
+    from (select gen_random_uuid() as id) ids returning id,item`;
+  const dataStep = () => {
+    const source = readFileSync(new URL('../../supabase/sql/67-level-30-armor.sql', import.meta.url), 'utf8');
+    const parts = source.split(/^-- (?:BEGIN|END) SQL67 DATA STEP$/m);
+    expect(parts).toHaveLength(3);
+    return parts[1];
+  };
+  const rollback = new Error('rollback level 30 armor fixture');
+
+  it('accepts both the original and the raised level 30 armor and rejects any other value', async () => {
+    const items = ARMOR.flatMap(([template, weight, original, raised]) => RARITIES.flatMap((rarity, r) => [
+      { valid: true, item: piece(template, 30, rarity, weight, original[r]) },
+      { valid: true, item: piece(template, 30, rarity, weight, raised[r]) },
+      { valid: false, item: piece(template, 30, rarity, weight, raised[r] + 0.01) },
+    ]));
+    const wrong = await sql.begin(async q => {
+      await q`set local role service_role`;
+      return q`select entry->'item'->>'catalogId' as id, entry->'item'->'stats'->>'armor' as armor
+        from jsonb_array_elements(${q.json(items as never)}::jsonb) as inputs(entry)
+        where private.pve30_item_matches(entry->'item') is distinct from (entry->>'valid')::boolean`;
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it('stores a late grant of the original level 30 armor with the raised armor, and leaves level 27 alone', async () => {
+    const owner = await character(30);
+    await expect(sql.begin(async q => {
+      for (const [template, weight, original, raised] of ARMOR) {
+        for (const [r, rarity] of RARITIES.entries()) {
+          const [row] = await insert(q, owner, piece(template, 30, rarity, weight, original[r]));
+          expect(row.item.stats.armor, `${template}:${rarity}`).toBe(raised[r]);
+        }
+      }
+      const [bastion] = await insert(q, owner, piece('bastion-shield', 27, 'common', 5, 9));
+      expect(bastion.item.stats.armor).toBe(9);
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
+
+  it('raises owned level 30 pieces once, worn ones too, and changes nothing else', async () => {
+    const owner = await character(30);
+    await expect(sql.begin(async q => {
+      // Rows from before SQL67: the insert trigger is off while they are made.
+      await q`alter table public.item_instances disable trigger raise_level_30_armor`;
+      const [worn] = await insert(q, owner, { ...piece('summit-plate', 30, 'rare', 11, 18.2), reservation: { kind: 'equipment', referenceId: owner.gid } });
+      const [boots] = await insert(q, owner, piece('crest-boots', 30, 'uncommon', 4, 5.75));
+      const [raisedAlready] = await insert(q, owner, piece('summit-shield', 30, 'common', 5, 9.5));
+      const [bastion] = await insert(q, owner, piece('bastion-shield', 27, 'rare', 5, 11.7));
+      await q`set constraints public.project_changed_character immediate`;
+      await q`alter table public.item_instances enable trigger raise_level_30_armor`;
+      const ids = [worn, boots, raisedAlready, bastion].map(row => (row as unknown as { id: string }).id);
+      const read = async () => (await q<{ id: string; item: { stats: { armor: number } } }[]>`
+        select id,item from public.item_instances where id = any(${ids}::uuid[])`).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      const before = await read();
+      await q.unsafe(dataStep());
+      const after = await read();
+      expect(after.map(row => row.item.stats.armor)).toEqual([19.5, 6.33, 9.5, 11.7]);
+      const withoutArmor = (item: { stats: { armor: number } }) => ({ ...item, stats: { ...item.stats, armor: null } });
+      expect(after.map(row => withoutArmor(row.item))).toEqual(before.map(row => withoutArmor(row.item)));
+      await q.unsafe(dataStep());
+      expect(await read()).toEqual(after);
+      // The guards are back on: even a change back to the (still valid) original armor is refused.
+      await q`savepoint guard`;
+      await expect(q`update public.item_instances set item=jsonb_set(item,'{stats,armor}','5.75') where id=${ids[1]}`).rejects.toThrow('immutable item');
+      await q`rollback to savepoint guard`;
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
+});
+
 describe('level-30 activation cutover', () => {
   it('uses largest remainders with the agreed order and preserves already valid allocations', async () => {
     const points = { strength: 2, agility: 2, vitality: 2, endurance: 2, precision: 2 };

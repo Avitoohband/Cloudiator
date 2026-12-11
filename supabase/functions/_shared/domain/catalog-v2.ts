@@ -29,7 +29,8 @@ const tierGear = [
   [ ['Chainward Blade', 'sword', 27, 1000, 4], ['Skychain Spear', 'spear', 40, 1200, 6, 31],
     ['Bastion Shield', 'round-shield', 9, 5], ['Skychain Helm', 'iron-helmet', 7.5, 4], ['Chainward Plate', 'heavy-armor', 14, 11], ['Chainstep Boots', 'heavy-boots', 5, 4] ],
   [ ['Sunbreak Blade', 'sword', 30, 1000, 4], ['Horizon Bow', 'bow', 41, 1100, 3, 29],
-    ['Summit Shield', 'round-shield', 9, 5], ['Sunbreak Helm', 'iron-helmet', 8, 4], ['Summit Plate', 'heavy-armor', 14, 11], ['Crest Boots', 'heavy-boots', 5, 4] ],
+    // 2.0.3 (Avi, 11 Dec 2026: "the level 30 shield has the same stats as the level 27"): shield, body and feet rose from 9, 14 and 5.
+    ['Summit Shield', 'round-shield', 9.5, 5], ['Sunbreak Helm', 'iron-helmet', 8, 4], ['Summit Plate', 'heavy-armor', 15, 11], ['Crest Boots', 'heavy-boots', 5.5, 4] ],
 ] as const;
 type NewTier = typeof itemTiers[number];
 const rarityNames = ['common', 'uncommon', 'rare'] as const;

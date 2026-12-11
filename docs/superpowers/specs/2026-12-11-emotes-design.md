@@ -96,8 +96,8 @@ invalid by the older database.
 ## Before the build
 
 - Avi's notes on the dance preview.
-- A clickable mockup of the shop's Emotes tab and the Cosmetics Emote slot over a real app screenshot (the UI-review rule),
-  before the UI is built.
+- Avi's look at the clickable mockup of the shop's Emotes tab and the Cosmetics Emote slot, drawn over real app screenshots
+  (the UI-review rule): https://claude.ai/artifact/MoqWkjaXegYtJgsQhfxVXe (made 11 Dec).
 
 ## Left to the builder
 

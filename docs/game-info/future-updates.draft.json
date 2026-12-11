@@ -210,6 +210,17 @@
       "title": "Resting at home, seen at home",
       "body": "When your gladiator rests at home, they are shown at their house, so other players who look at your house can see them there.",
       "patch": "2.1"
+    },
+    {
+      "id": "level-30-armor",
+      "title": "Stronger level 30 armor",
+      "body": "Summit Shield, Summit Plate and Crest Boots will be stronger than the level 27 pieces, as they should be. Pieces you already own get the new numbers too."
+    },
+    {
+      "id": "gear-looks",
+      "title": "Every piece of gear looks different",
+      "body": "Each shield, helmet, armor, pair of boots and weapon from level 15 up will get its own look on your gladiator, so you can see at a glance what someone wears. Boots will show too.",
+      "patch": "2.1"
     }
   ]
 }

@@ -44,6 +44,12 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Marketplace › Sell shows your account-bound gear too, greyed with a lock, after the gear you can list. Hover a piece to see why, or choose it for its stats and why it can't be listed.
 - Fixed: a party for The Cinder Aerie starts on Party challenge. Choose Standard before you book if you want the easier run.
 
+### Planned
+
+- Level 30 armor gets stronger than level 27's: Summit Shield, Summit Plate and Crest Boots. Pieces you already own get the new numbers too.
+- A claimed title in the Season pass says where to wear it: the Title button in My gladiator.
+- Bug and fix notices: a line at the top of the camp tells you about a bug we know of or one we just fixed. Close it with ×.
+
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 
 - Day plans: the next afternoon's card offers The Deep (level 15), Raids (level 27) and The Cinder Aerie (level 30). A locked one shows the level you need.

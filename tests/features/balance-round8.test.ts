@@ -47,7 +47,8 @@ describe('round-eight helper and per-seat reward evidence', () => {
     expect(row.boss.maxHp).toBeGreaterThan(1190); // A human-only armor input would produce1190.
   });
 
-  it('leaves every three-human cell unchanged', () => {
+  // Measures every three-human dungeon scenario twice: about 3.9 s under the full suite's CPU contention, near the 5 s default.
+  it('leaves every three-human cell unchanged', { timeout: 20_000 }, () => {
     for (const dungeon of Object.values(CATALOG_V1.dungeons)) for (const scenario of dungeonScenarios().filter(row => row.classes.length === 3)) {
       const old = measureArmorDungeonScenario(dungeon, PROPOSED, scenario, 2);
       const next = measureRound8Scenario(dungeon, scenario, 2, recipe);

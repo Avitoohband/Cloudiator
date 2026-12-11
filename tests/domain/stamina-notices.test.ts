@@ -182,7 +182,8 @@ describe('the settled activity (A3: the boundary window)', () => {
 });
 
 describe('the expedition view after a defeat', () => {
-  it('says the gladiator is on an expedition, resting at the safe return point', async () => {
+  // Imports the whole expedition view module: up to 3.4 s under the full suite's CPU contention, near the 5 s default.
+  it('says the gladiator is on an expedition, resting at the safe return point', { timeout: 20_000 }, async () => {
     const { phaseText } = await import('../../src/features/character/ExpeditionView');
     const state = { phase: 'safe-return', stages: [{ encounter: 1, outcome: 'victory' }, { encounter: 2, outcome: 'defeat' }] } as unknown as Parameters<typeof phaseText>[0];
     expect(phaseText(state, 'Ruined Outpost')).toEqual({ title: 'Returning without rewards', status: 'On an expedition · resting at the safe return point after a defeat',

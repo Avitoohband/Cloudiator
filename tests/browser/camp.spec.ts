@@ -9,6 +9,8 @@ import { NPC_ROUTINES, npcPostTiles, planNpcPosition } from '../../src/game/npcs
 import { SLOT_MS } from '../../src/game/lighting';
 import type { AssetManifest, MapData } from '../../src/game/assets';
 import { createDemoWorld } from '../../src/game/demo-world';
+import { crowdTiles, hiddenTiles } from '../../src/game/crowd';
+import { campOccluders } from '../fixtures/camp-occluders';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
 import { SLEEP_NAME_LIFT, ZZZ_FADE_MS } from '../../src/game/sleep-zzz';
 import { closeMenu, openMenu, revealRail, touchLayout } from './shell-helpers';
@@ -207,6 +209,31 @@ test.describe('living isometric camp', () => {
     const players = state.actors.filter(a => a.kind === 'player');
     expect(players.every(a => !a.walking)).toBe(true);
     expect(new Set(players.map(a => `${Math.floor(a.x)},${Math.floor(a.y)}`)).size).toBe(50);
+  });
+
+  // Patch 2.0.3 camp crowd fix (Avi, 2026-12-04: "drawn on top of the stall roof"; 2026-12-05: "the npcs are crowding around the arena").
+  test('keeps a crowd off the tiles behind the stalls and the Arena wall, and nobody on top of another', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // arrivals take their places at once
+    await openCamp(page);
+    const hidden = hiddenTiles(crowdTiles(readJson('public/assets/camp/map.json') as MapData), campOccluders());
+    expect(hidden.size).toBeGreaterThan(20);
+    const { blocked } = await campState(page);
+    for (const tile of hidden) expect(blocked, `${tile} is behind a roof, wall or tree`).toContain(tile);
+    const serverNowMs = await page.evaluate(() => window.__cloudiatorCamp!.world()!.serverNowMs);
+    for (const [count, location] of [[30, 'camp'], [50, 'arena']] as const) {
+      const world = createDemoWorld(serverNowMs, 50, 0);
+      world.actors.forEach((a, i) => { a.location = i < count ? location : 'training'; });
+      await page.evaluate(w => window.__cloudiatorCamp!.setWorld(w), world);
+      const players = (await campState(page)).actors.filter(a => a.kind === 'player');
+      expect(players, location).toHaveLength(50);
+      const tiles = players.map(a => ({ x: Math.floor(a.x), y: Math.floor(a.y), zone: a.zone }));
+      for (const t of tiles) {
+        expect(hidden.has(`${t.x},${t.y}`), `${location}: ${t.x},${t.y}`).toBe(false);
+        if (t.zone === 'merchants') expect(t.y, `${t.x},${t.y} stands in front of the stalls`).toBeGreaterThanOrEqual(7);
+      }
+      const overlapping = tiles.flatMap((a, i) => tiles.slice(i + 1).filter(b => Math.abs(b.x - a.x) === 1 && b.x - a.x === b.y - a.y).map(b => `${a.x},${a.y}/${b.x},${b.y}`));
+      expect(overlapping, location).toEqual([]);
+    }
   });
 
   test('keeps the camera inside the map after panning far beyond its edges', { tag: '@render' }, async ({ page }) => {

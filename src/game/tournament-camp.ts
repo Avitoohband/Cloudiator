@@ -13,6 +13,7 @@ import type { Direction, MapData } from './assets';
 import { ARENA_ENTRY_MS, ARENA_RESULT_HOLD_MS, byStart, type CampFight, type RingSlot } from './arena-layout';
 import { RULES_V1 } from '@domain/rules-v1';
 import { tournamentLookupIdOrNull } from '../lib/tournament-id';
+import { spreadOut } from './crowd';
 import { TOURNAMENT_RETRY_MS, processingRetryDelay, renderTournament, type TournamentRole } from './tournament-stage';
 
 /** A failed tournament read is asked for again this often while its slot runs (processing re-reads back off). */
@@ -94,7 +95,8 @@ export type SpectatorSpot = { readonly x: number; readonly y: number; readonly f
 /**
  * Free walkable tiles in a band just outside the arena wall, facing the arena: none on a station, an NPC post
  * (`reserved`), another zone or the gate approach. Sides first (they hide no fight), then behind the arena, then in
- * front of it, nearest the wall first.
+ * front of it, nearest the wall first. Patch 2.0.3 (the camp crowd fix): spread out (`spreadOut`), so the first
+ * spectators stand apart, never on top of each other; the scene also passes the tiles behind the wall in `reserved`.
  */
 export function spectatorSpots(map: MapData, reserved: Iterable<string> = []): SpectatorSpot[] {
   if (!map.arena) return [];
@@ -115,7 +117,17 @@ export function spectatorSpots(map: MapData, reserved: Iterable<string> = []): S
     const facing: Direction = vertical < 0 ? (left ? 'se' : 'sw') : (left ? 'ne' : 'nw');
     spots.push({ x, y, facing, band: Math.abs(vertical) <= 2 ? 0 : vertical < 0 ? 1 : 2, d, angle: Math.atan2(y + 0.5 - cy, x + 0.5 - cx) });
   }
-  return spots.sort((p, q) => p.band - q.band || p.d - q.d || p.angle - q.angle).map(({ x, y, facing }) => ({ x, y, facing }));
+  return spreadOut(spots.sort((p, q) => p.band - q.band || p.d - q.d || p.angle - q.angle).map(({ x, y, facing }) => ({ x, y, facing })));
+}
+
+/**
+ * The spectator spots a seat may go to (2.0.3 camp crowd fix): every spot but those where another gladiator stands (an
+ * Arena entrant the full floor sent outside the wall keeps its spot). A spectator's own staging spot does not count.
+ */
+export function freeSeats(spots: readonly SpectatorSpot[], placements: Iterable<{ gladiatorId: string; x: number; y: number }>, spectating: ReadonlySet<string>): SpectatorSpot[] {
+  const standing = new Set<string>();
+  for (const p of placements) if (!spectating.has(p.gladiatorId)) standing.add(`${p.x},${p.y}`);
+  return spots.filter(s => !standing.has(`${s.x},${s.y}`));
 }
 
 /**

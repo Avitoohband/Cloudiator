@@ -22,7 +22,8 @@ import { ARENA_REVEAL_MS } from './arena-stage';
 import {
   ARENA_GATE, ARENA_JOG_PACE, arenaRings, campArenaFights, fightStatus, hasArenaTimeline, updateRingSchedule, type ArenaRing, type CampFight, type FightStatus, type RingSlot, type RingSpot,
 } from './arena-layout';
-import { assignSpectators, campTournamentFights, campTournamentRoles, mergeCampFights, spectatorSpots, type CampTournamentRole, type SpectatorSpot } from './tournament-camp';
+import { assignSpectators, campTournamentFights, campTournamentRoles, freeSeats, mergeCampFights, spectatorSpots, type CampTournamentRole, type SpectatorSpot } from './tournament-camp';
+import { crowdTiles, hiddenTiles } from './crowd';
 import { LABEL_BASE, NPC_CLOTH, fighterLook, planStage, stageAt, type LabelPose, type StageFrame, type StageLayout, type StagePlan } from './battle-stage';
 import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, planNpcPosition, type NpcRoutine } from './npcs';
 import { CLICK_TRAVEL_PX, clampView, panBy, stepZoom, zoomAround, type ViewState } from './camera';
@@ -155,6 +156,8 @@ export type CampDebugState = {
   selected: string | null;
   following: string | null;
   faded: string[];
+  /** Tiles nobody stands on: where a stall roof, the Arena wall or a tree would hide a gladiator (2.0.3 camp crowd fix). */
+  blocked: string[];
   /** What the scene actually applied this frame. */
   lighting: { overlayColor: number; overlayAlpha: number; torchAlpha: number };
   /** Revealed bouts the camp knows, with their ring window and what each shows now. */
@@ -287,6 +290,8 @@ type PropGroup = Omit<PlacedImage, 'slices'> & {
   x: number;
   y: number;
   occludes: boolean;
+  /** The prop's layer: only an object-layer prop can stand in front of someone (a foreground one covers everyone). */
+  layer: MapData['props'][number]['layer'];
   images: Image[];
   /** Absolute screen ranges and sort depths of the drawn slices, plus their anchor-relative ranges. */
   slices: { x0: number; x1: number; depth: number; left: number; width: number }[];
@@ -321,6 +326,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   if (!gateStation) throw new Error('camp map has no gate station');
   const GATE: TilePoint = { x: gateStation.x, y: gateStation.y };
   const reserved = npcPostTiles();
+  // 2.0.3 camp crowd fix: tiles where a stall roof, the Arena wall or a tree would hide a gladiator (set once the props are built).
+  let blocked = new Set<string>();
 
   let ready = false;
   let disposed = false;
@@ -408,7 +415,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   let tournamentBattles = new Set<string>();
   let tournamentRoles = new Map<string, CampTournamentRole>();
   let seats = new Map<string, SpectatorSpot>();
-  const spots = spectatorSpots(map, reserved);
+  let spots = spectatorSpots(map, reserved);
 
   class CampScene extends P.Scene {
     constructor() { super({ key: 'camp' }); }
@@ -440,6 +447,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         this.cameras.main.setBackgroundColor(BG);
         this.buildGround();
         this.buildProps();
+        this.blockHiddenTiles();
         this.buildLights();
         ensureZzzTexture(this, manifest.palette);
         // Large enough to cover the view at minimum zoom wherever the clamped camera sits.
@@ -509,7 +517,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const slices = drawSlices(p, { w: f.w, anchorX: f.anchorX });
       const whole = slices.length === 1 && slices[0].left === -f.anchorX && slices[0].width === f.w;
       const group: PropGroup = {
-        id: p.id, atlas, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, images: [],
+        id: p.id, atlas, frame: p.frame, x: p.x, y: p.y, occludes: p.occludes, layer: p.layer, images: [],
         left: s.x - f.anchorX, top: s.y - f.anchorY, width: f.w, height: f.h, slices: [],
       };
       for (const slice of slices) {
@@ -731,7 +739,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       // The first world shows everyone where they are; later ones walk arrivals in from the gate.
       const initial = !worldApplied;
       worldApplied = true;
-      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, previous: placements, manifest });
+      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, blocked, previous: placements, manifest });
       placements = layout.placements;
       const now = deps.now();
       const seen = new Set<string>();
@@ -1173,7 +1181,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const tournamentFights = campTournamentFights(inCamp, tournaments, now);
         tournamentBattles = new Set(tournamentFights.map(f => f.battleId));
         tournamentRoles = campTournamentRoles(inCamp, tournaments, now);
-        seats = assignSpectators([...tournamentRoles].filter(([, r]) => r.role === 'spectating').map(([gladiatorId, r]) => ({ gladiatorId, eliminatedInRound: r.eliminatedInRound })), spots);
+        const spectating = [...tournamentRoles].filter(([, r]) => r.role === 'spectating');
+        const seatable = freeSeats(spots, placements.values(), new Set(spectating.map(([gladiatorId]) => gladiatorId)));
+        seats = assignSpectators(spectating.map(([gladiatorId, r]) => ({ gladiatorId, eliminatedInRound: r.eliminatedInRound })), seatable);
         const next = mergeCampFights(campArenaFights(inCamp, timelines, now), tournamentFights);
         const key = next.map(f => f.battleId).join('|');
         if (key !== fightsKey) {
@@ -1434,6 +1444,19 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         v.frame = pose.body;
       }
       if (pose.flip !== v.flip) { v.container.setScale(pose.flip ? -1 : 1, 1); v.flip = pose.flip; }
+    }
+
+    /**
+     * Patch 2.0.3 (the camp crowd fix): nobody is placed, or seated as a spectator, where an object-layer prop would hide
+     * them (`hiddenTiles`): behind a stall roof, the Arena wall or a tree.
+     */
+    blockHiddenTiles() {
+      const occluders = propGroups.filter(g => g.occludes && g.layer === 'object').map(g => {
+        let mask: { width: number; alpha: Uint8Array } | null = null;
+        return { image: g, alphaAt: (x: number, y: number) => { mask ??= this.alphaMask(g.frame, g.atlas); return mask.alpha[y * mask.width + x]; } };
+      });
+      blocked = hiddenTiles(crowdTiles(map), occluders);
+      spots = spectatorSpots(map, [...reserved, ...blocked]);
     }
 
     /** Fade whole buildings whose pixels hide the focused character; only faded ones are restored. */
@@ -1843,6 +1866,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         selected,
         following,
         faded: [...faded].map(g => g.id),
+        blocked: [...blocked].sort(),
         lighting: { overlayColor: overlay?.fillColor ?? 0, overlayAlpha: overlay?.fillAlpha ?? 0, torchAlpha: lights[0]?.image.alpha ?? 0 },
         arena: arenaDebugState(now),
         tournament: {

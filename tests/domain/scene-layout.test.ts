@@ -13,6 +13,7 @@ import { phaseLighting } from '@/game/lighting';
 import { createSceneBridge } from '@/game/bridge';
 import { createDemoWorld, withDemoCrowd } from '@/game/demo-world';
 import { createCampScene } from '@/game/camp-scene';
+import { spectatorSpots } from '@/game/tournament-camp';
 
 const manifest = loadAssetManifest();
 const camp = manifest.maps.find(m => m.id === 'camp')!;
@@ -402,9 +403,13 @@ describe('actor routines', () => {
       const tiles = [...placements.values()].map(p => `${p.x},${p.y}`);
       expect(new Set(tiles).size, location).toBe(50);
       const zone = camp.zones.find(z => z.id === location)!;
+      // Patch 2.0.3 (the camp crowd fix): Arena entrants the floor cannot hold without one standing on top of another stand
+      // on the spectator ground just outside the wall.
+      const outside = new Set(location === 'arena' ? spectatorSpots(camp).map(s => `${s.x},${s.y}`) : []);
       for (const p of placements.values()) {
         expect(camp.walkable[p.y][p.x], `${location} ${p.x},${p.y}`).toBe('1');
-        expect(p.x >= zone.bounds.x && p.y >= zone.bounds.y && p.x < zone.bounds.x + zone.bounds.w && p.y < zone.bounds.y + zone.bounds.h).toBe(true);
+        const inside = p.x >= zone.bounds.x && p.y >= zone.bounds.y && p.x < zone.bounds.x + zone.bounds.w && p.y < zone.bounds.y + zone.bounds.h;
+        expect(inside || outside.has(`${p.x},${p.y}`), `${location} ${p.x},${p.y}`).toBe(true);
       }
     }
   });

@@ -1,0 +1,93 @@
+// Where a camp crowd stands (Patch 2.0.3; Avi, 2026-12-04: gladiators at the market "drawn on top of the stall roof";
+// 2026-12-05: "when evening and there arena fights, the npcs are crowding around the arena"): on free ground, never behind
+// a stall roof, the Arena wall or a tree, and spread out, never on top of each other.
+//
+// On screen a tile's neighbour one step along both axes (x+1, y+1) stands in the same column, 32 px lower, so the two
+// bodies overlap; a neighbour along one axis stands 32 px to the side, shoulder to shoulder; (x+1, y-1) is 64 px to the side.
+import type { MapData, TilePoint } from './assets';
+import { hidesActor, type PlacedImage } from './depth';
+import { tileCentre } from './iso';
+
+const key = (x: number, y: number) => `${x},${y}`;
+
+/** An occluding prop as drawn: its placed image with its slices, and its frame's alpha at image-local pixels. */
+export type Occluder = { image: PlacedImage; alphaAt(x: number, y: number): number };
+
+/**
+ * Points at and just below a gladiator's feet (relative to its tile centre). Covered by a prop drawn after it, the
+ * gladiator seems to stand on that prop, its feet on the edge of the Arena wall, even when its body shows.
+ */
+const FEET_SAMPLES: readonly { dx: number; dy: number }[] = [-6, 0, 6].flatMap(dx => [0, 3].map(dy => ({ dx, dy })));
+
+function coversFeet(image: PlacedImage, alphaAt: Occluder['alphaAt'], feet: { x: number; y: number }): boolean {
+  for (const { dx, dy } of FEET_SAMPLES) {
+    const x = Math.floor(feet.x + dx);
+    const y = Math.floor(feet.y + dy);
+    if (x < image.left || x >= image.left + image.width || y < image.top || y >= image.top + image.height) continue;
+    const slice = image.slices.find(s => x >= s.x0 && x < s.x1);
+    if (slice && slice.depth > feet.y && alphaAt(x - image.left, y - image.top) > 0) return true;
+  }
+  return false;
+}
+
+/** How far past the Arena wall a crowd may stand: the spectator ring (`spectatorSpots`) and a tile more. */
+const AROUND_ARENA = 3.6;
+
+/** The tiles a crowd may stand on: the walkable tiles of the camp zones and of the ground just around the Arena wall. */
+export function crowdTiles(map: MapData): TilePoint[] {
+  const tiles: TilePoint[] = [];
+  for (let y = 0; y < map.height; y += 1) for (let x = 0; x < map.width; x += 1) {
+    if (map.walkable[y]?.[x] !== '1') continue;
+    const inZone = map.zones.some(({ bounds: b }) => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h);
+    const nearArena = !!map.arena && Math.hypot(x + 0.5 - map.arena.centre[0], y + 0.5 - map.arena.centre[1]) <= map.arena.radius + AROUND_ARENA;
+    if (inZone || nearArena) tiles.push({ x, y });
+  }
+  return tiles;
+}
+
+/**
+ * Of `tiles`, those where an occluder's opaque pixels, drawn after a gladiator standing there, cover its body or its feet:
+ * it would stand behind a stall roof, the Arena wall or a tree, with only its head and name showing, or seem to stand on
+ * the wall's edge. Pass object-layer props only: a foreground prop (the gate arch) is drawn over everyone on purpose.
+ */
+export function hiddenTiles(tiles: Iterable<TilePoint>, occluders: readonly Occluder[]): Set<string> {
+  const hidden = new Set<string>();
+  for (const { x, y } of tiles) {
+    const feet = tileCentre(x, y);
+    for (const { image, alphaAt } of occluders) {
+      // The body is drawn up to 40 px above the feet (`BODY_SAMPLES`), the feet samples reach 3 px below and 6 px aside.
+      if (feet.x < image.left - 8 || feet.x >= image.left + image.width + 8 || feet.y - 40 >= image.top + image.height || feet.y + 4 <= image.top) continue;
+      if (hidesActor(image, alphaAt, feet) || coversFeet(image, alphaAt, feet)) { hidden.add(key(x, y)); break; }
+    }
+  }
+  return hidden;
+}
+
+/**
+ * How much someone on `tile` crowds the people standing on `people`: 2 when their bodies overlap (the tile just behind
+ * or in front, in the same screen column), 1 when they stand shoulder to shoulder (a neighbour along one axis), else 0.
+ */
+export function crowding({ x, y }: TilePoint, people: ReadonlySet<string>): 0 | 1 | 2 {
+  if (people.has(key(x + 1, y + 1)) || people.has(key(x - 1, y - 1))) return 2;
+  if (people.has(key(x + 1, y)) || people.has(key(x - 1, y)) || people.has(key(x, y + 1)) || people.has(key(x, y - 1))) return 1;
+  return 0;
+}
+
+/**
+ * `spots` reordered so the first ones stand apart: first every spot that crowds none of the spots taken before it, in the
+ * given order, then those that only stand shoulder to shoulder, then the rest. Whoever takes the first spots stands
+ * spread out; the order is unchanged among spots of one kind.
+ */
+export function spreadOut<T extends TilePoint>(spots: readonly T[]): T[] {
+  const chosen: T[] = [];
+  const people = new Set<string>();
+  let left = [...spots];
+  for (const most of [0, 1, 2] as const) {
+    const later: T[] = [];
+    for (const spot of left) {
+      if (crowding(spot, people) <= most) { chosen.push(spot); people.add(key(spot.x, spot.y)); } else later.push(spot);
+    }
+    left = later;
+  }
+  return chosen;
+}

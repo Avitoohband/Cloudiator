@@ -5,6 +5,8 @@ import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearan
 import { isSkinId, SKINS } from '@domain/skins';
 import manifest from '../../public/assets/manifest.json' with { type: 'json' };
 import type { ActionId, AssetManifest, Direction, MapData, MapStation } from './assets';
+import { crowding, spreadOut } from './crowd';
+import { spectatorSpots, type SpectatorSpot } from './tournament-camp';
 
 export type RoutineKind = 'training' | 'rest' | 'arena' | 'tournament' | 'away' | 'orientation' | 'idle';
 export type ZoneId = 'training' | 'rest' | 'arena' | 'merchants' | 'expedition-gate';
@@ -313,17 +315,18 @@ function bedTiles(map: MapData): Set<string> {
 }
 
 /**
- * Free walkable tiles of a zone, excluding NPC posts, beds and, for the arena, everything outside the wall and the
- * sparring-ring tiles, which stay free for revealed bouts.
+ * Free walkable tiles of a zone, excluding NPC posts, beds, the camp gate (everyone leaving or arriving walks through it;
+ * 2.0.3) and, for the arena, everything outside the wall and the sparring-ring tiles, which stay free for revealed bouts.
  */
 function freeTiles(map: MapData, zoneId: ZoneId, taken: Set<string>): { x: number; y: number }[] {
   const zone = map.zones.find(z => z.id === zoneId)!;
   const rings = zoneId === 'arena' ? new Set(zone.stations.filter(s => s.kind === 'arena-ring').map(s => `${s.x},${s.y}`)) : null;
   const beds = bedTiles(map);
+  const gates = new Set(zone.stations.filter(s => s.kind === 'gate').map(s => `${s.x},${s.y}`));
   const tiles: { x: number; y: number }[] = [];
   const { x: bx, y: by, w, h } = zone.bounds;
   for (let y = by; y < by + h; y += 1) for (let x = bx; x < bx + w; x += 1) {
-    if (map.walkable[y]?.[x] !== '1' || taken.has(`${x},${y}`) || rings?.has(`${x},${y}`) || beds.has(`${x},${y}`)) continue;
+    if (map.walkable[y]?.[x] !== '1' || taken.has(`${x},${y}`) || rings?.has(`${x},${y}`) || beds.has(`${x},${y}`) || gates.has(`${x},${y}`)) continue;
     if (zoneId === 'arena' && map.arena && Math.hypot(x + 0.5 - map.arena.centre[0], y + 0.5 - map.arena.centre[1]) > map.arena.radius - 1.1) continue;
     tiles.push({ x, y });
   }
@@ -338,13 +341,41 @@ export type LayoutOptions = {
   manifest?: AssetManifest;
   /** Tiles players must not use (NPC posts). */
   reserved?: Iterable<string>;
+  /** Tiles nobody stands on: where a stall roof, the Arena wall or a tree would hide a gladiator (`hiddenTiles`, 2.0.3). */
+  blocked?: Iterable<string>;
   /** The previous layout: unchanged actors keep their spots when others arrive or leave. */
   previous?: Map<string, Placement>;
 };
 
 /**
+ * The market's overflow fills outward from its browse spots, which stand in front of the stalls: tiles within
+ * `CORE_TILES` of one before the rest, nearest first (2.0.3; Avi: they "should stand on free ground in front of the
+ * stalls"). Other zones fill their free tiles in tile order, as before.
+ */
+const NEAR_STATIONS: ReadonlySet<ZoneId> = new Set(['merchants']);
+const CORE_TILES = 3;
+
+const AROUND_ARENA = new WeakMap<MapData, SpectatorSpot[]>();
+/**
+ * The ground just outside the Arena wall (the spectator spots), spread out (`spreadOut`): where Arena entrants stand once
+ * the floor inside has no spot left where nobody would stand on top of another (2.0.3; about 39 entrants).
+ */
+function aroundArena(map: MapData): SpectatorSpot[] {
+  let spots = AROUND_ARENA.get(map);
+  if (!spots) AROUND_ARENA.set(map, spots = spreadOut(spectatorSpots(map)));
+  return spots;
+}
+
+/**
  * A gladiator resting at home (Task 23.9; Task 23.8's PublicActor.resting) is neither placed nor away: it is not drawn in the
  * camp, and its previous spot is not kept for it.
+ *
+ * Patch 2.0.3 (the camp crowd fix): nobody stands on a `blocked` tile, and a crowd spreads out. A gladiator never takes a
+ * station or tile where its body would overlap someone's (`crowding` 2) while another is free; otherwise it takes its
+ * activity's stations first, in their order (the authored spots, some of them side by side on purpose); past the stations
+ * it takes a free tile apart from everyone before one shoulder to shoulder, the market's near its browse spots first
+ * (`NEAR_STATIONS`), other zones' in tile order. Arena entrants for whom the floor has
+ * no such spot left stand just outside the wall, facing it (`aroundArena`).
  */
 export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, options: LayoutOptions = {}): {
   placements: Map<string, Placement>; away: PublicActor[]; sleepOverflow: string[];
@@ -352,9 +383,11 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   const actors = all.filter(actor => !actor.resting);
   const placements = new Map<string, Placement>();
   const away: PublicActor[] = [];
-  const taken = new Set<string>(options.reserved ?? []);
+  // People: tiles someone stands on (NPC posts and stations, placed gladiators); taken also holds the blocked tiles.
+  const people = new Set<string>(options.reserved ?? []);
   const usedStations = new Set<string>();
-  for (const zone of map.zones) for (const s of zone.stations) if (s.npc) taken.add(`${s.x},${s.y}`);
+  for (const zone of map.zones) for (const s of zone.stations) if (s.npc) people.add(`${s.x},${s.y}`);
+  const taken = new Set<string>([...people, ...(options.blocked ?? [])]);
   const routines = actors.map(a => planActorRoutine(a, slotIndex, options.manifest));
   // Keep previous spots for actors whose zone and variant did not change (and pairs whose partner stays).
   const previous = options.previous;
@@ -371,6 +404,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
       }
       kept.add(id);
       taken.add(`${prev.x},${prev.y}`);
+      people.add(`${prev.x},${prev.y}`);
       if (prev.stationId) usedStations.add(prev.stationId);
       placements.set(id, { ...prev, routine });
     }
@@ -382,6 +416,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
         kept.delete(id);
         placements.delete(id);
         taken.delete(`${p.x},${p.y}`);
+        people.delete(`${p.x},${p.y}`);
         if (p.stationId) usedStations.delete(p.stationId);
       }
     }
@@ -392,19 +427,42 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
 
   const place = (routine: ActorRoutine, zone: ZoneId, x: number, y: number, facing: Direction, action: ActionId, stationId: string | null, partnerId?: string) => {
     taken.add(`${x},${y}`);
+    people.add(`${x},${y}`);
     if (stationId) usedStations.add(stationId);
     placements.set(routine.gladiatorId, { gladiatorId: routine.gladiatorId, zone, x, y, facing, action, stationId, ...(partnerId ? { partnerId } : {}), routine });
   };
   const stationsOf = (zone: ZoneId) => map.zones.find(z => z.id === zone)!.stations.filter(s => !s.npc);
+  // Distance from a tile to the nearest of its zone's own spots (any non-NPC station).
+  const nearest = (zone: ZoneId, x: number, y: number) => Math.min(Infinity, ...stationsOf(zone).map(s => Math.hypot(s.x - x, s.y - y)));
+  // Lexicographic: the smaller key wins.
+  const before = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
   const placeSolo = (routine: ActorRoutine, zone: ZoneId, preferred: Variant) => {
     const options = [preferred, ...FALLBACK[zone].filter(v => v !== preferred && !PAIRED.has(v))];
-    for (const variant of options) {
-      const station = stationsOf(zone).find(s => !s.partner && stationMatches(s, variant) && !usedStations.has(s.id) && !taken.has(`${s.x},${s.y}`));
-      if (station) { place(routine, zone, station.x, station.y, station.facing, ACTION_FOR[variant], station.id); return; }
-    }
-    const tile = freeTiles(map, zone, taken)[0];
-    if (!tile) return false;
-    place(routine, zone, tile.x, tile.y, (routine.offsetMs & 1) === 0 ? 'se' : 'sw', OVERFLOW_ACTION[zone], null);
+    type Spot = { x: number; y: number; facing: Direction; action: ActionId; stationId: string | null };
+    // Asserted, so the closures' assignments are not narrowed away.
+    let best = null as (Spot & { rank: number[] }) | null;
+    const consider = (spot: Spot, rank: number[]) => { if (!best || before(rank, best.rank)) best = { ...spot, rank }; };
+    const stations = stationsOf(zone).filter(s => !s.partner && !usedStations.has(s.id) && !taken.has(`${s.x},${s.y}`));
+    options.forEach((variant, order) => stations.forEach((s, i) => {
+      if (!stationMatches(s, variant)) return;
+      const crowd = crowding(s, people);
+      consider({ x: s.x, y: s.y, facing: s.facing, action: ACTION_FOR[variant], stationId: s.id }, [crowd === 2 ? 1 : 0, 0, order, i]);
+    }));
+    const near = NEAR_STATIONS.has(zone);
+    freeTiles(map, zone, taken).forEach((t, i) => {
+      const crowd = crowding(t, people);
+      const distance = near ? nearest(zone, t.x, t.y) : 0;
+      consider({ x: t.x, y: t.y, facing: (routine.offsetMs & 1) === 0 ? 'se' : 'sw', action: OVERFLOW_ACTION[zone], stationId: null },
+        [crowd === 2 ? 1 : 0, distance <= CORE_TILES ? 1 : 2, 0, crowd, distance, i]);
+    });
+    if (zone === 'arena') aroundArena(map).forEach((s, i) => {
+      if (taken.has(`${s.x},${s.y}`)) return;
+      const crowd = crowding(s, people);
+      consider({ x: s.x, y: s.y, facing: s.facing, action: OVERFLOW_ACTION.arena, stationId: null }, [crowd === 2 ? 1 : 0, 3, 0, crowd, i]);
+    });
+    const spot = best;
+    if (!spot) return false;
+    place(routine, zone, spot.x, spot.y, spot.facing, spot.action, spot.stationId);
     return true;
   };
 

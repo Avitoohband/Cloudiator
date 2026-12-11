@@ -1,0 +1,75 @@
+# Arena class balance (patch 2.0.3, idea 198) — design
+
+Status: 11 Dec 2026. Avi asked for it; Claude made the calls (Avi: "skip questions for now. do recommendations").
+
+## Intent
+
+Avi, 11 Dec: "we need to balance the guardian, he has a lot of hp in the arena, so we need to make berserk hit stronger maybe.
+watch the logs from the fights and see where and how we can balance, berserk and duelist and guradian".
+
+In the Arena the Guardian beats the Berserker 86-92% and the Duelist 99-100% at levels 10, 20 and 30 (the game's own combat
+code, 2,000 fights a pairing; no production data read). The cause is armor: a Guardian's kit passes the Arena's 70% damage
+cap (35.5 armor), so harder Berserker hits still land for 11-18. Avi's own idea (Berserker hits harder, Guardian has less
+health) stops working once both wear heavy armor.
+
+## Goals
+
+- In the Arena only (Arena bouts, the evening Arena, tournaments, friend spars and practice, which all build Arena fighters):
+  1. armor counts half;
+  2. health is 175 + 5.25 per Vitality (today 123 + 3.25), so fights last about as long as now;
+  3. the Duelist deals 30% more damage.
+- Simulated with these values (`logs/arena-balance-20261211/final-opt3.txt`, script hash in `HASHES.txt`): Guardian vs
+  Berserker 43-56%, Guardian vs Duelist 48-56%, Berserker vs Duelist 51-56% at levels 10, 20 and 30.
+- Expeditions, dungeons, raids, the Deep and every PvE number stay exactly as they are.
+- Every text that states an Arena number says the new one: Attributes help, creation points, the class picker, the Wiki.
+
+## Non-goals
+
+- Item stats, class attribute bonuses, league thresholds, rewards.
+- Re-fighting or changing any bout already prepared, a tournament already under way, or a stored replay.
+
+## Approaches
+
+1. **A new rules version v5.** The textbook path for a rules change, but about 160 database checks and about 25 client checks
+   compare with exactly `'v4'` (level 30, the Deep, raids, rotations, Hard mode, the evening Arena, the higher leagues). Each
+   would first have to accept "v4 or later", restated across dozens of functions in one migration, as v3 did with
+   `rules_at_least_v2`. Large, slow, and a mistake switches PvE features off.
+2. **The Arena values in v4's Arena fighter build** (*chosen*). `makeFighter`'s Arena path applies them, and they are frozen
+   into each Arena fighter when it is prepared, like every other Arena number. Nothing recomputes a frozen fighter: the engine
+   checks only its shape, and the database never recomputes health or armor (`safe_battle_log` checks types only). So a bout
+   already prepared keeps its numbers, and new ones use the new values. No migration, no switch, no database change.
+3. **Tune classes or items** (Avi's first idea). Rejected by the simulation, as above.
+
+Cost of approach 2: v4's Arena numbers differ from 2.0's release. That is safe because v4's Arena results live only in frozen
+snapshots and stored logs, which are never recomputed. Decided: the PvE side of v4 is pinned by tests so it cannot move.
+
+## How it works
+
+- `RULES_V4` gains `arenaResources: { healthBase: 175, healthPerVitality: 5.25 }` (overriding v3's), `arenaArmorFactor: 0.5`
+  and `arenaClassDamage: { duelist: 1.3 }`. v1, v2 and v3 are unchanged.
+- In `makeFighter`, only when the context is `arena` and the rules are v4:
+  - health is `floor(175 + 5.25 × Vitality)`;
+  - armor is the Arena armor (gear plus the weapon's Guard) × 0.5, rounded to 2 decimals;
+  - a Duelist's base damage is × 1.3, rounded to 2 decimals.
+  The 70% damage cap is unchanged. These are exactly the simulation's steps.
+- The NPC stand-in and matchmaking strength read the frozen fighter, so they follow on their own. Strength (health × damage)
+  rises for everyone once, which leaves matchmaking, a comparison between fighters, unchanged. Leagues come from level,
+  points and gear, not strength.
+- Practice runs in the browser with the same `makeFighter`, so it matches after the client release.
+- Texts: `stat-numbers.ts`, `creation-points.ts`, `profile-card.ts` (Armor help: Arena armor counts half),
+  `class-bonus.ts` (Duelist: 30% more damage in the Arena), the Wiki draft's "123 + 3.25" and the 2.0.3 Wiki pending section.
+  The changelog moves the bullet to Built.
+
+## Release (each step needs Avi's go)
+
+Deploy the Edge functions that build Arena fighters (`game-worker`, `game-command`) in a quiet window, with no Arena boundary
+being prepared, so an evening never pairs one fighter frozen before the deploy with one frozen after. Then release the client.
+No database push.
+
+## Checks
+
+- Unit: `makeFighter` Arena values for each class at levels 10, 20 and 30 match the simulation's fighters (health, armor,
+  base damage); expedition fighters are byte-identical to before for every class; v1, v2 and v3 fighters are unchanged.
+- The win rates above, re-run with the build's own `makeFighter` (no simulation overrides), within 40-60% for each pair.
+- Battle logs from new fighters pass the database's acceptance (`accept_arena_result`).
+- Browser: the Attributes help and class picker show the new numbers.

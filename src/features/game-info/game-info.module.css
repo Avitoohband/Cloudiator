@@ -69,12 +69,20 @@
 
 .tabs {
   display: flex;
+  flex: none;
   gap: 6px;
   padding: 0 16px;
   border-bottom: 1px solid var(--glass-line);
+  /* Patch 2.0.3: an editor's five tabs are wider than a phone, so the row scrolls on its own (never the panel under it). */
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
+.tabs::-webkit-scrollbar { display: none; }
+
 .tabs button {
+  flex: none;
   min-height: 44px;
   padding: 6px 12px;
   border: 0;
@@ -410,7 +418,28 @@
 .codesConfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .panel .danger { min-height: 36px; padding: 0 14px; border: 1px solid #f28b82; border-radius: 8px; background: transparent; color: #f6a49b; font: inherit; }
 
+/* Patch 2.0.3 (SQL66, idea 145): the owner Notices tab. The kinds wear the camp line's edges: amber for a known bug, green for a fix. */
+.noticeKinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.noticeKinds legend { margin-bottom: 6px; padding: 0; color: #ded9ce; font-size: 13px; }
+.noticeKinds label { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--glass-line);
+  border-left: 3px solid #f2a65a; border-radius: 8px; background: #282131; color: #ece6da; font-size: 14px; cursor: pointer; }
+.noticeKinds label[data-kind='fixed'] { border-left-color: #6fcf8a; }
+.noticeKinds label:has(input:checked) { border-color: #f2c66b; border-left-color: inherit; background: #352c40; }
+.noticeKinds label[data-kind='bug']:has(input:checked) { border-left-color: #f2a65a; }
+.noticeKinds label[data-kind='fixed']:has(input:checked) { border-left-color: #6fcf8a; }
+.noticeKinds input { margin: 0; accent-color: #f2c66b; }
+.noticeKinds label:has(input:focus-visible) { outline: 2px solid #f2c66b; outline-offset: 1px; }
+.noticeTextHead { display: flex; justify-content: space-between; gap: 8px; }
+.noticeCount { color: #c9c3d2; font-variant-numeric: tabular-nums; }
+.noticeCount[data-over] { color: #f6a49b; font-weight: 600; }
+.noticePosted { margin: 0; color: #7fd39a; font-size: 13px; }
+.noticePosted:empty { display: none; }
+.noticeKind { flex: none; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 600; color: #ffd29a; }
+.noticeKind[data-kind='fixed'] { color: #a8ecbb; }
+.panel .noticeText { margin: 0; color: #ece6da; font-size: 14px; }
+
 @media (hover: none), (max-width: 480px) {
   .panel .danger { min-height: 44px; }
   .codesForm { padding: 12px; }
+  .noticeKinds label { min-height: 44px; }
 }

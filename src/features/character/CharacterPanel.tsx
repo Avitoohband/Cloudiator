@@ -124,6 +124,7 @@ function XpBar({ owner, rules, nowMs, location }: { owner: OwnerState; rules: Ru
  * Attributes (the build's points and the class's bonus) beside Stats (what a fight uses), each label with its help (Patch 1.9 Task 10).
  * Under them, Patch 1.9 Task 18: ⚔ Practice fight, which tests this build against a training dummy (only for a build the rules can fight).
  * Patch 1.9.2: under the attributes, "N points to spend" with Spend points ›, while points wait (`toSpend`) and the planner can take them.
+ * 2.0.3 Quicker buttons (idea 153): otherwise "Change where your points go" with Plan a build ›, the same planner (never in the fixture preview).
  */
 function BuildFacts({ owner, hints, onPractice, toSpend, onSpend, rules }: {
   owner: OwnerState; hints: Hints; onPractice?: () => void; toSpend: number; onSpend?: () => void;
@@ -150,9 +151,12 @@ function BuildFacts({ owner, hints, onPractice, toSpend, onSpend, rules }: {
           </li>)}
         </ul>
         {/* The line describes the button, so a screen reader hears how many points wait with it. */}
-        {onSpend && toSpend > 0 && <div className={styles.spend}>
-          <p id={spendId} data-testid="points-to-spend"><strong>{toSpend}</strong> {toSpend === 1 ? 'point' : 'points'} to spend</p>
-          <button type="button" className={styles.spendButton} aria-describedby={spendId} onClick={onSpend}>Spend points <span aria-hidden="true">›</span></button>
+        {onSpend && <div className={styles.spend}>
+          {toSpend > 0
+            ? <p id={spendId} data-testid="points-to-spend"><strong>{toSpend}</strong> {toSpend === 1 ? 'point' : 'points'} to spend</p>
+            : <p id={spendId} data-testid="change-points">Change where your points go</p>}
+          <button type="button" className={styles.spendButton} aria-describedby={spendId} onClick={onSpend}>
+            {toSpend > 0 ? 'Spend points' : 'Plan a build'} <span aria-hidden="true">›</span></button>
         </div>}
       </section>
       {stats && <section aria-label="Stats">

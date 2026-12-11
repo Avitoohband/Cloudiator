@@ -258,15 +258,26 @@ describe('My gladiator', () => {
       expect(text(attributes(11))).toContain('1 point to spend Spend points ›');
     });
 
-    it('says nothing with no points left, in the fixture preview, or when a pending build spends them', () => {
+    // 2.0.3 Quicker buttons (Avi, 2026-12-04, idea 153; approved mockup 2026-12-11): the row is always there; with no points waiting it
+    // says Change where your points go, with Plan a build ›, which opens the same planner.
+    const plan = /<button[^>]*type="button"[^>]*aria-describedby="[^"]+"[^>]*>Plan a build <span aria-hidden="true">›<\/span><\/button>/;
+    it('offers Plan a build › with no points left or when a pending build spends them; nothing in the fixture preview', () => {
       expect(text(attributes(10))).not.toContain('to spend');
       expect(attributes(10)).not.toMatch(spend);
-      expect(text(attributes(58, () => {}, true))).not.toContain('to spend');
+      expect(text(attributes(10))).toContain('Change where your points go Plan a build ›');
+      expect(attributes(10)).toMatch(plan);
+      const line = /<p[^>]*id="([^"]+)"[^>]*data-testid="change-points"/.exec(attributes(10));
+      expect(line).not.toBeNull();
+      expect(attributes(10)).toContain(`aria-describedby="${line![1]}"`);
+      const preview = attributes(58, () => {}, true);
+      expect(text(preview)).not.toContain('to spend');
+      expect(text(preview)).not.toContain('Plan a build');
       const spent = attributes(13, owner => {
         owner.pendingBuild = { build: { ...owner.currentBuild, version: 2, allocations: { ...owner.currentBuild.allocations, vitality: owner.currentBuild.allocations.vitality + 3 } },
           effectiveSlotIndex: SLOT + 1, reservedMoney: 0, reservedItemIds: [], operationId: 'pending-op' };
       });
       expect(text(spent)).not.toContain('to spend');
+      expect(text(spent)).toContain('Change where your points go Plan a build ›');
     });
   });
 

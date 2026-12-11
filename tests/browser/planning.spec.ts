@@ -1858,6 +1858,28 @@ test('Attributes and stats says the points waiting; Spend points › opens Worn 
   await openSection(menu, 'Attributes and stats');
   await expect(menu.getByTestId('points-to-spend')).toHaveCount(0);
   await expect(menu.getByRole('button', { name: 'Spend points', exact: true })).toHaveCount(0);
+  // 2.0.3: the row stays, as Plan a build ›.
+  await expect(menu.getByRole('button', { name: 'Plan a build', exact: true })).toBeVisible();
+});
+
+// 2.0.3 Quicker buttons (Avi, 2026-12-04, idea 153; approved mockup 2026-12-11): Attributes and stats always has a button to the planner.
+test('Attributes and stats always offers Plan a build ›, which opens Plan a build with the focus (2.0.3)', async ({ page, context }, testInfo) => {
+  const phone = testInfo.project.name === 'mobile';
+  await page.setViewportSize(phone ? { width: 360, height: 780 } : { width: 1280, height: 720 });
+  await planningFlow(context);
+  await page.goto('/game/');
+  const menu = await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
+  await expect(menu.getByTestId('change-points')).toHaveText('Change where your points go');
+  await expect(menu.getByTestId('points-to-spend')).toHaveCount(0);
+  const plan = menu.getByRole('button', { name: 'Plan a build', exact: true });
+  await expect(plan).toHaveText('Plan a build ›');
+  await expect(plan).toHaveAccessibleDescription('Change where your points go');
+  if (phone) expect((await plan.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await noHorizontalScroll(page)).toBe(true);
+  expect(await contrastIssues(menu.getByTestId('change-points').locator('..'))).toEqual([]);
+  await plan.click();
+  await expect(shownSection(menu)).toHaveText('Worn equipment');
+  await expect(menu.getByRole('heading', { name: 'Plan a build', exact: true })).toBeFocused();
 });
 
 test('Spend points by keyboard: Enter opens Plan a build and its heading shows the keyboard focus (1.9.2)', async ({ page, context }) => {

@@ -359,6 +359,8 @@ const SERVICE_ROLE = [
   'function private.on_dungeon_party_friendship_change(uuid, uuid, boolean, bigint): EXECUTE',
   // Patch 2.0.3 (SQL62, M54): a code as owner_codes answers it (never the code or its digest).
   'function private.owner_code_json(private.coupons): EXECUTE',
+  // 2.0.3 (SQL66, M58): bug and fix notices, kept and listed by the backend for a Game Info editor through public.owner_notices.
+  'function private.owner_notice_json(private.game_notices): EXECUTE',
   'function private.owns_payment_look(uuid, text): EXECUTE',
   'function private.pairing_input(bigint, text, bigint, text): EXECUTE',
   'function private.pioneer_launched(): EXECUTE',
@@ -531,6 +533,7 @@ const SERVICE_ROLE = [
   // Patch 2.0.3 (SQL62, M54): the owner Codes tab behind the game-info Edge function: a Game Info editor's list, make and cancel
   // (the allowlist is SQL's check); the MCP credential never.
   'function public.owner_codes(uuid, boolean, jsonb): EXECUTE',
+  'function public.owner_notices(uuid, boolean, jsonb): EXECUTE',
   'function public.payment_order_facts(uuid): EXECUTE',
   'function public.payment_orders_due(integer): EXECUTE',
   'function public.pve_roles_command(uuid, uuid, jsonb): EXECUTE',
@@ -610,6 +613,7 @@ const SERVICE_ROLE = [
   'relation private.game_info_audit: INSERT',
   'relation private.game_info_drafts: SELECT,UPDATE',
   'relation private.game_info_editors: SELECT',
+  'relation private.game_notices: INSERT,SELECT,UPDATE',
   'relation private.hard_mode_dungeon_claims: INSERT,SELECT',
   'relation private.hard_mode_unlocks: INSERT,SELECT',
   'relation private.home_invites: DELETE,INSERT,SELECT',

@@ -1,0 +1,228 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { account, admin, anonymous, sql } from '../fixtures/db.ts';
+
+// Patch 2.0.3 (SQL66, idea 145): bug and fix notices. A Game Info editor (private.game_info_editors), never the MCP credential,
+// posts a "Known bug" or "Fixed" line for 1-48 hours, lists and ends them through public.owner_notices(actor_id, mcp, input), the
+// backend's alone. The notices live in the backend-only private.game_notices; a trigger mirrors the 3 newest live ones into
+// public.world_revision_state.notices, and the 30-second read public.world_revision shows those still live at the read, to
+// visitors too. At most 3 live and 20 posted a UTC day. Every call here is the backend's (service_role), as the game-info Edge
+// function makes it.
+
+const HOUR_MS = 3_600_000;
+const forbidden = { ok: false, code: 'forbidden' };
+const invalid = { ok: false, code: 'invalid' };
+const conflict = { ok: false, code: 'conflict' };
+const notFound = { ok: false, code: 'not-found' };
+const refused = (reason: string) => ({ ok: false, code: 'invalid', reason });
+const liveCap = { ok: false, code: 'conflict', reason: 'live-cap' };
+const dailyCap = { ok: false, code: 'rate-limited', reason: 'daily-cap' };
+const TEXT = 'A Deep trip is holding changes.';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Answer = Record<string, any>;
+const list = { tab: 'notices', action: 'list' };
+const post = (fields: Record<string, unknown> = {}) => ({ tab: 'notices', action: 'post', kind: 'bug', text: TEXT, hours: 6, ...fields });
+const end = (id: unknown) => ({ tab: 'notices', action: 'end', id });
+
+/** The backend's call through the Data API, as service_role. */
+async function notices(actorId: string | null, input: unknown, mcp: boolean | null = false): Promise<Answer> {
+  const { data, error } = await admin.rpc('owner_notices', { actor_id: actorId, mcp, input });
+  if (error) throw Error(`owner_notices: ${error.message}`);
+  return data as Answer;
+}
+
+/** Editors this file allowlisted; removed after each case (other rows of the local allowlist are left alone). */
+const editors: string[] = [];
+async function editor() {
+  const owner = await account();
+  await sql`insert into private.game_info_editors(user_id) values(${owner.id})`;
+  editors.push(owner.id);
+  return owner;
+}
+/** A notice written directly (an operator's row): created `createdAgoMs` before now, ending `endsInMs` from now. Returns its id. */
+const direct = async (kind: string, body: string, createdAgoMs: number, endsInMs: number, ended = false) => (await sql`
+  insert into private.game_notices(kind,body,created_at_ms,ends_at_ms,ended_at_ms)
+  select ${kind},${body},t.n-${createdAgoMs}::bigint,t.n+${endsInMs}::bigint,case when ${ended}::boolean then t.n end
+  from (select floor(extract(epoch from clock_timestamp())*1000)::bigint as n) t returning id::text as id`)[0].id as string;
+/** The notices a visitor reads in the 30-second revision read. */
+async function visitorNotices() {
+  const { data, error } = await anonymous.from('world_revision').select('notices').single();
+  expect(error).toBeNull();
+  return (data as { notices: unknown }).notices;
+}
+
+// Only this file writes notices: start and end every case with none (the trigger empties the mirror too).
+beforeAll(async () => { await sql`delete from private.game_notices`; });
+afterEach(async () => {
+  await sql`delete from private.game_notices`;
+  await sql`delete from private.game_info_editors where user_id = any(${editors.splice(0)}::uuid[])`;
+});
+
+describe('bug and fix notices (SQL66, idea 145)', () => {
+  it('lets only an editor post, list and end; the MCP credential and other accounts are forbidden', async () => {
+    const player = await account();
+    for (const input of [list, post(), end(randomUUID())]) expect(await notices(player.id, input)).toEqual(forbidden);
+    const owner = await editor();
+    expect(await notices(owner.id, list, true)).toEqual(forbidden);
+    expect(await notices(owner.id, list, null)).toEqual(forbidden);
+    expect(await notices(null, list)).toEqual(forbidden);
+    // No client role can call it at all.
+    expect((await anonymous.rpc('owner_notices', { actor_id: owner.id, mcp: false, input: list })).error).not.toBeNull();
+
+    expect(await notices(owner.id, list)).toEqual({ ok: true, live: [], ended: [], postedToday: 0 });
+    const posted = await notices(owner.id, post());
+    expect(posted).toEqual({ ok: true, notice: { id: expect.any(String), kind: 'bug', text: TEXT, createdAtMs: expect.any(Number),
+      endsAtMs: posted.notice.createdAtMs + 6 * HOUR_MS, endedAtMs: null } });
+    expect(await notices(owner.id, list)).toEqual({ ok: true, live: [posted.notice], ended: [], postedToday: 1 });
+    const ended = await notices(owner.id, end(posted.notice.id));
+    expect(ended).toEqual({ ok: true, notice: { ...posted.notice, endedAtMs: expect.any(Number) } });
+    expect(ended.notice.endedAtMs).toBeGreaterThanOrEqual(posted.notice.createdAtMs);
+    expect(await notices(owner.id, list)).toEqual({ ok: true, live: [], ended: [ended.notice], postedToday: 1 });
+    // Who posted is kept, never answered.
+    expect((await sql`select created_by::text as by from private.game_notices where id=${posted.notice.id}`)[0].by).toBe(owner.id);
+  });
+
+  it('trims the text and keeps 1-140 characters on one line, 1-48 whole hours and a known kind', async () => {
+    const owner = await editor();
+    const ok = async (fields: Record<string, unknown>) => {
+      const answer = await notices(owner.id, post(fields));
+      expect(answer.ok, JSON.stringify(fields).slice(0, 80)).toBe(true);
+      expect(await notices(owner.id, end(answer.notice.id))).toMatchObject({ ok: true });
+      return answer.notice;
+    };
+    expect((await ok({ text: '  Fixed the Deep.  ', kind: 'fixed' }))).toMatchObject({ kind: 'fixed', text: 'Fixed the Deep.' });
+    expect((await ok({ text: 'x'.repeat(140) })).text).toHaveLength(140);
+    // 140 characters, not 140 UTF-16 units.
+    expect([...(await ok({ text: '\u{1F525}'.repeat(140) })).text]).toHaveLength(140);
+    const one = await ok({ hours: 1 });
+    expect(one.endsAtMs - one.createdAtMs).toBe(HOUR_MS);
+    const most = await ok({ hours: 48 });
+    expect(most.endsAtMs - most.createdAtMs).toBe(48 * HOUR_MS);
+
+    for (const text of ['x'.repeat(141), '', '   ', 'a\nb', 'a\rb']) expect(await notices(owner.id, post({ text }))).toEqual(refused('text'));
+    for (const hours of [0, 49, 1.5, -6]) expect(await notices(owner.id, post({ hours }))).toEqual(refused('hours'));
+    expect(await notices(owner.id, post({ kind: 'info' }))).toEqual(refused('kind'));
+    // Wrong types, missing or extra keys, an unknown action or tab, and a non-object are plain invalid.
+    for (const input of [post({ kind: 1 }), post({ text: null }), post({ hours: '6' }), post({ extra: 1 }),
+      { tab: 'notices', action: 'post', kind: 'bug', text: TEXT }, { tab: 'notices', action: 'delete' }, { tab: 'codes', action: 'list' },
+      { ...list, extra: true }, [list], 'list']) {
+      expect(await notices(owner.id, input), JSON.stringify(input)).toEqual(invalid);
+    }
+    expect((await sql`select count(*)::int as n from private.game_notices where ended_at_ms is null`)[0].n).toBe(0);
+  });
+
+  it('refuses a 4th live notice and a 21st post of the UTC day, counting ended posts but not yesterday\'s', async () => {
+    const owner = await editor();
+    const first = await notices(owner.id, post({ text: 'First' }));
+    await notices(owner.id, post({ text: 'Second' }));
+    await notices(owner.id, post({ text: 'Third' }));
+    expect(await notices(owner.id, post({ text: 'Fourth' }))).toEqual(liveCap);
+    await notices(owner.id, end(first.notice.id));
+    expect(await notices(owner.id, post({ text: 'Fourth' }))).toMatchObject({ ok: true });
+    // Yesterday's post does not count; 16 ended posts of today make 20 with the 4 above.
+    await sql`insert into private.game_notices(kind,body,created_at_ms,ends_at_ms,ended_at_ms)
+      select 'bug','Yesterday',d-1000,d+${HOUR_MS}::bigint,d from (select floor(extract(epoch from clock_timestamp())*1000)::bigint/86400000*86400000 as d) t`;
+    for (let i = 0; i < 16; i += 1) await direct('fixed', `Ended ${i}`, 0, HOUR_MS, true);
+    expect((await notices(owner.id, list)).postedToday).toBe(20);
+    const live = (await notices(owner.id, list)).live as Answer[];
+    await notices(owner.id, end(live[0].id));
+    expect(await notices(owner.id, post({ text: 'One too many' }))).toEqual(dailyCap);
+    // Another editor shares the day's 20.
+    expect(await notices((await editor()).id, post({ text: 'Another editor' }))).toEqual(dailyCap);
+  });
+
+  it('ends a live notice once; a second end and an expired notice are conflicts; an unknown id is not-found', async () => {
+    const owner = await editor();
+    const posted = await notices(owner.id, post());
+    expect(await notices(owner.id, end(posted.notice.id))).toMatchObject({ ok: true });
+    expect(await notices(owner.id, end(posted.notice.id))).toEqual(conflict);
+    expect(await notices(owner.id, end(await direct('bug', 'Expired', 10 * HOUR_MS, -HOUR_MS)))).toEqual(conflict);
+    expect(await notices(owner.id, end(randomUUID()))).toEqual(notFound);
+    for (const input of [end('not-a-uuid'), end(7), { ...end(posted.notice.id), extra: 1 }]) {
+      expect(await notices(owner.id, input)).toEqual(invalid);
+    }
+  });
+
+  it('lists every live notice newest first and the 10 most recently ended or expired', async () => {
+    const owner = await editor();
+    const expired = await direct('bug', 'Expired', 10 * HOUR_MS, -HOUR_MS);
+    const ids: string[] = [];
+    for (let i = 0; i < 11; i += 1) ids.push(await direct('fixed', `Ended ${i}`, (20 - i) * 60_000, HOUR_MS, true));
+    const live = await direct('bug', 'Live', 60_000, HOUR_MS);
+    const answer = await notices(owner.id, list);
+    expect(answer.live.map((n: Answer) => n.id)).toEqual([live]);
+    expect(answer.ended).toHaveLength(10);
+    expect(answer.ended.map((n: Answer) => n.id)).not.toContain(expired);
+    expect(answer.ended[0]).toEqual({ id: expect.any(String), kind: 'fixed', text: expect.stringMatching(/^Ended /), createdAtMs: expect.any(Number),
+      endsAtMs: expect.any(Number), endedAtMs: expect.any(Number) });
+  });
+
+  it('shows visitors the 3 newest live notices as {id, kind, text, endsAtMs} in the revision read', async () => {
+    const a = await direct('bug', 'Notice A', 4 * 60_000, HOUR_MS);
+    const b = await direct('fixed', 'Notice B', 3 * 60_000, 2 * HOUR_MS);
+    const c = await direct('bug', 'Notice C <b>x</b>', 2 * 60_000, HOUR_MS);
+    const d = await direct('fixed', 'Notice D', 60_000, HOUR_MS);
+    await direct('bug', 'Ended', 30_000, HOUR_MS, true);
+    await direct('bug', 'Expired', 10 * HOUR_MS, -HOUR_MS);
+    const ends = async (id: string) => Number((await sql`select ends_at_ms from private.game_notices where id=${id}`)[0].ends_at_ms);
+    expect(await visitorNotices()).toEqual([
+      { id: d, kind: 'fixed', text: 'Notice D', endsAtMs: await ends(d) },
+      { id: c, kind: 'bug', text: 'Notice C <b>x</b>', endsAtMs: await ends(c) },
+      { id: b, kind: 'fixed', text: 'Notice B', endsAtMs: await ends(b) },
+    ]);
+    // Ending one brings the next live one in.
+    const owner = await editor();
+    await notices(owner.id, end(d));
+    expect((await visitorNotices() as Answer[]).map(n => n.id)).toEqual([c, b, a]);
+    // Signed-in players read the same column; every other revision column is unchanged.
+    const { data, error } = await anonymous.from('world_revision').select('*').single();
+    expect(error).toBeNull();
+    expect(Object.keys(data!).sort()).toEqual(['latest_patch', 'notices', 'published_slot_index', 'revision', 'rules_version',
+      'server_now_ms', 'slot_index']);
+  });
+
+  it('hides a mirrored notice once its end passes at the read, without a write', async () => {
+    // In a rolled-back transaction: a mirror holding one notice that has ended by the clock and one still live.
+    const read = await sql.begin(async q => {
+      await q`update public.world_revision_state set notices=jsonb_build_array(
+        jsonb_build_object('id',${randomUUID()}::text,'kind','bug','text','Gone','endsAtMs',floor(extract(epoch from clock_timestamp())*1000)::bigint-1),
+        jsonb_build_object('id','b0000000-0000-4000-8000-000000000001','kind','fixed','text','Still here','endsAtMs',floor(extract(epoch from clock_timestamp())*1000)::bigint+${HOUR_MS}::bigint))
+        where singleton`;
+      await q`set local role anon`;
+      const [row] = await q`select notices from public.world_revision`;
+      await q`reset role`;
+      throw Object.assign(Error('rollback only'), { row });
+    }).catch((error: { row?: Answer }) => { if (!error.row) throw error; return error.row; });
+    expect((read.notices as Answer[]).map(n => n.text)).toEqual(['Still here']);
+  });
+
+  it('lets an editor who posted delete their account: the notice stays, without its author', async () => {
+    // Found by the first run of tests/db/game-info.test.ts on SQL66: the account deletion (as supabase_auth_admin) sets created_by
+    // null, and a mirror trigger firing on that update was refused the revision row, so every account deletion failed.
+    const owner = await editor();
+    const posted = await notices(owner.id, post());
+    const before = await visitorNotices();
+    const { error } = await admin.auth.admin.deleteUser(owner.id);
+    expect(error).toBeNull();
+    editors.splice(editors.indexOf(owner.id), 1);
+    expect((await sql`select created_by from private.game_notices where id=${posted.notice.id}`)[0].created_by).toBeNull();
+    expect(await visitorNotices()).toEqual(before);
+  });
+
+  it('keeps the notices backend-only: no client role reads the table or runs its functions', async () => {
+    const [row] = await sql`select
+      has_table_privilege('anon','private.game_notices','select') as anon_read,
+      has_table_privilege('authenticated','private.game_notices','select') as player_read,
+      has_table_privilege('service_role','private.game_notices','select') as backend_read,
+      has_table_privilege('service_role','private.game_notices','insert') as backend_insert,
+      has_table_privilege('service_role','private.game_notices','update') as backend_update,
+      has_table_privilege('service_role','private.game_notices','delete') as backend_delete,
+      (select relrowsecurity from pg_class where oid='private.game_notices'::regclass) as row_security,
+      has_function_privilege('anon','public.owner_notices(uuid,boolean,jsonb)','execute') as anon_call,
+      has_function_privilege('authenticated','public.owner_notices(uuid,boolean,jsonb)','execute') as player_call,
+      has_function_privilege('service_role','public.owner_notices(uuid,boolean,jsonb)','execute') as backend_call`;
+    expect({ ...row }).toEqual({ anon_read: false, player_read: false, backend_read: true, backend_insert: true, backend_update: true,
+      backend_delete: false, row_security: true, anon_call: false, player_call: false, backend_call: true });
+  });
+});

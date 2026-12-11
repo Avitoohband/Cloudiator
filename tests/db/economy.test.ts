@@ -105,19 +105,32 @@ async function reapply(source: string) {
  * one-time merge of split potion stacks is a data step and stays outside the replay block. SQL62 (M54) adds its backend grants on
  * coupons and create_coupon, which re-committing SQL36 and SQL53 revokes, and SQL64 (M56) closes the chain with its section 4,
  * receipted_command_kinds with claim-welcome-gift, which re-committing SQL50 drops. SQL65 (M57) restates redeem_coupon (the Winter
- * Supporter title by code), which re-committing the SQL53 block rolls back, and season_pass_command. New tables, rollout metadata,
+ * Supporter title by code), which re-committing the SQL53 block rolls back, and season_pass_command. SQL66 (M58) restates
+ * public.world_revision with the live notices (the view and its ACL are its replay block), which replaying SQL21 rolls back; SQL21's
+ * view is dropped before its replay, since a view cannot lose a column. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
   const folder = new URL('../../supabase/sql/', import.meta.url);
   const later = ['22-titles.sql', '23-awards.sql', '24-dungeons.sql', '25-bot-label.sql', '28-feedback-buyback.sql', '30-feedback-mcp.sql', '31-history-sellers.sql',
     '32-security-fixes.sql', '33-daily-reward.sql', '34-items.sql', '35-balance.sql', '36-payments.sql'];
-  for (const name of ['21-economy.sql', ...later]) await reapply(readFileSync(new URL(name, folder), 'utf8'));
+  // SQL66 (M58) appends notices to public.world_revision, and PostgreSQL refuses a create or replace view with fewer columns: SQL21's
+  // view is replayed after dropping the view (nothing depends on it; DB files run one at a time), and SQL66's block restores it below.
+  const revisionView = 'create or replace view public.world_revision with(security_invoker=true) as';
+  for (const name of ['21-economy.sql', ...later]) {
+    let source = readFileSync(new URL(name, folder), 'utf8');
+    if (name === '21-economy.sql') {
+      if (source.split(revisionView).length !== 2) throw Error('SQL21 restates public.world_revision once');
+      source = source.replace(revisionView, `drop view if exists public.world_revision;\ncreate view public.world_revision with(security_invoker=true) as`);
+    }
+    await reapply(source);
+  }
   const restatementChain = [[37, 'friends'], [38, 'parties'], [40, 'season-pass'], [41, 'skins'], [42, 'pve30'],
     [43, 'strategy'], [44, 'homes'], [45, 'pioneer'], [46, 'roles'], [48, 'rotations'], [49, 'crossovers'],
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
-    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards']] as const;
+    [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards'],
+    [66, 'bug-notices']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');
@@ -1189,7 +1202,7 @@ describe('rules versions', () => {
   it('publishes the active version only at commit, retaining every revision field', async () => {
     const before = await revision();
     expect(before.rules_version).toBe('v1');
-    expect(Object.keys(before).sort()).toEqual(['latest_patch', 'published_slot_index', 'revision', 'rules_version', 'server_now_ms', 'slot_index']);
+    expect(Object.keys(before).sort()).toEqual(['latest_patch', 'notices', 'published_slot_index', 'revision', 'rules_version', 'server_now_ms', 'slot_index']);
     await sql.begin(async tx => {
       await tx`update private.rules_versions set active=false where version='v1'`;
       expect(await tx`update private.rules_versions set active=true where version='v2' returning version`).toHaveLength(1);

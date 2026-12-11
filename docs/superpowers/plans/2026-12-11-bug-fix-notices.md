@@ -82,6 +82,24 @@ Expected: PASS.
 
 - [ ] **Step 5: Commit** the source and the four test files.
 
+### Task 1b: SQL67 level 30 armor (added 2026-12-11 from Avi's report, idea 195)
+
+Avi: "the level 30 shield has the same stats as the level 27, should be better". Claude's call: Summit Shield 9.5, Summit Plate 15,
+Crest Boots 5.5 (each slot's steps continued), and owned pieces get the new numbers. M58 carries SQL66 and SQL67.
+
+**Files:**
+- Modify: `supabase/functions/_shared/domain/catalog-v2.ts` (tier 30 row)
+- Create: `supabase/sql/67-level-30-armor.sql` (replay block: `pve30_item_templates` and `pve30_item_matches` accepting the new and the
+  original armor; outside it, the data step upgrading owned `public.item_instances` pieces with `guard_inventory_item` off for that one
+  statement)
+- Modify: `tests/db/pve30.test.ts` (both armor values accepted, a third refused; the data step upgrades an owned piece once),
+  `tests/db/economy.test.ts` (chain ends with `[67, 'level-30-armor']` after SQL66)
+
+- [ ] Step 1: change the catalog and add the db cases; run `tests/db/pve30.test.ts`. Expected: FAIL ("accepts every PvE drop" refuses
+  the three new pieces; the new cases fail).
+- [ ] Step 2: write SQL67, apply it; rerun. Expected: PASS. Then the unit suite (catalog pins) and the db files touched.
+- [ ] Step 3: commit.
+
 ### Task 2: Migration M58
 
 **Files:**

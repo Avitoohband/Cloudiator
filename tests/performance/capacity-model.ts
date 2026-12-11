@@ -175,6 +175,8 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // SQL36 section 6: the coupon definitions and successful redemptions are kept; the failure counter applies to one UTC day.
   'private.coupons': { retention: 'permanent' }, 'private.coupon_redemptions': { retention: 'permanent' },
   'private.coupon_failures': { retention: 'operational', windowSlots: RETENTION.slotsPerDay },
+  // SQL66 (2.0.3): bug and fix notices, at most 20 posted a UTC day (about 7,300 rows a year), kept for the owner tab's list.
+  'private.game_notices': { retention: 'permanent' },
   // SQL37: at most 100 accepted friends, 20 sent plus 40 received open requests, and 500 blocks per account.
   'private.friend_links': { retention: 'player' }, 'private.friend_blocks': { retention: 'player' },
   // Up to one day awaiting acceptance and seven days keeping a replay. Send and cooldown events each last one day.

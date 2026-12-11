@@ -69,9 +69,13 @@ describe('camp dog art', () => {
       Array.from({ length: count }, (_, i) => `pet-camp-dog/${action}/${dir}/${i}`)));
     expect(first.frames.map((f: { name: string }) => f.name).filter((name: string) => name.startsWith('pet-camp-dog/'))).toEqual(names);
     expect(second.animations).toEqual(first.animations);
+    // Byte comparison: a deep toEqual over 72 frames of 16,384 bytes took about 1.5 s alone and timed out in full-suite runs.
+    expect(second.frames.map((f: { name: string }) => f.name)).toEqual(first.frames.map((f: { name: string }) => f.name));
     for (const [i, frame] of first.frames.entries()) {
       expect(frame.canvas.isBlank(), frame.name).toBe(false);
-      expect(second.frames[i].canvas.data, frame.name).toEqual(frame.canvas.data);
+      const again = second.frames[i].canvas.data as Uint8Array;
+      expect(again, frame.name).toBeInstanceOf(Uint8Array);
+      expect(Buffer.from(again).equals(Buffer.from(frame.canvas.data)), `${frame.name}: second render differs`).toBe(true);
     }
   });
 

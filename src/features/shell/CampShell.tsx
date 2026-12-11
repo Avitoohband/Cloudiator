@@ -294,7 +294,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   /** `?bag=demo` (fixture mode only): Aster gets 18 extra items in her bag. */
   previewBag?: 'demo';
   /** `?rules=v3` (fixture mode only, 2.0): the preview under rules v3. */
-  previewRules?: 'v3';
+  previewRules?: 'v3' | 'v4';
   /** `?looks=supporter|arena|none|camp-dog` (fixture mode only): equipped public Looks on Aster. */
   previewLooks?: LooksSample;
   /** `?mode=fixture` was asked for in a build without the preview: say so over the live camp. */

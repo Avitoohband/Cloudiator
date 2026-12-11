@@ -27,7 +27,8 @@ function GameRoute({ source }: { source: PromoSource | null }) {
   const day = search.get('day');
   const previewAway = fixture && search.get('as') === 'away' ? day === 'small' || day === 'empty' ? day : 'big' : undefined;
   const previewBag = fixture && search.get('bag') === 'demo' ? 'demo' : undefined;
-  const previewRules = fixture && search.get('rules') === 'v3' ? 'v3' : undefined;
+  const rulesParam = search.get('rules');
+  const previewRules = fixture && (rulesParam === 'v3' || rulesParam === 'v4') ? rulesParam : undefined;
   const looks = search.get('looks');
   const previewLooks = fixture && (looks === 'supporter' || looks === 'arena' || looks === 'none' || looks === 'camp-dog') ? looks : undefined;
   const signin = search.get('signin');

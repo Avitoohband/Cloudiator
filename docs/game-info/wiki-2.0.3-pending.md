@@ -77,3 +77,15 @@ At that release, also remove the `bound-gear-in-sell` entry ("Your account-bound
 *Pending: apply at the 2.0.3 release that ships the notices (the database update M58, the game-info function and the client), on Avi's go. Add at the end of The camp. At that release, also remove the `bug-fix-notices` entry from `future-updates.draft.json`.*
 
 A line at the top of the camp tells you about a bug we know of or one we just fixed; close it with ×. Known bug lines have an amber edge and Fixed lines a green one. Each shows for a few hours, and × hides it on that device.
+
+## Arena class balance [Combat, dodge, and critical hits; Classes and attributes]
+
+*Pending: apply at the 2.0.3 release that ships the Arena balance (the game-worker and game-command functions, then the client; no database update), on Avi's go. At that release, also remove the `arena-class-balance` entry from `future-updates.draft.json`.*
+
+In Combat, dodge, and critical hits, replace "In the Arena and tournaments, health is 123 + 3.25 per Vitality." with:
+
+In the Arena and tournaments, health is 175 + 5.25 per Vitality, and armor counts half, so heavy gear no longer decides most fights.
+
+In Classes and attributes, after "Berserkers favor Strength, Guardians favor Vitality and Endurance, and Duelists favor Agility and Precision.", add:
+
+In the Arena and tournaments, Duelists deal 30% more damage.

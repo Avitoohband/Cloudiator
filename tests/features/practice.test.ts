@@ -4,6 +4,8 @@ import { CATALOG_V1 } from '@domain/catalog-v1';
 import { CLOTH_COLOURS, SKIN_TONES, validAppearance } from '@domain/appearance';
 import { validFighter } from '@domain/combat';
 import { RULES_V1 } from '@domain/rules-v1';
+import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import { deriveStats } from '@domain/stats';
 import type { PublicBuild, PublicGear } from '@/lib/api/reads';
 import { cardSnapshot } from '@/features/character/profile-card';
@@ -146,5 +148,15 @@ describe('comparisonRows', () => {
     expect(rows[2][1]).toMatch(/^\d+(\.\d+)? s$/);
     for (const row of rows.slice(3)) expect(row[1]).toMatch(/%$/);
     expect(rows[0][2]).toBe(String(dummy.maxHealth));
+  });
+});
+
+// Patch 2.0.3 Arena class balance: practice builds its fighters with the active rules, so under v4 it shows the Arena's new health.
+describe('practice under rules v4 (2.0.3 Arena balance)', () => {
+  it('the dummy has 175 + 5.25 health per Vitality and half the armor it has under v3', () => {
+    const dummy = dummyFighter(presetSetup('tank', 20), RULES_V4), before = dummyFighter(presetSetup('tank', 20), RULES_V3);
+    expect(dummy.maxHealth).toBe(Math.floor(175 + 5.25 * dummy.attributes.vitality));
+    expect(before.armor).toBeGreaterThan(0);
+    expect(dummy.armor).toBe(Math.round(before.armor * 0.5 * 100) / 100);
   });
 });

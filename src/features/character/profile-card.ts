@@ -6,9 +6,10 @@ import type { ItemRarity } from '@contracts/events';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import { catalogItem } from '@domain/catalog';
 import { criticalMultiplier, criticalProbability, makeFighter } from '@domain/combat';
-import { isRulesV3 } from '@domain/rules';
+import { isRulesV3, isRulesV4 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import type { BuildSnapshot, Rules } from '@domain/types';
 import { deriveStats } from '@domain/stats';
 import type { ArenaRecord, PublicBuild } from '../../lib/api/reads';
@@ -145,8 +146,15 @@ const STAT_HELP_V3: Readonly<Record<StatLabel, string>> = {
 };
 const STAT_HELP_V1: Readonly<Record<StatLabel, string>> = { ...statHelp, Aim: STAT_HELP_V3.Aim };
 
-/** The help sentence of each stat under the active rules: v3's (2.0) when they are v3, else the sentences before 2.0 (`statHelp`). */
-export const statHelpFor = (rules: Rules = RULES_V1): Readonly<Record<StatLabel, string>> => (isRulesV3(rules) ? STAT_HELP_V3 : STAT_HELP_V1);
+/** Patch 2.0.3 (Arena class balance): under rules v4 armor counts half in the Arena (`arenaArmorFactor`); the rest reads as v3's. */
+const STAT_HELP_V4: Readonly<Record<StatLabel, string>> = {
+  ...STAT_HELP_V3,
+  Armor: `Equipped armor reduces the damage you take from landed hits. Armor counts half in the Arena and tournaments. Renown armor counts ${morePercent(RULES_V4.shops.renownArenaMultiplier)} more there.`,
+};
+
+/** The help sentence of each stat under the active rules: v4's (2.0.3), v3's (2.0), else the sentences before 2.0 (`statHelp`). */
+export const statHelpFor = (rules: Rules = RULES_V1): Readonly<Record<StatLabel, string>> =>
+  (isRulesV4(rules) ? STAT_HELP_V4 : isRulesV3(rules) ? STAT_HELP_V3 : STAT_HELP_V1);
 
 export const attributeHelp: Record<keyof Attributes, string> = {
   strength: 'Increases damage per hit.',

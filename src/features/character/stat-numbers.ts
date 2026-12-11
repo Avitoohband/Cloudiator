@@ -4,9 +4,10 @@
 // approved balance mockup) Health names both health formulas, Critical and Critical damage follow Precision, and Precision's and Vitality's
 // numbers say so (`statNumbersFor`, `attributeNumbersFor`).
 import type { Attributes } from '@contracts/commands';
-import { isRulesV3 } from '@domain/rules';
+import { isRulesV3, isRulesV4 } from '@domain/rules';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import type { Rules } from '@domain/types';
 import type { StatLabel, statHelp } from './profile-card';
 
@@ -52,13 +53,25 @@ const STAT_NUMBERS_V3: StatNumbers = {
   Critical: `Base ${pct(c3.criticalBase)}, plus ${pct(c3.criticalPrecision)} for each Precision, up to ${pct(c3.maximumCritical)}.`,
   'Critical damage': `A critical hit deals ${n(c3.criticalDamage)} times a normal hit, plus ${n(c3.criticalDamagePerPrecision)} for each Precision, up to ${n(c3.maximumCriticalDamage)} times.`,
 };
-/** The stats' numbers lines under the active rules: v3's when they are v3, else those before 2.0 (`statNumbers`). */
-export const statNumbersFor = (rules: Rules = RULES_V1): StatNumbers => (isRulesV3(rules) ? STAT_NUMBERS_V3 : STAT_NUMBERS_V1);
+/** Patch 2.0.3 (Arena class balance): rules v4's Arena health, 175 + 5.25 per Vitality; the rest reads as v3's. */
+const arena4 = RULES_V4.arenaResources;
+const STAT_NUMBERS_V4: StatNumbers = {
+  ...STAT_NUMBERS_V3,
+  Health: `Expeditions and dungeons: base ${n(r3.healthBase)}, plus ${n(r3.healthPerVitality)} for each Vitality. Arena and tournaments: base ${n(arena4.healthBase)}, plus ${n(arena4.healthPerVitality)} for each Vitality.`,
+};
+/** The stats' numbers lines under the active rules: v4's, v3's, else those before 2.0 (`statNumbers`). */
+export const statNumbersFor = (rules: Rules = RULES_V1): StatNumbers =>
+  (isRulesV4(rules) ? STAT_NUMBERS_V4 : isRulesV3(rules) ? STAT_NUMBERS_V3 : STAT_NUMBERS_V1);
 
 const ATTRIBUTE_NUMBERS_V3: Record<keyof Attributes, string> = {
   ...attributeNumbers,
   vitality: `Each point adds ${n(r3.healthPerVitality)} health, ${n(arena3.healthPerVitality)} in the Arena.`,
   precision: `Each point adds ${pct(c3.hitPrecision)} to hit, ${pct(c3.criticalPrecision)} to critical chance and ${n(c3.criticalDamagePerPrecision)} to critical damage.`,
 };
+const ATTRIBUTE_NUMBERS_V4: Record<keyof Attributes, string> = {
+  ...ATTRIBUTE_NUMBERS_V3,
+  vitality: `Each point adds ${n(r3.healthPerVitality)} health, ${n(arena4.healthPerVitality)} in the Arena.`,
+};
 /** The attributes' numbers lines under the active rules. */
-export const attributeNumbersFor = (rules: Rules = RULES_V1): Record<keyof Attributes, string> => (isRulesV3(rules) ? ATTRIBUTE_NUMBERS_V3 : attributeNumbers);
+export const attributeNumbersFor = (rules: Rules = RULES_V1): Record<keyof Attributes, string> =>
+  (isRulesV4(rules) ? ATTRIBUTE_NUMBERS_V4 : isRulesV3(rules) ? ATTRIBUTE_NUMBERS_V3 : attributeNumbers);

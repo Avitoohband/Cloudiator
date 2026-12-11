@@ -248,6 +248,33 @@ test.describe('the richer profile card', () => {
   });
 });
 
+
+// Patch 2.0.3 Arena class balance (docs/superpowers/specs/2026-12-11-arena-class-balance-design.md): under rules v4 (`?rules=v4`) My
+// gladiator's Arena line has the new health (175 + 5.25 per Vitality) and half the armor, and the help says so.
+test.describe('the stats under rules v4 (2.0.3 Arena balance)', () => {
+  test.skip(production, 'These checks use the fixture preview.');
+
+  test('My gladiator shows the Arena\'s new health and half armor, with the v4 help', async ({ page }, testInfo) => {
+    await quietArrivals(page.context());
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/game/?mode=fixture&rules=v4');
+    await page.waitForFunction(() => window.__cloudiatorCamp?.state()?.ready === true, null, { timeout: 45_000 });
+    const menu = await openMenuSection(page, 'My gladiator', 'Attributes and stats');
+    const stats = menu.getByRole('region', { name: 'Stats', exact: true });
+    const row = (label: string) => stats.locator('li').filter({ has: page.getByRole('button', { name: label, exact: true }) });
+    await expect(row('Health')).toContainText('123Arena 213');
+    await expect(row('Armor')).toContainText('NoneArena 7.8 · blocks 16%');
+    const tip = menu.getByRole('tooltip');
+    // The lower button first: an open tooltip covers the rows below its button.
+    await stats.getByRole('button', { name: 'Armor', exact: true }).click();
+    await expect(tip).toContainText('Armor counts half in the Arena and tournaments. Renown armor counts 10% more there.');
+    await stats.getByRole('button', { name: 'Health', exact: true }).click();
+    await expect(tip).toContainText('Arena and tournaments: base 175, plus 5.25 for each Vitality.');
+    await page.keyboard.press('Escape');
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await shot(page, testInfo, 'v4-stats');
+  });
+});
 // 2.0 balance Task 16 (the approved mockup, "1. Combat numbers"): under rules v3 (`?rules=v3`, Aster in the bag's rare Spear) My gladiator's
 // stats show Arena and dungeon health, the Spear's Arena damage, speed, guard and aim, and critical chance and damage, with the v3 help; another
 // gladiator's card and Compare use the same rules. The default preview (v2) keeps today's stats.

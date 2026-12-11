@@ -5,6 +5,7 @@ import { validAppearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import { DAY_MS } from '@domain/daily-reward';
 import type { GameGateway } from './gateway';
 import {
@@ -188,13 +189,16 @@ const RESULTS_V3 = resultPages([v3EveningResult(V3_EVENING), ...RESULTS_FIXTURE.
  * answered a presence, then the next slot, as the server answers it (Task 23.8).
  */
 export type LooksSample = 'supporter' | 'arena' | 'none' | 'camp-dog';
-export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo'; away?: AwaySample; rules?: 'v3'; looks?: LooksSample } = {}): GameGateway {
+export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo'; away?: AwaySample; rules?: 'v3' | 'v4'; looks?: LooksSample } = {}): GameGateway {
   const resting = options.resting === true, away = options.away;
   // 2.0 (`?mode=fixture&rules=v3`): the revision names rules v3, Aster wears the rare Spear, and her last evening, a Platinum page and the
   // seasons opened under v3 show; every other preview keeps its v2 texts and samples unchanged.
-  const v3 = options.rules === 'v3';
+  // 2.0.3 (`?rules=v4`): the same samples as the rules-v3 preview, with the revision and the open season naming rules v4 (the Arena
+  // class balance's health and armor).
+  const v3 = options.rules === 'v3' || options.rules === 'v4';
+  const previewVersion = options.rules === 'v4' ? RULES_V4.version : RULES_V3.version;
   const boutRows = v3 ? FIXTURE_BOUTS_V3 : FIXTURE_BOUTS, resultRows = v3 ? RESULTS_V3 : RESULTS_FIXTURE;
-  const seasonViews = v3 ? FIXTURE_SEASON_VIEWS.map(season => (season.closedAtMs === null ? { ...season, rulesVersion: RULES_V3.version } : season)) : FIXTURE_SEASON_VIEWS;
+  const seasonViews = v3 ? FIXTURE_SEASON_VIEWS.map(season => (season.closedAtMs === null ? { ...season, rulesVersion: previewVersion } : season)) : FIXTURE_SEASON_VIEWS;
   /** The resting preview: whether a presence has been answered since the gladiator began resting. */
   let signalled = false;
   // Opt-in paid Looks samples keep the earned Arena banner, so None and Supporter exercise its override.
@@ -278,7 +282,7 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     world: async () => ({ ...structuredClone(world), publishedSlotIndex: worldFixture.slotIndex }),
     // The preview is up to date: the newest patch is this build's, and its texts are the 1.6 economy's (rules version v2, Patch 1.6).
     revision: async () => ({ revision: worldFixture.revision, serverNowMs: worldFixture.serverNowMs, slotIndex: worldFixture.slotIndex, publishedSlotIndex: worldFixture.slotIndex,
-      latestPatch: PATCH, rulesVersion: v3 ? RULES_V3.version : RULES_V2.version, notices: [] }),
+      latestPatch: PATCH, rulesVersion: v3 ? previewVersion : RULES_V2.version, notices: [] }),
     // Sample timelines with engine-generated battle logs; every other activity stays unavailable. Expedition and Arena
     // samples hold every stage of their slot (no clock here): views show only the stages revealed by their display time.
     timeline: async id => {

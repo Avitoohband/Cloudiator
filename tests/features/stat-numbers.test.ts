@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import { RULES_V3 } from '@domain/rules-v3';
+import { RULES_V4 } from '@domain/rules-v4';
 import { attributeHelp, attributeHelpFor, statHelp, statHelpFor } from '../../src/features/character/profile-card';
 import { attributeNumbers, attributeNumbersFor, loadHelp, staminaHelp, statNumbers, statNumbersFor } from '../../src/features/character/stat-numbers';
 import { ATTRIBUTE_HINTS, attributeHintsFor } from '../../src/features/character/creation-points';
@@ -97,5 +98,25 @@ describe('a weapon in the Arena (rules v3)', () => {
     expect(arenaWeaponLines({ catalogId: 'heavy-armor:1:common', stats: structuredClone(CATALOG_V1.items['heavy-armor:1:common'].stats) }, RULES_V3)).toBeNull();
     expect(arenaWeaponLines(spear, RULES_V2)).toBeNull();
     expect(arenaWeaponLines(spear)).toBeNull();
+  });
+});
+
+// Patch 2.0.3 Arena class balance (docs/superpowers/specs/2026-12-11-arena-class-balance-design.md): under rules v4 the texts give the
+// Arena's new health (175 + 5.25 per Vitality) and say that armor counts half there; under v3 they keep v3's numbers.
+describe('Arena balance texts under rules v4 (2.0.3)', () => {
+  it('Health, Vitality and the creation hint give the Arena 175 + 5.25', () => {
+    expect(statNumbersFor(RULES_V4).Health).toBe('Expeditions and dungeons: base 50, plus 10 for each Vitality. Arena and tournaments: base 175, plus 5.25 for each Vitality.');
+    expect(attributeNumbersFor(RULES_V4).vitality).toBe('Each point adds 10 health, 5.25 in the Arena.');
+    expect(attributeHintsFor(RULES_V4).vitality).toBe('+10 health per point, 5.25 in the Arena');
+    expect(attributeNumbersFor(RULES_V4).precision).toBe(attributeNumbersFor(RULES_V3).precision);
+  });
+  it('the Armor help says armor counts half in the Arena and tournaments', () => {
+    expect(statHelpFor(RULES_V4).Armor).toBe('Equipped armor reduces the damage you take from landed hits. Armor counts half in the Arena and tournaments. Renown armor counts 10% more there.');
+    expect(statHelpFor(RULES_V4).Health).toBe(statHelpFor(RULES_V3).Health);
+  });
+  it('under rules v3 the texts keep 123 + 3.25 and full armor', () => {
+    expect(statNumbersFor(RULES_V3).Health).toContain('Arena and tournaments: base 123, plus 3.25 for each Vitality.');
+    expect(attributeNumbersFor(RULES_V3).vitality).toBe('Each point adds 10 health, 3.25 in the Arena.');
+    expect(statHelpFor(RULES_V3).Armor).not.toContain('half');
   });
 });

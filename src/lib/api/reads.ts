@@ -857,6 +857,22 @@ export async function readRested(client: SupabaseClient, activityIds?: readonly 
   }
   return rows.map(restedOf).filter((rest): rest is RestedActivity => rest !== null);
 }
+/** 2.0.3 Potions place: how many stamina potions the switch drank before one of the owner's own activities. */
+export type DrankActivity = { activityId: string; potions: 1 | 2 };
+/**
+ * 2.0.3 Potions place: the owner's own activities among `activityIds` (at most 50; a malformed id is `unavailable` before any request;
+ * nothing to ask is no request) before which the switch drank stamina potions, from the owner-only `activities` (`stamina_potions_drunk`,
+ * row security answers a reader's own gladiators only). Only the id and the count cross; a row with none is not asked for.
+ */
+export async function readDrank(client: SupabaseClient, activityIds: readonly string[]): Promise<DrankActivity[]> {
+  if (!Array.isArray(activityIds) || activityIds.length > RESTED_PAGE || activityIds.some(id => typeof id !== 'string' || !GLADIATOR_ID.test(id))) throw new GatewayReadError('unavailable');
+  const ids = [...new Set(activityIds.map(id => id.toLowerCase()))];
+  if (ids.length === 0) return [];
+  const rows = checked(await client.from('activities').select('id,stamina_potions_drunk').in('id', ids).gt('stamina_potions_drunk', 0)) as unknown as
+    { id?: unknown; stamina_potions_drunk?: unknown }[];
+  return rows.flatMap(row => (typeof row.id === 'string' && (row.stamina_potions_drunk === 1 || row.stamina_potions_drunk === 2)
+    ? [{ activityId: row.id, potions: row.stamina_potions_drunk }] : []));
+}
 // ------------------------------------------------------------------ My bouts
 
 export type BoutFilter = 'all' | 'won' | 'lost';

@@ -2,8 +2,10 @@
 // activity will not run, or did not, because of stamina or the daily Training limit. Pure, so the panels only lay them out. The limit comes
 // from the rules given (`trainingDailyLimit`, v2's two a game day); no number is written here.
 import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
+import type { ActivitySummary } from '@contracts/events';
 import { rotationRestReason, type RotationRestReason, type RotationSlotChoice } from '@contracts/rotations';
 import { trainingDailyLimit } from '@domain/economy';
+import { STAMINA_POTION } from '@domain/potions';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
@@ -122,6 +124,22 @@ export function restedNoteLines(rest: { planned: PlannedKind; destination: strin
 }
 
 /** The owner's own Results line for such a rest: "Aster rested instead of Expedition: not enough stamina" (others still read "finished resting"). */
+/** 2.0.3 Potions place: the activity a drink came before, as its line names it. */
+const BEFORE: Partial<Record<ActivitySummary['resolvedKind'], string>> = {
+  training: 'Training', expedition: 'the Expedition', arena: 'the Arena', tournament: 'the tournament', dungeon: 'the Dungeon', deep: 'the Deep',
+};
+const drankWhat = (potions: 1 | 2) => (potions === 1 ? 'a stamina potion' : '2 stamina potions');
+/** The potion's own +30 each (the boundary drinks only what the activity needs, below the maximum it reaches). */
+const drankGain = (potions: 1 | 2) => potions * STAMINA_POTION.restore;
+/** 2.0.3 Potions place, the owner's Results line: "Aster drank a stamina potion before the Expedition: +30 stamina." */
+export function drankBeforeText(name: string, kind: ActivitySummary['resolvedKind'], potions: 1 | 2): string {
+  return `${name} drank ${drankWhat(potions)} before ${BEFORE[kind] ?? 'the activity'}: +${drankGain(potions)} stamina.`;
+}
+/** 2.0.3 Potions place, the first line of the activity's notification: "Drank a stamina potion first: +30 stamina". */
+export function drankFirstLine(potions: 1 | 2): string {
+  return `Drank ${drankWhat(potions)} first: +${drankGain(potions)} stamina`;
+}
+
 export function restedResultText(name: string, { planned, reason }: { planned: PlannedKind; reason: RestReason }, rules: Rules): string {
   if (reason === 'deep') return DEEP_RESTED;
   return `${name} rested instead of ${KIND[planned]}: ${reason === 'limit' ? `Training limit, ${limitOf(rules)} a game day` : reasonText(reason, rules)}`;

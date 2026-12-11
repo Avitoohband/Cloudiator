@@ -25,6 +25,14 @@ it('shows the owner the frozen gear fallback and actual role progress on a settl
     .toEqual(['This activity is too easy for role XP.']);
 });
 
+// 2.0.3 Potions place: the stamina potions the switch drank before the activity come first, before what it earned.
+it('says first when the switch drank stamina potions before the activity', () => {
+  expect(notificationLines(note('expedition', { rewards: rewards({ money: 12, xp: 5 }) }, { ...woodland, potionsDrunk: 2 })).lines)
+    .toEqual(['Drank 2 stamina potions first: +60 stamina', '+12 gold', '+5 XP']);
+  expect(notificationLines(note('arena', {}, { potionsDrunk: 1 })).lines).toEqual(['Drank a stamina potion first: +30 stamina']);
+  expect(notificationLines(note('arena')).lines).toEqual(['No rewards']);
+});
+
 it('names a dungeon clear even after a member falls and lists only the credited room pay', () => {
   const result = note('dungeon', {
     result: 'defeat', success: false, dungeon: { id: 'wolf-den', terminalFight: 4, partyWon: true },

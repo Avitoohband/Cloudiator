@@ -40,6 +40,14 @@
   overflow-wrap: anywhere;
 }
 
+/* 2.0.3 Potions place: the stamina potions drunk before the owner's own activity. */
+.drank {
+  margin: 0;
+  color: #9fe0c3;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
 .when {
   margin: 0;
   color: var(--ink-dim, var(--muted));

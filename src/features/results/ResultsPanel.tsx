@@ -22,7 +22,7 @@ import type { GameNotification, ResultRow } from '@contracts/reads';
 import type { GameGateway, RestedActivity } from '../../lib/api/gateway';
 import { RULES_V2 } from '@domain/rules-v2';
 import type { Rules } from '@domain/types';
-import { restedResultText } from '../schedule/stamina-text';
+import { drankBeforeText, restedResultText } from '../schedule/stamina-text';
 import type { BoutFilter, MyBout, ResultBouts } from '../../lib/api/reads';
 import { isRulesV3 } from '@domain/rules';
 import type { DisplayClock } from '../../game/display-clock';
@@ -98,7 +98,7 @@ function useServerTime(clock: DisplayClock, expiries: readonly ReplayExpiry[]): 
 }
 
 /** Pure view of the loaded results. */
-export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onWatch, timeZone, rested, rules = RULES_V2, evenings }: {
+export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onWatch, timeZone, rested, drank, rules = RULES_V2, evenings }: {
   model: ResultsModel;
   /** 2.0: the public bouts of the listed Arena evenings, by activity id (rules v3 only); an evening then reads "won 2 of 3 Arena bouts". */
   evenings?: ReadonlyMap<string, ResultBouts>;
@@ -107,6 +107,8 @@ export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onW
    * of Expedition: not enough stamina"). Another player's rest always reads "finished resting": the reason is the owner's only.
    */
   rested?: ReadonlyMap<string, RestedActivity>;
+  /** 2.0.3 Potions place: the stamina potions drunk before the viewer's own activities, by activity id (owner only): the row then says so. */
+  drank?: ReadonlyMap<string, 1 | 2>;
   /** The rules in force, for the daily Training limit an own rested-instead line names. */
   rules?: Rules;
   /** The viewer's own gladiator, whose rows say "You"; null for a visitor. */
@@ -138,10 +140,12 @@ export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onW
                 ? rested?.get(row.summary.activityId.toLowerCase()) ?? null : null;
               const bouts = evenings?.get(row.summary.activityId.toLowerCase()) ?? null;
               const line = own ? { text: restedResultText(row.name, own, rules), replay: false } : resultLine(row, serverNowMs, bouts);
+              const potions = row.gladiatorId === viewerId && viewerId !== null ? drank?.get(row.summary.activityId.toLowerCase()) : undefined;
               return (
                 <li key={row.summary.activityId} className={styles.row} data-page-row="" tabIndex={-1} data-rested={own ? '' : undefined}>
                   <div className={styles.what}>
                     <p className={styles.line}>{line.text}{row.gladiatorId === viewerId && <span className={styles.you}>You</span>}</p>
+                    {potions && <p className={styles.drank} data-drank="">{drankBeforeText(row.name, row.summary.resolvedKind, potions)}</p>}
                     <p className={styles.when}>{[resultKind(row, bouts), resultTime(row.summary.settledAtMs, clockMode, timeZone)].filter(Boolean).join(' · ')}</p>
                   </div>
                   {line.replay && (
@@ -156,10 +160,12 @@ export function ResultsView({ model, viewerId, serverNowMs, onMore, onRetry, onW
 }
 
 /** Everyone's results (today's list): the first page when it mounts, then Next past the loaded rows. */
-function EveryoneResults({ reads, viewerId, clock, onWatch, loadRested, rules }: {
+function EveryoneResults({ reads, viewerId, clock, onWatch, loadRested, loadDrank, rules }: {
   reads: ResultsReader; viewerId: string | null; clock: DisplayClock; onWatch: WatchResult;
   /** Patch 1.9 Task 29: the owner's own rests that replaced a planned activity, by id (owner only; absent for a visitor). */
   loadRested?: GameGateway['rested'];
+  /** 2.0.3 Potions place: the stamina potions drunk before the owner's own activities, by id (owner only; absent for a visitor). */
+  loadDrank?: GameGateway['drank'];
   rules?: Rules;
 }) {
   const [list, setList] = useState<ResultsList | null>(null);
@@ -200,10 +206,11 @@ function EveryoneResults({ reads, viewerId, clock, onWatch, loadRested, rules }:
   const expiries = useMemo(() => rows.map(row => row.summary.replayExpiry), [rows]);
   const serverNowMs = useServerTime(clock, expiries);
   const rested = useOwnRests(rows, viewerId, loadRested);
+  const drank = useOwnDrinks(rows, viewerId, loadDrank);
   const evenings = useEveningBouts(rows, rules && isRulesV3(rules) ? reads.resultBouts : undefined);
   const model: ResultsModel = { rows, nextCursor: list?.nextCursor ?? null, status };
   return <ResultsView model={model} viewerId={viewerId} serverNowMs={serverNowMs} onMore={more} onRetry={() => setAttempt(n => n + 1)}
-    onWatch={onWatch} rested={rested} rules={rules} evenings={evenings} />;
+    onWatch={onWatch} rested={rested} drank={drank} rules={rules} evenings={evenings} />;
 }
 
 const NO_EVENINGS: ReadonlyMap<string, ResultBouts> = new Map();
@@ -244,6 +251,28 @@ function useOwnRests(rows: readonly ResultRow[], viewerId: string | null, load: 
     load(ids).then(rests => {
       if (rests.length === 0) return;
       setFound(previous => new Map([...previous, ...rests.map(rest => [rest.activityId.toLowerCase(), rest] as const)]));
+    }, () => undefined);
+  }, [rows, viewerId, load]);
+  return found;
+}
+
+const NO_DRINKS: ReadonlyMap<string, 1 | 2> = new Map();
+/**
+ * 2.0.3 Potions place: the viewer's own rows of the list that ran (not a Rest), asked once each (at most 50 at a time) through `load`, as a map
+ * by activity id of the stamina potions the switch drank before them. A failed read leaves those rows as they were, and asks no more.
+ */
+function useOwnDrinks(rows: readonly ResultRow[], viewerId: string | null, load: GameGateway['drank'] | undefined): ReadonlyMap<string, 1 | 2> {
+  const [found, setFound] = useState<ReadonlyMap<string, 1 | 2>>(NO_DRINKS);
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!load || !viewerId) return;
+    const ids = rows.filter(row => row.gladiatorId === viewerId && row.summary.resolvedKind !== 'rest').map(row => row.summary.activityId.toLowerCase())
+      .filter(id => !asked.current.has(id)).slice(0, 50);
+    if (ids.length === 0) return;
+    for (const id of ids) asked.current.add(id);
+    load(ids).then(drinks => {
+      if (drinks.length === 0) return;
+      setFound(previous => new Map([...previous, ...drinks.map(drink => [drink.activityId.toLowerCase(), drink.potions] as const)]));
     }, () => undefined);
   }, [rows, viewerId, load]);
   return found;
@@ -304,10 +333,12 @@ export function ResultsTabs({ view, onView, unwatched, children, rewards = false
 }
 
 /** A player's Results: the tabs, My bouts (with the chip) or Everyone, and the count of bouts not watched. */
-function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, filter, onFilter, onWatchBout, loadRewards, loadRested, rules, soundSeenThroughMs }: {
+function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, filter, onFilter, onWatchBout, loadRewards, loadRested, loadDrank, rules,
+  soundSeenThroughMs }: {
   reads: ResultsReader; viewerId: string | null; clock: DisplayClock; onWatch: WatchResult;
   loadRewards?: GameGateway['notifications'];
   loadRested?: GameGateway['rested'];
+  loadDrank?: GameGateway['drank'];
   soundSeenThroughMs?: number;
   rules?: Rules;
   bouts: BoutsStore; view: ResultsTab; onView(view: ResultsTab): void; filter: BoutFilter; onFilter(filter: BoutFilter): void;
@@ -324,17 +355,19 @@ function PlayerResults({ reads, viewerId, clock, onWatch, bouts, view, onView, f
       ? <MyBouts store={bouts} filter={filter} onFilter={onFilter} nowMs={nowMs} onOpen={(bout, round) => onWatchBout(bout, filter, round)} />
       : view === 'rewards' && loadRewards
         ? <DungeonRewards key={viewerId} load={loadRewards} clock={clock} onWatch={id => onWatch(id, 'dungeon', 'rewards')} ownerId={viewerId} seenThroughMs={soundSeenThroughMs} />
-        : <EveryoneResults reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} loadRested={loadRested} rules={rules} />}
+        : <EveryoneResults reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} loadRested={loadRested} loadDrank={loadDrank} rules={rules} />}
   </ResultsTabs>;
 }
 
 const ignore = () => {};
 
 export function ResultsPanel({ reads, viewerId, clock, onWatch, bouts = null, view = 'mine', onView = ignore, filter = 'all', onFilter = ignore,
-  onWatchBout = ignore, loadRewards, loadRested, rules, soundSeenThroughMs }: {
+  onWatchBout = ignore, loadRewards, loadRested, loadDrank, rules, soundSeenThroughMs }: {
   reads: ResultsReader;
   /** Patch 1.9 Task 29: the owner's own rests that replaced a planned activity (owner only). */
   loadRested?: GameGateway['rested'];
+  /** 2.0.3 Potions place: the stamina potions drunk before the owner's own activities (owner only). */
+  loadDrank?: GameGateway['drank'];
   rules?: Rules;
   viewerId: string | null;
   /** The shared display clock: whether each replay is kept is decided by the server's time. */
@@ -358,5 +391,6 @@ export function ResultsPanel({ reads, viewerId, clock, onWatch, bouts = null, vi
   return <PlayerResults reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} bouts={bouts}
     view={view === 'rewards' && !ownerRead ? 'everyone' : view} onView={onView}
     filter={filter} onFilter={onFilter} onWatchBout={onWatchBout} loadRewards={ownerRead} loadRested={viewerId ? loadRested : undefined}
+    loadDrank={viewerId ? loadDrank : undefined}
     rules={rules} soundSeenThroughMs={soundSeenThroughMs} />;
 }

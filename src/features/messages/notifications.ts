@@ -7,6 +7,7 @@ import { CATALOG_V1 } from '@domain/catalog-v1';
 import { catalogItem } from '@domain/catalog';
 import { dungeonOutcome } from '../dungeon/dungeon-text';
 import { roleResultLines } from '../roles/role-xp';
+import { drankFirstLine } from '../schedule/stamina-text';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -92,6 +93,8 @@ export const TRAINING_FULL_LINE = 'No point: Training was full for your level';
 export function notificationLines(n: GameNotification): { title: string; lines: string[]; levelUp: number | null } {
   const r = n.summary.rewards, rating = n.summary.ratingDelta;
   const lines = [
+    // 2.0.3 Potions place: the stamina potions the switch drank before it, first.
+    n.potionsDrunk ? drankFirstLine(n.potionsDrunk) : null,
     r.money ? `+${r.money} gold` : null,
     r.xp ? `+${r.xp} XP` : null,
     n.levelAfter !== null ? levelUpLine(n.levelAfter) : null,

@@ -59,7 +59,9 @@ export function emptyWorld(serverNowMs = Date.now()): WorldSnapshot {
 }
 
 /** One settled result of the owner's: its credited summary and, for an expedition, the id of the destination it went to. */
-export type LiveNotification = { summary: ActivitySummary; expeditionId?: string };
+export type LiveNotification = { summary: ActivitySummary; expeditionId?: string;
+  /** 2.0.3 Potions place: the stamina potions the switch drank before it (`stamina_potions_drunk`; none when absent). */
+  potionsDrunk?: 1 | 2 };
 /**
  * Patch 1.9 Task 29: one of the owner's rests that replaced a planned activity, as its owner-only `activities` row: the slot, what was
  * `requested` (`{ kind: 'expedition', expeditionId: 'outpost' }`), `fallback` (true: not enough stamina; false with a Training: the daily
@@ -673,7 +675,7 @@ function activityRows(timelines: readonly RevealedTimeline[], owner: OwnerState 
     const slot = Math.floor((n.summary.settledAtMs - 1) / SLOT_MS);
     merge(n.summary.activityId, { id: n.summary.activityId, gladiator_id: owner.gladiatorId, slot_index: slot, starts_at_ms: slot * SLOT_MS, status: 'completed',
       resolved_kind: n.summary.resolvedKind, settled_at_ms: n.summary.settledAtMs, summary: n.summary,
-      requested: n.expeditionId ? { expeditionId: n.expeditionId } : {},
+      requested: n.expeditionId ? { expeditionId: n.expeditionId } : {}, stamina_potions_drunk: n.potionsDrunk ?? 0,
       gladiators: { level: owner.progression.level, xp: owner.progression.xp, newer: [{ count: 0 }] } });
   }
   for (const b of data.bouts ?? []) {

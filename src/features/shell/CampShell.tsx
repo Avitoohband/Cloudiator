@@ -265,7 +265,7 @@ function ResultsMenu({ fixture, samples, previewFailed, reads, viewerId, clock, 
   return <>
     {reads ? <ResultsPanel reads={reads} viewerId={viewerId} clock={clock} onWatch={onWatch} bouts={bouts} view={choice.view} onView={view => onChoose({ view })}
       filter={choice.filter} onFilter={filter => onChoose({ filter })} onWatchBout={onWatchBout} loadRewards={reads.notifications}
-      loadRested={reads.rested ? ids => reads.rested!(ids) : undefined} rules={rules} soundSeenThroughMs={soundSeenThroughMs} />
+      loadRested={reads.rested ? ids => reads.rested!(ids) : undefined} loadDrank={reads.drank ? ids => reads.drank!(ids) : undefined} rules={rules} soundSeenThroughMs={soundSeenThroughMs} />
       : <p role="status">{previewFailed ? 'The fixture preview could not be loaded.' : 'Loading local preview…'}</p>}
     {choice.view === 'rewards' && viewerId && raidResults && <RaidRewards results={raidResults} now={clock.now()}
       onWatch={activityId => onOpen({ kind: 'raid', activityId, play: 'trip', from: 'rewards' })} />}

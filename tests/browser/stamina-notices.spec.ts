@@ -376,6 +376,41 @@ test.describe('stamina notices', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
     await shot(page, testInfo, 'results');
   });
+
+  // 2.0.3 Potions place: the switch's drink before an activity, first in its notification and under the owner's own Results line; never on
+  // another player's row.
+  test("says the stamina potion drunk before an activity in Notifications and on the owner's own Results line (2.0.3)", async ({ page, context }) => {
+    const now = Date.now(), last = Math.floor(now / SLOT_MS) - 1, settledAtMs = (last + 1) * SLOT_MS;
+    const trip = randomUUID(), other = randomUUID();
+    const summary = { activityId: trip, resolvedKind: 'expedition' as const, result: 'completed' as const, success: true, receiptId: randomUUID(), settledAtMs,
+      rewards: { money: 12, renown: 0, xp: 5, attributePoints: 0, items: [], overflowMoney: 0 }, replayExpiry: { state: 'expired' as const } };
+    const resultRow = (activityId: string, gladiatorId: string, name: string): ResultRow => ({ gladiatorId, name,
+      summary: { activityId, resolvedKind: 'expedition', result: 'completed', success: true, settledAtMs, replayExpiry: { state: 'expired' } } });
+    const notesOwner = aster(104, Math.floor(now / SLOT_MS));
+    const transport = await routeAndSeed(context, { owner: notesOwner, notifications: [{ summary, expeditionId: 'outpost', potionsDrunk: 1 }],
+      recent: [resultRow(trip, ownerFixture.gladiatorId, 'Aster'), resultRow(other, randomUUID(), 'Cassia')], rulesVersion: 'v2' });
+    await serveSeenMarks(context, transport, notesOwner);
+    await page.goto('/game/');
+    await expectOwnerShown(page, 'Aster');
+    const away = page.getByRole('dialog', { name: /While you were away/ });
+    if (await away.isVisible()) await away.getByRole('button', { name: /^(Close|Got it|OK)/ }).first().click();
+
+    await page.getByTestId('corner-chip').getByRole('button', { name: /^Messages/ }).click();
+    const panel = page.getByRole('region', { name: 'Messages', exact: true });
+    await panel.getByRole('tab', { name: /^Notifications/ }).click();
+    const card = panel.locator('[data-notification]').filter({ hasText: 'Drank a stamina potion first' });
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole('listitem')).toHaveText(['Drank a stamina potion first: +30 stamina', '+12 gold', '+5 XP']);
+    await page.keyboard.press('Escape');
+
+    const results = await everyoneResults(page);
+    const list = results.getByRole('list', { name: 'Recent results' });
+    await expect(list.locator('[data-drank]')).toHaveText(['Aster drank a stamina potion before the Expedition: +30 stamina.']);
+    await expect(list.getByRole('listitem').filter({ hasText: 'Cassia' }).locator('[data-drank]')).toHaveCount(0);
+    const asked = transport.requests.filter(r => r.table === 'activities' && r.query.get('select') === 'id,stamina_potions_drunk');
+    expect(asked.map(r => r.query.get('id'))).toEqual([`in.(${trip})`]);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
 });
 
 test.describe('the expedition view after a defeat', () => {

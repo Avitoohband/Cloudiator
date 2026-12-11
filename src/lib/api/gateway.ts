@@ -20,11 +20,11 @@ import { crossoverSearch, parseCrossovers, type CrossoverQuery, type CrossoverRe
 export type { SupporterShopRead } from './payments';
 import {
   GatewayReadError, parseDungeonFightRef, readBouts, readDungeonFight, readHistory, readHistoryCounts, readOwnRewards, readLooks, readMarket, readMessages, readNotifications, readOwnFeedback, readWelcomeGift, readOwner, readPatchNumbers, readPatches, readWorld, readRevision, readTimeline, readProfile,
-  readDemotionNotices, readRecent, readResultBouts, readRestAfter, readRested, readSeasonDemotions, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
+  readDemotionNotices, readRecent, readResultBouts, readRestAfter, readRested, readDrank, readSeasonDemotions, readResultsSince, readSeasons, readStandingOf, readStandings, readTournament, readTournamentLog, type BoutFilter, type BoutsPage, type NotificationsRead, type OwnRewards,
   type ResultsSinceRead, type ResultBouts, type DemotionNotice, type SeasonDemotion,
-  type ProfileRead, type RestedActivity, type RevisionRead, type ShownMessage,
+  type DrankActivity, type ProfileRead, type RestedActivity, type RevisionRead, type ShownMessage,
 } from './reads';
-export { GatewayReadError, type NotificationsRead, type ProfileRead, type RestedActivity, type ResultsSinceRead, type RevisionRead, type ShownMessage } from './reads';
+export { GatewayReadError, type DrankActivity, type NotificationsRead, type ProfileRead, type RestedActivity, type ResultsSinceRead, type RevisionRead, type ShownMessage } from './reads';
 
 type DeepReadRequest = { kind: 'read-deep' };
 type HardModeReadRequest = { kind: 'read-hard-mode' };
@@ -212,6 +212,9 @@ export interface GameGateway {
    * without it (the fixture preview) shows none.
    */
   rested?(activityIds?: readonly ActivityId[]): Promise<RestedActivity[]>;
+  /** 2.0.3 Potions place: the stamina potions the switch drank before the owner's own activities among these (at most 50). Optional: a
+   * gateway without it (the fixture preview) shows none. */
+  drank?(activityIds: readonly ActivityId[]): Promise<DrankActivity[]>;
 }
 
 type BrowserClient = NonNullable<ReturnType<typeof getBrowserClient>>;
@@ -567,5 +570,6 @@ export function createLiveGateway(): GameGateway {
     seasonDemotions: (seasonId, league) => publicRead(client => readSeasonDemotions(client, seasonId, league)),
     demotionNotices: () => read(client => readDemotionNotices(client)),
     rested: activityIds => read(client => readRested(client, activityIds)),
+    drank: activityIds => read(client => readDrank(client, activityIds)),
   };
 }

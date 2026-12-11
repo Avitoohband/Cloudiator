@@ -93,8 +93,13 @@ snapshots and stored logs, which are never recomputed. Decided: the PvE side of 
   usual weapons per class (`matchmaking-built.txt`): 45.5-54.2% for every pairing at levels 10-30. Equal-level population
   (`after-weapons-pop.txt`, `--pop`): Guardian beats Berserker 52 / 41 / 37% at L10 / L20 / L30, Guardian beats Duelist
   64 / 64 / 58%, Berserker beats Duelist 58 / 62 / 61%; the Duelist lost ground because its spear lost damage. A 40%
-  Duelist bonus gives 49 / 54 / 46% and 51 / 53 / 49% (simulation only); a flat Guardian bonus cannot follow the
-  Berserker's rise with level. The bow as a PvE Ranger weapon is idea 200 for 2.1.
+  Duelist bonus gives 49 / 54 / 46% and 51 / 53 / 49%; a flat Guardian bonus cannot follow the Berserker's rise with level.
+  The bow as a PvE Ranger weapon is idea 200 for 2.1.
+- *Superseded 2026-12-11: Avi chose "Raise to 40%".* The Duelist's Arena damage bonus is 40%
+  (`arenaClassDamage: { duelist: 1.4 }`), not the 30% (1.3) this spec names above; the class help text and the changelog
+  say 40%. Built code (`after-duelist-pop.txt`, `--pop`): Guardian beats Berserker 52 / 41 / 37%, Guardian beats Duelist
+  49 / 54 / 46%, Berserker beats Duelist 51 / 53 / 49% at L10 / L20 / L30; strength-matched fights
+  (`matchmaking-final.txt`) 43.8-54.3% for every pairing.
 - Practice runs in the browser with the same `makeFighter`, so it matches after the client release.
 - Texts: `stat-numbers.ts`, `creation-points.ts`, `profile-card.ts` (Armor help: Arena armor counts half),
   `class-bonus.ts` (Duelist: 30% more damage in the Arena), the Wiki draft's "123 + 3.25" and the 2.0.3 Wiki pending section.

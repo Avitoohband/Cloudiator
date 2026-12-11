@@ -88,7 +88,7 @@ In the Arena and tournaments, health is 175 + 5.25 per Vitality, and armor count
 
 In Classes and attributes, after "Berserkers favor Strength, Guardians favor Vitality and Endurance, and Duelists favor Agility and Precision.", add:
 
-In the Arena and tournaments, Duelists deal 30% more damage.
+In the Arena and tournaments, Duelists deal 40% more damage.
 
 In Classes and attributes, replace "Strength increases damage." with:
 

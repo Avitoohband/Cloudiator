@@ -10,7 +10,7 @@ import { build, CLASSES, LEVELS } from '../fixtures/arena-balance.ts';
 import { itemFixture } from '../fixtures/domain.ts';
 
 // Patch 2.0.3 (idea 198, docs/superpowers/specs/2026-12-11-arena-class-balance-design.md): in the Arena only, armor counts half,
-// health is 175 + 5.25 per Vitality and the Duelist deals 30% more damage. Builds: tests/fixtures/arena-balance.ts.
+// health is 175 + 5.25 per Vitality and the Duelist deals 40% more damage (30% until Avi chose 40% on 2026-12-11). Builds: tests/fixtures/arena-balance.ts.
 /** v4 with today's (2.0) Arena: the numbers every fighter frozen before 2.0.3 carries. */
 const BASE = { ...RULES_V4, arenaResources: RULES_V3.arenaResources, arenaArmorFactor: 1, arenaClassDamage: {} } as unknown as Rules;
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -28,11 +28,11 @@ describe('Arena class balance (2.0.3)', () => {
     expect(makeFighter(b, 'arena', BASE).armor).toBeGreaterThan(0);
   }));
 
-  it('a Duelist deals 30% more base damage in the Arena, the others unchanged', () => every((classId, level) => {
+  it('a Duelist deals 40% more base damage in the Arena, the others unchanged', () => every((classId, level) => {
     const b = build(classId, level);
     const [now, before] = [makeFighter(b, 'arena', RULES_V4), makeFighter(b, 'arena', BASE)];
     // Both round once to cents (a weapon slower or faster than 1 s scales Strength), so the Duelist's may differ by a cent.
-    if (classId === 'duelist') expect(Math.abs(now.baseDamage - before.baseDamage * 1.3)).toBeLessThanOrEqual(0.012);
+    if (classId === 'duelist') expect(Math.abs(now.baseDamage - before.baseDamage * 1.4)).toBeLessThanOrEqual(0.012);
     else expect(now.baseDamage).toBe(before.baseDamage);
     expect(now.weaponDamage).toBe(before.weaponDamage);
   }));
@@ -135,7 +135,7 @@ describe('Arena weapons: Strength per second, axe and spear (2.0.3)', () => {
   it('v4 Arena Strength adds 0.5 damage for each second of the weapon\'s swing', () => every((classId, level) => {
     const f = makeFighter(build(classId, level), 'arena', RULES_V4);
     const swing = { guardian: 1, berserker: 1.45, duelist: 0.975 }[classId]; // the kits' sword, axe and bow
-    const expected = (f.weaponDamage + 0.5 * f.attributes.strength * swing) * (classId === 'duelist' ? 1.3 : 1);
+    const expected = (f.weaponDamage + 0.5 * f.attributes.strength * swing) * (classId === 'duelist' ? 1.4 : 1);
     expect(Math.abs(f.baseDamage - expected)).toBeLessThanOrEqual(0.0051);
     expect(Math.round(f.baseDamage * 100) / 100).toBe(f.baseDamage);
     if (classId === 'guardian') expect(f.baseDamage).toBe(f.weaponDamage + 0.5 * f.attributes.strength);

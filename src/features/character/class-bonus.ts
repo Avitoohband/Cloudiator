@@ -26,8 +26,8 @@ export function bonusText(bonus: ClassBonus): string {
 export const CLASS_MEANING: Record<ClassId, string> = {
   berserker: 'From points and gear alike: every hit lands harder.',
   guardian: 'From points and gear alike: more health and more stamina.',
-  // Patch 2.0.3 (Arena class balance): RULES_V4.arenaClassDamage.duelist 1.3.
-  duelist: 'From points and gear alike: faster, and hits more often. 30% more damage in the Arena.',
+  // Patch 2.0.3 (Arena class balance): RULES_V4.arenaClassDamage.duelist 1.4.
+  duelist: 'From points and gear alike: faster, and hits more often. 40% more damage in the Arena.',
 };
 
 /** The suggested split of every 10 points, largest share first, ties in attribute order, zeros kept. */

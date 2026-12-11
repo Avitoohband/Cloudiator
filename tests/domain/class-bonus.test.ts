@@ -13,7 +13,7 @@ describe('class bonuses', () => {
     expect(classBonuses('guardian').map(bonusText)).toEqual(['Vitality +5%', 'Endurance +5%']);
     expect(classBonuses('duelist').map(bonusText)).toEqual(['Agility +5%', 'Precision +5%']);
     expect(CLASS_MEANING).toEqual({ berserker: 'From points and gear alike: every hit lands harder.',
-      guardian: 'From points and gear alike: more health and more stamina.', duelist: 'From points and gear alike: faster, and hits more often. 30% more damage in the Arena.' });
+      guardian: 'From points and gear alike: more health and more stamina.', duelist: 'From points and gear alike: faster, and hits more often. 40% more damage in the Arena.' });
   });
 
   it('lists a bonus for every multiplier above 1 and no other, in attribute order, as the percent above 1', () => {

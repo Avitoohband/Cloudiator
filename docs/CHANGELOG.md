@@ -46,7 +46,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - A claimed title in the Season pass, such as Winter Supporter, has a Wear title button that opens the title picker in My gladiator.
 - Level 30 armor is stronger than level 27's: Summit Shield 9.5, Summit Plate 15 and Crest Boots 5.5 Armor (Common). Pieces you already own get the new numbers too.
 - Bug and fix notices: a line at the top of the camp tells you about a bug we know of or one we just fixed. Close it with ×.
-- Fairer Arena fights: in the Arena and tournaments armor counts half, health is 175 + 5.25 per Vitality, and Duelists deal 30% more damage. A Guardian no longer wins almost every fight.
+- Fairer Arena fights: in the Arena and tournaments armor counts half, health is 175 + 5.25 per Vitality, and Duelists deal 40% more damage. A Guardian no longer wins almost every fight.
 - Fairer Arena pairing: your combat strength now also counts armor, stance and dodging, so a well-armored gladiator meets truly equal opponents.
 - Arena weapons: Strength now gives the same damage per second with any weapon, so axes and spears hit harder per swing. The Arena axe is 19 damage with 7.5 Guard, the spear 21 damage with 10 Guard.
 

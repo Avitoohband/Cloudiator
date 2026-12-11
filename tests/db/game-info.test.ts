@@ -96,6 +96,7 @@ async function saveThroughMcp(tab: Tab, expectedVersion: number, document: unkno
     verifyOwner: async () => { throw Error('This fixture uses the MCP credential'); }, edit,
     feedback: async () => { throw Error('This fixture saves Game Info documents only'); },
     codes: async () => { throw Error('This fixture saves Game Info documents only'); },
+    notices: async () => { throw Error('This fixture saves Game Info documents only'); },
     consumeRate: async () => { throw Error('This fixture uses the MCP credential'); },
     consumeMcpRate: async () => {
       const { data, error } = await admin.rpc('consume_mcp_rate');

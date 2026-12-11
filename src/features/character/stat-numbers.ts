@@ -53,11 +53,13 @@ const STAT_NUMBERS_V3: StatNumbers = {
   Critical: `Base ${pct(c3.criticalBase)}, plus ${pct(c3.criticalPrecision)} for each Precision, up to ${pct(c3.maximumCritical)}.`,
   'Critical damage': `A critical hit deals ${n(c3.criticalDamage)} times a normal hit, plus ${n(c3.criticalDamagePerPrecision)} for each Precision, up to ${n(c3.maximumCriticalDamage)} times.`,
 };
-/** Patch 2.0.3 (Arena class balance): rules v4's Arena health, 175 + 5.25 per Vitality; the rest reads as v3's. */
+/** Patch 2.0.3 (Arena class balance): rules v4's Arena health, 175 + 5.25 per Vitality, and Strength per second of a
+ * weapon's swing in the Arena; the rest reads as v3's. */
 const arena4 = RULES_V4.arenaResources;
 const STAT_NUMBERS_V4: StatNumbers = {
   ...STAT_NUMBERS_V3,
   Health: `Expeditions and dungeons: base ${n(r3.healthBase)}, plus ${n(r3.healthPerVitality)} for each Vitality. Arena and tournaments: base ${n(arena4.healthBase)}, plus ${n(arena4.healthPerVitality)} for each Vitality.`,
+  Damage: `Each Strength adds ${n(c3.strengthDamage)} damage. In the Arena and tournaments it adds ${n(c3.strengthDamage)} for each second your weapon takes to swing, so slow weapons hit harder.`,
 };
 /** The stats' numbers lines under the active rules: v4's, v3's, else those before 2.0 (`statNumbers`). */
 export const statNumbersFor = (rules: Rules = RULES_V1): StatNumbers =>
@@ -71,6 +73,7 @@ const ATTRIBUTE_NUMBERS_V3: Record<keyof Attributes, string> = {
 const ATTRIBUTE_NUMBERS_V4: Record<keyof Attributes, string> = {
   ...ATTRIBUTE_NUMBERS_V3,
   vitality: `Each point adds ${n(r3.healthPerVitality)} health, ${n(arena4.healthPerVitality)} in the Arena.`,
+  strength: `Each point adds ${n(c3.strengthDamage)} damage; in the Arena, ${n(c3.strengthDamage)} for each second of your weapon’s swing.`,
 };
 /** The attributes' numbers lines under the active rules. */
 export const attributeNumbersFor = (rules: Rules = RULES_V1): Record<keyof Attributes, string> =>

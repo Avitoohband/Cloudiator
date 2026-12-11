@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { hitProbability, makeFighter, simulateBattle, validFighter } from '@domain/combat.ts';
 import { estimateArenaStrength, estimateArenaStrengthCents, makeFallback, matchArena, matchArenaEvening, type ArenaEntrant } from '@domain/arena.ts';
+import { arenaWeaponProfile } from '@domain/arena-weapons.ts';
+import { CATALOG_V1 } from '@domain/catalog-v1.ts';
 import { RULES_V3 } from '@domain/rules-v3.ts';
 import { RULES_V4 } from '@domain/rules-v4.ts';
 import type { BuildSnapshot, ClassId, FighterSnapshot, Rules } from '@domain/types.ts';
 import { build, CLASSES, LEVELS } from '../fixtures/arena-balance.ts';
+import { itemFixture } from '../fixtures/domain.ts';
 
 // Patch 2.0.3 (idea 198, docs/superpowers/specs/2026-12-11-arena-class-balance-design.md): in the Arena only, armor counts half,
 // health is 175 + 5.25 per Vitality and the Duelist deals 30% more damage. Builds: tests/fixtures/arena-balance.ts.
@@ -28,7 +31,9 @@ describe('Arena class balance (2.0.3)', () => {
   it('a Duelist deals 30% more base damage in the Arena, the others unchanged', () => every((classId, level) => {
     const b = build(classId, level);
     const [now, before] = [makeFighter(b, 'arena', RULES_V4), makeFighter(b, 'arena', BASE)];
-    expect(now.baseDamage).toBe(classId === 'duelist' ? round2(before.baseDamage * 1.3) : before.baseDamage);
+    // Both round once to cents (a weapon slower or faster than 1 s scales Strength), so the Duelist's may differ by a cent.
+    if (classId === 'duelist') expect(Math.abs(now.baseDamage - before.baseDamage * 1.3)).toBeLessThanOrEqual(0.012);
+    else expect(now.baseDamage).toBe(before.baseDamage);
     expect(now.weaponDamage).toBe(before.weaponDamage);
   }));
 
@@ -65,25 +70,25 @@ describe('Arena class balance (2.0.3)', () => {
 
 // Avi, 11 Dec 2026 ("Count armor in it"): Arena pairing's strength also counts the damage a fighter takes, so a Guardian meets
 // truly equal opponents. Today's estimate (health × damage per second) never counted armor, stance or dodging.
-/** Every fighter's estimate before this change (commit 350ab22a): v4 Arena, v3 Arena and the dungeon grouping's v4 cents. */
+/** Estimates before this change (commit 350ab22a) that must stay: v3 Arena and the dungeon grouping's v4 cents. */
 const BEFORE = {
-  v4Arena: { 'guardian-10': 4944.83, 'guardian-20': 8075.7, 'guardian-30': 12067.1, 'berserker-10': 6046.57, 'berserker-20': 9815.72,
-    'berserker-30': 14886.78, 'duelist-10': 5949.11, 'duelist-20': 9156.07, 'duelist-30': 13217.71 },
   v3Arena: { 'guardian-10': 3272.31, 'guardian-20': 5258.18, 'guardian-30': 8497.86, 'berserker-10': 4086.81, 'berserker-20': 6554.91,
     'berserker-30': 10721.98, 'duelist-10': 3164.66, 'duelist-20': 4870.62, 'duelist-30': 7319.26 },
   v4DungeonCents: { 'guardian-10': 504947, 'guardian-20': 989777, 'guardian-30': 1817884, 'berserker-10': 440652, 'berserker-20': 883777,
     'berserker-30': 1714905, 'duelist-10': 191016, 'duelist-20': 296759, 'duelist-30': 450339 },
 } as const;
-type Key = keyof typeof BEFORE.v4Arena;
+type Key = keyof typeof BEFORE.v3Arena;
 /** The share of a reference attacker's damage that reaches this fighter: armor, the stance's incoming damage and dodging. */
 const taken = (f: FighterSnapshot) => (1 - Math.min(0.7, 0.02 * f.armor)) * RULES_V4.stances[f.stance].incoming
   * hitProbability(5, f.attributes.agility, RULES_V4) / hitProbability(5, 5, RULES_V4);
 
 describe('Arena pairing strength counts the damage a fighter takes (2.0.3)', () => {
-  it('a v4 Arena fighter\'s strength is today\'s estimate over the share of damage it takes', () => every((classId, level) => {
+  it('a v4 Arena fighter\'s strength is the outgoing estimate over the share of damage it takes', () => every((classId, level) => {
     const fighter = makeFighter(build(classId, level), 'arena', RULES_V4);
-    const before = BEFORE.v4Arena[`${classId}-${level}` as Key];
-    expect(Math.abs(estimateArenaStrength(fighter) - before / taken(fighter))).toBeLessThanOrEqual(0.05);
+    // estimateArenaStrengthCents is the outgoing-only estimate (health × damage per second) that pairing used before.
+    const outgoing = estimateArenaStrengthCents(fighter) / 100;
+    expect(Math.abs(estimateArenaStrength(fighter) - outgoing / taken(fighter))).toBeLessThanOrEqual(0.05);
+    expect(estimateArenaStrength(fighter)).toBeGreaterThan(outgoing);
   }));
 
   it('armor up to the 70% cap, the defensive stance and Agility each raise it', () => {
@@ -118,5 +123,36 @@ describe('Arena pairing strength counts the damage a fighter takes (2.0.3)', () 
         expect(side.strength).toBe(estimateArenaStrength(fighters[side.gladiatorId]));
       }
     }
+  });
+});
+
+// Avi, 11 Dec 2026 ("Strength per second"): Strength added the same damage to every hit, so fast weapons got more out of it
+// and the axe lost to the sword 61-83% (logs/arena-balance-20261211/weapons-now.txt). In the v4 Arena it now adds 0.5
+// damage for each second of the weapon's swing, and the axe and spear were retuned. The bow stays (Avi: leave the bow).
+const profile = (template: string, rules: typeof RULES_V3) => arenaWeaponProfile(itemFixture(CATALOG_V1.items[`${template}:10:common`]), rules);
+
+describe('Arena weapons: Strength per second, axe and spear (2.0.3)', () => {
+  it('v4 Arena Strength adds 0.5 damage for each second of the weapon\'s swing', () => every((classId, level) => {
+    const f = makeFighter(build(classId, level), 'arena', RULES_V4);
+    const swing = { guardian: 1, berserker: 1.45, duelist: 0.975 }[classId]; // the kits' sword, axe and bow
+    const expected = (f.weaponDamage + 0.5 * f.attributes.strength * swing) * (classId === 'duelist' ? 1.3 : 1);
+    expect(Math.abs(f.baseDamage - expected)).toBeLessThanOrEqual(0.0051);
+    expect(Math.round(f.baseDamage * 100) / 100).toBe(f.baseDamage);
+    if (classId === 'guardian') expect(f.baseDamage).toBe(f.weaponDamage + 0.5 * f.attributes.strength);
+  }));
+
+  it('expeditions and v3 Arena keep Strength per hit', () => every((classId, level) => {
+    const b = build(classId, level);
+    for (const f of [makeFighter(b, 'expedition', RULES_V4), makeFighter({ ...b, rulesVersion: 'v3' } as BuildSnapshot, 'arena', RULES_V3)]) {
+      expect(f.baseDamage).toBe(f.weaponDamage + 0.5 * f.attributes.strength);
+    }
+  }));
+
+  it('the v4 Arena axe is 19 damage and 7.5 Guard, the spear 21 damage and 10 Guard; sword, bow and v3 unchanged', () => {
+    expect(profile('axe', RULES_V4)).toEqual({ damage: 19, intervalMs: 1450, armor: 7.5, hitBonus: 0 });
+    expect(profile('spear', RULES_V4)).toEqual({ damage: 21, intervalMs: 1475, armor: 10, hitBonus: 0.0005 });
+    for (const template of ['sword', 'bow']) expect(profile(template, RULES_V4)).toEqual(profile(template, RULES_V3));
+    expect(profile('axe', RULES_V3)).toEqual({ damage: 20, intervalMs: 1450, armor: 9.5, hitBonus: 0 });
+    expect(profile('spear', RULES_V3)).toEqual({ damage: 24, intervalMs: 1475, armor: 13.5, hitBonus: 0.0005 });
   });
 });

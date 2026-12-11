@@ -18,4 +18,13 @@ export const RULES_V4 = freezeDomain({
   arenaResources: { healthBase: 175, healthPerVitality: 5.25 },
   arenaArmorFactor: 0.5,
   arenaClassDamage: { duelist: 1.3 } as Readonly<Partial<Record<ClassId, number>>>,
+  // Patch 2.0.3 Arena weapons (Avi, 2026-12-11, "Strength per second"): makeFighter adds Strength's damage for each second
+  // of the weapon's own swing in the v4 Arena, and the tier-10 axe and spear were retuned with it, so a class's weapons win
+  // 37-59% against each other (logs/arena-balance-20261211/weapons*.txt). Every v2 piece fights as its tier-10 counterpart
+  // in the v4 Arena; the bow and sword keep v3's numbers (Avi: leave the bow), and so do the old v1 tiers 1 and 5.
+  arenaWeapons: {
+    ...RULES_V3.arenaWeapons,
+    axe: { ...RULES_V3.arenaWeapons.axe, 10: { damage: 19, intervalMs: 1450, armor: 7.5, hitBonus: 0 } },
+    spear: { ...RULES_V3.arenaWeapons.spear, 10: { damage: 21, intervalMs: 1475, armor: 10, hitBonus: 0.0005 } },
+  },
 });

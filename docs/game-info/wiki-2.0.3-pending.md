@@ -90,6 +90,10 @@ In Classes and attributes, after "Berserkers favor Strength, Guardians favor Vit
 
 In the Arena and tournaments, Duelists deal 30% more damage.
 
+In Classes and attributes, replace "Strength increases damage." with:
+
+Strength increases damage. In the Arena it gives the same damage per second with any weapon, so slow weapons hit harder per swing.
+
 In Arena and renown, after "Choose Arena in the evening for three bouts with different foes in your league.", add:
 
 You meet gladiators of similar combat strength, which counts health, damage, armor, stance and dodging.

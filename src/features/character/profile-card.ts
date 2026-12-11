@@ -149,6 +149,7 @@ const STAT_HELP_V1: Readonly<Record<StatLabel, string>> = { ...statHelp, Aim: ST
 /** Patch 2.0.3 (Arena class balance): under rules v4 armor counts half in the Arena (`arenaArmorFactor`); the rest reads as v3's. */
 const STAT_HELP_V4: Readonly<Record<StatLabel, string>> = {
   ...STAT_HELP_V3,
+  Damage: STAT_HELP_V3.Damage.replace('has its own damage, and', 'has its own damage, Strength adds more to slow weapons, and'),
   Armor: `Equipped armor reduces the damage you take from landed hits. Armor counts half in the Arena and tournaments. Renown armor counts ${morePercent(RULES_V4.shops.renownArenaMultiplier)} more there.`,
 };
 

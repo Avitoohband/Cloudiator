@@ -79,7 +79,22 @@ snapshots and stored logs, which are never recomputed. Decided: the PvE side of 
   window (below) also keeps a boundary from pairing a strength stored before the deploy with one computed after it.
 - Per-kit fights at equal level (final review, `nominal.mts`/`combos.mts`): the weapon decides more than the class. A sword
   Guardian beats an axe Berserker 75-80%, a sword Guardian beats a sword Berserker 39%, an axe Guardian beats a sword
-  Berserker 25%. Avi chose on 2026-12-11 to tune the Arena axe in 2.0.3; the numbers wait for his OK.
+  Berserker 25%. Avi chose on 2026-12-11 to tune the Arena axe in 2.0.3.
+- *Arena weapons, decided 2026-12-11: Avi chose "Strength per second" and "Leave the bow".* Strength added 0.5 damage to
+  every hit, so fast weapons got more from it: the axe lost to the sword 61-83% for every class
+  (`logs/arena-balance-20261211/weapons-now.txt`), and no axe numbers suited both a Berserker (high Strength) and a
+  Guardian (low Strength) (`axe-grid.txt`). In the v4 Arena, `makeFighter` now adds Strength's damage for each second of the
+  weapon's own swing (its Arena profile interval, before Agility): `weapon damage + 0.5 × Strength × interval ÷ 1 s`,
+  rounded to cents when the interval is not 1 s, before the class bonus. `RULES_V4.arenaWeapons` retunes the tier-10 axe
+  (20 → 19 damage, 9.5 → 7.5 Guard) and spear (24 → 21 damage, 13.5 → 10 Guard); the sword, the bow and the old v1 tiers 1
+  and 5 keep v3's numbers. Expeditions, dungeons and v1-v3 keep Strength per hit. Built code, same class and level
+  (`weapons-built.txt`, 100 fights × 5 levels a cell): a Guardian's or Berserker's weapons win 39-59% against each other; a
+  Duelist (no shield) does best with the bow (a sword beats it 29-31%), as Avi chose. Strength-matched pairing with both
+  usual weapons per class (`matchmaking-built.txt`): 45.5-54.2% for every pairing at levels 10-30. Equal-level population
+  (`after-weapons-pop.txt`, `--pop`): Guardian beats Berserker 52 / 41 / 37% at L10 / L20 / L30, Guardian beats Duelist
+  64 / 64 / 58%, Berserker beats Duelist 58 / 62 / 61%; the Duelist lost ground because its spear lost damage. A 40%
+  Duelist bonus gives 49 / 54 / 46% and 51 / 53 / 49% (simulation only); a flat Guardian bonus cannot follow the
+  Berserker's rise with level. The bow as a PvE Ranger weapon is idea 200 for 2.1.
 - Practice runs in the browser with the same `makeFighter`, so it matches after the client release.
 - Texts: `stat-numbers.ts`, `creation-points.ts`, `profile-card.ts` (Armor help: Arena armor counts half),
   `class-bonus.ts` (Duelist: 30% more damage in the Arena), the Wiki draft's "123 + 3.25" and the 2.0.3 Wiki pending section.

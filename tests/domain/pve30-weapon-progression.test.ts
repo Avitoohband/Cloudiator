@@ -51,7 +51,8 @@ describe('upper PvE two-handed weapon progression', () => {
       const archived = { ...weapon, stats: { ...weapon.stats, damage: original * factor / 100 } };
       expect(historicalGearScore([weapon], 0)).toBe(Math.floor(4 * original * factor * 1000 / intervalMs) / 100);
       expect(historicalGearScore([weapon], 0)).toBe(historicalGearScore([archived], 0));
-      const expectedArenaDamage = (template.endsWith('bow') ? 13 : 24) * factor / 100 + 3;
+      // The v4 Arena spear is 21 damage since 2.0.3 (Avi, 2026-12-11: "Strength per second"); the bow keeps 13.
+      const expectedArenaDamage = (template.endsWith('bow') ? 13 : 21) * factor / 100 + 3;
       expect(arenaWeaponProfile(weapon, RULES_V4)).toEqual(arenaWeaponProfile(archived, RULES_V4));
       expect(arenaWeaponProfile(weapon, RULES_V4).damage).toBeCloseTo(expectedArenaDamage, 8);
     }

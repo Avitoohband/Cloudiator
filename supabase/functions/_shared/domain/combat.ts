@@ -3,7 +3,7 @@ import type { Attributes, BattleInput, BattleParticipant, BuildSnapshot, Fighter
 import { freezeDomain } from './types.ts';
 import { deriveStats } from './stats.ts';
 import { seededRandom } from './random.ts';
-import { decimal, fractionValue, multiply } from './combat-math.ts';
+import { decimal, fractionValue, multiply, type Fraction } from './combat-math.ts';
 import { isRulesV3, isRulesV4 } from './rules.ts';
 import { prorateArenaAllocation } from './progression.ts';
 import { arenaTier10Item, arenaWeaponProfile } from './arena-weapons.ts';
@@ -17,8 +17,8 @@ const positiveInteger = (value: number) => Number.isSafeInteger(value) && value 
 function copyAttributes(a: Readonly<Attributes>): Attributes {
   return { strength: a.strength, agility: a.agility, vitality: a.vitality, endurance: a.endurance, precision: a.precision };
 }
-function baseDamage(weapon: number, strength: number, coefficient: number): number {
-  const a = decimal(weapon), b = multiply(decimal(strength), decimal(coefficient));
+function baseDamage(weapon: number, strength: number, coefficient: number, swing?: Fraction): number {
+  const a = decimal(weapon), b = multiply(multiply(decimal(strength), decimal(coefficient)), swing ?? { numerator: 1n, denominator: 1n });
   return Number(a.numerator * b.denominator + b.numerator * a.denominator) / Number(a.denominator * b.denominator);
 }
 export function roundedDamage(attacker: FighterSnapshot, defender: FighterSnapshot, rules: Rules, critical: boolean, factor = 1): number {
@@ -56,16 +56,19 @@ export function makeFighter(build: BuildSnapshot, context: 'arena' | 'expedition
     ? fractionValue(multiply(decimal(profile?.damage ?? stats.weaponDamage), decimal(stats.arenaWeaponMultiplier)))
     : stats.weaponDamage;
   const armor = context === 'arena' ? stats.arenaArmor + (profile?.armor ?? 0) : stats.armor;
-  const damage = baseDamage(weaponDamage, stats.attributes.strength, rules.combat.strengthDamage);
   // Patch 2.0.3 (RULES_V4): v4 Arena armor counts half and a class may hit harder, each rounded to cents as the balance
-  // simulation did (logs/arena-balance-20261211). Health reads v4's own arenaResources below.
+  // simulation did (logs/arena-balance-20261211). Health reads v4's own arenaResources below. Strength adds its damage for
+  // each second of the weapon's own swing (before Agility), so every weapon gets the same Strength damage per second; a
+  // one-second weapon keeps today's exact value, a scaled one is rounded to cents.
   const arenaV4 = context === 'arena' && isRulesV4(rules);
+  const swing = arenaV4 && intervalMs !== 1000 ? { numerator: BigInt(intervalMs), denominator: 1000n } : undefined;
+  const damage = baseDamage(weaponDamage, stats.attributes.strength, rules.combat.strengthDamage, swing);
   const classDamage = arenaV4 ? rules.arenaClassDamage[build.classId] ?? 1 : 1;
   return freezeDomain({ rulesVersion: rules.version, classId: build.classId, stance: build.stance,
     attributes: copyAttributes(stats.attributes), maxHealth: v3Arena
       ? Math.floor(rules.arenaResources.healthBase + rules.arenaResources.healthPerVitality * stats.attributes.vitality) : stats.maxHp,
     armor: arenaV4 ? cents(armor * rules.arenaArmorFactor) : armor, weaponDamage,
-    baseDamage: classDamage === 1 ? damage : cents(damage * classDamage),
+    baseDamage: classDamage === 1 && swing === undefined ? damage : cents(damage * classDamage),
     attackIntervalMs: Math.round(Math.max(rules.combat.minimumIntervalMs,
       intervalMs / ((1 + rules.combat.agilityRate * stats.attributes.agility) * stats.efficiency))),
     efficiency: stats.efficiency,

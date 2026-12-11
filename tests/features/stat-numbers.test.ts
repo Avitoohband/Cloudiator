@@ -114,6 +114,13 @@ describe('Arena balance texts under rules v4 (2.0.3)', () => {
     expect(statHelpFor(RULES_V4).Armor).toBe('Equipped armor reduces the damage you take from landed hits. Armor counts half in the Arena and tournaments. Renown armor counts 10% more there.');
     expect(statHelpFor(RULES_V4).Health).toBe(statHelpFor(RULES_V3).Health);
   });
+  it('Damage and Strength say Strength counts per second of a weapon\'s swing in the Arena', () => {
+    expect(statNumbersFor(RULES_V4).Damage).toBe('Each Strength adds 0.5 damage. In the Arena and tournaments it adds 0.5 for each second your weapon takes to swing, so slow weapons hit harder.');
+    expect(attributeNumbersFor(RULES_V4).strength).toBe('Each point adds 0.5 damage; in the Arena, 0.5 for each second of your weapon’s swing.');
+    expect(statHelpFor(RULES_V4).Damage).toContain('In the Arena each weapon has its own damage, Strength adds more to slow weapons, and a renown weapon aims');
+    expect(statNumbersFor(RULES_V3).Damage).toBe('Each Strength adds 0.5 damage.');
+    expect(statHelpFor(RULES_V3).Damage).not.toContain('slow weapons');
+  });
   it('under rules v3 the texts keep 123 + 3.25 and full armor', () => {
     expect(statNumbersFor(RULES_V3).Health).toContain('Arena and tournaments: base 123, plus 3.25 for each Vitality.');
     expect(attributeNumbersFor(RULES_V3).vitality).toBe('Each point adds 10 health, 3.25 in the Arena.');

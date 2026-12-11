@@ -70,16 +70,13 @@
 .tabs {
   display: flex;
   flex: none;
-  gap: 6px;
+  /* Patch 2.0.3: an editor's five tabs are wider than a phone, so they wrap to a second row: every tab stays in view and the
+     panel never shifts sideways. */
+  flex-wrap: wrap;
+  gap: 0 6px;
   padding: 0 16px;
   border-bottom: 1px solid var(--glass-line);
-  /* Patch 2.0.3: an editor's five tabs are wider than a phone, so the row scrolls on its own (never the panel under it). */
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
 }
-
-.tabs::-webkit-scrollbar { display: none; }
 
 .tabs button {
   flex: none;

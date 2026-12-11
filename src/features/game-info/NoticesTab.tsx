@@ -8,7 +8,7 @@
 // are (`role="status"`, errors `role="alert"`). The text is React text only.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { NOTICE_LIMITS, validNoticeHours, validNoticeText, type NoticeKind, type OwnerNotice } from '@contracts/owner-notices';
-import { endNotice, listNotices, noticeClosedAt, noticeRefusalText, noticeTimeLeft, noticeWhen, postNotice, type NoticesList } from './owner-notices';
+import { endNotice, listNotices, NOTICE_ANSWER_LOST, noticeClosedAt, noticeRefusalText, noticeTimeLeft, noticeWhen, postNotice, type NoticesList } from './owner-notices';
 import { useClockMode } from '../../lib/clock-setting';
 import styles from './game-info.module.css';
 
@@ -57,15 +57,25 @@ export function NoticesTab() {
     if (local) { setFormError(noticeRefusalText({ code: 'invalid', reason: local })); return; }
     setFormError(null);
     setPosting(true);
+    const before = new Set(list?.live.map(notice => notice.id) ?? []);
     const result = await postNotice({ kind, text: value, hours: hoursValue! });
     if (!alive.current) return;
-    setPosting(false);
-    if (!result.ok) {
-      setFormError(noticeRefusalText(result));
-      // No answer: the notice may have been posted all the same, so list it.
-      if (result.code === 'unavailable') void load();
+    if (!result.ok && result.code === 'unavailable') {
+      // No answer: the notice may be live all the same. Read Live now before asking for it again, so it is never posted twice.
+      const mine = ++ticket.current;
+      const check = await listNotices();
+      if (!alive.current) return;
+      setPosting(false);
+      if (!check.ok) { setFormError(NOTICE_ANSWER_LOST); return; }
+      if (mine === ticket.current) { setFailed(null); setList(check.value); setNowMs(Date.now()); }
+      const arrived = check.value.live.some(notice => !before.has(notice.id) && notice.kind === kind && notice.text === value);
+      if (!arrived) { setFormError(noticeRefusalText(result)); return; }
+      setText('');
+      setPosted(true);
       return;
     }
+    setPosting(false);
+    if (!result.ok) { setFormError(noticeRefusalText(result)); return; }
     setText('');
     setPosted(true);
     setList(current => current && { ...current, live: [result.value, ...current.live.filter(notice => notice.id !== result.value.id)],

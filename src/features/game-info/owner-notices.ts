@@ -101,3 +101,5 @@ export function noticeTimeLeft(endsAtMs: number, nowMs: number): string {
 export const noticeWhen = (ms: number, clock: ClockMode) => [dayText(ms), timeOfDay(ms, clock)].filter(Boolean).join(' ');
 /** When a notice stopped showing: ended early by an editor, or at its end. */
 export const noticeClosedAt = (notice: OwnerNotice) => notice.endedAtMs ?? notice.endsAtMs;
+/** A post with no answer whose check of Live now also failed: it may be live, so check before posting it again. */
+export const NOTICE_ANSWER_LOST = 'No answer came. Check Live now before you post again.';

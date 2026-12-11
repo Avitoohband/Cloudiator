@@ -13,7 +13,7 @@ test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'The Notices tab uses the de
 const MIN = 60_000, HOUR = 60 * MIN;
 type Refusal = { status: number; json: Record<string, unknown> };
 type Server = { live: OwnerNotice[]; ended: OwnerNotice[]; postedToday: number; lists: number; posts: Record<string, unknown>[];
-  ends: string[]; refusePost: Refusal | null };
+  ends: string[]; refusePost: Refusal | null; losePostAnswer: boolean; failLists: boolean };
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const live = (n: number, over: Partial<OwnerNotice> = {}): OwnerNotice => ({ id: uuid(n), kind: 'fixed', text: `Fixed thing ${n}.`,
@@ -25,7 +25,7 @@ async function setup(page: Page, { editor = true, notices = [] as OwnerNotice[] 
   await seedSession(context);
   await quietArrivals(context);
   await routeLiveReads(context, { world: worldFixture, owner: ownerFixture });
-  const server: Server = { live: [...notices], ended: [], postedToday: 0, lists: 0, posts: [], ends: [], refusePost: null };
+  const server: Server = { live: [...notices], ended: [], postedToday: 0, lists: 0, posts: [], ends: [], refusePost: null, losePostAnswer: false, failLists: false };
   const published = { wiki: { version: 0, document: { entries: [{ id: 'combat', title: 'Combat', body: 'Public combat guide.' }] } },
     future: { version: 0, document: { entries: [{ id: 'parties', title: 'Party invitations', body: 'Public plan.' }] } } };
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info' };
@@ -41,6 +41,7 @@ async function setup(page: Page, { editor = true, notices = [] as OwnerNotice[] 
     if (body.tab !== 'notices') return answer(400, { ok: false, code: 'invalid' });
     if (body.action === 'list') {
       server.lists++;
+      if (server.failLists) return answer(503, { ok: false, code: 'unavailable' });
       return answer(200, { ok: true, live: server.live, ended: server.ended, postedToday: server.postedToday });
     }
     if (body.action === 'post') {
@@ -51,6 +52,8 @@ async function setup(page: Page, { editor = true, notices = [] as OwnerNotice[] 
         createdAtMs: now, endsAtMs: now + Number(body.hours) * HOUR, endedAtMs: null };
       server.live.unshift(notice);
       server.postedToday++;
+      // The notice is posted, but its answer never arrives (a dropped connection during an incident).
+      if (server.losePostAnswer) { server.losePostAnswer = false; return route.abort('failed'); }
       return answer(200, { ok: true, notice });
     }
     if (body.action === 'end') {
@@ -164,4 +167,49 @@ test('posts with the keyboard only, and fits 360 px with no horizontal scroll an
   await expect(panel.getByRole('tab', { name: 'Notices', exact: true })).toBeInViewport({ ratio: 1 });
   expect(await contrastIssues(panel)).toEqual([]);
   if (process.env.TASK_SHOTS) await page.screenshot({ path: `${process.env.TASK_SHOTS}/owner-notices-360.png` });
+});
+
+test('a post whose answer is lost but which reached the server reads as posted, so it is not posted twice', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  await openNotices(panel);
+  await expect(panel.getByText('No live notices. Players see none.', { exact: true })).toBeVisible();
+  server.losePostAnswer = true;
+  await panel.getByLabel('Text', { exact: true }).fill('Raids are slow to start.');
+  await panel.getByRole('button', { name: 'Post', exact: true }).click();
+  await expect(panel.getByRole('status').filter({ hasText: 'Posted.' })).toHaveText('Posted. Players see it within 30 seconds.');
+  await expect(panel.getByLabel('Text', { exact: true })).toHaveValue('');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(liveList(panel).getByRole('listitem')).toHaveCount(1);
+  expect(server.posts).toHaveLength(1);
+});
+
+test('a lost post answer that is not in Live now keeps the text; when even the list is out of reach it says to check first', async ({ page }) => {
+  const { panel, server } = await setup(page);
+  await openNotices(panel);
+  await expect(panel.getByText('No live notices. Players see none.', { exact: true })).toBeVisible();
+  const field = panel.getByLabel('Text', { exact: true });
+  const post = panel.getByRole('button', { name: 'Post', exact: true });
+  server.refusePost = { status: 503, json: { ok: false, code: 'unavailable' } };
+  await field.fill('Raids are slow to start.');
+  await post.click();
+  await expect(panel.getByRole('alert').filter({ hasText: 'Try again' })).toHaveText('Notices are unavailable right now. Try again.');
+  await expect(field).toHaveValue('Raids are slow to start.');
+  server.failLists = true;
+  await post.click();
+  await expect(panel.getByRole('alert').filter({ hasText: 'No answer came' }))
+    .toHaveText('No answer came. Check Live now before you post again.');
+  await expect(field).toHaveValue('Raids are slow to start.');
+  expect(server.posts).toHaveLength(2);
+});
+
+test('on a phone, every owner tab is in view before choosing one: the tab row wraps instead of hiding tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const { panel } = await setup(page);
+  const tabs = panel.getByRole('tablist', { name: 'Game information' });
+  await expect(tabs.getByRole('tab')).toHaveCount(5);
+  for (const name of ['Wiki', 'Future Updates', 'Feedback', 'Codes', 'Notices']) {
+    await expect(tabs.getByRole('tab', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  expect(await tabs.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await noHorizontalScroll(page)).toBe(true);
 });

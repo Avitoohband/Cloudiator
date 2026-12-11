@@ -43,8 +43,13 @@ then "skip questions for now. do recommendations"). The sealed migration SHA-256
   and projections passed 212/212 with the Edge runtime settled and unchanged (`green-db-replay.log`).
 - **Release** (each step needs Avi's go). Push M58 first (`db push --dry-run --skip-vault --agent no --output-format json` must
   list exactly M58, then `db push --skip-vault`; verify it in linked history), then the Edge functions (`game-info` for the Notices
-  tab, and the functions that grant items, so new level 30 armor is made with the new numbers; the database accepts both values and
-  raises the old one, so this order is safe), then the client. Locks, measured on the populated M57 reset in a rolled-back
+  tab, and `game-worker` and `game-command`, which grant items and bundle the armor catalog, so new level 30 armor is made with
+  the new numbers; after M58 the database accepts both values and raises the old one, so this order is safe), then the client.
+  **Never deploy `game-worker` or `game-command` before M58 is verified in linked history**, not even together with `game-info`:
+  before M58 the database accepts only the old level 30 armor, so the first new Summit Shield, Summit Plate or Crest Boots drop
+  fails `settle_expedition`, the job stops as `execution-failed`, and every player's commands wait for an operator (the 4 Dec
+  failure, see [release evidence](release-evidence.md)). Before that deploy, check on the hosted database that
+  `private.pve30_item_templates()` lists the new numbers (Summit Shield 9.5, Summit Plate 15, Crest Boots 5.5 at Common). Locks, measured on the populated M57 reset in a rolled-back
   transaction (`locks-m57-state.txt`): ACCESS EXCLUSIVE on `public.item_instances` (from `drop trigger if exists
   raise_level_30_armor`, taken even though the trigger does not exist yet), `public.world_revision_state` (the new column and its
   check) and `public.world_revision` (the restated view); SHARE ROW EXCLUSIVE on `auth.users` (the author key); the data step's

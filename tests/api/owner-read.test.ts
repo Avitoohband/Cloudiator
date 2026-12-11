@@ -28,6 +28,13 @@ function api(answer: (table: string, query: URLSearchParams) => Response) {
 }
 const ownerRow = (over: Record<string, unknown> = {}) => json({ state: { ...ownerFixture, ...over } });
 
+test('reads autoStaminaPotions as sent, and an older or malformed read as off (Potions place, 2.0.3)', async () => {
+  expect((await readOwner(api(() => ownerRow({ autoStaminaPotions: true })).client)).autoStaminaPotions).toBe(true);
+  for (const autoStaminaPotions of [false, undefined, null, 'true', 1, {}]) {
+    expect((await readOwner(api(() => ownerRow({ autoStaminaPotions })).client)).autoStaminaPotions, String(autoStaminaPotions)).toBe(false);
+  }
+});
+
 test('reads staminaPotions when well formed and leaves it out otherwise (potions)', async () => {
   const state = { drunkToday: 1, nextGameDayAtMs: 14_400_000 };
   for (const staminaPotions of [state, { ...state, drunkToday: 0 }, { ...state, drunkToday: 2 }, { ...state, nextGameDayAtMs: 0 }]) {

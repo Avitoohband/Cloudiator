@@ -253,6 +253,9 @@ test('takes a free change answered without a receipt (nothing changed) as a succ
       expected: { ok: true, receiptId: '', value: { appearance, receivedAtMs: 5 } } },
     { command: { kind: 'set-tournament-opt-in', operationId, enabled: false }, status: 200, body: { ok: true, value: { enabled: false, receivedAtMs: 5 } },
       expected: { ok: true, receiptId: '', value: { enabled: false, receivedAtMs: 5 } } },
+    // 2.0.3 Potions place: the automatic stamina potion switch is a free change too.
+    { command: { kind: 'set-auto-stamina-potions', operationId, enabled: true }, status: 200, body: { ok: true, value: { enabled: true, receivedAtMs: 5 } },
+      expected: { ok: true, receiptId: '', value: { enabled: true, receivedAtMs: 5 } } },
     // Over the day's 200 changes: the refusal as sent.
     { command: { kind: 'change-appearance', operationId, appearance }, status: 409, body: { ok: false, code: 'daily-limit' }, expected: { ok: false, code: 'daily-limit' } },
     // Never taken: the same body for another command, a free change with no value or a null one, and a success body on an error status.

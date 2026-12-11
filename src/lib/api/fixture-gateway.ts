@@ -245,7 +245,9 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         ownedCosmetics: structuredClone(OWNER_COSMETICS),
         ...(looks ? { looks: { banner: looks.banner ?? 'none', pet: looks.pet, owned: ['supporter-banner', 'camp-dog'] as const, bagSlotsBought: 0 } } : {}),
         dailyReward: { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / DAY_MS) + 1) * DAY_MS, claimed: null },
-        staminaPotions: { drunkToday: 0, nextGameDayAtMs: (Math.floor(worldFixture.serverNowMs / 14_400_000) + 1) * 14_400_000 } });
+        staminaPotions: { drunkToday: 0, nextGameDayAtMs: (Math.floor(worldFixture.serverNowMs / 14_400_000) + 1) * 14_400_000 },
+        // 2.0.3 Potions place: off, as for a new gladiator (the preview refuses commands, so it stays off).
+        autoStaminaPotions: false });
       if (!looks) delete owner.looks;
       return away ? { ...owner, wornTitle: null, titles: structuredClone([...sampleTitles]), progression: { ...summaryProgression } } : owner;
     },

@@ -183,6 +183,8 @@ export type Inbox = { unread: number; readIds: number[]; sinceMs: number; newNot
 export type GameNotification = {
   activityId: string; kind: 'training' | 'expedition' | 'arena' | 'tournament' | 'dungeon' | 'deep'; settledAtMs: number; summary: ActivitySummary;
   destination: string | null; levelAfter: number | null;
+  /** 2.0.3 Potions place: the stamina potions drunk by themselves before this activity (1 or 2); absent for none. */
+  potionsDrunk?: 1 | 2;
 };
 /** One block of a message body: a paragraph or a bullet item, plain text only (never markup). */
 export type MessageBlock = { p: string } | { li: string };

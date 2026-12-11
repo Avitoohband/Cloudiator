@@ -64,7 +64,7 @@ describe('owner results since a visit', () => {
     ]);
     const [query, ...extra] = queries(calls);
     expect(extra).toHaveLength(0);
-    expect(query.get('select')).toBe('id,slot_index,settled_at_ms,summary,destination:requested->>expeditionId,gladiators(level,xp,newer:activities(count))');
+    expect(query.get('select')).toBe('id,slot_index,settled_at_ms,summary,destination:requested->>expeditionId,stamina_potions_drunk,gladiators(level,xp,newer:activities(count))');
     expect(query.get('order')).toBe('settled_at_ms.desc,slot_index.desc');
     expect(query.get('limit')).toBe('50');
     expect(query.getAll('settled_at_ms')).toEqual([`gt.${SINCE}`, `lte.${NOW}`]);

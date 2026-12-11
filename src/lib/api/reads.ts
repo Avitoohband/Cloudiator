@@ -38,7 +38,9 @@ function checked<T>(result: { data: T | null; error: { code?: string } | null; s
 export async function readOwner(client: SupabaseClient): Promise<OwnerState> {
   const row = checked<{ state: OwnerState }>(await client.from('owner_state').select('state').maybeSingle());
   if (!row.state || typeof row.state !== 'object') throw new GatewayReadError('unavailable');
-  const { settledTrainings: _unverified, ...state } = withAttributeReset(withHealthPotionsSetAside(withStaminaPotions(withDailyReward(withBuyBack(withTitles({ ...row.state, looks: ownerLooksOf(row.state.looks) }))))));
+  const { settledTrainings: _unverified, ...state } = withAttributeReset(withHealthPotionsSetAside(withStaminaPotions(withDailyReward(withBuyBack(withTitles({ ...row.state, looks: ownerLooksOf(row.state.looks),
+    // 2.0.3 Potions place: the switch is on only when the server says true; an older server (no key) or a malformed value is off.
+    autoStaminaPotions: row.state.autoStaminaPotions === true }))))));
   const running = state.processedSlotIndex, parts = RULES_V1.clock.phases.length;
   // A morning has no earlier slots. A mismatched current activity cannot supply a running-day count.
   if (!count(running) || running % parts === 0 || !state.currentActivity || Math.floor(state.currentActivity.startsAtMs / RULES_V1.clock.slotMs) !== running) return state;
@@ -639,9 +641,9 @@ export type NotificationsRead = {
   /** Patch 1.9 Task 29: the owner's settled rests that replaced a planned activity (`readRested`), when the reader asked for them; never counted by the badge. */
   rested?: RestedActivity[];
 };
-type NotificationRow = { id: unknown; settled_at_ms: unknown; summary: unknown; destination: unknown; gladiators?: unknown };
+type NotificationRow = { id: unknown; settled_at_ms: unknown; summary: unknown; destination: unknown; stamina_potions_drunk?: unknown; gladiators?: unknown };
 const NOTIFICATION_KINDS: readonly string[] = ['training', 'expedition', 'arena', 'tournament', 'dungeon', 'deep'];
-const NOTIFICATION_SELECT = 'id,slot_index,settled_at_ms,summary,destination:requested->>expeditionId,gladiators(level,xp,newer:activities(count))';
+const NOTIFICATION_SELECT = 'id,slot_index,settled_at_ms,summary,destination:requested->>expeditionId,stamina_potions_drunk,gladiators(level,xp,newer:activities(count))';
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 /**
  * The owner's own credited summary as the notification text needs it, or null for one it cannot show faithfully: a kind that earns
@@ -690,7 +692,10 @@ function levelsReached(awards: readonly (number | null)[], now: { level: number;
 
 function notificationRowOf(row: NotificationRow) {
   const summary = notifiableSummary(row.summary), settledAtMs = Number(row.settled_at_ms);
-  return typeof row.id === 'string' && summary !== null && Number.isSafeInteger(settledAtMs) ? { id: row.id, summary, settledAtMs, destination: row.destination } : null;
+  // 2.0.3 Potions place: the stamina potions the cutoff drank before it (SQL68), named only for 1 or 2.
+  const potionsDrunk: 1 | 2 | null = row.stamina_potions_drunk === 1 || row.stamina_potions_drunk === 2 ? row.stamina_potions_drunk : null;
+  return typeof row.id === 'string' && summary !== null && Number.isSafeInteger(settledAtMs)
+    ? { id: row.id, summary, settledAtMs, destination: row.destination, potionsDrunk } : null;
 }
 
 function notificationProgress(value: unknown) {
@@ -709,7 +714,8 @@ function gameNotifications(shown: readonly ReturnType<typeof notificationRowOf>[
     const destination = dungeon ? CATALOG_V2.dungeons[dungeon.id].name : kind === 'deep' ? 'The Deep'
       : kind === 'expedition' && typeof row.destination === 'string' && Object.hasOwn(CATALOG_V2.expeditions, row.destination)
         ? CATALOG_V2.expeditions[row.destination as keyof typeof CATALOG_V2.expeditions].name : null;
-    return [{ activityId: row.id, kind, settledAtMs: row.settledAtMs, summary: row.summary, destination, levelAfter: levels[i] }];
+    return [{ activityId: row.id, kind, settledAtMs: row.settledAtMs, summary: row.summary, destination, levelAfter: levels[i],
+      ...(row.potionsDrunk ? { potionsDrunk: row.potionsDrunk } : {}) }];
   });
 }
 /**

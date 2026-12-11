@@ -42,6 +42,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Sort up or down: an arrow beside Sort in Inventory, the Shops, Buy back and the Marketplace turns the list around. Each sort starts in its usual order. The Marketplace now has one Price sort.
 - Wear your looks: claimed banners, pets and skins get Wear and Take off in the gift menu. My gladiator › Worn equipment has a Cosmetics tab, and Inventory a Cosmetics chip with your looks. New marks show fresh ones.
 - Marketplace › Sell shows your account-bound gear too, greyed with a lock, after the gear you can list. Hover a piece to see why, or choose it for its stats and why it can't be listed.
+- Fixed: a party for The Cinder Aerie starts on Party challenge. Choose Standard before you book if you want the easier run.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 

@@ -217,7 +217,8 @@ test.describe('Raids and the dragon', () => {
     const roster = page.getByRole('dialog', { name: 'Dungeon party' });
     await expect(roster.getByText('✓ Booked: The Cinder Aerie')).toBeVisible();
     await expect(roster.getByText(/^Varro has until .+ to accept\. If no friend has accepted by then, you rest instead and no stamina is used\.$/)).toBeVisible();
-    expect(commands).toEqual([{ kind: 'create-dungeon-party', operationId: expect.any(String), slotIndex, dungeonId: 'cinder-aerie', targetGladiatorId: heroId }]);
+    expect(commands).toEqual([{ kind: 'create-dungeon-party', operationId: expect.any(String), slotIndex, dungeonId: 'cinder-aerie', targetGladiatorId: heroId,
+      dungeonMode: 'challenge' }]);
     await roster.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(schedule.getByText(/^✓ Booked · Next afternoon · /)).toBeVisible();
     await schedule.getByRole('button', { name: 'Back to Schedule', exact: true }).click();
@@ -226,6 +227,38 @@ test.describe('Raids and the dragon', () => {
     await expect(booked).toContainText(/Next afternoon · .+ · replaces Expedition: Woodland Path once$/);
     await expect(booked.getByRole('button', { name: 'View party' })).toBeVisible();
     expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  // Avi, 11 Dec 2026: "when going to cinder aerie with party, it must tick the party challenge. because now I booked a party but
+  // the tick was off". An Aerie party starts on Party challenge; Standard is still one press away before booking.
+  test('starts an Aerie party on Party challenge, and Standard can still be chosen before booking', async ({ context, page }) => {
+    const commands = await player(context, page);
+    const schedule = await openRaids(page);
+    await schedule.getByRole('button', { name: 'Dungeon', exact: true }).click();
+    await expect(schedule.getByRole('button', { name: 'Party challenge', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(schedule.getByRole('button', { name: 'Standard', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await schedule.getByRole('button', { name: 'Choose party' }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose party' });
+    await picker.getByRole('button', { name: 'Add Varro' }).click();
+    await picker.getByRole('button', { name: 'Confirm trip' }).click();
+    await expect(page.getByRole('dialog', { name: 'Dungeon party' }).getByText('✓ Booked: The Cinder Aerie')).toBeVisible();
+    expect(commands).toEqual([{ kind: 'create-dungeon-party', operationId: expect.any(String), slotIndex, dungeonId: 'cinder-aerie',
+      targetGladiatorId: heroId, dungeonMode: 'challenge' }]);
+  });
+
+  test('books a Standard Aerie party when Standard is chosen', async ({ context, page }) => {
+    const commands = await player(context, page);
+    const schedule = await openRaids(page);
+    await schedule.getByRole('button', { name: 'Dungeon', exact: true }).click();
+    await schedule.getByRole('button', { name: 'Standard', exact: true }).click();
+    await expect(schedule.getByRole('button', { name: 'Standard', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await schedule.getByRole('button', { name: 'Choose party' }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose party' });
+    await picker.getByRole('button', { name: 'Add Varro' }).click();
+    await picker.getByRole('button', { name: 'Confirm trip' }).click();
+    await expect(page.getByRole('dialog', { name: 'Dungeon party' }).getByText('✓ Booked: The Cinder Aerie')).toBeVisible();
+    expect(commands).toEqual([{ kind: 'create-dungeon-party', operationId: expect.any(String), slotIndex, dungeonId: 'cinder-aerie',
+      targetGladiatorId: heroId }]);
   });
 
   test('a short party preserves both the attempt and evening', async ({ context, page }) => {

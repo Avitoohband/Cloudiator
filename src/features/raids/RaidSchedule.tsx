@@ -50,7 +50,8 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
 }) {
   const [tab, setTab] = useState(initial);
   const [panel, setPanel] = useState<'list' | 'solo' | 'schedule'>(initialPanel);
-  const [mode, setMode] = useState<DungeonMode>('standard');
+  // An Aerie party starts on Party challenge (Avi, 11 Dec 2026); Standard is one press away until it is booked.
+  const [mode, setMode] = useState<DungeonMode>('challenge');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [retry, setRetry] = useState<RaidCommand | null>(null);

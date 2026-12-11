@@ -88,6 +88,8 @@ export type GiftSeasonRequest = { id: number; from: 'link' | 'shop' };
 export type GiftSeason = {
   view: SeasonPassView; scope: string; gladiatorId: string; gateway: GameGateway; request: GiftSeasonRequest | null;
   onShop(): void; onLooks(): void;
+  /** Opens My gladiator's title picker, for a claimed title reward (2.0.3). */
+  onTitle?(): void;
   /** Wear and Take off on a claimed reward's row (2.0.3). */
   wear?: PassWear;
 };
@@ -207,7 +209,7 @@ export function DailyRewardButton({ reward, level, actions, displayClock, open, 
     </button>
     {open && (page === 'season' && season
       ? <SeasonPassDialog id={panelId} giftId={giftId} navigation={navigation} view={season.view} track={track} selectTrack={next => { setTrack(next); scroll.current = 0; }}
-        claim={claimSeason} onShop={season.onShop} onLooks={season.onLooks} wear={season.wear} onClose={onClose} scrollTop={scroll.current}
+        claim={claimSeason} onShop={season.onShop} onLooks={season.onLooks} onTitle={season.onTitle} wear={season.wear} onClose={onClose} scrollTop={scroll.current}
         onScroll={top => { scroll.current = top; }} restore={restore} />
       : <DailyRewardCard state={reward} shown={shown} busy={busy} message={message?.nextDayAtMs === reward.nextDayAtMs ? message.text : null}
         nowMs={nowMs} clock={clock} timeZone={timeZone} titleId={titleId} panelId={panelId} level={level} onClaim={() => void claim()} onClose={onClose}

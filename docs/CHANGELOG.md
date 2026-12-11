@@ -43,11 +43,11 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Wear your looks: claimed banners, pets and skins get Wear and Take off in the gift menu. My gladiator › Worn equipment has a Cosmetics tab, and Inventory a Cosmetics chip with your looks. New marks show fresh ones.
 - Marketplace › Sell shows your account-bound gear too, greyed with a lock, after the gear you can list. Hover a piece to see why, or choose it for its stats and why it can't be listed.
 - Fixed: a party for The Cinder Aerie starts on Party challenge. Choose Standard before you book if you want the easier run.
+- A claimed title in the Season pass, such as Winter Supporter, has a Wear title button that opens the title picker in My gladiator.
 
 ### Planned
 
 - Level 30 armor gets stronger than level 27's: Summit Shield, Summit Plate and Crest Boots. Pieces you already own get the new numbers too.
-- A claimed title in the Season pass says where to wear it: the Title button in My gladiator.
 - Bug and fix notices: a line at the top of the camp tells you about a bug we know of or one we just fixed. Close it with ×.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)

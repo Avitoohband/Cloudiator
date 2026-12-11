@@ -76,8 +76,10 @@ function WearOn({ wear, children }: { wear: PassWear; children(state: Wearing): 
   return <>{children({ hook, looks, fresh })}</>;
 }
 
-function RewardRow({ reward, trackOwned, reached, claim, wearing }: {
+function RewardRow({ reward, trackOwned, reached, claim, wearing, onTitle }: {
   reward: SeasonMilestone; trackOwned: boolean; reached: boolean; claim?: SeasonClaim; wearing: Wearing | null;
+  /** A claimed title is worn from My gladiator's title picker (Avi, 11 Dec 2026: Winter Supporter is not a banner). */
+  onTitle?(): void;
 }) {
   const name = SEASON_REWARDS[reward.sku].name, nameId = useId();
   const pending = claim?.pending === reward.sku;
@@ -94,6 +96,10 @@ function RewardRow({ reward, trackOwned, reached, claim, wearing }: {
         {claimed}
         <button type="button" className={`${styles.button} ${styles.primary}`} data-season-result={reward.sku} aria-label={`${TEXT.wear}, ${name}`}
           aria-disabled={wearing.hook.busy || undefined} onClick={() => void wearing.hook.wear(look)}>{TEXT.wear}</button>
+      </> : SEASON_REWARDS[reward.sku].kind === 'title' && onTitle ? <>
+        {claimed}
+        <button type="button" className={styles.button} data-season-result={reward.sku} aria-label={`${TEXT.wearTitle}, ${name}`}
+          onClick={onTitle}>{TEXT.wearTitle}</button>
       </> : <span className={styles.claimed} tabIndex={-1} data-season-result={reward.sku}><span aria-hidden="true">✓ </span>{TEXT.claimed}</span>
         : (reward.claimable || pending) && claim ? <button className={styles.button} type="button" data-season-claim={reward.sku}
         aria-label={`${TEXT.claimReward}, ${name}`} aria-disabled={claim.pending !== null || undefined}
@@ -106,9 +112,9 @@ function RewardRow({ reward, trackOwned, reached, claim, wearing }: {
 const closingText = (pass: SeasonPass) => pass.phase === 'archived' ? TEXT.archived : pass.phase === 'grace' && pass.season
   ? `Season ended. Claim earned rewards by ${seasonUtcBoundary(pass.season.claimsEndAt, pass.utcDay)}.` : null;
 
-export function SeasonPassDialog({ id, giftId, navigation, view, track, selectTrack, claim, onShop, onLooks, wear, onClose, scrollTop, onScroll, restore }: {
+export function SeasonPassDialog({ id, giftId, navigation, view, track, selectTrack, claim, onShop, onLooks, onTitle, wear, onClose, scrollTop, onScroll, restore }: {
   id: string; giftId?: string; navigation?: ReactNode; view: SeasonPassView; track: SeasonTrack; selectTrack(track: SeasonTrack): void;
-  claim?: SeasonClaim; onShop?(): void; onLooks?(): void; wear?: PassWear; onClose(): void; scrollTop?: number; onScroll?(top: number): void; restore?: number;
+  claim?: SeasonClaim; onShop?(): void; onLooks?(): void; onTitle?(): void; wear?: PassWear; onClose(): void; scrollTop?: number; onScroll?(top: number): void; restore?: number;
 }) {
   const trackId = useId(), heading = useId(), activeBody = useRef<HTMLDivElement>(null), activeContent = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
@@ -187,7 +193,7 @@ export function SeasonPassDialog({ id, giftId, navigation, view, track, selectTr
               {(progress?.rewards ?? season.rewards.map(reward => ({ ...reward, claimed: false, claimable: false })))
                 .filter(reward => reward.track === track).sort((a, b) => a.requiredDays - b.requiredDays).map(reward =>
                   <RewardRow key={reward.sku} reward={reward} claim={claim} reached={!!progress && progress.claimedDays >= reward.requiredDays}
-                    trackOwned={track === 'free' || progress?.access === 'active'} wearing={wearing} />)}
+                    trackOwned={track === 'free' || progress?.access === 'active'} wearing={wearing} onTitle={claim ? onTitle : undefined} />)}
             </ul>
             {wearing?.hook.error ? <p className={styles.claimOutcome} role="alert">{wearing.hook.error}</p>
               : wearing && <p className={styles.wearOutcome} role="status">{wearing.hook.notice}</p>}

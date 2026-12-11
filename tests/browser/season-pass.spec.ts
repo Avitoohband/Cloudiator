@@ -32,7 +32,8 @@ const payPal = `${SUPABASE_URL}/season-paypal`;
 
 async function setup(page: Page, options: { progress?: number; now?: number; visitor?: boolean; empty?: boolean; readError?: boolean;
   failDay?: boolean; dailyDone?: boolean; status?: OrderStatus; paused?: boolean; url?: string; name?: string; equipped?: boolean; earlySaleEnd?: boolean;
-  /** The claim answers, but the owner read does not have the banner yet. */ staleClaim?: boolean } = {}) {
+  /** The claim answers, but the owner read does not have the banner yet. */ staleClaim?: boolean;
+  /** Winter Supporter (a title) is already claimed. */ titleClaimed?: boolean } = {}) {
   const context = page.context(), user = options.visitor ? null : await seedSession(context);
   const now = options.now ?? START + 6 * DAY, orderId = randomUUID(), nextDayAtMs = now + DAY;
   const owner = { ...structuredClone(ownerFixture), currentActivity: null, processedSlotIndex: Math.floor(now / 4_800_000) };
@@ -48,6 +49,7 @@ async function setup(page: Page, options: { progress?: number; now?: number; vis
     { id: orderId, sku, status, amountMinor: 499, currency: 'USD', createdAtMs: now, paidAtMs: status === 'paid' ? now : null, closedAtMs: null },
   ] : [] });
   const claimed = new Set<string>();
+  if (options.titleClaimed) claimed.add('winter-supporter');
   if (status === 'refunded') {
     claimed.add('oak-banner'); claimed.add('ember-banner'); owner.looks.owned = ['oak-banner'];
   }
@@ -344,6 +346,20 @@ test.describe('Season pass in the live camp', () => {
     await expect(product.getByRole('button', { name: 'Continue to PayPal' })).toBeVisible();
     await product.getByRole('button', { name: 'Back to Season pass' }).click();
     await expect(tab(page, 'Cosmetic track')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  // Avi, 11 Dec 2026: "I still don't see my banner in my gear to wear it", with Winter Supporter claimed and Cosmetics empty. Winter
+  // Supporter is a title: its claimed row offers Wear title, which opens My gladiator's title picker (nothing is sent).
+  test('a claimed Winter Supporter offers Wear title, which opens the title picker', async ({ page }) => {
+    const server = await setup(page, { status: 'paid', titleClaimed: true });
+    await gift(page).click(); await tab(page, 'Season pass').click();
+    await panel(page).getByRole('tab', { name: 'Cosmetic track', exact: true }).click();
+    await expect(panel(page).getByRole('listitem').filter({ hasText: 'Winter Supporter' })).toContainText('✓ Claimed');
+    await panel(page).getByRole('button', { name: 'Wear title, Winter Supporter', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose your title', exact: true });
+    await expect(picker).toBeVisible();
+    await expect(picker.getByRole('heading', { name: 'Choose your title', exact: true })).toBeFocused();
+    expect(server.commands.filter(command => command.kind === 'wear-title')).toEqual([]);
   });
 
   test('a claim whose banner is not in the owner read yet keeps the focus on its row (small fixes)', async ({ page }) => {

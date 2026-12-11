@@ -657,7 +657,7 @@ export function InventoryPanel({ owner, gateway, refresh, clock, preview = false
           onWear={() => { if (wear.busy) return; setActedOn(chosenLook.key); void wear.wear(chosenLook); }}
           onTakeOff={() => { if (wear.busy) return; setActedOn(chosenLook.key); void wear.takeOff(chosenLook); }} />
           : lookGone ? <p ref={goneRef} className={styles.lookError} role="alert" tabIndex={-1}>{looksRefusal('not-found')}</p>
-          : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every look.' : 'No banners, pets or skins yet. Find them in the Supporter shop.'}</p>)
+          : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every look.' : 'No banners, pets or skins yet. Find them in the Supporter shop and the Season pass. Titles are worn with the Title button in My gladiator.'}</p>)
         : selected ? itemCard(selected) : <p className="muted">{query.trim() ? 'Nothing to show. Clear the search to see every item.' : owner.inventory.length ? `No ${filter.toLowerCase()} in your inventory.` : 'Your inventory is empty.'}</p>}
       </section>
     </div>

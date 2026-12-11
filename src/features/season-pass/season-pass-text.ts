@@ -23,6 +23,7 @@ export const PASS_TEXT = {
   claimed: 'Claimed',
   wear: 'Wear',
   takeOff: 'Take off',
+  wearTitle: 'Wear title',
   wearing: 'Wearing',
   allLooks: 'All your banners, pets and skins: My gladiator › Cosmetics ›',
   locked: 'Locked',

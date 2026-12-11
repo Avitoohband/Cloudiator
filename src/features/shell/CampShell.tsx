@@ -1126,7 +1126,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         zoom={sceneUnavailable ? null : direction => bridge.emit('camera-zoom', { direction })} />
       <CornerChip viewer={viewer} session={game.session} owner={owner} fixture={fixture} previewAs={previewAs} clock={clock} messaging={ownerMessaging} daily={daily} messagesRequest={currentMessagesRequest}
         season={seasonScope && owner && viewer === 'player' ? { view: season, scope: seasonScope, gladiatorId: owner.gladiatorId, gateway,
-          request: seasonGift, onShop: openSeasonShop, onLooks: openLooks,
+          request: seasonGift, onShop: openSeasonShop, onLooks: openLooks, onTitle: openTitlePicker,
           wear: { owner, preview: fixture, send: command => saveLooks(command, next => gateway.command(next), refreshLook) } } : undefined}
         visitorSeason={seasonScope ? { view: season, request: seasonGift, onShop: openSeasonShop } : undefined}
         onOpenSeasonSheet={compact && season.pass?.season ? () => { send('escape'); setSeasonShopFocus(false); } : undefined}

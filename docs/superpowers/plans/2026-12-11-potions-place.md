@@ -21,7 +21,7 @@
 ## Review Focus
 
 1. A Training past its daily limit, a locked hard mode, an unready raid or an under-level dungeon with low stamina and the switch on: no potion drunk (the shared helper).
-2. Catch-up: a boundary processed after the player already drank on a later game day: no boundary drink, no allowance row moved backwards.
+2. Catch-up: a day row dated after the slot's game day counts as that day's (as the manual drink) and keeps its later day; never moved backwards.
 3. Potions reserved (pending build, market listing) are never drunk; two stacks of 1 can give a 2-potion drink.
 4. Arena evening with a drink: pairing and `accept_pairing` see the post-drink stamina (the snapshot), the debit leaves the right stamina.
 5. The Worn equipment jumps (`openBattlePlan`, the Plan a build request) still land on Worn equipment after the section is added.

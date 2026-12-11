@@ -50,7 +50,7 @@ Players lose activities to "Resting (not enough stamina)" while they hold stamin
   never drunk for an activity that rests for another reason. It drinks the fewest potions (1, else 2) with which
   `min(maximum, stamina + 30·n) >= cost`; if none does, it drinks none.
 - **Allowance:** the same 2 a game day as the manual drink (`public.stamina_potion_days`), counted on the boundary slot's game
-  day (`slot / 3`). A row already on a later game day (catch-up) allows no boundary drink.
+  day (`slot / 3`). A day row dated that game day or later counts as that day's and keeps its later day, exactly as the manual drink counts it.
 - **Which potions:** unreserved stamina-potion units not in a pending build, first stacks by id (as the manual drink).
 - **Who:** human gladiators only (never a bot directive), any activity kind whose cost is known.
 - **Record:** `public.activities.stamina_potions_drunk` (0-2) on the activity row, readable by its owner; the Results line reads

@@ -266,8 +266,10 @@ const SERVICE_ROLE = [
   'function private.boundary_published(bigint): EXECUTE',
   'function private.boundary_recompute(bigint): EXECUTE',
   'function private.boundary_recompute_leagues(bigint): EXECUTE',
+  'function private.boundary_rest_and_cost(jsonb, jsonb, text, boolean, uuid, bigint): EXECUTE',
   'function private.boundary_settle_previous(bigint): EXECUTE',
   'function private.boundary_snapshot(bigint): EXECUTE',
+  'function private.boundary_stamina_drink(uuid, bigint, bigint, bigint, bigint): EXECUTE',
   'function private.boundary_start(bigint): EXECUTE',
   // The action cap (2.0, SQL34 A1, M40): the receipt trigger's function, which charges a player command's receipt to its account's
   // game day (private.charge_command_day) when its kind is a receipted command's (private.receipted_command_kinds).
@@ -565,6 +567,7 @@ const SERVICE_ROLE = [
   'function public.sell_item(uuid, uuid, jsonb): EXECUTE',
   // Patch 1.9 (M34): the command send-feedback, backend only.
   'function public.send_feedback(uuid, uuid, jsonb): EXECUTE',
+  'function public.set_auto_stamina_potions(uuid, uuid, jsonb): EXECUTE',
   'function public.set_looks(uuid, uuid, jsonb): EXECUTE',
   'function public.set_tournament_opt_in(uuid, uuid, jsonb): EXECUTE',
   'function public.settle_activity(uuid, uuid): EXECUTE',

@@ -226,6 +226,11 @@
       "id": "arena-class-balance",
       "title": "Fairer Arena fights between classes",
       "body": "Today a Guardian wins almost every Arena fight, because heavy gear blocks most of the damage. In the Arena, armor will count for less, every gladiator will have more health so fights last as long as now, and Duelists will hit harder. Expeditions, dungeons and raids stay as they are."
+    },
+    {
+      "id": "emotes",
+      "title": "Emotes: dances and gestures",
+      "body": "Choose a dance or gesture for your gladiator to do after a win: after an Arena or tournament bout, and when a boss falls in a dungeon or raid. Everyone watching the replay sees it. The first set: Pony Ride, Coin Shower, Camp Groove, The Swing, Handstand, Robot and Disco Point, in a new Emotes tab of the Supporter shop. Crowd Bow and Flex are free for everyone. Later, you can dance in camp too."
     }
   ]
 }

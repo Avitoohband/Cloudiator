@@ -276,13 +276,15 @@ test.describe('help on stats and attributes (live)', () => {
     await expect(tip).toContainText('What your activities spend; resting gives it back. Endurance raises it.');
     await expect(tip).toContainText('Base 90, plus 2 for each Endurance.');
     // Task 33: Stamina is in Level and stamina, Load in Worn equipment. Fix round 1 (review Minor 4): Stamina's tooltip stays open across the
-    // move (a press that leaves the focus on the panel, then → twice from the panel), so opening Load really closes another tooltip.
+    // move (a press that leaves the focus on the panel, then → three times from the panel since 2.0.3's Potions section), so opening Load
+    // really closes another tooltip.
     await page.keyboard.press('Escape');
     await expect(tip).toHaveCount(0);
     await menu.focus();
     await staminaButton.dispatchEvent('click');
     await expect(tip).toContainText('Base 90, plus 2 for each Endurance.');
     await expect(menu).toBeFocused();
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await expect(menu.getByRole('navigation', { name: 'Sections', exact: true }).locator('b').first()).toHaveText('Worn equipment');

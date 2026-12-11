@@ -842,7 +842,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   // starts at the Overview, as does another gladiator). The Title button is on the Overview: the picker opens over it, and its close focuses it.
   const [gladiatorSection, setGladiatorSection] = useState(0);
   const [battlePlanRequest, setBattlePlanRequest] = useState(0);
-  const openBattlePlan = () => { setGladiatorSection(3); setBattlePlanRequest(n => n + 1); show('gladiator'); };
+  const openBattlePlan = () => { setGladiatorSection(PLAN_SECTION); setBattlePlanRequest(n => n + 1); show('gladiator'); };
   /** Patch 1.9.2: My gladiator is asked to show Plan a build (`CharacterPanel`'s `planRequested`) until it says it has. */
   const [planRequested, setPlanRequested] = useState(false);
   const planShown = useCallback(() => setPlanRequested(false), []);
@@ -1043,7 +1043,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const ownLocation = ownActor?.location ?? null;
   const openLooks = () => {
     setCosmeticsRequest(request => request + 1);
-    setGladiatorSection(3);
+    setGladiatorSection(PLAN_SECTION);
     show('gladiator');
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-looks-heading]')?.focus({ preventScroll: false }));
   };

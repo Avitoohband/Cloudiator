@@ -543,7 +543,7 @@ test.describe('A gladiator’s history from the live functions', () => {
     await expect(label).toHaveText(/^Page 2( of \d+)?$/);
     await expect(historyRows(menu).first()).toContainText(`vs Rival ${per + 1}`);
     // The other sections: their Section bar only, never the history's (30 rows here, more than a page).
-    for (const name of ['Overview', 'Level and stamina', 'Attributes and stats', 'Worn equipment']) {
+    for (const name of ['Overview', 'Level and stamina', 'Potions', 'Attributes and stats', 'Worn equipment']) {
       await openSection(menu, name);
       await expect(sectionBar(menu), name).toHaveCount(1);
       await expect(pagesBar(menu), name).toHaveCount(0);

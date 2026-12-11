@@ -55,6 +55,7 @@ import { xpView } from './xp-progress';
 import { WornEquipment } from './WornEquipment';
 import { StaminaPotionControl } from '../inventory/StaminaPotionControl';
 import { useStaminaDrink } from '../inventory/useStaminaDrink';
+import { PotionsSection } from './PotionsSection';
 import { useCompactLayout } from './useCompactLayout';
 import type { Viewer } from './useGameState';
 import styles from './CharacterPanel.module.css';
@@ -65,7 +66,8 @@ const title = (value: string) => value[0].toUpperCase() + value.slice(1);
 
 /** My gladiator's sections, in order (Patch 1.9 Task 33). */
 export const GLADIATOR_SECTIONS: readonly Section[] = [
-  { id: 'overview', name: 'Overview' }, { id: 'level', name: 'Level and stamina' }, { id: 'attributes', name: 'Attributes and stats' },
+  // 2.0.3 Potions place: its own section after Level and stamina (Avi approved the mockup, 2026-12-11).
+  { id: 'overview', name: 'Overview' }, { id: 'level', name: 'Level and stamina' }, { id: 'potions', name: 'Potions' }, { id: 'attributes', name: 'Attributes and stats' },
   { id: 'worn', name: 'Worn equipment' }, { id: 'history', name: 'History' },
 ];
 const HISTORY = GLADIATOR_SECTIONS.length - 1;
@@ -369,6 +371,9 @@ function OwnerSections({ owner, slotIndex, clock, fixture, stale, resting, onRet
           {owner.progressionCapAdjustment.removedGear && <p>Some gear was removed from your build. It’s still in Inventory.</p>}
           {owner.progressionCapAdjustment.canceledBuild && <p>Your planned build was cancelled. Review it in My gladiator.</p>}
         </div>}
+      </SectionBox>
+      <SectionBox id="potions" at={at}>
+        <PotionsSection owner={owner} gateway={gateway} refresh={refreshOwner} preview={fixture} nowMs={now} clock={clockMode} rules={rules} drinking={drinking} onPlan={spend} />
       </SectionBox>
       <SectionBox id="attributes" at={at}>
         <BuildFacts owner={owner} hints={hints} onPractice={onPractice} toSpend={pointsToSpend(owner)} onSpend={fixture ? undefined : spend} rules={rules} />

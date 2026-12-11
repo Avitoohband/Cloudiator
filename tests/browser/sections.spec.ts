@@ -10,7 +10,8 @@ import { ownerFixture } from '../fixtures/domain';
 // no paged list of its own also has the bottom bar "‹ Level and stamina · 3 of 5 · Worn equipment ›". The inventory grid and the shop grid
 // page whole rows: 24 tiles on a desktop panel (six columns), 15 on a phone (five). The fixture preview's demo bag holds 16 tiles.
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
-const SECTIONS = ['Overview', 'Level and stamina', 'Attributes and stats', 'Worn equipment', 'History'];
+// 2.0.3: Potions after Level and stamina (the approved Potions place mockup), so six sections.
+const SECTIONS = ['Overview', 'Level and stamina', 'Potions', 'Attributes and stats', 'Worn equipment', 'History'];
 
 async function openCamp(page: Page) {
   await quietArrivals(page.context());
@@ -28,14 +29,14 @@ const pageSize = (page: Page) => page.evaluate(() => (matchMedia('(hover: none),
 test.describe('named sections and paged grids (fixture preview)', () => {
   test.skip(production, 'The camp harness runs on the fixture preview only.');
 
-  test('My gladiator opens as five sections; the strip, its circles, the bottom bar and ← → move between them, each control in its section', async ({ page }, info) => {
+  test('My gladiator opens as six sections; the strip, its circles, the bottom bar and ← → move between them, each control in its section', async ({ page }, info) => {
     const phone = info.project.name === 'mobile';
     if (phone) await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
     const menu = await openMenu(page, 'My gladiator');
     const strip = sectionStrip(menu), bar = sectionBar(menu);
     await expect(shownSection(menu)).toHaveText('Overview');
-    await expect(circles(menu)).toHaveCount(5);
+    await expect(circles(menu)).toHaveCount(6);
     for (const [n, name] of SECTIONS.entries()) await expect(circles(menu).nth(n)).toHaveAccessibleName(`Go to section: ${name}`);
     await expect(circles(menu).first()).toHaveAttribute('aria-current', 'step');
     // The Overview: the name, the Title button, the class, the activity, gold and renown with the gold laurel (fix 3).
@@ -43,22 +44,29 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(menu.getByRole('button', { name: /^Title/ })).toBeVisible();
     const renown = menu.locator('dt').filter({ hasText: 'Renown' });
     await expect(renown.locator('[data-currency-icon="renown"]')).toBeVisible();
-    await expect(bar).toContainText('1 of 5');
+    await expect(bar).toContainText('1 of 6');
     await expect(bar.getByRole('button', { name: 'Previous section', exact: true })).toHaveAttribute('aria-disabled', 'true');
     // The bottom bar's Next: Level and stamina (the stamina and the XP bar); the strip's status says the section.
     await bar.getByRole('button', { name: 'Next section: Level and stamina', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Level and stamina');
-    await expect(strip.getByRole('status')).toHaveText('Level and stamina, section 2 of 5');
+    await expect(strip.getByRole('status')).toHaveText('Level and stamina, section 2 of 6');
     await expect(menu.getByRole('heading', { name: 'Aster', exact: true })).toBeHidden();
     await expect(menu.getByRole('progressbar', { name: 'Stamina', exact: true })).toBeVisible();
     await expect(menu.getByRole('progressbar', { name: 'Experience', exact: true })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Stamina', exact: true })).toBeVisible();
+    // 2.0.3: the bottom bar's Next: Potions, the stamina and health potions and the switch (which the preview cannot change).
+    await bar.getByRole('button', { name: 'Next section: Potions', exact: true }).click();
+    await expect(shownSection(menu)).toHaveText('Potions');
+    await expect(bar).toContainText('3 of 6');
+    await expect(menu.getByText('Your potions in one place. Your gladiator can drink both kinds by itself.', { exact: true })).toBeVisible();
+    await expect(menu.getByRole('switch', { name: /^Drink one by itself before an activity/ })).toBeDisabled();
+    await expect(menu.getByText('This preview cannot change it.', { exact: true })).toBeVisible();
     // The strip's next: Attributes and stats, with the attribute and stat help and ⚔ Practice fight. (A phone's strip has no ‹ ›, fix round 2
     // ruling: its circle goes there.)
     if (phone) await strip.getByRole('button', { name: 'Go to section: Attributes and stats', exact: true }).click();
     else await strip.getByRole('button', { name: 'Next section: Attributes and stats', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('Attributes and stats');
-    await expect(bar).toContainText('3 of 5');
+    await expect(bar).toContainText('4 of 6');
     await expect(menu.getByRole('region', { name: 'Attributes', exact: true })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Strength', exact: true })).toBeVisible();
     const practice = menu.getByRole('button', { name: /Practice fight/ });
@@ -69,7 +77,7 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await page.keyboard.press('ArrowRight');
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     await expect(menu).toBeFocused();
-    await expect(strip.getByRole('status')).toHaveText('Worn equipment, section 4 of 5');
+    await expect(strip.getByRole('status')).toHaveText('Worn equipment, section 5 of 6');
     await expect(menu.getByRole('region', { name: 'Worn equipment', exact: true })).toBeVisible();
     await expect(menu.getByRole('button', { name: /^Feet:/ })).toBeVisible();
     await page.keyboard.press('ArrowLeft');
@@ -77,9 +85,9 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await page.keyboard.press('ArrowRight');
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     // A circle: History, with the gladiator's own history and no section bar (its list pages with its own bar).
-    await circles(menu).nth(4).click();
+    await circles(menu).nth(5).click();
     await expect(shownSection(menu)).toHaveText('History');
-    await expect(circles(menu).nth(4)).toHaveAttribute('aria-current', 'step');
+    await expect(circles(menu).nth(5)).toHaveAttribute('aria-current', 'step');
     await expect(menu.getByRole('heading', { name: 'My history', exact: true })).toBeVisible();
     await expect(menu.getByRole('group', { name: 'Show history', exact: true })).toBeVisible();
     await expect(bar).toHaveCount(0);
@@ -170,19 +178,23 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 
-  test('a phone’s section strip is one line, and Attributes and stats fits above the bar on the 360 × 780 sheet', async ({ page }) => {
+  // 2.0.3: six sections leave the name too little room beside six 44 px circles, so on a phone the circles have their own row under the
+  // name (the approved Potions mockup's phone); the strip stays compact and Attributes and stats still fits above the bar.
+  test('a phone’s section strip: the name, then the circles in one row; Attributes and stats fits above the bar on the 360 × 780 sheet', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
     await openCamp(page);
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
     const strip = sectionStrip(menu);
     // One row: the name and the circles; no ‹ › on a phone (fix round 2 ruling: the bottom bar has Back and Next with the neighbours' names).
     await expect(strip.getByRole('button', { name: /^(Previous|Next) section/ })).toHaveCount(0);
-    await expect(sectionBar(menu).getByRole('button', { name: 'Previous section: Level and stamina', exact: true })).toBeVisible();
+    await expect(sectionBar(menu).getByRole('button', { name: 'Previous section: Potions', exact: true })).toBeVisible();
     await expect(sectionBar(menu).getByRole('button', { name: 'Next section: Worn equipment', exact: true })).toBeVisible();
     const middle = async (locator: Locator) => { const box = (await locator.boundingBox())!; return box.y + box.height / 2; };
-    const line = await middle(shownSection(menu));
-    for (const n of [0, 2, 4]) expect(Math.abs((await middle(circles(menu).nth(n))) - line)).toBeLessThan(6);
-    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(52);
+    const row = await middle(circles(menu).first()), name = (await shownSection(menu).boundingBox())!;
+    for (const n of [2, 5]) expect(Math.abs((await middle(circles(menu).nth(n))) - row)).toBeLessThan(2);
+    // The circles' row may tuck 3 px into the name's descender room.
+    expect(name.y + name.height).toBeLessThanOrEqual((await circles(menu).first().boundingBox())!.y + 3.5);
+    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(76);
     // The whole section (Attributes, Stats and Practice fight) above the bottom bar, with no scroll.
     const practice = menu.getByRole('button', { name: /Practice fight/ });
     expect((await practice.boundingBox())!.y + (await practice.boundingBox())!.height).toBeLessThanOrEqual((await sectionBar(menu).boundingBox())!.y);
@@ -192,13 +204,14 @@ test.describe('named sections and paged grids (fixture preview)', () => {
 
   // Task 33 fix round 2 (re-review I-1, the coordinator's rulings): on a phone the one-line strip is the section's name and its circles, each
   // circle a 44 px target (its dot may stay small) with its accessible name unchanged, and no ‹ ›. The name ellipsizes only when it does not
-  // fit: at 360 px "Worn equipment" and "Level and stamina" show at least eight characters.
-  for (const width of [320, 359, 360]) test(`on a phone the strip’s five circles are 44 px targets beside a readable section name (${width} × 780)`, async ({ page }) => {
+  // fit: at 360 px "Worn equipment" and "Level and stamina" show at least eight characters. 2.0.3: with six circles the name has its own row
+  // above them, so it shows whole.
+  for (const width of [320, 359, 360]) test(`on a phone the strip’s six circles are 44 px targets under a readable section name (${width} × 780)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     await openCamp(page);
     const menu = await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
     const strip = sectionStrip(menu);
-    await expect(circles(menu)).toHaveCount(5);
+    await expect(circles(menu)).toHaveCount(6);
     await expect(strip.getByRole('button', { name: /^(Previous|Next) section/ })).toHaveCount(0);
     const controls = SECTIONS.map(name => strip.getByRole('button', { name: `Go to section: ${name}`, exact: true }));
     const boxes: { x: number; y: number; width: number; height: number }[] = [];
@@ -208,15 +221,14 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       expect(box.height, await control.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(44);
       boxes.push(box);
     }
-    // The circles, left to right, none over another, on one line with the name before them.
+    // The circles, left to right, none over another, on one line under the name.
     for (let n = 1; n < boxes.length; n++) expect(boxes[n].x).toBeGreaterThanOrEqual(boxes[n - 1].x + boxes[n - 1].width - 0.5);
     const middles = boxes.map(box => box.y + box.height / 2);
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
     const name = (await shownSection(menu).boundingBox())!;
-    expect(name.x + name.width).toBeLessThanOrEqual(boxes[0].x + 0.5);
-    expect(Math.abs(name.y + name.height / 2 - middles[0])).toBeLessThan(6);
+    expect(name.y + name.height).toBeLessThanOrEqual(boxes[0].y + 3.5);
     expect(await shownSection(menu).evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis');
-    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(52);
+    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(76);
     expect(await noHorizontalScroll(page)).toBe(true);
     // At 320 px the ellipsis must leave the first word readable. The Task 33 eight-character check remains at 359/360 px.
     for (const section of ['Worn equipment', 'Level and stamina']) {
@@ -232,6 +244,23 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       }, width);
       expect(room.shown, `${section}: ${JSON.stringify(room)}`).toBeGreaterThanOrEqual(room.needed);
     }
+  });
+
+  // 2.0.3: Potions sits between two long names, so on a phone Back and Next both ellipsize and leave "3 of 6" its own room between them.
+  for (const width of [320, 360]) test(`on a phone the bottom bar's "3 of 6" stays clear of Back and Next between two long names (${width} × 780)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await openCamp(page);
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    const bar = sectionBar(menu);
+    const back = (await bar.getByRole('button', { name: 'Previous section: Level and stamina', exact: true }).boundingBox())!;
+    const next = (await bar.getByRole('button', { name: 'Next section: Attributes and stats', exact: true }).boundingBox())!;
+    const where = await bar.getByText('3 of 6', { exact: true }).evaluate(element => {
+      const range = document.createRange(); range.selectNodeContents(element);
+      const box = range.getBoundingClientRect(); return { left: box.left, right: box.right };
+    });
+    expect(where.left).toBeGreaterThanOrEqual(back.x + back.width + 4);
+    expect(where.right).toBeLessThanOrEqual(next.x - 4);
+    expect(await noHorizontalScroll(page)).toBe(true);
   });
 
   test('a wide touch tablet keeps the section arrows; only phone widths hide them', async ({ page }, info) => {
@@ -384,15 +413,15 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     await expect(menu.locator('[data-title-button]')).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(shownSection(menu)).toHaveText('Level and stamina');
-    await circles(menu).nth(2).click();
+    await circles(menu).nth(3).click();
     await expect(shownSection(menu)).toHaveText('Attributes and stats');
-    await sectionBar(menu).getByRole('button', { name: 'Previous section: Level and stamina', exact: true }).click();
-    await expect(shownSection(menu)).toHaveText('Level and stamina');
+    await sectionBar(menu).getByRole('button', { name: 'Previous section: Potions', exact: true }).click();
+    await expect(shownSection(menu)).toHaveText('Potions');
     // Back on Worn equipment a phone's picker is still open, focus goes back into it, and the section navigation waits for it again; the
     // desktop's closed on the click.
-    if (returnBy === 'circle') await circles(menu).nth(3).click();
+    if (returnBy === 'circle') await circles(menu).nth(4).click();
     else {
-      await circles(menu).nth(2).click();
+      await circles(menu).nth(3).click();
       if (returnBy === 'bar') await sectionBar(menu).getByRole('button', { name: 'Next section: Worn equipment', exact: true }).click();
       else { await menu.focus(); await page.keyboard.press('ArrowRight'); }
     }
@@ -512,7 +541,7 @@ test.describe('a desktop picker leaves the section navigation and Retry usable (
     await sectionBar(menu).getByRole('button', { name: 'Next section: History', exact: true }).click();
     await expect(shownSection(menu)).toHaveText('History');
     await expect(feet).toHaveCount(0);
-    await circles(menu).nth(3).click();
+    await circles(menu).nth(4).click();
     await expect(shownSection(menu)).toHaveText('Worn equipment');
     await feetSlot(menu).click();
     await expect(feet).toBeVisible();

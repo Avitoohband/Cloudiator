@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { WornEquipment } from '@/features/character/WornEquipment';
-import { CharacterPanel } from '@/features/character/CharacterPanel';
+import { CharacterPanel, PLAN_SECTION } from '@/features/character/CharacterPanel';
 import { useStatHints } from '@/features/character/stat-hints';
 import { revealCard } from '@/features/inventory/reveal-card';
 import { createDisplayClock } from '@/game/display-clock';
@@ -115,7 +115,7 @@ it('reveals the requested build-planner heading in local scroll units at 0.8 (me
   hooks.start();
   const owner = CharacterPanel({ viewer: 'player', session: { status: 'signed-out', userId: null, expiresAtMs: null }, owner: ownerFixture, ownerError: null,
     slotIndex: 0, clock: createDisplayClock(), gateway: createFixtureGateway(), fixture: true, previewFailed: false,
-    refreshOwner: async () => {}, onCreate() {}, section: 3, planRequested: true, onPlanShown: planner.callback });
+    refreshOwner: async () => {}, onCreate() {}, section: PLAN_SECTION, planRequested: true, onPlanShown: planner.callback });
   expect(isValidElement(owner)).toBe(true);
   const child = owner as ReactElement<Record<string, unknown>>;
   hooks.reset(); hooks.start();

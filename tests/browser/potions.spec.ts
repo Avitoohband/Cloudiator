@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { itemsFlow, potionOwner, selectItem, withinPhone, closeItemCard } from './items-flow';
+import { item, itemsFlow, potionOwner, selectItem, withinPhone, closeItemCard } from './items-flow';
 import { closeMenu, cornerChip, expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
 import { openSection, shownSection } from './section-helpers';
 
@@ -90,6 +90,49 @@ test.describe('potions through the live client transport', () => {
     await expect(menu).toContainText('You drank a stamina potion: +30 stamina. Stamina 94 / 104.');
     await expect(menu).toContainText('1 of 2 drunk this game day');
     expect(flow.commands).toEqual([{ kind: 'drink-stamina-potion', operationId: expect.any(String) }]);
+  });
+
+  // 2.0.3 Potions place (the approved mockup, 2026-12-11): My gladiator's own Potions section.
+  test('the Potions section: the switch posts its command and says it is on; the health share queues the plan with only it changed (potions)', async ({ page, context }) => {
+    const flow = await itemsFlow(context), current = flow.state.currentBuild; await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    await expect(menu).toContainText('Stamina potion ×10');
+    await expect(menu).toContainText('Health potion ×2');
+    const toggle = menu.getByRole('switch', { name: /^Drink one by itself before an activity/ });
+    await expect(toggle).not.toBeChecked();
+    await expect(menu.getByTestId('auto-stamina-state')).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(menu.getByTestId('auto-stamina-state')).toHaveText(/^On\. /);
+    expect(flow.commands).toEqual([{ kind: 'set-auto-stamina-potions', operationId: expect.any(String), enabled: true }]);
+    // The health potion share: the battle plan queued from the current build with only the share changed.
+    const share = menu.getByRole('combobox', { name: /^In a fight/ });
+    await expect(share).toHaveValue('40');
+    await share.selectOption('60');
+    await expect(menu.getByText('Saved. It counts from your next activity, as a battle plan change does.', { exact: true })).toBeVisible();
+    await expect(share).toHaveValue('60');
+    expect(flow.commands[1]).toEqual({ kind: 'queue-build', operationId: expect.any(String), expectedVersion: 1, classId: current.classId,
+      stance: current.stance, allocation: current.allocations, equipment: current.equipment, healthPotionBelow: 60 });
+    // Open Plan a build › goes to Worn equipment, where the battle plan shows the same share.
+    await menu.getByRole('button', { name: 'Open Plan a build', exact: true }).click();
+    await expect(shownSection(menu)).toHaveText('Worn equipment');
+    await expect(menu.getByRole('combobox', { name: 'Health potion', exact: true })).toHaveValue('60');
+    await closeMenu(page);
+  });
+
+  test('the Potions section says why the switch cannot drink: none held, or 2 of 2 drunk (potions)', async ({ page, context }) => {
+    const state = potionOwner();
+    state.autoStaminaPotions = true; state.inventory = state.inventory.filter(stack => stack.catalogId !== 'stamina-potion');
+    const flow = await itemsFlow(context, state); await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    await expect(menu.getByRole('switch', { name: /^Drink one by itself before an activity/ })).toBeChecked();
+    await expect(menu.getByTestId('auto-stamina-state')).toHaveText('You have no stamina potion, so your gladiator rests instead. Buy them from the Healer.');
+    await expect(menu.getByRole('button', { name: 'Drink · +30', exact: true })).toBeDisabled();
+    flow.state.inventory.push(item('stamina-potion', 2)); flow.state.staminaPotions!.drunkToday = 2; flow.live.setOwner(flow.state);
+    await closeMenu(page); await page.reload();
+    const again = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    await expect(again.getByTestId('auto-stamina-state')).toHaveText(/^2 of 2 drunk this game day: your gladiator rests instead until the next game day, at /);
+    expect(flow.commands).toEqual([]);
   });
 
   test("the health card's battle-plan link opens My gladiator at the build form, the focus on Health potion (potions)", async ({ page, context }) => {

@@ -1,0 +1,31 @@
+/* 2.0.3 Potions place: My gladiator's Potions section (the approved mockup, 2026-12-11). */
+.potions { display: grid; gap: 12px; }
+.intro { margin: 0; color: #cfc6b5; font-size: .9rem; }
+.card { padding: 12px; border: 1px solid #4a4030; border-radius: 8px; background: #1a1914; }
+.card > [data-stamina-potion] { margin-top: 0; padding: 0; border: 0; background: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.summary { flex: 1 1 9rem; min-width: 0; }
+.summary p { margin: 0; font-size: .85rem; }
+.switch { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding-top: 10px; border-top: 1px solid #3a3226; cursor: pointer; }
+/* The switch is drawn as the approved mockup's pill toggle; the whole label is its target. */
+.switch input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 2.6rem; height: 1.45rem; margin: 1px 0 0;
+  border: 1px solid #6b6250; border-radius: 999px; background: #3a3530; cursor: pointer; transition: background .15s, border-color .15s; }
+.switch input::before { content: ''; position: absolute; top: 2px; left: 2px; width: calc(1.45rem - 6px); height: calc(1.45rem - 6px);
+  border-radius: 50%; background: #d9d2c3; transition: transform .15s; }
+.switch input:checked { border-color: #57b98a; background: #3f9b6f; }
+.switch input:checked::before { transform: translateX(calc(2.6rem - 1.45rem)); background: #f3f7f2; }
+.switch input:disabled { opacity: .5; cursor: default; }
+.switch input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .switch input, .switch input::before { transition: none; } }
+.switch b { display: block; }
+.help { display: block; margin: 4px 0 0; color: #a3abbf; font-size: .8rem; }
+.state { margin: 8px 0 0; padding: 6px 9px; border-radius: 6px; font-size: .82rem; color: #9fe0c3; background: rgba(40, 110, 80, .18); border: 1px solid #2f6b52; }
+.state[data-tone='warn'] { color: #f6d9a0; background: rgba(130, 80, 20, .2); border-color: #c9893a; }
+.note { margin: 6px 0 0; font-size: .82rem; }
+.note:empty { display: none; }
+.note[data-tone='ok'] { color: #9fe0c3; }
+.share { display: flex; align-items: center; gap: 6px; font-size: .85rem; }
+.share select { min-height: 44px; }
+.link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--gold); font-size: .85rem;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

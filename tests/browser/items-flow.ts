@@ -65,6 +65,17 @@ export async function itemsFlow(context: BrowserContext, state = potionOwner(), 
         }
         state.inventory = state.inventory.filter(item => item.quantity > 0); piece.upgrade = upgrade;
         value = { itemId: piece.id, upgrade, salvageSpent: cost, salvageLeft: state.inventory.filter(item => item.catalogId === 'salvage' && item.reservation === null).reduce((n, item) => n + item.quantity, 0) };
+      } else if (command.kind === 'set-auto-stamina-potions') {
+        // 2.0.3 Potions place: the switch, a free change.
+        state.autoStaminaPotions = command.enabled;
+        value = { enabled: command.enabled, receivedAtMs: Date.now() };
+      } else if (command.kind === 'queue-build') {
+        // 2.0.3 Potions place: the health share queues the battle plan (a pending build from the next slot).
+        const { kind: _kind, operationId, expectedVersion: _version, allocation, ...rest } = command;
+        state.buildVersion += 1;
+        state.pendingBuild = { build: { ...state.currentBuild, ...rest, allocations: allocation, version: state.buildVersion },
+          effectiveSlotIndex: Math.floor(Date.now() / 4_800_000) + 1, reservedMoney: 0, reservedItemIds: [], operationId };
+        value = { buildVersion: state.buildVersion };
       } else throw new Error(`Unexpected item command: ${command.kind}`);
       answer = { ok: true, receiptId: randomUUID(), value }; receipts.set(command.operationId, answer); live.setOwner(state);
     }

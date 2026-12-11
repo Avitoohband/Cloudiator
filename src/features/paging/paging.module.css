@@ -340,6 +340,12 @@
     font-size: 14px;
   }
 
+  /* 2.0.3: between two long names (Potions: Level and stamina, Attributes and stats) each button ellipsizes before the place label. */
+  .back,
+  .next {
+    max-width: min(9.5rem, calc(50vw - 50px));
+  }
+
   .label {
     flex-direction: column;
   }
@@ -356,16 +362,24 @@
      bar have Back and Next with the neighbours' names; every section keeps its circles and ← →. Each circle is a 44 px target (its dot
      stays small inside), and the name ellipsizes only when it does not fit (its full text stays for assistive technology). Wider screens,
      including touch tablets, keep ‹ ›. */
+  /* 2.0.3 (Potions place): when the name has less than 6.5em beside the circles (My gladiator's six on a phone), the circles wrap to
+     their own row under the name, as the approved Potions mockup's phone has it, and keep their 44 px targets. */
   .strip {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'name dots';
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     column-gap: 0;
-    margin-bottom: 6px;
-    padding-bottom: 2px;
+    /* No space under the 44 px circle row: its dots sit in its middle, so the row itself leaves room above the line. */
+    margin-bottom: 0;
+    padding-bottom: 0;
   }
 
   .stripName {
+    flex: 1 1 6.5em;
     min-width: 0;
+    /* The circles' row may tuck 3 px into the name's descender room (their targets are transparent; their dots sit lower), so My
+       gladiator's sections still fit the 360 x 780 sheet with the circles on their own row. */
+    margin-bottom: -3px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -384,6 +398,7 @@
   }
 
   .strip .dots {
+    flex: none;
     height: 44px;
     margin: 0;
     gap: 0;

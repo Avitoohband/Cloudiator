@@ -8,7 +8,7 @@
     },
     {
       "id": "forge-materials",
-      "body": "Forge materials such as copper and iron will come from expeditions and other places. Use them at the Forge to upgrade weapons past +3, and upgrade armor there too, not only weapons. The higher an item's level, the more salvage it gives, and higher-level gear gives materials too. Salvaging an upgraded weapon gives back part of the materials spent on its upgrades, plus its salvage. Details come later.",
+      "body": "Weapons will go past +3 at the Forge, up to +6: +4 takes copper, and +5 and +6 take iron, along with salvage. Salvaging gear of level 15 and higher gives copper or iron, and level 25 to 30 expeditions, raids and dungeons sometimes drop them. The higher an item's level, the more salvage it gives. Salvaging an upgraded weapon gives back all the salvage its upgrades took and half of its copper and iron. Copper and iron stay with your gladiator: sell them at the shop, not on the Market. In the Arena a weapon still counts as at most +3. Armor upgrades come too, in their own update.",
       "patch": "2.1",
       "title": "Forge materials and armor upgrades"
     },

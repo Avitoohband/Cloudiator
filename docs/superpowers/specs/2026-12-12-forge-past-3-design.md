@@ -1,6 +1,6 @@
 # Forge past +3: copper, iron and salvage by level (2.1) — design
 
-Status: for Avi's approval, 2026-12-12 (decisions and mockup approved; builder check done). Patch 2.1. Idea 201 in the
+Status: **approved by Avi 2026-12-12** ("Approve"), with Claude's calls as written. Builder check done. Patch 2.1. Idea 201 in the
 [ideas log](2026-10-29-next-patch-ideas.md). Mockup (private page):
 https://claude.ai/artifact/2KmnRr2vREt8tXFe1FhVzc (source in the parent
 `logs/forge-past-3-20261212/mockup/`).

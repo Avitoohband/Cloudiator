@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DrinkStaminaCommand, DrinkStaminaValue } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -45,5 +45,13 @@ export function useStaminaDrink(owner: OwnerState, gateway: GameGateway, refresh
     } finally { sending.current = false; if (mounted.current) setBusy(false); }
     return null;
   }
-  return { busy, message, error, retry, drink };
+  /**
+   * 2.0.3 final review I3: forgets a settled drink's words and its kept attempt, so the next press is a new drink (the stamina notice calls this
+   * when its notice is closed or its slot has passed). Never while a drink is on its way.
+   */
+  const reset = useCallback(() => {
+    if (sending.current) return;
+    attempt.current = null; setMessage(''); setError(''); setRetry(false);
+  }, []);
+  return { busy, message, error, retry, drink, reset };
 }

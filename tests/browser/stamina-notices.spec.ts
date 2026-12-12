@@ -94,7 +94,7 @@ const live_ = (context: BrowserContext, owner: OwnerState) => routeAndSeed(conte
  * 2.0.3: the server's stamina drink, as the Edge function answers it: +30 (up to the maximum), one potion fewer, one more drunk this game
  * day, and the owner reread shows it. With `refuse`, another tab already drank the second one: the reread shows 2 drunk.
  */
-async function serveDrinks(context: BrowserContext, live: LiveTransport, owner: OwnerState, refuse?: 'daily-limit') {
+async function serveDrinks(context: BrowserContext, live: LiveTransport, owner: OwnerState, refuse?: 'daily-limit' | 'network-once') {
   const drinks: unknown[] = [];
   await context.route(`${SUPABASE_URL}/functions/v1/game-command`, async route => {
     const request = route.request();
@@ -102,9 +102,11 @@ async function serveDrinks(context: BrowserContext, live: LiveTransport, owner: 
     const command = request.postDataJSON() as { kind: string };
     if (command.kind !== 'drink-stamina-potion') return route.fallback();
     drinks.push(command);
+    // Final review I3: the first drink is lost on the way (no reply), the next ones are served.
+    if (refuse === 'network-once' && drinks.length === 1) return route.abort('failed');
     const reply = (body: unknown) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json',
       body: JSON.stringify(body) });
-    if (refuse) {
+    if (refuse === 'daily-limit') {
       owner.staminaPotions = { ...owner.staminaPotions!, drunkToday: 2 };
       live.setOwner(structuredClone(owner));
       return reply({ ok: false, code: refuse });
@@ -377,18 +379,62 @@ test.describe('stamina notices', () => {
     await expect(notice(page)).toHaveText('');
   });
 
-  test('drinks from the resting pop-up: the rest goes on, ready for the next activity (2.0.3)', async ({ page, context }) => {
+  // Final review C1 (Avi, 2026-12-11: "No Drink there"): a rest refills stamina to the maximum when it ends, so a drink there would only use a
+  // potion and a daily drink. The pop-up says the refill instead.
+  test('the resting pop-up offers no Drink: it says the rest refills stamina (2.0.3)', async ({ page, context }) => {
     const resting = restingInstead(AFTERNOON_SLOT);
     const owner = withPotions(resting.owner);
-    const live = await routeAndSeed(context, { owner, rests: resting.rests });
-    const drinks = await serveDrinks(context, live, owner);
+    await routeAndSeed(context, { owner, rests: resting.rests });
     await openCamp(page, AFTERNOON);
-    await expect(popup(page)).toContainText('3 stamina potions · 0 of 2 drunk this game day');
-    await drinkButton(popup(page)).click();
-    await expect(popup(page).locator('p'))
-      .toHaveText('You drank a stamina potion: +30 stamina. Stamina 42 / 104. Aster rests until this part ends and is ready for the next activity.');
-    expect(drinks).toHaveLength(1);
-    await expect(popup(page).getByRole('button', { name: 'Open schedule', exact: true })).toHaveCount(0);
+    await expect(popup(page).locator('p')).toHaveText('Aster is resting instead of the Woodland Path expedition: not enough stamina (had 12, needed 30).');
+    await expect(popup(page)).toContainText('Stamina refills to 104 when it ends: +92');
+    await expect(drinkButton(popup(page))).toHaveCount(0);
+    await expect(popup(page)).not.toContainText('drunk this game day');
+    await expect(popup(page).getByRole('button', { name: 'Open schedule', exact: true })).toBeVisible();
+  });
+
+  // Final review I2: a drink sent by keyboard whose button leaves gives the focus to the notice's words, not to the page.
+  test('a drink sent by keyboard leaves the focus on the notice (2.0.3)', async ({ page, context }) => {
+    const owner = withPotions(aster(12));
+    const live = await live_(context, owner);
+    await serveDrinks(context, live, owner);
+    await openCamp(page, MORNING);
+    // Reached by Shift+Tab from Open schedule, so the button shows its focus ring (:focus-visible): the drink is sent by keyboard.
+    await notice(page).getByRole('button', { name: 'Open schedule', exact: true }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(drinkButton(notice(page))).toBeFocused();
+    expect(await drinkButton(notice(page)).evaluate(element => element.matches(':focus-visible'))).toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(notice(page).locator('p')).toHaveText('You drank a stamina potion: +30 stamina. Stamina 42 / 104. Your next Expedition will run.');
+    await expect(notice(page).locator('p')).toBeFocused();
+  });
+
+  // Final review I3: a drink's error and its retry belong to the notice it was pressed on. A later slot's notice starts clean, and its drink is
+  // a new one (never the earlier receipt replayed).
+  test('an unconfirmed drink stays with its notice: the next slot\'s notice starts clean (2.0.3)', async ({ page, context }) => {
+    const both = (state: OwnerState) => { state.schedule = { ...state.schedule, afternoon: { kind: 'expedition', expeditionId: 'woodland' },
+      evening: { kind: 'expedition', expeditionId: 'woodland' } } as OwnerState['schedule']; };
+    const owner = withPotions(aster(12, MORNING_SLOT, both));
+    const live = await live_(context, owner);
+    const drinks = await serveDrinks(context, live, owner, 'network-once');
+    await openCamp(page, MORNING);
+    await drinkButton(notice(page)).click();
+    await expect(notice(page).locator('[data-stamina-error]')).toBeVisible();
+    await notice(page).getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect(notice(page)).toHaveText('');
+    // The afternoon starts: the world has moved on, and the evening's Expedition will not run either.
+    const later = withPotions(aster(12, AFTERNOON_SLOT, both));
+    Object.assign(owner, later);
+    live.setOwner(structuredClone(owner));
+    await hold(page, AFTERNOON);
+    await page.waitForTimeout(2_100);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(notice(page).locator('p')).toHaveText('Not enough stamina for your next Expedition (starts in 55 min). Your gladiator will rest instead.');
+    await expect(notice(page).locator('[data-stamina-error]')).toHaveCount(0);
+    await drinkButton(notice(page)).click();
+    await expect(notice(page).locator('p')).toHaveText('You drank a stamina potion: +30 stamina. Stamina 42 / 104. Your next Expedition will run.');
+    expect(drinks).toHaveLength(2);
+    expect((drinks[1] as { operationId: string }).operationId).not.toBe((drinks[0] as { operationId: string }).operationId);
   });
 
   test('offers no Drink without a potion, after 2 this game day, or on the Training limit (2.0.3)', async ({ page, context }) => {

@@ -26,6 +26,11 @@ the part back". Three places where the player has to go round the houses to do a
    - If one potion is not enough, the next-slot notice keeps warning (its text comes from the fresh stamina) and offers
      another drink while the day allows.
    - With Drink one by itself switched on, the next-slot notice already stays away when he will drink; nothing changes.
+   - **Superseded 2026-12-11 (final review C1): Avi chose "No Drink there (Recommended)" for the resting pop-up.** A rest
+     refills stamina to the maximum when its part ends, so a drink there only spends a potion and one of the day's two
+     drinks. The pop-up keeps Open schedule and says "Stamina refills to M when it ends: +G" under its words; only the
+     next-slot notice offers Drink. **Final review I1:** that notice offers it only while the drinks still allowed (the
+     potions held, up to the day's two) can bring the stamina to what the activity needs.
 2. **Attributes and stats.** Under the attribute rows there is always a row: "N points to spend" with **Spend points ›**
    while points wait (today's row), otherwise "Change where your points go" with **Plan a build ›**. Both open Plan a
    build (Worn equipment), as Spend points does today. Not in the fixture preview (as today).

@@ -63,7 +63,7 @@ export function slotMark(verdict: PartVerdict, choice: RotationSlotChoice, rules
  */
 export function nextSlotNotice({ verdicts, day, nowMs, dismissed, rules = RULES_V2 }: {
   verdicts: Record<Phase, PartVerdict>; day: Schedule; nowMs: number; dismissed: ReadonlySet<number>; rules?: Rules;
-}): { slot: number; text: string; reason: 'stamina' | 'limit'; activity: string } | null {
+}): { slot: number; text: string; reason: 'stamina' | 'limit'; activity: string; needs: number | null; has: number | null } | null {
   if (!Number.isFinite(nowMs) || nowMs < 0) return null;
   const slot = Math.floor(nowMs / SLOT_MS) + 1;
   if (dismissed.has(slot)) return null;
@@ -72,8 +72,10 @@ export function nextSlotNotice({ verdicts, day, nowMs, dismissed, rules = RULES_
   if (!verdict || verdict.kind === 'runs' || verdict.kind === 'potion' || !choice || choice.kind === 'rest') return null;
   const minutes = Math.max(1, Math.ceil((slot * SLOT_MS - nowMs) / MINUTE_MS));
   const what = KIND[choice.kind];
-  // 2.0.3 Quicker buttons: `reason` says whether a stamina potion helps (stamina only); `activity` names it after a drink.
-  return { slot, reason: verdict.kind === 'stamina' ? 'stamina' : 'limit', activity: what, text: verdict.kind === 'stamina'
+  // 2.0.3 Quicker buttons: `reason` says whether a stamina potion helps (stamina only); `activity` names it after a drink; `needs` and `has`
+  // (stamina only) say whether the drinks still allowed can cover the gap (final review I1).
+  const numbers = verdict.kind === 'stamina' ? { needs: verdict.needs, has: verdict.has } : { needs: null, has: null };
+  return { slot, reason: verdict.kind === 'stamina' ? 'stamina' : 'limit', activity: what, ...numbers, text: verdict.kind === 'stamina'
     ? `Not enough stamina for your next ${what} (starts in ${minutes} min). Your gladiator will rest instead.`
     : `Training limit reached: your next ${what} (starts in ${minutes} min) will be a Rest (${limitOf(rules)} a game day).` };
 }

@@ -995,8 +995,8 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const runningRest = useRunningRest(viewer === 'player' && reads ? reads : NO_OWNER_READS, viewer === 'player' && owner ? owner : NO_ACTIVITY, runningSlot);
   const restingPopup = owner && viewer === 'player' ? restingNowPopup({ rested: runningRest, name: owner.name, slot: runningSlot, had: owner.stamina.current,
     needed: runningRest && ownCosts ? ownCosts[runningRest.planned] ?? null : null, dismissed: dismissedNow }, game.rules) : null;
-  // 2.0.3 Quicker buttons: `OwnerStaminaNotices` lays both out with Drink a stamina potion; they stay empty under a scene, a practice fight
-  // or the away summary.
+  // 2.0.3 Quicker buttons: `OwnerStaminaNotices` lays both out (Drink a stamina potion on the next slot's notice); they stay empty under a
+  // scene, a practice fight or the away summary.
   const staminaHidden = scene !== null || practising || summaryOpen;
 
   const press = useRef<{ x: number; y: number } | null>(null);

@@ -120,7 +120,7 @@ If your gladiator cannot afford an activity, that slot becomes Rest, unless the 
 
 In Potions, after the Potions place sentences, add:
 
-When a stamina notice says your next activity will not run, or that your gladiator is resting instead, press Drink a stamina potion on it. The notice shows how many you have and how many you drank this game day, then says what the drink changed.
+When the stamina notice says your next activity will not run, and a stamina potion can still make it run, press Drink a stamina potion on it. The notice shows how many you have and how many you drank this game day, then says what the drink changed.
 
 In Classes and attributes, after "In My gladiator, hover, focus or tap an attribute or stat to read what it means and what changes it.", add:
 

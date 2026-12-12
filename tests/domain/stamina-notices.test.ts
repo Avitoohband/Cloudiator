@@ -119,11 +119,11 @@ describe('the notice', () => {
   const verdicts = { afternoon: { kind: 'stamina', needs: 30, has: 12 }, evening: { kind: 'runs', after: 104 }, morning: null } as const;
   it("names the next slot's activity, when it starts and that the gladiator will rest instead", () => {
     expect(nextSlotNotice({ verdicts, day, nowMs: morning, dismissed: new Set() })).toEqual({ slot: AFTERNOON_SLOT,
-      text: 'Not enough stamina for your next Expedition (starts in 55 min). Your gladiator will rest instead.', reason: 'stamina', activity: 'Expedition' });
+      text: 'Not enough stamina for your next Expedition (starts in 55 min). Your gladiator will rest instead.', reason: 'stamina', activity: 'Expedition', needs: 30, has: 12 });
     const limit = nextSlotNotice({ verdicts: { ...verdicts, afternoon: { kind: 'limit' } }, day: trainingDay, nowMs: morning, dismissed: new Set(), rules: RULES_V2 });
     expect(limit?.text).toBe('Training limit reached: your next Training (starts in 55 min) will be a Rest (2 a game day).');
     // 2.0.3 Quicker buttons: the reason says whether a stamina potion can help (only for stamina), the activity names it after a drink.
-    expect(limit).toMatchObject({ reason: 'limit', activity: 'Training' });
+    expect(limit).toMatchObject({ reason: 'limit', activity: 'Training', needs: null, has: null });
   });
 
   it('shows once per slot: a dismissal lasts for that slot, and the next slot that will not run gets its own', () => {
@@ -132,7 +132,7 @@ describe('the notice', () => {
     const evening = nextSlotNotice({ verdicts: { ...verdicts, evening: { kind: 'stamina', needs: 25, has: 4 } }, day: { ...day, evening: { kind: 'arena' } },
       nowMs: afternoon, dismissed: new Set([AFTERNOON_SLOT]) });
     expect(evening).toEqual({ slot: EVENING_SLOT, text: 'Not enough stamina for your next Arena (starts in 55 min). Your gladiator will rest instead.',
-      reason: 'stamina', activity: 'Arena' });
+      reason: 'stamina', activity: 'Arena', needs: 25, has: 4 });
   });
 
   it('shows nothing when the next slot runs or cannot be known', () => {

@@ -16,6 +16,13 @@ In **Collections**, choose a sword, axe, spear or bow and press **Try this look*
 - **Armor and weapon dyes** last 30 days. One costs $0.99 or 200 renown. A pack of three costs $1.99. Armor dye covers the worn headpiece, body, boots and shield together. The regular weapon has its own color choice. The 11 colors are Bronze, Silver, White, Black, Blue, Platinum, Gold, Crimson, Jade, Violet and Emerald. Original clears the preview.
 - **Pet dyes** cost $1.99 per permanent color for that pet. Keep the coat markings, face and accessories readable. The pet is earned or acquired separately.
 
+## Decided 16 December 2026 (Avi)
+
+- **Dye packs ($1.99):** the game chooses the colors, in four themed packs of three dyes: Metals (Bronze, Silver, Gold), Royal (Platinum, Crimson, Violet), Nature (Jade, Emerald, Blue) and Night and day (Black, White, Silver). Avi: "3 dyes, the system chose the colors, there would be few packs of 3 dyes." Each dye is used when the player chooses and lasts 30 days from then (Claude's reading of the offered option).
+- **The same color again adds 30 days** to the time still running.
+- **Showing the weapon and shield over a full-body skin:** an eye icon on the weapon line and on the shield line in Cosmetics. When it is on, that piece shows over the full-body skin, with its weapon skin and dyes. Armor dye on head, body and boots shows only when the armor shows. Avi: "option to choose in menu, some plays would like to show their weapon, weapon skin or dye, there could be an eye icon on the on that skin\dye in the cosmetic menu which toggle it", then "Weapon and shield".
+- **Codes can give dyes** (one dye, 30 days from when it is used) as well as weapon skins and pet colors.
+
 ## Pet availability
 
 All 30 coat designs are included in the 2.0.3 art handoff. Only offer a color when its pet is available. The last three rows are labeled as concepts in the preview. Their pets retain Claude’s 2.1 schedule, so their 15 colors wait for those releases.

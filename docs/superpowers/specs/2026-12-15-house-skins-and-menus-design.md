@@ -15,7 +15,7 @@ In **Supporter shop → Home**, choose Firebird Villa, Frostglass Keep or Wildth
 | Great hall · 150 gold | 6 | Sun tower and pennant | Crystal spire | Leaf turret |
 
 - Keep one shared camp entrance. Show the personalized exterior and cutaway when the home opens. The existing [Home rules](2026-11-26-homes-design.md) still govern building, gold costs, trophy capacity, placement, privacy and invitations.
-- A skin covers all three tiers. An upgrade keeps the selected look, mixed pieces and placed trophies without a second purchase. Trying a tier only changes the preview. Skin ownership grants no room upgrade, extra stand, stat or reward. The shop sells cosmetics. Prices and whether individual pieces are sold separately remain open.
+- A skin covers all three tiers. An upgrade keeps the selected look, mixed pieces and placed trophies without a second purchase. Trying a tier only changes the preview. Skin ownership grants no room upgrade, extra stand, stat or reward. The shop sells cosmetics. *Decided 16 Dec 2026 (Avi):* each style costs **$4.99** and covers all three tiers and every piece; pieces are not sold separately. Codes can give a house skin.
 - **My home** has Room, Trophies and Guests. An invited guest can inspect trophies and see the owner asleep when the owner is resting at home. This replaces the previous empty guest cot in that case. Use the actual home sleep placement, never the inactivity flag. Keep the cot empty when the owner is away. The sample Resting toggle and sample invitations are preview controls only.
 
 ## Menu coverage for implementation

@@ -5,6 +5,7 @@ import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearan
 import { isSkinId, SKINS } from '@domain/skins';
 import manifest from '../../public/assets/manifest.json' with { type: 'json' };
 import type { ActionId, AssetManifest, Direction, MapData, MapStation } from './assets';
+import { gearRecord, type GearRecord, type GearSlot } from './gear-looks';
 import { crowding, spreadOut } from './crowd';
 import { spectatorSpots, type SpectatorSpot } from './tournament-camp';
 
@@ -181,22 +182,42 @@ export function layersFor(silhouettes: readonly string[], appearance: Appearance
   const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
   const costume = skinLayerFor(appearance, skin);
   if (costume) return skinLook(appearance, costume, skinHeadFor(skin));
-  const mapped = new Set(silhouettes.map(equipmentLayer).filter((id): id is string => !!id));
-  const has = (id: string) => mapped.has(id);
-  const weapon = WEAPON_LAYERS.find(has);
+  // Tier gear (levels 15-30) draws its own layer and wins its slot over a generic piece; every other id keeps its generic layer.
+  const tier: Partial<Record<GearSlot, GearRecord>> = {};
+  const generic: string[] = [];
+  for (const silhouette of silhouettes) {
+    const record = gearRecord(silhouette);
+    if (!record) { const id = equipmentLayer(silhouette); if (id) generic.push(id); } else tier[record.slot] ??= record;
+  }
+  const has = (id: string) => generic.includes(id);
+  const genericWeapon = WEAPON_LAYERS.find(has);
   const armor = has('armor-heavy') ? 'armor-heavy' : has('armor-light') ? 'armor-light' : null;
   const head = has('head-helmet') ? 'head-helmet' : has('head-hood') ? 'head-hood' : null;
-  const twoHanded = weapon === 'weapon-spear' || weapon === 'weapon-bow';
-  const wanted = new Set([female ? 'body-female' : 'body', female ? 'cloth-female' : 'cloth', 'accent', 'held']);
-  if (!head && hair) wanted.add(hair);
-  if (head === 'head-helmet') wanted.add('head-helmet-crest');
-  for (const id of [weapon, armor, head]) if (id) wanted.add(id);
-  if (has('offhand-shield') && !twoHanded) wanted.add('offhand-shield');
-  return LAYER_ORDER.filter(id => wanted.has(id));
+  const twoHanded = tier.weapon ? tier.weapon.hands === 2 : genericWeapon === 'weapon-spear' || genericWeapon === 'weapon-bow';
+  const tierShield = tier.offHand && !twoHanded ? tier.offHand.layer : null;
+  const genericShield = !tier.offHand && has('offhand-shield') && !twoHanded ? 'offhand-shield' : null;
+  const out = [female ? 'body-female' : 'body', female ? 'cloth-female' : 'cloth'];
+  if (!head && !tier.head && hair) out.push(hair);
+  if (tier.feet && !armor) out.push(tier.feet.layer);
+  if (armor) out.push(armor);
+  if (!tier.body) out.push('accent');
+  if (tier.feet && armor) out.push(tier.feet.layer);
+  if (tier.body) out.push(tier.body.layer);
+  if (tier.head) out.push(tier.head.layer);
+  else if (head) out.push(head, ...(head === 'head-helmet' ? ['head-helmet-crest'] : []));
+  if (tierShield) out.push(tierShield);
+  const weapon = tier.weapon?.layer ?? genericWeapon;
+  if (weapon) out.push(weapon);
+  if (genericShield) out.push(genericShield);
+  out.push('held');
+  return out;
 }
 
 /** What a gladiator takes off to sleep: body armor, hood, helmet and its crest (Patch 1.9). Weapons and shield stay: their sleep frames are empty. */
 export const SLEEP_HIDDEN_LAYERS: ReadonlySet<string> = new Set(['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest']);
+
+/** Tier gear slots taken off in bed, like `SLEEP_HIDDEN_LAYERS`; a tier weapon and shield stay (their sleep frames are empty). */
+const SLEEP_TIER_SLOTS: ReadonlySet<GearSlot> = new Set(['head', 'body', 'feet']);
 
 /**
  * The layers drawn asleep: `layersFor` of the gear without what `SLEEP_HIDDEN_LAYERS` names, so the hair comes back with no head gear.
@@ -205,14 +226,30 @@ export const SLEEP_HIDDEN_LAYERS: ReadonlySet<string> = new Set(['armor-light', 
 export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown): string[] {
   const costume = skinLayerFor(appearance, skin);
   if (costume) return skinLook(appearance, costume, null);
-  return layersFor(silhouettes.filter(silhouette => !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '')), appearance, skin);
+  return layersFor(silhouettes.filter(silhouette => {
+    const tier = gearRecord(silhouette);
+    return tier ? !SLEEP_TIER_SLOTS.has(tier.slot) : !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '');
+  }), appearance, skin);
 }
 
 type LayerLook = { layers: readonly string[]; sleepLayers: readonly string[] };
 
-/** Every layer a scene makes a sprite for, in manifest order: awake and asleep looks together (a scene shows one set at a time). */
+/**
+ * Every layer a scene makes a sprite for: awake and asleep looks together (a scene shows one set at a time). The awake layers keep
+ * their draw order; a sleep-only layer (the hair, under head gear) goes right after the layer that precedes it in the sleep look.
+ */
 export function spriteLayers(look: LayerLook): string[] {
-  return LAYER_ORDER.filter(id => look.layers.includes(id) || look.sleepLayers.includes(id));
+  const all = [...new Set(look.layers)];
+  look.sleepLayers.forEach((id, i) => {
+    if (all.includes(id)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j -= 1) {
+      const before = all.indexOf(look.sleepLayers[j]);
+      if (before >= 0) { at = before + 1; break; }
+    }
+    all.splice(at, 0, id);
+  });
+  return all;
 }
 
 /** The layers to show for an action: the sleeping look while it sleeps (Sit and Eat keep the gear), else the awake look. */

@@ -279,7 +279,7 @@ const CHRISTMAS = {
 };
 
 /** A Christmas skin's clothes: the concept's own painter (a cloak at the back, boot trims, long or short sleeves, a lantern). */
-function christmasCostume(id, figure) {
+function christmasCostume(id, figure, armed = false) {
   const style = CHRISTMAS[id];
   const top = tunic(style.top, { skirt: 0, sleeves: 0 });
   const flare = figure === 'female' ? 0.8 : 0;
@@ -354,9 +354,11 @@ function christmasCostume(id, figure) {
 
     if (style.lantern) {
       // In the near hand while the arm hangs (stand, walk); hung at the belt otherwise (work, fights, sitting).
-      const hanging = !pose.held && !pose.rotate && p.nearHand[1] > p.hip[1] - 2 && pose.weapon !== 'stowed' && Math.abs(p.nearHand[0] - p.nearHip[0]) < 6;
+      const occupied = armed && pose.weapon === 'hand';
+      const hanging = !occupied && !pose.held && !pose.rotate && p.nearHand[1] > p.hip[1] - 2 && pose.weapon !== 'stowed' && Math.abs(p.nearHand[0] - p.nearHip[0]) < 6;
       part(hanging ? 'nearArm' : 'torso', c => {
-        const at = hanging ? add(p.nearHand, [0, 3.2]) : offset(offset(p.nearHip, across, 1.5), up, -2.4);
+        // Hang it from the outer hip when armed, clear of the pommel.
+        const at = hanging ? add(p.nearHand, [0, 3.2]) : offset(offset(p.nearHip, across, occupied ? 5.2 : 1.5), up, occupied ? -4 : -2.4);
         const pt = (x, y) => add(at, [x, y]);
         c.paint(line(pt(0, -3.2), pt(0, -2.2)), 'wood3');
         c.stamp(mask().polygon([pt(-1.6, -2), pt(1.6, -2), pt(1.8, 1.8), pt(-1.8, 1.8)]), (x, y, mk) => {
@@ -378,6 +380,8 @@ const PAINTER_OF = {
 export const COSTUME_LAYERS = Object.fromEntries(Object.keys(PAINTER_OF).map(id => [id, { male: `skin-${id}`, female: `skin-${id}-female` }]));
 export const COSTUME_PAINTERS = Object.fromEntries(Object.entries(COSTUME_LAYERS).flatMap(([id, figures]) =>
   Object.entries(figures).map(([figure, layer]) => [layer, PAINTER_OF[id](id, figure)])));
+export const BELTED_WATCH = Object.fromEntries(['male', 'female'].map(figure =>
+  [figure, christmasCostume('yule-night-watch', figure, true)]));
 /** A skin's head piece (manifest `skinHeads`): its layer, and whether it is drawn in place of the hair (the hood) or over it. */
 export const SKIN_HEADS = Object.fromEntries(Object.entries(CHRISTMAS).filter(([, style]) => style.head)
   .map(([id, { head }]) => [id, { layer: head.layer, hidesHair: head.hidesHair }]));

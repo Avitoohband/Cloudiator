@@ -573,22 +573,27 @@ function drawBow(c, grip, axis, drawFrom, arrow) {
   }
 }
 
-function stowedGrip(ctx, kind) {
+function stowedGrip(ctx, kind, costume) {
   const { p, side } = ctx;
+  if (costume) {
+    if (kind === 'sword') return [add(p.neck, [-10, -3]), 34];
+    if (kind === 'bow') return [add(p.neck, [-8, 5]), 208];
+    return [add(p.neck, [-6, 5]), kind === 'axe' ? 216 : 210];
+  }
   if (kind === 'sword') return [add(p.nearShoulder, [side * 0.6, -3]), side < 0 ? 32 : -32];
   if (kind === 'axe') return [add(p.neck, [-side * 2.5, 5]), 196];
   if (kind === 'spear') return [add(p.neck, [-side * 1.5, 6]), 202];
   return [add(p.neck, [-side * 1.5, 5]), 205];
 }
 
-export function weapon(kind) {
+export function weapon(kind, costume = false) {
   return ctx => {
     const { p, pose, part, view } = ctx;
     const mode = pose.weapon;
     if (mode === 'none') return;
     if (kind === 'bow') {
       if (mode === 'stowed') {
-        const [g, axis] = stowedGrip(ctx, 'bow');
+        const [g, axis] = stowedGrip(ctx, 'bow', costume);
         part('back', c => drawBow(c, g, axis, null, null));
       } else if (mode === 'dropped') {
         part('back', c => drawBow(c, [48, GROUND - 2], 90, null, null));
@@ -596,18 +601,28 @@ export function weapon(kind) {
         const phase = pose.bow;
         const drawFrom = phase === 'nock' || phase === 'draw' ? p.nearHand : null;
         const arrow = drawFrom ? [p.nearHand, norm(sub(p.farHand, p.nearHand))] : null;
-        part(view === 'front' ? 'shield' : 'farArm', c => drawBow(c, p.farHand, 180, drawFrom, arrow));
+        if (costume && view === 'back') {
+          // Extend the far arm to the outside of the cloak on a rear turn.
+          const hand = [Math.min(p.farHand[0] - 5, p.neck[0] - 9), p.farHand[1]];
+          part('farArm', c => {
+            c.stamp(m().limb(...p.farElbow, ...hand, 3, 3), dim(RAMP.leather));
+            drawBow(c, hand, 0, null, null);
+            c.stamp(m().ellipse(...hand, 1.7, 1.6), dim(RAMP.leather));
+          });
+        } else part(view === 'front' ? 'shield' : 'farArm', c => drawBow(c, p.farHand, 180, drawFrom, arrow));
       }
       return;
     }
     if (mode === 'stowed') {
-      const [g, ang] = stowedGrip(ctx, kind);
+      const [g, ang] = stowedGrip(ctx, kind, costume);
       part('back', c => drawBlade(c, g, ang, kind));
     } else if (mode === 'dropped') {
       // The axe head spreads across the shaft; lift it so the head's outline stays inside the frame.
       part('back', c => drawBlade(c, kind === 'spear' ? [36, GROUND - 1] : [42, GROUND - (kind === 'axe' ? 4 : 1)], 90, kind));
     } else {
-      part('weapon', c => drawBlade(c, p.nearHand, pose.weaponAngle, kind));
+      const carry = costume && pose.nearArm[0] <= 20 && pose.weaponAngle >= 160;
+      const angle = carry ? (view === 'back' ? 150 : 210) + (pose.weaponAngle - 176) * 0.5 : pose.weaponAngle;
+      part('weapon', c => drawBlade(c, p.nearHand, angle, kind));
     }
   };
 }
@@ -622,7 +637,7 @@ export const tool = kind => ctx => {
 };
 
 // ---------------------------------------------------------------- shield
-export function shield(face = RAMP.teal, rim = RAMP.gold, size = 1) {
+export function shield(face = RAMP.teal, rim = RAMP.gold, size = 1, costume = false) {
   return ctx => {
     const { p, pose, part, view } = ctx;
     const mode = pose.offhand;
@@ -638,18 +653,19 @@ export function shield(face = RAMP.teal, rim = RAMP.gold, size = 1) {
       c.paint(m().line(cx - rx + 1.5, cy, cx + rx - 1.5, cy, 1), 'leather3');
     };
     if (mode === 'back') {
-      const cx = p.neck[0] - ctx.side * 0.5;
+      const cx = p.neck[0] - ctx.side * (costume ? 10 : 0.5);
       const cy = p.neck[1] + 6;
       part('back', c => (view === 'back' ? paintFace(c, cx, cy, 4.6 * size, 6 * size) : paintBack(c, cx, cy, 4.6 * size, 6 * size)));
       return;
     }
     if (mode === 'dropped') {
-      part('back', c => paintFace(c, 22, GROUND - 2.5, 5.5 * size, 2.6 * size));
+      part('back', c => paintFace(c, costume ? 11 : 22, GROUND - (costume ? 14 : 2.5), 5.5 * size, 2.6 * size));
       return;
     }
     const raised = mode === 'raised';
     // From behind the shield hangs beside the far hand, pushed outward so its rim stays visible.
-    const cx = p.farHand[0] + (view === 'back' ? -3 : raised ? 2 : 1.5);
+    const cx = costume && view === 'back' ? Math.min(p.neck[0] - 8, p.farHand[0] - 6)
+      : p.farHand[0] + (view === 'back' ? -3 : raised ? 2 : 1.5);
     const cy = p.farHand[1] + (raised ? -2 : 0.5);
     const rx = (raised ? 5 : 4.6) * size;
     const ry = (raised ? 7.2 : 6.6) * size;

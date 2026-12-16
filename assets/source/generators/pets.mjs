@@ -2,6 +2,7 @@
 // Both source directions face screen-right. The camp mirrors se/ne for sw/nw.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { ANCHOR, FRAME, GROUND, clearBorder } from './rig.mjs';
+import { PET_COATS, coatInks } from './pet-coats.mjs';
 
 export const PETS = [
   { id: 'camp-dog', name: 'Camp dog' },
@@ -28,12 +29,10 @@ const POSES = {
 };
 
 const shade = PixelCanvas.shade;
-const FUR = shade('wood1', 'leather1', 'leather2');
-const FAR_FUR = shade('leather2', 'leather3', 'wood4');
 const CREAM = shade('canvas1', 'sand1', 'sand2');
-const EAR = shade('leather1', 'leather2', 'leather3');
 
-export function drawDog(pose, dir, collar = true) {
+export function drawDog(pose, dir, collar = true, coat) {
+  const { fur: FUR, far: FAR_FUR, ear: EAR, rim } = coatInks(coat);
   const c = new PixelCanvas(FRAME, FRAME);
   const m = () => new Mask(FRAME, FRAME);
   const rear = dir === 'ne';
@@ -89,18 +88,17 @@ export function drawDog(pose, dir, collar = true) {
     c.set(hx + 4, hy + 3, 'leather3');
   } else {
     c.set(hx + 6, hy - 1, 'outline');
-    c.paint(m().ellipse(hx - 1, hy - 1, 2, 2.2), 'wood1');
+    c.paint(m().ellipse(hx - 1, hy - 1, 2, 2.2), rim);
   }
   c.stamp(m().ellipse(hx - 3, hy + 2, 2, 4), EAR);
   clearBorder(c);
   return c;
 }
 
-const HOUND_COAT = shade('leather1', 'crimson3', 'leather3');
 const HOUND_FLASH = shade('fire2', 'fire3', 'wood2');
-const HOUND_SHADE = shade('leather2', 'leather3', 'wood4');
 
-function drawEmberHound(pose, dir) {
+function drawEmberHound(pose, dir, coat) {
+  const { fur: HOUND_COAT, far: HOUND_SHADE, saddle } = coatInks(coat, true);
   const c = new PixelCanvas(FRAME, FRAME);
   const m = () => c.mask();
   const rear = dir === 'ne';
@@ -125,7 +123,7 @@ function drawEmberHound(pose, dir) {
 
   const torso = m().limb(...hip, ...chest, 9, 11 + (pose.breath ?? 0) * 0.6);
   c.stamp(torso, HOUND_COAT);
-  c.paint(m().limb(hip[0], hip[1] - 3.5, chest[0], chest[1] - 3.5, 3, 5).intersect(torso), 'leather3');
+  c.paint(m().limb(hip[0], hip[1] - 3.5, chest[0], chest[1] - 3.5, 3, 5).intersect(torso), saddle);
   if (!rear) c.paint(m().ellipse(chest[0] + 1, chest[1] + 2, 3, 3).intersect(torso), HOUND_FLASH);
   if (pose.seated) c.stamp(m().ellipse(hip[0], 52, 5, 3.5), HOUND_COAT);
   leg([hip[0] - 2, hip[1] + 2], -stride, false, pose.seated);
@@ -158,7 +156,8 @@ const NEAR_ANTLER = [[0, 0, -2, -8], [-1, -3, -4, -5], [-2, -8, -5, -11], [-2, -
 const FAR_ANTLER = [[3, 0, 5, -7], [4, -3, 7, -5], [5, -7, 4, -10], [5, -7, 7, -9]];
 
 // The Winter pass deer: the camp dog's outline and browns, long legs, antlers, a red scarf with a gold bell and a red nose.
-function drawChristmasDeer(pose, dir) {
+function drawChristmasDeer(pose, dir, coat) {
+  const { fur: FUR, far: FAR_FUR, ear: EAR, rim, low, deep } = coatInks(coat);
   const c = new PixelCanvas(FRAME, FRAME);
   const m = () => c.mask();
   const rear = dir === 'ne';
@@ -181,7 +180,7 @@ function drawChristmasDeer(pose, dir) {
     // A 2px line covers its end row and the row below, so the hoof row ends on footY.
     c.stamp(m().line(x, y + 2, ...knee, 2).line(...knee, footX, footY - 1, 2), far ? FAR_FUR : FUR);
     c.paint(m().rect(footX, footY, 2, 1), 'wood4');
-    c.set(footX + (far ? 1 : 0), footY - 1, far ? 'leather3' : 'wood1');
+    c.set(footX + (far ? 1 : 0), footY - 1, far ? deep : rim);
   };
   // Resting, the deer folds its legs under it: a foreleg tucked forward and a hind hoof showing under the haunch.
   const foldedLeg = (from, to, far) => {
@@ -207,9 +206,9 @@ function drawChristmasDeer(pose, dir) {
   c.stamp(antlers(FAR_ANTLER, hx - 1, hy - 4), 'wood1');
   const body = torso.clone().union(neck);
   c.stamp(body, FUR);
-  c.paint(m().rect(14, y + 4, 28, 3).intersect(torso), 'leather2');
+  c.paint(m().rect(14, y + 4, 28, 3).intersect(torso), low);
   c.paint(m().line(23, y + 5, 32, y + 5).intersect(torso), 'sand1');
-  if (!rear) c.paint(m().line(chest[0] + 4, chest[1] - 2, hx - 1, hy + 4).intersect(body), 'wood1');
+  if (!rear) c.paint(m().line(chest[0] + 4, chest[1] - 2, hx - 1, hy + 4).intersect(body), rim);
   if (rear) c.paint(m().ellipse(hip[0] - 3, hip[1] - 1, 2.8, 3.6).intersect(torso), CREAM);
   if (seated) {
     c.stamp(m().ellipse(hip[0] + 1, 52, 5, 3.6), FUR);
@@ -249,8 +248,10 @@ function drawChristmasDeer(pose, dir) {
   const nose = rear ? m().rect(hx + 5, hy, 1, 2) : m().rect(hx + 7, hy + 1, 2, 2);
   const head = m().ellipse(hx, hy, 5, 4).union(muzzle).union(nose);
   c.stamp(head, FUR);
+  // The warm root of the far antler overlaps the forehead by one pixel.
+  c.set(hx + 1, hy - 4, 'wood1');
   if (rear) {
-    c.paint(m().ellipse(hx - 1, hy - 1, 2.4, 2.2), 'wood1');
+    c.paint(m().ellipse(hx - 1, hy - 1, 2.4, 2.2), rim);
   } else {
     c.paint(muzzle, CREAM);
     c.paint(m().line(hx + 3, hy + 3, hx + 5, hy + 3), 'sand2');
@@ -265,16 +266,26 @@ function drawChristmasDeer(pose, dir) {
   return c;
 }
 
-const renderers = { 'camp-dog': drawDog, 'ember-hound': drawEmberHound, 'christmas-deer': drawChristmasDeer };
+const renderers = {
+  'camp-dog': (pose, dir, coat) => drawDog(pose, dir, true, coat),
+  'ember-hound': drawEmberHound,
+  'christmas-deer': drawChristmasDeer,
+};
 
 export function renderPets() {
   const frames = [];
   const animations = {};
-  for (const pet of PETS) for (const [action, def] of Object.entries(POSES)) for (const dir of ['se', 'ne']) {
-    const key = `pet-${pet.id}/${action}/${dir}`;
+  // Keep every original in its existing cell, then use the same poses and
+  // timing to paint each companion's own coats.
+  const layers = [
+    ...PETS.map(({ id }) => ({ id, layer: `pet-${id}` })),
+    ...PETS.flatMap(({ id }) => Object.values(PET_COATS[id] ?? {}).map(({ name, layer }) => ({ id, layer, coat: name }))),
+  ];
+  for (const { id, layer, coat } of layers) for (const [action, def] of Object.entries(POSES)) for (const dir of ['se', 'ne']) {
+    const key = `${layer}/${action}/${dir}`;
     const names = def.frames.map((pose, i) => {
       const name = `${key}/${i}`;
-      frames.push({ name, canvas: renderers[pet.id](pose, dir), anchorX: ANCHOR.x, anchorY: ANCHOR.y });
+      frames.push({ name, canvas: renderers[id](pose, dir, coat), anchorX: ANCHOR.x, anchorY: ANCHOR.y });
       return name;
     });
     animations[key] = { atlas: 'pets', frames: names, durationsMs: def.durations, loop: true };

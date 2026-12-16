@@ -3,8 +3,8 @@
 import { studio } from './gear-inks.mjs';
 import { add, dirVec, GROUND } from './rig.mjs';
 
-function shieldArt(level, reverse = false) {
-  const { c, stamp, polygon, oval, line, finish } = studio(level);
+function shieldArt(level, reverse, colors) {
+  const { c, stamp, polygon, oval, line, finish } = studio(level, undefined, colors);
   const round = level === 15 || level === 20 || level === 30;
   if (round) {
     oval('n', 44, 42, level === 30 ? 8 : 6, level === 30 ? 10 : 8);
@@ -47,7 +47,7 @@ function shieldArt(level, reverse = false) {
   if (reverse) {
     // Keep each kit's rim and silhouette around the shadowed boards and straps.
     const face = c.opaqueMask();
-    const { c: boards, stamp: rivets, line: strap } = studio(level);
+    const { c: boards, stamp: rivets, line: strap } = studio(level, undefined, colors);
     for (let x = 35; x <= 52; x++) strap(x % 4 === 0 ? 'k' : 'w', x, 30, x, 52);
     for (const y of [39, 44]) {
       strap('n', 37, y, 50, y, 2);
@@ -63,8 +63,8 @@ function shieldArt(level, reverse = false) {
   return finish();
 }
 
-function weaponArt(level, kind) {
-  const { c, stamp, line, polygon } = studio(level);
+function weaponArt(level, kind, colors) {
+  const { c, stamp, line, polygon } = studio(level, undefined, colors);
   if (kind === 'sword') {
     const x = level === 30 ? 11 : level === 27 ? 13 : 15;
     const y = level === 30 ? 15 : level === 27 ? 16 : 19;
@@ -143,7 +143,7 @@ function weaponArt(level, kind) {
 // The rest angles follow the painted shafts (rig degrees from straight down).
 const REST = { sword: 209, axe: 208, spear: 198, bow: 180 };
 
-function placement({ p, pose, view }, kind) {
+export function placement({ p, pose, view }, kind, restAngle = REST[kind]) {
   if (pose.weapon === 'dropped') {
     if (kind === 'bow') return [[35, GROUND + 1], 90, true];
     if (kind === 'spear') return [[18, GROUND - 4], 90, false];
@@ -162,7 +162,7 @@ function placement({ p, pose, view }, kind) {
   let angle = pose.weaponAngle;
   if (pose.nearArm[0] <= 20 && angle >= 160) {
     const sway = Math.abs(angle - 176) <= 2 ? 0 : (angle - 176) / 2;
-    angle = REST[kind] + sway;
+    angle = restAngle + sway;
   }
   return [add(p.nearHand, [-0.5, -0.75]), back ? 360 - angle : angle, back];
 }
@@ -170,27 +170,28 @@ function placement({ p, pose, view }, kind) {
 // Inverse nearest-neighbour rotation keeps the pixel edges opaque. At the
 // boundary, let long shafts slide through the fist and foreshorten other
 // shapes about their grip. Leave one pixel for the outline plus two clear.
-function placeArt(c, art, kind, hand, angle, flip) {
+export function placeArt(c, art, kind, hand, angle, flip, restAngle = REST[kind], margin = 3) {
   const [gx, gy] = kind === 'bow' ? [41, 42] : [27, 43];
   const [hx, hy] = hand.map(Math.round);
   const sign = flip ? -1 : 1;
-  const rotation = (sign * REST[kind] - angle) * Math.PI / 180;
+  const rotation = (sign * restAngle - angle) * Math.PI / 180;
   const cos = Math.cos(rotation), sin = Math.sin(rotation);
   const [dx, dy] = dirVec(angle, 1);
   let scale = 1, slide = 0;
-  function fit(origin, offset, axis, max) {
-    const edge = offset < 0 ? 3 : max;
-    if (origin + offset >= 3 && origin + offset <= max) return;
+  const max = 63 - margin;
+  function fit(origin, offset, axis) {
+    const edge = offset < 0 ? margin : max;
+    if (origin + offset >= margin && origin + offset <= max) return;
     if (kind === 'spear') slide = Math.max(slide, (origin + offset - edge) / axis);
     else scale = Math.min(scale, (edge - origin) / offset);
   }
   art.opaqueMask().forEach((x, y) => {
     const u = (x - gx) * sign, v = y - gy;
-    fit(hx, u * cos - v * sin, dx, 60);
-    fit(hy, u * sin + v * cos, dy, 60);
+    fit(hx, u * cos - v * sin, dx);
+    fit(hy, u * sin + v * cos, dy);
   });
   const x0 = hx - slide * dx, y0 = hy - slide * dy;
-  for (let y = 3; y <= 60; y++) for (let x = 3; x <= 60; x++) {
+  for (let y = margin; y <= max; y++) for (let x = margin; x <= max; x++) {
     const u = (x - x0) / scale, v = (y - y0) / scale;
     const sx = Math.round(gx + sign * (u * cos + v * sin));
     const sy = Math.round(gy - u * sin + v * cos);
@@ -223,8 +224,8 @@ function thrustArt(level, { line, stamp }, x, y, angle) {
   }
 }
 
-export function gearWeapon(level, kind) {
-  const art = weaponArt(level, kind);
+export function gearWeapon(level, kind, colors) {
+  const art = weaponArt(level, kind, colors);
   const bow = kind === 'bow';
   return ctx => {
     const { pose, p, part, view } = ctx;
@@ -232,7 +233,7 @@ export function gearWeapon(level, kind) {
     const held = pose.weapon === 'hand';
     const bowSlot = view === 'front' ? 'shield' : 'farArm';
     part(held ? (bow ? bowSlot : 'weapon') : 'back', c => {
-      const tools = studio(level, c);
+      const tools = studio(level, c, colors);
       const { stamp, line, finish } = tools;
       const [hand, angle, flip] = placement(ctx, kind);
       const [x, y] = hand.map(Math.round);
@@ -256,22 +257,22 @@ export function gearWeapon(level, kind) {
   };
 }
 
-export function gearShield(level) {
-  const face = shieldArt(level), reverse = shieldArt(level, true);
+export function gearShield(level, kind, colors, costume = false) {
+  const face = shieldArt(level, false, colors), reverse = shieldArt(level, true, colors);
   return ({ p, pose, part, view }) => {
     const mode = pose.offhand;
     if (mode === 'none') return;
     if (mode === 'back') {
-      part('back', c => c.blit(reverse, Math.round(p.neck[0]) - 40, Math.round(p.neck[1]) - 36));
+      part('back', c => c.blit(reverse, Math.round(p.neck[0]) - (costume ? 36 : 40), Math.round(p.neck[1]) - 36));
     } else if (mode === 'dropped') {
       // Foreshorten the fallen shield into the plane of the ground.
       part('back', c => {
-        for (let y = -4; y <= 4; y++) c.blit(face.crop(35, 42 + 3 * y, 18, 1), 13, GROUND - 1 + y);
+        for (let y = -4; y <= 4; y++) c.blit(face.crop(35, 42 + 3 * y, 18, 1), costume ? 3 : 13, GROUND - (costume ? 14 : 1) + y);
         c.outlineAll();
       });
     } else {
       const raised = mode === 'raised', back = view === 'back';
-      const x = Math.min(53, Math.round(p.farHand[0] + (back ? -4 : raised ? 2 : 3.5)));
+      const x = Math.min(53, Math.round(p.farHand[0] + (back ? (costume ? -6 : -4) : raised ? 2 : 3.5)));
       const y = Math.round(p.farHand[1] - (raised ? 2 : 0));
       part('shield', c => c.blit(back ? reverse : face, x - 44, y - 42));
     }

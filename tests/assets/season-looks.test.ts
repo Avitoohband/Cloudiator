@@ -10,15 +10,21 @@ const manifest = loadAssetManifest();
 const ASSETS = join(__dirname, '..', '..', 'public', 'assets');
 const BANNERS = [['oak-banner', 'grass3'], ['pine-banner', 'teal3'], ['ember-banner', 'crimson3']] as const;
 const palette = new Set(Object.keys(manifest.palette));
+const sheets = new Map<string, PixelCanvas>();
 
 function sprite(atlasKey: string, name: string) {
   const atlas = manifest.atlases[atlasKey];
   expect(atlas, atlasKey).toBeDefined();
   const frame = atlas.frames[name];
   expect(frame, name).toBeDefined();
-  const { width, height, rgba } = decodePng(readFileSync(join(ASSETS, atlas.image)));
-  const sheet = new PixelCanvas(width, height);
-  sheet.data.set(rgba);
+  // Decode the full companion page once for all of its small crops.
+  let sheet = sheets.get(atlasKey);
+  if (!sheet) {
+    const { width, height, rgba } = decodePng(readFileSync(join(ASSETS, atlas.image)));
+    sheet = new PixelCanvas(width, height);
+    sheet.data.set(rgba);
+    sheets.set(atlasKey, sheet);
+  }
   const canvas = sheet.crop(frame.x, frame.y, frame.w, frame.h);
   expect(canvas.isBlank(), name).toBe(false);
   const colours = new Set<string>();

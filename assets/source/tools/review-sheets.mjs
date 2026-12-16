@@ -15,8 +15,8 @@
 //   node assets/source/tools/review-sheets.mjs --season-pass [dir]
 // With --camp-scenery it writes the optional holiday props, animal poses and civilian samples at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --camp-scenery [dir]
-// With --skins it writes the Christmas skins on both bodies with each hair style (idle SE and NE, the SE walk, asleep) at 1x
-// and 4x, to docs/operations/art-review/skins by default:
+// With --skins it writes weapon skins, dyes, pets, costume overlays, poses, icons, the fitting room and the
+// Christmas checkpoint at 1x and 4x, to docs/operations/art-review/skins by default:
 //   node assets/source/tools/review-sheets.mjs --skins [dir]
 // Tier gear on both bodies, mixed pieces and level 27 vs 30 at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --gear [dir]
@@ -26,6 +26,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PixelCanvas } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
+import { reviewSkins } from './skin-review.mjs';
 
 /** Multiply tint, as the runtime does with Phaser setTint. */
 function tinted(img, tint) {
@@ -118,12 +119,14 @@ const FONT = {
   D: '110/101/101/101/110', E: '111/100/110/100/111', F: '111/100/110/100/100', G: '011/100/101/101/011',
   H: '101/101/111/101/101', I: '111/010/010/010/111', K: '101/101/110/101/101', L: '100/100/100/100/111',
   M: '101/111/111/101/101', N: '101/111/111/111/101', O: '010/101/101/101/010',
-  P: '110/101/110/100/100', R: '110/101/110/101/101', S: '011/100/010/001/110',
+  P: '110/101/110/100/100', Q: '010/101/101/110/011', R: '110/101/110/101/101', S: '011/100/010/001/110',
   T: '111/010/010/010/010', U: '101/101/101/101/111', V: '101/101/101/101/010', W: '101/101/111/111/101',
   X: '101/101/010/101/101', Y: '101/101/010/010/010',
   0: '111/101/101/101/111', 1: '010/110/010/010/111', 2: '110/001/010/100/111',
   3: '110/001/010/001/110', 4: '101/101/111/001/001', 5: '111/100/110/001/110',
   7: '111/001/010/010/010',
+  J: '111/001/001/101/010', Z: '111/001/010/100/111', '.': '000/000/000/000/010',
+  '/': '001/001/010/100/100', '-': '000/000/111/000/000',
 };
 const label = (c, text, x, y, ink = 'outline') => [...text].forEach((ch, i) => (FONT[ch] ?? '').split('/').forEach((row, ry) =>
   [...row].forEach((bit, rx) => { if (bit === '1') c.set(x + i * 4 + rx, y + ry, ink); })));
@@ -235,6 +238,8 @@ if (SCENERY) {
 // asleep. Layers are drawn as the game draws a skin (manifest notes): the body, the costume, the hair unless the head piece
 // hides it, the head piece, held; asleep the head piece comes off and the hair shows. Bodies and hair use creation tints.
 if (SKINS) {
+  const details = JSON.parse(readFileSync(join(ASSETS, g.dyes.details), 'utf8'));
+  reviewSkins({ manifest, details, frame, label, save, tinted });
   const CHRISTMAS = { 'saturnalia-reveler': ['SATURNALIA', 'REVELER'], 'frostbell-legionary': ['FROSTBELL', 'LEGIONARY'], 'yule-night-watch': ['YULE NIGHT', 'WATCH'] };
   // Male: tan skin, brown hair. Female: brown skin, blond hair (SKIN_TONES and HAIR_COLOURS in the shared appearance options).
   const BODIES = { male: { layer: 'body', skin: 0xeac3a0, hair: 0x5a3418 }, female: { layer: 'body-female', skin: 0x9f6e4c, hair: 0xe6c06a } };

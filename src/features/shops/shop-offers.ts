@@ -1,7 +1,7 @@
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { shopOffers, type Merchant, type ShopOffer } from '@domain/inventory';
 import { isPotion } from '@domain/potions';
-import type { Queryable } from '../inventory/item-query';
+import { rarityRank, type Queryable } from '../inventory/item-query';
 
 /** The shop's filters (Patch 1.9): every piece, or one merchant's. */
 export const SHOP_FILTERS = ['All', 'Weapons', 'Armor', 'Potions'] as const;
@@ -45,6 +45,6 @@ export function counterpartId(catalogId: string, currency: ShopCurrency): string
 export function choiceView(choice: ShopChoice): Queryable {
   if (choice.kind === 'banner') return { name: BANNER.name, price: BANNER.renownPrice };
   const entry = isPotion(choice.offer.catalogId) ? CATALOG_V1.potions[choice.offer.catalogId] : CATALOG_V1.items[choice.offer.catalogId];
-  return { name: entry?.name ?? choice.offer.catalogId, level: choice.offer.requiredLevel, price: choice.offer.unitPrice,
+  return { name: entry?.name ?? choice.offer.catalogId, level: choice.offer.requiredLevel, rarity: entry ? rarityRank(entry.rarity) : null, price: choice.offer.unitPrice,
     damage: entry?.stats.damage, armor: entry?.stats.armor, weight: entry?.stats.weight };
 }

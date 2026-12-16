@@ -10,7 +10,7 @@ import { salvageYield } from '@domain/forge';
 import { salvageSellValue } from '@domain/economy';
 import { RULES_V1 } from '@domain/rules-v1';
 import type { Rules } from '@domain/types';
-import { INVENTORY_SORTS, naturalDirection, type Queryable, type SortDirection, type SortKey } from '../inventory/item-query';
+import { INVENTORY_SORTS, naturalDirection, rarityRank, type Queryable, type SortDirection, type SortKey } from '../inventory/item-query';
 import { ACTION_LIMIT_TEXT } from '../../lib/api/command-attempt';
 
 /**
@@ -134,10 +134,10 @@ export function matchesItemFilter(catalogId: string, filter: ItemFilter): boolea
 }
 /** What search and sort read from an offer: its item's name, level and stats, and its price. */
 export const offerView = (listing: MarketListing): Queryable => ({
-  name: itemName(listing.item), level: listing.item.tier, price: listing.price, damage: listing.item.stats.damage, armor: listing.item.stats.armor, weight: listing.item.stats.weight,
+  name: itemName(listing.item), level: listing.item.tier, rarity: rarityRank(listing.item.rarity), price: listing.price, damage: listing.item.stats.damage, armor: listing.item.stats.armor, weight: listing.item.stats.weight,
 });
 /** What search and sort read from a piece on the Sell tab: as the Inventory reads it. */
-export const sellView = (item: ItemInstance): Queryable => ({ name: itemName(item), level: item.tier, damage: item.stats.damage, armor: item.stats.armor, weight: item.stats.weight });
+export const sellView = (item: ItemInstance): Queryable => ({ name: itemName(item), level: item.tier, rarity: rarityRank(item.rarity), damage: item.stats.damage, armor: item.stats.armor, weight: item.stats.weight });
 /** The Sell tab's foot (the approved mockup): what is never offered for listing. */
 export const NOT_OFFERED_TEXT = "Not offered: equipped or reserved items, renown gear, salvage. Account-bound gear shows greyed: it can't be listed.";
 

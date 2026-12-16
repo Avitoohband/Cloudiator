@@ -129,3 +129,11 @@ Attributes and stats always has a button to the planner: Spend points while poin
 In Raids and the dragon, at the end, add:
 
 Once Tavin's message is on the quest, press Read the story again to read the parts you reached, one at a time with Back and Next.
+
+## Sort by rarity within a level [Gear and builds]
+
+*Pending: apply at the 2.0.3 release that ships it (the client only), on Avi's go.*
+
+In Gear and builds, after "Each sort starts in its usual order.", add:
+
+Sorting by level puts Rare pieces first within each level, then Uncommon, then Common.

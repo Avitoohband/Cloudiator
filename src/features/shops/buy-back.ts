@@ -6,7 +6,7 @@ import { BUY_BACK } from '@domain/feedback';
 import type { ClockMode } from '../../lib/clock-setting';
 import { waitText } from '../../lib/game-day';
 import { timeOfDay } from '../../lib/time-format';
-import type { Queryable, SortKey } from '../inventory/item-query';
+import { rarityRank, type Queryable, type SortKey } from '../inventory/item-query';
 import { itemName } from '../inventory/item-presentation';
 
 /**
@@ -25,7 +25,7 @@ export const BUY_BACK_SORTS: readonly [SortKey, string][] = [['newest', 'Newest'
 export const buyBackName = (entry: BuyBackEntry): string => itemName(entry.item);
 
 /** What search and sort read from a sale: the item's name, level and stats, and its price. */
-export const buyBackView = (entry: BuyBackEntry): Queryable => ({ name: buyBackName(entry), level: entry.item.tier, price: entry.price,
+export const buyBackView = (entry: BuyBackEntry): Queryable => ({ name: buyBackName(entry), level: entry.item.tier, rarity: rarityRank(entry.item.rarity), price: entry.price,
   damage: entry.item.stats.damage, armor: entry.item.stats.armor, weight: entry.item.stats.weight });
 
 /** A cell's name: what it is and what buying it back costs. */

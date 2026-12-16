@@ -79,3 +79,18 @@ test('the sort lists: the shop defaults to Level and the inventory to Newest', (
   expect(SHOP_SORTS.map(([, label]) => label)).toEqual(['Level', 'Price', 'Name', 'Damage', 'Armor', 'Weight']);
   expect(INVENTORY_SORTS.map(([, label]) => label)).toEqual(['Newest', 'Level', 'Name', 'Damage', 'Armor', 'Weight', 'Sell value']);
 });
+
+test('Level sorts by level, and within one level Rare first, then Uncommon, then Common, in either direction (Avi, 2026-12-16)', () => {
+  // "if someone have level 30 armor, all rarity, it shows level 30 rare, uncommon, common, than level 27 rare, uncommon, common, and so on."
+  const bag: Cell[] = [
+    cell('c27', 'Chainward Plate', { level: 27, rarity: 0 }), cell('r30', 'Summit Plate', { level: 30, rarity: 2 }),
+    cell('c30', 'Summit Plate', { level: 30, rarity: 0 }), cell('r27', 'Chainward Plate', { level: 27, rarity: 2 }),
+    cell('u30', 'Summit Plate', { level: 30, rarity: 1 }), cell('u27', 'Chainward Plate', { level: 27, rarity: 1 }),
+    cell('banner', 'Arena banner', {}), cell('x27', 'Chainward Plate', { level: 27 }),
+  ];
+  const order = (direction: 'asc' | 'desc') => queryItems(bag, c => c, '', 'level', direction).map(c => c.id);
+  expect(order('desc')).toEqual(['r30', 'u30', 'c30', 'r27', 'u27', 'c27', 'x27', 'banner']);
+  expect(order('asc')).toEqual(['r27', 'u27', 'c27', 'x27', 'r30', 'u30', 'c30', 'banner']);
+  // Other sorts ignore rarity: ties keep the list's own order.
+  expect(queryItems(bag, c => c, '', 'name').map(c => c.id).slice(1, 5)).toEqual(['c27', 'r27', 'u27', 'x27']);
+});

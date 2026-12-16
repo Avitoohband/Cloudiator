@@ -52,6 +52,11 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Arena weapons: Strength now gives the same damage per second with any weapon, so axes and spears hit harder per swing. The Arena axe is 19 damage with 7.5 Guard, the spear 21 damage with 10 Guard.
 - A Potions place: My gladiator › Potions shows your stamina and health potions. Switch on Drink one by itself, and a tired gladiator drinks a stamina potion before an activity instead of resting. The health potion setting is there too.
 - Quicker buttons: the stamina notice has Drink a stamina potion, Attributes and stats always has Plan a build, and Save Prince Tavin has Read the story again.
+- Sort by Level puts the rarest first within each level: level 30 Rare, Uncommon and Common, then level 27, and so on, in Inventory, the Shops, Buy back and the Marketplace.
+
+### Planned
+
+- Level 17 heavy armor stronger than level 10's: Sluiceplate 12.5 and Mooring Boots 4.25 Armor (Common), for pieces you already own too.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 

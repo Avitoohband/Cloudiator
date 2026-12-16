@@ -45,7 +45,7 @@ import { useNewLooks } from '../character/new-looks';
 import { looksRefusal, useWearLook } from '../character/useWearLook';
 import type { SeasonPass } from '@/lib/api/season-pass';
 import { groupStacks, isStackable, joinsStack, stackSaleItems, type StackTile } from './stacks';
-import { INVENTORY_SORTS, queryItems, type Queryable, type SortDirection, type SortKey } from './item-query';
+import { INVENTORY_SORTS, queryItems, rarityRank, type Queryable, type SortDirection, type SortKey } from './item-query';
 import { refusalText, saleRunRefusal } from './refusal-text';
 import { drankText, drinkRefusal, inFightText, SET_ASIDE_TEXT } from './potion-text';
 import { healthPotionsSetAside, removableUnits } from './set-aside';
@@ -80,7 +80,7 @@ const isReserved = (owner: OwnerState, item: ItemInstance) => item.reservation !
 
 /** What search and sort read from a piece in the bag: its name, level, stats and what an NPC pays for it. */
 function itemView(item: ItemInstance, rules: Rules): Queryable {
-  return { name: itemName(item), level: item.tier, damage: forgedDamage(item, rules), armor: item.stats.armor, weight: item.stats.weight, sell: npcSaleValue(item, CATALOG_V1, rules) };
+  return { name: itemName(item), level: item.tier, rarity: rarityRank(item.rarity), damage: forgedDamage(item, rules), armor: item.stats.armor, weight: item.stats.weight, sell: npcSaleValue(item, CATALOG_V1, rules) };
 }
 
 function matchesFilter(item: ItemInstance, filter: Filter) {

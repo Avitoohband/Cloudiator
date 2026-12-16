@@ -44,8 +44,7 @@
     {
       "id": "cleaner-menus",
       "body": "Find your way around camp with pixel icons on desktop and a compact menu on phones. Roomier panels give you one main action at a time. Use the tabs or arrows to change sections, More for extra actions and Details for longer help.",
-      "title": "Cleaner menus",
-      "patch": "2.0.3"
+      "title": "Cleaner menus"
     },
     {
       "id": "more-pets",
@@ -107,13 +106,11 @@
     {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",
       "body": "Preview Firebird Villa, Frostglass Keep and Wildthorn Cottage inside and out in the Supporter shop. Mix roofs, doors, furniture, banners and rugs. Your look carries over from the Lodge to the Trophy room and Great hall. Decorations give no extra trophy spots or combat bonuses.",
-      "patch": "2.0.3",
       "title": "House skins for every upgrade"
     },
     {
       "id": "entry-8bcfd9ed-5000-43de-a959-9c2832006b68",
       "body": "Try on 12 weapon skins from Firebird, Frostglass and Wildthorn. Each costs $2.49 and is yours to keep. Pick from 11 colors for your armor or regular weapon. A 30-day dye costs $0.99 or 200 renown, or get three for $1.99. The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color. These looks leave your stats unchanged.",
-      "patch": "2.0.3",
       "title": "Weapon skins and dyes for gear and pets"
     },
     {
@@ -131,31 +128,26 @@
     {
       "id": "entry-cf1ae480-1413-4936-9c9b-bbd777577de0",
       "body": "Hover an attribute in any menu to see what it does and which stats it changes. Hover a stat to see where every point comes from: each attribute with its calculation, and every other bonus such as gear, upgrades and titles, with the total.",
-      "patch": "2.0.3",
       "title": "Full help on attributes and stats"
     },
     {
       "id": "entry-c817605d-7a71-488c-9acf-be6065eaca08",
       "body": "We will announce prize draws in the game and in our WhatsApp group. Press Join the draw in the game to enter; it is free, one entry per player. Winners are announced in the game and the group, and their prize codes arrive in Messages, ready for Redeem a code.",
-      "patch": "2.0.3",
       "title": "Free draws with prize codes"
     },
     {
       "id": "entry-2f272fdf-0810-465b-95bd-a13df122e4f3",
       "body": "A new skin is coming to the Supporter shop: all black, with dark clothes, a black hoodie and sharp edges.",
-      "patch": "2.0.3",
       "title": "A new all-black skin"
     },
     {
       "id": "entry-39818f18-e5da-4393-ac74-7e9a9e61e150",
       "body": "An eye button next to the Daily reward gift will move the camera to your gladiator and mark him in the camp.",
-      "patch": "2.0.3",
       "title": "Find your gladiator in one tap"
     },
     {
       "id": "entry-dabe3ff5-d6a1-495b-9b70-2e1d7118c8cc",
       "body": "A History tab in the Marketplace will list your past listings: what sold and for how much, and what was cancelled or expired.",
-      "patch": "2.0.3",
       "title": "Marketplace history"
     },
     {
@@ -167,13 +159,11 @@
     {
       "id": "entry-4765579a-50c8-4449-b1a1-011744ec16fc",
       "body": "Join a group for The Cinder Aerie: the game puts together the players who signed up for that afternoon, and the card shows how many have joined. If nobody else joins, you can still go with two hired fighters, but alone it is very hard. Any win counts for Save Prince Tavin.",
-      "patch": "2.0.3",
       "title": "The Cinder Aerie without friends"
     },
     {
       "id": "entry-721694f6-3af7-49ba-842d-3e2748f99224",
       "body": "A new Activities menu shows every activity, from expeditions to the Arena, with the level it needs, whether you go alone or with a party, and when it runs. Go opens your schedule with that activity chosen.",
-      "patch": "2.0.3",
       "title": "An Activities menu"
     },
     {
@@ -185,14 +175,13 @@
     {
       "id": "rest-at-home",
       "title": "Resting at home, seen at home",
-      "body": "When your gladiator rests at home, invited guests can see them asleep on the cot while they look at your trophies.",
-      "patch": "2.0.3"
+      "body": "When your gladiator rests at home, invited guests can see them asleep on the cot while they look at your trophies."
     },
     {
       "id": "gear-looks",
       "title": "See your level 15–30 gear on your gladiator",
       "body": "All 42 pieces will have their own look, right down to your boots. Mix a blue-plumed Skychain Helm with golden Summit Plate, or wear a full set. Swap a blade and shield for a spear or bow and you’ll see the change on your gladiator. Your gear keeps its stats.",
-      "patch": "2.0.3"
+      "patch": "2.0.4"
     },
     {
       "id": "emotes",

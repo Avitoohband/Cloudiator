@@ -197,7 +197,8 @@
     {
       "id": "level-17-armor",
       "title": "Stronger level 17 heavy armor",
-      "body": "Sluiceplate and Mooring Boots will be stronger than the level 10 Heavy armor and Heavy boots, as they should be. Pieces you already own get the new numbers too."
+      "body": "Sluiceplate and Mooring Boots will be stronger than the level 10 Heavy armor and Heavy boots, as they should be. Pieces you already own get the new numbers too.",
+      "patch": "2.0.4"
     }
   ]
 }

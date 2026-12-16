@@ -32,9 +32,17 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
-## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
+## 2.0.4 — Next (in progress, not yet released)
 
 ### Built
+
+- Level 15 to 30 gear shows on your gladiator, each piece with its own look: in the camp, on trips and in dungeons, in replays, on profile and Showoff cards and asleep at home.
+
+### Planned
+
+- Level 17 heavy armor stronger than level 10's: Sluiceplate 12.5 and Mooring Boots 4.25 Armor (Common), for pieces you already own too.
+
+## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 
 - A welcome gift: every gladiator made from 9 December gets 3 Health potions, 3 Stamina potions and 100 gold once. Press Claim gift on the Welcome gift card in the camp. Bag full? Make room and claim again.
 - Fixed: a mouse wheel or a swipe over the item grid in Inventory and the Shops scrolls the menu again.
@@ -53,10 +61,6 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - A Potions place: My gladiator › Potions shows your stamina and health potions. Switch on Drink one by itself, and a tired gladiator drinks a stamina potion before an activity instead of resting. The health potion setting is there too.
 - Quicker buttons: the stamina notice has Drink a stamina potion, Attributes and stats always has Plan a build, and Save Prince Tavin has Read the story again.
 - Sort by Level puts the rarest first within each level: level 30 Rare, Uncommon and Common, then level 27, and so on, in Inventory, the Shops, Buy back and the Marketplace.
-
-### Planned
-
-- Level 17 heavy armor stronger than level 10's: Sluiceplate 12.5 and Mooring Boots 4.25 Armor (Common), for pieces you already own too.
 
 ## 2.0.2 — Christmas skins, a Featured shop and bigger daily rewards (2026-12-05)
 

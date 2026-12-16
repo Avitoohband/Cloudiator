@@ -182,6 +182,23 @@ This is an optional mitigation for observed `net::ERR_NO_BUFFER_SPACE` asset fai
 not establish system-wide port exhaustion, identify a leak or prove that sharding cures the host fault. No Windows setting,
 application code, selection, fixture, assertion or timeout is changed by this option. Full gate evidence is still required.
 
+## Release gate command of record (approved by Avi on 2026-12-16)
+
+Every release gate runs with the private Chrome network overlay and four browser shards:
+
+`node scripts/verify.mjs --config node_modules/.cache/pw-design-tcp.config.mjs --browser-shards 4 --results <fresh-unique-directory> --json <summary-file>`
+
+The overlay is `pw-design.config.mjs` plus Avi's approved (2026-11-02) process-only `TcpPortRandomizationWin` Chrome
+workaround; both live in `node_modules/.cache/`, which `npm ci` wipes, so check that the overlay loads (`node -e
+"import('./node_modules/.cache/pw-design-tcp.config.mjs')"` lists the desktop and mobile projects) before the gate, and
+copy the gate command into each release runbook with `--config` in it.
+
+**Observed 2026-12-16 (2.0.3, candidate `34ee7df3`):** runs 5 and 6 left out `--config`, so Chrome ran on
+`playwright.config.ts` without the workaround; each failed one browser case on a `net::ERR_NO_BUFFER_SPACE` host fault
+(trip-replay, then scenes), with the PC kept quiet for run 6. **Tested:** run 7 on the same candidate with `--config`
+passed 12 of 12 (3,012 of 3,012 browser and production case identities), as the 2026-12-10 gate with the same command had.
+Two passes do not prove the overlay cures the host fault; a host fault still fails the gate and is never retried.
+
 ## 1.5.1 gate choice — native Windows supersedes Linux
 
 The earlier Linux CI option is retained as failed history. Avi later chose native

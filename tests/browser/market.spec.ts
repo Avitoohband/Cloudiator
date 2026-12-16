@@ -626,7 +626,9 @@ test('filters by Weapons and Armor, searches by name, and sorts by price and lev
   await expect.poll(order).toEqual(ids(...[...MARKET_ROWS].sort((a, b) => b.price - a.price)));
   await expect(market).toContainText(`${MARKET_ROWS.length} open listings · dearest first`);
   await sort.selectOption({ label: 'Level' });
-  await expect.poll(order).toEqual(ids(...[...MARKET_ROWS].sort((a, b) => a.item.tier - b.item.tier)));
+  // Level ties: the rarest first (Avi, 2026-12-16), then the loaded order.
+  const rank = { common: 0, uncommon: 1, rare: 2 } as const;
+  await expect.poll(order).toEqual(ids(...[...MARKET_ROWS].sort((a, b) => a.item.tier - b.item.tier || rank[b.item.rarity] - rank[a.item.rarity])));
   await expect(market).toContainText('lowest level first');
   // My listings keeps the search and the sort, and reads the seller's own listings.
   await myListings(market).click();

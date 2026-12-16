@@ -474,7 +474,9 @@ describe('the Marketplace panel', () => {
       const by = (key: (r: MarketListing) => number, direction = 1) => idsOf([...MARKET_ROWS].sort((a, b) => direction * (key(a) - key(b))));
       expect(order(offers({ sort: 'price' }))).toEqual(by(r => r.price).slice(0, 3));
       expect(order(offers({ sort: 'price', direction: 'desc' }))).toEqual(by(r => r.price, -1).slice(0, 3));
-      expect(order(offers({ sort: 'level' }))).toEqual(by(r => r.item.tier).slice(0, 3));
+      // Level ties: the rarest first (Avi, 2026-12-16), then the loaded order.
+      const rank = { common: 0, uncommon: 1, rare: 2 } as const;
+      expect(order(offers({ sort: 'level' }))).toEqual(by(r => r.item.tier * 10 - rank[r.item.rarity]).slice(0, 3));
       expect(text(offers())).toContain(`Page 1 of ${Math.ceil(MARKET_ROWS.length / 3)}`);
       expect(text(offers())).toContain(`${MARKET_ROWS.length} open listings · newest first`);
       expect(text(offers({ sort: 'price', direction: 'desc' }))).toContain(`${MARKET_ROWS.length} open listings · dearest first`);

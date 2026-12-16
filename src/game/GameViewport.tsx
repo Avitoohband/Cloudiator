@@ -102,6 +102,8 @@ export type CampTestHook = {
   emit<E extends SceneEventName>(event: E, payload: SceneEvents[E]): void;
   centerOn(x: number, y: number, zoom?: number): void;
   screenOf(id: string): Point | null;
+  /** The layers a gladiator is drawn with and the texture each is on, or null when not placed. */
+  actorLayers(gladiatorId: string): { id: string; texture: string }[] | null;
   world(): WorldSnapshot | null;
   /** Pushes a world straight to the scene, as a new server snapshot would. */
   setWorld(world: WorldSnapshot): void;
@@ -471,6 +473,7 @@ export function GameViewport({ world, bridge, focusGladiatorId = null, clock: sh
           emit: (event, payload) => bridge.emit(event, payload),
           centerOn: (x, y, zoom) => handle.current?.centerOn(x, y, zoom),
           screenOf: id => handle.current?.screenOf(id) ?? null,
+          actorLayers: id => handle.current?.actorLayers(id) ?? null,
           world: () => latestWorld.current,
           setWorld: next => {
             latestWorld.current = next;

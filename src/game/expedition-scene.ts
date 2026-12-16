@@ -19,6 +19,7 @@ import { REPLAY_OUTRO_MS, createReplayController, type ReplayController } from '
 import { frameIndex, planStage, stageAt, type LabelPose, type StageLayout, type StagePlan } from './battle-stage';
 import { gladiatorPose, journeyMap, type GladiatorPose } from './expedition-path';
 import { shownLayers, spriteLayers } from './actors';
+import { actorAtlasKeys, layerAtlas } from './gear-looks';
 import { clearOfLabel, creatureMode, fightCreatureAlpha, type LabelBox } from './expedition-creatures';
 import { ZOOM_STEP } from './camera';
 import { worldToScreen, type Rect } from './iso';
@@ -171,7 +172,7 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
     }
 
     preload() {
-      const keys = new Set([gladiator.atlas, 'creatures', 'effects', map.tilesAtlas, map.propsAtlas]);
+      const keys = new Set([...actorAtlasKeys(manifest), 'creatures', 'effects', map.tilesAtlas, map.propsAtlas]);
       for (const key of keys) {
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);
@@ -204,7 +205,7 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
     buildHero() {
       // One sprite for every layer the gladiator wears awake or asleep (the hair sits under head gear); `showLayers` toggles them.
       const layers = spriteLayers(look).map(id => {
-        const sprite = this.add.sprite(0, 0, gladiator.atlas, `${id}/idle/se/0`);
+        const sprite = this.add.sprite(0, 0, layerAtlas(id, manifest), `${id}/idle/se/0`);
         const key = gladiator.layers.find(l => l.id === id)?.tint;
         if (key) sprite.setTint(look.tint[key]);
         return { id, sprite };

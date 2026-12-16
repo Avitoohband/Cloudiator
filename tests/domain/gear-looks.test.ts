@@ -22,6 +22,13 @@ describe('level 15-30 gear looks', () => {
     expect(layersFor(fullSet30, look)).toEqual(['body', 'cloth', 'gear-crest-boots', 'gear-summit-plate', 'gear-sunbreak-helm', 'gear-summit-shield', 'gear-sunbreak-blade', 'held']);
   });
 
+  it('lets a tier coat win the body slot over generic body armor', () => {
+    const layers = layersFor([heavy10, 'summit-plate'], look);
+    expect(layers).toContain('gear-summit-plate');
+    expect(layers).not.toContain('armor-heavy');
+    expect(layers).not.toContain('armor-light');
+  });
+
   it('mixes tier and generic pieces slot by slot', () => {
     expect(layersFor(['skychain-helm', 'summit-plate', 'reedwalk-boots'], look))
       .toEqual(['body', 'cloth', 'gear-reedwalk-boots', 'gear-summit-plate', 'gear-skychain-helm', 'held']);

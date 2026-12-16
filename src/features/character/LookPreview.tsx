@@ -13,6 +13,9 @@ import { atlasImage } from './look-atlas';
 import { useAtlases } from './use-atlases';
 import styles from './LookPicker.module.css';
 
+/** The preview draws the base body only (no gear), so only the gladiator frame table is loaded. */
+const PREVIEW_ATLASES = ['gladiators'] as const;
+
 /** Where the feet stand on the ground, from the top of the stage, in screen pixels. */
 const FEET_Y = 150;
 
@@ -30,7 +33,7 @@ export function useReducedMotion() {
 }
 
 export function LookPreview({ look, name }: { look: Appearance; name: string }) {
-  const atlases = useAtlases();
+  const atlases = useAtlases(PREVIEW_ATLASES);
   const [frame, setFrame] = useState(0);
   const reduced = useReducedMotion();
   useEffect(() => {

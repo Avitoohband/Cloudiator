@@ -7,8 +7,6 @@ export type Atlas = { frames: Record<string, { frame: { x: number; y: number; w:
 const atlasImages = (rawManifest as unknown as { atlases: Record<string, { image: string }> }).atlases;
 /** The atlas image of a manifest key, served as the game serves it (`assetBase` '/assets/'). */
 export const atlasImage = (key: string): string => `/assets/${atlasImages[key].image}`;
-/** The gladiator atlas image (the base body, clothes and hair). */
-export const ATLAS_IMAGE = atlasImage('gladiators');
 
 const IMPORTS: Record<string, () => Promise<{ default: unknown }>> = {
   gladiators: () => import('../../../public/assets/actors/gladiators.json'),

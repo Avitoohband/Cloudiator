@@ -11,7 +11,8 @@ import { CATALOG_V1 } from '../../supabase/functions/_shared/domain/catalog-v1';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { POTION_REPLAY } from '../fixtures/potion-replay';
 import { REPLAY_FIXTURES } from '../fixtures/replay-ids';
-import { emptyWorld, routeLiveReads, seedSession } from './live-routes';
+import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
+import { dungeonLiveData, emptyWorld, routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
@@ -61,8 +62,14 @@ test.describe('camp draws level 30 gear on its own layers', () => {
     expect(textureOf(before, 'gear-summit-plate')).toBe(gearTexture);
     expect(textureOf(before, 'body')).toBe('gladiators');
     for (const id of ['gear-sunbreak-helm', 'gear-crest-boots', 'gear-sunbreak-blade', 'gear-summit-shield']) expect(textureOf(before, id), id).toBe(gearTexture);
-    // The set covers the head: no hair layer awake, and no generic armor, helmet or shield layer stands in for a piece.
+    // No generic armor, helmet, shield or weapon layer stands in for a piece (`actorLayers` lists every sprite, shown or not).
     expect(before.map(l => l.id).filter(id => /^(armor-|head-|offhand-|weapon-)/.test(id))).toEqual([]);
+    // The helm covers the head: the hair sprite exists (it shows when the gladiator sleeps) but is hidden awake, so it is absent
+    // from the visible layers the state lists.
+    expect(before.some(l => /^hair/.test(l.id)), 'a hair sprite exists under the helm').toBe(true);
+    const visible = (await state()).actors.find(a => a.id === subject.id)!.layers;
+    expect(visible.filter(id => /^hair/.test(id)), `visible layers ${visible.join(', ')}`).toEqual([]);
+    expect(visible).toContain('gear-sunbreak-helm');
 
     // The camera on the gladiator for Avi's review.
     const at = (await state()).actors.find(a => a.id === subject.id)!;
@@ -78,6 +85,49 @@ test.describe('camp draws level 30 gear on its own layers', () => {
     expect(after).toEqual(before.map(l => (l.id === 'gear-crest-boots' ? { ...l, id: 'gear-reedwalk-boots' } : l)));
     await page.waitForTimeout(400);
     await shot(page, 'camp-reedwalk-boots', info);
+  });
+});
+
+const SET_27_SPEAR = ['skychain-helm', 'chainward-plate', 'chainstep-boots', 'skychain-spear', 'bastion-shield'];
+const SET_30_BOW = ['sunbreak-helm', 'summit-plate', 'crest-boots', 'horizon-bow', 'summit-shield'];
+const FEMALE = { body: 'female', hair: 'long', skin: 1, hairColor: 2, cloth: 3 };
+
+test.describe('camp draws both bodies with level 27 and 30 weapons', () => {
+  test.skip(production, SKIP);
+
+  test('female and male bodies wear the spear (27) and bow (30) sets with no shield, and the full set on the female body', async ({ page }, info) => {
+    await openCamp(page);
+    const state = () => page.evaluate(() => window.__cloudiatorCamp!.state()!);
+    const players = (await state()).actors.filter(a => a.kind === 'player');
+    const subject = players[Math.floor(players.length / 2)];
+    const wear = (gear: string[], appearance: unknown) => page.evaluate(({ id, gear, appearance }) => {
+      const hook = window.__cloudiatorCamp!, world = hook.world()!;
+      hook.setWorld({ ...world, actors: world.actors.map(a => (a.gladiatorId === id ? { ...a, equipmentSilhouettes: gear, appearance } as typeof a : a)) });
+    }, { id: subject.id, gear, appearance });
+    const layersOf = (id: string) => page.evaluate(i => window.__cloudiatorCamp!.actorLayers(i), id);
+    const cases = [
+      { name: 'camp-female-level30-set', gear: SET_30, look: FEMALE, weapon: 'gear-sunbreak-blade', shield: 'gear-summit-shield', helm: 'gear-sunbreak-helm' },
+      { name: 'camp-female-level27-spear', gear: SET_27_SPEAR, look: FEMALE, weapon: 'gear-skychain-spear', shield: 'gear-bastion-shield', helm: 'gear-skychain-helm' },
+      { name: 'camp-female-level30-bow', gear: SET_30_BOW, look: FEMALE, weapon: 'gear-horizon-bow', shield: 'gear-summit-shield', helm: 'gear-sunbreak-helm' },
+      { name: 'camp-male-level27-spear', gear: SET_27_SPEAR, look: null, weapon: 'gear-skychain-spear', shield: 'gear-bastion-shield', helm: 'gear-skychain-helm' },
+      { name: 'camp-male-level30-bow', gear: SET_30_BOW, look: null, weapon: 'gear-horizon-bow', shield: 'gear-summit-shield', helm: 'gear-sunbreak-helm' },
+    ];
+    for (const c of cases) {
+      await wear(c.gear, c.look);
+      await expect.poll(async () => (await layersOf(subject.id))?.some(l => l.id === c.weapon) ?? false, { timeout: 20_000, message: c.name }).toBe(true);
+      const layers = (await layersOf(subject.id))!;
+      const female = c.look !== null;
+      expect(layers.some(l => l.id === (female ? 'body-female' : 'body')), `${c.name} body`).toBe(true);
+      expect(layers.some(l => l.id === (female ? 'body' : 'body-female')), `${c.name} other body`).toBe(false);
+      for (const id of [c.weapon, c.helm]) expect(layers.find(l => l.id === id)?.texture, `${c.name} ${id}`).toBe(gearTexture);
+      // A spear and a bow are two-handed: no shield layer, tier or generic, is drawn with them.
+      const twoHanded = /spear|bow/.test(c.weapon);
+      expect(layers.some(l => l.id === c.shield), `${c.name} shield`).toBe(!twoHanded);
+      const at = (await state()).actors.find(a => a.id === subject.id)!;
+      await page.evaluate(({ x, y }) => window.__cloudiatorCamp!.centerOn(x, y, 4), { x: at.x, y: at.y });
+      await page.waitForTimeout(400);
+      await shot(page, c.name, info);
+    }
   });
 });
 
@@ -160,7 +210,11 @@ test.describe('a battle replay draws the gear', () => {
     }] };
     const problems: string[] = [];
     page.on('pageerror', error => problems.push(`pageerror: ${error.message}`));
-    page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(`console: ${message.text()}`); });
+    page.on('console', message => {
+      // Phaser reports a sprite made on a texture without the frame ("Texture.frame missing: ...") as a warning.
+      const bad = message.type() === 'error' ? !/Failed to load resource/.test(message.text()) : message.type() === 'warning' && /missing/i.test(message.text());
+      if (bad) problems.push(`console ${message.type()}: ${message.text()}`);
+    });
     await routeLiveReads(context, { world: emptyWorld(at), timelines: { [activityId]: timeline }, serverNowMs: () => at });
     await page.goto(`/replay/?activity=${activityId}`);
     await page.waitForFunction(() => !!window.__cloudiatorReplay);
@@ -170,7 +224,10 @@ test.describe('a battle replay draws the gear', () => {
     const layers = (await fighters())[0].layers;
     expect(layers.find(l => l.id === 'gear-summit-plate')?.atlas).toBe(gearTexture);
     expect(layers.find(l => l.id === 'body')?.atlas).toBe('gladiators');
-    for (const id of ['gear-sunbreak-helm', 'gear-crest-boots', 'gear-sunbreak-blade', 'gear-summit-shield']) expect(layers.some(l => l.id === id), id).toBe(true);
+    // The texture key each sprite was really created on (not the plan's copy): gear on the looks atlas, the body on the gladiators one.
+    expect(layers.find(l => l.id === 'gear-summit-plate')?.texture).toBe(gearTexture);
+    expect(layers.find(l => l.id === 'body')?.texture).toBe('gladiators');
+    for (const id of ['gear-sunbreak-helm', 'gear-crest-boots', 'gear-sunbreak-blade', 'gear-summit-shield']) expect(layers.find(l => l.id === id)?.texture, id).toBe(gearTexture);
     // Plays on: a seek mid-fight and the end keep the same look and raise no error.
     await page.evaluate(() => window.__cloudiatorReplay!.pause());
     await page.evaluate(() => window.__cloudiatorReplay!.seek(6_500));
@@ -245,5 +302,44 @@ test.describe('the home room draws the sleeper without head, body and feet gear'
     await art.scrollIntoViewIfNeeded();
     await shot(art, 'home-sleeper', info);
     await shot(page, 'home-sleeper-page', info);
+  });
+});
+
+test.describe('a party replay draws the gear', () => {
+  test.skip(production, SKIP);
+
+  test('a dungeon fight replay draws the level 30 set from the looks atlas', async ({ page, context }, info) => {
+    const key = 'member-fell-party-cleared' as const;
+    const fixture = DUNGEON_FIXTURES[key];
+    const data = dungeonLiveData(key);
+    // Every player gladiator (Aster fell before fight 4) wears the level 30 set; the canvas draws from images, so the test records what it draws from the looks sheet.
+    data.dungeonFights = data.dungeonFights?.map(row => ({ ...row, log: { ...row.log, participants: row.log.participants.map(p => (
+      p.role === 'gladiator' ? { ...p, equipmentSilhouettes: SET_30 } : p)) } }));
+    await page.addInitScript(() => {
+      const drawn: string[] = [];
+      (window as unknown as { __looksDraws: string[] }).__looksDraws = drawn;
+      const original = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+        const image = args[0];
+        if (image instanceof HTMLImageElement && args.length === 9) drawn.push(image.src);
+        return (original as (...a: unknown[]) => void).apply(this, args);
+      } as typeof original;
+    });
+    const problems: string[] = [];
+    page.on('pageerror', error => problems.push(`pageerror: ${error.message}`));
+    page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(`console: ${message.text()}`); });
+    await quietArrivals(context);
+    await routeLiveReads(context, data);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/replay/?run=${encodeURIComponent(fixture.runId)}&fight=4`);
+    await expect(page.getByRole('heading', { name: 'Alpha of the Den' })).toBeVisible({ timeout: 30_000 });
+    const fight = page;
+    const looksImage = JSON.parse(readFileSync('public/assets/manifest.json', 'utf8')).atlases.looks.image as string;
+    await expect.poll(() => page.evaluate(image => (window as unknown as { __looksDraws: string[] }).__looksDraws.filter(src => src.endsWith(`/assets/${image}`)).length, looksImage),
+      { timeout: 20_000, message: 'the party stage draws gear from the looks sheet' }).toBeGreaterThan(0);
+    await fight.getByRole('group', { name: 'Party replay controls' }).getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForTimeout(1_200);
+    await shot(page, 'party-replay', info);
+    expect(problems).toEqual([]);
   });
 });

@@ -13,7 +13,6 @@ type HomePlacement = { spot: number; trophyId: string };
 const assets = loadAssetManifest();
 const room = assets.homes;
 const roomAtlas = assets.atlases[room.atlas];
-const actorAtlasList = actorAtlasKeys(assets);
 const tintKeys = new Map(assets.actors.gladiator.layers.map(layer => [layer.id, layer.tint]));
 
 export const HOME_ART_WIDTH = room.width;
@@ -43,6 +42,13 @@ function sheet(path: string): Promise<HTMLImageElement> {
   });
   images.set(path, load);
   return load;
+}
+
+/** The atlases a home actor draws from: the base one, and the looks atlas only when a tier gear layer is drawn. */
+function atlasesFor(actor: HomeActor, sleeping: boolean): string[] {
+  const look = homeActorLook(actor);
+  return actorAtlasKeys(assets).filter(key => key === assets.actors.gladiator.atlas
+    || (sleeping ? look.sleepLayers : look.layers).some(id => layerAtlas(id, assets) === key));
 }
 
 function drawFrame(ctx: CanvasRenderingContext2D, image: CanvasImageSource, f: FrameRect, x: number, y: number) {
@@ -104,7 +110,7 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
     const draw = async () => {
       const [image, sheets] = await Promise.all([
         sheet(roomAtlas.image),
-        actor ? Promise.all(actorAtlasList.map(async key => [key, await sheet(assets.atlases[key].image).catch(() => null)] as const)) : null,
+        actor ? Promise.all(atlasesFor(actor, sleeping).map(async key => [key, await sheet(assets.atlases[key].image).catch(() => null)] as const)) : null,
       ]);
       const gladiators = sheets && new Map(sheets.filter((entry): entry is readonly [string, HTMLImageElement] => entry[1] !== null));
       if (!live) return;

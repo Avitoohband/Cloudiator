@@ -10,7 +10,7 @@ import campPropsAtlas from '../../public/assets/camp/props.json';
 import campAnimalsAtlas from '../../public/assets/camp/animals.json';
 import campChristmasAtlas from '../../public/assets/camp/christmas.json';
 import campHomesAtlas from '../../public/assets/camp/homes.json';
-import { actorAtlasKeys } from './gear-looks';
+import { actorAtlasKeys, type GearRecord } from './gear-looks';
 import woodlandAtlas from '../../public/assets/expeditions/woodland.json';
 import outpostAtlas from '../../public/assets/expeditions/outpost.json';
 import mountainAtlas from '../../public/assets/expeditions/mountain.json';
@@ -153,7 +153,7 @@ export type AssetManifest = {
     gladiator: {
       atlas: string; anchor: { x: number; y: number }; layers: GladiatorLayer[];
       /** Level 15-30 gear looks (2.0.3): one untinted layer per template, in its own atlas, shared by both bodies. */
-      gear?: { atlas: string; templates: Record<string, { layer: string; level: number; kind: string; slot: string; hands: number }> };
+      gear?: { atlas: string; templates: Record<string, GearRecord> };
       skinLayers: Record<string, { male: string; female: string }>;
       /** A skin's head piece (Christmas skins, 2.0.2): one untinted layer for both bodies, after the hair or in its place. */
       skinHeads: Record<string, { layer: string; hidesHair: boolean }>;

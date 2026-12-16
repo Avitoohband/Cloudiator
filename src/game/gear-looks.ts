@@ -12,7 +12,7 @@ export type GearRecord = {
   hands: 0 | 1 | 2;
 };
 
-const TEMPLATES: Readonly<Record<string, GearRecord>> = manifest.actors.gladiator.gear.templates as Record<string, GearRecord>;
+const TEMPLATES: Readonly<Record<string, GearRecord>> = (manifest.actors.gladiator.gear?.templates ?? {}) as Record<string, GearRecord>;
 
 /** The tier gear record of a catalog variant id ('skychain-helm:27:rare') or template id; null for generic and unknown ids. */
 export function gearRecord(silhouette: string): GearRecord | null {

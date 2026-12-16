@@ -191,7 +191,7 @@ export function layersFor(silhouettes: readonly string[], appearance: Appearance
   }
   const has = (id: string) => generic.includes(id);
   const genericWeapon = WEAPON_LAYERS.find(has);
-  const armor = has('armor-heavy') ? 'armor-heavy' : has('armor-light') ? 'armor-light' : null;
+  const armor = tier.body ? null : has('armor-heavy') ? 'armor-heavy' : has('armor-light') ? 'armor-light' : null;
   const head = has('head-helmet') ? 'head-helmet' : has('head-hood') ? 'head-hood' : null;
   const twoHanded = tier.weapon ? tier.weapon.hands === 2 : genericWeapon === 'weapon-spear' || genericWeapon === 'weapon-bow';
   const tierShield = tier.offHand && !twoHanded ? tier.offHand.layer : null;

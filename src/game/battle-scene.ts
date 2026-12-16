@@ -42,7 +42,7 @@ export type BattleDebugState = {
   view: { width: number; height: number };
   layout: StageLayout;
   fighters: { id: string; name: string; kind: string; atlas: string; action: string; animation: string; frame: number; frames: string[];
-    x: number; y: number; scaleX: number; scaleY: number; depth: number; layers: { id: string; tint: number | null; atlas: string }[] }[];
+    x: number; y: number; scaleX: number; scaleY: number; depth: number; layers: { id: string; tint: number | null; atlas: string; texture: string }[] }[];
   effects: { sequence: number; effect: string; frameName: string; target: 0 | 1; x: number; y: number; flip: boolean; scale: number; visible: boolean }[];
   labels: { text: string; target: 0 | 1; x: number; y: number; alpha: number; color: string; potion: boolean }[];
   shake: { x: number; y: number };
@@ -224,7 +224,7 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
           id: log.participants[i].id, name: log.participants[i].name, kind: plan.looks[i].kind, atlas: plan.looks[i].atlas,
           action: f.pose?.action ?? 'idle', animation: f.pose?.animation ?? '', frame: f.pose?.frame ?? 0, frames: f.pose?.frames ?? [],
           x: f.container.x, y: f.container.y, scaleX: f.container.scaleX, scaleY: f.container.scaleY, depth: f.container.depth,
-          layers: plan.looks[i].layers.map(l => ({ ...l })),
+          layers: plan.looks[i].layers.map((l, k) => ({ ...l, texture: f.sprites[k]?.texture.key ?? '' })),
         })),
         effects: effectInfo.map((e, k) => ({ ...e, x: effectPool[k].x, y: effectPool[k].y, flip: effectPool[k].flipX, scale: effectPool[k].scaleX, visible: effectPool[k].visible })),
         labels: labelInfo.map((l, k) => ({ ...l, x: labelPool[k].x, y: labelPool[k].y, alpha: labelPool[k].alpha })),

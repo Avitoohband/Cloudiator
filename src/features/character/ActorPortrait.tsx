@@ -7,14 +7,13 @@ import { useEffect, useMemo, useState } from 'react';
 import type { PublicActor } from '@contracts/reads';
 import { skinHeadFor, skinLayerFor } from '../../game/actors';
 import { PREVIEW_ANCHOR, PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, actorLayers, frameId, hexColour, layerStyle, nextFrame } from './look-picker';
-import { ATLAS_IMAGE, loadAtlas, type Atlas } from './look-atlas';
+import { atlasImage } from './look-atlas';
+import { useAtlases } from './use-atlases';
 import { useReducedMotion } from './LookPreview';
 import styles from './ProfileCard.module.css';
 
 /** Art pixels to screen pixels in the portrait. */
 const SCALE = 2;
-/** The frame table once loaded, so a card opened again paints its sprite at once (fix round). */
-let loadedAtlas: Atlas | null = null;
 
 export function ActorPortrait({ actor, showGear = false, previewScale }: {
   actor: Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes' | 'looks' | 'botTeam'>;
@@ -22,15 +21,10 @@ export function ActorPortrait({ actor, showGear = false, previewScale }: {
   /** A static, transparent shop preview, at an integer pixel scale. */
   previewScale?: number;
 }) {
-  const [atlas, setAtlas] = useState<Atlas | null>(loadedAtlas);
+  const atlases = useAtlases();
+  const atlas = atlases.get('gladiators') ?? null;
   const [frame, setFrame] = useState(0);
   const reduced = useReducedMotion();
-  useEffect(() => {
-    let live = true;
-    if (loadedAtlas) return;
-    loadAtlas().then(table => { loadedAtlas = table; if (live) setAtlas(table); }, () => { /* The art did not load: the ground stays. */ });
-    return () => { live = false; };
-  }, []);
   useEffect(() => {
     setFrame(0);
     if (reduced || previewScale !== undefined) return;
@@ -52,11 +46,12 @@ export function ActorPortrait({ actor, showGear = false, previewScale }: {
     style={previewScale === undefined ? undefined : { position: 'relative', width: scale * 64, height: scale * 64 }}>
     <div className={previewScale === undefined ? styles.lookSprite : undefined}
       style={previewScale === undefined ? { marginLeft: -PREVIEW_ANCHOR.x * scale, marginTop: -PREVIEW_ANCHOR.y * scale } : undefined}>
-      {atlas && layers.map(layer => {
-        const rect = atlas.frames[frameId(layer.id, frame)]?.frame;
-        if (!rect) return null;
+      {layers.map(layer => {
+        const table = atlases.get(layer.atlas);
+        const rect = table?.frames[frameId(layer.id, frame)]?.frame;
+        if (!table || !rect) return null;
         return <span key={layer.id} className={styles.lookLayer} data-layer={layer.id} data-tint={layer.tint === null ? undefined : hexColour(layer.tint)}
-          style={layerStyle(layer, rect, atlas.meta.size, ATLAS_IMAGE, scale)} />;
+          style={layerStyle(layer, rect, table.meta.size, atlasImage(layer.atlas), scale)} />;
       })}
     </div>
   </div>;

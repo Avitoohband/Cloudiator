@@ -106,6 +106,15 @@ describe('fighter looks', () => {
     expect(chosen.animations).toEqual(legacy.animations);
   });
 
+  it('names the atlas of every layer: gear on looks, body on gladiators, a creature on its own', () => {
+    const look = fighterLook(combatant({ id: 'g1', gladiatorId: 'g1', equipmentSilhouettes: ['summit-plate:30:rare', 'sunbreak-blade:30:rare'] }), manifest);
+    expect(look.layers).toContainEqual({ id: 'gear-summit-plate', atlas: 'looks', tint: null });
+    expect(look.layers).toContainEqual(expect.objectContaining({ id: 'body', atlas: 'gladiators' }));
+    expect(look.layers.every(l => l.atlas === (l.id.startsWith('gear-') ? 'looks' : 'gladiators'))).toBe(true);
+    const wolf = fighterLook(combatant({ id: 'creature:timber-wolf:2', gladiatorId: null, classId: null, name: 'Timber Wolf' }), manifest);
+    expect(wolf.layers.map(l => l.atlas)).toEqual([wolf.atlas]);
+  });
+
   it('keeps NPC fallbacks and creatures out of the looks', () => {
     const look: Appearance = { body: 'female', hair: 'long', skin: 1, hairColor: 1, cloth: 1 };
     const looks = new Map([['npc:fallback:1', look], ['x', look]]);

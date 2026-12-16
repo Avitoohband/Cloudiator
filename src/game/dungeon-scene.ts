@@ -5,6 +5,7 @@ import type { DungeonSiteId } from '@contracts/commands';
 import type { Dungeon, HiredRole } from '@domain/types';
 import type { ActionId, AssetManifest, Direction, EffectId } from './assets';
 import { equippedWeapon, layersFor, lookFor, tintFor } from './actors';
+import { actorAtlasKeys, layerAtlas } from './gear-looks';
 import { frameIndex, NPC_CLOTH } from './battle-stage';
 import type { SceneBridge } from './bridge';
 import { ZOOM_STEP } from './camera';
@@ -276,7 +277,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
     }
 
     preload() {
-      for (const key of new Set([gladiator.atlas, 'creatures', 'effects', journey.map.tilesAtlas, journey.map.propsAtlas])) {
+      for (const key of new Set([...actorAtlasKeys(manifest), 'creatures', 'effects', journey.map.tilesAtlas, journey.map.propsAtlas])) {
         const atlas = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${atlas.image}`, deps.atlasData[atlas.data] as object);
       }
@@ -342,7 +343,7 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
       const isHireling = unit.role === 'hireling';
       const look = isHireling ? { layers: layersFor(unit.silhouettes), tint: { ...tintFor(unit.id), cloth: NPC_CLOTH } }
         : lookFor(unit.appearance, unit.gladiatorId ?? unit.id, unit.silhouettes, unit.role === 'gladiator' ? unit.skin : null, manifest);
-      const atlas = creature?.atlas ?? gladiator.atlas, layers = creature ? [''] : look.layers;
+      const layers = creature ? [''] : look.layers, atlasOf = (id: string) => creature?.atlas ?? layerAtlas(id, manifest);
       const weapon = equippedWeapon(unit.silhouettes);
       const variant = unit.action === 'attack' && weapon ? gladiator.attackVariants[weapon] : undefined;
       const back = unit.facing === 'ne' || unit.facing === 'nw';
@@ -351,12 +352,12 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
       const animation = manifest.animations[back && directions.ne ? directions.ne : directions.se];
       const milliseconds = reduced ? (unit.action === 'defeat' ? Number.MAX_SAFE_INTEGER : 0) : unit.animationMs;
       const frame = animation.frames[frameIndex(animation, milliseconds)];
-      const lookKey = [atlas, ...layers, look.tint.skin, look.tint.cloth, look.tint.hair, unit.tint].join('|');
+      const lookKey = [...layers.map(atlasOf), ...layers, look.tint.skin, look.tint.cloth, look.tint.hair, unit.tint].join('|');
       let view = sprites.get(unit.id);
       if (view?.key !== lookKey) {
         view?.container.destroy(); view?.label.destroy(); view?.bar.destroy();
         const art = layers.map(id => {
-          const sprite = this.add.sprite(0, 0, atlas, creature ? frame : frame.replace(/^body\//, `${id}/`));
+          const sprite = this.add.sprite(0, 0, atlasOf(id), creature ? frame : frame.replace(/^body\//, `${id}/`));
           const tintKey = gladiator.layers.find(value => value.id === id)?.tint;
           if (unit.tint !== null) sprite.setTint(unit.tint);
           else if (tintKey) sprite.setTint(look.tint[tintKey]);

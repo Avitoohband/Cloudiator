@@ -15,6 +15,7 @@ import type { BattleLog, RevealedTimeline } from '@contracts/events';
 import { campCombatPriority, createReplaySoundCursor, type CombatCue } from '../features/audio/replay-sound';
 import type { ActionId, AnimationDef, AssetManifest, Direction, MapData, TilePoint } from './assets';
 import { campAtlasKeys } from './assets';
+import { layerAtlas } from './gear-looks';
 import { petPose, type PetPose } from './pets';
 import { titleById } from '@domain/titles';
 import { campActorTag, layersFor, layoutCamp, shownLayers, spriteLayers, type Placement } from './actors';
@@ -112,6 +113,8 @@ export type CampSceneHandle = {
   centerOn(x: number, y: number, zoom?: number): void;
   /** Canvas-relative CSS pixel position of an actor's body, or null when it is not placed. */
   screenOf(id: string): Point | null;
+  /** The layers an actor is drawn with and the texture each one is on (fixture tests); null when it is not placed. */
+  actorLayers(id: string): { id: string; texture: string }[] | null;
 };
 
 export type CampDebugActor = {
@@ -686,7 +689,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     playerSprites(placement: Placement): { id: string; sprite: Sprite }[] {
       // One sprite per layer worn awake or asleep (hair sits under head gear); `syncLayers` shows the set for the action.
       return spriteLayers(placement.routine).map(id => {
-        const sprite = this.add.sprite(0, 0, gladiator.atlas, `${id}/idle/se/0`);
+        const sprite = this.add.sprite(0, 0, layerAtlas(id, manifest), `${id}/idle/se/0`);
         const key = layerTint.get(id);
         if (key) sprite.setTint(placement.routine.tint[key]);
         return { id, sprite };
@@ -1414,7 +1417,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       if (old) this.removeView(old);
       const look = fighterLook(p, manifest);
       const layers = look.layers.map(l => {
-        const sprite = this.add.sprite(0, 0, gladiator.atlas, `${l.id}/idle/se/0`);
+        const sprite = this.add.sprite(0, 0, l.atlas, `${l.id}/idle/se/0`);
         if (l.tint !== null) sprite.setTint(l.tint);
         return { id: l.id, sprite };
       });
@@ -1897,6 +1900,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     screenOf(id) {
       const v = views.get(id);
       return v ? screenOfView(v) : campLife?.screenOf(id) ?? null;
+    },
+    actorLayers(id) {
+      const v = views.get(id);
+      return v ? v.layers.map(l => ({ id: l.id, texture: l.sprite.texture.key })) : null;
     },
   };
   return { scene, handle };

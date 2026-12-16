@@ -61,9 +61,11 @@ export const PAINTERS = {
 
 const VIEW_DIR = { front: 'se', back: 'ne' };
 
-/** @returns {{ frames: { name: string, canvas: import('../tools/canvas.mjs').PixelCanvas }[], animations: Record<string, object> }} */
-export function renderGladiator() {
-  const frames = [], costumes = [];
+/** Paint the optional gear page on the exact same skeletons, with the same depth cuts and frame pivots. */
+export function renderGladiator(gearPainters = {}) {
+  const frames = [], costumes = [], gearFrames = [];
+  const painters = { ...PAINTERS, ...gearPainters };
+  const gearIds = Object.keys(gearPainters);
   const animations = {};
   for (const [action, def] of Object.entries(GLADIATOR_ACTIONS)) {
     for (const view of def.views) {
@@ -72,16 +74,17 @@ export function renderGladiator() {
       // An action with its own anchor (sleep, Task 11b) gives it to each of its frames; build-assets.mjs keeps it.
       const anchor = def.anchor ? { anchorX: def.anchor.x, anchorY: def.anchor.y } : {};
       def.frames.forEach((pose, i) => {
-        const layers = renderLayers(pose, view, PAINTERS);
+        const layers = renderLayers(pose, view, painters);
         for (const layer of GLADIATOR_LAYERS) {
           // Skin art (costumes and their head pieces) follows every other frame in the atlas.
           const atlasFrames = layer.slot.startsWith('costume') ? costumes : frames;
           atlasFrames.push({ name: `${layer.id}/${action}/${dir}/${i}`, canvas: layers[layer.id], ...anchor });
         }
+        for (const id of gearIds) gearFrames.push({ name: `${id}/${action}/${dir}/${i}`, canvas: layers[id], ...anchor });
         names.push(`body/${action}/${dir}/${i}`);
       });
       animations[`gladiator/${action}/${dir}`] = { atlas: 'gladiators', frames: names, durationsMs: def.durations, loop: def.loop };
     }
   }
-  return { frames: frames.concat(costumes), animations };
+  return { frames: frames.concat(costumes), gearFrames, animations };
 }

@@ -18,6 +18,8 @@
 // With --skins it writes the Christmas skins on both bodies with each hair style (idle SE and NE, the SE walk, asleep) at 1x
 // and 4x, to docs/operations/art-review/skins by default:
 //   node assets/source/tools/review-sheets.mjs --skins [dir]
+// Tier gear on both bodies, mixed pieces and level 27 vs 30 at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --gear [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -53,8 +55,12 @@ const sceneryFlag = process.argv.indexOf('--camp-scenery');
 const SCENERY = sceneryFlag >= 0;
 const skinsFlag = process.argv.indexOf('--skins');
 const SKINS = skinsFlag >= 0;
+const gearFlag = process.argv.indexOf('--gear');
+const GEAR = gearFlag >= 0;
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = SKINS
+const OUT = GEAR
+  ? resolve(suppliedDir(gearFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'gear'))
+  : SKINS
   ? resolve(suppliedDir(skinsFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'skins'))
   : SCENERY
   ? resolve(suppliedDir(sceneryFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'camp-scenery'))
@@ -114,12 +120,13 @@ const FONT = {
   M: '101/111/111/101/101', N: '101/111/111/111/101', O: '010/101/101/101/010',
   P: '110/101/110/100/100', R: '110/101/110/101/101', S: '011/100/010/001/110',
   T: '111/010/010/010/010', U: '101/101/101/101/111', V: '101/101/101/101/010', W: '101/101/111/111/101',
-  Y: '101/101/010/010/010',
+  X: '101/101/010/101/101', Y: '101/101/010/010/010',
   0: '111/101/101/101/111', 1: '010/110/010/010/111', 2: '110/001/010/100/111',
   3: '110/001/010/001/110', 4: '101/101/111/001/001', 5: '111/100/110/001/110',
+  7: '111/001/010/010/010',
 };
-const label = (c, text, x, y) => [...text].forEach((ch, i) => (FONT[ch] ?? '').split('/').forEach((row, ry) =>
-  [...row].forEach((bit, rx) => { if (bit === '1') c.set(x + i * 4 + rx, y + ry, 'outline'); })));
+const label = (c, text, x, y, ink = 'outline') => [...text].forEach((ch, i) => (FONT[ch] ?? '').split('/').forEach((row, ry) =>
+  [...row].forEach((bit, rx) => { if (bit === '1') c.set(x + i * 4 + rx, y + ry, ink); })));
 /** A 64x74 cell: a one-line label, then the image 10 px down. */
 const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   const c = new PixelCanvas(64, 74);
@@ -127,6 +134,79 @@ const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   c.blit(img, dx, 10 + dy, { flipX });
   return c;
 };
+
+// Shipped gear frames use the body's exact animation suffix and are shared by both bodies.
+if (GEAR) {
+  const gear = g.gear;
+  const items = Object.values(gear.templates);
+  const sets = { 15: 'SLATEWATER', 17: 'SILTGATE', 20: 'CINDERSTEP', 22: 'ASHVAULT', 25: 'STORMGLASS', 27: 'SKYCHAIN', 30: 'SUNBREAK' };
+  const bodies = [
+    { name: 'MALE', suffix: '', hairLayer: 'hair', skin: 0xffffff, cloth: 0xbd3429, hair: 0x5a3418 },
+    { name: 'FEMALE', suffix: '-female', hairLayer: 'hair-long', skin: 0x9f6e4c, cloth: 0x22a39d, hair: 0xe6c06a },
+  ];
+  function pose(body, level, hands, action = 'idle', dir = 'se', { head = level, feet = level } = {}) {
+    const piece = (slot, tier = level) => items.find(item => item.level === tier && item.slot === slot);
+    const weapon = hands ? items.find(item => item.level === level && item.hands === hands) : null;
+    if (action === 'attack') action = g.attackVariants[weapon.kind] ?? action;
+    // Show the two opposite strides, full extension for blades and spears, and the drawn bow.
+    const index = { walk: dir === 'se' ? 0 : 3, attack: 2, thrust: 2, shoot: 1 }[action] ?? 0;
+    const suffix = manifest.animations[g.animations[action][dir]].frames[index].slice('body'.length);
+    const c = new PixelCanvas(64, 64);
+    const draw = id => c.blit(tinted(frame(g.atlas, id + suffix), body[tintKey.get(id)]), 0, 0);
+    draw('body' + body.suffix);
+    draw('cloth' + body.suffix);
+    if (action === 'sleep') {
+      draw(body.hairLayer);
+      draw('accent');
+    } else {
+      const parts = [piece('feet', feet), piece('body'), piece('head', head)];
+      if (weapon?.hands === 1) parts.push(piece('offHand'));
+      if (weapon) parts.push(weapon);
+      for (const part of parts) c.blit(frame(gear.atlas, part.layer + suffix), 0, 0);
+    }
+    draw('held');
+    return c;
+  }
+
+  // Keep each 64px pose on its native grid with labels outside the frame.
+  function sheet(name, title, columns, rows) {
+    const c = new PixelCanvas(64 * (columns.length + 1), 28 + 64 * rows.length);
+    c.paint(c.mask().rect(0, 0, c.width, c.height), 'outline');
+    label(c, title, 6, 5, 'gold1');
+    columns.forEach((text, i) => label(c, text, 96 + i * 64 - text.length * 2, 18, 'steel1'));
+    rows.forEach(([top, bottom, ...poses], i) => {
+      const y = 28 + i * 64;
+      label(c, top, 6, y + 25, 'gold1');
+      label(c, bottom, 6, y + 34, 'steel1');
+      c.paint(c.mask().rect(64, y, c.width - 64, 64), i % 2 ? 'steel2' : 'snow2');
+      poses.forEach((img, j) => c.blit(img, (j + 1) * 64, y));
+    });
+    for (const scale of [1, 4]) save(`gear-${name}-${scale}x.png`, c, scale);
+  }
+  for (const body of bodies) {
+    sheet(body.name.toLowerCase(), `GEAR   ${body.name}`,
+      ['ARMOUR', 'IDLE SE', 'IDLE NE', 'WALK SE', 'WALK NE', 'ATTACK 1H', 'IDLE 2H', 'ATTACK 2H', 'SLEEP'],
+      Object.entries(sets).map(([tier, name]) => {
+        const level = Number(tier);
+        return [`LEVEL ${tier}`, name, pose(body, level, 0), pose(body, level, 1), pose(body, level, 1, 'idle', 'ne'),
+          pose(body, level, 1, 'walk'), pose(body, level, 1, 'walk', 'ne'), pose(body, level, 1, 'attack'),
+          pose(body, level, 2), pose(body, level, 2, 'attack'), pose(body, level, 1, 'sleep')];
+      }));
+  }
+  const mix = { head: 27, feet: 15 };
+  sheet('mixed', 'SKYCHAIN HELM 27   SUMMIT PLATE 30   REEDWALK BOOTS 15',
+    ['BOOTS 30', 'BOOTS 15', 'IDLE 1H', 'WALK 1H', 'ATTACK 1H', 'IDLE 2H', 'ATTACK 2H'],
+    bodies.map(body => {
+      const mixed = (hands, action) => pose(body, 30, hands, action, 'se', mix);
+      return [body.name, 'MIXED', pose(body, 30, 0, 'idle', 'se', { head: 27 }), mixed(0), mixed(1),
+        mixed(1, 'walk'), mixed(1, 'attack'), mixed(2), mixed(2, 'attack')];
+    }));
+  sheet('27-vs-30', 'SKYCHAIN 27   VS   SUNBREAK 30',
+    ['27 BLADE', '30 BLADE', '27 SPEAR', '30 BOW'],
+    bodies.flatMap(body => ['idle', 'walk', 'attack'].map(action => [body.name, action.toUpperCase(),
+      ...[1, 2].flatMap(hands => [27, 30].map(level => pose(body, level, hands, action)))])));
+  process.exit(0);
+}
 
 // Wildlife columns: idle, move, react. Each species has one row per authored facing.
 // Civilian row: the idle frame reused for each member of the evening crowd.

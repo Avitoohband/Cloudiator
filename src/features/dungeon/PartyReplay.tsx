@@ -131,7 +131,7 @@ function PartyStage({ log, frame, attacks, sweep, appearances }: {
   const looks = useMemo(() => log.participants.map(unit => fighterLook(
     unit.role === 'hireling' ? { ...unit, id: `npc:${unit.id}` } : unit, manifest, appearances,
   )), [log, manifest, appearances]);
-  const assets = useMemo(() => [...new Set([manifest.closeups.atlas, ...looks.map(look => look.atlas)])], [manifest, looks]);
+  const assets = useMemo(() => [...new Set([manifest.closeups.atlas, ...looks.flatMap(look => [look.atlas, ...look.layers.map(layer => layer.atlas)])])], [manifest, looks]);
   const layout = useMemo(() => planPartyStage(log, viewport), [log, viewport]);
   const theme = looks.find(look => look.home)?.home ?? 'woodland';
 
@@ -178,8 +178,7 @@ function PartyStage({ log, frame, attacks, sweep, appearances }: {
     const order = layout.units.map((unit, index) => ({ unit, index })).sort((a, b) => a.unit.y - b.unit.y);
     for (const { unit, index } of order) {
       const look = looks[index];
-      const source = images.get(look.atlas);
-      if (!source) continue;
+      if (!images.has(look.atlas)) continue;
       const participant = log.participants[index];
       const action = attacks.find(event => frame.throughMs - event.elapsedMs < REACTION_MS
         && (event.attackerId === unit.id || event.defenderId === unit.id));
@@ -198,13 +197,14 @@ function PartyStage({ log, frame, attacks, sweep, appearances }: {
       context.scale(unit.facing === 'left' ? -unit.scale : unit.scale, unit.scale);
       for (const layer of look.layers) {
         const layerName = layer.id ? name.replace(/^body\//, `${layer.id}/`) : name;
-        const rect = manifest.atlases[look.atlas].frames[layerName];
-        if (!rect) continue;
+        const source = images.get(layer.atlas);
+        const rect = source && manifest.atlases[layer.atlas].frames[layerName];
+        if (!source || !rect) continue;
         const tint = participant.role === 'major' ? MAJOR_TINT : layer.tint;
         if (tint === null) {
           context.drawImage(source, rect.x, rect.y, rect.w, rect.h, -rect.anchorX, -rect.anchorY, rect.w, rect.h);
         } else {
-          const key = `${look.atlas}:${layerName}:${tint}`;
+          const key = `${layer.atlas}:${layerName}:${tint}`;
           let image = tinted.current.get(key);
           if (!image) {
             image = tintFrame(source, rect, tint);

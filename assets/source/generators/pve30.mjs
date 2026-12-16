@@ -54,7 +54,8 @@ export const PVE_ITEMS = KIT.flatMap(([theme, one, two, ...names], tierIndex) =>
   const light = tierIndex === 0 || tierIndex === 2 || tierIndex === 4;
   const layers = [`weapon-${one}`, `weapon-${two}`, ...(light ? ARMOR_LAYERS : PLATE_LAYERS)];
   return names.map((name, i) => ({
-    id: artId(name), layer: layers[i], kind: [one, two, 'shield', 'helm', 'coat', 'boots'][i],
+    id: artId(name), level: [15, 17, 20, 22, 25, 27, 30][tierIndex],
+    layer: layers[i], kind: [one, two, 'shield', 'helm', 'coat', 'boots'][i],
     colors: PVE_THEMES[theme].colors,
   }));
 });

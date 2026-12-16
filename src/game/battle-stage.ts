@@ -7,6 +7,7 @@
 import type { BattleAction, BattleLog, RevealedCombatant } from '@contracts/events';
 import type { AnimationDef, AssetManifest, CloseupTheme, EffectId } from './assets';
 import { equippedWeapon, layersFor, lookFor, tintFor } from './actors';
+import { layerAtlas } from './gear-looks';
 import { replayLookOf, type LookMap } from './replay-looks';
 
 export type FighterKind = 'gladiator' | 'npc' | 'creature';
@@ -31,7 +32,7 @@ export type FighterLook = {
   kind: FighterKind;
   atlas: string;
   /** Layers in draw order with their multiply tint (null = untinted). A creature has one layer, ''. */
-  layers: { id: string; tint: number | null }[];
+  layers: { id: string; tint: number | null; atlas: string }[];
   /** Manifest animation key of each combat action, facing se. */
   animations: Record<CombatAction, string>;
   creatureId: string | null;
@@ -71,7 +72,7 @@ export function fighterLook(p: RevealedCombatant, manifest: AssetManifest, looks
   const creature = creatureFor(p, manifest.actors.creatures);
   if (creature) {
     const animations = Object.fromEntries(COMBAT_ACTIONS.map(a => [a, creature.animations[a]!.se])) as Record<CombatAction, string>;
-    return { kind: 'creature', atlas: creature.atlas, layers: [{ id: '', tint: null }], animations, creatureId: creature.id, home: creature.expedition, lyingHeadX: /wolf/.test(creature.id) ? 10 : -16 };
+    return { kind: 'creature', atlas: creature.atlas, layers: [{ id: '', tint: null, atlas: creature.atlas }], animations, creatureId: creature.id, home: creature.expedition, lyingHeadX: /wolf/.test(creature.id) ? 10 : -16 };
   }
   const g = manifest.actors.gladiator;
   const { appearance, skin } = replayLookOf(p.gladiatorId ? looks?.get(p.gladiatorId) : null);
@@ -85,7 +86,7 @@ export function fighterLook(p: RevealedCombatant, manifest: AssetManifest, looks
   return {
     kind: p.gladiatorId ? 'gladiator' : 'npc',
     atlas: g.atlas,
-    layers: ids.map(id => { const key = keyOf.get(id); return { id, tint: key ? tint[key] : null }; }),
+    layers: ids.map(id => { const key = keyOf.get(id); return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, manifest) }; }),
     animations, creatureId: null, home: null, lyingHeadX: -16,
   };
 }

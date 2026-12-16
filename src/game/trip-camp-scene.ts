@@ -15,6 +15,7 @@ import type { GladiatorLook } from './expedition-scene';
 import type { TripVignette } from './trip-replay';
 import { frameIndex } from './battle-stage';
 import { shownLayers, spriteLayers } from './actors';
+import { actorAtlasKeys, layerAtlas } from './gear-looks';
 import { ZOOM_STEP } from './camera';
 import { worldToScreen } from './iso';
 import { NAME_LABEL_DEPTH, NAME_LABEL_STYLE, createMapCamera, createMapLayer, type MapCamera, type MapLayer } from './map-layer';
@@ -123,7 +124,7 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
 
     preload() {
       // The gladiators' atlas is the expedition scene's already (one texture manager per game); the camp's own load now.
-      for (const key of new Set([gladiator.atlas, map.tilesAtlas, map.propsAtlas])) {
+      for (const key of new Set([...actorAtlasKeys(manifest), map.tilesAtlas, map.propsAtlas])) {
         if (this.textures.exists(key)) continue;
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);
@@ -156,7 +157,7 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
     buildHero() {
       // One sprite for every layer worn awake or asleep (the hair sits under head gear); the pose's action picks which show.
       const layers = spriteLayers(look).map(id => {
-        const sprite = this.add.sprite(0, 0, gladiator.atlas, `${id}/idle/se/0`);
+        const sprite = this.add.sprite(0, 0, layerAtlas(id, manifest), `${id}/idle/se/0`);
         const key = gladiator.layers.find(l => l.id === id)?.tint;
         if (key) sprite.setTint(look.tint[key]);
         return { id, sprite };

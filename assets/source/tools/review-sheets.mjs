@@ -20,6 +20,8 @@
 //   node assets/source/tools/review-sheets.mjs --skins [dir]
 // Tier gear on both bodies, mixed pieces and level 27 vs 30 at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --gear [dir]
+// House styles, mixed upgrades and guest visits at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --house [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -27,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { PixelCanvas } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import { reviewSkins } from './skin-review.mjs';
+import { reviewHouse } from './house-review.mjs';
 
 /** Multiply tint, as the runtime does with Phaser setTint. */
 function tinted(img, tint) {
@@ -58,8 +61,12 @@ const skinsFlag = process.argv.indexOf('--skins');
 const SKINS = skinsFlag >= 0;
 const gearFlag = process.argv.indexOf('--gear');
 const GEAR = gearFlag >= 0;
+const houseFlag = process.argv.indexOf('--house');
+const HOUSE = houseFlag >= 0;
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = GEAR
+const OUT = HOUSE
+  ? resolve(suppliedDir(houseFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'house'))
+  : GEAR
   ? resolve(suppliedDir(gearFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'gear'))
   : SKINS
   ? resolve(suppliedDir(skinsFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'skins'))
@@ -137,6 +144,15 @@ const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   c.blit(img, dx, 10 + dy, { flipX });
   return c;
 };
+
+if (HOUSE) {
+  function sprite(key, name) {
+    const image = frame(key, name);
+    return { image, anchor: sheets[key].frames[name].anchorPx };
+  }
+  reviewHouse({ manifest, sprite, label, save, tinted });
+  process.exit(0);
+}
 
 // Shipped gear frames use the body's exact animation suffix and are shared by both bodies.
 if (GEAR) {

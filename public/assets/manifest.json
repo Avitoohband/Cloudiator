@@ -336,10 +336,10 @@
    "kind": "props"
   },
   "homes": {
-   "image": "homes/room.460b2c88ec.png",
+   "image": "homes/room.9fbad2b1b0.png",
    "data": "homes/room.json",
-   "width": 706,
-   "height": 427,
+   "width": 1536,
+   "height": 1552,
    "kind": "backdrop"
   }
  },
@@ -14080,6 +14080,618 @@
     "walkable": true,
     "interact": "home"
    }
+  },
+  "skins": {
+   "outside": {
+    "width": 224,
+    "height": 160,
+    "order": [
+     "style",
+     "door",
+     "roof"
+    ]
+   },
+   "inside": {
+    "width": 352,
+    "height": 192,
+    "order": [
+     "style",
+     "door",
+     "rug",
+     "banner",
+     "furniture"
+    ]
+   },
+   "sleepOffset": {
+    "x": -2,
+    "y": 10
+   },
+   "visitorOffset": {
+    "x": -10,
+    "y": 0
+   },
+   "styles": {
+    "classic": {
+     "name": "Classic Lodge",
+     "icon": null,
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/classic/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/classic/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/classic/1/roof",
+         "x": 31,
+         "y": 13
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/classic/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/classic/1/door",
+         "x": 263,
+         "y": 55
+        },
+        "rug": {
+         "frame": "inside/classic/1/rug",
+         "x": 0,
+         "y": 0
+        },
+        "banner": {
+         "frame": "inside/classic/1/banner",
+         "x": 0,
+         "y": 0
+        },
+        "furniture": {
+         "frame": "inside/classic/1/furniture",
+         "x": 57,
+         "y": 33
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/classic/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/classic/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/classic/2/roof",
+         "x": 31,
+         "y": 10
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/classic/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/classic/2/door",
+         "x": 263,
+         "y": 55
+        },
+        "rug": {
+         "frame": "inside/classic/2/rug",
+         "x": 123,
+         "y": 98
+        },
+        "banner": {
+         "frame": "inside/classic/2/banner",
+         "x": 0,
+         "y": 0
+        },
+        "furniture": {
+         "frame": "inside/classic/2/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/classic/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/classic/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/classic/3/roof",
+         "x": 31,
+         "y": 10
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/classic/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/classic/3/door",
+         "x": 263,
+         "y": 55
+        },
+        "rug": {
+         "frame": "inside/classic/3/rug",
+         "x": 123,
+         "y": 98
+        },
+        "banner": {
+         "frame": "inside/classic/3/banner",
+         "x": 191,
+         "y": 14
+        },
+        "furniture": {
+         "frame": "inside/classic/3/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      }
+     ]
+    },
+    "firebird": {
+     "name": "Firebird Villa",
+     "icon": "icon/firebird",
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/firebird/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/firebird/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/firebird/1/roof",
+         "x": 31,
+         "y": 13
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/firebird/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/firebird/1/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/firebird/1/rug",
+         "x": 110,
+         "y": 89
+        },
+        "banner": {
+         "frame": "inside/firebird/1/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/firebird/1/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/firebird/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/firebird/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/firebird/2/roof",
+         "x": 30,
+         "y": 4
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/firebird/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/firebird/2/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/firebird/2/rug",
+         "x": 110,
+         "y": 89
+        },
+        "banner": {
+         "frame": "inside/firebird/2/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/firebird/2/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/firebird/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/firebird/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/firebird/3/roof",
+         "x": 30,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/firebird/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/firebird/3/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/firebird/3/rug",
+         "x": 110,
+         "y": 89
+        },
+        "banner": {
+         "frame": "inside/firebird/3/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/firebird/3/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      }
+     ]
+    },
+    "frostglass": {
+     "name": "Frostglass Keep",
+     "icon": "icon/frostglass",
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/frostglass/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/frostglass/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/frostglass/1/roof",
+         "x": 31,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/frostglass/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/frostglass/1/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/frostglass/1/rug",
+         "x": 118,
+         "y": 93
+        },
+        "banner": {
+         "frame": "inside/frostglass/1/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/frostglass/1/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/frostglass/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/frostglass/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/frostglass/2/roof",
+         "x": 30,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/frostglass/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/frostglass/2/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/frostglass/2/rug",
+         "x": 118,
+         "y": 93
+        },
+        "banner": {
+         "frame": "inside/frostglass/2/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/frostglass/2/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/frostglass/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/frostglass/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/frostglass/3/roof",
+         "x": 30,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/frostglass/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/frostglass/3/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/frostglass/3/rug",
+         "x": 118,
+         "y": 93
+        },
+        "banner": {
+         "frame": "inside/frostglass/3/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/frostglass/3/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      }
+     ]
+    },
+    "wildthorn": {
+     "name": "Wildthorn Cottage",
+     "icon": "icon/wildthorn",
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/wildthorn/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/wildthorn/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/wildthorn/1/roof",
+         "x": 31,
+         "y": 7
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/wildthorn/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/wildthorn/1/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/wildthorn/1/rug",
+         "x": 120,
+         "y": 94
+        },
+        "banner": {
+         "frame": "inside/wildthorn/1/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/wildthorn/1/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/wildthorn/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/wildthorn/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/wildthorn/2/roof",
+         "x": 31,
+         "y": 6
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/wildthorn/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/wildthorn/2/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/wildthorn/2/rug",
+         "x": 120,
+         "y": 94
+        },
+        "banner": {
+         "frame": "inside/wildthorn/2/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/wildthorn/2/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/wildthorn/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/wildthorn/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/wildthorn/3/roof",
+         "x": 31,
+         "y": 4
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/wildthorn/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/wildthorn/3/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/wildthorn/3/rug",
+         "x": 120,
+         "y": 94
+        },
+        "banner": {
+         "frame": "inside/wildthorn/3/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/wildthorn/3/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      }
+     ]
+    }
+   }
   }
  },
  "raidArt": {
@@ -16006,13 +16618,18 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "homes/room.460b2c88ec.png",
-   "sha256": "460b2c88ec325bb37f8c3c7b3504741120a715a7b05df9a6e00ca9b921c6b30a",
-   "bytes": 19972,
+   "file": "homes/room.9fbad2b1b0.png",
+   "sha256": "9fbad2b1b07cf4f35c9125dc0a493d338f9c235fbf08b3a8e92ceb55d2259b11",
+   "bytes": 237756,
    "source": "generated",
    "generator": "assets/source/generators/homes.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/house-exterior.mjs",
+    "assets/source/generators/house-grounds.mjs",
+    "assets/source/generators/house-icons.mjs",
+    "assets/source/generators/house-interior.mjs",
+    "assets/source/generators/house-skins.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/raid-art.mjs",
     "assets/source/tools/atlas.mjs",
@@ -16027,12 +16644,17 @@
   },
   {
    "file": "homes/room.json",
-   "sha256": "6332a96ba5bcc148f0817dc591f1f2bdf2926b9a9cf5c5c90810211fbe84e9f4",
-   "bytes": 3392,
+   "sha256": "8c5a2783df80c08106d985112f18127db31fe5cf579a31fd1831034d6166115c",
+   "bytes": 25929,
    "source": "generated",
    "generator": "assets/source/generators/homes.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/house-exterior.mjs",
+    "assets/source/generators/house-grounds.mjs",
+    "assets/source/generators/house-icons.mjs",
+    "assets/source/generators/house-interior.mjs",
+    "assets/source/generators/house-skins.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/raid-art.mjs",
     "assets/source/tools/atlas.mjs",

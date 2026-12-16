@@ -25,6 +25,7 @@ import { PETS, renderPets } from './generators/pets.mjs';
 import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
 import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
+import { renderHouseSkins } from './generators/house-skins.mjs';
 import { renderMapTiles, renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
 import { renderPveMapProps } from './generators/pve30-props.mjs';
@@ -209,7 +210,11 @@ const homeEntrance = { atlas: 'camp-homes', prop: {
   id: 'home-entrance@29,35', frame: entrance.name, x: 29, y: 35, w: entrance.footprint.w, d: entrance.footprint.d,
   sortY: entrance.sortY, layer: entrance.layer, occludes: entrance.occludes, walkable: entrance.walkable, interact: 'home',
 } };
-addAtlas(homes.art.atlas, 'homes/room.png', homes.frames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 710 }, [src('generators/props.mjs'), RAID_ART_SOURCE]);
+const houseSkins = renderHouseSkins();
+const houseSources = ['skins', 'grounds', 'exterior', 'interior', 'icons'].map(name => src(`generators/house-${name}.mjs`));
+const roomFrames = [...homes.frames, ...houseSkins.frames].sort((a, b) => b.canvas.height - a.canvas.height);
+addAtlas(homes.art.atlas, 'homes/room.png', roomFrames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 1536 },
+  [src('generators/props.mjs'), RAID_ART_SOURCE, ...houseSources]);
 
 // ----------------------------------------------------------------- manifest
 const actionMap = (prefix, actions, ne) => Object.fromEntries(actions.map(a => [a, {
@@ -285,7 +290,7 @@ const manifest = {
   campSeasonal: {
     christmas: { atlas: 'camp-christmas', props: campChristmasProps(camp, meta(christmas)) },
   },
-  homes: { ...homes.art, entrance: homeEntrance },
+  homes: { ...homes.art, entrance: homeEntrance, skins: houseSkins.art },
   raidArt,
   campLife: {
     atlas: 'camp-animals',

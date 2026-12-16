@@ -25,6 +25,7 @@ was replaced by this route on purpose. Task 11 records this as an approved devia
 | `node assets/source/tools/review-sheets.mjs --camp-scenery [dir]` | Write animal poses, town silhouettes and every Christmas prop at 1× and 4× to `dir` (default `docs/operations/art-review/camp-scenery/`). |
 | `node assets/source/tools/review-sheets.mjs --skins [dir]` | Write weapons, dyes, pet coats, costume equipment, poses, shop icons, fitting backgrounds and the Christmas hair checks at 1× and 4× to `dir` (default `docs/operations/art-review/skins/`). |
 | `node assets/source/tools/review-sheets.mjs --gear [dir]` | Write the seven level 15–30 sets on each body, the mixed outfit and the 27 vs 30 comparison at 1× and 4× to `dir` (default `docs/operations/art-review/gear/`). |
+| `node assets/source/tools/review-sheets.mjs --house [dir]` | Write the nine exteriors and cutaways, shop icons, mixed upgrades and guest visits at 1× and 4× to `dir` (default `docs/operations/art-review/house/`). |
 | `node assets/source/tools/render-map.mjs <map> <out.png> [scale] [--actors]` | Render one map offline. |
 | `node assets/source/tools/render-map.mjs camp <out.png> 1 --actors --camp-scenery` | Review the Christmas anchors, each animal's rest point and the four rear crowd posts with the sample camp actors. |
 | `node assets/source/tools/render-map.mjs <raid-id> <dir> --raid-review` | Render the whole raid route and its boss encounter area at 1280×720 and 360×780. The encounter render uses sample party sprites and marks the boss origin. |

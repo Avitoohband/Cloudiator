@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { PublicActor } from '@contracts/reads';
 import { lookFor } from '@/game/actors';
 import { loadAssetManifest, type FrameRect, type TilePoint } from '@/game/assets';
+import { actorAtlasKeys, layerAtlas } from '@/game/gear-looks';
 
 export type HomeArtTier = 0 | 1 | 2 | 3;
 type HomeActor = Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes' | 'looks' | 'botTeam'>;
@@ -12,7 +13,8 @@ type HomePlacement = { spot: number; trophyId: string };
 const assets = loadAssetManifest();
 const room = assets.homes;
 const roomAtlas = assets.atlases[room.atlas];
-const actorAtlas = assets.atlases[assets.actors.gladiator.atlas];
+const actorAtlasList = actorAtlasKeys(assets);
+const tintKeys = new Map(assets.actors.gladiator.layers.map(layer => [layer.id, layer.tint]));
 
 export const HOME_ART_WIDTH = room.width;
 export const HOME_ART_HEIGHT = room.height;
@@ -48,7 +50,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, image: CanvasImageSource, f: F
 }
 
 function drawGladiator(
-  ctx: CanvasRenderingContext2D, image: HTMLImageElement, actor: HomeActor, at: TilePoint, sleeping: boolean,
+  ctx: CanvasRenderingContext2D, sheets: ReadonlyMap<string, HTMLImageElement>, actor: HomeActor, at: TilePoint, sleeping: boolean,
 ) {
   const look = homeActorLook(actor);
   const layers = sleeping ? look.sleepLayers : look.layers;
@@ -63,11 +65,14 @@ function drawGladiator(
   ctx.save();
   ctx.translate(at.x, at.y);
   ctx.scale(sleeping ? -scale : scale, scale);
-  for (const layer of assets.actors.gladiator.layers) {
-    if (!layers.includes(layer.id)) continue;
-    const frame = actorAtlas.frames[[layer.id, action, 'se', 0].join('/')];
-    if (!frame) continue;
-    if (!layer.tint) {
+  // `layers` is already in draw order and holds the tier gear (looks atlas); a gear layer whose sheet has not loaded is not drawn.
+  for (const id of layers) {
+    const key = layerAtlas(id, assets);
+    const image = sheets.get(key);
+    const frame = assets.atlases[key].frames[[id, action, 'se', 0].join('/')];
+    if (!image || !frame) continue;
+    const layerTint = tintKeys.get(id);
+    if (!layerTint) {
       drawFrame(ctx, image, frame, 0, 0);
       continue;
     }
@@ -76,7 +81,7 @@ function drawGladiator(
     tint.clearRect(0, 0, frame.w, frame.h);
     tint.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
     tint.globalCompositeOperation = 'multiply';
-    tint.fillStyle = '#' + look.tint[layer.tint].toString(16).padStart(6, '0');
+    tint.fillStyle = '#' + look.tint[layerTint].toString(16).padStart(6, '0');
     tint.fillRect(0, 0, frame.w, frame.h);
     tint.globalCompositeOperation = 'destination-in';
     tint.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
@@ -97,9 +102,11 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
   useEffect(() => {
     let live = true;
     const draw = async () => {
-      const [image, gladiators] = await Promise.all([
-        sheet(roomAtlas.image), actor ? sheet(actorAtlas.image).catch(() => null) : null,
+      const [image, sheets] = await Promise.all([
+        sheet(roomAtlas.image),
+        actor ? Promise.all(actorAtlasList.map(async key => [key, await sheet(assets.atlases[key].image).catch(() => null)] as const)) : null,
       ]);
+      const gladiators = sheets && new Map(sheets.filter((entry): entry is readonly [string, HTMLImageElement] => entry[1] !== null));
       if (!live) return;
       const ctx = canvas.current?.getContext('2d');
       if (!ctx) return;
@@ -117,7 +124,7 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
           if (frame) drawFrame(ctx, image, frame, spot.standX, spot.standY - 15);
         },
       }));
-      if (actor && gladiators) {
+      if (actor && gladiators?.has(assets.actors.gladiator.atlas)) {
         const point = sleeping ? room.sleep : room.visitor;
         pieces.push({ depth: point.y, draw: () => drawGladiator(ctx, gladiators, actor, point, sleeping) });
       }

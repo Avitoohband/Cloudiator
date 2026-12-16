@@ -12,7 +12,8 @@ import type { Stance } from '@contracts/commands';
 import type { OwnerState } from '@contracts/reads';
 import type { FighterSnapshot, Rules } from '@domain/types';
 import { PREVIEW_ANCHOR, PREVIEW_FRAME_MS, actorLayers, frameId, layerStyle, nextFrame } from '../character/look-picker';
-import { ATLAS_IMAGE, loadAtlas, type Atlas } from '../character/look-atlas';
+import { atlasImage } from '../character/look-atlas';
+import { useAtlases } from '../character/use-atlases';
 import { useReducedMotion } from '../character/LookPreview';
 import { COMPACT_QUERY } from '../shell/rail-reveal';
 import {
@@ -37,14 +38,9 @@ const attempt = <T,>(make: () => T): T | null => { try { return make(); } catch 
 
 /** The dummy as the camp would draw it: the straw-and-cream look in its gear, idling (a still frame under reduced motion). Decorative. */
 function DummyFigure({ silhouettes, scale }: { silhouettes: readonly string[]; scale: number }) {
-  const [atlas, setAtlas] = useState<Atlas | null>(null);
+  const atlases = useAtlases();
   const [frame, setFrame] = useState(0);
   const reduced = useReducedMotion();
-  useEffect(() => {
-    let live = true;
-    loadAtlas().then(table => { if (live) setAtlas(table); }, () => { /* The art did not load: the ground stays. */ });
-    return () => { live = false; };
-  }, []);
   useEffect(() => {
     setFrame(0);
     if (reduced) return;
@@ -54,9 +50,10 @@ function DummyFigure({ silhouettes, scale }: { silhouettes: readonly string[]; s
   const layers = useMemo(() => actorLayers(DUMMY_LOOK, 'practice-dummy', silhouettes), [silhouettes]);
   return <div className={styles.figure} data-testid="practice-figure" aria-hidden="true">
     <div className={styles.sprite} style={{ marginLeft: -PREVIEW_ANCHOR.x * scale, marginTop: -PREVIEW_ANCHOR.y * scale }}>
-      {atlas && layers.map(layer => {
-        const rect = atlas.frames[frameId(layer.id, frame)]?.frame;
-        return rect ? <span key={layer.id} className={styles.layer} data-layer={layer.id} style={layerStyle(layer, rect, atlas.meta.size, ATLAS_IMAGE, scale)} /> : null;
+      {layers.map(layer => {
+        const atlas = atlases.get(layer.atlas);
+        const rect = atlas?.frames[frameId(layer.id, frame)]?.frame;
+        return atlas && rect ? <span key={layer.id} className={styles.layer} data-layer={layer.id} style={layerStyle(layer, rect, atlas.meta.size, atlasImage(layer.atlas), scale)} /> : null;
       })}
     </div>
   </div>;

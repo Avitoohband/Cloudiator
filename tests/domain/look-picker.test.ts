@@ -194,7 +194,7 @@ describe('the sprite geometry', () => {
 
   it('crops one frame of the atlas at an integer scale, pixelated, with nothing smoothed', () => {
     const rect = frames[frameId('body', 1)].frame;
-    const style = layerStyle({ id: 'body', tint: null }, rect, atlasSize, '/assets/actors/gladiators.png');
+    const style = layerStyle({ id: 'body', tint: null, atlas: 'gladiators' }, rect, atlasSize, '/assets/actors/gladiators.png');
     expect(PREVIEW_SCALE).toBeGreaterThanOrEqual(2);
     expect(Number.isInteger(PREVIEW_SCALE)).toBe(true);
     expect(style).toMatchObject({
@@ -207,19 +207,19 @@ describe('the sprite geometry', () => {
 
   it('tints a layer by multiply over a mask of the same frame, and leaves an untinted layer plain', () => {
     const rect = frames[frameId('hair-long', 0)].frame;
-    const tinted = layerStyle({ id: 'hair-long', tint: 0x8a3324 }, rect, atlasSize, '/a.png');
+    const tinted = layerStyle({ id: 'hair-long', tint: 0x8a3324, atlas: 'gladiators' }, rect, atlasSize, '/a.png');
     expect(tinted).toMatchObject({
       backgroundColor: '#8a3324', backgroundBlendMode: 'multiply',
       maskImage: 'url(/a.png)', WebkitMaskImage: 'url(/a.png)',
       maskPosition: tinted.backgroundPosition, WebkitMaskPosition: tinted.backgroundPosition,
       maskSize: tinted.backgroundSize, WebkitMaskSize: tinted.backgroundSize,
     });
-    const plain = layerStyle({ id: 'held', tint: null }, rect, atlasSize, '/a.png');
+    const plain = layerStyle({ id: 'held', tint: null, atlas: 'gladiators' }, rect, atlasSize, '/a.png');
     for (const key of ['backgroundColor', 'backgroundBlendMode', 'maskImage', 'WebkitMaskImage']) expect(plain).not.toHaveProperty(key);
   });
 
   it('shows a different frame region for each of the four frames', () => {
-    const positions = new Set([0, 1, 2, 3].map(i => layerStyle({ id: 'body', tint: null }, frames[frameId('body', i)].frame, atlasSize, '/a.png').backgroundPosition));
+    const positions = new Set([0, 1, 2, 3].map(i => layerStyle({ id: 'body', tint: null, atlas: 'gladiators' }, frames[frameId('body', i)].frame, atlasSize, '/a.png').backgroundPosition));
     expect(positions.size).toBe(4);
   });
 });
@@ -266,8 +266,14 @@ describe('actorLayers (Task 11c: the profile card portrait, gear included)', () 
     expect(actorLayers(null, id, silhouettes).map(l => l.id)).toEqual(expect.arrayContaining(['armor-heavy', 'head-helmet', 'weapon-spear']));
   });
 
+  it('names the atlas of each layer: gear layers come from the looks atlas', () => {
+    const layers = actorLayers(null, 'a0000000-0000-4000-8000-000000000001', ['summit-plate']);
+    expect(layers).toContainEqual({ id: 'gear-summit-plate', tint: null, atlas: 'looks' });
+    expect(layers.find(layer => layer.id === 'body')?.atlas).toBe('gladiators');
+  });
+
   it('crops a frame at any whole scale', () => {
-    const style = layerStyle({ id: 'body', tint: null }, { x: 10, y: 20 }, { w: 2048, h: 2752 }, '/a.png', 2);
+    const style = layerStyle({ id: 'body', tint: null, atlas: 'gladiators' }, { x: 10, y: 20 }, { w: 2048, h: 2752 }, '/a.png', 2);
     expect(style).toMatchObject({ width: 128, height: 128, backgroundSize: '4096px 5504px', backgroundPosition: '-20px -40px' });
   });
 });

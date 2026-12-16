@@ -6,6 +6,8 @@ import {
 } from '@domain/appearance';
 import rawManifest from '../../../public/assets/manifest.json';
 import { lookFor } from '../../game/actors';
+import { layerAtlas } from '../../game/gear-looks';
+import type { AssetManifest } from '../../game/assets';
 
 declare global {
   interface Window { __cloudiatorLookRandom?: () => number }
@@ -102,7 +104,8 @@ export function lookFromDraft(value: unknown, random: () => number): Appearance 
 }
 
 /** One layer of the preview and the colour it is multiplied by (`null`: drawn as it is). */
-export type PreviewLayer = { id: string; tint: number | null };
+/** `atlas` is the manifest key of the atlas that holds the layer's frames (gear layers: the looks atlas). */
+export type PreviewLayer = { id: string; tint: number | null; atlas: string };
 const TINT_KEY = new Map((rawManifest as unknown as { actors: { gladiator: { layers: { id: string; tint?: 'skin' | 'cloth' | 'hair' }[] } } })
   .actors.gladiator.layers.map(layer => [layer.id, layer.tint ?? null]));
 
@@ -115,7 +118,7 @@ export function actorLayers(appearance: Appearance | null, gladiatorId: string, 
   const { layers, tint } = lookFor(appearance, gladiatorId, silhouettes, skin);
   return layers.filter(id => id !== 'held').map(id => {
     const key = TINT_KEY.get(id) ?? null;
-    return { id, tint: key ? tint[key] : null };
+    return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, rawManifest as unknown as AssetManifest) };
   });
 }
 

@@ -9,7 +9,8 @@ import type { Appearance } from '@domain/appearance';
 import {
   PREVIEW_ANCHOR, PREVIEW_FRAME_MS, PREVIEW_SCALE, frameId, hexColour, layerStyle, nextFrame, previewLayers,
 } from './look-picker';
-import { ATLAS_IMAGE, loadAtlas, type Atlas } from './look-atlas';
+import { atlasImage } from './look-atlas';
+import { useAtlases } from './use-atlases';
 import styles from './LookPicker.module.css';
 
 /** Where the feet stand on the ground, from the top of the stage, in screen pixels. */
@@ -29,14 +30,9 @@ export function useReducedMotion() {
 }
 
 export function LookPreview({ look, name }: { look: Appearance; name: string }) {
-  const [atlas, setAtlas] = useState<Atlas | null>(null);
+  const atlases = useAtlases();
   const [frame, setFrame] = useState(0);
   const reduced = useReducedMotion();
-  useEffect(() => {
-    let live = true;
-    loadAtlas().then(table => { if (live) setAtlas(table); }, () => { /* The art did not load: the ground and the name stay. */ });
-    return () => { live = false; };
-  }, []);
   useEffect(() => {
     setFrame(0);
     if (reduced) return;
@@ -47,11 +43,12 @@ export function LookPreview({ look, name }: { look: Appearance; name: string }) 
   return <div className={styles.stage} data-testid="look-preview" data-frame={frame} data-motion={reduced ? 'still' : 'animated'} aria-hidden="true">
     <span className={styles.stageName}>{label}</span>
     <div className={styles.sprite} style={{ top: FEET_Y - PREVIEW_ANCHOR.y * PREVIEW_SCALE, marginLeft: -PREVIEW_ANCHOR.x * PREVIEW_SCALE }}>
-      {atlas && previewLayers(look).map(layer => {
-        const rect = atlas.frames[frameId(layer.id, frame)]?.frame;
-        if (!rect) return null;
+      {previewLayers(look).map(layer => {
+        const atlas = atlases.get(layer.atlas);
+        const rect = atlas?.frames[frameId(layer.id, frame)]?.frame;
+        if (!atlas || !rect) return null;
         return <span key={layer.id} className={styles.layer} data-layer={layer.id} data-tint={layer.tint === null ? undefined : hexColour(layer.tint)}
-          style={layerStyle(layer, rect, atlas.meta.size, ATLAS_IMAGE)} />;
+          style={layerStyle(layer, rect, atlas.meta.size, atlasImage(layer.atlas))} />;
       })}
     </div>
   </div>;

@@ -43,8 +43,9 @@
     },
     {
       "id": "cleaner-menus",
-      "body": "Menus will be bigger and roomier: one main button on each card with the rest under More, short text with the details folded away, and Back and Next that say where they go.",
-      "title": "Cleaner menus"
+      "body": "Find your way around camp with pixel icons on desktop and a compact menu on phones. Roomier panels give you one main action at a time. Use the tabs or arrows to change sections, More for extra actions and Details for longer help.",
+      "title": "Cleaner menus",
+      "patch": "2.0.3"
     },
     {
       "id": "more-pets",
@@ -117,27 +118,27 @@
     },
     {
       "id": "entry-7a1a48c5-2293-4271-969b-ab2e7d7e6b2e",
-      "body": "A Home tab in the Supporter shop with furniture, wall banners, rugs, and roof and door styles that show in your gladiator's home. Like every paid item, they give no combat bonus.",
-      "patch": "2.1",
-      "title": "Decorations for your home"
+      "body": "Preview Firebird Villa, Frostglass Keep and Wildthorn Cottage inside and out in the Supporter shop. Mix roofs, doors, furniture, banners and rugs. Your look carries over from the Lodge to the Trophy room and Great hall. Decorations give no extra trophy spots or combat bonuses.",
+      "patch": "2.0.3",
+      "title": "House skins for every upgrade"
     },
     {
       "id": "entry-8bcfd9ed-5000-43de-a959-9c2832006b68",
-      "body": "New looks for your weapon in the Supporter shop, $2.49 each and yours to keep. A weapon skin changes only how the weapon looks in camp, fights and replays; its stats stay the same, and it gives no combat bonus.",
-      "patch": "2.1",
-      "title": "Weapon skins"
+      "body": "Try on 12 weapon skins from Firebird, Frostglass and Wildthorn. Each costs $2.49 and is yours to keep. Pick from 11 colors for your armor or regular weapon. A 30-day dye costs $0.99 or 200 renown, or get three for $1.99. The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color. These looks leave your stats unchanged.",
+      "patch": "2.0.3",
+      "title": "Weapon skins and dyes for gear and pets"
     },
     {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",
-      "body": "Dye your worn armor or your weapon bronze, shining silver, white, black, blue, platinum and more, for 30 days: $0.99 or 200 renown, or a pack of 3 for $1.99. Colors for skins are yours to keep, $1.99 each. Pets get colors too, yours to keep, $1.99 each. Colors change looks only.",
+      "body": "Give a full-body skin a different color. Each color costs $1.99 and is yours to keep. Your stats stay the same.",
       "patch": "2.1",
-      "title": "Colors for your gear, skins and pets"
+      "title": "Permanent colors for full-body skins"
     },
     {
       "id": "entry-b75d9b53-a773-4bc0-855c-ef19e7e67fee",
-      "body": "Chainward and Chainstep gear will get their own look, different from iron, and new armors and weapons will each look different.",
+      "body": "More armor and weapons will join the gear you can collect. Each new piece will have its own look on your gladiator.",
       "patch": "2.1",
-      "title": "New armors and weapons with their own looks"
+      "title": "More armor and weapons to collect"
     },
     {
       "id": "entry-cf1ae480-1413-4936-9c9b-bbd777577de0",
@@ -208,8 +209,8 @@
     {
       "id": "rest-at-home",
       "title": "Resting at home, seen at home",
-      "body": "When your gladiator rests at home, they are shown at their house, so other players who look at your house can see them there.",
-      "patch": "2.1"
+      "body": "When your gladiator rests at home, invited guests can see them asleep on the cot while they look at your trophies.",
+      "patch": "2.0.3"
     },
     {
       "id": "level-30-armor",
@@ -218,9 +219,9 @@
     },
     {
       "id": "gear-looks",
-      "title": "Every piece of gear looks different",
-      "body": "Each shield, helmet, armor, pair of boots and weapon from level 15 up will get its own look on your gladiator, so you can see at a glance what someone wears. Boots will show too.",
-      "patch": "2.1"
+      "title": "See your level 15–30 gear on your gladiator",
+      "body": "All 42 pieces will have their own look, right down to your boots. Mix a blue-plumed Skychain Helm with golden Summit Plate, or wear a full set. Swap a blade and shield for a spear or bow and you’ll see the change on your gladiator. Your gear keeps its stats.",
+      "patch": "2.0.3"
     },
     {
       "id": "arena-class-balance",

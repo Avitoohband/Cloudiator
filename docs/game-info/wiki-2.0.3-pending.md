@@ -1,5 +1,7 @@
 # Wiki changes to make when 2.0.3 ships
 
+**Applied 2026-12-16 (2.0.3 release 34ee7df3, Avi's go):** the rest of this file. Wiki v26 (25 topics, 28,240 bytes) and Future Updates v14 (36 plans, 11,368 bytes; the shipped notices, quicker buttons, Potions place, bound gear in Sell and Arena balance entries removed, level 17 armor added). `wiki.draft.json` and `future-updates.draft.json` now equal the published documents. Do not apply this file again.
+
 **Applied 2026-12-10 20:05 UTC (Avi: "Publish both now (Recommended)", after release b3259e4a):** Wiki v24 carries Confirm trip, the sort arrow and Wear in Cosmetics (sections below); Future Updates v12 dropped `sort-direction`, `wear-and-cosmetics` and the Aerie Confirm sentence. The drafts equal the published documents.
 
 **Applied 2026-12-10 06:2x UTC (Avi: "Publish both now"):** Wiki v22 carries the Welcome gift sentences in Start in camp; Future Updates v10 (36 plans) dropped the `welcome-gift` entry. `wiki.draft.json` and `future-updates.draft.json` now equal the published documents.

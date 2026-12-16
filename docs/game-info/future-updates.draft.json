@@ -69,18 +69,6 @@
       "title": "More sounds in the game"
     },
     {
-      "id": "bug-fix-notices",
-      "body": "When you enter the game, a short line at the top will tell you about a bug we know of, or one we just fixed. Close it with the X; each notice goes away after a few hours.",
-      "patch": "2.0.3",
-      "title": "Notices about bugs and fixes"
-    },
-    {
-      "id": "quicker-buttons-2-0-3",
-      "body": "The stamina notice will offer Drink a stamina potion when you have one, so your gladiator can do his plan instead of resting. My gladiator › Attributes and stats will always have a button to the attribute planner. Save Prince Tavin will let you read the story again, part by part.",
-      "patch": "2.0.3",
-      "title": "Quicker buttons"
-    },
-    {
       "id": "schedule-picture-tiles",
       "body": "Choosing Morning, Afternoon or Evening will show pictures instead of a list, in two sizes. Small tiles show many places at once: the Arena, an expedition, the dragon of the Cinder Aerie and more. Big cards fill the window one at a time: swipe left and right to see each place's foes and boss, what happens there and the items, gold and XP it can give.",
       "patch": "2.1",
@@ -189,18 +177,6 @@
       "title": "An Activities menu"
     },
     {
-      "id": "auto-stamina-potions",
-      "title": "One place for your potions",
-      "body": "A Potions place in My gladiator will show your stamina and health potions. Switch on automatic stamina potions, and your gladiator drinks one when the next activity needs more stamina, instead of resting, up to two a game day. Then you won't see a \"not enough stamina\" notice, and Schedule tells you a potion will be drunk. Your health potion setting for fights is there too.",
-      "patch": "2.0.3"
-    },
-    {
-      "id": "bound-gear-in-sell",
-      "title": "Your account-bound gear shown in Marketplace › Sell",
-      "body": "Marketplace › Sell will also show your account-bound gear, such as the level 15 to 30 dungeon and raid pieces, greyed out, with a hint that says why it can't be listed, so nothing looks missing. It stays yours to wear or salvage.",
-      "patch": "2.0.3"
-    },
-    {
       "id": "easier-parties",
       "title": "Easier parties",
       "body": "Parties for dungeons, raids and The Cinder Aerie will get the same picture tiles. You'll pick members in fewer steps, see which friends are free in that slot and their levels, see who has joined and who is ready, and know when the party runs.",
@@ -219,11 +195,6 @@
       "patch": "2.0.3"
     },
     {
-      "id": "arena-class-balance",
-      "title": "Fairer Arena fights, and stronger level 30 armor",
-      "body": "Today a Guardian wins almost every Arena fight, because heavy gear blocks most of the damage. In the Arena, armor will count for less, every gladiator will have more health so fights last as long as now, and Duelists will hit harder. Arena opponents are picked by a combat strength that also counts armor, so well-armored gladiators meet equal foes. Axes and spears will hit harder per swing. Expeditions, dungeons and raids stay as they are. Summit Shield, Summit Plate and Crest Boots will be stronger than the level 27 pieces, as they should be. Pieces you already own get the new numbers too."
-    },
-    {
       "id": "emotes",
       "title": "Emotes: dances and gestures",
       "body": "Choose a dance or gesture for your gladiator to do after a win: after an Arena or tournament bout, and when a boss falls in a dungeon. Everyone watching the replay sees it. The first set: Pony Ride, Coin Shower, Camp Groove, The Swing, Handstand, Robot and Disco Point, in a new Emotes tab of the Supporter shop. Crowd Bow and Flex are free for everyone. Later, you can dance in camp too."
@@ -233,6 +204,11 @@
       "title": "Change your class, or reset your points",
       "body": "The Supporter shop will sell a class change and a points reset: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
       "patch": "2.0.4"
+    },
+    {
+      "id": "level-17-armor",
+      "title": "Stronger level 17 heavy armor",
+      "body": "Sluiceplate and Mooring Boots will be stronger than the level 10 Heavy armor and Heavy boots, as they should be. Pieces you already own get the new numbers too."
     }
   ]
 }

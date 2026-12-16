@@ -1988,3 +1988,32 @@ hashes in copied-from.txt and adapted-hashes.txt).
   publishes the plans recorded on 10 December (Resting at home, the updated day-plan tiles and Aerie plans). Read-back equals
   both files; static 65 and `game-info.spec.ts` 52 passed on the drafts.
 - **Not yet done:** the 2.0.3 patch video concludes the patch.
+
+## Fairer Arena, Potions place, notices and quicker buttons (M58, M59, patch 2.0.3) released — 2026-12-16
+
+Avi's go (12 Dec forms, moved by the 16 Dec forms): the built part of 2.0.3 in the order M58, M59, the Edge functions, the
+client, then Game Info and the patch note, at 19:10 Israel (17:10 UTC), 2.5 h after the 14:40 UTC slot and 90 min before
+18:40, if the gate passes. Candidate `34ee7df3` (claude/2.0: Codex's 2.0.3 design docs, Level sort rarest first `40667a57`,
+gate test fixes `5de344e2` and `34ee7df3`). Evidence: parent `logs/p206-release-20261212/` (RUNBOOK.md, go-times.txt, gate
+logs, push folders, audits, Edge export, Pages and Game Info files; helpers copied from the p205 releases with hashes in
+copied-from.txt).
+
+- **Gate** on `34ee7df3` (run 7, `npm run verify` with `--config node_modules/.cache/pw-design-tcp.config.mjs --browser-shards 4`):
+  12 of 12 stages passed (db 1,200 with the Edge container unchanged; browser and production 3,012 of 3,012 case
+  identities). Runs 5 and 6 on the same candidate failed one browser case each on a Windows `net::ERR_NO_BUFFER_SPACE` host
+  fault (trip-replay, scenes); both had left out `--config`, so Chrome ran without Avi's approved TcpPortRandomizationWin
+  workaround that the passing p205 gate used. Run 4 (`93cb469b`) failed on Level-sort tie-order tests, fixed in `34ee7df3`.
+- **Local references:** migration-only audits M57 1,220, M58 1,227, M59 1,230 rows; M59 adds only three service_role
+  EXECUTE rows (`boundary_rest_and_cost`, `boundary_stamina_drink`, `set_auto_stamina_potions`).
+- **M58 17:10:21-17:10:27 UTC** (`20261211122512_bug_notices.sql`) and **M59 17:10:40-17:10:43 UTC**
+  (`20261211175950_potions_place.sql`), push-one each: dry run exactly that file, no seeds or roles; history 59, none pending;
+  AUDIT M58 MATCH (1,191 hosted vs 1,227 local) and AUDIT M59 MATCH (1,194 vs 1,230), 36 platform-default, 0 findings.
+- **Edge 17:10:58-17:11:18 UTC** from the verified LF export `edge-34ee7df3`: game-command v19, game-worker v11, game-info v8;
+  the CLI found no change in season-pass, crossovers and the three payment functions (still v4).
+- **Client 17:11:39 UTC:** release `b3259e4a..34ee7df3` (fast-forward). Pages deployment `23643f01` succeeded at 17:13:40
+  UTC; canonical `/` and `/game/` asset paths (23) equal the deployment's and differ from the pre-push baseline.
+- **Game Info 17:14:52-17:15:01 UTC:** the live Wiki v24 and Future Updates v12 equalled the p205 published files; Wiki v26
+  (25 topics, 28,240 bytes) and Future Updates v14 (36 plans, 11,368 bytes) published from `make-gi.mjs` output with the copy
+  in `wiki-2.0.3-pending.md`. Patch note 17:15:16 UTC: message 18, 17 features. The repo drafts now equal both documents.
+- **Not yet done:** `release-gate` CI on `34ee7df3` was still running at 17:17 UTC; the 2.0.3 patch video concludes the
+  patch (clips session asked 17:16 UTC).

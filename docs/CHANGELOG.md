@@ -32,7 +32,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
-## 2.0.3 — Next (in progress, not yet released)
+## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 
 ### Built
 

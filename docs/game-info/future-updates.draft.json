@@ -213,11 +213,6 @@
       "patch": "2.0.3"
     },
     {
-      "id": "level-30-armor",
-      "title": "Stronger level 30 armor",
-      "body": "Summit Shield, Summit Plate and Crest Boots will be stronger than the level 27 pieces, as they should be. Pieces you already own get the new numbers too."
-    },
-    {
       "id": "gear-looks",
       "title": "See your level 15–30 gear on your gladiator",
       "body": "All 42 pieces will have their own look, right down to your boots. Mix a blue-plumed Skychain Helm with golden Summit Plate, or wear a full set. Swap a blade and shield for a spear or bow and you’ll see the change on your gladiator. Your gear keeps its stats.",
@@ -225,13 +220,19 @@
     },
     {
       "id": "arena-class-balance",
-      "title": "Fairer Arena fights between classes",
-      "body": "Today a Guardian wins almost every Arena fight, because heavy gear blocks most of the damage. In the Arena, armor will count for less, every gladiator will have more health so fights last as long as now, and Duelists will hit harder. Arena opponents are picked by a combat strength that also counts armor, so well-armored gladiators meet equal foes. Axes and spears will hit harder per swing. Expeditions, dungeons and raids stay as they are."
+      "title": "Fairer Arena fights, and stronger level 30 armor",
+      "body": "Today a Guardian wins almost every Arena fight, because heavy gear blocks most of the damage. In the Arena, armor will count for less, every gladiator will have more health so fights last as long as now, and Duelists will hit harder. Arena opponents are picked by a combat strength that also counts armor, so well-armored gladiators meet equal foes. Axes and spears will hit harder per swing. Expeditions, dungeons and raids stay as they are. Summit Shield, Summit Plate and Crest Boots will be stronger than the level 27 pieces, as they should be. Pieces you already own get the new numbers too."
     },
     {
       "id": "emotes",
       "title": "Emotes: dances and gestures",
       "body": "Choose a dance or gesture for your gladiator to do after a win: after an Arena or tournament bout, and when a boss falls in a dungeon. Everyone watching the replay sees it. The first set: Pony Ride, Coin Shower, Camp Groove, The Swing, Handstand, Robot and Disco Point, in a new Emotes tab of the Supporter shop. Crowd Bow and Flex are free for everyone. Later, you can dance in camp too."
+    },
+    {
+      "id": "class-change-and-reset",
+      "title": "Change your class, or reset your points",
+      "body": "The Supporter shop will sell a class change and a points reset: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
+      "patch": "2.0.4"
     }
   ]
 }

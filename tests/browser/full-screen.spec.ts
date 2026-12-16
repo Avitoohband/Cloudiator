@@ -295,6 +295,12 @@ test.describe('the camp shell on any device', () => {
         if (section) await openSection(menu, section);
         const where = section ? `${label}, ${section}` : label;
         for (const select of await menu.locator('select:visible').all()) {
+          // 2.0.3 Potions place: the fixture preview cannot save a setting, so its In a fight select is disabled. Nothing can choose
+          // another option there; its option words are read here (and by moneyWords, which reads every text node).
+          if (await select.isDisabled()) {
+            expect((await select.locator('option').allTextContents()).join(' | '), `${where}: a disabled select`).not.toMatch(MONEY_WORD);
+            continue;
+          }
           for (const value of await select.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))) {
             await select.selectOption(value);
             await expect(body, `${where}: ${value}`).not.toContainText(MONEY_WORD, { useInnerText: true });

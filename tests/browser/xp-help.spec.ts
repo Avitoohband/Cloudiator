@@ -138,7 +138,8 @@ test.describe('help on stats and attributes (live)', () => {
     const attributes = menu.getByRole('region', { name: 'Attributes', exact: true });
     const stats = menu.getByRole('region', { name: 'Stats', exact: true });
     await expect(attributes.getByRole('heading')).toHaveText('Attributes · 10 points');
-    await expect(attributes.getByRole('button')).toHaveText(['Strength', 'Agility', 'Vitality', 'Endurance', 'Precision']);
+    // 2.0.3 Quicker buttons (approved mockup 2026-12-11): the block always ends with its button to the planner.
+    await expect(attributes.getByRole('button')).toHaveText(['Strength', 'Agility', 'Vitality', 'Endurance', 'Precision', 'Plan a build ›']);
     await expect(stats.getByRole('heading')).toHaveText('Stats');
     await expect(stats.getByRole('button')).toHaveText(['Health', 'Damage', 'Attack speed', 'Armor', 'Critical', 'Critical damage']);
     // A Guardian with 2 points in each and nothing worn: the stats are the rules' own (the profile card's functions).

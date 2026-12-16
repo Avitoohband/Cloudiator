@@ -12,6 +12,7 @@ import { packAtlas, phaserAtlasJson } from './tools/atlas.mjs';
 import { decodePng, encodePng } from './tools/png.mjs';
 import { PALETTE } from './tools/palette.mjs';
 import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
+import { GEAR, GEAR_PAINTERS } from './generators/gear.mjs';
 import { COSTUME_LAYERS, SKIN_HEADS } from './generators/skins.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
@@ -94,7 +95,7 @@ const actorFrames = list => list.map(f => ({ ...f, anchorX: f.anchorX ?? ANCHOR.
 const propFrames = list => list.map(({ name, canvas, anchorX, anchorY, ...meta }) => ({ name, canvas, anchorX, anchorY, meta }));
 
 // ----------------------------------------------------------------- actors
-const gladiator = renderGladiator();
+const gladiator = renderGladiator(GEAR_PAINTERS);
 const RIG = [src('generators/rig.mjs'), src('generators/poses.mjs'), src('generators/outfits.mjs')];
 addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 48 }, [...RIG, src('generators/skins.mjs')]);
 Object.assign(animations, gladiator.animations);
@@ -164,7 +165,10 @@ const icons = renderIcons();
 const pveIcons = renderPveIcons();
 addAtlas('icons', 'ui/icons.png', [...icons.frames, ...pveIcons], 'icons', src('generators/effects.mjs'), { columns: 12 },
   [src('generators/pve-icons.mjs'), src('generators/pve30.mjs'), src('generators/season-looks.mjs')]);
-addAtlas('looks', 'ui/looks.png', renderSeasonBanners(), 'looks', src('generators/season-looks.mjs'));
+// A second page for equipped looks keeps both textures below 4096 px. Banners retain their cells.
+addAtlas(GEAR.atlas, 'ui/looks.png', [...renderSeasonBanners(), ...actorFrames(gladiator.gearFrames)],
+  'looks', src('generators/gear.mjs'), { maxWidth: 55 * 64 }, [...RIG,
+    ...['season-looks', 'pve30', 'gladiator', 'skins', 'gear-armor', 'gear-hands', 'gear-inks'].map(name => src(`generators/${name}.mjs`))]);
 
 // ----------------------------------------------------------------- close-up battle backdrops
 addAtlas('closeups', 'battle/closeups.png', renderCloseups(), 'backdrop', src('generators/closeups.mjs'), { columns: 1 }, [src('generators/pve30.mjs')]);
@@ -226,6 +230,7 @@ const manifest = {
       atlas: 'gladiators',
       anchor: { x: ANCHOR.x, y: ANCHOR.y },
       layers: GLADIATOR_LAYERS,
+      gear: GEAR,
       skinLayers: COSTUME_LAYERS,
       skinHeads: SKIN_HEADS,
       animations: actionMap('gladiator', [...REQUIRED_ACTIONS, ...Object.values(ATTACK_VARIANTS)], ['idle', 'walk']),

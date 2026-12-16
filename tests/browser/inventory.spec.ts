@@ -2046,7 +2046,9 @@ test('sorts the inventory by level, name, damage, armor, weight and sell value, 
       if (order === 0) expect(newest.indexOf(ids[i])).toBeGreaterThan(newest.indexOf(ids[i - 1]));
     }
   };
-  await read('level', entry => entry.tier, 1);
+  // Level ties: the rarest first (Avi, 2026-12-16), then the newest order.
+  const rank = { common: 0, uncommon: 1, rare: 2 } as const;
+  await read('level', entry => entry.tier * 10 - rank[entry.rarity], 1);
   await read('name', entry => entry.name, 1);
   await read('damage', entry => entry.stats.damage, -1);
   await read('armor', entry => entry.stats.armor, -1);
@@ -2169,8 +2171,9 @@ test('stacks work with search and every sort: a stack sorts by its pieces\' shar
   await expect(matchLine(inv, '4 items match “sword”')).toBeVisible();
   const common1 = 'Sword, level 1 common', uncommon1 = 'Sword, level 1 uncommon', common5 = 'Sword, level 5 common';
   expect(await tileNames(inv)).toEqual([common1, uncommon1, common5]);
+  // Level puts the rarest first within a level (Avi, 2026-12-16).
   await sort.selectOption('level');
-  expect(await tileNames(inv)).toEqual([common1, uncommon1, common5]);
+  expect(await tileNames(inv)).toEqual([uncommon1, common1, common5]);
   await sort.selectOption('damage');
   expect(await tileNames(inv)).toEqual([common5, uncommon1, common1]);
   await sort.selectOption('sell');

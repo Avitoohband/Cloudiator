@@ -77,7 +77,7 @@ describe('Cosmetics: weapon, armor and shield lines and the dye stock (2.0.4)', 
 
   it('lists the stock with Use, and an empty stock links to the Dyes tab', () => {
     const stocked = at(NOW, () => text(render({ owner: withExtras({ dyes: { unused: { gold: 2 }, running: { gold: NOW + 13.5 * DAY } } }), sendDye })));
-    expect(stocked).toContain('Gold 2 unused · 13 days left Use');
+    expect(stocked).toContain('Gold 2 unused · 14 days left Use');
     const empty = at(NOW, () => render({ owner: withExtras({}) }));
     expect(text(empty)).toContain('No dyes yet. Buy one in the Supporter shop.');
     expect(empty).toContain('Open the Dyes tab');

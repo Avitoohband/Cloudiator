@@ -7,7 +7,21 @@ import type { DyeStock } from '@contracts/reads';
 import { DYE_IDS, DYE_NAMES, type DyeId } from '@domain/dyes';
 import { ACTION_LIMIT_TEXT, keepsAttempt } from '@/lib/api/command-attempt';
 import { LOOK_PREVIEW } from './look-change';
-import { daysLeftText } from '../supporter/shop-tabs';
+
+const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
+
+/**
+ * "30 days left" while more than a day is left, then "24 hours left" down to "1 hour left", both rounded up, so a dye used just now
+ * reads its full 30 days and a row never shows less time than is left; null once it has ended. (The shop's sale countdown,
+ * `daysLeftText`, rounds days down.)
+ */
+function dyeLeftText(endMs: number, nowMs: number): string | null {
+  const left = endMs - nowMs;
+  if (!(left > 0)) return null;
+  if (left > DAY_MS) return `${Math.ceil(left / DAY_MS)} days left`;
+  const hours = Math.ceil(left / HOUR_MS);
+  return hours === 1 ? '1 hour left' : `${hours} hours left`;
+}
 
 export type DyeRow = { color: DyeId; name: string; unused: number; left: string | null };
 export type SendDye = (command: UseDyeCommand) => Promise<CommandResult<UseDyeValue>>;
@@ -17,7 +31,7 @@ export function dyeStockRows(stock: DyeStock | undefined, nowMs: number): DyeRow
   if (!stock) return [];
   return DYE_IDS.flatMap(color => {
     const unused = stock.unused[color] ?? 0, end = stock.running[color];
-    const left = end === undefined ? null : daysLeftText(end, nowMs);
+    const left = end === undefined ? null : dyeLeftText(end, nowMs);
     return unused > 0 || left !== null ? [{ color, name: DYE_NAMES[color], unused, left }] : [];
   });
 }

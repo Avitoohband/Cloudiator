@@ -9,9 +9,19 @@ describe('dyeStockRows', () => {
     const rows = dyeStockRows({ unused: { gold: 2, jade: 1 }, running: { gold: NOW + 13.5 * DAY, bronze: NOW + 2 * DAY } }, NOW);
     expect(rows).toEqual([
       { color: 'bronze', name: 'Bronze', unused: 0, left: '2 days left' },
-      { color: 'gold', name: 'Gold', unused: 2, left: '13 days left' },
+      { color: 'gold', name: 'Gold', unused: 2, left: '14 days left' },
       { color: 'jade', name: 'Jade', unused: 1, left: null },
     ]);
+  });
+  it('rounds the time left up, so a dye used just now reads 30 days left and a row never shows less than is left', () => {
+    const left = (end: number) => dyeStockRows({ unused: {}, running: { gold: end } }, NOW)[0]?.left;
+    expect(left(NOW + 30 * DAY - 2_000)).toBe('30 days left');
+    expect(left(NOW + 13.5 * DAY)).toBe('14 days left');
+    expect(left(NOW + 2 * DAY)).toBe('2 days left');
+    expect(left(NOW + DAY + 1)).toBe('2 days left');
+    expect(left(NOW + DAY)).toBe('24 hours left');
+    expect(left(NOW + 90 * 60_000)).toBe('2 hours left');
+    expect(left(NOW + 1)).toBe('1 hour left');
   });
   it('drops a color with nothing unused whose run has ended, and an empty or missing stock lists nothing', () => {
     expect(dyeStockRows({ unused: { gold: 0 }, running: { gold: NOW } }, NOW)).toEqual([]);

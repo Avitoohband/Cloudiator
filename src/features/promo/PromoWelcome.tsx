@@ -14,10 +14,10 @@ export function PromoWelcome({ onDismiss }: { onDismiss(): void }) {
     onDismiss();
   }}>
     <h2 id={heading}>Build your gladiator</h2>
-    <p id={detail}>Sign in with Google to play.</p>
+    <p id={detail}>Sign in with Google to save your gladiator. It takes a few seconds.</p>
     <button type="button" className={styles.play} aria-describedby={detail} aria-disabled={google.busy}
       onClick={() => void google.begin()}>{google.busy ? 'Opening Google…' : 'Play free in your browser'}</button>
-    <button type="button" className={styles.explore} disabled={google.busy} onClick={onDismiss}>Explore the camp</button>
+    <button type="button" className={styles.explore} disabled={google.busy} onClick={onDismiss}>Explore the camp first</button>
     {google.failed && <p role="alert">{SIGN_IN_NOT_STARTED}</p>}
   </section>;
 }

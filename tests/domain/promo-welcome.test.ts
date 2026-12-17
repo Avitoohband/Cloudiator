@@ -10,9 +10,9 @@ describe('campaign welcome', () => {
     expect(html).toContain('<section');
     expect(html).toContain('aria-labelledby=');
     expect(html).toContain('Build your gladiator');
-    expect(html).toContain('Sign in with Google to play.');
+    expect(html).toContain('Sign in with Google to save your gladiator. It takes a few seconds.');
     expect(html).toMatch(/<button[^>]+aria-describedby=[^>]+>Play free in your browser<\/button>/);
-    expect(html).toMatch(/<button[^>]+>Explore the camp<\/button>/);
+    expect(html).toMatch(/<button[^>]+>Explore the camp first<\/button>/);
     expect(html).not.toContain('aria-modal');
   });
 

@@ -19,7 +19,7 @@ const SIGNUP_SOURCE = 'cloudiator.signup-source.v1';
 
 const welcome = (page: Page) => page.getByRole('region', { name: 'Build your gladiator', exact: true });
 const play = (page: Page) => welcome(page).getByRole('button', { name: 'Play free in your browser', exact: true });
-const explore = (page: Page) => welcome(page).getByRole('button', { name: 'Explore the camp', exact: true });
+const explore = (page: Page) => welcome(page).getByRole('button', { name: 'Explore the camp first', exact: true });
 const gameInfo = (page: Page) => cornerChip(page).getByRole('button', { name: 'Game Info', exact: true });
 const camera = (page: Page) => page.evaluate(() => {
   const { zoom, centerX } = window.__cloudiatorCamp!.state()!.camera;
@@ -92,7 +92,7 @@ test.describe('the live campaign welcome', () => {
     await page.goto(PROFILE);
     await campReady(page);
     await expect(welcome(page)).toBeVisible();
-    await expect(play(page)).toHaveAccessibleDescription('Sign in with Google to play.');
+    await expect(play(page)).toHaveAccessibleDescription('Sign in with Google to save your gladiator. It takes a few seconds.');
     await expect(joinButton(page)).toHaveCount(0);
     await expect(gameInfo(page)).toBeVisible();
     const bounds = await welcome(page).boundingBox();

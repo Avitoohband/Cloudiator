@@ -6,6 +6,7 @@ import type { CommandResult, UseDyeCommand, UseDyeValue } from '@contracts/comma
 import type { DyeStock } from '@contracts/reads';
 import { DYE_IDS, DYE_NAMES, type DyeId } from '@domain/dyes';
 import { ACTION_LIMIT_TEXT, keepsAttempt } from '@/lib/api/command-attempt';
+import { LOOK_PREVIEW } from './look-change';
 import { daysLeftText } from '../supporter/shop-tabs';
 
 export type DyeRow = { color: DyeId; name: string; unused: number; left: string | null };
@@ -37,14 +38,16 @@ type Notify = (pending: DyeId | null, error: string | null) => void;
  * Use for the dye stock: one command per press, none while one is pending, and the same operation on a retry of the same color after
  * an answer that decided nothing (a lost answer, a busy world). `refresh` reads the owner again after a use, so the stock updates.
  */
-export function dyeUseController({ send, refresh, notify, newId = () => crypto.randomUUID() }: {
-  send(): SendDye; refresh(): Promise<void>; notify: Notify; newId?(): string;
+export function dyeUseController({ send, refresh, notify, preview = false, newId = () => crypto.randomUUID() }: {
+  send(): SendDye; preview?: boolean; refresh(): Promise<void>; notify: Notify; newId?(): string;
 }) {
   let attempt: UseDyeCommand | null = null, pending: DyeId | null = null;
   return {
     get pending() { return pending; },
     async use(color: DyeId): Promise<void> {
       if (pending) return;
+      // In a preview nothing is sent: the press shows the same notice as Wear.
+      if (preview) { notify(null, LOOK_PREVIEW); return; }
       const command: UseDyeCommand = attempt && attempt.color === color ? attempt : { kind: 'use-dye', operationId: newId(), color };
       attempt = command; pending = color; notify(color, null);
       let error: string | null = null;
@@ -64,13 +67,13 @@ export function dyeUseController({ send, refresh, notify, newId = () => crypto.r
   };
 }
 
-export function useDyeUse({ send, refresh }: { send: SendDye; refresh(): Promise<void> }) {
+export function useDyeUse({ send, refresh, preview = false }: { send: SendDye; refresh(): Promise<void>; preview?: boolean }) {
   const [state, setState] = useState<{ pending: DyeId | null; error: string | null }>({ pending: null, error: null });
-  const latest = useRef({ send, refresh }), alive = useRef(false);
-  latest.current = { send, refresh };
+  const latest = useRef({ send, refresh, preview }), alive = useRef(false);
+  latest.current = { send, refresh, preview };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const controller = useRef<ReturnType<typeof dyeUseController> | null>(null);
-  controller.current ??= dyeUseController({ send: () => latest.current.send, refresh: () => latest.current.refresh(),
+  controller.current ??= dyeUseController({ get preview() { return latest.current.preview; }, send: () => latest.current.send, refresh: () => latest.current.refresh(),
     notify: (pending, error) => { if (alive.current) setState({ pending, error }); } });
   return { use: (color: DyeId) => controller.current!.use(color), pending: state.pending, error: state.error };
 }

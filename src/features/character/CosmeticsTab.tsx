@@ -5,7 +5,9 @@ import type { OwnerState, WornExtras } from '@contracts/reads';
 import { isDyeId, DYE_NAMES } from '@domain/dyes';
 import { isSkinId } from '@domain/skins';
 import { isWeaponSkinId, WEAPON_SKINS } from '@domain/weapon-skins';
+import { equippedWeapon } from '@/game/actors';
 import { activeExtras } from '@/game/dye-looks';
+import { gearRecord } from '@/game/gear-looks';
 import { isSeasonBanner, isSeasonPet, type SeasonPass } from '@/lib/api/season-pass';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { AtlasIcon } from '../shops/ShopArt';
@@ -18,6 +20,14 @@ import { looksFor } from './looks';
 import { useDyeClock } from './useDyeClock';
 import { useWearLook, type SendLooks } from './useWearLook';
 import styles from './CosmeticsTab.module.css';
+
+/** The kind of the weapon in hand ('sword', 'axe', 'spear', 'bow'), or null when none is held or the kind is unknown. */
+function heldWeaponKind(owner: OwnerState): string | null {
+  const id = owner.currentBuild.equipment.weapon;
+  if (!id) return null;
+  const catalogId = owner.inventory.find(item => item.id === id)?.catalogId ?? id;
+  return gearRecord(catalogId)?.kind ?? equippedWeapon([catalogId]) ?? null;
+}
 
 const KINDS: readonly { kind: LookKind; group: string; slot: string }[] = [
   { kind: 'banner', group: 'Banners', slot: 'Banner' }, { kind: 'pet', group: 'Pets', slot: 'Pet' }, { kind: 'skin', group: 'Skins', slot: 'Skin' }];
@@ -67,7 +77,7 @@ export function CosmeticsTab({ owner, send, sendDye, refresh, preview = false, p
   const stock = owner.looks?.dyes, mine = looksFor(owner);
   const nowMs = useDyeClock([owner.looks, ...Object.entries(stock?.running ?? {}).map(([color, endsAtMs]) => ({ armorDye: { color, endsAtMs } }) as WornExtras)]);
   const running = runningColors(stock, nowMs), active = activeExtras(owner.looks, nowMs);
-  const fullBody = mine.skin !== null;
+  const fullBody = mine.skin !== null, held = heldWeaponKind(owner);
   const line = (key: string, choice: LooksChoice, done: string) => { if (wear.busy) return; setActedOn(key); void wear.choose(choice, done); };
   const lineOutcome = (key: string) => actedOn === key && outcome ? <p className={wear.error ? styles.error : styles.notice} data-outcome="">{outcome}</p> : null;
   const dyeSelect = (key: 'armorDye' | 'weaponDye', label: string, value: string | null) => <label className={styles.lineRow}>
@@ -139,8 +149,9 @@ export function CosmeticsTab({ owner, send, sendDye, refresh, preview = false, p
               line('line:weaponSkin', { weaponSkin: next }, `Weapon skin is ${next ? 'on' : 'off'}.`);
             }}>
               <option value="">None</option>
-              {mine.weaponSkins.map(id => <option key={id} value={id}>{WEAPON_SKINS[id].name}</option>)}
+              {mine.weaponSkins.map(id => <option key={id} value={id}>{WEAPON_SKINS[id].name} ({WEAPON_SKINS[id].kind})</option>)}
             </select></label>
+          {mine.weaponSkin && held && held !== WEAPON_SKINS[mine.weaponSkin].kind && <p className={styles.foot}>Shows when you hold a {WEAPON_SKINS[mine.weaponSkin].kind}.</p>}
           {lineOutcome('line:weaponSkin')}
           {dyeSelect('weaponDye', 'Weapon dye', active.weaponDye)}{lineOutcome('line:weaponDye')}
           {fullBody && eyeToggle('showWeapon', 'Show weapon', active.showWeapon)}{lineOutcome('line:showWeapon')}
@@ -149,7 +160,7 @@ export function CosmeticsTab({ owner, send, sendDye, refresh, preview = false, p
         {fullBody && <div className={styles.line} data-line="shield"><b>Shield</b>{eyeToggle('showShield', 'Show shield', active.showShield)}{lineOutcome('line:showShield')}</div>}
       </div>
     </section>
-    <DyeStock stock={stock} nowMs={nowMs} sendDye={sendDye} refresh={refresh ?? (async () => {})} openDyes={() => openShop('dyes')} />
+    <DyeStock stock={stock} nowMs={nowMs} sendDye={sendDye} preview={preview} refresh={refresh ?? (async () => {})} openDyes={() => openShop('dyes')} />
     <p className={styles.foot}>Looks give no combat bonus.</p>
     {openShowoff && <button type="button" className={styles.showoff} onClick={openShowoff}>✦ Open my Showoff card</button>}
   </div>;

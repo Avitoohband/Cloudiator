@@ -89,7 +89,7 @@ describe('Cosmetics: weapon, armor and shield lines and the dye stock (2.0.4)', 
     expect(options(html, 'Armor dye')).toEqual(['None', 'Blue', 'Gold']);
     expect(options(html, 'Weapon dye')).toEqual(['None', 'Blue', 'Gold']);
     expect(html.match(/<option value="gold" selected/g)).toHaveLength(2);
-    expect(options(html, 'Weapon skin')).toEqual(['None', 'Sunflare']);
+    expect(options(html, 'Weapon skin')).toEqual(['None', 'Sunflare (sword)']);
   });
   it('shows the eyes only with a full-body skin worn', () => {
     const bare = render({ owner: withExtras({}) }), costume = render({ owner: withExtras({ skin: 'ashroad-ronin' }) });
@@ -103,5 +103,34 @@ describe('Cosmetics: weapon, armor and shield lines and the dye stock (2.0.4)', 
     expect(before).toContain('<option value="gold" selected');
     expect(options(after, 'Weapon dye')).toEqual(['None']);
     expect(after).not.toContain('<option value="gold" selected');
+  });
+});
+
+describe('Cosmetics fixes (2.0.4 review, round 1)', () => {
+  const NOW = 1_800_000_000_000;
+  const base = (extras: object, weapon: string | null = null) => ({ ...ownerFixture, ownedCosmetics: [],
+    inventory: weapon ? [{ id: 'w1', catalogId: weapon }] : [],
+    currentBuild: { ...ownerFixture.currentBuild, equipment: { ...ownerFixture.currentBuild.equipment, weapon: weapon ? 'w1' : null } },
+    looks: { banner: 'none', pet: null, skin: null, owned: ['weapon-skin:firebird-sword'], bagSlotsBought: 0, ...extras } } as unknown as Owner);
+  it('names the weapon kind in each weapon skin option', () => {
+    const html = render({ owner: base({}) });
+    expect([...(html.match(/<select[^>]*aria-label="Weapon skin"[^>]*>(.*?)<\/select>/)?.[1] ?? '').matchAll(/<option[^>]*>([^<]*)</g)].map(m => m[1])).toEqual(['None', 'Sunflare (sword)']);
+  });
+  it('says when the worn weapon skin shows only on another kind of weapon', () => {
+    const worn = { weaponSkin: 'firebird-sword' };
+    expect(text(render({ owner: base(worn, 'axe') }))).toContain('Shows when you hold a sword.');
+    expect(text(render({ owner: base(worn, 'sword') }))).not.toContain('Shows when you hold');
+    expect(text(render({ owner: base({}, 'axe') }))).not.toContain('Shows when you hold');
+  });
+  it('keeps Use visible in the preview and shows the preview notice instead of sending', async () => {
+    const owner = base({ dyes: { unused: { gold: 1 }, running: {} } });
+    const html = render({ owner, preview: true, sendDye: async () => { throw new Error('sent'); } });
+    expect(html).toContain('aria-label="Use, Gold"');
+    const { dyeUseController } = await import('../../src/features/character/dye-stock');
+    const states: unknown[] = []; let sent = 0;
+    const controller = dyeUseController({ preview: true, send: () => async () => { sent++; throw new Error('sent'); }, refresh: async () => {}, notify: (p, e) => states.push([p, e]) });
+    await controller.use('gold');
+    expect(sent).toBe(0);
+    expect(states.at(-1)).toEqual([null, 'Look changes are unavailable in this preview. Your look is unchanged.']);
   });
 });

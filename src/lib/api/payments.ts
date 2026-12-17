@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderStatus, Sku } from '@contracts/payments';
+import { isDyeSku } from '@domain/dyes';
 import { isLegacySku, isPaymentUuid, isSeasonPassSku, isSku, ORDER_STATUSES } from '@contracts/payments';
 import { isSkinSku } from '@domain/skins';
 import { GatewayReadError } from './reads';
@@ -44,7 +45,8 @@ export function parseSupporterShop(value: unknown, legacy = false): SupporterSho
         || !integer(value.amount_minor) || value.amount_minor < 1 || value.currency !== 'USD'
         || (value.renown_price !== null && (!integer(value.renown_price) || value.renown_price < 1))
         || !integer(value.max_per_account) || value.max_per_account < 1 || value.max_per_account > 3
-        || (!isLegacySku(value.sku) && (value.renown_price !== null || value.max_per_account !== 1))) throw new GatewayReadError('unavailable');
+        // 2.0.4: only a dye row may carry a renown price (a positive whole number); every other non-legacy row has none.
+        || (!isLegacySku(value.sku) && (value.max_per_account !== 1 || (value.renown_price !== null && !isDyeSku(value.sku))))) throw new GatewayReadError('unavailable');
       return { sku: value.sku, amountMinor: value.amount_minor, currency: 'USD', renownPrice: value.renown_price as number | null, maxPerAccount: value.max_per_account };
     }),
     orders,

@@ -100,6 +100,39 @@ describe('payment reads and checkout', () => {
     expect(requests.find(url => url.pathname.endsWith('/payment_settings'))!.searchParams.has('singleton')).toBe(false);
     for (const url of requests) expect(url.searchParams.get('select')).not.toMatch(/\*|payer|provider|capture|environment|secret/i);
   });
+  const shopRead = (catalog: unknown[]) => ({ ok: true, value: { checkout_enabled: true, catalog, orders: [] } });
+  it('parses the v3 catalog with weapon skins, dyes with a renown price and packs', async () => {
+    setup();
+    vi.stubGlobal('fetch', vi.fn(async () => json(shopRead([
+      { sku: 'weapon-skin:firebird-sword', amount_minor: 399, currency: 'USD', renown_price: null, max_per_account: 1 },
+      { sku: 'dye:gold', amount_minor: 99, currency: 'USD', renown_price: 200, max_per_account: 1 },
+      { sku: 'dye-pack:metals', amount_minor: 199, currency: 'USD', renown_price: null, max_per_account: 1 }]))));
+    const read = await createLiveGateway().supporterShop();
+    expect(read.catalog.map(row => [row.sku, row.renownPrice])).toEqual([['weapon-skin:firebird-sword', null], ['dye:gold', 200], ['dye-pack:metals', null]]);
+  });
+  it.each(['weapon-skin:firebird-sword', 'dye-pack:metals', 'skin:ashroad-ronin', 'dye:gold-x'])('still refuses a renown price on %s', async sku => {
+    setup();
+    vi.stubGlobal('fetch', vi.fn(async () => json(shopRead([{ sku, amount_minor: 399, currency: 'USD', renown_price: 200, max_per_account: 1 }]))));
+    await expect(createLiveGateway().supporterShop()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+  it('refuses a dye with a zero or fractional renown price', async () => {
+    for (const renown_price of [0, 1.5]) {
+      setup();
+      vi.stubGlobal('fetch', vi.fn(async () => json(shopRead([{ sku: 'dye:gold', amount_minor: 99, currency: 'USD', renown_price, max_per_account: 1 }]))));
+      await expect(createLiveGateway().supporterShop()).rejects.toMatchObject({ code: 'unavailable' });
+    }
+  });
+  it('falls back to the bare shop read when the handler refuses version 3', async () => {
+    setup();
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_input: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)); bodies.push(body);
+      return 'version' in body ? json({ ok: false, code: 'invalid' }, 400)
+        : json(shopRead([{ sku: 'camp-dog', amount_minor: 399, currency: 'USD', renown_price: null, max_per_account: 1 }]));
+    }));
+    expect((await createLiveGateway().supporterShop()).catalog.map(row => row.sku)).toEqual(['camp-dog']);
+    expect(bodies).toEqual([{ kind: 'read-supporter-shop', version: 3 }, { kind: 'read-supporter-shop' }]);
+  });
   it('reads published skins and own receipts with one verified shop request and accepts no caller price or actor', async () => {
     const dataApi = vi.fn(async () => json([]));
     setup(dataApi);
@@ -107,7 +140,7 @@ describe('payment reads and checkout', () => {
       expect(input).toBe(supabaseUrl + '/functions/v1/game-command');
       expect(init.method).toBe('POST');
       expect(new Headers(init.headers).get('authorization')).toMatch(/^Bearer /);
-      expect(JSON.parse(String(init.body))).toEqual({ kind: 'read-supporter-shop' });
+      expect(JSON.parse(String(init.body))).toEqual({ kind: 'read-supporter-shop', version: 3 });
       return json({ ok: true, value: {
         checkout_enabled: false,
         catalog: [{ sku: 'skin:ashroad-ronin', amount_minor: 299, currency: 'USD', renown_price: null, max_per_account: 1 }],

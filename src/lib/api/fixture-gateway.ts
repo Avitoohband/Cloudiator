@@ -1,6 +1,8 @@
 import type { CommandResult, GameCommand } from '@contracts/commands';
 import type { RevealedTimeline } from '@contracts/events';
-import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState, PaidLooks, PublicActor, SeasonView } from '@contracts/reads';
+import { DYE_MS, isDyeId, type DyeId } from '@domain/dyes';
+import type { WeaponSkinId } from '@domain/weapon-skins';
+import type { HistoryCounts, HistoryEntry, MarketListing, MarketPage, OwnerState, PaidLooks, PublicActor, SeasonView, DyeOn, DyeStock } from '@contracts/reads';
 import { validAppearance } from '@domain/appearance';
 import { RULES_V1 } from '@domain/rules-v1';
 import { RULES_V2 } from '@domain/rules-v2';
@@ -209,6 +211,9 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
   const world = looks ? { ...baseWorld, actors: baseWorld.actors.map(sampleActor) } : baseWorld;
   const baseProfiles = resting ? { ...FIXTURE_PROFILES, [OWNER_ID]: { ...FIXTURE_PROFILES[OWNER_ID], actor: restingActor(FIXTURE_PROFILES[OWNER_ID].actor) } } : FIXTURE_PROFILES;
   const profiles = looks ? { ...baseProfiles, [OWNER_ID]: { ...baseProfiles[OWNER_ID], actor: sampleActor(baseProfiles[OWNER_ID].actor) } } : baseProfiles;
+  // 2.0.4: the preview's dye stock (2 gold, 1 silver) and worn extras live in memory; buy-dye, use-dye and set-looks change only these.
+  const dyeStock: DyeStock = { unused: { gold: 2, silver: 1 }, running: {} };
+  const wornExtras: { weaponSkin?: WeaponSkinId | null; armorDye?: DyeOn | null; weaponDye?: DyeOn | null; showWeapon?: boolean; showShield?: boolean } = {};
   const unavailable = async (): Promise<never> => {
     throw Object.assign(new Error('This read is unavailable in the fixture preview.'), { code: 'unavailable' as const });
   };
@@ -227,6 +232,27 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
     // Patch 2.0.3: the fixture preview shows no welcome gift (its command is refused like every other).
     welcomeGift: async () => 'none' as const,
     command: async <T,>(input: GameCommand): Promise<CommandResult<T>> => {
+      if (input.kind === 'buy-dye' || input.kind === 'use-dye') {
+        if (!isDyeId(input.color)) return { ok: false, code: 'invalid' };
+        const stock = dyeStock.unused[input.color] ?? 0;
+        if (input.kind === 'buy-dye') {
+          dyeStock.unused[input.color] = stock + 1;
+          return { ok: true, receiptId: crypto.randomUUID(), value: { color: input.color, unused: stock + 1 } as T };
+        }
+        if (stock < 1 || dyeStock.running[input.color] !== undefined) return { ok: false, code: 'conflict' };
+        const endsAtMs = worldFixture.serverNowMs + DYE_MS;
+        dyeStock.unused[input.color] = stock - 1; dyeStock.running[input.color] = endsAtMs;
+        return { ok: true, receiptId: crypto.randomUUID(), value: { color: input.color, endsAtMs, unused: stock - 1 } as T };
+      }
+      if (input.kind === 'set-looks') {
+        const on = (color: DyeId | null | undefined): DyeOn | null | undefined =>
+          color === undefined ? undefined : color === null ? null : dyeStock.running[color] !== undefined ? { color, endsAtMs: dyeStock.running[color]! } : null;
+        const armorDye = on(input.armorDye), weaponDye = on(input.weaponDye);
+        Object.assign(wornExtras, ...[
+          input.weaponSkin !== undefined ? { weaponSkin: input.weaponSkin } : {}, armorDye !== undefined ? { armorDye } : {}, weaponDye !== undefined ? { weaponDye } : {},
+          input.showWeapon !== undefined ? { showWeapon: input.showWeapon } : {}, input.showShield !== undefined ? { showShield: input.showShield } : {}]);
+        return { ok: true, receiptId: crypto.randomUUID(), value: { ...wornExtras } as T };
+      }
       if (!away || input.kind !== 'see-notifications') return { ok: false, code: 'unavailable' };
       if (!Number.isSafeInteger(input.upToMs) || input.upToMs < 0) return { ok: false, code: 'invalid' };
       seenMs = Math.max(seenMs, Math.min(input.upToMs, worldFixture.serverNowMs));
@@ -243,7 +269,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
         ...(away === 'big' ? { readIds: [] } : {}),
         newNotifications: notifications.filter(note => note.settledAtMs > seenMs).length + titleNoticeCount(sampleTitles, seenMs), notificationsSeenMs: seenMs },
         ownedCosmetics: structuredClone(OWNER_COSMETICS),
-        ...(looks ? { looks: { banner: looks.banner ?? 'none', pet: looks.pet, owned: ['supporter-banner', 'camp-dog'] as const, bagSlotsBought: 0 } } : {}),
+        ...(looks ? { looks: { banner: looks.banner ?? 'none', pet: looks.pet, owned: ['supporter-banner', 'camp-dog'] as const, bagSlotsBought: 0,
+          dyes: structuredClone(dyeStock), ...wornExtras } } : {}),
         dailyReward: { day: 3, missed: false, nextDayAtMs: (Math.floor(worldFixture.serverNowMs / DAY_MS) + 1) * DAY_MS, claimed: null },
         staminaPotions: { drunkToday: 0, nextGameDayAtMs: (Math.floor(worldFixture.serverNowMs / 14_400_000) + 1) * 14_400_000 },
         // 2.0.3 Potions place: off, as for a new gladiator (the preview refuses commands, so it stays off).

@@ -12,7 +12,7 @@ test.each([
 ] as const)('the %s Looks preview agrees across owner, world and public profile, retaining earned Arena ownership', async (looks, expected) => {
   const gateway = createFixtureGateway({ looks });
   const owner = await gateway.owner(), world = await gateway.world(), profile = await gateway.profile(owner.gladiatorId);
-  expect(owner.looks).toEqual({ banner: expected.banner ?? 'none', pet: expected.pet, owned: ['supporter-banner', 'camp-dog'], bagSlotsBought: 0 });
+  expect(owner.looks).toEqual({ banner: expected.banner ?? 'none', pet: expected.pet, owned: ['supporter-banner', 'camp-dog'], bagSlotsBought: 0, dyes: { unused: { gold: 2, silver: 1 }, running: {} } });
   expect(world.actors.find(actor => actor.gladiatorId === owner.gladiatorId)!.looks).toEqual(expected);
   expect(profile.actor.looks).toEqual(expected); expect(profile.banner).toBe(true);
   expect(owner.ownedCosmetics.some(item => item.catalogId === 'banner')).toBe(true);
@@ -815,4 +815,19 @@ test('fixture demo bag: bag=demo gives Aster 18 extra gear items, two potion sta
   }
   expect(demo.buyBack.map(sale => sale.soldAtMs)).toEqual([...demo.buyBack.map(sale => sale.soldAtMs)].sort((a, b) => b - a));
   expect({ ...demo, inventory: plain.inventory, buyBack: plain.buyBack }).toEqual(plain);
+});
+
+test('the fixture answers buy-dye, use-dye and the set-looks extras from an in-memory stock of 2 gold and 1 silver', async () => {
+  const gateway = createFixtureGateway({ looks: 'supporter' });
+  const op = () => crypto.randomUUID();
+  expect((await gateway.owner()).looks?.dyes).toEqual({ unused: { gold: 2, silver: 1 }, running: {} });
+  expect(await gateway.command({ kind: 'buy-dye', operationId: op(), color: 'gold' })).toMatchObject({ ok: true, value: { color: 'gold', unused: 3 } });
+  const used = await gateway.command({ kind: 'use-dye', operationId: op(), color: 'silver' });
+  expect(used).toMatchObject({ ok: true, value: { color: 'silver', unused: 0 } });
+  expect(await gateway.command({ kind: 'use-dye', operationId: op(), color: 'silver' })).toEqual({ ok: false, code: 'conflict' });
+  expect(await gateway.command({ kind: 'set-looks', operationId: op(), weaponSkin: 'firebird-sword', showShield: false })).toMatchObject({ ok: true });
+  const looks = (await gateway.owner()).looks!;
+  expect(looks).toMatchObject({ weaponSkin: 'firebird-sword', showShield: false });
+  expect(looks.dyes!.unused).toEqual({ gold: 3, silver: 0 });
+  expect(Object.keys(looks.dyes!.running)).toEqual(['silver']);
 });

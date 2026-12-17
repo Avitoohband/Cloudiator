@@ -426,7 +426,7 @@ export function createLiveGateway(): GameGateway {
       // A presence has no receipt: it goes through `sendPresence`.
       if (!isFriendCommandKind(input.kind) && !isDungeonPartyCommandKind(input.kind) && !isHomeCommandKind(input.kind) && !isRotationCommandKind(input.kind) && !['create-character', 'edit-schedule', 'edit-day-schedule', 'queue-build', 'cancel-build', 'buy-shop', 'sell-item', 'discard-item', 'create-listing', 'cancel-listing',
         'buy-listing', 'set-tournament-opt-in', 'set-auto-stamina-potions', 'change-appearance', 'wear-title', 'read-message', 'see-notifications', 'send-feedback', 'buy-back', 'claim-daily-reward', 'claim-welcome-gift',
-        'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'claim-season-day', 'claim-season-reward',
+        'drink-stamina-potion', 'salvage-item', 'forge-upgrade', 'buy-bag-slots', 'redeem-coupon', 'set-looks', 'buy-dye', 'use-dye', 'claim-season-day', 'claim-season-reward',
         'plan-deep', 'cancel-deep', 'save-pve-role', 'plan-solo-raid', 'cancel-raid', 'accept-quest', 'finish-quest'].includes(input.kind)) {
         return { ok: false, code: 'unavailable' };
       }
@@ -480,17 +480,22 @@ export function createLiveGateway(): GameGateway {
     },
     owner: () => read(readOwner),
     supporterShop: () => read(async client => {
-      const answer = await post({ kind: 'read-supporter-shop' });
-      if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
-      const { result, httpOk, status } = answer;
-      if (result && typeof result === 'object') {
-        if (httpOk && 'ok' in result && result.ok === true && 'value' in result) return parseSupporterShop(result.value);
-        if (isRefusal(result)) {
-          // The older handler rejects the unknown read kind. An upgraded handler with an older schema reports the absent RPC.
-          if (Object.keys(result).length === 2 && ((status === 400 && result.code === 'invalid')
-            || (status === 404 && result.code === 'not-found'))) return readSupporterShop(client);
-          if (result.code === 'unauthenticated') throw new GatewayReadError('unauthenticated');
+      // 2.0.4: ask for the v3 catalog first. An Edge that does not know version 3 answers 400 `invalid`; then the bare read follows.
+      for (const body of [{ kind: 'read-supporter-shop', version: 3 }, { kind: 'read-supporter-shop' }] as const) {
+        const answer = await post(body);
+        if (!answer.sent) throw new GatewayReadError(answer.refusal.code);
+        const { result, httpOk, status } = answer;
+        if (result && typeof result === 'object') {
+          if (httpOk && 'ok' in result && result.ok === true && 'value' in result) return parseSupporterShop(result.value);
+          if (isRefusal(result)) {
+            if (Object.keys(result).length === 2 && status === 400 && result.code === 'invalid' && 'version' in body) continue;
+            // The older handler rejects the unknown read kind. An upgraded handler with an older schema reports the absent RPC.
+            if (Object.keys(result).length === 2 && ((status === 400 && result.code === 'invalid')
+              || (status === 404 && result.code === 'not-found'))) return readSupporterShop(client);
+            if (result.code === 'unauthenticated') throw new GatewayReadError('unauthenticated');
+          }
         }
+        break;
       }
       throw new GatewayReadError('unavailable');
     }),

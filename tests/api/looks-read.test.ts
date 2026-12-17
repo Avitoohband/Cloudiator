@@ -7,6 +7,7 @@ const holder = vi.hoisted(() => ({ client: null as SupabaseClient | null }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => holder.client }));
 import { createLiveGateway } from '../../src/lib/api/gateway';
 import { createFixtureGateway } from '../../src/lib/api/fixture-gateway';
+import { dyeStockOf, ownerLooksOf, publicLooksOf, wornExtrasOf } from '../../src/lib/api/looks';
 import { GatewayReadError, readLooks, readOwner, readWorld, readProfile } from '../../src/lib/api/reads';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 afterEach(() => { holder.client = null; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -121,4 +122,38 @@ test('the fixture gateway answers looks from its own world, with no network', as
   expect(looks.get(ASTER)).toEqual({ appearance: aster.appearance ?? null, skin: null });
   expect(looks.has('someone-unknown')).toBe(false);
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test('the look parsers keep today\'s fields beside the new look keys', () => {
+  // Step 1 pinned (on the unchanged 2.0.3 code) that a payload with the new keys left today's fields as they were and threw nothing.
+  const raw = { banner: 'supporter', pet: 'camp-dog', owned: ['supporter-banner', 'camp-dog', 'weapon-skin:firebird-sword'], bagSlotsBought: 1,
+    weaponSkin: 'firebird-sword', armorDye: { color: 'gold', endsAtMs: 5 }, showWeapon: true, showShield: false,
+    dyes: { unused: { gold: 2 }, running: { gold: 5 } } };
+  expect(publicLooksOf(raw)).toMatchObject({ banner: 'supporter', pet: 'camp-dog' });
+  expect(ownerLooksOf(raw)).toMatchObject({ banner: 'supporter', pet: 'camp-dog', bagSlotsBought: 1, weaponSkin: 'firebird-sword' });
+  expect(ownerLooksOf({ ...raw, owned: ['supporter-banner'] })!.weaponSkin).toBeNull();
+});
+
+test('reads the worn weapon skin, dyes with end times and eyes', () => {
+  const raw = { weaponSkin: 'firebird-sword', armorDye: { color: 'gold', endsAtMs: 5000 }, weaponDye: { color: 'silver', endsAtMs: 6000 }, showWeapon: false, showShield: true };
+  expect(wornExtrasOf(raw)).toEqual({ weaponSkin: 'firebird-sword', armorDye: { color: 'gold', endsAtMs: 5000 },
+    weaponDye: { color: 'silver', endsAtMs: 6000 }, showWeapon: false, showShield: true });
+  expect(publicLooksOf({ banner: null, pet: null, ...raw })).toMatchObject(raw);
+  expect(wornExtrasOf({ weaponSkin: 'nope' })).toEqual({ weaponSkin: null });
+  expect(wornExtrasOf({ armorDye: { color: 'gold', endsAtMs: -1 } })).toEqual({});
+  expect(wornExtrasOf('x')).toEqual({});
+});
+
+test('drops an unknown dye color and keeps the rest', () => {
+  expect(wornExtrasOf({ armorDye: { color: 'pink', endsAtMs: 5 }, weaponDye: { color: 'jade', endsAtMs: 7 }, weaponSkin: null }))
+    .toEqual({ weaponSkin: null, weaponDye: { color: 'jade', endsAtMs: 7 } });
+  expect(wornExtrasOf({ armorDye: { color: 'gold', endsAtMs: 1.5 } })).toEqual({});
+});
+
+test('reads the dye stock: unused counts and running ends', () => {
+  expect(dyeStockOf({ unused: { gold: 2, silver: 1, pink: 4, jade: 0, blue: -1 }, running: { gold: 9000, jade: 'x', pink: 1 } }))
+    .toEqual({ unused: { gold: 2, silver: 1 }, running: { gold: 9000 } });
+  expect(dyeStockOf(undefined)).toBeUndefined();
+  expect(dyeStockOf(null)).toBeUndefined();
+  expect(ownerLooksOf({ banner: null, owned: [], dyes: { unused: { gold: 2 }, running: {} } })!.dyes).toEqual({ unused: { gold: 2 }, running: {} });
 });

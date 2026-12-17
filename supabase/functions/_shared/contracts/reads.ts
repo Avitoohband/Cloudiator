@@ -5,13 +5,20 @@ import type { HealthPotionBelow } from '../domain/potions.ts';
 import type { TargetPriority } from '../domain/strategy.ts';
 import type { Sku } from './payments.ts';
 import type { SkinId } from '../domain/skins.ts';
+import type { WeaponSkinId } from '../domain/weapon-skins.ts';
+import type { DyeId } from '../domain/dyes.ts';
 
+/** 2.0.4: a dye in use and when it runs out (server time, ms). */
+export type DyeOn = { color: DyeId; endsAtMs: number };
+export type WornExtras = { weaponSkin?: WeaponSkinId | null; armorDye?: DyeOn | null; weaponDye?: DyeOn | null; showWeapon?: boolean; showShield?: boolean };
+/** Unused stock per color, and the end time (ms) of each running dye. */
+export type DyeStock = { unused: Partial<Record<DyeId, number>>; running: Partial<Record<DyeId, number>> };
 export type PaidLooks = { banner: 'arena' | 'supporter'
     | Exclude<SeasonRewardSku, 'ember-hound' | 'christmas-deer' | 'winter-supporter' | 'skin:frostbell-legionary'> | null;
   pet: 'camp-dog' | 'ember-hound' | 'christmas-deer' | null;
-  skin?: SkinId | null };
+  skin?: SkinId | null } & WornExtras;
 export type OwnerLooks = { banner: PaidLooks['banner'] | 'none'; pet: PaidLooks['pet']; skin?: SkinId | null; refundedSkin?: SkinId | null;
-  owned: (Sku | SeasonRewardSku)[]; bagSlotsBought: number };
+  owned: (Sku | SeasonRewardSku)[]; bagSlotsBought: number; dyes?: DyeStock } & WornExtras;
 
 export type BuildView = { version: number; classId: ClassId; stance: Stance; allocations: Attributes; equipment: Equipment;
   /** Absent on an older build; defaults to 40. Zero means never. */

@@ -1,5 +1,7 @@
 // Typed access to the generated asset package in public/assets plus contract validators.
 // The JSON files are produced by assets/source/build-assets.mjs; never edit them by hand.
+import type { DyeId, DyePackId } from '@domain/dyes';
+import type { WeaponKind } from '@domain/weapon-skins';
 import rawManifest from '../../public/assets/manifest.json';
 import gladiatorsAtlas from '../../public/assets/actors/gladiators.json';
 import npcsAtlas from '../../public/assets/actors/npcs.json';
@@ -138,6 +140,8 @@ export type HomeArt = {
   tiers: { backdrop: string; stand: string | null; spots: HomeSpotArt[] }[];
 };
 
+/** Where a costume's weapon or shield is drawn relative to the body in a pose. */
+export type EyeDepth = 'back' | 'front' | 'hide';
 export type AssetManifest = {
   version: number;
   generatedBy: string;
@@ -155,6 +159,22 @@ export type AssetManifest = {
       /** Level 15-30 gear looks (2.0.3): one untinted layer per template, in its own atlas, shared by both bodies. */
       gear?: { atlas: string; templates: Record<string, GearRecord> };
       skinLayers: Record<string, { male: string; female: string }>;
+      /** Weapon skins (2.0.4): `<theme>-<kind>` to its name, hands, layer and icon, all in the `pets` atlas. */
+      weaponSkins: { atlas: string; items: Record<string, { name: string; theme: string; kind: WeaponKind; hands: 1 | 2; layer: string; icon: string }> };
+      /** Dyes (2.0.4): palettes per dye, packs, the recolour roles per layer, per-pixel overrides (`details`, a data file) and dyed boots. */
+      dyes: {
+        palettes: Record<DyeId, { name: string; swatch: string; colors: Record<string, string>; icon: string }>;
+        packs: Record<DyePackId, { name: string; dyes: DyeId[]; icon: string }>;
+        layers: Record<string, { target: 'armor' | 'weapon'; colors: Record<string, string> }>;
+        details: string;
+        boots: { atlas: string; templates: Record<string, string> };
+      };
+      /** Costume equipment (2.0.4): sleeves, weapon and shield replacements, belts, grips, and draw depth per pose (`<action>/<dir>/<frame>`). */
+      skinEquipment: {
+        atlas: string; sleeves: Record<string, string>; replacements: Record<string, string>;
+        armed: Record<string, { male: string; female: string; sleeve: string }>; grips: Record<string, string>;
+        poses: Record<string, { weapon: EyeDepth; bow: EyeDepth; shield: EyeDepth }>;
+      };
       /** A skin's head piece (Christmas skins, 2.0.2): one untinted layer for both bodies, after the hair or in its place. */
       skinHeads: Record<string, { layer: string; hidesHair: boolean }>;
       animations: ActorAnimations<ActionId | AttackVariant>; attackVariants: Record<string, AttackVariant>; notes: string;
@@ -185,6 +205,8 @@ export type AssetManifest = {
     backdrops: Record<CloseupTheme, string>;
     notes: string;
   };
+  /** The fitting room (2.0.4): close-up backdrops for the hall, the camp and each expedition level. */
+  fittingRoom: { atlas: string; hall: string; camp: string; expedition: { atlas: string; byLevel: Record<string, string> } };
   /** Catalog template id (prefix of 'sword:1:common') to gladiator layer id; null when not drawn. */
   equipmentLayers: Record<string, string | null>;
   depthRule: string;

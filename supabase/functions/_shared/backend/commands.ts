@@ -233,6 +233,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'buy-back': true, 'claim-daily-reward': true, 'claim-welcome-gift': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
   'claim-season-day': true, 'claim-season-reward': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
+  'buy-dye': true, 'use-dye': true, // 2.0.4: typed here; parsing and handling arrive with the Edge command task
   'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
   'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
   'create-dungeon-party': true, 'invite-to-dungeon-party': true, 'answer-dungeon-party-invite': true,

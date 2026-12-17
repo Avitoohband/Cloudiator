@@ -3,6 +3,8 @@ import type { FeedbackCategory, FeedbackDetails } from './reads.ts';
 import type { HealthPotionBelow } from '../domain/potions.ts';
 import type { TargetPriority } from '../domain/strategy.ts';
 import type { SkinId } from '../domain/skins.ts';
+import type { WeaponSkinId } from '../domain/weapon-skins.ts';
+import type { DyeId } from '../domain/dyes.ts';
 import type { FriendCommand } from './friends.ts';
 import type { DungeonPartyCommand } from './parties.ts';
 import type { HomeCommand } from './homes.ts';
@@ -127,6 +129,9 @@ export type DailyRewardValue = { day: number; gold: number; renown: number; salv
   staminaPotions?: number; healthPotions?: number; potionsSoldFor?: number };
 /** Patch 2.0.3 (SQL64, M56): the welcome gift's units and gold, always 3, 3 and 100. */
 export type WelcomeGiftValue = { healthPotions: number; staminaPotions: number; gold: number };
+/** 2.0.4: `unused` is the stock of that color after the command. */
+export type BuyDyeValue = { color: DyeId; unused: number };
+export type UseDyeValue = { color: DyeId; endsAtMs: number; unused: number };
 export type SeasonPassValue = { seasonId: string; milestoneId?: SeasonRewardSku };
 export type DrinkStaminaValue = { staminaBefore: number; staminaAfter: number; drunkToday: number; nextGameDayAtMs: number };
 export type SalvageValue = { itemId: string; salvage: number; salvageOwned: number };
@@ -176,7 +181,12 @@ export type GameCommand = FriendCommand | DungeonPartyCommand | DeepCommand | Ho
   | { kind: 'forge-upgrade'; itemId: string }
   | { kind: 'buy-bag-slots' }
   | { kind: 'redeem-coupon'; code: string }
-  | { kind: 'set-looks'; banner?: typeof BANNER_LOOKS[number]; pet?: typeof PET_LOOKS[number]; skin?: SkinId | null }
+  | { kind: 'set-looks'; banner?: typeof BANNER_LOOKS[number]; pet?: typeof PET_LOOKS[number]; skin?: SkinId | null;
+    // 2.0.4: a weapon skin, an armor and a weapon dye (null = none), and whether a costume shows the weapon and the shield.
+    weaponSkin?: WeaponSkinId | null; armorDye?: DyeId | null; weaponDye?: DyeId | null; showWeapon?: boolean; showShield?: boolean }
+  // 2.0.4: buy-dye and use-dye name one dye color; the server decides price, stock and the 30-day run.
+  | { kind: 'buy-dye'; color: DyeId }
+  | { kind: 'use-dye'; color: DyeId }
 ));
 export type ClaimDailyRewardCommand = Extract<GameCommand, { kind: 'claim-daily-reward' }>;
 export type ClaimWelcomeGiftCommand = Extract<GameCommand, { kind: 'claim-welcome-gift' }>;
@@ -186,4 +196,6 @@ export type SalvageItemCommand = Extract<GameCommand, { kind: 'salvage-item' }>;
 export type ForgeUpgradeCommand = Extract<GameCommand, { kind: 'forge-upgrade' }>;
 export type BuyBagSlotsCommand = Extract<GameCommand, { kind: 'buy-bag-slots' }>;
 export type RedeemCouponCommand = Extract<GameCommand, { kind: 'redeem-coupon' }>;
+export type BuyDyeCommand = Extract<GameCommand, { kind: 'buy-dye' }>;
+export type UseDyeCommand = Extract<GameCommand, { kind: 'use-dye' }>;
 export type SetLooksCommand = Extract<GameCommand, { kind: 'set-looks' }>;

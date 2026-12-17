@@ -99,7 +99,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 
 **Shown in video:** Concept trailer = `concept-video` (2026-10-23) · Looks update = `appearance-and-ui-update`
 (2026-10-28) · Too Tiny = `camp-life-too-tiny` (2026-10-29) · Messages update = `messages-look-and-beds-update`
-(2026-10-29) · 1.6 update = `patch-1-6-economy` (2026-11-05, https://youtu.be/WrzLvSFmEpQ) · Supporter shop film = `cloudiator-supporter-shop` (2026-12-04, https://youtu.be/JjI0Atk_ETs) · 2.0.2 update = `cloudiator-patch-2-0-2-christmas` (2026-12-06, https://youtu.be/ZLdAbj7AOB8) · 2.0.3 update = `patch-2-0-3-fairer-arena` (2026-12-16, rendered, not yet uploaded; part times in the kit's REVIEW.md). Folders are under `D:\Avi\Projects\Animation\Cloudiator\`. "—" means no video has shown it yet.
+(2026-10-29) · 1.6 update = `patch-1-6-economy` (2026-11-05, https://youtu.be/WrzLvSFmEpQ) · Supporter shop film = `cloudiator-supporter-shop` (2026-12-04, https://youtu.be/JjI0Atk_ETs) · 2.0.2 update = `cloudiator-patch-2-0-2-christmas` (2026-12-06, https://youtu.be/ZLdAbj7AOB8) · 2.0.3 update = `patch-2-0-3-fairer-arena` (2026-12-16, https://youtu.be/zR4lgdCEI54; part times in the kit's REVIEW.md). Folders are under `D:\Avi\Projects\Animation\Cloudiator\`. "—" means no video has shown it yet.
 
 ### Camp
 

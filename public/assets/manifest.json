@@ -192,10 +192,10 @@
    "kind": "actor"
   },
   "pets": {
-   "image": "actors/pets.7af2cd6c8c.png",
+   "image": "actors/pets.4a41653e0f.png",
    "data": "actors/pets.json",
    "width": 3584,
-   "height": 3776,
+   "height": 3968,
    "kind": "actor"
   },
   "camp": {
@@ -332,10 +332,10 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.f7d2b7b799.png",
+   "image": "ui/icons.95947f302c.png",
    "data": "ui/icons.json",
    "width": 192,
-   "height": 228,
+   "height": 244,
    "kind": "icons"
   },
   "looks": {
@@ -9600,6 +9600,582 @@
    ],
    "loop": true
   },
+  "pet-tabby-cat/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-tabby-cat/idle/se/0",
+    "pet-tabby-cat/idle/se/1",
+    "pet-tabby-cat/idle/se/2",
+    "pet-tabby-cat/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-tabby-cat/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-tabby-cat/idle/ne/0",
+    "pet-tabby-cat/idle/ne/1",
+    "pet-tabby-cat/idle/ne/2",
+    "pet-tabby-cat/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-tabby-cat/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-tabby-cat/walk/se/0",
+    "pet-tabby-cat/walk/se/1",
+    "pet-tabby-cat/walk/se/2",
+    "pet-tabby-cat/walk/se/3",
+    "pet-tabby-cat/walk/se/4",
+    "pet-tabby-cat/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-tabby-cat/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-tabby-cat/walk/ne/0",
+    "pet-tabby-cat/walk/ne/1",
+    "pet-tabby-cat/walk/ne/2",
+    "pet-tabby-cat/walk/ne/3",
+    "pet-tabby-cat/walk/ne/4",
+    "pet-tabby-cat/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-tabby-cat/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-tabby-cat/sit/se/0",
+    "pet-tabby-cat/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "pet-tabby-cat/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-tabby-cat/sit/ne/0",
+    "pet-tabby-cat/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-silver/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-silver/idle/se/0",
+    "coat-tabby-cat-silver/idle/se/1",
+    "coat-tabby-cat-silver/idle/se/2",
+    "coat-tabby-cat-silver/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-silver/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-silver/idle/ne/0",
+    "coat-tabby-cat-silver/idle/ne/1",
+    "coat-tabby-cat-silver/idle/ne/2",
+    "coat-tabby-cat-silver/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-silver/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-silver/walk/se/0",
+    "coat-tabby-cat-silver/walk/se/1",
+    "coat-tabby-cat-silver/walk/se/2",
+    "coat-tabby-cat-silver/walk/se/3",
+    "coat-tabby-cat-silver/walk/se/4",
+    "coat-tabby-cat-silver/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-silver/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-silver/walk/ne/0",
+    "coat-tabby-cat-silver/walk/ne/1",
+    "coat-tabby-cat-silver/walk/ne/2",
+    "coat-tabby-cat-silver/walk/ne/3",
+    "coat-tabby-cat-silver/walk/ne/4",
+    "coat-tabby-cat-silver/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-silver/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-silver/sit/se/0",
+    "coat-tabby-cat-silver/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-silver/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-silver/sit/ne/0",
+    "coat-tabby-cat-silver/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-ink/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-ink/idle/se/0",
+    "coat-tabby-cat-ink/idle/se/1",
+    "coat-tabby-cat-ink/idle/se/2",
+    "coat-tabby-cat-ink/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-ink/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-ink/idle/ne/0",
+    "coat-tabby-cat-ink/idle/ne/1",
+    "coat-tabby-cat-ink/idle/ne/2",
+    "coat-tabby-cat-ink/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-ink/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-ink/walk/se/0",
+    "coat-tabby-cat-ink/walk/se/1",
+    "coat-tabby-cat-ink/walk/se/2",
+    "coat-tabby-cat-ink/walk/se/3",
+    "coat-tabby-cat-ink/walk/se/4",
+    "coat-tabby-cat-ink/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-ink/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-ink/walk/ne/0",
+    "coat-tabby-cat-ink/walk/ne/1",
+    "coat-tabby-cat-ink/walk/ne/2",
+    "coat-tabby-cat-ink/walk/ne/3",
+    "coat-tabby-cat-ink/walk/ne/4",
+    "coat-tabby-cat-ink/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-ink/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-ink/sit/se/0",
+    "coat-tabby-cat-ink/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-ink/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-ink/sit/ne/0",
+    "coat-tabby-cat-ink/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-sorrel/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-sorrel/idle/se/0",
+    "coat-tabby-cat-sorrel/idle/se/1",
+    "coat-tabby-cat-sorrel/idle/se/2",
+    "coat-tabby-cat-sorrel/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-sorrel/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-sorrel/idle/ne/0",
+    "coat-tabby-cat-sorrel/idle/ne/1",
+    "coat-tabby-cat-sorrel/idle/ne/2",
+    "coat-tabby-cat-sorrel/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-sorrel/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-sorrel/walk/se/0",
+    "coat-tabby-cat-sorrel/walk/se/1",
+    "coat-tabby-cat-sorrel/walk/se/2",
+    "coat-tabby-cat-sorrel/walk/se/3",
+    "coat-tabby-cat-sorrel/walk/se/4",
+    "coat-tabby-cat-sorrel/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-sorrel/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-sorrel/walk/ne/0",
+    "coat-tabby-cat-sorrel/walk/ne/1",
+    "coat-tabby-cat-sorrel/walk/ne/2",
+    "coat-tabby-cat-sorrel/walk/ne/3",
+    "coat-tabby-cat-sorrel/walk/ne/4",
+    "coat-tabby-cat-sorrel/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-sorrel/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-sorrel/sit/se/0",
+    "coat-tabby-cat-sorrel/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-sorrel/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-sorrel/sit/ne/0",
+    "coat-tabby-cat-sorrel/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-rose/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-rose/idle/se/0",
+    "coat-tabby-cat-rose/idle/se/1",
+    "coat-tabby-cat-rose/idle/se/2",
+    "coat-tabby-cat-rose/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-rose/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-rose/idle/ne/0",
+    "coat-tabby-cat-rose/idle/ne/1",
+    "coat-tabby-cat-rose/idle/ne/2",
+    "coat-tabby-cat-rose/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-rose/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-rose/walk/se/0",
+    "coat-tabby-cat-rose/walk/se/1",
+    "coat-tabby-cat-rose/walk/se/2",
+    "coat-tabby-cat-rose/walk/se/3",
+    "coat-tabby-cat-rose/walk/se/4",
+    "coat-tabby-cat-rose/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-rose/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-rose/walk/ne/0",
+    "coat-tabby-cat-rose/walk/ne/1",
+    "coat-tabby-cat-rose/walk/ne/2",
+    "coat-tabby-cat-rose/walk/ne/3",
+    "coat-tabby-cat-rose/walk/ne/4",
+    "coat-tabby-cat-rose/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-rose/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-rose/sit/se/0",
+    "coat-tabby-cat-rose/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-rose/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-rose/sit/ne/0",
+    "coat-tabby-cat-rose/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-amethyst/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-amethyst/idle/se/0",
+    "coat-tabby-cat-amethyst/idle/se/1",
+    "coat-tabby-cat-amethyst/idle/se/2",
+    "coat-tabby-cat-amethyst/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-amethyst/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-amethyst/idle/ne/0",
+    "coat-tabby-cat-amethyst/idle/ne/1",
+    "coat-tabby-cat-amethyst/idle/ne/2",
+    "coat-tabby-cat-amethyst/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-amethyst/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-amethyst/walk/se/0",
+    "coat-tabby-cat-amethyst/walk/se/1",
+    "coat-tabby-cat-amethyst/walk/se/2",
+    "coat-tabby-cat-amethyst/walk/se/3",
+    "coat-tabby-cat-amethyst/walk/se/4",
+    "coat-tabby-cat-amethyst/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-amethyst/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-amethyst/walk/ne/0",
+    "coat-tabby-cat-amethyst/walk/ne/1",
+    "coat-tabby-cat-amethyst/walk/ne/2",
+    "coat-tabby-cat-amethyst/walk/ne/3",
+    "coat-tabby-cat-amethyst/walk/ne/4",
+    "coat-tabby-cat-amethyst/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-amethyst/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-amethyst/sit/se/0",
+    "coat-tabby-cat-amethyst/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-tabby-cat-amethyst/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-tabby-cat-amethyst/sit/ne/0",
+    "coat-tabby-cat-amethyst/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
   "camp-animal-cat/idle/se": {
    "atlas": "camp-animals",
    "frames": [
@@ -14439,6 +15015,64 @@
    "walk": {
     "tilesPerSecond": 1
    }
+  },
+  {
+   "id": "tabby-cat",
+   "name": "Tabby cat",
+   "atlas": "pets",
+   "anchor": {
+    "x": 32,
+    "y": 58
+   },
+   "coats": {
+    "silver": {
+     "name": "Silver",
+     "swatch": "#bccad3",
+     "layer": "coat-tabby-cat-silver",
+     "icon": "coat-tabby-cat-silver"
+    },
+    "ink": {
+     "name": "Ink",
+     "swatch": "#4b4b55",
+     "layer": "coat-tabby-cat-ink",
+     "icon": "coat-tabby-cat-ink"
+    },
+    "sorrel": {
+     "name": "Sorrel",
+     "swatch": "#e6bd78",
+     "layer": "coat-tabby-cat-sorrel",
+     "icon": "coat-tabby-cat-sorrel"
+    },
+    "rose": {
+     "name": "Rose",
+     "swatch": "#ef6450",
+     "layer": "coat-tabby-cat-rose",
+     "icon": "coat-tabby-cat-rose"
+    },
+    "amethyst": {
+     "name": "Amethyst",
+     "swatch": "#9b7ee0",
+     "layer": "coat-tabby-cat-amethyst",
+     "icon": "coat-tabby-cat-amethyst"
+    }
+   },
+   "animations": {
+    "idle": {
+     "se": "pet-tabby-cat/idle/se",
+     "ne": "pet-tabby-cat/idle/ne"
+    },
+    "walk": {
+     "se": "pet-tabby-cat/walk/se",
+     "ne": "pet-tabby-cat/walk/ne"
+    },
+    "sit": {
+     "se": "pet-tabby-cat/sit/se",
+     "ne": "pet-tabby-cat/sit/ne"
+    }
+   },
+   "walk": {
+    "tilesPerSecond": 1
+   }
   }
  ],
  "campSeasonal": {
@@ -15804,7 +16438,13 @@
   "coat-winged-cat-sorrel": "coat-winged-cat-sorrel",
   "coat-winged-cat-rose": "coat-winged-cat-rose",
   "coat-winged-cat-amethyst": "coat-winged-cat-amethyst",
-  "winged-cat": "winged-cat"
+  "winged-cat": "winged-cat",
+  "coat-tabby-cat-silver": "coat-tabby-cat-silver",
+  "coat-tabby-cat-ink": "coat-tabby-cat-ink",
+  "coat-tabby-cat-sorrel": "coat-tabby-cat-sorrel",
+  "coat-tabby-cat-rose": "coat-tabby-cat-rose",
+  "coat-tabby-cat-amethyst": "coat-tabby-cat-amethyst",
+  "tabby-cat": "tabby-cat"
  },
  "menus": {
   "atlas": "icons",
@@ -16090,9 +16730,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/pets.7af2cd6c8c.png",
-   "sha256": "7af2cd6c8c337adb75fa4d626e6346ca3be0cedc484a9b7cfe3f9fa0fc210b9a",
-   "bytes": 672399,
+   "file": "actors/pets.4a41653e0f.png",
+   "sha256": "4a41653e0f970b805a79a58681e554aaeb8017b57c5a6a580229e2ac93d48316",
+   "bytes": 705150,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
@@ -16124,8 +16764,8 @@
   },
   {
    "file": "actors/pets.json",
-   "sha256": "24a9e62c87cb10d415c54d5995d1db7647b5d6d4b09d26a38458f21da7c3a51e",
-   "bytes": 796605,
+   "sha256": "af769c7355d834d80a375a704ec9c1ac352dca15821166d97d69d057df97cbd4",
+   "bytes": 831266,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
@@ -17547,9 +18187,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.f7d2b7b799.png",
-   "sha256": "f7d2b7b79940896666f1e0f75d66ec4bad7c4e56f0763d684c8ea00d24f43ea3",
-   "bytes": 12245,
+   "file": "ui/icons.95947f302c.png",
+   "sha256": "95947f302c7ec8189c90580092408cc712cf55fdbcc3830a90808d9b8b59c7fe",
+   "bytes": 12745,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -17583,8 +18223,8 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "2dce601eaa0f483d62861d34b408a62440111492bd9d236d0d614a8bc517b3a5",
-   "bytes": 35828,
+   "sha256": "f22cd707ed9c34c1d339be403d5093fd42fdc3852a791f03213fda0fc3e00c04",
+   "bytes": 37157,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [

@@ -3,13 +3,14 @@
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { ANCHOR, FRAME, GROUND, clearBorder } from './rig.mjs';
 import { LATER_PETS, PET_COATS, coatInks } from './pet-coats.mjs';
-import { drawWingedCat } from './winged-cat.mjs';
+import { drawTabbyCat, drawWingedCat } from './winged-cat.mjs';
 
 export const PETS = [
   { id: 'camp-dog', name: 'Camp dog' },
   { id: 'ember-hound', name: 'Ember hound' },
   { id: 'christmas-deer', name: 'Christmas deer' },
   { id: 'winged-cat', name: 'Winged cat' },
+  { id: 'tabby-cat', name: 'Tabby cat' },
 ];
 
 const POSES = {
@@ -273,6 +274,7 @@ const renderers = {
   'ember-hound': drawEmberHound,
   'christmas-deer': drawChristmasDeer,
   'winged-cat': drawWingedCat,
+  'tabby-cat': drawTabbyCat,
 };
 
 export function renderPets() {

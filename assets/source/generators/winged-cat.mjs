@@ -1,6 +1,8 @@
 // The winged cat (Supporter shop pet, idea 158; moved up from 2.1 by Avi, 17 Dec 2026). Our own design from the approved
 // 15 Dec fitting-room concept "Kite tabby": an orange-and-cream tabby with feathered cream wings, a white chest, muzzle and
 // paws, teal eyes and a striped tail with a cream tip. Not blue, no bundle on its back, no fish.
+// The tabby cat (Avi, 17 Dec: "a wing cat and a regular cat. I want both") is the same cat without wings, with the
+// Supporter followers' red collar and gold bell, so it reads apart from the camp's small brown wild cats.
 // Built on the camp dog's rig (same 64px frame, ground anchor and idle/walk/sit poses); both source directions face
 // screen-right and the camp mirrors se/ne for sw/nw. Coats swap the four fur inks only; wings, white and eyes stay.
 import { PixelCanvas } from '../tools/canvas.mjs';
@@ -61,7 +63,10 @@ function bandMask(c, step, offset) {
   return m;
 }
 
-export function drawWingedCat(pose, dir, coat) {
+export const drawWingedCat = (pose, dir, coat) => drawCat(pose, dir, coat, { wings: true });
+export const drawTabbyCat = (pose, dir, coat) => drawCat(pose, dir, coat, { wings: false, collar: true });
+
+function drawCat(pose, dir, coat, { wings, collar = false }) {
   const [rim, base, low, stripe] = CAT_RAMPS[coat ?? 'Original'];
   const FUR = shade(rim, base, low);
   const FAR_FUR = shade(low, low, stripe);
@@ -91,7 +96,7 @@ export function drawWingedCat(pose, dir, coat) {
 
   // The far wing sits behind the body.
   const root = [shoulder[0] - 5, shoulder[1] - (seated ? 5 : 6)];
-  wing(c, [root[0] + 3, root[1] - 2], flap - 14, seated, FAR_WING, 'steel2', 'steel2');
+  if (wings) wing(c, [root[0] + 3, root[1] - 2], flap - 14, seated, FAR_WING, 'steel2', 'steel2');
 
   // Far legs, darker, as the dog's.
   const leg = (rootAt, step, far, hind) => {
@@ -125,12 +130,17 @@ export function drawWingedCat(pose, dir, coat) {
   }
 
   // The near wing folds over the back.
-  wing(c, root, flap, seated, NEAR_WING, 'snow2', 'sand2');
+  if (wings) wing(c, root, flap, seated, NEAR_WING, 'snow2', 'sand2');
 
   // Head: round, with two pointed ears, a striped brow and (from the front) a white muzzle, teal eyes and a pink nose.
   const hx = seated ? 41 : 42;
   const hy = seated ? 37 : shoulder[1] - (rear ? 8 : 9) + breath * 0.5;
   c.stamp(m().limb(shoulder[0] - 1, shoulder[1] - 2, hx - 1, hy + 3, 5.5, 5.5), FUR);
+  if (collar) {
+    // The Supporter followers' red collar; from the front its gold bell hangs under the chin.
+    c.stamp(m().line(hx - 5, hy + 4, hx, hy + 6, 2), shade('crimson1', 'crimson2', 'crimson3'));
+    if (!rear) { c.set(hx, hy + 8, 'gold2'); c.set(hx, hy + 7, 'gold1'); }
+  }
   const ear = points => m().polygon(points);
   const nearEar = ear([[hx - 6, hy - 1], [hx - 5.5, hy - 9], [hx - 1, hy - 4]]);
   const farEar = ear([[hx + 1, hy - 4], [hx + 5.5, hy - 9], [hx + 6, hy - 1]]);

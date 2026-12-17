@@ -192,8 +192,8 @@ addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('genera
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
 const moreIcons = [...renderPveIcons(), ...renderWeaponSkinIcons(), ...renderDyeIcons(), ...renderPetCoatIcons()];
-// The winged cat's five coat icons and its own icon (17 Dec) go after the menu icons, so no earlier icon moves.
-const laterPetIcons = renderLaterPetIcons({ 'winged-cat': CAT_RAMPS.Original });
+// The winged and tabby cats' coat icons and their own icons (17 Dec) go after the menu icons, so no earlier icon moves.
+const laterPetIcons = renderLaterPetIcons({ 'winged-cat': CAT_RAMPS.Original, 'tabby-cat': CAT_RAMPS.Original });
 // Keep the original twelve 16px columns when the 18px rail cells switch packing to shelves.
 const menus = renderMenuIcons();
 addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons, ...menus.frames, ...laterPetIcons], 'icons', src('generators/effects.mjs'), { maxWidth: 12 * 16 },

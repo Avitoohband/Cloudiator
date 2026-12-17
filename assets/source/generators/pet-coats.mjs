@@ -35,10 +35,11 @@ export const PET_COATS = {
   'ember-hound': coats('ember-hound', ['Glacier', 'Moss', 'Plum', 'Ink', 'Maple']),
   'christmas-deer': coats('christmas-deer', ['Pearl', 'Pine', 'Chestnut', 'Azure', 'Amethyst']),
   'winged-cat': coats('winged-cat', ['Silver', 'Ink', 'Sorrel', 'Rose', 'Amethyst']),
+  'tabby-cat': coats('tabby-cat', ['Silver', 'Ink', 'Sorrel', 'Rose', 'Amethyst']),
 };
 
 /** Pets added after the 2.0.3 art: their frames and icons go after every earlier cell, so nothing earlier moves. */
-export const LATER_PETS = new Set(['winged-cat']);
+export const LATER_PETS = new Set(['winged-cat', 'tabby-cat']);
 
 // The hound has a darker saddle and copper flash. Keep the same shadow
 // on its back, far legs and ears as in the approved standing pose.
@@ -116,6 +117,21 @@ const SWATCHES = {
     '..hhb.s...bs....',
     '....w.w...ww....',
   ],
+  // The tabby cat: the same profile without the wing, with the red collar and gold bell.
+  'tabby-cat': [
+    '...........h..h.',
+    '...........hbhb.',
+    'h.........hbbbbh',
+    'hb........hbebeb',
+    '.h........hbwrwb',
+    '.hb..hhhhhbrrwh.',
+    '..hhhbdbdbbgb...',
+    '....hbbbbbbbw...',
+    '....hbssssssw...',
+    '....hb.s...bs...',
+    '....hb.s...bs...',
+    '.....w.w...ww...',
+  ],
 };
 
 export function renderPetCoatIcons(later = false) {
@@ -125,7 +141,11 @@ export function renderPetCoatIcons(later = false) {
 
 /** The later pets' coat icons, then each later pet's own icon in its original fur (named after the pet). */
 export function renderLaterPetIcons(originals) {
-  return [...renderPetCoatIcons(true), ...[...LATER_PETS].map(pet => swatchIcon(pet, originals[pet], pet))];
+  // Pet by pet: its coats, then its own icon, so an earlier later pet's cells stay put when another is added.
+  return [...LATER_PETS].flatMap(pet => [
+    ...Object.values(PET_COATS[pet]).map(({ name, icon }) => swatchIcon(pet, RAMPS[name], icon)),
+    swatchIcon(pet, originals[pet], pet),
+  ]);
 }
 
 function swatchIcon(pet, ramp, icon) {

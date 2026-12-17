@@ -6,10 +6,11 @@ import { decode, preview, sheet } from './skins-preview';
 const { animations, icons, palette } = loadAssetManifest();
 const room = manifest.fittingRoom;
 const shipped = preview.pets.filter(pet => !pet.planned);
-// The winged cat (17 Dec) is our own redraw of the planned "Kite tabby" concept, so only its coat names and swatches match the preview.
-const CAT = 'winged-cat';
-const earlierPets = manifest.pets.filter(pet => pet.id !== CAT);
-const notCat = (name: string) => !name.includes(CAT);
+// The winged cat (17 Dec) is Claude's redraw of the planned "Kite tabby" concept, so only its coat names and swatches match the preview.
+// The tabby cat (17 Dec, "a wing cat and a regular cat. I want both") is the same redraw without wings.
+const CATS = ['winged-cat', 'tabby-cat'];
+const earlierPets = manifest.pets.filter(pet => !CATS.includes(pet.id));
+const notCat = (name: string) => !CATS.some(cat => name.includes(cat));
 
 const pets = sheet('pets'), miniatures = sheet('icons'), scenes = sheet(room.atlas);
 
@@ -39,7 +40,7 @@ it('keeps timing, feet, silhouettes, faces and accessories across all 24 poses o
   expect(Math.max(pets.width, pets.height)).toBeLessThan(4096);
   for (const pet of manifest.pets) {
     // Only the four original fur inks may change. This protects eyes, collars, scarf, bell and muzzle markings.
-    const inks = pet.id === CAT ? ['gold1', 'fire3', 'wood2', 'wood3'] : ['leather1', 'leather2', 'leather3', pet.id === 'ember-hound' ? 'crimson3' : 'wood1'];
+    const inks = CATS.includes(pet.id) ? ['gold1', 'fire3', 'wood2', 'wood3'] : ['leather1', 'leather2', 'leather3', pet.id === 'ember-hound' ? 'crimson3' : 'wood1'];
     const fur = new Set(inks
       .map(ink => Number.parseInt(palette[ink].slice(1) + 'ff', 16)));
     for (const { layer } of Object.values(pet.coats)) {
@@ -99,39 +100,58 @@ it('pins frame names and RGBA independently of atlas packing and PNG compression
   expect(scenes.capture('fitting-', 2)).toBe('f1d7b230ada485b3780c7dbd6cda5e68249b7386c9e8689ef3faf76ecc021497');
 });
 
-describe('the winged cat (17 Dec)', () => {
-  const cat = manifest.pets.find(pet => pet.id === CAT)!;
-  const concept = preview.pets.find(pet => pet.name === 'Kite tabby')!;
+const concept = preview.pets.find(pet => pet.name === 'Kite tabby')!;
+const idle = (id: string) => pets.pixels(animations[`pet-${id}/idle/se`].frames[0]);
+const opaque = (pixels: Buffer) => { let n = 0; for (let i = 3; i < pixels.length; i += 4) n += pixels[i] ? 1 : 0; return n; };
 
-  it('ships after the three earlier pets with the five concept coats and swatches', () => {
-    expect(manifest.pets.map(pet => pet.id)).toEqual(['camp-dog', 'ember-hound', 'christmas-deer', CAT]);
-    expect(cat).toMatchObject({ name: 'Winged cat', atlas: 'pets', anchor: { x: 32, y: 58 } });
-    const [, ...variants] = concept.variants;
-    expect(Object.values(cat.coats)).toEqual(variants.map(({ name, hex }) => {
-      const layer = `coat-${CAT}-${name.toLowerCase()}`;
-      return { name, swatch: hex, layer, icon: layer };
-    }));
-  });
+it('ships the winged and tabby cats after the three earlier pets', () => {
+  expect(manifest.pets.map(pet => pet.id)).toEqual(['camp-dog', 'ember-hound', 'christmas-deer', ...CATS]);
+});
 
-  it('has its own icon and five distinct coat icons in the icons atlas', () => {
-    const thumbs = new Set<string>();
-    for (const icon of [CAT, ...Object.values(cat.coats).map(coat => coat.icon)]) {
-      expect(icons[icon], icon).toBe(icon);
-      expect(miniatures.frames[icon]).toMatchObject({ w: 16, h: 16, anchorX: 8, anchorY: 8 });
-      thumbs.add(miniatures.pixels(icon).toString('hex'));
-    }
-    expect(thumbs.size).toBe(6);
-    for (const { icon, swatch } of Object.values(cat.coats)) {
-      expect(miniatures.pixels(icon).includes(Buffer.from(swatch.slice(1) + 'ff', 'hex')), icon).toBe(true);
-    }
-  });
+for (const [id, name] of [['winged-cat', 'Winged cat'], ['tabby-cat', 'Tabby cat']]) {
+  describe(`the ${name.toLowerCase()} (17 Dec)`, () => {
+    const cat = manifest.pets.find(pet => pet.id === id)!;
 
-  it('animates idle, walk and sit in both directions with a moving tail and wings and a distinct rear view', () => {
-    for (const action of ['idle', 'walk', 'sit']) {
-      const se = animations[`pet-${CAT}/${action}/se`], ne = animations[`pet-${CAT}/${action}/ne`];
-      expect(se.frames.length).toBeGreaterThan(1);
-      expect(new Set(se.frames.map(frame => pets.pixels(frame).toString('hex'))).size, action).toBe(se.frames.length);
-      expect(pets.pixels(se.frames[0]).equals(pets.pixels(ne.frames[0])), action).toBe(false);
-    }
+    it('has the five concept coats and swatches', () => {
+      expect(cat).toMatchObject({ name, atlas: 'pets', anchor: { x: 32, y: 58 } });
+      const [, ...variants] = concept.variants;
+      expect(Object.values(cat.coats)).toEqual(variants.map(({ name: coat, hex }) => {
+        const layer = `coat-${id}-${coat.toLowerCase()}`;
+        return { name: coat, swatch: hex, layer, icon: layer };
+      }));
+    });
+
+    it('has its own icon and five distinct coat icons in the icons atlas', () => {
+      const thumbs = new Set<string>();
+      for (const icon of [id, ...Object.values(cat.coats).map(coat => coat.icon)]) {
+        expect(icons[icon], icon).toBe(icon);
+        expect(miniatures.frames[icon]).toMatchObject({ w: 16, h: 16, anchorX: 8, anchorY: 8 });
+        thumbs.add(miniatures.pixels(icon).toString('hex'));
+      }
+      expect(thumbs.size).toBe(6);
+      for (const { icon, swatch } of Object.values(cat.coats)) {
+        expect(miniatures.pixels(icon).includes(Buffer.from(swatch.slice(1) + 'ff', 'hex')), icon).toBe(true);
+      }
+    });
+
+    it('animates idle, walk and sit in both directions with a moving tail and a distinct rear view', () => {
+      for (const action of ['idle', 'walk', 'sit']) {
+        const se = animations[`pet-${id}/${action}/se`], ne = animations[`pet-${id}/${action}/ne`];
+        expect(se.frames.length).toBeGreaterThan(1);
+        expect(new Set(se.frames.map(frame => pets.pixels(frame).toString('hex'))).size, action).toBe(se.frames.length);
+        expect(pets.pixels(se.frames[0]).equals(pets.pixels(ne.frames[0])), action).toBe(false);
+      }
+    });
   });
+}
+
+it('draws the tabby as the winged cat without its wings, every pose and coat smaller', () => {
+  const winged = Object.keys(pets.frames).filter(name => name.includes('winged-cat'));
+  expect(winged).toHaveLength(144); // 24 poses x (the cat + 5 coats)
+  for (const frame of winged) {
+    const tabby = frame.replace('winged-cat', 'tabby-cat');
+    expect(opaque(pets.pixels(tabby)), tabby).toBeLessThan(opaque(pets.pixels(frame)));
+  }
+  expect(miniatures.pixels('tabby-cat').equals(miniatures.pixels('winged-cat'))).toBe(false);
+  expect(idle('tabby-cat').equals(idle('winged-cat'))).toBe(false);
 });

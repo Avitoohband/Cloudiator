@@ -824,10 +824,18 @@ test('the fixture answers buy-dye, use-dye and the set-looks extras from an in-m
   expect(await gateway.command({ kind: 'buy-dye', operationId: op(), color: 'gold' })).toMatchObject({ ok: true, value: { color: 'gold', unused: 3 } });
   const used = await gateway.command({ kind: 'use-dye', operationId: op(), color: 'silver' });
   expect(used).toMatchObject({ ok: true, value: { color: 'silver', unused: 0 } });
-  expect(await gateway.command({ kind: 'use-dye', operationId: op(), color: 'silver' })).toEqual({ ok: false, code: 'conflict' });
+  expect(await gateway.command({ kind: 'use-dye', operationId: op(), color: 'silver' })).toEqual({ ok: false, code: 'not-found' });
+  // A running color extends by 30 days from its existing end, using one more unit.
+  const first = await gateway.command({ kind: 'use-dye', operationId: op(), color: 'gold' }) as { value: { endsAtMs: number; unused: number } };
+  const second = await gateway.command({ kind: 'use-dye', operationId: op(), color: 'gold' }) as { value: { endsAtMs: number; unused: number } };
+  expect(second).toMatchObject({ ok: true, value: { color: 'gold', unused: first.value.unused - 1 } });
+  expect(second.value.endsAtMs).toBe(first.value.endsAtMs + 2_592_000_000);
+  expect(await gateway.command({ kind: 'use-dye', operationId: op(), color: 'gold' })).toMatchObject({ ok: true, value: { unused: 0 } });
+  expect(await gateway.command({ kind: 'use-dye', operationId: op(), color: 'gold' })).toEqual({ ok: false, code: 'not-found' });
+  await gateway.command({ kind: 'buy-dye', operationId: op(), color: 'gold' });
   expect(await gateway.command({ kind: 'set-looks', operationId: op(), weaponSkin: 'firebird-sword', showShield: false })).toMatchObject({ ok: true });
   const looks = (await gateway.owner()).looks!;
   expect(looks).toMatchObject({ weaponSkin: 'firebird-sword', showShield: false });
-  expect(looks.dyes!.unused).toEqual({ gold: 3, silver: 0 });
-  expect(Object.keys(looks.dyes!.running)).toEqual(['silver']);
+  expect(looks.dyes!.unused).toEqual({ gold: 1, silver: 0 });
+  expect(Object.keys(looks.dyes!.running).sort()).toEqual(['gold', 'silver']);
 });

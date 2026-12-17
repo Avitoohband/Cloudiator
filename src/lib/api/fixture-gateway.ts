@@ -239,8 +239,10 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
           dyeStock.unused[input.color] = stock + 1;
           return { ok: true, receiptId: crypto.randomUUID(), value: { color: input.color, unused: stock + 1 } as T };
         }
-        if (stock < 1 || dyeStock.running[input.color] !== undefined) return { ok: false, code: 'conflict' };
-        const endsAtMs = worldFixture.serverNowMs + DYE_MS;
+        if (stock < 1) return { ok: false, code: 'not-found' };
+        // A running color (end in the future) extends by 30 days from its end; otherwise a run starts now (as SQL70 does).
+        const running = dyeStock.running[input.color];
+        const endsAtMs = (running !== undefined && running > worldFixture.serverNowMs ? running : worldFixture.serverNowMs) + DYE_MS;
         dyeStock.unused[input.color] = stock - 1; dyeStock.running[input.color] = endsAtMs;
         return { ok: true, receiptId: crypto.randomUUID(), value: { color: input.color, endsAtMs, unused: stock - 1 } as T };
       }

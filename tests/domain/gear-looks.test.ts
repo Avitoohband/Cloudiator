@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { actorAtlasKeys, gearRecord, isGearLayer, layerAtlas } from '@/game/gear-looks';
 import { campAtlasKeys, loadAssetManifest } from '@/game/assets';
-import { equippedWeapon, layersFor, lookFor, sleepLayersFor, spriteLayers } from '@/game/actors';
+import { atlasLayer, equippedWeapon, layersFor, lookFor, sleepLayersFor, spriteLayers } from '@/game/actors';
 import type { Appearance } from '@domain/appearance';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { CATALOG_V2 } from '@domain/catalog-v2';
@@ -86,7 +86,31 @@ describe('level 15-30 gear looks', () => {
   it('finds each layer in its atlas', () => {
     expect(layerAtlas('gear-summit-plate', manifest)).toBe('looks');
     expect(layerAtlas('body', manifest)).toBe('gladiators');
-    expect(actorAtlasKeys(manifest)).toEqual(['gladiators', 'looks']);
+    expect(actorAtlasKeys(manifest)).toEqual(['gladiators', 'looks', 'pets']);
     expect(campAtlasKeys(manifest, camp)).toContain('looks');
+  });
+
+  it('pets-atlas layers resolve to the pets atlas, prefixed or not', () => {
+    const g = manifest.actors.gladiator, e = g.skinEquipment;
+    expect(layerAtlas('front:costume-weapon-bow', manifest)).toBe('pets');
+    const named = [...Object.values(g.weaponSkins.items).map(item => item.layer), ...Object.values(e.replacements), ...Object.values(e.grips),
+      ...Object.values(e.sleeves), ...Object.values(e.armed).flatMap(armed => [armed.male, armed.female, armed.sleeve]), ...Object.values(g.dyes.boots.templates)];
+    expect(new Set(named).size).toBe(38);
+    for (const layer of named) for (const id of [layer, `back:${layer}`, `front:${layer}`]) {
+      expect(layerAtlas(id, manifest), id).toBe('pets');
+      expect(manifest.atlases.pets.frames[`${atlasLayer(id)}/idle/se/0`], id).toBeDefined();
+    }
+    // A costume, its head piece and the base gear keep their own atlases, prefixed or not.
+    expect(layerAtlas('skin-yule-night-watch', manifest)).toBe('gladiators');
+    expect(layerAtlas('skin-yule-night-watch-head', manifest)).toBe('gladiators');
+    expect(layerAtlas('front:offhand-shield', manifest)).toBe('gladiators');
+    expect(layerAtlas('back:gear-summit-shield', manifest)).toBe('looks');
+    expect(atlasLayer('back:skin-firebird-bow')).toBe('skin-firebird-bow');
+    expect(atlasLayer('front:grip-hand')).toBe('grip-hand');
+    expect(atlasLayer('weapon-sword')).toBe('weapon-sword');
+    // Cached per manifest: another manifest resolves through its own records.
+    const moved = { ...manifest, actors: { ...manifest.actors, gladiator: { ...g, weaponSkins: { ...g.weaponSkins, atlas: 'elsewhere' } } } };
+    expect(layerAtlas('skin-firebird-sword', moved)).toBe('elsewhere');
+    expect(layerAtlas('skin-firebird-sword', manifest)).toBe('pets');
   });
 });

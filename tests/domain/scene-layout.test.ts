@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { CLICK_TRAVEL_PX, clampView, isClick, stepZoom, zoomAround, ZOOM_LIMITS, ZOOM_STEP } from '@/game/camera';
 import { findPath, gridFromMap } from '@/game/paths';
 import { BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance } from '@domain/appearance';
-import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, skinHeadFor, skinLayerFor, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
+import { CLOTH_TINTS, EQUIPMENT_LAYERS, HAIR_TINTS, LAYER_ORDER, SKIN_TINTS, SLEEP_HIDDEN_LAYERS, equippedWeapon, hashString, layersFor, layoutCamp, legacyAppearance, locationKind, lookFor, planActorRoutine, shownLayers, skinHeadFor, skinLayerFor, sleepLayersFor, spriteLayers, tintFor } from '@/game/actors';
 import { drawSlices, frontEdgeY, hidesActor, propSlices } from '@/game/depth';
 import { NPC_ROUTINES, NPC_WALK_TILES_PER_SECOND, npcPostTiles, planNpcPosition, routineSlack, type NpcPosition } from '@/game/npcs';
 import { phaseLighting } from '@/game/lighting';
@@ -255,7 +255,7 @@ describe('actor routines', () => {
     const asleep = sleepLayersFor(gear, look);
     for (const id of ['body-female', 'cloth-female', 'hair-ponytail', 'accent', 'held']) expect(asleep, id).toContain(id);
     for (const id of SLEEP_HIDDEN_LAYERS) expect(asleep, id).not.toContain(id);
-    expect([...SLEEP_HIDDEN_LAYERS].sort()).toEqual(['armor-heavy', 'armor-light', 'head-helmet', 'head-helmet-crest', 'head-hood']);
+    expect([...SLEEP_HIDDEN_LAYERS].sort()).toEqual(['armor-heavy', 'armor-light', 'dye-boots-heavy', 'dye-boots-light', 'head-helmet', 'head-helmet-crest', 'head-hood']);
     const awake = layersFor(gear, look);
     expect(awake).toContain('head-helmet');
     expect(awake).not.toContain('hair-ponytail');
@@ -294,7 +294,7 @@ describe('actor routines', () => {
       ['sword:1:common', 'light-armor:1:common', 'round-shield:5:rare', 'light-boots:1:common'], ['feet-light', 'feet-heavy']];
     for (let i = 0; i < 50; i += 1) {
       const id = actor(i, 'rest').gladiatorId;
-      for (const set of sets) expect(lookFor(null, id, set), `${id} ${set.join()}`).toEqual({ layers: layersFor(set), sleepLayers: sleepLayersFor(set), tint: tintFor(id) });
+      for (const set of sets) expect(lookFor(null, id, set), `${id} ${set.join()}`).toEqual({ layers: layersFor(set), sleepLayers: sleepLayersFor(set), tint: tintFor(id), dyes: {} });
     }
     // A cached read or an actor projected before the look existed lacks the key; one that is not a valid look is no look either.
     const legacy = lookFor(null, actor(7, 'rest').gladiatorId, ['weapon-sword']);
@@ -508,6 +508,36 @@ describe('actor routines', () => {
     const grown = layoutCamp([...world.actors, arrival], camp, world.slotIndex, { previous: first }).placements;
     for (const [id, p] of first) expect(tile(grown.get(id)!), id).toBe(tile(p));
     expect(grown.has(arrival.gladiatorId)).toBe(true);
+  });
+
+  // 2.0.4: "Cosmetics change looks only. Never change stats, hands, attack timing, combat silhouettes, hit areas or outcomes."
+  it('cosmetics never change silhouettes, hands or the build', () => {
+    const now = 1_800_000_000_000;
+    const all = { weaponSkin: 'firebird-sword', armorDye: 'gold', weaponDye: 'jade', showWeapon: true, showShield: true } as const;
+    const gear = Object.freeze(['sword', 'round-shield', 'heavy-armor', 'heavy-boots', 'iron-helmet']);
+    const look: Appearance = { body: 'female', hair: 'long', skin: 1, hairColor: 2, cloth: 3 };
+    for (const skin of [null, 'yule-night-watch']) {
+      layersFor(gear, look, skin, all);
+      sleepLayersFor(gear, look, skin, all);
+      lookFor(look, 'g', gear, skin, manifest, all);
+    }
+    expect(gear).toEqual(['sword', 'round-shield', 'heavy-armor', 'heavy-boots', 'iron-helmet']);
+    expect(equippedWeapon(gear)).toBe('sword');
+    const looks = { banner: null, pet: null, skin: 'yule-night-watch' as const, weaponSkin: 'firebird-sword' as const,
+      armorDye: { color: 'gold' as const, endsAtMs: now + 1 }, weaponDye: { color: 'jade' as const, endsAtMs: now + 1 }, showWeapon: true, showShield: true };
+    const silhouettes: EquipmentSilhouette[] = ['weapon-sword', 'offhand-shield', 'armor-heavy', 'feet-heavy', 'head-helmet'];
+    for (const skin of [null, 'yule-night-watch' as const]) {
+      const plain = actor(5, 'training', { equipmentSilhouettes: [...silhouettes], looks: { banner: null, pet: null, skin } });
+      const worn = actor(5, 'training', { equipmentSilhouettes: [...silhouettes], looks: { ...looks, skin } });
+      const a = planActorRoutine(plain, SLOT, manifest, now), b = planActorRoutine(worn, SLOT, manifest, now);
+      expect(worn.equipmentSilhouettes).toEqual(silhouettes);
+      expect(b.layers).not.toEqual(a.layers);
+      // Only the look differs: the day's plan (zone, activity, timing offset, colours) is the same.
+      expect({ ...b, layers: a.layers, sleepLayers: a.sleepLayers, dyes: a.dyes }).toEqual(a);
+      // And the camp places the gladiator in the same spot, at any time.
+      const [placedPlain, placedWorn] = [plain, worn].map(x => layoutCamp([x], camp, SLOT, { manifest, nowMs: now }).placements.get(x.gladiatorId)!);
+      expect({ ...placedWorn, routine: null }).toEqual({ ...placedPlain, routine: null });
+    }
   });
 });
 

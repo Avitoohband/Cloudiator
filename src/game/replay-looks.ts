@@ -2,11 +2,16 @@
 // actor reads; the battle scene is built once from whatever has arrived by then and never re-skins, so the replay
 // waits for the looks (at most 1.5 s) before it mounts the scene, and on a failure or a timeout draws the legacy look.
 // Pure (no React, no Phaser, no network): the viewport host runs `loadLooks`, a gateway supplies the reader.
+import type { WornExtras } from '@contracts/reads';
 import { validAppearance, type Appearance } from '@domain/appearance';
 import { isSkinId, type SkinId } from '@domain/skins';
+import { wornExtrasOf } from '../lib/api/looks';
 
-/** The current look for a known gladiator. A null skin draws normal gear. A null appearance uses the legacy body. */
-export type ReplayLook = { appearance: Appearance | null; skin: SkinId | null };
+/**
+ * The current look for a known gladiator. A null skin draws normal gear. A null appearance uses the legacy body. `extras` (2.0.4)
+ * are the worn weapon skin, dyes with their end times and eyes; the stage draws `activeExtras(extras, now)`. Older looks have none.
+ */
+export type ReplayLook = { appearance: Appearance | null; skin: SkinId | null; extras?: WornExtras };
 /** Also accepts appearance-only snapshots from camp, practice and older recorded spar recipes. */
 export type ReplayLookValue = Appearance | ReplayLook | null;
 export type LookMap = ReadonlyMap<string, ReplayLookValue>;
@@ -33,11 +38,12 @@ export function lookIdsFor(...logs: readonly { participants: readonly { gladiato
 const isCurrentLook = (value: ReplayLookValue | undefined): value is ReplayLook =>
   !!value && typeof value === 'object' && 'appearance' in value;
 
-/** Normalize the current read and appearance-only snapshots before rendering. */
+/** Normalize the current read and appearance-only snapshots before rendering. Extras are kept, parsed like any public look. */
 export function replayLookOf(value: ReplayLookValue | undefined): ReplayLook {
   if (isCurrentLook(value)) return {
     appearance: validAppearance(value.appearance) ? value.appearance : null,
     skin: isSkinId(value.skin) ? value.skin : null,
+    ...(value.extras !== undefined ? { extras: wornExtrasOf(value.extras) } : {}),
   };
   return { appearance: validAppearance(value) ? value : null, skin: null };
 }

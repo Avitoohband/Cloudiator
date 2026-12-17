@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleLog } from '@contracts/events';
+import type { WornExtras } from '@contracts/reads';
 import type { Appearance } from '@domain/appearance';
+import { lookFor } from '@/game/actors';
 import { loadAssetManifest } from '@/game/assets';
 import { planStage } from '@/game/battle-stage';
-import { LOOKS_TIMEOUT_MS, appearancesOf, loadLooks, lookIdsFor, type LookMap, type LookReader, type ReplayLookValue } from '@/game/replay-looks';
+import { activeExtras } from '@/game/dye-looks';
+import { LOOKS_TIMEOUT_MS, appearancesOf, loadLooks, lookIdsFor, replayLookOf, type LookMap, type LookReader, type ReplayLookValue } from '@/game/replay-looks';
 import { FIXTURE_BATTLE_LOGS } from '../fixtures/battles';
 
 const manifest = loadAssetManifest();
@@ -267,6 +270,42 @@ describe('replay looks: waiting for the read', () => {
     immediate.cancel();
     await vi.advanceTimersByTimeAsync(0);
     expect(gone).not.toHaveBeenCalled();
+  });
+
+  it('replay looks carry extras to the stage', async () => {
+    const extras: WornExtras = { weaponSkin: 'firebird-sword', armorDye: { color: 'gold', endsAtMs: 2_000 }, weaponDye: { color: 'pink' as never, endsAtMs: 2_000 }, showWeapon: true, showShield: false };
+    const kept = { weaponSkin: 'firebird-sword', armorDye: { color: 'gold', endsAtMs: 2_000 }, showWeapon: true, showShield: false };
+    // Normalized like any public look: an unknown color is dropped, the rest kept. An older look has no extras key.
+    expect(replayLookOf({ appearance: FEMALE, skin: null, extras })).toEqual({ appearance: FEMALE, skin: null, extras: kept });
+    expect(replayLookOf({ appearance: FEMALE, skin: null })).not.toHaveProperty('extras');
+    expect(replayLookOf(FEMALE)).not.toHaveProperty('extras');
+
+    // A known current look keeps them; a fresh read brings them; a failed fresh read keeps only the normal appearance.
+    const known = vi.fn();
+    loadLooks({ ids: [ASTER], known: new Map([[ASTER, { appearance: FEMALE, skin: null, extras }]]), onSettled: known });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(known.mock.calls[0][0].get(ASTER)).toEqual({ appearance: FEMALE, skin: null, extras: kept });
+    const read = pendingRead(), fresh = vi.fn();
+    loadLooks({ ids: [ASTER], known: new Map([[ASTER, FEMALE]]), refreshSkin: true, read: read.read, onSettled: fresh });
+    await vi.advanceTimersByTimeAsync(0);
+    read.resolve(new Map([[ASTER, { appearance: FEMALE, skin: 'ashroad-ronin', extras }]]));
+    await vi.advanceTimersByTimeAsync(0);
+    const looks: LookMap = fresh.mock.calls[0][0];
+    expect(looks.get(ASTER)).toEqual({ appearance: FEMALE, skin: 'ashroad-ronin', extras: kept });
+    const failed = pendingRead(), fallback = vi.fn();
+    loadLooks({ ids: [ASTER], known: new Map([[ASTER, { appearance: FEMALE, skin: null, extras }]]), refreshSkin: true, read: failed.read, onSettled: fallback });
+    await vi.advanceTimersByTimeAsync(0);
+    failed.reject(new Error('unavailable'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fallback.mock.calls[0][0].get(ASTER)).toEqual(FEMALE);
+
+    // What the stage draws from it: the sword skin, and the armor dye until its end.
+    const look = replayLookOf({ appearance: FEMALE, skin: null, extras });
+    const at = (nowMs: number) => lookFor(look.appearance, ASTER, ['weapon-sword', 'armor-light'], look.skin, manifest, activeExtras(look.extras, nowMs));
+    expect(at(1_999).layers).toContain('skin-firebird-sword');
+    expect(at(1_999).dyes).toEqual({ 'armor-light': 'gold', accent: 'gold' });
+    expect(at(2_000).dyes).toEqual({});
+    expect(at(2_000).layers).toContain('skin-firebird-sword');
   });
 
   it('plans the stage once from the settled looks, so a look never changes mid-play', async () => {

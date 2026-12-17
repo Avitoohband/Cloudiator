@@ -2,10 +2,13 @@
 // Everything here derives from the public actor and (gladiatorId, slotIndex); no rewards or private data are involved.
 import type { PublicActor } from '@contracts/reads';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, validAppearance, type Appearance, type HairId } from '@domain/appearance';
-import { isSkinId, SKINS } from '@domain/skins';
+import type { DyeId } from '@domain/dyes';
+import { isSkinId, SKINS, type SkinId } from '@domain/skins';
+import type { WeaponSkinId } from '@domain/weapon-skins';
 import manifest from '../../public/assets/manifest.json' with { type: 'json' };
-import type { ActionId, AssetManifest, Direction, MapData, MapStation } from './assets';
-import { gearRecord, type GearRecord, type GearSlot } from './gear-looks';
+import type { ActionId, AssetManifest, Direction, MapData, MapStation, TintKey } from './assets';
+import { activeExtras, NO_EXTRAS, type ActiveExtras } from './dye-looks';
+import { atlasLayer, gearRecord, type GearRecord, type GearSlot } from './gear-looks';
 import { crowding, spreadOut } from './crowd';
 import { spectatorSpots, type SpectatorSpot } from './tournament-camp';
 
@@ -21,10 +24,15 @@ export type ActorRoutine = {
   /** Animation phase offset so neighbours never loop in sync. */
   offsetMs: number;
   tint: { skin: number; cloth: number; hair: number };
-  /** Gladiator layer ids to draw, in manifest order. */
+  /**
+   * Gladiator layer ids to draw, in draw order (`layersFor`). An eyes look over a full-body skin names its weapon, grip, shield
+   * and sleeve as `back:`/`front:` copies; `eyeShownLayers` picks one per frame and `atlasLayer` gives the frame prefix.
+   */
   layers: string[];
   /** The layers drawn in bed: `layers` without the armor, hood and helmet, so the hair is back (`sleepLayersFor`). */
   sleepLayers: string[];
+  /** 2.0.4: the running dye color of each drawn atlas layer the manifest lets a dye recolor (`lookFor`); such a layer takes no tint. */
+  dyes: Readonly<Record<string, DyeId>>;
 };
 
 export type Placement = {
@@ -115,6 +123,33 @@ export function skinHeadFor(skin: unknown): SkinHead | null {
 export const LAYER_ORDER = ['body', 'body-female', 'cloth', 'cloth-female', ...Object.values(COSTUMES).flatMap(figure => Object.values(figure)), 'hair', 'hair-long', 'hair-ponytail', ...Object.values(SKIN_HEADS).map(head => head.layer), 'armor-light', 'armor-heavy', 'accent', 'head-hood', 'head-helmet', 'head-helmet-crest', 'weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow', 'offhand-shield', 'held'];
 const WEAPON_LAYERS = ['weapon-sword', 'weapon-axe', 'weapon-spear', 'weapon-bow'];
 
+// 2.0.4 weapon skins, dyes and costume equipment ("eyes"), from the generated manifest (the art handoff of 16 Dec 2026 and its
+// worked draw order, assets/source/tools/skin-review.mjs). The raw JSON's `actors.gladiator` has the typed manifest's shape.
+const GLADIATOR: AssetManifest['actors']['gladiator'] = (manifest as unknown as AssetManifest).actors.gladiator;
+const own = <T>(record: Readonly<Record<string, T>>, key: string | null | undefined): T | undefined =>
+  key != null && Object.hasOwn(record, key) ? record[key] : undefined;
+/** Dye boots drawn over generic boots with an armor dye, by boots template; a public silhouette names the same boots `feet-*`. */
+const DYE_BOOTS: Readonly<Record<string, string>> = GLADIATOR.dyes.boots.templates;
+const BOOTS_TEMPLATE: Readonly<Record<string, string>> = { 'feet-light': 'light-boots', 'feet-heavy': 'heavy-boots' };
+const EYES = GLADIATOR.skinEquipment;
+const GRIP_LAYERS: ReadonlySet<string> = new Set(Object.values(EYES.grips));
+const SLEEVE_LAYERS: ReadonlySet<string> = new Set([...Object.values(EYES.sleeves), ...Object.values(EYES.armed).map(armed => armed.sleeve)]);
+const LAYER_TINTS: ReadonlyMap<string, TintKey> = new Map(GLADIATOR.layers.flatMap(layer => layer.tint ? [[layer.id, layer.tint] as const] : []));
+
+/** Which pose depth (`skinEquipment.poses[frame]`) an eyes layer follows: bows and their grip, shields, or any other weapon. */
+type EyeRole = 'weapon' | 'bow' | 'shield';
+const EYE_ROLES: ReadonlyMap<string, EyeRole> = (() => {
+  const roles = new Map<string, EyeRole>([...WEAPON_LAYERS.map(id => [id, id === 'weapon-bow' ? 'bow' : 'weapon'] as const), ['offhand-shield', 'shield']]);
+  const ofKind = (kind: string): EyeRole | null => kind === 'bow' ? 'bow' : kind === 'shield' ? 'shield' : ['sword', 'axe', 'spear'].includes(kind) ? 'weapon' : null;
+  for (const record of Object.values(GLADIATOR.gear?.templates ?? {})) { const role = ofKind(record.kind); if (role) roles.set(record.layer, role); }
+  for (const item of Object.values(GLADIATOR.weaponSkins.items)) roles.set(item.layer, item.kind === 'bow' ? 'bow' : 'weapon');
+  for (const [base, layer] of Object.entries(EYES.replacements)) { const role = roles.get(base); if (role) roles.set(layer, role); }
+  for (const [base, grip] of Object.entries(EYES.grips)) { const role = roles.get(base); if (role && !roles.has(grip)) roles.set(grip, role); }
+  return roles;
+})();
+
+export { atlasLayer };
+
 /**
  * Accepts public silhouettes (layer ids such as 'weapon-sword'), catalog variant ids ('sword:1:common')
  * or template ids ('sword'). Boots ('feet-light', 'light-boots') have no layer.
@@ -171,65 +206,187 @@ function skinLook(appearance: Appearance | null, costume: string, head: SkinHead
   return LAYER_ORDER.filter(id => wanted.has(id));
 }
 
-/**
- * The layers a gladiator draws, in manifest order. Without an `appearance` (the legacy look) that is the male body, its clothes
- * and short hair; otherwise a female body swaps in `body-female` and `cloth-female`, and the hair style picks its own layer (or
- * none when bald). Head gear hides any hair; every equipment layer is shared by both bodies. A skin draws its costume instead of
- * clothes and gear, and its head piece after the hair (a hood in place of the hair).
- */
-export function layersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown): string[] {
-  const female = appearance?.body === 'female';
-  const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
-  const costume = skinLayerFor(appearance, skin);
-  if (costume) return skinLook(appearance, costume, skinHeadFor(skin));
+/** The gear a set of silhouettes wears, slot by slot: what both the regular look and the eyes look draw from. */
+type Worn = {
+  tier: Partial<Record<GearSlot, GearRecord>>;
+  has: (id: string) => boolean;
+  /** The equipped weapon's layer (a tier record's, else the generic one), its kind, and the shield it leaves room for. */
+  weapon: string | null; kind: string | null; shield: string | null; tierShield: string | null; genericShield: string | null;
+  /** The dye boots over the generic boots worn, if any (drawn only with an armor dye). */
+  dyeBoots: string | null;
+};
+
+function wornGear(silhouettes: readonly string[]): Worn {
   // Tier gear (levels 15-30) draws its own layer and wins its slot over a generic piece; every other id keeps its generic layer.
   const tier: Partial<Record<GearSlot, GearRecord>> = {};
   const generic: string[] = [];
+  let dyeBoots: string | null = null;
   for (const silhouette of silhouettes) {
     const record = gearRecord(silhouette);
-    if (!record) { const id = equipmentLayer(silhouette); if (id) generic.push(id); } else tier[record.slot] ??= record;
+    if (record) { tier[record.slot] ??= record; continue; }
+    const id = equipmentLayer(silhouette);
+    if (id) generic.push(id);
+    const template = silhouette.split(':')[0];
+    dyeBoots ??= own(DYE_BOOTS, own(BOOTS_TEMPLATE, template) ?? template) ?? null;
   }
   const has = (id: string) => generic.includes(id);
   const genericWeapon = WEAPON_LAYERS.find(has);
-  const armor = tier.body ? null : has('armor-heavy') ? 'armor-heavy' : has('armor-light') ? 'armor-light' : null;
-  const head = has('head-helmet') ? 'head-helmet' : has('head-hood') ? 'head-hood' : null;
+  // Hands come from the equipment alone: a two-handed weapon hides any shield, whatever the look shows.
   const twoHanded = tier.weapon ? tier.weapon.hands === 2 : genericWeapon === 'weapon-spear' || genericWeapon === 'weapon-bow';
   const tierShield = tier.offHand && !twoHanded ? tier.offHand.layer : null;
   const genericShield = !tier.offHand && has('offhand-shield') && !twoHanded ? 'offhand-shield' : null;
+  return {
+    tier, has, tierShield, genericShield, shield: tierShield ?? genericShield,
+    weapon: tier.weapon?.layer ?? genericWeapon ?? null, kind: tier.weapon?.kind ?? genericWeapon?.slice('weapon-'.length) ?? null,
+    dyeBoots: tier.feet ? null : dyeBoots,
+  };
+}
+
+/** The worn weapon skin's layer when it is the equipped weapon's kind (a sword skin on a sword); otherwise null. */
+function weaponSkinLayer(weaponSkin: WeaponSkinId | null, kind: string | null): string | null {
+  const item = own(GLADIATOR.weaponSkins.items, weaponSkin);
+  return item && kind && item.kind === kind ? item.layer : null;
+}
+
+/**
+ * A full-body skin with its weapon and/or shield shown (2.0.4 "eyes"), in the handoff's order (skin-review.mjs `pose`): the
+ * `back:` shield, weapon and grip; the body; the costume, or its armed variant when the weapon shows (the Yule Night Watch
+ * belt); the hair (per the head piece) and the head piece; the `front:` shield, a front bow and its grip; the `front:` sleeve
+ * over a shield or bow; a front non-bow weapon and its grip; held. `eyeShownLayers` picks the side each frame shows.
+ */
+function eyesLook(appearance: Appearance | null, skin: SkinId, costume: string, gear: Worn, extras: ActiveExtras): string[] {
+  const female = appearance?.body === 'female';
+  const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
+  const head = skinHeadFor(skin);
+  const skinned = extras.showWeapon ? weaponSkinLayer(extras.weaponSkin, gear.kind) : null;
+  // The matching weapon skin keeps its own art; any other weapon takes its costume fit when there is one.
+  const weapon = extras.showWeapon && gear.weapon ? skinned ?? own(EYES.replacements, gear.weapon) ?? gear.weapon : null;
+  const grip = weapon && !skinned ? own(EYES.grips, gear.weapon) ?? null : null;
+  const shield = extras.showShield && gear.shield ? own(EYES.replacements, gear.shield) ?? gear.shield : null;
+  const bow = weapon !== null && gear.kind === 'bow';
+  const armed = weapon ? own(EYES.armed, skin) ?? null : null;
+  const sleeve = armed ? armed.sleeve : own(EYES.sleeves, skin) ?? null;
+  const side = (at: 'back' | 'front', ...ids: (string | null)[]) => ids.flatMap(id => id ? [`${at}:${id}`] : []);
+  return [
+    ...side('back', shield, weapon, grip),
+    female ? 'body-female' : 'body', armed ? armed[female ? 'female' : 'male'] : costume,
+    ...(hair && !head?.hidesHair ? [hair] : []), ...(head ? [head.layer] : []),
+    ...side('front', shield), ...(bow ? side('front', weapon, grip) : []),
+    ...(shield || bow ? side('front', sleeve) : []),
+    ...(bow ? [] : side('front', weapon, grip)),
+    'held',
+  ];
+}
+
+/**
+ * The layers a gladiator draws, in draw order. Without an `appearance` (the legacy look) that is the male body, its clothes
+ * and short hair; otherwise a female body swaps in `body-female` and `cloth-female`, and the hair style picks its own layer (or
+ * none when bald). Head gear hides any hair; every equipment layer is shared by both bodies. A skin draws its costume instead of
+ * clothes and gear, and its head piece after the hair (a hood in place of the hair).
+ *
+ * 2.0.4 `extras` (`activeExtras`) change looks only; hands and the shield rule still come from the equipment. Without a
+ * full-body skin, a weapon skin of the equipped weapon's kind takes that weapon's place, and an armor dye adds the dye boots
+ * over generic boots, right before the accent (or a tier coat). With a full-body skin, the eyes (`showWeapon`, `showShield`)
+ * draw that gear over the costume (`eyesLook`); with both eyes off the costume draws no gear, as before.
+ */
+export function layersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS): string[] {
+  const female = appearance?.body === 'female';
+  const hair = appearance ? HAIR_LAYER[appearance.hair] : 'hair';
+  const costume = skinLayerFor(appearance, skin);
+  if (costume && !extras.showWeapon && !extras.showShield) return skinLook(appearance, costume, skinHeadFor(skin));
+  const gear = wornGear(silhouettes);
+  if (costume) return eyesLook(appearance, skin as SkinId, costume, gear, extras);
+  const { tier, has } = gear;
+  const armor = tier.body ? null : has('armor-heavy') ? 'armor-heavy' : has('armor-light') ? 'armor-light' : null;
+  const head = has('head-helmet') ? 'head-helmet' : has('head-hood') ? 'head-hood' : null;
   const out = [female ? 'body-female' : 'body', female ? 'cloth-female' : 'cloth'];
   if (!head && !tier.head && hair) out.push(hair);
   if (tier.feet && !armor) out.push(tier.feet.layer);
   if (armor) out.push(armor);
+  if (gear.dyeBoots && extras.armorDye) out.push(gear.dyeBoots);
   if (!tier.body) out.push('accent');
   if (tier.feet && armor) out.push(tier.feet.layer);
   if (tier.body) out.push(tier.body.layer);
   if (tier.head) out.push(tier.head.layer);
   else if (head) out.push(head, ...(head === 'head-helmet' ? ['head-helmet-crest'] : []));
-  if (tierShield) out.push(tierShield);
-  const weapon = tier.weapon?.layer ?? genericWeapon;
+  if (gear.tierShield) out.push(gear.tierShield);
+  const weapon = weaponSkinLayer(extras.weaponSkin, gear.kind) ?? gear.weapon;
   if (weapon) out.push(weapon);
-  if (genericShield) out.push(genericShield);
+  if (gear.genericShield) out.push(gear.genericShield);
   out.push('held');
   return out;
 }
 
-/** What a gladiator takes off to sleep: body armor, hood, helmet and its crest (Patch 1.9). Weapons and shield stay: their sleep frames are empty. */
-export const SLEEP_HIDDEN_LAYERS: ReadonlySet<string> = new Set(['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest']);
+/**
+ * What a gladiator takes off to sleep: body armor, hood, helmet and its crest (Patch 1.9), and the 2.0.4 dye boots. Weapons and
+ * shield stay: their sleep frames are empty.
+ */
+export const SLEEP_HIDDEN_LAYERS: ReadonlySet<string> = new Set(['armor-light', 'armor-heavy', 'head-hood', 'head-helmet', 'head-helmet-crest', ...Object.values(DYE_BOOTS)]);
 
 /** Tier gear slots taken off in bed, like `SLEEP_HIDDEN_LAYERS`; a tier weapon and shield stay (their sleep frames are empty). */
 const SLEEP_TIER_SLOTS: ReadonlySet<GearSlot> = new Set(['head', 'body', 'feet']);
 
 /**
  * The layers drawn asleep: `layersFor` of the gear without what `SLEEP_HIDDEN_LAYERS` names, so the hair comes back with no head gear.
- * A skin's head piece comes off the same way: its costume and the hair stay.
+ * A skin's head piece comes off the same way: its costume and the hair stay, and its eyes' gear is put away (the plain costume).
  */
-export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown): string[] {
+export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS): string[] {
   const costume = skinLayerFor(appearance, skin);
   if (costume) return skinLook(appearance, costume, null);
   return layersFor(silhouettes.filter(silhouette => {
     const tier = gearRecord(silhouette);
     return tier ? !SLEEP_TIER_SLOTS.has(tier.slot) : !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '');
-  }), appearance, skin);
+  }), appearance, skin, extras).filter(id => !SLEEP_HIDDEN_LAYERS.has(id));
+}
+
+/**
+ * The layers of a look that one frame (`<action>/<se|ne>/<i>`) shows. An unprefixed id always shows. A `back:`/`front:` id shows
+ * when the frame's pose (`skinEquipment.poses`) puts its role on that side: `bow` for a bow and `grip-bow`, `shield` for a shield,
+ * else `weapon`; a frame without a pose shows none of them. A `front:` sleeve shows when a front shield or front bow shows.
+ * Ids that are not in `layers` are not in the set, so a scene passes every sprite id it made (`spriteLayers`), sleep-only ones too.
+ */
+export function eyeShownLayers(layers: readonly string[], frame: string): ReadonlySet<string> {
+  const pose = own(EYES.poses, frame);
+  const shown = new Set<string>();
+  const sleeves: string[] = [];
+  let covered = false;
+  for (const id of layers) {
+    const at = id.startsWith('back:') ? 'back' : id.startsWith('front:') ? 'front' : null;
+    if (!at) { shown.add(id); continue; }
+    const layer = atlasLayer(id);
+    if (SLEEVE_LAYERS.has(layer)) { if (at === 'front') sleeves.push(id); continue; }
+    const role = EYE_ROLES.get(layer) ?? 'weapon';
+    if (!pose || pose[role] !== at) continue;
+    shown.add(id);
+    if (at === 'front' && role !== 'weapon') covered = true;
+  }
+  if (covered) for (const id of sleeves) shown.add(id);
+  return shown;
+}
+
+/** The tint a drawn layer takes: none when it is dyed (`dyes`), the skin tint for a costume grip, else the manifest layer's tint. */
+export function layerTintKey(id: string, dyes: Readonly<Record<string, DyeId>>): TintKey | null {
+  const layer = atlasLayer(id);
+  if (Object.hasOwn(dyes, layer)) return null;
+  if (GRIP_LAYERS.has(layer)) return 'skin';
+  return LAYER_TINTS.get(layer) ?? null;
+}
+
+/**
+ * The running dye of every drawn atlas layer the manifest lets a dye recolor (`dyes.layers[layer].target`): armor layers (head,
+ * body, boots, shield) take the armor dye, weapon layers the weapon dye. Skins (full-body and weapon) have no entry and keep
+ * their own palette.
+ */
+function dyesFor(ids: readonly string[], extras: ActiveExtras): Record<string, DyeId> {
+  const dyes: Record<string, DyeId> = {};
+  if (!extras.armorDye && !extras.weaponDye) return dyes;
+  for (const id of ids) {
+    const layer = atlasLayer(id);
+    const target = own(GLADIATOR.dyes.layers, layer)?.target;
+    const color = target === 'armor' ? extras.armorDye : target === 'weapon' ? extras.weaponDye : null;
+    if (color) dyes[layer] = color;
+  }
+  return dyes;
 }
 
 type LayerLook = { layers: readonly string[]; sleepLayers: readonly string[] };
@@ -287,24 +444,35 @@ export function legacyAppearance(gladiatorId: string): Appearance {
  * How a gladiator is drawn, in every scene (camp, expedition, replay). `null` is the legacy look, exactly as before the look could
  * be chosen: `layersFor(silhouettes)` and the colours of `tintFor(gladiatorId)`. A chosen look uses its body, hair style and
  * palette indices. A missing or invalid value (an actor projected before the look existed, a stale cached read) is the legacy look.
+ * 2.0.4 `extras` (`activeExtras` of the worn look at the screen's time) add the weapon skin, the eyes and the dye boots, and `dyes`
+ * names the color of each dyed layer (empty without a running dye).
  */
-export function lookFor(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown, manifest?: AssetManifest): Pick<ActorRoutine, 'layers' | 'sleepLayers' | 'tint'> {
+export function lookFor(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown, manifest?: AssetManifest,
+  extras: ActiveExtras = NO_EXTRAS): Pick<ActorRoutine, 'layers' | 'sleepLayers' | 'tint' | 'dyes'> {
   const normal = validAppearance(appearance) ? appearance : null;
   const layer = skinLayerFor(normal, skin);
   const costume = layer && (!manifest || availableCostumes(manifest).has(layer)) ? skin : null;
+  const layers = layersFor(silhouettes, normal, costume, extras);
+  const sleepLayers = sleepLayersFor(silhouettes, normal, costume, extras);
   return {
-    layers: layersFor(silhouettes, normal, costume),
-    sleepLayers: sleepLayersFor(silhouettes, normal, costume),
+    layers,
+    sleepLayers,
     tint: normal ? { skin: SKIN_TINTS[normal.skin], cloth: CLOTH_TINTS[normal.cloth], hair: HAIR_TINTS[normal.hairColor] } : tintFor(gladiatorId),
+    dyes: dyesFor([...layers, ...sleepLayers], extras),
   };
 }
 
-export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest): ActorRoutine {
+/**
+ * A gladiator's camp routine for the slot. Its look wears the actor's public extras as they stand at `nowMs`: a dye that has
+ * ended by then is not drawn. A Ludus Nimbus bot wears no skin and no extras.
+ */
+export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest?: AssetManifest, nowMs: number = Date.now()): ActorRoutine {
   const kind = locationKind(actor.location);
   const seed = hashString(`${actor.gladiatorId}/${slotIndex}`);
   const variants = VARIANTS[kind];
+  const bot = actor.botTeam === 'ludus-nimbus';
   const look = lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes,
-    actor.botTeam === 'ludus-nimbus' ? null : actor.looks?.skin, manifest);
+    bot ? null : actor.looks?.skin, manifest, bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs));
   return {
     gladiatorId: actor.gladiatorId,
     kind,
@@ -314,6 +482,7 @@ export function planActorRoutine(actor: PublicActor, slotIndex: number, manifest
     tint: look.tint,
     layers: look.layers,
     sleepLayers: look.sleepLayers,
+    dyes: look.dyes,
   };
 }
 
@@ -382,6 +551,8 @@ export type LayoutOptions = {
   blocked?: Iterable<string>;
   /** The previous layout: unchanged actors keep their spots when others arrive or leave. */
   previous?: Map<string, Placement>;
+  /** The time the looks are drawn at (default: now), so a dye that has ended is not drawn (`planActorRoutine`). */
+  nowMs?: number;
 };
 
 /**
@@ -425,7 +596,7 @@ export function layoutCamp(all: PublicActor[], map: MapData, slotIndex: number, 
   const usedStations = new Set<string>();
   for (const zone of map.zones) for (const s of zone.stations) if (s.npc) people.add(`${s.x},${s.y}`);
   const taken = new Set<string>([...people, ...(options.blocked ?? [])]);
-  const routines = actors.map(a => planActorRoutine(a, slotIndex, options.manifest));
+  const routines = actors.map(a => planActorRoutine(a, slotIndex, options.manifest, options.nowMs));
   // Keep previous spots for actors whose zone and variant did not change (and pairs whose partner stays).
   const previous = options.previous;
   const kept = new Set<string>();

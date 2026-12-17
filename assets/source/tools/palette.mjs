@@ -95,6 +95,23 @@ export const PALETTE = {
   sky1: '#9fd6f2',
   violet1: '#9b7ee0',
   violet2: '#6a4fb8',
+
+  // Dye hall at dusk. Deep blue arches, sunset and the inner folds of the banners.
+  dusk1: '#171f3d', dusk2: '#202947', dusk3: '#243253', dusk4: '#2b4267', dusk5: '#374f73',
+  dusk6: '#496187', dusk7: '#667a9c', dusk8: '#7b90ab', dusk9: '#a29cab', dusk10: '#cbad9e',
+  hall1: '#10172b', hall2: '#151c33', hall3: '#1b2037', hall4: '#292d4a',
+  hall5: '#343851', hall6: '#434261', hall7: '#564352', hall8: '#75525a',
+  pennant1: '#8c3441', pennant2: '#702339', pennant3: '#531f38',
+
+  // Camp menu enamel, parchment, glass and gilt. Kept bright against the night-blue rail.
+  menuInk: '#100e20', menuShade: '#39283a', menuWhite: '#fffcea',
+  menuWood1: '#d78b43', menuWood2: '#a05c32', menuWood3: '#72402b',
+  menuGold1: '#fff195', menuGold2: '#ffcf54', menuGold3: '#f2aa3b',
+  menuRed1: '#ff6852', menuRed2: '#cf363d', menuRed3: '#842444',
+  menuPaper1: '#ffe8ad', menuPaper2: '#ebb875',
+  menuBlue1: '#c5ebff', menuBlue2: '#86bbdc', menuBlue3: '#5378a0', menuBlue4: '#2f4869',
+  menuViolet1: '#dda0ff', menuViolet2: '#9e59f7', menuViolet3: '#6036a6',
+  menuMint1: '#8bf6d0', menuMint2: '#37c598', menuMint3: '#1c7565',
 };
 
 /** @param {string} hex */

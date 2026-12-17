@@ -87,7 +87,52 @@
   "troll3": "#4f6234",
   "sky1": "#9fd6f2",
   "violet1": "#9b7ee0",
-  "violet2": "#6a4fb8"
+  "violet2": "#6a4fb8",
+  "dusk1": "#171f3d",
+  "dusk2": "#202947",
+  "dusk3": "#243253",
+  "dusk4": "#2b4267",
+  "dusk5": "#374f73",
+  "dusk6": "#496187",
+  "dusk7": "#667a9c",
+  "dusk8": "#7b90ab",
+  "dusk9": "#a29cab",
+  "dusk10": "#cbad9e",
+  "hall1": "#10172b",
+  "hall2": "#151c33",
+  "hall3": "#1b2037",
+  "hall4": "#292d4a",
+  "hall5": "#343851",
+  "hall6": "#434261",
+  "hall7": "#564352",
+  "hall8": "#75525a",
+  "pennant1": "#8c3441",
+  "pennant2": "#702339",
+  "pennant3": "#531f38",
+  "menuInk": "#100e20",
+  "menuShade": "#39283a",
+  "menuWhite": "#fffcea",
+  "menuWood1": "#d78b43",
+  "menuWood2": "#a05c32",
+  "menuWood3": "#72402b",
+  "menuGold1": "#fff195",
+  "menuGold2": "#ffcf54",
+  "menuGold3": "#f2aa3b",
+  "menuRed1": "#ff6852",
+  "menuRed2": "#cf363d",
+  "menuRed3": "#842444",
+  "menuPaper1": "#ffe8ad",
+  "menuPaper2": "#ebb875",
+  "menuBlue1": "#c5ebff",
+  "menuBlue2": "#86bbdc",
+  "menuBlue3": "#5378a0",
+  "menuBlue4": "#2f4869",
+  "menuViolet1": "#dda0ff",
+  "menuViolet2": "#9e59f7",
+  "menuViolet3": "#6036a6",
+  "menuMint1": "#8bf6d0",
+  "menuMint2": "#37c598",
+  "menuMint3": "#1c7565"
  },
  "actions": [
   "idle",
@@ -147,10 +192,10 @@
    "kind": "actor"
   },
   "pets": {
-   "image": "actors/pets.bf6e27a7c2.png",
+   "image": "actors/pets.59795a8016.png",
    "data": "actors/pets.json",
-   "width": 768,
-   "height": 384,
+   "width": 3584,
+   "height": 3584,
    "kind": "actor"
   },
   "camp": {
@@ -287,10 +332,10 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.8ee7ef5b93.png",
+   "image": "ui/icons.9e7c884ed9.png",
    "data": "ui/icons.json",
    "width": 192,
-   "height": 144,
+   "height": 228,
    "kind": "icons"
   },
   "looks": {
@@ -301,10 +346,10 @@
    "kind": "looks"
   },
   "closeups": {
-   "image": "battle/closeups.eadd73f9da.png",
+   "image": "battle/closeups.8fa6629362.png",
    "data": "battle/closeups.json",
    "width": 320,
-   "height": 1664,
+   "height": 1920,
    "kind": "backdrop"
   },
   "camp-homes": {
@@ -315,10 +360,10 @@
    "kind": "props"
   },
   "homes": {
-   "image": "homes/room.460b2c88ec.png",
+   "image": "homes/room.9fbad2b1b0.png",
    "data": "homes/room.json",
-   "width": 706,
-   "height": 427,
+   "width": 1536,
+   "height": 1552,
    "kind": "backdrop"
   }
  },
@@ -7539,6 +7584,1446 @@
    ],
    "loop": true
   },
+  "coat-camp-dog-pearl/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-pearl/idle/se/0",
+    "coat-camp-dog-pearl/idle/se/1",
+    "coat-camp-dog-pearl/idle/se/2",
+    "coat-camp-dog-pearl/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-pearl/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-pearl/idle/ne/0",
+    "coat-camp-dog-pearl/idle/ne/1",
+    "coat-camp-dog-pearl/idle/ne/2",
+    "coat-camp-dog-pearl/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-pearl/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-pearl/walk/se/0",
+    "coat-camp-dog-pearl/walk/se/1",
+    "coat-camp-dog-pearl/walk/se/2",
+    "coat-camp-dog-pearl/walk/se/3",
+    "coat-camp-dog-pearl/walk/se/4",
+    "coat-camp-dog-pearl/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-pearl/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-pearl/walk/ne/0",
+    "coat-camp-dog-pearl/walk/ne/1",
+    "coat-camp-dog-pearl/walk/ne/2",
+    "coat-camp-dog-pearl/walk/ne/3",
+    "coat-camp-dog-pearl/walk/ne/4",
+    "coat-camp-dog-pearl/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-pearl/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-pearl/sit/se/0",
+    "coat-camp-dog-pearl/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-pearl/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-pearl/sit/ne/0",
+    "coat-camp-dog-pearl/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-ink/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-ink/idle/se/0",
+    "coat-camp-dog-ink/idle/se/1",
+    "coat-camp-dog-ink/idle/se/2",
+    "coat-camp-dog-ink/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-ink/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-ink/idle/ne/0",
+    "coat-camp-dog-ink/idle/ne/1",
+    "coat-camp-dog-ink/idle/ne/2",
+    "coat-camp-dog-ink/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-ink/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-ink/walk/se/0",
+    "coat-camp-dog-ink/walk/se/1",
+    "coat-camp-dog-ink/walk/se/2",
+    "coat-camp-dog-ink/walk/se/3",
+    "coat-camp-dog-ink/walk/se/4",
+    "coat-camp-dog-ink/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-ink/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-ink/walk/ne/0",
+    "coat-camp-dog-ink/walk/ne/1",
+    "coat-camp-dog-ink/walk/ne/2",
+    "coat-camp-dog-ink/walk/ne/3",
+    "coat-camp-dog-ink/walk/ne/4",
+    "coat-camp-dog-ink/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-ink/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-ink/sit/se/0",
+    "coat-camp-dog-ink/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-ink/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-ink/sit/ne/0",
+    "coat-camp-dog-ink/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-honey/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-honey/idle/se/0",
+    "coat-camp-dog-honey/idle/se/1",
+    "coat-camp-dog-honey/idle/se/2",
+    "coat-camp-dog-honey/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-honey/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-honey/idle/ne/0",
+    "coat-camp-dog-honey/idle/ne/1",
+    "coat-camp-dog-honey/idle/ne/2",
+    "coat-camp-dog-honey/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-honey/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-honey/walk/se/0",
+    "coat-camp-dog-honey/walk/se/1",
+    "coat-camp-dog-honey/walk/se/2",
+    "coat-camp-dog-honey/walk/se/3",
+    "coat-camp-dog-honey/walk/se/4",
+    "coat-camp-dog-honey/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-honey/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-honey/walk/ne/0",
+    "coat-camp-dog-honey/walk/ne/1",
+    "coat-camp-dog-honey/walk/ne/2",
+    "coat-camp-dog-honey/walk/ne/3",
+    "coat-camp-dog-honey/walk/ne/4",
+    "coat-camp-dog-honey/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-honey/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-honey/sit/se/0",
+    "coat-camp-dog-honey/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-honey/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-honey/sit/ne/0",
+    "coat-camp-dog-honey/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-lagoon/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-lagoon/idle/se/0",
+    "coat-camp-dog-lagoon/idle/se/1",
+    "coat-camp-dog-lagoon/idle/se/2",
+    "coat-camp-dog-lagoon/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-lagoon/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-lagoon/idle/ne/0",
+    "coat-camp-dog-lagoon/idle/ne/1",
+    "coat-camp-dog-lagoon/idle/ne/2",
+    "coat-camp-dog-lagoon/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-lagoon/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-lagoon/walk/se/0",
+    "coat-camp-dog-lagoon/walk/se/1",
+    "coat-camp-dog-lagoon/walk/se/2",
+    "coat-camp-dog-lagoon/walk/se/3",
+    "coat-camp-dog-lagoon/walk/se/4",
+    "coat-camp-dog-lagoon/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-lagoon/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-lagoon/walk/ne/0",
+    "coat-camp-dog-lagoon/walk/ne/1",
+    "coat-camp-dog-lagoon/walk/ne/2",
+    "coat-camp-dog-lagoon/walk/ne/3",
+    "coat-camp-dog-lagoon/walk/ne/4",
+    "coat-camp-dog-lagoon/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-lagoon/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-lagoon/sit/se/0",
+    "coat-camp-dog-lagoon/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-lagoon/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-lagoon/sit/ne/0",
+    "coat-camp-dog-lagoon/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-amethyst/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-amethyst/idle/se/0",
+    "coat-camp-dog-amethyst/idle/se/1",
+    "coat-camp-dog-amethyst/idle/se/2",
+    "coat-camp-dog-amethyst/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-amethyst/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-amethyst/idle/ne/0",
+    "coat-camp-dog-amethyst/idle/ne/1",
+    "coat-camp-dog-amethyst/idle/ne/2",
+    "coat-camp-dog-amethyst/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-amethyst/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-amethyst/walk/se/0",
+    "coat-camp-dog-amethyst/walk/se/1",
+    "coat-camp-dog-amethyst/walk/se/2",
+    "coat-camp-dog-amethyst/walk/se/3",
+    "coat-camp-dog-amethyst/walk/se/4",
+    "coat-camp-dog-amethyst/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-amethyst/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-amethyst/walk/ne/0",
+    "coat-camp-dog-amethyst/walk/ne/1",
+    "coat-camp-dog-amethyst/walk/ne/2",
+    "coat-camp-dog-amethyst/walk/ne/3",
+    "coat-camp-dog-amethyst/walk/ne/4",
+    "coat-camp-dog-amethyst/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-amethyst/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-amethyst/sit/se/0",
+    "coat-camp-dog-amethyst/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-camp-dog-amethyst/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-camp-dog-amethyst/sit/ne/0",
+    "coat-camp-dog-amethyst/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-glacier/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-glacier/idle/se/0",
+    "coat-ember-hound-glacier/idle/se/1",
+    "coat-ember-hound-glacier/idle/se/2",
+    "coat-ember-hound-glacier/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-glacier/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-glacier/idle/ne/0",
+    "coat-ember-hound-glacier/idle/ne/1",
+    "coat-ember-hound-glacier/idle/ne/2",
+    "coat-ember-hound-glacier/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-glacier/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-glacier/walk/se/0",
+    "coat-ember-hound-glacier/walk/se/1",
+    "coat-ember-hound-glacier/walk/se/2",
+    "coat-ember-hound-glacier/walk/se/3",
+    "coat-ember-hound-glacier/walk/se/4",
+    "coat-ember-hound-glacier/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-glacier/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-glacier/walk/ne/0",
+    "coat-ember-hound-glacier/walk/ne/1",
+    "coat-ember-hound-glacier/walk/ne/2",
+    "coat-ember-hound-glacier/walk/ne/3",
+    "coat-ember-hound-glacier/walk/ne/4",
+    "coat-ember-hound-glacier/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-glacier/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-glacier/sit/se/0",
+    "coat-ember-hound-glacier/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-glacier/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-glacier/sit/ne/0",
+    "coat-ember-hound-glacier/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-moss/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-moss/idle/se/0",
+    "coat-ember-hound-moss/idle/se/1",
+    "coat-ember-hound-moss/idle/se/2",
+    "coat-ember-hound-moss/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-moss/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-moss/idle/ne/0",
+    "coat-ember-hound-moss/idle/ne/1",
+    "coat-ember-hound-moss/idle/ne/2",
+    "coat-ember-hound-moss/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-moss/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-moss/walk/se/0",
+    "coat-ember-hound-moss/walk/se/1",
+    "coat-ember-hound-moss/walk/se/2",
+    "coat-ember-hound-moss/walk/se/3",
+    "coat-ember-hound-moss/walk/se/4",
+    "coat-ember-hound-moss/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-moss/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-moss/walk/ne/0",
+    "coat-ember-hound-moss/walk/ne/1",
+    "coat-ember-hound-moss/walk/ne/2",
+    "coat-ember-hound-moss/walk/ne/3",
+    "coat-ember-hound-moss/walk/ne/4",
+    "coat-ember-hound-moss/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-moss/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-moss/sit/se/0",
+    "coat-ember-hound-moss/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-moss/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-moss/sit/ne/0",
+    "coat-ember-hound-moss/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-plum/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-plum/idle/se/0",
+    "coat-ember-hound-plum/idle/se/1",
+    "coat-ember-hound-plum/idle/se/2",
+    "coat-ember-hound-plum/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-plum/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-plum/idle/ne/0",
+    "coat-ember-hound-plum/idle/ne/1",
+    "coat-ember-hound-plum/idle/ne/2",
+    "coat-ember-hound-plum/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-plum/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-plum/walk/se/0",
+    "coat-ember-hound-plum/walk/se/1",
+    "coat-ember-hound-plum/walk/se/2",
+    "coat-ember-hound-plum/walk/se/3",
+    "coat-ember-hound-plum/walk/se/4",
+    "coat-ember-hound-plum/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-plum/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-plum/walk/ne/0",
+    "coat-ember-hound-plum/walk/ne/1",
+    "coat-ember-hound-plum/walk/ne/2",
+    "coat-ember-hound-plum/walk/ne/3",
+    "coat-ember-hound-plum/walk/ne/4",
+    "coat-ember-hound-plum/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-plum/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-plum/sit/se/0",
+    "coat-ember-hound-plum/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-plum/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-plum/sit/ne/0",
+    "coat-ember-hound-plum/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-ink/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-ink/idle/se/0",
+    "coat-ember-hound-ink/idle/se/1",
+    "coat-ember-hound-ink/idle/se/2",
+    "coat-ember-hound-ink/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-ink/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-ink/idle/ne/0",
+    "coat-ember-hound-ink/idle/ne/1",
+    "coat-ember-hound-ink/idle/ne/2",
+    "coat-ember-hound-ink/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-ink/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-ink/walk/se/0",
+    "coat-ember-hound-ink/walk/se/1",
+    "coat-ember-hound-ink/walk/se/2",
+    "coat-ember-hound-ink/walk/se/3",
+    "coat-ember-hound-ink/walk/se/4",
+    "coat-ember-hound-ink/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-ink/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-ink/walk/ne/0",
+    "coat-ember-hound-ink/walk/ne/1",
+    "coat-ember-hound-ink/walk/ne/2",
+    "coat-ember-hound-ink/walk/ne/3",
+    "coat-ember-hound-ink/walk/ne/4",
+    "coat-ember-hound-ink/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-ink/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-ink/sit/se/0",
+    "coat-ember-hound-ink/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-ink/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-ink/sit/ne/0",
+    "coat-ember-hound-ink/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-maple/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-maple/idle/se/0",
+    "coat-ember-hound-maple/idle/se/1",
+    "coat-ember-hound-maple/idle/se/2",
+    "coat-ember-hound-maple/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-maple/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-maple/idle/ne/0",
+    "coat-ember-hound-maple/idle/ne/1",
+    "coat-ember-hound-maple/idle/ne/2",
+    "coat-ember-hound-maple/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-maple/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-maple/walk/se/0",
+    "coat-ember-hound-maple/walk/se/1",
+    "coat-ember-hound-maple/walk/se/2",
+    "coat-ember-hound-maple/walk/se/3",
+    "coat-ember-hound-maple/walk/se/4",
+    "coat-ember-hound-maple/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-maple/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-maple/walk/ne/0",
+    "coat-ember-hound-maple/walk/ne/1",
+    "coat-ember-hound-maple/walk/ne/2",
+    "coat-ember-hound-maple/walk/ne/3",
+    "coat-ember-hound-maple/walk/ne/4",
+    "coat-ember-hound-maple/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-maple/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-maple/sit/se/0",
+    "coat-ember-hound-maple/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-ember-hound-maple/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-ember-hound-maple/sit/ne/0",
+    "coat-ember-hound-maple/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pearl/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pearl/idle/se/0",
+    "coat-christmas-deer-pearl/idle/se/1",
+    "coat-christmas-deer-pearl/idle/se/2",
+    "coat-christmas-deer-pearl/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pearl/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pearl/idle/ne/0",
+    "coat-christmas-deer-pearl/idle/ne/1",
+    "coat-christmas-deer-pearl/idle/ne/2",
+    "coat-christmas-deer-pearl/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pearl/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pearl/walk/se/0",
+    "coat-christmas-deer-pearl/walk/se/1",
+    "coat-christmas-deer-pearl/walk/se/2",
+    "coat-christmas-deer-pearl/walk/se/3",
+    "coat-christmas-deer-pearl/walk/se/4",
+    "coat-christmas-deer-pearl/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pearl/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pearl/walk/ne/0",
+    "coat-christmas-deer-pearl/walk/ne/1",
+    "coat-christmas-deer-pearl/walk/ne/2",
+    "coat-christmas-deer-pearl/walk/ne/3",
+    "coat-christmas-deer-pearl/walk/ne/4",
+    "coat-christmas-deer-pearl/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pearl/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pearl/sit/se/0",
+    "coat-christmas-deer-pearl/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pearl/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pearl/sit/ne/0",
+    "coat-christmas-deer-pearl/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pine/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pine/idle/se/0",
+    "coat-christmas-deer-pine/idle/se/1",
+    "coat-christmas-deer-pine/idle/se/2",
+    "coat-christmas-deer-pine/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pine/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pine/idle/ne/0",
+    "coat-christmas-deer-pine/idle/ne/1",
+    "coat-christmas-deer-pine/idle/ne/2",
+    "coat-christmas-deer-pine/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pine/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pine/walk/se/0",
+    "coat-christmas-deer-pine/walk/se/1",
+    "coat-christmas-deer-pine/walk/se/2",
+    "coat-christmas-deer-pine/walk/se/3",
+    "coat-christmas-deer-pine/walk/se/4",
+    "coat-christmas-deer-pine/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pine/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pine/walk/ne/0",
+    "coat-christmas-deer-pine/walk/ne/1",
+    "coat-christmas-deer-pine/walk/ne/2",
+    "coat-christmas-deer-pine/walk/ne/3",
+    "coat-christmas-deer-pine/walk/ne/4",
+    "coat-christmas-deer-pine/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pine/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pine/sit/se/0",
+    "coat-christmas-deer-pine/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-pine/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-pine/sit/ne/0",
+    "coat-christmas-deer-pine/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-chestnut/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-chestnut/idle/se/0",
+    "coat-christmas-deer-chestnut/idle/se/1",
+    "coat-christmas-deer-chestnut/idle/se/2",
+    "coat-christmas-deer-chestnut/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-chestnut/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-chestnut/idle/ne/0",
+    "coat-christmas-deer-chestnut/idle/ne/1",
+    "coat-christmas-deer-chestnut/idle/ne/2",
+    "coat-christmas-deer-chestnut/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-chestnut/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-chestnut/walk/se/0",
+    "coat-christmas-deer-chestnut/walk/se/1",
+    "coat-christmas-deer-chestnut/walk/se/2",
+    "coat-christmas-deer-chestnut/walk/se/3",
+    "coat-christmas-deer-chestnut/walk/se/4",
+    "coat-christmas-deer-chestnut/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-chestnut/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-chestnut/walk/ne/0",
+    "coat-christmas-deer-chestnut/walk/ne/1",
+    "coat-christmas-deer-chestnut/walk/ne/2",
+    "coat-christmas-deer-chestnut/walk/ne/3",
+    "coat-christmas-deer-chestnut/walk/ne/4",
+    "coat-christmas-deer-chestnut/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-chestnut/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-chestnut/sit/se/0",
+    "coat-christmas-deer-chestnut/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-chestnut/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-chestnut/sit/ne/0",
+    "coat-christmas-deer-chestnut/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-azure/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-azure/idle/se/0",
+    "coat-christmas-deer-azure/idle/se/1",
+    "coat-christmas-deer-azure/idle/se/2",
+    "coat-christmas-deer-azure/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-azure/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-azure/idle/ne/0",
+    "coat-christmas-deer-azure/idle/ne/1",
+    "coat-christmas-deer-azure/idle/ne/2",
+    "coat-christmas-deer-azure/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-azure/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-azure/walk/se/0",
+    "coat-christmas-deer-azure/walk/se/1",
+    "coat-christmas-deer-azure/walk/se/2",
+    "coat-christmas-deer-azure/walk/se/3",
+    "coat-christmas-deer-azure/walk/se/4",
+    "coat-christmas-deer-azure/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-azure/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-azure/walk/ne/0",
+    "coat-christmas-deer-azure/walk/ne/1",
+    "coat-christmas-deer-azure/walk/ne/2",
+    "coat-christmas-deer-azure/walk/ne/3",
+    "coat-christmas-deer-azure/walk/ne/4",
+    "coat-christmas-deer-azure/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-azure/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-azure/sit/se/0",
+    "coat-christmas-deer-azure/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-azure/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-azure/sit/ne/0",
+    "coat-christmas-deer-azure/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-amethyst/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-amethyst/idle/se/0",
+    "coat-christmas-deer-amethyst/idle/se/1",
+    "coat-christmas-deer-amethyst/idle/se/2",
+    "coat-christmas-deer-amethyst/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-amethyst/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-amethyst/idle/ne/0",
+    "coat-christmas-deer-amethyst/idle/ne/1",
+    "coat-christmas-deer-amethyst/idle/ne/2",
+    "coat-christmas-deer-amethyst/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-amethyst/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-amethyst/walk/se/0",
+    "coat-christmas-deer-amethyst/walk/se/1",
+    "coat-christmas-deer-amethyst/walk/se/2",
+    "coat-christmas-deer-amethyst/walk/se/3",
+    "coat-christmas-deer-amethyst/walk/se/4",
+    "coat-christmas-deer-amethyst/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-amethyst/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-amethyst/walk/ne/0",
+    "coat-christmas-deer-amethyst/walk/ne/1",
+    "coat-christmas-deer-amethyst/walk/ne/2",
+    "coat-christmas-deer-amethyst/walk/ne/3",
+    "coat-christmas-deer-amethyst/walk/ne/4",
+    "coat-christmas-deer-amethyst/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-amethyst/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-amethyst/sit/se/0",
+    "coat-christmas-deer-amethyst/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-christmas-deer-amethyst/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-christmas-deer-amethyst/sit/ne/0",
+    "coat-christmas-deer-amethyst/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
   "camp-animal-cat/idle/se": {
    "atlas": "camp-animals",
    "frames": [
@@ -8648,6 +10133,1626 @@
      }
     }
    },
+   "weaponSkins": {
+    "atlas": "pets",
+    "items": {
+     "firebird-sword": {
+      "name": "Sunflare",
+      "theme": "Firebird",
+      "kind": "sword",
+      "hands": 1,
+      "layer": "skin-firebird-sword",
+      "icon": "skin-firebird-sword"
+     },
+     "firebird-axe": {
+      "name": "Firewing",
+      "theme": "Firebird",
+      "kind": "axe",
+      "hands": 1,
+      "layer": "skin-firebird-axe",
+      "icon": "skin-firebird-axe"
+     },
+     "firebird-spear": {
+      "name": "Phoenix Pike",
+      "theme": "Firebird",
+      "kind": "spear",
+      "hands": 2,
+      "layer": "skin-firebird-spear",
+      "icon": "skin-firebird-spear"
+     },
+     "firebird-bow": {
+      "name": "Ember Arc",
+      "theme": "Firebird",
+      "kind": "bow",
+      "hands": 2,
+      "layer": "skin-firebird-bow",
+      "icon": "skin-firebird-bow"
+     },
+     "frostglass-sword": {
+      "name": "Ice Shard",
+      "theme": "Frostglass",
+      "kind": "sword",
+      "hands": 1,
+      "layer": "skin-frostglass-sword",
+      "icon": "skin-frostglass-sword"
+     },
+     "frostglass-axe": {
+      "name": "Frostbite",
+      "theme": "Frostglass",
+      "kind": "axe",
+      "hands": 1,
+      "layer": "skin-frostglass-axe",
+      "icon": "skin-frostglass-axe"
+     },
+     "frostglass-spear": {
+      "name": "Prism Lance",
+      "theme": "Frostglass",
+      "kind": "spear",
+      "hands": 2,
+      "layer": "skin-frostglass-spear",
+      "icon": "skin-frostglass-spear"
+     },
+     "frostglass-bow": {
+      "name": "Northlight",
+      "theme": "Frostglass",
+      "kind": "bow",
+      "hands": 2,
+      "layer": "skin-frostglass-bow",
+      "icon": "skin-frostglass-bow"
+     },
+     "wildthorn-sword": {
+      "name": "Briar Blade",
+      "theme": "Wildthorn",
+      "kind": "sword",
+      "hands": 1,
+      "layer": "skin-wildthorn-sword",
+      "icon": "skin-wildthorn-sword"
+     },
+     "wildthorn-axe": {
+      "name": "Oakheart",
+      "theme": "Wildthorn",
+      "kind": "axe",
+      "hands": 1,
+      "layer": "skin-wildthorn-axe",
+      "icon": "skin-wildthorn-axe"
+     },
+     "wildthorn-spear": {
+      "name": "Thornspire",
+      "theme": "Wildthorn",
+      "kind": "spear",
+      "hands": 2,
+      "layer": "skin-wildthorn-spear",
+      "icon": "skin-wildthorn-spear"
+     },
+     "wildthorn-bow": {
+      "name": "Ivy Arc",
+      "theme": "Wildthorn",
+      "kind": "bow",
+      "hands": 2,
+      "layer": "skin-wildthorn-bow",
+      "icon": "skin-wildthorn-bow"
+     }
+    }
+   },
+   "skinEquipment": {
+    "atlas": "pets",
+    "poses": {
+     "idle/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "idle/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "idle/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "idle/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "idle/ne/0": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "idle/ne/1": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "idle/ne/2": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "idle/ne/3": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "walk/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "walk/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "walk/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "walk/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "walk/se/4": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "walk/se/5": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "walk/ne/0": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "walk/ne/1": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "walk/ne/2": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "walk/ne/3": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "walk/ne/4": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "walk/ne/5": {
+      "weapon": "front",
+      "bow": "back",
+      "shield": "back"
+     },
+     "weights/se/0": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "weights/se/1": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "weights/se/2": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "weights/se/3": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "practice/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "practice/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "practice/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "practice/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "spar/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "spar/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "spar/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "spar/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "sit/se/0": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "sit/se/1": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "eat/se/0": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "eat/se/1": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "eat/se/2": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "eat/se/3": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "sleep/se/0": {
+      "weapon": "hide",
+      "bow": "hide",
+      "shield": "hide"
+     },
+     "sleep/se/1": {
+      "weapon": "hide",
+      "bow": "hide",
+      "shield": "hide"
+     },
+     "search/se/0": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "search/se/1": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "search/se/2": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "search/se/3": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "attack/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "attack/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "attack/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "attack/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "thrust/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "thrust/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "thrust/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "thrust/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "shoot/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "shoot/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "shoot/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "shoot/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "hit/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "hit/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "defend/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "defend/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "evade/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "evade/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "evade/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "defeat/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "defeat/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "defeat/se/2": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "defeat/se/3": {
+      "weapon": "back",
+      "bow": "back",
+      "shield": "back"
+     },
+     "victory/se/0": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "victory/se/1": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "victory/se/2": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     },
+     "victory/se/3": {
+      "weapon": "front",
+      "bow": "front",
+      "shield": "front"
+     }
+    },
+    "sleeves": {
+     "ashroad-ronin": "sleeve-ashroad-ronin",
+     "threadstep-ninja": "sleeve-threadstep-ninja",
+     "bellgrove-guardian": "sleeve-bellgrove-guardian",
+     "copper-lantern": "sleeve-copper-lantern",
+     "saturnalia-reveler": "sleeve-saturnalia-reveler",
+     "frostbell-legionary": "sleeve-frostbell-legionary",
+     "yule-night-watch": "sleeve-yule-night-watch"
+    },
+    "replacements": {
+     "weapon-sword": "costume-weapon-sword",
+     "weapon-axe": "costume-weapon-axe",
+     "weapon-spear": "costume-weapon-spear",
+     "weapon-bow": "costume-weapon-bow",
+     "offhand-shield": "costume-offhand-shield",
+     "gear-ford-buckler": "costume-gear-ford-buckler",
+     "gear-sluice-shield": "costume-gear-sluice-shield",
+     "gear-ashwood-shield": "costume-gear-ashwood-shield",
+     "gear-clinker-shield": "costume-gear-clinker-shield",
+     "gear-stormglass-shield": "costume-gear-stormglass-shield",
+     "gear-bastion-shield": "costume-gear-bastion-shield",
+     "gear-summit-shield": "costume-gear-summit-shield"
+    },
+    "armed": {
+     "yule-night-watch": {
+      "male": "belt-yule-night-watch",
+      "female": "belt-yule-night-watch-female",
+      "sleeve": "sleeve-yule-night-watch-belt"
+     }
+    },
+    "grips": {
+     "weapon-sword": "grip-hand",
+     "weapon-axe": "grip-hand",
+     "weapon-spear": "grip-hand",
+     "weapon-bow": "grip-bow"
+    }
+   },
+   "dyes": {
+    "palettes": {
+     "bronze": {
+      "name": "Bronze",
+      "swatch": "#d8995a",
+      "colors": {
+       "h": "#f5dba4",
+       "m": "#d8995a",
+       "d": "#93552a",
+       "k": "#5f3519",
+       "a": "#ffe48f",
+       "b": "#cc9d58",
+       "c": "#744424",
+       "f": "#472813",
+       "y": "#ffe48f",
+       "t": "#e6bd78",
+       "n": "#a27a41"
+      },
+      "icon": "dye-bronze"
+     },
+     "silver": {
+      "name": "Silver",
+      "swatch": "#bccad3",
+      "colors": {
+       "h": "#ffffff",
+       "m": "#bccad3",
+       "d": "#8394a1",
+       "k": "#4f5d69",
+       "a": "#d2dce9",
+       "b": "#9eadc1",
+       "c": "#4b4b55",
+       "f": "#2e2433",
+       "y": "#ffffff",
+       "t": "#d4d4d8",
+       "n": "#71717a"
+      },
+      "icon": "dye-silver"
+     },
+     "white": {
+      "name": "White",
+      "swatch": "#f5f8fc",
+      "colors": {
+       "h": "#ffffff",
+       "m": "#f5f8fc",
+       "d": "#d2dce9",
+       "k": "#9eadc1",
+       "a": "#eef4f7",
+       "b": "#bccad3",
+       "c": "#8394a1",
+       "f": "#4b4b55",
+       "y": "#ffe48f",
+       "t": "#f2b43d",
+       "n": "#b67b1d"
+      },
+      "icon": "dye-white"
+     },
+     "black": {
+      "name": "Black",
+      "swatch": "#4b4b55",
+      "colors": {
+       "h": "#8394a1",
+       "m": "#4b4b55",
+       "d": "#2e2433",
+       "k": "#1a1423",
+       "a": "#a1a1aa",
+       "b": "#4b4b55",
+       "c": "#2e2433",
+       "f": "#1a1423",
+       "y": "#ffe48f",
+       "t": "#f2b43d",
+       "n": "#b67b1d"
+      },
+      "icon": "dye-black"
+     },
+     "blue": {
+      "name": "Blue",
+      "swatch": "#44a6dc",
+      "colors": {
+       "h": "#8edcf4",
+       "m": "#44a6dc",
+       "d": "#226fab",
+       "k": "#0d4747",
+       "a": "#f5f8fc",
+       "b": "#8edcf4",
+       "c": "#226fab",
+       "f": "#2e2433",
+       "y": "#eef4f7",
+       "t": "#bccad3",
+       "n": "#8394a1"
+      },
+      "icon": "dye-blue"
+     },
+     "platinum": {
+      "name": "Platinum",
+      "swatch": "#d2dce9",
+      "colors": {
+       "h": "#ffffff",
+       "m": "#d2dce9",
+       "d": "#9eadc1",
+       "k": "#4f5d69",
+       "a": "#8edcf4",
+       "b": "#6fd8cf",
+       "c": "#16716f",
+       "f": "#0d4747",
+       "y": "#f5f8fc",
+       "t": "#8edcf4",
+       "n": "#16716f"
+      },
+      "icon": "dye-platinum"
+     },
+     "gold": {
+      "name": "Gold",
+      "swatch": "#ffe48f",
+      "colors": {
+       "h": "#fff4b5",
+       "m": "#ffe48f",
+       "d": "#f2b43d",
+       "k": "#b67b1d",
+       "a": "#ffcb42",
+       "b": "#ff8b21",
+       "c": "#81201c",
+       "f": "#4e1313",
+       "y": "#f4e8cb",
+       "t": "#f5dba4",
+       "n": "#a27a41"
+      },
+      "icon": "dye-gold"
+     },
+     "crimson": {
+      "name": "Crimson",
+      "swatch": "#ef6450",
+      "colors": {
+       "h": "#f6d2a8",
+       "m": "#ef6450",
+       "d": "#bd3429",
+       "k": "#4e1313",
+       "a": "#ffcb42",
+       "b": "#d9471c",
+       "c": "#81201c",
+       "f": "#4e1313",
+       "y": "#ffe48f",
+       "t": "#f2b43d",
+       "n": "#b67b1d"
+      },
+      "icon": "dye-crimson"
+     },
+     "jade": {
+      "name": "Jade",
+      "swatch": "#6fd8cf",
+      "colors": {
+       "h": "#a6d86f",
+       "m": "#6fd8cf",
+       "d": "#16716f",
+       "k": "#0d4747",
+       "a": "#a6d86f",
+       "b": "#76b44c",
+       "c": "#30632f",
+       "f": "#1c3f24",
+       "y": "#ffe48f",
+       "t": "#f2b43d",
+       "n": "#b67b1d"
+      },
+      "icon": "dye-jade"
+     },
+     "violet": {
+      "name": "Violet",
+      "swatch": "#9b7ee0",
+      "colors": {
+       "h": "#d2dce9",
+       "m": "#9b7ee0",
+       "d": "#6a4fb8",
+       "k": "#2e2433",
+       "a": "#d2dce9",
+       "b": "#9b7ee0",
+       "c": "#6a4fb8",
+       "f": "#2e2433",
+       "y": "#ffe48f",
+       "t": "#f2b43d",
+       "n": "#b67b1d"
+      },
+      "icon": "dye-violet"
+     },
+     "emerald": {
+      "name": "Emerald",
+      "swatch": "#76b44c",
+      "colors": {
+       "h": "#a6d86f",
+       "m": "#76b44c",
+       "d": "#30632f",
+       "k": "#1c3f24",
+       "a": "#ffe48f",
+       "b": "#a6d86f",
+       "c": "#3f7d3a",
+       "f": "#1c3f24",
+       "y": "#ffe48f",
+       "t": "#f2b43d",
+       "n": "#b67b1d"
+      },
+      "icon": "dye-emerald"
+     }
+    },
+    "packs": {
+     "metals": {
+      "name": "Metals",
+      "dyes": [
+       "bronze",
+       "silver",
+       "gold"
+      ],
+      "icon": "dye-pack-metals"
+     },
+     "royal": {
+      "name": "Royal",
+      "dyes": [
+       "platinum",
+       "crimson",
+       "violet"
+      ],
+      "icon": "dye-pack-royal"
+     },
+     "nature": {
+      "name": "Nature",
+      "dyes": [
+       "jade",
+       "emerald",
+       "blue"
+      ],
+      "icon": "dye-pack-nature"
+     },
+     "night-and-day": {
+      "name": "Night and day",
+      "dyes": [
+       "black",
+       "white",
+       "silver"
+      ],
+      "icon": "dye-pack-night-and-day"
+     }
+    },
+    "layers": {
+     "head-hood": {
+      "target": "armor",
+      "colors": {
+       "#c47d3e": "h",
+       "#93552a": "m",
+       "#5f3519": "d",
+       "#472813": "k"
+      }
+     },
+     "head-helmet": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k"
+      }
+     },
+     "head-helmet-crest": {
+      "target": "armor",
+      "colors": {
+       "#ffffff": "a",
+       "#d4d4d8": "b",
+       "#a1a1aa": "c",
+       "#71717a": "f"
+      }
+     },
+     "armor-light": {
+      "target": "armor",
+      "colors": {
+       "#c47d3e": "h",
+       "#93552a": "m",
+       "#5f3519": "d",
+       "#472813": "k",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "armor-heavy": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "accent": {
+      "target": "armor",
+      "colors": {
+       "#ffffff": "a",
+       "#d4d4d8": "b",
+       "#a1a1aa": "c",
+       "#71717a": "f"
+      }
+     },
+     "dye-boots-light": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#6fd8cf": "a",
+       "#22a39d": "b",
+       "#16716f": "c",
+       "#0d4747": "f"
+      }
+     },
+     "dye-boots-heavy": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "offhand-shield": {
+      "target": "armor",
+      "colors": {
+       "#6fd8cf": "h",
+       "#22a39d": "m",
+       "#16716f": "d",
+       "#8394a1": "d",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d"
+      }
+     },
+     "weapon-sword": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "weapon-axe": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d"
+      }
+     },
+     "weapon-spear": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d",
+       "#bd3429": "b",
+       "#81201c": "c"
+      }
+     },
+     "weapon-bow": {
+      "target": "weapon",
+      "colors": {
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#bd3429": "b"
+      }
+     },
+     "costume-weapon-sword": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "costume-weapon-axe": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d"
+      }
+     },
+     "costume-weapon-spear": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d",
+       "#bd3429": "b",
+       "#81201c": "c"
+      }
+     },
+     "costume-weapon-bow": {
+      "target": "weapon",
+      "colors": {
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8394a1": "d",
+       "#4f5d69": "k",
+       "#bd3429": "b"
+      }
+     },
+     "costume-offhand-shield": {
+      "target": "armor",
+      "colors": {
+       "#6fd8cf": "h",
+       "#22a39d": "m",
+       "#16716f": "d",
+       "#8394a1": "d",
+       "#ffe48f": "y",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#d8995a": "h",
+       "#a8693a": "m",
+       "#744424": "d"
+      }
+     },
+     "gear-slatewater-axe": {
+      "target": "weapon",
+      "colors": {
+       "#cc9d58": "t",
+       "#f4e8cb": "h",
+       "#c47d3e": "m",
+       "#93552a": "d",
+       "#5f3519": "k",
+       "#a27a41": "n",
+       "#22a39d": "b"
+      }
+     },
+     "gear-reedstring-bow": {
+      "target": "weapon",
+      "colors": {
+       "#5f3519": "k",
+       "#cc9d58": "t",
+       "#c47d3e": "m",
+       "#f4e8cb": "h",
+       "#22a39d": "b",
+       "#a27a41": "n",
+       "#93552a": "d"
+      }
+     },
+     "gear-ford-buckler": {
+      "target": "armor",
+      "colors": {
+       "#cc9d58": "t",
+       "#5f3519": "k",
+       "#16716f": "c",
+       "#ffe48f": "y",
+       "#6fd8cf": "a",
+       "#a27a41": "n",
+       "#22a39d": "b",
+       "#f4e8cb": "h",
+       "#93552a": "d",
+       "#c47d3e": "m"
+      }
+     },
+     "gear-silt-hood": {
+      "target": "armor",
+      "colors": {
+       "#6fd8cf": "a",
+       "#22a39d": "b",
+       "#16716f": "c",
+       "#cc9d58": "t",
+       "#f4e8cb": "h",
+       "#c47d3e": "m",
+       "#a27a41": "n",
+       "#93552a": "d",
+       "#0d4747": "f",
+       "#5f3519": "k"
+      }
+     },
+     "gear-ford-coat": {
+      "target": "armor",
+      "colors": {
+       "#93552a": "d",
+       "#c47d3e": "m",
+       "#5f3519": "k",
+       "#6fd8cf": "a",
+       "#f4e8cb": "h",
+       "#0d4747": "f",
+       "#16716f": "c",
+       "#22a39d": "b",
+       "#a27a41": "n",
+       "#cc9d58": "t",
+       "#ffe48f": "y"
+      }
+     },
+     "gear-reedwalk-boots": {
+      "target": "armor",
+      "colors": {
+       "#cc9d58": "t",
+       "#a27a41": "n",
+       "#22a39d": "b",
+       "#16716f": "c",
+       "#c47d3e": "m",
+       "#93552a": "d",
+       "#5f3519": "k"
+      }
+     },
+     "gear-siltgate-blade": {
+      "target": "weapon",
+      "colors": {
+       "#4f5d69": "d",
+       "#eef4f7": "h",
+       "#22a39d": "b",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#f4e8cb": "y",
+       "#bccad3": "m",
+       "#4b4b55": "k"
+      }
+     },
+     "gear-canal-pike": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#22a39d": "b",
+       "#6fd8cf": "a",
+       "#4f5d69": "d",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#16716f": "c",
+       "#4b4b55": "k"
+      }
+     },
+     "gear-sluice-shield": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "m",
+       "#4b4b55": "k",
+       "#eef4f7": "h",
+       "#16716f": "c",
+       "#f2b43d": "t",
+       "#22a39d": "b",
+       "#b67b1d": "n",
+       "#4f5d69": "d"
+      }
+     },
+     "gear-cistern-helm": {
+      "target": "armor",
+      "colors": {
+       "#6fd8cf": "a",
+       "#22a39d": "b",
+       "#16716f": "c",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#f2b43d": "t",
+       "#4f5d69": "d",
+       "#4b4b55": "k",
+       "#b67b1d": "n"
+      }
+     },
+     "gear-sluiceplate": {
+      "target": "armor",
+      "colors": {
+       "#22a39d": "b",
+       "#6fd8cf": "a",
+       "#4f5d69": "d",
+       "#16716f": "c",
+       "#4b4b55": "k",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#f2b43d": "t",
+       "#b67b1d": "n",
+       "#f4e8cb": "y",
+       "#0d4747": "f"
+      }
+     },
+     "gear-mooring-boots": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#4f5d69": "d",
+       "#4b4b55": "k",
+       "#f2b43d": "t",
+       "#b67b1d": "n"
+      }
+     },
+     "gear-cinderstep-axe": {
+      "target": "weapon",
+      "colors": {
+       "#ef6450": "b",
+       "#f5dba4": "h",
+       "#bd3429": "c",
+       "#c47d3e": "m",
+       "#5f3519": "d",
+       "#ffcb42": "a",
+       "#472813": "k",
+       "#ff8b21": "t",
+       "#81201c": "n"
+      }
+     },
+     "gear-embercord-bow": {
+      "target": "weapon",
+      "colors": {
+       "#472813": "k",
+       "#ef6450": "b",
+       "#ff8b21": "t",
+       "#c47d3e": "m",
+       "#ffcb42": "a",
+       "#bd3429": "c",
+       "#81201c": "n",
+       "#5f3519": "d",
+       "#f5dba4": "h"
+      }
+     },
+     "gear-ashwood-shield": {
+      "target": "armor",
+      "colors": {
+       "#ff8b21": "t",
+       "#472813": "k",
+       "#ffcb42": "a",
+       "#bd3429": "c",
+       "#ef6450": "b",
+       "#81201c": "n",
+       "#f5dba4": "h",
+       "#5f3519": "d",
+       "#c47d3e": "m"
+      }
+     },
+     "gear-kiln-hood": {
+      "target": "armor",
+      "colors": {
+       "#bd3429": "c",
+       "#ffcb42": "a",
+       "#ef6450": "b",
+       "#4e1313": "f",
+       "#c47d3e": "m",
+       "#5f3519": "d",
+       "#f5dba4": "h",
+       "#472813": "k"
+      }
+     },
+     "gear-cinderweave-coat": {
+      "target": "armor",
+      "colors": {
+       "#ef6450": "b",
+       "#5f3519": "d",
+       "#bd3429": "c",
+       "#c47d3e": "m",
+       "#472813": "k",
+       "#f5dba4": "h",
+       "#4e1313": "f",
+       "#ff8b21": "t",
+       "#81201c": "n",
+       "#ffe48f": "y",
+       "#ffcb42": "a"
+      }
+     },
+     "gear-cinderstep-boots": {
+      "target": "armor",
+      "colors": {
+       "#ff8b21": "t",
+       "#81201c": "n",
+       "#ef6450": "b",
+       "#bd3429": "c",
+       "#c47d3e": "m",
+       "#5f3519": "d",
+       "#472813": "k"
+      }
+     },
+     "gear-bellows-blade": {
+      "target": "weapon",
+      "colors": {
+       "#4b4b55": "d",
+       "#bccad3": "h",
+       "#ff8b21": "b",
+       "#c47d3e": "t",
+       "#5f3519": "n",
+       "#ffe48f": "y",
+       "#4f5d69": "m",
+       "#2e2433": "k"
+      }
+     },
+     "gear-ashvault-spear": {
+      "target": "weapon",
+      "colors": {
+       "#bccad3": "h",
+       "#4f5d69": "m",
+       "#ff8b21": "b",
+       "#fff4b5": "a",
+       "#4b4b55": "d",
+       "#c47d3e": "t",
+       "#5f3519": "n",
+       "#d9471c": "c",
+       "#2e2433": "k"
+      }
+     },
+     "gear-clinker-shield": {
+      "target": "armor",
+      "colors": {
+       "#4f5d69": "m",
+       "#2e2433": "k",
+       "#bccad3": "h",
+       "#c47d3e": "t",
+       "#4b4b55": "d",
+       "#d9471c": "c",
+       "#ff8b21": "b",
+       "#fff4b5": "a",
+       "#5f3519": "n"
+      }
+     },
+     "gear-bellows-helm": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "h",
+       "#4f5d69": "m",
+       "#4b4b55": "d",
+       "#2e2433": "k",
+       "#c47d3e": "t",
+       "#5f3519": "n",
+       "#fff4b5": "a",
+       "#ff8b21": "b",
+       "#d9471c": "c"
+      }
+     },
+     "gear-ashvault-plate": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "h",
+       "#4b4b55": "d",
+       "#2e2433": "k",
+       "#4f5d69": "m",
+       "#c47d3e": "t",
+       "#d9471c": "c",
+       "#5f3519": "n",
+       "#ff8b21": "b",
+       "#fff4b5": "a",
+       "#ffe48f": "y",
+       "#4e1313": "f"
+      }
+     },
+     "gear-rivet-boots": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "h",
+       "#4f5d69": "m",
+       "#4b4b55": "d",
+       "#d9471c": "c",
+       "#2e2433": "k",
+       "#c47d3e": "t",
+       "#5f3519": "n"
+      }
+     },
+     "gear-stormglass-axe": {
+      "target": "weapon",
+      "colors": {
+       "#f5f8fc": "h",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#d2dce9": "m",
+       "#226fab": "c",
+       "#4f5d69": "k",
+       "#8394a1": "d"
+      }
+     },
+     "gear-ridgewire-bow": {
+      "target": "weapon",
+      "colors": {
+       "#4f5d69": "k",
+       "#8edcf4": "t",
+       "#d2dce9": "m",
+       "#f5f8fc": "h",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#8394a1": "d"
+      }
+     },
+     "gear-stormglass-shield": {
+      "target": "armor",
+      "colors": {
+       "#d2dce9": "m",
+       "#f5f8fc": "h",
+       "#8edcf4": "a",
+       "#4f5d69": "k",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#8394a1": "d"
+      }
+     },
+     "gear-ridge-hood": {
+      "target": "armor",
+      "colors": {
+       "#f5f8fc": "h",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#d2dce9": "m",
+       "#226fab": "c",
+       "#8394a1": "d",
+       "#0d4747": "f",
+       "#4f5d69": "k"
+      }
+     },
+     "gear-windbreak-coat": {
+      "target": "armor",
+      "colors": {
+       "#8edcf4": "a",
+       "#f5f8fc": "h",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#8394a1": "d",
+       "#d2dce9": "m",
+       "#4f5d69": "k",
+       "#0d4747": "f"
+      }
+     },
+     "gear-ridgewalk-boots": {
+      "target": "armor",
+      "colors": {
+       "#8edcf4": "t",
+       "#226fab": "n",
+       "#f5f8fc": "y",
+       "#d2dce9": "m",
+       "#44a6dc": "b",
+       "#4f5d69": "k",
+       "#8394a1": "d"
+      }
+     },
+     "gear-chainward-blade": {
+      "target": "weapon",
+      "colors": {
+       "#4f5d69": "d",
+       "#eef4f7": "h",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#bccad3": "m",
+       "#4b4b55": "k",
+       "#8394a1": "t"
+      }
+     },
+     "gear-skychain-spear": {
+      "target": "weapon",
+      "colors": {
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#4f5d69": "n",
+       "#8394a1": "t",
+       "#226fab": "c",
+       "#0d4747": "f",
+       "#4b4b55": "k"
+      }
+     },
+     "gear-bastion-shield": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "m",
+       "#eef4f7": "h",
+       "#4f5d69": "d",
+       "#4b4b55": "k",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#226fab": "c"
+      }
+     },
+     "gear-skychain-helm": {
+      "target": "armor",
+      "colors": {
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#4f5d69": "d",
+       "#8394a1": "t",
+       "#eef4f7": "h",
+       "#bccad3": "m",
+       "#4b4b55": "k"
+      }
+     },
+     "gear-chainward-plate": {
+      "target": "armor",
+      "colors": {
+       "#eef4f7": "h",
+       "#4f5d69": "d",
+       "#bccad3": "m",
+       "#4b4b55": "k",
+       "#8394a1": "t",
+       "#44a6dc": "b",
+       "#0d4747": "f",
+       "#8edcf4": "a",
+       "#226fab": "c"
+      }
+     },
+     "gear-chainstep-boots": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "m",
+       "#eef4f7": "h",
+       "#4f5d69": "d",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#4b4b55": "k",
+       "#8394a1": "t"
+      }
+     },
+     "gear-sunbreak-blade": {
+      "target": "weapon",
+      "colors": {
+       "#f2b43d": "d",
+       "#fff4b5": "h",
+       "#f5f8fc": "t",
+       "#bccad3": "n",
+       "#bd3429": "b",
+       "#b67b1d": "k"
+      }
+     },
+     "gear-horizon-bow": {
+      "target": "weapon",
+      "colors": {
+       "#b67b1d": "k",
+       "#f5f8fc": "t",
+       "#ffe48f": "m",
+       "#fff4b5": "h",
+       "#ffffff": "y",
+       "#bd3429": "b"
+      }
+     },
+     "gear-summit-shield": {
+      "target": "armor",
+      "colors": {
+       "#f5f8fc": "t",
+       "#fff4b5": "h",
+       "#ffffff": "y",
+       "#bccad3": "n",
+       "#81201c": "c",
+       "#4e1313": "f",
+       "#bd3429": "b",
+       "#b67b1d": "k"
+      }
+     },
+     "gear-sunbreak-helm": {
+      "target": "armor",
+      "colors": {
+       "#bd3429": "b",
+       "#ef6450": "a",
+       "#f2b43d": "d",
+       "#81201c": "c",
+       "#ffffff": "y",
+       "#fff4b5": "h",
+       "#f5f8fc": "t",
+       "#b67b1d": "k",
+       "#bccad3": "n"
+      }
+     },
+     "gear-summit-plate": {
+      "target": "armor",
+      "colors": {
+       "#fff4b5": "h",
+       "#ffffff": "y",
+       "#ffe48f": "m",
+       "#f2b43d": "d",
+       "#b67b1d": "k",
+       "#bccad3": "n",
+       "#f5f8fc": "t",
+       "#4e1313": "f",
+       "#81201c": "c",
+       "#bd3429": "b",
+       "#ef6450": "a"
+      }
+     },
+     "gear-crest-boots": {
+      "target": "armor",
+      "colors": {
+       "#ffffff": "y",
+       "#fff4b5": "h",
+       "#ffe48f": "m",
+       "#f2b43d": "d",
+       "#f5f8fc": "t",
+       "#bccad3": "n",
+       "#b67b1d": "k"
+      }
+     },
+     "costume-gear-ford-buckler": {
+      "target": "armor",
+      "colors": {
+       "#cc9d58": "t",
+       "#5f3519": "k",
+       "#16716f": "c",
+       "#ffe48f": "y",
+       "#6fd8cf": "a",
+       "#a27a41": "n",
+       "#22a39d": "b",
+       "#f4e8cb": "h",
+       "#93552a": "d",
+       "#c47d3e": "m"
+      }
+     },
+     "costume-gear-sluice-shield": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "m",
+       "#4b4b55": "k",
+       "#eef4f7": "h",
+       "#16716f": "c",
+       "#f2b43d": "t",
+       "#22a39d": "b",
+       "#b67b1d": "n",
+       "#4f5d69": "d"
+      }
+     },
+     "costume-gear-ashwood-shield": {
+      "target": "armor",
+      "colors": {
+       "#ff8b21": "t",
+       "#472813": "k",
+       "#ffcb42": "a",
+       "#bd3429": "c",
+       "#ef6450": "b",
+       "#81201c": "n",
+       "#f5dba4": "h",
+       "#5f3519": "d",
+       "#c47d3e": "m"
+      }
+     },
+     "costume-gear-clinker-shield": {
+      "target": "armor",
+      "colors": {
+       "#4f5d69": "m",
+       "#2e2433": "k",
+       "#bccad3": "h",
+       "#c47d3e": "t",
+       "#4b4b55": "d",
+       "#d9471c": "c",
+       "#ff8b21": "b",
+       "#fff4b5": "a",
+       "#5f3519": "n"
+      }
+     },
+     "costume-gear-stormglass-shield": {
+      "target": "armor",
+      "colors": {
+       "#d2dce9": "m",
+       "#f5f8fc": "h",
+       "#8edcf4": "a",
+       "#4f5d69": "k",
+       "#44a6dc": "b",
+       "#226fab": "c",
+       "#8394a1": "d"
+      }
+     },
+     "costume-gear-bastion-shield": {
+      "target": "armor",
+      "colors": {
+       "#bccad3": "m",
+       "#eef4f7": "h",
+       "#4f5d69": "d",
+       "#4b4b55": "k",
+       "#8edcf4": "a",
+       "#44a6dc": "b",
+       "#226fab": "c"
+      }
+     },
+     "costume-gear-summit-shield": {
+      "target": "armor",
+      "colors": {
+       "#f5f8fc": "t",
+       "#fff4b5": "h",
+       "#ffffff": "y",
+       "#bccad3": "n",
+       "#81201c": "c",
+       "#4e1313": "f",
+       "#bd3429": "b",
+       "#b67b1d": "k"
+      }
+     }
+    },
+    "details": "ui/dye-details.json",
+    "boots": {
+     "atlas": "pets",
+     "templates": {
+      "light-boots": "dye-boots-light",
+      "heavy-boots": "dye-boots-heavy"
+     }
+    }
+   },
    "skinLayers": {
     "ashroad-ronin": {
      "male": "skin-ashroad-ronin",
@@ -8750,7 +11855,7 @@
    "walk": {
     "tilesPerSecond": 1
    },
-   "notes": "Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin draws its costume layer from skinLayers in place of clothes, accent, and equipment. A skin named in skinHeads also draws its head piece layer (one layer for both bodies) after the hair layers; a head piece with hidesHair draws in place of the hair, and asleep the head piece comes off and the hair shows. Both looks draw held for carried props and the sleeper's eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed's head tile centre; place each frame by its own pivot."
+   "notes": "Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin replaces clothes, accent and equipment by default. Use skinEquipment for optional weapon and shield layers. A matching weaponSkins item keeps its own palette. Use dyes only on the named regular layers. A skin named in skinHeads also draws its head piece layer (one layer for both bodies) after the hair layers; a head piece with hidesHair draws in place of the hair, and asleep the head piece comes off and the hair shows. Both looks draw held for carried props and the sleeper's eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed's head tile centre; place each frame by its own pivot."
   },
   "npcs": [
    {
@@ -10535,6 +13640,38 @@
     "x": 32,
     "y": 58
    },
+   "coats": {
+    "pearl": {
+     "name": "Pearl",
+     "swatch": "#d2dce9",
+     "layer": "coat-camp-dog-pearl",
+     "icon": "coat-camp-dog-pearl"
+    },
+    "ink": {
+     "name": "Ink",
+     "swatch": "#4b4b55",
+     "layer": "coat-camp-dog-ink",
+     "icon": "coat-camp-dog-ink"
+    },
+    "honey": {
+     "name": "Honey",
+     "swatch": "#f2b43d",
+     "layer": "coat-camp-dog-honey",
+     "icon": "coat-camp-dog-honey"
+    },
+    "lagoon": {
+     "name": "Lagoon",
+     "swatch": "#22a39d",
+     "layer": "coat-camp-dog-lagoon",
+     "icon": "coat-camp-dog-lagoon"
+    },
+    "amethyst": {
+     "name": "Amethyst",
+     "swatch": "#9b7ee0",
+     "layer": "coat-camp-dog-amethyst",
+     "icon": "coat-camp-dog-amethyst"
+    }
+   },
    "animations": {
     "idle": {
      "se": "pet-camp-dog/idle/se",
@@ -10561,6 +13698,38 @@
     "x": 32,
     "y": 58
    },
+   "coats": {
+    "glacier": {
+     "name": "Glacier",
+     "swatch": "#8edcf4",
+     "layer": "coat-ember-hound-glacier",
+     "icon": "coat-ember-hound-glacier"
+    },
+    "moss": {
+     "name": "Moss",
+     "swatch": "#76b44c",
+     "layer": "coat-ember-hound-moss",
+     "icon": "coat-ember-hound-moss"
+    },
+    "plum": {
+     "name": "Plum",
+     "swatch": "#6a4fb8",
+     "layer": "coat-ember-hound-plum",
+     "icon": "coat-ember-hound-plum"
+    },
+    "ink": {
+     "name": "Ink",
+     "swatch": "#4b4b55",
+     "layer": "coat-ember-hound-ink",
+     "icon": "coat-ember-hound-ink"
+    },
+    "maple": {
+     "name": "Maple",
+     "swatch": "#ff8b21",
+     "layer": "coat-ember-hound-maple",
+     "icon": "coat-ember-hound-maple"
+    }
+   },
    "animations": {
     "idle": {
      "se": "pet-ember-hound/idle/se",
@@ -10586,6 +13755,38 @@
    "anchor": {
     "x": 32,
     "y": 58
+   },
+   "coats": {
+    "pearl": {
+     "name": "Pearl",
+     "swatch": "#d2dce9",
+     "layer": "coat-christmas-deer-pearl",
+     "icon": "coat-christmas-deer-pearl"
+    },
+    "pine": {
+     "name": "Pine",
+     "swatch": "#30632f",
+     "layer": "coat-christmas-deer-pine",
+     "icon": "coat-christmas-deer-pine"
+    },
+    "chestnut": {
+     "name": "Chestnut",
+     "swatch": "#93552a",
+     "layer": "coat-christmas-deer-chestnut",
+     "icon": "coat-christmas-deer-chestnut"
+    },
+    "azure": {
+     "name": "Azure",
+     "swatch": "#44a6dc",
+     "layer": "coat-christmas-deer-azure",
+     "icon": "coat-christmas-deer-azure"
+    },
+    "amethyst": {
+     "name": "Amethyst",
+     "swatch": "#9b7ee0",
+     "layer": "coat-christmas-deer-amethyst",
+     "icon": "coat-christmas-deer-amethyst"
+    }
    },
    "animations": {
     "idle": {
@@ -10902,6 +14103,618 @@
     "occludes": true,
     "walkable": true,
     "interact": "home"
+   }
+  },
+  "skins": {
+   "outside": {
+    "width": 224,
+    "height": 160,
+    "order": [
+     "style",
+     "door",
+     "roof"
+    ]
+   },
+   "inside": {
+    "width": 352,
+    "height": 192,
+    "order": [
+     "style",
+     "door",
+     "rug",
+     "banner",
+     "furniture"
+    ]
+   },
+   "sleepOffset": {
+    "x": -2,
+    "y": 10
+   },
+   "visitorOffset": {
+    "x": -10,
+    "y": 0
+   },
+   "styles": {
+    "classic": {
+     "name": "Classic Lodge",
+     "icon": null,
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/classic/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/classic/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/classic/1/roof",
+         "x": 31,
+         "y": 13
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/classic/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/classic/1/door",
+         "x": 263,
+         "y": 55
+        },
+        "rug": {
+         "frame": "inside/classic/1/rug",
+         "x": 0,
+         "y": 0
+        },
+        "banner": {
+         "frame": "inside/classic/1/banner",
+         "x": 0,
+         "y": 0
+        },
+        "furniture": {
+         "frame": "inside/classic/1/furniture",
+         "x": 57,
+         "y": 33
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/classic/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/classic/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/classic/2/roof",
+         "x": 31,
+         "y": 10
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/classic/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/classic/2/door",
+         "x": 263,
+         "y": 55
+        },
+        "rug": {
+         "frame": "inside/classic/2/rug",
+         "x": 123,
+         "y": 98
+        },
+        "banner": {
+         "frame": "inside/classic/2/banner",
+         "x": 0,
+         "y": 0
+        },
+        "furniture": {
+         "frame": "inside/classic/2/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/classic/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/classic/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/classic/3/roof",
+         "x": 31,
+         "y": 10
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/classic/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/classic/3/door",
+         "x": 263,
+         "y": 55
+        },
+        "rug": {
+         "frame": "inside/classic/3/rug",
+         "x": 123,
+         "y": 98
+        },
+        "banner": {
+         "frame": "inside/classic/3/banner",
+         "x": 191,
+         "y": 14
+        },
+        "furniture": {
+         "frame": "inside/classic/3/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      }
+     ]
+    },
+    "firebird": {
+     "name": "Firebird Villa",
+     "icon": "icon/firebird",
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/firebird/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/firebird/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/firebird/1/roof",
+         "x": 31,
+         "y": 13
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/firebird/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/firebird/1/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/firebird/1/rug",
+         "x": 110,
+         "y": 89
+        },
+        "banner": {
+         "frame": "inside/firebird/1/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/firebird/1/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/firebird/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/firebird/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/firebird/2/roof",
+         "x": 30,
+         "y": 4
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/firebird/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/firebird/2/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/firebird/2/rug",
+         "x": 110,
+         "y": 89
+        },
+        "banner": {
+         "frame": "inside/firebird/2/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/firebird/2/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/firebird/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/firebird/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/firebird/3/roof",
+         "x": 30,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/firebird/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/firebird/3/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/firebird/3/rug",
+         "x": 110,
+         "y": 89
+        },
+        "banner": {
+         "frame": "inside/firebird/3/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/firebird/3/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      }
+     ]
+    },
+    "frostglass": {
+     "name": "Frostglass Keep",
+     "icon": "icon/frostglass",
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/frostglass/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/frostglass/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/frostglass/1/roof",
+         "x": 31,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/frostglass/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/frostglass/1/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/frostglass/1/rug",
+         "x": 118,
+         "y": 93
+        },
+        "banner": {
+         "frame": "inside/frostglass/1/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/frostglass/1/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/frostglass/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/frostglass/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/frostglass/2/roof",
+         "x": 30,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/frostglass/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/frostglass/2/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/frostglass/2/rug",
+         "x": 118,
+         "y": 93
+        },
+        "banner": {
+         "frame": "inside/frostglass/2/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/frostglass/2/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/frostglass/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/frostglass/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/frostglass/3/roof",
+         "x": 30,
+         "y": 2
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/frostglass/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/frostglass/3/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/frostglass/3/rug",
+         "x": 118,
+         "y": 93
+        },
+        "banner": {
+         "frame": "inside/frostglass/3/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/frostglass/3/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      }
+     ]
+    },
+    "wildthorn": {
+     "name": "Wildthorn Cottage",
+     "icon": "icon/wildthorn",
+     "tiers": [
+      null,
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/wildthorn/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/wildthorn/1/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/wildthorn/1/roof",
+         "x": 31,
+         "y": 7
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/wildthorn/1/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/wildthorn/1/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/wildthorn/1/rug",
+         "x": 120,
+         "y": 94
+        },
+        "banner": {
+         "frame": "inside/wildthorn/1/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/wildthorn/1/furniture",
+         "x": 57,
+         "y": 24
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/wildthorn/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/wildthorn/2/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/wildthorn/2/roof",
+         "x": 31,
+         "y": 6
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/wildthorn/2/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/wildthorn/2/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/wildthorn/2/rug",
+         "x": 120,
+         "y": 94
+        },
+        "banner": {
+         "frame": "inside/wildthorn/2/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/wildthorn/2/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      },
+      {
+       "outside": {
+        "style": {
+         "frame": "outside/wildthorn/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "outside/wildthorn/3/door",
+         "x": 50,
+         "y": 86
+        },
+        "roof": {
+         "frame": "outside/wildthorn/3/roof",
+         "x": 31,
+         "y": 4
+        }
+       },
+       "inside": {
+        "style": {
+         "frame": "inside/wildthorn/3/style",
+         "x": 0,
+         "y": 0
+        },
+        "door": {
+         "frame": "inside/wildthorn/3/door",
+         "x": 262,
+         "y": 56
+        },
+        "rug": {
+         "frame": "inside/wildthorn/3/rug",
+         "x": 120,
+         "y": 94
+        },
+        "banner": {
+         "frame": "inside/wildthorn/3/banner",
+         "x": 182,
+         "y": 9
+        },
+        "furniture": {
+         "frame": "inside/wildthorn/3/furniture",
+         "x": 57,
+         "y": 16
+        }
+       }
+      }
+     ]
+    }
    }
   }
  },
@@ -11309,7 +15122,82 @@
   "summit-shield": "summit-shield",
   "sunbreak-helm": "sunbreak-helm",
   "summit-plate": "summit-plate",
-  "crest-boots": "crest-boots"
+  "crest-boots": "crest-boots",
+  "skin-firebird-sword": "skin-firebird-sword",
+  "skin-firebird-axe": "skin-firebird-axe",
+  "skin-firebird-spear": "skin-firebird-spear",
+  "skin-firebird-bow": "skin-firebird-bow",
+  "skin-frostglass-sword": "skin-frostglass-sword",
+  "skin-frostglass-axe": "skin-frostglass-axe",
+  "skin-frostglass-spear": "skin-frostglass-spear",
+  "skin-frostglass-bow": "skin-frostglass-bow",
+  "skin-wildthorn-sword": "skin-wildthorn-sword",
+  "skin-wildthorn-axe": "skin-wildthorn-axe",
+  "skin-wildthorn-spear": "skin-wildthorn-spear",
+  "skin-wildthorn-bow": "skin-wildthorn-bow",
+  "dye-bronze": "dye-bronze",
+  "dye-silver": "dye-silver",
+  "dye-white": "dye-white",
+  "dye-black": "dye-black",
+  "dye-blue": "dye-blue",
+  "dye-platinum": "dye-platinum",
+  "dye-gold": "dye-gold",
+  "dye-crimson": "dye-crimson",
+  "dye-jade": "dye-jade",
+  "dye-violet": "dye-violet",
+  "dye-emerald": "dye-emerald",
+  "dye-pack-metals": "dye-pack-metals",
+  "dye-pack-royal": "dye-pack-royal",
+  "dye-pack-nature": "dye-pack-nature",
+  "dye-pack-night-and-day": "dye-pack-night-and-day",
+  "coat-camp-dog-pearl": "coat-camp-dog-pearl",
+  "coat-camp-dog-ink": "coat-camp-dog-ink",
+  "coat-camp-dog-honey": "coat-camp-dog-honey",
+  "coat-camp-dog-lagoon": "coat-camp-dog-lagoon",
+  "coat-camp-dog-amethyst": "coat-camp-dog-amethyst",
+  "coat-ember-hound-glacier": "coat-ember-hound-glacier",
+  "coat-ember-hound-moss": "coat-ember-hound-moss",
+  "coat-ember-hound-plum": "coat-ember-hound-plum",
+  "coat-ember-hound-ink": "coat-ember-hound-ink",
+  "coat-ember-hound-maple": "coat-ember-hound-maple",
+  "coat-christmas-deer-pearl": "coat-christmas-deer-pearl",
+  "coat-christmas-deer-pine": "coat-christmas-deer-pine",
+  "coat-christmas-deer-chestnut": "coat-christmas-deer-chestnut",
+  "coat-christmas-deer-azure": "coat-christmas-deer-azure",
+  "coat-christmas-deer-amethyst": "coat-christmas-deer-amethyst"
+ },
+ "menus": {
+  "atlas": "icons",
+  "icons": {
+   "gladiator": "menu-gladiator",
+   "schedule": "menu-schedule",
+   "inventory": "menu-inventory",
+   "shop": "menu-shop",
+   "market": "menu-market",
+   "arena": "menu-arena",
+   "tournaments": "menu-tournaments",
+   "results": "menu-results",
+   "gladiators": "menu-gladiators",
+   "home": "menu-home",
+   "settings": "menu-settings"
+  }
+ },
+ "fittingRoom": {
+  "atlas": "closeups",
+  "hall": "fitting-hall",
+  "camp": "fitting-camp",
+  "expedition": {
+   "atlas": "closeups",
+   "byLevel": {
+    "15": "slatewater-ford",
+    "17": "siltgate-cistern",
+    "20": "cinderstep-pass",
+    "22": "ashvault-foundry",
+    "25": "stormglass-ridge",
+    "27": "skychain-bastion",
+    "30": "sunbreak-summit"
+   }
+  }
  },
  "looks": {
   "oak-banner": {
@@ -11562,14 +15450,27 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/pets.bf6e27a7c2.png",
-   "sha256": "bf6e27a7c2f100d889933b34271d5ee8428809086bdb9c143d8e53fc66d613dc",
-   "bytes": 11612,
+   "file": "actors/pets.59795a8016.png",
+   "sha256": "59795a80167ac5123a5f92548731f7c5170a5caa85fa5baa453644141636b518",
+   "bytes": 623785,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/dyes.mjs",
+    "assets/source/generators/gear-armor.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/gear.mjs",
+    "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/poses.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
+    "assets/source/generators/skin-equipment.mjs",
+    "assets/source/generators/skins.mjs",
+    "assets/source/generators/weapon-skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -11582,13 +15483,26 @@
   },
   {
    "file": "actors/pets.json",
-   "sha256": "9a67f09204d1f992258c013a43dd6c562179ca74a11996d4ab1aa72a5ab16264",
-   "bytes": 17013,
+   "sha256": "30712ddc5000a5cb2ddc12f7570852a74e254e367e6ec26ff61986c7cd6ac89a",
+   "bytes": 761814,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/dyes.mjs",
+    "assets/source/generators/gear-armor.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/gear.mjs",
+    "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/poses.mjs",
+    "assets/source/generators/pve30.mjs",
     "assets/source/generators/rig.mjs",
+    "assets/source/generators/skin-equipment.mjs",
+    "assets/source/generators/skins.mjs",
+    "assets/source/generators/weapon-skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -11738,14 +15652,18 @@
    "command": "FFmpeg, see assets/source/README.md"
   },
   {
-   "file": "battle/closeups.eadd73f9da.png",
-   "sha256": "eadd73f9da5c2688cd7dd11c9006d8865b83765e4d6f40f16a709410187f038d",
-   "bytes": 41949,
+   "file": "battle/closeups.8fa6629362.png",
+   "sha256": "8fa6629362964cb47dab6a8c1067b4ed1ebfdeee84ad2878fcc76ffb1ddd29c4",
+   "bytes": 50658,
    "source": "generated",
    "generator": "assets/source/generators/closeups.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/fitting-room.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
     "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -11758,13 +15676,17 @@
   },
   {
    "file": "battle/closeups.json",
-   "sha256": "aabf51c5c056c2cbce677b907deb8b1af25a1ea0a3a29ea59b0cf7475ad37d7e",
-   "bytes": 3113,
+   "sha256": "74b4fe62e0c23683e02ac3d8c6f5ca54d2baca2f0a2d32a09b2b8fc7c8ba766e",
+   "bytes": 3572,
    "source": "generated",
    "generator": "assets/source/generators/closeups.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/fitting-room.mjs",
+    "assets/source/generators/maps.mjs",
+    "assets/source/generators/props.mjs",
     "assets/source/generators/pve30.mjs",
+    "assets/source/generators/tiles.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -12736,13 +16658,18 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "homes/room.460b2c88ec.png",
-   "sha256": "460b2c88ec325bb37f8c3c7b3504741120a715a7b05df9a6e00ca9b921c6b30a",
-   "bytes": 19972,
+   "file": "homes/room.9fbad2b1b0.png",
+   "sha256": "9fbad2b1b07cf4f35c9125dc0a493d338f9c235fbf08b3a8e92ceb55d2259b11",
+   "bytes": 237756,
    "source": "generated",
    "generator": "assets/source/generators/homes.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/house-exterior.mjs",
+    "assets/source/generators/house-grounds.mjs",
+    "assets/source/generators/house-icons.mjs",
+    "assets/source/generators/house-interior.mjs",
+    "assets/source/generators/house-skins.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/raid-art.mjs",
     "assets/source/tools/atlas.mjs",
@@ -12757,12 +16684,17 @@
   },
   {
    "file": "homes/room.json",
-   "sha256": "6332a96ba5bcc148f0817dc591f1f2bdf2926b9a9cf5c5c90810211fbe84e9f4",
-   "bytes": 3392,
+   "sha256": "8c5a2783df80c08106d985112f18127db31fe5cf579a31fd1831034d6166115c",
+   "bytes": 25929,
    "source": "generated",
    "generator": "assets/source/generators/homes.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/house-exterior.mjs",
+    "assets/source/generators/house-grounds.mjs",
+    "assets/source/generators/house-icons.mjs",
+    "assets/source/generators/house-interior.mjs",
+    "assets/source/generators/house-skins.mjs",
     "assets/source/generators/props.mjs",
     "assets/source/generators/raid-art.mjs",
     "assets/source/tools/atlas.mjs",
@@ -12944,16 +16876,58 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.8ee7ef5b93.png",
-   "sha256": "8ee7ef5b93fb5c9528aad9170750449edfe1f6870d75a147dcc680a7fce2aa35",
-   "bytes": 6582,
+   "file": "ui/dye-details.json",
+   "sha256": "d6aef80cab25fa6e490328618724eb10083b364d76c0f660b90500f66ff28a04",
+   "bytes": 211303,
+   "source": "generated",
+   "generator": "assets/source/generators/dyes.mjs",
+   "inputs": [
+    "assets/source/build-assets.mjs",
+    "assets/source/generators/gear-armor.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/gear.mjs",
+    "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/poses.mjs",
+    "assets/source/generators/pve30.mjs",
+    "assets/source/generators/rig.mjs",
+    "assets/source/generators/skin-equipment.mjs",
+    "assets/source/generators/skins.mjs",
+    "assets/source/tools/atlas.mjs",
+    "assets/source/tools/canvas.mjs",
+    "assets/source/tools/content-names.mjs",
+    "assets/source/tools/palette.mjs",
+    "assets/source/tools/png.mjs",
+    "assets/source/tools/random.mjs"
+   ],
+   "command": "node assets/source/build-assets.mjs",
+   "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
+  },
+  {
+   "file": "ui/icons.9e7c884ed9.png",
+   "sha256": "9e7c884ed92bc7fe93a5969460d40647e141b3e572226f469e9e8622e96c5324",
+   "bytes": 11659,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/dyes.mjs",
+    "assets/source/generators/gear-armor.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/gear.mjs",
+    "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/menu-icons.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/poses.mjs",
     "assets/source/generators/pve-icons.mjs",
     "assets/source/generators/pve30.mjs",
+    "assets/source/generators/rig.mjs",
     "assets/source/generators/season-looks.mjs",
+    "assets/source/generators/skins.mjs",
+    "assets/source/generators/weapon-skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -12966,15 +16940,28 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "1fc66835f8e6694404addcec66ad99f7f53ec0cc96a2fda18a35172b4c4d2221",
-   "bytes": 22842,
+   "sha256": "673067d3de1b84757e6ca9c031226acb8658ed90b673f6280abe82a0a7784f14",
+   "bytes": 34489,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/dyes.mjs",
+    "assets/source/generators/gear-armor.mjs",
+    "assets/source/generators/gear-hands.mjs",
+    "assets/source/generators/gear-inks.mjs",
+    "assets/source/generators/gear.mjs",
+    "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/menu-icons.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/pet-coats.mjs",
+    "assets/source/generators/poses.mjs",
     "assets/source/generators/pve-icons.mjs",
     "assets/source/generators/pve30.mjs",
+    "assets/source/generators/rig.mjs",
     "assets/source/generators/season-looks.mjs",
+    "assets/source/generators/skins.mjs",
+    "assets/source/generators/weapon-skins.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",

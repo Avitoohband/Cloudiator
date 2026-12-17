@@ -13,6 +13,11 @@ import { decodePng, encodePng } from './tools/png.mjs';
 import { PALETTE } from './tools/palette.mjs';
 import { GLADIATOR_LAYERS, renderGladiator } from './generators/gladiator.mjs';
 import { GEAR, GEAR_PAINTERS } from './generators/gear.mjs';
+import { BOOT_PAINTERS, MATERIAL_PAINTERS, buildDyes, renderDyeIcons } from './generators/dyes.mjs';
+import { SKIN_EQUIPMENT, SKIN_EQUIPMENT_PAINTERS } from './generators/skin-equipment.mjs';
+import { WEAPON_SKINS, WEAPON_SKIN_PAINTERS, renderWeaponSkinIcons } from './generators/weapon-skins.mjs';
+import { FITTING_ROOM, renderFittingRoom } from './generators/fitting-room.mjs';
+import { PET_COATS, renderPetCoatIcons } from './generators/pet-coats.mjs';
 import { COSTUME_LAYERS, SKIN_HEADS } from './generators/skins.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
@@ -20,6 +25,7 @@ import { PETS, renderPets } from './generators/pets.mjs';
 import { CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_IDS, renderCampAnimals } from './generators/camp-animals.mjs';
 import { renderChristmasProps } from './generators/christmas.mjs';
 import { renderHomeEntrance, renderHomes } from './generators/homes.mjs';
+import { renderHouseSkins } from './generators/house-skins.mjs';
 import { renderMapTiles, renderTileset } from './generators/tiles.mjs';
 import { PROP_ANIMATIONS, arenaSegment, renderCampProps, renderExpeditionProps, renderPveBaseProps } from './generators/props.mjs';
 import { renderPveMapProps } from './generators/pve30-props.mjs';
@@ -27,6 +33,7 @@ import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
 import { renderRaidArt } from './generators/raid-art.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
+import { renderMenuIcons } from './generators/menu-icons.mjs';
 import { PVE_ITEMS, PVE_THEMES, artId, renderPveIcons } from './generators/pve30.mjs';
 import { renderSeasonBanners, SEASON_LOOKS } from './generators/season-looks.mjs';
 import { CLOSEUP, CLOSEUP_THEMES, renderCloseups } from './generators/closeups.mjs';
@@ -95,8 +102,18 @@ const actorFrames = list => list.map(f => ({ ...f, anchorX: f.anchorX ?? ANCHOR.
 const propFrames = list => list.map(({ name, canvas, anchorX, anchorY, ...meta }) => ({ name, canvas, anchorX, anchorY, meta }));
 
 // ----------------------------------------------------------------- actors
-const gladiator = renderGladiator(GEAR_PAINTERS);
+// The dye pass uses the original rig and slot cuts. Keep both original actor
+// pages byte-identical, and put optional cosmetics on the companion page.
+const cosmetics = { ...WEAPON_SKIN_PAINTERS, ...BOOT_PAINTERS, ...SKIN_EQUIPMENT_PAINTERS };
+const gladiator = renderGladiator({ ...GEAR_PAINTERS, ...cosmetics, ...MATERIAL_PAINTERS });
+const selectFrames = painters => gladiator.gearFrames.filter(f => Object.hasOwn(painters, f.name.split('/')[0]));
+const gearFrames = selectFrames(GEAR_PAINTERS);
+const cosmeticFrames = selectFrames(cosmetics);
+const dyes = buildDyes([...gearFrames, ...cosmeticFrames], selectFrames(MATERIAL_PAINTERS));
 const RIG = [src('generators/rig.mjs'), src('generators/poses.mjs'), src('generators/outfits.mjs')];
+const gearSources = ['pve30', 'gladiator', 'skins', 'gear-armor', 'gear-hands', 'gear-inks'].map(name => src(`generators/${name}.mjs`));
+const dyeSources = [...RIG, ...gearSources, src('generators/gear.mjs')];
+emitJson(dyes.art.details, dyes.details, src('generators/dyes.mjs'), [...dyeSources, src('generators/skin-equipment.mjs')]);
 addAtlas('gladiators', 'actors/gladiators.png', actorFrames(gladiator.frames), 'actor', src('generators/gladiator.mjs'), { columns: 48 }, [...RIG, src('generators/skins.mjs')]);
 Object.assign(animations, gladiator.animations);
 const npcs = renderNpcs();
@@ -106,7 +123,18 @@ const creatures = renderCreatures();
 addAtlas('creatures', 'actors/creatures.png', actorFrames(creatures.frames), 'actor', src('generators/creatures.mjs'), { columns: 24 }, [...RIG, src('generators/pve30.mjs')]);
 Object.assign(animations, creatures.animations);
 const pets = renderPets();
-addAtlas('pets', 'actors/pets.png', actorFrames(pets.frames), 'actor', src('generators/pets.mjs'), { columns: 12 }, [src('generators/rig.mjs')]);
+// Keep the original 12-column strip at its old coordinates. Fill the rows
+// alongside it first so the combined actor texture stays below 4096 px.
+const petColumns = 12, columns = 56, companionFrames = [];
+let nextCosmetic = 0;
+for (let i = 0; i < pets.frames.length; i += petColumns) {
+  const end = nextCosmetic + columns - petColumns;
+  companionFrames.push(...pets.frames.slice(i, i + petColumns), ...cosmeticFrames.slice(nextCosmetic, end));
+  nextCosmetic = end;
+}
+companionFrames.push(...cosmeticFrames.slice(nextCosmetic));
+addAtlas('pets', 'actors/pets.png', actorFrames(companionFrames), 'actor', src('generators/pets.mjs'), { columns },
+  [...dyeSources, ...['pet-coats', 'skin-equipment', 'weapon-skins', 'dyes'].map(name => src(`generators/${name}.mjs`))]);
 Object.assign(animations, pets.animations);
 
 // ----------------------------------------------------------------- camp
@@ -162,16 +190,19 @@ const effects = renderEffects();
 addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('generators/effects.mjs'), { columns: 8 });
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
-const pveIcons = renderPveIcons();
-addAtlas('icons', 'ui/icons.png', [...icons.frames, ...pveIcons], 'icons', src('generators/effects.mjs'), { columns: 12 },
-  [src('generators/pve-icons.mjs'), src('generators/pve30.mjs'), src('generators/season-looks.mjs')]);
+const moreIcons = [...renderPveIcons(), ...renderWeaponSkinIcons(), ...renderDyeIcons(), ...renderPetCoatIcons()];
+// Keep the original twelve 16px columns when the 18px rail cells switch packing to shelves.
+const menus = renderMenuIcons();
+addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons, ...menus.frames], 'icons', src('generators/effects.mjs'), { maxWidth: 12 * 16 },
+  [...dyeSources, ...['pve-icons', 'season-looks', 'weapon-skins', 'dyes', 'pet-coats', 'menu-icons'].map(name => src(`generators/${name}.mjs`))]);
 // A second page for equipped looks keeps both textures below 4096 px. Banners retain their cells.
-addAtlas(GEAR.atlas, 'ui/looks.png', [...renderSeasonBanners(), ...actorFrames(gladiator.gearFrames)],
-  'looks', src('generators/gear.mjs'), { maxWidth: 55 * 64 }, [...RIG,
-    ...['season-looks', 'pve30', 'gladiator', 'skins', 'gear-armor', 'gear-hands', 'gear-inks'].map(name => src(`generators/${name}.mjs`))]);
+addAtlas(GEAR.atlas, 'ui/looks.png', [...renderSeasonBanners(), ...actorFrames(gearFrames)],
+  'looks', src('generators/gear.mjs'), { maxWidth: 55 * 64 }, [...RIG, src('generators/season-looks.mjs'), ...gearSources]);
 
 // ----------------------------------------------------------------- close-up battle backdrops
-addAtlas('closeups', 'battle/closeups.png', renderCloseups(), 'backdrop', src('generators/closeups.mjs'), { columns: 1 }, [src('generators/pve30.mjs')]);
+addAtlas('closeups', 'battle/closeups.png', [...renderCloseups(), ...renderFittingRoom(camp, campProps)],
+  'backdrop', src('generators/closeups.mjs'), { maxWidth: CLOSEUP.width },
+  ['pve30', 'fitting-room', 'maps', 'props', 'tiles'].map(name => src(`generators/${name}.mjs`)));
 
 // ----------------------------------------------------------------- homes
 const HOME_SOURCE = src('generators/homes.mjs');
@@ -182,7 +213,11 @@ const homeEntrance = { atlas: 'camp-homes', prop: {
   id: 'home-entrance@29,35', frame: entrance.name, x: 29, y: 35, w: entrance.footprint.w, d: entrance.footprint.d,
   sortY: entrance.sortY, layer: entrance.layer, occludes: entrance.occludes, walkable: entrance.walkable, interact: 'home',
 } };
-addAtlas(homes.art.atlas, 'homes/room.png', homes.frames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 710 }, [src('generators/props.mjs'), RAID_ART_SOURCE]);
+const houseSkins = renderHouseSkins();
+const houseSources = ['skins', 'grounds', 'exterior', 'interior', 'icons'].map(name => src(`generators/house-${name}.mjs`));
+const roomFrames = [...homes.frames, ...houseSkins.frames].sort((a, b) => b.canvas.height - a.canvas.height);
+addAtlas(homes.art.atlas, 'homes/room.png', roomFrames, 'backdrop', HOME_SOURCE, { padding: 2, maxWidth: 1536 },
+  [src('generators/props.mjs'), RAID_ART_SOURCE, ...houseSources]);
 
 // ----------------------------------------------------------------- manifest
 const actionMap = (prefix, actions, ne) => Object.fromEntries(actions.map(a => [a, {
@@ -231,12 +266,15 @@ const manifest = {
       anchor: { x: ANCHOR.x, y: ANCHOR.y },
       layers: GLADIATOR_LAYERS,
       gear: GEAR,
+      weaponSkins: { atlas: 'pets', items: WEAPON_SKINS },
+      skinEquipment: SKIN_EQUIPMENT,
+      dyes: dyes.art,
       skinLayers: COSTUME_LAYERS,
       skinHeads: SKIN_HEADS,
       animations: actionMap('gladiator', [...REQUIRED_ACTIONS, ...Object.values(ATTACK_VARIANTS)], ['idle', 'walk']),
       attackVariants: ATTACK_VARIANTS,
       walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
-      notes: 'Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin draws its costume layer from skinLayers in place of clothes, accent, and equipment. A skin named in skinHeads also draws its head piece layer (one layer for both bodies) after the hair layers; a head piece with hidesHair draws in place of the hair, and asleep the head piece comes off and the hair shows. Both looks draw held for carried props and the sleeper\'s eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed\'s head tile centre; place each frame by its own pivot.',
+      notes: 'Draw layers in listed order with identical frame suffixes (layerId/action/dir/index). Draw one body (body or body-female) and at most one hair layer (hair is short; hair-long, hair-ponytail; none when bald). Multiply-tint layers by their tint key (skin, cloth, hair) per player. Normal looks draw clothes and accent; two-handed weapons hide offhand-shield; head gear hides hair; head-helmet-crest requires head-helmet. A skin replaces clothes, accent and equipment by default. Use skinEquipment for optional weapon and shield layers. A matching weaponSkins item keeps its own palette. Use dyes only on the named regular layers. A skin named in skinHeads also draws its head piece layer (one layer for both bodies) after the hair layers; a head piece with hidesHair draws in place of the hair, and asleep the head piece comes off and the hair shows. Both looks draw held for carried props and the sleeper\'s eye cover. Frames stand on anchor, except sleep frames, which carry their own anchor at the bed\'s head tile centre; place each frame by its own pivot.',
     },
     npcs: NPCS.map(n => ({ id: n.id, name: n.name, role: n.role, atlas: 'npcs', animations: actionMap(`npc-${n.id}`, ['idle', 'walk', 'talk', 'tend'], ['idle', 'walk']) })),
     creatures: CREATURES.map(c => ({ id: c.id, name: c.name, expedition: c.expedition, atlas: 'creatures', animations: actionMap(`creature-${c.id}`, CREATURE_ACTIONS, []) })),
@@ -248,13 +286,14 @@ const manifest = {
   },
   pets: PETS.map(p => ({
     id: p.id, name: p.name, atlas: 'pets', anchor: { x: ANCHOR.x, y: ANCHOR.y },
+    coats: PET_COATS[p.id],
     animations: actionMap(`pet-${p.id}`, ['idle', 'walk', 'sit'], ['idle', 'walk', 'sit']),
     walk: { tilesPerSecond: WALK_TILES_PER_SECOND },
   })),
   campSeasonal: {
     christmas: { atlas: 'camp-christmas', props: campChristmasProps(camp, meta(christmas)) },
   },
-  homes: { ...homes.art, entrance: homeEntrance },
+  homes: { ...homes.art, entrance: homeEntrance, skins: houseSkins.art },
   raidArt,
   campLife: {
     atlas: 'camp-animals',
@@ -276,7 +315,9 @@ const manifest = {
     backdrops: Object.fromEntries(CLOSEUP_THEMES.map(theme => [theme, theme])),
     notes: 'Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions.',
   },
-  icons: { ...icons.icons, ...Object.fromEntries(pveIcons.map(frame => [frame.name, frame.name])) },
+  icons: { ...icons.icons, ...Object.fromEntries(moreIcons.map(frame => [frame.name, frame.name])) },
+  menus: menus.art,
+  fittingRoom: FITTING_ROOM,
   looks: SEASON_LOOKS,
   audio,
   maps: [

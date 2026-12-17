@@ -6,8 +6,8 @@ import { inks, studio } from './gear-inks.mjs';
 
 const lightKit = level => [15, 20, 25].includes(level);
 
-function headgear(level, rear) {
-  const { c, stamp, finish } = studio(level);
+function headgear(level, rear, colors) {
+  const { c, stamp, finish } = studio(level, undefined, colors);
   if (lightKit(level)) {
     stamp(25, 18,
       '.....hhmmm', '...hhmmmbbmm', '..hmmmbbbbbcc', '.hmmbbbbcccbbc', '.hmbbbcccdddbbc',
@@ -74,8 +74,8 @@ function headgear(level, rear) {
   return finish();
 }
 
-function mantle(level) {
-  const { stamp, polygon, line, c } = studio(level);
+function mantle(level, colors) {
+  const { stamp, polygon, line, c } = studio(level, undefined, colors);
   if (lightKit(level)) {
     const tips = level === 15 ? [[18, 44], [20, 44], [19, 47]] :
       level === 20 ? [[15, 48], [18, 47], [17, 51], [21, 48], [21, 51]] : [[12, 42], [16, 43], [14, 46], [20, 44], [17, 50], [23, 47]];
@@ -96,8 +96,8 @@ function mantle(level) {
   return c;
 }
 
-function coat(level) {
-  const chest = studio(level), arm = studio(level);
+function coat(level, colors) {
+  const chest = studio(level, undefined, colors), arm = studio(level, undefined, colors);
   const { stamp } = chest;
   const light = lightKit(level);
   if (light) {
@@ -144,8 +144,8 @@ function coat(level) {
   return { chest: chest.c, shoulder: arm.c };
 }
 
-function footwear(level, far) {
-  const { stamp, c } = studio(level);
+function footwear(level, far, colors) {
+  const { stamp, c } = studio(level, undefined, colors);
   const light = lightKit(level);
   const x = 26;
   const base = light ? ['..tttt', '.bbbcc', '.mdddk', '.mdtnk', '.mddkk', '.dnddk', '.ddkkk', '.mddkkk', '..mmdddd', '..kkkkkk'] :
@@ -161,8 +161,8 @@ function footwear(level, far) {
 
 // The rear view shows the fastening and central folds on the inside of the
 // trailing silhouette. Each mantle terminates above its matching boot trim.
-function backPanel(level) {
-  const { stamp, polygon, line, c } = studio(level);
+function backPanel(level, colors) {
+  const { stamp, polygon, line, c } = studio(level, undefined, colors);
   const hem = { 15: 45, 17: 47, 20: 49, 22: 48, 25: 46, 27: 51, 30: 52 }[level];
   polygon('f', [[24, 33], [36, 32], [37, hem - 4], [34, hem - 2], [30, hem - 1], [26, hem - 2], [22, hem]]);
   polygon('c', [[25, 33], [35, 33], [34, hem - 4], [31, hem - 3], [28, hem - 2], [23, hem - 2]]);
@@ -208,8 +208,8 @@ function place(c, src, [cx, cy], [ox, oy], rotation, mirror = false, folded = fa
 
 // The last defeat frame leaves just five pixels behind the crown. Lay the
 // ornaments along the floor rather than losing the plumes at the frame edge.
-function fallenCrest(level, c, head) {
-  const { stamp } = studio(level, c);
+function fallenCrest(level, c, head, colors) {
+  const { stamp } = studio(level, c, colors);
   const x = Math.round(head[0]) - 11, y = Math.round(head[1]);
   if (level === 15) stamp(x, y + 4, '..aatg', '.abc', 'abc', '..abc', '.ab', 'a');
   if (level === 17) stamp(x, y - 1, '..bbt', '.abct', 'abc', 'ab', '.bc', '..c');
@@ -221,22 +221,22 @@ function fallenCrest(level, c, head) {
   c.outlineAll();
 }
 
-export function gearHead(level) {
-  const front = headgear(level, false), back = headgear(level, true);
+export function gearHead(level, kind, colors) {
+  const front = headgear(level, false, colors), back = headgear(level, true, colors);
   return ({ p, pose, view, part }) => {
     if (pose.face === 'sleep') return;
     part('head', c => {
       place(c, view === 'back' ? back : front, p.head, [33, 26], pose.rotate, false, true);
-      if (pose.rotate === -90) fallenCrest(level, c, p.head);
+      if (pose.rotate === -90) fallenCrest(level, c, p.head, colors);
     });
   };
 }
 
 // The upper rows follow the knee and the lower rows stay locked to the sole.
 // On a bent leg the cuff turns with the shin, independently of the toe.
-export function gearBoots(level) {
-  const ink = inks(level);
-  const boots = [footwear(level, true), footwear(level, false)];
+export function gearBoots(level, kind, colors) {
+  const ink = inks(level, colors);
+  const boots = [footwear(level, true, colors), footwear(level, false, colors)];
   return ({ p, part, pose }) => {
     if (pose.face === 'sleep') return;
     for (const [i, side] of ['far', 'near'].entries()) {
@@ -283,11 +283,11 @@ function sleeve(c, ctx, side, ink, shoulder) {
   c.outlineAll();
 }
 
-export function gearCoat(level) {
-  const ink = inks(level);
-  const { chest, shoulder } = coat(level);
-  const cape = mantle(level);
-  const panel = backPanel(level);
+export function gearCoat(level, kind, colors) {
+  const ink = inks(level, colors);
+  const { chest, shoulder } = coat(level, colors);
+  const cape = mantle(level, colors);
+  const panel = backPanel(level, colors);
   return ctx => {
     const { p, pose, view, part } = ctx;
     if (pose.face === 'sleep') return;

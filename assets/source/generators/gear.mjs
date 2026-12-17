@@ -15,5 +15,16 @@ export const GEAR = {
   }])),
 };
 
-export const GEAR_PAINTERS = Object.fromEntries(Object.values(GEAR.templates).map(({ layer, level, kind }) =>
-  [layer, (painters[kind] ?? gearWeapon)(level, kind)]));
+export function gearPainters(colors) {
+  return Object.fromEntries(Object.values(GEAR.templates).map(({ layer, level, kind }) =>
+    [layer, (painters[kind] ?? gearWeapon)(level, kind, colors)]));
+}
+
+export const GEAR_PAINTERS = gearPainters();
+
+// A back-carried shield must clear a long costume cloak. Reuse the same
+// face, straps and dyed inks, but fit it before the rig's occlusion pass.
+export const COSTUME_SHIELDS = Object.values(GEAR.templates).filter(piece => piece.kind === 'shield')
+  .map(piece => ({ ...piece, layer: 'costume-' + piece.layer }));
+export const costumeShields = colors => Object.fromEntries(COSTUME_SHIELDS.map(({ layer, level }) =>
+  [layer, gearShield(level, 'shield', colors, true)]));

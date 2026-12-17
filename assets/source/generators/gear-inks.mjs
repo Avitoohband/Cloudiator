@@ -12,18 +12,20 @@ const ramps = {
   30: 'fire1 gold1 gold2 gold3 crimson1 crimson2 crimson3 crimson4 white snow1 steel2'
 };
 
-export function inks(level) {
+export const MATERIALS = 'hmdkabcfytn';
+
+export function inks(level, overrides) {
   const colors = {
     i: 'outline', o: 'shadow', H: 'white', q: 'skin4', w: 'wood3', e: 'leather1',
     v: 'steel2', u: 'steel1', g: 'gold1', j: 'gold2', z: 'gold3', p: 'fire1',
   };
   const ramp = ramps[level].split(' ');
-  [...'hmdkabcfytn'].forEach((key, i) => { colors[key] = ramp[i]; });
-  return colors;
+  [...MATERIALS].forEach((key, i) => { colors[key] = ramp[i]; });
+  return { ...colors, ...overrides };
 }
 
-export function studio(level, c = new PixelCanvas(64, 64)) {
-  const colors = inks(level);
+export function studio(level, c = new PixelCanvas(64, 64), overrides) {
+  const colors = inks(level, overrides);
   function stamp(x, y, ...rows) {
     rows.forEach((row, j) => [...row].forEach((key, i) => {
       if (key !== '.' && key !== ' ') c.set(x + i, y + j, colors[key]);

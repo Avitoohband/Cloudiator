@@ -15,4 +15,6 @@
 
 [Review sheets](../../operations/art-review/gear/) include `gear-male`, `gear-female`, `gear-mixed` (Skychain Helm, Summit Plate, Reedwalk Boots vs Crest Boots) and `gear-27-vs-30`, each with `-1x.png` and `-4x.png`. Regenerate with `node assets/source/tools/review-sheets.mjs --gear [dir]`.
 
+**Verified.** The deterministic build check passed for 72 files. Offline Vitest passed all 191 asset tests. All four enlargements match their 1× sheets exactly.
+
 **Claude owns** typing and loading the gear page, layer selection and rendering in camp, portraits, Showoff and replays, browser checks, release notes and commits. No gameplay, timing or runtime changes here.

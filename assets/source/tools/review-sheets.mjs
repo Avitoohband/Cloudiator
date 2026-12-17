@@ -15,17 +15,23 @@
 //   node assets/source/tools/review-sheets.mjs --season-pass [dir]
 // With --camp-scenery it writes the optional holiday props, animal poses and civilian samples at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --camp-scenery [dir]
-// With --skins it writes the Christmas skins on both bodies with each hair style (idle SE and NE, the SE walk, asleep) at 1x
-// and 4x, to docs/operations/art-review/skins by default:
+// With --skins it writes weapon skins, dyes, pets, costume overlays, poses, icons, the fitting room and the
+// Christmas checkpoint at 1x and 4x, to docs/operations/art-review/skins by default:
 //   node assets/source/tools/review-sheets.mjs --skins [dir]
 // Tier gear on both bodies, mixed pieces and level 27 vs 30 at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --gear [dir]
+// House styles, mixed upgrades and guest visits at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --house [dir]
+// Camp menu icons on the idle and selected rail at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --menus [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PixelCanvas } from './canvas.mjs';
 import { decodePng, encodePng } from './png.mjs';
+import { reviewSkins } from './skin-review.mjs';
+import { reviewHouse } from './house-review.mjs';
 
 /** Multiply tint, as the runtime does with Phaser setTint. */
 function tinted(img, tint) {
@@ -57,8 +63,16 @@ const skinsFlag = process.argv.indexOf('--skins');
 const SKINS = skinsFlag >= 0;
 const gearFlag = process.argv.indexOf('--gear');
 const GEAR = gearFlag >= 0;
+const houseFlag = process.argv.indexOf('--house');
+const HOUSE = houseFlag >= 0;
+const menusFlag = process.argv.indexOf('--menus');
+const MENUS = menusFlag >= 0;
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = GEAR
+const OUT = MENUS
+  ? resolve(suppliedDir(menusFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'menus'))
+  : HOUSE
+  ? resolve(suppliedDir(houseFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'house'))
+  : GEAR
   ? resolve(suppliedDir(gearFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'gear'))
   : SKINS
   ? resolve(suppliedDir(skinsFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'skins'))
@@ -118,12 +132,14 @@ const FONT = {
   D: '110/101/101/101/110', E: '111/100/110/100/111', F: '111/100/110/100/100', G: '011/100/101/101/011',
   H: '101/101/111/101/101', I: '111/010/010/010/111', K: '101/101/110/101/101', L: '100/100/100/100/111',
   M: '101/111/111/101/101', N: '101/111/111/111/101', O: '010/101/101/101/010',
-  P: '110/101/110/100/100', R: '110/101/110/101/101', S: '011/100/010/001/110',
+  P: '110/101/110/100/100', Q: '010/101/101/110/011', R: '110/101/110/101/101', S: '011/100/010/001/110',
   T: '111/010/010/010/010', U: '101/101/101/101/111', V: '101/101/101/101/010', W: '101/101/111/111/101',
   X: '101/101/010/101/101', Y: '101/101/010/010/010',
   0: '111/101/101/101/111', 1: '010/110/010/010/111', 2: '110/001/010/100/111',
   3: '110/001/010/001/110', 4: '101/101/111/001/001', 5: '111/100/110/001/110',
   7: '111/001/010/010/010',
+  J: '111/001/001/101/010', Z: '111/001/010/100/111', '.': '000/000/000/000/010',
+  '/': '001/001/010/100/100', '-': '000/000/111/000/000',
 };
 const label = (c, text, x, y, ink = 'outline') => [...text].forEach((ch, i) => (FONT[ch] ?? '').split('/').forEach((row, ry) =>
   [...row].forEach((bit, rx) => { if (bit === '1') c.set(x + i * 4 + rx, y + ry, ink); })));
@@ -134,6 +150,40 @@ const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   c.blit(img, dx, 10 + dy, { flipX });
   return c;
 };
+
+if (MENUS) {
+  const { atlas, icons } = manifest.menus;
+  const rows = Object.entries(icons);
+  const c = new PixelCanvas(244, 21 + rows.length * 26);
+  const panel = (x, y, w, h, fill) => c.paint(c.mask().rect(x, y, w, h), fill);
+  panel(0, 0, c.width, c.height, 'hall1');
+  label(c, 'CAMP / REST', 10, 6, 'menuPaper1');
+  label(c, 'CAMP / SELECTED', 130, 6, 'menuPaper1');
+  rows.forEach(([id, name], i) => {
+    const y = 17 + 26 * i;
+    const sprite = frame(atlas, name);
+    panel(5, y, 114, 24, 'hall3');
+    panel(125, y, 114, 24, 'menuWood1');
+    panel(126, y + 1, 112, 22, 'menuShade');
+    panel(125, y + 1, 2, 22, 'menuGold1');
+    const title = ({ gladiator: 'My gladiator', inventory: 'Inventory and shops' })[id] ?? id;
+    for (const dx of [0, 120]) {
+      c.blit(sprite, 10 + dx, y + 3);
+      label(c, title.toUpperCase(), 32 + dx, y + 10, dx ? 'menuGold1' : 'menuBlue1');
+    }
+  });
+  for (const scale of [1, 4]) save(`menus-${scale}x.png`, c, scale);
+  process.exit(0);
+}
+
+if (HOUSE) {
+  function sprite(key, name) {
+    const image = frame(key, name);
+    return { image, anchor: sheets[key].frames[name].anchorPx };
+  }
+  reviewHouse({ manifest, sprite, label, save, tinted });
+  process.exit(0);
+}
 
 // Shipped gear frames use the body's exact animation suffix and are shared by both bodies.
 if (GEAR) {
@@ -235,6 +285,8 @@ if (SCENERY) {
 // asleep. Layers are drawn as the game draws a skin (manifest notes): the body, the costume, the hair unless the head piece
 // hides it, the head piece, held; asleep the head piece comes off and the hair shows. Bodies and hair use creation tints.
 if (SKINS) {
+  const details = JSON.parse(readFileSync(join(ASSETS, g.dyes.details), 'utf8'));
+  reviewSkins({ manifest, details, frame, label, save, tinted });
   const CHRISTMAS = { 'saturnalia-reveler': ['SATURNALIA', 'REVELER'], 'frostbell-legionary': ['FROSTBELL', 'LEGIONARY'], 'yule-night-watch': ['YULE NIGHT', 'WATCH'] };
   // Male: tan skin, brown hair. Female: brown skin, blond hair (SKIN_TONES and HAIR_COLOURS in the shared appearance options).
   const BODIES = { male: { layer: 'body', skin: 0xeac3a0, hair: 0x5a3418 }, female: { layer: 'body-female', skin: 0x9f6e4c, hair: 0xe6c06a } };

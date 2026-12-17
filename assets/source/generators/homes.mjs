@@ -17,7 +17,7 @@ const INK = {
 };
 
 function homeBrush(canvas) {
-  const dot = (x, y, ink) => canvas.set(x, y, INK[ink]);
+  const dot = (x, y, ink) => canvas.set(x, y, INK[ink] ?? ink);
   function rect(x, y, w, h, ink) {
     const left = Math.round(x), top = Math.round(y);
     for (let row = top; row < top + h; row += 1) {
@@ -72,13 +72,17 @@ function prismAt(brush, projection) {
   return { slab, box };
 }
 
-function roomBackdrop(level) {
+// The themed rooms share this grid, brush and projection.
+export { WIDTH, HEIGHT, INK, homeBrush, project, prismAt };
+
+const east = (a, b, low, high) => [project(a, 0, high), project(b, 0, high), project(b, 0, low), project(a, 0, low)];
+
+function classicShell(level) {
   const canvas = new PixelCanvas(WIDTH, HEIGHT);
   const brush = homeBrush(canvas);
   const { rect, line, poly } = brush;
   const { slab, box } = prismAt(brush, project);
   const west = (a, b, low, high) => [project(0, a, high), project(0, b, high), project(0, b, low), project(0, a, low)];
-  const east = (a, b, low, high) => [project(a, 0, high), project(b, 0, high), project(b, 0, low), project(a, 0, low)];
   const random = createRandom(hashSeed('homes/cutaway'));
   const roll = max => random.int(0, max - 1);
   rect(0, 0, 352, 192, 'dark');
@@ -151,6 +155,14 @@ function roomBackdrop(level) {
   poly(west(2.58,2.64,20,34),'beam');
   poly(west(2.25,2.99,26,27),'beam');
   poly(west(2.06,3.17,16,18),'oak','bark');
+  return canvas;
+}
+
+function classicDoor() {
+  const canvas = new PixelCanvas(WIDTH, HEIGHT);
+  const brush = homeBrush(canvas);
+  const { rect, poly } = brush;
+  const { box } = prismAt(brush, project);
   poly(east(3.47,4.52,4,37),'line','bark');
   poly(east(3.54,4.44,4,35),'shade','oak');
   poly(east(3.54,4.18,5,34),'beam','bark');
@@ -158,7 +170,13 @@ function roomBackdrop(level) {
   const [knobX,knobY] = project(4.04,0,16);
   rect(knobX,knobY,3,2,'gold');
   box(3.47,.05,1.05,.31,3,2,'stone','slate','coal','coal');
+  return canvas;
+}
 
+function classicBanner(level) {
+  const canvas = new PixelCanvas(WIDTH, HEIGHT);
+  const brush = homeBrush(canvas);
+  const { poly } = brush;
   if (level === 3) {
     for (const [a,b] of [[.55,1.07],[1.82,2.3]]) {
       const points = east(a,b,14,37);
@@ -167,6 +185,14 @@ function roomBackdrop(level) {
       poly([[x-3,y],[x,y-4],[x+3,y],[x,y+4]],'gold');
     }
   }
+  return canvas;
+}
+
+function classicRug(level) {
+  const canvas = new PixelCanvas(WIDTH, HEIGHT);
+  const brush = homeBrush(canvas);
+  const { rect, line, poly } = brush;
+  const { slab } = prismAt(brush, project);
   if (level > 1) {
     poly(slab(2.17,2.05,1.99,1.99,4),'wine','bark');
     poly(slab(2.23,2.11,1.87,1.87,4),'rust','brass');
@@ -176,6 +202,14 @@ function roomBackdrop(level) {
     rect(x-1,y-1,3,3,'gold');
     for (let i = 0; i < 12; i++) line(project(2.25+i*.16,4.01,4),project(2.25+i*.16,4.16,4),'straw');
   }
+  return canvas;
+}
+
+function classicFurniture(level) {
+  const canvas = new PixelCanvas(WIDTH, HEIGHT);
+  const brush = homeBrush(canvas);
+  const { rect, line, poly } = brush;
+  const { box } = prismAt(brush, project);
   box(.38,.64,.80,.75,3,4,'stone','slate','coal','coal');
   box(.38,.63,.70,.64,5,level>1?28:19,'lime','slate','coal','coal');
   const [fx,fy] = project(.74,1.27,10);
@@ -197,6 +231,19 @@ function roomBackdrop(level) {
   const [latchX,latchY] = project(.82,4.67,6);
   rect(latchX,latchY,3,3,'brass');
   return canvas;
+}
+
+export function classicLayers(level) {
+  return {
+    style: classicShell(level), door: classicDoor(), rug: classicRug(level),
+    banner: classicBanner(level), furniture: classicFurniture(level),
+  };
+}
+
+function roomBackdrop(level) {
+  if (!level) return classicShell(0);
+  const { style, door, rug, banner, furniture } = classicLayers(level);
+  return style.blit(door, 0, 0).blit(rug, 0, 0).blit(banner, 0, 0).blit(furniture, 0, 0);
 }
 
 function plinth(trim) {

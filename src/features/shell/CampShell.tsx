@@ -120,7 +120,7 @@ import { createSceneBridge, type ArenaFightSummary } from '../../game/bridge';
 import { isClick } from '../../game/camera';
 import { CornerChip } from './CornerChip';
 import { PromoWelcome } from '../promo/PromoWelcome';
-import { usePromoWelcome } from '../promo/usePromoWelcome';
+import { promoWelcomeBlocked, usePromoWelcome } from '../promo/usePromoWelcome';
 import { WelcomeGiftCard } from '../welcome-gift/WelcomeGiftCard';
 import { useWelcomeGift } from '../welcome-gift/useWelcomeGift';
 import type { PromoSource } from '../promo/source';
@@ -1003,7 +1003,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
   const sceneUnavailable = game.sceneStatus === 'unavailable';
   const openedSurface = open !== null || card !== null || (scene !== null && scene !== initialScene);
   const promo = usePromoWelcome(fixture || fixtureRefused ? null : promoSource, game.session,
-    openedSurface || scene !== null || game.sceneStatus !== 'ready' || modal || patchNotice !== null || signInNotice !== null,
+    promoWelcomeBlocked({ openedSurface, sceneOpen: scene !== null, sceneStatus: game.sceneStatus, modal, patchNotice: patchNotice !== null, signInNotice: signInNotice !== null }),
     openedSurface);
   const visitorJoin = useRef<HTMLButtonElement>(null);
   const restoreVisitorFocus = useRef(false);

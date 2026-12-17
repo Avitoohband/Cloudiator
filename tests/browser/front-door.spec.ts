@@ -473,3 +473,92 @@ test.describe('the live campaign welcome', () => {
     expect(live.authRequests.filter(request => request.path === '/auth/v1/authorize')).toHaveLength(1);
   });
 });
+
+test.describe('the welcome card while the camp loads (2.0.4)', () => {
+  test.skip(production, 'The visitor cases use the development-only intercepted transport.');
+
+  /** Holds the camp's art (every atlas PNG) until the returned release is called. */
+  async function holdArt(page: Page) {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let held = 0;
+    await page.route(url => url.pathname.startsWith('/assets/') && url.pathname.endsWith('.png'), async route => {
+      held += 1;
+      await gate;
+      await route.fallback();
+    });
+    return { release, held: () => held };
+  }
+  const sceneReady = (page: Page) => page.evaluate(() => window.__cloudiatorCamp?.state()?.ready === true);
+  const insideCard = (page: Page) => welcome(page).evaluate(element => element.contains(document.activeElement));
+
+  test('shows a usable card before the camp is ready, keeps it and its focus when the camp arrives, and Explore closes it', async ({ page, context, isMobile }) => {
+    await page.setViewportSize(isMobile ? { width: 360, height: 740 } : { width: 1280, height: 720 });
+    await routeLiveReads(context, { world: emptyWorld() });
+    const art = await holdArt(page);
+    await page.goto(PROFILE);
+    try {
+      await expect(welcome(page)).toBeVisible();
+      await expect.poll(art.held).toBeGreaterThan(0);
+      expect(await sceneReady(page)).toBe(false);
+      await expect(play(page)).toBeEnabled();
+      await expect(explore(page)).toBeEnabled();
+      await explore(page).focus();
+      await expect(explore(page)).toBeFocused();
+    } finally {
+      art.release();
+    }
+    await campReady(page);
+    await expect(welcome(page)).toBeVisible();
+    await expect(explore(page)).toBeFocused();
+    expect(await insideCard(page)).toBe(true);
+    await expect(joinButton(page)).toHaveCount(0);
+    await explore(page).click();
+    await expect(welcome(page)).toHaveCount(0);
+    await expect(joinButton(page)).toBeVisible();
+  });
+
+  test('Escape closes the card before the camp is ready', async ({ page, context }) => {
+    await routeLiveReads(context, { world: emptyWorld() });
+    const art = await holdArt(page);
+    await page.goto(PROFILE);
+    try {
+      await expect(welcome(page)).toBeVisible();
+      expect(await sceneReady(page)).toBe(false);
+      await play(page).focus();
+      await page.keyboard.press('Escape');
+      await expect(welcome(page)).toHaveCount(0);
+    } finally {
+      art.release();
+    }
+    await campReady(page);
+    await expect(welcome(page)).toHaveCount(0);
+  });
+
+  test('never shows the card to a signed-in player, at any point of the load', async ({ page, context }) => {
+    const owner = { ...ownerFixture, name: 'Early Card Owner' };
+    await seedSession(context);
+    const live = await routeLiveReads(context, { world: emptyWorld(), owner });
+    await page.addInitScript(() => {
+      (window as unknown as { __cardSeen: boolean }).__cardSeen = false;
+      const look = () => {
+        if (document.body?.textContent?.includes('Build your gladiator')) (window as unknown as { __cardSeen: boolean }).__cardSeen = true;
+      };
+      new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true });
+    });
+    const art = await holdArt(page);
+    const release = live.hold('owner_state');
+    await page.goto(PROFILE);
+    try {
+      await expect.poll(() => live.count('owner_state')).toBeGreaterThan(0);
+      await expect(welcome(page)).toHaveCount(0);
+    } finally {
+      release();
+      art.release();
+    }
+    await expectOwnerShown(page, owner.name);
+    await campReady(page);
+    await expect(welcome(page)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __cardSeen: boolean }).__cardSeen)).toBe(false);
+  });
+});

@@ -15,6 +15,21 @@ export function showPromoWelcome({ source, confirmedVisitor, dismissed, blocked 
   return source !== null && confirmedVisitor && !dismissed && !blocked;
 }
 
+/**
+ * What keeps the welcome back. A camp scene that is still loading (or could not start) does not: the card is the first
+ * thing an ad visitor sees and loads over the camp (2.0.4). Anything in front of the camp still wins.
+ */
+export function promoWelcomeBlocked({ openedSurface, sceneOpen, modal, patchNotice, signInNotice }: {
+  openedSurface: boolean;
+  sceneOpen: boolean;
+  sceneStatus: 'loading' | 'ready' | 'unavailable';
+  modal: boolean;
+  patchNotice: boolean;
+  signInNotice: boolean;
+}) {
+  return openedSurface || sceneOpen || modal || patchNotice || signInNotice;
+}
+
 export function usePromoWelcome(routeSource: PromoSource | null, session: SessionState, blocked: boolean, openedSurface: boolean) {
   const [entry, setEntry] = useState<PromoSource | null>(null);
   const [dismissed, setDismissed] = useState(false);

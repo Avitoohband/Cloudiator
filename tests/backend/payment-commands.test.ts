@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { createDatabase } from '../../supabase/functions/_shared/backend/database.ts';
+import { makePayPalClient, paypalConfig } from '../../supabase/functions/_shared/backend/paypal.ts';
+import { parseCheckoutRequest } from '../../supabase/functions/_shared/contracts/payments.ts';
 import { COMMAND_KINDS, RECEIPTED_KINDS, handleCommand, parseCommand } from '../../supabase/functions/_shared/backend/commands.ts';
 import { statusFor } from '../../supabase/functions/_shared/backend/http.ts';
 import type { ApiErrorCode } from '../../supabase/functions/_shared/contracts/commands.ts';
@@ -50,4 +52,22 @@ it('routes payment commands only to their actor-scoped RPCs and maps CLCAP to ac
     expect(sent.map(call => call.name)).toEqual(rpcNames.flatMap(name => ['consume_command_rate', name]));
     for (const [index, command] of commands.entries()) expect(sent[index * 2 + 1].body).toEqual({ actor_id: operationId, operation_id: operationId, input: { command } });
   }
+});
+
+it('checkout accepts weapon skin, dye and pack skus and names them for PayPal', async () => {
+  const items: Record<string, string> = {};
+  const config = paypalConfig((name: string) => ({ PAYPAL_ENV: 'sandbox', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_WEBHOOK_ID: 'hook',
+    PAYPAL_MERCHANT_ID: 'MERCHANT', PAYMENT_RETURN_ORIGIN: 'https://game.example' } as Record<string, string>)[name], ['https://game.example']);
+  const paypal = makePayPalClient(config, async (input, init) => {
+    if (String(input).endsWith('/token')) return Response.json({ access_token: crypto.randomUUID(), expires_in: 3600 });
+    const unit = JSON.parse(String(init?.body)).purchase_units[0]; items[unit.items[0].sku] = unit.items[0].name;
+    return Response.json({ id: 'ORDER1', purchase_units: [{ custom_id: operationId, invoice_id: operationId, amount: { value: '3.99', currency_code: 'USD' },
+      payee: { merchant_id: config.merchantId } }], links: [{ rel: 'payer-action', href: config.checkoutOrigin + '/checkoutnow' }] });
+  });
+  for (const sku of ['weapon-skin:firebird-sword', 'dye:bronze', 'dye-pack:metals']) {
+    expect(parseCheckoutRequest({ action: 'create', sku }), sku).toEqual({ action: 'create', sku });
+    await paypal.createOrder({ id: operationId, sku: sku as never, amountMinor: 399, currency: 'USD', createKey: crypto.randomUUID() });
+  }
+  expect(items).toEqual({ 'weapon-skin:firebird-sword': 'Sunflare sword skin', 'dye:bronze': 'Bronze dye', 'dye-pack:metals': 'Metals dye pack' });
+  for (const sku of ['weapon-skin:firebird-shield', 'dye:teal', 'dye-pack:none']) expect(parseCheckoutRequest({ action: 'create', sku }), sku).toBeNull();
 });

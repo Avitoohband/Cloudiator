@@ -8,6 +8,8 @@ import { RULES_V1 } from '../domain/rules-v1.ts';
 import { RULES_V4 } from '../domain/rules-v4.ts';
 import { validAppearance } from '../domain/appearance.ts';
 import { isSkinId } from '../domain/skins.ts';
+import { isWeaponSkinId } from '../domain/weapon-skins.ts';
+import { DYE_IDS, isDyeId } from '../domain/dyes.ts';
 import { titleById } from '../domain/titles.ts';
 import { HEALTH_POTION_SHARES, POTION_BUY_LIMIT, isPotion } from '../domain/potions.ts';
 import { validateCreationAllocation } from '../domain/build.ts';
@@ -125,14 +127,22 @@ export function parseCommand(value: unknown): GameCommand | null {
     case 'salvage-item': case 'forge-upgrade': valid = shape('itemId') && uuid(value.itemId); break;
     case 'buy-bag-slots': valid = shape(); break;
     case 'redeem-coupon': valid = shape('code') && typeof value.code === 'string' && /^[A-Za-z0-9 -]{4,40}$/.test(value.code); break;
+    // 2.0.3 sent banner, pet and skin; 2.0.4 adds the weapon skin, one dye for each of armor and weapon (null clears) and the two eyes.
     case 'set-looks': {
-      const slots = ['banner', 'pet', 'skin'].filter(slot => Object.hasOwn(value, slot));
+      const slots = ['banner', 'pet', 'skin', 'weaponSkin', 'armorDye', 'weaponDye', 'showWeapon', 'showShield'].filter(slot => Object.hasOwn(value, slot));
       valid = slots.length > 0 && shape(...slots)
         && (!Object.hasOwn(value, 'banner') || oneOf(value.banner, BANNER_LOOKS))
         && (!Object.hasOwn(value, 'pet') || oneOf(value.pet, PET_LOOKS))
-        && (!Object.hasOwn(value, 'skin') || value.skin === null || isSkinId(value.skin));
+        && (!Object.hasOwn(value, 'skin') || value.skin === null || isSkinId(value.skin))
+        && (!Object.hasOwn(value, 'weaponSkin') || value.weaponSkin === null || isWeaponSkinId(value.weaponSkin))
+        && (!Object.hasOwn(value, 'armorDye') || value.armorDye === null || isDyeId(value.armorDye))
+        && (!Object.hasOwn(value, 'weaponDye') || value.weaponDye === null || isDyeId(value.weaponDye))
+        && (!Object.hasOwn(value, 'showWeapon') || typeof value.showWeapon === 'boolean')
+        && (!Object.hasOwn(value, 'showShield') || typeof value.showShield === 'boolean');
       break;
     }
+    // 2.0.4: one dye color; the server decides the price, the stock and the 30-day run.
+    case 'buy-dye': case 'use-dye': valid = shape('color') && oneOf(value.color, DYE_IDS); break;
     case 'send-friend-request': case 'remove-friend': case 'block-player': case 'unblock-player': case 'send-spar-invite':
       valid = shape('targetGladiatorId') && uuid(value.targetGladiatorId); break;
     case 'respond-to-friend-request':
@@ -233,7 +243,7 @@ const SERVED: Readonly<Record<GameCommand['kind'], true>> = {
   'buy-back': true, 'claim-daily-reward': true, 'claim-welcome-gift': true, 'drink-stamina-potion': true, 'salvage-item': true, 'forge-upgrade': true,
   'claim-season-day': true, 'claim-season-reward': true,
   'buy-bag-slots': true, 'redeem-coupon': true, 'set-looks': true,
-  'buy-dye': true, 'use-dye': true, // 2.0.4: typed here; parsing and handling arrive with the Edge command task
+  'buy-dye': true, 'use-dye': true,
   'send-friend-request': true, 'respond-to-friend-request': true, 'cancel-friend-request': true, 'remove-friend': true,
   'block-player': true, 'unblock-player': true, 'send-spar-invite': true, 'respond-to-spar-invite': true, 'cancel-spar-invite': true,
   'create-dungeon-party': true, 'invite-to-dungeon-party': true, 'answer-dungeon-party-invite': true,
@@ -259,7 +269,7 @@ export type CommandDependencies = {
     | 'readMessage' | 'seeNotifications' | 'sendFeedback' | 'buyBack' | 'claimDailyReward' | 'claimWelcomeGift' | 'seasonPassCommand' | 'drinkStaminaPotion' | 'salvageItem'
     | 'forgeUpgrade' | 'buyBagSlots' | 'redeemCoupon' | 'setLooks' | 'supporterShopRead' | 'friendsCommand' | 'friendsRead' | 'dungeonPartyCommand' | 'dungeonPartiesRead'>
     & Partial<Pick<CommandDatabase, 'deepRead' | 'deepCommand' | 'homeRead' | 'homeCommand' | 'savePveRole' | 'pveRolesRead' | 'hardModeRead' | 'consumeReadRate'
-      | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand' | 'setAutoStaminaPotions'>>;
+      | 'rotationCommand' | 'scheduleRotationsRead' | 'raidsRead' | 'raidRunRead' | 'raidsCommand' | 'setAutoStaminaPotions' | 'buyDye' | 'useDye'>>;
   allowedOrigins: readonly string[];
 };
 export async function handleCommand(request: Request, deps: CommandDependencies): Promise<Response> {
@@ -336,8 +346,9 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
       return result ? jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin)
         : jsonResponse({ ok: false, code: 'unavailable' }, 503, origin);
     }
-    if (exact(body, ['kind']) && body.kind === 'read-supporter-shop') {
-      const result = await deps.database.supporterShopRead(actor);
+    // The bare read is the 2.0.3 shop (v2); the 2.0.4 client sends exactly `version: 3` for the shop with weapon skins and dyes.
+    if ((exact(body, ['kind']) || exact(body, ['kind', 'version']) && body.version === 3) && body.kind === 'read-supporter-shop') {
+      const result = await deps.database.supporterShopRead(actor, body.version === 3 ? 3 : 2);
       return jsonResponse(result, result.ok ? 200 : statusFor(result.code), origin);
     }
     const command = parseCommand(body);
@@ -405,6 +416,8 @@ export async function handleCommand(request: Request, deps: CommandDependencies)
             : command.kind === 'buy-bag-slots' ? await deps.database.buyBagSlots(actor, command)
             : command.kind === 'redeem-coupon' ? await deps.database.redeemCoupon(actor, command)
             : command.kind === 'set-looks' ? await deps.database.setLooks(actor, command)
+            : command.kind === 'buy-dye' ? await (deps.database.buyDye?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
+            : command.kind === 'use-dye' ? await (deps.database.useDye?.(actor, command) ?? { ok: false as const, code: 'unavailable' as const })
               : INVENTORY_KINDS.includes(command.kind) ? await deps.database.inventory(actor, command as InventoryCommand)
                 : MARKET_KINDS.includes(command.kind) ? await deps.database.market(actor, command as MarketCommand)
                   : await deps.database.plan(actor, command as PlanningCommand);

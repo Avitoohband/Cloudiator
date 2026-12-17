@@ -1490,6 +1490,8 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
     buyBagSlots: () => database.buyBagSlots(actor, { kind: 'buy-bag-slots', operationId: OPERATION }),
     redeemCoupon: () => database.redeemCoupon(actor, { kind: 'redeem-coupon', operationId: OPERATION, code: 'camp test' }),
     setLooks: () => database.setLooks(actor, { kind: 'set-looks', operationId: OPERATION, banner: 'none', pet: 'none' }),
+    buyDye: () => database.buyDye(actor, { kind: 'buy-dye', operationId: OPERATION, color: 'bronze' }),
+    useDye: () => database.useDye(actor, { kind: 'use-dye', operationId: OPERATION, color: 'bronze' }),
     friendsCommand: () => database.friendsCommand(actor, { kind: 'send-friend-request', operationId: OPERATION, targetGladiatorId: LISTING }),
     homeCommand: () => database.homeCommand(actor, { kind: 'build-home', operationId, expectedTier: 0, quoteRevision: 1 }),
     savePveRole: () => database.savePveRole(actor, { kind: 'save-pve-role', operationId, expectedRevision: 0, roleId: null }),
@@ -1513,7 +1515,7 @@ it('maps SQLSTATE CLCAP to 409 action-limit in every receipted database call (ac
   expect([response.status, await response.json()]).toEqual([409, { ok: false, code: 'action-limit' }]);
 });
 
-it('lists the receipted kinds: 62 served, 59 receipted (every mutation except presence and the two read marks)', () => {
+it('lists the receipted kinds: 64 served, 61 receipted (every mutation except presence and the two read marks)', () => {
   const receipted = ['accept-quest', 'answer-dungeon-party-invite', 'block-player', 'build-home', 'buy-back', 'buy-bag-slots', 'buy-dye', 'buy-listing', 'buy-shop', 'cancel-build', 'cancel-deep',
     'cancel-dungeon-party', 'cancel-dungeon-party-invite', 'cancel-friend-request',
     'cancel-listing', 'cancel-raid', 'cancel-spar-invite', 'change-appearance', 'claim-daily-reward', 'claim-season-day', 'claim-season-reward', 'claim-welcome-gift',
@@ -1525,4 +1527,58 @@ it('lists the receipted kinds: 62 served, 59 receipted (every mutation except pr
   expect([...RECEIPTED_KINDS].sort()).toEqual(receipted);
   expect([...COMMAND_KINDS].sort()).toEqual([...receipted, 'presence', 'read-message', 'see-notifications'].sort());
   expect(new Set(COMMAND_KINDS).size).toBe(64);
+});
+
+// 2.0.4: weapon skins and dyes on the Edge.
+it('parses set-looks with a weapon skin, both dyes and both eyes', () => {
+  const looks = { kind: 'set-looks', operationId, weaponSkin: 'wildthorn-bow', armorDye: 'jade', weaponDye: null, showWeapon: true, showShield: false };
+  expect(parseCommand(looks)).toEqual(looks);
+  for (const extra of [{ weaponSkin: null }, { armorDye: null }, { showWeapon: false }, { showShield: true }]) {
+    const one = { kind: 'set-looks', operationId, ...extra }; expect(parseCommand(one), JSON.stringify(extra)).toEqual(one);
+  }
+});
+it('refuses set-looks with an unknown dye, a non-boolean eye or a weapon skin of a shield kind', () => {
+  for (const extra of [{ armorDye: 'teal' }, { weaponDye: 'none' }, { armorDye: 1 }, { showWeapon: 'true' }, { showShield: 1 }, { showWeapon: null },
+    { weaponSkin: 'wildthorn-shield' }, { weaponSkin: 'firebird-sword ' }, { weaponSkin: 'nope' }, { weaponSkin: 3 }, { price: 1 }])
+    expect(parseCommand({ kind: 'set-looks', operationId, banner: 'none', ...extra }), JSON.stringify(extra)).toBeNull();
+});
+it('still parses the 2.0.3 set-looks shape', () => {
+  for (const one of [{ banner: 'none' }, { pet: 'camp-dog' }, { skin: null }, { banner: 'supporter', pet: 'camp-dog', skin: null }]) {
+    const command = { kind: 'set-looks', operationId, ...one }; expect(parseCommand(command)).toEqual(command);
+  }
+  expect(parseCommand({ kind: 'set-looks', operationId })).toBeNull();
+});
+it('parses buy-dye and use-dye with a known color only', () => {
+  for (const kind of ['buy-dye', 'use-dye']) {
+    const command = { kind, operationId, color: 'emerald' }; expect(parseCommand(command), kind).toEqual(command);
+    for (const color of ['teal', '', null, 3, 'Bronze']) expect(parseCommand({ ...command, color }), `${kind} ${color}`).toBeNull();
+    expect(parseCommand({ kind, operationId }), kind).toBeNull();
+    expect(parseCommand({ ...command, price: 1 }), kind).toBeNull();
+  }
+});
+it('serves read-supporter-shop version 3 from supporter_shop_v3 and the bare read from v2, and refuses another version', async () => {
+  const requests: string[] = [];
+  const client = createClient('http://local.supabase.test', 'service-role-test-only', { auth: { persistSession: false },
+    global: { fetch: async (input) => { const name = new URL(String(input)).pathname.split('/').at(-1)!; requests.push(name);
+      return Response.json(name === 'consume_command_rate' ? null : { from: name }); } } });
+  const routed = { ...deps, database: createDatabase(client) };
+  const v3 = await handleCommand(req({ kind: 'read-supporter-shop', version: 3 }), routed);
+  expect([v3.status, await v3.json()]).toEqual([200, { ok: true, value: { from: 'supporter_shop_v3' } }]);
+  const v2 = await handleCommand(req({ kind: 'read-supporter-shop' }), routed);
+  expect(await v2.json()).toEqual({ ok: true, value: { from: 'supporter_shop_v2' } });
+  expect(requests.filter(name => name !== 'consume_command_rate')).toEqual(['supporter_shop_v3', 'supporter_shop_v2']);
+  for (const bad of [{ version: 4 }, { version: 2 }, { version: '3' }, { version: 3, extra: 1 }])
+    expect((await handleCommand(req({ kind: 'read-supporter-shop', ...bad }), routed)).status, JSON.stringify(bad)).toBe(400);
+});
+it('routes buy-dye and use-dye to their own database methods, not the planner', async () => {
+  const seen: string[] = [];
+  const fail = async () => { seen.push('other'); return { ok: false as const, code: 'unavailable' as const }; };
+  const routed: CommandDependencies = { ...deps, database: { ...deps.database, plan: fail, inventory: fail, market: fail, setLooks: fail, buyBagSlots: fail,
+    buyDye: async (_actor, command) => { seen.push(`buy:${command.color}`); return { ok: true, receiptId: operationId, value: { color: command.color, unused: 1 } }; },
+    useDye: async (_actor, command) => { seen.push(`use:${command.color}`); return { ok: true, receiptId: operationId, value: { color: command.color, endsAtMs: 5, unused: 0 } }; } } };
+  const bought = await handleCommand(req({ kind: 'buy-dye', operationId, color: 'gold' }), routed);
+  const used = await handleCommand(req({ kind: 'use-dye', operationId, color: 'jade' }), routed);
+  expect([bought.status, used.status]).toEqual([200, 200]);
+  expect(await used.json()).toEqual({ ok: true, receiptId: operationId, value: { color: 'jade', endsAtMs: 5, unused: 0 } });
+  expect(seen).toEqual(['buy:gold', 'use:jade']);
 });

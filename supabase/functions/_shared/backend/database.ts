@@ -7,7 +7,7 @@ import type { PveRolesState, PveRolesReadResult, SavePveRoleCommand } from '../c
 import type { RaidOwnerRead, RaidReadResult, RaidRunRead, RaidsCommand } from '../contracts/raids.ts';
 import type { RotationCommand, RotationMutationValue, ScheduleRotationsReadResult } from '../contracts/rotations.ts';
 import type { FriendSparWorkerDatabase } from './friend-spars.ts';
-import type { BuyBagSlotsCommand, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
+import type { BuyBagSlotsCommand, BuyDyeCommand, BuyDyeValue, UseDyeCommand, UseDyeValue, RedeemCouponCommand, SetLooksCommand, DrinkStaminaCommand, DrinkStaminaValue, SalvageItemCommand, SalvageValue, ForgeUpgradeCommand, ForgeValue } from '../contracts/commands.ts';
 import type { SeasonPassCommand, SeasonPassValue } from '../contracts/commands.ts';
 import type { GameCommand, CommandResult, ChangeAppearanceValue, ClaimDailyRewardCommand, ClaimWelcomeGiftCommand, DailyRewardValue, WelcomeGiftValue, DayScheduleValue, DeepCommand, FreeChangeResult, WearTitleValue, ReadMessageResult, SeeNotificationsResult, SendFeedbackValue, BuyBackValue } from '../contracts/commands.ts';
 import type { DeepBookingReceipt, DeepReadResult, ItemInstance, OwnerState, PendingBuildView } from '../contracts/reads.ts';
@@ -281,8 +281,9 @@ export function createDatabase(client: SupabaseClient) {
       if (error) throw new Error('home-read-unavailable');
       return data as HomeReadResult;
     },
-    async supporterShopRead(actor: Actor): Promise<SupporterShopReadResult> {
-      const { data, error } = await client.rpc('supporter_shop_v2', { actor_id: actor.userId });
+    /** Version 2 is the 2.0.3 shop; version 3 adds the weapon skins, dyes and packs (SQL70). */
+    async supporterShopRead(actor: Actor, version: 2 | 3 = 2): Promise<SupporterShopReadResult> {
+      const { data, error } = await client.rpc(version === 3 ? 'supporter_shop_v3' : 'supporter_shop_v2', { actor_id: actor.userId });
       if (error?.code === 'PGRST202') return { ok: false, code: 'not-found' };
       if (error || data === null) throw Error('supporter-shop-unavailable');
       return { ok: true, value: data };
@@ -601,6 +602,26 @@ export function createDatabase(client: SupabaseClient) {
       }
       return data as CommandResult<{ bagSlotsBought: number; capacity: number }>;
     },
+    async buyDye(actor: Actor, original: BuyDyeCommand): Promise<CommandResult<BuyDyeValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('buy_dye', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('dye-unavailable');
+      }
+      return data as CommandResult<BuyDyeValue>;
+    },
+    async useDye(actor: Actor, original: UseDyeCommand): Promise<CommandResult<UseDyeValue>> {
+      const command = { ...original, operationId: original.operationId.toLowerCase() };
+      const { data, error } = await client.rpc('use_dye', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
+      if (error) {
+        if (capped(error)) return ACTION_LIMIT;
+        if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
+        throw Error('dye-unavailable');
+      }
+      return data as CommandResult<UseDyeValue>;
+    },
     async redeemCoupon(actor: Actor, original: RedeemCouponCommand): Promise<CommandResult<unknown>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('redeem_coupon', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
@@ -611,7 +632,7 @@ export function createDatabase(client: SupabaseClient) {
       }
       return data as CommandResult<unknown>;
     },
-    async setLooks(actor: Actor, original: SetLooksCommand): Promise<FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>>> {
+    async setLooks(actor: Actor, original: SetLooksCommand): Promise<FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet' | 'skin' | 'weaponSkin' | 'armorDye' | 'weaponDye' | 'showWeapon' | 'showShield'>>> {
       const command = { ...original, operationId: original.operationId.toLowerCase() };
       const { data, error } = await client.rpc('set_looks', { actor_id: actor.userId, operation_id: command.operationId, input: { command } });
       if (error) {
@@ -619,7 +640,7 @@ export function createDatabase(client: SupabaseClient) {
         if (RETRYABLE_ABORTS.includes(error.code)) return { ok: false, code: 'processing', retryAfterMs: 1000 };
         throw Error('looks-unavailable');
       }
-      return data as FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>>;
+      return data as FreeChangeResult<Pick<SetLooksCommand, 'banner' | 'pet' | 'skin' | 'weaponSkin' | 'armorDye' | 'weaponDye' | 'showWeapon' | 'showShield'>>;
     },
     /** Future build commands must use this actor-scoped inventory, never a player-supplied owned list. */
     async loadOwnedInventory(actor: Actor): Promise<ItemInstance[]> {

@@ -63,6 +63,11 @@ const REVIEWED_UPDATES = new Map<string, RegExp[]>([
   ['20261211122512_bug_notices.sql', [
     /^update public\.item_instances i set item=jsonb_set\(i\.item,'\{stats,armor\}',to_jsonb\(private\.level_30_armor\(i\.item\)\)\) where /,
   ]],
+  // M60 (patch 2.0.4, SQL69): owned level 17 Sluiceplate and Mooring Boots rise once, for the same reasons as M58's level 30 armor
+  // (Avi, 2026-12-16: "12.5 and 4.25", owned pieces too).
+  ['20261217052112_level_17_armor.sql', [
+    /^update public\.item_instances i set item=jsonb_set\(i\.item,'\{stats,armor\}',to_jsonb\(private\.level_17_armor\(i\.item\)\)\) where /,
+  ]],
 ]);
 /**
  * Reviewed top-level guard pauses: a guard disabled for one reviewed backfill and enabled again later in the same file (DDL is
@@ -72,6 +77,11 @@ const REVIEWED_PAUSES = new Map<string, RegExp[]>([
   // M58 (patch 2.0.3, SQL67): the two item guards refuse any change of an item's stats; the armor backfill above is the only statement
   // between the pause and the resume.
   ['20261211122512_bug_notices.sql', [
+    /^alter table public\.item_instances disable trigger guard_inventory_item$/,
+    /^alter table public\.item_instances disable trigger guard_reserved_item$/,
+  ]],
+  // M60 (patch 2.0.4, SQL69): the same pause around the level 17 armor backfill above, and nothing else between pause and resume.
+  ['20261217052112_level_17_armor.sql', [
     /^alter table public\.item_instances disable trigger guard_inventory_item$/,
     /^alter table public\.item_instances disable trigger guard_reserved_item$/,
   ]],

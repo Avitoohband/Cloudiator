@@ -354,6 +354,8 @@ const SERVICE_ROLE = [
   'function private.is_event_skin_sku(text): EXECUTE',
   'function private.json_project(jsonb, text[]): EXECUTE',
   'function private.league_rank(text): EXECUTE',
+  // 2.0.4 (SQL69, M60): the raised armor of a level 17 piece, for its insert trigger and the one-time data step.
+  'function private.level_17_armor(jsonb): EXECUTE',
   // 2.0.3 (SQL67, M58): the raised armor of a level 30 piece, for its insert trigger and the one-time data step.
   'function private.level_30_armor(jsonb): EXECUTE',
   'function private.live_home_invites(uuid, boolean, timestamp with time zone): EXECUTE',

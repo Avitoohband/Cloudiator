@@ -288,3 +288,36 @@ describe('v2 gear stats round like the database', () => {
     expect(wrong).toEqual([]);
   });
 });
+
+describe('every armor line rises with its level (2.0.4)', () => {
+  // Avi, 16 Dec 2026: "make sure level 30 is better. check for all items". The audit found level 17 Sluiceplate and Mooring Boots
+  // equal to the level 10 Heavy armor (12) and Heavy boots (4). He chose 12.5 and 4.25 Common for the next update, owned pieces too.
+  type Item = (typeof CATALOG_V2.items)[string] & { arenaTemplate?: string };
+  const kind = (item: Item) => item.arenaTemplate ?? item.templateId;
+
+  it('gives each Common armor piece more armor than the piece of its kind one level below', () => {
+    const lines = new Map<string, Item[]>();
+    for (const item of Object.values(CATALOG_V2.items) as Item[]) {
+      // The level 1-10 shop pieces come twice, bought with money (:common) or Renown (:renown), with the same stats.
+      if (item.slot === 'weapon' || !item.id.endsWith(':common')) continue;
+      lines.set(kind(item), [...(lines.get(kind(item)) ?? []), item]);
+    }
+    const flat: string[] = [];
+    for (const [name, items] of lines) {
+      const sorted = items.sort((a, b) => a.tier - b.tier);
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].stats.armor <= sorted[i - 1].stats.armor) {
+          flat.push(`${name}: ${sorted[i].id} ${sorted[i].stats.armor} ≤ ${sorted[i - 1].id} ${sorted[i - 1].stats.armor}`);
+        }
+      }
+    }
+    expect([...lines.keys()].sort()).toEqual(['heavy-armor', 'heavy-boots', 'iron-helmet', 'leather-hood', 'light-armor', 'light-boots', 'round-shield']);
+    expect(flat).toEqual([]);
+  });
+
+  it('gives Sluiceplate 12.5 and Mooring Boots 4.25 armor, Uncommon and Rare scaled like the database', () => {
+    const armor = (template: string) => ['common', 'uncommon', 'rare'].map(rarity => CATALOG_V2.items[`${template}:17:${rarity}`].stats.armor);
+    expect(armor('sluiceplate')).toEqual([12.5, 14.38, 16.25]);
+    expect(armor('mooring-boots')).toEqual([4.25, 4.89, 5.53]);
+  });
+});

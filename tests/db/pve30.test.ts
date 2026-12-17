@@ -431,6 +431,23 @@ describe('level-30 item ownership history', () => {
   });
 });
 
+// Shared by the level 30 (SQL67) and level 17 (SQL69) armor cases.
+const RARITIES = ['common', 'uncommon', 'rare'] as const;
+const piece = (template: string, tier: number, rarity: string, weight: number, armor: number) => ({
+  catalogId: `${template}:${tier}:${rarity}`, catalogVersion: 'v2', tier, rarity, quantity: 1, binding: 'bound', origin: 'expedition',
+  stats: { damage: 0, intervalMs: 0, weight, armor, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } },
+});
+const insert = (q: TransactionSql, owner: Owner, item: ReturnType<typeof piece> & { reservation?: unknown }) => q<{ item: { stats: { armor: number } } }[]>`
+  insert into public.item_instances(id,gladiator_id,item) select ids.id,${owner.gid},
+    ${q.json({ reservation: null, ...item } as never)}::jsonb||jsonb_build_object('id',ids.id,'ownerId',${owner.gid}::text)
+  from (select gen_random_uuid() as id) ids returning id,item`;
+const armorDataStep = (file: string, number: number) => {
+  const source = readFileSync(new URL(`../../supabase/sql/${file}`, import.meta.url), 'utf8');
+  const parts = source.split(new RegExp(`^-- (?:BEGIN|END) SQL${number} DATA STEP$`, 'm'));
+  expect(parts).toHaveLength(3);
+  return parts[1];
+};
+
 describe('level 30 armor (2.0.3)', () => {
   // Avi, 11 Dec 2026: "the level 30 shield has the same stats as the level 27, should be better". Summit Shield 9 → 9.5, Summit Plate
   // 14 → 15, Crest Boots 5 → 5.5 (Common; Uncommon ×1.15, Rare ×1.30, rounded half away from zero), and owned pieces rise too.
@@ -439,21 +456,7 @@ describe('level 30 armor (2.0.3)', () => {
     ['summit-plate', 11, [14, 16.1, 18.2], [15, 17.25, 19.5]],
     ['crest-boots', 4, [5, 5.75, 6.5], [5.5, 6.33, 7.15]],
   ] as const;
-  const RARITIES = ['common', 'uncommon', 'rare'] as const;
-  const piece = (template: string, tier: number, rarity: string, weight: number, armor: number) => ({
-    catalogId: `${template}:${tier}:${rarity}`, catalogVersion: 'v2', tier, rarity, quantity: 1, binding: 'bound', origin: 'expedition',
-    stats: { damage: 0, intervalMs: 0, weight, armor, attributes: { strength: 0, agility: 0, vitality: 0, endurance: 0, precision: 0 } },
-  });
-  const insert = (q: TransactionSql, owner: Owner, item: ReturnType<typeof piece> & { reservation?: unknown }) => q<{ item: { stats: { armor: number } } }[]>`
-    insert into public.item_instances(id,gladiator_id,item) select ids.id,${owner.gid},
-      ${q.json({ reservation: null, ...item } as never)}::jsonb||jsonb_build_object('id',ids.id,'ownerId',${owner.gid}::text)
-    from (select gen_random_uuid() as id) ids returning id,item`;
-  const dataStep = () => {
-    const source = readFileSync(new URL('../../supabase/sql/67-level-30-armor.sql', import.meta.url), 'utf8');
-    const parts = source.split(/^-- (?:BEGIN|END) SQL67 DATA STEP$/m);
-    expect(parts).toHaveLength(3);
-    return parts[1];
-  };
+  const dataStep = () => armorDataStep('67-level-30-armor.sql', 67);
   const rollback = new Error('rollback level 30 armor fixture');
 
   it('accepts both the original and the raised level 30 armor and rejects any other value', async () => {
@@ -514,6 +517,106 @@ describe('level 30 armor (2.0.3)', () => {
       await q`rollback to savepoint guard`;
       throw rollback;
     })).rejects.toBe(rollback);
+  });
+});
+
+describe('level 17 armor (2.0.4)', () => {
+  // Avi, 16 Dec 2026: "make sure level 30 is better. check for all items". Level 17 Sluiceplate and Mooring Boots had the level 10 Heavy
+  // armor's and Heavy boots' armor; he chose 12 → 12.5 and 4 → 4.25 (Common; Uncommon ×1.15, Rare ×1.30), owned pieces too.
+  const ARMOR = [
+    ['sluiceplate', 11, [12, 13.8, 15.6], [12.5, 14.38, 16.25]],
+    ['mooring-boots', 4, [4, 4.6, 5.2], [4.25, 4.89, 5.53]],
+  ] as const;
+  const dataStep = () => armorDataStep('69-level-17-armor.sql', 69);
+  const rollback = new Error('rollback level 17 armor fixture');
+
+  it('accepts both the original and the raised level 17 armor, still accepts both level 30 values, and rejects any other value', async () => {
+    const items = ARMOR.flatMap(([template, weight, original, raised]) => RARITIES.flatMap((rarity, r) => [
+      { valid: true, item: piece(template, 17, rarity, weight, original[r]) },
+      { valid: true, item: piece(template, 17, rarity, weight, raised[r]) },
+      { valid: false, item: piece(template, 17, rarity, weight, raised[r] + 0.01) },
+    ]));
+    items.push({ valid: true, item: piece('summit-plate', 30, 'rare', 11, 18.2) }, { valid: true, item: piece('summit-plate', 30, 'rare', 11, 19.5) },
+      { valid: false, item: piece('ashvault-plate', 22, 'common', 11, 12.5) });
+    const wrong = await sql.begin(async q => {
+      await q`set local role service_role`;
+      return q`select entry->'item'->>'catalogId' as id, entry->'item'->'stats'->>'armor' as armor
+        from jsonb_array_elements(${q.json(items as never)}::jsonb) as inputs(entry)
+        where private.pve30_item_matches(entry->'item') is distinct from (entry->>'valid')::boolean`;
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it('stores a late grant of the original level 17 armor with the raised armor, leaves level 22 alone and still raises level 30', async () => {
+    const owner = await character(17);
+    await expect(sql.begin(async q => {
+      for (const [template, weight, original, raised] of ARMOR) {
+        for (const [r, rarity] of RARITIES.entries()) {
+          const [row] = await insert(q, owner, piece(template, 17, rarity, weight, original[r]));
+          expect(row.item.stats.armor, `${template}:${rarity}`).toBe(raised[r]);
+        }
+      }
+      const [ashvault] = await insert(q, owner, piece('ashvault-plate', 22, 'common', 11, 13));
+      expect(ashvault.item.stats.armor).toBe(13);
+      const [summit] = await insert(q, owner, piece('summit-plate', 30, 'common', 11, 14));
+      expect(summit.item.stats.armor).toBe(15);
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
+
+  it('raises owned level 17 pieces once, worn ones too, and changes nothing else', async () => {
+    const owner = await character(17);
+    await expect(sql.begin(async q => {
+      // Rows from before SQL69: the insert trigger is off while they are made.
+      await q`alter table public.item_instances disable trigger raise_level_17_armor`;
+      const [worn] = await insert(q, owner, { ...piece('sluiceplate', 17, 'rare', 11, 15.6), reservation: { kind: 'equipment', referenceId: owner.gid } });
+      const [boots] = await insert(q, owner, piece('mooring-boots', 17, 'uncommon', 4, 4.6));
+      const [raisedAlready] = await insert(q, owner, piece('sluiceplate', 17, 'common', 11, 12.5));
+      const [helm] = await insert(q, owner, piece('cistern-helm', 17, 'rare', 4, 8.45));
+      await q`set constraints public.project_changed_character immediate`;
+      await q`alter table public.item_instances enable trigger raise_level_17_armor`;
+      const ids = [worn, boots, raisedAlready, helm].map(row => (row as unknown as { id: string }).id);
+      const read = async () => (await q<{ id: string; item: { stats: { armor: number } } }[]>`
+        select id,item from public.item_instances where id = any(${ids}::uuid[])`).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      const before = await read();
+      await q.unsafe(dataStep());
+      const after = await read();
+      expect(after.map(row => row.item.stats.armor)).toEqual([16.25, 4.89, 12.5, 8.45]);
+      const withoutArmor = (item: { stats: { armor: number } }) => ({ ...item, stats: { ...item.stats, armor: null } });
+      expect(after.map(row => withoutArmor(row.item))).toEqual(before.map(row => withoutArmor(row.item)));
+      await q.unsafe(dataStep());
+      expect(await read()).toEqual(after);
+      // The guards are back on: even a change back to the (still valid) original armor is refused.
+      await q`savepoint guard`;
+      await expect(q`update public.item_instances set item=jsonb_set(item,'{stats,armor}','4.6') where id=${ids[1]}`).rejects.toThrow('immutable item');
+      await q`rollback to savepoint guard`;
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
+
+  it('ships M60 generated by db pull and completed verbatim from 69-level-17-armor.sql, its data step included, then the reload', () => {
+    // Would catch: a migration that drifts from the tested source, loses an ACL, the replay block or the data step, adds any other
+    // statement, or loses its place after M59.
+    const dir = new URL('../../supabase/migrations/', import.meta.url);
+    const all = readdirSync(dir).filter(name => name.endsWith('.sql')).sort();
+    const files = all.filter(name => name.endsWith('_level_17_armor.sql'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d{14}_level_17_armor\.sql$/);
+    expect(all[58]).toBe('20261211175950_potions_place.sql');
+    expect(all[59]).toBe(files[0]);
+    const m60 = readFileSync(new URL(files[0], dir), 'utf8');
+    expect(m60).not.toContain('\r');
+    const header = m60.match(/^(?:--[^\n]*\n)+/)?.[0] ?? '';
+    for (const token of ['Supabase CLI 2.120.0', 'db pull level_17_armor --local --schema public,private --diff-engine pg-delta --yes',
+      'supabase/sql/69-level-17-armor.sql', 'M01-M59']) expect(header, token).toContain(token);
+    const source = readFileSync(new URL('../../supabase/sql/69-level-17-armor.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const armor = source.match(/\nbegin;\n\n(-- BEGIN SQL69 RESTATEMENTS\n[^]*?\n)\ncommit;\n$/)![1];
+    for (const token of ['-- BEGIN SQL69 DATA STEP', 'set constraints public.project_changed_character immediate;',
+      'grant execute on function private.level_17_armor(jsonb) to service_role;',
+      'revoke all on function private.raise_level_17_armor() from public,anon,authenticated,service_role;']) expect(armor, token).toContain(token);
+    expect(m60.slice(header.length)).toBe("\nSET local check_function_bodies = off;\n\n"
+      + "-- Completion 2: 69-level-17-armor.sql's sections 1-5, verbatim, its data step included.\n" + armor
+      + "\n-- Completion 3.\nnotify pgrst, 'reload schema';\n");
   });
 });
 

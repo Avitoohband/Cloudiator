@@ -1,5 +1,51 @@
 # Local identity backend and migrations
 
+## Level 17 armor (M60, patch 2.0.4), verified locally only
+
+`20261217052112_level_17_armor.sql` follows M59. It is generated from the whole of `supabase/sql/69-level-17-armor.sql` (SHA-256
+`820da3d2cf2f6e799617750a54523e5e9cc04459ecd823da6e1774b75b649b89`) (Avi, 2026-12-16: "make sure level 30 is better. check for all
+items"; in the question form "Next update" and "12.5 and 4.25", owned pieces too). The sealed migration SHA-256 is
+`bd72abaf571a55fa6d5c7c17a171fb19b7257e21a140fe56a219f0068b789503`. Evidence: in parent `logs/p206-level17-20261217/`.
+
+- **What changes.** The same five steps as SQL67 (M58), for two pieces: `private.pve30_item_templates` gives Sluiceplate 12.5 and
+  Mooring Boots 4.25 Common armor (they had the level 10 Heavy armor's 12 and Heavy boots' 4); `private.pve30_item_matches` accepts
+  the original and the raised values (the level 30 originals stay valid too); `private.level_17_armor` (EXECUTE for `service_role`
+  only) and the BEFORE INSERT trigger `raise_level_17_armor` (its function callable by no API role) store a late grant of the
+  original armor raised; the data step raises every owned piece that still has its original armor once (Uncommon 14.38 and 4.89,
+  Rare 16.25 and 5.53), worn pieces too, with `guard_inventory_item` and `guard_reserved_item` off for that one statement and
+  `project_changed_character` run immediately before they come back on. No function is SECURITY DEFINER. The Arena is unchanged
+  (it fights level 17 pieces with level 10 stats). A unit test now pins that every armor line rises with each level.
+- **Generation.** The labelled stack was reset to M59; fingerprint (3,090 lines), audit (1,230 rows), history (59) and registry (13)
+  matched M59's replay byte for byte (`source-reset`). SQL69 applied once through the psql fallback (exit 0); the source-applied
+  state (`source-clean`: fingerprint 3,094, audit 1,231) added exactly the one grant `private.level_17_armor` to `service_role`;
+  registry and history did not change; source lint passed. CLI 2.120.0 ran `db pull level_17_armor --local --schema
+  public,private --diff-engine pg-delta --yes` (05:21:10 to 05:21:19 UTC, image list kept). The draft (112 lines) revoked nothing
+  from `anon` and `authenticated` beyond `PUBLIC`, and had no data step.
+- **Completion** (`complete-m60.mjs`, hashed before its run): a provenance header, `SET local check_function_bodies = off;`,
+  SQL69's sections 1-5 verbatim in place of the generated statements (checked to cover them one for one; the four generated
+  bodies equal the source's character for character), its data step included, then the schema reload last. 111 lines, LF.
+- **Replay.** Two clean M01-M60 resets each matched the source-applied fingerprint, audit and registry byte for byte and added
+  exactly M60 to history (60 entries). Lint passed; advisors equal M59's (129 INFO, no WARN or ERROR).
+- **Populated proof** (`populated.mjs`): on an M59 reset holding a level 17 fighter with a worn Sluiceplate (Rare 15.6), Mooring
+  Boots (Uncommon 4.6), a Sluiceplate (Common 12) and a Cistern Helm (Rare 8.45), `supabase migration up --local` (the push's code
+  path) applied M60 (exit 0, history 60): armor 16.25, 4.89, 12.5 and 8.45, the plate still worn, every other field unchanged, both
+  guards and both raise triggers enabled (`populated-after.txt`).
+- **Tests.** "Ships M60" (`tests/db/pve30.test.ts`) failed on the as-generated draft (`ships-as-generated.log`) and passed on the
+  completion (`ships-completed.log`). The level 17 cases failed before SQL69 (`db-red.log`), and the armor-line unit test failed on
+  exactly the two pieces (`unit-red-2.log`). On a clean M60 reset, pve30, access-matrix, economy, bug-notices, game-info,
+  owner-codes and projections passed 216/216 with the Edge runtime settled and unchanged (`green-db-replay.log`).
+- **Release** (each step needs Avi's go). Push M60 first (`db push --dry-run --skip-vault --agent no --output-format json` must
+  list exactly M60, then `db push --skip-vault`; verify it in linked history), then `game-worker` and `game-command` (they grant
+  items and bundle the armor catalog), then the client. **Never deploy `game-worker` or `game-command` before M60 is verified in
+  linked history**: before M60 the database accepts only the old level 17 armor, so the first new Sluiceplate or Mooring Boots drop
+  would fail `settle_expedition` (the 4 Dec failure, see [release evidence](release-evidence.md)). Before that deploy, check on the
+  hosted database that `private.pve30_item_templates()` lists Sluiceplate 12.5 and Mooring Boots 4.25 at Common. Locks, measured
+  on the populated M59 reset in a rolled-back transaction (`locks-m59-state.txt`): the same as M58's, ACCESS EXCLUSIVE on
+  `public.item_instances` (from `drop trigger if exists raise_level_17_armor`), SHARE ROW EXCLUSIVE from the guard pause, and the
+  data step's ROW EXCLUSIVE on `item_instances` and, through `project_changed_character`, on the changed fighters' projections.
+  Push outside a boundary, 20-60 minutes after a slot cutoff. After the push, the hosted access audit must equal M59's plus exactly
+  the one row above.
+
 ## The Potions place (M59, patch 2.0.3), verified locally only
 
 `20261211175950_potions_place.sql` follows M58. It is generated from the whole of `supabase/sql/68-potions-place.sql` (SHA-256

@@ -19,7 +19,8 @@ const tierGear = [
   [ ['Slatewater Axe', 'axe', 20, 1400, 6], ['Reedstring Bow', 'bow', 20, 1100, 3, 15],
     ['Ford Buckler', 'round-shield', 6.5, 5], ['Silt Hood', 'leather-hood', 4, 1], ['Ford Coat', 'light-armor', 8, 5], ['Reedwalk Boots', 'light-boots', 3, 2] ],
   [ ['Siltgate Blade', 'sword', 18, 1000, 4], ['Canal Pike', 'spear', 27, 1200, 6, 21],
-    ['Sluice Shield', 'round-shield', 7, 5], ['Cistern Helm', 'iron-helmet', 6.5, 4], ['Sluiceplate', 'heavy-armor', 12, 11], ['Mooring Boots', 'heavy-boots', 4, 4] ],
+    // 2.0.4 (Avi, 16 Dec 2026: "make sure level 30 is better. check for all items"): body and feet rose from 12 and 4, the level 10 pieces' armor.
+    ['Sluice Shield', 'round-shield', 7, 5], ['Cistern Helm', 'iron-helmet', 6.5, 4], ['Sluiceplate', 'heavy-armor', 12.5, 11], ['Mooring Boots', 'heavy-boots', 4.25, 4] ],
   [ ['Cinderstep Axe', 'axe', 24, 1175, 6], ['Embercord Bow', 'bow', 31, 1100, 3, 28],
     ['Ashwood Shield', 'round-shield', 7.5, 5], ['Kiln Hood', 'leather-hood', 6, 1], ['Cinderweave Coat', 'light-armor', 12, 5], ['Cinderstep Boots', 'light-boots', 4, 2] ],
   [ ['Bellows Blade', 'sword', 23, 1000, 4], ['Ashvault Spear', 'spear', 33, 1200, 6, 27],

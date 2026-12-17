@@ -38,9 +38,6 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 ### Built
 
 - Level 15 to 30 gear shows on your gladiator, each piece with its own look: in the camp, on trips and in dungeons, in replays, on profile and Showoff cards and asleep at home.
-
-### Planned
-
 - Level 17 heavy armor stronger than level 10's: Sluiceplate 12.5 and Mooring Boots 4.25 Armor (Common), for pieces you already own too.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)

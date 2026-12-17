@@ -110,7 +110,8 @@ async function reapply(source: string) {
  * public.world_revision with the live notices (the view and its ACL are its replay block), which replaying SQL21 rolls back; SQL21's
  * view is dropped before its replay, since a view cannot lose a column. SQL67 restates pve30_item_templates and
  * pve30_item_matches (the stronger level 30 armor), which re-committing pve30-weapon-retune.sql rolls back. SQL68 restates
- * boundary_snapshot, boundary_check_stamina and owner_state (the Potions place), which SQL21-36 roll back. New tables, rollout metadata,
+ * boundary_snapshot, boundary_check_stamina and owner_state (the Potions place), which SQL21-36 roll back. SQL69 (M60) restates
+ * pve30_item_templates and pve30_item_matches again (the stronger level 17 armor), which SQL67's block rolls back. New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -133,7 +134,7 @@ async function reapplyEconomy() {
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
     [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards'],
-    [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place']] as const;
+    [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place'], [69, 'level-17-armor']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');

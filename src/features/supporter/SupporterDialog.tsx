@@ -38,7 +38,9 @@ export function SupporterDialog({ open, title, children, id, closeLabel = 'Not n
       });
     };
   }, [focusFallbackId]);
-  return <dialog id={id} ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={onClose} onKeyDown={trapTab} onClose={() => { if (open) onClose(); }}>
+  // A dialog mounted open (the fitting room, keyed per try) is closed by the cleanup above and shown again when React StrictMode
+  // replays its effects; the close event that close() queued then arrives while the dialog is open again, so it is no close.
+  return <dialog id={id} ref={dialog} className={styles.dialog} aria-labelledby={heading} onCancel={onClose} onKeyDown={trapTab} onClose={() => { if (open && !dialog.current?.open) onClose(); }}>
     <h2 id={heading}>{title}</h2>{children}<div className={styles.buttons}>
       <button type="button" autoFocus onClick={onClose}>{closeLabel}</button>
       {confirm != null && <button type="button" className={styles.primary} aria-label={confirmLabel}

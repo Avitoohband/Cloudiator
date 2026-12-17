@@ -40,6 +40,11 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 - Level 15 to 30 gear shows on your gladiator, each piece with its own look: in the camp, on trips and in dungeons, in replays, on profile and Showoff cards and asleep at home.
 - Level 17 heavy armor stronger than level 10's: Sluiceplate 12.5 and Mooring Boots 4.25 Armor (Common), for pieces you already own too.
 
+### Planned
+
+- Weapon skins and dyes in the Supporter shop: 12 weapon skins, colors for armor, weapons and pets, packs of three dyes, and an eye button to show or hide each look.
+- Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
+
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 
 - A welcome gift: every gladiator made from 9 December gets 3 Health potions, 3 Stamina potions and 100 gold once. Press Claim gift on the Welcome gift card in the camp. Bag full? Make room and claim again.

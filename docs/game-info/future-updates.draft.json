@@ -44,7 +44,8 @@
     {
       "id": "cleaner-menus",
       "body": "Find your way around camp with pixel icons on desktop and a compact menu on phones. Roomier panels give you one main action at a time. Use the tabs or arrows to change sections, More for extra actions and Details for longer help.",
-      "title": "Cleaner menus"
+      "title": "Cleaner menus",
+      "patch": "2.0.4"
     },
     {
       "id": "more-pets",
@@ -111,7 +112,8 @@
     {
       "id": "entry-8bcfd9ed-5000-43de-a959-9c2832006b68",
       "body": "Try on 12 weapon skins from Firebird, Frostglass and Wildthorn. Each costs $2.49 and is yours to keep. Pick from 11 colors for your armor or regular weapon. A 30-day dye costs $0.99 or 200 renown, or get a pack of three for $1.99: Metals, Royal, Nature or Night and day. Using a color you already have adds 30 days. An eye in Cosmetics shows your weapon and shield over a full-body skin. The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color. These looks leave your stats unchanged.",
-      "title": "Weapon skins and dyes for gear and pets"
+      "title": "Weapon skins and dyes for gear and pets",
+      "patch": "2.0.4"
     },
     {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",

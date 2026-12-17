@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { PublicActor, WornExtras } from '@contracts/reads';
 import { BODIES, type Appearance } from '@domain/appearance';
 import { loadAssetManifest } from '@/game/assets';
-import { atlasLayer, equippedWeapon, eyeShownLayers, layerTintKey, layersFor, lookFor, planActorRoutine, shownLayers, SLEEP_HIDDEN_LAYERS, sleepLayersFor, spriteLayers } from '@/game/actors';
+import { atlasLayer, equippedWeapon, eyeShownLayers, layerTintKey, layersFor, lookFor, planActorRoutine, shownLayers, SLEEP_HIDDEN_LAYERS, sleepLayersFor, spriteLayers, visibleLayers } from '@/game/actors';
 import { activeExtras, DYE_RECHECK_MS, dyeWait, nextDyeEndMs, NO_EXTRAS, type ActiveExtras } from '@/game/dye-looks';
 import { PixelCanvas } from '../../assets/source/tools/canvas.mjs';
 import { reviewSkins } from '../../assets/source/tools/skin-review.mjs';
@@ -308,6 +308,24 @@ describe('equipment eyes over a full-body skin', () => {
     expect(at(sword, 'dance/se/0')).toEqual(['body', 'belt-yule-night-watch', 'skin-yule-night-watch-head', 'held']);
     const regular = layersFor(fullSet30, male, null, extras({ weaponSkin: 'firebird-sword' }));
     for (const frame of ['idle/ne/0', 'weights/se/0', 'sleep/se/1']) expect(at(regular, frame)).toEqual(regular);
+  });
+
+  it('a scene shows its sprite layers for the action and frame, the plain costume and hair in bed, cached per look and frame', () => {
+    const look = lookFor(male, 'g', ['sword', 'round-shield'], 'yule-night-watch', manifest, extras({ showWeapon: true, showShield: true }));
+    const sprites = spriteLayers(look);
+    const inOrder = (set: ReadonlySet<string>) => sprites.filter(id => set.has(id));
+    expect(inOrder(visibleLayers(look, 'sleep', 'sleep/se/0'))).toEqual(['body', 'skin-yule-night-watch', 'hair', 'held']);
+    expect(inOrder(visibleLayers(look, 'idle', 'idle/ne/0'))).toEqual(['back:costume-offhand-shield', 'body', 'belt-yule-night-watch', 'skin-yule-night-watch-head',
+      'front:costume-weapon-sword', 'front:grip-hand', 'held']);
+    // A fight pose (the camp's rings) is judged on its own frame.
+    expect(inOrder(visibleLayers(look, 'idle', 'attack/se/2'))).toEqual(sprites.filter(id => look.layers.includes(id) && eyeShownLayers(sprites, 'attack/se/2').has(id)));
+    // The same set object each time for the same look, action and frame; a look without eyes has one set awake and one asleep.
+    expect(visibleLayers(look, 'idle', 'idle/ne/0')).toBe(visibleLayers(look, 'idle', 'idle/ne/0'));
+    expect(visibleLayers(look, 'idle', 'idle/ne/0')).not.toBe(visibleLayers(look, 'idle', 'idle/se/0'));
+    const plain = lookFor(male, 'g', fullSet30, null, manifest);
+    expect(visibleLayers(plain, 'walk', 'walk/se/1')).toBe(visibleLayers(plain, 'idle', 'idle/ne/3'));
+    expect([...visibleLayers(plain, 'idle', 'idle/se/0')]).toEqual([...shownLayers(plain, 'idle')]);
+    expect([...visibleLayers(plain, 'sleep', 'sleep/se/0')]).toEqual([...shownLayers(plain, 'sleep')]);
   });
 });
 

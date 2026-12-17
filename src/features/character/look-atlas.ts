@@ -1,5 +1,5 @@
 // The actor atlases for the DOM sprites (the creation dialog's look preview, the profile card's portrait, the practice dummy): the
-// base gladiator atlas and the gear `looks` atlas, each frame table loaded once on first use as a separate chunk (so the camp does
+// base gladiator atlas, the gear `looks` atlas and (2.0.4) the `pets` atlas of weapon skins, eyes and dye boots, each frame table loaded once on first use as a separate chunk (so the camp does
 // not carry them), and each image served as the game serves it.
 import rawManifest from '../../../public/assets/manifest.json';
 
@@ -11,6 +11,8 @@ export const atlasImage = (key: string): string => `/assets/${atlasImages[key].i
 const IMPORTS: Record<string, () => Promise<{ default: unknown }>> = {
   gladiators: () => import('../../../public/assets/actors/gladiators.json'),
   looks: () => import('../../../public/assets/ui/looks.json'),
+  // 2.0.4: weapon skins, equipment eyes and dye boots; loaded only by a look that draws one.
+  pets: () => import('../../../public/assets/actors/pets.json'),
 };
 const loads = new Map<string, Promise<Atlas>>();
 /** The frame table of a manifest atlas key, loaded once (a failed load is asked again next time). */

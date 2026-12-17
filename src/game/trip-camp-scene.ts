@@ -14,8 +14,9 @@ import type { SceneBridge } from './bridge';
 import type { GladiatorLook } from './expedition-scene';
 import type { TripVignette } from './trip-replay';
 import { frameIndex } from './battle-stage';
-import { shownLayers, spriteLayers } from './actors';
-import { actorAtlasKeys, layerAtlas } from './gear-looks';
+import { visibleLayers } from './actors';
+import { dyeDetailsNow, keepDyeDetails, type DyeDetails } from './dye-swap';
+import { drawsDye, heroSprites, heroTextures, loadLookArt, lookArtReady, lookAtlasKeys, releaseHero, sameLook, type HeroLayer } from './look-art';
 import { ZOOM_STEP } from './camera';
 import { worldToScreen } from './iso';
 import { NAME_LABEL_DEPTH, NAME_LABEL_STYLE, createMapCamera, createMapLayer, type MapCamera, type MapLayer } from './map-layer';
@@ -29,6 +30,8 @@ type Text = PhaserNS.GameObjects.Text;
 
 /** The camp scene's key in the viewport's game. */
 export const TRIP_CAMP_SCENE = 'trip-camp';
+/** The loader key of the dye details (2.0.4). */
+const DYE_DETAILS = 'dye-details';
 
 export type TripCampDebug = {
   /** Drawn and able to draw (its art loaded, never failed). */
@@ -43,6 +46,8 @@ export type TripCampDebug = {
    */
   gladiator: {
     x: number; y: number; action: string; alpha: number; layers: string[]; /** Every sprite it has, shown or not. */ sprites: string[]; nameLift: number;
+    /** 2.0.4: the texture each sprite draws from (a dyed layer's is `dye:<layer>:<color>`). */
+    textures: string[];
     zzz: { glyph: string; x: number; y: number; width: number; height: number; alpha: number }[];
   } | null;
   /** The camera: whether it follows the gladiator (the viewport's Follow toggle), its zoom, and the world rectangle it shows. */
@@ -100,7 +105,9 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
   let reducedMotion = deps.reducedMotion;
   let look = deps.look;
   let layer: MapLayer | null = null;
-  let hero: { container: Container; layers: { id: string; sprite: Sprite }[]; label: Text; zzz: ZzzSprites; shown: string } | null = null;
+  let hero: { container: Container; layers: HeroLayer[]; label: Text; zzz: ZzzSprites; shown: ReadonlySet<string> | null } | null = null;
+  /** 2.0.4: the dye details, once loaded (a dyed layer is drawn undyed until then). */
+  let details: DyeDetails | null = dyeDetailsNow(deps.assetBase);
   /**
    * What the last frame drew; `snap` puts the camera on the gladiator at once (a new chapter, or the scene woke); `lightMs` is the
    * time the map was last lit at (the chapter's display time, on by its elapsed time).
@@ -124,12 +131,14 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
 
     preload() {
       // The gladiators' atlas is the expedition scene's already (one texture manager per game); the camp's own load now.
-      for (const key of new Set([...actorAtlasKeys(manifest), map.tilesAtlas, map.propsAtlas])) {
+      // 2.0.4: the pets atlas (weapon skins, eyes, dye boots) and the dye details only for a look that draws them.
+      for (const key of new Set([...lookAtlasKeys(manifest, [look]), map.tilesAtlas, map.propsAtlas])) {
         if (this.textures.exists(key)) continue;
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);
       }
-      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => this.fail(`could not load ${file.key}`));
+      if (!details && drawsDye(look) && !this.cache.json.exists(DYE_DETAILS)) this.load.json(DYE_DETAILS, `${deps.assetBase}${gladiator.dyes.details}`);
+      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => { if (file.key !== DYE_DETAILS) this.fail(`could not load ${file.key}`); });
     }
 
     create() {
@@ -138,6 +147,10 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
         this.cameras.main.setBackgroundColor(BG);
         layer = createMapLayer(P, this, manifest, map);
         ensureZzzTexture(this, manifest.palette);
+        if (!details && this.cache.json.exists(DYE_DETAILS)) {
+          details = this.cache.json.get(DYE_DETAILS) as DyeDetails;
+          keepDyeDetails(deps.assetBase, details);
+        }
         this.buildHero();
         camera.start(worldToScreen(gate.x + 0.5, gate.y + 0.5));
         ready = true;
@@ -155,20 +168,28 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
     }
 
     buildHero() {
-      // One sprite for every layer worn awake or asleep (the hair sits under head gear); the pose's action picks which show.
-      const layers = spriteLayers(look).map(id => {
-        const sprite = this.add.sprite(0, 0, layerAtlas(id, manifest), `${id}/idle/se/0`);
-        const key = gladiator.layers.find(l => l.id === id)?.tint;
-        if (key) sprite.setTint(look.tint[key]);
-        return { id, sprite };
-      });
+      // One sprite for every layer worn awake or asleep (the hair sits under head gear); the pose's action picks which show. A dyed
+      // layer draws from its dyed texture; the old hero's textures are let go after the new one holds its own.
+      const layers = heroSprites(this, manifest, look, details);
       const container = this.add.container(0, 0, layers.map(l => l.sprite)).setVisible(false);
       const label = this.add.text(0, 0, look.name, NAME_LABEL_STYLE).setOrigin(0.5, 1).setDepth(NAME_LABEL_DEPTH).setResolution(2).setVisible(false);
       // The ZzZ's loop phase is the gladiator's own, as in the camp.
       const zzz = createZzz(this, look.key);
-      if (hero) { hero.container.destroy(); hero.label.destroy(); destroyZzz(hero.zzz); }
-      hero = { container, layers, label, zzz, shown: '' };
+      if (hero) {
+        const textures = heroTextures(hero.layers);
+        hero.container.destroy(); hero.label.destroy(); destroyZzz(hero.zzz);
+        releaseHero(this, textures);
+      }
+      hero = { container, layers, label, zzz, shown: null };
       last = { ...last, frames: '', flip: false };
+    }
+
+    /** A new look: drawn at once when its art is here, else once it has loaded (the old look staying until then). */
+    restyleHero() {
+      const target = look;
+      if (lookArtReady(this, manifest, target, details)) { this.buildHero(); return; }
+      void loadLookArt(this, manifest, deps.atlasData, deps.assetBase, target).then(loaded => { details ??= loaded; }, () => { /* Draw what loaded. */ })
+        .then(() => { if (live() && look === target) this.buildHero(); });
     }
 
     update() {
@@ -201,11 +222,11 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
         const anim = manifest.animations[back && dirs.ne ? dirs.ne : dirs.se];
         // The loops run on the chapter's own time, so a paused replay holds its frame.
         const name = anim.frames[frameIndex(anim, vignette.elapsedMs)];
-        const frames = hero.layers.map(l => name.replace(/^body\//, `${l.id}/`));
-        // Asleep on its bed the armor and helmet are off (a toggle of the existing sprites, no rebuild).
-        const shownNow = shownLayers(look, pose.action);
-        const shownKey = [...shownNow].join('+');
-        if (shownKey !== hero.shown) { hero.shown = shownKey; for (const l of hero.layers) l.sprite.setVisible(shownNow.has(l.id)); }
+        const frames = hero.layers.map(l => name.replace(/^body\//, `${l.prefix}/`));
+        // Asleep on its bed the armor and helmet are off (a toggle of the existing sprites, no rebuild); an eyes look shows its
+        // weapon and shield behind or in front as the pose turns.
+        const shownNow = visibleLayers(look, pose.action, name.replace(/^body\//, ''));
+        if (shownNow !== hero.shown) { hero.shown = shownNow; for (const l of hero.layers) l.sprite.setVisible(shownNow.has(l.id)); }
         const flip = pose.facing === 'sw' || pose.facing === 'nw';
         if (frames.join('|') !== last.frames) { hero.layers.forEach((l, i) => l.sprite.setFrame(frames[i])); last.frames = frames.join('|'); }
         if (flip !== last.flip || hero.container.scaleX !== (flip ? -1 : 1)) { hero.container.setScale(flip ? -1 : 1, 1); last.flip = flip; }
@@ -254,10 +275,9 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
   const handle: TripCampHandle = {
     setReducedMotion(reduced) { reducedMotion = reduced; },
     setLook(next) {
-      const changed = next.layers.join('+') !== look.layers.join('+') || next.sleepLayers.join('+') !== look.sleepLayers.join('+') || next.name !== look.name || next.key !== look.key
-        || next.tint.skin !== look.tint.skin || next.tint.cloth !== look.tint.cloth || next.tint.hair !== look.tint.hair;
+      const changed = !sameLook(next, look);
       look = next;
-      if (changed && live()) scene.buildHero();
+      if (changed && live()) scene.restyleHero();
     },
     dispose,
     ready: live,
@@ -270,6 +290,7 @@ export function createTripCampScene(P: Phaser, deps: TripCampSceneDeps): { scene
         gladiator: hero && pose
           ? {
             x: pose.x, y: pose.y, action: pose.action, alpha: hero.container.alpha, layers: hero.layers.filter(l => l.sprite.visible).map(l => l.id), sprites: hero.layers.map(l => l.id), nameLift: hero.container.y - hero.label.y,
+            textures: heroTextures(hero.layers),
             zzz: zzzDebug(hero.zzz),
           }
           : null,

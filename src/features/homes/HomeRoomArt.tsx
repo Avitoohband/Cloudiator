@@ -2,9 +2,12 @@
 
 import { useEffect, useRef } from 'react';
 import type { PublicActor } from '@contracts/reads';
-import { lookFor } from '@/game/actors';
+import { atlasLayer, layerTintKey, lookFor, visibleLayers } from '@/game/actors';
 import { loadAssetManifest, type FrameRect, type TilePoint } from '@/game/assets';
+import { activeExtras, NO_EXTRAS } from '@/game/dye-looks';
+import { applyDye, loadDyeDetails, type DyeDetails } from '@/game/dye-swap';
 import { actorAtlasKeys, layerAtlas } from '@/game/gear-looks';
+import { useDyeClock } from '../character/useDyeClock';
 
 export type HomeArtTier = 0 | 1 | 2 | 3;
 type HomeActor = Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes' | 'looks' | 'botTeam'>;
@@ -13,7 +16,6 @@ type HomePlacement = { spot: number; trophyId: string };
 const assets = loadAssetManifest();
 const room = assets.homes;
 const roomAtlas = assets.atlases[room.atlas];
-const tintKeys = new Map(assets.actors.gladiator.layers.map(layer => [layer.id, layer.tint]));
 
 export const HOME_ART_WIDTH = room.width;
 export const HOME_ART_HEIGHT = room.height;
@@ -22,9 +24,18 @@ export function homeArtSpots(tier: HomeArtTier) {
   return room.tiers[tier].spots;
 }
 
-export function homeActorLook(actor: HomeActor) {
-  const skin = actor.botTeam === 'ludus-nimbus' ? null : actor.looks?.skin;
-  return lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes, skin, assets);
+/** The look the room draws at `nowMs`: the camp's, with the skin and (2.0.4) the worn extras still running; a bot wears neither. */
+export function homeActorLook(actor: HomeActor, nowMs: number = Date.now()) {
+  const bot = actor.botTeam === 'ludus-nimbus';
+  return lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes, bot ? null : actor.looks?.skin, assets,
+    bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs));
+}
+
+/** The layers the room draws, in draw order: awake or in bed, one side of each eyes copy for the pose's first south-east frame. */
+function drawnLayers(look: ReturnType<typeof homeActorLook>, sleeping: boolean): string[] {
+  const action = sleeping ? 'sleep' : 'idle';
+  const shown = visibleLayers(look, action, `${action}/se/0`);
+  return (sleeping ? look.sleepLayers : look.layers).filter(id => shown.has(id));
 }
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -44,11 +55,13 @@ function sheet(path: string): Promise<HTMLImageElement> {
   return load;
 }
 
-/** The atlases a home actor draws from: the base one, and the looks atlas only when a tier gear layer is drawn. */
-function atlasesFor(actor: HomeActor, sleeping: boolean): string[] {
-  const look = homeActorLook(actor);
-  return actorAtlasKeys(assets).filter(key => key === assets.actors.gladiator.atlas
-    || (sleeping ? look.sleepLayers : look.layers).some(id => layerAtlas(id, assets) === key));
+/**
+ * The atlases a home actor draws from: the base one, the looks atlas only when a tier gear layer is drawn, and (2.0.4) the pets
+ * atlas only when a weapon skin, an eyes copy or dye boots are.
+ */
+export function atlasesFor(actor: HomeActor, sleeping: boolean, nowMs: number = Date.now()): string[] {
+  const layers = drawnLayers(homeActorLook(actor, nowMs), sleeping);
+  return actorAtlasKeys(assets).filter(key => key === assets.actors.gladiator.atlas || layers.some(id => layerAtlas(id, assets) === key));
 }
 
 function drawFrame(ctx: CanvasRenderingContext2D, image: CanvasImageSource, f: FrameRect, x: number, y: number) {
@@ -57,16 +70,19 @@ function drawFrame(ctx: CanvasRenderingContext2D, image: CanvasImageSource, f: F
 
 function drawGladiator(
   ctx: CanvasRenderingContext2D, sheets: ReadonlyMap<string, HTMLImageElement>, actor: HomeActor, at: TilePoint, sleeping: boolean,
+  nowMs: number, details: DyeDetails | null,
 ) {
-  const look = homeActorLook(actor);
-  const layers = sleeping ? look.sleepLayers : look.layers;
+  const look = homeActorLook(actor, nowMs);
+  const layers = drawnLayers(look, sleeping);
+  // A dyed layer is repainted (no tint) once the dye details are here; without them it is drawn undyed and tinted.
+  const dyes = details ? look.dyes : {};
   // Both source poses face SE. The home cot is mirrored so it runs down-left.
   const action = sleeping ? 'sleep' : 'idle';
   const scale = sleeping ? 1 : 0.75;
   const scratch = document.createElement('canvas');
   scratch.width = assets.pixelScale.actorWidth;
   scratch.height = assets.pixelScale.actorHeight;
-  const tint = scratch.getContext('2d');
+  const tint = scratch.getContext('2d', { willReadFrequently: true });
   if (!tint) return;
   ctx.save();
   ctx.translate(at.x, at.y);
@@ -75,10 +91,12 @@ function drawGladiator(
   for (const id of layers) {
     const key = layerAtlas(id, assets);
     const image = sheets.get(key);
-    const frame = assets.atlases[key].frames[[id, action, 'se', 0].join('/')];
+    const name = [atlasLayer(id), action, 'se', 0].join('/');
+    const frame = assets.atlases[key].frames[name];
     if (!image || !frame) continue;
-    const layerTint = tintKeys.get(id);
-    if (!layerTint) {
+    const color = Object.hasOwn(dyes, atlasLayer(id)) ? dyes[atlasLayer(id)] : null;
+    const layerTint = layerTintKey(id, dyes);
+    if (!layerTint && !color) {
       drawFrame(ctx, image, frame, 0, 0);
       continue;
     }
@@ -86,6 +104,16 @@ function drawGladiator(
     tint.globalCompositeOperation = 'source-over';
     tint.clearRect(0, 0, frame.w, frame.h);
     tint.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+    if (color && details) {
+      // The review sheet's palette swap on the fresh crop (2.0.4), before any tint: a dyed layer takes none.
+      const pixels = tint.getImageData(0, 0, frame.w, frame.h);
+      applyDye(pixels.data, name, color, assets.actors.gladiator.dyes, details);
+      tint.putImageData(pixels, 0, 0);
+    }
+    if (!layerTint) {
+      ctx.drawImage(scratch, 0, 0, frame.w, frame.h, -frame.anchorX, -frame.anchorY, frame.w, frame.h);
+      continue;
+    }
     tint.globalCompositeOperation = 'multiply';
     tint.fillStyle = '#' + look.tint[layerTint].toString(16).padStart(6, '0');
     tint.fillRect(0, 0, frame.w, frame.h);
@@ -105,12 +133,16 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
   const canvas = useRef<HTMLCanvasElement>(null);
   const actor = tier ? visitor ?? sleeper : null;
   const sleeping = Boolean(actor && !visitor);
+  // 2.0.4: the room draws the worn dyes until their end (it is drawn again then).
+  const nowMs = useDyeClock([actor?.looks]);
   useEffect(() => {
     let live = true;
     const draw = async () => {
-      const [image, sheets] = await Promise.all([
+      const dyed = !!actor && Object.keys(homeActorLook(actor, nowMs).dyes).length > 0;
+      const [image, sheets, details] = await Promise.all([
         sheet(roomAtlas.image),
-        actor ? Promise.all(atlasesFor(actor, sleeping).map(async key => [key, await sheet(assets.atlases[key].image).catch(() => null)] as const)) : null,
+        actor ? Promise.all(atlasesFor(actor, sleeping, nowMs).map(async key => [key, await sheet(assets.atlases[key].image).catch(() => null)] as const)) : null,
+        dyed ? loadDyeDetails('/assets/').catch(() => null) : null,
       ]);
       const gladiators = sheets && new Map(sheets.filter((entry): entry is readonly [string, HTMLImageElement] => entry[1] !== null));
       if (!live) return;
@@ -132,14 +164,14 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
       }));
       if (actor && gladiators?.has(assets.actors.gladiator.atlas)) {
         const point = sleeping ? room.sleep : room.visitor;
-        pieces.push({ depth: point.y, draw: () => drawGladiator(ctx, gladiators, actor, point, sleeping) });
+        pieces.push({ depth: point.y, draw: () => drawGladiator(ctx, gladiators, actor, point, sleeping, nowMs, details) });
       }
       pieces.sort((a, b) => a.depth - b.depth);
       for (const piece of pieces) piece.draw();
     };
     void draw().catch(() => { /* The room's accessible controls and trophy list remain available. */ });
     return () => { live = false; };
-  }, [tier, placements, actor, sleeping]);
+  }, [tier, placements, actor, sleeping, nowMs]);
 
   return <canvas ref={canvas} width={room.width} height={room.height} aria-hidden="true"
     data-testid="home-room-art" data-tier={tier} data-actor={actor ? sleeping ? 'sleep' : 'visitor' : undefined}

@@ -18,8 +18,10 @@ import type { ExpeditionSceneState } from './expedition-stage';
 import { REPLAY_OUTRO_MS, createReplayController, type ReplayController } from './replay';
 import { frameIndex, planStage, stageAt, type LabelPose, type StageLayout, type StagePlan } from './battle-stage';
 import { gladiatorPose, journeyMap, type GladiatorPose } from './expedition-path';
-import { shownLayers, spriteLayers } from './actors';
-import { actorAtlasKeys, layerAtlas } from './gear-looks';
+import type { DyeId } from '@domain/dyes';
+import { visibleLayers } from './actors';
+import { dyeDetailsNow, keepDyeDetails, type DyeDetails } from './dye-swap';
+import { drawsDye, dyesDrawn, heroSprites, heroTextures, loadLookArt, lookArtReady, lookAtlasKeys, releaseHero, sameLook, type HeroLayer } from './look-art';
 import { clearOfLabel, creatureMode, fightCreatureAlpha, type LabelBox } from './expedition-creatures';
 import { ZOOM_STEP } from './camera';
 import { worldToScreen, type Rect } from './iso';
@@ -31,8 +33,12 @@ type Container = PhaserNS.GameObjects.Container;
 type Text = PhaserNS.GameObjects.Text;
 
 export type ExpeditionEnvironment = Exclude<MapId, 'camp'>;
-/** How the gladiator is drawn outside fights: gladiator layers in draw order and the player's tints. */
-export type GladiatorLook = { key: string; name: string; layers: string[]; sleepLayers: string[]; tint: { skin: number; cloth: number; hair: number } };
+/**
+ * How the gladiator is drawn outside fights: gladiator layers in draw order, the player's tints and (2.0.4) the running dyes by atlas
+ * layer (`lookFor` with `activeExtras` at the host's dye clock: the host hands a new look when a dye ends).
+ */
+export type GladiatorLook = { key: string; name: string; layers: string[]; sleepLayers: string[]; tint: { skin: number; cloth: number; hair: number };
+  dyes?: Readonly<Record<string, DyeId>> };
 
 export type ExpeditionSceneDeps = {
   manifest: AssetManifest;
@@ -71,6 +77,8 @@ export type ExpeditionDebugState = {
   gladiator: { x: number; y: number; action: string; animation: string; frames: string[]; layers: string[];
     /** Every sprite the hero has (shown or not), and how many times it was built: armor hides and shows without a rebuild. */
     sprites: string[]; builds: number; tint: GladiatorLook['tint']; facing: Direction;
+    /** 2.0.4: the dye colors drawn now by atlas layer, and the texture each sprite draws from. */
+    dyes: Record<string, DyeId>; textures: string[];
     depth: number; screenX: number; screenY: number; scaleX: number; visible: boolean; alpha: number; labelVisible: boolean; walking: boolean;
     /** The name over the gladiator: `x` its centre, `y` its bottom edge. */
     labelBox: LabelBox } | null;
@@ -96,6 +104,8 @@ export type ExpeditionSceneHandle = {
 };
 
 const BG = 0x1f3326;
+/** The loader key of the dye details (2.0.4). */
+const DYE_DETAILS = 'dye-details';
 /** Opening and reset zoom: one actor fills more of the view than in the busy camp. */
 const DEFAULT_ZOOM = ZOOM_STEP ** 2;
 /** A waiting creature's depth offset: the fight draws its right-hand fighter at rest at `y + (10 + 1) / 100` (battle-stage). */
@@ -144,7 +154,9 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
   let reducedMotion = !!deps.reducedMotion;
   let look = deps.look;
   let layer: MapLayer | null = null;
-  let hero: { container: Container; layers: { id: string; sprite: Sprite }[]; label: Text; shown: string } | null = null;
+  let hero: { container: Container; layers: HeroLayer[]; label: Text; shown: ReadonlySet<string> | null } | null = null;
+  /** 2.0.4: the dye details, once loaded (a dyed layer is drawn undyed until then). */
+  let details: DyeDetails | null = dyeDetailsNow(deps.assetBase);
   let builds = 0;
   let creature: { container: Container; sprite: Sprite; creatureId: string } | null = null;
   const waiters: Waiter[] = [];
@@ -172,12 +184,15 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
     }
 
     preload() {
-      const keys = new Set([...actorAtlasKeys(manifest), 'creatures', 'effects', map.tilesAtlas, map.propsAtlas]);
+      // The pets atlas (weapon skins, eyes, dye boots) and the dye details only for a look that draws them (2.0.4).
+      const keys = new Set([...lookAtlasKeys(manifest, [look]), 'creatures', 'effects', map.tilesAtlas, map.propsAtlas]);
       for (const key of keys) {
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);
       }
-      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => this.fail('assets', `could not load ${file.key}`));
+      if (!details && drawsDye(look)) this.load.json(DYE_DETAILS, `${deps.assetBase}${gladiator.dyes.details}`);
+      // Missing dye details leave the dyes undrawn; any other missing art fails the scene.
+      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => { if (file.key !== DYE_DETAILS) this.fail('assets', `could not load ${file.key}`); });
     }
 
     create() {
@@ -185,6 +200,10 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
       try {
         this.cameras.main.setBackgroundColor(BG);
         layer = createMapLayer(P, this, manifest, map);
+        if (!details && this.cache.json.exists(DYE_DETAILS)) {
+          details = this.cache.json.get(DYE_DETAILS) as DyeDetails;
+          keepDyeDetails(deps.assetBase, details);
+        }
         this.buildHero();
         this.buildWaiters();
         camera.start(worldToScreen(journey.points.start.x + 0.5, journey.points.start.y + 0.5));
@@ -204,27 +223,40 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
 
     buildHero() {
       // One sprite for every layer the gladiator wears awake or asleep (the hair sits under head gear); `showLayers` toggles them.
-      const layers = spriteLayers(look).map(id => {
-        const sprite = this.add.sprite(0, 0, layerAtlas(id, manifest), `${id}/idle/se/0`);
-        const key = gladiator.layers.find(l => l.id === id)?.tint;
-        if (key) sprite.setTint(look.tint[key]);
-        return { id, sprite };
-      });
+      // A dyed layer draws from its dyed texture; the old hero's textures are let go after the new one holds its own.
+      const layers = heroSprites(this, manifest, look, details);
       const container = this.add.container(0, 0, layers.map(l => l.sprite));
       const label = this.nameLabel(look.name);
-      if (hero) { hero.container.destroy(); hero.label.destroy(); }
-      hero = { container, layers, label, shown: '' };
+      if (hero) {
+        const textures = heroTextures(hero.layers);
+        hero.container.destroy(); hero.label.destroy();
+        releaseHero(this, textures);
+      }
+      hero = { container, layers, label, shown: null };
       builds += 1;
       last = { ...last, animation: '', frames: [] };
     }
 
-    /** Shows the sprites of the layers for `action` (the sleeping look while it sleeps); the sprites are never rebuilt. */
-    showLayers(action: string) {
+    /**
+     * A new look: drawn at once when its art is here, else once its atlases (the pets atlas) and dye details have loaded, the old
+     * look staying until then.
+     */
+    restyleHero() {
+      const target = look;
+      if (lookArtReady(this, manifest, target, details)) { this.buildHero(); return; }
+      void loadLookArt(this, manifest, deps.atlasData, deps.assetBase, target).then(loaded => { details ??= loaded; }, () => { /* Draw what loaded. */ })
+        .then(() => { if (live() && look === target) this.buildHero(); });
+    }
+
+    /**
+     * Shows the sprites of the layers for `action` (the sleeping look while it sleeps) at the body frame `frame` (an eyes look shows
+     * its weapon and shield behind or in front as the pose turns); the sprites are never rebuilt.
+     */
+    showLayers(action: string, frame: string) {
       if (!hero) return;
-      const shown = shownLayers(look, action);
-      const key = [...shown].join('+');
-      if (key === hero.shown) return;
-      hero.shown = key;
+      const shown = visibleLayers(look, action, frame);
+      if (shown === hero.shown) return;
+      hero.shown = shown;
       for (const l of hero.layers) l.sprite.setVisible(shown.has(l.id));
     }
 
@@ -331,21 +363,21 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
       if (pose) {
         const feet = worldToScreen(pose.x, pose.y);
         if (staged && fighting) {
-          this.showLayers('fight');
           const f = staged.fighters[0];
           const name = manifest.animations[f.animation].frames[f.frame];
-          this.setHeroFrames(f.animation, hero.layers.map(l => name.replace(/^body\//, `${l.id}/`)), f.flip);
+          this.showLayers('fight', name.replace(/^body\//, ''));
+          this.setHeroFrames(f.animation, hero.layers.map(l => name.replace(/^body\//, `${l.prefix}/`)), f.flip);
           hero.container.setPosition(f.x + staged.shake.x, f.y + staged.shake.y).setDepth(f.y + f.depth / 100);
         } else {
           const action = pose.action === 'fight' ? 'idle' : pose.action;
-          this.showLayers(action);
           const dirs = gladiator.animations[action] ?? gladiator.animations.idle;
           const back = pose.facing === 'ne' || pose.facing === 'nw';
           const key = back && dirs.ne ? dirs.ne : dirs.se;
           const anim = manifest.animations[key];
           // The search cycle times its own crouch and look (expedition-path SEARCH_PATTERN); other loops run on the clock.
           const name = anim.frames[frameIndex(anim, pose.animMs ?? now)];
-          this.setHeroFrames(key, hero.layers.map(l => name.replace(/^body\//, `${l.id}/`)), pose.facing === 'sw' || pose.facing === 'nw');
+          this.showLayers(action, name.replace(/^body\//, ''));
+          this.setHeroFrames(key, hero.layers.map(l => name.replace(/^body\//, `${l.prefix}/`)), pose.facing === 'sw' || pose.facing === 'nw');
           hero.container.setPosition(feet.x, feet.y).setDepth(feet.y);
         }
         hero.label.setText(look.name).setPosition(hero.container.x, feet.y - 46);
@@ -446,10 +478,9 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
   const handle: ExpeditionSceneHandle = {
     setReducedMotion(reduced) { reducedMotion = reduced; },
     setLook(next) {
-      const changed = next.layers.join('+') !== look.layers.join('+') || next.sleepLayers.join('+') !== look.sleepLayers.join('+') || next.name !== look.name
-        || next.tint.skin !== look.tint.skin || next.tint.cloth !== look.tint.cloth || next.tint.hair !== look.tint.hair;
+      const changed = !sameLook({ ...next, key: '' }, { ...look, key: '' });
       look = next;
-      if (changed && live()) scene.buildHero();
+      if (changed && live()) scene.restyleHero();
     },
     dispose,
     debug() {
@@ -466,6 +497,7 @@ export function createExpeditionScene(P: Phaser, deps: ExpeditionSceneDeps): { s
           : { centerX: 0, centerY: 0, zoom: 1, worldView: { x: 0, y: 0, width: 0, height: 0 }, bounds: camera.bounds },
         gladiator: hero && pose ? {
           x: pose.x, y: pose.y, action: pose.action, animation: last.animation, frames: last.frames.filter((_, i) => hero!.layers[i]?.sprite.visible), layers: hero.layers.filter(l => l.sprite.visible).map(l => l.id), sprites: hero.layers.map(l => l.id), builds, tint: { ...look.tint },
+          dyes: { ...dyesDrawn(look, details) }, textures: heroTextures(hero.layers),
           facing: pose.facing, depth: hero.container.depth, screenX: hero.container.x, screenY: hero.container.y, scaleX: hero.container.scaleX,
           visible: hero.container.visible, alpha: hero.container.alpha, labelVisible: hero.label.visible, walking: pose.walking,
           labelBox: { x: hero.label.x, y: hero.label.y, width: hero.label.width, height: hero.label.height },

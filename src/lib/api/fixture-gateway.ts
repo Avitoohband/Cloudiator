@@ -10,6 +10,7 @@ import { RULES_V3 } from '@domain/rules-v3';
 import { RULES_V4 } from '@domain/rules-v4';
 import { DAY_MS } from '@domain/daily-reward';
 import type { GameGateway } from './gateway';
+import { wornExtrasOf } from './looks';
 import {
   AWAY_RESULTS_LIMIT, BOUTS_PAGE, GatewayReadError, HISTORY_PAGE, boutOf, historyEntryOf, nextBoutsCursor, ownRewardsOf, parseBoutsRead, parseDungeonFightRef, parseHistoryRead, parseMarketRead,
   parseOwnRewardsRead, parseResultBoutsRead, parseResultsCursor, parseResultsSince, parseRestAfter, parseStandingOf, parseStandingsRead, type LastBout,
@@ -328,6 +329,8 @@ export function createFixtureGateway(options: { resting?: boolean; bag?: 'demo';
       return new Map(known.map(a => [a.gladiatorId, {
         appearance: validAppearance(a.appearance) ? a.appearance : null,
         skin: a.looks?.skin ?? null,
+        // 2.0.4: the worn extras, as the live read gives them.
+        ...(a.looks ? { extras: wornExtrasOf(a.looks) } : {}),
       }] as const));
     },
     // Whether a trip's next slot was a Rest (no network): true only for the Woodland sample, and a malformed argument is `unavailable`,

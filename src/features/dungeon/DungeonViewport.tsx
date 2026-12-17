@@ -93,7 +93,13 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
       const phaser = game.game;
       let campScene: typeof created.scene | null = null;
       let campInput: typeof current.current | null = null;
-      const campLook = () => module.dungeonLeaderLook(dungeon, current.current.departure, current.current.world, current.current.state.fight, current.current.snapshot, manifest);
+      // 2.0.4: the leader's look is judged again when one of its dyes ends (at least hourly).
+      let campRelookAt = Infinity;
+      const campLook = () => {
+        const { departure, world, state, snapshot } = current.current, now = Date.now();
+        campRelookAt = module.dungeonLeaderRelookAt(dungeon, departure, world, state.fight, snapshot, now) ?? Infinity;
+        return module.dungeonLeaderLook(dungeon, departure, world, state.fight, snapshot, manifest, now);
+      };
       const addCamp = () => {
         askedCamp = true;
         import('../../game/trip-camp-scene').then(camp => {
@@ -118,6 +124,7 @@ export function DungeonViewport({ dungeon, state, departure, world, vignette, re
             || next.snapshot !== campInput.snapshot) campHandle.setLook(campLook());
           campInput = next;
         }
+        if (campHandle && Date.now() >= campRelookAt) campHandle.setLook(campLook());
         if (!campScene || !campHandle?.ready()) return;
         const [active, idle] = next.vignette ? [campScene, created.scene] : [created.scene, campScene];
         if (idle.sys.isActive()) phaser.scene.sleep(idle);

@@ -1,0 +1,109 @@
+// 2.0.4 (Task 8, controller ruling 1): the map scenes and the home room load the `pets` atlas (weapon skins, equipment eyes, dye
+// boots: 3584 x 3584, about 49 MiB decoded) only when a look they draw needs it, and the dye details only for a running dye.
+// Phaser needs a browser, so each scene is built with a stub Phaser and its preload is run against a recording loader.
+import { describe, expect, it } from 'vitest';
+import type { WornExtras } from '@contracts/reads';
+import { CATALOG_V1 } from '@domain/catalog-v1';
+import { lookFor } from '@/game/actors';
+import { loadAssetManifest } from '@/game/assets';
+import { activeExtras, NO_EXTRAS } from '@/game/dye-looks';
+import { createExpeditionScene, type GladiatorLook } from '@/game/expedition-scene';
+import { createTripCampScene } from '@/game/trip-camp-scene';
+import { createDungeonScene } from '@/game/dungeon-scene';
+import { createSceneBridge } from '@/game/bridge';
+import { lookAtlasKeys, sameLook } from '@/game/look-art';
+import { atlasesFor } from '@/features/homes/HomeRoomArt';
+import { worldFixture } from '../fixtures/domain';
+
+const manifest = loadAssetManifest();
+const NOW = 1_800_000_000_000;
+const ID = 'a0000000-0000-4000-8000-000000000001';
+const SKIN: WornExtras = { weaponSkin: 'firebird-sword', showWeapon: false, showShield: false };
+const DYED: WornExtras = { armorDye: { color: 'gold', endsAtMs: NOW + 60_000 } };
+const look = (silhouettes: string[], worn?: WornExtras): GladiatorLook => ({ key: ID, name: 'Aster',
+  ...lookFor(null, ID, silhouettes, null, manifest, worn ? activeExtras(worn, NOW) : NO_EXTRAS) });
+const P = {
+  Scene: class { constructor(_config: unknown) {} },
+  Loader: { Events: { FILE_LOAD_ERROR: 'loaderror' } },
+} as unknown as typeof import('phaser');
+
+/** Runs a scene's preload against a loader that records what it asks for. */
+function preloaded(scene: unknown) {
+  const atlases: string[] = [], json: string[] = [];
+  Object.assign(scene as object, {
+    load: { atlas: (key: string) => atlases.push(key), json: (key: string) => json.push(key), on() {} },
+    textures: { exists: () => false },
+    cache: { json: { exists: () => false } },
+  });
+  (scene as { preload(): void }).preload();
+  return { atlases, json };
+}
+const sceneDeps = { manifest, atlasData: {}, assetBase: '/assets/', bridge: createSceneBridge(), reducedMotion: false, onReady() {}, onError() {} };
+
+describe('the pets atlas only for a look that needs it (2.0.4)', () => {
+  it('a plain look needs the gladiator and gear atlases; a weapon skin or dye boots add the pets atlas', () => {
+    expect(lookAtlasKeys(manifest, [look(['sword', 'heavy-armor'])])).toEqual(['gladiators', 'looks']);
+    expect(look(['sword'], SKIN).layers).toContain('skin-firebird-sword');
+    expect(lookAtlasKeys(manifest, [look(['sword'], SKIN)])).toEqual(['gladiators', 'looks', 'pets']);
+    const booted = look(['heavy-boots'], DYED);
+    expect(booted.layers.some(id => id.startsWith('dye-boots'))).toBe(true);
+    expect(lookAtlasKeys(manifest, [booted])).toContain('pets');
+    // A dye that has ended adds nothing.
+    expect(lookAtlasKeys(manifest, [lookFor(null, ID, ['heavy-boots'], null, manifest, activeExtras(DYED, NOW + 60_000))]))
+      .toEqual(['gladiators', 'looks']);
+  });
+
+  it('the expedition loads the pets atlas and the dye details only for a look that draws them', () => {
+    const run = (hero: GladiatorLook) => preloaded(createExpeditionScene(P, { ...sceneDeps, environment: 'woodland', state: () => null, look: hero }).scene);
+    const plain = run(look(['sword']));
+    expect(plain.atlases).toEqual(expect.arrayContaining(['gladiators', 'looks', 'creatures', 'effects']));
+    expect(plain.atlases).not.toContain('pets');
+    expect(plain.json).toEqual([]);
+    expect(run(look(['sword'], SKIN)).atlases).toContain('pets');
+    expect(run(look(['heavy-armor'], DYED)).json).toEqual(['dye-details']);
+  });
+
+  it('the trip camp loads the pets atlas and the dye details only for a look that draws them', () => {
+    const run = (hero: GladiatorLook) => preloaded(createTripCampScene(P, { ...sceneDeps, vignette: () => null, look: hero, following: true }).scene);
+    expect(run(look(['sword'])).atlases).not.toContain('pets');
+    expect(run(look(['sword'])).json).toEqual([]);
+    expect(run(look(['sword'], SKIN)).atlases).toContain('pets');
+    expect(run(look(['heavy-armor'], DYED)).json).toEqual(['dye-details']);
+  });
+
+  it('the dungeon loads the pets atlas and the dye details only when someone it draws needs them', () => {
+    const wolf = CATALOG_V1.dungeons['wolf-den'];
+    const run = (worn?: WornExtras) => {
+      const actor = { ...worldFixture.actors[0], name: 'Aster', equipmentSilhouettes: ['sword', 'heavy-armor'],
+        looks: { banner: null, pet: null, ...(worn ? { ...worn, armorDye: worn.armorDye ? { ...worn.armorDye, endsAtMs: Date.now() + 60_000 } : undefined } : {}) } };
+      const world = { ...worldFixture, actors: [actor] };
+      const state = { phase: 'travel', displayNowMs: 0, route: { from: 'start', to: 'encounter-1', then: 'fight', walkedMs: 0 }, fight: null, stages: [], party: [] };
+      const input = () => ({ state, departure: `Enter ${wolf.name} with Aster`, world, replay: false, paused: false, reduced: false }) as never;
+      return preloaded(createDungeonScene(P, { ...sceneDeps, dungeon: wolf, input }).scene);
+    };
+    const plain = run();
+    expect(plain.atlases).toEqual(expect.arrayContaining(['gladiators', 'looks', 'creatures', 'effects']));
+    expect(plain.atlases).not.toContain('pets');
+    expect(plain.json).toEqual([]);
+    expect(run(SKIN).atlases).toContain('pets');
+    expect(run(DYED).json).toEqual(['dye-details']);
+  });
+
+  it('the home room loads the pets atlas only for a weapon skin or dye boots it draws', () => {
+    const actor = (silhouettes: string[], looks?: WornExtras) => ({ gladiatorId: ID, appearance: null, equipmentSilhouettes: silhouettes as never[],
+      looks: { banner: null, pet: null, ...looks } });
+    expect(atlasesFor(actor(['sword', 'heavy-armor']), false, NOW)).not.toContain('pets');
+    expect(atlasesFor(actor(['sword'], SKIN), false, NOW)).toContain('pets');
+    expect(atlasesFor(actor(['heavy-boots'], DYED), false, NOW)).toContain('pets');
+    expect(atlasesFor(actor(['heavy-boots'], DYED), false, NOW + 60_000)).not.toContain('pets');
+    // A Ludus Nimbus bot wears no extras.
+    expect(atlasesFor({ ...actor(['sword'], SKIN), botTeam: 'ludus-nimbus' as const }, false, NOW)).not.toContain('pets');
+  });
+
+  it('a scene restyles its hero when the dyes change, and only then', () => {
+    const dyed = look(['heavy-armor'], DYED);
+    expect(sameLook(dyed, look(['heavy-armor'], DYED))).toBe(true);
+    expect(sameLook(dyed, look(['heavy-armor']))).toBe(false);
+    expect(sameLook(dyed, { ...dyed, dyes: { ...dyed.dyes, accent: 'black' } })).toBe(false);
+  });
+});

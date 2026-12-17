@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BattleAction, BattleLog, RevealedCombatant } from '@contracts/events';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { decodePng } from '../../assets/source/tools/png.mjs';
 import { loadAssetManifest } from '@/game/assets';
 import { CLOTH_COLOURS, HAIR_COLOURS, SKIN_TONES, type Appearance } from '@domain/appearance';
-import { lookFor, planActorRoutine } from '@/game/actors';
+import { eyeShownLayers, lookFor, planActorRoutine } from '@/game/actors';
+import type { WornExtras } from '@contracts/reads';
 import { LABEL_BASE, NPC_CLOTH, backdropFor, creatureFor, fighterLook, planStage, stageAt, stageLayout, type StageFrame, type StageLayout } from '@/game/battle-stage';
 import { REPLAY_OUTRO_MS } from '@/game/replay';
 import { FIXTURE_BATTLE_LOGS } from '../fixtures/battles';
@@ -381,4 +382,59 @@ it('lifts a heal label above the blow that triggered it (health potion)', () => 
   const both = stageAt({ ...plan, labels: [...plan.labels.filter(label => label !== heal), blow, heal].sort((a, b) => a.start - b.start || a.sequence - b.sequence) }, heal.start, layout).labels;
   const drink = both.find(label => label.kind === 'heal')!, hit = both.find(label => label.sequence === blow.sequence)!;
   expect(drink.y).toBe(hit.y - 28);
+});
+
+describe('2.0.4 dyes and eyes in replays (Task 8)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('the replay stage draws a fighter with dyes until its end', () => {
+    vi.useFakeTimers();
+    const log = FIXTURE_BATTLE_LOGS.pvp;
+    const first = log.participants[0].gladiatorId!;
+    const end = 1_800_000_000_000;
+    const extras: WornExtras = { weaponSkin: null, armorDye: { color: 'gold', endsAtMs: end }, weaponDye: { color: 'black', endsAtMs: end + 1000 }, showWeapon: false, showShield: false };
+    const looks = new Map([[first, { appearance: null, skin: null, extras }]]);
+    const dyeOf = (plan: ReturnType<typeof planStage>) => Object.fromEntries(plan.looks[0].layers.filter(l => l.dye).map(l => [l.id, l.dye]));
+    vi.setSystemTime(end - 1);
+    const before = planStage(log, manifest, looks);
+    // Sword, round shield, helmet and light armor: the armor dye on the helmet, crest, armor, accent and shield; the weapon dye on the sword.
+    expect(dyeOf(before)).toEqual({ 'head-helmet': 'gold', 'head-helmet-crest': 'gold', 'armor-light': 'gold', accent: 'gold', 'offhand-shield': 'gold', 'weapon-sword': 'black' });
+    // A dyed layer takes no tint; the next end is when the stage re-plans.
+    expect(before.looks[0].layers.filter(l => l.dye).every(l => l.tint === null)).toBe(true);
+    expect(before.dyeEndsAtMs).toBe(end);
+    // The other fighter (no extras) is drawn as before.
+    expect(before.looks[1]).toEqual(planStage(log, manifest).looks[1]);
+    vi.setSystemTime(end);
+    const after = planStage(log, manifest, looks);
+    expect(dyeOf(after)).toEqual({ 'weapon-sword': 'black' });
+    expect(after.looks[0].layers.find(l => l.id === 'accent')!.tint).toBe(planStage(log, manifest).looks[0].layers.find(l => l.id === 'accent')!.tint);
+    expect(after.dyeEndsAtMs).toBe(end + 1000);
+    vi.setSystemTime(end + 1000);
+    const ended = planStage(log, manifest, looks);
+    expect(dyeOf(ended)).toEqual({});
+    expect(ended.dyeEndsAtMs).toBeNull();
+    // Only the look changes: the same windows, effects and labels at every moment.
+    expect({ ...ended, looks: null, dyeEndsAtMs: null }).toEqual({ ...before, looks: null, dyeEndsAtMs: null });
+  });
+
+  it('stages the eyes over a full-body skin by atlas layer, one side per frame, with the same timing', () => {
+    const log = FIXTURE_BATTLE_LOGS.pvp;
+    const first = log.participants[0].gladiatorId!;
+    const extras: WornExtras = { weaponSkin: null, showWeapon: true, showShield: true };
+    const plan = planStage(log, manifest, new Map([[first, { appearance: null, skin: 'ashroad-ronin', extras }]]), 0);
+    const ids = plan.looks[0].layers.map(l => l.id);
+    expect(ids.some(id => id.startsWith('front:'))).toBe(true);
+    const layout = stageLayout(manifest, 960, 372);
+    for (const ms of [0, 1_500, 4_000, log.durationMs + 2_000]) {
+      const frame = stageAt(plan, ms, layout);
+      const fighter = frame.fighters[0];
+      const suffix = manifest.animations[fighter.animation].frames[fighter.frame].slice('body/'.length);
+      const shown = eyeShownLayers(ids, suffix);
+      expect(fighter.visible, `${ms}`).toEqual(ids.map(id => shown.has(id)));
+      expect(fighter.frames.every(name => !name.includes(':')), `${ms}`).toBe(true);
+      fighter.frames.forEach((name, k) => expect(manifest.atlases[plan.looks[0].layers[k].atlas].frames[name], name).toBeDefined());
+    }
+    // Cosmetics never change the timing.
+    expect(plan.windows).toEqual(planStage(log, manifest).windows);
+  });
 });

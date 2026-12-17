@@ -49,13 +49,30 @@ test('reads the looks of several gladiators in one public read of the actor proj
   const looks = await readLooks(client, [ASTER, VARRO, CASSIA]);
   expect(requests).toHaveLength(1);
   expect(requests[0].table).toBe('world_actor_reads');
-  expect(requests[0].query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin');
+  expect(requests[0].query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin,looks:actor->looks');
   expect(requests[0].query.get('gladiator_id')).toBe(`in.(${ASTER},${VARRO},${CASSIA})`);
   expect(looks).toBeInstanceOf(Map);
   expect(looks.get(ASTER)).toEqual({ appearance: FEMALE, skin: null });
   expect(looks.get(VARRO)).toEqual({ appearance: null, skin: null });
   // A gladiator the projection does not know is absent, so the replay draws it as legacy.
   expect(looks.has(CASSIA)).toBe(false);
+});
+
+test('reads each fighter\'s worn extras for the replay (2.0.4), and none from an older projection', async () => {
+  const { client } = api(() => json([
+    { gladiator_id: ASTER, appearance: FEMALE, skin: null, looks: { banner: null, pet: null, skin: null, weaponSkin: 'firebird-sword',
+      armorDye: { color: 'gold', endsAtMs: 1_800_000_000_000 }, weaponDye: { color: 'not-a-color', endsAtMs: 1 }, showWeapon: false, showShield: true } },
+    { gladiator_id: VARRO, appearance: null, skin: 'ashroad-ronin', looks: { banner: null, pet: null, skin: 'ashroad-ronin', weaponSkin: 'unknown-skin', showWeapon: true, showShield: false } },
+    { gladiator_id: CASSIA, appearance: null, skin: null },
+  ]));
+  const looks = await readLooks(client, [ASTER, VARRO, CASSIA]);
+  // Parsed as any public look (wornExtrasOf): an unknown color drops that dye, an unknown weapon skin reads null.
+  expect(looks.get(ASTER)).toEqual({ appearance: FEMALE, skin: null,
+    extras: { weaponSkin: 'firebird-sword', armorDye: { color: 'gold', endsAtMs: 1_800_000_000_000 }, showWeapon: false, showShield: true } });
+  expect(looks.get(VARRO)).toEqual({ appearance: null, skin: 'ashroad-ronin', extras: { weaponSkin: null, showWeapon: true, showShield: false } });
+  // An older projection has no looks object: no extras, so the replay draws today's look.
+  expect(looks.get(CASSIA)).toEqual({ appearance: null, skin: null });
+  expect(looks.get(CASSIA)).not.toHaveProperty('extras');
 });
 
 test('keeps a configured skin with no saved appearance and falls back for an invalid skin', async () => {

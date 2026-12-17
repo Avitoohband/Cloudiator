@@ -15,10 +15,13 @@ import type { BattleLog, RevealedTimeline } from '@contracts/events';
 import { campCombatPriority, createReplaySoundCursor, type CombatCue } from '../features/audio/replay-sound';
 import type { ActionId, AnimationDef, AssetManifest, Direction, MapData, TilePoint } from './assets';
 import { campAtlasKeys } from './assets';
-import { layerAtlas } from './gear-looks';
+import type { DyeId } from '@domain/dyes';
+import { dyeWait, nextDyeEndMs } from './dye-looks';
+import { dyeDetailsNow, keepDyeDetails, loadDyeDetails, type DyeDetails } from './dye-swap';
+import { dyedTextureCount, layerTexture, releaseTextures } from './dye-textures';
 import { petPose, type PetPose } from './pets';
 import { titleById } from '@domain/titles';
-import { campActorTag, layersFor, layoutCamp, shownLayers, spriteLayers, type Placement } from './actors';
+import { atlasLayer, campActorTag, layerTintKey, layersFor, layoutCamp, planActorRoutine, spriteLayers, visibleLayers, type Placement } from './actors';
 import { ARENA_REVEAL_MS } from './arena-stage';
 import {
   ARENA_GATE, ARENA_JOG_PACE, arenaRings, campArenaFights, fightStatus, hasArenaTimeline, updateRingSchedule, type ArenaRing, type CampFight, type FightStatus, type RingSlot, type RingSpot,
@@ -115,6 +118,8 @@ export type CampSceneHandle = {
   screenOf(id: string): Point | null;
   /** The layers an actor is drawn with and the texture each one is on (fixture tests); null when it is not placed. */
   actorLayers(id: string): { id: string; texture: string }[] | null;
+  /** 2.0.4: the generated dyed textures the game holds now (one per dyed layer and color; the phone memory check). */
+  dyeTextureCount(): number;
 };
 
 export type CampDebugActor = {
@@ -122,6 +127,8 @@ export type CampDebugActor = {
   zone: string | null; location: string | null; action: string; frame: string;
   /** The layers drawn now (visible sprites); `sprites` counts every sprite it has, shown or not. */
   layers: string[]; sprites: number; tint: { skin: number; cloth: number; hair: number } | null;
+  /** 2.0.4: the dye colors drawn now, by atlas layer (empty before the dye details load, and for anyone undyed). */
+  dyes: Record<string, DyeId>;
   visible: boolean; depth: number; walking: boolean;
   /** Mirrored to face south-west (or west in a ring). */
   flip: boolean;
@@ -242,10 +249,11 @@ type ActorView = {
   kind: 'player' | 'npc' | 'arena-npc';
   name: string;
   container: Container;
-  layers: { id: string; sprite: Sprite }[];
+  /** Each layer's id, the atlas layer its frames are named by (an eyes copy draws its atlas layer's frames) and its sprite. */
+  layers: { id: string; prefix: string; sprite: Sprite }[];
   look: string;
-  /** The layer ids shown now (joined), so a change of action toggles the sprites once. */
-  shown?: string;
+  /** The layers shown now (`visibleLayers`, the same set object while nothing changes), so the sprites are toggled once. */
+  shown?: ReadonlySet<string> | null;
   label: PhaserNS.GameObjects.Text;
   /** The worn title (a known id's name) in gold over the name, or null; players only. */
   titleLabel?: PhaserNS.GameObjects.Text | null;
@@ -310,8 +318,15 @@ function frameIndex(anim: AnimationDef, t: number): number {
   return anim.frames.length - 1;
 }
 
-/** Everything that draws a player: layers (equipment, body, hair style) and colours, so a new chosen look restyles it (tested in camp.spec). */
-const lookKey = (p: Placement) => `${p.routine.layers.join('+')}|${p.routine.sleepLayers.join('+')}|${p.routine.tint.skin}|${p.routine.tint.cloth}|${p.routine.tint.hair}`;
+const NO_DYES: Readonly<Record<string, DyeId>> = Object.freeze({});
+/** The loader key of the dye details (2.0.4). */
+const DYE_DETAILS = 'dye-details';
+/**
+ * Everything that draws a player: layers (equipment, body, hair style), colours and (2.0.4) the dyes drawn, so a new chosen look,
+ * a dye's end or the dye details' arrival restyles it (tested in camp.spec). `dyes` are the dyes drawn: none before the details load.
+ */
+const lookKey = (p: Placement, dyes: Readonly<Record<string, DyeId>>) => `${p.routine.layers.join('+')}|${p.routine.sleepLayers.join('+')}|${p.routine.tint.skin}|${p.routine.tint.cloth}|${p.routine.tint.hair}|${
+  Object.entries(dyes).map(([layer, color]) => `${layer}:${color}`).sort().join('+')}`;
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: PhaserNS.Scene; handle: CampSceneHandle } {
@@ -323,7 +338,16 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   const gladiator = manifest.actors.gladiator;
   const walkTilesPerSecond = gladiator.walk.tilesPerSecond;
   const WALK_SPEED = walkTilesPerSecond / 1000; // tiles per ms
-  const layerTint = new Map(gladiator.layers.map(l => [l.id, l.tint]));
+  /** 2.0.4: the dye details (the palette swap's per-pixel exceptions), once loaded; a dyed layer is drawn undyed until then. */
+  let dyeDetails: DyeDetails | null = dyeDetailsNow(deps.assetBase);
+  let dyeDetailsLoading = false;
+  /** When the camp plans its looks again: the next end of a placed gladiator's dye (checked at least hourly); Infinity with none. */
+  let relookAt = Infinity;
+  /** The dyes a routine draws now: none before the details load. */
+  const drawnDyes = (p: Placement) => (dyeDetails ? p.routine.dyes : NO_DYES);
+  const lookKeyOf = (p: Placement) => lookKey(p, drawnDyes(p));
+  /** The placed gladiators whose looks may carry a dye (a Ludus Nimbus bot wears no extras). */
+  const dyeLooks = (actors: readonly PublicActor[]) => actors.filter(a => !a.resting && a.botTeam !== 'ludus-nimbus').map(a => a.looks);
   const stations = map.zones.flatMap(z => z.stations);
   const gateStation = stations.find(s => s.kind === 'gate');
   if (!gateStation) throw new Error('camp map has no gate station');
@@ -442,7 +466,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);
       }
-      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => deps.onError('assets', `Could not load ${file.key}`));
+      // 2.0.4: the dye details only when someone in the camp wears a running dye (a later dye loads them then).
+      if (!dyeDetails && world && nextDyeEndMs(dyeLooks(world.actors), deps.now()) !== null) this.load.json(DYE_DETAILS, `${deps.assetBase}${gladiator.dyes.details}`);
+      // Missing dye details leave the dyes undrawn; any other missing art fails the camp.
+      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => { if (file.key !== DYE_DETAILS) deps.onError('assets', `Could not load ${file.key}`); });
     }
 
     create() {
@@ -453,6 +480,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         this.blockHiddenTiles();
         this.buildLights();
         ensureZzzTexture(this, manifest.palette);
+        if (!dyeDetails && this.cache.json.exists(DYE_DETAILS)) {
+          dyeDetails = this.cache.json.get(DYE_DETAILS) as DyeDetails;
+          keepDyeDetails(deps.assetBase, dyeDetails);
+        }
         // Large enough to cover the view at minimum zoom wherever the clamped camera sits.
         overlay = this.add.rectangle(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, bounds.width + 8000, bounds.height + 8000, 0xffffff, 0).setDepth(2_000_000);
         ring = this.add.ellipse(0, 0, 30, 14).setStrokeStyle(2, 0xffe48f).setVisible(false);
@@ -656,7 +687,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           this.talkTo(id);
         });
         views.set(id, {
-          id, kind: 'npc', name, container, layers: [{ id: 'npc', sprite }], look: '', label: this.makeLabel(name).setColor('#ffe48f'),
+          id, kind: 'npc', name, container, layers: [{ id: 'npc', prefix: 'npc', sprite }], look: '', label: this.makeLabel(name).setColor('#ffe48f'),
           x: 0, y: 0, action: 'idle', facing: 'se', offsetMs: 0, walk: null, placement: null, location: null,
           npcRoutine: routine, npcAnimations: npc.animations, npcLook: look, frame: '', flip: null, depth: NaN,
           torch: routine.evening?.torch ? this.glow(0, 0, HAND_TORCH.radius).setVisible(false) : null, torchSeed: index * 2.3,
@@ -686,13 +717,16 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       light.setAlpha(reducedMotion ? torch : torch * (0.88 + 0.12 * Math.sin(now / 170 + (v.torchSeed ?? 0))));
     }
 
-    playerSprites(placement: Placement): { id: string; sprite: Sprite }[] {
-      // One sprite per layer worn awake or asleep (hair sits under head gear); `syncLayers` shows the set for the action.
+    playerSprites(placement: Placement): { id: string; prefix: string; sprite: Sprite }[] {
+      // One sprite per layer worn awake or asleep (hair sits under head gear); `syncLayers` shows the set for the action and frame.
+      // A dyed layer draws from its generated dyed texture (held until the sprite goes) and takes no tint.
+      const dyes = drawnDyes(placement);
       return spriteLayers(placement.routine).map(id => {
-        const sprite = this.add.sprite(0, 0, layerAtlas(id, manifest), `${id}/idle/se/0`);
-        const key = layerTint.get(id);
+        const prefix = atlasLayer(id);
+        const sprite = this.add.sprite(0, 0, layerTexture(this, manifest, id, dyes, dyeDetails), `${prefix}/idle/se/0`);
+        const key = layerTintKey(id, dyes);
         if (key) sprite.setTint(placement.routine.tint[key]);
-        return { id, sprite };
+        return { id, prefix, sprite };
       });
     }
 
@@ -700,7 +734,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const layers = this.playerSprites(placement);
       const container = this.makeContainer(layers.map(l => l.sprite), actor.gladiatorId);
       const v: ActorView = {
-        id: actor.gladiatorId, kind: 'player', name: actor.name, container, layers, look: lookKey(placement),
+        id: actor.gladiatorId, kind: 'player', name: actor.name, container, layers, look: lookKeyOf(placement),
         label: this.makeLabel(actor.name), x: placement.x + 0.5, y: placement.y + 0.5, action: placement.action, facing: placement.facing,
         offsetMs: placement.routine.offsetMs, walk: null, placement, location: actor.location, frame: '', flip: null, depth: NaN,
         activityId: hasArenaTimeline(actor) ? actor.activityId : null, startsAtMs: actor.startsAtMs, arena: null, pose: null,
@@ -716,25 +750,70 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       return v;
     }
 
-    /** Public equipment or colours changed: swap the layer sprites in place. */
+    /**
+     * Public equipment, colours or dyes changed: swap the layer sprites in place. The new sprites take their textures before the
+     * old ones let go, so a dyed texture both share is kept, not built again.
+     */
     restyle(v: ActorView, placement: Placement) {
-      for (const l of v.layers) l.sprite.destroy();
+      const old = v.layers;
+      const textures = old.map(l => l.sprite.texture.key);
       v.layers = this.playerSprites(placement);
+      for (const l of old) l.sprite.destroy();
+      releaseTextures(this, textures);
       v.container.add(v.layers.map(l => l.sprite));
-      v.look = lookKey(placement);
+      v.placement = placement;
+      v.look = lookKeyOf(placement);
       v.frame = '';
-      v.shown = '';
+      v.shown = null;
       this.syncLayers(v);
     }
 
-    /** Shows the layers for what the gladiator does now (armor and helmet off in bed); sprites are toggled, never rebuilt. */
-    syncLayers(v: ActorView) {
+    /**
+     * Shows the layers for what the gladiator does now (armor and helmet off in bed) at the frame it is drawn with (`frame`, the
+     * layer-relative suffix; by default the frame drawn now): an eyes look shows its weapon and shield behind or in front as the
+     * pose turns. Sprites are toggled, never rebuilt.
+     */
+    syncLayers(v: ActorView, frame: string = v.pose ? v.pose.body.slice(v.pose.body.indexOf('/') + 1) : v.frame) {
       if (v.kind !== 'player' || !v.placement) return;
-      const shown = shownLayers(v.placement.routine, v.pose ? 'idle' : v.action);
-      const key = [...shown].join('+');
-      if (key === v.shown) return;
-      v.shown = key;
+      const shown = visibleLayers(v.placement.routine, v.pose ? 'idle' : v.action, frame);
+      if (shown === v.shown) return;
+      v.shown = shown;
       for (const l of v.layers) l.sprite.setVisible(shown.has(l.id));
+    }
+
+    /**
+     * 2.0.4: plans when the camp next looks again (a placed gladiator's next dye end, at least hourly), and loads the dye details
+     * the first time someone placed draws a dye.
+     */
+    planDyes(now: number) {
+      const wait = world ? dyeWait(nextDyeEndMs(dyeLooks(world.actors.filter(a => placements.has(a.gladiatorId))), now), now) : null;
+      relookAt = wait === null ? Infinity : now + wait;
+      if (dyeDetails || dyeDetailsLoading || ![...placements.values()].some(p => Object.keys(p.routine.dyes).length)) return;
+      dyeDetailsLoading = true;
+      void loadDyeDetails(deps.assetBase).then(details => {
+        dyeDetails = details;
+        dyeDetailsLoading = false;
+        if (live()) this.relook(deps.now());
+      }, () => { dyeDetailsLoading = false; /* No details: the dyes stay undrawn. */ });
+    }
+
+    /** A dye ended or the dye details arrived: each placed gladiator's look is planned again at `now`, and a changed one restyled. */
+    relook(now: number) {
+      relookAt = Infinity;
+      if (!world) return;
+      const slotIndex = world.slotIndex;
+      const actors = new Map(world.actors.map(a => [a.gladiatorId, a]));
+      for (const [id, placement] of placements) {
+        const actor = actors.get(id);
+        if (!actor) continue;
+        const next: Placement = { ...placement, routine: planActorRoutine(actor, slotIndex, manifest, now) };
+        placements.set(id, next);
+        const v = views.get(id);
+        if (v?.kind !== 'player') continue;
+        if (lookKeyOf(next) !== v.look) this.restyle(v, next);
+        else v.placement = next;
+      }
+      this.planDyes(now);
     }
 
     applyWorld(next: WorldSnapshot) {
@@ -742,9 +821,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       // The first world shows everyone where they are; later ones walk arrivals in from the gate.
       const initial = !worldApplied;
       worldApplied = true;
-      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, blocked, previous: placements, manifest });
-      placements = layout.placements;
       const now = deps.now();
+      const layout = layoutCamp(next.actors, map, next.slotIndex, { reserved, blocked, previous: placements, manifest, nowMs: now });
+      placements = layout.placements;
       const seen = new Set<string>();
       for (const actor of next.actors) {
         const placement = placements.get(actor.gladiatorId);
@@ -761,7 +840,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         }
         this.tagActor(existing, campActorTag(actor));
         this.syncTitle(existing, actor.title);
-        if (lookKey(placement) !== existing.look) this.restyle(existing, placement);
+        if (lookKeyOf(placement) !== existing.look) this.restyle(existing, placement);
         existing.placement = placement;
         existing.location = actor.location;
         existing.offsetMs = placement.routine.offsetMs;
@@ -785,6 +864,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       }
       awayCount = layout.away.length;
       arenaDirty = true;
+      this.planDyes(now);
       const focusId = initial ? deps.focusId?.() : null;
       const owner = focusId ? views.get(focusId) : undefined;
       if (owner) this.centerOnActor(owner);
@@ -811,7 +891,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
     removeView(v: ActorView) {
       pets.get(v.id)?.sprite.destroy(); pets.delete(v.id);
+      // A dyed texture nobody else draws goes with its last sprite.
+      const textures = v.layers.map(l => l.sprite.texture.key);
       v.container.destroy();
+      releaseTextures(this, textures);
       v.label.destroy();
       v.titleLabel?.destroy();
       v.marker?.destroy();
@@ -921,6 +1004,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     }
 
     tick(now: number, delta: number) {
+      // 2.0.4: a dye ended (or the hourly check is due): plan the looks again before drawing.
+      if (now >= relookAt) this.relook(now);
       const cam = this.cameras.main;
       const light = lightingAt(now);
       if (overlay && (light.overlayColor !== lastLight.color || light.overlayAlpha !== lastLight.alpha)) overlay.setFillStyle(light.overlayColor, light.overlayAlpha);
@@ -1003,11 +1088,11 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
           // A tag never covers a title: with one showing, the tag stands on the title's top edge.
           if (visible) v.marker.setPosition(s.x, s.y - (showTitle ? lift + v.label.displayHeight + title!.displayHeight : showLabel ? tagLift(v.label, lift) : lift));
         }
-        this.syncLayers(v);
         if (visible) {
           if (pose) this.applyPose(v, pose);
           else this.updateFrames(v, now);
         }
+        this.syncLayers(v);
       }
       this.updatePets(now);
       this.pollHover();
@@ -1417,9 +1502,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       if (old) this.removeView(old);
       const look = fighterLook(p, manifest);
       const layers = look.layers.map(l => {
-        const sprite = this.add.sprite(0, 0, l.atlas, `${l.id}/idle/se/0`);
+        const prefix = atlasLayer(l.id);
+        const sprite = this.add.sprite(0, 0, l.atlas, `${prefix}/idle/se/0`);
         if (l.tint !== null) sprite.setTint(l.tint);
-        return { id: l.id, sprite };
+        return { id: l.id, prefix, sprite };
       });
       const container = this.makeContainer(layers.map(l => l.sprite), id);
       const entrant = fight.fighters[1 - side];
@@ -1443,7 +1529,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     /** Draws a fight pose: every layer shows the logged action's frame. */
     applyPose(v: ActorView, pose: Pose) {
       if (pose.body !== v.frame) {
-        for (const l of v.layers) l.sprite.setFrame(pose.body.replace(/^body\//, `${l.id}/`));
+        for (const l of v.layers) l.sprite.setFrame(pose.body.replace(/^body\//, `${l.prefix}/`));
         v.frame = pose.body;
       }
       if (pose.flip !== v.flip) { v.container.setScale(pose.flip ? -1 : 1, 1); v.flip = pose.flip; }
@@ -1507,7 +1593,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const { frame, flip } = frameFor(v, now);
       if (frame !== v.frame) {
         if (v.kind === 'npc') v.layers[0].sprite.setFrame(frame);
-        else for (const l of v.layers) l.sprite.setFrame(`${l.id}/${frame}`);
+        else for (const l of v.layers) l.sprite.setFrame(`${l.prefix}/${frame}`);
         v.frame = frame;
       }
       if (flip !== v.flip) { v.container.setScale(flip ? -1 : 1, 1); v.flip = flip; }
@@ -1837,8 +1923,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     debug() {
       const cam = live() ? scene.cameras.main : undefined;
       const now = deps.now();
-      // Read what is drawn for each gladiator's action now, even between two frames.
-      for (const v of views.values()) scene.syncLayers(v);
+      // Read what is drawn for each gladiator's action and frame now, even between two frames.
+      for (const v of views.values()) if (!v.pose && v.kind === 'player') scene.syncLayers(v, frameFor(v, now).frame); else scene.syncLayers(v);
       return {
         ready,
         disposed,
@@ -1853,6 +1939,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         actors: [...views.values()].map(v => ({
           id: v.id, kind: v.kind, name: v.name, x: v.x, y: v.y, zone: v.placement?.zone ?? null, location: v.location,
           action: v.action, frame: v.pose ? v.pose.body.slice(v.pose.body.indexOf('/') + 1) : frameFor(v, now).frame, layers: v.layers.filter(l => l.sprite.visible).map(l => l.id), sprites: v.layers.length, tint: v.placement ? { ...v.placement.routine.tint } : null,
+          dyes: v.placement && v.kind === 'player' ? { ...drawnDyes(v.placement) } : {},
           visible: v.container.visible, depth: v.container.depth, walking: !!v.walk,
           flip: v.flip ?? (v.facing === 'sw' || v.facing === 'nw'), marker: v.marker?.text ?? null,
           title: v.titleLabel ? { text: v.titleLabel.text, visible: v.titleLabel.visible, box: (() => { const b = v.titleLabel.getBounds(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })() } : null,
@@ -1904,6 +1991,9 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
     actorLayers(id) {
       const v = views.get(id);
       return v ? v.layers.map(l => ({ id: l.id, texture: l.sprite.texture.key })) : null;
+    },
+    dyeTextureCount() {
+      return live() ? dyedTextureCount(scene.game) : 0;
     },
   };
   return { scene, handle };

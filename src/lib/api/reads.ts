@@ -24,7 +24,7 @@ import { TOURNAMENT_BOUT_ID, TOURNAMENT_ID, tournamentRound } from '../tournamen
 import { parseLiveNotices, type LiveNotice } from '../../features/shell/notices';
 import { replayKept, tournamentEndsAtMs, tournamentReplayKept } from '../replay-retention';
 import { patchSortKey, type PatchEntry } from '../patch';
-import { ownerLooksOf, publicLooksOf } from './looks';
+import { ownerLooksOf, publicLooksOf, wornExtrasOf } from './looks';
 import type { ReplayLook } from '../../game/replay-looks';
 
 export class GatewayReadError extends Error {
@@ -434,17 +434,20 @@ export const MAX_LOOK_READ = 16;
  * (null for the legacy body) and an effective skin (null for normal gear). Both fields default to null if absent or invalid.
  * IDs are normalized before querying the UUID column. An unknown gladiator is absent from the map.
  * The worn title goes to `onTitles` from the same request. Replays use their saved normal-appearance fallback if the read fails.
+ * 2.0.4: the public looks object gives each fighter's worn extras (weapon skin, dyes with their end times, eyes), parsed as any
+ * public look (`wornExtrasOf`); a row without one (an older projection) has no extras, so the replay draws the look as before.
  */
 export async function readLooks(client: SupabaseClient, ids: readonly string[], onTitles?: (titles: Record<string, string | null>) => void): Promise<Map<string, ReplayLook>> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === 'string' && GLADIATOR_ID.test(id)).map(id => id.toLowerCase()))].slice(0, MAX_LOOK_READ);
   const looks = new Map<string, ReplayLook>();
   if (wanted.length === 0) return looks;
-  const rows = checked(await client.from('world_actor_reads').select('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin').in('gladiator_id', wanted)
-    .limit(wanted.length)) as unknown as { gladiator_id: string; appearance?: unknown; title?: unknown; skin?: unknown }[];
+  const rows = checked(await client.from('world_actor_reads').select('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin,looks:actor->looks').in('gladiator_id', wanted)
+    .limit(wanted.length)) as unknown as { gladiator_id: string; appearance?: unknown; title?: unknown; skin?: unknown; looks?: unknown }[];
   const titles: Record<string, string | null> = {};
   for (const row of rows) {
     const appearance = validAppearance(row.appearance) ? row.appearance : null;
-    looks.set(row.gladiator_id, { appearance, skin: isSkinId(row.skin) ? row.skin : null });
+    const extras = row.looks !== null && typeof row.looks === 'object' && !Array.isArray(row.looks) ? { extras: wornExtrasOf(row.looks) } : {};
+    looks.set(row.gladiator_id, { appearance, skin: isSkinId(row.skin) ? row.skin : null, ...extras });
     titles[row.gladiator_id] = knownTitleId(row.title);
   }
   // The same request carries the worn titles (Patch 1.7), so a replay page makes one read for both; an unknown id is no title.

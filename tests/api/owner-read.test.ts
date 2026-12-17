@@ -260,7 +260,7 @@ test('the looks read carries the worn titles in the same single request', async 
   const looks = await readLooks(client, [A.toUpperCase(), B, C, D, 'junk'], t => { titles = t; });
   expect(requests).toHaveLength(1);
   expect(requests[0].table).toBe('world_actor_reads');
-  expect(requests[0].query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin');
+  expect(requests[0].query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin,looks:actor->looks');
   expect(requests[0].query.get('gladiator_id')).toBe(`in.(${A},${B},${C},${D})`);
   expect([...looks.keys()]).toEqual([A, B, D]);
   expect([...looks.values()]).toEqual(Array(3).fill({ appearance: null, skin: null }));

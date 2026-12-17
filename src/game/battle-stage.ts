@@ -5,8 +5,10 @@
 // Because the picture is a function of the position alone, pause, seek, restart, skip and both
 // speeds always agree, and the frame rate never changes the result.
 import type { BattleAction, BattleLog, RevealedCombatant } from '@contracts/events';
+import type { DyeId } from '@domain/dyes';
 import type { AnimationDef, AssetManifest, CloseupTheme, EffectId } from './assets';
-import { equippedWeapon, layersFor, lookFor, tintFor } from './actors';
+import { atlasLayer, equippedWeapon, eyeShownLayers, layerTintKey, layersFor, lookFor, tintFor } from './actors';
+import { activeExtras, nextDyeEndMs } from './dye-looks';
 import { layerAtlas } from './gear-looks';
 import { replayLookOf, type LookMap } from './replay-looks';
 
@@ -28,11 +30,17 @@ const SHAKE_MS = 180;
 const FLASH_MS = 140;
 const ARROW_MS = 120;
 
+/**
+ * One drawn layer: its id (an eyes copy is `back:`/`front:` + its atlas layer), its multiply tint (null = untinted), its atlas and,
+ * for a layer drawn in a running dye (2.0.4), the color (from its generated dyed texture, untinted).
+ */
+export type StageLayer = { id: string; tint: number | null; atlas: string; dye?: DyeId };
+
 export type FighterLook = {
   kind: FighterKind;
   atlas: string;
-  /** Layers in draw order with their multiply tint (null = untinted). A creature has one layer, ''. */
-  layers: { id: string; tint: number | null; atlas: string }[];
+  /** Layers in draw order. A creature has one layer, ''. */
+  layers: StageLayer[];
   /** Manifest animation key of each combat action, facing se. */
   animations: Record<CombatAction, string>;
   creatureId: string | null;
@@ -67,26 +75,30 @@ export function creatureFor(p: RevealedCombatant, list: readonly Creature[]): Cr
 /**
  * How a participant is drawn. A gladiator uses the look `looks` holds for its id (`lookFor`, the camp's own function) or the
  * legacy look when there is none; an NPC fallback keeps its neutral steel grey and a creature its own art, whatever `looks` holds.
+ * 2.0.4: the look's weapon skin, eyes and the dyes still running at `nowMs` (a dyed layer takes no tint). Cosmetics only: the
+ * attack animation stays the equipped weapon's.
  */
-export function fighterLook(p: RevealedCombatant, manifest: AssetManifest, looks?: LookMap): FighterLook {
+export function fighterLook(p: RevealedCombatant, manifest: AssetManifest, looks?: LookMap, nowMs: number = Date.now()): FighterLook {
   const creature = creatureFor(p, manifest.actors.creatures);
   if (creature) {
     const animations = Object.fromEntries(COMBAT_ACTIONS.map(a => [a, creature.animations[a]!.se])) as Record<CombatAction, string>;
     return { kind: 'creature', atlas: creature.atlas, layers: [{ id: '', tint: null, atlas: creature.atlas }], animations, creatureId: creature.id, home: creature.expedition, lyingHeadX: /wolf/.test(creature.id) ? 10 : -16 };
   }
   const g = manifest.actors.gladiator;
-  const { appearance, skin } = replayLookOf(p.gladiatorId ? looks?.get(p.gladiatorId) : null);
-  const { layers: ids, tint } = p.gladiatorId
-    ? lookFor(appearance, p.gladiatorId, p.equipmentSilhouettes, p.botTeam === 'ludus-nimbus' ? null : skin, manifest)
-    : { layers: layersFor(p.equipmentSilhouettes), tint: { ...tintFor(p.id), cloth: NPC_CLOTH } };
-  const keyOf = new Map(g.layers.map(l => [l.id, l.tint]));
+  const { appearance, skin, extras } = replayLookOf(p.gladiatorId ? looks?.get(p.gladiatorId) : null);
+  const { layers: ids, tint, dyes } = p.gladiatorId
+    ? lookFor(appearance, p.gladiatorId, p.equipmentSilhouettes, p.botTeam === 'ludus-nimbus' ? null : skin, manifest, activeExtras(extras, nowMs))
+    : { layers: layersFor(p.equipmentSilhouettes), tint: { ...tintFor(p.id), cloth: NPC_CLOTH }, dyes: {} as Record<string, DyeId> };
   const weapon = equippedWeapon(p.equipmentSilhouettes);
   const variant = weapon ? g.attackVariants[weapon] : undefined;
   const animations = Object.fromEntries(COMBAT_ACTIONS.map(a => [a, g.animations[a === 'attack' && variant ? variant : a].se])) as Record<CombatAction, string>;
   return {
     kind: p.gladiatorId ? 'gladiator' : 'npc',
     atlas: g.atlas,
-    layers: ids.map(id => { const key = keyOf.get(id); return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, manifest) }; }),
+    layers: ids.map(id => {
+      const key = layerTintKey(id, dyes), layer = atlasLayer(id);
+      return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, manifest), ...(Object.hasOwn(dyes, layer) ? { dye: dyes[layer] } : {}) };
+    }),
     animations, creatureId: null, home: null, lyingHeadX: -16,
   };
 }
@@ -137,6 +149,8 @@ type LabelWindow = { sequence: number; target: 0 | 1; start: number; text: strin
 export type StagePlan = {
   log: BattleLog;
   looks: [FighterLook, FighterLook];
+  /** The earliest end of a dye the looks draw (2.0.4), when the scene plans the looks again; null with none. */
+  dyeEndsAtMs: number | null;
   windows: [Window[], Window[]];
   effects: EffectWindow[];
   labels: LabelWindow[];
@@ -158,8 +172,11 @@ export function frameIndex(anim: AnimationDef, t: number): number {
   return anim.frames.length - 1;
 }
 
-export function planStage(log: BattleLog, manifest: AssetManifest, appearances?: LookMap): StagePlan {
-  const looks: [FighterLook, FighterLook] = [fighterLook(log.participants[0], manifest, appearances), fighterLook(log.participants[1], manifest, appearances)];
+/** `nowMs` (2.0.4) is when the looks' dyes are judged; the stage is planned again at `dyeEndsAtMs`. Only the looks depend on it. */
+export function planStage(log: BattleLog, manifest: AssetManifest, appearances?: LookMap, nowMs: number = Date.now()): StagePlan {
+  const looks: [FighterLook, FighterLook] = [fighterLook(log.participants[0], manifest, appearances, nowMs), fighterLook(log.participants[1], manifest, appearances, nowMs)];
+  const extrasOf = (p: RevealedCombatant) => p.gladiatorId ? replayLookOf(appearances?.get(p.gladiatorId)).extras : undefined;
+  const dyeEndsAtMs = nextDyeEndMs(log.participants.slice(0, 2).map(extrasOf), nowMs);
   const index = (id: string): 0 | 1 => (log.participants[0].id === id ? 0 : 1);
   const anim = (key: string) => manifest.animations[key];
   const windows: [Window[], Window[]] = [[], []];
@@ -220,15 +237,17 @@ export function planStage(log: BattleLog, manifest: AssetManifest, appearances?:
   }
   for (const list of windows) list.sort((x, y) => x.start - y.start);
   effects.sort((x, y) => x.start - y.start);
-  return { log, looks, windows, effects, labels, criticals, animations: manifest.animations, effectAnimations: manifest.effects };
+  return { log, looks, dyeEndsAtMs, windows, effects, labels, criticals, animations: manifest.animations, effectAnimations: manifest.effects };
 }
 
 // ------------------------------------------------------------------ frames
 
 export type FighterPose = {
   index: 0 | 1; action: CombatAction; animation: string; frame: number;
-  /** Atlas frame per layer, in draw order. */
+  /** Atlas frame per layer, in draw order (an eyes copy draws its atlas layer's frame). */
   frames: string[]; atlas: string;
+  /** Per layer: shown at this frame. Only an eyes copy is ever hidden (the pose shows its back or its front side). */
+  visible: readonly boolean[];
   /** True for the right-hand fighter, mirrored to face sw. */
   flip: boolean; x: number; y: number; depth: number;
 };
@@ -260,6 +279,27 @@ function activeWindow(list: Window[], ms: number): Window | null {
   return best;
 }
 
+/**
+ * Per look and body frame (`body/<action>/<dir>/<i>`): which layers show (`eyeShownLayers`), cached; one shared all-shown list for
+ * a look without eyes. The canvas party replay uses it too.
+ */
+const VISIBLE = new WeakMap<FighterLook, { eyes: boolean; all: readonly boolean[]; byFrame: Map<string, readonly boolean[]> }>();
+export function visibleOf(look: FighterLook, bodyFrame: string): readonly boolean[] {
+  let entry = VISIBLE.get(look);
+  if (!entry) {
+    entry = { eyes: look.kind !== 'creature' && look.layers.some(l => atlasLayer(l.id) !== l.id), all: look.layers.map(() => true), byFrame: new Map() };
+    VISIBLE.set(look, entry);
+  }
+  if (!entry.eyes) return entry.all;
+  let shown = entry.byFrame.get(bodyFrame);
+  if (!shown) {
+    const ids = look.layers.map(l => l.id), on = eyeShownLayers(ids, bodyFrame.replace(/^body\//, ''));
+    shown = ids.map(id => on.has(id));
+    entry.byFrame.set(bodyFrame, shown);
+  }
+  return shown;
+}
+
 export function stageAt(plan: StagePlan, positionMs: number, layout: StageLayout, opts: { reducedMotion?: boolean } = {}): StageFrame {
   const ms = Math.max(0, positionMs);
   const reduced = !!opts.reducedMotion;
@@ -272,9 +312,9 @@ export function stageAt(plan: StagePlan, positionMs: number, layout: StageLayout
     // Idle loops run on the replay clock, offset so the two fighters breathe out of step.
     const frame = frameIndex(def, w ? ms - w.start : ms + i * 370);
     const name = def.frames[frame];
-    const frames = look.kind === 'creature' ? [name] : look.layers.map(l => name.replace(/^body\//, `${l.id}/`));
+    const frames = look.kind === 'creature' ? [name] : look.layers.map(l => name.replace(/^body\//, `${atlasLayer(l.id)}/`));
     const depth = w?.action === 'attack' ? 20 : 10 + i;
-    return { index: i, action: w ? w.action : 'idle', animation, frame, frames, atlas: look.atlas, flip: i === 1, x: layout.feet[i].x, y: layout.feet[i].y, depth } satisfies FighterPose;
+    return { index: i, action: w ? w.action : 'idle', animation, frame, frames, atlas: look.atlas, visible: visibleOf(look, name), flip: i === 1, x: layout.feet[i].x, y: layout.feet[i].y, depth } satisfies FighterPose;
   }) as [FighterPose, FighterPose];
 
   const effects: EffectPose[] = [];

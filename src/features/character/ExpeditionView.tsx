@@ -51,6 +51,8 @@ import type { ExpeditionEnvironment, GladiatorLook } from '../../game/expedition
 import { ExpeditionViewport } from '../../game/ExpeditionViewport';
 import { createSceneBridge } from '../../game/bridge';
 import { lookFor } from '../../game/actors';
+import { activeExtras } from '../../game/dye-looks';
+import { useDyeClock } from './useDyeClock';
 import { prefersReducedMotion } from '../../game/webgl';
 import { useLiveCombatSounds } from '../audio/useLiveCombatSounds';
 import { useLiveRewardSound } from '../audio/use-owner-sound';
@@ -414,10 +416,15 @@ export function ExpeditionView({ reads, activityId, fixture, startMinute = null,
   // The chosen look, from the same public actor the camp draws (the owner's own read when the world has not named them); a
   // gladiator whose look is not known, or never chosen, is drawn in the legacy look.
   const appearance = byActivity?.appearance ?? byId?.appearance ?? (isOwner ? owner?.appearance : null) ?? null;
+  // 2.0.4: the worn weapon skin and the dyes still running (a bot wears none); the dye clock hands a new look when a dye ends.
+  const actorLooks = byActivity ?? byId;
+  const worn = actorLooks?.botTeam === 'ludus-nimbus' ? undefined : actorLooks?.looks;
+  const dyeNow = useDyeClock([worn]);
+  const extras = useMemo(() => activeExtras(worn, dyeNow), [worn, dyeNow]);
   const look = useMemo<GladiatorLook>(() => ({
     key: gladiatorId ?? activityId, name: name ?? 'Gladiator',
-    ...lookFor(appearance, gladiatorId ?? activityId, silhouettes ? silhouettes.split('|') : []),
-  }), [activityId, appearance, gladiatorId, name, silhouettes]);
+    ...lookFor(appearance, gladiatorId ?? activityId, silhouettes ? silhouettes.split('|') : [], undefined, undefined, extras),
+  }), [activityId, appearance, gladiatorId, name, silhouettes, extras]);
 
   // The next slot: the owner's own current Rest from the trip's end says it was a Rest (and its stamina, the owner's only, while
   // it runs); anyone else's view asks the public results once per activity and gladiator, after the first read of a complete

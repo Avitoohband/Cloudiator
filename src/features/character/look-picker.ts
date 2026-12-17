@@ -4,8 +4,10 @@ import type { CSSProperties } from 'react';
 import {
   BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, randomAppearance, validAppearance, type Appearance, type BodyId, type HairId, type Swatch,
 } from '@domain/appearance';
+import type { DyeId } from '@domain/dyes';
 import rawManifest from '../../../public/assets/manifest.json';
-import { lookFor } from '../../game/actors';
+import { atlasLayer, eyeShownLayers, layerTintKey, lookFor } from '../../game/actors';
+import { NO_EXTRAS, type ActiveExtras } from '../../game/dye-looks';
 import { layerAtlas } from '../../game/gear-looks';
 import type { AssetManifest } from '../../game/assets';
 
@@ -103,22 +105,28 @@ export function lookFromDraft(value: unknown, random: () => number): Appearance 
   return validAppearance(value) ? { ...value } : randomAppearance(random);
 }
 
-/** One layer of the preview and the colour it is multiplied by (`null`: drawn as it is). */
-/** `atlas` is the manifest key of the atlas that holds the layer's frames (gear layers: the looks atlas). */
-export type PreviewLayer = { id: string; tint: number | null; atlas: string };
-const TINT_KEY = new Map((rawManifest as unknown as { actors: { gladiator: { layers: { id: string; tint?: 'skin' | 'cloth' | 'hair' }[] } } })
-  .actors.gladiator.layers.map(layer => [layer.id, layer.tint ?? null]));
+/**
+ * One layer of the preview and the colour it is multiplied by (`null`: drawn as it is). `atlas` is the manifest key of the atlas that holds the layer's frames (gear layers: the looks atlas; 2.0.4 weapon skins, eyes and
+ * dye boots: the pets atlas). `dye` (2.0.4) is the running color a dyed layer is drawn in, from its own generated frames and with no
+ * tint; an undyed layer has none. An eyes look names its weapon, grip, shield and sleeve as `back:`/`front:` copies (`frameLayers`).
+ */
+export type PreviewLayer = { id: string; tint: number | null; atlas: string; dye?: DyeId };
 
 /**
  * The layers a gladiator is drawn with, in manifest order: the camp's look (`lookFor`, the legacy look for a null appearance), its gear
- * from the silhouettes included, each tinted by the colour its manifest entry names, exactly as the scenes do. The `held` layer is left
- * out: it holds only what is carried and a sleeper's eye cover, and every idle frame of it is empty. The profile card's portrait draws these (Task 11c).
+ * from the silhouettes included, each tinted by the colour its manifest entry names, exactly as the scenes do (`layerTintKey`: a dyed
+ * layer takes no tint, a costume grip the skin tint). The `held` layer is left out: it holds only what is carried and a sleeper's eye
+ * cover, and every idle frame of it is empty. The profile card's portrait draws these (Task 11c). `extras` (2.0.4, `activeExtras` at
+ * the screen's time) add the weapon skin, the eyes and the running dyes.
  */
-export function actorLayers(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown): PreviewLayer[] {
-  const { layers, tint } = lookFor(appearance, gladiatorId, silhouettes, skin);
+export function actorLayers(appearance: Appearance | null, gladiatorId: string, silhouettes: readonly string[], skin?: unknown,
+  extras: ActiveExtras = NO_EXTRAS): PreviewLayer[] {
+  const { layers, tint, dyes } = lookFor(appearance, gladiatorId, silhouettes, skin, undefined, extras);
   return layers.filter(id => id !== 'held').map(id => {
-    const key = TINT_KEY.get(id) ?? null;
-    return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, rawManifest as unknown as AssetManifest) };
+    const key = layerTintKey(id, dyes);
+    const layer = atlasLayer(id);
+    return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, rawManifest as unknown as AssetManifest),
+      ...(Object.hasOwn(dyes, layer) ? { dye: dyes[layer] } : {}) };
   });
 }
 
@@ -127,15 +135,33 @@ export function previewLayers(look: Appearance): PreviewLayer[] {
   return actorLayers(look, 'preview', []);
 }
 
-/** The atlas frame of a layer's idle animation (facing south-east). */
-export const frameId = (layer: string, index: number) => `${layer}/idle/se/${index}`;
+/** The atlas frame of a layer's idle animation (facing south-east), by its atlas layer (an eyes copy has no frames of its own). */
+export const frameId = (layer: string, index: number) => `${atlasLayer(layer)}/idle/se/${index}`;
+
+/**
+ * The layers one idle frame draws, in order, each with its dyed frame's URL (null for an undyed layer): the layers its pose shows
+ * (`eyeShownLayers`: one side of each eyes copy), and a dyed layer only once `dyedUrl` has its image, so it never flashes undyed.
+ */
+export function frameLayers(layers: readonly PreviewLayer[], frame: number, dyedUrl: (layer: PreviewLayer, frame: number) => string | null): { layer: PreviewLayer; url: string | null }[] {
+  const shown = eyeShownLayers(layers.map(layer => layer.id), `idle/se/${frame}`);
+  const drawn: { layer: PreviewLayer; url: string | null }[] = [];
+  for (const layer of layers) {
+    if (!shown.has(layer.id)) continue;
+    const url = layer.dye ? dyedUrl(layer, frame) : null;
+    if (layer.dye && !url) continue;
+    drawn.push({ layer, url });
+  }
+  return drawn;
+}
 
 /**
  * The style of one preview layer: the frame cropped from the atlas at `scale` (`PREVIEW_SCALE` by default; the profile card's portrait uses 2). A tinted layer is multiplied over its tint
  * with `background-blend-mode`, and a mask of the same frame keeps its shape (a transparent pixel of the art stays transparent).
  */
 export function layerStyle(layer: PreviewLayer, frame: { x: number; y: number }, atlas: { w: number; h: number }, imageUrl: string,
-  scale: number = PREVIEW_SCALE): CSSProperties {
+  scale: number = PREVIEW_SCALE, dyedUrl?: string | null): CSSProperties {
+  // A dyed layer (2.0.4) is its own repainted 64 x 64 frame (`dyedFrameUrl`), drawn as it is: never multiplied by a tint.
+  if (dyedUrl) return { width: 64 * scale, height: 64 * scale, backgroundImage: `url(${dyedUrl})`, backgroundSize: `${64 * scale}px ${64 * scale}px`, backgroundPosition: '0px 0px' };
   const size = `${atlas.w * scale}px ${atlas.h * scale}px`;
   const position = `${-frame.x * scale}px ${-frame.y * scale}px`;
   const image = `url(${imageUrl})`;

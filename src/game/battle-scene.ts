@@ -5,7 +5,11 @@
 import type * as PhaserNS from 'phaser';
 import type { BattleLog } from '@contracts/events';
 import type { AssetManifest, CloseupTheme } from './assets';
-import { backdropFor, planStage, stageAt, stageLayout, type FighterPose, type LabelPose, type StageLayout } from './battle-stage';
+import { atlasLayer } from './actors';
+import { backdropFor, planStage, stageAt, stageLayout, type FighterLook, type FighterPose, type LabelPose, type StageLayer, type StageLayout, type StagePlan } from './battle-stage';
+import { dyeWait } from './dye-looks';
+import { dyeDetailsNow, keepDyeDetails, loadDyeDetails, type DyeDetails } from './dye-swap';
+import { acquireDyedTexture, dyedTextureKey, releaseTextures } from './dye-textures';
 import { POTION_ART } from './potion-art';
 import type { LookMap } from './replay-looks';
 
@@ -20,7 +24,8 @@ export type BattleSceneDeps = {
   log: BattleLog;
   /**
    * The looks the replay settled on (`loadLooks`), by gladiator id; one that is absent or null is the legacy look. The fighters
-   * are built once from them in `create()` and never re-skinned: the host mounts the scene only after they have settled.
+   * are built once from them in `create()` and never re-skinned: the host mounts the scene only after they have settled. 2.0.4:
+   * the one exception is a dye's end (`endsAtMs`), when the stage plans the looks again and redraws a fighter without it.
    */
   looks?: LookMap;
   /** Replay position in log milliseconds (the replay controller's clock). */
@@ -42,7 +47,8 @@ export type BattleDebugState = {
   view: { width: number; height: number };
   layout: StageLayout;
   fighters: { id: string; name: string; kind: string; atlas: string; action: string; animation: string; frame: number; frames: string[];
-    x: number; y: number; scaleX: number; scaleY: number; depth: number; layers: { id: string; tint: number | null; atlas: string; texture: string }[] }[];
+    x: number; y: number; scaleX: number; scaleY: number; depth: number;
+    layers: { id: string; tint: number | null; atlas: string; dye?: string; texture: string; visible: boolean }[] }[];
   effects: { sequence: number; effect: string; frameName: string; target: 0 | 1; x: number; y: number; flip: boolean; scale: number; visible: boolean }[];
   labels: { text: string; target: 0 | 1; x: number; y: number; alpha: number; color: string; potion: boolean }[];
   shake: { x: number; y: number };
@@ -64,10 +70,17 @@ const LABEL_STYLE: Record<LabelPose['kind'], { color: string; size: number }> = 
   heal: { color: '#7dffa8', size: 22 },
 };
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** The loader key of the dye details (2.0.4). */
+const DYE_DETAILS = 'dye-details';
 
 export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: PhaserNS.Scene; handle: BattleSceneHandle } {
   const { manifest, log } = deps;
-  const plan = planStage(log, manifest, deps.looks);
+  let plan: StagePlan = planStage(log, manifest, deps.looks, Date.now());
+  /** When the stage plans its looks again (the next dye end, checked at least hourly); Infinity with no dye. */
+  let relookAt = Infinity;
+  let details: DyeDetails | null = dyeDetailsNow(deps.assetBase);
+  let detailsAsked = false;
+  const hasDye = (p: StagePlan) => p.looks.some(look => look.layers.some(layer => layer.dye));
   const theme = backdropFor(log, manifest, { tournament: deps.tournament });
   const closeups = manifest.closeups;
   let ready = false;
@@ -102,7 +115,10 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
         const def = manifest.atlases[key];
         this.load.atlas(key, `${deps.assetBase}${def.image}`, deps.atlasData[def.data] as object);
       }
-      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => this.fail('assets', `could not load ${file.key}`));
+      // A dyed fighter needs the dye details (the per-pixel exceptions of the palette swap), loaded once per page.
+      if (!details && hasDye(plan)) this.load.json(DYE_DETAILS, `${deps.assetBase}${manifest.actors.gladiator.dyes.details}`);
+      // Missing dye details leave the dyes undrawn; any other missing art fails the replay.
+      this.load.on(P.Loader.Events.FILE_LOAD_ERROR, (file: PhaserNS.Loader.File) => { if (file.key !== DYE_DETAILS) this.fail('assets', `could not load ${file.key}`); });
     }
 
     create() {
@@ -120,17 +136,17 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
         }
         this.cameras.main.setBackgroundColor('#1a1423');
         backdrop = this.add.image(0, 0, closeups.atlas, closeups.backdrops[theme]).setOrigin(0, 0).setScale(closeups.scale).setDepth(0);
+        if (!details && this.cache.json.exists(DYE_DETAILS)) {
+          details = this.cache.json.get(DYE_DETAILS) as DyeDetails;
+          keepDyeDetails(deps.assetBase, details);
+        }
         for (let i = 0; i < 2; i += 1) {
           shadows.push(this.add.ellipse(0, 0, 26 * closeups.scale, 6 * closeups.scale, 0x2e2433, 0.35).setDepth(1));
-          const look = plan.looks[i];
-          const sprites = look.layers.map(layer => {
-            const first = manifest.animations[look.animations.idle].frames[0];
-            const sprite = this.add.sprite(0, 0, layer.atlas, look.kind === 'creature' ? first : first.replace(/^body\//, `${layer.id}/`));
-            if (layer.tint !== null) sprite.setTint(layer.tint);
-            return sprite;
-          });
+          const sprites = this.fighterSprites(plan.looks[i]);
           fighters.push({ container: this.add.container(0, 0, sprites), sprites, pose: null });
         }
+        this.scheduleRelook(Date.now());
+        this.askDetails(plan);
         flashRect = this.add.rectangle(0, 0, 10, 10, 0xffffff, 0).setOrigin(0, 0).setDepth(50);
         this.scale.on(P.Scale.Events.RESIZE, () => this.relayout());
         this.relayout();
@@ -140,6 +156,65 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
       } catch (error) {
         this.fail('error', errorText(error));
       }
+    }
+
+    /** Whether a layer is drawn from its generated dyed texture: a running dye, the details known and its atlas loaded. */
+    dyedLayer(look: FighterLook, layer: StageLayer): boolean {
+      return look.kind !== 'creature' && !!layer.dye && !!details && this.textures.exists(layer.atlas);
+    }
+
+    /** The sprites of one fighter: a dyed layer from its generated dyed texture (untinted, one count held), each by its atlas layer. */
+    fighterSprites(look: FighterLook): Sprite[] {
+      const first = manifest.animations[look.animations.idle].frames[0];
+      return look.layers.map(layer => {
+        const texture = this.dyedLayer(look, layer)
+          ? acquireDyedTexture(this, layer.atlas, atlasLayer(layer.id), layer.dye!, manifest.actors.gladiator.dyes, details!) : layer.atlas;
+        const sprite = this.add.sprite(0, 0, texture, look.kind === 'creature' ? first : first.replace(/^body\//, `${atlasLayer(layer.id)}/`));
+        if (layer.tint !== null) sprite.setTint(layer.tint);
+        return sprite;
+      });
+    }
+
+    /** Plans the looks again at the next dye end (checked at least hourly). */
+    scheduleRelook(now: number) {
+      const wait = dyeWait(plan.dyeEndsAtMs, now);
+      relookAt = wait === null ? Infinity : now + wait;
+    }
+
+    /** A dyed fighter whose details did not come with the art asks for them once; the fighters are redrawn when they arrive. */
+    askDetails(next: StagePlan) {
+      if (details || detailsAsked || !hasDye(next)) return;
+      detailsAsked = true;
+      void loadDyeDetails(deps.assetBase).then(loaded => {
+        details = loaded;
+        if (ready && !disposed && !failed) this.relook(Date.now());
+      }, () => { /* No details: the fighters stay undyed. */ });
+    }
+
+    /**
+     * A dye ended (or the details arrived): the stage's looks are planned again and a fighter whose drawn layers changed gets new
+     * sprites. The windows, effects and labels stay the log's: cosmetics never change the timing.
+     */
+    relook(now: number) {
+      const next = planStage(log, manifest, deps.looks, now);
+      this.askDetails(next);
+      // A fighter keeps its sprites while every layer, tint and texture it would draw is the one it draws.
+      const textureOf = (look: FighterLook, layer: StageLayer) => this.dyedLayer(look, layer) ? dyedTextureKey(atlasLayer(layer.id), layer.dye!) : layer.atlas;
+      fighters.forEach((view, i) => {
+        const look = next.looks[i], was = plan.looks[i];
+        if (look.layers.length === view.sprites.length && look.layers.every((layer, k) =>
+          layer.id === was.layers[k]?.id && layer.tint === was.layers[k]?.tint && view.sprites[k].texture.key === textureOf(look, layer))) return;
+        const old = view.sprites.map(s => s.texture.key);
+        const sprites = this.fighterSprites(next.looks[i]);
+        view.container.removeAll(true);
+        view.container.add(sprites);
+        view.sprites = sprites;
+        view.pose = null;
+        releaseTextures(this, old);
+      });
+      plan = next;
+      this.scheduleRelook(now);
+      this.draw(deps.position());
     }
 
     fail(reason: 'assets' | 'error', message: string) {
@@ -159,6 +234,8 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
     update() {
       if (!ready || failed || disposed) return;
       try {
+        const now = Date.now();
+        if (now >= relookAt) { this.relook(now); return; }
         this.draw(deps.position());
       } catch (error) {
         this.fail('error', errorText(error));
@@ -173,6 +250,8 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
       frame.fighters.forEach((pose, i) => {
         const view = fighters[i];
         if (view.pose?.animation !== pose.animation || view.pose.frame !== pose.frame) view.sprites.forEach((s, k) => s.setFrame(pose.frames[k]));
+        // An eyes copy shows its back or its front side as the pose turns (the same list object while nothing changes).
+        if (view.pose?.visible !== pose.visible) view.sprites.forEach((s, k) => s.setVisible(pose.visible[k]));
         // Shake moves the fighters, never the backdrop, so no edge of the stage ever shows.
         view.container.setPosition(pose.x + shake.x, pose.y + shake.y).setScale(pose.flip ? -closeups.scale : closeups.scale, closeups.scale).setDepth(pose.depth);
         view.pose = pose;
@@ -224,7 +303,7 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
           id: log.participants[i].id, name: log.participants[i].name, kind: plan.looks[i].kind, atlas: plan.looks[i].atlas,
           action: f.pose?.action ?? 'idle', animation: f.pose?.animation ?? '', frame: f.pose?.frame ?? 0, frames: f.pose?.frames ?? [],
           x: f.container.x, y: f.container.y, scaleX: f.container.scaleX, scaleY: f.container.scaleY, depth: f.container.depth,
-          layers: plan.looks[i].layers.map((l, k) => ({ ...l, texture: f.sprites[k]?.texture.key ?? '' })),
+          layers: plan.looks[i].layers.map((l, k) => ({ ...l, texture: f.sprites[k]?.texture.key ?? '', visible: f.sprites[k]?.visible ?? false })),
         })),
         effects: effectInfo.map((e, k) => ({ ...e, x: effectPool[k].x, y: effectPool[k].y, flip: effectPool[k].flipX, scale: effectPool[k].scaleX, visible: effectPool[k].visible })),
         labels: labelInfo.map((l, k) => ({ ...l, x: labelPool[k].x, y: labelPool[k].y, alpha: labelPool[k].alpha })),

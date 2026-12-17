@@ -570,7 +570,7 @@ test.describe('battle-log replay', () => {
       await expect(page.getByText('Setting the stage…')).toBeVisible();
       const query = lookReads(live)[0].query;
       expect(query.get('gladiator_id')).toBe(`in.(${aster.gladiatorId},${cassia.gladiatorId})`);
-      expect(query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin');
+      expect(query.get('select')).toBe('gladiator_id,appearance:actor->appearance,title:actor->>title,skin:actor->looks->>skin,looks:actor->looks');
       release();
       await sceneReady(page);
       const [left, right] = await fighters(page);

@@ -3,12 +3,16 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PartyAttack, PartyBattleLog, RevealedStage } from '@contracts/events';
 import { loadAssetManifest, type FrameRect } from '../../game/assets';
-import { fighterLook, frameIndex, IMPACT_FRAME, type CombatAction } from '../../game/battle-stage';
+import { fighterLook, frameIndex, IMPACT_FRAME, visibleOf, type CombatAction } from '../../game/battle-stage';
+import { atlasLayer } from '../../game/actors';
+import { applyDye, loadDyeDetails, type DyeDetails } from '../../game/dye-swap';
+import type { DyeId } from '@domain/dyes';
+import { useDyeClock } from '../character/useDyeClock';
 import { groupPartyReplay, reducePartyReplay, type PartyReplayFrame } from '../../game/party-replay';
 import { planPartyStage } from '../../game/party-stage';
 import { REPLAY_SPEEDS } from '../../game/replay';
 import { potionDrunk } from '../../game/replay-potions';
-import { loadLooks, lookIdsFor, type LookMap } from '../../game/replay-looks';
+import { loadLooks, lookIdsFor, replayLookOf, type LookMap } from '../../game/replay-looks';
 import { PotionChip, PotionTrack } from '../replay/ReplayPotions';
 import { createReplaySoundCursor } from '../audio/replay-sound';
 import { playSound, useSoundScene } from '../audio/sound';
@@ -90,6 +94,19 @@ function loadImage(path: string): Promise<HTMLImageElement | null> {
   });
 }
 
+/** 2.0.4: a dyed layer's frame, cropped and repainted by the review sheet's palette swap (a dyed layer takes no tint). */
+function dyeFrame(image: HTMLImageElement, frame: FrameRect, name: string, color: DyeId, details: DyeDetails, tables: ReturnType<typeof loadAssetManifest>['actors']['gladiator']['dyes']): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = frame.w;
+  canvas.height = frame.h;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  context.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+  const pixels = context.getImageData(0, 0, frame.w, frame.h);
+  applyDye(pixels.data, name, color, tables, details);
+  context.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
 /** The same multiply tint as the Arena sprite layers, cropped before tinting the atlas frame. */
 function tintFrame(image: HTMLImageElement, frame: FrameRect, tint: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -128,9 +145,14 @@ function PartyStage({ log, frame, attacks, sweep, appearances }: {
   const tinted = useRef(new Map<string, HTMLCanvasElement>());
   const reduced = useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => false);
   const manifest = useMemo(loadAssetManifest, []);
+  // 2.0.4: the fighters' worn extras; the dyes are drawn until their end (the clock moves then).
+  const worn = useMemo(() => log.participants.map(unit => unit.gladiatorId ? replayLookOf(appearances?.get(unit.gladiatorId)).extras : undefined), [log, appearances]);
+  const dyeNow = useDyeClock(worn);
   const looks = useMemo(() => log.participants.map(unit => fighterLook(
-    unit.role === 'hireling' ? { ...unit, id: `npc:${unit.id}` } : unit, manifest, appearances,
-  )), [log, manifest, appearances]);
+    unit.role === 'hireling' ? { ...unit, id: `npc:${unit.id}` } : unit, manifest, appearances, dyeNow,
+  )), [log, manifest, appearances, dyeNow]);
+  const dyed = looks.some(look => look.layers.some(layer => layer.dye));
+  const [details, setDetails] = useState<DyeDetails | null>(null);
   const assets = useMemo(() => [...new Set([manifest.closeups.atlas, ...looks.flatMap(look => [look.atlas, ...look.layers.map(layer => layer.atlas)])])], [manifest, looks]);
   const layout = useMemo(() => planPartyStage(log, viewport), [log, viewport]);
   const theme = looks.find(look => look.home)?.home ?? 'woodland';
@@ -153,11 +175,14 @@ function PartyStage({ log, frame, attacks, sweep, appearances }: {
   useEffect(() => {
     let cancelled = false;
     const load = assets.map(async key => [key, await loadImage(manifest.atlases[key].image)] as const);
-    void Promise.all(load).then(entries => {
-      if (!cancelled) setImages(new Map(entries.filter((entry): entry is readonly [string, HTMLImageElement] => entry[1] !== null)));
+    // The dye details come with the art, so a dyed fighter appears dyed (a failed load draws its dyed layers undyed).
+    void Promise.all([Promise.all(load), dyed ? loadDyeDetails('/assets/').catch(() => null) : null]).then(([entries, loaded]) => {
+      if (cancelled) return;
+      if (loaded) setDetails(loaded);
+      setImages(new Map(entries.filter((entry): entry is readonly [string, HTMLImageElement] => entry[1] !== null)));
     });
     return () => { cancelled = true; };
-  }, [assets, manifest]);
+  }, [assets, manifest, dyed]);
 
   useEffect(() => {
     const context = canvasRef.current?.getContext('2d');
@@ -195,13 +220,25 @@ function PartyStage({ log, frame, attacks, sweep, appearances }: {
       context.save();
       context.translate(unit.x, unit.y);
       context.scale(unit.facing === 'left' ? -unit.scale : unit.scale, unit.scale);
-      for (const layer of look.layers) {
-        const layerName = layer.id ? name.replace(/^body\//, `${layer.id}/`) : name;
+      // An eyes look shows one side of its weapon and shield per frame; an eyes copy draws its atlas layer's frame.
+      const shown = visibleOf(look, name);
+      look.layers.forEach((layer, k) => {
+        if (!shown[k]) return;
+        const layerName = layer.id ? name.replace(/^body\//, `${atlasLayer(layer.id)}/`) : name;
         const source = images.get(layer.atlas);
         const rect = source && manifest.atlases[layer.atlas].frames[layerName];
-        if (!source || !rect) continue;
+        if (!source || !rect) return;
+        const dye = layer.dye && details ? layer.dye : null;
         const tint = participant.role === 'major' ? MAJOR_TINT : layer.tint;
-        if (tint === null) {
+        if (dye) {
+          const key = `${layer.atlas}:${layerName}:dye:${dye}`;
+          let image = tinted.current.get(key);
+          if (!image) {
+            image = dyeFrame(source, rect, layerName, dye, details!, manifest.actors.gladiator.dyes);
+            tinted.current.set(key, image);
+          }
+          context.drawImage(image, -rect.anchorX, -rect.anchorY);
+        } else if (tint === null) {
           context.drawImage(source, rect.x, rect.y, rect.w, rect.h, -rect.anchorX, -rect.anchorY, rect.w, rect.h);
         } else {
           const key = `${layer.atlas}:${layerName}:${tint}`;
@@ -212,10 +249,10 @@ function PartyStage({ log, frame, attacks, sweep, appearances }: {
           }
           context.drawImage(image, -rect.anchorX, -rect.anchorY);
         }
-      }
+      });
       context.restore();
     }
-  }, [attacks, frame, images, layout, log, looks, manifest, reduced, theme, viewport]);
+  }, [attacks, details, frame, images, layout, log, looks, manifest, reduced, theme, viewport]);
 
   return <div className={styles.stage}>
     <canvas ref={canvasRef} width={viewport.width} height={viewport.height} aria-hidden="true" />

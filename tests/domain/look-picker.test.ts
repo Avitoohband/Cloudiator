@@ -3,9 +3,10 @@ import { BODIES, CLOTH_COLOURS, HAIRS, HAIR_COLOURS, SKIN_TONES, randomAppearanc
 import { seededRandom } from '@domain/random';
 import gladiatorsAtlas from '../../public/assets/actors/gladiators.json';
 import rawManifest from '../../public/assets/manifest.json';
-import { CLOTH_TINTS, HAIR_TINTS, SKIN_TINTS, lookFor } from '@/game/actors';
+import { CLOTH_TINTS, HAIR_TINTS, SKIN_TINTS, atlasLayer, eyeShownLayers, lookFor } from '@/game/actors';
+import { NO_EXTRAS } from '@/game/dye-looks';
 import {
-  PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, PREVIEW_SCALE, actorLayers, choose, frameId, groupLabels, layerStyle, lookFromDraft, lookRandom, lookSummary, nextFrame,
+  PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, PREVIEW_SCALE, actorLayers, choose, frameId, frameLayers, groupLabels, layerStyle, lookFromDraft, lookRandom, lookSummary, nextFrame,
   previewLayers, rerollLook, swatchColour, swatchName, swatchesOf,
 } from '@/features/character/look-picker';
 
@@ -275,5 +276,52 @@ describe('actorLayers (Task 11c: the profile card portrait, gear included)', () 
   it('crops a frame at any whole scale', () => {
     const style = layerStyle({ id: 'body', tint: null, atlas: 'gladiators' }, { x: 10, y: 20 }, { w: 2048, h: 2752 }, '/a.png', 2);
     expect(style).toMatchObject({ width: 128, height: 128, backgroundSize: '4096px 5504px', backgroundPosition: '-20px -40px' });
+  });
+});
+
+describe('2.0.4 dyes and eyes in the portrait (Task 8)', () => {
+  const id = 'a0000000-0000-4000-8000-000000000001';
+  const male: Appearance = { body: 'male', hair: 'short', skin: 1, hairColor: 2, cloth: 3 };
+  const silhouettes = ['weapon-sword', 'armor-heavy', 'offhand-shield', 'feet-heavy'];
+  const dyed = { ...NO_EXTRAS, armorDye: 'gold' as const, weaponDye: 'black' as const };
+
+  it('portrait layers use a dyed frame URL and no multiply tint for a dyed layer', () => {
+    const layers = actorLayers(male, id, silhouettes, null, dyed);
+    // The dyed layers name their color and take no tint (the accent was cloth-tinted); the dye boots come from the pets atlas.
+    expect(layers.find(l => l.id === 'armor-heavy')).toEqual({ id: 'armor-heavy', tint: null, atlas: 'gladiators', dye: 'gold' });
+    expect(layers.find(l => l.id === 'accent')).toEqual({ id: 'accent', tint: null, atlas: 'gladiators', dye: 'gold' });
+    expect(layers.find(l => l.id === 'dye-boots-heavy')).toEqual({ id: 'dye-boots-heavy', tint: null, atlas: 'pets', dye: 'gold' });
+    expect(layers.find(l => l.id === 'weapon-sword')).toEqual({ id: 'weapon-sword', tint: null, atlas: 'gladiators', dye: 'black' });
+    // Undyed layers keep their tint and name no color; without extras the look is today's.
+    expect(layers.find(l => l.id === 'body')).toEqual({ id: 'body', tint: SKIN_TINTS[1], atlas: 'gladiators' });
+    expect(actorLayers(male, id, silhouettes)).toEqual(actorLayers(male, id, silhouettes, null, NO_EXTRAS));
+    expect(actorLayers(male, id, silhouettes).find(l => l.id === 'accent')).toEqual({ id: 'accent', tint: CLOTH_TINTS[3], atlas: 'gladiators' });
+
+    // A dyed layer is drawn only once its dyed frame is ready (no undyed flash); then from that 64 x 64 image, with no tint.
+    const pending = frameLayers(layers, 1, () => null);
+    expect(pending.map(entry => entry.layer.id)).toEqual(layers.filter(l => !l.dye).map(l => l.id));
+    const urlOf = (layer: { id: string }, frame: number) => `data:image/png;base64,${layer.id}-${frame}`;
+    const ready = frameLayers(layers, 1, urlOf);
+    expect(ready.map(entry => entry.layer.id)).toEqual(layers.map(l => l.id));
+    expect(ready.find(entry => entry.layer.id === 'accent')!.url).toBe('data:image/png;base64,accent-1');
+    expect(ready.find(entry => entry.layer.id === 'body')!.url).toBeNull();
+    const accent = layers.find(l => l.id === 'accent')!;
+    const style = layerStyle(accent, frames[frameId('accent', 1)].frame, atlasSize, '/assets/actors/gladiators.png', 2, 'data:image/png;base64,accent-1');
+    expect(style).toEqual({ width: 128, height: 128, backgroundImage: 'url(data:image/png;base64,accent-1)', backgroundSize: '128px 128px', backgroundPosition: '0px 0px' });
+  });
+
+  it('draws the eyes over a full-body skin frame by frame, by their atlas layer', () => {
+    const layers = actorLayers(male, id, silhouettes, 'ashroad-ronin', { ...NO_EXTRAS, showWeapon: true, showShield: true });
+    const ids = layers.map(l => l.id);
+    expect(ids.some(layer => layer.startsWith('back:'))).toBe(true);
+    expect(ids.some(layer => layer.startsWith('front:'))).toBe(true);
+    for (let frame = 0; frame < PREVIEW_FRAME_COUNT; frame += 1) {
+      const drawn = frameLayers(layers, frame, () => null).map(entry => entry.layer.id);
+      const shown = eyeShownLayers(ids, `idle/se/${frame}`);
+      expect(drawn).toEqual(ids.filter(layer => shown.has(layer)));
+      // Each side shows at most once, and every drawn frame exists in its atlas.
+      expect(new Set(drawn.map(atlasLayer)).size).toBe(drawn.length);
+      for (const layer of drawn) expect(frameId(layer, frame)).toBe(`${atlasLayer(layer)}/idle/se/${frame}`);
+    }
   });
 });

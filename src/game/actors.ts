@@ -389,7 +389,7 @@ function dyesFor(ids: readonly string[], extras: ActiveExtras): Record<string, D
   return dyes;
 }
 
-type LayerLook = { layers: readonly string[]; sleepLayers: readonly string[] };
+export type LayerLook = { layers: readonly string[]; sleepLayers: readonly string[] };
 
 /**
  * Every layer a scene makes a sprite for: awake and asleep looks together (a scene shows one set at a time). The awake layers keep
@@ -412,6 +412,36 @@ export function spriteLayers(look: LayerLook): string[] {
 /** The layers to show for an action: the sleeping look while it sleeps (Sit and Eat keep the gear), else the awake look. */
 export function shownLayers(look: LayerLook, action: string): ReadonlySet<string> {
   return new Set(action === 'sleep' ? look.sleepLayers : look.layers);
+}
+
+/** Per look object: its sprite layers, whether it has eyes (`back:`/`front:` ids), and the shown sets by action and frame. */
+const VISIBLE = new WeakMap<LayerLook, { sprites: readonly string[]; eyes: boolean; sets: Map<string, ReadonlySet<string>> }>();
+
+/**
+ * The layers a scene shows for `action` at `frame` (`<action>/<se|ne>/<i>`): `shownLayers(look, action)` ∩
+ * `eyeShownLayers(spriteLayers(look), frame)`. The eyes are judged over every sprite layer, so the plain costume and the hair
+ * show in bed. Cached per look object, action and frame (a look without eyes, per awake or asleep): the same set comes back
+ * each frame, so a scene compares it by identity.
+ */
+export function visibleLayers(look: LayerLook, action: string, frame: string): ReadonlySet<string> {
+  let entry = VISIBLE.get(look);
+  if (!entry) {
+    const sprites = spriteLayers(look);
+    entry = { sprites, eyes: sprites.some(id => atlasLayer(id) !== id), sets: new Map() };
+    VISIBLE.set(look, entry);
+  }
+  const asleep = action === 'sleep';
+  const key = entry.eyes ? `${asleep ? 'sleep' : 'awake'}|${frame}` : asleep ? 'sleep' : 'awake';
+  let set = entry.sets.get(key);
+  if (!set) {
+    const shown = shownLayers(look, action);
+    if (entry.eyes) {
+      const eyes = eyeShownLayers(entry.sprites, frame);
+      set = new Set([...shown].filter(id => eyes.has(id)));
+    } else set = shown;
+    entry.sets.set(key, set);
+  }
+  return set;
 }
 
 function pick<T>(options: [T, number][], roll: number): T {

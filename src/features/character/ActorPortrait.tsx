@@ -2,13 +2,17 @@
 
 // The profile card's portrait draws the same effective look as camp, with a viewer option to show gear. A DOM sprite uses the idle
 // loop facing south-east (a still frame under reduced motion), on the preview's green ground, at scale 2. Decorative: the name and
-// the class line say who it is.
+// the class line say who it is. 2.0.4: the weapon skin, the eyes and the running dyes too (a dyed layer drawn from its own repainted
+// frames once they are ready, never undyed); the dyes stop at their end.
 import { useEffect, useMemo, useState } from 'react';
 import type { PublicActor } from '@contracts/reads';
 import { skinHeadFor, skinLayerFor } from '../../game/actors';
-import { PREVIEW_ANCHOR, PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, actorLayers, frameId, hexColour, layerStyle, nextFrame } from './look-picker';
+import { activeExtras } from '../../game/dye-looks';
+import { PREVIEW_ANCHOR, PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, actorLayers, frameId, frameLayers, hexColour, layerStyle, nextFrame } from './look-picker';
 import { atlasImage } from './look-atlas';
-import { useAtlases } from './use-atlases';
+import { useDyedFrames } from './dyed-frames';
+import { SPRITE_ATLASES, useAtlases } from './use-atlases';
+import { useDyeClock } from './useDyeClock';
 import { useReducedMotion } from './LookPreview';
 import styles from './ProfileCard.module.css';
 
@@ -21,7 +25,10 @@ export function ActorPortrait({ actor, showGear = false, previewScale }: {
   /** A static, transparent shop preview, at an integer pixel scale. */
   previewScale?: number;
 }) {
-  const atlases = useAtlases();
+  const nowMs = useDyeClock([actor.looks]);
+  const extras = useMemo(() => activeExtras(actor.looks, nowMs), [actor.looks, nowMs]);
+  const [atlasKeys, setAtlasKeys] = useState<readonly string[]>(SPRITE_ATLASES);
+  const atlases = useAtlases(atlasKeys);
   const atlas = atlases.get('gladiators') ?? null;
   const [frame, setFrame] = useState(0);
   const reduced = useReducedMotion();
@@ -38,20 +45,24 @@ export function ActorPortrait({ actor, showGear = false, previewScale }: {
   const skinArt = costume ? [costume, skinHeadFor(requestedSkin)?.layer].filter((layer): layer is string => !!layer) : [];
   const skin = costume && atlas && skinArt.every(layer => Array.from({ length: PREVIEW_FRAME_COUNT }, (_, i) => frameId(layer, i)).every(id => atlas.frames[id]))
     ? requestedSkin : null;
-  const layers = useMemo(() => actorLayers(appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin),
-    [appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin]);
+  const layers = useMemo(() => actorLayers(appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin, extras),
+    [appearance, actor.gladiatorId, actor.equipmentSilhouettes, skin, extras]);
+  // The pets atlas (weapon skins, eyes, dye boots) loads only for a look that draws from it.
+  const needed = [...new Set([...SPRITE_ATLASES, ...layers.map(layer => layer.atlas)])].join(',');
+  useEffect(() => { setAtlasKeys(current => current.join(',') === needed ? current : needed.split(',')); }, [needed]);
+  const dyedUrl = useDyedFrames(layers, atlases);
   const scale = previewScale ?? SCALE;
   return <div className={previewScale === undefined ? styles.look : undefined} data-testid={previewScale === undefined ? 'profile-look' : undefined}
     data-skin={skin ?? undefined} data-frame={frame} aria-hidden="true"
     style={previewScale === undefined ? undefined : { position: 'relative', width: scale * 64, height: scale * 64 }}>
     <div className={previewScale === undefined ? styles.lookSprite : undefined}
       style={previewScale === undefined ? { marginLeft: -PREVIEW_ANCHOR.x * scale, marginTop: -PREVIEW_ANCHOR.y * scale } : undefined}>
-      {layers.map(layer => {
+      {frameLayers(layers, frame, dyedUrl).map(({ layer, url }) => {
         const table = atlases.get(layer.atlas);
         const rect = table?.frames[frameId(layer.id, frame)]?.frame;
         if (!table || !rect) return null;
         return <span key={layer.id} className={styles.lookLayer} data-layer={layer.id} data-tint={layer.tint === null ? undefined : hexColour(layer.tint)}
-          style={layerStyle(layer, rect, table.meta.size, atlasImage(layer.atlas), scale)} />;
+          data-dye={layer.dye} style={layerStyle(layer, rect, table.meta.size, atlasImage(layer.atlas), scale, url)} />;
       })}
     </div>
   </div>;

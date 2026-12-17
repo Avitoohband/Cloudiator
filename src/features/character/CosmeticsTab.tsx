@@ -1,14 +1,21 @@
 'use client';
 
 import { useId, useState } from 'react';
-import type { OwnerState } from '@contracts/reads';
+import type { OwnerState, WornExtras } from '@contracts/reads';
+import { isDyeId, DYE_NAMES } from '@domain/dyes';
 import { isSkinId } from '@domain/skins';
+import { isWeaponSkinId, WEAPON_SKINS } from '@domain/weapon-skins';
+import { activeExtras } from '@/game/dye-looks';
 import { isSeasonBanner, isSeasonPet, type SeasonPass } from '@/lib/api/season-pass';
 import { ItemIcon } from '../inventory/ItemPresentation';
 import { AtlasIcon } from '../shops/ShopArt';
 import type { ShopTab } from '../supporter/shop-tabs';
 import { ActorPortrait } from './ActorPortrait';
-import { lookCatalog, normalLook, sortLooks, type LookEntry, type LookKind } from './look-catalog';
+import { lookCatalog, normalLook, sortLooks, type LookEntry, type LookKind, type LooksChoice } from './look-catalog';
+import { DyeStock } from './DyeStock';
+import { runningColors, type SendDye } from './dye-stock';
+import { looksFor } from './looks';
+import { useDyeClock } from './useDyeClock';
 import { useWearLook, type SendLooks } from './useWearLook';
 import styles from './CosmeticsTab.module.css';
 
@@ -37,8 +44,8 @@ export function lookSourceLine(look: LookEntry, pass: SeasonPass | null): string
  * My gladiator › Worn equipment › Cosmetics (2.0.3, idea 189, approved mockup 2026-12-10): what is worn (Skin, Banner, Pet), then every
  * banner, pet and skin with Wear or Take off, or where to get it. Saves go through `set-looks`, so the server keeps ownership and the limits.
  */
-export function CosmeticsTab({ owner, send, preview = false, pass = null, fresh = NONE, onSale = NONE, openShop, openPass, openShowoff }: {
-  owner: OwnerState; send: SendLooks; preview?: boolean; pass?: SeasonPass | null; fresh?: ReadonlySet<string>; onSale?: ReadonlySet<string>;
+export function CosmeticsTab({ owner, send, sendDye, refresh, preview = false, pass = null, fresh = NONE, onSale = NONE, openShop, openPass, openShowoff }: {
+  owner: OwnerState; send: SendLooks; sendDye?: SendDye; refresh?(): Promise<void>; preview?: boolean; pass?: SeasonPass | null; fresh?: ReadonlySet<string>; onSale?: ReadonlySet<string>;
   openShop(tab?: ShopTab): void; openPass?(): void; openShowoff?(): void;
 }) {
   const wear = useWearLook({ owner, send, preview });
@@ -56,6 +63,25 @@ export function CosmeticsTab({ owner, send, preview = false, pass = null, fresh 
   // A press while a save is going changes nothing, so it must not move the outcome to its card either.
   const press = (look: LookEntry, run: (look: LookEntry) => Promise<unknown>) => () => { if (wear.busy) return; setActedOn(look.key); void run(look); };
   const outcome = wear.error || wear.notice;
+  // 2.0.4: the weapon, armor and shield lines. A dye is on offer only while its color runs; the clock drops it at its end.
+  const stock = owner.looks?.dyes, mine = looksFor(owner);
+  const nowMs = useDyeClock([owner.looks, ...Object.entries(stock?.running ?? {}).map(([color, endsAtMs]) => ({ armorDye: { color, endsAtMs } }) as WornExtras)]);
+  const running = runningColors(stock, nowMs), active = activeExtras(owner.looks, nowMs);
+  const fullBody = mine.skin !== null;
+  const line = (key: string, choice: LooksChoice, done: string) => { if (wear.busy) return; setActedOn(key); void wear.choose(choice, done); };
+  const lineOutcome = (key: string) => actedOn === key && outcome ? <p className={wear.error ? styles.error : styles.notice} data-outcome="">{outcome}</p> : null;
+  const dyeSelect = (key: 'armorDye' | 'weaponDye', label: string, value: string | null) => <label className={styles.lineRow}>
+    <span>{label}</span>
+    <select value={value ?? ''} aria-label={label} aria-disabled={busy} onChange={event => {
+      const color = event.target.value, next = isDyeId(color) ? color : null;
+      line(`line:${key}`, { [key]: next }, `${label} is ${next ? 'on' : 'off'}.`);
+    }}>
+      <option value="">None</option>
+      {running.map(color => <option key={color} value={color}>{DYE_NAMES[color]}</option>)}
+    </select></label>;
+  const eyeToggle = (key: 'showWeapon' | 'showShield', label: string, on: boolean) => <label className={styles.lineRow}>
+    <input type="checkbox" checked={on} aria-label={label} aria-disabled={busy} onChange={event => line(`line:${key}`, { [key]: event.target.checked }, `${label} is ${event.target.checked ? 'on' : 'off'}.`)} />
+    <span>{label}</span></label>;
 
   const action = (look: LookEntry) => {
     const { source, name } = look;
@@ -103,6 +129,27 @@ export function CosmeticsTab({ owner, send, preview = false, pass = null, fresh 
       {filter === 'all' && <h5>{entry.group}</h5>}
       <div className={styles.grid}>{looks.filter(look => look.kind === entry.kind).map(card)}</div>
     </section>)}
+    <section className={styles.group} aria-label="Weapon, armor and shield" data-lines="">
+      <h5>Weapon, armor and shield</h5>
+      <div className={styles.lines}>
+        <div className={styles.line} data-line="weapon"><b>Weapon</b>
+          <label className={styles.lineRow}><span>Weapon skin</span>
+            <select value={mine.weaponSkin ?? ''} aria-label="Weapon skin" aria-disabled={busy} onChange={event => {
+              const id = event.target.value, next = isWeaponSkinId(id) ? id : null;
+              line('line:weaponSkin', { weaponSkin: next }, `Weapon skin is ${next ? 'on' : 'off'}.`);
+            }}>
+              <option value="">None</option>
+              {mine.weaponSkins.map(id => <option key={id} value={id}>{WEAPON_SKINS[id].name}</option>)}
+            </select></label>
+          {lineOutcome('line:weaponSkin')}
+          {dyeSelect('weaponDye', 'Weapon dye', active.weaponDye)}{lineOutcome('line:weaponDye')}
+          {fullBody && eyeToggle('showWeapon', 'Show weapon', active.showWeapon)}{lineOutcome('line:showWeapon')}
+        </div>
+        <div className={styles.line} data-line="armor"><b>Armor</b>{dyeSelect('armorDye', 'Armor dye', active.armorDye)}{lineOutcome('line:armorDye')}</div>
+        {fullBody && <div className={styles.line} data-line="shield"><b>Shield</b>{eyeToggle('showShield', 'Show shield', active.showShield)}{lineOutcome('line:showShield')}</div>}
+      </div>
+    </section>
+    <DyeStock stock={stock} nowMs={nowMs} sendDye={sendDye} refresh={refresh ?? (async () => {})} openDyes={() => openShop('dyes')} />
     <p className={styles.foot}>Looks give no combat bonus.</p>
     {openShowoff && <button type="button" className={styles.showoff} onClick={openShowoff}>✦ Open my Showoff card</button>}
   </div>;

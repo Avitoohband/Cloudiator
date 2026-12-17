@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ownerFixture } from '../fixtures/domain';
+import { looksCommand } from '../../src/features/character/looks';
 import { lookByKey, lookCatalog, lookForReward, takeOffChoice } from '../../src/features/character/look-catalog';
 import { SEASON_REWARDS, type SeasonPass, type SeasonRewardSku, type SeasonSku } from '../../src/lib/api/season-pass';
 
@@ -68,5 +69,18 @@ describe('the look catalog behind Wear, Cosmetics and the Inventory chip', () =>
     expect(takeOffChoice('banner')).toEqual({ banner: 'none' });
     expect(takeOffChoice('pet')).toEqual({ pet: 'none' });
     expect(takeOffChoice('skin')).toEqual({ skin: null });
+  });
+});
+
+describe('LooksChoice carries the 2.0.4 extras', () => {
+  const op = '11111111-1111-4111-8111-111111111111';
+  const owner = (looks: object): Owner => ({ ...ownerFixture, looks: { banner: 'none', pet: null, skin: null, owned: ['weapon-skin:firebird-sword'], bagSlotsBought: 0, ...looks } } as Owner);
+  it('sends a changed extra, and nothing for the same one or a weapon skin the player does not own', () => {
+    expect(looksCommand(owner({}), { weaponSkin: 'firebird-sword' }, op)).toEqual({ kind: 'set-looks', operationId: op, weaponSkin: 'firebird-sword' });
+    expect(looksCommand(owner({ weaponSkin: 'firebird-sword' }), { weaponSkin: 'firebird-sword' }, op)).toBeNull();
+    expect(looksCommand(owner({}), { weaponSkin: 'frostglass-axe' }, op)).toBeNull();
+    expect(looksCommand(owner({ showWeapon: true }), { showWeapon: true }, op)).toBeNull();
+    expect(looksCommand(owner({}), { showShield: true, armorDye: 'gold' }, op)).toMatchObject({ showShield: true, armorDye: 'gold' });
+    expect(looksCommand(owner({ armorDye: { color: 'gold', endsAtMs: 5 } }), { armorDye: null }, op)).toMatchObject({ armorDye: null });
   });
 });

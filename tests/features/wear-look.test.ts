@@ -15,6 +15,14 @@ describe('Wear and Take off share one save attempt', () => {
     const first = command('pine-banner', '22222222-2222-4222-8222-222222222222');
     expect(wearAttempt(null, first)).toBe(first);
   });
+  it('wearing the same extras again sends nothing, and another extra is a new operation', () => {
+    const previous: SetLooksCommand = { kind: 'set-looks', operationId: '11111111-1111-4111-8111-111111111111', weaponSkin: 'firebird-sword', armorDye: 'gold', showWeapon: true };
+    expect(wearAttempt(previous, { ...previous })).toBe(previous);
+    for (const change of [{ weaponSkin: null }, { armorDye: 'jade' }, { weaponDye: 'gold' }, { showWeapon: false }, { showShield: true }] as const) {
+      const other = wearAttempt(previous, { ...previous, ...change });
+      expect(other.operationId).not.toBe(previous.operationId);
+    }
+  });
   it('keeps the refusal texts players already know', () => {
     expect(looksRefusal('daily-limit')).toBe('Too many changes today. Try again tomorrow.');
     expect(looksRefusal('action-limit')).toBe('Too many actions today. Try again tomorrow.');

@@ -13,7 +13,9 @@ export type SendLooks = (command: SetLooksCommand) => Promise<FreeChangeResult<u
 /** A retry of the same choice keeps its operation (the server may have taken it); another choice gets a new one. */
 export function wearAttempt(previous: SetLooksCommand | null, fresh: SetLooksCommand): SetLooksCommand {
   if (!previous) return fresh;
-  return previous.banner === fresh.banner && previous.pet === fresh.pet && previous.skin === fresh.skin ? previous : { ...fresh, operationId: crypto.randomUUID() };
+  return previous.banner === fresh.banner && previous.pet === fresh.pet && previous.skin === fresh.skin && previous.weaponSkin === fresh.weaponSkin
+    && previous.armorDye === fresh.armorDye && previous.weaponDye === fresh.weaponDye && previous.showWeapon === fresh.showWeapon
+    && previous.showShield === fresh.showShield ? previous : { ...fresh, operationId: crypto.randomUUID() };
 }
 export function looksRefusal(code: string): string {
   return code === 'action-limit' ? ACTION_LIMIT_TEXT : code === 'daily-limit' ? DAILY_CHANGES_TEXT

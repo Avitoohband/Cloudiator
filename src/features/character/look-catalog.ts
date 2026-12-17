@@ -10,7 +10,7 @@ import { looksFor } from './looks';
  * Inventory's Cosmetics chip all read this one list. Saving still goes through `looksCommand`, so the server keeps the last word.
  */
 export type LookKind = 'banner' | 'pet' | 'skin';
-export type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>;
+export type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin' | 'weaponSkin' | 'armorDye' | 'weaponDye' | 'showWeapon' | 'showShield'>;
 /** Where a look comes from: the Normal look (always yours), the 1.6 Arena banner, the Supporter shop (and its page), or the season pass (its day and what the player can do now). */
 export type LookSource = { from: 'base' } | { from: 'arena' } | { from: 'shop'; tab: ShopTab } | { from: 'pass'; day: number; state: 'claim' | 'later' | 'track' };
 export type LookEntry = { key: string; kind: LookKind; name: string; choice: LooksChoice; owned: boolean; worn: boolean; source: LookSource };

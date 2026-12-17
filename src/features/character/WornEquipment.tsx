@@ -489,7 +489,8 @@ export function WornEquipment({ owner, gateway, refresh, clock, preview = false,
     </div>}
     {openShop && tab === 'cosmetics' ? <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-cosmetics`}>
       <CosmeticsTab owner={owner} preview={preview} pass={pass} onSale={looksOnSale} fresh={news.fresh} openShop={openShop} openPass={openPass} openShowoff={openShowoff}
-        send={command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh)} />
+        send={command => saveLooks(command, next => gateway.command(next), refreshLooks ?? refresh)}
+        sendDye={command => gateway.command(command)} refresh={refreshLooks ?? refresh} />
     </div> : <div {...(openShop ? { id: `${tabsId}-gear-panel`, role: 'tabpanel', 'aria-labelledby': `${tabsId}-gear` } : {})}>
     <div ref={slotRow} className={inspection.slots} data-slot-row="">
       {equipmentSlots.map(slot => {

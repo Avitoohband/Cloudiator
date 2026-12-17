@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ownerFixture } from '../fixtures/domain';
 import { passFixture } from '../fixtures/season-pass';
 import { CosmeticsTab } from '../../src/features/character/CosmeticsTab';
@@ -64,5 +64,44 @@ describe('Worn equipment: Gear and Cosmetics tabs', () => {
     expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Gear<\/button>/);
     expect(text(html)).toContain('Banners, pets and skins are in Cosmetics ›');
     expect(html).not.toContain('Choose None to take one off.');
+  });
+});
+
+describe('Cosmetics: weapon, armor and shield lines and the dye stock (2.0.4)', () => {
+  const NOW = 1_800_000_000_000, DAY = 86_400_000;
+  const withExtras = (extras: object, owned: string[] = ['skin:ashroad-ronin', 'weapon-skin:firebird-sword']) => ({ ...ownerFixture, ownedCosmetics: [],
+    looks: { banner: 'none', pet: null, skin: null, owned, bagSlotsBought: 0, ...extras } } as Owner);
+  const sendDye = async () => ({ ok: true as const, receiptId: 'r', value: { color: 'gold' as const, endsAtMs: 1, unused: 0 } });
+  const at = <T>(now: number, run: () => T): T => { vi.useFakeTimers(); vi.setSystemTime(now); try { return run(); } finally { vi.useRealTimers(); } };
+  const options = (html: string, label: string) => [...(html.match(new RegExp(`<select[^>]*aria-label="${label}"[^>]*>(.*?)</select>`))?.[1] ?? '').matchAll(/<option[^>]*>([^<]*)</g)].map(m => m[1]);
+
+  it('lists the stock with Use, and an empty stock links to the Dyes tab', () => {
+    const stocked = at(NOW, () => text(render({ owner: withExtras({ dyes: { unused: { gold: 2 }, running: { gold: NOW + 13.5 * DAY } } }), sendDye })));
+    expect(stocked).toContain('Gold 2 unused · 13 days left Use');
+    const empty = at(NOW, () => render({ owner: withExtras({}) }));
+    expect(text(empty)).toContain('No dyes yet. Buy one in the Supporter shop.');
+    expect(empty).toContain('Open the Dyes tab');
+  });
+  it('offers only running colors on the weapon and armor lines and one color can be on both', () => {
+    const owner = withExtras({ armorDye: { color: 'gold', endsAtMs: NOW + DAY }, weaponDye: { color: 'gold', endsAtMs: NOW + DAY },
+      dyes: { unused: { jade: 1 }, running: { gold: NOW + DAY, blue: NOW + DAY, crimson: NOW - 1 } } });
+    const html = at(NOW, () => render({ owner }));
+    expect(options(html, 'Armor dye')).toEqual(['None', 'Blue', 'Gold']);
+    expect(options(html, 'Weapon dye')).toEqual(['None', 'Blue', 'Gold']);
+    expect(html.match(/<option value="gold" selected/g)).toHaveLength(2);
+    expect(options(html, 'Weapon skin')).toEqual(['None', 'Sunflare']);
+  });
+  it('shows the eyes only with a full-body skin worn', () => {
+    const bare = render({ owner: withExtras({}) }), costume = render({ owner: withExtras({ skin: 'ashroad-ronin' }) });
+    expect(bare).not.toContain('Show weapon'); expect(bare).not.toContain('Show shield');
+    expect(costume).toContain('aria-label="Show weapon"'); expect(costume).toContain('aria-label="Show shield"');
+  });
+  it('a dye that ends while Cosmetics is open drops from the lines at its end', () => {
+    const owner = withExtras({ weaponDye: { color: 'gold', endsAtMs: NOW + 1000 }, dyes: { unused: {}, running: { gold: NOW + 1000 } } });
+    const before = at(NOW, () => render({ owner })), after = at(NOW + 1000, () => render({ owner }));
+    expect(options(before, 'Weapon dye')).toEqual(['None', 'Gold']);
+    expect(before).toContain('<option value="gold" selected');
+    expect(options(after, 'Weapon dye')).toEqual(['None']);
+    expect(after).not.toContain('<option value="gold" selected');
   });
 });

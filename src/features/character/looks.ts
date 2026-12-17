@@ -1,9 +1,10 @@
 import type { FreeChangeResult, SetLooksCommand } from '@contracts/commands';
 import type { OwnerState, PaidLooks, WorldSnapshot } from '@contracts/reads';
 import { isSkinId, SKINS, type SkinId } from '@domain/skins';
+import { isWeaponSkinId, isWeaponSkinSku, weaponSkinOf, type WeaponSkinId } from '@domain/weapon-skins';
 import { isSeasonBanner, isSeasonPet, type SeasonPet } from '@/lib/api/season-pass';
 
-type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin'>;
+type LooksChoice = Pick<SetLooksCommand, 'banner' | 'pet' | 'skin' | 'weaponSkin' | 'armorDye' | 'weaponDye' | 'showWeapon' | 'showShield'>;
 const skinIds = Object.keys(SKINS).filter(isSkinId);
 
 export function looksFor(owner: OwnerState) {
@@ -18,18 +19,27 @@ export function looksFor(owner: OwnerState) {
   const pet: NonNullable<SetLooksCommand['pet']> = (chosenPet === 'camp-dog' && dog) || (isSeasonPet(chosenPet) && pets.includes(chosenPet)) ? chosenPet : 'none';
   const skins = skinIds.filter(id => owned.includes(SKINS[id].sku));
   const skin = owner.looks?.skin;
-  return { arena, supporter, dog, pets, seasonBanners, banner, pet, skins, skin: isSkinId(skin) && skins.includes(skin) ? skin : null };
+  // 2.0.4: owned weapon skins, the worn one if still owned, the dye colors worn (an ended one still names its color until cleared) and the eyes.
+  const weaponSkins: WeaponSkinId[] = owned.filter(isWeaponSkinSku).map(weaponSkinOf);
+  const worn = owner.looks?.weaponSkin, weaponSkin = isWeaponSkinId(worn) && weaponSkins.includes(worn) ? worn : null;
+  return { arena, supporter, dog, pets, seasonBanners, banner, pet, skins, skin: isSkinId(skin) && skins.includes(skin) ? skin : null,
+    weaponSkins, weaponSkin, armorDye: owner.looks?.armorDye?.color ?? null, weaponDye: owner.looks?.weaponDye?.color ?? null,
+    showWeapon: owner.looks?.showWeapon === true, showShield: owner.looks?.showShield === true };
 }
 /** A no-op or unowned choice never spends a command. SQL still enforces ownership and the action cap. */
 export function looksCommand(owner: OwnerState, choice: LooksChoice, operationId: string): SetLooksCommand | null {
   const current = looksFor(owner);
-  const { banner, pet, skin } = choice;
-  if ((banner === undefined || banner === current.banner) && (pet === undefined || pet === current.pet) && (skin === undefined || skin === current.skin)) return null;
+  const { banner, pet, skin, weaponSkin, armorDye, weaponDye, showWeapon, showShield } = choice;
+  if ((banner === undefined || banner === current.banner) && (pet === undefined || pet === current.pet) && (skin === undefined || skin === current.skin)
+    && (weaponSkin === undefined || weaponSkin === current.weaponSkin) && (armorDye === undefined || armorDye === current.armorDye)
+    && (weaponDye === undefined || weaponDye === current.weaponDye) && (showWeapon === undefined || showWeapon === current.showWeapon)
+    && (showShield === undefined || showShield === current.showShield)) return null;
   if ((banner === 'arena' && !current.arena) || (banner === 'supporter' && !current.supporter) || (pet === 'camp-dog' && !current.dog)
     || (isSeasonBanner(banner) && !current.seasonBanners.includes(banner)) || (isSeasonPet(pet) && !current.pets.includes(pet))
-    || (skin != null && !current.skins.includes(skin))) return null;
+    || (skin != null && !current.skins.includes(skin)) || (weaponSkin != null && !current.weaponSkins.includes(weaponSkin))) return null;
   // An older server requires both legacy fields and has no skin selection.
-  if (owner.looks?.skin === undefined && skin === undefined) {
+  if (owner.looks?.skin === undefined && skin === undefined && weaponSkin === undefined && armorDye === undefined && weaponDye === undefined
+    && showWeapon === undefined && showShield === undefined) {
     return { kind: 'set-looks', operationId, banner: banner ?? current.banner, pet: pet ?? current.pet };
   }
   return { kind: 'set-looks', operationId, ...choice };

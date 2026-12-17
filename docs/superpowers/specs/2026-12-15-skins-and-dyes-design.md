@@ -25,6 +25,8 @@ In **Collections**, choose a sword, axe, spear or bow and press **Try this look*
 
 ## Pet availability
 
+*Superseded 2026-12-17:* Avi moved the pet coats to the build after the weapon skins and dyes, and added the winged cat (Kite tabby row) with its five colors to that build ("next build, and also add the cat pet with dyes"). The bat and the cloud calf keep 2.1. These looks ship in 2.0.4 or later, not 2.0.3; see the [build design](2026-12-17-skins-and-dyes-build-design.md).
+
 All 30 coat designs are included in the 2.0.3 art handoff. Only offer a color when its pet is available. The last three rows are labeled as concepts in the preview. Their pets retain Claude’s 2.1 schedule, so their 15 colors wait for those releases.
 
 | Pet | Five colors | Available with |

@@ -31,7 +31,7 @@ Marked *Avi* where Avi decided it; everything else is Claude's call, with the re
 
 - The existing "change looks" command gains: weapon skin, armor dye, weapon dye, pet coat, and two eyes (weapon, shield). It keeps today's daily limit on look changes.
 - A weapon skin shows only while the equipped weapon is its kind (a sword skin on a sword); otherwise the regular weapon shows. A skin keeps its own colors: the weapon dye colors only the regular weapon.
-- Armor dye colors the worn headpiece, body, boots and shield together; the weapon dye colors the regular weapon on its own.
+- Armor dye colors the worn headpiece, body, boots and shield together; the weapon dye colors the regular weapon on its own. One running color can be on both (*Avi*).
 - **Eyes** (*Avi*: "Weapon and shield"): with a full-body skin on, the weapon and the shield can each be shown over it, with their skin and dyes. Two-handed weapons still hide the shield. Everyone sees the eyes' choice (in camp, profiles, Showoff and replays), because Avi's reason was players who want to show their weapon.
 - **Expiry on every screen:** the public look carries each dye's end time, and every screen stops drawing a dye after it. Nothing waits for a clean-up job; the next look change also clears ended dyes.
 
@@ -47,10 +47,12 @@ Marked *Avi* where Avi decided it; everything else is Claude's call, with the re
 - **Cosmetics:** the weapon line (skin, dye, eye), the armor line (dye), the shield line (eye), the pet line (coat), and the dye stock with Use and days left.
 - **Try this look** in the shop: the approved fitting room (dye hall, camp and expedition backgrounds, Show original, Reset). Trying spends nothing and changes nothing worn.
 
-## Open for Avi
+## Answered by Avi, 17 Dec 2026
 
-1. What one dye covers: armor and weapon both, or only one of them.
-2. Whether pet coats come in this build or the next.
+1. **One dye covers armor and weapon** ("Armor and weapon"): using a color unlocks it for 30 days, and the player puts it on the armor, the weapon or both.
+2. **Pet coats come in the next build**, "and also add the cat pet with dyes": the winged cat ($3.99) and its five coats move there from 2.1. This build ships the weapon skins and dyes only; the coat decisions above stay for that build. The cat needs its art (Codex) first.
+
+Avi approved this design on 17 Dec 2026 ("Approve it").
 
 ## Left to the builder
 

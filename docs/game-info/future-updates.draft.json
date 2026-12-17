@@ -49,7 +49,7 @@
     },
     {
       "id": "more-pets",
-      "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog: a little bat, a winged cat and a tiny dinosaur for $3.99 each, and a fluffy cloud calf that floats above the ground for $4.99. Like every paid item, they give no combat bonus.",
+      "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog: a little bat and a tiny dinosaur for $3.99 each, and a fluffy cloud calf that floats above the ground for $4.99. Like every paid item, they give no combat bonus.",
       "patch": "2.1",
       "title": "More pets"
     },
@@ -111,9 +111,14 @@
     },
     {
       "id": "entry-8bcfd9ed-5000-43de-a959-9c2832006b68",
-      "body": "Try on 12 weapon skins from Firebird, Frostglass and Wildthorn. Each costs $2.49 and is yours to keep. Pick from 11 colors for your armor or regular weapon. A 30-day dye costs $0.99 or 200 renown, or get a pack of three for $1.99: Metals, Royal, Nature or Night and day. Using a color you already have adds 30 days. An eye in Cosmetics shows your weapon and shield over a full-body skin. The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color. These looks leave your stats unchanged.",
-      "title": "Weapon skins and dyes for gear and pets",
+      "body": "Try on 12 weapon skins from Firebird, Frostglass and Wildthorn. Each costs $2.49 and is yours to keep. Pick from 11 colors: a 30-day dye colors your armor, your regular weapon or both. One dye costs $0.99 or 200 renown, or get a pack of three for $1.99: Metals, Royal, Nature or Night and day. Using a color you already have adds 30 days. An eye in Cosmetics shows your weapon and shield over a full-body skin. These looks leave your stats unchanged.",
+      "title": "Weapon skins and dyes",
       "patch": "2.0.4"
+    },
+    {
+      "id": "pet-coats-and-winged-cat",
+      "title": "Pet coats and a winged cat",
+      "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. A winged cat joins the Supporter shop for $3.99: an orange-and-cream tabby with feathered wings, with five coat colors of its own. Like every paid item, they give no combat bonus."
     },
     {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",

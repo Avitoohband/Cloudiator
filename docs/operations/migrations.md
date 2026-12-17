@@ -1,5 +1,78 @@
 # Local identity backend and migrations
 
+## Weapon skins and dyes (M61, patch 2.0.4), verified locally only
+
+`20261217165847_weapon_skins_dyes.sql` follows M60. It is generated from the whole of `supabase/sql/70-weapon-skins-dyes.sql` (SHA-256
+`8e978493b0301f860de1575881f2683274cf90db130d6d2ffed079a2f5d94223`) (Avi, 2026-12-16: a dye is used when the player chooses and lasts
+30 days, the same color again adds 30 days; 2026-12-17: "Armor and weapon"; the build design approved 2026-12-17: "Approve it"). The
+sealed migration SHA-256 is `27d4ec6a4096f25a2dcf894597603aac1a35880cd7ddad1dadb3eb9044006439`. Evidence: in parent
+`logs/p206-skins-dyes-20261217/m61/`.
+
+- **What changes.** `public.dye_stock` (one row per dye unit; its origin is exactly one of a PayPal order, a code's redemption or a
+  buy-dye receipt; unused, then used once or revoked once, which the BEFORE UPDATE OR DELETE trigger `guard_dye_stock` enforces: never
+  deleted, identity and origin fixed) and `public.dye_colors` (one row per color an account has used, with its end), both with row
+  security, an `owner_read` policy and column SELECT for the signed-in owner (the columns `public.owner_state` reads), and INSERT,
+  SELECT and UPDATE for `service_role`; five `public.gladiators` columns (`look_weapon_skin`, `look_armor_dye` and `look_weapon_dye`
+  with their checks, `look_show_weapon` and `look_show_shield` off by default); the price list: 12 weapon skins at 249, 11 dyes at 99
+  or 200 renown and 4 packs of 3 at 199 (27 `private.entitlement_products` and 27 `public.paid_catalog` rows), with
+  `entitlement_products_check`, `paid_catalog_product_check` and `entitlements_skin_source_check` restated and
+  `entitlements_no_dye_check` new; `private.clear_revoked_weapon_skin` and its trigger; `private.dye_pack_colors`,
+  `private.grant_dyes`, `public.buy_dye`, `public.use_dye` (time sampled after its four locks) and `public.supporter_shop_v3`, each
+  EXECUTE for `service_role` only; the replay block restating `private.project_changed_character`, `private.project_character`,
+  `public.set_looks`, `public.owner_state` (create or replace, its grants kept), `public.apply_payment_outcome`,
+  `public.redeem_coupon`, `public.supporter_shop_v2` (now hides the new items from the 2.0.3 client) and
+  `private.receipted_command_kinds` (`buy-dye`, `use-dye`); and the deferred constraint trigger `project_dye_colors` on
+  `public.dye_colors`. No function is SECURITY DEFINER. No data step: the new columns take their defaults.
+- **Generation.** The labelled stack was reset to M60; fingerprint (3,094 lines), audit (1,231 rows), history (60) and registry (13)
+  matched M60's replay and final captures byte for byte (`source-reset`). SQL70 applied once through the psql fallback (exit 0); the
+  source-applied state (`source-clean`: fingerprint 3,163, audit 1,250) added exactly 19 audit rows (six column SELECTs for
+  `authenticated`, five `service_role` EXECUTEs, the two `owner_read` policies and six `service_role` table grants); registry and
+  history did not change; source lint passed. CLI 2.120.0 ran `db pull weapon_skins_dyes --local --schema public,private
+  --diff-engine pg-delta --yes` (16:58:46 to 16:58:54 UTC, image list kept). The draft (1,255 lines, 104 statements) dropped and
+  re-created `owner_state` with its grants restated, dropped the three restated price-list constraints first and added them back
+  after the functions, re-created the two tables' ACLs from Supabase's default privileges, and had no catalog rows (the generator
+  emits no data) and no reload. The M60 Node steps ran again (copied and hashed first, `copied-from.txt`), with `catalog.mjs` added:
+  every `paid_catalog` and `entitlement_products` row, which the fingerprint does not cover (its run 1 stopped on its own ORDER BY
+  and wrote nothing).
+- **Completion** (`complete-m61.mjs`, hashed before its one run): a provenance header, `SET local check_function_bodies = off;`,
+  SQL70's sections 1-8 verbatim in place of the generated statements (checked to cover them one for one; the fourteen generated
+  bodies equal the source's character for character; against the clean M60 fingerprint the functions it emits are exactly seven new
+  and seven changed, so none is re-emitted unchanged; each trigger follows its function and no CHECK calls a function; the 28
+  dollar-quote delimiters intact), then the schema reload last. 1,065 lines, LF.
+- **Replay.** Two clean M01-M61 resets each matched the source-applied fingerprint, audit, registry and price list byte for byte and
+  added exactly M61 to history (61 entries). Lint passed; advisors equal M60's plus three INFO `unused_index` lines for the new
+  `dye_stock` indexes (132 INFO, no WARN or ERROR); the new tables raise no `rls_enabled_no_policy` (each has its policy).
+- **Populated proof** (`populated.mjs`; run 1 stopped on its own miscount after the seed, before any lock probe or migration): on an
+  M60 reset holding three fighters (A owns and wears a paid skin and the camp dog and has a pending skin order; B redeemed a
+  bag-slots code, beside an unredeemed skin code; C's paid skin was refunded), `supabase migration up --local` (the push's code
+  path) applied M61 (exit 0, history 61). Every seeded row (gladiators, entitlements, orders and their PayPal records, codes,
+  redemptions, public actors and profiles) and `supporter_shop_v2` read the same; each gladiator adds only the five look columns at
+  their defaults; each owner state adds only `weaponSkin` null, `showWeapon` and `showShield` false and `dyes`
+  `{unused:{},running:{}}`; `supporter_shop_v3` lists v2's catalog plus the 27 new items (`populated-after.txt`). The public actors
+  and profiles gain `weaponSkin`, `showWeapon` and `showShield` at their next projection (the contracts make them optional).
+- **Tests.** The `use_dye` lock regression now proves the contender waited: `use_dye` is seen in `pg_stat_activity` waiting on the
+  held color lock before the color's end and still waiting after it; with the call delayed past the end it fails (`lock-red.log`),
+  restored the file passed 22/22 (`lock-green.log`). "Ships M61" (`tests/db/weapon-skins-dyes.test.ts`) failed before M61
+  (`ships-red.log`) and on the as-generated draft (`ships-as-generated.log`) and passed on the completion (`ships-completed.log`). On
+  a clean M61 reset, the full `npm run test:db` passed 1,228 in 77 files (1,036 s) with the Edge runtime settled and unchanged (`full-db.log`); its 23 skipped cases, the
+  fake-PayPal Edge payments file, then passed 23/23 with `CLOUDIATOR_EDGE_ENV=.env.edge.fake.local` (`payments-edge-fake.log`), Edge
+  unchanged. Vitest 4,882/4,882.
+- **Release order** (not executed here; each step needs Avi's go). 1. DB: M60 in linked history first (its record), then M61 to
+  production with `--db-url`, `--skip-vault` and `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate`
+  false, exactly the M61 filename and empty `seeds` and `roles`; then `db push`, and read M61 back from linked history. 2. Edge:
+  deploy `game-command` (it sends `buy-dye`, `use-dye` and the new look keys and reads `supporter_shop_v3`). 3. Client: Pages, with
+  the deployment proof. 4. At release, take skins and dyes out of the Future Updates entry and publish the Wiki text. **Never deploy
+  `game-command` before M61 is verified in linked history**: before M61, `buy_dye`, `use_dye` and `supporter_shop_v3` do not exist and
+  `set_looks` refuses the new keys. The 2.0.3 client keeps working on M61: `supporter_shop_v2` hides the new items and its look
+  readers ignore keys they do not know. Locks, measured on the populated M60 reset in a rolled-back transaction
+  (`locks-m60-state.txt`): ACCESS EXCLUSIVE on `public.gladiators` (the five columns; the new checks read every row once),
+  `public.entitlements`, `private.entitlement_products` and `public.paid_catalog` (the restated constraints, each reading every row
+  once; all three are small) and `public.owner_state` (the restated view); SHARE ROW EXCLUSIVE on `auth.users`,
+  `public.payment_orders` and `private.coupon_redemptions` (the new tables' foreign keys); ACCESS SHARE on the relations the view and
+  functions read. While held, every owner read, look change and payment step waits. Push 20-60 minutes after a slot cutoff, outside
+  Wednesday and Saturday 17:20-20:00 UTC, with no open boundary; right before it, M28's `pg_stat_activity` query. After the push,
+  the hosted access audit (`scripts/access-audit.sql`) must equal M60's plus exactly the 19 rows above.
+
 ## Level 17 armor (M60, patch 2.0.4), verified locally only
 
 `20261217052112_level_17_armor.sql` follows M59. It is generated from the whole of `supabase/sql/69-level-17-armor.sql` (SHA-256

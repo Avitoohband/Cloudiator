@@ -25,10 +25,11 @@ Marked *Avi* where Avi decided it; everything else is Claude's call, with the re
 - **Dyes:** one dye `dye:<color>` for $0.99 or 200 renown; a pack `dye-pack:<metals|royal|nature|night-and-day>` for $1.99 gives its three dyes (*Avi*: the game chooses the colors, four themed packs). A paid dye order may repeat and adds one or three dyes to the player's **dye stock** in place of a one-per-account item. The renown dye is its own command, like buying bag slots.
 - **Using a dye** (*Avi*: used when the player chooses, 30 days from then; the same color again adds 30 days): the player presses Use on a color in stock. If that color is already running, it adds 30 days to its end; otherwise it starts now and ends in 30 days, by server time. A started dye keeps counting down while it is not worn.
 - **Codes** (*Avi*) can give a weapon skin, a coat, one dye or a pack. Dyes from a code go into the stock unused.
-- **Refunds:** a refunded dye order removes its dyes (a running one ends now). A refunded weapon skin or coat comes off the gladiator, as full-body skins do today.
+- **Refunds:** a refunded dye order removes its dyes. Each refunded dye that was already used takes its 30 days back off that color, never below now: a color with only that dye ends now, and days that other dyes added stay (Claude's call while planning, 17 Dec). A refunded weapon skin or coat comes off the gladiator, as full-body skins do today.
 
 ### Wearing
 
+- One weapon skin is worn at a time; running colors and the dye stock belong to the account (Claude's calls while planning, 17 Dec).
 - The existing "change looks" command gains: weapon skin, armor dye, weapon dye, pet coat, and two eyes (weapon, shield). It keeps today's daily limit on look changes.
 - A weapon skin shows only while the equipped weapon is its kind (a sword skin on a sword); otherwise the regular weapon shows. A skin keeps its own colors: the weapon dye colors only the regular weapon.
 - Armor dye colors the worn headpiece, body, boots and shield together; the weapon dye colors the regular weapon on its own. One running color can be on both (*Avi*).

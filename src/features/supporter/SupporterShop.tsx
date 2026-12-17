@@ -22,6 +22,7 @@ import { SupporterDialog } from './SupporterDialog';
 import { WeaponSkinsSection } from './WeaponSkinsSection';
 import { DyesSection } from './DyesSection';
 import type { TryTarget } from './PaidItemCard';
+import { FittingRoom } from './FittingRoom';
 import { PlayerSeasonProduct, type SeasonShop } from '../season-pass/SeasonPassShop';
 import { CrossoverOrders, type CrossoverOrderReturn } from '../events/CrossoverOrders';
 import { CROSSOVER_TEXT as EVENT_TEXT, eventBoundary } from '../events/crossover-text';
@@ -219,6 +220,8 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const [returnAttempt, setReturnAttempt] = useState(0);
   const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: CouponSku } | string | null>(null);
   const [tab, setTab] = useState<ShopTab>(initialTab);
+  // 2.0.4: the look being tried in the fitting room (preview only); closing it returns to this page.
+  const [trying, setTrying] = useState<TryTarget | null>(null);
   /** The return whose page was chosen: a PayPal return selects its item's page once, then the player chooses. */
   const [returnShown, setReturnShown] = useState<string | null>(null);
   const alive = useRef(false), version = useRef(0), couponLock = useRef(false), attempt = useRef<GameCommand | null>(null);
@@ -331,7 +334,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const limitedCards = [...(passOffer && seasonProduct ? [seasonProduct] : []),
     ...(featured && crossovers && featured.offers.length > 0 ? featured.offers.map(offer => eventCard(offer, eventStatus)) : [])];
   const sectionProps = (read: SupporterShopRead) => ({ owner, gateway, shop: read, refresh: update, preview, openLooks, onReturnHandled,
-    referenceFor: (sku: Sku) => (returnedOrder?.sku === sku ? reference ?? null : null), onTry: onTry ?? (() => {}) });
+    referenceFor: (sku: Sku) => (returnedOrder?.sku === sku ? reference ?? null : null), onTry: (target: TryTarget) => { setTrying(target); onTry?.(target); } });
   function select(next: ShopTab) {
     passFocus.current = false;
     setTab(next);
@@ -431,6 +434,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
         onClick={() => select(entry.id)} onKeyDown={event => tabKeys(event, entry.id)}>{entry.label}</button>)}
     </div>
     <div ref={panel} className={styles.page} role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} data-shop-tab={tab}>{page}</div>
+    {trying && <FittingRoom owner={owner} target={trying} onClose={() => setTrying(null)} />}
     <details className={styles.about}><summary>{TEXT.aboutPaying}</summary><p>{TEXT.aboutPayingText}</p></details>
   </section>;
 }

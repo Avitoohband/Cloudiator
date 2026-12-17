@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PublicActor } from '@contracts/reads';
 import { skinHeadFor, skinLayerFor } from '../../game/actors';
-import { activeExtras } from '../../game/dye-looks';
+import { activeExtras, type ActiveExtras } from '../../game/dye-looks';
 import { PREVIEW_ANCHOR, PREVIEW_FRAME_COUNT, PREVIEW_FRAME_MS, actorLayers, frameId, frameLayers, hexColour, layerStyle, nextFrame } from './look-picker';
 import { atlasImage } from './look-atlas';
 import { useDyedFrames } from './dyed-frames';
@@ -19,14 +19,17 @@ import styles from './ProfileCard.module.css';
 /** Art pixels to screen pixels in the portrait. */
 const SCALE = 2;
 
-export function ActorPortrait({ actor, showGear = false, previewScale }: {
+export function ActorPortrait({ actor, showGear = false, previewScale, extras: given }: {
   actor: Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes' | 'looks' | 'botTeam'>;
   showGear?: boolean;
   /** A static, transparent shop preview, at an integer pixel scale. */
   previewScale?: number;
+  /** The extras to draw as they are (the fitting room's preview); without it they come from the actor's worn looks. */
+  extras?: ActiveExtras;
 }) {
   const nowMs = useDyeClock([actor.looks]);
-  const extras = useMemo(() => activeExtras(actor.looks, nowMs), [actor.looks, nowMs]);
+  const worn = useMemo(() => activeExtras(actor.looks, nowMs), [actor.looks, nowMs]);
+  const extras = given ?? worn;
   const [atlasKeys, setAtlasKeys] = useState<readonly string[]>(SPRITE_ATLASES);
   const atlases = useAtlases(atlasKeys);
   const atlas = atlases.get('gladiators') ?? null;

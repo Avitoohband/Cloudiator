@@ -106,3 +106,16 @@
 .packDyes li { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 900px) { .weaponRow, .dyeRow { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (prefers-reduced-motion: reduce) { .notice progress, .spinner { animation: none; } }
+
+/* 2.0.4 Try this look: the fitting room's preview (the scene at twice its art pixels, cropped to the dialog on a phone) and its choices. */
+.fittingNote { margin: 0 0 10px; color: #c3cad5; }
+.fittingStage { display: flex; justify-content: center; overflow: hidden; margin: 0 0 12px; border-radius: 8px; background: #171b23; }
+.fittingFrame { position: relative; flex: 0 0 auto; image-rendering: pixelated; }
+.fittingScene { position: absolute; inset: 0; image-rendering: pixelated; }
+.fittingFigure { position: absolute; }
+.fittingRow, .fittingChoices { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.fittingGroup { min-width: 0; margin: 0 0 10px; padding: 8px 10px; border: 1px solid #505360; border-radius: 8px; }
+.fittingGroup legend { padding: 0 6px; color: #edce85; font-weight: 650; }
+.fittingGroup button, .fittingRow button { min-height: 36px; }
+.fittingGroup button[aria-pressed='true'], .fittingRow button[aria-pressed='true'] { border-color: #f2c66b; background: rgba(242,198,107,.16); }
+@container (max-width: 520px) { .fittingGroup button, .fittingRow button { min-height: 44px; } }

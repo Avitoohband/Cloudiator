@@ -13,6 +13,8 @@ const IMPORTS: Record<string, () => Promise<{ default: unknown }>> = {
   looks: () => import('../../../public/assets/ui/looks.json'),
   // 2.0.4: weapon skins, equipment eyes and dye boots; loaded only by a look that draws one.
   pets: () => import('../../../public/assets/actors/pets.json'),
+  // 2.0.4: the fitting room's backdrops.
+  closeups: () => import('../../../public/assets/battle/closeups.json'),
 };
 const loads = new Map<string, Promise<Atlas>>();
 /** The frame table of a manifest atlas key, loaded once (a failed load is asked again next time). */

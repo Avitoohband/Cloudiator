@@ -294,23 +294,43 @@ describe('weapon skins and dyes (SQL70)', () => {
   });
 
   it('use-dye samples time after the color lock: a color that ends during the wait starts fresh', async () => {
+    // AGENTS.md "Postgres concurrency": the contender starts while the color runs, is seen waiting on the held color lock before
+    // the color's end, and the end passes before the lock is released. Without the wait seen in time, a late call could pass here
+    // even if use_dye sampled the time before its locks.
     const owner = await fighter();
     await grantUnits(owner, 'gold', 1);                                   // via a dye:gold code (coupon path)
-    const [{ now }] = await sql`select private.planning_now_ms() as now`;
-    await sql`insert into public.dye_colors values(${owner.id}, 'gold', ${Number(now) + 1500})`;   // running for 1.5 s
+    const end = await dbNow() + 3000;
+    await sql`insert into public.dye_colors values(${owner.id}, 'gold', ${end})`;   // running for 3 s
     let release!: () => void;
+    let holder = 0;
     const held = sql.begin(async tx => {
-      await tx`select 1 from public.dye_colors where owner_id=${owner.id} and color='gold' for update`;
+      [{ pid: holder }] = await tx`select pg_backend_pid() as pid from public.dye_colors
+        where owner_id=${owner.id} and color='gold' for update`;
       await new Promise<void>(resolve => { release = resolve; });
     });
     await waitFor(() => release !== undefined);
-    const pending = rpc('use_dye', owner, { kind: 'use-dye', color: 'gold' });  // valid lease when it starts, then blocks
-    await sleep(2500);                                                     // the color ends while use_dye waits
-    const [{ now: releasedAt }] = await sql`select private.planning_now_ms() as now`;
-    release(); await held;
+    // The calls the holder's lock blocks, each with its wait kind and whether it is use_dye, and the database time of the look.
+    const blocked = async () => (await sql`select private.planning_now_ms()::float8 as now,
+      coalesce(jsonb_agg(jsonb_build_object('waitsOnLock',a.wait_event_type='Lock','useDye',a.query ilike '%use_dye%')),'[]'::jsonb) as calls
+      from pg_stat_activity a where ${holder}::int = any(pg_blocking_pids(a.pid))`)[0] as { now: number; calls: unknown[] };
+    let pending: ReturnType<typeof rpc> | undefined;
+    let releasedAt = 0;
+    try {
+      pending = rpc('use_dye', owner, { kind: 'use-dye', color: 'gold' }); // starts while the color runs, then blocks
+      let seen = await blocked();
+      while (seen.calls.length === 0 && seen.now < end) { await sleep(20); seen = await blocked(); }
+      expect(seen.calls).toEqual([{ waitsOnLock: true, useDye: true }]);  // use_dye waits on the color's lock ...
+      expect(seen.now).toBeLessThan(end);                                 // ... before the color ends
+      while (await dbNow() <= end) await sleep(50);                       // the color ends while use_dye waits
+      seen = await blocked();
+      expect(seen.calls).toEqual([{ waitsOnLock: true, useDye: true }]);  // still waiting after the end
+      releasedAt = seen.now;
+    } finally {
+      release(); await held;
+    }
     const result = await pending;
     expect(result.ok).toBe(true);
-    expect(result.value.endsAtMs).toBeGreaterThanOrEqual(Number(releasedAt) + 2_592_000_000); // not (now + 1500) + DYE_MS
+    expect(result.value.endsAtMs).toBeGreaterThanOrEqual(releasedAt + 2_592_000_000); // not end + DYE_MS
   });
 
   it('set-looks wears an owned weapon skin and one running color on armor and weapon, using one change', async () => {

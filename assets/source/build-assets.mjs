@@ -17,7 +17,8 @@ import { BOOT_PAINTERS, MATERIAL_PAINTERS, buildDyes, renderDyeIcons } from './g
 import { SKIN_EQUIPMENT, SKIN_EQUIPMENT_PAINTERS } from './generators/skin-equipment.mjs';
 import { WEAPON_SKINS, WEAPON_SKIN_PAINTERS, renderWeaponSkinIcons } from './generators/weapon-skins.mjs';
 import { FITTING_ROOM, renderFittingRoom } from './generators/fitting-room.mjs';
-import { PET_COATS, renderPetCoatIcons } from './generators/pet-coats.mjs';
+import { PET_COATS, renderLaterPetIcons, renderPetCoatIcons } from './generators/pet-coats.mjs';
+import { CAT_RAMPS } from './generators/winged-cat.mjs';
 import { COSTUME_LAYERS, SKIN_HEADS } from './generators/skins.mjs';
 import { NPCS, renderNpcs } from './generators/npcs.mjs';
 import { CREATURES, ENCOUNTER_CREATURES, renderCreatures } from './generators/creatures.mjs';
@@ -134,7 +135,7 @@ for (let i = 0; i < pets.frames.length; i += petColumns) {
 }
 companionFrames.push(...cosmeticFrames.slice(nextCosmetic));
 addAtlas('pets', 'actors/pets.png', actorFrames(companionFrames), 'actor', src('generators/pets.mjs'), { columns },
-  [...dyeSources, ...['pet-coats', 'skin-equipment', 'weapon-skins', 'dyes'].map(name => src(`generators/${name}.mjs`))]);
+  [...dyeSources, ...['pet-coats', 'skin-equipment', 'weapon-skins', 'dyes', 'winged-cat'].map(name => src(`generators/${name}.mjs`))]);
 Object.assign(animations, pets.animations);
 
 // ----------------------------------------------------------------- camp
@@ -191,10 +192,12 @@ addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('genera
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
 const moreIcons = [...renderPveIcons(), ...renderWeaponSkinIcons(), ...renderDyeIcons(), ...renderPetCoatIcons()];
+// The winged cat's five coat icons and its own icon (17 Dec) go after the menu icons, so no earlier icon moves.
+const laterPetIcons = renderLaterPetIcons({ 'winged-cat': CAT_RAMPS.Original });
 // Keep the original twelve 16px columns when the 18px rail cells switch packing to shelves.
 const menus = renderMenuIcons();
-addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons, ...menus.frames], 'icons', src('generators/effects.mjs'), { maxWidth: 12 * 16 },
-  [...dyeSources, ...['pve-icons', 'season-looks', 'weapon-skins', 'dyes', 'pet-coats', 'menu-icons'].map(name => src(`generators/${name}.mjs`))]);
+addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons, ...menus.frames, ...laterPetIcons], 'icons', src('generators/effects.mjs'), { maxWidth: 12 * 16 },
+  [...dyeSources, ...['pve-icons', 'season-looks', 'weapon-skins', 'dyes', 'pet-coats', 'menu-icons', 'winged-cat'].map(name => src(`generators/${name}.mjs`))]);
 // A second page for equipped looks keeps both textures below 4096 px. Banners retain their cells.
 addAtlas(GEAR.atlas, 'ui/looks.png', [...renderSeasonBanners(), ...actorFrames(gearFrames)],
   'looks', src('generators/gear.mjs'), { maxWidth: 55 * 64 }, [...RIG, src('generators/season-looks.mjs'), ...gearSources]);
@@ -315,7 +318,7 @@ const manifest = {
     backdrops: Object.fromEntries(CLOSEUP_THEMES.map(theme => [theme, theme])),
     notes: 'Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions.',
   },
-  icons: { ...icons.icons, ...Object.fromEntries(moreIcons.map(frame => [frame.name, frame.name])) },
+  icons: { ...icons.icons, ...Object.fromEntries([...moreIcons, ...laterPetIcons].map(frame => [frame.name, frame.name])) },
   menus: menus.art,
   fittingRoom: FITTING_ROOM,
   looks: SEASON_LOOKS,

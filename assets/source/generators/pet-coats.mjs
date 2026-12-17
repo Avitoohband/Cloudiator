@@ -16,6 +16,10 @@ const RAMPS = {
   Pine:     ['grass2', 'grass4', 'leaf2', 'leaf3'],
   Chestnut: ['wood1', 'leather2', 'leather3', 'wood4'],
   Azure:    ['water1', 'water2', 'water3', 'teal4'],
+  // The winged cat's coats (17 Dec), read from the 15 Dec concept: [rim, base, low, stripe].
+  Silver:   ['steel1', 'steel2', 'steel3', 'steel4'],
+  Sorrel:   ['canvas1', 'sand2', 'sand4', 'leather3'],
+  Rose:     ['skin1', 'crimson1', 'crimson2', 'crimson3'],
 };
 
 function coats(pet, names) {
@@ -30,7 +34,11 @@ export const PET_COATS = {
   'camp-dog': coats('camp-dog', ['Pearl', 'Ink', 'Honey', 'Lagoon', 'Amethyst']),
   'ember-hound': coats('ember-hound', ['Glacier', 'Moss', 'Plum', 'Ink', 'Maple']),
   'christmas-deer': coats('christmas-deer', ['Pearl', 'Pine', 'Chestnut', 'Azure', 'Amethyst']),
+  'winged-cat': coats('winged-cat', ['Silver', 'Ink', 'Sorrel', 'Rose', 'Amethyst']),
 };
+
+/** Pets added after the 2.0.3 art: their frames and icons go after every earlier cell, so nothing earlier moves. */
+export const LATER_PETS = new Set(['winged-cat']);
 
 // The hound has a darker saddle and copper flash. Keep the same shadow
 // on its back, far legs and ears as in the approved standing pose.
@@ -93,20 +101,43 @@ const SWATCHES = {
     '..b.d..b.d......',
     '..k....k........',
   ],
+  // The winged cat in profile: a cream wing over the back, pointed ears, white muzzle and paws, a curled tail.
+  'winged-cat': [
+    '...........h..h.',
+    '..ww.......hbhb.',
+    '.waww......hbbbh',
+    'wwaww.....hbebeb',
+    '.wwaww....hbwrwb',
+    '..wwawhhhhbbwwh.',
+    'h...hbdbdbbbb...',
+    'b..hbbbbbbbbw...',
+    'hb.hbssssssbw...',
+    '.hbhb.s...bs....',
+    '..hhb.s...bs....',
+    '....w.w...ww....',
+  ],
 };
 
-export function renderPetCoatIcons() {
-  return Object.entries(PET_COATS).flatMap(([pet, variants]) => Object.values(variants).map(({ name, icon }) => {
-    const [h, b, s, d] = RAMPS[name];
-    const ink = {
-      h, b, s, d, a: 'sand2', e: 'outline', k: 'outline', w: 'canvas1',
-      g: 'gold2', r: 'crimson1', o: 'fire3', t: 'teal2',
-    };
-    const rows = SWATCHES[pet];
-    const canvas = new PixelCanvas(16, 16);
-    rows.forEach((row, y) => [...row].forEach((mark, x) => {
-      if (mark !== '.') canvas.set(x, y + (16 - rows.length) / 2, ink[mark]);
-    }));
-    return { name: icon, canvas: canvas.outlineAll(), anchorX: 8, anchorY: 8 };
+export function renderPetCoatIcons(later = false) {
+  return Object.entries(PET_COATS).filter(([pet]) => LATER_PETS.has(pet) === later)
+    .flatMap(([pet, variants]) => Object.values(variants).map(({ name, icon }) => swatchIcon(pet, RAMPS[name], icon)));
+}
+
+/** The later pets' coat icons, then each later pet's own icon in its original fur (named after the pet). */
+export function renderLaterPetIcons(originals) {
+  return [...renderPetCoatIcons(true), ...[...LATER_PETS].map(pet => swatchIcon(pet, originals[pet], pet))];
+}
+
+function swatchIcon(pet, ramp, icon) {
+  const [h, b, s, d] = ramp;
+  const ink = {
+    h, b, s, d, a: 'sand2', e: 'outline', k: 'outline', w: 'canvas1',
+    g: 'gold2', r: 'crimson1', o: 'fire3', t: 'teal2',
+  };
+  const rows = SWATCHES[pet];
+  const canvas = new PixelCanvas(16, 16);
+  rows.forEach((row, y) => [...row].forEach((mark, x) => {
+    if (mark !== '.') canvas.set(x, y + (16 - rows.length) / 2, ink[mark]);
   }));
+  return { name: icon, canvas: canvas.outlineAll(), anchorX: 8, anchorY: 8 };
 }

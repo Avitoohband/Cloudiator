@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadAssetManifest } from '@/game/assets';
 import manifest from '../../public/assets/manifest.json';
 import { decode, preview, sheet } from './skins-preview';
@@ -6,13 +6,17 @@ import { decode, preview, sheet } from './skins-preview';
 const { animations, icons, palette } = loadAssetManifest();
 const room = manifest.fittingRoom;
 const shipped = preview.pets.filter(pet => !pet.planned);
+// The winged cat (17 Dec) is our own redraw of the planned "Kite tabby" concept, so only its coat names and swatches match the preview.
+const CAT = 'winged-cat';
+const earlierPets = manifest.pets.filter(pet => pet.id !== CAT);
+const notCat = (name: string) => !name.includes(CAT);
 
 const pets = sheet('pets'), miniatures = sheet('icons'), scenes = sheet(room.atlas);
 
 it('matches the three original pets and all 15 approved idle coats, swatches and miniature links', () => {
-  expect(manifest.pets.map(p => p.name)).toEqual(shipped.map(p => p.name));
+  expect(earlierPets.map(p => p.name)).toEqual(shipped.map(p => p.name));
   const thumbs = new Set<string>();
-  for (const pet of manifest.pets) {
+  for (const pet of earlierPets) {
     const [original, ...variants] = shipped.find(p => p.name === pet.name)!.variants;
     expect(pets.pixels(`pet-${pet.id}/idle/se/0`).equals(decode(original.art).rgba), pet.id).toBe(true);
     expect(Object.keys(pet.coats)).toEqual(variants.map(v => v.name.toLowerCase()));
@@ -35,7 +39,8 @@ it('keeps timing, feet, silhouettes, faces and accessories across all 24 poses o
   expect(Math.max(pets.width, pets.height)).toBeLessThan(4096);
   for (const pet of manifest.pets) {
     // Only the four original fur inks may change. This protects eyes, collars, scarf, bell and muzzle markings.
-    const fur = new Set(['leather1', 'leather2', 'leather3', pet.id === 'ember-hound' ? 'crimson3' : 'wood1']
+    const inks = pet.id === CAT ? ['gold1', 'fire3', 'wood2', 'wood3'] : ['leather1', 'leather2', 'leather3', pet.id === 'ember-hound' ? 'crimson3' : 'wood1'];
+    const fur = new Set(inks
       .map(ink => Number.parseInt(palette[ink].slice(1) + 'ff', 16)));
     for (const { layer } of Object.values(pet.coats)) {
       const rename = (name: string) => name.replace(`pet-${pet.id}/`, `${layer}/`);
@@ -88,8 +93,45 @@ it('selects the seven exact expedition backdrops by level', () => {
 });
 
 it('pins frame names and RGBA independently of atlas packing and PNG compression', () => {
-  expect(pets.capture('pet-', 72)).toBe('52fba2d372dcac94d5740d987d5ecef332d1c7d44e0ce86a1d56881e51404680');
-  expect(pets.capture('coat-', 360)).toBe('1e6905376aa4d197a4a5c79bd91d4894011cc3b8d92cff9b7580e59176844ab4');
-  expect(miniatures.capture('coat-', 15)).toBe('4bcb2668e846654b293c0232db25954f17caae497d0ed012cff3974a6f4eb93a');
+  expect(pets.capture('pet-', 72, notCat)).toBe('52fba2d372dcac94d5740d987d5ecef332d1c7d44e0ce86a1d56881e51404680');
+  expect(pets.capture('coat-', 360, notCat)).toBe('1e6905376aa4d197a4a5c79bd91d4894011cc3b8d92cff9b7580e59176844ab4');
+  expect(miniatures.capture('coat-', 15, notCat)).toBe('4bcb2668e846654b293c0232db25954f17caae497d0ed012cff3974a6f4eb93a');
   expect(scenes.capture('fitting-', 2)).toBe('f1d7b230ada485b3780c7dbd6cda5e68249b7386c9e8689ef3faf76ecc021497');
+});
+
+describe('the winged cat (17 Dec)', () => {
+  const cat = manifest.pets.find(pet => pet.id === CAT)!;
+  const concept = preview.pets.find(pet => pet.name === 'Kite tabby')!;
+
+  it('ships after the three earlier pets with the five concept coats and swatches', () => {
+    expect(manifest.pets.map(pet => pet.id)).toEqual(['camp-dog', 'ember-hound', 'christmas-deer', CAT]);
+    expect(cat).toMatchObject({ name: 'Winged cat', atlas: 'pets', anchor: { x: 32, y: 58 } });
+    const [, ...variants] = concept.variants;
+    expect(Object.values(cat.coats)).toEqual(variants.map(({ name, hex }) => {
+      const layer = `coat-${CAT}-${name.toLowerCase()}`;
+      return { name, swatch: hex, layer, icon: layer };
+    }));
+  });
+
+  it('has its own icon and five distinct coat icons in the icons atlas', () => {
+    const thumbs = new Set<string>();
+    for (const icon of [CAT, ...Object.values(cat.coats).map(coat => coat.icon)]) {
+      expect(icons[icon], icon).toBe(icon);
+      expect(miniatures.frames[icon]).toMatchObject({ w: 16, h: 16, anchorX: 8, anchorY: 8 });
+      thumbs.add(miniatures.pixels(icon).toString('hex'));
+    }
+    expect(thumbs.size).toBe(6);
+    for (const { icon, swatch } of Object.values(cat.coats)) {
+      expect(miniatures.pixels(icon).includes(Buffer.from(swatch.slice(1) + 'ff', 'hex')), icon).toBe(true);
+    }
+  });
+
+  it('animates idle, walk and sit in both directions with a moving tail and wings and a distinct rear view', () => {
+    for (const action of ['idle', 'walk', 'sit']) {
+      const se = animations[`pet-${CAT}/${action}/se`], ne = animations[`pet-${CAT}/${action}/ne`];
+      expect(se.frames.length).toBeGreaterThan(1);
+      expect(new Set(se.frames.map(frame => pets.pixels(frame).toString('hex'))).size, action).toBe(se.frames.length);
+      expect(pets.pixels(se.frames[0]).equals(pets.pixels(ne.frames[0])), action).toBe(false);
+    }
+  });
 });

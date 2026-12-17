@@ -2,12 +2,14 @@
 // Both source directions face screen-right. The camp mirrors se/ne for sw/nw.
 import { Mask, PixelCanvas } from '../tools/canvas.mjs';
 import { ANCHOR, FRAME, GROUND, clearBorder } from './rig.mjs';
-import { PET_COATS, coatInks } from './pet-coats.mjs';
+import { LATER_PETS, PET_COATS, coatInks } from './pet-coats.mjs';
+import { drawWingedCat } from './winged-cat.mjs';
 
 export const PETS = [
   { id: 'camp-dog', name: 'Camp dog' },
   { id: 'ember-hound', name: 'Ember hound' },
   { id: 'christmas-deer', name: 'Christmas deer' },
+  { id: 'winged-cat', name: 'Winged cat' },
 ];
 
 const POSES = {
@@ -270,6 +272,7 @@ const renderers = {
   'camp-dog': (pose, dir, coat) => drawDog(pose, dir, true, coat),
   'ember-hound': drawEmberHound,
   'christmas-deer': drawChristmasDeer,
+  'winged-cat': drawWingedCat,
 };
 
 export function renderPets() {
@@ -277,9 +280,13 @@ export function renderPets() {
   const animations = {};
   // Keep every original in its existing cell, then use the same poses and
   // timing to paint each companion's own coats.
+  // Pets added later (LATER_PETS) follow every earlier cell, originals and coats together.
+  const coatsOf = id => Object.values(PET_COATS[id] ?? {}).map(({ name, layer }) => ({ id, layer, coat: name }));
+  const earlier = PETS.filter(({ id }) => !LATER_PETS.has(id));
   const layers = [
-    ...PETS.map(({ id }) => ({ id, layer: `pet-${id}` })),
-    ...PETS.flatMap(({ id }) => Object.values(PET_COATS[id] ?? {}).map(({ name, layer }) => ({ id, layer, coat: name }))),
+    ...earlier.map(({ id }) => ({ id, layer: `pet-${id}` })),
+    ...earlier.flatMap(({ id }) => coatsOf(id)),
+    ...PETS.filter(({ id }) => LATER_PETS.has(id)).flatMap(({ id }) => [{ id, layer: `pet-${id}` }, ...coatsOf(id)]),
   ];
   for (const { id, layer, coat } of layers) for (const [action, def] of Object.entries(POSES)) for (const dir of ['se', 'ne']) {
     const key = `${layer}/${action}/${dir}`;

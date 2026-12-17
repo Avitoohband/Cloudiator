@@ -138,9 +138,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "actors/pets.59795a8016.png",
-      "sha256": "59795a80167ac5123a5f92548731f7c5170a5caa85fa5baa453644141636b518",
-      "bytes": 623785,
+      "file": "actors/pets.7af2cd6c8c.png",
+      "sha256": "7af2cd6c8c337adb75fa4d626e6346ca3be0cedc484a9b7cfe3f9fa0fc210b9a",
+      "bytes": 672399,
       "source": "generated",
       "generator": "assets/source/generators/pets.mjs",
       "inputs": [
@@ -159,6 +159,7 @@
         "assets/source/generators/skin-equipment.mjs",
         "assets/source/generators/skins.mjs",
         "assets/source/generators/weapon-skins.mjs",
+        "assets/source/generators/winged-cat.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
@@ -171,8 +172,8 @@
     },
     {
       "file": "actors/pets.json",
-      "sha256": "30712ddc5000a5cb2ddc12f7570852a74e254e367e6ec26ff61986c7cd6ac89a",
-      "bytes": 761814,
+      "sha256": "24a9e62c87cb10d415c54d5995d1db7647b5d6d4b09d26a38458f21da7c3a51e",
+      "bytes": 796605,
       "source": "generated",
       "generator": "assets/source/generators/pets.mjs",
       "inputs": [
@@ -191,6 +192,7 @@
         "assets/source/generators/skin-equipment.mjs",
         "assets/source/generators/skins.mjs",
         "assets/source/generators/weapon-skins.mjs",
+        "assets/source/generators/winged-cat.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
@@ -1593,9 +1595,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.9e7c884ed9.png",
-      "sha256": "9e7c884ed92bc7fe93a5969460d40647e141b3e572226f469e9e8622e96c5324",
-      "bytes": 11659,
+      "file": "ui/icons.f7d2b7b799.png",
+      "sha256": "f7d2b7b79940896666f1e0f75d66ec4bad7c4e56f0763d684c8ea00d24f43ea3",
+      "bytes": 12245,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
@@ -1616,6 +1618,7 @@
         "assets/source/generators/season-looks.mjs",
         "assets/source/generators/skins.mjs",
         "assets/source/generators/weapon-skins.mjs",
+        "assets/source/generators/winged-cat.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",
@@ -1628,8 +1631,8 @@
     },
     {
       "file": "ui/icons.json",
-      "sha256": "673067d3de1b84757e6ca9c031226acb8658ed90b673f6280abe82a0a7784f14",
-      "bytes": 34489,
+      "sha256": "2dce601eaa0f483d62861d34b408a62440111492bd9d236d0d614a8bc517b3a5",
+      "bytes": 35828,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
@@ -1650,6 +1653,7 @@
         "assets/source/generators/season-looks.mjs",
         "assets/source/generators/skins.mjs",
         "assets/source/generators/weapon-skins.mjs",
+        "assets/source/generators/winged-cat.mjs",
         "assets/source/tools/atlas.mjs",
         "assets/source/tools/canvas.mjs",
         "assets/source/tools/content-names.mjs",

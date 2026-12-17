@@ -192,10 +192,10 @@
    "kind": "actor"
   },
   "pets": {
-   "image": "actors/pets.59795a8016.png",
+   "image": "actors/pets.7af2cd6c8c.png",
    "data": "actors/pets.json",
    "width": 3584,
-   "height": 3584,
+   "height": 3776,
    "kind": "actor"
   },
   "camp": {
@@ -332,7 +332,7 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.9e7c884ed9.png",
+   "image": "ui/icons.f7d2b7b799.png",
    "data": "ui/icons.json",
    "width": 192,
    "height": 228,
@@ -9024,6 +9024,582 @@
    ],
    "loop": true
   },
+  "pet-winged-cat/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-winged-cat/idle/se/0",
+    "pet-winged-cat/idle/se/1",
+    "pet-winged-cat/idle/se/2",
+    "pet-winged-cat/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-winged-cat/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-winged-cat/idle/ne/0",
+    "pet-winged-cat/idle/ne/1",
+    "pet-winged-cat/idle/ne/2",
+    "pet-winged-cat/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "pet-winged-cat/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-winged-cat/walk/se/0",
+    "pet-winged-cat/walk/se/1",
+    "pet-winged-cat/walk/se/2",
+    "pet-winged-cat/walk/se/3",
+    "pet-winged-cat/walk/se/4",
+    "pet-winged-cat/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-winged-cat/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-winged-cat/walk/ne/0",
+    "pet-winged-cat/walk/ne/1",
+    "pet-winged-cat/walk/ne/2",
+    "pet-winged-cat/walk/ne/3",
+    "pet-winged-cat/walk/ne/4",
+    "pet-winged-cat/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "pet-winged-cat/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "pet-winged-cat/sit/se/0",
+    "pet-winged-cat/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "pet-winged-cat/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "pet-winged-cat/sit/ne/0",
+    "pet-winged-cat/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-silver/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-silver/idle/se/0",
+    "coat-winged-cat-silver/idle/se/1",
+    "coat-winged-cat-silver/idle/se/2",
+    "coat-winged-cat-silver/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-silver/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-silver/idle/ne/0",
+    "coat-winged-cat-silver/idle/ne/1",
+    "coat-winged-cat-silver/idle/ne/2",
+    "coat-winged-cat-silver/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-silver/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-silver/walk/se/0",
+    "coat-winged-cat-silver/walk/se/1",
+    "coat-winged-cat-silver/walk/se/2",
+    "coat-winged-cat-silver/walk/se/3",
+    "coat-winged-cat-silver/walk/se/4",
+    "coat-winged-cat-silver/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-silver/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-silver/walk/ne/0",
+    "coat-winged-cat-silver/walk/ne/1",
+    "coat-winged-cat-silver/walk/ne/2",
+    "coat-winged-cat-silver/walk/ne/3",
+    "coat-winged-cat-silver/walk/ne/4",
+    "coat-winged-cat-silver/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-silver/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-silver/sit/se/0",
+    "coat-winged-cat-silver/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-silver/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-silver/sit/ne/0",
+    "coat-winged-cat-silver/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-ink/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-ink/idle/se/0",
+    "coat-winged-cat-ink/idle/se/1",
+    "coat-winged-cat-ink/idle/se/2",
+    "coat-winged-cat-ink/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-ink/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-ink/idle/ne/0",
+    "coat-winged-cat-ink/idle/ne/1",
+    "coat-winged-cat-ink/idle/ne/2",
+    "coat-winged-cat-ink/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-ink/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-ink/walk/se/0",
+    "coat-winged-cat-ink/walk/se/1",
+    "coat-winged-cat-ink/walk/se/2",
+    "coat-winged-cat-ink/walk/se/3",
+    "coat-winged-cat-ink/walk/se/4",
+    "coat-winged-cat-ink/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-ink/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-ink/walk/ne/0",
+    "coat-winged-cat-ink/walk/ne/1",
+    "coat-winged-cat-ink/walk/ne/2",
+    "coat-winged-cat-ink/walk/ne/3",
+    "coat-winged-cat-ink/walk/ne/4",
+    "coat-winged-cat-ink/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-ink/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-ink/sit/se/0",
+    "coat-winged-cat-ink/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-ink/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-ink/sit/ne/0",
+    "coat-winged-cat-ink/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-sorrel/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-sorrel/idle/se/0",
+    "coat-winged-cat-sorrel/idle/se/1",
+    "coat-winged-cat-sorrel/idle/se/2",
+    "coat-winged-cat-sorrel/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-sorrel/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-sorrel/idle/ne/0",
+    "coat-winged-cat-sorrel/idle/ne/1",
+    "coat-winged-cat-sorrel/idle/ne/2",
+    "coat-winged-cat-sorrel/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-sorrel/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-sorrel/walk/se/0",
+    "coat-winged-cat-sorrel/walk/se/1",
+    "coat-winged-cat-sorrel/walk/se/2",
+    "coat-winged-cat-sorrel/walk/se/3",
+    "coat-winged-cat-sorrel/walk/se/4",
+    "coat-winged-cat-sorrel/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-sorrel/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-sorrel/walk/ne/0",
+    "coat-winged-cat-sorrel/walk/ne/1",
+    "coat-winged-cat-sorrel/walk/ne/2",
+    "coat-winged-cat-sorrel/walk/ne/3",
+    "coat-winged-cat-sorrel/walk/ne/4",
+    "coat-winged-cat-sorrel/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-sorrel/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-sorrel/sit/se/0",
+    "coat-winged-cat-sorrel/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-sorrel/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-sorrel/sit/ne/0",
+    "coat-winged-cat-sorrel/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-rose/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-rose/idle/se/0",
+    "coat-winged-cat-rose/idle/se/1",
+    "coat-winged-cat-rose/idle/se/2",
+    "coat-winged-cat-rose/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-rose/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-rose/idle/ne/0",
+    "coat-winged-cat-rose/idle/ne/1",
+    "coat-winged-cat-rose/idle/ne/2",
+    "coat-winged-cat-rose/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-rose/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-rose/walk/se/0",
+    "coat-winged-cat-rose/walk/se/1",
+    "coat-winged-cat-rose/walk/se/2",
+    "coat-winged-cat-rose/walk/se/3",
+    "coat-winged-cat-rose/walk/se/4",
+    "coat-winged-cat-rose/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-rose/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-rose/walk/ne/0",
+    "coat-winged-cat-rose/walk/ne/1",
+    "coat-winged-cat-rose/walk/ne/2",
+    "coat-winged-cat-rose/walk/ne/3",
+    "coat-winged-cat-rose/walk/ne/4",
+    "coat-winged-cat-rose/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-rose/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-rose/sit/se/0",
+    "coat-winged-cat-rose/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-rose/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-rose/sit/ne/0",
+    "coat-winged-cat-rose/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-amethyst/idle/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-amethyst/idle/se/0",
+    "coat-winged-cat-amethyst/idle/se/1",
+    "coat-winged-cat-amethyst/idle/se/2",
+    "coat-winged-cat-amethyst/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-amethyst/idle/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-amethyst/idle/ne/0",
+    "coat-winged-cat-amethyst/idle/ne/1",
+    "coat-winged-cat-amethyst/idle/ne/2",
+    "coat-winged-cat-amethyst/idle/ne/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-amethyst/walk/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-amethyst/walk/se/0",
+    "coat-winged-cat-amethyst/walk/se/1",
+    "coat-winged-cat-amethyst/walk/se/2",
+    "coat-winged-cat-amethyst/walk/se/3",
+    "coat-winged-cat-amethyst/walk/se/4",
+    "coat-winged-cat-amethyst/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-amethyst/walk/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-amethyst/walk/ne/0",
+    "coat-winged-cat-amethyst/walk/ne/1",
+    "coat-winged-cat-amethyst/walk/ne/2",
+    "coat-winged-cat-amethyst/walk/ne/3",
+    "coat-winged-cat-amethyst/walk/ne/4",
+    "coat-winged-cat-amethyst/walk/ne/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-amethyst/sit/se": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-amethyst/sit/se/0",
+    "coat-winged-cat-amethyst/sit/se/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
+  "coat-winged-cat-amethyst/sit/ne": {
+   "atlas": "pets",
+   "frames": [
+    "coat-winged-cat-amethyst/sit/ne/0",
+    "coat-winged-cat-amethyst/sit/ne/1"
+   ],
+   "durationsMs": [
+    800,
+    700
+   ],
+   "loop": true
+  },
   "camp-animal-cat/idle/se": {
    "atlas": "camp-animals",
    "frames": [
@@ -13805,6 +14381,64 @@
    "walk": {
     "tilesPerSecond": 1
    }
+  },
+  {
+   "id": "winged-cat",
+   "name": "Winged cat",
+   "atlas": "pets",
+   "anchor": {
+    "x": 32,
+    "y": 58
+   },
+   "coats": {
+    "silver": {
+     "name": "Silver",
+     "swatch": "#bccad3",
+     "layer": "coat-winged-cat-silver",
+     "icon": "coat-winged-cat-silver"
+    },
+    "ink": {
+     "name": "Ink",
+     "swatch": "#4b4b55",
+     "layer": "coat-winged-cat-ink",
+     "icon": "coat-winged-cat-ink"
+    },
+    "sorrel": {
+     "name": "Sorrel",
+     "swatch": "#e6bd78",
+     "layer": "coat-winged-cat-sorrel",
+     "icon": "coat-winged-cat-sorrel"
+    },
+    "rose": {
+     "name": "Rose",
+     "swatch": "#ef6450",
+     "layer": "coat-winged-cat-rose",
+     "icon": "coat-winged-cat-rose"
+    },
+    "amethyst": {
+     "name": "Amethyst",
+     "swatch": "#9b7ee0",
+     "layer": "coat-winged-cat-amethyst",
+     "icon": "coat-winged-cat-amethyst"
+    }
+   },
+   "animations": {
+    "idle": {
+     "se": "pet-winged-cat/idle/se",
+     "ne": "pet-winged-cat/idle/ne"
+    },
+    "walk": {
+     "se": "pet-winged-cat/walk/se",
+     "ne": "pet-winged-cat/walk/ne"
+    },
+    "sit": {
+     "se": "pet-winged-cat/sit/se",
+     "ne": "pet-winged-cat/sit/ne"
+    }
+   },
+   "walk": {
+    "tilesPerSecond": 1
+   }
   }
  ],
  "campSeasonal": {
@@ -15164,7 +15798,13 @@
   "coat-christmas-deer-pine": "coat-christmas-deer-pine",
   "coat-christmas-deer-chestnut": "coat-christmas-deer-chestnut",
   "coat-christmas-deer-azure": "coat-christmas-deer-azure",
-  "coat-christmas-deer-amethyst": "coat-christmas-deer-amethyst"
+  "coat-christmas-deer-amethyst": "coat-christmas-deer-amethyst",
+  "coat-winged-cat-silver": "coat-winged-cat-silver",
+  "coat-winged-cat-ink": "coat-winged-cat-ink",
+  "coat-winged-cat-sorrel": "coat-winged-cat-sorrel",
+  "coat-winged-cat-rose": "coat-winged-cat-rose",
+  "coat-winged-cat-amethyst": "coat-winged-cat-amethyst",
+  "winged-cat": "winged-cat"
  },
  "menus": {
   "atlas": "icons",
@@ -15450,9 +16090,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "actors/pets.59795a8016.png",
-   "sha256": "59795a80167ac5123a5f92548731f7c5170a5caa85fa5baa453644141636b518",
-   "bytes": 623785,
+   "file": "actors/pets.7af2cd6c8c.png",
+   "sha256": "7af2cd6c8c337adb75fa4d626e6346ca3be0cedc484a9b7cfe3f9fa0fc210b9a",
+   "bytes": 672399,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
@@ -15471,6 +16111,7 @@
     "assets/source/generators/skin-equipment.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/generators/weapon-skins.mjs",
+    "assets/source/generators/winged-cat.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -15483,8 +16124,8 @@
   },
   {
    "file": "actors/pets.json",
-   "sha256": "30712ddc5000a5cb2ddc12f7570852a74e254e367e6ec26ff61986c7cd6ac89a",
-   "bytes": 761814,
+   "sha256": "24a9e62c87cb10d415c54d5995d1db7647b5d6d4b09d26a38458f21da7c3a51e",
+   "bytes": 796605,
    "source": "generated",
    "generator": "assets/source/generators/pets.mjs",
    "inputs": [
@@ -15503,6 +16144,7 @@
     "assets/source/generators/skin-equipment.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/generators/weapon-skins.mjs",
+    "assets/source/generators/winged-cat.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -16905,9 +17547,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.9e7c884ed9.png",
-   "sha256": "9e7c884ed92bc7fe93a5969460d40647e141b3e572226f469e9e8622e96c5324",
-   "bytes": 11659,
+   "file": "ui/icons.f7d2b7b799.png",
+   "sha256": "f7d2b7b79940896666f1e0f75d66ec4bad7c4e56f0763d684c8ea00d24f43ea3",
+   "bytes": 12245,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -16928,6 +17570,7 @@
     "assets/source/generators/season-looks.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/generators/weapon-skins.mjs",
+    "assets/source/generators/winged-cat.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -16940,8 +17583,8 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "673067d3de1b84757e6ca9c031226acb8658ed90b673f6280abe82a0a7784f14",
-   "bytes": 34489,
+   "sha256": "2dce601eaa0f483d62861d34b408a62440111492bd9d236d0d614a8bc517b3a5",
+   "bytes": 35828,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -16962,6 +17605,7 @@
     "assets/source/generators/season-looks.mjs",
     "assets/source/generators/skins.mjs",
     "assets/source/generators/weapon-skins.mjs",
+    "assets/source/generators/winged-cat.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",

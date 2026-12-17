@@ -1,15 +1,19 @@
 // Patch 2.0.2: the Supporter shop's pages. It opens on Featured every time (the Supporter Banner, then what is on sale for a
 // limited time); a shortcut or a PayPal return opens the page that holds its item.
 import { isSeasonPassSku, type Sku } from '@contracts/payments';
+import { isDyePackSku, isDyeSku } from '@domain/dyes';
 import { isEventSkinSku } from '@domain/skins';
+import { isWeaponSkinSku } from '@domain/weapon-skins';
 import type { CrossoverEvent } from '@/lib/api/crossovers';
 import type { SeasonPass } from '@/lib/api/season-pass';
 
-export type ShopTab = 'featured' | 'skins' | 'pets' | 'cosmetics' | 'bag-slots' | 'redeem';
+export type ShopTab = 'featured' | 'skins' | 'weapon-skins' | 'dyes' | 'pets' | 'cosmetics' | 'bag-slots' | 'redeem';
 
 export const SHOP_TABS: readonly { id: ShopTab; label: string }[] = [
   { id: 'featured', label: 'Featured' },
   { id: 'skins', label: 'Skins' },
+  { id: 'weapon-skins', label: 'Weapon skins' },
+  { id: 'dyes', label: 'Dyes' },
   { id: 'pets', label: 'Pets' },
   { id: 'cosmetics', label: 'Cosmetics' },
   { id: 'bag-slots', label: 'Bag slots' },
@@ -19,6 +23,8 @@ export const SHOP_TABS: readonly { id: ShopTab; label: string }[] = [
 /** The page that holds an item: the Supporter Banner, a season pass and an event's skins are on Featured. */
 export function tabForSku(sku: Sku): ShopTab {
   if (sku === 'supporter-banner' || isSeasonPassSku(sku) || isEventSkinSku(sku)) return 'featured';
+  if (isWeaponSkinSku(sku)) return 'weapon-skins';
+  if (isDyeSku(sku) || isDyePackSku(sku)) return 'dyes';
   if (sku === 'camp-dog') return 'pets';
   if (sku === 'bag-slots') return 'bag-slots';
   return 'skins';

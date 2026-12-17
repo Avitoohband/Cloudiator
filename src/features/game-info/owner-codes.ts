@@ -131,14 +131,16 @@ export function refusalText(result: CodesRefusal, passEndsAtMs?: number | null):
 // 2.0.3 (idea 190, the approved mockup https://claude.ai/artifact/PvzQg7VFW59T6P3PdLhduF): the Item field searches every item, by
 // name or kind word, within a kind chosen by a chip; each suggestion shows where the item comes from, and a line under the field says
 // what the code gives. The season rewards come after the shop's items (SQL65).
-export type CodeKind = 'pet' | 'banner' | 'skin' | 'title' | 'pass' | 'bags';
+export type CodeKind = 'pet' | 'banner' | 'skin' | 'title' | 'pass' | 'bags' | 'weapon-skin' | 'dye' | 'dye-pack';
 export type CodeTag = 'Shop' | 'Season reward' | 'Christmas event' | 'Not on sale';
 export type CodeEntry = { sku: string; name: string; kind: CodeKind | null; tag: CodeTag; pickable: boolean };
 /** The chips, in the mockup's order. */
 export const CODE_KINDS: readonly { kind: CodeKind | 'all'; label: string }[] = [
   { kind: 'all', label: 'All' }, { kind: 'pet', label: 'Pets' }, { kind: 'banner', label: 'Banners' }, { kind: 'skin', label: 'Skins' },
-  { kind: 'title', label: 'Titles' }, { kind: 'pass', label: 'Passes' }, { kind: 'bags', label: 'Bag slots' }];
-export const KIND_WORD: Record<CodeKind, string> = { pet: 'Pet', banner: 'Banner', skin: 'Skin', title: 'Title', pass: 'Pass', bags: 'Bag slots' };
+  { kind: 'title', label: 'Titles' }, { kind: 'pass', label: 'Passes' }, { kind: 'bags', label: 'Bag slots' },
+  { kind: 'weapon-skin', label: 'Weapon skins' }, { kind: 'dye', label: 'Dyes' }, { kind: 'dye-pack', label: 'Dye packs' }];
+export const KIND_WORD: Record<CodeKind, string> = { pet: 'Pet', banner: 'Banner', skin: 'Skin', title: 'Title', pass: 'Pass', bags: 'Bag slots',
+  'weapon-skin': 'Weapon skin', dye: 'Dye', 'dye-pack': 'Dye pack' };
 const CHRISTMAS_SKINS: ReadonlySet<string> = new Set(['skin:saturnalia-reveler', 'skin:frostbell-legionary', 'skin:yule-night-watch']);
 const GIVES: Record<CodeTag, string> = {
   'Shop': 'In the shop now.',
@@ -152,7 +154,8 @@ const rewardOf = (sku: string) => isSeasonReward(sku) && !sku.startsWith('skin:'
 export function codeEntry(item: OwnerCodeItem): CodeEntry {
   const reward = rewardOf(item.sku);
   const kind: CodeKind | null = reward ? reward.kind as CodeKind : item.sku === 'supporter-banner' ? 'banner' : item.sku === 'camp-dog' ? 'pet'
-    : item.sku === 'bag-slots' ? 'bags' : isSeasonPassSku(item.sku) ? 'pass' : item.sku.startsWith('skin:') ? 'skin' : null;
+    : item.sku === 'bag-slots' ? 'bags' : isSeasonPassSku(item.sku) ? 'pass' : item.sku.startsWith('skin:') ? 'skin'
+    : item.sku.startsWith('weapon-skin:') ? 'weapon-skin' : item.sku.startsWith('dye-pack:') ? 'dye-pack' : item.sku.startsWith('dye:') ? 'dye' : null;
   const name = reward ? reward.name : isSku(item.sku) ? skuName(item.sku) : item.sku;
   const tag: CodeTag = reward ? 'Season reward' : !item.onSale ? 'Not on sale' : CHRISTMAS_SKINS.has(item.sku) ? 'Christmas event' : 'Shop';
   return { sku: item.sku, name, kind, tag, pickable: item.pickable };
@@ -165,7 +168,7 @@ export function searchItems(items: readonly OwnerCodeItem[], kind: CodeKind | 'a
     .slice(0, 8);
 }
 export function kindCounts(items: readonly OwnerCodeItem[]): Record<CodeKind | 'all', number> {
-  const counts = { all: items.length, pet: 0, banner: 0, skin: 0, title: 0, pass: 0, bags: 0 };
+  const counts = { all: items.length, pet: 0, banner: 0, skin: 0, title: 0, pass: 0, bags: 0, 'weapon-skin': 0, dye: 0, 'dye-pack': 0 };
   for (const entry of items.map(codeEntry)) if (entry.kind) counts[entry.kind] += 1;
   return counts;
 }

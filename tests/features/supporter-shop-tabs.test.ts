@@ -41,9 +41,23 @@ function christmas(phase: CrossoverEvent['phase'], endMs = END): CrossoverEvent 
 describe('Supporter shop tabs (2.0.2)', () => {
   it('shop_tabs_in_order', () => {
     expect(SHOP_TABS).toEqual([
-      { id: 'featured', label: 'Featured' }, { id: 'skins', label: 'Skins' }, { id: 'pets', label: 'Pets' },
+      { id: 'featured', label: 'Featured' }, { id: 'skins', label: 'Skins' }, { id: 'weapon-skins', label: 'Weapon skins' },
+      { id: 'dyes', label: 'Dyes' }, { id: 'pets', label: 'Pets' },
       { id: 'cosmetics', label: 'Cosmetics' }, { id: 'bag-slots', label: 'Bag slots' }, { id: 'redeem', label: 'Redeem a code' },
     ]);
+  });
+
+  it('lists the pages in order with Weapon skins and Dyes after Skins', () => {
+    expect(SHOP_TABS.map(tab => tab.label)).toEqual(['Featured', 'Skins', 'Weapon skins', 'Dyes', 'Pets', 'Cosmetics', 'Bag slots', 'Redeem a code']);
+    expect(SHOP_TABS.map(tab => tab.id)).toEqual(['featured', 'skins', 'weapon-skins', 'dyes', 'pets', 'cosmetics', 'bag-slots', 'redeem']);
+  });
+
+  it('opens a weapon skin on Weapon skins and a dye or pack on Dyes', () => {
+    expect(tabForSku('weapon-skin:firebird-sword')).toBe('weapon-skins');
+    expect(tabForSku('weapon-skin:wildthorn-bow')).toBe('weapon-skins');
+    expect(tabForSku('dye:gold')).toBe('dyes');
+    expect(tabForSku('dye-pack:metals')).toBe('dyes');
+    expect(tabForSku('dye-pack:night-and-day')).toBe('dyes');
   });
 
   it('tab_for_sku', () => {
@@ -346,5 +360,35 @@ describe('the featured Supporter shop (static markup, 19 December)', () => {
     // The receipts ruling (3 Dec): the confirmation lines stay word for word.
     expect(SUPPORTER_TEXT.confirmed).toBe('✓ Payment confirmed: it is yours. A receipt is in your Messages.');
     expect(SUPPORTER_TEXT.confirmingHelp).toBe('This takes a few seconds. You can close the menu: the item arrives anyway, with a receipt in your Messages.');
+  });
+});
+
+describe('Weapon skins and Dyes pages (2.0.4)', () => {
+  const dyeCatalog: SupporterShopRead = { ...CATALOG, catalog: [...CATALOG.catalog,
+    ...(['firebird', 'frostglass', 'wildthorn'] as const).flatMap(theme => (['sword', 'axe', 'spear', 'bow'] as const)
+      .map(kind => ({ sku: `weapon-skin:${theme}-${kind}` as const, amountMinor: 249, currency: 'USD' as const, renownPrice: null, maxPerAccount: 1 }))),
+    ...(['bronze', 'silver', 'white', 'black', 'blue', 'platinum', 'gold', 'crimson', 'jade', 'violet', 'emerald'] as const)
+      .map(color => ({ sku: `dye:${color}` as const, amountMinor: 99, currency: 'USD' as const, renownPrice: 200, maxPerAccount: 1 })),
+    ...(['metals', 'royal', 'nature', 'night-and-day'] as const).map(pack => ({ sku: `dye-pack:${pack}` as const, amountMinor: 199, currency: 'USD' as const, renownPrice: null, maxPerAccount: 1 })),
+  ] };
+  it('shows twelve weapon skins at $2.49 with Buy and Try this look, and no renown price', () => {
+    const html = render({ initialShop: dyeCatalog, initialTab: 'weapon-skins' });
+    expect(selectedTab(html)).toEqual(['Weapon skins']);
+    expect((html.match(/data-sku="weapon-skin:/g) ?? []).length).toBe(12);
+    expect(html).toContain('Sunflare sword skin');
+    expect((html.match(/\$2\.49/g) ?? []).length).toBeGreaterThanOrEqual(12);
+    expect((html.match(/Try this look/g) ?? []).length).toBeGreaterThanOrEqual(12);
+    expect(html).not.toContain('200 renown');
+  });
+  it('shows eleven dyes at $0.99 or 200 renown and four packs at $1.99 with their three dyes', () => {
+    const html = render({ initialShop: dyeCatalog, initialTab: 'dyes' });
+    expect(selectedTab(html)).toEqual(['Dyes']);
+    expect((html.match(/data-sku="dye:/g) ?? []).length).toBe(11);
+    expect((html.match(/data-sku="dye-pack:/g) ?? []).length).toBe(4);
+    expect(html).toContain('Gold dye');
+    expect(html).toContain('Metals dye pack');
+    expect((html.match(/\$0\.99/g) ?? []).length).toBeGreaterThanOrEqual(11);
+    expect((html.match(/\$1\.99/g) ?? []).length).toBeGreaterThanOrEqual(4);
+    expect(html).not.toContain('✓ Owned');
   });
 });

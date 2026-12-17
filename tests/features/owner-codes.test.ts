@@ -7,7 +7,7 @@ import type { OwnerCode, OwnerCodeItem } from '@contracts/owner-codes';
 const invoke = vi.hoisted(() => ({ answer: null as null | (() => Promise<{ data: unknown; error: unknown }>) }));
 vi.mock('../../src/lib/api/client', () => ({ getBrowserClient: () => invoke.answer ? { functions: { invoke: () => invoke.answer!() } } : null }));
 
-const { cancelCode, codeEntry, codeItemOf, codesListOf, codeState, givesLine, kindCounts, listCodes, makeCode, ownerCodeOf, refusalText, searchItems } = await import('../../src/features/game-info/owner-codes');
+const { KIND_WORD, cancelCode, codeEntry, codeItemOf, codesListOf, codeState, givesLine, kindCounts, listCodes, makeCode, ownerCodeOf, refusalText, searchItems } = await import('../../src/features/game-info/owner-codes');
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 8, 15, 40);
@@ -161,7 +161,18 @@ describe('the item picker (idea 190)', () => {
     expect(searchItems(items, 'all', '')).toHaveLength(8);
   });
   it('counts the items of each kind for the chips', () => {
-    expect(kindCounts(items)).toEqual({ all: 17, pet: 3, banner: 4, skin: 7, title: 1, pass: 1, bags: 1 });
+    expect(kindCounts(items)).toEqual({ all: 17, pet: 3, banner: 4, skin: 7, title: 1, pass: 1, bags: 1, 'weapon-skin': 0, dye: 0, 'dye-pack': 0 });
+  });
+  it('the owner Codes list names weapon skins, dyes and packs', () => {
+    const more = [item({ sku: 'weapon-skin:firebird-sword' }), item({ sku: 'dye:gold' }), item({ sku: 'dye-pack:metals' })];
+    const facts = (sku: string) => { const entry = codeEntry(more.find(entry => entry.sku === sku)!); return [entry.name, entry.kind, entry.tag]; };
+    expect(facts('weapon-skin:firebird-sword')).toEqual(['Sunflare sword skin', 'weapon-skin', 'Shop']);
+    expect(facts('dye:gold')).toEqual(['Gold dye', 'dye', 'Shop']);
+    expect(facts('dye-pack:metals')).toEqual(['Metals dye pack', 'dye-pack', 'Shop']);
+    expect(KIND_WORD).toMatchObject({ 'weapon-skin': 'Weapon skin', dye: 'Dye', 'dye-pack': 'Dye pack' });
+    expect(kindCounts(more)).toMatchObject({ all: 3, 'weapon-skin': 1, dye: 1, 'dye-pack': 1 });
+    expect(searchItems(more, 'all', 'dye').map(entry => entry.name)).toEqual(['Gold dye', 'Metals dye pack']);
+    expect(searchItems(more, 'dye-pack', '').map(entry => entry.name)).toEqual(['Metals dye pack']);
   });
   it('says what the code gives, by where the item comes from', () => {
     const line = (sku: string) => givesLine(codeEntry(items.find(entry => entry.sku === sku)!));

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isSeasonPassSku, type CheckoutRequest, type CheckoutResult, type Sku } from '@contracts/payments';
+import { isDyePackSku, isDyeSku } from '@domain/dyes';
 import { isEventSkinSku, isSkinSku } from '@domain/skins';
+import { isWeaponSkinSku } from '@domain/weapon-skins';
 import type { GameGateway } from '@/lib/api/gateway';
 import type { SupporterShopRead } from '@/lib/api/payments';
 import type { OwnerLooks } from '@contracts/reads';
@@ -12,10 +14,18 @@ export type CardState = 'idle' | 'confirm' | 'opening' | 'confirming' | 'owned' 
 type Snapshot = { state: CardState; code?: string; paymentConfirmed?: true };
 export type PayPalReturn = NonNullable<ReturnType<typeof readPayPalReturn>>;
 type ShopOrder = SupporterShopRead['orders'][number];
+/** A look that is owned once (a skin, a weapon skin); a dye or pack is a stock item that may be bought again, never owned. */
+const isOwnedLook = (sku: Sku) => isSkinSku(sku) || isWeaponSkinSku(sku);
+const isDye = (sku: Sku) => isDyeSku(sku) || isDyePackSku(sku);
 type LooksOwner = { looks?: { owned: Readonly<OwnerLooks['owned']>; bagSlotsBought: number }; inventoryCapacity: number };
 export function cardState(sku: Sku, owner: LooksOwner, orders: readonly ShopOrder[]): CardState {
   const latest = orders.filter(order => order.sku === sku).sort((a, b) => b.createdAtMs - a.createdAtMs || b.id.localeCompare(a.id))[0];
-  if (isSkinSku(sku) && owner.looks?.owned.includes(sku)) return 'owned';
+  if (isDye(sku)) {
+    if (latest?.status === 'review') return 'error';
+    if (latest?.status === 'pending') return 'pending';
+    return latest?.status === 'capturing' ? 'confirming' : 'idle';
+  }
+  if (isOwnedLook(sku) && owner.looks?.owned.includes(sku)) return 'owned';
   if (latest?.status === 'review') return 'error';
   const verified = isSeasonPassSku(sku) || isEventSkinSku(sku);
   if (verified && (latest?.status === 'refunded' || latest?.status === 'reversed')) return 'revoked';
@@ -23,7 +33,7 @@ export function cardState(sku: Sku, owner: LooksOwner, orders: readonly ShopOrde
   if (latest?.status === 'pending') return 'pending';
   if (latest?.status === 'capturing') return 'confirming';
   if (verified && (latest?.status === 'cancelled' || latest?.status === 'failed')) return latest.status;
-  if (latest?.status === 'paid' && !owner.looks && sku !== 'bag-slots' && !isSkinSku(sku)) return 'owned';
+  if (latest?.status === 'paid' && !owner.looks && sku !== 'bag-slots' && !isOwnedLook(sku)) return 'owned';
   return 'idle';
 }
 type FlowDeps = { checkout(request: CheckoutRequest): Promise<CheckoutResult>; read(): Promise<SupporterShopRead>;
@@ -31,7 +41,7 @@ type FlowDeps = { checkout(request: CheckoutRequest): Promise<CheckoutResult>; r
 /** Testable async lifecycle. No amounts, provider references, tokens or card data enter a checkout request. */
 export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: CardState; orderId?: string }) {
   const verified = isSeasonPassSku(sku) || isEventSkinSku(sku);
-  const skin = isSkinSku(sku);
+  const skin = isOwnedLook(sku), dye = isDye(sku);
   let value: Snapshot = { state: initial?.state ?? 'idle', ...(initial?.state === 'error' ? { code: 'review' } : {}) }, alive = true, revision = 0, busy = false;
   let timer: ReturnType<typeof setTimeout> | undefined, until = 0, tracking: string | null = initial?.orderId ?? null, polling = false;
   let paidOrder: string | null = null;
@@ -45,7 +55,8 @@ export function createCheckoutFlow(sku: Sku, deps: FlowDeps, initial?: { state: 
   function status(status: ShopOrder['status'], fromReturn = true): boolean {
     if (status === 'paid') {
       if (verified) paidOrder = tracking;
-      stop(); put({ state: 'owned', paymentConfirmed: true }); void refresh(); return true;
+      // A dye order is complete, not owned: the card returns to idle so it can be bought again.
+      stop(); put({ state: dye ? 'idle' : 'owned', paymentConfirmed: true }); void refresh(); return true;
     }
     if (status === 'pending') { stop(); put({ state: 'pending' }); return true; }
     if (status === 'cancelled' || status === 'failed') { stop(); put({ state: fromReturn ? status : 'idle' }); return true; }

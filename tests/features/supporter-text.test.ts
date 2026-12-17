@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SUPPORTER_TEXT, SUPPORTER_ITEMS, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, isCouponSku, pendingText, renownConfirm, supporterSections } from '../../src/features/supporter/supporter-text';
+import { SUPPORTER_TEXT, SUPPORTER_ITEMS, bagSlotsLine, checkoutError, couponError, couponSuccess, deerPrice, dyeAdded, dyeRenownConfirm, isCouponSku, pendingText, renownConfirm, supporterSections } from '../../src/features/supporter/supporter-text';
 import { cardState, createCheckoutFlow } from '../../src/features/supporter/useCheckout';
 import type { CheckoutRequest, CheckoutResult } from '../../supabase/functions/_shared/contracts/payments';
 import type { SupporterShopRead } from '../../src/lib/api/payments';
@@ -125,6 +125,39 @@ describe('approved Supporter shop words', () => {
     const base = [{ id: 'inventory', name: 'Inventory' }, { id: 'shops', name: 'Shops' }];
     expect(supporterSections(base).map(section => section.name)).toEqual(['Inventory', 'Shops', 'Supporter shop']);
     expect(supporterSections([...base, { id: 'forge', name: 'Forge' }]).map(section => section.name)).toEqual(['Inventory', 'Shops', 'Forge', 'Supporter shop']);
+  });
+});
+
+describe('weapon skins and dyes (2.0.4)', () => {
+  it('names the renown dye confirm, the dye pending line and a dye code as pinned', () => {
+    expect(dyeRenownConfirm(320, 'Gold')).toBe('200 renown from your available renown (320). Gold dye goes to your dye stock; press Use in My gladiator › Cosmetics.');
+    expect(dyeAdded(['Bronze', 'Silver', 'Gold'])).toBe('Added to your dye stock: Bronze, Silver, Gold.');
+    expect(dyeAdded(['Gold'])).toBe('Added to your dye stock: Gold.');
+    expect(pendingText('weapon-skin:firebird-sword')).toBe('PayPal is still checking this payment. The weapon skin arrives when PayPal confirms it; a message will tell you.');
+    const dyes = 'PayPal is still checking this payment. The dyes arrive in your dye stock when PayPal confirms it; a message will tell you.';
+    expect(pendingText('dye:gold')).toBe(dyes);
+    expect(pendingText('dye-pack:metals')).toBe(dyes);
+    expect(couponSuccess('dye:gold', 60)).toBe('Coupon redeemed: Gold dye. It is in your dye stock: press Use in My gladiator › Cosmetics.');
+    expect(couponSuccess('dye-pack:metals', 60)).toBe('Coupon redeemed: Metals dye pack. It is in your dye stock: press Use in My gladiator › Cosmetics.');
+    expect(couponSuccess('weapon-skin:firebird-sword', 60)).toBe('Coupon redeemed: Sunflare sword skin. Choose it in My gladiator ›');
+    expect(isCouponSku('dye:gold')).toBe(true);
+  });
+  it('a dye card is never owned and returns to idle after a completed order', async () => {
+    const { looks: _looks, ...legacyOwner } = ownerFixture;
+    const paid = { ...order('paid'), sku: 'dye:gold' as const };
+    expect(cardState('dye:gold', legacyOwner, [paid])).toBe('idle');
+    expect(cardState('dye-pack:metals', legacyOwner, [{ ...paid, sku: 'dye-pack:metals' }])).toBe('idle');
+    const owner = { ...ownerFixture, looks: { banner: null, pet: null, owned: ['weapon-skin:firebird-sword' as const], bagSlotsBought: 0 } };
+    expect(cardState('weapon-skin:firebird-sword', owner, [])).toBe('owned');
+    expect(cardState('dye:gold', owner, [paid])).toBe('idle');
+    const checkout = vi.fn(async (): Promise<CheckoutResult> => ({ ok: true, orderId, status: 'paid' }));
+    const refresh = vi.fn(async () => {});
+    const controller = createCheckoutFlow('dye:gold', { checkout, read: async () => shop('paid'), refresh, navigate: () => true });
+    await controller.create();
+    expect(controller.snapshot()).toEqual({ state: 'idle', paymentConfirmed: true });
+    expect(refresh).toHaveBeenCalled();
+    controller.confirm();
+    expect(controller.snapshot().state).toBe('confirm');
   });
 });
 

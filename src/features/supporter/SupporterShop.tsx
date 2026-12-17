@@ -19,6 +19,9 @@ import { SUPPORTER_ITEMS, SUPPORTER_TEXT as TEXT, bagSlotsLine, checkoutError, c
 import { SHOP_TABS, daysLeftText, limitedOffers, saleUntilText, tabForSku, untilText, type ShopTab } from './shop-tabs';
 import { coalescedRead, useCheckout, type PayPalReturn } from './useCheckout';
 import { SupporterDialog } from './SupporterDialog';
+import { WeaponSkinsSection } from './WeaponSkinsSection';
+import { DyesSection } from './DyesSection';
+import type { TryTarget } from './PaidItemCard';
 import { PlayerSeasonProduct, type SeasonShop } from '../season-pass/SeasonPassShop';
 import { CrossoverOrders, type CrossoverOrderReturn } from '../events/CrossoverOrders';
 import { CROSSOVER_TEXT as EVENT_TEXT, eventBoundary } from '../events/crossover-text';
@@ -194,7 +197,7 @@ function SeasonPetCard({ price, onSee, owned, openLooks }: { price: string; onSe
   </article>;
 }
 
-export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop, season, crossovers, clock, initialTab = 'featured' }: {
+export function SupporterShop({ owner, gateway, refresh, preview = false, openLooks, reference, onReturnHandled, initialShop, season, crossovers, clock, initialTab = 'featured', onTry }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; preview?: boolean; openLooks(): void;
   reference?: PayPalReturn | null;
   onReturnHandled?(orderId: string): void;
@@ -206,6 +209,8 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   clock?: Pick<DisplayClock, 'now'>;
   /** Patch 2.0.2: the page the shop opens on (Featured unless a shortcut asks for another). */
   initialTab?: ShopTab;
+  /** 2.0.4: Try this look on a weapon skin or a dye opens the fitting room (Task 11); a no-op until then. */
+  onTry?(target: TryTarget): void;
 }) {
   const [shop, setShop] = useState<SupporterShopRead | null>(initialShop ?? null), [failed, setFailed] = useState(false);
   const [returnedSeason, setReturnedSeason] = useState<SeasonPassSku | null>(null);
@@ -325,6 +330,8 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   };
   const limitedCards = [...(passOffer && seasonProduct ? [seasonProduct] : []),
     ...(featured && crossovers && featured.offers.length > 0 ? featured.offers.map(offer => eventCard(offer, eventStatus)) : [])];
+  const sectionProps = (read: SupporterShopRead) => ({ owner, gateway, shop: read, refresh: update, preview, openLooks, onReturnHandled,
+    referenceFor: (sku: Sku) => (returnedOrder?.sku === sku ? reference ?? null : null), onTry: onTry ?? (() => {}) });
   function select(next: ShopTab) {
     passFocus.current = false;
     setTab(next);
@@ -384,6 +391,8 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
         <div className={styles.cards}>{skins.map(skin => card(skin))}</div>
       </section>}
     </>; break;
+    case 'weapon-skins': page = shop ? <WeaponSkinsSection {...sectionProps(shop)} /> : null; break;
+    case 'dyes': page = shop ? <DyesSection {...sectionProps(shop)} /> : null; break;
     case 'pets': page = <>
       <p className={styles.lead}>{TEXT.petsLead}</p>
       <div className={styles.cards}>

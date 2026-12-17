@@ -1,6 +1,9 @@
 import { isSeasonPassSku, isSku, skuName, type CoreSku, type Sku } from '@contracts/payments';
 import { isSeasonReward, SEASON_REWARDS, type SeasonRewardSku } from '@/lib/api/season-pass';
+import { isDyePackSku, isDyeSku } from '@domain/dyes';
 import { isSkinSku } from '@domain/skins';
+import { DYE_RENOWN } from '@domain/dyes';
+import { isWeaponSkinSku } from '@domain/weapon-skins';
 import { ACTION_LIMIT_TEXT } from '@/lib/api/command-attempt';
 import type { Section } from '../paging/SectionPager';
 import type { OwnerState } from '@contracts/reads';
@@ -40,6 +43,10 @@ export const SUPPORTER_TEXT = {
     note: "The Winter pass's final reward, at 25 claimed days.", button: 'See the Winter pass' },
   cosmeticsLead: 'Banners show on your gladiator card and Showoff card.',
   renown: (renown: number) => `Available renown ${renown}`,
+  // 2.0.4: the Weapon skins and Dyes pages.
+  weaponSkinsLead: 'Weapon skins change how your weapon looks. Looks only, no combat bonus. You keep each one.',
+  dyesLead: 'A dye colors your armor or weapon for 30 days from the day you press Use in My gladiator › Cosmetics. Looks only, no combat bonus.',
+  dyeChart: 'Dye chart', dyePacks: 'Dye packs', tryLook: 'Try this look',
   aboutPaying: 'About paying',
   aboutPayingText: 'Paid through PayPal: a card works without a PayPal account. Prices are in US dollars; PayPal may show them in your own currency. Paid items stay with your account and cannot be traded. For help with a payment, use Send feedback in Messages.',
 };
@@ -47,6 +54,8 @@ export const SUPPORTER_TEXT = {
 export const deerPrice = (price: string) => `With the Winter pass (${price})`;
 export function pendingText(sku: Sku): string {
   if (isSkinSku(sku)) return SUPPORTER_TEXT.skinPending;
+  if (isWeaponSkinSku(sku)) return 'PayPal is still checking this payment. The weapon skin arrives when PayPal confirms it; a message will tell you.';
+  if (isDyeSku(sku) || isDyePackSku(sku)) return 'PayPal is still checking this payment. The dyes arrive in your dye stock when PayPal confirms it; a message will tell you.';
   if (sku === 'supporter-banner') return SUPPORTER_TEXT.pending;
   return sku === 'camp-dog' ? 'PayPal is still checking this payment. The camp dog arrives when PayPal confirms it; a message will tell you.'
     : 'PayPal is still checking this payment. The bag slots arrive when PayPal confirms it; a message will tell you.';
@@ -57,6 +66,10 @@ export function supporterSections(base: readonly Section[]): readonly Section[] 
 }
 export const bagSlotsLine = (bought: number, capacity: number) => `Bought ${bought} of 3: your bag has ${capacity} slots.`;
 export const renownConfirm = (available: number, capacity: number, price: number) => `${price} renown from your available renown (${available}). Your bag grows from ${capacity} to ${capacity + 10} slots.`;
+/** 2.0.4: a dye bought with renown goes to the dye stock; the player presses Use later (30 days from use). */
+export const dyeRenownConfirm = (available: number, name: string) => `${DYE_RENOWN} renown from your available renown (${available}). ${name} dye goes to your dye stock; press Use in My gladiator › Cosmetics.`;
+/** 2.0.4: what a completed dye order added (one color, or the three of a pack). */
+export const dyeAdded = (names: readonly string[]) => `Added to your dye stock: ${names.join(', ')}.`;
 /** Payment projections change with ownership/capacity, not with a fresh DTO identity or an equipped choice. */
 export function supporterReadKey(owner: OwnerState | null): string {
   return owner ? JSON.stringify([owner.gladiatorId, owner.inventoryCapacity, !!owner.looks, owner.looks?.bagSlotsBought ?? null, [...new Set(owner.looks?.owned ?? [])].sort()]) : 'none';
@@ -68,6 +81,7 @@ export function couponSuccess(sku: CouponSku, capacity: number): string {
   // A code may hold any shop item since 2.0.2 (8 December, SQL61): a Winter pass opens from the gift button, not Looks.
   if (sku === 'winter-supporter') return 'Coupon redeemed: Winter Supporter title.';
   const name = isSku(sku) ? skuName(sku) : SEASON_REWARDS[sku].name;
+  if (isDyeSku(sku) || isDyePackSku(sku)) return `Coupon redeemed: ${name}. It is in your dye stock: press Use in My gladiator › Cosmetics.`;
   return sku === 'bag-slots' ? `Coupon redeemed: +10 bag slots. Your bag now has ${capacity} slots.`
     : isSeasonPassSku(sku) ? `Coupon redeemed: ${name}. Open the gift button and choose Season pass.`
     : `Coupon redeemed: ${name}. Choose it in My gladiator ›`;

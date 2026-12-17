@@ -531,7 +531,8 @@ describe('coupon redemptions and operator SQL (SQL36 section 6)', () => {
     expect(await looks()).toEqual([{ look_banner: 'none', look_pet: 'camp-dog' }]);
     const { data, error } = await anonymous.from('public_profile_reads').select('profile').eq('gladiator_id', owner.gid).single();
     expect(error).toBeNull();
-    expect(data?.profile.actor.looks).toEqual({ banner: null, pet: 'camp-dog', skin: null });
+    // 2.0.4 (SQL70): the look also carries the weapon skin and the two eyes (none worn).
+    expect(data?.profile.actor.looks).toEqual({ banner: null, pet: 'camp-dog', skin: null, weaponSkin: null, showWeapon: false, showShield: false });
     await sql`select private.revoke_entitlement(${dogId})`;
     await sql`select private.revoke_entitlement(${dogId})`;
     expect(await looks()).toEqual([{ look_banner: 'none', look_pet: null }]);

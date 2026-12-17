@@ -169,6 +169,9 @@ export const TABLE_CLASSES: Readonly<Record<string, { retention: Retention; wind
   // record, and the entitlement ledger (at most one active entitlement per account, item and slot: 5 today), all kept with the player.
   'public.payment_orders': { retention: 'player' }, 'private.payment_provider_orders': { retention: 'player' },
   'public.entitlements': { retention: 'player' },
+  // 2.0.4 (SQL70): an account's dye units (one row per dye bought, coded or in a pack, used once and kept) and its used colors (at
+  // most 11 rows, one per color, updated in place), both kept with the player.
+  'public.dye_stock': { retention: 'player' }, 'public.dye_colors': { retention: 'player' },
   // SQL36 section 7: verified PayPal events are kept 180 days. Refund/reversal markers stay permanently to block late grants.
   'private.payment_events': { retention: 'operational', windowSlots: 180 * RETENTION.slotsPerDay },
   'private.payment_reversals': { retention: 'permanent' },

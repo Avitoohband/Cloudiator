@@ -291,6 +291,8 @@ const SERVICE_ROLE = [
   'function private.dungeon_party_active(uuid, bigint): EXECUTE',
   'function private.dungeon_party_required_level(text): EXECUTE',
   'function private.dungeon_rewards(uuid, jsonb): EXECUTE',
+  // 2.0.4 (SQL70): a pack's three colors, and the grant of a dye's or pack's units to the stock (a PayPal order, a code or buy-dye).
+  'function private.dye_pack_colors(text): EXECUTE',
   'function private.economy_tournament_slot(bigint): EXECUTE',
   'function private.evening_rating_gain(bigint, bigint): EXECUTE',
   'function private.event_offer_for(text, timestamp with time zone): EXECUTE',
@@ -307,6 +309,7 @@ const SERVICE_ROLE = [
   'function private.friends_are_accepted(uuid, uuid): EXECUTE',
   // Patch 2.0 (M40, SQL34 B3): the health-potion share and units frozen into an activity snapshot at its cutoff (v3).
   'function private.frozen_health_potion(uuid, text): EXECUTE',
+  'function private.grant_dyes(uuid, text, text, uuid, uuid, uuid, bigint): EXECUTE',
   'function private.grouping_input(bigint, text, text): EXECUTE',
   'function private.guard_arena_rating(): EXECUTE',
   // 2.0 balance (SQL35 section 6, M41, fix round 1): a free attribute reset's grant is set once (its update trigger).
@@ -484,6 +487,8 @@ const SERVICE_ROLE = [
   // Patch 1.9 (M34): the command buy-back, backend only like sell_item.
   'function public.buy_back(uuid, uuid, jsonb): EXECUTE',
   'function public.buy_bag_slots(uuid, uuid, jsonb): EXECUTE',
+  // 2.0.4 (SQL70): the commands buy-dye and use-dye, and the shop read with the weapon skins and dyes, backend only.
+  'function public.buy_dye(uuid, uuid, jsonb): EXECUTE',
   'function public.buy_listing(uuid, uuid, jsonb): EXECUTE',
   'function public.buy_shop(uuid, uuid, jsonb): EXECUTE',
   'function public.cancel_build(uuid, uuid, jsonb): EXECUTE',
@@ -575,7 +580,9 @@ const SERVICE_ROLE = [
   'function public.settle_activity(uuid, uuid): EXECUTE',
   'function public.settle_expedition(uuid, uuid, jsonb): EXECUTE',
   'function public.supporter_shop_v2(uuid): EXECUTE',
+  'function public.supporter_shop_v3(uuid): EXECUTE',
   'function public.tournament_bout_input(uuid, uuid): EXECUTE',
+  'function public.use_dye(uuid, uuid, jsonb): EXECUTE',
   // Titles (M28): the command wear-title, the caller's own gladiator wearing an earned title or none, backend only like change_appearance.
   'function public.wear_title(uuid, uuid, jsonb): EXECUTE',
   'relation private.activity_snapshots: DELETE,INSERT,SELECT,UPDATE',
@@ -691,6 +698,10 @@ const SERVICE_ROLE = [
   // read by the claim and the owner read.
   'relation public.daily_rewards: INSERT,SELECT,UPDATE',
   'relation public.dungeon_fights: DELETE,INSERT,SELECT',
+  // 2.0.4 (SQL70): an account's dye units (granted, then used or revoked in place: guard_dye_stock) and its used colors (inserted
+  // by a first use, updated by a later use or a refund).
+  'relation public.dye_colors: INSERT,SELECT,UPDATE',
+  'relation public.dye_stock: INSERT,SELECT,UPDATE',
   // 2.0 payments (SQL36 section 1): the entitlement ledger, inserted by a grant and only ever revoked in place (guard_entitlement).
   'relation public.entitlements: INSERT,SELECT,UPDATE',
   // Patch 1.9 (M34): feedback is inserted by send_feedback and read by review_feedback (its updates are the column grants above).
@@ -1421,6 +1432,11 @@ describe('release access matrix', () => {
         definition: 'CREATE TRIGGER clear_revoked_skin AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
           + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND starts_with(new.sku, 'skin:'::text))) "
           + 'EXECUTE FUNCTION private.clear_revoked_skin()' },
+      // 2.0.4 (SQL70): a refunded or revoked weapon skin comes off the gladiator.
+      { tgname: 'clear_revoked_weapon_skin', enabled: 'O',
+        definition: 'CREATE TRIGGER clear_revoked_weapon_skin AFTER UPDATE OF status ON public.entitlements FOR EACH ROW '
+          + "WHEN (((old.status = 'active'::text) AND (new.status = 'revoked'::text) AND starts_with(new.sku, 'weapon-skin:'::text))) "
+          + 'EXECUTE FUNCTION private.clear_revoked_weapon_skin()' },
       { tgname: 'guard_entitlement', enabled: 'O',
         definition: 'CREATE TRIGGER guard_entitlement BEFORE DELETE OR UPDATE ON public.entitlements FOR EACH ROW EXECUTE FUNCTION private.guard_entitlement()' },
       { tgname: 'project_changed_character', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_changed_character '
@@ -1443,6 +1459,48 @@ describe('release access matrix', () => {
         + 'BEFORE INSERT OR UPDATE ON private.payment_provider_orders FOR EACH ROW EXECUTE FUNCTION private.guard_payment_provider_order()' }]);
     // The gladiator's look columns add no grant: a signed-in player reads its own row whole, as before.
     expect(lines(rows.filter(r => /^public\.gladiators\.look_/.test(r.object)))).toEqual([]);
+  });
+
+  it('keeps the dye stock and running colors owner-read, their writes and commands backend-only, and their triggers pinned (2.0.4, SQL70)', async () => {
+    const rows = await audit();
+    // public.owner_state (a security_invoker view) reads them for their owner: the columns it uses, through the owner_read recipe.
+    const clientLines = (relation: string) => lines(rows.filter(r => relationOf(r.object) === relation && r.grantee !== 'service_role'))
+      .map(l => l.replace(/ md5:[0-9a-f]{32}$/, ''));
+    for (const [relation, columns] of [['public.dye_stock', ['color', 'owner_id', 'status']],
+      ['public.dye_colors', ['color', 'ends_at_ms', 'owner_id']]] as const) {
+      expect(clientLines(relation), relation).toEqual([...columns.map(c => `column ${relation}.${c} authenticated SELECT`),
+        `policy ${relation}.owner_read authenticated SELECT permissive`].sort());
+      expect(OPEN, relation).not.toContain(relation.slice('public.'.length));
+    }
+    const [{ recipe }] = await sql`select pg_get_expr(polqual, polrelid) as recipe from pg_policy
+      where polrelid='public.operation_receipts'::regclass and polname='owner_read'`;
+    expect(await sql`select c.relname as table, p.polname as name, p.polcmd as command, p.polpermissive as permissive,
+      p.polroles::regrole[]::text[] as roles, pg_get_expr(p.polqual, p.polrelid) as using, c.relrowsecurity as rls
+      from pg_policy p join pg_class c on c.oid=p.polrelid where p.polrelid in ('public.dye_stock'::regclass, 'public.dye_colors'::regclass)
+      order by 1`).toEqual(['dye_colors', 'dye_stock'].map(table => ({ table, name: 'owner_read', command: 'r', permissive: true,
+      roles: ['authenticated'], using: recipe, rls: true })));
+    // The commands and the shop read: invoker, an empty search path, executable by the backend alone.
+    for (const [fn, volatility] of [['public.buy_dye(uuid,uuid,jsonb)', 'v'], ['public.use_dye(uuid,uuid,jsonb)', 'v'],
+      ['public.supporter_shop_v3(uuid)', 's'], ['private.grant_dyes(uuid,text,text,uuid,uuid,uuid,bigint)', 'v'],
+      ['private.dye_pack_colors(text)', 'i']] as const) {
+      expect(await sql`select p.prosecdef as definer, p.provolatile as volatility, p.proconfig as config, p.proacl::text as acl,
+        has_function_privilege('anon', p.oid, 'EXECUTE') as anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated
+        from pg_proc p where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, volatility, config: ['search_path=""'],
+        acl: '{postgres=X/postgres,service_role=X/postgres}', anon: false, authenticated: false }]);
+    }
+    // The trigger functions: owner-only (a trigger runs them; nobody calls them).
+    for (const fn of ['private.guard_dye_stock()', 'private.clear_revoked_weapon_skin()']) {
+      expect(await sql`select p.prosecdef as definer, p.proconfig as config, p.proacl::text as acl from pg_proc p
+        where p.oid=to_regprocedure(${fn})`, fn).toEqual([{ definer: false, config: ['search_path=""'], acl: '{postgres=X/postgres}' }]);
+      expect(rows.filter(r => r.section === 'function' && r.object === fn), fn).toEqual([]);
+    }
+    expect(await sql`select c.relname as table, t.tgname, t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as definition from pg_trigger t
+      join pg_class c on c.oid=t.tgrelid where t.tgrelid in ('public.dye_stock'::regclass, 'public.dye_colors'::regclass)
+      and not t.tgisinternal order by 1`).toEqual([
+      { table: 'dye_colors', tgname: 'project_dye_colors', enabled: 'O', definition: 'CREATE CONSTRAINT TRIGGER project_dye_colors '
+        + 'AFTER INSERT OR UPDATE ON public.dye_colors DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.project_changed_character()' },
+      { table: 'dye_stock', tgname: 'guard_dye_stock', enabled: 'O',
+        definition: 'CREATE TRIGGER guard_dye_stock BEFORE DELETE OR UPDATE ON public.dye_stock FOR EACH ROW EXECUTE FUNCTION private.guard_dye_stock()' }]);
   });
 
   it('pins the Season pass RPCs, configuration and claim tables to their exact backend grants (SQL40)', async () => {
@@ -1920,6 +1978,9 @@ describe('release access matrix', () => {
         values(${orderId},${ownerId},'camp-dog',399,'USD','fake','created',0,0)`;
       await sql`update public.payment_orders set status='paid', paid_at_ms=0 where id=${orderId}`;
       await sql`insert into public.entitlements(owner_id,sku,slot,source,order_id,granted_at_ms) values(${ownerId},'camp-dog',1,'paypal',${orderId},0)`;
+      // 2.0.4 (SQL70): an unused dye unit bought with renown and a used color (both owner-only by account; their reads hold its id).
+      await sql`insert into public.dye_stock(owner_id,color,source,granted_receipt_id,granted_at_ms) values(${ownerId},'gold','renown',${randomUUID()},0)`;
+      await sql`insert into public.dye_colors(owner_id,color,ends_at_ms) values(${ownerId},'gold',0)`;
       // 2.0 PvE to level 30 (SQL42): an activation's private adjustment record for this gladiator (owner-only by gladiator).
       await sql`insert into public.pve30_adjustments(gladiator_id,adjustment) values(${gid},${sql.json({
         oldLevel: 31, oldEarned: 150, adjustedAllocation: false, removedGear: false, canceledBuild: false })})`;

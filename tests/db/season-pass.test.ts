@@ -100,6 +100,9 @@ async function buyPass(q: TransactionSql, actorId: string) {
   return order;
 }
 
+/** 2.0.4 (SQL70): every look also carries the weapon skin and the two eyes, and the owner's the dye stock; none are worn or held here. */
+const NO_EXTRAS = { weaponSkin: null, showWeapon: false, showShield: false };
+const NO_OWNER_EXTRAS = { ...NO_EXTRAS, dyes: { unused: {}, running: {} } };
 const looks = async (q: TransactionSql, actorId: string) =>
   (await q`select state->'looks' as looks from public.owner_state where owner_id=${actorId}::uuid`)[0].looks;
 
@@ -159,16 +162,16 @@ describe('Season pass (SQL40)', () => {
       };
       const purchase = await buySkin();
       await wearSkin();
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'ember-banner', pet: null, skin });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'ember-banner', pet: null, skin, ...NO_EXTRAS });
       const [revokedSkin] = await q`select public.apply_payment_outcome(${q.json({ ...purchase, kind: 'full-refund' })}) as result`;
       expect(revokedSkin.result).toMatchObject({ status: 'refunded' });
       expect(await looks(q, owner.id)).toMatchObject({ banner: 'ember-banner', skin: null, owned: ['ember-banner'], refundedSkin: skin });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'ember-banner', pet: null, skin: null });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'ember-banner', pet: null, skin: null, ...NO_EXTRAS });
       await buySkin();
       await wearSkin();
       expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
       expect(await looks(q, owner.id)).toMatchObject({ banner: 'none', skin, owned: [skinSku], refundedSkin: null });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin, ...NO_EXTRAS });
     });
   });
 
@@ -241,10 +244,10 @@ describe('Season pass (SQL40)', () => {
       const claim = request(owner, seasonId, 'oak-banner');
       const result = await command(q, owner.id, claim);
       expect(result).toMatchObject(receipt(seasonId, 'oak-banner'));
-      expect(await looks(q, owner.id)).toEqual({ banner: null, pet: null, skin: null, refundedSkin: null, bagSlotsBought: 0, owned: ['oak-banner'] });
+      expect(await looks(q, owner.id)).toEqual({ banner: null, pet: null, skin: null, refundedSkin: null, bagSlotsBought: 0, owned: ['oak-banner'], ...NO_OWNER_EXTRAS });
       expect(await equip(q, owner, 'pine-banner', 'none')).toEqual(invalid);
       expect(await equip(q, owner, 'oak-banner', 'none')).toMatchObject({ ok: true });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'oak-banner', pet: null, skin: null });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'oak-banner', pet: null, skin: null, ...NO_EXTRAS });
       await clock(q, 35);
       expect(await command(q, owner.id, claim)).toEqual(result);
       expect(await command(q, owner.id, request(owner, seasonId, 'oak-banner'))).toEqual(result);
@@ -345,22 +348,22 @@ describe('Season pass (SQL40)', () => {
       expect(result).toMatchObject(receipt(seasonId, 'ember-banner'));
       expect(await command(q, owner.id, request(owner, seasonId, 'ember-hound'))).toMatchObject(receipt(seasonId, 'ember-hound'));
       expect(await equip(q, owner, 'ember-banner', 'ember-hound')).toMatchObject({ ok: true });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'ember-banner', pet: 'ember-hound', skin: null });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'ember-banner', pet: 'ember-hound', skin: null, ...NO_EXTRAS });
       expect(await settle(q, order, 'partial-refund')).toMatchObject({ status: 'review' });
       expect(await state(q, owner.id)).toMatchObject({ progress: { access: 'active' } });
       expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
       expect(await command(q, owner.id, paidClaim)).toEqual(result);
       expect(await state(q, owner.id)).toMatchObject({ progress: { access: 'revoked' } });
-      expect(await looks(q, owner.id)).toEqual({ banner: 'none', pet: null, skin: null, refundedSkin: null, bagSlotsBought: 0, owned: ['pine-banner'] });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null });
+      expect(await looks(q, owner.id)).toEqual({ banner: 'none', pet: null, skin: null, refundedSkin: null, bagSlotsBought: 0, owned: ['pine-banner'], ...NO_OWNER_EXTRAS });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null, ...NO_EXTRAS });
       expect(await equip(q, owner, 'ember-banner', 'ember-hound')).toEqual(invalid);
       const repurchase = await openOrder(q, owner.id);
       expect(await settle(q, repurchase, 'completed')).toMatchObject({ status: 'paid' });
       expect(await looks(q, owner.id)).toEqual({ banner: 'none', pet: null, skin: null, refundedSkin: null,
-        bagSlotsBought: 0, owned: ['ember-banner', 'ember-hound', 'pine-banner'] });
+        bagSlotsBought: 0, owned: ['ember-banner', 'ember-hound', 'pine-banner'], ...NO_OWNER_EXTRAS });
       expect(await equip(q, owner, 'pine-banner', 'ember-hound')).toMatchObject({ ok: true });
       expect(await settle(q, repurchase, 'reversal')).toMatchObject({ status: 'reversed' });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'pine-banner', pet: null, skin: null });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: 'pine-banner', pet: null, skin: null, ...NO_EXTRAS });
     });
   });
 
@@ -594,10 +597,10 @@ describe('Season pass (SQL40)', () => {
         expect(await command(q, owner.id, request(owner, seasonId, milestoneId))).toMatchObject(receipt(seasonId, milestoneId));
       }
       expect(await equip(q, owner, 'none', 'christmas-deer')).toMatchObject({ ok: true, value: { banner: 'none', pet: 'christmas-deer' } });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: 'christmas-deer', skin: null });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: 'christmas-deer', skin: null, ...NO_EXTRAS });
       expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
-      expect(await looks(q, owner.id)).toEqual({ banner: 'none', pet: null, skin: null, refundedSkin: null, bagSlotsBought: 0, owned: [] });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null });
+      expect(await looks(q, owner.id)).toEqual({ banner: 'none', pet: null, skin: null, refundedSkin: null, bagSlotsBought: 0, owned: [], ...NO_OWNER_EXTRAS });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null, ...NO_EXTRAS });
       expect(await equip(q, owner, 'none', 'christmas-deer')).toEqual(invalid);
       expect(await equip(q, owner, 'none', 'ember-hound')).toEqual(invalid);
       // A confirmed repurchase restores both. Revoking the deer itself clears it from the gladiator and keeps the hound.
@@ -608,7 +611,7 @@ describe('Season pass (SQL40)', () => {
       await q`select private.revoke_entitlement(${deer.id}::uuid)`;
       expect(await q`select status from public.entitlements where id=${deer.id}::uuid`).toEqual([{ status: 'revoked' }]);
       expect(await looks(q, owner.id)).toMatchObject({ pet: null, owned: ['ember-hound'] });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null, ...NO_EXTRAS });
       expect(await equip(q, owner, 'none', 'ember-hound')).toMatchObject({ ok: true, value: { pet: 'ember-hound' } });
     });
   });
@@ -926,7 +929,7 @@ describe('SQL58 Winter pass title and skin', () => {
       expect(await state(q, owner.id)).toMatchObject({ progress: { rewards: expect.arrayContaining([milestoneRow(FROSTBELL, true, false)]) } });
       expect(await wearSkin(q, owner.id, 'frostbell-legionary')).toMatchObject({ ok: true, value: { skin: 'frostbell-legionary' } });
       expect(await looks(q, owner.id)).toMatchObject({ skin: 'frostbell-legionary', owned: [FROSTBELL] });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: 'frostbell-legionary' });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: 'frostbell-legionary', ...NO_EXTRAS });
     });
   });
 
@@ -969,7 +972,7 @@ describe('SQL58 Winter pass title and skin', () => {
       expect(refunded.titles).not.toContain(TITLE);
       expect(await state(q, owner.id)).toMatchObject({ progress: { access: 'revoked', rewards: expect.arrayContaining([
         milestoneRow(TITLE, false, false), milestoneRow(FROSTBELL, false, false)]) } });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: null, ...NO_EXTRAS });
       expect(await visibleTitle(q, owner.gladiatorId)).toBeNull();
       // A confirmed repurchase restores both, to wear again.
       await buyPass(q, owner.id);
@@ -992,7 +995,7 @@ describe('SQL58 Winter pass title and skin', () => {
       expect(await settle(q, order, 'full-refund')).toMatchObject({ status: 'refunded' });
       expect(await held(q, owner)).toMatchObject({ skin: 'frostbell-legionary' });
       expect(await looks(q, owner.id)).toMatchObject({ skin: 'frostbell-legionary', owned: [FROSTBELL] });
-      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: 'frostbell-legionary' });
+      expect(await visibleLooks(q, owner.gladiatorId)).toEqual({ banner: null, pet: null, skin: 'frostbell-legionary', ...NO_EXTRAS });
     });
   });
 

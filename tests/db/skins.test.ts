@@ -62,7 +62,9 @@ async function expectPublishedSkin(owner: Fighter, skin: string | null) {
   ]);
   expect([world.error, profile.error, replay.error]).toEqual([null, null, null]);
   const looks = world.data?.actor.looks;
-  expect(Object.keys(looks).sort()).toEqual(['banner', 'pet', 'skin']);
+  // 2.0.4 (SQL70): the public look also always carries the weapon skin and the two eyes (none worn here); a dye only while it runs.
+  expect(Object.keys(looks).sort()).toEqual(['banner', 'pet', 'showShield', 'showWeapon', 'skin', 'weaponSkin']);
+  expect([looks.weaponSkin, looks.showWeapon, looks.showShield]).toEqual([null, false, false]);
   expect(looks.skin).toBe(skin);
   expect(profile.data?.profile.actor.looks).toEqual(looks);
   expect(replay.data).toEqual([{ gladiator_id: owner.gid, skin }]);
@@ -207,7 +209,8 @@ describe('account-owned skins (SQL41)', () => {
     expect((await other.client.from('owner_state').select('state').eq('owner_id', owner.id)).data).toEqual([]);
     const usedBudget = () => sql`select used from private.free_changes where owner_id=${owner.id}`;
     const beforeNoOp = await usedBudget();
-    expect(await setLooks(owner, { skin })).toEqual({ ok: true, value: { banner: 'supporter', pet: 'camp-dog', skin } });
+    expect(await setLooks(owner, { skin })).toEqual({ ok: true, value: { banner: 'supporter', pet: 'camp-dog', skin,
+      weaponSkin: null, showWeapon: false, showShield: false } });
     expect(await usedBudget()).toEqual(beforeNoOp);
     expect(await setLooks(owner, { skin: null }, operationId)).toEqual({ ok: false, code: 'conflict' });
     expect(await setLooks(owner, { skin: null, pet: 'none' })).toMatchObject({ ok: true, value: { skin: null, pet: 'none' } });

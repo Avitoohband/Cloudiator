@@ -111,7 +111,9 @@ async function reapply(source: string) {
  * view is dropped before its replay, since a view cannot lose a column. SQL67 restates pve30_item_templates and
  * pve30_item_matches (the stronger level 30 armor), which re-committing pve30-weapon-retune.sql rolls back. SQL68 restates
  * boundary_snapshot, boundary_check_stamina and owner_state (the Potions place), which SQL21-36 roll back. SQL69 (M60) restates
- * pve30_item_templates and pve30_item_matches again (the stronger level 17 armor), which SQL67's block rolls back. New tables, rollout metadata,
+ * pve30_item_templates and pve30_item_matches again (the stronger level 17 armor), which SQL67's block rolls back. SQL70 (M61, weapon skins
+ * and dyes) restates project_changed_character, project_character, set_looks, owner_state, apply_payment_outcome, redeem_coupon and
+ * supporter_shop_v2, which SQL36-68 roll back, and closes the chain with its receipted_command_kinds (buy-dye, use-dye). New tables, rollout metadata,
  * seed data and first-time constraints or triggers stay outside historical replay.
  */
 async function reapplyEconomy() {
@@ -134,7 +136,7 @@ async function reapplyEconomy() {
     [50, 'raids'], [51, 'hard-mode'], [52, 'clock-volatility'], 'pve30-weapon-retune.sql', [53, 'security-2'],
     [54, 'quality-title'], [55, 'pve30-in-flight'], [56, 'christmas-deer'], [57, 'christmas-skins'],
     [58, 'winter-pass-daily-reward'], [59, 'game-info-limit'], [60, 'potion-stack'], [61, 'codes-any-item'], [65, 'codes-season-rewards'],
-    [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place'], [69, 'level-17-armor']] as const;
+    [66, 'bug-notices'], [67, 'level-30-armor'], [68, 'potions-place'], [69, 'level-17-armor'], [70, 'weapon-skins-dyes']] as const;
   for (const entry of restatementChain) {
     if (typeof entry === 'string') {
       const weaponRetune = readFileSync(new URL(entry, folder), 'utf8');
@@ -164,13 +166,13 @@ async function reapplyEconomy() {
     throw Error('SQL64 section 4 is not just private.receipted_command_kinds and its ACL');
   }
   await reapply(kinds);
-  // SQL68 (M59, the Potions place) restates private.receipted_command_kinds() again with set-auto-stamina-potions, which SQL64's
-  // close above drops: SQL68's function and its ACL, the end of its replay block and nothing else, close the chain last (found by the
-  // M59 replay's economy and action-cap runs).
-  const potions = readFileSync(new URL('68-potions-place.sql', folder), 'utf8');
-  const newest = potions.match(/\n(create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+?\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;)\r?\n-- END SQL68 RESTATEMENTS/)?.[1];
-  if (!newest || !newest.includes("'set-auto-stamina-potions'") || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(newest)) {
-    throw Error('SQL68 does not end its replay block with private.receipted_command_kinds and its ACL');
+  // SQL68 (M59, the Potions place) restated private.receipted_command_kinds() with set-auto-stamina-potions, which SQL64's close above
+  // drops; SQL70 (M61, weapon skins and dyes) restates it again with buy-dye and use-dye. SQL70's function and its ACL, the end of its
+  // replay block and nothing else, close the chain last (the M59 replay's economy and action-cap runs found the need for this close).
+  const skinsAndDyes = readFileSync(new URL('70-weapon-skins-dyes.sql', folder), 'utf8');
+  const newest = skinsAndDyes.match(/\n(create or replace function private\.receipted_command_kinds\(\) returns text\[\]\r?\n[\s\S]+?\r?\ngrant execute on function private\.receipted_command_kinds\(\) to service_role;)\r?\n-- END SQL70 RESTATEMENTS/)?.[1];
+  if (!newest || !newest.includes("'use-dye'") || /\ncreate or replace function (?!private\.receipted_command_kinds)/.test(newest)) {
+    throw Error('SQL70 does not end its replay block with private.receipted_command_kinds and its ACL');
   }
   await reapply(newest);
 }
@@ -1256,7 +1258,8 @@ describe('the Arena banner', () => {
     expect(await sql`select renown::int from public.wallets where gladiator_id=${owner.gid}`).toEqual([{ renown: 0 }]);
     // Patch 1.7 (M28): the banner also earns Bannerman, its first title, worn at once; the profile shows the worn id and the count.
     expect(await profile(owner.gid)).toEqual({ ...beforeProfile, banner: true, titlesEarned: 1, titles: ['bannerman'],
-      actor: { ...beforeProfile.actor, title: 'bannerman', looks: { banner: 'arena', pet: null, skin: null } } });
+      actor: { ...beforeProfile.actor, title: 'bannerman', looks: { banner: 'arena', pet: null, skin: null,
+        weaponSkin: null, showWeapon: false, showShield: false } } });
     expect((await profile(other.gid)).banner).toBe(false);
     expect(Number((await revision()).revision.split(':')[0])).toBeGreaterThan(Number(beforeRevision.revision.split(':')[0]));
     // Existing projection upserts must retain ownership without re-purchasing.

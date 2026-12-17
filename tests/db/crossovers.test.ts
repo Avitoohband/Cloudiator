@@ -11,6 +11,8 @@ import { CHRISTMAS_SKIN_IDS, EVENT_SKIN_SKUS, SKINS, isEventSkinSku } from '../.
 const EVENT = 'lantern-vigil';
 const SKU = 'skin:copper-lantern';
 const DAY = 86_400_000;
+/** 2.0.4 (SQL70): every look also carries the weapon skin and the two eyes; none are worn here (dyes appear only while they run). */
+const NO_EXTRAS = { weaponSkin: null, showWeapon: false, showShield: false };
 const ROLLBACK = new Error('crossovers fixture rollback');
 const owners = new Set<string>();
 
@@ -509,7 +511,7 @@ describe('SQL57 Christmas skins (M49)', () => {
       expect(await wear(q, owner, skin)).toEqual({ ok: false, code: 'not-found' });
       expect(await wear(q, owner, 'christmas-elf')).toEqual({ ok: false, code: 'invalid' });
       await bought(q, owner, sku, 'XMASWEAR');
-      expect(await wear(q, owner, skin)).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'none', pet: 'none', skin } });
+      expect(await wear(q, owner, skin)).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'none', pet: 'none', skin, ...NO_EXTRAS } });
       expect(await wear(q, other, skin)).toEqual({ ok: false, code: 'not-found' });
       expect(await q`select look_skin,look_skin_refund from public.gladiators where id=${owner.gid}`)
         .toEqual([{ look_skin: skin, look_skin_refund: null }]);
@@ -517,9 +519,9 @@ describe('SQL57 Christmas skins (M49)', () => {
         .toMatchObject({ skin, owned: [sku], refundedSkin: null });
       await q`set constraints all immediate`;
       expect((await q`select actor->'looks' as looks from public.world_actor_reads where gladiator_id=${owner.gid}`)[0].looks)
-        .toEqual({ banner: null, pet: null, skin });
+        .toEqual({ banner: null, pet: null, skin, ...NO_EXTRAS });
       expect((await q`select profile->'actor'->'looks' as looks from public.public_profile_reads where gladiator_id=${owner.gid}`)[0].looks)
-        .toEqual({ banner: null, pet: null, skin });
+        .toEqual({ banner: null, pet: null, skin, ...NO_EXTRAS });
     });
   });
 

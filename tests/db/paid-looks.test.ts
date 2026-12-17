@@ -14,6 +14,8 @@ const store = createPaymentStore(admin);
 const invalid = { ok: false, code: 'invalid' };
 const owned = { ok: false, code: 'owned' };
 const SLOT_MS = 4_800_000;
+/** 2.0.4 (SQL70): every look also carries the weapon skin and the two eyes; none are worn in these cases (dyes appear only while they run). */
+const NO_EXTRAS = { weaponSkin: null, showWeapon: false, showShield: false };
 
 async function fighter(renown = 0) {
   const user = await account();
@@ -69,9 +71,9 @@ async function expectPublicLooks(gid: string, looks: PaidLooks) {
     anonymous.from('public_profile_reads').select('profile').eq('gladiator_id', gid).single(),
   ]);
   expect(world.error).toBeNull();
-  expect(world.data?.actor.looks).toEqual({ ...looks, skin: null });
+  expect(world.data?.actor.looks).toEqual({ ...looks, skin: null, ...NO_EXTRAS });
   expect(profile.error).toBeNull();
-  expect(profile.data?.profile.actor.looks).toEqual({ ...looks, skin: null });
+  expect(profile.data?.profile.actor.looks).toEqual({ ...looks, skin: null, ...NO_EXTRAS });
 }
 
 describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
@@ -193,14 +195,14 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
     await sql`insert into private.free_changes(owner_id,game_day,used) values(${owner.id},private.planning_now_ms()/14400000,199)`;
     const equip = looksCommand('arena', 'camp-dog');
     const equipped = await set(equip);
-    expect(equipped).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'arena', pet: 'camp-dog' } });
+    expect(equipped).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'arena', pet: 'camp-dog', ...NO_EXTRAS } });
     expect(await receipt(owner, equip.operationId)).toEqual([{ receipt_id: expect.any(String), result: equipped }]);
     const after = await storedLooks(owner);
     expect(after).toEqual([{ look_banner: 'arena', look_pet: 'camp-dog', row_version: expect.any(String) }]);
     expect(await budget(owner)).toEqual([{ used: 200 }]);
 
     const same = looksCommand('arena', 'camp-dog');
-    expect(await set(same)).toEqual({ ok: true, value: { banner: 'arena', pet: 'camp-dog' } });
+    expect(await set(same)).toEqual({ ok: true, value: { banner: 'arena', pet: 'camp-dog', ...NO_EXTRAS } });
     expect(await receipt(owner, same.operationId)).toEqual([]);
     const over = looksCommand('none', 'none');
     expect(await set(over)).toEqual({ ok: false, code: 'daily-limit' });
@@ -319,15 +321,15 @@ describe('renown bag slots and public looks (SQL36 sections 4–5)', () => {
         expect(await claim(owner, 'christmas-deer')).toMatchObject({ ok: true, value: { seasonId, milestoneId: 'christmas-deer' } });
 
         const worn = await equip(q, owner, 'none', 'christmas-deer');
-        expect(worn).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'none', pet: 'christmas-deer' } });
+        expect(worn).toEqual({ ok: true, receiptId: expect.any(String), value: { banner: 'none', pet: 'christmas-deer', ...NO_EXTRAS } });
         expect(await wearer()).toBe('christmas-deer');
         expect((await q`select state->'looks' as looks from public.owner_state where owner_id=${owner.id}::uuid`)[0].looks)
           .toMatchObject({ pet: 'christmas-deer', owned: ['christmas-deer'] });
         await q`set constraints all immediate`;
         expect((await q`select actor->'looks' as looks from public.world_actor_reads where gladiator_id=${owner.gid}`)[0].looks)
-          .toEqual({ banner: null, pet: 'christmas-deer', skin: null });
+          .toEqual({ banner: null, pet: 'christmas-deer', skin: null, ...NO_EXTRAS });
         expect((await q`select profile->'actor'->'looks' as looks from public.public_profile_reads where gladiator_id=${owner.gid}`)[0].looks)
-          .toEqual({ banner: null, pet: 'christmas-deer', skin: null });
+          .toEqual({ banner: null, pet: 'christmas-deer', skin: null, ...NO_EXTRAS });
         // Someone who does not hold the deer cannot wear it, and an unknown pet is refused.
         expect(await equip(q, other, 'none', 'christmas-deer')).toEqual(invalid);
         expect(await equip(q, owner, 'none', 'christmas-reindeer')).toEqual(invalid);

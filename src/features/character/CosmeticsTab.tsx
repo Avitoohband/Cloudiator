@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import type { OwnerState, WornExtras } from '@contracts/reads';
 import { isDyeId, DYE_NAMES } from '@domain/dyes';
 import { isSkinId } from '@domain/skins';
-import { isWeaponSkinId, WEAPON_SKINS } from '@domain/weapon-skins';
+import { isWeaponSkinId, WEAPON_SKINS, type WeaponKind } from '@domain/weapon-skins';
 import { equippedWeapon } from '@/game/actors';
 import { activeExtras } from '@/game/dye-looks';
 import { gearRecord } from '@/game/gear-looks';
@@ -28,6 +28,8 @@ function heldWeaponKind(owner: OwnerState): string | null {
   const catalogId = owner.inventory.find(item => item.id === id)?.catalogId ?? id;
   return gearRecord(catalogId)?.kind ?? equippedWeapon([catalogId]) ?? null;
 }
+
+const WEAPON_PHRASE: Record<WeaponKind, string> = { sword: 'a sword', axe: 'an axe', spear: 'a spear', bow: 'a bow' };
 
 const KINDS: readonly { kind: LookKind; group: string; slot: string }[] = [
   { kind: 'banner', group: 'Banners', slot: 'Banner' }, { kind: 'pet', group: 'Pets', slot: 'Pet' }, { kind: 'skin', group: 'Skins', slot: 'Skin' }];
@@ -151,7 +153,7 @@ export function CosmeticsTab({ owner, send, sendDye, refresh, preview = false, p
               <option value="">None</option>
               {mine.weaponSkins.map(id => <option key={id} value={id}>{WEAPON_SKINS[id].name} ({WEAPON_SKINS[id].kind})</option>)}
             </select></label>
-          {mine.weaponSkin && held && held !== WEAPON_SKINS[mine.weaponSkin].kind && <p className={styles.foot}>Shows when you hold a {WEAPON_SKINS[mine.weaponSkin].kind}.</p>}
+          {mine.weaponSkin && held && held !== WEAPON_SKINS[mine.weaponSkin].kind && <p className={styles.foot}>Shows when you hold {WEAPON_PHRASE[WEAPON_SKINS[mine.weaponSkin].kind]}.</p>}
           {lineOutcome('line:weaponSkin')}
           {dyeSelect('weaponDye', 'Weapon dye', active.weaponDye)}{lineOutcome('line:weaponDye')}
           {fullBody && eyeToggle('showWeapon', 'Show weapon', active.showWeapon)}{lineOutcome('line:showWeapon')}

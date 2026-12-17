@@ -111,14 +111,15 @@ describe('Cosmetics fixes (2.0.4 review, round 1)', () => {
   const base = (extras: object, weapon: string | null = null) => ({ ...ownerFixture, ownedCosmetics: [],
     inventory: weapon ? [{ id: 'w1', catalogId: weapon }] : [],
     currentBuild: { ...ownerFixture.currentBuild, equipment: { ...ownerFixture.currentBuild.equipment, weapon: weapon ? 'w1' : null } },
-    looks: { banner: 'none', pet: null, skin: null, owned: ['weapon-skin:firebird-sword'], bagSlotsBought: 0, ...extras } } as unknown as Owner);
+    looks: { banner: 'none', pet: null, skin: null, owned: ['weapon-skin:firebird-sword', 'weapon-skin:firebird-axe'], bagSlotsBought: 0, ...extras } } as unknown as Owner);
   it('names the weapon kind in each weapon skin option', () => {
     const html = render({ owner: base({}) });
-    expect([...(html.match(/<select[^>]*aria-label="Weapon skin"[^>]*>(.*?)<\/select>/)?.[1] ?? '').matchAll(/<option[^>]*>([^<]*)</g)].map(m => m[1])).toEqual(['None', 'Sunflare (sword)']);
+    expect([...(html.match(/<select[^>]*aria-label="Weapon skin"[^>]*>(.*?)<\/select>/)?.[1] ?? '').matchAll(/<option[^>]*>([^<]*)</g)].map(m => m[1])).toEqual(['None', 'Sunflare (sword)', 'Firewing (axe)']);
   });
   it('says when the worn weapon skin shows only on another kind of weapon', () => {
     const worn = { weaponSkin: 'firebird-sword' };
     expect(text(render({ owner: base(worn, 'axe') }))).toContain('Shows when you hold a sword.');
+    expect(text(render({ owner: base({ weaponSkin: 'firebird-axe' }, 'sword') }))).toContain('Shows when you hold an axe.');
     expect(text(render({ owner: base(worn, 'sword') }))).not.toContain('Shows when you hold');
     expect(text(render({ owner: base({}, 'axe') }))).not.toContain('Shows when you hold');
   });

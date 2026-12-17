@@ -1593,9 +1593,9 @@
       "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
     },
     {
-      "file": "ui/icons.577eae10a4.png",
-      "sha256": "577eae10a44d5aa8d151ba44b5644cfb899580488cc14117ff63d986d3aad70b",
-      "bytes": 10029,
+      "file": "ui/icons.9e7c884ed9.png",
+      "sha256": "9e7c884ed92bc7fe93a5969460d40647e141b3e572226f469e9e8622e96c5324",
+      "bytes": 11659,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
@@ -1606,6 +1606,7 @@
         "assets/source/generators/gear-inks.mjs",
         "assets/source/generators/gear.mjs",
         "assets/source/generators/gladiator.mjs",
+        "assets/source/generators/menu-icons.mjs",
         "assets/source/generators/outfits.mjs",
         "assets/source/generators/pet-coats.mjs",
         "assets/source/generators/poses.mjs",
@@ -1627,8 +1628,8 @@
     },
     {
       "file": "ui/icons.json",
-      "sha256": "4996a2909860dbc655aeae8680684b5f491b4b4897c7d9b8166eba9a11065653",
-      "bytes": 32116,
+      "sha256": "673067d3de1b84757e6ca9c031226acb8658ed90b673f6280abe82a0a7784f14",
+      "bytes": 34489,
       "source": "generated",
       "generator": "assets/source/generators/effects.mjs",
       "inputs": [
@@ -1639,6 +1640,7 @@
         "assets/source/generators/gear-inks.mjs",
         "assets/source/generators/gear.mjs",
         "assets/source/generators/gladiator.mjs",
+        "assets/source/generators/menu-icons.mjs",
         "assets/source/generators/outfits.mjs",
         "assets/source/generators/pet-coats.mjs",
         "assets/source/generators/poses.mjs",

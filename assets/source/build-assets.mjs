@@ -33,6 +33,7 @@ import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
 import { renderRaidArt } from './generators/raid-art.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
+import { renderMenuIcons } from './generators/menu-icons.mjs';
 import { PVE_ITEMS, PVE_THEMES, artId, renderPveIcons } from './generators/pve30.mjs';
 import { renderSeasonBanners, SEASON_LOOKS } from './generators/season-looks.mjs';
 import { CLOSEUP, CLOSEUP_THEMES, renderCloseups } from './generators/closeups.mjs';
@@ -190,8 +191,10 @@ addAtlas('effects', 'effects/combat.png', effects.frames, 'effects', src('genera
 Object.assign(animations, effects.animations);
 const icons = renderIcons();
 const moreIcons = [...renderPveIcons(), ...renderWeaponSkinIcons(), ...renderDyeIcons(), ...renderPetCoatIcons()];
-addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons], 'icons', src('generators/effects.mjs'), { columns: 12 },
-  [...dyeSources, ...['pve-icons', 'season-looks', 'weapon-skins', 'dyes', 'pet-coats'].map(name => src(`generators/${name}.mjs`))]);
+// Keep the original twelve 16px columns when the 18px rail cells switch packing to shelves.
+const menus = renderMenuIcons();
+addAtlas('icons', 'ui/icons.png', [...icons.frames, ...moreIcons, ...menus.frames], 'icons', src('generators/effects.mjs'), { maxWidth: 12 * 16 },
+  [...dyeSources, ...['pve-icons', 'season-looks', 'weapon-skins', 'dyes', 'pet-coats', 'menu-icons'].map(name => src(`generators/${name}.mjs`))]);
 // A second page for equipped looks keeps both textures below 4096 px. Banners retain their cells.
 addAtlas(GEAR.atlas, 'ui/looks.png', [...renderSeasonBanners(), ...actorFrames(gearFrames)],
   'looks', src('generators/gear.mjs'), { maxWidth: 55 * 64 }, [...RIG, src('generators/season-looks.mjs'), ...gearSources]);
@@ -313,6 +316,7 @@ const manifest = {
     notes: 'Fighters stand on floor row groundY at fighterX (left faces se, right faces sw). Draw the backdrop, fighters and effects at the same integer scale so art pixels share one grid. Backdrops: an encounter uses the expedition of its creature, a tournament bout uses tournament, and every other bout uses arena; all share the floor row and the stand positions.',
   },
   icons: { ...icons.icons, ...Object.fromEntries(moreIcons.map(frame => [frame.name, frame.name])) },
+  menus: menus.art,
   fittingRoom: FITTING_ROOM,
   looks: SEASON_LOOKS,
   audio,

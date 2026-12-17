@@ -22,6 +22,8 @@
 //   node assets/source/tools/review-sheets.mjs --gear [dir]
 // House styles, mixed upgrades and guest visits at 1x and 4x:
 //   node assets/source/tools/review-sheets.mjs --house [dir]
+// Camp menu icons on the idle and selected rail at 1x and 4x:
+//   node assets/source/tools/review-sheets.mjs --menus [dir]
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -63,8 +65,12 @@ const gearFlag = process.argv.indexOf('--gear');
 const GEAR = gearFlag >= 0;
 const houseFlag = process.argv.indexOf('--house');
 const HOUSE = houseFlag >= 0;
+const menusFlag = process.argv.indexOf('--menus');
+const MENUS = menusFlag >= 0;
 const suppliedDir = index => process.argv[index + 1] && !process.argv[index + 1].startsWith('--') ? process.argv[index + 1] : null;
-const OUT = HOUSE
+const OUT = MENUS
+  ? resolve(suppliedDir(menusFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'menus'))
+  : HOUSE
   ? resolve(suppliedDir(houseFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'house'))
   : GEAR
   ? resolve(suppliedDir(gearFlag) ?? join(ROOT, 'docs', 'operations', 'art-review', 'gear'))
@@ -144,6 +150,31 @@ const cell = (name, img, flipX = false, dx = 0, dy = 0) => {
   c.blit(img, dx, 10 + dy, { flipX });
   return c;
 };
+
+if (MENUS) {
+  const { atlas, icons } = manifest.menus;
+  const rows = Object.entries(icons);
+  const c = new PixelCanvas(244, 21 + rows.length * 26);
+  const panel = (x, y, w, h, fill) => c.paint(c.mask().rect(x, y, w, h), fill);
+  panel(0, 0, c.width, c.height, 'hall1');
+  label(c, 'CAMP / REST', 10, 6, 'menuPaper1');
+  label(c, 'CAMP / SELECTED', 130, 6, 'menuPaper1');
+  rows.forEach(([id, name], i) => {
+    const y = 17 + 26 * i;
+    const sprite = frame(atlas, name);
+    panel(5, y, 114, 24, 'hall3');
+    panel(125, y, 114, 24, 'menuWood1');
+    panel(126, y + 1, 112, 22, 'menuShade');
+    panel(125, y + 1, 2, 22, 'menuGold1');
+    const title = ({ gladiator: 'My gladiator', inventory: 'Inventory and shops' })[id] ?? id;
+    for (const dx of [0, 120]) {
+      c.blit(sprite, 10 + dx, y + 3);
+      label(c, title.toUpperCase(), 32 + dx, y + 10, dx ? 'menuGold1' : 'menuBlue1');
+    }
+  });
+  for (const scale of [1, 4]) save(`menus-${scale}x.png`, c, scale);
+  process.exit(0);
+}
 
 if (HOUSE) {
   function sprite(key, name) {

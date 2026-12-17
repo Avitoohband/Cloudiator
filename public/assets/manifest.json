@@ -108,7 +108,31 @@
   "hall8": "#75525a",
   "pennant1": "#8c3441",
   "pennant2": "#702339",
-  "pennant3": "#531f38"
+  "pennant3": "#531f38",
+  "menuInk": "#100e20",
+  "menuShade": "#39283a",
+  "menuWhite": "#fffcea",
+  "menuWood1": "#d78b43",
+  "menuWood2": "#a05c32",
+  "menuWood3": "#72402b",
+  "menuGold1": "#fff195",
+  "menuGold2": "#ffcf54",
+  "menuGold3": "#f2aa3b",
+  "menuRed1": "#ff6852",
+  "menuRed2": "#cf363d",
+  "menuRed3": "#842444",
+  "menuPaper1": "#ffe8ad",
+  "menuPaper2": "#ebb875",
+  "menuBlue1": "#c5ebff",
+  "menuBlue2": "#86bbdc",
+  "menuBlue3": "#5378a0",
+  "menuBlue4": "#2f4869",
+  "menuViolet1": "#dda0ff",
+  "menuViolet2": "#9e59f7",
+  "menuViolet3": "#6036a6",
+  "menuMint1": "#8bf6d0",
+  "menuMint2": "#37c598",
+  "menuMint3": "#1c7565"
  },
  "actions": [
   "idle",
@@ -308,10 +332,10 @@
    "kind": "effects"
   },
   "icons": {
-   "image": "ui/icons.577eae10a4.png",
+   "image": "ui/icons.9e7c884ed9.png",
    "data": "ui/icons.json",
    "width": 192,
-   "height": 208,
+   "height": 228,
    "kind": "icons"
   },
   "looks": {
@@ -15142,6 +15166,22 @@
   "coat-christmas-deer-azure": "coat-christmas-deer-azure",
   "coat-christmas-deer-amethyst": "coat-christmas-deer-amethyst"
  },
+ "menus": {
+  "atlas": "icons",
+  "icons": {
+   "gladiator": "menu-gladiator",
+   "schedule": "menu-schedule",
+   "inventory": "menu-inventory",
+   "shop": "menu-shop",
+   "market": "menu-market",
+   "arena": "menu-arena",
+   "tournaments": "menu-tournaments",
+   "results": "menu-results",
+   "gladiators": "menu-gladiators",
+   "home": "menu-home",
+   "settings": "menu-settings"
+  }
+ },
  "fittingRoom": {
   "atlas": "closeups",
   "hall": "fitting-hall",
@@ -16865,9 +16905,9 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "ui/icons.577eae10a4.png",
-   "sha256": "577eae10a44d5aa8d151ba44b5644cfb899580488cc14117ff63d986d3aad70b",
-   "bytes": 10029,
+   "file": "ui/icons.9e7c884ed9.png",
+   "sha256": "9e7c884ed92bc7fe93a5969460d40647e141b3e572226f469e9e8622e96c5324",
+   "bytes": 11659,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -16878,6 +16918,7 @@
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gear.mjs",
     "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/menu-icons.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/pet-coats.mjs",
     "assets/source/generators/poses.mjs",
@@ -16899,8 +16940,8 @@
   },
   {
    "file": "ui/icons.json",
-   "sha256": "4996a2909860dbc655aeae8680684b5f491b4b4897c7d9b8166eba9a11065653",
-   "bytes": 32116,
+   "sha256": "673067d3de1b84757e6ca9c031226acb8658ed90b673f6280abe82a0a7784f14",
+   "bytes": 34489,
    "source": "generated",
    "generator": "assets/source/generators/effects.mjs",
    "inputs": [
@@ -16911,6 +16952,7 @@
     "assets/source/generators/gear-inks.mjs",
     "assets/source/generators/gear.mjs",
     "assets/source/generators/gladiator.mjs",
+    "assets/source/generators/menu-icons.mjs",
     "assets/source/generators/outfits.mjs",
     "assets/source/generators/pet-coats.mjs",
     "assets/source/generators/poses.mjs",

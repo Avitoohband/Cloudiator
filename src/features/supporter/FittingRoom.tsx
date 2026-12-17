@@ -12,7 +12,7 @@ import { atlasImage } from '../character/look-atlas';
 import { useAtlases } from '../character/use-atlases';
 import { AtlasIcon, hasAtlasFrame } from '../shops/ShopArt';
 import { SupporterDialog } from './SupporterDialog';
-import { expeditionBackdrop, fittingLook, fittingReducer, initialFitting, wornWeaponKind, type FittingBackdrop, type FittingTarget } from './fitting-room';
+import { expeditionBackdrop, fittingLook, fittingReducer, initialFitting, type FittingBackdrop, type FittingTarget } from './fitting-room';
 import styles from './supporter.module.css';
 
 const ROOM = rawManifest.fittingRoom;
@@ -31,9 +31,10 @@ function Backdrop({ frame, crop }: { frame: string; crop: boolean }) {
     backgroundSize: `${table.meta.size.w * SCALE}px ${table.meta.size.h * SCALE}px`, backgroundPosition: `${-x * SCALE}px ${-rect.y * SCALE}px` }} />;
 }
 
-export function FittingRoom({ owner, target, onClose }: { owner: OwnerState; target: FittingTarget; onClose(): void }) {
-  const worn = wornWeaponKind(owner) ?? undefined;
+/** Kept mounted while closed (as the shop's other dialogs): closing hands focus back to the button that opened it, or to `focusFallbackId`. */
+export function FittingRoom({ owner, target, open, focusFallbackId, onClose }: { owner: OwnerState; target: FittingTarget; open: boolean; focusFallbackId?: string; onClose(): void }) {
   const [state, dispatch] = useReducer(fittingReducer, undefined, () => initialFitting(owner, target));
+  const start = useMemo(() => initialFitting(owner, target), [owner, target]);
   const look = useMemo(() => fittingLook(owner, state), [owner, state]);
   const frame = state.backdrop === 'expedition' ? expeditionBackdrop(owner.progression.level, ROOM.expedition.byLevel)
     : ROOM[state.backdrop];
@@ -46,7 +47,7 @@ export function FittingRoom({ owner, target, onClose }: { owner: OwnerState; tar
         onClick={() => dispatch({ type, color: id })}>{hasAtlasFrame(`dye-${id}`) ? <AtlasIcon frame={`dye-${id}`} size={24} /> : DYE_NAMES[id]}</button>)}
     </div>
   </fieldset>;
-  return <SupporterDialog open title="Try this look" closeLabel="Close" onClose={onClose}>
+  return <SupporterDialog open={open} title="Try this look" closeLabel="Close" focusFallbackId={focusFallbackId} onClose={onClose}>
     <p className={styles.fittingNote}>Nothing is worn or bought. This only shows how it would look.</p>
     <div className={styles.fittingStage} aria-hidden="true">
       <div className={styles.fittingFrame} style={{ width: SCENE_W * SCALE, height: SCENE_H * SCALE }} data-original={state.original || undefined}>
@@ -74,7 +75,7 @@ export function FittingRoom({ owner, target, onClose }: { owner: OwnerState; tar
     {dyes('Weapon dye', state.weaponDye, 'weapon-dye')}
     <div className={styles.fittingRow}>
       <button type="button" aria-pressed={state.original} onClick={() => dispatch({ type: 'original', on: !state.original })}>Show original</button>
-      <button type="button" onClick={() => dispatch({ type: 'reset', kind: worn })}>Reset</button>
+      <button type="button" onClick={() => dispatch({ type: 'reset', to: start })}>Reset</button>
     </div>
   </SupporterDialog>;
 }

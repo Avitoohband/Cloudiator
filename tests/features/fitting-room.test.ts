@@ -42,7 +42,7 @@ describe('fitting room', () => {
     const kept = fittingReducer(state, { type: 'original', on: true });
     expect(fittingLook(owner, kept)).toEqual({ silhouettes: ['spear:1:common', 'armor-light:1:common'], skin: null, extras: NO_EXTRAS });
     expect(fittingReducer(kept, { type: 'original', on: false }).armorDye).toBe('gold');
-    expect(fittingReducer(state, { type: 'reset', kind: start.weaponKind })).toEqual({ ...start, backdrop: 'camp' });
+    expect(fittingReducer(state, { type: 'reset', to: start })).toEqual({ ...start, backdrop: 'camp' });
   });
   it('picks the expedition backdrop for the gladiator level', () => {
     expect(expeditionBackdrop(14, byLevel)).toBe('slatewater-ford');
@@ -56,16 +56,59 @@ describe('fitting room', () => {
     const before = JSON.stringify(owner);
     Object.freeze(owner.looks); Object.freeze(owner.currentBuild.equipment);
     let state = initialFitting(owner, { weaponSkin: 'firebird-sword' });
-    for (const action of [{ type: 'skin', id: 'wildthorn-spear' }, { type: 'armor-dye', color: 'black' }, { type: 'original', on: true }, { type: 'reset' }] as const) {
+    for (const action of [{ type: 'skin', id: 'wildthorn-spear' }, { type: 'armor-dye', color: 'black' }, { type: 'original', on: true }, { type: 'reset', to: initialFitting(owner) }] as const) {
       state = fittingReducer(state, action);
       fittingLook(owner, state);
       expect(JSON.stringify(owner)).toBe(before);
     }
-    const html = renderToStaticMarkup(createElement(FittingRoom, { owner, target: { dye: 'gold' }, onClose() {} })).replace(/<!--.*?-->/g, '');
+    const html = renderToStaticMarkup(createElement(FittingRoom, { owner, target: { dye: 'gold' }, open: true, onClose() {} })).replace(/<!--.*?-->/g, '');
     expect(html).toContain('Try this look');
+    expect(html).toContain('<dialog');
     expect(html).toContain('Nothing is worn or bought');
     expect(Object.keys(gateway).every(key => (gateway as any)[key].mock.calls.length === 0)).toBe(true);
     const source = readFileSync('src/features/supporter/FittingRoom.tsx', 'utf8') + readFileSync('src/features/supporter/fitting-room.ts', 'utf8');
     expect(source).not.toMatch(/gateway|saveLooks|setLooks|\.send\(/i);
+  });
+});
+
+const NOW = 1_800_000_000_000;
+const withLooks = (owner: OwnerState, looks: object): OwnerState => ({ ...owner, looks: { ...owner.looks!, ...looks } });
+const RUN = { color: 'gold', endsAtMs: NOW + 86_400_000 };
+
+describe('fitting room: the worn look', () => {
+  it('Reset gives a weaponless player back the no-weapon look', () => {
+    const owner = wearing(null);
+    const start = initialFitting(owner, undefined, NOW);
+    expect(fittingLook(owner, start, NOW).silhouettes).toEqual(['armor-light:1:common']);
+    let state = fittingReducer(start, { type: 'kind', kind: 'axe' });
+    expect(fittingLook(owner, state, NOW).silhouettes).toContain('weapon-axe');
+    state = fittingReducer(state, { type: 'reset', to: start });
+    expect(state).toEqual(start);
+    expect(fittingLook(owner, state, NOW).silhouettes).toEqual(['armor-light:1:common']);
+  });
+  it('starts from, resets to and shows the worn skin and running dye, and a target overrides only what it names', () => {
+    const owner = withLooks(wearing('axe:1:common'), { weaponSkin: 'firebird-axe', armorDye: RUN, weaponDye: { color: 'jade', endsAtMs: NOW - 1 } });
+    const start = initialFitting(owner, undefined, NOW);
+    expect(start).toMatchObject({ weaponKind: 'axe', weaponSkin: 'firebird-axe', armorDye: 'gold', weaponDye: null });
+    const worn = { weaponSkin: 'firebird-axe', armorDye: 'gold', weaponDye: null };
+    expect(fittingLook(owner, start, NOW).extras).toMatchObject(worn);
+    const tried = fittingReducer(fittingReducer(start, { type: 'skin', id: 'frostglass-bow' }), { type: 'armor-dye', color: 'black' });
+    const reset = fittingReducer(tried, { type: 'reset', to: start });
+    expect(reset).toEqual(start);
+    const original = fittingLook(owner, fittingReducer(tried, { type: 'original', on: true }), NOW);
+    expect(original.extras).toMatchObject(worn);
+    expect(original.silhouettes).toEqual(['axe:1:common', 'armor-light:1:common']);
+    expect(initialFitting(owner, { weaponSkin: 'wildthorn-axe' }, NOW)).toMatchObject({ weaponSkin: 'wildthorn-axe', armorDye: 'gold' });
+    expect(initialFitting(owner, { dye: 'violet' }, NOW)).toMatchObject({ weaponSkin: 'firebird-axe', armorDye: 'violet', weaponDye: 'violet' });
+    expect(initialFitting(wearing('sword:1:common'), undefined, NOW).weaponSkin).toBeNull();
+    expect(initialFitting(withLooks(wearing('sword:1:common'), { weaponSkin: 'firebird-axe' }), undefined, NOW).weaponSkin).toBeNull();
+  });
+  it('stays mounted when closed and hands focus back to the shop', () => {
+    const owner = wearing('sword:1:common');
+    const html = renderToStaticMarkup(createElement(FittingRoom, { owner, target: {}, open: false, focusFallbackId: 'shop', onClose() {} }));
+    expect(html).toContain('<dialog');
+    const shop = readFileSync('src/features/supporter/SupporterShop.tsx', 'utf8');
+    expect(shop).toMatch(/<FittingRoom[^>]*open=\{tryOpen\}[^>]*focusFallbackId=\{shopHeading\}/);
+    expect(shop).not.toMatch(/\{tryOpen && <FittingRoom/);
   });
 });

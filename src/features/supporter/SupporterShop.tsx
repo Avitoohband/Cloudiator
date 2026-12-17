@@ -221,7 +221,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const [code, setCode] = useState(''), [couponBusy, setCouponBusy] = useState(false), [couponResult, setCouponResult] = useState<{ sku: CouponSku } | string | null>(null);
   const [tab, setTab] = useState<ShopTab>(initialTab);
   // 2.0.4: the look being tried in the fitting room (preview only); closing it returns to this page.
-  const [trying, setTrying] = useState<TryTarget | null>(null);
+  const [trying, setTrying] = useState<{ target: TryTarget; n: number } | null>(null), [tryOpen, setTryOpen] = useState(false);
   /** The return whose page was chosen: a PayPal return selects its item's page once, then the player chooses. */
   const [returnShown, setReturnShown] = useState<string | null>(null);
   const alive = useRef(false), version = useRef(0), couponLock = useRef(false), attempt = useRef<GameCommand | null>(null);
@@ -334,7 +334,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
   const limitedCards = [...(passOffer && seasonProduct ? [seasonProduct] : []),
     ...(featured && crossovers && featured.offers.length > 0 ? featured.offers.map(offer => eventCard(offer, eventStatus)) : [])];
   const sectionProps = (read: SupporterShopRead) => ({ owner, gateway, shop: read, refresh: update, preview, openLooks, onReturnHandled,
-    referenceFor: (sku: Sku) => (returnedOrder?.sku === sku ? reference ?? null : null), onTry: (target: TryTarget) => { setTrying(target); onTry?.(target); } });
+    referenceFor: (sku: Sku) => (returnedOrder?.sku === sku ? reference ?? null : null), onTry: (target: TryTarget) => { setTrying(last => ({ target, n: (last?.n ?? 0) + 1 })); setTryOpen(true); onTry?.(target); } });
   function select(next: ShopTab) {
     passFocus.current = false;
     setTab(next);
@@ -434,7 +434,7 @@ export function SupporterShop({ owner, gateway, refresh, preview = false, openLo
         onClick={() => select(entry.id)} onKeyDown={event => tabKeys(event, entry.id)}>{entry.label}</button>)}
     </div>
     <div ref={panel} className={styles.page} role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} data-shop-tab={tab}>{page}</div>
-    {trying && <FittingRoom owner={owner} target={trying} onClose={() => setTrying(null)} />}
+    {trying && <FittingRoom key={trying.n} owner={owner} target={trying.target} open={tryOpen} focusFallbackId={shopHeading} onClose={() => setTryOpen(false)} />}
     <details className={styles.about}><summary>{TEXT.aboutPaying}</summary><p>{TEXT.aboutPayingText}</p></details>
   </section>;
 }

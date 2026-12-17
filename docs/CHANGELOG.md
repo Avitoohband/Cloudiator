@@ -44,6 +44,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 - Weapon skins and dyes in the Supporter shop: 12 weapon skins, 30-day colors for your armor and weapon, packs of three dyes, and an eye to show your weapon and shield over a full-body skin.
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
+- Filters for Messages and Notifications: show only admin messages, patch notes, receipts or player messages, and every friend, party, spar and raid invite in one place with Accept and Decline.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 

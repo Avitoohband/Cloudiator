@@ -83,7 +83,7 @@
     {
       "id": "message-filters",
       "body": "Messages and Notifications will get filters, so you can show only admin messages, patch notes, receipts or other kinds. An Invitations filter will show every friend, party, spar and raid invite in one place, ready to accept or decline, and a Player messages filter will show messages between players.",
-      "patch": "2.1",
+      "patch": "2.0.4",
       "title": "Filters for Messages and Notifications"
     },
     {
@@ -118,7 +118,7 @@
     {
       "id": "pet-coats-and-winged-cat",
       "title": "Pet coats, a winged cat and a tabby cat",
-      "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. Two cats join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell. Each cat has five coat colors of its own. Like every paid item, they give no combat bonus."
+      "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. Two cats join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell for $3.99. Each cat has five coat colors of its own. Like every paid item, they give no combat bonus."
     },
     {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",

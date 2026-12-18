@@ -209,7 +209,7 @@ test.describe('the Supporter shop sells weapon skins and dyes, and Cosmetics use
     expect(flow.owner.wallets.renown).toBe(300);
     await expect(card.getByRole('button', { name: /Owned/ })).toHaveCount(0);
     await expect(card.getByRole('button', { name: 'Buy Crimson dye for $0.99', exact: true })).toBeEnabled();
-    await expect(card.getByRole('button', { name: 'Buy for 200 renown', exact: true })).toBeEnabled();
+    await expect(card.getByRole('button', { name: 'Buy Crimson dye for 200 renown', exact: true })).toBeEnabled();
 
     const looks = await openCosmetics(await openMenu(page, 'My gladiator'));
     const stock = looks.getByRole('region', { name: 'Dye stock', exact: true });

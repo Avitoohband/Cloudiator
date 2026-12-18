@@ -303,12 +303,13 @@ test.describe('the featured Supporter shop', () => {
     await featuredShop(context); await page.goto('/game/');
     const menu = await openShop(page);
     const tabs = region(page).getByRole('tab');
-    await expect(tabs).toHaveCount(6);
+    // 2.0.4 adds Weapon skins and Dyes.
+    await expect(tabs).toHaveCount(8);
     const boxes = await tabs.evaluateAll(elements => elements.map(element => element.getBoundingClientRect()).map(r => ({ top: Math.round(r.top), height: r.height, right: r.right })));
     for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
     expect(new Set(boxes.map(box => box.top)).size, 'the tabs wrap onto more than one row').toBeGreaterThan(1);
     for (const box of boxes) expect(box.right).toBeLessThanOrEqual(360);
-    for (const name of ['Featured', 'Skins', 'Pets', 'Cosmetics', 'Bag slots', 'Redeem a code']) {
+    for (const name of ['Featured', 'Skins', 'Weapon skins', 'Dyes', 'Pets', 'Cosmetics', 'Bag slots', 'Redeem a code']) {
       await openShopTab(menu, name);
       expect(await noHorizontalScroll(page), name).toBe(true);
       expect(await region(page).evaluate(element => element.scrollWidth <= element.clientWidth), name).toBe(true);

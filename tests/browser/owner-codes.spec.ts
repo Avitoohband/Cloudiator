@@ -428,7 +428,7 @@ test('the kind chips narrow the suggestions with their counts; Escape and a pres
   const { panel, server } = await setup(page);
   await panel.getByRole('tab', { name: 'Codes' }).click();
   const chips = panel.getByRole('group', { name: 'Kind', exact: true });
-  await expect(chips.getByRole('button')).toHaveText(['All12', 'Pets3', 'Banners4', 'Skins1', 'Titles1', 'Passes2', 'Bag slots0']);
+  await expect(chips.getByRole('button')).toHaveText(['All12', 'Pets3', 'Banners4', 'Skins1', 'Titles1', 'Passes2', 'Bag slots0', 'Weapon skins0', 'Dyes0', 'Dye packs0']);
   await chips.getByRole('button', { name: /^Pets/ }).click();
   await expect(chips.getByRole('button', { name: /^Pets/ })).toHaveAttribute('aria-pressed', 'true');
   const box = itemBox(panel);

@@ -125,7 +125,7 @@ function runStudy(screen) {
   chooser=(all=true)=>{
     legacy.chooser(all)
     if(all)return
-    const studies={messages:'Messages',build:'Build',trophies:'Trophies'}
+    const studies={messages:'Messages',build:'Build',trophies:'Trophies',schedule:'Schedule'}
     const links=Object.entries(studies).map(([file,label])=>
       button('study-'+file,label,()=>location.assign(file+'.html'),location.pathname.endsWith('/'+file+'.html')?'accent':''))
     by('pop').insertAdjacentHTML('afterbegin',`<div class="stack"><small>2.0.4 · Offline review</small><div class="line">${links.join('')}</div></div>`)

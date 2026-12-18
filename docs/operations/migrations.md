@@ -72,6 +72,17 @@ sealed migration SHA-256 is `27d4ec6a4096f25a2dcf894597603aac1a35880cd7ddad1dadb
   functions read. While held, every owner read, look change and payment step waits. Push 20-60 minutes after a slot cutoff, outside
   Wednesday and Saturday 17:20-20:00 UTC, with no open boundary; right before it, M28's `pg_stat_activity` query. After the push,
   the hosted access audit (`scripts/access-audit.sql`) must equal M60's plus exactly the 19 rows above.
+- **Phone memory inputs** (for the phone memory check planned before 2.0.4; measured, not judged). The pets art sheet grows to
+  3584×3584 (about 49 MiB decoded as RGBA, about 51 MB), loaded only when a look draws from it (a weapon skin or a pet).
+  `pets.json` is 761,814 bytes raw (22,622 gzip) and statically imported: the client's JS chunks grew from 6,816,374 to 7,708,430
+  bytes raw (+892,056; the chunk holding the pets data is 2,185,756). Each dyed layer and color is one generated 576×512 texture,
+  about 3.4 MiB with its canvas, its blank image data and the GPU upload, shared by everyone drawing that layer in that color and
+  freed when the last one lets go. A fully dyed level-10 kit uses 7 (helmet, crest, armor, accent, dye boots, shield, sword), a
+  spear, hood and light armor kit 4. Recorded in the browser checks (`tests/browser/weapon-skins-dyes.spec.ts`,
+  `dyeTextureCount()`): a busy fixture camp of 43 players with 16 dyed in four kits and varied colors held **77** textures, one per
+  distinct layer and color (desktop and 360 px alike), so about 260 MiB; a dyed gladiator who leaves frees his, and the count is
+  back at 0 when no dyed gladiator is left. There is no cap on distinct layer and color pairs (the worst case is 67 layers × 11
+  colors); if the phone check shows pressure, per-frame textures for the camp or a cap that falls back to undyed are the options.
 
 ## Level 17 armor (M60, patch 2.0.4), verified locally only
 

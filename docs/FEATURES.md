@@ -142,6 +142,10 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 | Looks and the camp dog | Choose your banner and pet under Looks. The Camp dog follows your gladiator in camp and sits beside it on the Showoff card. | 2.0 | Built | Fixture camp with `&looks=supporter` → My gladiator › Worn equipment › Looks, then ✦ Open my Showoff card | — |
 | Original skins | Preview or buy any of three original skins for $2.99 each. Choose a skin in Looks to cover gear in camp, the Arena, dungeons, replays and Showoff. The gladiator card has a Show gear toggle. | 2.0 | Planned | Signed-in Supporter shop › Skins, then My gladiator › Worn equipment › Looks | Supporter shop film |
 | Wear your looks | Claimed banners, pets and skins get Wear and Take off in the gift menu; My gladiator › Worn equipment has a Cosmetics tab and Inventory a Cosmetics chip; New marks show fresh ones. | 2.0.3 | Live | Gift menu → a claimed look → Wear; My gladiator › Worn equipment › Cosmetics; Inventory › Cosmetics | 2.0.3 update |
+| Weapon skins | 12 weapon skins in three sets (Firebird, Frostglass, Wildthorn), one each for the sword, axe, spear and bow, $2.49 each and kept. Choose one in My gladiator › Worn equipment › Cosmetics; it shows while you hold its kind of weapon, and the line says "Shows when you hold an axe." otherwise. | 2.0.4 | Built | Fixture camp → Inventory and shops › Supporter shop › Weapon skins; then My gladiator › Worn equipment › Cosmetics › Weapon skin | 2.0.3 update (a first look, labelled Coming) |
+| Dyes and the dye stock | 11 colors at $0.99 or 200 renown, or a pack of three for $1.99 (Metals, Royal, Nature, Night and day). Bought dyes wait in the dye stock; Use starts 30 days of that color, or adds 30 days to a running one. One running color can go on the armor, the weapon or both, and everyone sees it in camp, on trips, in dungeons, replays and on cards. With no armor on, an armor dye colors the belt. | 2.0.4 | Built | Supporter shop › Dyes (Buy for 200 renown), then My gladiator › Worn equipment › Cosmetics › Dye stock › Use, and the Weapon dye and Armor dye choices | 2.0.3 update (a first look, labelled Coming) |
+| Eyes over a full-body skin | With a full-body skin on, two eyes in Cosmetics show the weapon and the shield over it, with their skins and colors; a two-handed weapon still hides the shield. | 2.0.4 | Built | Cosmetics with a skin worn → the weapon and shield eyes; then the camp, a replay or the Showoff card | — |
+| Try this look | Try this look on each weapon skin and dye in the shop opens a fitting room: your own gladiator in the hall, the camp or on your expedition, with Sword, Axe, Spear and Bow, every skin, the armor dye, Show original and Reset. Nothing is worn or bought. | 2.0.4 | Built | Supporter shop › Weapon skins or Dyes → Try this look | — |
 | Quicker buttons | The stamina notice has Drink a stamina potion, Attributes and stats always has Plan a build, and Save Prince Tavin has Read the story again. | 2.0.3 | Live | The stamina notice; My gladiator › Attributes and stats; Save Prince Tavin | 2.0.3 update |
 
 ### Schedule and stamina
@@ -353,7 +357,7 @@ them, don't promise them on an end card, and expect details to change). Avi's vi
 - Undo a purchase you just made.
 - How many you already own, beside each market and shop item.
 - Friend parties and invites for dungeons (after 1.8).
-- A renown skins shop: colours and dyes for clothes and weapons. Patch number open.
+- A renown skins shop: colours and dyes for clothes and weapons. Patch number open. *Built for 2.0.4 (17 Dec): dyes for armor and weapons (200 renown or $0.99) and weapon skins; see Your gladiator.*
 - New gear with level and attribute requirements (a later patch).
 - The Deep: a weekly solo delve from level 15 (after the dungeons).
 - A summoner class, with spirits or animal spirits.

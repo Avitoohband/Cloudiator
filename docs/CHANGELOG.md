@@ -39,10 +39,14 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 - Level 15 to 30 gear shows on your gladiator, each piece with its own look: in the camp, on trips and in dungeons, in replays, on profile and Showoff cards and asleep at home.
 - Level 17 heavy armor stronger than level 10's: Sluiceplate 12.5 and Mooring Boots 4.25 Armor (Common), for pieces you already own too.
+- Weapon skins: 12 looks for the sword, axe, spear and bow in three sets, Firebird, Frostglass and Wildthorn, at $2.49 each in the Supporter shop. A skin shows while you hold its kind of weapon. Yours to keep.
+- Dyes: 11 colors at $0.99 or 200 renown each, or a pack of three for $1.99 (Metals, Royal, Nature, Night and day). Dyes wait in your dye stock until you press Use in My gladiator › Cosmetics.
+- A used dye colors your armor, your weapon or both for 30 days. Using a color that is still running adds 30 days. Everyone sees your colors in the camp, on trips, in dungeons, in replays and on your cards.
+- Two eyes in Cosmetics show your weapon and your shield over a full-body skin, with their skins and colors. A two-handed weapon still hides the shield.
+- Try this look: see a weapon skin or a dye on your own gladiator in the hall, the camp or on an expedition before you buy. Nothing is worn or bought.
 
 ### Planned
 
-- Weapon skins and dyes in the Supporter shop: 12 weapon skins, 30-day colors for your armor and weapon, packs of three dyes, and an eye to show your weapon and shield over a full-body skin.
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
 - Filters for Messages and Notifications: show only admin messages, patch notes, receipts or player messages, and every friend, party, spar and raid invite in one place with Accept and Decline.
 

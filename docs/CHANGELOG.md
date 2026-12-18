@@ -49,6 +49,10 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
 - Filters for Messages and Notifications: show only admin messages, patch notes, receipts or player messages, and every friend, party, spar and raid invite in one place with Accept and Decline.
+- The potions shop keeper can be tapped on phones again.
+- Placing attribute points after a reset or a level up shows your stats in the same window, changing with each point.
+- Click a trophy in your house to see it in a big window.
+- The practice dummy can wear level 15 to 30 gear, so you can test it in a practice bout.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 

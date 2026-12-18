@@ -198,7 +198,7 @@
     {
       "id": "class-change-and-reset",
       "title": "Change your class, or reset your points",
-      "body": "The Supporter shop will sell a class change and a points reset: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
+      "body": "The Supporter shop will sell a class change and a points reset: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too. While you place points, after a reset or a level up, your stats show in the same window and change with each point.",
       "patch": "2.0.4"
     },
     {
@@ -206,6 +206,18 @@
       "title": "Stronger level 17 heavy armor",
       "body": "Sluiceplate and Mooring Boots will be stronger than the level 10 Heavy armor and Heavy boots, as they should be. Pieces you already own get the new numbers too.",
       "patch": "2.0.4"
+    },
+    {
+      "id": "trophies-and-practice-dummy",
+      "title": "Trophies up close, and a practice dummy in better gear",
+      "body": "Click a trophy in your house to see it in a big window. The practice dummy will wear level 15 to 30 gear too, so you can test how it fights.",
+      "patch": "2.0.4"
+    },
+    {
+      "id": "balance-pass",
+      "title": "A balance pass",
+      "body": "Heavier gear will need more Endurance to carry. Precision will be worth raising, and the spear and the other two-handed weapons will get a real edge over a sword and shield. We test every change in simulated fights first.",
+      "patch": "2.1"
     }
   ]
 }

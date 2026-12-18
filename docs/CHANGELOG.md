@@ -55,6 +55,7 @@ Part 1 of 2.0.4 is live (18 December, release f109539d, database updates M60 and
 - Placing attribute points after a reset or a level up shows your stats in the same window, changing with each point.
 - Click a trophy in your house to see it in a big window.
 - The practice dummy can wear level 15 to 30 gear, so you can test it in a practice bout.
+- The schedule shows a picture card for each activity: small tiles to see many at once, or big cards with its foes, boss, rewards and the level it needs.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 

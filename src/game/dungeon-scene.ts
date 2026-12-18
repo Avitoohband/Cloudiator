@@ -5,10 +5,10 @@ import type { DungeonSiteId } from '@contracts/commands';
 import type { DyeId } from '@domain/dyes';
 import type { Dungeon, HiredRole } from '@domain/types';
 import type { ActionId, AssetManifest, Direction, EffectId } from './assets';
-import { atlasLayer, equippedWeapon, eyeShownLayers, layerTintKey, layersFor, lookFor, tintFor } from './actors';
+import { atlasLayer, equippedWeapon, eyeShownLayers, layersFor, lookFor, tintFor } from './actors';
 import { activeExtras, dyeWait, NO_EXTRAS, nextDyeEndMs } from './dye-looks';
 import { dyeDetailsNow, keepDyeDetails, type DyeDetails } from './dye-swap';
-import { dyedTextureKey, layerTexture, releaseTextures } from './dye-textures';
+import { drawnLayer, dyedTextureKey, releaseTextures } from './dye-textures';
 import { layerAtlas } from './gear-looks';
 import { drawsDye, dyesDrawn, loadLookArt, lookArtReady, lookAtlasKeys, type DrawnLook } from './look-art';
 import { frameIndex, NPC_CLOTH } from './battle-stage';
@@ -461,9 +461,9 @@ export function createDungeonScene(P: Phaser, deps: SceneDeps): { scene: PhaserN
         const old = view;
         const art = layers.map(id => {
           const prefix = atlasLayer(id);
-          const texture = creature ? creature.atlas : layerTexture(this, manifest, id, dyes, details);
-          const sprite = this.add.sprite(0, 0, texture, creature ? frame : frame.replace(/^body\//, `${prefix}/`));
-          const tintKey = look ? layerTintKey(id, dyes) : null;
+          const drawn = creature ? { texture: creature.atlas, tint: null } : drawnLayer(this, manifest, id, dyes, details);
+          const sprite = this.add.sprite(0, 0, drawn.texture, creature ? frame : frame.replace(/^body\//, `${prefix}/`));
+          const tintKey = look ? drawn.tint : null;
           if (unit.tint !== null) sprite.setTint(unit.tint);
           else if (tintKey && look) sprite.setTint(look.tint[tintKey]);
           return { id, prefix, sprite };

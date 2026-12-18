@@ -4,9 +4,9 @@
 import type * as PhaserNS from 'phaser';
 import type { DyeId } from '@domain/dyes';
 import type { AssetManifest } from './assets';
-import { atlasLayer, layerTintKey, spriteLayers, type LayerLook } from './actors';
+import { atlasLayer, spriteLayers, type LayerLook } from './actors';
 import { dyeDetailsNow, loadDyeDetails, type DyeDetails } from './dye-swap';
-import { layerTexture, releaseTextures } from './dye-textures';
+import { drawnLayer, releaseTextures } from './dye-textures';
 import { actorAtlasKeys, layerAtlas } from './gear-looks';
 
 type Sprite = PhaserNS.GameObjects.Sprite;
@@ -89,9 +89,9 @@ export function heroSprites(scene: PhaserNS.Scene, manifest: AssetManifest, look
   const dyes = dyesDrawn(look, details);
   return spriteLayers(look).filter(id => scene.textures.exists(layerAtlas(id, manifest))).map(id => {
     const prefix = atlasLayer(id);
-    const sprite = scene.add.sprite(0, 0, layerTexture(scene, manifest, id, dyes, details), `${prefix}/idle/se/0`);
-    const key = layerTintKey(id, dyes);
-    if (key) sprite.setTint(look.tint[key]);
+    const { texture, tint } = drawnLayer(scene, manifest, id, dyes, details);
+    const sprite = scene.add.sprite(0, 0, texture, `${prefix}/idle/se/0`);
+    if (tint) sprite.setTint(look.tint[tint]);
     return { id, prefix, sprite };
   });
 }

@@ -163,14 +163,18 @@ export function createBattleScene(P: Phaser, deps: BattleSceneDeps): { scene: Ph
       return look.kind !== 'creature' && !!layer.dye && !!details && this.textures.exists(layer.atlas);
     }
 
-    /** The sprites of one fighter: a dyed layer from its generated dyed texture (untinted, one count held), each by its atlas layer. */
+    /**
+     * The sprites of one fighter: a dyed layer from its generated dyed texture (untinted, one count held), each by its atlas layer.
+     * Past the game's cap of dyed textures a dyed layer draws from its atlas with the tint it takes undyed (`plainTint`).
+     */
     fighterSprites(look: FighterLook): Sprite[] {
       const first = manifest.animations[look.animations.idle].frames[0];
       return look.layers.map(layer => {
-        const texture = this.dyedLayer(look, layer)
-          ? acquireDyedTexture(this, layer.atlas, atlasLayer(layer.id), layer.dye!, manifest.actors.gladiator.dyes, details!) : layer.atlas;
-        const sprite = this.add.sprite(0, 0, texture, look.kind === 'creature' ? first : first.replace(/^body\//, `${atlasLayer(layer.id)}/`));
-        if (layer.tint !== null) sprite.setTint(layer.tint);
+        const dyed = this.dyedLayer(look, layer)
+          ? acquireDyedTexture(this, layer.atlas, atlasLayer(layer.id), layer.dye!, manifest.actors.gladiator.dyes, details!) : null;
+        const sprite = this.add.sprite(0, 0, dyed ?? layer.atlas, look.kind === 'creature' ? first : first.replace(/^body\//, `${atlasLayer(layer.id)}/`));
+        const tint = dyed || !layer.dye ? layer.tint : layer.plainTint ?? null;
+        if (tint !== null) sprite.setTint(tint);
         return sprite;
       });
     }

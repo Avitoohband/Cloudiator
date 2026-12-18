@@ -18,10 +18,10 @@ import { campAtlasKeys } from './assets';
 import type { DyeId } from '@domain/dyes';
 import { dyeWait, nextDyeEndMs } from './dye-looks';
 import { dyeDetailsNow, keepDyeDetails, loadDyeDetails, type DyeDetails } from './dye-swap';
-import { dyedTextureCount, layerTexture, releaseTextures } from './dye-textures';
+import { drawnLayer, dyedTextureCount, releaseTextures } from './dye-textures';
 import { petPose, type PetPose } from './pets';
 import { titleById } from '@domain/titles';
-import { atlasLayer, campActorTag, layerTintKey, layersFor, layoutCamp, planActorRoutine, spriteLayers, visibleLayers, type Placement } from './actors';
+import { atlasLayer, campActorTag, layersFor, layoutCamp, planActorRoutine, spriteLayers, visibleLayers, type Placement } from './actors';
 import { ARENA_REVEAL_MS } from './arena-stage';
 import {
   ARENA_GATE, ARENA_JOG_PACE, arenaRings, campArenaFights, fightStatus, hasArenaTimeline, updateRingSchedule, type ArenaRing, type CampFight, type FightStatus, type RingSlot, type RingSpot,
@@ -719,13 +719,14 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
 
     playerSprites(placement: Placement): { id: string; prefix: string; sprite: Sprite }[] {
       // One sprite per layer worn awake or asleep (hair sits under head gear); `syncLayers` shows the set for the action and frame.
-      // A dyed layer draws from its generated dyed texture (held until the sprite goes) and takes no tint.
+      // A dyed layer draws from its generated dyed texture (held until the sprite goes) and takes no tint; past the game's cap
+      // of dyed textures it draws undyed, with its usual tint (`drawnLayer`).
       const dyes = drawnDyes(placement);
       return spriteLayers(placement.routine).map(id => {
         const prefix = atlasLayer(id);
-        const sprite = this.add.sprite(0, 0, layerTexture(this, manifest, id, dyes, dyeDetails), `${prefix}/idle/se/0`);
-        const key = layerTintKey(id, dyes);
-        if (key) sprite.setTint(placement.routine.tint[key]);
+        const { texture, tint } = drawnLayer(this, manifest, id, dyes, dyeDetails);
+        const sprite = this.add.sprite(0, 0, texture, `${prefix}/idle/se/0`);
+        if (tint) sprite.setTint(placement.routine.tint[tint]);
         return { id, prefix, sprite };
       });
     }

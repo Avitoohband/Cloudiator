@@ -401,6 +401,11 @@ describe('2.0.4 dyes and eyes in replays (Task 8)', () => {
     expect(dyeOf(before)).toEqual({ 'head-helmet': 'gold', 'head-helmet-crest': 'gold', 'armor-light': 'gold', accent: 'gold', 'offhand-shield': 'gold', 'weapon-sword': 'black' });
     // A dyed layer takes no tint; the next end is when the stage re-plans.
     expect(before.looks[0].layers.filter(l => l.dye).every(l => l.tint === null)).toBe(true);
+    // Final review F2: a dyed layer also carries the tint it takes undyed, for when the game is past its cap of dyed textures.
+    const undyed = planStage(log, manifest).looks[0].layers;
+    for (const layer of before.looks[0].layers.filter(l => l.dye)) expect(layer.plainTint, layer.id).toBe(undyed.find(l => l.id === layer.id)!.tint);
+    expect(before.looks[0].layers.find(l => l.id === 'accent')!.plainTint).not.toBeNull();
+    expect(before.looks[0].layers.filter(l => !l.dye).every(l => !('plainTint' in l))).toBe(true);
     expect(before.dyeEndsAtMs).toBe(end);
     // The other fighter (no extras) is drawn as before.
     expect(before.looks[1]).toEqual(planStage(log, manifest).looks[1]);

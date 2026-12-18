@@ -34,7 +34,8 @@ const ARROW_MS = 120;
  * One drawn layer: its id (an eyes copy is `back:`/`front:` + its atlas layer), its multiply tint (null = untinted), its atlas and,
  * for a layer drawn in a running dye (2.0.4), the color (from its generated dyed texture, untinted).
  */
-export type StageLayer = { id: string; tint: number | null; atlas: string; dye?: DyeId };
+/** A dyed layer (`dye`) takes no tint; `plainTint` is the tint it takes undyed, drawn when the game is past its cap of dyed textures. */
+export type StageLayer = { id: string; tint: number | null; atlas: string; dye?: DyeId; plainTint?: number | null };
 
 export type FighterLook = {
   kind: FighterKind;
@@ -96,8 +97,9 @@ export function fighterLook(p: RevealedCombatant, manifest: AssetManifest, looks
     kind: p.gladiatorId ? 'gladiator' : 'npc',
     atlas: g.atlas,
     layers: ids.map(id => {
-      const key = layerTintKey(id, dyes), layer = atlasLayer(id);
-      return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, manifest), ...(Object.hasOwn(dyes, layer) ? { dye: dyes[layer] } : {}) };
+      const key = layerTintKey(id, dyes), layer = atlasLayer(id), plain = layerTintKey(id, {});
+      return { id, tint: key ? tint[key] : null, atlas: layerAtlas(id, manifest),
+        ...(Object.hasOwn(dyes, layer) ? { dye: dyes[layer], plainTint: plain ? tint[plain] : null } : {}) };
     }),
     animations, creatureId: null, home: null, lyingHeadX: -16,
   };

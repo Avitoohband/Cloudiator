@@ -22,6 +22,7 @@ import { openMenu, quietArrivals } from './shell-helpers';
 import { openCosmetics, openSection } from './section-helpers';
 import { openShopTab, supporterFlow } from './supporter-helpers';
 import { noHorizontalScroll } from './a11y-helpers';
+import { DYED_TEXTURE_CAP } from '../../src/game/dye-textures';
 
 const production = process.env.PLAYWRIGHT_STATIC === 'true';
 const ROUTED = 'Routed owner, payment and projection reads need the development server.';
@@ -643,9 +644,15 @@ test.describe('the camp draws dyes, frees their textures and shows the eyes (cam
     const state = await page.evaluate(() => window.__cloudiatorCamp!.state()!);
     const pairs = new Set(dyed.flatMap(d => Object.entries(state.actors.find(a => a.id === d.id)!.dyes).map(([layer, color]) => `${layer}:${color}`)));
     const count = await textures(page);
-    // One texture per distinct layer and color drawn now (shared by every gladiator that draws the same pair).
-    expect(count).toBe(pairs.size);
-    const record = { players: all.length, dyedGladiators: dyed.length, dyeTextureCount: count, layerColorPairs: pairs.size, project: info.project.name };
+    // One texture per distinct layer and color drawn now (shared by every gladiator that draws the same pair), at most 24 a game
+    // (final review F2): this camp asks for more, so it holds exactly the cap and the layers past it draw undyed, from their atlas.
+    expect(pairs.size).toBeGreaterThan(DYED_TEXTURE_CAP);
+    expect(count).toBe(DYED_TEXTURE_CAP);
+    const drawn = (await Promise.all(dyed.map(async d => ({ dyes: state.actors.find(a => a.id === d.id)!.dyes, layers: await layersOf(page, d.id) }))))
+      .flatMap(({ dyes, layers }) => layers.filter(l => Object.hasOwn(dyes, l.id.replace(/^(back|front):/, ''))));
+    expect(new Set(drawn.map(l => l.texture).filter(t => t.startsWith('dye:'))).size).toBe(DYED_TEXTURE_CAP);
+    expect(drawn.some(l => !l.texture.startsWith('dye:'))).toBe(true);
+    const record = { players: all.length, dyedGladiators: dyed.length, dyeTextureCount: count, layerColorPairs: pairs.size, cap: DYED_TEXTURE_CAP, project: info.project.name };
     info.annotations.push({ type: 'dyeTextureCount', description: JSON.stringify(record) });
     const file = info.outputPath(`dye-texture-count-${info.project.name}.json`);
     writeFileSync(file, JSON.stringify(record, null, 2));

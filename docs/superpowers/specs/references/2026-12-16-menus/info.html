@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Camp menu · Cloudiator</title><link rel="stylesheet" href="camp.css"><link rel="stylesheet" href="trade.css"></head>
+<body>
+<div id="camp"></div><div id="veil"></div>
+<button id="launcher" hidden onclick="go(current,tabIndex,false)">☰　Menu</button>
+<main id="book">
+<header><button id="chooser" onclick="chooser()">☰ Menu</button><div class="brand" id="identity"></div>
+<div class="tools"><div class="funds" id="funds"></div><button class="shortcut" onclick="chooser(false)">Shortcuts</button><button class="square" aria-label="Close" onclick="closeBook()">×</button></div></header>
+<div id="body"><nav id="rail" aria-label="Game menus"></nav>
+<section id="panel" tabindex="-1"><div id="strip"></div><div id="content" class="stack" role="tabpanel"></div></section></div>
+<footer><div class="line"><button id="back" onclick="back()" title="Return to previous view">‹ Back</button><button id="listMode" class="desktop" onclick="prefs.lists=prefs.lists==='scroll'?'pages':'scroll';savePrefs()">Scroll</button><button id="size" class="desktop" title="Menu size" onclick="prefs.size={medium:'large',large:'small',small:'medium'}[prefs.size];savePrefs()">M</button></div>
+<span class="legend">◆　Offline design review　·　No changes to your game</span>
+<div class="line"><button class="desktop" onclick="phoneView()">Phone</button><button onclick="compare()">Before</button><select id="states" aria-label="Review state" onchange="state(this.value)"></select><button class="gold" aria-label="All screens" title="All screens" onclick="chooser(false)">•••</button></div></footer>
+</main>
+<dialog id="popup" aria-labelledby="popTitle"><header><h2 id="popTitle"></h2><button aria-label="Close dialog" class="square" onclick="closeModal()">×</button></header><div class="stack" id="pop"></div></dialog>
+<dialog id="proof" aria-label="Original screenshots"><header><select id="captures" aria-label="Capture" onchange="showProof()"></select><select id="device" aria-label="Width" onchange="showProof()"><option>desktop</option><option>phone</option></select><span class="muted" id="origin"></span><button aria-label="Close screenshot" class="square" onclick="by('proof').close()">×</button></header><img id="before" alt="Current game capture"></dialog>
+<div id="toast" role="status" hidden></div><div id="mirror" hidden><button onclick="by('mirror').hidden=true">Back to desktop</button><iframe title="360 px phone preview"></iframe></div>
+<script src="art.js"></script><script src="camp.js"></script><script src="schedule.js"></script><script src="menus.js"></script><script src="trade.js"></script><script src="dialogs.js"></script><script>start('info')</script>
+</body></html>

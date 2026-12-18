@@ -1,0 +1,38 @@
+/* Additions to camp.css for the file-based 2.0.4 review. */
+#camp {background-image:url(captures/camp-desktop.jpg)}
+#panel[data-study]:has(#dock:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto}
+#dock{padding-top:8px;border-top:1px solid var(--rule)}
+#panel[data-study] #strip:empty{display:none}
+#book:has(#panel[data-study]) .tabs button {position:relative}
+#panel[data-study] #content{align-content:start}
+#panel[data-study] :where(.card,.row) {overflow-wrap:anywhere}
+#panel[data-study] :where(.row,.card) p{font-size:.9rem}
+#pop{line-height:1.45}
+#pop>:last-child.line{justify-content:flex-end}
+#pop .line label{cursor:pointer}
+#popup{scroll-padding-top:78px}
+#proof header select{min-width:0}
+#proof header #device{flex-shrink:0}
+#proof header .square{margin-left:auto}
+#proof img{object-fit:contain;image-rendering:auto}
+#mirror{z-index:30}
+#mirror iframe{background:#0b1321}
+#content{scroll-padding:6px}
+#toast{pointer-events:none}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:700px){
+  #camp{background-image:url(captures/camp-phone.jpg)}
+  #panel[data-study]{gap:8px}
+  #panel[data-study] #strip{gap:7px}
+  #panel[data-study] h3{font-size:1.13rem}
+  #proof header{display:grid;grid-template-columns:1fr auto 44px;gap:5px}
+  #proof header #origin{grid-row:2;grid-column:1/-1}
+  #proof header select{max-width:100%;padding-inline:5px}
+  #book header .square,.turn button,footer button,footer select{min-width:44px;min-height:44px}
+  #book footer select{max-width:92px}
+  #book footer button{padding-inline:5px}
+  #book footer .line{flex-wrap:nowrap}
+  #book footer .legend{display:none}
+}
+@media(max-width:350px){#listMode{display:none}}
+@media(max-height:545px){#book #body #panel{display:block;overflow:auto}#panel #content{overflow:visible;margin-block:8px}}

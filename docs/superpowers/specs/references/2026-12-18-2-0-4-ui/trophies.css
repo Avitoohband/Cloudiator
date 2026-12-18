@@ -1,0 +1,63 @@
+.room-layout{display:grid;grid-template-columns:56% minmax(0,1fr);gap:16px;align-items:start}
+.house-column{align-self:start;position:sticky;top:0}
+.home-drawing{position:relative;isolation:isolate;overflow:hidden;background:#153224;border:1px solid #826742;border-radius:7px}
+.room-slice{position:absolute;line-height:0;pointer-events:none}
+.spot-hit{position:absolute;transform:translate(-50%,-50%);padding:0;width:max(44px,8.2%);aspect-ratio:1;min-height:44px;border:1px solid transparent;background:none;border-radius:5px}
+.spot-hit:active:enabled{transform:translate(-50%,calc(-50% + 1px))}
+#panel .spot-hit:hover,#panel .spot-hit:focus-visible{background-color:#ffcf7910;border-color:#ffda84;box-shadow:0 0 0 1px #31210c}
+.spot-hit span{display:grid;place-items:center;background:#392614;border:1px solid #ffda84;box-shadow:0 1px 4px #151000c7;color:#ffe3ac;border-radius:50%;font-size:.78rem;position:absolute;right:-8px;bottom:-8px;width:22px;height:22px}
+.spot-hit.vacant span{background:#121d31;border-color:#ced6e3;color:#fff}
+#panel .prize-row{width:100%;text-align:left;display:flex;flex-wrap:nowrap;padding:6px 12px;gap:12px}
+.prize-row strong,.prize-row b{color:var(--cream);font-size:1rem}
+.prize-row .open-arrow{font-size:1.45rem}
+#panel .prize-row:hover{background:#26364d;border-color:var(--gold)}
+#panel .unearned{background:#111c2c;flex-wrap:nowrap}
+.unearned .sprite{filter:grayscale(.9);opacity:.65}
+.spot-options{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+#trophy-view{width:min(780px,96vw);max-height:94dvh;overflow:auto;--zoom:288px}
+#trophy-view .brand{gap:10px}
+#trophy-view .brand>.sprite{display:block}
+.trophy-body{display:grid;grid-template-columns:1.05fr 1fr;align-items:center;gap:26px;padding:20px}
+.showcase{position:relative;isolation:isolate;min-height:338px;display:grid;place-items:center;border:1px solid #917449;border-radius:7px;overflow:hidden;
+ background:radial-gradient(ellipse at 50% 48%,#4c4d55 0%,#2c3548 38%,#142036 68%,#0b1425 92%);
+ box-shadow:inset 0 0 0 4px #0b1321,inset 0 0 0 5px #b89b5d52}
+.showcase:before{content:'';position:absolute;width:65%;height:6%;bottom:9%;left:17.5%;background:#060c199e;border-radius:50%;filter:blur(5px)}
+.showcase .sprite{max-width:none;filter:drop-shadow(0 9px 0 #060b144d)}
+.trim{position:absolute;width:16px;height:16px;border-top:3px solid #e0b169;border-left:3px solid #e0b169;top:11px;left:11px}
+.trim:after{content:'';position:absolute;width:5px;height:5px;background:#b88e50;top:3px;left:3px}
+.trim:nth-child(even){left:auto;right:11px;transform:scaleX(-1)}
+.trim:nth-child(n+3){top:auto;bottom:11px;transform:scaleY(-1)}
+.trim:nth-child(4){transform:scale(-1)}
+.prize-copy{gap:16px}
+#prize-name{font-size:2rem;text-wrap:balance}
+.award-copy{padding-block:13px;border-block:1px solid var(--rule);display:grid;gap:5px}
+.award-copy p:first-child{font-size:1.03rem;color:var(--light)}
+.award-copy p.record{margin-top:6px;font-size:.89rem}
+.award-copy p:last-child{font-size:.88rem}
+.prize-nav{display:flex;align-items:center;gap:12px;background:#101724;border-top:1px solid var(--rule);padding:12px 20px}
+.prize-nav strong{font-size:.88rem;color:var(--soft);font-variant-numeric:tabular-nums}
+#done-prize{margin-left:auto}
+@container(max-width:715px){.room-layout{grid-template-columns:100%;gap:12px}.house-column{position:static}.house-column .between{font-size:.86rem}}
+@media(max-width:700px){
+  #trophy-view{--zoom:216px;width:calc(100vw - 20px);max-height:calc(100dvh - 24px)}
+  #trophy-view .brand{gap:6px}
+  .trophy-body{grid-template-columns:100%;gap:14px;padding:12px}
+  .showcase{min-height:248px}
+  #prize-name{font-size:1.52rem}
+  .prize-copy{gap:9px;text-align:center}
+  .prize-copy .line{justify-content:center}
+  .award-copy{padding-block:8px;gap:3px}
+  .award-copy .record{margin-top:0}
+  .prize-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:6px 14px;padding:9px 12px}
+  #done-prize{grid-column:1/-1;width:100%}
+  .spot-hit span{right:0;bottom:0;width:18px;height:18px;font-size:.69rem}
+}
+@media(max-width:700px) and (max-height:680px){
+ #trophy-view{--zoom:168px}
+ .showcase{min-height:182px}
+ .prize-nav{gap:5px}
+ .trophy-body{padding:9px;gap:8px}
+}
+.showcase .sprite{position:relative;bottom:calc(var(--zoom)/14)}
+.showcase:before{bottom:14%}
+@media(max-width:700px){#trophy-view .square{min-height:44px;min-width:44px}}

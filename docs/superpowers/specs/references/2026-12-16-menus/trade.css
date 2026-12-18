@@ -1,0 +1,47 @@
+/* Camp market, inventory and home. The artwork keeps its native aspect and scales in whole scenes. */
+.trade-scene {position:relative; border-radius:6px; overflow:hidden; background:#091321; box-shadow:0 0 0 1px #455976; line-height:0}
+.trade-scene svg {width:100%; display:block; image-rendering:pixelated}
+.trade-scene > span {position:absolute; transform:translate(-50%,-50%)}
+.trade-scene button {border:1px solid #ffcf79; color:#ffcf79; background:#11192ad9; min-height:28px; min-width:28px; padding:2px; border-radius:50%}
+.trade-choices button {padding:5px 9px; font-size:.9em; flex:1 0 auto}
+.trade-choices.line {gap:5px}
+button.trade-picked {background:#423527; color:#ffcf79; border-color:#dca65a; box-shadow:inset 3px 0 #ffcf79}
+button.trade-trophy {text-align:left; justify-content:flex-start}
+.trade-trophy > span:last-child {flex:1}
+.trade-hero {background:radial-gradient(ellipse at 20% 30%,#60362065,transparent 55%),linear-gradient(120deg,#2c2530,#15243c); border-color:#93694b}
+.trade-art {display:grid; place-items:center; background:radial-gradient(ellipse at 50% 78%,#4c5972,#253751 32%,#121c30 75%); border-radius:6px; min-height:100px}
+.trade-art > * {grid-area:1/1}
+.trade-shelf {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(11.5em,100%),1fr)); gap:10px; align-items:start}
+.trade-item {display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:10px}
+.trade-item > div {min-width:0}
+.trade-stat {display:flex; align-items:baseline; gap:3px 12px; justify-content:space-between; flex-wrap:wrap; padding:3px 0; font-size:.95em}
+.trade-stat + .trade-stat {border-top:1px solid #364761}
+.trade-stat > span {white-space:nowrap; overflow-wrap:normal; word-break:normal; color:#c1d2e8}
+.trade-stat > b {min-width:0; text-align:right; margin-left:auto}
+.trade-arena {background:#101a2a; border:1px solid #425671; padding:10px; border-radius:6px}
+.trade-arena h4 {font:700 .85em "Segoe UI",sans-serif; text-transform:uppercase; color:#ffcf79; letter-spacing:.08em; margin:0 0 5px}
+.trade-grid {display:grid; gap:6px; grid-template-columns: repeat(auto-fill,minmax(min(4em,100%),1fr))}
+.trade-cell {display:grid; padding:5px 2px; gap:3px; justify-items:center; align-content:center; min-height:4.7em; border-color:#47617d; background:linear-gradient(140deg,#233553,#142136)}
+.trade-cell[data-rarity=rare] {border-color:#709fff}
+.trade-cell[data-rarity=uncommon] {border-color:#80c899}
+.trade-cell small {font:600 .82em "Segoe UI",sans-serif; letter-spacing:0; text-transform:none; white-space:nowrap; color:inherit}
+.trade-grid .trade-cell.trade-picked {border-color:#ffcf79; color:#ffcf79; background:linear-gradient(140deg,#584530,#352c25)}
+.trade-filter {flex:1; min-width:9em; max-width:100%}
+.trade-number {max-width:6em}
+.trade-shop :is(input,select) {max-width:100%; min-width:0}
+.trade-compact {display:none}
+@media (max-width:650px) {
+ .trade-compact {display:inline-flex}
+ .trade-cell {min-height:68px}
+ .trade-choices button {min-height:42px}
+ .trade-grid {gap:5px; grid-template-columns:repeat(auto-fill,minmax(min(3.8em,100%),1fr))}
+}
+dialog.trade-studio[open] {display:grid; grid-template-rows:auto minmax(0,1fr); gap:8px; width:98vw; max-width:98vw; height:98dvh; max-height:98dvh}
+.trade-studio > button {justify-self:start}
+.trade-studio iframe {width:100%; height:100%; border:none}
+.trade-shop .trade-grid button.trade-picked {background:#4c3927;color:#ffcf79;border-color:#ffcf79}
+.trade-scene foreignObject {line-height:0}
+.trade-scene foreignObject .sprite {display:block}
+.trade-detail {scroll-margin-top:6px}
+.trade-shop .trade-choices .trade-picked {border-color:#e5bb75}
+

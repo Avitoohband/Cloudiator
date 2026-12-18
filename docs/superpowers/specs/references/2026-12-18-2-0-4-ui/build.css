@@ -1,0 +1,101 @@
+.build-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.09fr);align-items:start;gap:12px}
+.build-layout .card{padding:10px 13px}
+.build-layout .editor{display:grid;gap:8px}
+.fighter-line{border-bottom:1px solid var(--rule);padding-bottom:8px}
+.fighter-line .line{gap:8px}
+#battle-plan{min-width:42px;padding:4px}
+.step-row{display:flex;align-items:center;gap:5px}
+.step-row .attribute{display:flex;align-items:center;gap:9px;flex:1;font-size:.95rem;font-weight:600}
+.step-row input{width:53px;min-height:37px;text-align:center;padding:4px;font-weight:650;font-size:1.03rem;appearance:textfield}
+.step-row input::-webkit-inner-spin-button,.step-row input::-webkit-outer-spin-button{appearance:none;margin:0}
+.step-row button{min-width:42px;padding:5px;color:var(--gold);touch-action:manipulation}
+.step-row button:disabled{color:#9daec5}
+.steps{display:grid;gap:5px}
+#panel .build-layout p{font-size:.86rem}
+.compact-steps{display:none}
+#panel .numbers{padding:6px 12px 8px}
+.live{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.89rem;line-height:1.21}
+.live th,.live td{text-align:right;padding:3px 5px}
+.live th:first-child{text-align:left;width:42%;font-weight:550}
+.live thead th:first-child{color:var(--cream);font-size:1.03rem;font-weight:700}
+.live thead th{height:32px;color:var(--gold);border-bottom:1px solid #5a6072}
+.live tbody tr:nth-child(2n){background:#0e172945}
+.live td{white-space:nowrap;width:29%}
+.live td:nth-child(2){color:var(--soft)}
+.live .gain{background:#143e37!important}
+.live .loss{background:#422936!important}
+.live .gain td:last-child{color:var(--good);font-weight:700}
+.live .loss td:last-child{color:var(--danger);font-weight:700}
+.live td b{font-size:.68rem}
+.product-art{min-height:80px;display:flex;justify-content:center;gap:14px;align-items:center;background:radial-gradient(ellipse at 50% 145%,#4e4a39,#131e31 80%);border:1px solid #4a5261;border-radius:6px}
+.product-art.reset{background:radial-gradient(ellipse at 50% 160%,#325462,#121c30 80%)}
+.product-art .sprite{filter:drop-shadow(0 4px 1px #0007)}
+.products{align-items:stretch}
+.product{grid-template-rows:auto auto 1fr auto}
+.product>button{align-self:end}
+.class-choice .line{flex-wrap:nowrap}
+.class-choice h3{margin-bottom:3px}
+.build-dock .line{gap:6px}
+@container(max-width:770px){
+  .build-layout{grid-template-columns:minmax(0,1fr);gap:7px}
+  .build-layout .wide-step,.build-layout .fighter-line{display:none}
+  .compact-steps{display:grid;gap:5px}
+  .select-stat{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .select-stat button{padding:3px;min-height:44px;font-size:.82rem}
+  .select-stat b{display:block;font-size:1rem}
+  .build-layout .editor{padding:5px 8px;gap:4px}
+  #panel .numbers{padding:3px 6px}
+  .live{font-size:.84rem;line-height:1.17}
+  .live th,.live td{padding:2px 3px}
+  .live thead th{height:26px}
+  .live thead th:first-child{font-size:.92rem}
+  .step-row .attribute{font-size:.93rem}
+  .step-row input{width:47px}
+  .step-row button{min-width:44px}
+  .build-layout .build-hint{display:none}
+  .readonly .build-hint,.conflict .build-hint,.empty .build-hint{display:block}
+}
+@media(max-width:830px){
+ .build-dock .wide-step{display:none}
+ .build-dock button{font-size:.86rem;padding:5px 8px}
+ .build-dock{gap:4px}
+ .build-dock:has(#cancel-pending) #to-shop{display:none}
+ .build-dock .line{gap:4px}
+ .product-art{gap:8px}
+ .product-art.reset .sprite{max-width:18%}
+}
+@media(max-width:700px){
+  #panel[data-study=gladiator]:has(.build-layout) #strip .tabs{display:flex}
+  #panel[data-study=gladiator]:has(.build-layout) #strip .phone-class{display:inline;font-family:'Segoe UI',Arial,sans-serif;font-size:.82rem;color:var(--soft)}
+  #panel[data-study=gladiator]:has(#cancel-pending) #strip .phone-class{display:none}
+  #panel[data-study=gladiator]:has(.build-layout){gap:5px;padding:6px 9px}
+  #panel[data-study=gladiator]:has(.build-layout) #dock{padding-top:4px}
+  #panel[data-study=gladiator]:has(.build-layout) #content{scroll-padding-bottom:6px}
+  #panel[data-study=gladiator] .mini-top button{font-size:.84rem;min-height:44px;padding:4px 9px}
+  #panel[data-study=gladiator] .step-row{gap:4px}
+  #panel[data-study=gladiator] .select-stat button,#panel[data-study=gladiator] .step-row button{height:44px}
+  #panel .class-choice .line{gap:5px}
+}
+@container(min-width:771px){
+ .live{line-height:1.13}
+ .live th,.live td{padding:2px 5px}
+ .live thead th{height:29px}
+ .build-layout .editor{gap:6px;padding-block:8px}
+ .build-layout .steps{gap:4px}
+ .build-layout .fighter-line{padding-bottom:6px}
+}
+.phone-class{display:none}
+@media(max-width:700px){
+ #panel[data-study=gladiator]:has(.build-layout) #strip{gap:3px}
+ .mini-top .line{gap:4px}
+ #panel[data-study=gladiator] .mini-top .line button{padding-inline:6px}
+ .mini-top b{font-size:.89rem}
+ .shop-head{flex-wrap:nowrap}
+ .shop-head .line{flex-wrap:nowrap;font-size:.89rem}
+ .shop-head button{font-size:.84rem}
+ .product-art{min-height:62px}
+ .product{gap:7px}
+ .build-layout .live{line-height:1.14}
+}
+@container(min-width:771px){.build-layout .editor{gap:4px}.build-layout .build-hint{line-height:1.25}}
+.step-row button{user-select:none}

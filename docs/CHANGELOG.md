@@ -33,7 +33,9 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 **Last video's patch: 2.0.** The 2 Dec film covers all 2.0 bullets and 1.9.1–1.9.4. Everything above 2.0 is new since.
 
-## 2.0.4 — Next (in progress, not yet released)
+## 2.0.4 — Gear looks, weapon skins and dyes (2026-12-18)
+
+Part 1 of 2.0.4 is live (18 December, release f109539d, database updates M60 and M61). The planned items below follow as later parts of 2.0.4.
 
 ### Built
 

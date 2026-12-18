@@ -1,5 +1,7 @@
 # Wiki changes to make when 2.0.4 ships
 
+**Applied 2026-12-18 (2.0.4 part 1, release f109539d, Avi's go):** the rest of this file. Wiki v28 (25 topics, 29,873 bytes) and Future Updates v18 (36 plans, 11,321 bytes; the gear looks, level 17 armor and weapon skins and dyes entries removed, the newer plans kept). `wiki.draft.json` and `future-updates.draft.json` now equal the published documents. Do not apply this file again; the later parts of 2.0.4 add their own Wiki changes when they ship.
+
 *Pending: apply at the 2.0.4 release, on Avi's go. Then move the `gear-looks` and `level-17-armor` Future Updates entries out, and the
 weapon skins and dyes entry (`entry-8bcfd9ed-5000-43de-a959-9c2832006b68`, "Weapon skins and dyes"), which names nothing else. Keep
 `pet-coats-and-winged-cat` (the next build) and `entry-17cd9390-9466-4c17-b779-e6a584257682` (full-body skin colors, 2.1).*

@@ -2017,3 +2017,30 @@ copied-from.txt).
   in `wiki-2.0.3-pending.md`. Patch note 17:15:16 UTC: message 18, 17 features. The repo drafts now equal both documents.
 - **Not yet done:** `release-gate` CI on `34ee7df3` was still running at 17:17 UTC; the 2.0.3 patch video concludes the
   patch (clips session asked 17:16 UTC).
+
+## Gear looks, level 17 armor, weapon skins and dyes (M60, M61, patch 2.0.4 part 1) released — 2026-12-18
+
+Avi's go (18 Dec form, "Built part first (Recommended)"): 2.0.4 releases in parts. Part 1 is the gear looks, the level 17
+armor fix, and the weapon skins and dyes; the rest of 2.0.4 follows as later parts. Candidate `f109539d` (claude/2.0, exactly
+what went live). Evidence: parent `logs/p206-release-204-20261218/` (RUNBOOK.md, go-times.txt, push folders, audits, Edge
+export, Pages and Game Info files).
+
+- **Gate** on `f109539d` (parent `logs/p206-skins-dyes-20261217/gate-final-*/`): 11 of 12 stages passed. One desktop case
+  (`arena.spec.ts:735`, a setup precondition) failed under load and passed 3 of 3 alone; Avi accepted it.
+- **M60 21:02 Israel (19:02 UTC)** (`20261217052112_level_17_armor.sql`) and **M61 21:03 Israel (19:03 UTC)**
+  (`20261217165847_weapon_skins_dyes.sql`), one at a time: each dry run named only its file; history read back; hosted access
+  audit matched the local reference (M60 1,195 hosted rows, M61 1,214, +19). Before M60 the armor read 12 and 4; after it 12.5
+  and 4.25; M61 read back its dye stock, dye colors, `supporter_shop_v3` and 27 new catalog rows. Nobody was in an activity.
+- **Edge 21:18 Israel (19:18 UTC)** from the verified export `edge-f109539d`: game-command v20, game-worker v12,
+  payment-checkout, payment-webhook and payment-reconcile v5, all ACTIVE; game-info (v8), season-pass and crossovers
+  unchanged.
+- **Client about 23:18 Israel:** release `34ee7df3..f109539d` (fast-forward). The Cloudflare Pages check succeeded
+  (deployment `0edd6af4`, commit f109539); the 27 live asset paths equal the deployment's and differ from the 23 before.
+  Avi's phone check: fine.
+- **Game Info about 23:25 Israel (21:28 UTC):** Wiki v28 (25 topics, 29,873 bytes) from `wiki-2.0.4-pending.md`; Future Updates
+  v18 (36 entries, 11,321 bytes) with the gear looks, level 17 armor and weapon skins and dyes entries removed and the newer
+  plans kept. Patch note "Gear looks, weapon skins and dyes" (2.0.4, 7 features, message 19). The repo drafts now equal both
+  documents.
+- **Not yet done:** the rest of 2.0.4 (camp menus remake, emotes, class change and points reset with live stats, Messages and
+  Notifications filters, Season pass Wear, the potions shop keeper on phones, trophy close-up, practice dummy in level 15 to 30
+  gear), then the pet coats build. The patch video concludes 2.0.4 after its last part.

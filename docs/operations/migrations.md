@@ -1,6 +1,8 @@
 # Local identity backend and migrations
 
-## Weapon skins and dyes (M61, patch 2.0.4), verified locally only
+## Weapon skins and dyes (M61, patch 2.0.4), applied to production 2026-12-18
+
+**Applied to production 2026-12-18 (21:03 Israel, 19:03 UTC; Avi's go), after M60.** The dry run named only this file, linked history read back with it, and the hosted access audit matched the local reference plus exactly the 19 rows below (1,214 hosted rows). The Edge functions followed at 21:18 and the client at about 23:18 (release f109539d). Evidence: parent `logs/p206-release-204-20261218/`.
 
 `20261217165847_weapon_skins_dyes.sql` follows M60. It is generated from the whole of `supabase/sql/70-weapon-skins-dyes.sql` (SHA-256
 `8e978493b0301f860de1575881f2683274cf90db130d6d2ffed079a2f5d94223`) (Avi, 2026-12-16: a dye is used when the player chooses and lasts
@@ -99,7 +101,9 @@ sealed migration SHA-256 is `27d4ec6a4096f25a2dcf894597603aac1a35880cd7ddad1dadb
   exactly 24 (`dyeTextureCount()`, browser case 12 in `tests/browser/weapon-skins-dyes.spec.ts`); a dyed gladiator who leaves frees
   his, and the count is back at 0 when no dyed gladiator is left.
 
-## Level 17 armor (M60, patch 2.0.4), verified locally only
+## Level 17 armor (M60, patch 2.0.4), applied to production 2026-12-18
+
+**Applied to production 2026-12-18 (21:02 Israel, 19:02 UTC; Avi's go), first of the two.** The dry run named only this file, linked history read back with it, the hosted access audit matched the local reference (1,195 hosted rows) and the armor read back as 12.5 and 4.25. Evidence: parent `logs/p206-release-204-20261218/`.
 
 `20261217052112_level_17_armor.sql` follows M59. It is generated from the whole of `supabase/sql/69-level-17-armor.sql` (SHA-256
 `820da3d2cf2f6e799617750a54523e5e9cc04459ecd823da6e1774b75b649b89`) (Avi, 2026-12-16: "make sure level 30 is better. check for all

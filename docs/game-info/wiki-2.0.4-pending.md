@@ -10,10 +10,11 @@ Level 15 to 30 gear now shows on your gladiator, each piece on its own.
 
 ## Weapon skins, dyes, the dye stock, the eyes and Try this look [Supporter shop]
 
-*Pending: apply at the 2.0.4 release that ships weapon skins and dyes (database update M61, the game-command function, then the
-client), on Avi's go. Measured on the Wiki draft of 17 December (`wiki.draft.json`, 25 topics, 28,217 bytes as jsonb text): the
-change below adds 1,532 bytes (29,749), keeps 25 topics and stays far under the 40,000-byte limit; the topic body grows to
-3,259 characters (the limit is 4,000).*
+*Pending: apply at the 2.0.4 release that ships weapon skins and dyes (database update M61, then the game-command and the three
+payment functions, then the client), on Avi's go. Measured on the Wiki draft of 17 December (`wiki.draft.json`, 25 topics, 28,217
+bytes as jsonb text): the change below adds 1,570 bytes (29,787), keeps 25 topics and stays far under the 40,000-byte limit; the
+topic body grows to 3,297 characters (the limit is 4,000). (18 Dec: the Try this look line now names the weapon dye and Reset, 38
+bytes more.)*
 
 In the first paragraph of Supporter shop, replace "Tabs hold Skins, Pets, Cosmetics, Bag slots and Redeem a code." with:
 
@@ -27,4 +28,4 @@ Dyes color your armor or your weapon for 30 days. Each of the 11 colors costs $0
 
 With a full-body skin on, the weapon and shield eyes in Cosmetics show your weapon and your shield over the skin, with their weapon skin and colors. A two-handed weapon still hides the shield.
 
-Try this look, on each weapon skin and dye in the shop, shows it on your own gladiator in the hall, the camp or on an expedition. Switch the weapon, the weapon skin and the armor dye, or press Show original to compare with what you wear. Nothing is worn or bought.
+Try this look, on each weapon skin and dye in the shop, shows it on your own gladiator in the hall, the camp or on an expedition. Switch the weapon, the weapon skin, the armor dye and the weapon dye, press Show original to compare with what you wear, or Reset to start again. Nothing is worn or bought.

@@ -95,16 +95,18 @@ describe('gladiator appearance', () => {
   });
 
   // Final review item 3: the replay's batched look read (readLooks) against the real Data API, as a visitor.
-  it('reads chosen and legacy appearances with no skin in one visitor read, leaving out an unknown id', async () => {
+  it('reads chosen and legacy appearances with no skin and the default extras in one visitor read, leaving out an unknown id', async () => {
     const chosen = await account(), legacy = await account();
     const [withLook, without] = [await send(chosen.token, { ...creation('Look Read'), appearance: LOOK }), await send(legacy.token, creation('Look Read Legacy'))];
     expect([withLook.ok, without.ok]).toEqual([true, true]);
     const gid: string = withLook.value.gladiatorId, legacyGid: string = without.value.gladiatorId;
     // An id in upper case and a repeated one are the same gladiator; an id the projection does not know is absent.
     const looks = await readLooks(anonymous, [gid, legacyGid.toUpperCase(), randomUUID(), gid]);
+    // 2.0.4: the projection carries the worn extras, at their defaults for a gladiator who wears none.
+    const extras = { weaponSkin: null, showWeapon: false, showShield: false };
     expect(looks).toEqual(new Map<string, ReplayLook>([
-      [gid, { appearance: LOOK, skin: null }],
-      [legacyGid, { appearance: null, skin: null }],
+      [gid, { appearance: LOOK, skin: null, extras }],
+      [legacyGid, { appearance: null, skin: null, extras }],
     ]));
   });
 

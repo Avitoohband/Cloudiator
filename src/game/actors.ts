@@ -326,9 +326,14 @@ export const SLEEP_HIDDEN_LAYERS: ReadonlySet<string> = new Set(['armor-light', 
 /** Tier gear slots taken off in bed, like `SLEEP_HIDDEN_LAYERS`; a tier weapon and shield stay (their sleep frames are empty). */
 const SLEEP_TIER_SLOTS: ReadonlySet<GearSlot> = new Set(['head', 'body', 'feet']);
 
+/** 2.0.4 weapon skin layers (on the `pets` sheet). */
+const WEAPON_SKIN_LAYERS: ReadonlySet<string> = new Set(Object.values(GLADIATOR.weaponSkins.items).map(item => item.layer));
+
 /**
  * The layers drawn asleep: `layersFor` of the gear without what `SLEEP_HIDDEN_LAYERS` names, so the hair comes back with no head gear.
  * A skin's head piece comes off the same way: its costume and the hair stay, and its eyes' gear is put away (the plain costume).
+ * A worn weapon skin is put away too (final review F3): its sleep frames are empty, and a sleeper must not load the `pets` sheet
+ * (about 49 MiB decoded) for them. It is left out, not swapped for the regular weapon, so the bed adds no dyed weapon layer.
  */
 export function sleepLayersFor(silhouettes: readonly string[], appearance: Appearance | null = null, skin?: unknown, extras: ActiveExtras = NO_EXTRAS): string[] {
   const costume = skinLayerFor(appearance, skin);
@@ -336,7 +341,7 @@ export function sleepLayersFor(silhouettes: readonly string[], appearance: Appea
   return layersFor(silhouettes.filter(silhouette => {
     const tier = gearRecord(silhouette);
     return tier ? !SLEEP_TIER_SLOTS.has(tier.slot) : !SLEEP_HIDDEN_LAYERS.has(equipmentLayer(silhouette) ?? '');
-  }), appearance, skin, extras).filter(id => !SLEEP_HIDDEN_LAYERS.has(id));
+  }), appearance, skin, extras).filter(id => !SLEEP_HIDDEN_LAYERS.has(id) && !WEAPON_SKIN_LAYERS.has(id));
 }
 
 /**

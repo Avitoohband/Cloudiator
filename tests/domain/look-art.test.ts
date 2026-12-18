@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WornExtras } from '@contracts/reads';
 import { CATALOG_V1 } from '@domain/catalog-v1';
-import { lookFor } from '@/game/actors';
+import { atlasLayer, lookFor } from '@/game/actors';
 import { loadAssetManifest } from '@/game/assets';
 import { activeExtras, NO_EXTRAS } from '@/game/dye-looks';
 import { createExpeditionScene, type GladiatorLook } from '@/game/expedition-scene';
@@ -12,6 +12,7 @@ import { createTripCampScene } from '@/game/trip-camp-scene';
 import { createDungeonScene } from '@/game/dungeon-scene';
 import { createSceneBridge } from '@/game/bridge';
 import { lookAtlasKeys, sameLook } from '@/game/look-art';
+import { layerAtlas } from '@/game/gear-looks';
 import { atlasesFor } from '@/features/homes/HomeRoomArt';
 import { worldFixture } from '../fixtures/domain';
 
@@ -98,6 +99,31 @@ describe('the pets atlas only for a look that needs it (2.0.4)', () => {
     expect(atlasesFor(actor(['heavy-boots'], DYED), false, NOW + 60_000)).not.toContain('pets');
     // A Ludus Nimbus bot wears no extras.
     expect(atlasesFor({ ...actor(['sword'], SKIN), botTeam: 'ludus-nimbus' as const }, false, NOW)).not.toContain('pets');
+    // Final review F3: asleep, a weapon skin is put away (its sleep frames are empty), so the room does not load the pets sheet.
+    expect(atlasesFor(actor(['sword'], SKIN), true, NOW)).not.toContain('pets');
+    expect(atlasesFor(actor(['sword', 'heavy-armor', 'heavy-boots'], { ...SKIN, ...DYED }), true, NOW)).not.toContain('pets');
+    const eyes = { ...SKIN, skin: 'yule-night-watch' as const, showWeapon: true, showShield: true };
+    const skinned = { ...actor(['sword', 'round-shield'], eyes), appearance: { body: 'male', hair: 'short', skin: 1, hairColor: 2, cloth: 3 } as const };
+    expect(atlasesFor(skinned, false, NOW)).toContain('pets');
+    expect(atlasesFor(skinned, true, NOW)).not.toContain('pets');
+  });
+
+  it('a sleeper draws nothing from the pets sheet: every weapon skin, with dyes, and the eyes over a skin', () => {
+    const male = { body: 'male', hair: 'short', skin: 1, hairColor: 2, cloth: 3 } as const;
+    const weaponFor = { sword: 'sword', axe: 'axe', spear: 'spear', bow: 'bow' } as const;
+    const items = Object.entries(manifest.actors.gladiator.weaponSkins.items);
+    expect(items).toHaveLength(12);
+    for (const [id, item] of items) {
+      for (const skin of [null, 'yule-night-watch'] as const) {
+        const worn = activeExtras({ weaponSkin: id as never, armorDye: { color: 'gold', endsAtMs: NOW + 60_000 },
+          weaponDye: { color: 'jade', endsAtMs: NOW + 60_000 }, showWeapon: true, showShield: true }, NOW);
+        const { layers, sleepLayers, dyes } = lookFor(male, ID, [weaponFor[item.kind], 'heavy-armor', 'heavy-boots'], skin, manifest, worn);
+        expect(layers.some(layer => layerAtlas(layer, manifest) === 'pets'), `${id} ${skin} awake`).toBe(true);
+        expect(sleepLayers.filter(layer => layerAtlas(layer, manifest) === 'pets'), `${id} ${skin} asleep`).toEqual([]);
+        // Putting the skin away adds no dyed layer: the colors are the awake look's and the bed's real layers only.
+        expect(Object.keys(dyes).every(layer => layers.map(atlasLayer).includes(layer) || sleepLayers.map(atlasLayer).includes(layer))).toBe(true);
+      }
+    }
   });
 
   it('a scene restyles its hero when the dyes change, and only then', () => {

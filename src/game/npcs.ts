@@ -242,3 +242,20 @@ export function routineSlack(routine: NpcRoutine, map: MapData, tilesPerSecond =
 export function routePaths(routine: NpcRoutine, map: MapData): TilePoint[][] {
   return legsFor(routine, map).map(leg => leg.path);
 }
+
+/** A merchant that stands still while its shop bubble is open: the round's time stops at `fromMs` and resumes after. */
+export type NpcHold = { heldMs: number; fromMs: number | null };
+export const NO_HOLD: NpcHold = { heldMs: 0, fromMs: null };
+
+/** The round time to plan an NPC's position with: real time less the time it has been held. */
+export function heldNpcTime(hold: NpcHold, nowMs: number): number {
+  return hold.fromMs !== null ? hold.fromMs - hold.heldMs : nowMs - hold.heldMs;
+}
+
+export function holdNpc(hold: NpcHold, nowMs: number): NpcHold {
+  return hold.fromMs === null ? { heldMs: hold.heldMs, fromMs: nowMs } : hold;
+}
+
+export function releaseNpc(hold: NpcHold, nowMs: number): NpcHold {
+  return hold.fromMs === null ? hold : { heldMs: hold.heldMs + (nowMs - hold.fromMs), fromMs: null };
+}

@@ -416,11 +416,80 @@ test.describe('talking camp NPCs', () => {
       await clickBody(page, id);
       await expect(shopButton(page)).toBeVisible();
       await expect(shops(page)).toHaveCount(0);
-      await shopButton(page).click();
+      if (await touchLayout(page)) await shopButton(page).tap(); else await shopButton(page).click();
       await expect(shops(page)).toBeVisible();
       await expect(pressedFilter(page)).toHaveText([filter]);
       await closeMenu(page);
     }
+  });
+
+  // 2.0.4 part 2, Task 1: on phones the keeper (a 26 art px body who walks and keeps walking while she talks) was hard to tap.
+  /** The first moment (500 ms steps from now) the healer is walking. */
+  async function walkingAt(page: Page) {
+    const healer = NPC_ROUTINES.find(r => r.npcId === 'healer')!;
+    const now = await page.evaluate(() => window.__cloudiatorShell!.clock.now());
+    for (let t = now; t < now + healer.periodMs; t += 500) {
+      if (planNpcPosition(healer, campMap, t).action === 'walk') return t;
+    }
+    throw new Error('the healer never walks');
+  }
+  const freezeAt = (page: Page, ms: number) => page.evaluate(t => window.__cloudiatorCamp!.freezeClock(t), ms);
+  const healerState = async (page: Page) => (await campState(page)).actors.find(a => a.id === 'npc:healer')!;
+
+  test('healer_touch_allowance_at_phone_zoom', async ({ page }) => {
+    await openCamp(page, { still: false });
+    test.skip(!(await touchLayout(page)), 'The touch allowance is the touch layout\'s.');
+    await freezeAt(page, await walkingAt(page));
+    await nextFrames(page);
+    const zoom = (await campState(page)).camera.zoom;
+    await bodyAt(page, 'npc:healer', { zoom });
+    const at = await bodyAt(page, 'npc:healer', { keep: true });
+    await page.touchscreen.tap(at.x + 13 * zoom + 16, at.y);
+    await nextFrames(page);
+    await expect(bubble(page)).toContainText(LINES.healer);
+    await shopButton(page).tap();
+    await expect(shops(page)).toBeVisible();
+    await expect(pressedFilter(page)).toHaveText(['Potions']);
+  });
+
+  test('merchant_holds_still_while_shop_bubble_is_open', async ({ page }) => {
+    await openCamp(page, { still: false });
+    const healer = NPC_ROUTINES.find(r => r.npcId === 'healer')!;
+    const t = await walkingAt(page);
+    await freezeAt(page, t);
+    await nextFrames(page);
+    await bodyAt(page, 'npc:healer', { zoom: (await campState(page)).camera.zoom });
+    await clickBody(page, 'npc:healer', { keep: true });
+    await expect(shopButton(page)).toBeVisible();
+    const p0 = await healerState(page);
+    const b0 = (await shopButton(page).boundingBox())!;
+    await freezeAt(page, t + 2_000);
+    await nextFrames(page);
+    const p1 = await healerState(page);
+    expect([p1.x, p1.y]).toEqual([p0.x, p0.y]);
+    const b1 = (await shopButton(page).boundingBox())!;
+    expect(Math.abs(b1.x - b0.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(b1.y - b0.y)).toBeLessThanOrEqual(1);
+    await tapAt(page, await emptyGround(page));
+    await expect(bubble(page)).toHaveCount(0);
+    await freezeAt(page, t + 4_000);
+    await nextFrames(page);
+    const p2 = await healerState(page);
+    const want = planNpcPosition(healer, campMap, t + 2_000);
+    expect(Math.hypot(p2.x - want.x, p2.y - want.y)).toBeLessThanOrEqual(0.5 / 32);
+  });
+
+  test('a_mouse_click_beside_the_healer_does_not_talk', async ({ page }) => {
+    await openCamp(page, { still: false });
+    test.skip(await touchLayout(page), 'A mouse click is the pointer layout\'s.');
+    await freezeAt(page, await walkingAt(page));
+    await nextFrames(page);
+    const zoom = (await campState(page)).camera.zoom;
+    await bodyAt(page, 'npc:healer', { zoom });
+    const at = await bodyAt(page, 'npc:healer', { keep: true });
+    await page.mouse.click(at.x + 13 * zoom + 16, at.y);
+    await nextFrames(page);
+    await expect(bubble(page)).toHaveCount(0);
   });
 
   test('merchant_bubble_stays_until_click_elsewhere', async ({ page }) => {

@@ -29,7 +29,8 @@ import {
 import { assignSpectators, campTournamentFights, campTournamentRoles, freeSeats, mergeCampFights, spectatorSpots, type CampTournamentRole, type SpectatorSpot } from './tournament-camp';
 import { crowdTiles, hiddenTiles } from './crowd';
 import { LABEL_BASE, NPC_CLOTH, fighterLook, planStage, stageAt, type LabelPose, type StageFrame, type StageLayout, type StagePlan } from './battle-stage';
-import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, planNpcPosition, type NpcRoutine } from './npcs';
+import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, planNpcPosition, heldNpcTime, holdNpc, releaseNpc, NO_HOLD, type NpcHold, type NpcRoutine } from './npcs';
+import { nearestTouchTarget, TOUCH_REACH_CSS_PX } from './touch-target';
 import { CLICK_TRAVEL_PX, clampView, panBy, stepZoom, zoomAround, type ViewState } from './camera';
 import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
 import { findPath, gridFromMap, pathLength, pointAlong, type Grid } from './paths';
@@ -267,6 +268,8 @@ type ActorView = {
   placement: Placement | null;
   location: string | null;
   npcRoutine?: NpcRoutine;
+  /** A merchant stands still while its shop bubble is open (the round's time is held). */
+  npcHold: NpcHold;
   npcAnimations?: AssetManifest['actors']['npcs'][number]['animations'];
   /** The NPC art it wears now (`npcLookAt`). */
   npcLook?: string;
@@ -668,7 +671,10 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const index = talkLines.next(npcId);
       const line = lines[index];
       talkSeq += 1;
+      const previous = talk && talk.id !== id ? views.get(talk.id) : undefined;
+      if (previous) previous.npcHold = releaseNpc(previous.npcHold, deps.now());
       talk = { id, npcId, name: v.name, index, line, at: deps.now(), holdMs: talkHoldMs(line, npcId), seq: talkSeq };
+      if (merchantOf(npcId)) v.npcHold = holdNpc(v.npcHold, deps.now());
     }
 
     /** One view per round (`npc:<npcId>`), in the round's art and name; several guards share the Gate Guard's art. */
@@ -689,7 +695,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         views.set(id, {
           id, kind: 'npc', name, container, layers: [{ id: 'npc', prefix: 'npc', sprite }], look: '', label: this.makeLabel(name).setColor('#ffe48f'),
           x: 0, y: 0, action: 'idle', facing: 'se', offsetMs: 0, walk: null, placement: null, location: null,
-          npcRoutine: routine, npcAnimations: npc.animations, npcLook: look, frame: '', flip: null, depth: NaN,
+          npcRoutine: routine, npcHold: NO_HOLD, npcAnimations: npc.animations, npcLook: look, frame: '', flip: null, depth: NaN,
           torch: routine.evening?.torch ? this.glow(0, 0, HAND_TORCH.radius).setVisible(false) : null, torchSeed: index * 2.3,
         });
       }
@@ -735,7 +741,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const layers = this.playerSprites(placement);
       const container = this.makeContainer(layers.map(l => l.sprite), actor.gladiatorId);
       const v: ActorView = {
-        id: actor.gladiatorId, kind: 'player', name: actor.name, container, layers, look: lookKeyOf(placement),
+        id: actor.gladiatorId, kind: 'player', npcHold: NO_HOLD, name: actor.name, container, layers, look: lookKeyOf(placement),
         label: this.makeLabel(actor.name), x: placement.x + 0.5, y: placement.y + 0.5, action: placement.action, facing: placement.facing,
         offsetMs: placement.routine.offsetMs, walk: null, placement, location: actor.location, frame: '', flip: null, depth: NaN,
         activityId: hasArenaTimeline(actor) ? actor.activityId : null, startsAtMs: actor.startsAtMs, arena: null, pose: null,
@@ -952,6 +958,13 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         multiTouch = !!this.input.pointer1?.isDown || !!this.input.pointer2?.isDown;
         // A click anywhere else on the camp closes the speech bubble; a click on an NPC has just given it the next line.
         if (clicked) {
+          if (!talkClicked && pointer.wasTouch && over.length === 0) {
+            // A finger is wider than a 26 art px body: a tap just beside an NPC talks to the nearest one.
+            const cam = this.cameras.main, world = cam.getWorldPoint(pointer.x, pointer.y);
+            const boxes = [...views.values()].filter(v => v.kind === 'npc' && v.container.visible).map(v => ({ id: v.id, ...hitBox(v) }));
+            const near = nearestTouchTarget(world, boxes, TOUCH_REACH_CSS_PX / cam.zoom);
+            if (near) { this.talkTo(near); talkClicked = false; return; }
+          }
           if (!talkClicked) endTalk();
           if (over.length || !campLife?.petAt(pointer, pointer.wasTouch, performance.now())) campLife?.dismiss();
         }
@@ -1029,7 +1042,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
         if (v.pose) {
           // A fighter in a ring: drawn from the battle log (updateArena), never walked.
         } else if (v.npcRoutine) {
-          const p = reducedMotion ? stillNpc(v.npcRoutine) : planNpcPosition(v.npcRoutine, map, now, walkTilesPerSecond);
+          const p = reducedMotion ? stillNpc(v.npcRoutine) : planNpcPosition(v.npcRoutine, map, heldNpcTime(v.npcHold, now), walkTilesPerSecond);
           v.x = p.x; v.y = p.y; v.action = p.action; v.facing = p.facing;
           const look = npcLookAt(v.npcRoutine, now);
           if (look !== v.npcLook) this.wear(v, look);
@@ -1518,7 +1531,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
       const marker = this.add.text(0, 0, 'NPC', { fontFamily: 'monospace', fontSize: '9px', fontStyle: 'bold', color: '#1a1423', backgroundColor: '#c9d3da', padding: { x: 3, y: 1 } })
         .setOrigin(0.5, 1).setDepth(2_000_002).setResolution(2);
       const v: ActorView = {
-        id, kind: 'arena-npc', name: p.name, container, layers, look: '', label: this.makeLabel(p.name).setColor('#c9d3da'),
+        id, kind: 'arena-npc', npcHold: NO_HOLD, name: p.name, container, layers, look: '', label: this.makeLabel(p.name).setColor('#c9d3da'),
         x: ARENA_GATE.x + 0.5, y: ARENA_GATE.y + 0.5, action: 'idle', facing: 'sw', offsetMs: 0, walk: null, placement: null, location: 'arena',
         frame: '', flip: null, depth: NaN, activityId: fight.activities[side], startsAtMs: null, arena: { key: `${fight.battleId}:${side}`, battleId: fight.battleId, spot }, pose: null, marker,
       };
@@ -1626,6 +1639,8 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
   /** Closes the speech bubble; true when one was open. */
   function endTalk(): boolean {
     if (!talk) return false;
+    const talker = views.get(talk.id);
+    if (talker?.npcRoutine) talker.npcHold = releaseNpc(talker.npcHold, deps.now());
     talk = null;
     deps.onTalk?.(null);
     return true;

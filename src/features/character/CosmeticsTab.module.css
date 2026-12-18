@@ -49,7 +49,7 @@
 .lines { display: grid; gap: .5rem; }
 .line { display: grid; gap: .35rem; padding: .5rem; border: 1px solid #4b4345; border-radius: 8px; background: #221d20; }
 .lineRow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 36px; font-size: .85rem; }
-.lineRow select { min-height: 36px; padding: 0 .5rem; border: 1px solid #5a5052; border-radius: 7px; background: #3a3132; color: #f1e7d3; font: 600 .85rem/1 system-ui, sans-serif; }
+.lineRow select { min-height: 36px; padding: 0 .5rem; border: 1px solid #8a7d72; border-radius: 7px; background: #3a3132; color: #f1e7d3; font: 600 .85rem/1 system-ui, sans-serif; }
 .lineRow input[type=checkbox] { width: 20px; height: 20px; }
 .dyes { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .dyes li { display: grid; grid-template-columns: 32px 1fr auto; grid-template-rows: auto auto; column-gap: .5rem; align-items: center; padding: .4rem .5rem; border: 1px solid #4b4345; border-radius: 8px; background: #221d20; }

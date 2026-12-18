@@ -877,7 +877,7 @@ Expected: all pass on desktop and mobile. Then run the affected specs once in pr
 - **`wiki-2.0.4-pending.md`:** the Wiki text for weapon skins, dyes, the dye stock, eyes and Try this look, in player words. It is staged for release.
 - **M61 record, "Release order (not executed here)":**
   1. DB: M61 to production with `--db-url`, `--skip-vault`, `--agent no --output-format json`, the dry run gates (`dryRun` true, `upToDate` false, exactly the M61 filename, empty `seeds`/`roles`) and a linked history readback.
-  2. Edge: deploy `game-command`.
+  2. Edge, only after M61 is verified in linked history: deploy `game-command`, `payment-checkout`, `payment-webhook` and `payment-reconcile` together (corrected 18 Dec by the final review: the payment functions bundle the shared item list, so a function left on the old bundle refuses the new items at checkout). Then one fake or sandbox checkout `create` for a weapon skin and one for a dye. The [M61 record](../../operations/migrations.md) has the full step.
   3. Client: Pages, with the deployment proof.
   4. At release, remove skins and dyes from the Future Updates entry and publish the Wiki text. Both need Avi's go.
 - **Phone memory check:** record the pets atlas (3584×3584, about 51 MB decoded), the bundle growth from Task 1 and the texture count per dyed actor (up to 5 textures of 576×512) as inputs to the phone memory check planned before 2.0.4.

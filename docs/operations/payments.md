@@ -146,6 +146,10 @@ where o.id = '<order-id>'::uuid and o.environment = '<confirmed-environment>';
   capture field is empty. Record the PayPal case reference and disposition in the restricted accounting record. Recheck
   after the provider resolves it. A subsequent verified full refund or reversal records and links a tombstone even if
   the terminal status stays the same.
+- **Dye orders (2.0.4, M61).** Never move a granted dye order (one with `public.dye_stock` rows) to `cancelled` or `failed`, by
+  hand or by script. `cleanup_payment_records` (`supabase/sql/36-payments.sql`) deletes old cancelled and failed orders with a
+  not-exists guard for entitlements but none for `dye_stock`, so its delete would hit the `dye_stock.order_id` foreign key and that
+  cleanup run would fail. A dye comes back only through a verified full refund or reversal.
 - **Seller wins a dispute.** Avi decided on 2026-11-25 to keep these orders in `review`. Record the PayPal case result,
   recheck the capture and verify whether an entitlement is already active. The same-SKU checkout hold stays in place.
   There is no operator “resolve as paid” path.

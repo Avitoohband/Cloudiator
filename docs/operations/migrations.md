@@ -59,11 +59,19 @@ sealed migration SHA-256 is `27d4ec6a4096f25a2dcf894597603aac1a35880cd7ddad1dadb
   unchanged. Vitest 4,882/4,882.
 - **Release order** (not executed here; each step needs Avi's go). 1. DB: M60 in linked history first (its record), then M61 to
   production with `--db-url`, `--skip-vault` and `--agent no --output-format json`: the dry run must give `dryRun` true, `upToDate`
-  false, exactly the M61 filename and empty `seeds` and `roles`; then `db push`, and read M61 back from linked history. 2. Edge:
-  deploy `game-command` (it sends `buy-dye`, `use-dye` and the new look keys and reads `supporter_shop_v3`). 3. Client: Pages, with
-  the deployment proof. 4. At release, take skins and dyes out of the Future Updates entry and publish the Wiki text. **Never deploy
-  `game-command` before M61 is verified in linked history**: before M61, `buy_dye`, `use_dye` and `supporter_shop_v3` do not exist and
-  `set_looks` refuses the new keys. The 2.0.3 client keeps working on M61: `supporter_shop_v2` hides the new items and its look
+  false, exactly the M61 filename and empty `seeds` and `roles`; then `db push`, and read M61 back from linked history. 2. Edge, only
+  after M61 is verified in linked history: deploy all four functions together, `game-command`, `payment-checkout`, `payment-webhook`
+  and `payment-reconcile`, as M49 did. `game-command` sends `buy-dye`, `use-dye` and the new look keys and reads `supporter_shop_v3`.
+  The three payment functions bundle `_shared/contracts/payments.ts`: `isSku` gates `parseCheckoutRequest` and PayPal order creation
+  (`_shared/backend/paypal.ts`), and `skuName` names the PayPal item. A payment function left on the 2.0.3 bundle does not know the
+  new items, so every weapon skin, dye and pack would answer `invalid` at checkout (found by the final review, 18 Dec). Post-deploy
+  check, never a live charge: on staging (PayPal sandbox, the same function commit) or the local fake stack, one checkout `create`
+  for a weapon skin (for example `weapon-skin:firebird-sword`) and one for a dye (`dye:gold`) must each return an order with its
+  approval link, not `invalid`; leave both unapproved. `scripts/sandbox-purchase.mjs buy` does not take these items yet: extend it,
+  or send the same `{ action: 'create', sku }` request it sends. 3. Client: Pages, with the deployment proof. 4. At release, take
+  skins and dyes out of the Future Updates entry and publish the Wiki text. **Never deploy these functions before M61 is verified
+  in linked history**: before M61, `buy_dye`, `use_dye` and `supporter_shop_v3` do not exist, `set_looks` refuses the new keys and
+  the catalog has no rows for the new items. The 2.0.3 client keeps working on M61: `supporter_shop_v2` hides the new items and its look
   readers ignore keys they do not know. Locks, measured on the populated M60 reset in a rolled-back transaction
   (`locks-m60-state.txt`): ACCESS EXCLUSIVE on `public.gladiators` (the five columns; the new checks read every row once),
   `public.entitlements`, `private.entitlement_products` and `public.paid_catalog` (the restated constraints, each reading every row

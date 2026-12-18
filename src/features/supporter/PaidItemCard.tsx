@@ -101,6 +101,7 @@ export function PaidItemCard({ item, icon, detail, tryLabel, onTry, section, com
         </button>}
       {renownPrice !== null && <>
         <button type="button" disabled={waiting || available < renownPrice} aria-disabled={renownBusy || undefined} aria-busy={renownBusy || undefined}
+          aria-label={`Buy ${name} for ${renownPrice} renown`}
           onClick={() => { if (!renownBusy) { setRenownDone(false); if (preview) setPreviewMessage(true); else setRenownOpen(true); } }}><RenownLabel price={renownPrice} /></button>
         {available < renownPrice && <p className={styles.error}>Not enough available renown ({available})</p>}
         {renownError && <p ref={outcome} tabIndex={-1} {...target} role="alert" className={styles.error}>{renownError}</p>}

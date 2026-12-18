@@ -173,7 +173,7 @@ test.describe('the Supporter shop sells weapon skins and dyes, and Cosmetics use
       await expect(card).toContainText('$0.99 or 200 renown');
       await expect(card.locator(`[data-dye-icon="${id}"]`)).toBeVisible();
       await expect(card.getByRole('button', { name: `Buy ${title} for $0.99`, exact: true })).toBeEnabled();
-      await expect(card.getByRole('button', { name: 'Buy for 200 renown', exact: true })).toBeEnabled();
+      await expect(card.getByRole('button', { name: `Buy ${title} for 200 renown`, exact: true })).toBeEnabled();
       await expect(card.getByRole('button', { name: `Try this look: ${title}`, exact: true })).toBeVisible();
     }
     const packs = dyes.getByRole('region', { name: 'Dye packs', exact: true });
@@ -199,7 +199,7 @@ test.describe('the Supporter shop sells weapon skins and dyes, and Cosmetics use
     await openShopTab(menu, 'Dyes');
     const card = menu.locator('[data-sku="dye:crimson"]');
     // One press and its confirmation buy one dye: the stock gains one and the card never turns to Owned.
-    await card.getByRole('button', { name: 'Buy for 200 renown', exact: true }).click();
+    await card.getByRole('button', { name: 'Buy Crimson dye for 200 renown', exact: true }).click();
     const confirm = page.getByRole('dialog', { name: 'Buy Crimson dye', exact: true });
     await expect(confirm).toContainText('200 renown from your available renown (500). Crimson dye goes to your dye stock; press Use in My gladiator › Cosmetics.');
     await confirm.getByRole('button', { name: 'Buy for 200 renown', exact: true }).click();

@@ -94,9 +94,12 @@ export function statsNote(build: PublicBuild, active: Rules = RULES_V1): string 
   return `${weapon && catalogItem(weapon.catalogVersion, weapon.catalogId) ? `With your ${itemName(weapon)} (${weapon.rarity}). ` : ''}The Arena line shows where the Arena differs.`;
 }
 
-/** The owner's current build in the public shape the card reads (a worn piece is found in the bag; a missing one is an empty slot). */
-export function ownBuild(owner: OwnerState): PublicBuild {
-  const { stance, allocations, equipment } = owner.currentBuild;
+/**
+ * A build (stance, points and worn item ids) in the public shape the card reads, with the pieces found in the owner's bag (a missing one
+ * is an empty slot). Used for the active build (`ownBuild`) and for a draft in the planner.
+ */
+export function buildOf(owner: OwnerState, build: { stance: PublicBuild['stance']; allocations: Attributes; equipment: Record<EquipmentSlot, string | null> }): PublicBuild {
+  const { stance, allocations, equipment } = build;
   const gear = (id: string | null) => {
     const item = owner.inventory.find(piece => piece.id === id);
     // A forge upgrade (2.0) goes with the item: rules v3 add its damage.
@@ -105,6 +108,9 @@ export function ownBuild(owner: OwnerState): PublicBuild {
   };
   return { stance, allocations: { ...allocations }, equipment: Object.fromEntries(GEAR_SLOTS.map(slot => [slot, gear(equipment[slot])])) as PublicBuild['equipment'] };
 }
+
+/** The owner's current build in the public shape the card reads (a worn piece is found in the bag; a missing one is an empty slot). */
+export const ownBuild = (owner: OwnerState): PublicBuild => buildOf(owner, owner.currentBuild);
 
 /** A number as the card writes it: at most `places` decimals, trailing zeros dropped (12.30 is "12.3", 20.50 is "20.5"). */
 const decimals = (value: number, places: number) => String(Math.round(value * 10 ** places) / 10 ** places);

@@ -81,6 +81,27 @@ describe('Supporter shop tabs (2.0.2)', () => {
     expect(daysLeftText(END, END + DAY)).toBeNull();
   });
 
+  // 2.0.4 (review of Task 12): the dye stock asks for the round-up mode; the shop's sale countdown keeps rounding days down.
+  it('days_left_text keeps rounding days down by default', () => {
+    expect(daysLeftText(END, END - (30 * DAY - 2_000))).toBe('29 days left');
+    expect(daysLeftText(END, END - 13.5 * DAY)).toBe('13 days left');
+    expect(daysLeftText(END, END - (DAY + 1))).toBe('1 day left');
+    expect(daysLeftText(END, END - (30 * DAY - 2_000), { roundUp: false })).toBe('29 days left');
+  });
+
+  it('days_left_text rounds days up in round-up mode, so a dye used just now reads its full 30 days', () => {
+    const up = (left: number) => daysLeftText(END, END - left, { roundUp: true });
+    expect(up(30 * DAY - 2_000)).toBe('30 days left');
+    expect(up(13.5 * DAY)).toBe('14 days left');
+    expect(up(2 * DAY)).toBe('2 days left');
+    expect(up(DAY + 1)).toBe('2 days left');
+    expect(up(DAY)).toBe('24 hours left');
+    expect(up(90 * MINUTE)).toBe('2 hours left');
+    expect(up(1)).toBe('1 hour left');
+    expect(up(0)).toBeNull();
+    expect(up(-DAY)).toBeNull();
+  });
+
   it('sale_until_text', () => {
     expect(saleUntilText(END)).toBe('On sale until 31 December.');
     expect(untilText(END)).toBe('Until 31 Dec');

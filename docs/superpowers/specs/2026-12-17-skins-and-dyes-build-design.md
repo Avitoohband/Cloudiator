@@ -48,6 +48,7 @@ Marked *Avi* where Avi decided it; everything else is Claude's call, with the re
 
 - **Supporter shop:** Weapon skins and Dyes sections, and coats with the pets, using Codex's 42 icons; packs show their three colors.
 - **Cosmetics:** the weapon line (skin, dye, eye), the armor line (dye), the shield line (eye), the pet line (coat), and the dye stock with Use and days left.
+- Dye days left round up (a dye used just now reads 30 days); the shop sale countdown keeps rounding down (18 Dec, review of Task 12).
 - **Try this look** in the shop: the approved fitting room (dye hall, camp and expedition backgrounds, Show original, Reset). Trying spends nothing and changes nothing worn.
 
 ## Answered by Avi, 17 Dec 2026

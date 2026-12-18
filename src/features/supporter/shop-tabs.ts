@@ -32,12 +32,16 @@ export function tabForSku(sku: Sku): ShopTab {
 
 const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
 
-/** "13 days left" from a whole day on (whole days, rounded down), then "5 hours left" (rounded up, at least 1); null once it has ended. */
-export function daysLeftText(endMs: number, nowMs: number): string | null {
+/**
+ * "13 days left" from a whole day on (whole days, rounded down), then "5 hours left" (rounded up, at least 1); null once it has ended.
+ * `roundUp` (the dye stock, 2.0.4) rounds the days up while more than a day is left, so a dye used just now reads its full 30 days and
+ * a row never shows less time than is left; the last day reads in hours ("24 hours left"). The shop's sale countdown keeps the default.
+ */
+export function daysLeftText(endMs: number, nowMs: number, { roundUp = false }: { roundUp?: boolean } = {}): string | null {
   const left = endMs - nowMs;
   if (!(left > 0)) return null;
-  if (left >= DAY_MS) {
-    const days = Math.floor(left / DAY_MS);
+  if (roundUp ? left > DAY_MS : left >= DAY_MS) {
+    const days = roundUp ? Math.ceil(left / DAY_MS) : Math.floor(left / DAY_MS);
     return days === 1 ? '1 day left' : `${days} days left`;
   }
   const hours = Math.max(1, Math.ceil(left / HOUR_MS));

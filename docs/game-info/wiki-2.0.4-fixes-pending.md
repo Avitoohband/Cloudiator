@@ -13,4 +13,4 @@ The dye and Show original fixes need no Wiki change: the Wiki already says what 
 
 ## Future Updates
 
-No plan ships tonight, so the Future Updates document needs no change for this release. (The plans decided on 19 December, on claude/2.0, wait for the part 3 release unless Avi asks to publish them earlier.)
+No plan ships tonight. Avi chose (19 Dec ~14:55) to publish the plans decided today with this release: the Future Updates document is claude/2.0's draft at 7dc568da.

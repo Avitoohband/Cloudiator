@@ -56,17 +56,18 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 - Click a trophy in your house, or View in the trophy list, to see it in a big window with what it was won for. Visitors can look too.
 - The practice dummy can wear level 15 to 30 gear. Choose Adventure rules to test it as it fights on expeditions and in dungeons.
 
-### Built in part 3
+### Built in the 19 December fixes
 
 - The potion switches in My gladiator › Potions move as soon as you tap them, and the health potion has its own switch with the health level to drink it at beside it.
+- Watch live on a raid shows your gladiator first, marked You: its hits, potions and falls, the foe it is fighting and Moving to between fights. On the map a dot marks each fighter, and yours is ringed.
+- The practice dummy's points go up or down five at a time, as well as one.
+- Fixes: dyes count their 30 days by the game's clock, not your device's. Show original in Try this look shows your worn look on its buttons. A practice result names the rules it was fought under.
 
 ### Planned
 
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
 - The schedule shows a picture card for each activity: small tiles to see many at once, or big cards with its foes, boss, rewards and the level it needs.
 - Find my gladiator in My gladiator: in the camp it shows your gladiator on the map; away, it opens the live view of the expedition, dungeon, raid or bout it is in.
-- The practice dummy's points go up or down five at a time, as well as one.
-
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 
 - A welcome gift: every gladiator made from 9 December gets 3 Health potions, 3 Stamina potions and 100 gold once. Press Claim gift on the Welcome gift card in the camp. Bag full? Make room and claim again.

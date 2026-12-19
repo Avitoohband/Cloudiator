@@ -172,9 +172,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* One column: each row holds a name and five buttons (-5, -, value, +, +5), which two columns cannot. */
 .attributes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px 18px;
 }
 
@@ -454,6 +455,7 @@
 
   .attribute {
     min-height: 48px;
+    flex-wrap: wrap;
   }
 
   .slot select {

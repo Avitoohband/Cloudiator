@@ -24,7 +24,8 @@ export const STANCE_ORDER: readonly Stance[] = ['offensive', 'balanced', 'defens
 export const DUMMY_SLOTS: readonly DummySlot[] = ['weapon', 'offHand', 'head', 'body', 'feet'];
 export const SLOT_NAMES: Record<DummySlot, string> = { weapon: 'Weapon', offHand: 'Off hand', head: 'Head', body: 'Body', feet: 'Feet' };
 /** The most points one attribute takes: the top level's whole total (a Custom dummy may go over its own level's, and is told so). */
-const MOST_POINTS = dummyPoints(PRACTICE_MAX_LEVEL);
+/** The most points one attribute can hold (the top level's total). */
+export const MOST_POINTS = dummyPoints(PRACTICE_MAX_LEVEL);
 
 /** The catalog's shop pieces for each slot, in catalog order: "Spear (two hands)" for a weapon that takes both. */
 export const GEAR_CHOICES: Record<DummySlot, { id: string; label: string }[]> = (() => {
@@ -60,8 +61,8 @@ export function changeLevel(setup: DummySetup, level: number): DummySetup {
   if (!Number.isFinite(level)) return setup;
   return setup.preset === 'custom' ? withLevel(setup, level) : presetSetup(setup.preset, level);
 }
-/** One point more or less: never below 0, never above the top level's total. */
-export function withPoint(setup: DummySetup, attribute: keyof Attributes, delta: 1 | -1): DummySetup {
+/** One point more or less, or five (a step that would pass a bound stops at it): never below 0, never above the top level's total. */
+export function withPoint(setup: DummySetup, attribute: keyof Attributes, delta: 1 | -1 | 5 | -5): DummySetup {
   const value = Math.min(MOST_POINTS, Math.max(0, setup.allocations[attribute] + delta));
   return custom(setup, { allocations: { ...setup.allocations, [attribute]: value } });
 }

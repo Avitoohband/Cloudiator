@@ -41,6 +41,15 @@ describe('presets and Custom', () => {
     setup = { ...setup, allocations: { ...setup.allocations, agility: 130 } };
     expect(withPoint(setup, 'agility', 1).allocations.agility).toBe(130);
   });
+  it('steps an attribute five at a time, clamped to 0 and to the top level\'s points', () => {
+    const base: DummySetup = { ...balanced, allocations: { ...balanced.allocations, agility: 3, strength: 8 } };
+    expect(withPoint(base, 'strength', 5)).toMatchObject({ preset: 'custom', allocations: { ...base.allocations, strength: 13 } });
+    expect(withPoint(base, 'strength', -5).allocations.strength).toBe(3);
+    expect(withPoint(base, 'agility', -5).allocations.agility).toBe(0);
+    const near = { ...base, allocations: { ...base.allocations, agility: 128 } };
+    expect(withPoint(near, 'agility', 5).allocations.agility).toBe(130);
+    expect(withPoint({ ...near, allocations: { ...near.allocations, agility: 130 } }, 'agility', 5).allocations.agility).toBe(130);
+  });
   it('keeps a gear level the level allows, and refuses one it does not', () => {
     expect(withGearLevel(balanced, 10).gearLevel).toBe(1);
     expect(gearLevels(1)).toEqual([1]);

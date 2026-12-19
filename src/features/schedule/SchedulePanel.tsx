@@ -46,7 +46,7 @@ import type { PickerPlan } from './cards/card-offers';
 import { RequirementsSection } from './RequirementsSection';
 import { SchedulePicker, scrollParent } from './SchedulePicker';
 import { BookNextAfternoon, bookNextId, type BookNextKey } from './BookNextAfternoon';
-import { PartiesSection, PARTIES_BOOKING_ID } from './PartiesSection';
+import { PartiesSection, PARTIES_PRIMARY_ID } from './PartiesSection';
 import { raidRoute, type RaidRoute } from './booking-routes';
 import { pickEntry, rosterEntry } from './party-entries';
 
@@ -575,9 +575,10 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     const choice = calendarChoice ?? owner.schedule.afternoon;
     const dungeon = choice.kind === 'dungeon' ? choice : null;
     return <PartiesSection next={afternoonText(partyRead.slotIndex, nowMs, clockMode)} party={partyRead.party} booking={raidBooking}
+      inviteTime={slotIndex => slotTimeText(slotIndex * SLOT_MS, nowMs, clockMode)}
       invites={partyRead.invites} afternoonDungeon={dungeon && { id: dungeon.dungeonId, name: dungeonName(dungeon.dungeonId) }}
       onViewParty={opener => { if (partyRead.party) open(rosterEntry(partyRead.party), opener); }}
-      onViewBooking={() => { if (raidBooking) setRaidPage({ tab: raidBooking.content === 'ironwake-redoubt' ? 'raids' : 'dungeon', panel: 'schedule', openerId: PARTIES_BOOKING_ID }); }}
+      onViewBooking={() => { if (raidBooking) setRaidPage({ tab: raidBooking.content === 'ironwake-redoubt' ? 'raids' : 'dungeon', panel: 'schedule', openerId: PARTIES_PRIMARY_ID }); }}
       onChooseParty={opener => { if (dungeon) open(pickEntry(dungeon, partyRead.slotIndex), opener); }}
       onBrowse={() => {
         if (navigation.current && !navigation.current('regular')) return;

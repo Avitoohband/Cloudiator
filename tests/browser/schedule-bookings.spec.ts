@@ -8,9 +8,11 @@ import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { noHorizontalScroll } from './a11y-helpers';
 import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import { routeLiveReads, seedSession, SLOT_MS } from './live-routes';
+import { MORNING, rotationsFixture } from './rotations-fixture';
 import { openCard, pageToTile, pickerBar, pickerRoot, showAllTiles, tile } from './schedule-helpers';
 import { sectionTab } from './section-helpers';
 import { expectOwnerShown, menuDialog, openMenu, quietArrivals } from './shell-helpers';
+import { slotTime } from './slot-time';
 
 // 2.0.4 part 3, Task 6 (design Decisions 4, 7 and 8): where the booking cards lead (The Deep's own schedule at the card's depth and
 // difficulty, the raids' own panels, a dungeon's party picker), the weekly state each booking card shows (the Deep read, the raids read),
@@ -46,7 +48,7 @@ async function player(context: BrowserContext, page: Page, { level = 22, afterno
   await routeLiveReads(context, { owner, ownerAccountId: user.id, world, rulesVersion: 'v4', serverNowMs: () => NOW });
   /** The commands under test (`plan-deep`, `create-dungeon-party`); the reads are counted apart. */
   const sent: Record<string, unknown>[] = [];
-  let deepState = deep, deepReads = 0, raidState = raids;
+  let deepState = deep, deepReads = 0, raidState = raids, partyState = parties;
   let deepBooking: DeepRead['booking'] = null;
   let created: DungeonParty | null = null;
   const held: (() => void)[] = [];
@@ -77,10 +79,12 @@ async function player(context: BrowserContext, page: Page, { level = 22, afterno
           raid: { startsUsed: state.startsUsed ?? 0, cleared: state.cleared ?? false }, aerie: { chestTaken: state.chestTaken ?? false },
           booking: state.booking ?? null, questStep: 0, activeActivityId: null, results: [] } });
       }
-      case 'read-dungeon-parties':
-        if (parties === 'failing') return reply({ ok: false, code: 'unavailable' }, 503);
-        return reply({ ok: true, value: { slotIndex: SLOT, party: created ?? parties.party ?? null, departure: null, friends: [FRIEND],
-          invites: parties.invites ?? [] } });
+      case 'read-dungeon-parties': {
+        const state = partyState;
+        if (state === 'failing') return reply({ ok: false, code: 'unavailable' }, 503);
+        return reply({ ok: true, value: { slotIndex: SLOT, party: created ?? state.party ?? null, departure: null, friends: [FRIEND],
+          invites: state.invites ?? [] } });
+      }
       case 'create-dungeon-party':
         sent.push(command);
         created = { id: randomUUID(), dungeonId: command.dungeonId as 'siltgate-cistern', slotIndex: SLOT, version: 1, dungeonMode: 'standard',
@@ -98,8 +102,16 @@ async function player(context: BrowserContext, page: Page, { level = 22, afterno
     releaseDeep() { if (deepState === 'pending') deepState = 'free'; held.splice(0).forEach(release => release()); },
     /** The raids read from now on; `refreshRaids` makes the open Schedule read it again (its poll listens for the tab's return). */
     setRaids(next: RaidState) { raidState = next; },
-    async refreshRaids() { await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); } };
+    async refreshRaids() { await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); },
+    /** The party read from now on; `refreshParties` makes the open Schedule read it again (its poll listens for the tab's return too). */
+    setParties(next: PartyState) { partyState = next; },
+    async refreshParties() { await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); } };
 }
+
+/** A party for the next afternoon at Siltgate Cistern: the owner leads, `name` has accepted. */
+const siltgateParty = (name = 'Varro'): DungeonParty => ({ id: randomUUID(), dungeonId: 'siltgate-cistern', slotIndex: SLOT, version: 1,
+  dungeonMode: 'standard', members: [{ inviteId: randomUUID(), gladiatorId: ownerFixture.gladiatorId, name: ownerFixture.name, status: 'leader' },
+    { inviteId: randomUUID(), gladiatorId: FRIEND.gladiatorId, name, status: 'accepted' }] });
 
 /** The Regular schedule's card of a part (`data-slot`). */
 const slotCard = (menu: Locator, phase: 'morning' | 'afternoon' | 'evening') => menu.locator(`[data-slot="${phase}"]`);
@@ -449,6 +461,79 @@ test.describe('Schedule bookings and parties', () => {
     await menu.locator('[data-parties-section]').getByRole('button', { name: 'Find a friend', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Friends', exact: true })).toBeVisible();
     expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  // ---- Task 6 fix round 1 --------------------------------------------------------------------------------------------------------
+
+  test('book_next_row_refresh_keeps_the_focus', async ({ context, page }) => {
+    // A raids refresh that brings a booking (made in another tab) replaces the links with the Booked row while a link has the focus:
+    // the focus goes to the row's View booking.
+    const flow = await player(context, page, { level: 30 });
+    const menu = await openMenu(page, 'Schedule');
+    const deep = bookRow(menu).getByRole('button', { name: 'The Deep', exact: true });
+    await deep.focus();
+    flow.setRaids({ booking: IRONWAKE_SOLO });
+    await flow.refreshRaids();
+    await expect(deep).toHaveCount(0);
+    await expect(bookRow(menu).getByRole('button', { name: 'View booking', exact: true })).toBeFocused();
+  });
+
+  test('book_next_row_refresh_keeps_the_focus_in_day_plans', async ({ context, page }) => {
+    // A calendar refresh that says the next afternoon has started removes the Day plans row while its link has the focus: the focus
+    // goes to the day's own button.
+    await quietArrivals(context);
+    const fixture = await rotationsFixture(context, { level: 25, afternoon: SILTGATE });
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Schedule');
+    await sectionTab(menu, 'Day plans').click();
+    const deep = bookRow(menu).getByRole('button', { name: 'The Deep', exact: true });
+    await deep.focus();
+    fixture.setRunning(MORNING + 1);
+    // A new owner read (a new schedule version) makes the panel read the calendar again (`useRotations`).
+    fixture.live.setOwner({ ...fixture.owner, scheduleVersion: fixture.owner.scheduleVersion + 1 });
+    fixture.live.setWorld({ ...fixture.world, revision: randomUUID() });
+    await expect.poll(async () => {
+      await page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+      return bookRow(menu).count();
+    }, { timeout: 20_000, intervals: [500, 1_000, 2_200] }).toBe(0);
+    await expect(menu.getByRole('button', { name: 'Today', exact: true })).toBeFocused();
+  });
+
+  test('parties_refresh_keeps_the_focus', async ({ context, page }) => {
+    // A party read that brings a party replaces Choose party while it has the focus: the focus goes to View party.
+    const flow = await player(context, page, { afternoon: SILTGATE });
+    const menu = await openParties(page);
+    const parties = menu.locator('[data-parties-section]');
+    const choose = parties.getByRole('button', { name: 'Choose party · Siltgate Cistern', exact: true });
+    await choose.focus();
+    flow.setParties({ party: siltgateParty() });
+    await flow.refreshParties();
+    await expect(choose).toHaveCount(0);
+    await expect(parties.getByRole('button', { name: 'View party', exact: true })).toBeFocused();
+  });
+
+  test('invite_rows_show_their_own_time', async ({ context, page }) => {
+    // An invite for a later afternoon says its own modes and time (the mockup's "Party challenge · 4:20 AM"), not the read's next afternoon.
+    const later = SLOT + 3;
+    const invite: DungeonPartyInvite = { id: randomUUID(), partyId: randomUUID(), slotIndex: later, version: 1, dungeonId: 'siltgate-cistern',
+      dungeonMode: 'challenge', inviterName: 'Junia', createdAtMs: NOW - 60_000 };
+    await player(context, page, { afternoon: SILTGATE, parties: { invites: [invite] } });
+    const menu = await openParties(page);
+    const row = menu.locator('[data-parties-section] .schedule-party-invite').filter({ hasText: 'Junia invited you to Siltgate Cistern.' });
+    await expect(row.locator('small')).toHaveText(`Party challenge · ${await slotTime(page, later * SLOT_MS, NOW)}`);
+    await expect(row.locator('small')).not.toHaveText(`Party challenge · ${await slotTime(page, SLOT * SLOT_MS, NOW)}`);
+  });
+
+  test('solo_panel_says_why_it_is_closed', async ({ context, page }) => {
+    // Choose solo on an Ironwake card with no attempts left (a warning: the card's button stays enabled) opens the solo panel, whose
+    // disabled Plan solo raid says why.
+    await player(context, page, { level: 30, raids: { startsUsed: 2 } });
+    const menu = await afternoonCard(page, 'Ironwake Redoubt');
+    await pickerBar(menu).getByRole('button', { name: 'Choose solo', exact: true }).click();
+    const plan = raidBoard(page).getByRole('button', { name: 'Plan solo raid', exact: true });
+    await expect(plan).toBeDisabled();
+    await expect(raidBoard(page).getByText('No attempts left this week', { exact: true })).toBeVisible();
+    await expect(plan).toHaveAccessibleDescription(/^No attempts left this week/);
   });
 
   test('long_names_in_party_rows', async ({ context, page }, info) => {

@@ -466,7 +466,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     const next = active.slots.find(isNextAfternoon);
     const choice = next?.choice;
     if (!modern || !next || !choice || choice.kind === 'raid' || !slotOpen(next)) return null;
-    return <BookNextAfternoon level={level} offered={{ deep: !!gateway.deep, raids: !!raidManagement }} booked={null} onOpen={key => {
+    // A calendar refresh can take the row away (the afternoon started or was booked) while a link has the focus: the day's button stays.
+    return <BookNextAfternoon level={level} offered={{ deep: !!gateway.deep, raids: !!raidManagement }} booked={null}
+      fallbackId={`${panelId}-date-${active.dayIndex}`} onOpen={key => {
       const origin = document.getElementById(bookNextId(key));
       if (key === 'view' || !origin || busy) return;
       edit(choice, 'afternoon', origin, next, active.rotationDay, { key, big: true });

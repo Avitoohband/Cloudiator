@@ -11,14 +11,19 @@ import type { RaidBooking } from '@contracts/raids';
 import { dungeonName, partyInviteText } from '../dungeon/party-text';
 import { raidName } from '../raids/raid-state';
 
-/** The section's View booking (one Parties section shows at a time), where the focus comes back when the booking's page closes. */
-export const PARTIES_BOOKING_ID = 'schedule-parties-booking';
+/**
+ * The section's own button for the afternoon's party or booking (View party, View booking; one Parties section shows at a time): the
+ * focus comes back to it when the booking's page closes, and goes to it when a party read replaces the focused Choose party.
+ */
+export const PARTIES_PRIMARY_ID = 'schedule-parties-primary';
 export const CHOOSE_PARTY_TEXT = 'Open a dungeon, the Cinder Aerie or Ironwake Redoubt and choose a party for this afternoon. The Regular schedule stays the same.';
 const SEAT = { leader: 'Leader', pending: 'Invite sent', accepted: 'Accepted' } as const;
 
 export function PartiesSection(props: {
   /** "Next afternoon · 4:20 AM" (`afternoonText`). */
   next: string;
+  /** An invite's own afternoon, its time only (`slotTimeText`): an invite can be for a later afternoon than the read's. */
+  inviteTime(slotIndex: number): string;
   party: DungeonParty | null;
   booking: RaidBooking | null;
   invites: readonly DungeonPartyInvite[];
@@ -44,25 +49,28 @@ export function PartiesSection(props: {
       {mode && <p>{mode}</p>}
       <ul className="schedule-party-members">{party.members.map(member => <li key={member.inviteId ?? member.gladiatorId}>
         <strong>{member.name}</strong><span aria-hidden="true"> · </span><small>{SEAT[member.status]}</small></li>)}</ul>
-      <div className="schedule-parties-links"><button type="button" className="primary-button" data-party-trigger=""
+      <div className="schedule-parties-links"><button type="button" id={PARTIES_PRIMARY_ID} className="primary-button" data-party-trigger=""
         onClick={event => props.onViewParty(event.currentTarget)}>View party</button></div>
     </>;
   } else if (booking) {
     body = <>
       <h3 id={heading}>{raidName(booking.content)}</h3>
-      <div className="schedule-parties-links"><button type="button" id={PARTIES_BOOKING_ID} className="primary-button"
+      <div className="schedule-parties-links"><button type="button" id={PARTIES_PRIMARY_ID} className="primary-button"
         onClick={() => props.onViewBooking()}>{booking.mode === 'solo' ? 'View booking' : 'View party'}</button></div>
     </>;
   } else {
+    // A party read can bring a party (or a booking) while one of these has the focus: it goes to the new View party or View booking.
+    const leaving = { 'data-focus-fallback': PARTIES_PRIMARY_ID };
     body = <>
       <h3 id={heading}>Choose party</h3>
       <p>{CHOOSE_PARTY_TEXT}</p>
       <div className="schedule-parties-links">
-        {props.afternoonDungeon && <button type="button" className="primary-button" data-party-trigger=""
+        {props.afternoonDungeon && <button type="button" className="primary-button" data-party-trigger="" {...leaving}
           onClick={event => props.onChooseParty(event.currentTarget)}>{`Choose party · ${props.afternoonDungeon.name}`}</button>}
-        <button type="button" className="outline-button" onClick={() => props.onBrowse()}>Browse activities</button>
-        {props.onFindFriend && <button type="button" className="outline-button" onClick={() => props.onFindFriend?.()}>Find a friend</button>}
-        {props.onChangeRole && <button type="button" className="outline-button" onClick={event => props.onChangeRole?.(event.currentTarget)}>Change role</button>}
+        <button type="button" className="outline-button" {...leaving} onClick={() => props.onBrowse()}>Browse activities</button>
+        {props.onFindFriend && <button type="button" className="outline-button" {...leaving} onClick={() => props.onFindFriend?.()}>Find a friend</button>}
+        {props.onChangeRole && <button type="button" className="outline-button" {...leaving}
+          onClick={event => props.onChangeRole?.(event.currentTarget)}>Change role</button>}
       </div>
     </>;
   }
@@ -71,7 +79,7 @@ export function PartiesSection(props: {
     {body}
     {props.invites.map(invite => <div key={invite.id} className="schedule-party-invite">
       <div><strong>{partyInviteText(invite.inviterName, invite.dungeonId)}</strong>
-        <small>{[modes(invite), props.next].filter(Boolean).join(' · ')}</small></div>
+        <small>{[modes(invite), props.inviteTime(invite.slotIndex)].filter(Boolean).join(' · ')}</small></div>
       <button type="button" className="outline-button" data-party-trigger="" onClick={event => props.onInvite(invite, event.currentTarget)}>
         {invite.dungeonId === 'ironwake-redoubt' ? 'Raid invite' : 'Dungeon invite'}</button>
     </div>)}

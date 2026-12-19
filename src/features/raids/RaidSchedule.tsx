@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { DungeonMode, GameCommand, ApiErrorCode } from '@contracts/commands';
 import type { RaidOwnerRead } from '@contracts/raids';
 import { RULES_V4 } from '@domain/rules-v4';
@@ -73,6 +73,9 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
   const bookedMode = booking?.content === 'cinder-aerie' ? booking.mode === 'challenge' ? 'challenge' : 'standard' : mode;
   const pending = parties?.read.party ?? null;
   const allow = read && canBook(site, level, read.raid, booking) && !pending;
+  /** Ironwake's week is spent (cleared, or both starts used): the solo panel's disabled Plan solo raid says so (2.0.4 part 3). */
+  const spent = !!read && ironwake && (read.raid.cleared || read.raid.startsUsed >= 2);
+  const spentId = useId();
 
   function choose(next: RaidTab) {
     if (flight.current) return;
@@ -155,7 +158,9 @@ export function RaidSchedule({ state, initial, initialPanel = 'list', level, clo
       </> : panel === 'solo' ? <>
         <p>Solo · You’ll fight alone.</p><p className={styles.callout}>This replaces two slots.</p>
         <p>You’ll skip your evening activity for this run.</p><RaidTimes site={site} slot={read.slotIndex} clock={clock} now={now} />
-        <button type="button" className="primary-button" disabled={!allow} aria-disabled={busy} onClick={event => start({ kind: 'plan-solo-raid', slotIndex: read.slotIndex }, event.currentTarget)}>Plan solo raid</button>
+        {spent && <p id={spentId} className={styles.callout}><strong>{weekNotice(read.raid)}</strong><br />{RAID_RESET}</p>}
+        <button type="button" className="primary-button" disabled={!allow} aria-disabled={busy} aria-describedby={spent ? spentId : undefined}
+          onClick={event => start({ kind: 'plan-solo-raid', slotIndex: read.slotIndex }, event.currentTarget)}>Plan solo raid</button>
       </> : tab === 'quest' ? <Quest step={read.questStep} level={level} busy={busy} onHome={onHome}
         onRead={opener => start({ kind: 'accept-quest', questId: 'save-prince-tavin' }, opener)}
         onFinish={opener => start({ kind: 'finish-quest', questId: 'save-prince-tavin' }, opener)}

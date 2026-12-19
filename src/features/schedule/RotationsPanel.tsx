@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import type { ActivityChoice, Phase, Schedule } from '@contracts/commands';
 import type { HardModeState } from '@contracts/hard-mode';
 import type { OwnerState } from '@contracts/reads';
@@ -25,6 +25,9 @@ import { DeepSchedule } from './DeepSchedule';
 import { utcWeekStartMs } from './deep-schedule-state';
 import { HARD_CHALLENGE_HINT, HARD_DUNGEON_LOCK, HardDifficulty, HardDungeonDetails } from './HardDifficulty';
 import { PvePreparation } from './PvePreparation';
+import type { PickerApply } from './cards/ActivityPicker';
+import type { CardKey } from './cards/activity-cards';
+import { SLOT_CLOSED, SchedulePicker, scrollParent } from './SchedulePicker';
 import { aboutText, backOnBase, clearLabel, keepAfterSave, planOfDay, planState, sourceText, templateOf, undoIntent, type PlanName } from './schedule-switch';
 import styles from './RotationsPanel.module.css';
 
@@ -39,14 +42,15 @@ const KEPT_START = 'Your rotation is saved, and it starts the next game morning.
 const KEPT_SWITCH = 'Your rotation is saved, and it stays in use. To use the Regular schedule, open its tab and press Use Regular schedule.';
 const RETRYABLE = ['unavailable', 'processing', 'rate-limited'];
 const PHASE_LABEL = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' } as const;
-const TAB_NAME = { regular: 'Regular schedule', rotation: 'Rotation', days: 'Day plans' } as const;
 const PILL = { in: 'In use', off: 'Not in use', next: 'Next' } as const;
 /** What a locked tab says when tapped below level 5. */
 const LOCK_NOTE = {
   rotation: <><b>Rotation</b> unlocks at level 5: plan 3 game days that repeat, for example an expedition one day and a dungeon the next.</>,
   days: <><b>Day plans</b> unlock at level 5: change one slot of a coming day without changing your plan.</>,
 };
-type Tab = keyof typeof TAB_NAME;
+/** The plans the Schedule page's section tabs show (2.0.4 part 3: the tabs are `SchedulePanel`'s `SectionStrip`). */
+export type PlanTab = 'regular' | 'rotation' | 'days';
+type Tab = PlanTab;
 type Keep = NonNullable<ReturnType<typeof keepAfterSave>>;
 /** `keep`: the command sent after the save so that the plan in use stays the same (see `keepAfterSave`). */
 type Draft = { days: RotationDays; version: number; effectiveSlot: number; editing: boolean; keep: Keep | null };
@@ -64,6 +68,15 @@ const calendarLabel = (offset: number) => offset === 0 ? 'Today' : offset === 1 
 const displayChoice = (choice: RotationSlotChoice) => choice.kind === 'raid' ? raidName(choice.content)
   : choice.kind === 'deep' ? `The Deep${choice.difficulty === 'hard' ? ' · Hard' : ''}` : choiceLabel(choice);
 const booked = (slot: RotationSlot) => slot.source === 'party' || slot.source === 'deep' || slot.source === 'raid';
+
+/** A plan tab's mark: In use, From (while it waits to take over the next game morning), or Level 5 while it is locked. */
+export function planMark(name: PlanTab, read: ScheduleRotationsRead, rules: Rules, clock: ClockMode): { kind: 'in' | 'next' | 'lock'; text: string } | null {
+  const plan = planState(read);
+  if (name !== 'regular' && !read.unlocked) return { kind: 'lock', text: 'Level 5' };
+  if (name === plan.inUse) return { kind: 'in', text: 'In use' };
+  if (name === plan.next) return { kind: 'next', text: `From ${timeOfDay(read.nextMorningSlot * rules.clock.slotMs, clock)}` };
+  return null;
+}
 
 function sameAction(previous: RotationCommand, next: Unsent): boolean {
   switch (next.kind) {
@@ -123,18 +136,28 @@ function PickerChoices({ picker, level, rules, hardMode, bonusUsed, busy, change
 }
 
 export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gateway, rules, clock, nowMs, slot, costs, parties,
-  deepRequest, onWatchDeep, onTournaments, hardMode, onOpenBattlePlan, raidView, raidManagement, children }: {
+  deepRequest, onWatchDeep, onTournaments, hardMode, hardModeFailed = false, onOpenBattlePlan, raidView, raidManagement, tab, onTab, navigation, strip,
+  children }: {
   read: ScheduleRotationsRead; refreshCalendar: RefreshCalendar; refreshOwner(): Promise<void>;
   owner: OwnerState; gateway: GameGateway; rules: Rules; clock: ClockMode; nowMs: number; slot: number | null; costs: ActivityCosts | null;
   parties?: ScheduleParties; deepRequest: number; onWatchDeep?: (id: string) => void; onTournaments?: () => void; children: ReactNode;
-  hardMode: HardModeState | null; onOpenBattlePlan?(): void;
+  hardMode: HardModeState | null; hardModeFailed?: boolean; onOpenBattlePlan?(): void;
   raidView?: ReactNode;
+  /**
+   * 2.0.4 part 3 (design Decision 4): the plan shown, chosen by `SchedulePanel`'s section tabs; null shows `children` alone (the
+   * Requirements section, or the Regular schedule's picker).
+   */
+  tab: PlanTab | null;
+  /** Asks for a plan (opened for The Deep, the panel goes back to the Regular schedule). */
+  onTab(tab: PlanTab): void;
+  /** Set by the panel: the section tabs' guard, false while a command is sent or (below level 5) for a locked plan, which shows its note. */
+  navigation: MutableRefObject<((tab: PlanTab | null) => boolean) | null>;
+  /** The section tabs, shown above the plan unless its picker has the body. */
+  strip: ReactNode;
   raidManagement?: { booking: RaidBooking | null; activeActivityId: string | null;
     open(content: RaidContent, openerId: string, dateId: string): void; watch(activityId: string): void };
 }) {
-  // Schedule opens on the plan in use, and the Rotation tab on today's rotation day; opened for The Deep (a link or Back to The Deep), it
-  // opens on the Regular schedule, whose afternoon plans The Deep.
-  const [tab, setTab] = useState<Tab>(() => deepRequest === 0 && read.unlocked && read.active ? 'rotation' : 'regular');
+  // The Rotation tab opens on today's rotation day (`SchedulePanel` opens Schedule on the plan in use).
   const [lockNote, setLockNote] = useState<'rotation' | 'days' | null>(null);
   const [date, setDate] = useState<number | null>(null);
   const [day, setDay] = useState(() => (planState(read).today ?? 1) - 1);
@@ -154,9 +177,18 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmHeading = useRef<HTMLHeadingElement>(null);
   const restore = useRef<HTMLElement | null>(null);
+  /** The opener's id when the opener itself is not on screen (the v4 picker opened The Deep from a slot's Change once). */
+  const restoreId = useRef<string | null>(null);
   const restoreDraft = useRef<HTMLElement | null>(null);
   const focusHeading = useRef(false);
   const focusConfirm = useRef(false);
+  /** 2.0.4 part 3: the picker's opening (a new one starts a new picker), the panel scroll it opened at, and the control the focus returns to. */
+  const pickerOpening = useRef(0);
+  const pickerScroll = useRef<number | null>(null);
+  const focusOnLeave = useRef<string | null>(null);
+  /** The id of the slot's Edit or Change once the focus returns to (the phase switch moves it to that phase's slot). */
+  const pickerReturn = useRef<string | null>(null);
+  const modern = rules.version === 'v4';
   const { outcome, begin, end, target } = useOutcomeFocus(busy);
 
   useEffect(() => {
@@ -166,9 +198,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   useLayoutEffect(() => {
     if (deepRequest !== previousDeepRequest.current) {
       previousDeepRequest.current = deepRequest;
-      setTab('regular'); setPicker(null); setConfirm(null); setDeep(false); setLockNote(null);
+      onTab('regular'); setPicker(null); setConfirm(null); setDeep(false); setLockNote(null);
     }
-  }, [deepRequest]);
+  }, [deepRequest, onTab]);
   useLayoutEffect(() => {
     if (focusHeading.current) {
       focusHeading.current = false;
@@ -199,23 +231,29 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   function rememberOpener(element: HTMLElement) { restore.current = element; focusHeading.current = true; }
   function restoreOpener() {
     const opener = restore.current;
-    restore.current = null;
+    const id = opener?.id || restoreId.current;
+    restore.current = null; restoreId.current = null;
     requestAnimationFrame(() => {
       if (!mounted.current || !focusLost()) return;
-      const recreated = opener?.id ? document.getElementById(opener.id) : null;
+      const recreated = id ? document.getElementById(id) : null;
       (opener?.isConnected ? opener : recreated ?? heading.current)?.focus({ preventScroll: true });
     });
   }
   function resetAttempt() { commandAttempt.current = null; setFeedback(null); }
-  function navigate(next: Tab) {
-    if (sending.current) return;
+  /** The section tabs' guard (`navigation`): false keeps the section; otherwise the plan's views close and the section changes. */
+  function navigate(next: Tab | null): boolean {
+    if (sending.current) return false;
     // Below level 5 a locked tab says what it is, and Schedule stays on the Regular schedule.
-    if (next !== 'regular' && !read.unlocked) { setLockNote(next); return; }
+    if ((next === 'rotation' || next === 'days') && !read.unlocked) { setLockNote(next); return false; }
     resetAttempt(); setLockNote(null);
-    setTab(next); setPicker(null); setConfirm(null); setDeep(false);
+    setPicker(null); setConfirm(null); setDeep(false);
     if (next === 'days') setDate(null);
     if (next === 'rotation' && !draft) setDay((plan.today ?? 1) - 1);
+    return true;
   }
+  // The latest guard, for the parent's tabs (a ref, assigned after each render: it reads this render's state).
+  useLayoutEffect(() => { navigation.current = navigate; });
+  useLayoutEffect(() => () => { navigation.current = null; }, [navigation]);
   function openDraft(editing: boolean, origin: HTMLElement) {
     restoreDraft.current = origin; focusHeading.current = true; resetAttempt(); setDay(0);
     setDraft({ days: editing && template ? template : repeated(owner.schedule), version: read.version, effectiveSlot: read.nextMorningSlot, editing,
@@ -228,15 +266,33 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   }
   function closeConfirm() { setConfirm(null); resetAttempt(); restoreOpener(); }
   function edit(choice: ActivityChoice, phase: Phase, origin: HTMLElement, dateSlot?: RotationSlot, rotationDay: number | null = null) {
-    rememberOpener(origin); resetAttempt();
+    // 2.0.4 part 3: under rules v4 the picker takes the body; leaving it brings back this scroll and focuses the opener.
+    if (modern) { pickerReturn.current = origin.id || null; pickerOpening.current += 1; pickerScroll.current = scrollParent(origin)?.scrollTop ?? null; }
+    else rememberOpener(origin);
+    resetAttempt();
     setPicker({ phase, choice, target: dateSlot?.slotIndex ?? day, version: read.version, pinned: !!dateSlot?.dayChoice, rotationDay });
   }
   function closePicker() { setPicker(null); resetAttempt(); restoreOpener(); }
-  function chooseActivity() {
-    if (!picker || !draft) return;
+  /** Leaves the v4 picker (its Back, its Escape, Use activity): the plan comes back at its scroll with the focus on the slot's Edit. */
+  function leavePicker() {
+    focusOnLeave.current = pickerReturn.current;
+    setPicker(null); resetAttempt();
+  }
+  useLayoutEffect(() => {
+    if (picker || focusOnLeave.current === null) return;
+    const target = document.getElementById(focusOnLeave.current);
+    focusOnLeave.current = null;
+    const scroller = scrollParent(target);
+    if (scroller && pickerScroll.current !== null) scroller.scrollTop = pickerScroll.current;
+    pickerScroll.current = null;
+    target?.focus({ preventScroll: true });
+  }, [picker]);
+  function chooseActivity(choice: ActivityChoice | undefined = picker?.choice) {
+    if (!picker || !draft || !choice) return;
     const days: RotationDays = [...draft.days];
-    days[picker.target] = { ...days[picker.target], [picker.phase]: picker.choice };
-    setDraft({ ...draft, days }); closePicker();
+    days[picker.target] = { ...days[picker.target], [picker.phase]: choice };
+    setDraft({ ...draft, days });
+    if (modern) leavePicker(); else closePicker();
   }
 
   /** After a save, the command that keeps the plan in use (see `keepAfterSave`), and how it went. */
@@ -271,6 +327,8 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
         const fresh = await refreshCalendar(kept?.ok ? kept.version : result.value.version);
         if (!mounted.current) return;
         void refreshOwner().catch(() => {});
+        // The v4 picker leaves with the focus on its slot's Edit (now "Edit", the slot holds a change).
+        if (modern && picker) focusOnLeave.current = pickerReturn.current;
         setPicker(null); setDraft(null); setConfirm(null);
         const now = fresh && planState(fresh);
         const keptAnyway = now && (keep === 'cancel-start' ? now.inUse === 'regular' && !now.next : now.next === 'regular');
@@ -287,11 +345,12 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
           : fresh ? '' : command.kind === 'save-rotation' ? kept ? 'Your rotation is saved.' : read.active ? `Rotation changes start ${at}.` : startText(at)
             : command.intent === 'pause' ? `The Regular schedule starts the next game morning, ${at}.` : command.intent === 'restart' ? startText(at) : '';
         if (message) setFeedback({ text: message, version: kept?.ok ? kept.version : result.value.version });
-        if (once) restoreOpener();
+        if (once && !modern) restoreOpener();
       } else if (result.code === 'conflict' || result.code === 'already-in-party' || result.code === 'afternoon-started') {
         commandAttempt.current = null;
         const fresh = await refreshCalendar();
         if (!mounted.current) return;
+        if (modern && picker) focusOnLeave.current = pickerReturn.current;
         setPicker(null); setConfirm(null);
         if (command.kind === 'save-rotation' && fresh) {
           const latest = templateOf(fresh);
@@ -431,7 +490,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   }
 
   function banner(): ReactNode {
-    if (tab === 'days' || draft || picker || deep) return null;
+    if (tab === null || tab === 'days' || draft || picker || deep) return null;
     if (confirm) return confirmBox(confirm);
     if (tab === 'regular') {
       if (plan.inUse === 'regular') return plan.next ? stateBox('in', `Until ${nextAt}. Then your rotation takes over, with Day 1.`)
@@ -459,16 +518,9 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
     </>) : null;
   }
 
-  /** A tab's mark: In use, From (while it waits to take over the next game morning), or Level 5 while it is locked. */
-  function badge(name: Tab): ['in' | 'next' | 'lock', string] | null {
-    if (name !== 'regular' && !read.unlocked) return ['lock', 'Level 5'];
-    if (name === plan.inUse) return ['in', 'In use'];
-    if (name === plan.next) return ['next', `From ${timeOfDay(read.nextMorningSlot * rules.clock.slotMs, clock)}`];
-    return null;
-  }
-
   function escape(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== 'Escape' || busy || (!picker && !confirm && !deep)) return;
+    // 2.0.4 part 3: the v4 picker's Escape is its own (the menu chrome's ladder: big card, tiles, the plan).
+    if (event.key !== 'Escape' || busy || (modern && picker) || (!picker && !confirm && !deep)) return;
     event.preventDefault(); event.stopPropagation();
     if (picker) closePicker();
     else if (confirm) closeConfirm();
@@ -482,31 +534,103 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
   const pickerChoiceAllowed = picker && choicesFor(picker.phase, level, rules).some(choice => choiceKey(choice) === choiceKey(picker.choice)
     || choice.kind === 'dungeon' && picker.choice.kind === 'dungeon' && choice.dungeonId === picker.choice.dungeonId);
   const retryingSlot = feedback?.retry?.kind === 'set-day-override' ? feedback.retry : null;
+  /** Whether a Day plans slot still takes a change (its Change once shows): to come, not booked, editable, after the running slot. */
+  const slotOpen = (entry: RotationSlot | undefined) => !!entry && entry.status === 'future' && entry.editable !== false && !booked(entry)
+    && (slot === null || entry.slotIndex > slot) && !!entry.choice && entry.choice.kind !== 'raid';
+  const pickerTarget = picker && tab === 'days' ? picker.target : null;
+  /** Day plans on Today (design Decision 8): the calendar forecast with this slot's change replaced by a card's choice. */
+  const dayForecast = useMemo(() => pickerTarget === null ? null : (choice: ActivityChoice) => {
+    const copy = { ...read, days: read.days.map(entry => ({ ...entry, slots: entry.slots.map(value => value.slotIndex === pickerTarget
+      ? { ...value, choice, dayChoice: choice, source: 'override' as const } : value) })) };
+    return forecastCalendar(copy, owner, costs, slot === null ? Number.NaN : slot * rules.clock.slotMs, rules).get(pickerTarget) ?? null;
+  }, [pickerTarget, read, owner, costs, slot, rules]);
   const preparation = (kind: 'deep' | 'expedition' | 'standard' | 'challenge', expeditionId?: Extract<ActivityChoice, { kind: 'expedition' }>['expeditionId']) =>
     rules.version === 'v4' && <PvePreparation kind={kind} expeditionId={expeditionId} owner={owner} open={preparationOpen}
       onToggle={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan} />;
 
+  /** 2.0.4 part 3 (design Decisions 5, 7 and 8): the picture picker for a Day plans slot or a rotation draft day, under rules v4. */
+  const cardPicker = () => {
+    if (!picker) return null;
+    const days = tab === 'days';
+    const pickerDay = days ? read.days.find(entry => entry.dayIndex === Math.floor(picker.target / PHASES.length)) ?? null : null;
+    const entryOf = (phase: Phase) => pickerDay?.slots.find(entry => entry.phase === phase);
+    const entry = entryOf(picker.phase);
+    const offset = pickerDay ? pickerDay.dayIndex - read.dayIndex : 0;
+    const nextAfternoon = days && picker.phase === 'afternoon' && slot !== null
+      && picker.target * rules.clock.slotMs === nextPhaseStart('afternoon', slot * rules.clock.slotMs);
+    const raidBooking = raidManagement?.booking;
+    const bookedHere: CardKey | null = days && raidBooking && raidBooking.slotIndex === picker.target ? raidBooking.content : null;
+    const returnId = (phase: Phase, target: number) => days ? `${panelId}-date-${target}-edit` : `${panelId}-template-${target}-${phase}-edit`;
+    const onPhase = (phase: Phase) => {
+      if (busy) return;
+      if (days) {
+        const next = entryOf(phase), choice = next?.choice;
+        if (!next || !choice || choice.kind === 'raid' || !slotOpen(next)) return;
+        setPicker({ ...picker, phase, choice, target: next.slotIndex, pinned: !!next.dayChoice });
+        pickerReturn.current = returnId(phase, next.slotIndex);
+      } else if (draft) {
+        setPicker({ ...picker, phase, choice: draft.days[picker.target][phase] });
+        pickerReturn.current = returnId(phase, picker.target);
+      }
+      resetAttempt();
+    };
+    const apply = (applied: PickerApply, opener: HTMLElement) => {
+      if (busy) return;
+      const key = applied.card.key;
+      if (key === 'deep' && (applied.kind === 'plan-deep' || applied.kind === 'view-booking')) {
+        restore.current = null; restoreId.current = pickerReturn.current;
+        setPicker(null); setDeep(true); return;
+      }
+      if ((key === 'ironwake-redoubt' || key === 'cinder-aerie') && raidManagement && ['choose-solo', 'choose-party', 'view-booking'].includes(applied.kind)) {
+        // The raids keep today's route until Task 6: their schedule, whose Back returns to this slot's Change once.
+        setPicker(null);
+        raidManagement.open(key, returnId(picker.phase, picker.target), `${panelId}-date-${Math.floor(picker.target / PHASES.length)}`);
+        return;
+      }
+      const choice = applied.choice;
+      if (applied.kind === 'choose-party' && choice?.kind === 'dungeon') {
+        parties?.open({ kind: 'pick', dungeonId: choice.dungeonId, dungeonMode: choice.dungeonMode, difficulty: choice.difficulty, slotIndex: picker.target }, opener);
+        return;
+      }
+      if (applied.kind === 'use' && choice && !days) chooseActivity(choice);
+      else if ((applied.kind === 'save-change' || applied.kind === 'retry') && choice && days) saveSlot(choice);
+      else if (applied.kind === 'clear-change' && days) saveSlot(null);
+    };
+    const retrying = (choice: ActivityChoice | null) => !!retryingSlot && retryingSlot.slotIndex === picker.target
+      && (retryingSlot.choice ? choiceKey(retryingSlot.choice) : null) === (choice ? choiceKey(choice) : null);
+    return <SchedulePicker key={pickerOpening.current} plan={days ? 'day' : 'rotation'}
+      source={days ? calendarLabel(offset) : `Rotation · Day ${picker.target + 1}`} phase={picker.phase}
+      phases={PHASES.map(phase => ({ phase, disabled: days && !slotOpen(entryOf(phase)) ? SLOT_CLOSED : null }))} onPhase={onPhase}
+      owner={owner} rules={rules} clock={clock} current={days ? entry?.choice ?? null : draft?.days[picker.target][picker.phase] ?? null} booked={bookedHere}
+      nextAfternoon={nextAfternoon} bookings={{ deep: days && !!gateway.deep, raids: days && !!raidManagement }}
+      hardMode={hardMode} hardModeFailed={hardModeFailed}
+      bonusUsed={days && utcWeekStartMs(picker.target * rules.clock.slotMs) === hardMode?.dungeonBonusWeekStartMs}
+      forecast={days && offset === 0 ? dayForecast : null}
+      slot={days ? `${calendarLabel(offset)} · This slot only` : `${PHASE_LABEL[picker.phase]} · Rotation draft`}
+      retrying={retrying} clearLabel={days && picker.pinned ? clearLabel(picker.rotationDay) : null}
+      closed={days && !slotOpen(entry) ? SLOT_CLOSED : null}
+      raidEnd={nextAfternoon ? timeOfDay((picker.target + 2) * rules.clock.slotMs, clock) : null}
+      preparationOpen={preparationOpen} onPreparation={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan}
+      start={{ key: null, big: false }} onApply={apply} onLeave={leavePicker} />;
+  };
+  /** The v4 picker has the body: the section tabs, the plan's state and its notices give way (the card's status line says the outcome). */
+  const picking = modern && !!picker && tab !== null && tab !== 'regular';
+
   if (raidView) return raidView;
   return <>
-    <div role="group" aria-label="Schedule" className={styles.tabs}>{(['regular', 'rotation', 'days'] as const).map(name => {
-      const locked = name !== 'regular' && !read.unlocked;
-      const mark = badge(name);
-      return <button key={name} type="button" aria-pressed={tab === name} disabled={busy} data-locked={locked || undefined} onClick={() => navigate(name)}>
-        <span>{locked && <span aria-hidden="true">🔒 </span>}{TAB_NAME[name]}</span>
-        {mark && <>{' '}<span className={styles.badge} data-kind={mark[0]}>{mark[1]}</span></>}
-      </button>;
-    })}</div>
+    {!picking && strip}
     <div className={styles.frame} onKeyDown={escape}>
       {!read.unlocked && <div role="status" className={lockNote ? styles.state : undefined} data-kind="lock">
         {lockNote && <p><span aria-hidden="true">🔒 </span>{LOCK_NOTE[lockNote]}</p>}</div>}
-      {shownFeedback && <p ref={outcome} role={shownFeedback.error ? 'alert' : 'status'} tabIndex={-1} {...target}
+      {shownFeedback && !picking && tab !== null && <p ref={outcome} role={shownFeedback.error ? 'alert' : 'status'} tabIndex={-1} {...target}
         className={`${styles.notice} ${shownFeedback.error ? styles.error : styles.success}`}>{shownFeedback.text}</p>}
       {busy && <p role="status" className={styles.notice}>{busyText}</p>}
       {banner()}
-      {tab === 'regular' ? children : <div className={styles.panel}>
+      {tab === null || tab === 'regular' ? children : <div className={styles.panel}>
         {deep ? <DeepSchedule owner={owner} gateway={gateway} partySlot={parties?.read.party?.slotIndex} nowMs={nowMs} slot={slot} clock={clock}
           refresh={async () => { await Promise.all([refreshOwner(), refreshCalendar()]); }} onBack={() => { setDeep(false); restoreOpener(); }} onWatch={onWatchDeep}
           hardMode={hardMode} preparation={preparation('deep')} />
+          : picking ? cardPicker()
           : picker ? <>
             {/* Distinct keys: the picker and panel headings share a position, and a reused node kept focus after Escape. */}
             <h2 key="picker-heading" ref={heading} tabIndex={-1}>{dayPicker ? 'Change this slot' : `Choose ${picker.phase} activity`}</h2>
@@ -519,7 +643,7 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
             <PanelFooter><div className={styles.actions}>
               {dayPicker ? <button type="button" className="primary-button" disabled={retryingSlot ? retryingSlot.choice === null : !pickerAllowed || !pickerChoiceAllowed}
                 aria-disabled={busy || undefined} onClick={() => saveSlot(picker.choice)}>Save this change</button>
-                : <button type="button" className="primary-button" disabled={!pickerChoiceAllowed} onClick={chooseActivity}>Use activity</button>}
+                : <button type="button" className="primary-button" disabled={!pickerChoiceAllowed} onClick={() => chooseActivity()}>Use activity</button>}
               {dayPicker && picker.pinned && <button type="button" disabled={retryingSlot ? retryingSlot.choice !== null : !pickerAllowed} aria-disabled={busy || undefined}
                 onClick={() => saveSlot(null)}>{clearLabel(picker.rotationDay)}</button>}
               <button type="button" disabled={busy} onClick={closePicker}>Cancel</button>

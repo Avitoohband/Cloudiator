@@ -27,7 +27,7 @@ vi.mock('react', async original => {
 });
 afterEach(() => { hooks.reset(); mode.runtime = false; mode.context = null; vi.unstubAllGlobals(); });
 
-type Props = { children?: ReactNode; value?: unknown; 'aria-label'?: string; 'data-rail-hidden'?: string; 'data-menu-close'?: string;
+type Props = { children?: ReactNode; value?: unknown; 'aria-label'?: string; 'data-rail-hidden'?: string; 'data-menu-close'?: string; 'data-header-facts'?: string;
   'data-testid'?: string; onClick?(): void; onKeyDown?(event: unknown): void };
 function elements(node: ReactNode): ReactElement<Props>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
@@ -107,6 +107,36 @@ it('chrome_swaps_header_and_hides_rail', () => {
   expect(escapes).toBe(1);
   expect(fresh.preventDefault).toHaveBeenCalled();
   expect(fresh.stopPropagation).toHaveBeenCalled();
+});
+
+it('chrome_extra_hides_header_facts', () => {
+  // Task 5 (the controller's ruling on Task 4's M4): a panel view that puts its own line in the header (the picker's phase switch with
+  // level and stamina) hides the menu's figures, so the header never says them twice; without an extra, the facts stay.
+  mode.runtime = true;
+  const facts = [{ label: 'Level', value: '22' }, { label: 'Stamina', value: '80 / 100' }];
+  // As above: the first pass sets the chrome in the panel's effect, the second draws the header with it.
+  const draw = (chrome: MenuChrome) => {
+    function Panel() { useMenuChrome(chrome); return null; }
+    const pass = () => {
+      hooks.start();
+      const tree = elements(MenuSurface({ menu: MENUS[1], open: true, facts, onClose() {}, children: createElement(Panel) }));
+      const provider = tree.find(node => node.type === MenuChromeContext || node.type === MenuChromeContext.Provider);
+      mode.context = provider?.props.value ?? null;
+      Panel();
+      hooks.flush();
+      return tree;
+    };
+    pass();
+    return pass();
+  };
+  const base = { title: 'Choose an activity', subtitle: 'Schedule · Regular', back: { label: 'Back to schedule', onBack() {} }, onEscape() {} };
+  const plain = draw(base);
+  expect(textOf(plain.find(node => node.props['data-testid'] === 'menu-title'))).toBe('Choose an activity');
+  expect(plain.some(node => node.props['data-header-facts'] !== undefined)).toBe(true);
+  hooks.reset();
+  const withExtra = draw({ ...base, extra: createElement('p', null, 'Level 22 · Stamina 80 / 100') });
+  expect(textOf(withExtra[0])).toContain('Level 22 · Stamina 80 / 100');
+  expect(withExtra.some(node => node.props['data-header-facts'] !== undefined)).toBe(false);
 });
 
 it('card_gradient_is_a_shared_token', () => {

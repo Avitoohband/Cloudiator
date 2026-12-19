@@ -6,6 +6,7 @@ import type { RaidBooking, RaidsCommand } from '../../supabase/functions/_shared
 import { ownerFixture } from '../fixtures/domain';
 import { expect, type BrowserContext, type Page } from './fixtures';
 import { SLOT_MS, emptyWorld, routeLiveReads, seedSession } from './live-routes';
+import { sectionStrip, sectionTab } from './section-helpers';
 
 // The live Schedule's rotation transport for the rotation and schedule-switch specs: a player's rotation read and the rotation
 // commands, answered as `public.rotation_command` does (a switch the plan's state does not allow is a conflict).
@@ -38,11 +39,12 @@ const cycle = (day: number) => (day - 1) % PHASES.length + 1;
 export async function rotationsFixture(context: BrowserContext, { level = 25, active = false, todayDay = 1, saved: hasSaved = false, pending: waiting,
   booked = false, raid = false, hard = false, afternoon, partyBooked = false }: RotationsOptions = {}) {
   const user = await seedSession(context);
-  const runningSlot = MORNING + (booked || raid ? 1 : 0);
+  /** The slot the calendar says is running; `setRunning` moves it (a calendar refresh after a slot started), the clock stays. */
+  let runningSlot = MORNING + (booked || raid ? 1 : 0);
   const world = emptyWorld(runningSlot * SLOT_MS + 5 * 60_000);
   const owner = { ...structuredClone(ownerFixture), schedule: FALLBACK, processedSlotIndex: runningSlot, rotationVersion: 0,
     progression: { ...ownerFixture.progression, level } };
-  await routeLiveReads(context, { world, rulesVersion: 'v4', owner, ownerAccountId: user.id, serverNowMs: () => world.serverNowMs });
+  const live = await routeLiveReads(context, { world, rulesVersion: 'v4', owner, ownerAccountId: user.id, serverNowMs: () => world.serverNowMs });
   const commands: RotationCommand[] = [];
   let version = 0;
   let current: RotationDays | null = active ? ROTATION : null;
@@ -54,6 +56,8 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
   let loseAnswer = false;
   /** The next switch with this intent is refused with this code, unapplied (a busy or unreachable world). */
   let failing: { intent: string; code: string } | null = null;
+  /** 2.0.4 part 3 (Task 5): the next day plan change is refused, unapplied: a 503 with this code, or a conflict. */
+  let failingSlot: 'conflict' | string | null = null;
   const receipts = new Map<string, unknown>();
   const pins = new Map<number, ActivityChoice>();
   const bookedSlot = MORNING + 4;
@@ -138,6 +142,11 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
     commands.push(command);
     const prior = receipts.get(command.operationId);
     if (prior) return answer(prior);
+    if (failingSlot && command.kind === 'set-day-override') {
+      const code = failingSlot;
+      failingSlot = null;
+      return code === 'conflict' ? answer({ ok: false, code }, 409) : answer({ ok: false, code }, 503);
+    }
     expect(command.expectedVersion).toBe(version);
     if (command.kind === 'set-rotation-enabled') {
       expect(command.effectiveSlot).toBe(NEXT_MORNING);
@@ -173,14 +182,22 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
   await Promise.all(context.pages().map(page => page.route(endpoint, intercept)));
   return { commands, cancelledRaids, createdParties, friend, conflictNext: () => { conflict = true; }, loseNext: () => { loseAnswer = true; },
     failNext: (intent: Extract<RotationCommand, { kind: 'set-rotation-enabled' }>['intent'], code = 'unavailable') => { failing = { intent, code }; },
+    /** The next `set-day-override` is answered 503 with `code` (`'unavailable'`), or 409 for `'conflict'`; nothing is applied. */
+    failSlotNext: (code = 'unavailable') => { failingSlot = code; },
+    /** The calendar's running slot from now on (the next read says so; the clock does not move). */
+    setRunning: (slot: number) => { runningSlot = slot; },
+    /** The live transport and the owner it serves, for a background owner read (`live.setOwner`, then a new world revision). */
+    live, owner, world,
     /** The switch commands sent, by intent, and the saves. */
     sent: () => commands.map(command => command.kind === 'set-rotation-enabled' ? command.intent : command.kind) };
 }
 
 export const section = (page: Page, phase: Phase) => page.getByRole('article', { name: new RegExp(`^${phase}$`, 'i') });
-export const navigation = (page: Page) => page.getByRole('group', { name: 'Schedule', exact: true });
-/** A Schedule tab by its name; its badge ("In use", "From 7:00 AM", "Level 5") follows the name. */
-export const tab = (page: Page, name: 'Regular schedule' | 'Rotation' | 'Day plans') => navigation(page).getByRole('button', { name: new RegExp(`^${name}`) });
+/** 2.0.4 part 3: the Schedule's section tabs (`SectionStrip`, the `nav` named "Sections"). */
+export const navigation = (page: Page) => sectionStrip(page.getByRole('dialog', { name: 'Schedule', exact: true }));
+/** A Schedule section tab by its name; its mark ("In use", "From 7:00 AM", "Level 5") is the tab's accessible description. */
+export const tab = (page: Page, name: 'Regular schedule' | 'Rotation' | 'Day plans' | 'Requirements') =>
+  sectionTab(page.getByRole('dialog', { name: 'Schedule', exact: true }), name);
 // Scoped to the Schedule window: the camp's menu rail has its own Arena button.
 export const button = (page: Page, name: string) => page.getByRole('dialog', { name: 'Schedule', exact: true }).getByRole('button', { name, exact: true });
 

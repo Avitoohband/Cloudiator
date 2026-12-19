@@ -1,6 +1,7 @@
 import { noHorizontalScroll } from './a11y-helpers';
 import { expect, test } from './fixtures';
 import { FALLBACK, MORNING, PHASES, REST, ROTATION, button, morningText, rotationsFixture, section, tab } from './rotations-fixture';
+import { openCard } from './schedule-helpers';
 import { openMenu, quietArrivals } from './shell-helpers';
 import { storeClock } from './slot-time';
 
@@ -22,7 +23,7 @@ test.describe('live Schedule rotations', () => {
     await tab(page, 'Day plans').click();
     await expect(schedule.getByText('Day plans unlock at level 5: change one slot of a coming day without changing your plan.')).toBeVisible();
     await expect(button(page, 'Change once')).toHaveCount(0);
-    await expect(schedule.getByRole('button', { name: 'Morning activity' })).toBeEnabled();
+    await expect(schedule.getByRole('button', { name: 'Edit Morning activity', exact: true })).toBeEnabled();
     expect(fixture.commands).toHaveLength(0);
   });
 
@@ -32,19 +33,20 @@ test.describe('live Schedule rotations', () => {
     const schedule = await openMenu(page, 'Schedule');
     const challenge = schedule.getByRole('checkbox', { name: 'Party challenge', exact: true });
     const label = challenge.locator('..');
-    const cistern = schedule.getByRole('button', { name: /Siltgate Cistern/ });
 
     await tab(page, 'Day plans').click();
     const change = section(page, 'afternoon').getByRole('button', { name: 'Change once Afternoon' });
     await change.click();
-    await cistern.click();
+    await openCard(schedule, 'Siltgate Cistern');
     await expect(label).toHaveText('Party challenge', { useInnerText: true });
 
+    // 2.0.4 part 3: the picker's Escape ladder, big card to tiles, then tiles to the Day plans slot.
     await challenge.press('Escape');
+    await page.keyboard.press('Escape');
     await expect(change).toBeFocused();
     await tab(page, 'Regular schedule').click();
-    await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
-    await cistern.click();
+    await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
+    await openCard(schedule, 'Siltgate Cistern');
     await expect(label).toHaveText('Party challenge', { useInnerText: true });
   });
 
@@ -55,7 +57,7 @@ test.describe('live Schedule rotations', () => {
     await tab(page, 'Day plans').click();
     const afternoon = section(page, 'afternoon');
     await afternoon.getByRole('button', { name: 'Change once Afternoon' }).click();
-    await schedule.getByRole('button', { name: /Siltgate Cistern/ }).click();
+    await openCard(schedule, 'Siltgate Cistern');
     await schedule.getByRole('radio', { name: 'Hard', exact: true }).check();
     await schedule.getByRole('checkbox', { name: 'Party challenge', exact: true }).check();
     await schedule.getByRole('button', { name: 'Preparation', exact: true }).click();
@@ -77,18 +79,20 @@ test.describe('live Schedule rotations', () => {
     const fixture = await rotationsFixture(context);
     await storeClock(context, '12');
     await page.goto('/game/');
-    await openMenu(page, 'Schedule');
+    const schedule = await openMenu(page, 'Schedule');
     await tab(page, 'Rotation').click();
     await button(page, 'Create rotation').click();
     await button(page, 'Day 2').click();
     const editEvening = section(page, 'evening').getByRole('button', { name: 'Edit Evening' });
     await editEvening.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Choose evening activity' })).toBeFocused();
+    // 2.0.4 part 3: the picker takes the window ("Choose an activity", the rotation day), and Escape from its tiles goes back.
+    await expect(schedule.getByTestId('menu-title')).toHaveText('Choose an activity');
+    await expect(schedule.getByText('Schedule · Rotation · Day 2', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(editEvening).toBeFocused();
     await editEvening.click();
-    await button(page, 'Arena').click();
+    await openCard(schedule, 'Arena');
     await button(page, 'Use activity').click();
     await button(page, 'Day 1').click();
     await expect(section(page, 'evening')).toContainText('Rest');
@@ -98,7 +102,7 @@ test.describe('live Schedule rotations', () => {
     // A brand-new rotation saved on the Regular schedule starts by itself the next game morning (Avi, 2026-12-06).
     const next = await morningText(page);
     await expect(page.getByRole('status').filter({ hasText: `Your rotation starts the next game morning, ${next.full}, with Day 1.` })).toBeVisible();
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName(`Rotation From ${next.time}`);
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription(`From ${next.time}`);
     expect(fixture.commands).toEqual([expect.objectContaining({ kind: 'save-rotation', expectedVersion: 0,
       effectiveSlot: MORNING + 3, days: [FALLBACK, { ...FALLBACK, evening: { kind: 'arena' } }, FALLBACK] })]);
     await page.reload();
@@ -122,12 +126,15 @@ test.describe('live Schedule rotations', () => {
     await expect(section(page, 'afternoon').getByRole('button', { name: 'The Deep' })).toBeVisible();
     await expect(section(page, 'afternoon').getByRole('button', { name: /Change once/ })).toHaveCount(0);
     await section(page, 'evening').getByRole('button', { name: /Change once/ }).click();
-    await button(page, 'Rest').click();
+    const schedule = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    await openCard(schedule, 'Rest');
     await button(page, 'Save this change').click();
     await expect(page.getByText('Change saved for this slot only.', { exact: true })).toBeVisible();
     // The rotation runs (today is Day 1), so the next game day's evening comes from Rotation day 2, not the Regular schedule.
     await expect(section(page, 'evening')).toContainText('Replaces Arena (Rotation day 2)');
     await section(page, 'evening').getByRole('button', { name: 'Edit Evening' }).click();
+    // Clear change sits in the big card's action bar, beside Save this change.
+    await openCard(schedule, 'Rest');
     await button(page, 'Use Rotation day 2').click();
     await expect(page.getByText('This slot is back on Rotation day 2.', { exact: true })).toBeVisible();
     await expect(section(page, 'evening')).not.toContainText('Replaces Arena');
@@ -317,17 +324,20 @@ test.describe('live Schedule rotations', () => {
     await openMenu(page, 'Schedule');
     await tab(page, 'Day plans').click();
     await section(page, 'evening').getByRole('button', { name: /Change once/ }).click();
-    await button(page, 'Arena').click();
+    const schedule = page.getByRole('dialog', { name: 'Schedule', exact: true });
+    await openCard(schedule, 'Arena');
     await button(page, 'Save this change').click();
     await expect(page.getByText('Change saved for this slot only.', { exact: true })).toBeVisible();
 
     await section(page, 'evening').getByRole('button', { name: 'Edit Evening' }).click();
-    await button(page, 'Training').click();
+    await openCard(schedule, 'Training');
     fixture.loseNext();
     await button(page, 'Save this change').click();
-    await expect(page.getByText('This change could not be confirmed. Retry to confirm the same request.', { exact: true })).toBeVisible();
-    await expect(button(page, 'Use Rotation day 1')).toBeDisabled();
-    await button(page, 'Save this change').click();
+    // 2.0.4 part 3: the card's status line says the change was not confirmed, and its button resends the same command; Clear change
+    // is not offered while a change waits to be confirmed.
+    await expect(schedule.locator('[data-picker-bar]').getByRole('status')).toHaveText('Couldn’t confirm this change. Try again.');
+    await expect(button(page, 'Use Rotation day 1')).toHaveCount(0);
+    await button(page, 'Try again').click();
     await expect(page.getByText('Change saved for this slot only.', { exact: true })).toBeVisible();
     expect(fixture.commands[2]).toEqual(fixture.commands[1]);
   });

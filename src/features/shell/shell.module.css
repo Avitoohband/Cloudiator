@@ -1160,6 +1160,16 @@ html body .shell :where(:focus-visible) {
     display: none;
   }
 
+  /* A panel view's header line (2.0.4 part 3 Task 5 ruling: the picker's phase switch and level): the head wraps, and the line's parts
+     join its rows (the picker puts its switch on a row of its own). */
+  .head:has(> .headExtra) {
+    flex-wrap: wrap;
+  }
+
+  .headExtra {
+    display: contents;
+  }
+
   .burger {
     position: absolute;
     left: 12px;

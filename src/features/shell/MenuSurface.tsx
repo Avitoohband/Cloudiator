@@ -90,7 +90,8 @@ export function MenuSurface({ menu, open, covered = false, paged = false, facts 
             <p className={styles.title} data-testid="menu-title">{chrome ? chrome.title : menu.label}</p>
           </div>
           {chrome?.extra !== undefined && <div className={styles.headExtra}>{chrome.extra}</div>}
-          {facts.length > 0 && <div className={styles.facts} data-header-facts="">
+          {/* A panel view with its own header line (the picker's level and stamina) hides the menu's figures: never said twice. */}
+          {facts.length > 0 && chrome?.extra === undefined && <div className={styles.facts} data-header-facts="">
             {facts.map(fact => <p key={fact.label} className={styles.fact}><small>{fact.label}</small> <b>{fact.value}</b></p>)}
           </div>}
           <div className={styles.headActions}>

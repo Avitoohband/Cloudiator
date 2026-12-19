@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityChoice, DayScheduleValue, GameCommand, Phase, Schedule } from '@contracts/commands';
 import type { HardModeState } from '@contracts/hard-mode';
 import type { OwnerState } from '@contracts/reads';
@@ -13,6 +13,8 @@ import type { Rules } from '@domain/types';
 import type { GameGateway } from '../../lib/api/gateway';
 import type { DisplayClock } from '../../game/display-clock';
 import { useClockMode } from '../../lib/clock-setting';
+import { timeOfDay } from '../../lib/time-format';
+import { SectionStrip, type Section } from '../paging/SectionPager';
 import { useOutcomeFocus } from '../shell/focus-lost';
 import type { ScheduleParties, PartyEntry } from '../dungeon/DungeonPartyPanel';
 import { afternoonText, dungeonName, partyInviteText } from '../dungeon/party-text';
@@ -31,13 +33,18 @@ import { AtlasIcon } from '../shops/ShopArt';
 import { DeepSchedule } from './DeepSchedule';
 import { utcWeekStartMs } from './deep-schedule-state';
 import { HARD_CHALLENGE_HINT, HARD_DUNGEON_LOCK, HARD_REST_NOTICE, HardDifficulty, HardDungeonDetails } from './HardDifficulty';
-import { PvePicker } from './PvePicker';
 import { PvePreparation } from './PvePreparation';
 import styles from './PvePicker.module.css';
 import { slotTimeText } from './slot-time';
 import { trainingLimitWarning, trainingRoom } from './training-cap';
 import { useMinuteNow } from './use-minute-now';
-import { RotationsPanel } from './RotationsPanel';
+import { RotationsPanel, planMark, type PlanTab } from './RotationsPanel';
+import { ActivityPicture } from './cards/ActivityPicture';
+import { activityCards, choiceCard, deepTileDepth, pictureKey, type CardKey } from './cards/activity-cards';
+import type { PickerApply } from './cards/ActivityPicker';
+import type { PickerPlan } from './cards/card-offers';
+import { RequirementsSection } from './RequirementsSection';
+import { SchedulePicker, scrollParent } from './SchedulePicker';
 
 const sameChoice = (a: ActivityChoice, b: ActivityChoice) => choiceKey(a) === choiceKey(b);
 type Edit = Extract<GameCommand, { kind: 'edit-day-schedule' }>;
@@ -49,6 +56,29 @@ const TICK_MS = 1000;
  * field is not invalid.
  */
 const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited', 'action-limit'];
+const PHASE_NAME = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' } as const;
+
+/**
+ * 2.0.4 part 3 (design Decision 4): the Schedule page's sections under rules v4, in the mockup's order. The panel shows the ones the
+ * owner's data allows: Day plans and Rotation need the rotation read (`rotations.read.available`). Parties (which needs `parties`)
+ * comes with Task 6.
+ */
+export const SCHEDULE_SECTIONS: readonly Section[] = [
+  { id: 'regular', name: 'Regular schedule', short: 'Regular' },
+  { id: 'days', name: 'Day plans' },
+  { id: 'rotation', name: 'Rotation' },
+  { id: 'requirements', name: 'Requirements' },
+];
+type SectionId = 'regular' | 'days' | 'rotation' | 'requirements';
+const planTab = (id: SectionId): PlanTab | null => id === 'requirements' ? null : id;
+/** The Regular schedule's phase switch: every part can change (its next occurrence). */
+const PICKER_PHASES = PHASES.map(phase => ({ phase, disabled: null }));
+type Picker = { plan: PickerPlan; phase: Phase; start: { key: CardKey | null; big: boolean }; returnTo: string };
+/** The draft after a new saved version arrives while the picker is open: the parts the player changed stay, the others take the new version. */
+const rebase = (draft: Schedule, base: Schedule, latest: Schedule): Schedule =>
+  ({ morning: sameChoice(draft.morning, base.morning) ? latest.morning : draft.morning,
+    afternoon: sameChoice(draft.afternoon, base.afternoon) ? latest.afternoon : draft.afternoon,
+    evening: sameChoice(draft.evening, base.evening) ? latest.evening : draft.evening });
 
 /**
  * The Regular schedule: the whole day is one draft (a choice for each part), saved with one button as one command that the
@@ -65,12 +95,14 @@ const NOT_THE_CHOICE = ['processing', 'conflict', 'unavailable', 'rate-limited',
  * how far the point cap lets Training go, Arena says tournament entry is free, a Rest's number allows for the daily Training limit, and a
  * v2 draft holding any Training shows the generic daily-limit warning before Save, which describes Save and never blocks it.
  */
-export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onOpenBattlePlan, onWatchDeep, deepRequest = 0,
-  raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments }: {
+export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1, parties, onOpenRoles, onOpenBattlePlan, onOpenPotions, onWatchDeep,
+  deepRequest = 0, raids, onWatchRaid, onOpenHome, raidRequest = 0, rotations, onTournaments }: {
   owner: OwnerState; gateway: GameGateway; refresh(): Promise<void>; clock: DisplayClock;
   parties?: ScheduleParties;
   onOpenRoles?(opener: HTMLElement): void;
   onOpenBattlePlan?(): void;
+  /** Opens My gladiator on its Potions section (the Requirements section's link). */
+  onOpenPotions?(): void;
   onWatchDeep?: (id: string) => void;
   onTournaments?: () => void;
   rotations?: { read: ScheduleRotationsRead | null; refresh(minimumVersion?: number): Promise<ScheduleRotationsRead | null> };
@@ -86,12 +118,16 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   /** Whether the server refused the day's choices (not a retry or a reload answering a conflict): the changed parts are then marked invalid. */
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState<Phase | null>(null);
+  /** 2.0.4 part 3: the activity picker open on a Regular schedule part (rules v4), and where the focus goes back to. */
+  const [picker, setPicker] = useState<Picker | null>(null);
+  /** The section shown (rules v4); null until the rotation read decides the opening one (the plan in use). */
+  const [section, setSection] = useState<SectionId | null>(null);
+  const showPlan = useCallback((tab: PlanTab) => setSection(tab), []);
   const [deep, setDeep] = useState(deepRequest > 0);
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [raidPage, setRaidPage] = useState<{ tab: RaidTab; openerId?: string; dateId?: string } | null>(raidRequest > 0 ? { tab: 'quest' } : null);
-  useEffect(() => { if (deepRequest) { setPicking(null); setDeep(true); setRaidPage(null); } }, [deepRequest]);
-  useEffect(() => { if (raidRequest) { setDeep(false); setPicking(null); setRaidPage({ tab: 'quest' }); } }, [raidRequest]);
+  useEffect(() => { if (deepRequest) { setPicker(null); setSection('regular'); setDeep(true); setRaidPage(null); } }, [deepRequest]);
+  useEffect(() => { if (raidRequest) { setDeep(false); setPicker(null); setRaidPage({ tab: 'quest' }); } }, [raidRequest]);
   const panelId = useId(), outcomeId = `${panelId}-outcome`, noteId = `${panelId}-note`, warningId = `${panelId}-training-limit`;
   /** The shared clock's time to the minute, the "now" every time on this panel is shown against. */
   const nowMs = useMinuteNow(clock);
@@ -101,12 +137,23 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const { outcome, begin, end, target } = useOutcomeFocus(busy);
   /** The slot the shared clock is in; the estimates and the running part depend on nothing else. Null until mounted. */
   const [slot, setSlot] = useState<number | null>(null);
-  const [hardModeRead, setHardModeRead] = useState<{ gladiatorId: string; value: HardModeState } | null>(null);
-  const hardMode = hardModeRead?.gladiatorId === owner.gladiatorId ? hardModeRead.value : null;
+  const [hardModeRead, setHardModeRead] = useState<{ gladiatorId: string; value: HardModeState | 'failed' } | null>(null);
+  const ownHardMode = hardModeRead?.gladiatorId === owner.gladiatorId ? hardModeRead.value : null;
+  const hardMode = ownHardMode === 'failed' ? null : ownHardMode;
+  /** The hard-mode read failed before it ever answered: the picker's dungeon cards say Hard is locked (Normal still schedules). */
+  const hardModeFailed = ownHardMode === 'failed';
   const sending = useRef(false), mounted = useRef(false);
   const attempt = useRef<Edit | null>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const draftVersion = useRef(owner.scheduleVersion);
+  /** The saved day the draft was taken from (a new version while the picker is open is rebased onto it, `rebase`). */
+  const draftBase = useRef(owner.schedule);
+  /** The Rotation panel's tab guard (busy, the level 5 lock), which the section tabs go through. */
+  const navigation = useRef<((tab: PlanTab | null) => boolean) | null>(null);
+  /** The picker's opening (its key: a new opening starts a new picker, a phase switch does not), the body's scroll, the focus after. */
+  const opening = useRef(0);
+  const pickerScroll = useRef<number | null>(null);
+  const focusOnLeave = useRef<string | null>(null);
   /** Keep the conflict explanation through its own reload, then clear it on later background versions. */
   const conflictRefresh = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -123,12 +170,20 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     let current = true;
     void gateway.readHardMode().then(value => {
       if (current) setHardModeRead({ gladiatorId: owner.gladiatorId, value });
-    }, () => { /* Legacy transport can still schedule Normal. */ });
+    }, () => {
+      // Legacy transport can still schedule Normal; the picker's cards say Hard is locked until a read answers.
+      if (current) setHardModeRead(prior => prior?.gladiatorId === owner.gladiatorId && prior.value !== 'failed' ? prior : { gladiatorId: owner.gladiatorId, value: 'failed' });
+    });
     return () => { current = false; };
   }, [gateway, owner.gladiatorId, owner.processedSlotIndex, slot, rules.version]);
   useEffect(() => {
     if (draftVersion.current !== owner.scheduleVersion) {
-      draftVersion.current = owner.scheduleVersion; setDraft(owner.schedule); attempt.current = null;
+      draftVersion.current = owner.scheduleVersion; attempt.current = null;
+      // 2.0.4 part 3: while the picker shows a card for this draft, a new saved version keeps the parts the player changed.
+      const base = draftBase.current;
+      if (picker) setDraft(current => rebase(current, base, owner.schedule));
+      else setDraft(owner.schedule);
+      draftBase.current = owner.schedule;
       if (!conflictRefresh.current) setError('');
       conflictRefresh.current = false; setRefused(false);
       // A save may set its success line in the same render as the refreshed owner. Keep only that version's outcome.
@@ -143,18 +198,57 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   function edit(phase: Phase, choice: ActivityChoice) {
     attempt.current = null; setDraft({ ...draft, [phase]: choice }); setError(''); setMessage(null); setRefused(false);
   }
-  function choose(phase: Phase, choice: ActivityChoice) {
-    if (choice.kind === 'dungeon') {
-      const current = draft[phase], saved = owner.schedule[phase];
-      if (current.kind === 'dungeon' && current.dungeonId === choice.dungeonId) choice = current;
-      else if (saved.kind === 'dungeon' && saved.dungeonId === choice.dungeonId) choice = saved;
-    }
-    edit(phase, choice);
-    if (phase === 'afternoon') setDeep(false);
-  }
   function changeDifficulty(phase: Phase, choice: Extract<ActivityChoice, { kind: 'dungeon' }>, hard: boolean) {
     const { difficulty: _difficulty, ...normal } = choice;
     edit(phase, hard ? { ...normal, difficulty: 'hard' } : normal);
+  }
+  /**
+   * 2.0.4 part 3 (design Decisions 5 and 7): Edit opens the picker on its part, over the slot list (whose scroll is kept for the return);
+   * the picker applies exactly the card on screen with its modes (so not `choose`, which keeps an earlier mode of the same dungeon).
+   */
+  function openPicker(plan: PickerPlan, phase: Phase, start: Picker['start'] = { key: null, big: false }) {
+    pickerScroll.current = scrollParent(document.getElementById(`schedule-${phase}`))?.scrollTop ?? null;
+    opening.current += 1;
+    setSection(current => current ?? 'regular');
+    setPicker({ plan, phase, start, returnTo: `schedule-${phase}` });
+  }
+  /** Leaves the picker: the slot list comes back at its scroll, and the focus goes to the part's Edit (`returnTo`). */
+  function leavePicker() {
+    if (!picker) return;
+    focusOnLeave.current = picker.returnTo;
+    setPicker(null);
+  }
+  useLayoutEffect(() => {
+    if (picker || focusOnLeave.current === null) return;
+    const target = document.getElementById(focusOnLeave.current);
+    focusOnLeave.current = null;
+    const scroller = scrollParent(target);
+    if (scroller && pickerScroll.current !== null) scroller.scrollTop = pickerScroll.current;
+    pickerScroll.current = null;
+    // Always: Back to schedule leaves the focus on the header's button, which becomes × again.
+    target?.focus({ preventScroll: true });
+  }, [picker]);
+  function applyCard(apply: PickerApply, opener: HTMLElement) {
+    if (!picker) return;
+    const { phase } = picker;
+    const key = apply.card.key;
+    if (key === 'deep' && (apply.kind === 'plan-deep' || apply.kind === 'view-booking')) { setDeep(true); leavePicker(); return; }
+    if ((key === 'ironwake-redoubt' || key === 'cinder-aerie') && ['choose-solo', 'choose-party', 'view-booking'].includes(apply.kind)) {
+      // The raids keep today's routes until Task 6: their own schedule, whose Back returns to the afternoon's Edit.
+      setDeep(false); setPicker(null); setRaidPage({ tab: key === 'cinder-aerie' ? 'dungeon' : 'raids' });
+      return;
+    }
+    const choice = apply.choice;
+    // A next-afternoon dungeon's Choose party: the party picker for the card's dungeon and modes; the focus comes back to the button.
+    if (apply.kind === 'choose-party' && choice?.kind === 'dungeon') {
+      parties?.open({ kind: 'pick', dungeonId: choice.dungeonId, slotIndex: parties.read.slotIndex,
+        ...(choice.dungeonMode === 'challenge' ? { dungeonMode: 'challenge' } : {}), ...(choice.difficulty === 'hard' ? { difficulty: 'hard' } : {}) }, opener);
+      return;
+    }
+    if (apply.kind !== 'use' || !choice) return;
+    edit(phase, choice);
+    if (phase === 'afternoon') setDeep(false);
+    leavePicker();
   }
   function undo() {
     if (sending.current) return;
@@ -213,6 +307,11 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
   const verdicts = useMemo(() => partVerdicts({ nowMs: slot === null ? Number.NaN : slotStart, owner, day: draft, costs, rules, tournamentOptIn: owner.tournamentOptIn,
     potions: autoPotionsOf(owner) }),
     [slot, slotStart, owner, draft, costs, rules]);
+  const pickerPhase = picker?.phase ?? null;
+  /** The picker's forecast (design Decision 8): the draft day with the picker's part replaced by a card's choice. */
+  const regularForecast = useMemo(() => pickerPhase === null ? null : (choice: ActivityChoice) => partVerdicts({
+    nowMs: slot === null ? Number.NaN : slotStart, owner, day: { ...draft, [pickerPhase]: choice }, costs, rules, tournamentOptIn: owner.tournamentOptIn,
+    potions: autoPotionsOf(owner) })[pickerPhase], [pickerPhase, slot, slotStart, owner, draft, costs, rules]);
   /** Patch 1.9 Task 29: the part running now when it rests instead of its plan (the owner's own activity row says what was planned and why). */
   const rested = useRunningRest(gateway, owner, slot);
   const activity = owner.currentActivity;
@@ -284,12 +383,19 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
         (opener ?? document.getElementById(raidPage.dateId ?? 'schedule-afternoon'))?.focus({ preventScroll: true });
       });
     }} /> : null;
+  const modern = rules.version === 'v4';
+  /** A part's picture: its choice's card (2.0.4 part 3, rules v4 only); a choice with no card (an older save) shows its key, as missing art. */
+  const slotPicture = (choice: ActivityChoice) => {
+    const key = choiceCard(choice), card = activityCards(rules).find(candidate => candidate.key === key);
+    return card ? pictureKey(card, deepTileDepth(level, null)) : key;
+  };
   const daily = <div className="planning-form">
-    <h2>Regular schedule</h2>
+    {/* Under rules v4 the section tabs' heading names the section. */}
+    {!modern && <h2>Regular schedule</h2>}
     <p className="muted">Edits apply to the next occurrence that has not started. Your current activity continues.</p>
     {running && <p role="note" className="schedule-running">{hardRested ? HARD_REST_NOTICE
       : truth ? truth.notice : runningNotice(running, nextPhaseStart(running.phase, slotStart), nowMs, clockMode)}</p>}
-    <div className="schedule-grid">{PHASES.map((phase, index) => {
+    <div className="schedule-grid" data-cards={modern ? '' : undefined}>{PHASES.map((phase, index) => {
       const isRunning = running?.phase === phase;
       const arena = arenaNote(phase, rules), dungeon = dungeonNote(phase, rules);
       const arenaLine = `${panelId}-${phase}-note`, dungeonLine = `${panelId}-${phase}-dungeon`, hintLine = `${panelId}-${phase}-hint`, markLine = `${panelId}-${phase}-mark`;
@@ -307,20 +413,26 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
       // Keep all dungeons after the expeditions, including locked expeditions.
       options.sort((a, b) => Number(a.choice.kind === 'dungeon') - Number(b.choice.kind === 'dungeon'));
       const picked = draft[phase];
-      const modern = rules.version === 'v4';
       const challenge = modern && !showingDeep && picked.kind === 'dungeon' && (destination(picked)?.requiredLevel ?? 0) > 12;
       const hard = picked.kind === 'dungeon' && picked.difficulty === 'hard';
       const saved = owner.schedule[phase];
       const savedHard = picked.kind === 'dungeon' && saved.kind === 'dungeon' && saved.dungeonId === picked.dungeonId && saved.difficulty === 'hard';
       const described = [arena ? arenaLine : '', dungeon ? dungeonLine : '', advice ? adviceLine : '', hintLine, mark ? markLine : '', marked && outcomeShown ? outcomeShown : ''].filter(Boolean).join(' ');
       const xpHint = modern ? expeditionXpHint(picked, rules) : null;
-      return <article className={`schedule-slot slot-${index}`} key={phase} data-running={isRunning ? '' : undefined}>
+      return <article className={`schedule-slot slot-${index}`} key={phase} data-slot={phase} data-running={isRunning ? '' : undefined}>
         <div className="slot-head"><h3>{phase}</h3>{isRunning && <span className="running-badge">Running now</span>}</div>
         {isRunning && truth && <div className="running-truth" data-testid="running-truth">
           <p className="running-what">{truth.lines.what}<span className="running-instead">{truth.lines.instead}</span></p>
           <p className="running-planned">{truth.lines.planned}</p>
         </div>}
-        <label htmlFor={`schedule-${phase}`}>{phase} activity</label>
+        {/* 2.0.4 part 3 (design Decision 4): under rules v4 the part shows its activity's picture and name, and Edit opens the picker
+            (the old opener's id, for the focus to come back to; its name says the part). */}
+        {modern ? <div className="slot-pick">
+          <span className="slot-picture"><ActivityPicture pictureKey={slotPicture(picked)} locked={false} size="tile" /></span>
+          <p className="slot-choice"><span>{phase} activity</span><strong>{choiceLabel(picked)}</strong></p>
+          <button type="button" id={`schedule-${phase}`} className="outline-button" aria-label={`Edit ${PHASE_NAME[phase]} activity`} disabled={busy}
+            aria-invalid={marked || undefined} aria-describedby={described} onClick={() => openPicker('regular', phase)}>Edit</button>
+        </div> : <label htmlFor={`schedule-${phase}`}>{phase} activity</label>}
         {modern && phase === 'afternoon' && raidBooking && <div className="slot-booked" data-testid="afternoon-booked">
           <div><strong>{raidName(raidBooking.content)} · Booked</strong>
             {raidParty && parties && <button type="button" data-party-trigger="" onClick={event => parties.open({ kind: 'roster',
@@ -329,14 +441,7 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
           <small>{afternoonText(raidBooking.slotIndex, nowMs, clockMode)} · replaces {raidBooking.content === 'ironwake-redoubt'
             ? 'your afternoon and evening' : choiceLabel(owner.schedule.afternoon)} once</small>
         </div>}
-        {modern ? <PvePicker phase={phase} selected={picked} options={options} busy={busy} open={picking === phase}
-          setOpen={isOpen => setPicking(current => isOpen ? phase : current === phase ? null : current)}
-          onChoose={choice => choose(phase, choice)}
-          selectDeep={phase === 'afternoon' ? () => setDeep(true) : undefined}
-          selectRaids={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'raids' }); } : undefined}
-          selectAerie={phase === 'afternoon' && raids ? () => { setDeep(false); setRaidPage({ tab: 'dungeon' }); } : undefined}
-          aria-invalid={marked || undefined} aria-describedby={described} />
-          : <select id={`schedule-${phase}`} value={choiceKey(picked)} disabled={busy} onChange={event => {
+        {!modern && <select id={`schedule-${phase}`} value={choiceKey(picked)} disabled={busy} onChange={event => {
           const choice = choiceOf(event.target.value, rules);
           if (choice) edit(phase, choice);
         }}
@@ -392,11 +497,46 @@ export function SchedulePanel({ owner, gateway, refresh, clock, rules = RULES_V1
     </div>
     <p id={noteId} className="muted">One save for the whole day: all three parts are saved together, or none is.</p>
   </div>;
-  if (!rotations?.read?.available) return raidView ?? daily;
-  return <RotationsPanel read={rotations.read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
+  const read = rotations?.read?.available ? rotations.read : null;
+  // The opening section, once the rotation read says which plan is in use (a choice of the player's is never replaced).
+  if (section === null && read) setSection(read.unlocked && read.active && deepRequest === 0 ? 'rotation' : 'regular');
+  const sections = SCHEDULE_SECTIONS.filter(entry => entry.id === 'regular' || (entry.id === 'requirements' ? modern : read !== null))
+    .map(entry => {
+      const mark = read && entry.id !== 'requirements' ? planMark(entry.id as PlanTab, read, rules, clockMode) : null;
+      return mark ? { ...entry, mark } : entry;
+    });
+  const shown: SectionId = sections.some(entry => entry.id === section) ? section as SectionId : 'regular';
+  const go = (index: number) => {
+    const id = sections[index]?.id as SectionId | undefined;
+    if (!id || id === shown) return;
+    if (navigation.current && !navigation.current(planTab(id))) return;
+    setDeep(false); setSection(id);
+  };
+  const strip = modern || read ? <SectionStrip sections={sections} index={sections.findIndex(entry => entry.id === shown)} onGo={go} /> : null;
+  /** The Regular schedule's part, as the picker shows it: the status line's slot ("Afternoon · 4:20 AM · Regular schedule"). */
+  const regularSlot = (phase: Phase) => [PHASE_NAME[phase], slot === null ? '' : timeOfDay(nextPhaseStart(phase, slotStart), clockMode), 'Regular schedule']
+    .filter(Boolean).join(' · ');
+  const regularPicker = picker && <SchedulePicker key={opening.current} plan={picker.plan} source="Regular" phase={picker.phase}
+    phases={PICKER_PHASES} onPhase={phase => { setPicker({ ...picker, phase, returnTo: `schedule-${phase}` }); }}
+    owner={owner} rules={rules} clock={clockMode} current={draft[picker.phase]}
+    booked={picker.phase === 'afternoon' && raidBooking ? raidBooking.content : null}
+    nextAfternoon={picker.phase === 'afternoon'} bookings={{ deep: !!gateway.deep, raids: !!raids && !!onWatchRaid }}
+    hardMode={hardMode} hardModeFailed={hardModeFailed}
+    bonusUsed={slot !== null && !!hardMode && utcWeekStartMs(nextPhaseStart(picker.phase, slotStart)) === hardMode.dungeonBonusWeekStartMs}
+    forecast={regularForecast} slot={regularSlot(picker.phase)} retrying={() => false} clearLabel={null} closed={null}
+    raidEnd={slot === null ? null : timeOfDay(nextPhaseStart('afternoon', slotStart) + 2 * SLOT_MS, clockMode)}
+    preparationOpen={preparationOpen} onPreparation={() => setPreparationOpen(value => !value)} onOpenBattlePlan={onOpenBattlePlan}
+    start={picker.start} onApply={applyCard} onLeave={leavePicker} />;
+  const requirements = <RequirementsSection onOpenRoles={onOpenRoles} onOpenBattlePlan={onOpenBattlePlan} onOpenPotions={onOpenPotions}
+    onOpenHome={onOpenHome} onTournaments={onTournaments} />;
+  const body = shown === 'requirements' ? requirements : regularPicker || daily;
+  if (!read || !rotations) return raidView ?? (modern ? <>{!picker && strip}{body}</> : daily);
+  return <RotationsPanel read={read} refreshCalendar={rotations.refresh} refreshOwner={refresh} owner={owner} gateway={gateway}
     rules={rules} clock={clockMode} nowMs={nowMs} slot={slot} costs={costs} parties={parties} deepRequest={deepRequest}
-    onWatchDeep={onWatchDeep} onTournaments={onTournaments} hardMode={hardMode} onOpenBattlePlan={onOpenBattlePlan} raidView={raidView}
+    onWatchDeep={onWatchDeep} onTournaments={onTournaments} hardMode={hardMode} hardModeFailed={hardModeFailed} onOpenBattlePlan={onOpenBattlePlan}
+    raidView={raidView} tab={picker || shown === 'requirements' ? null : planTab(shown)} onTab={showPlan} navigation={navigation}
+    strip={picker ? null : strip}
     raidManagement={raids && onWatchRaid ? { booking: raids.read?.booking ?? null, activeActivityId: raids.read?.activeActivityId ?? null,
       open: (content, openerId, dateId) => setRaidPage({ tab: content === 'ironwake-redoubt' ? 'raids' : 'dungeon', openerId, dateId }),
-      watch: onWatchRaid } : undefined}>{daily}</RotationsPanel>;
+      watch: onWatchRaid } : undefined}>{body}</RotationsPanel>;
 }

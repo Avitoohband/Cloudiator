@@ -5,6 +5,7 @@ import type { RaidCue, RaidOwnerRead, RaidRunRead } from '@contracts/raids';
 import { noHorizontalScroll } from './a11y-helpers';
 import { routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
+import { openCard, pickerBar } from './schedule-helpers';
 
 const slotIndex = 373249;
 const nowMs = slotIndex * 4_800_000 - 10_000;
@@ -66,8 +67,10 @@ async function player(context: BrowserContext, page: Page, locked = false, quest
 
 async function openRaids(page: Page) {
   const schedule = await openMenu(page, 'Schedule');
-  await schedule.getByRole('button', { name: 'Afternoon activity' }).click();
-  await schedule.getByRole('button', { name: 'Raids', exact: true }).click();
+  // 2.0.4 part 3: the raids are a booking card in the afternoon's picker; Choose solo opens their schedule on Raids, as before.
+  await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
+  await openCard(schedule, 'Ironwake Redoubt');
+  await pickerBar(schedule).getByRole('button', { name: 'Choose solo', exact: true }).click();
   return schedule;
 }
 

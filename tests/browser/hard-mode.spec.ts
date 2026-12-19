@@ -5,6 +5,7 @@ import { noHorizontalScroll } from './a11y-helpers';
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 import { routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
+import { openCard, pickerBar } from './schedule-helpers';
 
 const SLOT_MS = 4_800_000;
 const slotIndex = 373_249;
@@ -97,10 +98,12 @@ test.describe('Approved Hard difficulty', () => {
 
   test('starts on Normal, locks individual depths, books Hard, and restores the booked choice', async ({ context, page }) => {
     const { schedule, sent } = await preparedPlayer(context, page);
-    const picker = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
+    const picker = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
+    // 2.0.4 part 3: The Deep is a booking card in the afternoon's picker; its Plan The Deep opens the Deep's own schedule.
     const openDeep = async () => {
       await picker.click();
-      await schedule.getByRole('button', { name: 'The Deep', exact: true }).click();
+      await openCard(schedule, 'The Deep');
+      await pickerBar(schedule).getByRole('button', { name: 'Plan The Deep', exact: true }).click();
     };
     await openDeep();
     const section = schedule.getByRole('region', { name: 'The Deep', exact: true });
@@ -136,12 +139,17 @@ test.describe('Approved Hard difficulty', () => {
 
   test('keeps Party challenge independent and saves and invites at the selected difficulty', async ({ context, page }) => {
     const { schedule, sent } = await preparedPlayer(context, page, { level: 21 });
-    const picker = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
-    const choose = async (name: RegExp) => {
+    const picker = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
+    // 2.0.4 part 3: a card applies exactly what it shows (design Decision 7), so its modes are set on the card; the afternoon card keeps
+    // its own Difficulty and Party challenge.
+    const choose = async (name: string, mode: { hard?: boolean; challenge?: boolean } = {}) => {
       await picker.click();
-      await schedule.getByRole('button', { name }).click();
+      await openCard(schedule, name);
+      if (mode.hard) await schedule.getByRole('group', { name: 'Difficulty', exact: true }).getByRole('radio', { name: 'Hard', exact: true }).check();
+      if (mode.challenge) await schedule.getByRole('checkbox', { name: 'Party challenge', exact: true }).check();
+      await pickerBar(schedule).getByRole('button', { name: 'Use activity', exact: true }).click();
     };
-    await choose(/Siltgate Cistern/);
+    await choose('Siltgate Cistern');
     const difficulty = schedule.getByRole('group', { name: 'Difficulty', exact: true });
     const normal = difficulty.getByRole('radio', { name: 'Normal', exact: true });
     const hard = difficulty.getByRole('radio', { name: 'Hard', exact: true });
@@ -158,11 +166,11 @@ test.describe('Approved Hard difficulty', () => {
     expect(sent[0]).toMatchObject({ kind: 'edit-day-schedule', day: { afternoon: {
       kind: 'dungeon', dungeonId: 'siltgate-cistern', difficulty: 'hard', dungeonMode: 'challenge',
     } } });
-    await choose(/Troll Hall/);
+    await choose('Troll Hall');
     await expect(normal).toBeChecked();
     await expect(hard).toBeDisabled();
     await expect(schedule.getByText('Win this dungeon on Normal to unlock Hard.', { exact: true })).toBeVisible();
-    await choose(/Siltgate Cistern/);
+    await choose('Siltgate Cistern', { hard: true, challenge: true });
     await expect(hard).toBeChecked();
     await expect(challenge).toBeChecked();
     await schedule.getByRole('button', { name: 'Choose party', exact: true }).click();
@@ -179,14 +187,14 @@ test.describe('Approved Hard difficulty', () => {
 
   test('shows spent or above-level bonus text without locking Hard', async ({ context, page }) => {
     const { schedule } = await preparedPlayer(context, page, { bonusUsed: true });
-    const picker = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
+    const picker = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
     await picker.click();
-    await schedule.getByRole('button', { name: /Skychain Bastion/ }).click();
+    // 2.0.4 part 3: the big card shows Hard's details as the afternoon card did.
+    await openCard(schedule, 'Skychain Bastion');
     const hard = schedule.getByRole('radio', { name: 'Hard', exact: true });
     await hard.check();
     await expect(schedule.getByText('Your weekly Hard dungeon bonus is used. This run gives the usual boss loot.', { exact: true })).toBeVisible();
-    await picker.click();
-    await schedule.getByRole('button', { name: /Wolf Den/ }).click();
+    await openCard(schedule, 'Wolf Den');
     await hard.check();
     await expect(schedule.getByText('Better gear requires full dungeon rewards.', { exact: true })).toBeVisible();
   });

@@ -145,7 +145,8 @@ export function ActivityPicker(props: ActivityPickerProps) {
     subtitle: `Schedule · ${source}`,
     extra: <div className={styles.headExtra}>
       <PhaseSwitch phase={phase} phases={phases} onPhase={next => handlers.current.onPhase(next)} />
-      <p className={styles.player}>{`Level ${count(level)} · Stamina ${count(stamina.current)} / ${count(stamina.maximum)}`}</p>
+      {/* One line, "Level 22 · Stamina 80 / 104"; on phones its two parts stack (Task 5 ruling, the mockup's header at 700 px). */}
+      <p className={styles.player}><span>{`Level ${count(level)}`}</span><span className={styles.dot}> · </span><span>{`Stamina ${count(stamina.current)} / ${count(stamina.maximum)}`}</span></p>
     </div>,
     back: { label: 'Back to schedule', onBack: () => handlers.current.onLeave() },
     onEscape: escape,

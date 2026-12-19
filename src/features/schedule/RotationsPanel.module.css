@@ -1,14 +1,13 @@
-.tabs, .days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin-block: 0 .7rem; }
-.days { margin-block: .75rem; }
+.days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin-block: .75rem; }
 .dates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.tabs button, .days button, .cards button, .actions button, .choices button {
+.days button, .cards button, .actions button, .choices button {
   min-height: 44px;
   min-width: 0;
   padding: .35rem .55rem;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.tabs button[aria-pressed='true'], .days button[aria-pressed='true'], .choices button[aria-pressed='true'] {
+.days button[aria-pressed='true'], .choices button[aria-pressed='true'] {
   border-color: var(--gold, #dab563);
   background: #453620;
   color: #f6deb2;
@@ -49,14 +48,7 @@
 .choices small { display: block; }
 .challenge { display: flex; align-items: center; gap: .35rem; min-height: 44px; }
 
-/* The schedule switch (approved 2026-12-06): three tabs, each with its mark (In use, From 7:00 AM, Level 5). */
-.tabs button { display: grid; justify-items: center; align-content: center; gap: .2rem; line-height: 1.12; min-height: 54px; padding: .3rem; }
-.badge { display: inline-block; font-size: .64rem; font-weight: 800; letter-spacing: .05em; padding: .12rem .42rem; border-radius: 999px;
-  text-transform: uppercase; line-height: 1.1; white-space: nowrap; }
-.badge[data-kind='in'] { background: #91cbb4; color: #10201a; }
-.badge[data-kind='next'] { border: 1px solid #e6b450; color: #f6deb2; background: #3a2d17; }
-.badge[data-kind='lock'] { background: #26252b; color: #cfc8bd; border: 1px solid #5a5560; }
-.tabs button[data-locked] { color: #bdb6ad; background: #323236; border-style: dashed; border-color: #6a6670; opacity: .85; }
+/* The schedule switch (approved 2026-12-06). 2.0.4 part 3: its tabs and their marks are the Schedule's section tabs (`SectionStrip`). */
 .frame { display: grid; gap: .75rem; min-width: 0; }
 .frame > .notice { margin: 0; }
 /* The plan's state under the tabs. */

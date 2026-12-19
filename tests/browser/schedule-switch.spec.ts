@@ -1,6 +1,7 @@
 import { noHorizontalScroll } from './a11y-helpers';
 import { expect, test, type Page } from './fixtures';
 import { NEXT_MORNING, button, morningText, rotationsFixture, section, tab } from './rotations-fixture';
+import { openCard } from './schedule-helpers';
 import { openMenu, quietArrivals } from './shell-helpers';
 import { storeClock } from './slot-time';
 
@@ -25,10 +26,10 @@ test.describe('the schedule switch', () => {
     const panel = await openMenu(page, 'Schedule');
     const next = await morningText(page);
 
-    await expect(tab(page, 'Regular schedule')).toHaveAttribute('aria-pressed', 'true');
-    await expect(tab(page, 'Regular schedule')).toHaveAccessibleName('Regular schedule In use');
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName('Rotation');
-    await expect(tab(page, 'Day plans')).toHaveAccessibleName('Day plans');
+    await expect(tab(page, 'Regular schedule')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Regular schedule')).toHaveAccessibleDescription('In use');
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription('');
+    await expect(tab(page, 'Day plans')).toHaveAccessibleDescription('');
     await expect(panel.getByText('Your gladiator does this every game day.')).toBeVisible();
     await expect(panel.getByText('Want your rotation instead? Open the Rotation tab.')).toBeVisible();
     await expect(panel.getByRole('heading', { name: 'Regular schedule', exact: true })).toBeVisible();
@@ -36,7 +37,7 @@ test.describe('the schedule switch', () => {
     await expect(button(page, 'Save schedule')).toBeVisible();
 
     await tab(page, 'Rotation').click();
-    await expect(tab(page, 'Rotation')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab(page, 'Rotation')).toHaveAttribute('aria-selected', 'true');
     await expect(panel.getByText('Your gladiator follows the Regular schedule now.')).toBeVisible();
     await expect(panel.getByText(`It starts the next game morning, ${next.full}, with Day 1.`)).toBeVisible();
     await expect(button(page, 'Edit rotation')).toBeVisible();
@@ -56,8 +57,8 @@ test.describe('the schedule switch', () => {
     await confirm.getByRole('button', { name: 'Use rotation', exact: true }).click();
     await expect(panel.getByRole('status').filter({ hasText: `Your rotation starts the next game morning, ${next.full}, with Day 1.` })).toBeVisible();
     await expect(panel.getByText('Until then, the Regular schedule runs.')).toBeVisible();
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName(`Rotation From ${next.time}`);
-    await expect(tab(page, 'Regular schedule')).toHaveAccessibleName('Regular schedule In use');
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription(`From ${next.time}`);
+    await expect(tab(page, 'Regular schedule')).toHaveAccessibleDescription('In use');
     await expect(button(page, 'Cancel start')).toHaveCount(0);
     expect(fixture.commands).toEqual([expect.objectContaining({ kind: 'set-rotation-enabled', intent: 'restart', expectedVersion: 0, effectiveSlot: NEXT_MORNING })]);
 
@@ -73,7 +74,7 @@ test.describe('the schedule switch', () => {
     await tab(page, 'Rotation').click();
     await button(page, 'Keep Regular schedule').click();
     await expect(button(page, 'Use rotation')).toBeVisible();
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName('Rotation');
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription('');
     expect(fixture.sent()).toEqual(['restart', 'cancel-start']);
     expect(fixture.commands[1]).toMatchObject({ expectedVersion: 1, effectiveSlot: NEXT_MORNING });
   });
@@ -84,8 +85,8 @@ test.describe('the schedule switch', () => {
     const panel = await openMenu(page, 'Schedule');
     const next = await morningText(page);
 
-    await expect(tab(page, 'Rotation')).toHaveAttribute('aria-pressed', 'true');
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName('Rotation In use');
+    await expect(tab(page, 'Rotation')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription('In use');
     await expect(panel.getByText('Your gladiator follows this rotation. Today is Day 2.')).toBeVisible();
     await expect(panel.getByText('Want the same plan every day? Open the Regular schedule tab.')).toBeVisible();
     await expect(button(page, 'Day 2 Today')).toHaveAttribute('aria-pressed', 'true');
@@ -93,11 +94,11 @@ test.describe('the schedule switch', () => {
     await expect(button(page, 'Pause rotation')).toHaveCount(0);
 
     await tab(page, 'Regular schedule').click();
-    await expect(tab(page, 'Regular schedule')).toHaveAccessibleName('Regular schedule');
+    await expect(tab(page, 'Regular schedule')).toHaveAccessibleDescription('');
     await expect(panel.getByText('Your gladiator follows your rotation now.')).toBeVisible();
     await expect(panel.getByText(`It starts the next game morning, ${next.full}. You can edit it below either way.`)).toBeVisible();
     // The Regular schedule stays editable while not in use.
-    await expect(panel.getByRole('button', { name: 'Morning activity' })).toBeEnabled();
+    await expect(panel.getByRole('button', { name: 'Edit Morning activity', exact: true })).toBeEnabled();
 
     await button(page, 'Use Regular schedule').click();
     const confirm = dialog(page, 'Use the Regular schedule?');
@@ -108,8 +109,8 @@ test.describe('the schedule switch', () => {
 
     await expect(panel.getByRole('status').filter({ hasText: `The Regular schedule starts the next game morning, ${next.full}.` })).toBeVisible();
     await expect(panel.getByText('Until then, your rotation runs (Day 2 today).')).toBeVisible();
-    await expect(tab(page, 'Regular schedule')).toHaveAccessibleName(`Regular schedule From ${next.time}`);
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName('Rotation In use');
+    await expect(tab(page, 'Regular schedule')).toHaveAccessibleDescription(`From ${next.time}`);
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription('In use');
     expect(fixture.commands).toEqual([expect.objectContaining({ kind: 'set-rotation-enabled', intent: 'pause', expectedVersion: 0, effectiveSlot: NEXT_MORNING })]);
 
     await tab(page, 'Rotation').click();
@@ -143,7 +144,7 @@ test.describe('the schedule switch', () => {
     await expect(chip(page, 'afternoon')).toHaveText('Booked: The Deep');
     await expect(section(page, 'afternoon')).toContainText('Replaces Training (Rotation day 3)');
     await section(page, 'evening').getByRole('button', { name: 'Change once Evening' }).click();
-    await button(page, 'Arena').click();
+    await openCard(panel, 'Arena');
     await button(page, 'Save this change').click();
     await expect(chip(page, 'evening')).toHaveText('Changed for this slot');
     await expect(section(page, 'evening')).toContainText('Replaces Rest (Rotation day 3)');
@@ -151,6 +152,8 @@ test.describe('the schedule switch', () => {
     await expect(panel).not.toContainText('Repeating plan');
 
     await section(page, 'evening').getByRole('button', { name: 'Edit Evening' }).click();
+    // Clear change sits in the big card's action bar.
+    await openCard(panel, 'Arena');
     await button(page, 'Use Rotation day 3').click();
     await expect(panel.getByText('This slot is back on Rotation day 3.', { exact: true })).toBeVisible();
     await expect(chip(page, 'evening')).toHaveText('Rotation · Day 3');
@@ -162,22 +165,22 @@ test.describe('the schedule switch', () => {
     const fixture = await rotationsFixture(context, { level: 3 });
     await page.goto('/game/');
     const panel = await openMenu(page, 'Schedule');
-    await expect(tab(page, 'Regular schedule')).toHaveAccessibleName('Regular schedule In use');
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName('Rotation Level 5');
-    await expect(tab(page, 'Day plans')).toHaveAccessibleName('Day plans Level 5');
+    await expect(tab(page, 'Regular schedule')).toHaveAccessibleDescription('In use');
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription('Level 5');
+    await expect(tab(page, 'Day plans')).toHaveAccessibleDescription('Level 5');
     await expect(panel.getByText('Your gladiator does this every game day.')).toBeVisible();
     await expect(panel.getByText('Want your rotation instead? Open the Rotation tab.')).toHaveCount(0);
 
     await tab(page, 'Rotation').click();
     await expect(panel.getByRole('status').filter({ hasText: 'Rotation unlocks at level 5: plan 3 game days that repeat, for example an expedition one day and a dungeon the next.' })).toBeVisible();
-    await expect(tab(page, 'Regular schedule')).toHaveAttribute('aria-pressed', 'true');
-    await expect(tab(page, 'Rotation')).toHaveAttribute('aria-pressed', 'false');
+    await expect(tab(page, 'Regular schedule')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Rotation')).toHaveAttribute('aria-selected', 'false');
     await expect(panel.getByRole('heading', { name: 'Regular schedule', exact: true })).toBeVisible();
     await tab(page, 'Day plans').click();
     await expect(panel.getByRole('status').filter({ hasText: 'Day plans unlock at level 5: change one slot of a coming day without changing your plan.' })).toBeVisible();
     await expect(panel.getByText('Rotation unlocks at level 5', { exact: false })).toHaveCount(0);
     await expect(panel.getByText('Rotations and day plans unlock at level 5.')).toHaveCount(0);
-    await expect(panel.getByRole('button', { name: 'Morning activity' })).toBeEnabled();
+    await expect(panel.getByRole('button', { name: 'Edit Morning activity', exact: true })).toBeEnabled();
     expect(await noHorizontalScroll(page)).toBe(true);
     expect(fixture.commands).toHaveLength(0);
   });
@@ -189,12 +192,12 @@ test.describe('the schedule switch', () => {
     await tab(page, 'Rotation').click();
     await button(page, 'Edit rotation').click();
     await section(page, 'evening').getByRole('button', { name: 'Edit Evening' }).click();
-    await button(page, 'Arena').click();
+    await openCard(panel, 'Arena');
     await button(page, 'Use activity').click();
     await button(page, 'Save rotation').click();
     await expect(button(page, 'Use rotation')).toBeVisible();
     await expect(panel.getByText('Your gladiator follows the Regular schedule now.')).toBeVisible();
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName('Rotation');
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription('');
     expect(fixture.sent()).toEqual(['save-rotation', 'cancel-start']);
     expect(fixture.commands[1]).toMatchObject({ expectedVersion: 1, effectiveSlot: NEXT_MORNING });
 
@@ -223,11 +226,11 @@ test.describe('the schedule switch', () => {
     await button(page, 'Edit rotation').click();
     await button(page, 'Day 2').click();
     await section(page, 'evening').getByRole('button', { name: 'Edit Evening' }).click();
-    await button(page, 'Rest').click();
+    await openCard(panel, 'Rest');
     await button(page, 'Use activity').click();
     await button(page, 'Save rotation').click();
     await expect(panel.getByText(/Until .+\. Today is Day 1\. Then the Regular schedule takes over\./)).toBeVisible();
-    await expect(tab(page, 'Regular schedule')).toHaveAccessibleName(/^Regular schedule From /);
+    await expect(tab(page, 'Regular schedule')).toHaveAccessibleDescription(/^From /);
     expect(fixture.sent()).toEqual(['pause', 'save-rotation', 'pause']);
     expect(fixture.commands[1]).toMatchObject({ kind: 'save-rotation', days: [expect.objectContaining({ evening: { kind: 'arena' } }),
       expect.objectContaining({ evening: { kind: 'rest' } }), expect.anything()] });
@@ -240,7 +243,7 @@ test.describe('the schedule switch', () => {
     await tab(page, 'Rotation').click();
     await button(page, 'Edit rotation').click();
     await section(page, 'evening').getByRole('button', { name: 'Edit Evening' }).click();
-    await button(page, 'Arena').click();
+    await openCard(panel, 'Arena');
     await button(page, 'Use activity').click();
     fixture.failNext('cancel-start');
     await button(page, 'Save rotation').click();
@@ -257,8 +260,8 @@ test.describe('the schedule switch', () => {
     await rotationsFixture(context, { active: true, todayDay: 2 });
     await page.goto('/game/?deep=1');
     await expect(schedule(page).getByRole('region', { name: 'The Deep' })).toBeVisible();
-    await expect(tab(page, 'Regular schedule')).toHaveAttribute('aria-pressed', 'true');
-    await expect(tab(page, 'Rotation')).toHaveAccessibleName('Rotation In use');
+    await expect(tab(page, 'Regular schedule')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Rotation')).toHaveAccessibleDescription('In use');
   });
 
   test('Escape closes the confirm and returns to its button; a keyboard switch puts the focus on the new state', async ({ page, context }) => {

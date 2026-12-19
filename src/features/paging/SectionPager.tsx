@@ -12,13 +12,17 @@
 //   it, in a `PanelFooter`, only in a section that has no paged list or grid of its own; in a section with one, the bottom bar is
 //   that list's `Pager`.
 // `index` is 0-based everywhere. `PageDots` stays for list paging only.
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { usePageKeys } from './usePageKeys';
 import { useMenuPrefs } from '../shell/menu-prefs';
 import styles from './paging.module.css';
 
-/** A section: its id, its full name (the heading and the tab's accessible name), the tab's short text, and a "new" dot. */
-export type Section = { id: string; name: string; short?: string; badge?: boolean };
+/**
+ * A section: its id, its full name (the heading and the tab's accessible name), the tab's short text, and a "new" dot. 2.0.4 part 3
+ * (Task 5): an optional `mark` after the name, the tab's description (the Schedule's "In use", "From 7:00 AM", and "Level 5" on a
+ * locked plan, which also shows 🔒).
+ */
+export type Section = { id: string; name: string; short?: string; badge?: boolean; mark?: { kind: 'in' | 'next' | 'lock'; text: string } };
 
 const neighbours = (sections: readonly Section[], index: number) => {
   const at = Math.min(Math.max(0, index), Math.max(0, sections.length - 1));
@@ -41,6 +45,7 @@ export function tabKey(key: string, index: number, count: number): number | null
 export function SectionStrip({ sections, index, onGo }: { sections: readonly Section[]; index: number; onGo(index: number): void }) {
   const nav = useRef<HTMLElement>(null);
   const row = useRef<HTMLDivElement>(null);
+  const markId = useId();
   const count = sections.length;
   const { at, prev, next } = neighbours(sections, index);
   const [status, setStatus] = useState('');
@@ -96,8 +101,11 @@ export function SectionStrip({ sections, index, onGo }: { sections: readonly Sec
         <div ref={row} className={styles.tabs} role="tablist" aria-label="Section tabs" data-many={count > 3 ? '' : undefined} onBlur={onRowBlur}>
           {sections.map((section, n) => (
             <button key={section.id} type="button" className={styles.tab} role="tab" aria-selected={n === at} tabIndex={n === at ? 0 : -1} aria-label={section.name}
+              aria-describedby={section.mark ? `${markId}-${n}` : undefined} data-locked={section.mark?.kind === 'lock' ? '' : undefined}
               onClick={() => { if (n !== at) onGo(n); }} onKeyDown={onTabKey}>
+              {section.mark?.kind === 'lock' && <span aria-hidden="true">🔒 </span>}
               {section.short ?? section.name}{section.badge && <span className={styles.tabBadge} role="img" aria-label="new" />}
+              {section.mark && <span id={`${markId}-${n}`} className={styles.tabMark} data-kind={section.mark.kind}>{section.mark.text}</span>}
             </button>
           ))}
         </div>

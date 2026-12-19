@@ -376,6 +376,25 @@
   border-radius: 50%;
 }
 
+/* 2.0.4 part 3 (Task 5): a section's mark after its name, the Schedule's In use, From and Level 5 (RotationsPanel's old tab badges). */
+.tabMark {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.tabMark[data-kind='in'] { background: #91cbb4; color: #10201a; }
+.tabMark[data-kind='next'] { border: 1px solid #e6b450; color: #f6deb2; background: #3a2d17; }
+.tabMark[data-kind='lock'] { background: #26252b; color: #cfc8bd; border: 1px solid #5a5560; }
+.tab[data-locked] { color: #bdb6ad; border-style: dashed; }
+
 /* A narrow strip (a phone, a narrow window): up to three tabs share the row and wrap their words; with more, each takes 40% of the row
    and the row scrolls, so a cut tab shows there are more and the chosen one can come to the middle (with the mockup's three a row, the
    last tab stopped 3 px further from the middle than its own width). */

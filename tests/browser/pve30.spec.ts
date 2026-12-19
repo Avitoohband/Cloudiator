@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from './fixtures';
+import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import type { ItemInstance, OwnerState } from '@contracts/reads';
 import type { ActivitySummary, RevealedTimeline } from '@contracts/events';
@@ -7,6 +7,7 @@ import { EXPEDITION_FIXTURE_TIMELINES } from '../fixtures/expeditions';
 import { noHorizontalScroll } from './a11y-helpers';
 import { routeLiveReads, seedSession } from './live-routes';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
+import { openCard, pageToTile, pickerBar, showAllTiles } from './schedule-helpers';
 import { openItemCard, openMenuSection } from './section-helpers';
 
 const slot = 373_249;
@@ -86,6 +87,14 @@ test('The Deep fixed address rejects a malformed activity on direct load and rel
   await expect(page.getByRole('heading', { name: 'The Deep' })).toBeVisible();
 });
 
+/** 2.0.4 part 3: The Deep is a booking card in the afternoon's picker; its Plan The Deep opens the Deep's own schedule. */
+async function openDeep(schedule: Locator) {
+  await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
+  await openCard(schedule, 'The Deep');
+  await pickerBar(schedule).getByRole('button', { name: 'Plan The Deep', exact: true }).click();
+  await expect(schedule.getByRole('region', { name: 'The Deep' })).toBeVisible();
+}
+
 test.describe('PvE to level 30', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Signed-in PvE uses development-only routed data.');
   test.beforeEach(async ({ page }, info) => {
@@ -95,13 +104,17 @@ test.describe('PvE to level 30', () => {
   test('reads locked expedition levels and returns focus on Escape', async ({ context, page }) => {
     await player(context, page, 14);
     const schedule = await openMenu(page, 'Schedule');
-    const opener = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
+    const opener = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
     await opener.focus();
     await opener.press('Enter');
-    await expect(schedule.getByText('Level 15 needed', { exact: true })).toBeVisible();
-    await expect(schedule.getByRole('button', { name: /Slatewater Ford/ })).toBeDisabled();
-    await expect(schedule.getByRole('button', { name: /Sunbreak Summit/ })).toBeDisabled();
-    await expect(schedule.getByRole('button', { name: /Skychain Bastion/ })).toBeDisabled();
+    // 2.0.4 part 3: a locked tile says the level it needs; locked cards stay browsable, and their big card's button is locked.
+    await showAllTiles(schedule);
+    await expect(await pageToTile(schedule, 'Slatewater Ford')).toContainText('🔒 Level 15 needed');
+    for (const name of ['Sunbreak Summit', 'Skychain Bastion']) await expect(await pageToTile(schedule, name)).toContainText(/🔒 Level \d+ needed/);
+    await (await pageToTile(schedule, 'Slatewater Ford')).click();
+    await expect(pickerBar(schedule).getByRole('status')).toHaveText('Level 15 needed. You’re level 14.');
+    await expect(pickerBar(schedule).getByRole('button', { name: 'Locked', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(opener).toBeFocused();
     expect(await noHorizontalScroll(page)).toBe(true);
@@ -110,18 +123,21 @@ test.describe('PvE to level 30', () => {
   test('saves the selected expedition and then distinguishes the same dungeon in Challenge', async ({ context, page }) => {
     const flow = await player(context, page, 30);
     const schedule = await openMenu(page, 'Schedule');
-    const opener = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
+    const opener = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
     await opener.click();
-    await schedule.getByRole('button', { name: /Slatewater Ford/ }).click();
+    await openCard(schedule, 'Slatewater Ford');
+    await pickerBar(schedule).getByRole('button', { name: 'Use activity', exact: true }).click();
     await expect(schedule.getByText('Up to 300 XP', { exact: true })).toBeVisible();
     await schedule.getByRole('button', { name: 'Save schedule' }).click();
     await expect(schedule.getByRole('status').filter({ hasText: /^Saved\./ })).toBeVisible();
     await expect.poll(() => flow.sent.length).toBe(1);
     expect(flow.sent[0]).toMatchObject({ kind: 'edit-day-schedule', day: { afternoon: passage } });
     await opener.click();
-    await schedule.getByRole('button', { name: /Siltgate Cistern/ }).click();
+    await openCard(schedule, 'Siltgate Cistern');
     await schedule.getByRole('checkbox', { name: 'Party challenge' }).check();
     await expect(schedule.getByText('Needs 2 players. Falls back to the standard run.')).toBeVisible();
+    await pickerBar(schedule).getByRole('button', { name: 'Use activity', exact: true }).click();
+    await expect(schedule.getByRole('checkbox', { name: 'Party challenge' })).toBeChecked();
     await schedule.getByRole('button', { name: 'Save schedule' }).click();
     await expect.poll(() => flow.sent.length).toBe(2);
     expect(flow.sent[1]).toMatchObject({ kind: 'edit-day-schedule', day: { afternoon: { kind: 'dungeon', dungeonId: 'siltgate-cistern', dungeonMode: 'challenge' } } });
@@ -131,8 +147,8 @@ test.describe('PvE to level 30', () => {
   test('fits the Party challenge checkbox and label inside the Schedule panel', async ({ context, page }) => {
     await player(context, page, 30);
     const schedule = await openMenu(page, 'Schedule');
-    await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
-    await schedule.getByRole('button', { name: /Siltgate Cistern/ }).click();
+    await schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true }).click();
+    await openCard(schedule, 'Siltgate Cistern');
     const checkbox = schedule.getByRole('checkbox', { name: 'Party challenge', exact: true });
     await expect(checkbox).toBeVisible();
     const layout = await checkbox.evaluate(input => {
@@ -159,8 +175,7 @@ test.describe('PvE to level 30', () => {
     const flow = await player(context, page, 17);
     flow.interruptBookingRead();
     const schedule = await openMenu(page, 'Schedule');
-    await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
-    await schedule.getByRole('button', { name: 'The Deep', exact: true }).click();
+    await openDeep(schedule);
     await expect(schedule.getByText('1 attempt each week. Resets Monday at 00:00 UTC.')).toBeVisible();
     await expect(schedule.getByText('For this afternoon only. Your Regular schedule stays the same.', { exact: true })).toBeVisible();
     await expect(schedule.getByRole('button', { name: 'Depth 20' })).toBeDisabled();
@@ -179,8 +194,7 @@ test.describe('PvE to level 30', () => {
     const flow = await player(context, page, 30);
     flow.setUsed();
     const schedule = await openMenu(page, 'Schedule');
-    await schedule.getByRole('button', { name: 'Afternoon activity', exact: true }).click();
-    await schedule.getByRole('button', { name: 'The Deep', exact: true }).click();
+    await openDeep(schedule);
     await expect(schedule.getByText('Attempt used', { exact: true })).toBeVisible();
     await expect(schedule.getByText('Next attempt Monday at 00:00 UTC.', { exact: true })).toBeVisible();
     expect(flow.sent).toEqual([]);
@@ -190,8 +204,7 @@ test.describe('PvE to level 30', () => {
     const flow = await player(context, page, 17);
     flow.setRested();
     const schedule = await openMenu(page, 'Schedule');
-    await schedule.getByRole('button', { name: 'Afternoon activity' }).click();
-    await schedule.getByRole('button', { name: 'The Deep', exact: true }).click();
+    await openDeep(schedule);
     await expect(schedule.getByText('You rested instead. Your attempt is still available.')).toBeVisible();
     await expect(schedule.getByRole('button', { name: 'Plan The Deep' })).toBeEnabled();
     flow.setConflict();

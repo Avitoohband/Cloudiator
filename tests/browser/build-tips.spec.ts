@@ -9,6 +9,7 @@ import { noHorizontalScroll } from './a11y-helpers';
 import { expect, test, type BrowserContext } from './fixtures';
 import { routeLiveReads, seedSession } from './live-routes';
 import { menuDialog, openMenu, quietArrivals } from './shell-helpers';
+import { openCard, pickerBar } from './schedule-helpers';
 import { openMenuSection, shownSection } from './section-helpers';
 
 const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -130,23 +131,27 @@ test.describe('Approved build and preparation tips', () => {
     await expect(save).toBeDisabled();
     await expect(schedule.getByText('Health carries between fights. Bring Health potions and gear that helps you survive the last fight.', { exact: true })).toBeVisible();
     await expect(schedule.getByText('You have 3 Health potions available.', { exact: true })).toBeVisible();
-    const picker = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
+    const picker = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
     await picker.press('Enter');
     await page.keyboard.press('Escape');
     await expect(picker).toBeFocused();
     await picker.click();
-    await schedule.getByRole('button', { name: /Siltgate Cistern/ }).click();
+    // 2.0.4 part 3: the big card holds the same Preparation (open as it was), under the card's rewards.
+    await openCard(schedule, 'Siltgate Cistern');
     await expect(preparation).toHaveAttribute('aria-expanded', 'true');
     await expect(schedule.getByText('Bring a build that can survive the boss. Health potions can help you reach it.', { exact: true })).toBeVisible();
     const challenge = schedule.getByRole('checkbox', { name: 'Party challenge' });
     await challenge.check();
     await expect(challenge).toBeFocused();
     await expect(schedule.getByText('Plan who will protect the party and who will deal damage. Bring Health potions for the boss.', { exact: true })).toBeVisible();
-    await picker.click();
-    await schedule.getByRole('button', { name: 'The Deep', exact: true }).click();
+    await openCard(schedule, 'The Deep');
     await expect(preparation).toHaveCount(1);
     await expect(preparation).toHaveAttribute('aria-expanded', 'true');
     await expect(schedule.getByText('Wear armor that helps you reach the last fight. Carry Health potions for the run.', { exact: true })).toBeVisible();
+    // Plan The Deep opens the Deep's own schedule, with the same Preparation.
+    await pickerBar(schedule).getByRole('button', { name: 'Plan The Deep', exact: true }).click();
+    await expect(preparation).toHaveCount(1);
+    await expect(preparation).toHaveAttribute('aria-expanded', 'true');
     const depth = schedule.getByRole('button', { name: 'Depth 30', exact: true });
     await depth.click();
     await expect(depth).toBeFocused();
@@ -166,9 +171,9 @@ test.describe('Approved build and preparation tips', () => {
     await routeOwner(context, owner);
     await page.goto('/game/');
     const schedule = await openMenu(page, 'Schedule');
-    const picker = schedule.getByRole('button', { name: 'Afternoon activity', exact: true });
+    const picker = schedule.getByRole('button', { name: 'Edit Afternoon activity', exact: true });
     await picker.click();
-    await schedule.getByRole('button', { name: /Slatewater Ford/ }).click();
+    await openCard(schedule, 'Slatewater Ford');
     const preparation = schedule.getByRole('button', { name: 'Preparation', exact: true });
     const tip = schedule.getByText('For a Duelist using a spear or bow, try a level-10 Iron helmet and level-5 Heavy armor from the Gold shop.', { exact: true });
     await expect(tip).toBeHidden();
@@ -177,8 +182,7 @@ test.describe('Approved build and preparation tips', () => {
     await expect(preparation).toBeFocused();
     expect(await page.evaluate(() => innerWidth)).toBe(info.project.name === 'mobile' ? 360 : 1280);
     expect(await noHorizontalScroll(page)).toBe(true);
-    await picker.click();
-    await schedule.getByRole('button', { name: /Cinderstep Pass/ }).click();
+    await openCard(schedule, 'Cinderstep Pass');
     await expect(tip).toHaveCount(0);
     await expect(preparation).toHaveAttribute('aria-expanded', 'true');
   });

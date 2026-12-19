@@ -23,6 +23,13 @@
    the phase switch renders in the shell header, outside the picker container. */
 @media (hover: none), (max-width: 700px) {
   .segments button, .filters button { min-height: 44px; }
+  /* Task 5 ruling (mockup schedule.css at 700 px, schedule.js's phone phases): the header's phase switch takes its own row under the
+     title, its three buttons sharing it, and the level and stamina stack at the right of the title row (the shell's head wraps). */
+  .headExtra { display: contents; }
+  .headExtra > .segments { order: 10; flex: 1 1 100%; }
+  .headExtra > .segments button { flex: 1 1 0; min-width: 0; padding-inline: 4px; }
+  .player { display: grid; font-size: .81rem; line-height: 1.25; text-align: right; white-space: nowrap; }
+  .player .dot { display: none; }
 }
 .filters { display: flex; flex-wrap: wrap; gap: 4px; }
 .filters button span { margin-left: 3px; font-size: .82em; opacity: .84; }
@@ -49,6 +56,10 @@
 .tileMeta > span:last-child { display: inline-flex; align-items: center; gap: 2px; font-weight: 650; color: var(--ink, #f5f2e9); }
 .tileMeta [data-warning] { color: var(--bad, #ffa094); font-weight: 650; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+/* Task 5: in a phone's menu footer, Lists and Size sit at the bottom right (shell.module.css `--pager-room`): the pager's Next and the
+   action bar's buttons keep that room clear, as the paging bar does. */
+.pager { box-sizing: border-box; padding-right: var(--pager-room, 0px); }
+.barButtons { margin-right: var(--pager-room, 0px); }
 .pager button { min-height: 44px; }
 
 /* Pictures: the plain backdrop, or a sprite crop scaled by `--scale` (whole numbers only). */

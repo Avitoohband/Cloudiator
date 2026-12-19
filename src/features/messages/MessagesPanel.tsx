@@ -534,8 +534,9 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
     const held = focusedInvitation.current;
     if (!held || box.querySelector(`[data-invitation-row="${CSS.escape(held)}"]`)) return;
     focusedInvitation.current = null;
-    if (!document.activeElement || document.activeElement === document.body || !box.contains(document.activeElement)) {
-      box.querySelector<HTMLElement>(`[data-filter="${messageFilter}"]`)?.focus({ preventScroll: true });
+    if (!document.activeElement || document.activeElement === document.body) {
+      // The chips are not drawn when no row is left at all: the selected tab takes the focus then, as Back from a message does.
+      (box.querySelector<HTMLElement>(`[data-filter="${messageFilter}"]`) ?? box.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus({ preventScroll: true });
     }
   });
   const showAll = () => {
@@ -579,6 +580,7 @@ export function MessagesPanel({ id, inbox, invitations: invitations_, load, load
 
   return (
     <section ref={root} id={id} className={styles.panel} aria-label="Messages" data-testid="messages-panel"
+      onBlur={event => { if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget as Node)) { if (event.relatedTarget) focusedInvitation.current = null; } }}
       onFocus={event => { focusedInvitation.current = (event.target as HTMLElement).closest('[data-invitation-row]')?.getAttribute('data-invitation-row') ?? null; }}>
       <div className={styles.head}>
         {viewingEvent ? <button type="button" className={styles.back} data-event-back="" onClick={leaveEvent}><Chevron />Back to messages</button>

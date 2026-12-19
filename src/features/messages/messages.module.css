@@ -1062,31 +1062,34 @@
   min-height: 0;
 }
 
-/* 2.0.4 part 2: the filter chips (approved mockup, handoff section A) and the Invitations rows. */
+/* 2.0.4 part 2: the filter chips (approved mockup, handoff section A), sticky at the top of the scrolled body, and the Invitations rows. */
 .filters {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 10px 8px 16px;
+  padding: 6px 10px 6px 16px;
+  background: #1c1a22;
   border-bottom: 1px solid #2f2c3a;
 }
 
 .filter {
-  flex: 1 1 auto;
-  min-height: 36px;
+  flex: auto;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 4px 10px;
+  padding: 5px 8px;
   box-sizing: border-box;
   border: 1px solid #3c4658;
   border-radius: 8px;
   background: #161d2a;
   color: #d3def0;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 0.89rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1128,12 +1131,24 @@
 @media (hover: none), (max-width: 480px) {
   .filter {
     min-height: 44px;
+    gap: 4px;
+    padding: 3px;
+    font-size: 0.81rem;
+    line-height: 1.12;
+  }
+
+  .filterBadge {
+    flex-shrink: 0;
+    min-width: 17px;
+    font-size: 0.74rem;
+    padding-inline: 4px;
   }
 
   .filters {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding-right: 16px;
+    gap: 4px;
+    padding: 4px 16px 4px 16px;
   }
 }
 

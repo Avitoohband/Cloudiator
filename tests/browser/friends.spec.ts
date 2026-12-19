@@ -631,4 +631,29 @@ test.describe('Invitations in Messages', () => {
     await button(panel, /^See request/).click();
     await expect(pane(page).getByRole('tab', { name: 'Requests', exact: true })).toHaveAttribute('aria-selected', 'true');
   });
+
+  test('focus_outside_the_panel_stays_put_when_an_invitation_leaves', async ({ page, context }) => {
+    await page.clock.install();
+    const { expireRequest } = await social(context, page, 'request', { invite: true });
+    const panel = await invitations(page);
+    await filter(panel, 'invitations').click();
+    await button(galen(panel), /^Accept Galen/).focus();
+    const outside = button(page, /^Messages(, \d+ new)?$/);
+    await outside.focus();
+    expireRequest();
+    await nextPoll(page);
+    await expect(galen(panel)).toHaveCount(0);
+    await expect(outside).toBeFocused();
+  });
+
+  test('the_last_invitation_leaving_an_empty_list_focuses_the_selected_tab', async ({ page, context }) => {
+    await page.clock.install();
+    const { expireRequest } = await social(context, page, 'request');
+    const panel = await invitations(page);
+    await button(galen(panel), /^Accept Galen/).focus();
+    expireRequest();
+    await nextPoll(page);
+    await expect(panel.locator('[data-invitation-row]')).toHaveCount(0);
+    await expect(panel.getByRole('tab', { name: /^Messages/ })).toBeFocused();
+  });
 });

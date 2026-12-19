@@ -359,11 +359,11 @@ test.describe('Watch from Notifications', () => {
     await openLive(page);
     const panel = await openPanel(page);
     await tab(panel, /^Notifications/).click();
-    // Patch 1.9 Task 31: 6 results a page; the 20th is the second row of page 4, and the return from its replay lands on that page.
-    await expect(panel.locator('[data-notification]')).toHaveCount(6);
+    // Patch 1.9 Task 31 (5 a page since 2.0.4 part 2): the 20th is the last row of page 4, and the return from its replay lands on that page.
+    await expect(panel.locator('[data-notification]')).toHaveCount(5);
     await pagesBar(panel).getByRole('button', { name: 'Go to page 4', exact: true }).click();
-    await expect(panel.locator('[data-notification]')).toHaveCount(2);
-    await panel.locator('[data-notification]').nth(1).getByRole('button', { name: 'Watch: Arena victory', exact: true }).click();
+    await expect(panel.locator('[data-notification]')).toHaveCount(5);
+    await panel.locator('[data-notification]').nth(4).getByRole('button', { name: 'Watch: Arena victory', exact: true }).click();
     const scene = page.getByRole('dialog', { name: 'Replay', exact: true });
     await expect(scene.locator('[data-bout-counter]')).toHaveText(await touchLayout(page) ? '20 / 20+' : 'Bout 20 of 20+ in My bouts');
     await scene.getByRole('group', { name: 'Replay controls' }).getByRole('button', { name: 'Next bout', exact: true }).click();
@@ -376,7 +376,7 @@ test.describe('Watch from Notifications', () => {
     await expect(tab(panel, /^Notifications/)).toBeFocused();
     // The result it left from is on screen again: the panel came back on page 3.
     await expect(pageLabel(panel)).toHaveText('Page 4 of 4');
-    await expect(panel.locator('[data-notification]').nth(1).getByRole('button', { name: 'Watch: Arena victory', exact: true })).toBeVisible();
+    await expect(panel.locator('[data-notification]').nth(4).getByRole('button', { name: 'Watch: Arena victory', exact: true })).toBeVisible();
   });
 
   test('drops a pending Notifications return when the session ends before the inbox arrives', async ({ page, context }) => {
@@ -1129,8 +1129,8 @@ test.describe('Watch from Notifications', () => {
     await expect(badge(page)).toHaveText('9+');
     const panel = await openPanel(page);
     await expect(tab(panel, /^Notifications/)).toHaveAccessibleName('Notifications');
-    // Patch 1.9 Task 31: 6 a page; Show 25 puts the 20 read results on one page.
-    await expect(panel.locator('[data-notification]')).toHaveCount(6);
+    // Patch 1.9 Task 31 (5 a page since 2.0.4 part 2); Show 25 puts the 20 read results on one page.
+    await expect(panel.locator('[data-notification]')).toHaveCount(5);
     await panel.getByRole('combobox', { name: 'Rows per page' }).selectOption('25');
     await expect(panel.locator('[data-notification]')).toHaveCount(20);
     // Everything up to the newest shown is seen, which clears the older ones too.
@@ -1338,6 +1338,7 @@ test.describe('Watch from Notifications', () => {
       await openLive(page);
       const panel = await openPanel(page);
       const check = async (label: string, count: number) => {
+        await expect(chips(panel, label)).toBeVisible();
         const boxes = await chips(panel, label).getByRole('button').evaluateAll(list => list.map(el => { const b = el.getBoundingClientRect(); return { y: Math.round(b.y), height: b.height }; }));
         expect(boxes).toHaveLength(count);
         expect(new Set(boxes.map(b => b.y)).size).toBe(2);
@@ -2015,7 +2016,7 @@ test.describe('Messages and Notifications by the page', () => {
   const notes = Array.from({ length: 16 }, (_, i): GameMessage => ({ id: 100 + i, kind: 'admin', title: `Note ${i}`, preview: `Preview ${i}`, body: [{ p: `Body ${i}` }],
     action: null, publishedAtMs: at(9, 2) + i * 60_000 }));
 
-  test('each tab shows a page of rows (3 messages, 6 results), Next turns, and a tab change goes back to page 1', async ({ page }) => {
+  test('each tab shows a page of rows (3 messages, 5 results), Next turns, and a tab change goes back to page 1', async ({ page }) => {
     await player(page, { messages: notes, notifications: lots, readIds: [] });
     await openLive(page);
     const panel = await openPanel(page);
@@ -2035,10 +2036,10 @@ test.describe('Messages and Notifications by the page', () => {
     await expect(rows(panel).first().locator('xpath=..')).toBeFocused();
     // Notifications: its own list, from page 1.
     await tab(panel, /^Notifications/).click();
-    await expect(panel.locator('[data-notification]')).toHaveCount(6);
-    await expect(pageLabel(panel)).toHaveText('Page 1 of 3');
-    await pagesBar(panel).getByRole('button', { name: 'Go to page 3', exact: true }).click();
-    await expect(panel.locator('[data-notification]')).toHaveCount(4);
+    await expect(panel.locator('[data-notification]')).toHaveCount(5);
+    await expect(pageLabel(panel)).toHaveText('Page 1 of 4');
+    await pagesBar(panel).getByRole('button', { name: 'Go to page 4', exact: true }).click();
+    await expect(panel.locator('[data-notification]')).toHaveCount(1);
     // Back to Messages: page 1 again.
     await tab(panel, /^Messages/).click();
     await expect(pageLabel(panel)).toHaveText('Page 1 of 6');
@@ -2083,14 +2084,9 @@ test.describe('Messages and Notifications by the page', () => {
       expect(messagesFit.sticky).toBe('sticky');
       expect(messagesFit.over, `Messages: ${JSON.stringify(messagesFit)}`).toBeLessThan(messagesFit.row);
       await tab(panel, /^Notifications/).click();
-      await expect(panel.locator('[data-notification]')).toHaveCount(6);
+      await expect(panel.locator('[data-notification]')).toHaveCount(5);
       const notesFit = await room('[data-notification]');
-      // Measured 2026-12-19: desktop 10 px over a 55 px row (passes); phone 91 px over a 55 px row (does not meet the one-row bound). Fit stays 6;
-      // the phone figure is guarded at its measured value and reported as a concern, not loosened silently.
-      if (size.width === 360) {
-        testInfo.annotations.push({ type: 'known-overflow', description: `phone Notifications ${JSON.stringify(notesFit)}` });
-        expect(notesFit.over, `Notifications: ${JSON.stringify(notesFit)}`).toBeLessThanOrEqual(91);
-      } else expect(notesFit.over, `Notifications: ${JSON.stringify(notesFit)}`).toBeLessThan(notesFit.row);
+      expect(notesFit.over, `Notifications: ${JSON.stringify(notesFit)}`).toBeLessThan(notesFit.row);
     });
   }
 

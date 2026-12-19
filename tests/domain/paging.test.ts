@@ -17,7 +17,8 @@ describe('the paging arithmetic', () => {
     expect(PAGE_SIZES.gladiators).toBe(7);
     expect(PAGE_SIZES.market).toBe(3);
     // Task 31 fix round 1: fewer notifications and messages a page so a page fits the popover; the Tournaments lists each have an id of their own.
-    expect([PAGE_SIZES.notifications, PAGE_SIZES.messages]).toEqual([6, 3]);
+    // 2.0.4 part 2: Notifications 6 -> 5, because the sticky filter chips take room at the top of the popover.
+    expect([PAGE_SIZES.notifications, PAGE_SIZES.messages]).toEqual([5, 3]);
     expect(PAGE_SIZES.titles).toBe(4);
     expect([PAGE_SIZES.tournaments, PAGE_SIZES.tournamentBouts, PAGE_SIZES.placements]).toEqual([6, 6, 6]);
     // Final review M4: Your rewards and the editor's Feedback list each keep a Show choice of their own (not Everyone's, not the player's own feedback's).

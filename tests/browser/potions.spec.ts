@@ -171,7 +171,36 @@ test.describe('potions through the live client transport', () => {
     flow.slow(800); flow.reject('conflict'); await toggle.click();
     await expect(toggle).not.toBeChecked({ timeout: 300 });
     await expect(toggle).toBeChecked();
-    await expect(menu.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+    await expect(menu.getByRole('alert').filter({ hasText: 'Your build changed. The latest state has been loaded; review and try again.' })).toBeVisible();
+  });
+
+  test('the health switch turns back on at the plan\'s own level (60 set in Plan a build), not the 40 default (potions)', async ({ page, context }) => {
+    const owner = potionOwner(); owner.currentBuild = { ...owner.currentBuild, healthPotionBelow: 60 };
+    const flow = await itemsFlow(context, owner); await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    const toggle = menu.getByRole('switch', { name: /^Drink one by itself in a fight/ });
+    await expect(toggle).toBeChecked(); await toggle.click(); await expect(toggle).not.toBeChecked();
+    await expect.poll(() => flow.commands.length).toBe(1);
+    expect(flow.commands[0]).toMatchObject({ healthPotionBelow: 0 });
+    await toggle.click(); await expect(toggle).toBeChecked();
+    await expect.poll(() => flow.commands.length).toBe(2);
+    expect(flow.commands[1]).toMatchObject({ healthPotionBelow: 60 });
+  });
+
+  test('a refused level change is not remembered: off and on again sends the saved level (potions)', async ({ page, context }) => {
+    const flow = await itemsFlow(context); await page.goto('/game/');
+    const menu = await openSection(await openMenu(page, 'My gladiator'), 'Potions');
+    const toggle = menu.getByRole('switch', { name: /^Drink one by itself in a fight/ });
+    const level = menu.getByRole('combobox', { name: 'Health level to drink at', exact: true });
+    flow.reject('conflict'); await level.selectOption('60');
+    await expect(menu.getByRole('alert').filter({ hasText: 'Your build changed.' })).toBeVisible();
+    await expect(level).toHaveValue('40');
+    flow.reject('');
+    await toggle.click(); await expect(toggle).not.toBeChecked();
+    await expect.poll(() => flow.commands.length).toBe(2);
+    await toggle.click(); await expect(toggle).toBeChecked();
+    await expect.poll(() => flow.commands.length).toBe(3);
+    expect(flow.commands[2]).toMatchObject({ healthPotionBelow: 40 });
   });
 
   test('the Potions section says why the switch cannot drink: none held, or 2 of 2 drunk (potions)', async ({ page, context }) => {

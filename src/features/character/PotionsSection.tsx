@@ -87,7 +87,8 @@ export function PotionsSection({ owner, gateway, refresh, preview, nowMs, clock,
   const shareSending = useRef(false);
   async function changeShare(below: HealthPotionBelow) {
     if (shareSending.current || below === saved) return;
-    if (below !== 0) setLastShare(below);
+    // Turning off remembers the saved level to come back to (never a level that was not saved).
+    if (below === 0 && saved !== 0) setLastShare(saved);
     shareSending.current = true; setSharing(true); setShareNote(null); setShownShare(below);
     try {
       const result = await gateway.command(healthShareCommand(owner, below, crypto.randomUUID()));

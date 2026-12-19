@@ -8,7 +8,7 @@
     },
     {
       "id": "forge-materials",
-      "body": "Weapons will go past +3 at the Forge, up to +6: +4 takes copper, and +5 and +6 take iron, along with salvage. Salvaging gear of level 15 and higher gives copper or iron, and level 25 to 30 expeditions, raids and dungeons sometimes drop them. The higher an item's level, the more salvage it gives. Salvaging an upgraded weapon gives back all the salvage its upgrades took and half of its copper and iron. Copper and iron stay with your gladiator: sell them at the shop, not on the Market. In the Arena a weapon still counts as at most +3. Armor upgrades come too, in their own update.",
+      "body": "Weapons will go past +3 at the Forge, up to +6: +4 takes copper, and +5 and +6 take iron, along with salvage and copies of the same item: one copy for +4, two for +5 and three for +6. Salvaging gear of level 15 and higher gives copper or iron, and level 25 to 30 expeditions, raids and dungeons sometimes drop them. The higher an item's level, the more salvage it gives. Salvaging an upgraded weapon gives back all the salvage its upgrades took and half of its copper and iron. Copper and iron stay with your gladiator: sell them at the shop, not on the Market. In the Arena a weapon still counts as at most +3. Armor upgrades come too, in their own update.",
       "patch": "2.1",
       "title": "Forge materials and armor upgrades"
     },
@@ -46,6 +46,12 @@
       "body": "Find your way around camp with pixel icons on desktop and a compact menu on phones. Roomier panels give you one main action at a time. Use the tabs or arrows to change sections, More for extra actions and Details for longer help. My gladiator gets a Find my gladiator button: in the camp it shows your gladiator on the map, and while it is away it opens the live view of where it is.",
       "title": "Cleaner menus",
       "patch": "2.0.4"
+    },
+    {
+      "id": "sell-or-salvage-many",
+      "title": "Sell or salvage many items at once",
+      "patch": "2.0.4",
+      "body": "In Inventory you will be able to tick several different items and sell or salvage them all with one confirm."
     },
     {
       "id": "more-pets",
@@ -93,8 +99,7 @@
     },
     {
       "id": "entry-5cade841-58b0-4c7c-97d9-b5af84ee2788",
-      "body": "You name your pet when you buy it, free; if you already have one, Looks asks you to name it. A pet name tag from the Supporter shop, 150 renown, renames it. Click any pet in camp to see its name, its owner and what it has to say. The camp's own cats, dogs, rabbits and birds leave, so every pet in camp belongs to a player.",
-      "patch": "2.1",
+      "body": "You name your pet when you buy it, free; if you already have one, Looks asks you to name it. A pet name tag from the Supporter shop, 150 renown, renames it. Click any pet in camp to see its name, its owner and what it has to say. The camp's own cats, dogs, rabbits and birds leave, so every pet in camp belongs to a player. You can also write up to three short lines your pet says when someone clicks it, like the camp's people do, and anyone can stop to pet it. It comes with the pet coats.",
       "title": "Name your pet"
     },
     {
@@ -112,11 +117,6 @@
       "id": "pet-coats-and-winged-cat",
       "title": "Pet coats, a winged cat and a tabby cat",
       "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. Two cats join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell for $3.99. Each cat has five coat colors of its own. Like every paid item, they give no combat bonus."
-    },
-    {
-      "id": "named-pets",
-      "title": "Name your pet and give it words",
-      "body": "The camp's wild animals will leave, so every animal in the camp is a pet a player owns. You will be able to name your pet and write up to three short lines it says when someone clicks it, like the camp's people do. Anyone can stop to pet it, too."
     },
     {
       "id": "plain-weapons-bigger",

@@ -182,8 +182,10 @@ for (const id of RAID_MAP_IDS) {
     RAID_MAP_SOURCE, { padding: 2, maxWidth: 1024 }, RAID_MAP_INPUTS);
   emitJson(`raids/${id}-map.json`, buildRaidMap(id, meta(props)), RAID_MAP_SOURCE, RAID_MAP_INPUTS);
 }
-const { frames: raidArtFrames, ...raidArt } = renderRaidArt();
-addAtlas(raidArt.atlas, 'raids/actors.png', raidArtFrames, 'raid', RAID_ART_SOURCE, { columns: 3, padding: 2 });
+const { frames: raidArtFrames, animations: raidAnimations, ...raidArt } = renderRaidArt();
+addAtlas(raidArt.atlas, 'raids/actors.png', raidArtFrames, 'raid', RAID_ART_SOURCE, { padding: 2 },
+  [...RIG, ...['raid-foes', 'aerie-guards', 'ironwake-guards', 'ironwake-keeper', 'raid-cards'].map(name => src(`generators/${name}.mjs`))]);
+Object.assign(animations, raidAnimations);
 
 // ----------------------------------------------------------------- effects and icons
 const effects = renderEffects();

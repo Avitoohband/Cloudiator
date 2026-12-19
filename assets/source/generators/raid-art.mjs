@@ -1,5 +1,7 @@
 // Veyr and Tavin use the project's palette and the approved raid mockup silhouettes.
 import { PixelCanvas } from '../tools/canvas.mjs';
+import { renderRaidFoes } from './raid-foes.mjs';
+import { RAID_CARDS, renderRaidSkies } from './raid-cards.mjs';
 
 const DRAGON_POSES = ['idle', 'inhale', 'breath', 'wing', 'open', 'defeat', 'rear'];
 const ink = 'outline';
@@ -217,13 +219,18 @@ function renderTavin() {
 }
 
 export function renderRaidArt() {
+  const atlas = 'raid-art';
   const dragon = Object.fromEntries(DRAGON_POSES.map(pose => [pose, `veyr/${pose}`]));
   const tavin = 'tavin-portrait';
+  const dragons = DRAGON_POSES.map(pose => ({ name: dragon[pose], canvas: renderDragon(pose), anchorX: 104, anchorY: 81 }));
+  const { frames, ...actors } = renderRaidFoes(atlas, dragons.find(f => f.name === dragon.breath).canvas);
   return {
-    atlas: 'raid-art', dragon, tavin,
+    atlas, dragon, tavin, ...actors, cards: RAID_CARDS,
     frames: [
-      ...DRAGON_POSES.map(pose => ({ name: dragon[pose], canvas: renderDragon(pose), anchorX: 104, anchorY: 81 })),
+      ...dragons,
       { name: tavin, canvas: renderTavin(), anchorX: 32, anchorY: 62 },
+      ...renderRaidSkies(),
+      ...frames,
     ],
   };
 }

@@ -318,10 +318,10 @@
    "kind": "environment"
   },
   "raid-art": {
-   "image": "raids/actors.d162d92d1a.png",
+   "image": "raids/actors.8faad10d29.png",
    "data": "raids/actors.json",
-   "width": 970,
-   "height": 178,
+   "width": 988,
+   "height": 1852,
    "kind": "raid"
   },
   "effects": {
@@ -9522,6 +9522,1470 @@
    ],
    "loop": true
   },
+  "raid-cinder-runner/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/idle/se/0",
+    "cinder-runner/idle/se/1",
+    "cinder-runner/idle/se/2",
+    "cinder-runner/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-cinder-runner/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/walk/se/0",
+    "cinder-runner/walk/se/1",
+    "cinder-runner/walk/se/2",
+    "cinder-runner/walk/se/3",
+    "cinder-runner/walk/se/4",
+    "cinder-runner/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-cinder-runner/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/attack/se/0",
+    "cinder-runner/attack/se/1",
+    "cinder-runner/attack/se/2",
+    "cinder-runner/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-cinder-runner/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/hit/se/0",
+    "cinder-runner/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-cinder-runner/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/defend/se/0",
+    "cinder-runner/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-cinder-runner/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/evade/se/0",
+    "cinder-runner/evade/se/1",
+    "cinder-runner/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-cinder-runner/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/defeat/se/0",
+    "cinder-runner/defeat/se/1",
+    "cinder-runner/defeat/se/2",
+    "cinder-runner/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-cinder-runner/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "cinder-runner/victory/se/0",
+    "cinder-runner/victory/se/1",
+    "cinder-runner/victory/se/2",
+    "cinder-runner/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-hatch-guard/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/idle/se/0",
+    "hatch-guard/idle/se/1",
+    "hatch-guard/idle/se/2",
+    "hatch-guard/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-hatch-guard/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/walk/se/0",
+    "hatch-guard/walk/se/1",
+    "hatch-guard/walk/se/2",
+    "hatch-guard/walk/se/3",
+    "hatch-guard/walk/se/4",
+    "hatch-guard/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-hatch-guard/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/attack/se/0",
+    "hatch-guard/attack/se/1",
+    "hatch-guard/attack/se/2",
+    "hatch-guard/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-hatch-guard/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/hit/se/0",
+    "hatch-guard/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-hatch-guard/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/defend/se/0",
+    "hatch-guard/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-hatch-guard/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/evade/se/0",
+    "hatch-guard/evade/se/1",
+    "hatch-guard/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-hatch-guard/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/defeat/se/0",
+    "hatch-guard/defeat/se/1",
+    "hatch-guard/defeat/se/2",
+    "hatch-guard/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-hatch-guard/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "hatch-guard/victory/se/0",
+    "hatch-guard/victory/se/1",
+    "hatch-guard/victory/se/2",
+    "hatch-guard/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-ashcaller/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/idle/se/0",
+    "ashcaller/idle/se/1",
+    "ashcaller/idle/se/2",
+    "ashcaller/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-ashcaller/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/walk/se/0",
+    "ashcaller/walk/se/1",
+    "ashcaller/walk/se/2",
+    "ashcaller/walk/se/3",
+    "ashcaller/walk/se/4",
+    "ashcaller/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-ashcaller/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/attack/se/0",
+    "ashcaller/attack/se/1",
+    "ashcaller/attack/se/2",
+    "ashcaller/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "raid-ashcaller/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/hit/se/0",
+    "ashcaller/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-ashcaller/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/defend/se/0",
+    "ashcaller/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-ashcaller/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/evade/se/0",
+    "ashcaller/evade/se/1",
+    "ashcaller/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-ashcaller/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/defeat/se/0",
+    "ashcaller/defeat/se/1",
+    "ashcaller/defeat/se/2",
+    "ashcaller/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-ashcaller/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ashcaller/victory/se/0",
+    "ashcaller/victory/se/1",
+    "ashcaller/victory/se/2",
+    "ashcaller/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-gate-sentry/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/idle/se/0",
+    "gate-sentry/idle/se/1",
+    "gate-sentry/idle/se/2",
+    "gate-sentry/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-gate-sentry/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/walk/se/0",
+    "gate-sentry/walk/se/1",
+    "gate-sentry/walk/se/2",
+    "gate-sentry/walk/se/3",
+    "gate-sentry/walk/se/4",
+    "gate-sentry/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-gate-sentry/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/attack/se/0",
+    "gate-sentry/attack/se/1",
+    "gate-sentry/attack/se/2",
+    "gate-sentry/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-gate-sentry/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/hit/se/0",
+    "gate-sentry/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-gate-sentry/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/defend/se/0",
+    "gate-sentry/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-gate-sentry/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/evade/se/0",
+    "gate-sentry/evade/se/1",
+    "gate-sentry/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-gate-sentry/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/defeat/se/0",
+    "gate-sentry/defeat/se/1",
+    "gate-sentry/defeat/se/2",
+    "gate-sentry/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-gate-sentry/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "gate-sentry/victory/se/0",
+    "gate-sentry/victory/se/1",
+    "gate-sentry/victory/se/2",
+    "gate-sentry/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-winch-runner/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/idle/se/0",
+    "winch-runner/idle/se/1",
+    "winch-runner/idle/se/2",
+    "winch-runner/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-winch-runner/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/walk/se/0",
+    "winch-runner/walk/se/1",
+    "winch-runner/walk/se/2",
+    "winch-runner/walk/se/3",
+    "winch-runner/walk/se/4",
+    "winch-runner/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-winch-runner/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/attack/se/0",
+    "winch-runner/attack/se/1",
+    "winch-runner/attack/se/2",
+    "winch-runner/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-winch-runner/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/hit/se/0",
+    "winch-runner/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-winch-runner/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/defend/se/0",
+    "winch-runner/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-winch-runner/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/evade/se/0",
+    "winch-runner/evade/se/1",
+    "winch-runner/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-winch-runner/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/defeat/se/0",
+    "winch-runner/defeat/se/1",
+    "winch-runner/defeat/se/2",
+    "winch-runner/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-winch-runner/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-runner/victory/se/0",
+    "winch-runner/victory/se/1",
+    "winch-runner/victory/se/2",
+    "winch-runner/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-floodwall-sentry/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/idle/se/0",
+    "floodwall-sentry/idle/se/1",
+    "floodwall-sentry/idle/se/2",
+    "floodwall-sentry/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-floodwall-sentry/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/walk/se/0",
+    "floodwall-sentry/walk/se/1",
+    "floodwall-sentry/walk/se/2",
+    "floodwall-sentry/walk/se/3",
+    "floodwall-sentry/walk/se/4",
+    "floodwall-sentry/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-floodwall-sentry/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/attack/se/0",
+    "floodwall-sentry/attack/se/1",
+    "floodwall-sentry/attack/se/2",
+    "floodwall-sentry/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    130,
+    150
+   ],
+   "loop": false
+  },
+  "raid-floodwall-sentry/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/hit/se/0",
+    "floodwall-sentry/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-floodwall-sentry/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/defend/se/0",
+    "floodwall-sentry/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-floodwall-sentry/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/evade/se/0",
+    "floodwall-sentry/evade/se/1",
+    "floodwall-sentry/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-floodwall-sentry/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/defeat/se/0",
+    "floodwall-sentry/defeat/se/1",
+    "floodwall-sentry/defeat/se/2",
+    "floodwall-sentry/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-floodwall-sentry/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "floodwall-sentry/victory/se/0",
+    "floodwall-sentry/victory/se/1",
+    "floodwall-sentry/victory/se/2",
+    "floodwall-sentry/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-yard-runner/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/idle/se/0",
+    "yard-runner/idle/se/1",
+    "yard-runner/idle/se/2",
+    "yard-runner/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-yard-runner/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/walk/se/0",
+    "yard-runner/walk/se/1",
+    "yard-runner/walk/se/2",
+    "yard-runner/walk/se/3",
+    "yard-runner/walk/se/4",
+    "yard-runner/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-yard-runner/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/attack/se/0",
+    "yard-runner/attack/se/1",
+    "yard-runner/attack/se/2",
+    "yard-runner/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-yard-runner/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/hit/se/0",
+    "yard-runner/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-yard-runner/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/defend/se/0",
+    "yard-runner/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-yard-runner/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/evade/se/0",
+    "yard-runner/evade/se/1",
+    "yard-runner/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-yard-runner/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/defeat/se/0",
+    "yard-runner/defeat/se/1",
+    "yard-runner/defeat/se/2",
+    "yard-runner/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-yard-runner/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-runner/victory/se/0",
+    "yard-runner/victory/se/1",
+    "yard-runner/victory/se/2",
+    "yard-runner/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-winch-guard/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/idle/se/0",
+    "winch-guard/idle/se/1",
+    "winch-guard/idle/se/2",
+    "winch-guard/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-winch-guard/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/walk/se/0",
+    "winch-guard/walk/se/1",
+    "winch-guard/walk/se/2",
+    "winch-guard/walk/se/3",
+    "winch-guard/walk/se/4",
+    "winch-guard/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-winch-guard/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/attack/se/0",
+    "winch-guard/attack/se/1",
+    "winch-guard/attack/se/2",
+    "winch-guard/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-winch-guard/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/hit/se/0",
+    "winch-guard/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-winch-guard/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/defend/se/0",
+    "winch-guard/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-winch-guard/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/evade/se/0",
+    "winch-guard/evade/se/1",
+    "winch-guard/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-winch-guard/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/defeat/se/0",
+    "winch-guard/defeat/se/1",
+    "winch-guard/defeat/se/2",
+    "winch-guard/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-winch-guard/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "winch-guard/victory/se/0",
+    "winch-guard/victory/se/1",
+    "winch-guard/victory/se/2",
+    "winch-guard/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-wall-archer/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/idle/se/0",
+    "wall-archer/idle/se/1",
+    "wall-archer/idle/se/2",
+    "wall-archer/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-wall-archer/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/walk/se/0",
+    "wall-archer/walk/se/1",
+    "wall-archer/walk/se/2",
+    "wall-archer/walk/se/3",
+    "wall-archer/walk/se/4",
+    "wall-archer/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-wall-archer/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/attack/se/0",
+    "wall-archer/attack/se/1",
+    "wall-archer/attack/se/2",
+    "wall-archer/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "raid-wall-archer/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/hit/se/0",
+    "wall-archer/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-wall-archer/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/defend/se/0",
+    "wall-archer/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-wall-archer/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/evade/se/0",
+    "wall-archer/evade/se/1",
+    "wall-archer/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-wall-archer/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/defeat/se/0",
+    "wall-archer/defeat/se/1",
+    "wall-archer/defeat/se/2",
+    "wall-archer/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-wall-archer/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "wall-archer/victory/se/0",
+    "wall-archer/victory/se/1",
+    "wall-archer/victory/se/2",
+    "wall-archer/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-ironwake-captain/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/idle/se/0",
+    "ironwake-captain/idle/se/1",
+    "ironwake-captain/idle/se/2",
+    "ironwake-captain/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-ironwake-captain/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/walk/se/0",
+    "ironwake-captain/walk/se/1",
+    "ironwake-captain/walk/se/2",
+    "ironwake-captain/walk/se/3",
+    "ironwake-captain/walk/se/4",
+    "ironwake-captain/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-ironwake-captain/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/attack/se/0",
+    "ironwake-captain/attack/se/1",
+    "ironwake-captain/attack/se/2",
+    "ironwake-captain/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-ironwake-captain/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/hit/se/0",
+    "ironwake-captain/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-ironwake-captain/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/defend/se/0",
+    "ironwake-captain/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-ironwake-captain/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/evade/se/0",
+    "ironwake-captain/evade/se/1",
+    "ironwake-captain/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-ironwake-captain/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/defeat/se/0",
+    "ironwake-captain/defeat/se/1",
+    "ironwake-captain/defeat/se/2",
+    "ironwake-captain/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-ironwake-captain/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-captain/victory/se/0",
+    "ironwake-captain/victory/se/1",
+    "ironwake-captain/victory/se/2",
+    "ironwake-captain/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-yard-archer/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/idle/se/0",
+    "yard-archer/idle/se/1",
+    "yard-archer/idle/se/2",
+    "yard-archer/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-yard-archer/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/walk/se/0",
+    "yard-archer/walk/se/1",
+    "yard-archer/walk/se/2",
+    "yard-archer/walk/se/3",
+    "yard-archer/walk/se/4",
+    "yard-archer/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-yard-archer/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/attack/se/0",
+    "yard-archer/attack/se/1",
+    "yard-archer/attack/se/2",
+    "yard-archer/attack/se/3"
+   ],
+   "durationsMs": [
+    120,
+    170,
+    80,
+    170
+   ],
+   "loop": false
+  },
+  "raid-yard-archer/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/hit/se/0",
+    "yard-archer/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-yard-archer/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/defend/se/0",
+    "yard-archer/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-yard-archer/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/evade/se/0",
+    "yard-archer/evade/se/1",
+    "yard-archer/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-yard-archer/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/defeat/se/0",
+    "yard-archer/defeat/se/1",
+    "yard-archer/defeat/se/2",
+    "yard-archer/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-yard-archer/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "yard-archer/victory/se/0",
+    "yard-archer/victory/se/1",
+    "yard-archer/victory/se/2",
+    "yard-archer/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
+  "raid-ironwake-keeper/idle/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/idle/se/0",
+    "ironwake-keeper/idle/se/1",
+    "ironwake-keeper/idle/se/2",
+    "ironwake-keeper/idle/se/3"
+   ],
+   "durationsMs": [
+    260,
+    220,
+    260,
+    220
+   ],
+   "loop": true
+  },
+  "raid-ironwake-keeper/walk/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/walk/se/0",
+    "ironwake-keeper/walk/se/1",
+    "ironwake-keeper/walk/se/2",
+    "ironwake-keeper/walk/se/3",
+    "ironwake-keeper/walk/se/4",
+    "ironwake-keeper/walk/se/5"
+   ],
+   "durationsMs": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+   ],
+   "loop": true
+  },
+  "raid-ironwake-keeper/attack/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/attack/se/0",
+    "ironwake-keeper/attack/se/1",
+    "ironwake-keeper/attack/se/2",
+    "ironwake-keeper/attack/se/3"
+   ],
+   "durationsMs": [
+    90,
+    80,
+    120,
+    150
+   ],
+   "loop": false
+  },
+  "raid-ironwake-keeper/hit/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/hit/se/0",
+    "ironwake-keeper/hit/se/1"
+   ],
+   "durationsMs": [
+    120,
+    170
+   ],
+   "loop": false
+  },
+  "raid-ironwake-keeper/defend/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/defend/se/0",
+    "ironwake-keeper/defend/se/1"
+   ],
+   "durationsMs": [
+    140,
+    220
+   ],
+   "loop": false
+  },
+  "raid-ironwake-keeper/evade/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/evade/se/0",
+    "ironwake-keeper/evade/se/1",
+    "ironwake-keeper/evade/se/2"
+   ],
+   "durationsMs": [
+    90,
+    110,
+    130
+   ],
+   "loop": false
+  },
+  "raid-ironwake-keeper/defeat/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/defeat/se/0",
+    "ironwake-keeper/defeat/se/1",
+    "ironwake-keeper/defeat/se/2",
+    "ironwake-keeper/defeat/se/3"
+   ],
+   "durationsMs": [
+    160,
+    180,
+    160,
+    400
+   ],
+   "loop": false
+  },
+  "raid-ironwake-keeper/victory/se": {
+   "atlas": "raid-art",
+   "frames": [
+    "ironwake-keeper/victory/se/0",
+    "ironwake-keeper/victory/se/1",
+    "ironwake-keeper/victory/se/2",
+    "ironwake-keeper/victory/se/3"
+   ],
+   "durationsMs": [
+    140,
+    140,
+    140,
+    420
+   ],
+   "loop": false
+  },
   "effect-hit": {
    "atlas": "effects",
    "frames": [
@@ -14729,7 +16193,655 @@
    "defeat": "veyr/defeat",
    "rear": "veyr/rear"
   },
-  "tavin": "tavin-portrait"
+  "tavin": "tavin-portrait",
+  "foes": {
+   "veyr": {
+    "name": "Veyr, the Ashwing",
+    "portrait": "veyr/portrait"
+   },
+   "cinder-runner": {
+    "name": "Cinder runner",
+    "portrait": "cinder-runner/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-cinder-runner/idle/se"
+     },
+     "walk": {
+      "se": "raid-cinder-runner/walk/se"
+     },
+     "attack": {
+      "se": "raid-cinder-runner/attack/se"
+     },
+     "hit": {
+      "se": "raid-cinder-runner/hit/se"
+     },
+     "defend": {
+      "se": "raid-cinder-runner/defend/se"
+     },
+     "evade": {
+      "se": "raid-cinder-runner/evade/se"
+     },
+     "defeat": {
+      "se": "raid-cinder-runner/defeat/se"
+     },
+     "victory": {
+      "se": "raid-cinder-runner/victory/se"
+     }
+    }
+   },
+   "hatch-guard": {
+    "name": "Hatch guard",
+    "portrait": "hatch-guard/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-hatch-guard/idle/se"
+     },
+     "walk": {
+      "se": "raid-hatch-guard/walk/se"
+     },
+     "attack": {
+      "se": "raid-hatch-guard/attack/se"
+     },
+     "hit": {
+      "se": "raid-hatch-guard/hit/se"
+     },
+     "defend": {
+      "se": "raid-hatch-guard/defend/se"
+     },
+     "evade": {
+      "se": "raid-hatch-guard/evade/se"
+     },
+     "defeat": {
+      "se": "raid-hatch-guard/defeat/se"
+     },
+     "victory": {
+      "se": "raid-hatch-guard/victory/se"
+     }
+    }
+   },
+   "ashcaller": {
+    "name": "Ashcaller",
+    "portrait": "ashcaller/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-ashcaller/idle/se"
+     },
+     "walk": {
+      "se": "raid-ashcaller/walk/se"
+     },
+     "attack": {
+      "se": "raid-ashcaller/attack/se"
+     },
+     "hit": {
+      "se": "raid-ashcaller/hit/se"
+     },
+     "defend": {
+      "se": "raid-ashcaller/defend/se"
+     },
+     "evade": {
+      "se": "raid-ashcaller/evade/se"
+     },
+     "defeat": {
+      "se": "raid-ashcaller/defeat/se"
+     },
+     "victory": {
+      "se": "raid-ashcaller/victory/se"
+     }
+    }
+   },
+   "gate-sentry": {
+    "name": "Gate sentry",
+    "portrait": "gate-sentry/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-gate-sentry/idle/se"
+     },
+     "walk": {
+      "se": "raid-gate-sentry/walk/se"
+     },
+     "attack": {
+      "se": "raid-gate-sentry/attack/se"
+     },
+     "hit": {
+      "se": "raid-gate-sentry/hit/se"
+     },
+     "defend": {
+      "se": "raid-gate-sentry/defend/se"
+     },
+     "evade": {
+      "se": "raid-gate-sentry/evade/se"
+     },
+     "defeat": {
+      "se": "raid-gate-sentry/defeat/se"
+     },
+     "victory": {
+      "se": "raid-gate-sentry/victory/se"
+     }
+    }
+   },
+   "winch-runner": {
+    "name": "Winch runner",
+    "portrait": "winch-runner/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-winch-runner/idle/se"
+     },
+     "walk": {
+      "se": "raid-winch-runner/walk/se"
+     },
+     "attack": {
+      "se": "raid-winch-runner/attack/se"
+     },
+     "hit": {
+      "se": "raid-winch-runner/hit/se"
+     },
+     "defend": {
+      "se": "raid-winch-runner/defend/se"
+     },
+     "evade": {
+      "se": "raid-winch-runner/evade/se"
+     },
+     "defeat": {
+      "se": "raid-winch-runner/defeat/se"
+     },
+     "victory": {
+      "se": "raid-winch-runner/victory/se"
+     }
+    }
+   },
+   "floodwall-sentry": {
+    "name": "Floodwall sentry",
+    "portrait": "floodwall-sentry/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-floodwall-sentry/idle/se"
+     },
+     "walk": {
+      "se": "raid-floodwall-sentry/walk/se"
+     },
+     "attack": {
+      "se": "raid-floodwall-sentry/attack/se"
+     },
+     "hit": {
+      "se": "raid-floodwall-sentry/hit/se"
+     },
+     "defend": {
+      "se": "raid-floodwall-sentry/defend/se"
+     },
+     "evade": {
+      "se": "raid-floodwall-sentry/evade/se"
+     },
+     "defeat": {
+      "se": "raid-floodwall-sentry/defeat/se"
+     },
+     "victory": {
+      "se": "raid-floodwall-sentry/victory/se"
+     }
+    }
+   },
+   "yard-runner": {
+    "name": "Yard runner",
+    "portrait": "yard-runner/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-yard-runner/idle/se"
+     },
+     "walk": {
+      "se": "raid-yard-runner/walk/se"
+     },
+     "attack": {
+      "se": "raid-yard-runner/attack/se"
+     },
+     "hit": {
+      "se": "raid-yard-runner/hit/se"
+     },
+     "defend": {
+      "se": "raid-yard-runner/defend/se"
+     },
+     "evade": {
+      "se": "raid-yard-runner/evade/se"
+     },
+     "defeat": {
+      "se": "raid-yard-runner/defeat/se"
+     },
+     "victory": {
+      "se": "raid-yard-runner/victory/se"
+     }
+    }
+   },
+   "winch-guard": {
+    "name": "Winch guard",
+    "portrait": "winch-guard/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-winch-guard/idle/se"
+     },
+     "walk": {
+      "se": "raid-winch-guard/walk/se"
+     },
+     "attack": {
+      "se": "raid-winch-guard/attack/se"
+     },
+     "hit": {
+      "se": "raid-winch-guard/hit/se"
+     },
+     "defend": {
+      "se": "raid-winch-guard/defend/se"
+     },
+     "evade": {
+      "se": "raid-winch-guard/evade/se"
+     },
+     "defeat": {
+      "se": "raid-winch-guard/defeat/se"
+     },
+     "victory": {
+      "se": "raid-winch-guard/victory/se"
+     }
+    }
+   },
+   "wall-archer": {
+    "name": "Wall archer",
+    "portrait": "wall-archer/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-wall-archer/idle/se"
+     },
+     "walk": {
+      "se": "raid-wall-archer/walk/se"
+     },
+     "attack": {
+      "se": "raid-wall-archer/attack/se"
+     },
+     "hit": {
+      "se": "raid-wall-archer/hit/se"
+     },
+     "defend": {
+      "se": "raid-wall-archer/defend/se"
+     },
+     "evade": {
+      "se": "raid-wall-archer/evade/se"
+     },
+     "defeat": {
+      "se": "raid-wall-archer/defeat/se"
+     },
+     "victory": {
+      "se": "raid-wall-archer/victory/se"
+     }
+    }
+   },
+   "ironwake-captain": {
+    "name": "Ironwake Captain",
+    "portrait": "ironwake-captain/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-ironwake-captain/idle/se"
+     },
+     "walk": {
+      "se": "raid-ironwake-captain/walk/se"
+     },
+     "attack": {
+      "se": "raid-ironwake-captain/attack/se"
+     },
+     "hit": {
+      "se": "raid-ironwake-captain/hit/se"
+     },
+     "defend": {
+      "se": "raid-ironwake-captain/defend/se"
+     },
+     "evade": {
+      "se": "raid-ironwake-captain/evade/se"
+     },
+     "defeat": {
+      "se": "raid-ironwake-captain/defeat/se"
+     },
+     "victory": {
+      "se": "raid-ironwake-captain/victory/se"
+     }
+    }
+   },
+   "yard-archer": {
+    "name": "Yard archer",
+    "portrait": "yard-archer/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-yard-archer/idle/se"
+     },
+     "walk": {
+      "se": "raid-yard-archer/walk/se"
+     },
+     "attack": {
+      "se": "raid-yard-archer/attack/se"
+     },
+     "hit": {
+      "se": "raid-yard-archer/hit/se"
+     },
+     "defend": {
+      "se": "raid-yard-archer/defend/se"
+     },
+     "evade": {
+      "se": "raid-yard-archer/evade/se"
+     },
+     "defeat": {
+      "se": "raid-yard-archer/defeat/se"
+     },
+     "victory": {
+      "se": "raid-yard-archer/victory/se"
+     }
+    }
+   },
+   "ironwake-keeper": {
+    "name": "Ironwake Keeper",
+    "portrait": "ironwake-keeper/portrait",
+    "animations": {
+     "idle": {
+      "se": "raid-ironwake-keeper/idle/se"
+     },
+     "walk": {
+      "se": "raid-ironwake-keeper/walk/se"
+     },
+     "attack": {
+      "se": "raid-ironwake-keeper/attack/se"
+     },
+     "hit": {
+      "se": "raid-ironwake-keeper/hit/se"
+     },
+     "defend": {
+      "se": "raid-ironwake-keeper/defend/se"
+     },
+     "evade": {
+      "se": "raid-ironwake-keeper/evade/se"
+     },
+     "defeat": {
+      "se": "raid-ironwake-keeper/defeat/se"
+     },
+     "victory": {
+      "se": "raid-ironwake-keeper/victory/se"
+     }
+    }
+   }
+  },
+  "keeper": {
+   "idle": "keeper/idle",
+   "chain-warning": "keeper/chain-warning",
+   "chain-sweep": "keeper/chain-sweep",
+   "defeat": "keeper/defeat"
+  },
+  "cards": {
+   "cinder-aerie": {
+    "sky": "cinder-aerie/sky",
+    "layers": [
+     [
+      "cinder-aerie/15/0",
+      0,
+      62,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/1",
+      64,
+      62,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/2",
+      128,
+      62,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/3",
+      192,
+      62,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/3",
+      -32,
+      78,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/0",
+      32,
+      78,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/1",
+      96,
+      78,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/2",
+      160,
+      78,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/2",
+      0,
+      94,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/3",
+      64,
+      94,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/0",
+      128,
+      94,
+      64,
+      32
+     ],
+     [
+      "cinder-aerie/15/1",
+      192,
+      94,
+      64,
+      32
+     ],
+     [
+      "ash-bridge",
+      22,
+      44,
+      57,
+      36
+     ],
+     [
+      "signal-door",
+      -22,
+      0,
+      74,
+      72
+     ],
+     [
+      "obsidian-buttress",
+      181,
+      3,
+      61,
+      86
+     ],
+     [
+      "signal-lamp",
+      -10,
+      37,
+      32,
+      53
+     ],
+     [
+      "basalt-fracture",
+      147,
+      84,
+      44,
+      20
+     ]
+    ],
+    "boss": [
+     "veyr/breath",
+     47,
+     0,
+     170,
+     94
+    ],
+    "foes": [
+     "cinder-runner",
+     "hatch-guard",
+     "ashcaller",
+     "veyr"
+    ]
+   },
+   "ironwake-redoubt": {
+    "sky": "ironwake-redoubt/sky",
+    "layers": [
+     [
+      "ironwake-redoubt/15/0",
+      0,
+      65,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/1",
+      64,
+      65,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/2",
+      128,
+      65,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/3",
+      192,
+      65,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/3",
+      -32,
+      81,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/0",
+      32,
+      81,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/1",
+      96,
+      81,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/2",
+      160,
+      81,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/2",
+      0,
+      97,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/3",
+      64,
+      97,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/0",
+      128,
+      97,
+      64,
+      32
+     ],
+     [
+      "ironwake-redoubt/15/1",
+      192,
+      97,
+      64,
+      32
+     ],
+     [
+      "floodwall-tower",
+      -18,
+      5,
+      81,
+      81
+     ],
+     [
+      "sluice-gate",
+      163,
+      19,
+      69,
+      68
+     ],
+     [
+      "tide-breaker",
+      -21,
+      73,
+      67,
+      45
+     ],
+     [
+      "blue-beacon",
+      180,
+      50,
+      39,
+      46
+     ]
+    ],
+    "boss": [
+     "keeper/idle",
+     -6,
+     -35,
+     253,
+     139
+    ],
+    "foes": [
+     "gate-sentry",
+     "winch-runner",
+     "floodwall-sentry",
+     "yard-runner",
+     "ironwake-keeper"
+    ],
+    "partyOnly": [
+     "winch-guard",
+     "wall-archer",
+     "ironwake-captain",
+     "yard-archer"
+    ]
+   }
+  }
  },
  "campLife": {
   "atlas": "camp-animals",
@@ -16708,13 +18820,21 @@
    "license": "Project-original artwork generated from repository source (assets/source); owned by the Cloudiator project. No third-party assets."
   },
   {
-   "file": "raids/actors.d162d92d1a.png",
-   "sha256": "d162d92d1af84a3a7de68a63ffe1445fb18f7fc9fda42ea12b2c04bedac7b537",
-   "bytes": 9170,
+   "file": "raids/actors.8faad10d29.png",
+   "sha256": "8faad10d29e3dab9aa66143387bce55e9a12754f2f9b117df6a32265cbf6a02f",
+   "bytes": 158858,
    "source": "generated",
    "generator": "assets/source/generators/raid-art.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/aerie-guards.mjs",
+    "assets/source/generators/ironwake-guards.mjs",
+    "assets/source/generators/ironwake-keeper.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/poses.mjs",
+    "assets/source/generators/raid-cards.mjs",
+    "assets/source/generators/raid-foes.mjs",
+    "assets/source/generators/rig.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",
@@ -16727,12 +18847,20 @@
   },
   {
    "file": "raids/actors.json",
-   "sha256": "2fbb30b766332eb02919357deee27e2f54d9e4b83fc9fc72bef7457168c6227b",
-   "bytes": 2018,
+   "sha256": "6e0149010359e32458030fa8411617cfe1971976ee290c88ac5b45d3988db84a",
+   "bytes": 87737,
    "source": "generated",
    "generator": "assets/source/generators/raid-art.mjs",
    "inputs": [
     "assets/source/build-assets.mjs",
+    "assets/source/generators/aerie-guards.mjs",
+    "assets/source/generators/ironwake-guards.mjs",
+    "assets/source/generators/ironwake-keeper.mjs",
+    "assets/source/generators/outfits.mjs",
+    "assets/source/generators/poses.mjs",
+    "assets/source/generators/raid-cards.mjs",
+    "assets/source/generators/raid-foes.mjs",
+    "assets/source/generators/rig.mjs",
     "assets/source/tools/atlas.mjs",
     "assets/source/tools/canvas.mjs",
     "assets/source/tools/content-names.mjs",

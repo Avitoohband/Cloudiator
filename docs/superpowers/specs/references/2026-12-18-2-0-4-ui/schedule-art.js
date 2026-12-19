@@ -64,13 +64,7 @@
     "deep-lantern":[928,306,12,27],
     "deep-echo-crystal":[45,379,38,52],
     "deep-vault-arch":[85,379,88,94]}],
-    "ironwake-redoubt":["raids/ironwake-redoubt.8754375ebf.png",{"sluice-gate":[396,68,111,109],
-    "floodwall-tower":[601,68,119,119],
-    "blue-beacon":[146,189,38,45]}],
-    "cinder-aerie":["raids/cinder-aerie.a9ca851510.png",{"signal-door":[629,68,118,114],
-    "obsidian-buttress":[877,68,42,59],
-    "signal-lamp":[921,68,35,58]}],
-    "raid-art":["raids/actors.d162d92d1a.png",{"veyr/breath":[324,0,160,88]}]}
+    ...scheduleRaids.sheets}
   const images={}
   function get(file){
     if(!images[file]){
@@ -98,8 +92,6 @@
     'ashvault-foundry':[['foundry-oven',31,76,85],['foundry-conduit',199,73,51],['foundry-anvil',6,102,55]],
     'skychain-bastion':[['sky-tower',20,83,99],['sky-banner',185,78,78],['sky-chain',221,92,83]],
     deep:[['deep-vault-arch',106,73,87],['deep-pillar',22,82,75],['deep-echo-crystal',202,93,62],['deep-lantern',26,87,38]],
-    aerie:[['signal-door',22,82,82],['obsidian-buttress',198,79,69],['signal-lamp',11,96,50]],
-    raid:[['floodwall-tower',28,78,88],['sluice-gate',155,77,78],['blue-beacon',205,91,56]]
   }
   const maps={training:'camp-props',rest:'camp-props','wolf-den':'woodland','raider-stronghold':'outpost','troll-hall':'mountain',
     aerie:'cinder-aerie',raid:'ironwake-redoubt'}
@@ -127,40 +119,6 @@
     for(const part of layers) frame(ctx,img,48,pose+part,0,0,size)
     ctx.restore()
   }
-  // Custom pixel study for the Keeper, with a heavy visor, tide-blue mail and chain.
-  function keeper(ctx,x,y,unit){
-    const palette={x:'#100f1d',s:'#34465f',l:'#839ba9',h:'#d6dcda',b:'#25748b',c:'#57ebff',o:'#fabb56'}
-    const rows=[
-      '...x...xx...x...', '...lx.xhhx.xl...', '...xllhhhhllx...', '....xlsllslx....',
-      '....xscxxcsx....', '...xxsxxxxsxx...', '.xhlxxsllsxxlhx.', 'xhhlllooooolllhx',
-      'xllsxbsoosbxsslx','xssxxblhhlbxxssx','.xxlxbsllsbxlxx.', '.xllxslslslxllx.',
-      '.xlosxooooxsolx.', '.xssxblslsbxssx.', '..xxbbhllhbbxx..','...xbllllllbx...',
-      '...xllsxxsllx...', '...xssxxxxssx...', '..xllsx..xsllx..','.xxxxxx..xxxxxx.'
-    ]
-    rows.forEach((line,j)=>[...line].forEach((letter,i)=>{
-      if(letter!=='.'){ctx.fillStyle=palette[letter];ctx.fillRect(x+(i-8)*unit,y+(j-20)*unit,unit,unit)}
-    }))
-    for(let j=0;j<8;j++){
-      ctx.strokeStyle=j%2?'#8d96a7':'#273047';ctx.lineWidth=2
-      ctx.strokeRect(x-unit*(5+j),y-unit*(7-j*.6),unit+2,unit+1)
-    }
-  }
-  // Both raid maps have props, but no close-up strip. Paint stepped ridges over a banded sky.
-  function skyline(ctx,fire){
-    const bands=fire?['#492339','#87303a','#ab4231','#d15e39','#f09b4a']:['#212640','#304767','#536e8c','#75969e','#adbfba']
-    bands.forEach((color,i)=>{ctx.fillStyle=color;ctx.fillRect(0,i*14,216,15)})
-    ctx.fillStyle=fire?'#ffcd79':'#e4ece8'
-    for(let i=-15;i<=15;i++){const r=Math.round(Math.sqrt(225-i*i));ctx.fillRect(88-r,32+i,r*2,1)}
-    for(let i=0;i<216;i+=2){
-      const h=Math.floor(39+16*Math.sin(i*.062)+8*Math.cos(i*.17)+2*Math.sin(i*.43))
-      ctx.fillStyle=fire?'#58243a':'#283550';ctx.fillRect(i,72-h,2,h)
-    }
-    ctx.fillStyle=fire?'#703739':'#445c66';ctx.fillRect(0,68,216,38)
-    for(let n=0;n<130;n++){
-      ctx.fillStyle=n%5?'#17162e45':fire?'#f26838':'#a8cece'
-      ctx.fillRect(n*79%216,69+n*73%37,n%8+1,1)
-    }
-  }
   function glow(ctx,x,y,r,color){
     const g=ctx.createRadialGradient(x,y,0,x,y,r)
     g.addColorStop(0,color);g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(0,0,216,106)
@@ -168,18 +126,27 @@
   async function draw(canvas){
     const {site:id,foe}=canvas.dataset
     const portrait=!id, map=maps[id]||id, set=sheets[map]
-    const [back,hero,monsters,props,dragon]=[atlases.closeups.image,atlases.gladiators.image,'actors/creatures.c06c945042.png',set?.[0],sheets['raid-art'][0]].map(p=>p&&get(p))
-    await Promise.all([back,hero,monsters,props,dragon].filter(Boolean).map(img=>img.decode()))
+    const card=scheduleRaids.cards[map], head=scheduleRaids.foes[foe]?.portrait
+    const [raidFile,raidFrames]=sheets['raid-art']
+    const raid=(card||head)&&get(raidFile)
+    const back=!portrait&&!card&&get(atlases.closeups.image)
+    const hero=!portrait&&get(atlases.gladiators.image)
+    const monsters=!raid&&get('actors/creatures.c06c945042.png')
+    const props=set&&get(set[0])
+    await Promise.all([back,hero,monsters,props,raid].filter(Boolean).map(img=>img.decode()))
     const ctx=canvas.getContext('2d')
     ctx.imageSmoothingEnabled=false
     if(portrait){
-      if(foe==='keeper')keeper(ctx,32,53,2)
-      else if(foe==='veyr')crop(ctx,dragon,360,17,65,59,0,3,64,58)
+      if(head)crop(ctx,raid,...raidFrames[head],0,0,64,64)
       else frame(ctx,monsters,24,+foe*29,32,60,74)
+      canvas.dataset.ready='true'
       return
     }
-    if(id==='aerie'||id==='raid')skyline(ctx,id==='aerie')
-    else {
+    if(card){
+      const sky=raidFrames[card.sky]
+      crop(ctx,raid,...sky,0,0,sky[2],sky[3])
+      for(const [key,x,y,w,h] of card.layers)crop(ctx,props,...set[1][key],x,y,w,h)
+    }else{
       const {x,y,w,h}=atlasFrames.closeups[backdrops[id]||map].frame
       const width=Math.min(w,256)
       crop(ctx,back,x+(w-width)/2,y,width,h,0,0,216,106)
@@ -193,26 +160,35 @@
     }
     const camp=id==='rest'||id==='training'
     const boss=canvas.dataset.boss==='true'
-    if(id==='rest'||map==='ashvault-foundry'||map==='cinderstep-pass'||id==='aerie')glow(ctx,id==='rest'?139:95,60,85,'#ff803980')
+    if(id==='rest'||map==='ashvault-foundry'||map==='cinderstep-pass')glow(ctx,id==='rest'?139:95,60,85,'#ff803980')
     if(id==='deep'||id==='siltgate-cistern'||id==='troll-hall')glow(ctx,110,42,108,'#80f4ff56')
-    if(id==='raid'||id==='aerie'||map==='ashvault-foundry'||map==='cinderstep-pass'||id==='deep'||id==='stormglass-ridge'){
+    if(map==='ashvault-foundry'||map==='cinderstep-pass'||id==='deep'||id==='stormglass-ridge'){
       for(let i=0;i<27;i++){
-        ctx.fillStyle=id==='raid'||id==='deep'||id==='stormglass-ridge'?'#bbfaffab':'#ffbd41dd'
+        ctx.fillStyle=id==='deep'||id==='stormglass-ridge'?'#bbfaffab':'#ffbd41dd'
         ctx.fillRect(83*i%216,(i*i*13+7)%87,i%3===0?2:1,2)
       }
     }
-    if(camp)human(ctx,hero,id==='rest'?87:94,id==='rest'?83:92,id==='rest'?608:418,95)
+    if(card){
+      if(id==='aerie'){
+        human(ctx,hero,25,80,1026,61)
+        human(ctx,hero,51,91,1121,72)
+        shadow(ctx,155,85,36)
+      }else{
+        human(ctx,hero,55,91,950,88)
+        shadow(ctx,158,92,33)
+      }
+      const [pose,...rect]=card.boss
+      crop(ctx,raid,...raidFrames[pose],...rect)
+    }else if(camp)human(ctx,hero,id==='rest'?87:94,id==='rest'?83:92,id==='rest'?608:418,95)
     else {
       const pose={woodland:950,outpost:855,mountain:1026,'slatewater-ford':874,'cinderstep-pass':950,
-        'stormglass-ridge':1026,'sunbreak-summit':855,raid:950,arena:855,'wolf-den':950,
+        'stormglass-ridge':1026,'sunbreak-summit':855,arena:855,'wolf-den':950,
         'troll-hall':855,'ashvault-foundry':950,deep:1026}[id]??1121
       const team=boss&&id!=='deep'
-      if(team||id==='aerie')human(ctx,hero,id==='aerie'?18:34,76,1026,id==='aerie'?57:65)
-      const left=id==='aerie'?51:id==='arena'?76:team?77:63
-      human(ctx,hero,left,team?96:91,pose,id==='aerie'?72:85)
+      if(team)human(ctx,hero,34,76,1026,65)
+      const left=id==='arena'?76:team?77:63
+      human(ctx,hero,left,team?96:91,pose,85)
       if(id==='arena')human(ctx,hero,141,90,1121,86,true)
-      else if(id==='aerie')crop(ctx,dragon,...sheets['raid-art'][1]['veyr/breath'],47,0,170,94)
-      else if(id==='raid'){shadow(ctx,147,91,34);keeper(ctx,147,91,4)}
       else {
         shadow(ctx,148,91,boss?34:25)
         ctx.save();ctx.translate(148,91);ctx.scale(-1,1)

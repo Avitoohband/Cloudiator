@@ -2044,3 +2044,26 @@ export, Pages and Game Info files).
 - **Not yet done:** the rest of 2.0.4 (camp menus remake, emotes, class change and points reset with live stats, Messages and
   Notifications filters, Season pass Wear, the potions shop keeper on phones, trophy close-up, practice dummy in level 15 to 30
   gear), then the pet coats build. The patch video concludes 2.0.4 after its last part.
+
+## Live stats, trophy close-up, practice dummy gear and message filters (patch 2.0.4 part 2) released — 2026-12-19
+
+Avi's go (19 Dec, about 01:10 Israel): "skip questions, do recommendations, just go for releasing next batch". Client only:
+no migration and no Edge deploy (`git diff origin/release 3bd71b23 -- supabase/` empty). Candidate `3bd71b23` (claude/2.0,
+exactly what went live). Evidence: parent `logs/p206-release-204p2-20261219/` (RUNBOOK.md, gate logs, Pages and Game Info files).
+
+- **Gate:** the first run on `8b7395ff` failed (parent `gate1-failed/`): two database cases from local migration history that
+  lacked M60 and M61 (a local `db reset` fixed both, 9 of 9), and 22 development browser cases, mostly phone Plan a build tests
+  written for five visible attribute rows plus a real contrast and accessible-name defect in the new attribute picker. Fixed in
+  `3bd71b23` and reviewed. The rerun on `3bd71b23` passed 12 of 12 (database 1,251; browser 3,118 of 3,118 case identities in
+  both modes); the Edge container start time was unchanged.
+- **Client about 08:19 Israel (06:19 UTC):** release `f109539d..3bd71b23` (fast-forward). The Cloudflare Pages check succeeded
+  at 06:20:45 UTC (deployment `9ba689cb`, commit 3bd71b2); the 27 live asset paths equal the deployment's and differ from
+  part 1's.
+- **Game Info about 08:30 Israel:** live Wiki v28 and Future Updates v18 matched part 1 before the publish (Future by entry
+  content; the stored key order differs). Wiki v30 (25 topics, 30,969 bytes) from `wiki-2.0.4-part-2-pending.md`; Future
+  Updates v20 (35 entries, 10,717 bytes). The 2.0.4 patch record now reads "Gear looks, skins and dyes, live stats and filters"
+  with 12 features, and the note "Patch 2.0.4 part 2: live stats, trophies and filters" is message 20. The repo drafts now
+  equal both documents.
+- **Not yet done:** part 3 (camp menus and the schedule picture cards; Codex drawing the cards' missing art), part 4 (the
+  paid class change and points reset, emotes, Season pass Wear), then the pet coats build. The clips session was asked to
+  make and publish the 2.0.4 patch video and the brief posts.

@@ -35,7 +35,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 ## 2.0.4 — Gear looks, weapon skins and dyes (2026-12-18)
 
-Part 1 of 2.0.4 is live (18 December, release f109539d, database updates M60 and M61). Part 2 adds the items under Built in part 2. The planned items follow as later parts of 2.0.4.
+Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60 and M61). Part 2, the items under Built in part 2, went live on 19 December (release 3bd71b23, no database update). The planned items follow as later parts of 2.0.4.
 
 ### Built
 

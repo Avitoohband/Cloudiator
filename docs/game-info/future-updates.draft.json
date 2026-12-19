@@ -82,9 +82,8 @@
     },
     {
       "id": "message-filters",
-      "body": "Messages and Notifications will get filters, so you can show only admin messages, patch notes, receipts or other kinds. An Invitations filter will show every friend, party, spar and raid invite in one place, ready to accept or decline, and a Player messages filter will show messages between players.",
-      "patch": "2.0.4",
-      "title": "Filters for Messages and Notifications"
+      "body": "A Player messages filter will show messages between players, and invitations will count once, in Messages.",
+      "title": "A Player messages filter"
     },
     {
       "id": "events-tab",
@@ -186,13 +185,7 @@
     {
       "id": "class-change-and-reset",
       "title": "Change your class, or reset your points",
-      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too. While you place points, after a reset or a level up, your stats show in the same window and change with each point.",
-      "patch": "2.0.4"
-    },
-    {
-      "id": "trophies-and-practice-dummy",
-      "title": "Trophies up close, and a practice dummy in better gear",
-      "body": "Click a trophy in your house to see it in a big window. The practice dummy will wear level 15 to 30 gear too, so you can test how it fights.",
+      "body": "The Supporter shop will sell a class change and a points reset, $1.99 each: try another class, or place your attribute points again, without starting a new gladiator. Your level, gear and gold stay. The one free reset in Plan a build stays too.",
       "patch": "2.0.4"
     },
     {

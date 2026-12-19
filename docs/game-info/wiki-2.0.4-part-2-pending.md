@@ -1,6 +1,6 @@
 # Wiki changes to make when 2.0.4 part 2 ships
 
-Pending: apply at the 2.0.4 part 2 release, on Avi's go. Nothing here is in `wiki.draft.json` or `future-updates.draft.json` yet.
+**Applied 2026-12-19 (2.0.4 part 2, release 3bd71b23, Avi's go):** the rest of this file. Wiki v30 (25 topics, 30,969 bytes) and Future Updates v20 (35 plans, 10,717 bytes: the trophies and practice dummy entry removed, the message filters entry narrowed to the Player messages filter, and the shipped live-stats sentence dropped from the class change and reset entry). `wiki.draft.json` and `future-updates.draft.json` now equal the published documents. Do not apply this file again.
 
 ## Size check (measured 19 December)
 

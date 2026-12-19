@@ -129,10 +129,11 @@ export function pickerReducer(state: PickerState, event: PickerEvent, offers: re
     }
     case 'refresh': {
       const filter = filterCounts(offers).some(entry => entry.filter === state.filter) ? state.filter : 'all';
-      const shownStays = offered(offers, state.shown);
+      // No card shown has nothing to lose: the same offers in a new array leave the state (and an explicit page) as it is.
+      const shownStays = state.shown === null || offered(offers, state.shown);
       const focusStays = offered(offers, state.focusTile);
       if (filter === state.filter && shownStays && (focusStays || state.focusTile === null)) return state;
-      if (shownStays) return { ...state, filter, focusTile: focusStays ? state.focusTile : state.shown };
+      if (shownStays) return { ...state, filter, focusTile: focusStays ? state.focusTile : state.shown, page: filter === state.filter ? state.page : FOLLOW_FOCUS };
       return { ...state, filter, view: 'tiles', shown: null, focusTile: focusStays ? state.focusTile : null, page: FOLLOW_FOCUS };
     }
   }

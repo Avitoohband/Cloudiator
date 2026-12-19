@@ -36,7 +36,7 @@ export type ActivityPickerProps = {
   /** The phase switch; a disabled phase gives its reason (Day plans: "This slot has started or has a booking"). */
   phases: readonly { phase: Phase; disabled: string | null }[];
   onPhase(phase: Phase): void;
-  /** `phaseOffers` for `phase`; a new array is a refresh (keep it memoised). */
+  /** `phaseOffers` for `phase`. A new array is a refresh; the same content leaves the state as it is (memoising saves a render). */
   offers: readonly Offer[];
   current: { key: CardKey; mode: CardMode } | null;
   booked: CardKey | null;

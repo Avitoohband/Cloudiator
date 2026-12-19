@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { parse } from 'postcss';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Phase } from '@contracts/commands';
@@ -13,6 +15,7 @@ import { ActivityPicker, PhaseSwitch, type ActivityPickerProps } from '@/feature
 import {
   applyFor, arrowBrowses, gridColumns, initialPicker, isSwipe, pageSize, pickerReducer, tilePage, type PickerContext, type PickerEvent, type PickerState,
 } from '@/features/schedule/cards/picker-state';
+import { hasModes } from '@/features/schedule/cards/BigCard';
 import { HARD_DUNGEON_LOCK } from '@/features/schedule/HardDifficulty';
 import { trainingRoom } from '@/features/schedule/training-cap';
 
@@ -138,6 +141,27 @@ it('refresh_keeps_the_shown_card', () => {
   const gone = state(run(deep, offersAt('afternoon', 22, false), { type: 'refresh' }));
   expect(gone).toMatchObject({ view: 'tiles', shown: null });
   expect(applyFor(gone, offersAt('afternoon', 22, false))).toBeNull();
+});
+
+it('refresh_with_the_same_offers_changes_nothing', () => {
+  // The owner may pass a new offers array with the same content on any render: the picker's state must not move.
+  const offers = offersAt('afternoon', 22, true);
+  const ctx = context(22, { key: 'rest', mode: NORMAL });
+  const none = context(22);
+  const start = tiles(offers, ctx);
+  const big = state(run(start, offers, { type: 'open-big', key: 'siltgate-cistern', context: ctx }, { type: 'mode', mode: { hard: true } }));
+  const opened = state(run(tiles(offers, none), offers, { type: 'open-big', key: 'skychain-bastion', context: none }, { type: 'escape' }));
+  const states: Record<string, PickerState> = {
+    start, big, opened,
+    pagedShown: state(run(opened, offers, { type: 'page', page: 1, perPage: 6 })),
+    pagedNone: state(run(tiles(offers, none), offers, { type: 'page', page: 2, perPage: 6 })),
+    filtered: state(run(big, offers, { type: 'filter', filter: 'dungeon' }, { type: 'prev', context: ctx })),
+    filteredTiles: state(run(big, offers, { type: 'open-big', key: 'cinderstep-pass', context: ctx }, { type: 'filter', filter: 'dungeon' })),
+  };
+  expect(states.pagedNone.shown).toBeNull();
+  for (const [name, before] of Object.entries(states)) {
+    expect(state(run(before, [...offers], { type: 'refresh' })), name).toBe(before);
+  }
 });
 
 it('apply_is_the_card_on_screen', () => {
@@ -350,6 +374,38 @@ describe('markup', () => {
     expect(text(render({ level: 22, start: { key: 'siltgate-cistern', big: true } }))).toContain('Normal ↓');
   });
 
+  it('phone_mode_link_only_with_modes', () => {
+    const wolf = cardByKey(RULES_V4, 'wolf-den'), silt = cardByKey(RULES_V4, 'siltgate-cistern');
+    const hard: CardMode = { ...NORMAL, hard: true };
+    const read = { unlocked: [], depths: [], bonusUsed: false };
+    // An older dungeon has only Normal or Hard, shown once the hard-mode read answers or the card is a current Hard.
+    expect(hasModes(wolf, { hardMode: null, mode: NORMAL, currentMode: null })).toBe(false);
+    expect(hasModes(wolf, { hardMode: read, mode: NORMAL, currentMode: null })).toBe(true);
+    expect(hasModes(wolf, { hardMode: 'failed', mode: NORMAL, currentMode: null })).toBe(true);
+    expect(hasModes(wolf, { hardMode: null, mode: NORMAL, currentMode: hard })).toBe(true);
+    expect(hasModes(wolf, { hardMode: null, mode: hard, currentMode: null })).toBe(true);
+    // The new dungeons (Party challenge), the Deep (Depth) and the Aerie (Standard or Party challenge) always have modes.
+    for (const key of ['siltgate-cistern', 'deep', 'cinder-aerie'] as const) {
+      expect(hasModes(cardByKey(RULES_V4, key), { hardMode: null, mode: NORMAL, currentMode: null }), key).toBe(true);
+    }
+    for (const key of ['training', 'rest', 'arena', 'woodland', 'ironwake-redoubt'] as const) {
+      expect(hasModes(cardByKey(RULES_V4, key), { hardMode: read, mode: NORMAL, currentMode: null }), key).toBe(false);
+    }
+    expect(hasModes(silt, { hardMode: null, mode: NORMAL, currentMode: null })).toBe(true);
+    env.compact = true;
+    const link = (html: string) => html.match(/<button[^>]*>[^<]*↓<\/button>/)?.[0] ?? null;
+    // No modes on screen: no link that would scroll to and focus nothing.
+    const pending = render({ level: 22, start: { key: 'wolf-den', big: true }, hardMode: null });
+    expect(pending).not.toContain('data-card-modes');
+    expect(link(pending)).toBeNull();
+    const answered = render({ level: 22, start: { key: 'wolf-den', big: true } });
+    expect(answered).toContain('data-card-modes');
+    expect(link(answered)).toContain('>Normal ↓</button>');
+    expect(link(answered)).not.toContain('disabled');
+    // A locked card shows its modes for preview only, every input disabled: the link is disabled too.
+    expect(link(render({ level: 15, start: { key: 'siltgate-cistern', big: true } }))).toMatch(/disabled=""[^>]*>Normal ↓<\/button>/);
+  });
+
   it('phase_switch_markup', () => {
     const html = renderToStaticMarkup(createElement(PhaseSwitch, { phase: 'afternoon', onPhase() {},
       phases: [{ phase: 'morning', disabled: 'This slot has started or has a booking' }, { phase: 'afternoon', disabled: null }, { phase: 'evening', disabled: null }] }));
@@ -358,4 +414,18 @@ describe('markup', () => {
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Afternoon<\/button>/);
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Evening<\/button>/);
   });
+});
+
+it('touch_targets_44px_on_phones', () => {
+  // The Card size and phase switches and the filter buttons are 36 px on a desktop and 44 px on touch screens and phones. A media
+  // query, not the picker's container query: the phase switch renders in the shell header, outside the picker container.
+  const css = parse(readFileSync(new URL('../../src/features/schedule/cards/ActivityPicker.module.css', import.meta.url), 'utf8'));
+  const touch: Record<string, string> = {};
+  css.walkAtRules('media', media => {
+    if (media.params !== '(hover: none), (max-width: 700px)') return;
+    media.walkRules(rule => rule.walkDecls('min-height', decl => {
+      for (const selector of rule.selectors) touch[selector] = decl.value;
+    }));
+  });
+  expect(touch).toMatchObject({ '.segments button': '44px', '.filters button': '44px' });
 });

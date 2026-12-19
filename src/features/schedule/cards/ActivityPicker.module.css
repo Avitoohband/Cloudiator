@@ -19,6 +19,11 @@
 .segments button:disabled { opacity: .55; cursor: default; }
 .segments button[data-size]::before { content: ''; flex: none; width: 15px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 2px currentColor; }
 .segments button[data-size='tiles']::before { width: 6px; height: 5px; margin: 0 9px 7px 0; background: currentColor; border-radius: 1px; box-shadow: 9px 0, 0 7px, 9px 7px; }
+/* 44 px targets on touch screens and phones (mockup schedule.css at ≤ 700 px). A media query, not the picker's container query:
+   the phase switch renders in the shell header, outside the picker container. */
+@media (hover: none), (max-width: 700px) {
+  .segments button, .filters button { min-height: 44px; }
+}
 .filters { display: flex; flex-wrap: wrap; gap: 4px; }
 .filters button span { margin-left: 3px; font-size: .82em; opacity: .84; }
 .filterSelect { flex: 1 1 8rem; min-height: 44px; padding-inline: 6px; }
@@ -97,6 +102,7 @@
 .brief p { margin: 0; }
 .kicker { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .modeLink { min-height: 44px; padding: 3px 8px; color: var(--gold, #ffcf79); background: transparent; border: 1px solid #ad8148; border-radius: 5px; white-space: nowrap; }
+.modeLink:disabled { opacity: .55; cursor: default; }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 11px; font-size: .9rem; font-weight: 600; }
 .facts span { display: inline-flex; align-items: center; gap: 4px; }
 .facts span + span { padding-left: 10px; border-left: 1px solid #52627b; }

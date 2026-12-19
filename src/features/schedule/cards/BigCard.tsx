@@ -101,6 +101,20 @@ function Rewards({ card, rewards }: { card: ActivityCard; rewards: CardRewards }
   </div>;
 }
 
+type ModesInput = { hardMode: PickerHardMode; mode: CardMode; currentMode: CardMode | null };
+/** The card's current choice is Hard (for the Deep, at the depth on screen): a saved Hard stays selectable before the read answers. */
+const isCurrentHard = (card: ActivityCard, mode: CardMode, currentMode: CardMode | null) =>
+  !!currentMode?.hard && (card.key !== 'deep' || currentMode.depth === mode.depth);
+/** Normal or Hard shows on a dungeon or the Deep once the hard-mode read answers (or fails), or when the card or its current choice is Hard. */
+function showsDifficulty(card: ActivityCard, { hardMode, mode, currentMode }: ModesInput): boolean {
+  if (card.key !== 'deep' && !isDungeonKey(card.key)) return false;
+  return hardMode !== null || mode.hard || isCurrentHard(card, mode, currentMode);
+}
+/** Whether the big card shows any mode (`Modes` renders): the phone's mode link appears only then, so it never jumps to nothing. */
+export function hasModes(card: ActivityCard, input: ModesInput): boolean {
+  return card.key === 'deep' || card.key === 'cinder-aerie' || isNewDungeonId(card.key) || showsDifficulty(card, input);
+}
+
 function Modes({ id, card, mode, level, hardMode, currentMode, previewOnly, fullRewards, onMode }: {
   id: string; card: ActivityCard; mode: CardMode; level: number; hardMode: PickerHardMode; currentMode: CardMode | null; previewOnly: boolean;
   fullRewards: boolean; onMode(change: Partial<CardMode>): void;
@@ -120,15 +134,12 @@ function Modes({ id, card, mode, level, hardMode, currentMode, previewOnly, full
       {DEPTHS.some(depth => depth > level) && <p>Each depth needs the matching level.</p>}
     </fieldset>);
   }
-  if (deep || dungeonId) {
-    const currentHard = !!currentMode?.hard && (!deep || currentMode.depth === mode.depth);
-    if (hardMode !== null || mode.hard || currentHard) {
-      const unlocked = read ? (dungeonId ? read.unlocked.includes(dungeonId) : read.depths.includes(mode.depth)) : currentHard;
-      parts.push(<HardDifficulty key="hard" hard={mode.hard} locked={unlocked ? null : dungeonId ? HARD_DUNGEON_LOCK : HARD_DEPTH_LOCK}
-        disabled={previewOnly || (deep && level < mode.depth)} onChange={hard => onMode({ hard })}>
-        {dungeonId && mode.hard && read && <HardDungeonDetails dungeonId={dungeonId} bonusUsed={read.bonusUsed} fullRewards={fullRewards} />}
-      </HardDifficulty>);
-    }
+  if (showsDifficulty(card, { hardMode, mode, currentMode })) {
+    const unlocked = read ? (dungeonId ? read.unlocked.includes(dungeonId) : read.depths.includes(mode.depth)) : isCurrentHard(card, mode, currentMode);
+    parts.push(<HardDifficulty key="hard" hard={mode.hard} locked={unlocked ? null : dungeonId ? HARD_DUNGEON_LOCK : HARD_DEPTH_LOCK}
+      disabled={previewOnly || (deep && level < mode.depth)} onChange={hard => onMode({ hard })}>
+      {dungeonId && mode.hard && read && <HardDungeonDetails dungeonId={dungeonId} bonusUsed={read.bonusUsed} fullRewards={fullRewards} />}
+    </HardDifficulty>);
   }
   if (isNewDungeonId(card.key)) {
     parts.push(<div key="challenge" className={styles.challenge}>
@@ -155,7 +166,7 @@ export function BigCard(props: BigCardProps) {
   const rewards = cardRewards(card, { mode, level, earnedAttributePoints: props.earnedAttributePoints, restMaximum: props.restMaximum }, rules);
   const foes = cardFoes(card, mode.depth);
   const previewOnly = view.primary.kind === 'locked' || view.primary.kind === 'attempt-used';
-  const label = modeLabel(card, mode);
+  const label = hasModes(card, { hardMode: props.hardMode, mode, currentMode: props.currentMode }) ? modeLabel(card, mode) : null;
   const text = preparationText(card.key, {
     cap: card.key === 'training' ? trainingRoom({ level, earnedAttributePoints: props.earnedAttributePoints }, rules)?.cap ?? null : null,
     ...props.preparationTimes,
@@ -177,7 +188,7 @@ export function BigCard(props: BigCardProps) {
       <div className={styles.brief}>
         <div className={styles.kicker}>
           <small>{kicker(card, props.nextAfternoon)}</small>
-          {compact && label && <button type="button" className={styles.modeLink} onClick={() => {
+          {compact && label && <button type="button" className={styles.modeLink} disabled={previewOnly} onClick={() => {
             const modes = document.getElementById(modesId);
             modes?.scrollIntoView({ block: 'center' });
             modes?.querySelector<HTMLElement>('input:not(:disabled)')?.focus({ preventScroll: true });

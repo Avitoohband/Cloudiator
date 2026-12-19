@@ -32,6 +32,7 @@ import { renderPveMapProps } from './generators/pve30-props.mjs';
 import { CAMP, CAMP_LIFE_LAYOUT, arenaSegmentAnchors, buildCamp, buildExpedition, campChristmasProps } from './generators/maps.mjs';
 import { RAID_MAP_IDS, buildRaidMap, renderRaidProps, renderRaidTiles } from './generators/raid-maps.mjs';
 import { renderRaidArt } from './generators/raid-art.mjs';
+import { renderScheduleCards } from './generators/schedule-cards.mjs';
 import { renderEffects, renderIcons } from './generators/effects.mjs';
 import { renderMenuIcons } from './generators/menu-icons.mjs';
 import { PVE_ITEMS, PVE_THEMES, artId, renderPveIcons } from './generators/pve30.mjs';
@@ -83,6 +84,7 @@ function emitAtlasImage(path, sheet, generator, inputs = []) {
 }
 
 const atlases = {};
+const artwork = new Map();
 const animations = {};
 /**
  * Packs one atlas: its image under its content-addressed name (`path` is that name without the hash), and its frame table at
@@ -96,6 +98,7 @@ function addAtlas(key, path, frames, kind, generator, opts, inputs = []) {
   const data = path.replace(/\.png$/, '.json');
   emitJson(data, json, generator, inputs);
   atlases[key] = { image, data, width: sheet.width, height: sheet.height, kind };
+  artwork.set(key, new Map(frames.map(f => [f.name, f.canvas])));
 }
 // Actor frames stand on the rig's anchor (32, 58), unless a frame carries its own (the gladiator's sleep frames, Task 11b).
 const actorFrames = list => list.map(f => ({ ...f, anchorX: f.anchorX ?? ANCHOR.x, anchorY: f.anchorY ?? ANCHOR.y }));
@@ -206,6 +209,20 @@ addAtlas('closeups', 'battle/closeups.png', [...renderCloseups(), ...renderFitti
   'backdrop', src('generators/closeups.mjs'), { maxWidth: CLOSEUP.width },
   ['pve30', 'fitting-room', 'maps', 'props', 'tiles'].map(name => src(`generators/${name}.mjs`)));
 
+// Compose from this build's source frames, even on a clean checkout with no prior PNGs.
+const cardInputs = new Set([src('tools/schedule-scene.mjs'),
+  'supabase/functions/_shared/domain/catalog-v1.ts', 'supabase/functions/_shared/domain/catalog-v2.ts']);
+const { frames: cardFrames, ...scheduleCards } = renderScheduleCards((key, name) => {
+  const canvas = artwork.get(key)?.get(name);
+  if (!canvas) throw new Error(`Missing Schedule source frame ${key}:${name}`);
+  const { generator, inputs } = files.get(atlases[key].image);
+  cardInputs.add(generator);
+  for (const input of inputs) cardInputs.add(input);
+  return canvas;
+}, raidArt);
+addAtlas(scheduleCards.atlas, 'ui/schedule-cards.png', cardFrames, 'backdrop',
+  src('generators/schedule-cards.mjs'), { maxWidth: 922, padding: 2 }, [...cardInputs]);
+
 // ----------------------------------------------------------------- homes
 const HOME_SOURCE = src('generators/homes.mjs');
 const homes = renderHomes();
@@ -297,6 +314,7 @@ const manifest = {
   },
   homes: { ...homes.art, entrance: homeEntrance, skins: houseSkins.art },
   raidArt,
+  scheduleCards,
   campLife: {
     atlas: 'camp-animals',
     animals: CAMP_ANIMAL_IDS.map(id => ({ id, animations: actionMap(`camp-animal-${id}`, CAMP_ANIMAL_ACTIONS, CAMP_ANIMAL_ACTIONS) })),

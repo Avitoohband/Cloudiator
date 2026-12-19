@@ -30,6 +30,7 @@ import raidArtAtlas from '../../public/assets/raids/actors.json';
 import effectsAtlas from '../../public/assets/effects/combat.json';
 import iconsAtlas from '../../public/assets/ui/icons.json';
 import looksAtlas from '../../public/assets/ui/looks.json';
+import scheduleCardsAtlas from '../../public/assets/ui/schedule-cards.json';
 import closeupsAtlas from '../../public/assets/battle/closeups.json';
 import homesAtlas from '../../public/assets/homes/room.json';
 import campMap from '../../public/assets/camp/map.json';
@@ -238,7 +239,7 @@ export const ATLAS_DATA: Record<string, unknown> = {
   'expeditions/skychain-bastion.json': skychainAtlas, 'expeditions/deep.json': deepAtlas,
   'raids/ironwake-redoubt.json': ironwakeAtlas, 'raids/cinder-aerie.json': aerieAtlas,
   'raids/actors.json': raidArtAtlas,
-  'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'battle/closeups.json': closeupsAtlas,
+  'effects/combat.json': effectsAtlas, 'ui/icons.json': iconsAtlas, 'ui/looks.json': looksAtlas, 'ui/schedule-cards.json': scheduleCardsAtlas, 'battle/closeups.json': closeupsAtlas,
   'homes/room.json': homesAtlas,
 };
 const MAP_DATA: Record<string, unknown> = {

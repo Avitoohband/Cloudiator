@@ -176,7 +176,9 @@ export const cardFighter = (classId: ClassId, build: PublicBuild, active: Rules 
 
 export type PracticeSide = { gladiatorId: string | null; name: string; look: Appearance | null; snapshot: FighterSnapshot };
 /** One practice fight as the result shows it (Task 18; Task 19's spar is `spar`): its two sides, its roll and its log. */
-export type PracticeFight = { kind: 'dummy' | 'spar'; you: PracticeSide; opponent: PracticeSide; seed: string; log: BattleLog };
+export type PracticeFight = { kind: 'dummy' | 'spar'; you: PracticeSide; opponent: PracticeSide; seed: string; log: BattleLog;
+  /** The rules context the fight ran under (the result's top line names it; Fight again keeps it). */
+  context: PracticeContext };
 
 /**
  * One practice fight, under the rules both sides were made with (`rulesOf` your side's snapshot); the sides are told apart by their
@@ -214,8 +216,8 @@ export const copySide = (actor: Pick<PublicActor, 'gladiatorId' | 'name' | 'clas
 export const dummySide = (setup: DummySetup, rules: Rules = RULES, context: PracticeContext = 'arena'): PracticeSide =>
   ({ gladiatorId: null, name: DUMMY_NAME, look: DUMMY_LOOK, snapshot: dummyFighter(setup, rules, context) });
 /** A new roll of a practice fight between two sides (Fight, and Fight again with the same sides). */
-export function practiceFight(kind: PracticeFight['kind'], you: PracticeSide, opponent: PracticeSide, seed = practiceSeed()): PracticeFight {
-  return { kind, you, opponent, seed, log: runPractice(you, opponent, seed) };
+export function practiceFight(kind: PracticeFight['kind'], you: PracticeSide, opponent: PracticeSide, seed = practiceSeed(), context: PracticeContext = 'arena'): PracticeFight {
+  return { kind, you, opponent, seed, context, log: runPractice(you, opponent, seed) };
 }
 
 const secondsText = (ms: number) => `${Math.round(ms / 10) / 100} s`;

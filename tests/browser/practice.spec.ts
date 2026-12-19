@@ -777,6 +777,20 @@ test.describe('the dummy in level 15 to 30 gear (2.0.4)', () => {
     await expect(resultScene(page).locator('[data-end-card]')).toBeVisible();
   });
 
+  test('the_result_names_adventure_rules_and_fight_again_keeps_them', async ({ page }) => {
+    await page.goto('/game/?mode=fixture&rules=v4');
+    await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');
+    await expect(practiceButton(page)).toBeVisible({ timeout: 45_000 });
+    const dialog = await openPractice(page);
+    await gearSelect(dialog, 'Fight under').selectOption({ label: 'Adventure rules' });
+    await fightToEnd(page, dialog);
+    const scene = resultScene(page);
+    await expect(scene.locator('header p.eyebrow')).toHaveText('PRACTICE · TRAINING DUMMY · ADVENTURE RULES');
+    await scene.getByRole('button', { name: 'Fight again', exact: true }).click();
+    await replayReady(page);
+    await expect(scene.locator('header p.eyebrow')).toHaveText('PRACTICE · TRAINING DUMMY · ADVENTURE RULES');
+  });
+
   test('a_lower_level_clamps_an_adventure_gear_level', async ({ page }) => {
     await page.goto('/game/?mode=fixture&rules=v4');
     await openSection(await openMenu(page, 'My gladiator'), 'Attributes and stats');

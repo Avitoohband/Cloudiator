@@ -8,6 +8,7 @@ import {
   DUMMY_LOOK, DUMMY_NAME, cardFighter, comparisonRows, copySide, dummyFighter, dummyLoad, dummySide, ownSide, practiceFight, presetSetup, runPractice, type DummySetup,
 } from '@/features/practice/practice';
 import { ownBuild } from '@/features/character/profile-card';
+import { practiceEyebrow } from '@/features/bouts/bout-text';
 import type { PublicBuild } from '@/lib/api/reads';
 import {
   GEAR_CHOICES, PRESET_ORDER, gearChoices, changeLevel, dummySubline, fightable, footerText, gearLevels, overloadText, pointsHelp, pointsText, presetLabel,
@@ -136,6 +137,15 @@ describe('sides and fights', () => {
     const again = practiceFight('dummy', you, dummy);
     expect(again.seed).toMatch(/^[0-9a-f]{16}$/);
     expect(again.seed).not.toBe(fight.seed);
+  });
+
+  it('keeps the rules a practice fight ran under, and its top line names them', () => {
+    const you = ownSide(ownerFixture, RULES_V4, 'adventure'), dummy = dummySide(balanced, RULES_V4, 'adventure');
+    expect(practiceFight('dummy', you, dummy, 'abc', 'adventure').context).toBe('adventure');
+    expect(practiceFight('dummy', you, dummy, 'abc').context).toBe('arena');
+    expect(practiceEyebrow('dummy', 'adventure')).toBe('PRACTICE · TRAINING DUMMY · ADVENTURE RULES');
+    expect(practiceEyebrow('dummy', 'arena')).toBe('PRACTICE · TRAINING DUMMY · ARENA RULES');
+    expect(practiceEyebrow('spar')).toBe('PRACTICE · SPAR A COPY · ARENA RULES');
   });
 
   it('copies a gladiator from its card: its published build under Arena rules, its look, "(copy)" after its name', () => {

@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { cells } from '../../scripts/balance/raids-sim.ts';
 import { PVE_ORIGINAL_WEAPON_DAMAGE } from '@domain/catalog-v2.ts';
 import { planRaidSegment, type RaidSegmentInput } from '@domain/raids.ts';
 import { RULES_V4 } from '@domain/rules-v4.ts';
+import { firstRaidSegment, RAID_START_SLOT as startSlotIndex, raidRoster as roster } from '../fixtures/raid-inputs.ts';
 
 const soloSeed = 'raids-v4-keeper-calibration:30000';
 const dragonSeed = 'raids-party-v4:aerie-confirm-2:50000';
-const roster = (code: string) => cells.find(cell => cell.code === code)!.seats;
-const startSlotIndex = 301;
-const first = (content: RaidSegmentInput['content'] = 'ironwake-redoubt', mode: RaidSegmentInput['mode'] = 'solo', seed = soloSeed): RaidSegmentInput => ({
-  kind: 'raid-segment', recipeVersion: 1, rulesVersion: 'v4', runId: 'raid-run', startSlotIndex, slotIndex: startSlotIndex,
-  segment: 1, content, mode, seed, seats: roster(mode === 'solo' ? 'ironwake-solo-entry' : 'aerie-standard-entry'),
-});
+const first = (content: RaidSegmentInput['content'] = 'ironwake-redoubt', mode: RaidSegmentInput['mode'] = 'solo', seed = soloSeed): RaidSegmentInput =>
+  firstRaidSegment(content, mode, seed);
 
 describe('raid segment planning', () => {
   it('checkpoints afternoon without a payout and consumes the same health, seed and potion snapshot in the evening', () => {

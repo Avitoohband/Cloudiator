@@ -9,7 +9,7 @@ import { simulateSkirmish, type SkirmishInput } from '@domain/party-combat.ts';
 import { seededRandom } from '@domain/random.ts';
 import { RULES_V2 } from '@domain/rules-v2.ts';
 import { RULES_V1 } from '@domain/rules-v1.ts';
-import { cappedDungeonBuild, partyInput } from '../fixtures/dungeon-builds.ts';
+import { cappedDungeonBuild, partyInput, withFrozenLevels } from '../fixtures/dungeon-builds.ts';
 
 vi.mock('@domain/party-combat.ts', async importOriginal => {
   const actual = await importOriginal<typeof import('@domain/party-combat.ts')>();
@@ -48,10 +48,6 @@ const solo = () => partyInput(WOLF, [{ classId: 'duelist', level: 3 }], 'dungeon
 const trio = () => partyInput(WOLF, [
   { classId: 'berserker', level: 3 }, { classId: 'guardian', level: 3 }, { classId: 'duelist', level: 3 },
 ], 'dungeon:1:wolf-den:1');
-
-function withFrozenLevels(input: DungeonRunInput, levels: readonly number[]): DungeonRunInput {
-  return { ...input, seats: input.seats.map(seat => seat.kind === 'human' ? { ...seat, level: levels[seat.seat] } : seat) };
-}
 
 it('pays an all-fallen room win and stops at the safe point', () => {
   const input = solo();

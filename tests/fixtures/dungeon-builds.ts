@@ -89,3 +89,8 @@ export function partyInput(dungeonId: DungeonId, humans: { classId: ClassId; lev
   return { kind: 'dungeon', runId, slotIndex, rulesVersion: RULES_V2.version,
     dungeonId, startsAtMs: slotIndex * RULES_V2.clock.slotMs, seats };
 }
+
+/** The same run with each human seat's frozen level replaced (by seat), as the over-level band reads it. */
+export function withFrozenLevels(input: DungeonRunInput, levels: readonly number[]): DungeonRunInput {
+  return { ...input, seats: input.seats.map(seat => seat.kind === 'human' ? { ...seat, level: levels[seat.seat] } : seat) };
+}

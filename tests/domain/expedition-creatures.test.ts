@@ -6,10 +6,8 @@ import { REPLAY_OUTRO_MS } from '@/game/replay';
 import { CREATURE_FADE_MS, clearOfLabel, creatureMode, fightCreatureAlpha, waitingCreatures, type CreatureMode, type LabelBox } from '@/game/expedition-creatures';
 import { planExpedition } from '../../supabase/functions/_shared/domain/expedition.ts';
 import { RULES_V1 } from '../../supabase/functions/_shared/domain/rules-v1.ts';
-import { deriveStats } from '../../supabase/functions/_shared/domain/stats.ts';
-import type { ActivitySnapshot, BuildSnapshot } from '../../supabase/functions/_shared/domain/types.ts';
-import { baseFiveBuild } from '../fixtures/domain';
 import { EXPEDITION_FIXTURE_TIMELINES as T } from '../fixtures/expeditions';
+import { strongTripSnapshot } from '../fixtures/trip-snapshot';
 import type { RevealedTimeline } from '../../supabase/functions/_shared/contracts/events.ts';
 
 const MIN = 60_000;
@@ -161,18 +159,8 @@ describe('the fight creature', () => {
 });
 
 describe('the encounter creatures of the map', () => {
-  /** A strong player wins all three encounters of any expedition, so the plan holds every encounter. */
-  function snapshot(expeditionId: (typeof ids)[number]): ActivitySnapshot {
-    const build: BuildSnapshot = { ...baseFiveBuild, allocations: { strength: 300, agility: 5, vitality: 100, endurance: 5, precision: 5 } };
-    return { activityId: 'ae449160-81a3-4057-a05f-ce6ba3a43e23', gladiatorId: '0d5f8471-d919-428f-9ab7-058c95821757',
-      slotIndex: 300, rulesVersion: 'v1', cutoffMs: 300 * 4_800_000, choice: { kind: 'expedition', expeditionId }, scheduleVersion: 1,
-      build, derived: deriveStats(build, RULES_V1), costs: RULES_V1.activityStamina, trainingPoints: 1,
-      starting: { stamina: { current: 100, maximum: 100 }, level: 10, xp: 0, earnedPoints: 200, unspentPoints: 0,
-        league: 'bronze', rating: 1000, peakStrength: 0, tournamentOptIn: false } };
-  }
-
   it.each(ids)("map creatures match the server's encounter creatures on %s", id => {
-    const plan = planExpedition(snapshot(id), 'waiting-creatures', RULES_V1);
+    const plan = planExpedition(strongTripSnapshot(id), 'waiting-creatures', RULES_V1);
     expect(plan.encounters).toHaveLength(3);
     const spots = journeyMap(mapOf(id)).encounters;
     plan.encounters.forEach((encounter, i) => {

@@ -55,7 +55,7 @@ export function parseLabelPrefs(raw: string | null): LabelPrefs {
 }
 
 /** One device preference: read (cached by its raw text, so the snapshot is stable), written, and heard. */
-function deviceStore<T>(key: string, parse: (raw: string | null) => T, defaults: T) {
+export function deviceStore<T>(key: string, parse: (raw: string | null) => T, defaults: T) {
   /** The choice made on this page: the answer where the device's storage cannot hold it. */
   let remembered: T | null = null;
   let cache: { raw: string | null; value: T } = { raw: null, value: defaults };

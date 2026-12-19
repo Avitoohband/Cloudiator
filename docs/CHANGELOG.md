@@ -17,6 +17,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 | Video | Made | Covers |
 | --- | --- | --- |
+| [patch-2-0-4-dressed-for-the-fight](https://youtu.be/kG1AUJHCQrw) | 2026-12-19 (4:19; public 19 Dec about 10:33 Israel on Indigo Labs) | 2.0.4 part 1 (18 Dec) and part 2 (19 Dec): all 12 released bullets. Part 3 (menus, schedule cards) is not in it. Kit `indigo-labs/cloudiator-patch-2-0-4`. |
 | [patch-2-0-3-fairer-arena](https://youtu.be/zR4lgdCEI54) | 2026-12-16 (434.0 s; public 17 Dec 10:00 Israel on Indigo Labs) | 2.0.3: all 17 released bullets, plus the 2.0.2 lines dated 6–8 December the 2.0.2 film left out (potions in one slot, the schedule switch, sell or salvage several, the Showoff fix). Chapters: The gate, The Arena, The market, Your potions, Your looks, Your plans, A first look, What's next. "A first look" shows gear looks levels 10–30 (labelled Coming, no patch number), weapon skins, dyes and pet coats (Coming). Kit `indigo-labs/cloudiator-patch-2-0-3`. |
 | [cloudiator-patch-2-0-2-christmas](https://youtu.be/ZLdAbj7AOB8) | 2026-12-06 (published on Indigo Labs) | 2.0.1 (the QEL title) and 2.0.2 (its first 15 bullets); chapters Morning, Midday, Afternoon, Evening, Night, What's next. Kit `indigo-labs/cloudiator-patch-2-0-2-christmas`. Not shown: the four 2.0.2 lines dated 6 and 7 December (potions in one slot, the schedule switch, sell or salvage several, the Showoff fix), for the next film. |
 | [cloudiator-supporter-shop](https://youtu.be/JjI0Atk_ETs) | 2026-12-04 (published on Indigo Labs) | The 2.0 Supporter shop: the Supporter Banner, the Camp dog, +10 bag slots and three original skins. Kit `indigo-labs/cloudiator-supporter-shop`. |
@@ -64,6 +65,7 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
 - The schedule shows a picture card for each activity: small tiles to see many at once, or big cards with its foes, boss, rewards and the level it needs.
 - Find my gladiator in My gladiator: in the camp it shows your gladiator on the map; away, it opens the live view of the expedition, dungeon, raid or bout it is in.
+- The practice dummy's points go up or down five at a time, as well as one.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)
 

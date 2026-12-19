@@ -119,6 +119,11 @@
       "body": "The camp's wild animals will leave, so every animal in the camp is a pet a player owns. You will be able to name your pet and write up to three short lines it says when someone clicks it, like the camp's people do. Anyone can stop to pet it, too."
     },
     {
+      "id": "plain-weapons-bigger",
+      "title": "Plain weapons you can see",
+      "body": "The plain starter weapons will be drawn bigger, so a gladiator with a plain weapon clearly holds it, in the camp and when you try on a look."
+    },
+    {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",
       "body": "Give a full-body skin a different color. Each color costs $1.99 and is yours to keep. Your stats stay the same.",
       "patch": "2.1",

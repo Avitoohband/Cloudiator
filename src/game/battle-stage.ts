@@ -11,6 +11,7 @@ import { atlasLayer, equippedWeapon, eyeShownLayers, layerTintKey, layersFor, lo
 import { activeExtras, nextDyeEndMs } from './dye-looks';
 import { layerAtlas } from './gear-looks';
 import { replayLookOf, type LookMap } from './replay-looks';
+import { serverNowMs } from './server-clock';
 
 export type FighterKind = 'gladiator' | 'npc' | 'creature';
 export type CombatAction = 'idle' | 'attack' | 'hit' | 'defend' | 'evade' | 'defeat' | 'victory';
@@ -79,7 +80,7 @@ export function creatureFor(p: RevealedCombatant, list: readonly Creature[]): Cr
  * 2.0.4: the look's weapon skin, eyes and the dyes still running at `nowMs` (a dyed layer takes no tint). Cosmetics only: the
  * attack animation stays the equipped weapon's.
  */
-export function fighterLook(p: RevealedCombatant, manifest: AssetManifest, looks?: LookMap, nowMs: number = Date.now()): FighterLook {
+export function fighterLook(p: RevealedCombatant, manifest: AssetManifest, looks?: LookMap, nowMs: number = serverNowMs()): FighterLook {
   const creature = creatureFor(p, manifest.actors.creatures);
   if (creature) {
     const animations = Object.fromEntries(COMBAT_ACTIONS.map(a => [a, creature.animations[a]!.se])) as Record<CombatAction, string>;
@@ -175,7 +176,7 @@ export function frameIndex(anim: AnimationDef, t: number): number {
 }
 
 /** `nowMs` (2.0.4) is when the looks' dyes are judged; the stage is planned again at `dyeEndsAtMs`. Only the looks depend on it. */
-export function planStage(log: BattleLog, manifest: AssetManifest, appearances?: LookMap, nowMs: number = Date.now()): StagePlan {
+export function planStage(log: BattleLog, manifest: AssetManifest, appearances?: LookMap, nowMs: number = serverNowMs()): StagePlan {
   const looks: [FighterLook, FighterLook] = [fighterLook(log.participants[0], manifest, appearances, nowMs), fighterLook(log.participants[1], manifest, appearances, nowMs)];
   const extrasOf = (p: RevealedCombatant) => p.gladiatorId ? replayLookOf(appearances?.get(p.gladiatorId)).extras : undefined;
   const dyeEndsAtMs = nextDyeEndMs(log.participants.slice(0, 2).map(extrasOf), nowMs);

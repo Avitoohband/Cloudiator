@@ -5,6 +5,7 @@ import { WEAPON_SKINS, type WeaponKind, type WeaponSkinId } from '@domain/weapon
 import type { DyeId } from '@domain/dyes';
 import { equippedWeapon } from '../../game/actors';
 import { activeExtras, type ActiveExtras } from '../../game/dye-looks';
+import { serverNowMs } from '../../game/server-clock';
 
 export type FittingBackdrop = 'hall' | 'camp' | 'expedition';
 export type FittingState = { weaponKind: WeaponKind; weaponSkin: WeaponSkinId | null; armorDye: DyeId | null; weaponDye: DyeId | null;
@@ -39,7 +40,7 @@ export function wornWeaponKind(owner: OwnerState): WeaponKind | null {
  * A target overrides only what it names (a target dye fills both slots); the kind is the target skin's, else the worn weapon's,
  * else a sword.
  */
-export function initialFitting(owner: OwnerState, target: FittingTarget = {}, nowMs: number = Date.now()): FittingState {
+export function initialFitting(owner: OwnerState, target: FittingTarget = {}, nowMs: number = serverNowMs()): FittingState {
   const kind = wornWeaponKind(owner), extras = activeExtras(owner.looks, nowMs);
   const wornSkin = extras.weaponSkin && kind && WEAPON_SKINS[extras.weaponSkin].kind === kind ? extras.weaponSkin : null;
   const weaponSkin = target.weaponSkin ?? wornSkin;
@@ -65,7 +66,7 @@ export function fittingReducer(state: FittingState, action: FittingAction): Fitt
  * its own; none for a weaponless player who has not chosen one), no full-body skin, and the chosen skin and dyes. Show original
  * draws the worn look: the worn gear with the worn skin and running dyes.
  */
-export function fittingLook(owner: OwnerState, state: FittingState, nowMs: number = Date.now()): { silhouettes: string[]; skin: null; extras: ActiveExtras } {
+export function fittingLook(owner: OwnerState, state: FittingState, nowMs: number = serverNowMs()): { silhouettes: string[]; skin: null; extras: ActiveExtras } {
   if (state.original) return { silhouettes: worn(owner, false), skin: null, extras: { ...activeExtras(owner.looks, nowMs), showWeapon: false, showShield: false } };
   const kind = wornWeaponKind(owner);
   const silhouettes = !state.armed || kind === state.weaponKind ? worn(owner, false) : [...worn(owner, true), `weapon-${state.weaponKind}`];

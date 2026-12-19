@@ -4,20 +4,31 @@
 import { useEffect, useState } from 'react';
 import type { WornExtras } from '@contracts/reads';
 import { dyeWait, nextDyeEndMs } from '../../game/dye-looks';
+import { serverClockSynced, serverNowMs, subscribeServerClock } from '../../game/server-clock';
 
 export function useDyeClock(looks: readonly (WornExtras | null | undefined)[]): number {
   const ends = looks.map(look => `${look?.armorDye?.endsAtMs ?? ''}/${look?.weaponDye?.endsAtMs ?? ''}`).join(',');
-  const [clock, setClock] = useState(() => ({ ends, nowMs: Date.now() }));
+  const [clock, setClock] = useState(() => ({ ends, nowMs: serverNowMs() }));
   let nowMs = clock.nowMs;
   if (clock.ends !== ends) {
-    nowMs = Date.now();
+    nowMs = serverNowMs();
     setClock({ ends, nowMs });
   }
+  // 2.0.4: before the server time is known the device clock stands in; judge again once the shared clock syncs.
+  useEffect(() => {
+    if (serverClockSynced()) return;
+    const off = subscribeServerClock(() => {
+      if (!serverClockSynced()) return;
+      off();
+      setClock(current => ({ ends: current.ends, nowMs: serverNowMs() }));
+    });
+    return off;
+  }, []);
   const next = nextDyeEndMs(looks.map(look => look ?? undefined), nowMs);
   useEffect(() => {
-    const wait = dyeWait(next, Date.now());
+    const wait = dyeWait(next, serverNowMs());
     if (wait === null) return;
-    const timer = setTimeout(() => setClock(current => ({ ends: current.ends, nowMs: Date.now() })), wait);
+    const timer = setTimeout(() => setClock(current => ({ ends: current.ends, nowMs: serverNowMs() })), wait);
     return () => clearTimeout(timer);
   }, [next, nowMs]);
   return nowMs;

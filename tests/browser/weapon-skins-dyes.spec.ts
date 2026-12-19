@@ -62,7 +62,8 @@ type DyeFlowOptions = { renown?: number; owned?: Sku[]; stock?: DyeStock; extras
  * by 30 days from its end, else 30 days from now).
  */
 async function dyeFlow(context: BrowserContext, options: DyeFlowOptions = {}) {
-  const flow = await supporterFlow(context, { skins: true, renown: options.renown ?? 25, owned: options.owned });
+  // The routed server's time is the test's now: the dyes' ends below are built from Date.now(), and dyes are judged by the server's clock.
+  const flow = await supporterFlow(context, { skins: true, renown: options.renown ?? 25, owned: options.owned, now: Date.now() });
   const { owner, world, live } = flow;
   flow.payments().catalog.push(...structuredClone(SHOP_ROWS));
   owner.looks!.dyes = structuredClone(options.stock ?? { unused: {}, running: {} });
@@ -99,7 +100,7 @@ async function dyeFlow(context: BrowserContext, options: DyeFlowOptions = {}) {
       value = { color, unused: unused + 1 };
     } else {
       if (unused < 1) return answer({ ok: false, code: 'not-found' }, 409);
-      const running = stock.running[color], now = Date.now();
+      const running = stock.running[color], now = world.serverNowMs; // the routed server's time (the display clock runs on from it)
       const endsAtMs = (running !== undefined && running > now ? running : now) + DYE_MS;
       stock.unused[color] = unused - 1; stock.running[color] = endsAtMs;
       value = { color, endsAtMs, unused: unused - 1 };

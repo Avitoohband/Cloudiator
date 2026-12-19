@@ -8,6 +8,7 @@ import { activeExtras, NO_EXTRAS } from '@/game/dye-looks';
 import { applyDye, loadDyeDetails, type DyeDetails } from '@/game/dye-swap';
 import { actorAtlasKeys, layerAtlas } from '@/game/gear-looks';
 import { useDyeClock } from '../character/useDyeClock';
+import { serverNowMs } from '../../game/server-clock';
 
 export type HomeArtTier = 0 | 1 | 2 | 3;
 type HomeActor = Pick<PublicActor, 'gladiatorId' | 'appearance' | 'equipmentSilhouettes' | 'looks' | 'botTeam'>;
@@ -25,7 +26,7 @@ export function homeArtSpots(tier: HomeArtTier) {
 }
 
 /** The look the room draws at `nowMs`: the camp's, with the skin and (2.0.4) the worn extras still running; a bot wears neither. */
-export function homeActorLook(actor: HomeActor, nowMs: number = Date.now()) {
+export function homeActorLook(actor: HomeActor, nowMs: number = serverNowMs()) {
   const bot = actor.botTeam === 'ludus-nimbus';
   return lookFor(actor.appearance ?? null, actor.gladiatorId, actor.equipmentSilhouettes, bot ? null : actor.looks?.skin, assets,
     bot ? NO_EXTRAS : activeExtras(actor.looks, nowMs));
@@ -59,7 +60,7 @@ function sheet(path: string): Promise<HTMLImageElement> {
  * The atlases a home actor draws from: the base one, the looks atlas only when a tier gear layer is drawn, and (2.0.4) the pets
  * atlas only when a weapon skin, an eyes copy or dye boots are.
  */
-export function atlasesFor(actor: HomeActor, sleeping: boolean, nowMs: number = Date.now()): string[] {
+export function atlasesFor(actor: HomeActor, sleeping: boolean, nowMs: number = serverNowMs()): string[] {
   const layers = drawnLayers(homeActorLook(actor, nowMs), sleeping);
   return actorAtlasKeys(assets).filter(key => key === assets.actors.gladiator.atlas || layers.some(id => layerAtlas(id, assets) === key));
 }

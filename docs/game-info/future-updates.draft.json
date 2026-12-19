@@ -54,6 +54,12 @@
       "body": "In Inventory you will be able to tick several different items and sell or salvage them all with one confirm."
     },
     {
+      "id": "feedback-follow-ups",
+      "title": "Follow up on an answered report",
+      "patch": "2.0.4",
+      "body": "After the team answers your feedback, you will be able to press Escalate and write back, up to 3 times. The team can answer again each time."
+    },
+    {
       "id": "more-pets",
       "body": "More pets that follow your gladiator are coming to the Supporter shop, beside the camp dog: a little bat and a tiny dinosaur for $3.99 each, and a fluffy cloud calf that floats above the ground for $4.99. Like every paid item, they give no combat bonus.",
       "patch": "2.1",

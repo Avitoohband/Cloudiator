@@ -67,7 +67,7 @@ Part 1 of 2.0.4 went live on 18 December (release f109539d, database updates M60
 
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
 - The schedule shows a picture card for each activity: small tiles to see many at once, or big cards with its foes, boss, rewards and the level it needs.
-- Find my gladiator in My gladiator: in the camp it shows your gladiator on the map; away, it opens the live view of the expedition, dungeon, raid or bout it is in.
+- Find my gladiator in My gladiator: in the camp it shows your gladiator on the map; away, it opens the live view of the expedition, dungeon, raid or bout it is in. Plan a build says plainly when every point is placed.
 - Tick several items in Inventory and sell or salvage them all with one confirm.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)

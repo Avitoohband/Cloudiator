@@ -211,7 +211,7 @@ export function SceneOverlay({ view, gateway, state, fixture = false, onClose, o
             : named.kind === 'raid' ? loading ? <p role="status">Loading the replay…</p>
               : gateway && player && !fixture ? <RaidRun key={viewKey} gateway={gateway} activityId={named.activityId} clock={state.clock}
                 play={named.play === 'trip'} onPlay={play => onReplace({ kind: 'raid', activityId: named.activityId, ...(play ? { play: 'trip' } : {}), ...origin })}
-                onResults={onRaidResults} /> : <BattleReplay view={{ kind: 'unavailable', reason: 'not-found' }} headingLevel={2} />
+                onResults={onRaidResults} ownGladiatorId={owner?.gladiatorId ?? null} /> : <BattleReplay view={{ kind: 'unavailable', reason: 'not-found' }} headingLevel={2} />
             : loading ? <p role="status">Loading the expedition…</p>
               : <ExpeditionView key={viewKey} reads={reads} activityId={named.activityId} fixture={fixture} play={named.play ?? null}
                 deep={named.kind === 'deep'} onBackToDeep={onBackToDeep}

@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from './fixtures';
+import { expect, test, type BrowserContext, type Locator, type Page } from './fixtures';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { DUNGEON_FIXTURES } from '../fixtures/dungeons';
 import type { RaidCue, RaidOwnerRead, RaidRunRead } from '@contracts/raids';
@@ -369,6 +369,98 @@ test.describe('Raids and the dragon', () => {
     const scene = page.getByRole('dialog', { name: 'Raid' });
     await expect(scene.getByRole('heading', { name: 'The Cinder Aerie' })).toBeVisible();
     await expect(scene.getByRole('slider', { name: 'Replay' })).toBeVisible();
+  });
+
+  // ---- 2.0.4 fix E (Avi, 19 Dec: "I cound't see what my champ does and where is he"): you, your actions, map dots --------------
+  // The fixture fight's first fighter is the signed-in owner (Aster); her first hit lands at 905 ms.
+  const firstHit = 'Aster hits Alpha of the Den for 9 damage.';
+
+  async function expectYouDot(scene: Locator) {
+    const you = scene.locator('[data-raid-you]');
+    await expect(you).toHaveCount(1);
+    await expect(you).toHaveText('You');
+    const dot = (await you.boundingBox())!, label = (await you.getByText('You', { exact: true }).boundingBox())!;
+    const map = (await scene.locator('[data-raid-dots]').boundingBox())!;
+    expect(dot.width).toBeGreaterThanOrEqual(12);
+    expect(dot.height).toBeGreaterThanOrEqual(12);
+    // The label sits inside the map, not clipped by its edges.
+    expect(label.x).toBeGreaterThanOrEqual(map.x);
+    expect(label.y).toBeGreaterThanOrEqual(map.y);
+    expect(label.x + label.width).toBeLessThanOrEqual(map.x + map.width);
+    expect(label.y + label.height).toBeLessThanOrEqual(map.y + map.height);
+  }
+
+  test('lists you first, shows your hits as the replay passes them, your target, the travel gap and your dot (fix E)', async ({ context, page }, info) => {
+    const ironwake = run('ironwake-redoubt', 'victory', 5);
+    await player(context, page, false, 0, { run: ironwake, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await scene.getByRole('button', { name: 'Next fight' }).click();
+    const fighters = scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem');
+    await expect(fighters).toHaveCount(4);
+    await expect(fighters.first()).toContainText('Aster');
+    await expect(fighters.first().getByText('You', { exact: true })).toBeVisible();
+    await expect(fighters.filter({ has: page.getByText('You', { exact: true }) })).toHaveCount(1);
+
+    const slider = scene.getByRole('slider', { name: 'Replay' });
+    const offset = ironwake.stages[0].offsetMs;
+    const hit = scene.getByText(firstHit, { exact: true });
+    await slider.fill(String(offset + 904));
+    await expect(hit).toHaveCount(0);
+    await expect(scene.getByText(/^Your target:/)).toHaveCount(0);
+    await slider.fill(String(offset + 905));
+    await expect(hit).toHaveCount(1);
+    await expect(scene.locator('li[data-own]').filter({ hasText: firstHit })).toHaveCount(1);
+    await expect(scene.getByText('Your target: Alpha of the Den', { exact: true })).toBeVisible();
+    await expect(scene.getByText('Fights play automatically.', { exact: true })).toBeVisible();
+    await expectYouDot(scene);
+    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
+    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(1);
+
+    // The fight is over: the party moves on to the next room, and the foe's dot is gone.
+    await slider.fill(String(offset + fightLog.durationMs));
+    await expect(scene.getByText('Moving to Winch room', { exact: true })).toBeVisible();
+    await expect(scene.getByText('Fights play automatically.', { exact: true })).toHaveCount(0);
+    await expect(scene.locator('[data-raid-dot="foe"]')).toHaveCount(0);
+    await expect(scene.getByText(/^Your target:/)).toHaveCount(0);
+    await expectYouDot(scene);
+    // The phone layout's controls are 44 px touch targets (desktop keeps the shared bar's smaller icons).
+    if (info.project.name === 'mobile') for (const name of ['Watch from the start', 'Next fight']) {
+      const box = (await scene.getByRole('button', { name }).boundingBox())!;
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+      expect(box.width, name).toBeGreaterThanOrEqual(44);
+    }
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('in a live raid between fights says where the party is going and keeps your dot labelled (fix E)', async ({ context, page }) => {
+    const live = run('ironwake-redoubt', 'active', 2);
+    await player(context, page, false, 0, { run: live, scene: 'live',
+      liveNow: slotIndex * 4_800_000 + live.stages[1].offsetMs + fightLog.durationMs + 60_000 });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await expect(scene.getByText('Watch live', { exact: true })).toBeVisible();
+    await expect(scene.getByText('Moving to Floodwall', { exact: true })).toBeVisible();
+    await expect(scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem').first()).toContainText('You');
+    await expectYouDot(scene);
+    await expect(scene.locator('li[data-own]').first()).toBeVisible();
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('shows a visitor no "You" in someone else’s raid (fix E)', async ({ context, page }) => {
+    const stranger = { ...fightLog, participants: fightLog.participants.map((unit, index) =>
+      index === 0 ? { ...unit, gladiatorId: '49540a3d-7f32-49a1-aa10-1200d1ed4999' } : unit) };
+    const base = run('ironwake-redoubt', 'victory', 5);
+    const visited = { ...base, stages: base.stages.map(stage => ({ ...stage, log: stranger })) };
+    await player(context, page, false, 0, { run: visited, scene: 'replay' });
+    const scene = page.getByRole('dialog', { name: 'Raid' });
+    await scene.getByRole('button', { name: 'Next fight' }).click();
+    await scene.getByRole('slider', { name: 'Replay' }).fill(String(base.stages[0].offsetMs + 905));
+    await expect(scene.getByText(firstHit, { exact: true })).toHaveCount(1);
+    await expect(scene.getByRole('list', { name: 'Fighters' }).getByRole('listitem')).toHaveCount(4);
+    await expect(scene.getByText('You', { exact: true })).toHaveCount(0);
+    await expect(scene.locator('[data-raid-you]')).toHaveCount(0);
+    await expect(scene.locator('li[data-own]')).toHaveCount(0);
+    await expect(scene.getByText(/^Your target:/)).toHaveCount(0);
+    await expect(scene.locator('[data-raid-dot="party"]')).toHaveCount(3);
   });
 
   // ---- 2.0.3 Quicker buttons (Avi, 2026-12-04, idea 154; approved mockup 2026-12-11): Read the story again, part by part -------------

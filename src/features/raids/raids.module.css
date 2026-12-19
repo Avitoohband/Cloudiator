@@ -38,7 +38,29 @@
 .timeline li,.roster li { display:grid; align-content:start; gap:.25rem; flex:1 1 86px; min-width:0; overflow-wrap:anywhere; padding:.45rem; background:#312632; border:1px solid #4a4051; border-radius:.35rem; }
 .timeline small,.roster small { color:#ead5b3; }
 .timeline progress,.roster progress { width:100%; accent-color:#edbd71; }
-.log { display:grid; gap:.25rem; margin:.35rem 0; padding-left:1.25rem; }
+/* Fix E (2.0.4 fix release, Avi 19 Dec): you, your actions, map dots. The log keeps its newest lines in a scroll box; the owner's
+   lines and fighters entry are bold with a gold edge (not colour alone). */
+.log { display:grid; gap:.25rem; align-content:start; max-height:13rem; overflow-y:auto; overscroll-behavior:contain; margin:.35rem 0;
+  padding:.3rem; list-style:none; background:#1d1922; border:1px solid #4a4051; border-radius:.35rem; }
+.log li { padding:.1rem .45rem; border-left:3px solid transparent; overflow-wrap:anywhere; }
+.log [data-own] { font-weight:700; border-left-color:#edbd71; background:#3a2e3a; }
+.log:focus-visible { outline:1px solid #efbc78; }
+.roster [data-own] { border-color:#edbd71; box-shadow:inset 0 0 0 1px #edbd71; }
+.who { display:flex; flex-wrap:wrap; align-items:baseline; gap:.35rem; min-width:0; }
+.badge { padding:0 .35rem; border-radius:.25rem; background:#edbd71; color:#16121d; font-size:.72rem; font-weight:700; }
+/* The overlay is the canvas's own box; the room's point is its centre column at 117 of 258 px (RaidMap draws it there). Steps
+   are px, not %, so the dots never close up on a phone. */
+.dots { position:absolute; top:0; left:0; width:100%; aspect-ratio:560/258; --size:14px; --step:22px; }
+.dot { position:absolute; left:calc(50% + var(--dx) * var(--step)); top:calc(45.35% + var(--dy) * var(--step)); box-sizing:border-box;
+  width:var(--size); height:var(--size); margin:calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  border:2px solid #16121d; border-radius:50%; background:#f6d88c; }
+.dot[data-raid-dot='foe'] { border-radius:2px; background:#e0674c; transform:rotate(45deg); }
+.dot[data-raid-you] { box-shadow:0 0 0 2px #16121d, 0 0 0 4px #fff8e6; }
+.dot[data-fallen] { background:linear-gradient(45deg,transparent 38%,#16121d 38% 62%,transparent 62%),
+  linear-gradient(-45deg,transparent 38%,#16121d 38% 62%,transparent 62%),#8a8490; }
+.you { position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); padding:0 .3rem; border-radius:.25rem;
+  background:#fff0d2; color:#16121d; font-size:.72rem; font-weight:700; line-height:1.3; white-space:nowrap; }
+@media (min-width:601px) { .dots { --size:16px; --step:26px; } }
 .rewards { display:grid; gap:.4rem; margin:.55rem 0; border:1px solid #634e34; padding:.6rem; border-radius:.45rem; min-width:0; overflow-wrap:anywhere; }
 .rewards h3,.rewards p { margin:0; }
 .rewards ul { margin:0; padding-left:1.25rem; }

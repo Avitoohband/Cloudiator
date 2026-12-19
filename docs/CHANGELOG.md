@@ -35,7 +35,7 @@ Project folders under `D:\Avi\Projects\Animation\Cloudiator\`.
 
 ## 2.0.4 — Gear looks, weapon skins and dyes (2026-12-18)
 
-Part 1 of 2.0.4 is live (18 December, release f109539d, database updates M60 and M61). The planned items below follow as later parts of 2.0.4.
+Part 1 of 2.0.4 is live (18 December, release f109539d, database updates M60 and M61). Part 2 adds the items under Built in part 2. The planned items follow as later parts of 2.0.4.
 
 ### Built
 
@@ -47,14 +47,17 @@ Part 1 of 2.0.4 is live (18 December, release f109539d, database updates M60 and
 - Two eyes in Cosmetics show your weapon and your shield over a full-body skin, with their skins and colors. A two-handed weapon still hides the shield.
 - Try this look: see a weapon skin or a dye on your own gladiator in the hall, the camp or on an expedition before you buy. Nothing is worn or bought.
 
+### Built in part 2
+
+- Filters for Messages and Notifications: show one kind at a time, such as Admin messages, patch notes, receipts, Arena results or titles. Invitations lists your friend, spar, party and raid invites with Accept and Decline.
+- The potions shop keeper can be tapped on phones again: a tap near her counts, and she waits while her Shop button is open.
+- Placing attribute points after a level up or with the free reset shows your stats Before and After in the same window, changing with each point. On phones, pick one attribute at a time.
+- Click a trophy in your house, or View in the trophy list, to see it in a big window with what it was won for. Visitors can look too.
+- The practice dummy can wear level 15 to 30 gear. Choose Adventure rules to test it as it fights on expeditions and in dungeons.
+
 ### Planned
 
 - Cleaner camp menus: pixel icons on desktop, a compact menu on phones, and roomier panels with one main action at a time.
-- Filters for Messages and Notifications: show only admin messages, patch notes, receipts or player messages, and every friend, party, spar and raid invite in one place with Accept and Decline.
-- The potions shop keeper can be tapped on phones again.
-- Placing attribute points after a reset or a level up shows your stats in the same window, changing with each point.
-- Click a trophy in your house to see it in a big window.
-- The practice dummy can wear level 15 to 30 gear, so you can test it in a practice bout.
 - The schedule shows a picture card for each activity: small tiles to see many at once, or big cards with its foes, boss, rewards and the level it needs.
 
 ## 2.0.3 — A fairer Arena, a Potions place and a welcome gift (2026-12-16)

@@ -13,7 +13,7 @@ const invitation = {
 
 it('gives the Aerie rescue trophy its Home label, requirement and art', () => {
   const trophy = 'aerie-rescuer';
-  expect(HOME_TROPHY_TEXT[trophy]).toEqual({ name: 'Tavin’s signal lantern', need: 'Save Prince Tavin' });
+  expect(HOME_TROPHY_TEXT[trophy]).toEqual({ name: 'Tavin’s signal lantern', need: 'Save Prince Tavin.', won: 'Saved Prince Tavin.' });
   const icon = renderToStaticMarkup(createElement(HomeTrophyArt, { trophy }));
   expect(icon).toContain('background-image:url(/assets/homes/room.');
 });

@@ -1,19 +1,24 @@
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 import { routeLiveReads, seedSession } from './live-routes';
+import { noHorizontalScroll } from './a11y-helpers';
 import { expectOwnerShown, openMenu, quietArrivals } from './shell-helpers';
 import type { HomeOwner, HomeTier } from '@contracts/homes';
+import type { EarnedTitle } from '@contracts/reads';
 
 const friend = { id: '10000000-0000-4000-8000-000000000001', gladiatorId: '20000000-0000-4000-8000-000000000002', name: 'Galen' };
 const inviteId = '30000000-0000-4000-8000-000000000003';
 const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const victorResult: EarnedTitle = { id: 'victor', earnedAtMs: Date.UTC(2026, 9, 9, 23, 20), activityId: 'tournament-1', source: 'result', detail: null };
+const wandererHistory: EarnedTitle = { id: 'wanderer', earnedAtMs: Date.UTC(2026, 9, 10, 8, 0), activityId: null, source: 'history', detail: null };
+const closeUp = (page: Page) => room(page).locator('section[role="dialog"]');
 const room = (page: Page) => page.getByRole('dialog', { name: 'Home', exact: true });
 const button = (scope: Pick<Page, 'getByRole'>, name: string) => scope.getByRole('button', { name, exact: true });
 
 async function setup(context: BrowserContext, page: Page, guest = false) {
   await seedSession(context);
   await quietArrivals(context);
-  const live = await routeLiveReads(context, { owner: ownerFixture, world: worldFixture, rulesVersion: 'v3' });
+  const live = await routeLiveReads(context, { owner: { ...ownerFixture, titles: [victorResult, wandererHistory] }, world: worldFixture, rulesVersion: 'v3' });
   const calls: Record<string, unknown>[] = [];
   let tier: HomeTier = 0;
   let gold = 300;
@@ -35,7 +40,7 @@ async function setup(context: BrowserContext, page: Page, guest = false) {
         const upgrades = [{ tier: 1 as const, gold: 0, spots: 2, quoteRevision },
           { tier: 2 as const, gold: 60, spots: 4, quoteRevision }, { tier: 3 as const, gold: 150, spots: 6, quoteRevision }];
         return reply({ ok: true, value: { tier, gold, revision, invitationsEnabled: allow, nextUpgrade: upgrades[tier] ?? null,
-          earnedTrophyIds: ['wanderer', 'bloodied'], placements: placed,
+          earnedTrophyIds: ['wanderer', 'bloodied', 'victor'], placements: placed,
           openInvites: invited ? [{ id: inviteId, name: friend.name, targetGladiatorId: friend.gladiatorId, expiresAtMs }] : [] } });
       }
       if (body.pane === 'visit') {
@@ -73,7 +78,11 @@ async function setup(context: BrowserContext, page: Page, guest = false) {
       gold -= tier === 2 ? 60 : 150;
       return success('upgraded');
     }
-    if (body.kind === 'edit-home-trophy') { placed = [{ spot: 1, trophyId: 'wanderer' }]; revision++; return success('placed'); }
+    if (body.kind === 'edit-home-trophy') {
+      placed = body.action === 'put-away' ? placed.filter(entry => entry.spot !== body.spot) : [{ spot: 1, trophyId: 'wanderer' }];
+      revision++;
+      return success(body.action === 'put-away' ? 'stored' : 'placed');
+    }
     if (body.kind === 'set-home-invitations') { allow = Boolean(body.enabled); return success(allow ? 'opened' : 'closed'); }
     if (body.kind === 'send-home-invite') { invited = true; return success('invited'); }
     if (body.kind === 'decline-home-invite') { decline = true; return success('declined'); }
@@ -82,7 +91,7 @@ async function setup(context: BrowserContext, page: Page, guest = false) {
   });
   await page.goto('/game/');
   await expectOwnerShown(page, ownerFixture.name);
-  return { calls, revoke: () => { revoked = true; }, fail: () => { failure = true; }, upgradeElsewhere: () => { tier = 2; revision++; gold -= 60; quoteRevision++; } };
+  return { calls, place: (next: HomeOwner['placements'], at: HomeTier = 3) => { placed = next; tier = at; revision++; }, revoke: () => { revoked = true; }, fail: () => { failure = true; }, upgradeElsewhere: () => { tier = 2; revision++; gold -= 60; quoteRevision++; } };
 }
 
 test.describe('Homes and trophies', () => {
@@ -110,7 +119,7 @@ test.describe('Homes and trophies', () => {
     const spot = home.getByRole('button', { name: 'Spot 1', exact: true });
     if (info.project.name === 'mobile') expect((await spot.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await spot.click();
-    await home.getByRole('button', { name: /Wayfarer’s pack/ }).click();
+    await home.getByRole('button', { name: /^Wayfarer’s pack/ }).click();
     expect(await home.getByRole('button', { name: /Troll King’s crown/ }).count()).toBe(0);
     await button(home, 'Place trophy').click();
     await expect(home.getByText('Trophy placed.')).toBeVisible();
@@ -170,5 +179,85 @@ test.describe('Homes and trophies', () => {
     await expect(page.getByText('This visit is no longer available.')).toBeVisible();
     await expect(page.getByTestId('home-room-art')).toHaveCount(0);
     expect(fixture.calls.filter(call => call.pane === 'visit')).toHaveLength(2);
+  });
+
+  test('trophy_closeup_from_the_room_art', async ({ context, page }) => {
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }, { spot: 2, trophyId: 'victor' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    const view = button(home, 'View Wayfarer’s pack');
+    await view.click();
+    const big = closeUp(page);
+    await expect(big.getByText('Your trophies', { exact: true })).toBeVisible();
+    await expect(big.getByRole('heading', { name: 'Wayfarer’s pack' })).toBeVisible();
+    await expect(big.getByText('Aster · Won 10 expeditions.')).toBeVisible();
+    await expect(big.getByText('Recorded from your history · 10 Oct 2026')).toBeVisible();
+    await expect(big.getByText('Original win date unavailable.')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(big.getByRole('heading', { name: 'Victor’s cup' })).toBeVisible();
+    await expect(big.getByText('Earned 9 Oct 2026 · 23:20 UTC')).toBeVisible();
+    await expect(big.getByText('2 / 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(big.getByRole('heading', { name: 'Wayfarer’s pack' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(big).toHaveCount(0);
+    await expect(room(page)).toBeVisible();
+    await expect(view).toBeFocused();
+  });
+
+  test('trophy_closeup_put_away_targets_the_shown_trophy', async ({ context, page }) => {
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }, { spot: 2, trophyId: 'victor' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    await button(home, 'Trophies').click();
+    await button(home, 'View Victor’s cup').click();
+    const big = closeUp(page);
+    await expect(big.getByRole('heading', { name: 'Victor’s cup' })).toBeVisible();
+    await button(big, '‹ Previous').click();
+    await expect(big.getByRole('heading', { name: 'Arena pennant' })).toBeVisible();
+    await button(big, 'Next ›').click();
+    await expect(big.getByRole('heading', { name: 'Victor’s cup' })).toBeVisible();
+    await button(big, 'Put away').click();
+    await expect.poll(() => fixture.calls.filter(call => call.kind === 'edit-home-trophy')).toHaveLength(1);
+    expect(fixture.calls.filter(call => call.kind === 'edit-home-trophy')[0]).toMatchObject({ spot: 2, action: 'put-away' });
+    await expect(big.getByText('In storage', { exact: true })).toBeVisible();
+    await expect(big.getByRole('heading', { name: 'Victor’s cup' })).toBeVisible();
+  });
+
+  test('trophy_closeup_for_a_visitor_has_no_dates_or_actions', async ({ context, page }) => {
+    await setup(context, page, true);
+    await page.getByRole('button', { name: /^Messages(?:,|$)/ }).click();
+    const notifications = page.getByRole('tab', { name: /^Notifications/ });
+    if (await notifications.getAttribute('aria-selected') !== 'true') await notifications.click();
+    await button(page, 'Open invitation').click();
+    await button(page, 'Visit home').click();
+    const home = page.getByRole('dialog', { name: 'Galen’s home' });
+    await button(home, 'View Wayfarer’s pack').click();
+    const big = home.locator('section[role="dialog"]');
+    await expect(big.getByText('Galen’s home', { exact: true })).toBeVisible();
+    await expect(big.getByRole('heading', { name: 'Wayfarer’s pack' })).toBeVisible();
+    await expect(big.getByText('Galen · Won 10 expeditions.')).toBeVisible();
+    await expect(big.getByText(/Earned|Recorded/)).toHaveCount(0);
+    await expect(button(big, 'Put away')).toHaveCount(0);
+    await expect(button(big, 'Move trophy')).toHaveCount(0);
+  });
+
+  test('trophy_closeup_fits_a_phone', async ({ context, page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'Phone layout only.');
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }, { spot: 2, trophyId: 'victor' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    await button(home, 'Trophies').click();
+    for (const name of ['View Wayfarer’s pack', 'View Victor’s cup']) expect((await button(home, name).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await button(home, 'View Wayfarer’s pack').click();
+    const big = closeUp(page);
+    const art = big.locator('span[aria-hidden="true"]').first();
+    expect((await art.boundingBox())?.width).toBe(216);
+    expect(await noHorizontalScroll(page)).toBe(true);
+    await expect(button(big, '‹ Previous')).toBeInViewport();
+    await expect(button(big, 'Next ›')).toBeInViewport();
   });
 });

@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HomeCommand, HomeCommandInput, HomeCommandValue, HomeOutboundInvite, HomeOwner, HomeQuote, HomeTrophyEdit, HomeTrophyId } from '@contracts/homes';
 import type { FriendPlayer } from '@contracts/friends';
-import type { PublicActor } from '@contracts/reads';
+import type { EarnedTitle, PublicActor } from '@contracts/reads';
 import { HOME_TROPHY_IDS, homePlacementAction, homeSpotCount } from '@domain/homes';
 import type { GameGateway } from '../../lib/api/gateway';
 import { useClockMode } from '../../lib/clock-setting';
 import { attemptOf, keepsAttempt } from '../../lib/api/command-attempt';
 import { HomeScene } from './HomeScene';
 import { HomeTrophyArt } from './HomeRoomArt';
+import { TrophyCloseUp } from './TrophyCloseUp';
+import { closeUpList, type CloseUpItem } from './trophy-closeup';
 import { HOME_ROOM_NAMES, HOME_SAVE_TEXT, HOME_TROPHY_TEXT, homeInviteEnds, homeWriteError } from './home-text';
 import styles from './homes.module.css';
 
@@ -21,7 +23,7 @@ type Choice = { kind: 'build'; quote: HomeQuote; expectedTier: 0 | 1 | 2 } |
 type Attempt = { signature: string; command: HomeCommand };
 type HomeGateway = GameGateway & Required<Pick<GameGateway, 'homeOwner'>>;
 
-function TrophyList({ data, spot, pick }: { data: HomeOwner; spot: number | null; pick(id: HomeTrophyId): void }) {
+function TrophyList({ data, spot, pick, view }: { data: HomeOwner; spot: number | null; pick(id: HomeTrophyId): void; view(id: HomeTrophyId): void }) {
   return <ul className={styles.rows}>{HOME_TROPHY_IDS.map(id => {
     const trophy = HOME_TROPHY_TEXT[id];
     const placed = data.placements.find(entry => entry.trophyId === id);
@@ -31,14 +33,17 @@ function TrophyList({ data, spot, pick }: { data: HomeOwner; spot: number | null
       <small>{placed ? 'On display in spot ' + placed.spot : earned ? 'Earned' : 'Still to earn'}</small>
       <small>{trophy.need}</small>
     </span></>;
-    return <li key={id}>{earned
-      ? <button type="button" className={styles.trophy} disabled={spot === null || spot === placed?.spot} onClick={() => pick(id)}>{details}</button>
+    return <li key={id} className={earned ? styles.trophyRow : undefined}>{earned
+      ? <><button type="button" className={styles.trophy} disabled={spot === null || spot === placed?.spot} onClick={() => pick(id)}>{details}</button>
+        <button type="button" className={styles.button} aria-label={'View ' + trophy.name} onClick={() => view(id)}>View</button></>
       : <div className={styles.trophy}>{details}</div>}</li>;
   })}</ul>;
 }
 
-export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
+export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends, onPurchase }: {
   gateway: HomeGateway;
+  titles?: readonly EarnedTitle[];
+  ownerName: string;
   sleeper?: PublicActor;
   onFriends(): void;
   onPurchase(): void;
@@ -62,6 +67,8 @@ export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
   const friendTicket = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
   const chosenOpener = useRef<HTMLElement | null>(null);
+  const [closeUp, setCloseUp] = useState<{ from: 'room' | 'trophies'; start: number } | null>(null);
+  const closeUpOpener = useRef<HTMLElement | null>(null);
 
   const reload = useCallback(async () => {
     const ticket = ++readTicket.current;
@@ -81,6 +88,13 @@ export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
     void reload();
     return () => { active.current = false; readTicket.current++; friendTicket.current++; };
   }, [reload]);
+
+  const endCloseUp = useCallback(() => {
+    setCloseUp(null);
+    requestAnimationFrame(() => {
+      if (closeUpOpener.current?.isConnected) closeUpOpener.current.focus({ preventScroll: true });
+    });
+  }, []);
 
   const loadFriends = useCallback(async (cursor?: string) => {
     if (!gateway.friends) { setFriends({ players: [], cursor: null }); return; }
@@ -138,6 +152,7 @@ export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
     setStatus(null);
     setTab(next);
     setSpot(null);
+    setCloseUp(null);
     dismissChoice(false);
   }
 
@@ -191,6 +206,12 @@ export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
   </div> : <p role="status">Opening home…</p>;
 
   const spots = homeSpotCount(data.tier);
+  const openCloseUp = (from: 'room' | 'trophies', match: (item: CloseUpItem) => boolean) => {
+    const start = closeUpList(from, data).findIndex(match);
+    if (start < 0) return;
+    closeUpOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setCloseUp({ from, start });
+  };
   const shown = data.placements.find(entry => entry.spot === spot);
   const buildChoice = choice?.kind === 'build' ? choice : null;
   const preview = buildChoice?.quote;
@@ -211,11 +232,22 @@ export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
     event.stopPropagation();
     if (!busy) dismissChoice();
   }}>
+    {closeUp && <TrophyCloseUp key={closeUp.from + closeUp.start} items={closeUpList(closeUp.from, data)} start={closeUp.start} tier={data.tier}
+      ownerName={ownerName} heading="Your trophies" titles={titles} onClose={endCloseUp} actions={{
+        move: item => {
+          setCloseUp(null);
+          changeTab('Trophies');
+          if (item.spot !== null) selectSpot(item.spot);
+        },
+        putAway: async item => { await perform({ kind: 'edit-home-trophy', expectedRevision: data.revision, action: 'put-away', spot: item.spot! }); },
+      }} />}
+    <div hidden={!!closeUp}>
     <nav className={styles.tabs} aria-label="Home">{TABS.map(name =>
       <button className={styles.button} key={name} type="button" aria-pressed={tab === name} disabled={busy} onClick={() => changeTab(name)}>{name}</button>)}</nav>
     <div className={styles.layout}>
       <HomeScene tier={preview?.tier ?? data.tier} placements={data.placements} gold={data.gold} preview={!!preview} sleeper={sleeper}
-        spot={spot ?? undefined} onSpot={tab === 'Trophies' && !choice && !busy ? selectSpot : undefined} />
+        spot={spot ?? undefined} onSpot={tab === 'Trophies' && !choice && !busy ? selectSpot : undefined}
+        onTrophy={tab === 'Room' && !preview ? placed => openCloseUp('room', item => item.spot === placed) : undefined} />
       <div className={styles.side}>
         {status && <p role="status" className={styles.good}>{status}</p>}
         {error && <div role="status" className={styles.error}>
@@ -267,7 +299,7 @@ export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
             <div className={styles.buttons}>{cancel}{action({ place: 'Place trophy', move: 'Move trophy', swap: 'Swap trophies' }[choice.edit.action],
               { kind: 'edit-home-trophy', expectedRevision: choice.expectedRevision, ...choice.edit })}</div>
           </section> : <section className={styles.section}>
-            <h3>Choose a trophy</h3><TrophyList data={data} spot={spot} pick={trophy => {
+            <h3>Choose a trophy</h3><TrophyList data={data} spot={spot} view={id => openCloseUp('trophies', item => item.trophyId === id)} pick={trophy => {
               if (spot === null || busy) return;
               const edit = homePlacementAction(data.placements, spot, trophy);
               if (edit) choose({ kind: 'trophy', edit, expectedRevision: data.revision });
@@ -308,6 +340,7 @@ export function HomeOwnerPanel({ gateway, sleeper, onFriends, onPurchase }: {
           </section>
         </>)}
       </div>
+    </div>
     </div>
   </div>;
 }

@@ -7,15 +7,15 @@ export const HOME_ROOM_NAMES: Record<HomeTier, string> = {
   0: 'Home plot', 1: 'Lodge', 2: 'Trophy room', 3: 'Great hall',
 };
 
-export const HOME_TROPHY_TEXT: Record<HomeTrophyId, { name: string; need: string }> = {
-  wanderer: { name: 'Wayfarer’s pack', need: 'Win 10 expeditions.' },
-  bloodied: { name: 'Arena pennant', need: 'Win an Arena evening.' },
-  'den-breaker': { name: 'Den breaker’s fang', need: 'Beat the Alpha of the Den.' },
-  'warlords-end': { name: 'Warlord’s standard', need: 'Beat the Raider Warlord.' },
-  kingslayer: { name: 'Troll King’s crown', need: 'Beat the Troll King.' },
-  finalist: { name: 'Finalist’s shield', need: 'Reach a tournament final.' },
-  victor: { name: 'Victor’s cup', need: 'Win a tournament.' },
-  'aerie-rescuer': { name: 'Tavin’s signal lantern', need: 'Save Prince Tavin' },
+export const HOME_TROPHY_TEXT: Record<HomeTrophyId, { name: string; need: string; won: string }> = {
+  wanderer: { name: 'Wayfarer’s pack', need: 'Win 10 expeditions.', won: 'Won 10 expeditions.' },
+  bloodied: { name: 'Arena pennant', need: 'Win an Arena evening.', won: 'Won an Arena evening.' },
+  'den-breaker': { name: 'Den breaker’s fang', need: 'Beat the Alpha of the Den.', won: 'Defeated the Alpha of the Den.' },
+  'warlords-end': { name: 'Warlord’s standard', need: 'Beat the Raider Warlord.', won: 'Defeated the Raider Warlord.' },
+  kingslayer: { name: 'Troll King’s crown', need: 'Beat the Troll King.', won: 'Defeated the Troll King.' },
+  finalist: { name: 'Finalist’s shield', need: 'Reach a tournament final.', won: 'Reached a tournament final.' },
+  victor: { name: 'Victor’s cup', need: 'Win a tournament.', won: 'Won a tournament.' },
+  'aerie-rescuer': { name: 'Tavin’s signal lantern', need: 'Save Prince Tavin.', won: 'Saved Prince Tavin.' },
 };
 
 export const HOME_SAVE_TEXT: Partial<Record<HomeStatus, string>> = {

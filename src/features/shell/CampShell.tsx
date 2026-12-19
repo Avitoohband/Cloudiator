@@ -1113,7 +1113,7 @@ export function CampShell({ fixture, previewAs, previewResting = false, previewA
         onWatch={watchResult} onOpen={openScene} bouts={bouts} choice={results} onChoose={chooseResults} onWatchBout={watchBout} rules={game.rules}
         raidResults={raids.read?.results}
         soundSeenThroughMs={!fixture && viewingCamp && !modal && !summaryOpen ? owner?.inbox.notificationsSeenMs : undefined} />;
-      case 'home': return homeGateway && <HomeOwnerPanel key={homeKey} gateway={homeGateway}
+      case 'home': return homeGateway && <HomeOwnerPanel key={homeKey} gateway={homeGateway} titles={owner?.titles} ownerName={owner?.name ?? ''}
         sleeper={ownActor && homeOverflow?.slotIndex === game.slotIndex && homeOverflow.actorIds.includes(ownActor.gladiatorId) ? ownActor : undefined}
         onFriends={() => openFriends()} onPurchase={() => { void refreshOwner(); }} />;
       case 'settings': return <SettingsPanel prefs={savedPrefs} onChange={setPrefs} labels={labels} onLabels={setLabels} compact={compact} feedback={feedback}

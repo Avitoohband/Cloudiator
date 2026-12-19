@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { PublicActor } from '@contracts/reads';
 import type { HomeCommandValue, HomeNotice } from '@contracts/homes';
 import type { GameGateway } from '../../lib/api/gateway';
@@ -8,6 +8,8 @@ import { useClockMode } from '../../lib/clock-setting';
 import { keepsAttempt } from '../../lib/api/command-attempt';
 import { HomeScene } from './HomeScene';
 import { HomeTrophyArt } from './HomeRoomArt';
+import { TrophyCloseUp } from './TrophyCloseUp';
+import { closeUpList } from './trophy-closeup';
 import { HOME_TROPHY_TEXT, homeInviteEnds } from './home-text';
 import { watchHomeVisit, type HomeVisitState } from './home-visit';
 import styles from './homes.module.css';
@@ -38,7 +40,8 @@ export function HomeGuestDialog({ notice, gateway, visitor, onClose }: {
   const [declining, setDeclining] = useState(false);
   const declineOperation = useRef<string | null>(null);
   const active = useRef(false);
-  const [selected, setSelected] = useState<number>();
+  const [closeUp, setCloseUp] = useState<number | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const element = dialog.current;
@@ -80,7 +83,7 @@ export function HomeGuestDialog({ notice, gateway, visitor, onClose }: {
 
   function startVisit() {
     setVisit({ status: 'loading' });
-    setSelected(undefined);
+    setCloseUp(null);
     setVisiting(true);
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
@@ -107,7 +110,15 @@ export function HomeGuestDialog({ notice, gateway, visitor, onClose }: {
   }
 
   const view = visiting && visit.status === 'ready' ? visit.room : null;
-  const trophy = view?.placements.find(item => item.spot === selected);
+  const items = view ? closeUpList('guest', view) : [];
+  const openCloseUp = (spot: number) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setCloseUp(Math.max(0, items.findIndex(item => item.spot === spot)));
+  };
+  const endCloseUp = useCallback(() => {
+    setCloseUp(null);
+    requestAnimationFrame(() => { if (opener.current?.isConnected) opener.current.focus({ preventScroll: true }); });
+  }, []);
   const title = view ? view.hostName + '’s home' : 'Notifications';
   return <dialog ref={dialog} className={styles.visit} aria-labelledby={titleId} onCancel={event => {
     event.preventDefault();
@@ -121,21 +132,21 @@ export function HomeGuestDialog({ notice, gateway, visitor, onClose }: {
         <button type="button" className={button} aria-label="Close" onClick={() => close(true)}>×</button>
       </div>
     </header>
-    {view ? <div className={styles.layout}>
-      <HomeScene tier={view.tier} placements={view.placements} visitor={visitor} spot={selected} onSpot={setSelected} />
+    {view && closeUp !== null && <TrophyCloseUp key={closeUp} items={items} start={closeUp} tier={view.tier} ownerName={view.hostName}
+      heading={view.hostName + '’s home'} onClose={endCloseUp} />}
+    {view ? <div className={styles.layout} hidden={closeUp !== null}>
+      <HomeScene tier={view.tier} placements={view.placements} visitor={visitor} onTrophy={openCloseUp} />
       <div className={styles.side}>
         <section className={styles.section}><h3>You’re visiting.</h3>
-          <p>Select a trophy to see how it was earned.</p><p>{homeInviteEnds(view.expiresAtMs, clockMode)}</p>
+          <p>Choose View to see a trophy up close.</p><p>{homeInviteEnds(view.expiresAtMs, clockMode)}</p>
         </section>
-        {trophy && <section className={styles.section} role="status">
-          <h3>{HOME_TROPHY_TEXT[trophy.trophyId].name}</h3><p>{HOME_TROPHY_TEXT[trophy.trophyId].need}</p>
-        </section>}
         <section className={styles.section}><h3>Trophies</h3>
           {view.placements.length === 0 ? <p>No trophies on display yet.</p> : <ul className={styles.rows}>
-            {view.placements.map(placed => <li key={placed.spot}>
-              <button type="button" className={styles.trophy} aria-pressed={placed.spot === selected} onClick={() => setSelected(placed.spot)}>
+            {view.placements.map(placed => <li key={placed.spot} className={styles.trophyRow}>
+              <div className={styles.trophy}>
                 <HomeTrophyArt trophy={placed.trophyId} /><span><strong>{HOME_TROPHY_TEXT[placed.trophyId].name}</strong><small>Spot {placed.spot}</small></span>
-              </button>
+              </div>
+              <button type="button" className={button} aria-label={'View ' + HOME_TROPHY_TEXT[placed.trophyId].name + ' in spot ' + placed.spot} onClick={() => openCloseUp(placed.spot)}>View</button>
             </li>)}
           </ul>}
         </section>

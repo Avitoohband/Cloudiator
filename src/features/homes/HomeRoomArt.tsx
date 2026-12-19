@@ -178,11 +178,12 @@ export function HomeRoomArt({ tier, placements, sleeper, visitor }: {
     style={{ display: 'block', width: '100%', height: 'auto', imageRendering: 'pixelated', background: '#261e18' }} />;
 }
 
-export function HomeTrophyArt({ trophy }: { trophy: string }) {
+export function HomeTrophyArt({ trophy, scale = 1 }: { trophy: string; scale?: number }) {
   const frame = roomAtlas.frames[room.trophies[trophy]];
   if (!frame) return null;
   return <span aria-hidden="true" style={{
-    display: 'inline-block', flexShrink: 0, width: frame.w, height: frame.h, imageRendering: 'pixelated',
-    backgroundImage: 'url(/assets/' + roomAtlas.image + ')', backgroundPosition: -frame.x + 'px ' + -frame.y + 'px',
+    display: 'inline-block', flexShrink: 0, width: frame.w * scale, height: frame.h * scale, imageRendering: 'pixelated',
+    backgroundImage: 'url(/assets/' + roomAtlas.image + ')', backgroundSize: roomAtlas.width * scale + 'px ' + roomAtlas.height * scale + 'px',
+    backgroundPosition: -frame.x * scale + 'px ' + -frame.y * scale + 'px',
   }} />;
 }

@@ -114,6 +114,11 @@
       "body": "The Camp dog, Ember hound and Christmas deer each get five permanent coat colors at $1.99 per color, for the pet you own. Two cats join the Supporter shop: a winged cat for $3.99, an orange-and-cream tabby with feathered wings, and a regular tabby cat with a red collar and bell for $3.99. Each cat has five coat colors of its own. Like every paid item, they give no combat bonus."
     },
     {
+      "id": "named-pets",
+      "title": "Name your pet and give it words",
+      "body": "The camp's wild animals will leave, so every animal in the camp is a pet a player owns. You will be able to name your pet and write up to three short lines it says when someone clicks it, like the camp's people do. Anyone can stop to pet it, too."
+    },
+    {
       "id": "entry-17cd9390-9466-4c17-b779-e6a584257682",
       "body": "Give a full-body skin a different color. Each color costs $1.99 and is yours to keep. Your stats stay the same.",
       "patch": "2.1",

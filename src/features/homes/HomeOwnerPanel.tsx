@@ -233,7 +233,8 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
     if (!busy) dismissChoice();
   }}>
     {closeUp && <TrophyCloseUp key={closeUp.from + closeUp.start} items={closeUpList(closeUp.from, data)} start={closeUp.start} tier={data.tier}
-      ownerName={ownerName} heading="Your trophies" titles={titles} onClose={endCloseUp} actions={{
+      ownerName={ownerName} heading="Your trophies" titles={titles} onClose={endCloseUp}
+      message={{ status, error, retry: retry ? () => perform(retry) : undefined }} actions={{
         move: item => {
           setCloseUp(null);
           changeTab('Trophies');

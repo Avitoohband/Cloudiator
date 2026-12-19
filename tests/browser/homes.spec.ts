@@ -226,6 +226,25 @@ test.describe('Homes and trophies', () => {
     await expect(big.getByRole('heading', { name: 'Victor’s cup' })).toBeVisible();
   });
 
+  test('trophy_closeup_shows_a_failed_put_away_and_keeps_keys_working', async ({ context, page }) => {
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }, { spot: 2, trophyId: 'victor' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    const view = button(home, 'View Wayfarer’s pack');
+    await view.click();
+    const big = closeUp(page);
+    fixture.fail();
+    await button(big, 'Put away').click();
+    await expect(big.getByText('Could not save. Try again.')).toBeVisible();
+    await button(big, 'Try again').click();
+    await expect(big.getByRole('heading', { name: 'Victor’s cup' })).toBeVisible();
+    await expect(big.getByText('Trophy put away.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(big).toHaveCount(0);
+    await expect(room(page)).toBeVisible();
+  });
+
   test('trophy_closeup_for_a_visitor_has_no_dates_or_actions', async ({ context, page }) => {
     await setup(context, page, true);
     await page.getByRole('button', { name: /^Messages(?:,|$)/ }).click();

@@ -12,7 +12,7 @@ import styles from './homes.module.css';
  * 2.0.4: one trophy shown large, inside the menu (not a modal). Arrow keys and the buttons step through `items`; Escape closes only
  * this view (the caller returns the focus to its opener). A visitor passes no `titles` and no `actions`, so no date or edit shows.
  */
-export function TrophyCloseUp({ items, start, tier, ownerName, heading, titles, actions, onClose }: {
+export function TrophyCloseUp({ items, start, tier, ownerName, heading, titles, actions, message, onClose }: {
   items: CloseUpItem[];
   start: number;
   tier: HomeTier;
@@ -20,6 +20,8 @@ export function TrophyCloseUp({ items, start, tier, ownerName, heading, titles, 
   heading: string;
   titles?: readonly EarnedTitle[];
   actions?: { move(item: CloseUpItem): void; putAway(item: CloseUpItem): Promise<void> };
+  /** The save result the owner's panel shows (hidden behind this view otherwise): a status, or an error with its retry. */
+  message?: { status: string | null; error: string | null; retry?(): void | Promise<void> };
   onClose(): void;
 }) {
   const titleId = useId();
@@ -55,11 +57,18 @@ export function TrophyCloseUp({ items, start, tier, ownerName, heading, titles, 
         <h2 id={titleId} ref={name} tabIndex={-1}>{text.name}</h2>
         <p>{ownerName} · {text.won}</p>
         {trophyDate(item.trophyId, titles).map(line => <p key={line}><small>{line}</small></p>)}
+        {message?.status && <p role="status" className={styles.good}>{message.status}</p>}
+        {message?.error && <div role="status" className={styles.error}>
+          <p>{message.error}</p>
+          {message.retry && <button type="button" className={styles.button} aria-disabled={busy} onClick={() => { if (!busy) void Promise.resolve(message.retry?.()).finally(() => name.current?.focus({ preventScroll: true })); }}>Try again</button>}
+        </div>}
         {actions && <div className={styles.buttons}>
-          <button type="button" className={styles.button} disabled={busy} onClick={() => actions.move(item)}>Move trophy</button>
-          {item.spot !== null && <button type="button" className={styles.button} disabled={busy} onClick={() => {
+          <button type="button" className={styles.button} aria-disabled={busy} onClick={() => { if (!busy) actions.move(item); }}>Move trophy</button>
+          {item.spot !== null && <button type="button" className={styles.button} aria-disabled={busy} onClick={() => {
+            if (busy) return;
             setBusy(true);
-            void actions.putAway(item).finally(() => setBusy(false));
+            // aria-disabled keeps the focus; the button leaves once the trophy is stored, so the name takes the focus for Escape and the arrows.
+            void actions.putAway(item).finally(() => { setBusy(false); name.current?.focus({ preventScroll: true }); });
           }}>Put away</button>}
         </div>}
       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import type { Attributes, ClassId, GameCommand, Stance } from '@contracts/commands';
 import type { BuildView, ItemInstance, OwnerState } from '@contracts/reads';
 import type { BuildInput, Rules } from '@domain/types';
@@ -9,7 +9,6 @@ import { validateBuild } from '@domain/build';
 import { maximumBasePoints } from '@domain/economy';
 import { isRulesV3 } from '@domain/rules';
 import { HEALTH_POTION_SHARES, healthPotionBelowOf, type HealthPotionBelow } from '@domain/potions';
-import { deriveStats, preserveStamina } from '@domain/stats';
 import { TARGET_PRIORITIES, type TargetPriority } from '@domain/strategy';
 import type { GameGateway } from '../../lib/api/gateway';
 import { displayRules } from '../../lib/rules-version';
@@ -19,6 +18,7 @@ import { splitNote, suggestedSplit } from '../character/class-bonus';
 import { ClassChips } from '../character/ClassCard';
 import { cappedNote, pointsLeft, raisedNote, setPoints } from '../character/creation-points';
 import { useClockMode } from '../../lib/clock-setting';
+import { useCompactLayout } from '../character/useCompactLayout';
 import { PointsStepper, usePressHold, type PointsSource } from '../character/PointsStepper';
 import { slotTimeText } from '../schedule/slot-time';
 import { useMinuteNow } from '../schedule/use-minute-now';
@@ -26,6 +26,8 @@ import { useOutcomeFocus } from '../shell/focus-lost';
 import { AtlasIcon } from '../shops/ShopArt';
 import { buildRefusal } from './build-refusal';
 import { BuildEquipment, equipmentSlots } from './EquipmentInspection';
+import { AttributePicker, LiveStats } from './LiveStats';
+import { liveStatRows, type LiveStatRow } from './live-stats';
 import { fixedClassAndPoints, fixedKey, refloored, takenBackNote } from './fixed-build';
 import { targetPriorityOf } from './target-priority';
 import styles from './BattlePlan.module.css';
@@ -169,7 +171,15 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
       : attributes.reduce((sum, k) => sum + draft.allocation[k], 0) > pointsCap)));
   const equipmentInvalid = !valid.ok && EQUIPMENT_REASONS.has(valid.reason);
   const reviewed = (invalid: boolean) => (invalid ? { 'aria-invalid': true, 'aria-describedby': reviewId } : {});
-  const stats = valid.ok ? deriveStats(valid.snapshot, rules) : null;
+  // Live stats (2.0.4 part 2): an invalid draft never reaches the rows; the table keeps the last good ones, marked stale.
+  const rows = useMemo(() => (valid.ok ? liveStatRows(owner, draft, rules) : null), [valid.ok, owner, draft, rules]);
+  const lastRows = useRef<readonly LiveStatRow[] | null>(null);
+  if (rows) lastRows.current = rows;
+  const shownRows = rows ?? lastRows.current;
+  const compact = useCompactLayout();
+  const [picked, setPicked] = useState<typeof attributes[number]>('strength');
+  const liveTable = shownRows && <div className={styles.liveBlock}><LiveStats rows={shownRows} stale={!rows} />
+    <p>Raising Endurance increases capacity without restoring current stamina.</p></div>;
   /** The points earned, how many are left of them, and the floor of each attribute: the current build's value (permanent), or 0 with the free reset on. */
   const earned = owner.progression.earnedAttributePoints, left = pointsLeft(draft.allocation, earned);
   const floorOf = (key: keyof Attributes) => (resetOn ? 0 : owner.currentBuild.allocations[key]);
@@ -298,13 +308,15 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
         {isRulesV3(rules) && <p className={styles.pveTip}>
           <strong>PvE build tip</strong><span>{PVE_BUILD_TIPS[draft.classId]}</span>
         </p>}
-        <div className="build-points">{attributes.map(key => { const floor = floorOf(key), value = draft.allocation[key];
+        {compact && <AttributePicker value={picked} allocation={draft.allocation} onChange={setPicked} />}
+        <div className="build-points">{(compact ? [picked] : attributes).map(key => { const floor = floorOf(key), value = draft.allocation[key];
           return <PointsStepper key={key} label={key} name={title(key)} value={value} floor={floor} cap={Math.max(floor, value + left)} minus={resetOn} hold={pressHold} fieldProps={reviewed(pointsInvalid(key))}
             onFocus={() => { heldAtFocus.current[key] = value; }} onChange={(wanted, source) => changePoints(key, wanted, source)} />; })}</div>
         <div className="build-points-status">
           <p className="build-points-note" role="status">{pointsStatus}</p>
           {pointsNote.undo && <button type="button" ref={undoButton} className="build-undo" onClick={undoSuggestion}>Undo</button>}
         </div>
+        {compact && liveTable}
         <p>{resetOn ? RESET_NOTE : POINTS_NOTE}</p>
         {/* 2.0 balance (the approved mockup): the free reset in place of Respec while it can be used; the pending reset build says it uses it;
             once spent, Respec again with the day it was used. Without a reset (none granted, or an older server): Respec, a paid option to
@@ -317,8 +329,7 @@ export function BuildPanel({ owner, gateway, refresh, clock, rules = displayRule
             <span id={respecId}>{owner.attributeReset === 'used' ? `Free reset used${usedOn ? ` on ${usedOn}` : ''}. Respec comes later as a paid option.` : 'Coming later as a paid option'}</span></div>}
       </fieldset>
       <BuildEquipment draft={draft} owner={owner} busy={busy} reviewId={equipmentInvalid ? reviewId : undefined} onChange={update} rules={rules} />
-      {stats && <div className="creation-preview"><p>Maximum stamina: {stats.maxStamina} · Stamina after change: {preserveStamina(owner.stamina.current, stats.maxStamina)}</p>
-        <p>Load: {stats.load} / {stats.loadCapacity} · Combat efficiency: {Math.round(stats.efficiency * 100)}%</p><p>Raising Endurance increases capacity without restoring current stamina.</p></div>}
+      {!compact && liveTable}
       {!valid.ok && <p id={reviewId} role="status">Review your build: {valid.reason}.</p>}
       <button className="primary-button" disabled={!valid.ok} aria-disabled={busy || undefined} type="submit" aria-describedby={!valid.ok ? reviewId : undefined}>Queue build</button>
       {targeting && <p className={styles.timing}>A fight already under way keeps its plan.</p>}

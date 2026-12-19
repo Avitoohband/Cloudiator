@@ -31,7 +31,8 @@ it('renders a valid v4 build preview with a worn drop-only weapon', () => {
 
   const render = (rules: Rules) => renderToStaticMarkup(createElement(BuildPanel, { ...common, owner, rules }));
   expect(render(RULES_V4)).toMatch(/<button class="primary-button" type="submit">Queue build<\/button>/);
-  expect(render(RULES_V4)).toContain(`Maximum stamina: ${prepared!.staminaMaximum}`);
+  const max = String(prepared!.staminaMaximum);
+  expect(render(RULES_V4)).toContain(`<th scope="row">Max stamina</th><td>${max}</td><td>${max}</td>`);
   expect(render(RULES_V2)).toContain('Review your build: item.');
 });
 

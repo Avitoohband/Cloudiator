@@ -197,3 +197,81 @@ test.describe('Approved build and preparation tips', () => {
     await expect(schedule.getByText(message, { exact: true })).toBeVisible();
   });
 });
+
+test.describe('Live stats in Plan a build', () => {
+  test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Signed-in planner cases use development-only routed data.');
+
+  const withPoints = (extra: Partial<OwnerState> = {}) => ownerWith({
+    progression: { ...ownerFixture.progression, level: 30, earnedAttributePoints: ownerFixture.progression.earnedAttributePoints + 5 }, ...extra });
+
+  test.beforeEach(async ({ context, page }, info) => {
+    const width = info.project.name === 'mobile' ? 360 : 1280;
+    await page.setViewportSize({ width, height: width === 360 ? 740 : 720 });
+    await quietArrivals(context);
+  });
+
+  async function open(context: BrowserContext, page: import('@playwright/test').Page, owner: OwnerState) {
+    await routeOwner(context, owner);
+    await page.goto('/game/');
+    return openMenuSection(page, 'My gladiator', 'Worn equipment');
+  }
+  const choose = async (menu: import('@playwright/test').Locator, mobile: boolean, name: string) => {
+    if (mobile) await menu.getByRole('group', { name: 'Choose an attribute' }).getByRole('button', { name: new RegExp(`^${name} `) }).click();
+  };
+
+  test('live_stats_change_with_each_point', async ({ context, page }, info) => {
+    const mobile = info.project.name === 'mobile';
+    const menu = await open(context, page, withPoints());
+    const table = menu.locator('table[data-live-stats]');
+    const health = table.locator('tr', { has: page.getByRole('rowheader', { name: 'Health', exact: true }) });
+    const before = Number(await health.locator('td').last().innerText());
+    await choose(menu, mobile, 'Vitality');
+    await menu.getByRole('button', { name: 'Add a point to Vitality', exact: true }).click();
+    await expect(health).toHaveAttribute('data-change', 'better');
+    expect(Number((await health.locator('td').last().innerText()).replace(/[^\d.]/g, ''))).toBeGreaterThan(before);
+    await expect(health.locator('td').last().getByLabel('better')).toBeVisible();
+    await choose(menu, mobile, 'Agility');
+    await menu.getByRole('button', { name: 'Add a point to Agility', exact: true }).click();
+    const speed = table.locator('tr', { has: page.getByRole('rowheader', { name: 'Attack speed', exact: true }) });
+    await expect(speed).toHaveAttribute('data-change', 'better');
+    await expect(speed).toContainText('▼');
+  });
+
+  test('live_stats_follow_the_free_reset', async ({ context, page }, info) => {
+    const mobile = info.project.name === 'mobile';
+    const menu = await open(context, page, withPoints({ attributeReset: 'available' }));
+    await menu.getByRole('button', { name: 'Use free reset (once)', exact: true }).click();
+    await choose(menu, mobile, 'Strength');
+    await menu.getByRole('button', { name: 'Remove a point from Strength', exact: true }).click();
+    const damage = menu.locator('table[data-live-stats] tr', { has: page.getByRole('rowheader', { name: 'Damage', exact: true }) });
+    await expect(damage).toHaveAttribute('data-change', 'worse');
+    await expect(damage.getByLabel('worse')).toBeVisible();
+    await menu.getByRole('button', { name: 'Cancel free reset', exact: true }).click();
+    const rows = menu.locator('table[data-live-stats] tbody tr');
+    for (let i = 0; i < await rows.count(); i++) await expect(rows.nth(i)).toHaveAttribute('data-change', 'same');
+  });
+
+  test('phone_picks_one_attribute_above_the_table', async ({ context, page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The picker is the compact layout.');
+    const menu = await open(context, page, withPoints());
+    const steppers = menu.getByRole('button', { name: /^Add a point to / });
+    await expect(steppers).toHaveCount(1);
+    const picker = menu.getByRole('group', { name: 'Choose an attribute' });
+    await expect(picker.getByRole('button')).toHaveCount(5);
+    await expect(picker.getByRole('button', { name: /^Strength · / })).toHaveAttribute('aria-pressed', 'true');
+    await picker.getByRole('button', { name: /^Endurance · / }).click();
+    await expect(menu.getByRole('button', { name: 'Add a point to Endurance', exact: true })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Add a point to Strength', exact: true })).toHaveCount(0);
+    const stepper = await menu.getByRole('button', { name: 'Add a point to Endurance', exact: true }).boundingBox();
+    const table = await menu.locator('table[data-live-stats]').boundingBox();
+    expect(table!.y).toBeGreaterThan(stepper!.y + stepper!.height);
+    expect(await noHorizontalScroll(page)).toBe(true);
+  });
+
+  test('desktop_keeps_five_steppers', async ({ context, page }, info) => {
+    test.skip(info.project.name === 'mobile', 'Desktop layout only.');
+    const menu = await open(context, page, withPoints());
+    await expect(menu.getByRole('button', { name: /^Add a point to / })).toHaveCount(5);
+    await expect(menu.getByRole('group', { name: 'Choose an attribute' })).toHaveCount(0);
+  });
+});

@@ -146,10 +146,10 @@ export function cardRewards(card: ActivityCard, input: { mode: CardMode; level: 
     }
     if (key === 'rest') {
       const maximum = input.restMaximum;
-      return { ...NOTHING, terms: 'At the end of the slot', outcome: [maximum === null ? 'Full stamina' : `Full stamina · ${count(maximum)} / ${count(maximum)}`] };
+      return { ...NOTHING, terms: 'At the end of the slot', outcome: [maximum === null ? 'Full stamina' : `Full stamina · ${count(maximum)} / ${count(maximum)}`, 'No items, gold or XP.'] };
     }
     const { humanWinRenown, humanLossRenown } = active.arenaEvening;
-    return { ...NOTHING, terms: 'Regular Arena', outcome: [`${humanWinRenown} renown per win · ${humanLossRenown} per loss vs. players`] };
+    return { ...NOTHING, terms: 'Regular Arena', outcome: [`${humanWinRenown} renown per win · ${humanLossRenown} per loss vs. players`, 'No items, gold or XP.'] };
   }
   if (key === 'cinder-aerie' || key === 'ironwake-redoubt') {
     const chest = RAID_CHESTS[key];

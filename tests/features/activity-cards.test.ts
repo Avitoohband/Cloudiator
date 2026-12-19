@@ -7,7 +7,7 @@ import { dungeonReward, expeditionReward } from '@domain/economy';
 import { RULES_V4 } from '@domain/rules-v4';
 import { activityCards, cardByKey, cardChoice, cardFoes, cardRewards, cardTeam, choiceCard, deepTileDepth, pictureKey,
   type CardKey, type CardMode } from '@/features/schedule/cards/activity-cards';
-import { CARD_PREPARATION, CARD_TEXT, REQUIREMENTS } from '@/features/schedule/cards/card-text';
+import { CARD_PREPARATION, CARD_TEXT, preparationText, REQUIREMENTS } from '@/features/schedule/cards/card-text';
 import { choicesFor, PHASES } from '@/features/schedule/schedule-text';
 import { trainingRoom } from '@/features/schedule/training-cap';
 
@@ -21,6 +21,8 @@ const rewards = (key: CardKey, level: number, mode: Partial<CardMode> = {}, extr
 const MOCKUP = readFileSync('docs/superpowers/specs/references/2026-12-18-2-0-4-ui/schedule.js', 'utf8').split(/\r?\n/);
 const lines = (from: number, to: number) => MOCKUP.slice(from - 1, to);
 const MOCKUP_ID: Record<string, CardKey> = { training: 'training', rest: 'rest', arena: 'arena', aerie: 'cinder-aerie', raid: 'ironwake-redoubt', deep: 'deep' };
+/** The mockup's Preparation lines (419 to 424) by its ids, as written there. */
+const HELP: Record<string, string> = Object.fromEntries(lines(419, 424).map(line => /^\s*(\w+):(['`])(.*)\2,?$/.exec(line)!).map(([, id, , text]) => [id, text]));
 
 describe('the activity cards', () => {
   it('nineteen_cards_in_order', () => {
@@ -66,12 +68,12 @@ describe('the activity cards', () => {
     for (const id of Object.keys(CATALOG_V2.dungeons) as CardKey[]) {
       expect(CARD_TEXT[id], id).toBe(`Clear three rooms, then fight the boss. Form a party or let the game fill open seats.${id === 'troll-hall' ? ' Bring medium or heavy armor.' : ''}`);
     }
-    // Preparation (lines 419 to 424), verbatim. Two values the reader fills in: Training's level cap ({cap}) and the tournament's
-    // time ({time}, written by the one clock formatter in the device's format: tests/domain/one-clock.test.ts).
-    const help = Object.fromEntries(lines(419, 424).map(line => /^\s*(\w+):(['`])(.*)\2,?$/.exec(line)!).map(([, id, , text]) => [id, text]));
+    // Preparation (lines 419 to 424), verbatim. Three values `preparationText` fills in: Training's level cap ({cap}), the
+    // tournament's time ({time}) and the raid's end ({end}); the mockup's sample times are not the player's
+    // (a time of day is written by the one clock formatter in the device's format: tests/domain/one-clock.test.ts).
     expect(CARD_PREPARATION).toEqual({
-      training: help.training.replace('${getCap()}', '{cap}'), rest: help.rest, arena: help.arena.replace('18:40 UTC', '{time}'),
-      'cinder-aerie': help.aerie, 'ironwake-redoubt': help.raid,
+      training: HELP.training.replace('${getCap()}', '{cap}'), rest: HELP.rest, arena: HELP.arena.replace('18:40 UTC', '{time}'),
+      'cinder-aerie': HELP.aerie, 'ironwake-redoubt': HELP.raid.replace('7:00 AM', '{end}'),
     });
     expect(CARD_PREPARATION['cinder-aerie']).toContain('Veyr’s breath');
     // Requirements (lines 579 to 582): the heading and its three lines.
@@ -79,6 +81,39 @@ describe('the activity cards', () => {
     expect(REQUIREMENTS.heading).toBe('Before departure');
     expect(REQUIREMENTS.lines).toEqual(lines(580, 582).map(line => /<p>(.*)<\/p>/.exec(line)![1]));
     expect(REQUIREMENTS.lines[1]).toContain('If you’re short at departure');
+  });
+
+  it('no_clock_time_in_card_words', () => {
+    const words = [...Object.values(CARD_TEXT), ...Object.values(CARD_PREPARATION), REQUIREMENTS.heading, ...REQUIREMENTS.lines];
+    expect(words.length).toBeGreaterThan(25);
+    expect(words.filter(text => /\b\d{1,2}:\d{2}\b/.test(text!))).toEqual([]);
+  });
+
+  it('preparation_text_fills_every_placeholder', () => {
+    const cap = trainingRoom({ level: 15, earnedAttributePoints: 0 }, RULES_V4)!.cap;
+    const filled = { cap, time: '18:40 UTC', end: '7:00 AM' };
+    const empty = { cap: null, time: null, end: null };
+    for (const { key } of activityCards(RULES_V4)) {
+      for (const input of [filled, empty, { cap: 1400, time: '6:40 PM UTC', end: null }, { cap: null, time: null, end: '19:00' }]) {
+        const text = preparationText(key, input);
+        expect(text === null, key).toBe(CARD_PREPARATION[key] === undefined);
+        expect(text ?? '', `${key} ${JSON.stringify(input)}`).not.toMatch(/[{}]/);
+      }
+    }
+    // With every value, the mockup's words with the player's values.
+    expect(preparationText('training', filled)).toBe(HELP.training.replace('${getCap()}', String(cap)));
+    expect(preparationText('arena', filled)).toBe(HELP.arena);
+    expect(preparationText('ironwake-redoubt', filled)).toBe(HELP.raid);
+    expect(preparationText('training', { ...empty, cap: 1400 })).toContain('level cap of 1,400.');
+    // Without one, its clause goes (Training, Arena) or its sentence goes (Ironwake), and the rest stays.
+    expect(preparationText('training', empty)).toBe('Gain a point below the level cap. Training at the cap still spends stamina and counts toward the daily limit.');
+    expect(preparationText('arena', empty)).toBe(HELP.arena.replace(' at 18:40 UTC', ''));
+    expect(preparationText('ironwake-redoubt', empty)).toBe('Bring tier 25 gear. Two starts a week across Solo and Party, with one chest for a clear.');
+    expect(preparationText('rest', empty)).toBe(HELP.rest);
+    expect(preparationText('cinder-aerie', filled)).toBe(HELP.aerie);
+    for (const key of ['deep', 'woodland', 'siltgate-cistern'] as const) expect(preparationText(key, filled), key).toBeNull();
+    // A value is text, never a replacement pattern.
+    expect(preparationText('arena', { ...empty, time: '$& UTC' })).toContain('Saturday at $& UTC, opt in');
   });
 
   it('foes_in_order_boss_last', () => {
@@ -164,9 +199,10 @@ describe('the activity cards', () => {
     it('gives Training, Rest and Arena their own outcome lines', () => {
       const cap = trainingRoom({ level: 15, earnedAttributePoints: 0 }, RULES_V4)!.cap;
       expect(rewards('training', 15).outcome).toEqual([`+1 attribute point · Limit ${cap} at level 15`, 'No items, gold or XP.']);
-      expect(rewards('rest', 15, {}, { restMaximum: 104 }).outcome).toEqual(['Full stamina · 104 / 104']);
-      expect(rewards('rest', 15).outcome).toEqual(['Full stamina']);
-      expect(rewards('arena', 15).outcome).toEqual(['5 renown per win · 1 per loss vs. players']);
+      // The approved mockup shows "No items, gold or XP." under all three camp cards (controller ruling, review round 1).
+      expect(rewards('rest', 15, {}, { restMaximum: 104 }).outcome).toEqual(['Full stamina · 104 / 104', 'No items, gold or XP.']);
+      expect(rewards('rest', 15).outcome).toEqual(['Full stamina', 'No items, gold or XP.']);
+      expect(rewards('arena', 15).outcome).toEqual(['5 renown per win · 1 per loss vs. players', 'No items, gold or XP.']);
       for (const key of ['training', 'rest', 'arena'] as const) {
         expect(rewards(key, 15)).toMatchObject({ gold: 0, xp: 0, salvage: 0, gear: null, examples: [] });
       }

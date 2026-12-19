@@ -219,7 +219,8 @@ it('shows the section strip’s ‹ › at every width and keeps them and the ta
   expect(css).not.toMatch(/\.stripMove\s*\{[^}]*display:\s*none/);
   const touch = css.indexOf('@media (hover: none), (max-width: 480px)');
   expect(touch).toBeGreaterThan(-1);
-  const block = css.slice(touch);
+  // Only that media block: from its query to its closing brace at the start of a line.
+  const block = css.slice(touch, css.indexOf('\n}\n', touch));
   expect(block).toMatch(/\.stripMove\s*\{\s*width:\s*44px;\s*min-height:\s*44px;/);
   expect(block).toMatch(/\.tab\s*\{\s*min-height:\s*44px;/);
 });

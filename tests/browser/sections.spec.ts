@@ -19,6 +19,15 @@ async function openCamp(page: Page) {
 }
 /** The strip's section tabs (2.0.4 part 3: they replaced its circles). */
 const tabs = (menu: Locator) => sectionStrip(menu).getByRole('tab');
+/**
+ * Whether the tab named `name` is wholly inside its tab row's box (and the row inside the menu's body). Task 2 fix round 1: read it without
+ * clicking, hovering or focusing the tab first, since Playwright's scroll before an action would bring the tab into view by itself.
+ */
+const tabInsideRow = (menu: Locator, name: string) => sectionTab(menu, name).evaluate(tab => {
+  const row = tab.closest('[role="tablist"]')!.getBoundingClientRect(), box = tab.getBoundingClientRect();
+  const body = tab.closest('[data-testid="menu-body"]')!.getBoundingClientRect();
+  return box.left >= row.left - 0.5 && box.right <= row.right + 0.5 && row.left >= body.left - 0.5 && row.right <= body.right + 0.5;
+});
 const pages = (menu: Locator) => menu.getByRole('navigation', { name: 'Pages', exact: true });
 /** The page label ("Page 2 of 3"). */
 const pageLabel = (menu: Locator) => pages(menu).locator('b').first();
@@ -231,6 +240,8 @@ test.describe('named sections and paged grids (fixture preview)', () => {
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
     const name = (await shownSection(menu).boundingBox())!;
     expect(name.y + name.height).toBeLessThanOrEqual(boxes[0].y);
+    // paging.module.css on phones: a 44 px heading row, a 6 px gap, the 44 px tabs in their well (3 px padding, 1 px border).
+    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(44 + 6 + 44 + 8 + 0.5);
     expect(await shownSection(menu).evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis');
     expect(await noHorizontalScroll(page)).toBe(true);
     // At 320 px the ellipsis must leave the first word readable. The Task 33 eight-character check remains at 359/360 px.
@@ -286,6 +297,8 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       expect(await noHorizontalScroll(page)).toBe(true);
       // paging.module.css .strip: the heading row (the name or the 44 px arrows, the taller), an 8 px gap and the tabs' row.
       const [head, row] = [Math.max((await shownSection(menu).boundingBox())!.height, 44), (await strip.getByRole('tablist').boundingBox())!.height];
+      // One row of 44 px tabs in the well (3 px padding, 1 px border) on touch: a tab row that wrapped to two lines fails here.
+      expect(row).toBeLessThanOrEqual(44 + 8 + 0.5);
       expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(head + 8 + row + 0.5);
     }
   });
@@ -485,7 +498,8 @@ test.describe('named sections and paged grids (fixture preview)', () => {
   });
 
   // 2.0.4 part 3 (design Decision 3; replaces the 1.9.1 circles' bubble check, as the tabs have no bubble): a chosen tab is never cut off. In a
-  // row that scrolls (a phone) every tab chosen comes wholly into the row's view, and the row stays inside the menu's body.
+  // row that scrolls (a phone) every tab chosen comes wholly into the row's view, and the row stays inside the menu's body. Fix round 1
+  // (review Minor 4): the strip's › and ‹ move the section, never a click on the tab itself, so the row's own scroll is what is measured.
   for (const label of ['My gladiator', 'Inventory and shops'] as const) {
     test(`${label}: every tab chosen is wholly inside the tab row and the menu (360 × 780 phone, desktop panel)`, async ({ page }, info) => {
       if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 780 });
@@ -493,17 +507,32 @@ test.describe('named sections and paged grids (fixture preview)', () => {
       const menu = await openMenu(page, label);
       await expect(sectionStrip(menu)).toBeVisible({ timeout: 45_000 });
       const names = await tabs(menu).evaluateAll(list => list.map(tab => tab.getAttribute('aria-label')!));
-      for (const name of [...names.slice(1), names[0]]) {
-        await openSection(menu, name);
-        await expect.poll(() => sectionTab(menu, name).evaluate(tab => {
-          const row = tab.closest('[role="tablist"]')!.getBoundingClientRect(), box = tab.getBoundingClientRect();
-          const body = tab.closest('[data-testid="menu-body"]')!.getBoundingClientRect();
-          return box.left >= row.left - 0.5 && box.right <= row.right + 0.5 && row.left >= body.left - 0.5 && row.right <= body.right + 0.5;
-        }), name).toBe(true);
+      const strip = sectionStrip(menu);
+      const steps = [...names.slice(1).map(name => ['Next', name]), ...names.slice(0, -1).reverse().map(name => ['Previous', name])];
+      for (const [way, name] of steps) {
+        await strip.getByRole('button', { name: new RegExp(`^${way} section: `) }).click();
+        await expect(shownSection(menu)).toHaveText(name);
+        await expect.poll(() => tabInsideRow(menu, name), `${way} to ${name}`).toBe(true);
       }
       expect(await noHorizontalScroll(page)).toBe(true);
     });
   }
+
+  // Task 2 fix round 1 (review Important 1; design Decision 3, "the row centres the active tab on narrow screens"): a menu opened on a later
+  // section (reopened where it was left) shows its chosen tab in the row at once, with nothing clicked or hovered in the row first.
+  test('a menu reopened on a later section shows its chosen tab inside the tab row (360 × 780)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await openCamp(page);
+    let menu = await openMenu(page, 'My gladiator');
+    await expect(sectionStrip(menu)).toBeVisible({ timeout: 45_000 });
+    for (let n = 1; n < SECTIONS.length; n++) await sectionStrip(menu).getByRole('button', { name: /^Next section: / }).click();
+    await expect(shownSection(menu)).toHaveText('History');
+    await closeMenu(page);
+    menu = await openMenu(page, 'My gladiator');
+    await expect(shownSection(menu)).toHaveText('History');
+    await expect(sectionTab(menu, 'History')).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => tabInsideRow(menu, 'History')).toBe(true);
+  });
 
   // 2.0.4 part 3 (Review Focus 2, "tabs with roving focus"): one tab in the tab order; ← → wrap and Home End jump, each showing its section and
   // taking the focus (the nav's own ← → never move a second time); Tab leaves the row. On a phone the chosen tab comes to the row's middle.

@@ -319,6 +319,8 @@
 
 .tabs {
   grid-area: tabs;
+  /* The tabs' offset parent, so SectionStrip can centre the chosen one in the row's own scroll on mount. */
+  position: relative;
   display: flex;
   gap: 3px;
   min-width: 0;

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import { openShopTab, shopTab, supporterFlow } from './supporter-helpers';
-import { openMenu } from './shell-helpers';
+import { menuDialog, openMenu, revealRail } from './shell-helpers';
 import { openSection, sectionBar, sectionStrip, sectionTab, shownSection } from './section-helpers';
 import { expectNamedControls, noHorizontalScroll, watchFocus, focusDrops } from './a11y-helpers';
 import { SUPABASE_URL } from './live-routes';
@@ -127,6 +127,22 @@ test.describe('Supporter shop on routed owner reads', () => {
 
 test.describe('Supporter shop fixture preview', () => {
   test.skip(process.env.PLAYWRIGHT_STATIC === 'true', 'Fixture previews are refused by production builds.');
+  // 2.0.4 part 3 fix round 1 (Task 2 review, Important 1): the Shop entry opens Inventory and shops on its last section; on a narrow strip
+  // its tab is in the tab row at once, with nothing clicked, hovered or focused in the row first (Playwright would scroll it into view).
+  test('the Shop entry opens on the Supporter shop with its tab inside the tab row (360 × 780)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto('/game/?mode=fixture');
+    await revealRail(page);
+    await page.getByTestId('menu-rail').getByRole('button', { name: 'Shop', exact: true }).click();
+    const menu = menuDialog(page, 'Inventory and shops');
+    await expect(menu).toBeVisible();
+    await expect(shownSection(menu)).toHaveText('Supporter shop', { timeout: 45_000 });
+    await expect(sectionTab(menu, 'Supporter shop')).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => sectionTab(menu, 'Supporter shop').evaluate(tab => {
+      const row = tab.closest('[role="tablist"]')!.getBoundingClientRect(), box = tab.getBoundingClientRect();
+      return box.left >= row.left - 0.5 && box.right <= row.right + 0.5;
+    })).toBe(true);
+  });
   test('shows seeded prices and refuses payment in the preview', async ({ page }) => {
     await page.goto('/game/?mode=fixture'); const menu = await openSection(await openMenu(page, 'Inventory and shops'), 'Supporter shop');
     await menu.getByRole('button', { name: 'Buy for $2.99', exact: true }).click(); await expect(menu).toContainText('Paying is unavailable in this preview.');

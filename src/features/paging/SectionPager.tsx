@@ -12,7 +12,7 @@
 //   it, in a `PanelFooter`, only in a section that has no paged list or grid of its own; in a section with one, the bottom bar is
 //   that list's `Pager`.
 // `index` is 0-based everywhere. `PageDots` stays for list paging only.
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { usePageKeys } from './usePageKeys';
 import { useMenuPrefs } from '../shell/menu-prefs';
 import styles from './paging.module.css';
@@ -47,6 +47,13 @@ export function SectionStrip({ sections, index, onGo }: { sections: readonly Sec
   const last = useRef(at);
   /** The tab a key asked for: it takes the focus once it shows (a refused move leaves the focus where it is). */
   const focusTab = useRef<number | null>(null);
+  // Task 2 fix round 1 (design Decision 3, "the row centres the active tab on narrow screens"): a strip that mounts on a later section (a
+  // reopened menu, the Shop entry, Plan a build) starts with its chosen tab in the middle of a row that scrolls. Only the row's own
+  // scrollLeft moves (no scrollIntoView on mount, so the menu and the page stay put); the row is its tabs' offset parent (`.tabs`).
+  useLayoutEffect(() => {
+    const list = row.current, tab = list?.querySelectorAll<HTMLElement>('[role="tab"]')[last.current];
+    if (list && tab && list.scrollWidth > list.clientWidth) list.scrollLeft = tab.offsetLeft + tab.offsetWidth / 2 - list.clientWidth / 2;
+  }, []);
   useEffect(() => {
     if (at === last.current) return;
     last.current = at;

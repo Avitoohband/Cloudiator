@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nearestTouchTarget, TOUCH_REACH_CSS_PX } from '../../src/game/touch-target';
+import { nearestTouchTarget, touchTalkTarget, TOUCH_REACH_CSS_PX } from '../../src/game/touch-target';
 import { heldNpcTime, holdNpc, NO_HOLD, releaseNpc } from '../../src/game/npcs';
 
 const healer = { id: 'npc:healer', x: 100, y: 50, width: 26, height: 46 };
@@ -19,6 +19,13 @@ describe('nearestTouchTarget', () => {
     const front = { id: 'npc:smith', x: 140, y: 60, width: 26, height: 46 }; // bottom 106
     expect(nearestTouchTarget({ x: 133, y: 70 }, [healer, back], 22)).toBe('npc:healer'); // 7 vs 7: tie, healer's bottom 96 > 86
     expect(nearestTouchTarget({ x: 136, y: 70 }, [healer, back, front], 22)).toBe('npc:smith'); // 4 to both cook and smith: smith in front
+  });
+});
+describe('touchTalkTarget', () => {
+  it('a_tap_on_an_animal_near_a_person_pets_the_animal_and_talks_to_nobody', () => {
+    const tap = { x: 126 + 10, y: 70 }; // beside the healer, within reach
+    expect(touchTalkTarget(tap, [healer], 22, false)).toBe('npc:healer');
+    expect(touchTalkTarget(tap, [healer], 22, true)).toBeNull();
   });
 });
 describe('merchant hold', () => {

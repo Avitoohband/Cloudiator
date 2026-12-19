@@ -245,6 +245,62 @@ test.describe('Homes and trophies', () => {
     await expect(room(page)).toBeVisible();
   });
 
+  test('trophy_closeup_of_a_stored_trophy_offers_place_trophy', async ({ context, page }) => {
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    await button(home, 'Trophies').click();
+    await button(home, 'View Victor’s cup').click();
+    const big = closeUp(page);
+    await expect(big.getByText('In storage', { exact: true })).toBeVisible();
+    await expect(button(big, 'Place trophy')).toBeVisible();
+    await expect(button(big, 'Move trophy')).toHaveCount(0);
+  });
+
+  test('trophy_closeup_move_and_place_keep_the_keyboard_focus', async ({ context, page }) => {
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    await button(home, 'View Wayfarer’s pack').click();
+    await button(closeUp(page), 'Move trophy').click();
+    await expect(closeUp(page)).toHaveCount(0);
+    await expect(button(home, 'Spot 1')).toBeFocused();
+    await button(home, 'View Victor’s cup').click();
+    await button(closeUp(page), 'Place trophy').click();
+    await expect(closeUp(page)).toHaveCount(0);
+    await expect(home.getByRole('heading', { name: 'Trophy spots' })).toBeFocused();
+  });
+
+  test('trophy_closeup_putting_away_the_last_placed_trophy_keeps_the_focus_in_the_menu', async ({ context, page }) => {
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    await button(home, 'View Wayfarer’s pack').click();
+    await button(closeUp(page), 'Put away').click();
+    await expect(closeUp(page)).toHaveCount(0);
+    await expect(button(home, 'Room')).toBeFocused();
+  });
+
+  test('trophy_closeup_does_not_show_an_earlier_failure', async ({ context, page }) => {
+    const fixture = await setup(context, page);
+    fixture.place([{ spot: 1, trophyId: 'wanderer' }]);
+    await openMenu(page, 'Home');
+    const home = room(page);
+    await button(home, 'Trophies').click();
+    await button(home, 'Spot 1').click();
+    fixture.fail();
+    await button(home, 'Put away').click();
+    await expect(home.getByText('Could not save. Try again.')).toBeVisible();
+    await button(home, 'View Victor’s cup').click();
+    const big = closeUp(page);
+    await expect(big.getByRole('heading', { name: 'Victor’s cup' })).toBeVisible();
+    await expect(big.getByText('Could not save. Try again.')).toHaveCount(0);
+    await expect(button(big, 'Try again')).toHaveCount(0);
+  });
+
   test('trophy_closeup_for_a_visitor_has_no_dates_or_actions', async ({ context, page }) => {
     await setup(context, page, true);
     await page.getByRole('button', { name: /^Messages(?:,|$)/ }).click();

@@ -92,7 +92,12 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
   const endCloseUp = useCallback(() => {
     setCloseUp(null);
     requestAnimationFrame(() => {
-      if (closeUpOpener.current?.isConnected) closeUpOpener.current.focus({ preventScroll: true });
+      const opener = closeUpOpener.current;
+      if (opener?.isConnected) { opener.focus({ preventScroll: true }); return; }
+      // The opener left (the last placed trophy was put away): the selected tab button, or the panel, keeps the keyboard in the menu.
+      const root = panel.current;
+      if (!root || root.contains(document.activeElement)) return;
+      (root.querySelector<HTMLElement>('nav button[aria-pressed="true"]') ?? root).focus({ preventScroll: true });
     });
   }, []);
 
@@ -210,6 +215,9 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
     const start = closeUpList(from, data).findIndex(match);
     if (start < 0) return;
     closeUpOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setStatus(null);
+    setError(null);
+    setRetry(null);
     setCloseUp({ from, start });
   };
   const shown = data.placements.find(entry => entry.spot === spot);
@@ -239,6 +247,10 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
           setCloseUp(null);
           changeTab('Trophies');
           if (item.spot !== null) selectSpot(item.spot);
+          // The close-up's button left with it: the chosen Spot (or, for a stored trophy, the spots heading) takes the focus.
+          requestAnimationFrame(() => (item.spot !== null
+            ? [...(panel.current?.querySelectorAll<HTMLElement>('button[aria-pressed="true"]') ?? [])].find(el => el.textContent === 'Spot ' + item.spot)
+            : panel.current?.querySelector<HTMLElement>('[data-home-spots]'))?.focus({ preventScroll: true }));
         },
         putAway: async item => { await perform({ kind: 'edit-home-trophy', expectedRevision: data.revision, action: 'put-away', spot: item.spot! }); },
       }} />}
@@ -288,7 +300,7 @@ export function HomeOwnerPanel({ gateway, sleeper, titles, ownerName, onFriends,
         </>}
         {data.tier > 0 && tab === 'Trophies' && <>
           <section className={styles.section}>
-            <h3>{spot === null ? 'Trophy spots' : 'Spot ' + spot}</h3>
+            <h3 tabIndex={-1} data-home-spots>{spot === null ? 'Trophy spots' : 'Spot ' + spot}</h3>
             {spot === null ? <p>Choose a trophy spot.</p> : shown ? <><p>This spot holds {HOME_TROPHY_TEXT[shown.trophyId].name}.</p>
               {action('Put away', { kind: 'edit-home-trophy', expectedRevision: data.revision, action: 'put-away', spot })}</> : <p>Empty</p>}
             <div className={styles.buttons}>{Array.from({ length: spots }, (_, index) => index + 1).map(id =>

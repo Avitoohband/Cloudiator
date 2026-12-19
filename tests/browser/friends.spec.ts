@@ -595,6 +595,18 @@ test.describe('Invitations in Messages', () => {
     await expect(panel.getByText('✓ Friends with Galen', { exact: true })).toBeFocused();
   });
 
+  test('escape_on_the_confirm_cancels_it_and_the_panel_stays_open', async ({ page, context }) => {
+    await social(context, page, 'request', { invite: true });
+    const panel = await invitations(page);
+    await filter(panel, 'invitations').click();
+    await button(galen(panel), 'Accept Galen’s friend request').click();
+    await expect(button(galen(panel), 'Cancel')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeVisible();
+    await expect(galen(panel).locator('[data-invitation-confirm]')).toHaveCount(0);
+    await expect(button(galen(panel), 'Accept Galen’s friend request')).toBeFocused();
+  });
+
   test('a_failed_decline_resends_the_same_operation_id', async ({ page, context }) => {
     const { sends, failSave } = await social(context, page, 'request', { invite: true });
     const panel = await invitations(page);

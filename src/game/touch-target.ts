@@ -20,3 +20,8 @@ export function nearestTouchTarget(point: { x: number; y: number }, boxes: reado
   }
   return best ? best.id : null;
 }
+
+/** The NPC a finger's tap talks to: none when the tap landed on an animal, which is petted instead. */
+export function touchTalkTarget(point: { x: number; y: number }, boxes: readonly TouchBox[], reach: number, onAnimal: boolean): string | null {
+  return onAnimal ? null : nearestTouchTarget(point, boxes, reach);
+}

@@ -195,6 +195,11 @@ export class CampLifeScene {
     return null;
   }
 
+  /** Whether a press at `point` lands on a visible animal (a touch has a wider reach). */
+  hasAnimalAt(point: Point, touch: boolean): boolean {
+    return this.hitAnimal(point, touch) !== null;
+  }
+
   petAt(point: Point, touch: boolean, now: number): boolean {
     const animal = this.hitAnimal(point, touch);
     if (!animal) return false;

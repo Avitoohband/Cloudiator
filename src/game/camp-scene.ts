@@ -30,7 +30,7 @@ import { assignSpectators, campTournamentFights, campTournamentRoles, freeSeats,
 import { crowdTiles, hiddenTiles } from './crowd';
 import { LABEL_BASE, NPC_CLOTH, fighterLook, planStage, stageAt, type LabelPose, type StageFrame, type StageLayout, type StagePlan } from './battle-stage';
 import { NPC_ROUTINES, facingFor, npcCarriesTorch, npcLookAt, npcPostTiles, planNpcPosition, heldNpcTime, holdNpc, releaseNpc, NO_HOLD, type NpcHold, type NpcRoutine } from './npcs';
-import { nearestTouchTarget, TOUCH_REACH_CSS_PX } from './touch-target';
+import { touchTalkTarget, TOUCH_REACH_CSS_PX } from './touch-target';
 import { CLICK_TRAVEL_PX, clampView, panBy, stepZoom, zoomAround, type ViewState } from './camera';
 import { mapScreenBounds, worldToScreen, type Point, type Rect } from './iso';
 import { findPath, gridFromMap, pathLength, pointAlong, type Grid } from './paths';
@@ -962,7 +962,7 @@ export function createCampScene(P: Phaser, deps: CampSceneDeps): { scene: Phaser
             // A finger is wider than a 26 art px body: a tap just beside an NPC talks to the nearest one.
             const cam = this.cameras.main, world = cam.getWorldPoint(pointer.x, pointer.y);
             const boxes = [...views.values()].filter(v => v.kind === 'npc' && v.container.visible).map(v => ({ id: v.id, ...hitBox(v) }));
-            const near = nearestTouchTarget(world, boxes, TOUCH_REACH_CSS_PX / cam.zoom);
+            const near = touchTalkTarget(world, boxes, TOUCH_REACH_CSS_PX / cam.zoom, !!campLife?.hasAnimalAt(pointer, true));
             if (near) { this.talkTo(near); talkClicked = false; return; }
           }
           if (!talkClicked) endTalk();

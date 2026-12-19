@@ -42,7 +42,7 @@ const itemFor = (template: string, gearLevel: GearLevel) => catalogFor(gearLevel
 
 /**
  * The same kinds of piece at another gear level: each slot keeps the shop kind it had (an adventure piece's `arenaTemplate`), and a kind
- * the new level lacks falls back to that slot's first piece there. An empty slot stays empty.
+ * the new level lacks falls back to that slot's piece with the same hands, then its first piece there. An empty slot stays empty.
  */
 export function regear(gear: Record<DummySlot, string | null>, from: GearLevel, to: GearLevel): Record<DummySlot, string | null> {
   if (from === to) return { ...gear };
@@ -54,7 +54,7 @@ export function regear(gear: Record<DummySlot, string | null>, from: GearLevel, 
     const kind = item?.arenaTemplate ?? template;
     if (to < 15) { out[slot] = kind; continue; }
     const pieces = Object.values(CATALOG_V2.items).filter(piece => piece.tier === to && piece.rarity === 'common' && piece.slot === slot);
-    out[slot] = (pieces.find(piece => piece.arenaTemplate === kind) ?? pieces[0])?.templateId ?? null;
+    out[slot] = (pieces.find(piece => piece.arenaTemplate === kind) ?? pieces.find(piece => piece.hands === item?.hands) ?? pieces[0])?.templateId ?? null;
   }
   return out;
 }

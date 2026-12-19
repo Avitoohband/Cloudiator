@@ -174,6 +174,8 @@ export function CornerChip({ viewer, session, owner, fixture, previewAs, clock, 
       if (event.key !== 'Escape' || document.querySelector('dialog:modal')) return;
       // An expanded combobox (the Codes tab's item search) owns Escape: it closes its list, and Game Info stays (idea 190).
       if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"]')) return;
+      // An open Accept/Decline confirm in Messages owns Escape: it cancels itself, and the panel stays.
+      if (event.target instanceof Element && event.target.closest('[data-invitation-confirm]')) return;
       event.preventDefault();
       if (infoDirty) return;
       setPopover(null);

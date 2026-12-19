@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EquipmentSlot } from '@contracts/commands';
 import { CATALOG_V1 } from '@domain/catalog-v1';
+import { CATALOG_V2 } from '@domain/catalog-v2';
 import { CLOTH_COLOURS, SKIN_TONES, validAppearance } from '@domain/appearance';
 import { validFighter } from '@domain/combat';
 import { RULES_V1 } from '@domain/rules-v1';
@@ -16,7 +17,7 @@ import { cardSnapshot } from '@/features/character/profile-card';
 import {
   DUMMY_LOOK, DUMMY_NAME, DUMMY_PRESETS, PRACTICE_MAX_LEVEL, cardFighter, comparisonRows, dummyFighter, dummyPoints, levelRange, maxGearLevel,
   pointsLeft, practiceSeed, presetSetup, runPractice, twoHanded, withLevel,
-  ownSide, type DummySetup, type PracticeSide,
+  ownSide, regear, type DummySetup, type PracticeSide,
 } from '@/features/practice/practice';
 
 const gear = (id: string): PublicGear => {
@@ -189,5 +190,18 @@ describe('level 15 to 30 gear and Fight under (2.0.4 part 2)', () => {
     const setup = presetSetup('balanced', 30);
     expect(twoHanded({ gear: { ...setup.gear, weapon: 'horizon-bow' }, gearLevel: 30 })).toBe(true);
     expect(twoHanded({ gear: { ...setup.gear, weapon: 'sunbreak-blade' }, gearLevel: 30 })).toBe(false);
+  });
+});
+
+describe('regear keeps the hands (2.0.4 part 2 final review)', () => {
+  it('a_two_handed_choice_stays_two_handed_across_levels_lacking_its_kind', () => {
+    const hands = (template: string | null, level: 15 | 20 | 25) => Object.values(CATALOG_V2.items).find(piece => piece.templateId === template && piece.tier === level)?.hands;
+    for (const [from, kind] of [[10, 'spear'], [10, 'bow']] as const) {
+      const setup = presetSetup('glass-cannon', 30);
+      for (const to of [15, 20, 25] as const) {
+        const out = regear({ ...setup.gear, weapon: kind }, from, to);
+        expect(hands(out.weapon, to), kind + ' at ' + to).toBe(2);
+      }
+    }
   });
 });

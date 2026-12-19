@@ -62,7 +62,8 @@ export function InvitationItem({ row, fresh, answer, failure, busy, onAnswer, on
     </span>
     <span className={styles.preview}>{row.context}</span>
     {answer ? <strong className={styles.answered} tabIndex={-1} data-invitation-answer="">{answer}</strong>
-      : confirming ? <span className={styles.confirm} role="group" aria-label={`${verb(confirming)} ${subject(row)}?`} data-invitation-confirm="">
+      : confirming ? <span className={styles.confirm} role="group" aria-label={`${verb(confirming)} ${subject(row)}?`} data-invitation-confirm=""
+        onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); leave(confirming); } }}>
         <span className={styles.confirmText}>{verb(confirming)} {subject(row)}?</span>
         <button ref={cancel} type="button" className={styles.invitationButton} onClick={() => leave(confirming)}>Cancel</button>
         <button type="button" className={`${styles.invitationButton} ${confirming === 'accept' ? styles.invitationPrimary : ''}`} onClick={() => confirm(confirming)}>{verb(confirming)}</button>

@@ -63,7 +63,7 @@ export function TrophyCloseUp({ items, start, tier, ownerName, heading, titles, 
           {message.retry && <button type="button" className={styles.button} aria-disabled={busy} onClick={() => { if (!busy) void Promise.resolve(message.retry?.()).finally(() => name.current?.focus({ preventScroll: true })); }}>Try again</button>}
         </div>}
         {actions && <div className={styles.buttons}>
-          <button type="button" className={styles.button} aria-disabled={busy} onClick={() => { if (!busy) actions.move(item); }}>Move trophy</button>
+          <button type="button" className={styles.button} aria-disabled={busy} onClick={() => { if (!busy) actions.move(item); }}>{item.spot === null ? 'Place trophy' : 'Move trophy'}</button>
           {item.spot !== null && <button type="button" className={styles.button} aria-disabled={busy} onClick={() => {
             if (busy) return;
             setBusy(true);

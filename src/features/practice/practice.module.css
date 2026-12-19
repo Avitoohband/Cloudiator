@@ -172,7 +172,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* One column: each row holds a name and five buttons (-5, -, value, +, +5), which two columns cannot. */
+/* One column: each row holds a name and five buttons (-5, -, value, +, +5); two columns overflow by about 20 px even with 28 px buttons. */
 .attributes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -24,7 +24,6 @@ export const STANCE_ORDER: readonly Stance[] = ['offensive', 'balanced', 'defens
 export const DUMMY_SLOTS: readonly DummySlot[] = ['weapon', 'offHand', 'head', 'body', 'feet'];
 export const SLOT_NAMES: Record<DummySlot, string> = { weapon: 'Weapon', offHand: 'Off hand', head: 'Head', body: 'Body', feet: 'Feet' };
 /** The most points one attribute takes: the top level's whole total (a Custom dummy may go over its own level's, and is told so). */
-/** The most points one attribute can hold (the top level's total). */
 export const MOST_POINTS = dummyPoints(PRACTICE_MAX_LEVEL);
 
 /** The catalog's shop pieces for each slot, in catalog order: "Spear (two hands)" for a weapon that takes both. */

@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATALOG_V1 } from '@domain/catalog-v1';
 import { createDisplayClock } from '../../src/game/display-clock';
@@ -5,6 +7,8 @@ import { registerServerClock, serverNowMs } from '../../src/game/server-clock';
 import { initialFitting } from '../../src/features/supporter/fitting-room';
 import { dungeonLeaderLook } from '../../src/game/dungeon-scene';
 import { loadAssetManifest } from '../../src/game/assets';
+import { useGameState } from '../../src/features/character/useGameState';
+import { dyeClockAfterSync, dyeClockNow, useDyeClock } from '../../src/features/character/useDyeClock';
 import { ownerFixture, worldFixture } from '../fixtures/domain';
 
 const END = 2_000_000_000_000;
@@ -50,5 +54,41 @@ describe('dyes are judged by the server clock', () => {
     off?.();
     serverAt(END + 60_000, END - 3_600_000);
     expect(Object.keys(dyes())).toHaveLength(0);
+  });
+});
+
+describe('useDyeClock and the page wiring', () => {
+  const looks = { armorDye: { color: 'gold' as const, endsAtMs: END } };
+  /** A page: its game state registers the clock (synced to `serverMs` here, as a world read would), and a portrait reads the hook. */
+  function Probe({ serverMs }: { serverMs: number }) {
+    const game = useGameState(null, { fixture: false });
+    game.clock.sync(serverMs);
+    return createElement(Portrait);
+  }
+  function Portrait() {
+    const nowMs = useDyeClock([looks]);
+    return createElement('p', null, nowMs < END ? 'dyed' : 'plain');
+  }
+  const page = (serverMs: number) => renderToStaticMarkup(createElement(Probe, { serverMs }));
+
+  it('a device clock ahead of the end keeps a dye the server says still runs', () => {
+    vi.setSystemTime(END + 3_600_000);
+    expect(page(END - 60_000)).toContain('dyed');
+  });
+  it('a device clock behind the end drops a dye the server says has ended', () => {
+    vi.setSystemTime(END - 3_600_000);
+    expect(page(END + 60_000)).toContain('plain');
+  });
+  it('a sync that lands after the first render (before its effect) is judged again once, on server time', () => {
+    vi.setSystemTime(END + 3_600_000);
+    const clock = createDisplayClock();
+    off = registerServerClock(clock);
+    const first = dyeClockNow('x');
+    expect(first).toMatchObject({ nowMs: END + 3_600_000, synced: false });
+    expect(dyeClockAfterSync(first)).toBe(first);
+    clock.sync(END - 60_000);
+    const again = dyeClockAfterSync(first);
+    expect(again).toEqual({ ends: 'x', nowMs: END - 60_000, synced: true });
+    expect(dyeClockAfterSync(again)).toBe(again);
   });
 });

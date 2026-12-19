@@ -2059,7 +2059,7 @@ exactly what went live). Evidence: parent `logs/p206-release-204p2-20261219/` (R
 - **Client about 08:19 Israel (06:19 UTC):** release `f109539d..3bd71b23` (fast-forward). The Cloudflare Pages check succeeded
   at 06:20:45 UTC (deployment `9ba689cb`, commit 3bd71b2); the 27 live asset paths equal the deployment's and differ from
   part 1's.
-- **Game Info about 08:30 Israel:** live Wiki v28 and Future Updates v18 matched part 1 before the publish (Future by entry
+- **Game Info about 08:22 Israel (06:22 UTC):** live Wiki v28 and Future Updates v18 matched part 1 before the publish (Future by entry
   content; the stored key order differs). Wiki v30 (25 topics, 30,969 bytes) from `wiki-2.0.4-part-2-pending.md`; Future
   Updates v20 (35 entries, 10,717 bytes). The 2.0.4 patch record now reads "Gear looks, skins and dyes, live stats and filters"
   with 12 features, and the note "Patch 2.0.4 part 2: live stats, trophies and filters" is message 20. The repo drafts now

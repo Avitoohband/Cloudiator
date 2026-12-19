@@ -43,7 +43,7 @@
     },
     {
       "id": "cleaner-menus",
-      "body": "Find your way around camp with pixel icons on desktop and a compact menu on phones. Roomier panels give you one main action at a time. Use the tabs or arrows to change sections, More for extra actions and Details for longer help.",
+      "body": "Find your way around camp with pixel icons on desktop and a compact menu on phones. Roomier panels give you one main action at a time. Use the tabs or arrows to change sections, More for extra actions and Details for longer help. My gladiator gets a Find my gladiator button: in the camp it shows your gladiator on the map, and while it is away it opens the live view of where it is.",
       "title": "Cleaner menus",
       "patch": "2.0.4"
     },

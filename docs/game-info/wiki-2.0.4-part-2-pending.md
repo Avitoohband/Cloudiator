@@ -5,8 +5,8 @@ Pending: apply at the 2.0.4 part 2 release, on Avi's go. Nothing here is in `wik
 ## Size check (measured 19 December)
 
 - `wiki.draft.json` today: 30,773 bytes on disk (2-space JSON, 29,659 bytes compact). Limit 40,000 bytes.
-- After these edits: about 31,847 bytes on disk (30,733 compact), +1,074 bytes. Within the limit.
-- Topic bodies (characters, limit 4,000 each): potions 1,559 to 1,688; Classes and attributes 1,325 to 1,558; Homes and trophies 430 to 676; Arena and renown 1,192 to 1,418; Results, replays, and messages 1,323 to 1,561.
+- After these edits: about 31,866 bytes on disk (30,752 compact), +1,093 bytes. Within the limit.
+- Topic bodies (characters, limit 4,000 each): potions 1,559 to 1,688; Classes and attributes 1,325 to 1,558; Homes and trophies 430 to 676; Arena and renown 1,192 to 1,418; Results, replays, and messages 1,323 to 1,580.
 - Remeasure after applying, with a node one-liner over the file.
 
 ## Future Updates marks for release
@@ -22,7 +22,7 @@ Pending: apply at the 2.0.4 part 2 release, on Avi's go. Nothing here is in `wik
 - **Classes and attributes.** After the free reset paragraph, add: "While you place points, after a level up or with the free reset, Live stats shows each stat Before and After, with green for better and red for worse. A shorter attack time is better. On a phone, pick one attribute above the table."
 - **Homes and trophies.** Add: "Click a trophy in your room, or View in the trophy list, to see it up close: its name, what it was won for and, for titles the game recorded with a date, when. Use the arrows to see the next one. Visitors can look at your displayed trophies too."
 - **Arena and renown** (the practice paragraph). Replace "Practice uses the Arena’s rules." with: "Practice uses the Arena’s rules unless you choose Adventure rules, which fight as on expeditions and in dungeons. The dummy can wear gear up to its level, up to level 30. Under Arena rules, level 15 to 30 gear fights as its level 10 version, as in the Arena."
-- **Results, replays, and messages.** After "Use the tick on a message or Mark all to mark messages read.", add: "Filters above each list show one kind at a time, with the count of new ones. Invitations shows your friend, spar, party and raid invites with Accept and Decline. A party or raid invite opens its card first, to check the time and stamina."
+- **Results, replays, and messages.** After "Use the tick on a message or Mark all to mark messages read.", add: "Filters above each list show one kind at a time, with the count of new ones. Invitations shows your friend, spar, party and raid invites. Accept or Decline a friend or spar invite there. A party or raid invite opens its card, to check the time and stamina."
 
 ## Future Updates draft size (unchanged by this task)
 

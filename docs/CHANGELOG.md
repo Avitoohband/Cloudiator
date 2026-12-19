@@ -49,7 +49,7 @@ Part 1 of 2.0.4 is live (18 December, release f109539d, database updates M60 and
 
 ### Built in part 2
 
-- Filters for Messages and Notifications: show one kind at a time, such as Admin messages, patch notes, receipts, Arena results or titles. Invitations lists your friend, spar, party and raid invites with Accept and Decline.
+- Filters for Messages and Notifications show one kind at a time, such as Admin messages or Arena results. Invitations lists friend, spar, party and raid invites: Accept or Decline friend and spar ones; party and raid ones open a card.
 - The potions shop keeper can be tapped on phones again: a tap near her counts, and she waits while her Shop button is open.
 - Placing attribute points after a level up or with the free reset shows your stats Before and After in the same window, changing with each point. On phones, pick one attribute at a time.
 - Click a trophy in your house, or View in the trophy list, to see it in a big window with what it was won for. Visitors can look too.

@@ -41,6 +41,16 @@ export function tabKey(key: string, index: number, count: number): number | null
   }
 }
 
+/**
+ * Brings tab `index` to the middle of the tab row when the row scrolls. Only the row's own scrollLeft moves (the row is its tabs' offset
+ * parent, `.tabs`): no scrollIntoView, which also scrolled the menu body back up to the strip after a panel had scrolled it (Task 5 fix
+ * round 1: My gladiator's Spend points, whose Plan a build heading must stay at the top).
+ */
+function centreTab(list: HTMLElement | null, index: number) {
+  const tab = list?.querySelectorAll<HTMLElement>('[role="tab"]')[index];
+  if (list && tab && list.scrollWidth > list.clientWidth) list.scrollLeft = tab.offsetLeft + tab.offsetWidth / 2 - list.clientWidth / 2;
+}
+
 /** The section navigation under the panel's title. */
 export function SectionStrip({ sections, index, onGo }: { sections: readonly Section[]; index: number; onGo(index: number): void }) {
   const nav = useRef<HTMLElement>(null);
@@ -53,19 +63,15 @@ export function SectionStrip({ sections, index, onGo }: { sections: readonly Sec
   /** The tab a key asked for: it takes the focus once it shows (a refused move leaves the focus where it is). */
   const focusTab = useRef<number | null>(null);
   // Task 2 fix round 1 (design Decision 3, "the row centres the active tab on narrow screens"): a strip that mounts on a later section (a
-  // reopened menu, the Shop entry, Plan a build) starts with its chosen tab in the middle of a row that scrolls. Only the row's own
-  // scrollLeft moves (no scrollIntoView on mount, so the menu and the page stay put); the row is its tabs' offset parent (`.tabs`).
-  useLayoutEffect(() => {
-    const list = row.current, tab = list?.querySelectorAll<HTMLElement>('[role="tab"]')[last.current];
-    if (list && tab && list.scrollWidth > list.clientWidth) list.scrollLeft = tab.offsetLeft + tab.offsetWidth / 2 - list.clientWidth / 2;
-  }, []);
+  // reopened menu, the Shop entry, Plan a build) starts with its chosen tab in the middle of a row that scrolls.
+  useLayoutEffect(() => { centreTab(row.current, last.current); }, []);
   useEffect(() => {
     if (at === last.current) return;
     last.current = at;
     setStatus(`${sections[at]?.name ?? ''}, section ${at + 1} of ${count}`);
     // After a change, never on the first render: the chosen tab to the middle of a row that scrolls (nothing moves when all tabs fit).
+    centreTab(row.current, at);
     const tab = row.current?.querySelectorAll<HTMLElement>('[role="tab"]')[at];
-    tab?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
     if (focusTab.current === at) tab?.focus({ preventScroll: true });
     focusTab.current = null;
   }, [at, count, sections]);

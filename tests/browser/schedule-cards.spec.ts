@@ -23,6 +23,7 @@ const ROLE_PROGRESS: PveRolesState['progress'] = {
 };
 const SLOT_CONFLICT = 'This day plan changed. Review the latest plan and try again.';
 const CLOSED = 'This slot has started or has a booking';
+const DAILY_LIMIT = 'You’ve reached today’s limit for rotation and day plan changes. Try again next game day.';
 
 type Options = { level?: number; rulesVersion?: 'v3' | 'v4'; hard?: 'unlocked' | 'failing' };
 
@@ -304,6 +305,24 @@ test.describe('Schedule picture cards', () => {
     await expect(menu.getByText(SLOT_CONFLICT, { exact: true })).toBeVisible();
   });
 
+  test('day_plan_refusal_says_why', async ({ context, page }) => {
+    // Fix round 1 (review Important 3): a refusal that cannot be retried (the day's limit of changes) leaves the picker, as a conflict
+    // does, so today's words show (an alert) with the focus back on the row's Change once; nothing is sent again.
+    await quietArrivals(context);
+    const fixture = await rotationsFixture(context);
+    await page.goto('/game/');
+    const menu = await openMenu(page, 'Schedule');
+    await sectionTab(menu, 'Day plans').click();
+    fixture.failSlotNext('daily-limit');
+    await dayCard(menu, 'Evening').getByRole('button', { name: 'Change once Evening', exact: true }).click();
+    await openCard(menu, 'Arena');
+    await pickerBar(menu).getByRole('button', { name: 'Save this change', exact: true }).click();
+    await expect(menu.getByRole('alert').filter({ hasText: DAILY_LIMIT })).toBeVisible();
+    await expect(pickerRoot(menu)).toHaveCount(0);
+    await expect(dayCard(menu, 'Evening').getByRole('button', { name: 'Change once Evening', exact: true })).toBeFocused();
+    expect(fixture.commands.filter(command => command.kind === 'set-day-override')).toHaveLength(1);
+  });
+
   test('rotation_draft_use_activity', async ({ context, page }) => {
     await quietArrivals(context);
     const fixture = await rotationsFixture(context);
@@ -349,6 +368,16 @@ test.describe('Schedule picture cards', () => {
     expect(Math.abs(first.y - second.y)).toBeLessThan(1);
     expect(third.y).toBeGreaterThan(first.y + first.height - 1);
     await openCard(menu, 'Siltgate Cistern');
+    // Fix round 1 (review Important 2): the sheet opens tall while the picker shows, so the card's name and facts show above the action
+    // bar as it opens, with nothing scrolled.
+    await expect(menu).toHaveAttribute('data-sheet-expanded', '');
+    expect(await menu.getByTestId('menu-body').evaluate(body => body.scrollTop)).toBe(0);
+    const barTop = (await pickerBar(menu).boundingBox())!.y;
+    for (const part of [cardName(menu), pickerRoot(menu).getByText('40 base stamina', { exact: true })]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+      const box = (await part.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(barTop);
+    }
     // One column: the picture above the name.
     const picture = (await pickerRoot(menu).locator('[data-card-picture]').first().boundingBox())!;
     const name = (await cardName(menu).boundingBox())!;
@@ -361,6 +390,10 @@ test.describe('Schedule picture cards', () => {
     await swipe(difficulty.getByRole('radio', { name: 'Hard', exact: true }), -140);
     await expect(cardName(menu)).toHaveText('Siltgate Cistern');
     expect(await noHorizontalScroll(page)).toBe(true);
+    // Leaving the picker (Back to schedule leaves it from the big card at once) gives the sheet back its own size.
+    await menu.getByRole('button', { name: 'Back to schedule', exact: true }).click();
+    await expect(pickerRoot(menu)).toHaveCount(0);
+    await expect(menu).not.toHaveAttribute('data-sheet-expanded', '');
   });
 
   test('grid_modes_and_size_after_reload', async ({ context, page }) => {

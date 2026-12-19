@@ -9,6 +9,8 @@
 // name, the owner's figures (`facts`) and ×, and in the chooser layout "☰ Menu" (`onMenu`); the Lists and Size choices sit in the
 // footer beside the panel's own slot, and Size zooms the body and that slot only. A panel inside may take the chrome (`useMenuChrome`):
 // its title, subtitle and extra in the header, its back button for ×, the window's rail hidden (`data-rail-hidden`), and its Escape.
+// While a chrome is set, a phone's sheet is tall and expanded (Task 5 fix round 1: the picker's big card needs the room); it returns to its
+// own size when the chrome is given back (the handle's own expansion is kept apart, in `sheetExpanded`).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { PanelScopeContext } from '../paging/PanelFooter';
 import type { MenuDef } from './menus';
@@ -61,9 +63,9 @@ export function MenuSurface({ menu, open, covered = false, paged = false, facts 
   } : undefined;
   return (
     <section ref={holdPanel} id={`menu-${menu.id}`} className={styles.surface} role="dialog" aria-label={menu.label} tabIndex={-1} hidden={!open}
-      data-menu-surface={menu.id} data-menu-size={size} data-sheet-expanded={sheetExpanded ? '' : undefined}
+      data-menu-surface={menu.id} data-menu-size={size} data-sheet-expanded={sheetExpanded || chrome ? '' : undefined}
       data-menu-width={width} data-rail-hidden={chrome ? '' : undefined}
-      data-sheet-tall={paged ? '' : undefined} data-paged={paged && lists === 'pages' ? '' : undefined}
+      data-sheet-tall={paged || chrome ? '' : undefined} data-paged={paged && lists === 'pages' ? '' : undefined}
       data-covered={covered ? '' : undefined} inert={covered || undefined} onKeyDown={escape}>
       <div className={styles.top}
         onPointerDown={event => {

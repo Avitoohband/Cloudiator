@@ -174,16 +174,13 @@ export function BigCard(props: BigCardProps) {
   const warn = previewOnly || view.primary.kind === 'retry' || view.primary.kind === 'recheck';
   return <>
     <div className={styles.card} data-big-card={card.key}>
+      {/* Task 5 fix round 1: the foes come after the brief in the page (a grid area puts them under the picture in two columns), so on a
+          phone the name and facts follow the picture at once, and the tab order follows what is seen. */}
       <div className={styles.scene}>
         <div className={styles.poster}>
           <ActivityPicture pictureKey={pictureKey(card, mode.depth)} locked={lockedLevel !== null} size="big" />
           {props.badge && <span className={styles.badge}>{props.badge}</span>}
         </div>
-        {foes.length > 0 && <div className={styles.foesBox}>
-          <small>{card.group === 'trip' ? 'Fights in order' : card.key === 'ironwake-redoubt' ? 'Solo foes & boss' : 'Foes & boss'}</small>
-          <Foes foes={foes} />
-          {card.partyFoes.length > 0 && <Details summary="Party foes"><small>Party only</small><Foes foes={card.partyFoes} /></Details>}
-        </div>}
       </div>
       <div className={styles.brief}>
         <div className={styles.kicker}>
@@ -206,6 +203,11 @@ export function BigCard(props: BigCardProps) {
           previewOnly={previewOnly} fullRewards={!rewards.reduced} onMode={props.onMode} />
         {text !== null ? <Details summary="Preparation"><p>{text}</p></Details> : props.preparation(card, mode)}
       </div>
+      {foes.length > 0 && <div className={styles.foesBox}>
+        <small>{card.group === 'trip' ? 'Fights in order' : card.key === 'ironwake-redoubt' ? 'Solo foes & boss' : 'Foes & boss'}</small>
+        <Foes foes={foes} />
+        {card.partyFoes.length > 0 && <Details summary="Party foes"><small>Party only</small><Foes foes={card.partyFoes} /></Details>}
+      </div>}
     </div>
     <PanelFooter>
       <div className={styles.bar} data-picker-bar="">

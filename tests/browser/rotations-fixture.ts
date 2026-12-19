@@ -56,7 +56,7 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
   let loseAnswer = false;
   /** The next switch with this intent is refused with this code, unapplied (a busy or unreachable world). */
   let failing: { intent: string; code: string } | null = null;
-  /** 2.0.4 part 3 (Task 5): the next day plan change is refused, unapplied: a 503 with this code, or a conflict. */
+  /** 2.0.4 part 3 (Task 5): the next day plan change is refused, unapplied: a conflict (409), the day's limit (429) or a 503 with this code. */
   let failingSlot: 'conflict' | string | null = null;
   const receipts = new Map<string, unknown>();
   const pins = new Map<number, ActivityChoice>();
@@ -145,7 +145,7 @@ export async function rotationsFixture(context: BrowserContext, { level = 25, ac
     if (failingSlot && command.kind === 'set-day-override') {
       const code = failingSlot;
       failingSlot = null;
-      return code === 'conflict' ? answer({ ok: false, code }, 409) : answer({ ok: false, code }, 503);
+      return answer({ ok: false, code }, code === 'conflict' ? 409 : code === 'daily-limit' ? 429 : 503);
     }
     expect(command.expectedVersion).toBe(version);
     if (command.kind === 'set-rotation-enabled') {

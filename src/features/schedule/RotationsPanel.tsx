@@ -361,7 +361,12 @@ export function RotationsPanel({ read, refreshCalendar, refreshOwner, owner, gat
         setFeedback({ text: chosen && booked(chosen) ? 'This slot has a booking. Open it to make changes.' : once ? SLOT_CONFLICT : ROTATION_CONFLICT,
           error: true, ...(fresh ? { version: fresh.version } : {}) });
       } else {
-        if (!RETRYABLE.includes(result.code)) commandAttempt.current = null;
+        if (!RETRYABLE.includes(result.code)) {
+          commandAttempt.current = null;
+          // Task 5 fix round 1: a refusal that cannot be retried (the day's limit) leaves the v4 picker, as a conflict does, so its notice
+          // shows (the bar's status only carries a retry) and the focus goes back to the slot's button.
+          if (modern && picker) { focusOnLeave.current = pickerReturn.current; setPicker(null); }
+        }
         const text = result.code === 'daily-limit' ? 'You’ve reached today’s limit for rotation and day plan changes. Try again next game day.'
           : result.code === 'level-required' ? LOCKED : scheduleRefusal(result.code);
         setFeedback({ text, error: true, ...(commandAttempt.current ? { retry: commandAttempt.current } : {}) });

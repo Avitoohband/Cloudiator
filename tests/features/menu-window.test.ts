@@ -28,6 +28,7 @@ vi.mock('react', async original => {
 afterEach(() => { hooks.reset(); mode.runtime = false; mode.context = null; vi.unstubAllGlobals(); });
 
 type Props = { children?: ReactNode; value?: unknown; 'aria-label'?: string; 'data-rail-hidden'?: string; 'data-menu-close'?: string; 'data-header-facts'?: string;
+  'data-sheet-expanded'?: string; 'data-sheet-tall'?: string;
   'data-testid'?: string; onClick?(): void; onKeyDown?(event: unknown): void };
 function elements(node: ReactNode): ReactElement<Props>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
@@ -137,6 +138,32 @@ it('chrome_extra_hides_header_facts', () => {
   const withExtra = draw({ ...base, extra: createElement('p', null, 'Level 22 · Stamina 80 / 100') });
   expect(textOf(withExtra[0])).toContain('Level 22 · Stamina 80 / 100');
   expect(withExtra.some(node => node.props['data-header-facts'] !== undefined)).toBe(false);
+});
+
+it('chrome_opens_the_phone_sheet_tall', () => {
+  // Task 5 fix round 1 (review Important 2): while a panel view sets the chrome (the activity picker), a phone's sheet opens tall and
+  // expanded, so the big card has room; when the view gives the chrome back, the sheet returns to the size it had. The CSS applies both
+  // to the chooser layout's sheet only.
+  mode.runtime = true;
+  let chrome: MenuChrome | null = null;
+  function Panel() { useMenuChrome(chrome); return null; }
+  const pass = () => {
+    hooks.start();
+    const tree = elements(MenuSurface({ menu: MENUS[1], open: true, onClose() {}, children: createElement(Panel) }));
+    const provider = tree.find(node => node.type === MenuChromeContext || node.type === MenuChromeContext.Provider);
+    mode.context = provider?.props.value ?? null;
+    Panel();
+    hooks.flush();
+    return tree[0];
+  };
+  // As above: one pass sets the chrome in the panel's effect, the next draws the sheet with it (a fresh host each time: the small host's
+  // setters change identity every pass). Both marks derive from the chrome, nothing is stored, so giving it back restores the sheet; the
+  // browser case `phone_360_picker` checks that on leave.
+  const draw = (value: MenuChrome | null) => { hooks.reset(); chrome = value; pass(); return pass(); };
+  const sheet = (surface: ReactElement<Props>) => [surface.props['data-sheet-expanded'], surface.props['data-sheet-tall']];
+  expect(sheet(draw(null))).toEqual([undefined, undefined]);
+  expect(sheet(draw({ title: 'Choose an activity', subtitle: 'Schedule · Regular', back: { label: 'Back to schedule', onBack() {} },
+    onEscape() {} }))).toEqual(['', '']);
 });
 
 it('card_gradient_is_a_shared_token', () => {
